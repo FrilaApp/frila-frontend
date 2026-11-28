@@ -388,11 +388,13 @@ private struct CampoDeSenhaSeguroUIKit: UIViewRepresentable {
             }
             let textoAtual = uiView.text ?? ""
             uiView.isSecureTextEntry = deveFicarSeguro
-            // insertText passa pelo pipeline UITextInput e limpa a flag interna do UIKit
-            // que apagaria o campo seguro na próxima digitação após religar isSecureTextEntry.
-            if !textoAtual.isEmpty {
+            // Ao voltar a ocultar, insertText limpa a flag interna do UIKit que apagaria o campo
+            // na próxima digitação (D1), e reatribuir text em seguida evita que o iOS revele o
+            // último caractere como se tivesse acabado de ser digitado.
+            if deveFicarSeguro, !textoAtual.isEmpty {
                 uiView.text = ""
                 uiView.insertText(textoAtual)
+                uiView.text = textoAtual
             }
             if let offsetInicio, let offsetFim,
                let inicio = uiView.position(from: uiView.beginningOfDocument, offset: offsetInicio),
