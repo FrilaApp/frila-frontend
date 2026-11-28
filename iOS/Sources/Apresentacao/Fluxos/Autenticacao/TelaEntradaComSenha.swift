@@ -98,7 +98,6 @@ public struct TelaEntradaComSenha: View {
                                 estaFocado: $senhaFocada,
                                 ocultarPorSeguranca: scenePhase != .active,
                                 textContentType: .password,
-                                revelacaoBreve: false,
                                 aoSubmeter: { executarEntrada() }
                             )
                             .frilaFormField(
