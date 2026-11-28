@@ -388,7 +388,7 @@ private final class CamadaLinhaMascaradaView: UIView {
     }
 }
 
-private final class CampoSeguroInternoUITextField: UITextField {
+final class CampoSeguroInternoUITextField: UITextField {
     var emColagem: Bool = false
     var aoMudarEstadoDeCaptura: (() -> Void)?
     var aoRolarHorizontalmente: (() -> Void)?
@@ -478,7 +478,7 @@ struct CampoDeSenhaComVisibilidade: View {
     }
 }
 
-private struct CampoDeSenhaComRevelacaoBreve: UIViewRepresentable {
+struct CampoDeSenhaComRevelacaoBreve: UIViewRepresentable {
     @Binding var texto: String
     @Binding var senhaVisivel: Bool
     let placeholder: String
@@ -540,14 +540,24 @@ private struct CampoDeSenhaComRevelacaoBreve: UIViewRepresentable {
         }
         let deveFicarSeguro = !senhaVisivel || emCapturaOuInativo
         if uiView.isSecureTextEntry != deveFicarSeguro {
-            let selecaoAnterior = uiView.selectedTextRange
-            let textoAtual = uiView.text
+            let offsetInicio = uiView.selectedTextRange.map {
+                uiView.offset(from: uiView.beginningOfDocument, to: $0.start)
+            }
+            let offsetFim = uiView.selectedTextRange.map {
+                uiView.offset(from: uiView.beginningOfDocument, to: $0.end)
+            }
+            let textoAtual = uiView.text ?? ""
             uiView.isSecureTextEntry = deveFicarSeguro
-            // Evita que o UIKit apague o campo no próximo toque após alternar isSecureTextEntry.
-            uiView.text = ""
-            uiView.text = textoAtual
-            if let selecaoAnterior {
-                uiView.selectedTextRange = selecaoAnterior
+            // insertText passa pelo pipeline UITextInput e limpa a flag interna do UIKit
+            // que apagaria o campo seguro na próxima digitação após religar isSecureTextEntry.
+            if !textoAtual.isEmpty {
+                uiView.text = ""
+                uiView.insertText(textoAtual)
+            }
+            if let offsetInicio, let offsetFim,
+               let inicio = uiView.position(from: uiView.beginningOfDocument, offset: offsetInicio),
+               let fim = uiView.position(from: uiView.beginningOfDocument, offset: offsetFim) {
+                uiView.selectedTextRange = uiView.textRange(from: inicio, to: fim)
             }
             if !deveFicarSeguro {
                 context.coordinator.limparRevelacao()
@@ -588,6 +598,7 @@ private struct CampoDeSenhaComRevelacaoBreve: UIViewRepresentable {
         private let camadaRevelacao = CamadaLinhaMascaradaView(frame: .zero)
         private var trechoPendente: TrechoReveladoDeSenha?
         private var trechoAtivo: TrechoReveladoDeSenha?
+        var trechoReveladoAtual: TrechoReveladoDeSenha? { trechoAtivo }
         private var tarefaOcultar: Task<Void, Never>?
 
         init(_ pai: CampoDeSenhaComRevelacaoBreve) {
@@ -691,7 +702,9 @@ private struct CampoDeSenhaComRevelacaoBreve: UIViewRepresentable {
         }
 
         func textFieldDidChangeSelection(_ textField: UITextField) {
-            guard let ativo = trechoAtivo else { return }
+            // Durante a digitação, o UIKit dispara didChangeSelection antes de .editingChanged.
+            // Se já há trechoPendente aguardando textoMudou, não podemos limpar trechoPendente aqui.
+            guard trechoPendente == nil, let ativo = trechoAtivo else { return }
             guard let selecionada = textField.selectedTextRange, selecionada.isEmpty else {
                 limparRevelacao()
                 return

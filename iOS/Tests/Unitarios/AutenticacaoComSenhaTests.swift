@@ -1,8 +1,10 @@
 import Foundation
-import FrilaApresentacao
+@testable import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
+import SwiftUI
 import Testing
+import UIKit
 
 @Suite("Autenticação com senha")
 struct AutenticacaoComSenhaTests {
@@ -1108,6 +1110,59 @@ struct RegraDeRevelacaoBreveDeSenhaTests {
             caractere: emoji
         )
         #expect(RegraDeRevelacaoBreveDeSenha.textoMascarado(texto: "a\(emoji)b", revelando: comEmoji) == "\u{2022}\(emoji)\u{2022}")
+    }
+
+    @Test("digitação rápida dentro de 1 s transfere a revelação a cada novo caractere mesmo com didChangeSelection antes de editingChanged")
+    @MainActor
+    func digitacaoRapidaTransfereRevelacaoACadaCaractere() {
+        var texto = ""
+        var visivel = false
+        var focado = true
+        let representable = CampoDeSenhaComRevelacaoBreve(
+            texto: Binding(get: { texto }, set: { texto = $0 }),
+            senhaVisivel: Binding(get: { visivel }, set: { visivel = $0 }),
+            placeholder: "",
+            rotuloAcessibilidade: "Nova senha",
+            identificadorAcessibilidade: "definir-senha-campo",
+            returnKeyType: .next,
+            habilitado: true,
+            estaFocado: Binding(get: { focado }, set: { focado = $0 }),
+            ocultarRevelacao: false,
+            textContentType: .newPassword,
+            revelacaoBreve: true,
+            aoCriarCampo: nil,
+            aoSubmeter: {}
+        )
+        let coordinator = representable.makeCoordinator()
+        let campo = UITextField(frame: CGRect(x: 0, y: 0, width: 260, height: 48))
+        campo.isSecureTextEntry = true
+        campo.delegate = coordinator
+
+        let sequencia = ["a", "b", "c", "d"]
+        for (indice, caractere) in sequencia.enumerated() {
+            let range = NSRange(location: indice, length: 0)
+            let permitido = coordinator.textField(campo, shouldChangeCharactersIn: range, replacementString: caractere)
+            #expect(permitido)
+            campo.text = (campo.text ?? "") + caractere
+            if let fim = campo.position(from: campo.beginningOfDocument, offset: indice + 1) {
+                campo.selectedTextRange = campo.textRange(from: fim, to: fim)
+            }
+            // Ordem real do UIKit: didChangeSelection dispara antes de .editingChanged.
+            coordinator.textFieldDidChangeSelection(campo)
+            coordinator.textoMudou(campo)
+
+            #expect(coordinator.trechoReveladoAtual == TrechoReveladoDeSenha(
+                intervaloUTF16: NSRange(location: indice, length: 1),
+                caractere: caractere
+            ))
+        }
+
+        // Mover o cursor manualmente (sem nova digitação) continua limpando a revelação.
+        if let inicio = campo.position(from: campo.beginningOfDocument, offset: 1) {
+            campo.selectedTextRange = campo.textRange(from: inicio, to: inicio)
+        }
+        coordinator.textFieldDidChangeSelection(campo)
+        #expect(coordinator.trechoReveladoAtual == nil)
     }
 }
 

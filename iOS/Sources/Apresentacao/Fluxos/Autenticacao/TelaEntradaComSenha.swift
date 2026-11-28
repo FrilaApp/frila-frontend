@@ -173,8 +173,8 @@ public struct TelaEntradaComSenha: View {
                 .disabled(viewModel.carregando)
                 .accessibilityIdentifier("entrada-senha-confirmar")
             }
+            .frilaKeyboardDismissScope()
         }
-        .frilaKeyboardDismissScope()
         .onChange(of: viewModel.email) { _, _ in viewModel.erro = nil }
         .onChange(of: viewModel.senha) { _, _ in viewModel.erro = nil }
         .onChange(of: scenePhase) { _, novaFase in
