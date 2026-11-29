@@ -1241,6 +1241,74 @@ final class AutenticacaoUITests: XCTestCase {
         botaoOlho.tap()
         XCTAssertTrue(campoOculto.waitForExistence(timeout: Espera.aparecer), "o segundo toque no olho da entrada deve ocultar a senha")
     }
+
+    /// Regressão QA (#1165): com o teclado aberto em outro campo, o 1º toque no olho deve alternar sem ser consumido.
+    func testOlhoAlternaNoPrimeiroToqueComTecladoEmOutroCampo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ENTRADA", "-FRILA_SCENARIO", "primeiro-acesso"]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+
+        // 1. Entrar com senha: digita senha, move foco para E-mail e toca no olho da senha (1º toque).
+        let campoSenhaEntrada = app.secureTextFields["entrada-senha-campo"]
+        XCTAssertTrue(campoSenhaEntrada.waitForExistence(timeout: Espera.aparecer))
+        campoSenhaEntrada.garantirFocoDoTeclado()
+        campoSenhaEntrada.typeText("Abcd1234")
+
+        let campoEmailEntrada = app.textFields["entrada-senha-email"]
+        XCTAssertTrue(campoEmailEntrada.waitForExistence(timeout: Espera.aparecer))
+        campoEmailEntrada.garantirFocoDoTeclado()
+
+        let olhoEntrada = app.buttons["entrada-senha-alternar-visibilidade"]
+        XCTAssertTrue(olhoEntrada.waitForExistence(timeout: Espera.aparecer))
+        olhoEntrada.tap()
+
+        let campoSenhaEntradaVisivel = app.textFields["entrada-senha-campo"]
+        XCTAssertTrue(
+            campoSenhaEntradaVisivel.waitForExistence(timeout: Espera.aparecer),
+            "o 1º toque no olho da entrada deve revelar mesmo com o teclado aberto no campo de e-mail"
+        )
+        XCTAssertEqual(campoSenhaEntradaVisivel.value as? String, "Abcd1234")
+
+        // 2. Definir senha: foca Confirmar senha (via Próximo) e toca no olho de Nova senha (1º toque).
+        abrirCriarContaPelaEntrada(app)
+        let campoEmail = app.textFields["entrada-email"]
+        XCTAssertTrue(campoEmail.waitForExistence(timeout: Espera.aparecer))
+        campoEmail.tap()
+        campoEmail.digitarEEsperar("qa-olho-teclado@frila.app")
+        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
+
+        let campoCodigo = app.textFields["Código de acesso"]
+        XCTAssertTrue(campoCodigo.waitForExistence(timeout: Espera.aparecer))
+        campoCodigo.tap()
+        campoCodigo.typeText("123456")
+        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
+            app.buttons["codigo-entrar"].tap()
+        }
+
+        let novaSenha = app.secureTextFields["definir-senha-campo"]
+        XCTAssertTrue(novaSenha.waitForExistence(timeout: Espera.aparecer))
+        novaSenha.garantirFocoDoTeclado()
+        novaSenha.typeText("Abcd1234\n")
+
+        let confirmacao = app.secureTextFields["definir-senha-confirmacao"]
+        XCTAssertTrue(esperarFocoDoTeclado(confirmacao, timeout: Espera.aparecer))
+
+        let olhoNova = app.buttons["definir-senha-alternar-visibilidade"]
+        XCTAssertTrue(olhoNova.waitForExistence(timeout: Espera.aparecer))
+        olhoNova.tap()
+
+        let novaVisivel = app.textFields["definir-senha-campo"]
+        XCTAssertTrue(
+            novaVisivel.waitForExistence(timeout: Espera.aparecer),
+            "o 1º toque no olho de Nova senha deve revelar mesmo com o teclado focado em Confirmar senha"
+        )
+        XCTAssertEqual(novaVisivel.value as? String, "Abcd1234")
+        XCTAssertTrue(
+            esperarFocoDoTeclado(confirmacao, timeout: 2),
+            "tocar no olho de Nova senha não pode fechar o teclado nem tirar o foco de Confirmar senha"
+        )
+    }
 }
 
 /// Validação de interface das telas de perfil (#54).

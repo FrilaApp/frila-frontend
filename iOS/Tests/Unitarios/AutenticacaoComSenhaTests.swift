@@ -1,5 +1,5 @@
 import Foundation
-import FrilaApresentacao
+@testable import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
 import Testing
@@ -1034,5 +1034,32 @@ struct EstadoVisibilidadeDeSenhaTests {
         estado.ocultarTudo()
         #expect(estado.senhaVisivel == false)
         #expect(estado.confirmacaoVisivel == false)
+    }
+
+    @Test("controle registrado em frilaKeyboardPassThrough não é consumido nem fecha o teclado de outro campo focado")
+    @MainActor
+    func olhoDeOutroCampoNaoConsomeToqueNemFechaTeclado() {
+        let coord = FrilaOutsideTapCoordinator()
+        coord.setKeyboardVisible(true)
+        coord.setActiveKeyboard(
+            fieldID: "definir-senha-confirmacao",
+            fieldFrame: CGRect(x: 40, y: 360, width: 322, height: 48),
+            onDismiss: {}
+        )
+
+        let pontoOlhoNova = CGPoint(x: 340, y: 270)
+        let pontoFora = CGPoint(x: 200, y: 500)
+
+        // Sem pass-through, o toque no olho de outro campo seria consumido como outsideCandidate.
+        #expect(coord.evaluateTouch(at: pontoOlhoNova) == .outsideCandidate)
+
+        // Com pass-through registrado, o toque no olho é protegido (age no 1º toque sem fechar o teclado).
+        coord.registerKeyboardPassThrough(
+            id: "definir-senha-alternar-visibilidade",
+            frame: CGRect(x: 318, y: 248, width: 44, height: 44)
+        )
+        #expect(coord.evaluateTouch(at: pontoOlhoNova) == .protectedInside)
+        // Tocar fora do campo focado e fora do olho continua fechando o teclado.
+        #expect(coord.evaluateTouch(at: pontoFora) == .outsideCandidate)
     }
 }
