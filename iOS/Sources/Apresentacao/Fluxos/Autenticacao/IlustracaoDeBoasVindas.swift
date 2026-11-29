@@ -1,5 +1,35 @@
 import SwiftUI
 
+/// Mantém no fluxo de entrada se a animação inicial da Turma já começou nesta sessão de login,
+/// evitando que trocas de tela (Entrar ↔ Criar conta ↔ Recuperar ↔ Definir senha) repitam a entrada.
+@MainActor
+final class EstadoEntradaDaArte {
+    private(set) var jaIniciouEntrada: Bool
+
+    init(jaIniciouEntrada: Bool = false) {
+        self.jaIniciouEntrada = jaIniciouEntrada
+    }
+
+    /// Retorna `true` se esta montagem deve animar a entrada; marca imediatamente como iniciada
+    /// para que trocas rápidas antes de 0,82 s também não repitam a animação na próxima tela.
+    func consumirEntradaSeNecessario() -> Bool {
+        guard !jaIniciouEntrada else { return false }
+        jaIniciouEntrada = true
+        return true
+    }
+}
+
+private struct EstadoEntradaDaArteKey: EnvironmentKey {
+    static let defaultValue: EstadoEntradaDaArte? = nil
+}
+
+extension EnvironmentValues {
+    var estadoEntradaDaArte: EstadoEntradaDaArte? {
+        get { self[EstadoEntradaDaArteKey.self] }
+        set { self[EstadoEntradaDaArteKey.self] = newValue }
+    }
+}
+
 /// A arte da entrada (D-DS-21): a Turma em três camadas de profundidade (o cozinheiro atrás, a atendente no meio e
 /// o barman na frente), a chave e o copo, soltos, sem mancha atrás. Paradas, as três camadas da Turma refazem a
 /// arte inteira (1376 × 880 unidades, as posições da arte original). Desenho do Fabrício, portado sem o Laboratório.
@@ -34,6 +64,7 @@ struct IlustracaoDeBoasVindas: View {
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @Environment(\.scenePhase) private var fase
     @Environment(\.aberturaCobrindo) private var aberturaCobrindo
+    @Environment(\.estadoEntradaDaArte) private var estadoEntradaDaArte
     @State private var inicioDaEntrada: Date?
     @State private var entradaConcluida = false
     /// Depois de desativar, a flutuação sai numa rampa antes de o desenho parar.
@@ -72,7 +103,13 @@ struct IlustracaoDeBoasVindas: View {
         }
         .onChange(of: aberturaCobrindo, initial: true) { _, cobrindo in
             guard !cobrindo, inicioDaEntrada == nil else { return }
-            inicioDaEntrada = .now
+            switch Self.resolverModoDeEntrada(estado: estadoEntradaDaArte) {
+            case .animarEntrada:
+                inicioDaEntrada = .now
+            case .jaAssentada:
+                inicioDaEntrada = .distantPast
+                entradaConcluida = true
+            }
         }
         .task(id: inicioDaEntrada) {
             guard inicioDaEntrada != nil, !entradaConcluida else { return }
@@ -104,6 +141,17 @@ struct IlustracaoDeBoasVindas: View {
                     .offset(y: flutuacaoDaChave * h)
             }
         }
+    }
+
+    enum ModoDeEntrada: Equatable {
+        case animarEntrada
+        case jaAssentada
+    }
+
+    @MainActor
+    static func resolverModoDeEntrada(estado: EstadoEntradaDaArte?) -> ModoDeEntrada {
+        guard let estado else { return .animarEntrada }
+        return estado.consumirEntradaSeNecessario() ? .animarEntrada : .jaAssentada
     }
 
     /// Segundos desde o começo da entrada; antes dela, negativo (tudo invisível).
