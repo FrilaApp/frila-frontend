@@ -1014,3 +1014,25 @@ private final class ApiConfirmacaoComPerfil: ApiClienteEncaminhador, @unchecked 
         )
     }
 }
+
+@Suite("EstadoVisibilidadeDeSenha")
+struct EstadoVisibilidadeDeSenhaTests {
+    @Test("comeca oculto nos dois campos, alterna cada campo de forma independente e volta a oculto ao limpar")
+    func estadoInicialAlternanciaEReset() {
+        var estado = EstadoVisibilidadeDeSenha()
+        #expect(estado.senhaVisivel == false)
+        #expect(estado.confirmacaoVisivel == false)
+
+        estado.alternarSenha()
+        #expect(estado.senhaVisivel == true)
+        #expect(estado.confirmacaoVisivel == false)
+
+        estado.alternarConfirmacao()
+        #expect(estado.senhaVisivel == true)
+        #expect(estado.confirmacaoVisivel == true)
+
+        estado.ocultarTudo()
+        #expect(estado.senhaVisivel == false)
+        #expect(estado.confirmacaoVisivel == false)
+    }
+}
