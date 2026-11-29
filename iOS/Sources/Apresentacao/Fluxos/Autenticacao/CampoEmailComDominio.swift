@@ -12,6 +12,9 @@ struct CampoEmailComDominio: View {
     let aoEnviar: () -> Void
     /// Dá ao botão da tela a mesma regra do Return: com ghost, nada é enviado.
     var controle: ControleDoCampoEmail?
+    var identificadorAcessibilidade: String = "entrada-email"
+    var textContentType: UITextContentType = .emailAddress
+    var returnKeyType: UIReturnKeyType = .send
 
     @State private var estado = EstadoDoCursor()
     @State private var posicao: Double = 0
@@ -98,6 +101,9 @@ struct CampoEmailComDominio: View {
                     reservaDireita: reservaDireita,
                     foco: foco,
                     ocultarTexto: preenchendo,
+                    identificadorAcessibilidade: identificadorAcessibilidade,
+                    textContentType: textContentType,
+                    returnKeyType: returnKeyType,
                     aoInteragir: { cancelarPreenchimento(); restaurarBlocoDoArroba() },
                     completaNoRetorno: estado.focado && completacaoPendente(cursorNoFim: estado.cursorNoFim) != nil,
                     aoEnviar: { if !completarAntesDeEnviar() { aoEnviar() } },
@@ -952,6 +958,9 @@ private struct CampoEmailNativo: UIViewRepresentable {
     let reservaDireita: CGFloat
     let foco: PonteDeFoco
     let ocultarTexto: Bool
+    let identificadorAcessibilidade: String
+    let textContentType: UITextContentType
+    let returnKeyType: UIReturnKeyType
     let aoInteragir: () -> Void
     let completaNoRetorno: Bool
     let aoEnviar: () -> Void
@@ -963,16 +972,16 @@ private struct CampoEmailNativo: UIViewRepresentable {
         let campo = CampoComMargens()
         campo.delegate = context.coordinator
         campo.keyboardType = .emailAddress
-        campo.textContentType = .emailAddress
+        campo.textContentType = textContentType
         campo.autocapitalizationType = .none
         campo.autocorrectionType = .no
         campo.spellCheckingType = .no
-        campo.returnKeyType = .send
+        campo.returnKeyType = returnKeyType
         campo.font = .preferredFont(forTextStyle: .body)
         campo.adjustsFontForContentSizeCategory = true
         campo.textColor = FrilaCor.textoUIKit
         campo.placeholder = "nome@exemplo.com"
-        campo.accessibilityIdentifier = "entrada-email"
+        campo.accessibilityIdentifier = identificadorAcessibilidade
         campo.addTarget(context.coordinator, action: #selector(Coordenador.editou(_:)), for: .editingChanged)
         foco.campo = campo
         return campo
@@ -982,7 +991,7 @@ private struct CampoEmailNativo: UIViewRepresentable {
         context.coordinator.pai = self
         campo.isEnabled = habilitado
         // A tecla avisa que o próximo Return completa, e ainda não envia.
-        let tecla: UIReturnKeyType = completaNoRetorno ? .next : .send
+        let tecla: UIReturnKeyType = completaNoRetorno ? .next : returnKeyType
         if campo.returnKeyType != tecla {
             campo.returnKeyType = tecla
             if campo.isFirstResponder { campo.reloadInputViews() }
