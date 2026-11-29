@@ -33,6 +33,7 @@ import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.feature.entrada.entrada.IlustracaoDeBoasVindas
 
 private const val ERRO_EMAIL_INVALIDO = "Informe um e-mail válido."
 
@@ -99,13 +100,16 @@ fun TelaRecuperacaoSenha(
                 ),
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                TituloDaTela("Definir ou recuperar senha")
-                Text(
-                    text = "Enviaremos um código de 6 dígitos para confirmar sua conta existente. Depois você define sua senha e passa a entrar com ela.",
-                    style = FrilaTipo.apoio,
-                    color = cores.tintaSuave,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
+                IlustracaoDeBoasVindas()
+                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                    TituloDaTela("Definir ou recuperar senha")
+                    Text(
+                        text = "Enviaremos um código de 6 dígitos para confirmar sua conta existente. Depois você define sua senha e passa a entrar com ela.",
+                        style = FrilaTipo.apoio,
+                        color = cores.tintaSuave,
+                    )
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {

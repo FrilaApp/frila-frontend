@@ -62,7 +62,12 @@ import kotlin.math.sin
  * Decorativa: o leitor de tela pula a arte.
  */
 @Composable
-fun IlustracaoDeBoasVindas(modifier: Modifier = Modifier) {
+fun IlustracaoDeBoasVindas(
+    modifier: Modifier = Modifier,
+    alturaMaxima: Dp = ALTURA_MAXIMA,
+) {
+    // Em fonte grande (>= 130%) a arte decorativa sai para não empurrar campos/botões para fora da tela.
+    if (LocalDensity.current.fontScale >= 1.3f) return
     val cobrindo = LocalAberturaCobrindo.current
     val contexto = LocalContext.current
     val comMovimento = remember {
@@ -92,7 +97,7 @@ fun IlustracaoDeBoasVindas(modifier: Modifier = Modifier) {
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .widthIn(max = ALTURA_MAXIMA * PROPORCAO)
+                .widthIn(max = alturaMaxima * PROPORCAO)
                 .fillMaxWidth()
                 .aspectRatio(PROPORCAO)
                 .esmaecerABase(),

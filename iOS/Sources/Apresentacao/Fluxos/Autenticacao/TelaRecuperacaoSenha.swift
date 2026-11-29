@@ -10,7 +10,9 @@ public struct TelaRecuperacaoSenha: View {
     var aoVoltar: (String) -> Void
     var aoAvancarParaCodigo: (String) -> Void
 
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @FocusState private var campoFocado: Bool
+    @State private var tecladoAberto: Bool = false
     @State private var tarefaDeEnvio: Task<Void, Never>?
 
     public init(
@@ -27,17 +29,24 @@ public struct TelaRecuperacaoSenha: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                    VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                        Text("Recuperar acesso", bundle: bundleApresentacao)
-                            .font(FrilaTipo.tituloDaTela)
-                            .foregroundStyle(FrilaCor.texto)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
+                        if !tamanhoDoTexto.isAccessibilitySize {
+                            IlustracaoDeBoasVindas(ativa: !tecladoAberto)
+                                .accessibilityHidden(true)
+                        }
 
-                        Text("Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta.", bundle: bundleApresentacao)
-                            .font(FrilaTipo.apoio)
-                            .foregroundStyle(FrilaCor.textoSecundario)
-                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                            Text("Recuperar acesso", bundle: bundleApresentacao)
+                                .font(FrilaTipo.tituloDaTela)
+                                .foregroundStyle(FrilaCor.texto)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+
+                            Text("Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta.", bundle: bundleApresentacao)
+                                .font(FrilaTipo.apoio)
+                                .foregroundStyle(FrilaCor.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: FrilaEspaco.item) {
@@ -110,6 +119,8 @@ public struct TelaRecuperacaoSenha: View {
             }
         }
         .frilaKeyboardDismissScope()
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tecladoAberto = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tecladoAberto = false }
         .onChange(of: viewModel.email) { _, _ in
             viewModel.erro = nil
             viewModel.mensagemNeutra = nil
