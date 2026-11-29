@@ -92,12 +92,14 @@ public struct TelaCodigo: View {
                 .scrollDismissesKeyboard(.interactively)
                 .background(FrilaCor.fundo.ignoresSafeArea())
                 .toolbar {
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button {
-                            campoFocado = false
-                        } label: {
-                            Text("OK", bundle: bundleApresentacao)
+                    if tamanhoDoTexto.isAccessibilitySize {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button {
+                                campoFocado = false
+                            } label: {
+                                Text("OK", bundle: bundleApresentacao)
+                            }
                         }
                     }
                     ToolbarItem(placement: .topBarLeading) {
@@ -143,8 +145,8 @@ public struct TelaCodigo: View {
                     }
                 }
             }
+            .frilaKeyboardDismissScope()
         }
-        .frilaKeyboardDismissScope()
         .onChange(of: viewModel.codigo) { _, novoCodigo in
             viewModel.avisoDeColagem = nil
             if codigoComErro != nil && novoCodigo != codigoComErro {
@@ -340,6 +342,7 @@ public struct TelaCodigo: View {
         BotaoPrimario("Entrar", carregando: viewModel.carregando, acao: confirmar)
             .disabled(!viewModel.codigoValido || viewModel.carregando || viewModel.codigo == codigoComErro)
             .accessibilityIdentifier("codigo-entrar")
+            .frilaKeyboardPassThrough(id: "codigo-entrar")
     }
 
     private static let idDasCaixas = "caixas-do-codigo"
