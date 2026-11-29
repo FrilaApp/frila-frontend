@@ -516,7 +516,7 @@ describe("rotas: definir-senha, logout e trava SSR de precisa_definir_senha", ()
   });
 });
 
-describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo com basename='/app' real", () => {
+describe("Decisão A1: CTA 'Esqueci minha senha' e erro codigo_apenas_demo com basename='/app' real", () => {
   function EntrarRoteada() {
     return createElement(Entrar, {
       loaderData: useLoaderData(),
@@ -559,7 +559,7 @@ describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo 
     );
   }
 
-  it("GET /app/entrar exibe CTA 'Criar ou recuperar senha' apontando para /app/recuperar-senha sem /app/app/", async () => {
+  it("GET /app/entrar exibe CTA 'Esqueci minha senha' apontando para /app/recuperar-senha sem /app/app/", async () => {
     const html = await renderizarViaRoteador(new Request("https://frilabr.com/app/entrar"));
     expect(html).toContain('href="/app/recuperar-senha"');
     expect(html).toContain("Esqueci minha senha");

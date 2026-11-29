@@ -28,7 +28,7 @@ public struct TelaRecuperacaoSenha: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                     VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                        Text("Recuperar acesso", bundle: bundleApresentacao)
+                        Text("Recuperar senha", bundle: bundleApresentacao)
                             .font(FrilaTipo.tituloDaTela)
                             .foregroundStyle(FrilaCor.texto)
                             .fixedSize(horizontal: false, vertical: true)

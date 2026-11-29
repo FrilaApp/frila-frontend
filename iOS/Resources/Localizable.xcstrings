@@ -16849,6 +16849,16 @@
         }
       }
     },
+    "Recuperar senha": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperar senha"
+          }
+        }
+      }
+    },
     "Repita a nova senha": {
       "localizations": {
         "pt-BR": {
