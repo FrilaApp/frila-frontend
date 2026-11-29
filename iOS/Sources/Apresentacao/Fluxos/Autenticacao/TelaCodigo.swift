@@ -59,7 +59,9 @@ public struct TelaCodigo: View {
                                     .font(FrilaTipo.corpo)
                                     .foregroundStyle(FrilaCor.texto)
                             }
-                            .tint(FrilaCor.texto)
+                            // Só este controle usa a ação nos dois temas; mantém a chave e animação nativas.
+                            .toggleStyle(.switch)
+                            .tint(FrilaCor.acao)
                             .frame(minHeight: FrilaMetrica.alvo)
                             .disabled(viewModel.carregando)
                             .accessibilityIdentifier("codigo-lembrar-dispositivo")
