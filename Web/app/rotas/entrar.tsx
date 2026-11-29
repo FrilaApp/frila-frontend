@@ -290,18 +290,25 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
             {enviando ? textos.entrar.entrando : textos.entrar.entrarComSenha}
           </button>
 
-          {appleLigado ? (
-            <a href={`${BASE}/entrar/apple`} className={classeDoBotaoSecundario}>
-              {textos.entrar.entrarComApple}
-            </a>
-          ) : null}
+          {appleLigado || googleLigado ? (
+            <div className="botoes-login-social">
+              {appleLigado ? (
+                <a href={`${BASE}/entrar/apple`} className={`${classeDoBotaoSecundario} botao-login-apple`}>
+                  <img src={`${BASE}/marcas/apple-siwa-logo-only-branco.svg`} alt="" aria-hidden="true" className="logo-login-apple logo-login-apple-claro" width="56" height="56" />
+                  <img src={`${BASE}/marcas/apple-siwa-logo-only-preto.svg`} alt="" aria-hidden="true" className="logo-login-apple logo-login-apple-escuro" width="56" height="56" />
+                  <span>{textos.entrar.entrarComApple}</span>
+                </a>
+              ) : null}
 
-          {googleLigado ? (
-            // Link (GET) e não formulário: a política de conteúdo (`form-action 'self'`) barraria o redirecionamento ao Google.
-            <a href={`${BASE}/entrar/google`} className={`${classeDoBotaoSecundario} botao-login-google`}>
-              <img src={`${BASE}/marcas/google-g-oficial.png`} alt="" aria-hidden="true" className="logo-login-google" width="200" height="204" />
-              {textos.entrar.entrarComGoogle}
-            </a>
+              {googleLigado ? (
+                // Link (GET) e não formulário: a política de conteúdo (`form-action 'self'`) barraria o redirecionamento ao Google.
+                <a href={`${BASE}/entrar/google`} className={`${classeDoBotaoSecundario} botao-login-google`}>
+                  <img src={`${BASE}/marcas/google-g-oficial.png`} alt="" aria-hidden="true" className="logo-login-google" width="200" height="204" />
+                  {textos.entrar.entrarComGoogle}
+                </a>
+              ) : null}
+
+            </div>
           ) : null}
 
           {appleLigado || googleLigado ? (

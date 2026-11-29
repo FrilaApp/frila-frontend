@@ -325,6 +325,8 @@ describe("botão na tela de entrada e auth/wrangler", () => {
     expect(html).toContain('href="/app/entrar/google"');
     expect(html).toContain("Continuar com o Google");
     expect(html).toContain('src="/app/marcas/google-g-oficial.png"');
+    expect(html).toContain('src="/app/marcas/apple-siwa-logo-only-branco.svg"');
+    expect(html).toContain('src="/app/marcas/apple-siwa-logo-only-preto.svg"');
     expect(html).toContain('alt="" aria-hidden="true"');
     expect(html).toContain("mesmo e-mail verificado");
     expect(html).toContain("Private Relay");
@@ -335,6 +337,7 @@ describe("botão na tela de entrada e auth/wrangler", () => {
     expect(htmlSem).not.toContain("/entrar/google");
     expect(htmlSem).not.toContain("Continuar com o Google");
     expect(htmlSem).not.toContain("Private Relay");
+    expect(htmlSem).not.toContain("/marcas/apple-siwa-");
   });
 
   it("mostra só as mensagens fixas do Google; o resto da URL é ignorado", async () => {

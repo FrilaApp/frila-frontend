@@ -48,6 +48,10 @@ class LoginSocialAparenciaTest {
             }
         }
         tela.onNodeWithText("Continuar com o Google").performScrollTo().assertHasClickAction()
+        tela.onNodeWithText("Continuar com a Apple").performScrollTo().assertHasClickAction()
+        val alturaGoogle = tela.onNodeWithText("Continuar com o Google").fetchSemanticsNode().size.height
+        val alturaApple = tela.onNodeWithText("Continuar com a Apple").fetchSemanticsNode().size.height
+        assertEquals("Apple e Google devem ter a mesma altura", alturaGoogle, alturaApple)
         tela.capturar("android-${if (escuro) "escuro" else "claro"}-${if (grande) "fonte-200" else "padrao"}")
     }
     @Test fun toqueUsaAcaoExistente() {
@@ -59,6 +63,16 @@ class LoginSocialAparenciaTest {
     @Test fun carregandoImpedeNovoToque() {
         tela.setContent { FrilaTheme { BotaoGoogleOficial("Continuar com o Google", {}, false) } }
         tela.onNodeWithText("Continuar com o Google").assertIsNotEnabled()
+    }
+    @Test fun appleEncaminhaUmToque() {
+        var toques = 0
+        tela.setContent { FrilaTheme { BotaoAppleOficial("Continuar com a Apple", { toques++ }, true) } }
+        tela.onNodeWithText("Continuar com a Apple").performClick()
+        assertEquals(1, toques)
+    }
+    @Test fun appleCarregandoImpedeToque() {
+        tela.setContent { FrilaTheme { BotaoAppleOficial("Continuar com a Apple", {}, false) } }
+        tela.onNodeWithText("Continuar com a Apple").assertIsNotEnabled()
     }
     @Test fun claro() = capturar(false, false)
     @Test fun escuro() = capturar(true, false)

@@ -240,7 +240,7 @@ fun TelaEntradaComSenha(
                         habilitado = !estado.carregando,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    BotaoSecundario(
+                    BotaoAppleOficial(
                         texto = "Continuar com a Apple",
                         aoClicar = {
                             viewModel.iniciarEntradaSocial(ProvedorSocial.APPLE, aoAbrirLoginSocial)
