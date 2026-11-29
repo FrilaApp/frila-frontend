@@ -1168,6 +1168,79 @@ final class AutenticacaoUITests: XCTestCase {
 
         salvar(appMenor, nome: "03-cadastro-menor-idade.png")
     }
+
+    /// Regressão QA D1 (#1165): mostrar → ocultar → digitar em Definir senha deve preservar o texto anterior.
+    func testOlhoDefinirSenhaPreservaTextoAposOcultarEDigitar() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ENTRADA", "-FRILA_SCENARIO", "primeiro-acesso"]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+
+        abrirCriarContaPelaEntrada(app)
+        let campoEmail = app.textFields["entrada-email"]
+        XCTAssertTrue(campoEmail.waitForExistence(timeout: Espera.aparecer))
+        campoEmail.tap()
+        campoEmail.digitarEEsperar("qa-d1@frila.app")
+        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
+
+        let campoCodigo = app.textFields["Código de acesso"]
+        XCTAssertTrue(campoCodigo.waitForExistence(timeout: Espera.aparecer))
+        campoCodigo.tap()
+        campoCodigo.typeText("123456")
+        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
+            app.buttons["codigo-entrar"].tap()
+        }
+
+        let campoOculto = app.secureTextFields["definir-senha-campo"]
+        XCTAssertTrue(campoOculto.waitForExistence(timeout: Espera.aparecer))
+        campoOculto.garantirFocoDoTeclado()
+        campoOculto.typeText("Abcd1234")
+
+        let botaoOlho = app.buttons["definir-senha-alternar-visibilidade"]
+        XCTAssertTrue(botaoOlho.waitForExistence(timeout: Espera.aparecer))
+        botaoOlho.tap()
+
+        let campoVisivel = app.textFields["definir-senha-campo"]
+        XCTAssertTrue(campoVisivel.waitForExistence(timeout: Espera.aparecer), "o olho deve revelar o campo de senha")
+        XCTAssertEqual(campoVisivel.value as? String, "Abcd1234")
+
+        botaoOlho.tap()
+        XCTAssertTrue(campoOculto.waitForExistence(timeout: Espera.aparecer), "o olho deve voltar a ocultar o campo de senha")
+
+        campoOculto.typeText("X")
+
+        botaoOlho.tap()
+        XCTAssertTrue(campoVisivel.waitForExistence(timeout: Espera.aparecer), "o olho deve revelar novamente o campo após digitar")
+        XCTAssertEqual(
+            campoVisivel.value as? String,
+            "Abcd1234X",
+            "digitar após mostrar e ocultar não pode apagar o conteúdo anterior"
+        )
+    }
+
+    /// Regressão QA D2 (#1165): o primeiro toque no olho da tela de Entrar com senha deve revelar e o segundo ocultar.
+    func testOlhoEntradaComSenhaRevelaEOculta() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ENTRADA", "-FRILA_SCENARIO", "primeiro-acesso"]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+
+        let campoOculto = app.secureTextFields["entrada-senha-campo"]
+        XCTAssertTrue(campoOculto.waitForExistence(timeout: Espera.aparecer))
+        campoOculto.garantirFocoDoTeclado()
+        campoOculto.typeText("Abcd1234")
+
+        let botaoOlho = app.buttons["entrada-senha-alternar-visibilidade"]
+        XCTAssertTrue(botaoOlho.waitForExistence(timeout: Espera.aparecer))
+        botaoOlho.tap()
+
+        let campoVisivel = app.textFields["entrada-senha-campo"]
+        XCTAssertTrue(campoVisivel.waitForExistence(timeout: Espera.aparecer), "o primeiro toque no olho da entrada deve revelar a senha")
+        XCTAssertEqual(campoVisivel.value as? String, "Abcd1234")
+
+        botaoOlho.tap()
+        XCTAssertTrue(campoOculto.waitForExistence(timeout: Espera.aparecer), "o segundo toque no olho da entrada deve ocultar a senha")
+    }
 }
 
 /// Validação de interface das telas de perfil (#54).
