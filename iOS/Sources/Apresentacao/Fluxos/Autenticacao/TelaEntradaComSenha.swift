@@ -43,6 +43,8 @@ public struct TelaEntradaComSenha: View {
                     VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
                         if !tamanhoDoTexto.isAccessibilitySize {
                             IlustracaoDeBoasVindas(ativa: !tecladoAberto)
+                                .frame(maxWidth: .infinity, maxHeight: 180)
+                                .mask { IlustracaoDeBoasVindas.esmaecimentoDaBase }
                                 .accessibilityHidden(true)
                         }
 

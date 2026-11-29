@@ -18,6 +18,16 @@ import SwiftUI
 ///
 /// A entrada da arte (0,82 s) é da arte, não do roteiro da abertura: a duração da abertura não a muda.
 struct IlustracaoDeBoasVindas: View {
+    /// Opaco até 80% da altura; dali até a base, cai para zero numa curva de suavidade dupla (6t⁵ − 15t⁴ + 10t³),
+    /// sem marca onde o esmaecimento começa nem onde termina. 24 paradas para não formar faixas.
+    static let esmaecimentoDaBase = LinearGradient(
+        stops: [Gradient.Stop(color: .black, location: 0)] + (0...24).map { passo in
+            let t = Double(passo) / 24
+            let opacidade = 1 - t * t * t * (t * (t * 6 - 15) + 10)
+            return Gradient.Stop(color: .black.opacity(opacidade), location: 0.80 + 0.20 * t)
+        },
+        startPoint: .top, endPoint: .bottom
+    )
     /// Falso quando a entrada não está à frente (teclado aberto, tela do código por cima): a arte para de flutuar.
     let ativa: Bool
 
