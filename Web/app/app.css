@@ -43,3 +43,22 @@ body {
   color: var(--cor-tinta);
   font-family: var(--fonte-corpo);
 }
+
+/* Paleta oficial do provedor: o G colorido permanece sobre branco nos dois temas. */
+.botao-login-google {
+  --fundo-login-google: #ffffff;
+  --texto-login-google: #1f1f1f;
+  --borda-login-google: #747775;
+  background-color: var(--fundo-login-google);
+  color: var(--texto-login-google);
+  border-color: var(--borda-login-google);
+  gap: 10px;
+  padding: 12px;
+  text-align: center;
+}
+.logo-login-google {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+}

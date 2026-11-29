@@ -224,7 +224,7 @@ export async function action({ request }: Route.ActionArgs) {
 const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoBotaoSecundario =
-  "inline-flex min-h-12 w-full items-center justify-center rounded-controle border border-borda bg-superficie px-4 text-lg font-semibold";
+  "inline-flex min-h-12 w-full items-center justify-center rounded-controle border border-borda bg-superficie px-4 py-3 text-lg font-semibold";
 const classeDoLink = "min-h-11 font-semibold underline underline-offset-4";
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -298,7 +298,8 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
 
           {googleLigado ? (
             // Link (GET) e não formulário: a política de conteúdo (`form-action 'self'`) barraria o redirecionamento ao Google.
-            <a href={`${BASE}/entrar/google`} className={classeDoBotaoSecundario}>
+            <a href={`${BASE}/entrar/google`} className={`${classeDoBotaoSecundario} botao-login-google`}>
+              <img src={`${BASE}/marcas/google-g-oficial.png`} alt="" aria-hidden="true" className="logo-login-google" width="200" height="204" />
               {textos.entrar.entrarComGoogle}
             </a>
           ) : null}

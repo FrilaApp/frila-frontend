@@ -28,6 +28,10 @@ public enum FrilaCor {
     public static let sobreSelecao = Color("BrandOnSelection", bundle: recursos)
     /// Fundo das telas (`--cor-fundo`, `dynamicCanvas`): #F9F6F4 no claro, #111111 no escuro.
     public static let fundo = Color("Surface", bundle: recursos)
+    /// Paleta oficial Google: fixa nos dois temas, separada da marca Frila.
+    public static let loginGoogleFundo = Color("LoginGoogleFundo", bundle: recursos)
+    public static let loginGoogleTexto = Color("LoginGoogleTexto", bundle: recursos)
+    public static let loginGoogleBorda = Color("LoginGoogleBorda", bundle: recursos)
     /// A cortina UIKit usa o mesmo fundo das telas SwiftUI, inclusive no modo escuro.
     static let fundoUIKit = UIColor(named: "Surface", in: recursos, compatibleWith: nil) ?? .systemBackground
     /// Cartões, campos e folhas sobre o fundo (`--cor-superficie`, `dynamicFormCardSurface`): #FFFFFF / #171717.

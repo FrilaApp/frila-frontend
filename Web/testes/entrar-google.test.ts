@@ -3,6 +3,8 @@
  * Sem rede: `fetch` sintético e `deste-ambiente` simulado. Dados sintéticos.
  */
 import { createHash } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createStaticHandler, createStaticRouter, RouterContextProvider, StaticRouterProvider } from "react-router";
@@ -310,13 +312,20 @@ describe("botão na tela de entrada e auth/wrangler", () => {
     const contexto = await handler.query(new Request("https://frilabr.com/"));
     if (contexto instanceof Response) throw contexto;
     const roteador = createStaticRouter(handler.dataRoutes, contexto);
-    return renderToStaticMarkup(createElement(StaticRouterProvider, { router: roteador, context: contexto, hydrate: false }));
+    const html = renderToStaticMarkup(createElement(StaticRouterProvider, { router: roteador, context: contexto, hydrate: false }));
+    if (process.env.FRILA_CAPTURAS_SOCIAL && mundo.appleLigado && mundo.googleLigado && !consulta) {
+      mkdirSync(process.env.FRILA_CAPTURAS_SOCIAL, { recursive: true });
+      writeFileSync(join(process.env.FRILA_CAPTURAS_SOCIAL, "web.html"), html);
+    }
+    return html;
   }
 
   it("aparece com GOOGLE_ENTRAR=ligado e some quando desligado", async () => {
     const html = await tela();
     expect(html).toContain('href="/app/entrar/google"');
-    expect(html).toContain("Entrar com o Google");
+    expect(html).toContain("Continuar com o Google");
+    expect(html).toContain('src="/app/marcas/google-g-oficial.png"');
+    expect(html).toContain('alt="" aria-hidden="true"');
     expect(html).toContain("mesmo e-mail verificado");
     expect(html).toContain("Private Relay");
 
@@ -324,7 +333,7 @@ describe("botão na tela de entrada e auth/wrangler", () => {
     mundo.appleLigado = false;
     const htmlSem = await tela();
     expect(htmlSem).not.toContain("/entrar/google");
-    expect(htmlSem).not.toContain("Entrar com o Google");
+    expect(htmlSem).not.toContain("Continuar com o Google");
     expect(htmlSem).not.toContain("Private Relay");
   });
 

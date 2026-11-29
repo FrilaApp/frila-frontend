@@ -127,13 +127,13 @@ public struct TelaEntradaComSenha: View {
                                     .padding(.vertical, FrilaEspaco.item)
 
                                 // Diretriz 4.8 da App Store: Apple e Google sempre juntos no iOS.
-                                BotaoSecundario(verbatim: String(localized: "Continuar com a Apple", bundle: bundleApresentacao)) {
+                                BotaoAppleOficial {
                                     executarEntradaSocial { await viewModel.entrarComApple() }
                                 }
                                 .disabled(viewModel.carregando)
                                 .accessibilityIdentifier("entrada-social-apple")
 
-                                BotaoSecundario(verbatim: String(localized: "Continuar com o Google", bundle: bundleApresentacao)) {
+                                BotaoGoogleOficial {
                                     executarEntradaSocial { await viewModel.entrarComGoogle() }
                                 }
                                 .disabled(viewModel.carregando)
