@@ -104,12 +104,7 @@ class CodigoViewModel(
                 codigoBloqueadoPorErro = codigoComErro != null && somenteDigitos == codigoComErro,
             )
         }
-        val podeAutoSubmeter =
-            mudou &&
-                somenteDigitos.length == TAMANHO_CODIGO &&
-                !_estado.value.carregando &&
-                somenteDigitos != codigoComErro
-        return if (podeAutoSubmeter) confirmarCodigo() else null
+        return null
     }
 
     fun confirmarCodigo(): Job? {
@@ -180,8 +175,16 @@ class CodigoViewModel(
                 }
             } catch (erro: CancellationException) {
                 throw erro
+            } catch (_: java.io.IOException) {
+                // Erro de conexão: mantém o botão habilitado para tentar novamente o mesmo código.
+                _estado.update {
+                    it.copy(
+                        carregando = false,
+                        erro = "Não foi possível confirmar o código. Tente de novo em instantes.",
+                        codigoBloqueadoPorErro = false,
+                    )
+                }
             } catch (_: Exception) {
-                // Resposta 200 que não decodifica não é ErroDaApi: sem isto a tela ficava em "Confirmando…".
                 codigoComErro = estadoAtual.codigo
                 _estado.update {
                     it.copy(

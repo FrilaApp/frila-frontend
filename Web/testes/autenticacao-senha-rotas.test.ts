@@ -15,7 +15,7 @@ import { action as criarContaAction, loader as criarContaLoader } from "../app/r
 import { action as definirSenhaAction, loader as definirSenhaLoader } from "../app/rotas/definir-senha";
 import Entrar, { action as entrarAction, loader as entrarLoader } from "../app/rotas/entrar";
 import {
-  deveAutoSubmeterCodigoOtp,
+  erroBloqueiaMesmoCodigo,
   ESPERA_REENVIO_PADRAO_SEGUNDOS,
   formatarContagemReenvio,
   LIMITE_REENVIOS_OTP,
@@ -603,28 +603,29 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
     expect(podeConfirmarCodigoOtp("654321", false, "123456")).toBe(true);
   });
 
-  it("deveAutoSubmeterCodigoOtp evita submissão duplicada e loop após erro até nova digitação", () => {
+  it("processarConclusaoTentativaOtp bloqueia mesmo código só em erro de código inválido e libera em erro de conexão", () => {
+    expect(erroBloqueiaMesmoCodigo("Código errado ou vencido. Confira ou peça outro.")).toBe(true);
+    expect(erroBloqueiaMesmoCodigo("Não deu para falar com o servidor. Tente de novo em instantes.")).toBe(false);
     expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: null, ultimoSubmetido: null }),
-    ).toBe(true);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: "123456", ultimoSubmetido: null }),
-    ).toBe(false);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: null, ultimoSubmetido: "123456" }),
-    ).toBe(false);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "654321", enviando: false, codigoComErro: "123456", ultimoSubmetido: "123456" }),
-    ).toBe(true);
-    expect(
-      deveAutoSubmeterCodigoOtp({
-        codigo: "654321",
-        enviando: false,
-        emComposicao: true,
-        codigoComErro: null,
-        ultimoSubmetido: null,
+      processarConclusaoTentativaOtp({
+        intencao: "confirmar",
+        codigoAtual: "123456",
+        erro: "Não deu para falar com o servidor. Tente de novo em instantes.",
+        reenviado: false,
+        esperaEfetiva: 60,
+        reenviosRealizados: 0,
       }),
-    ).toBe(false);
+    ).toEqual({ codigoComErro: null });
+    expect(
+      processarConclusaoTentativaOtp({
+        intencao: "confirmar",
+        codigoAtual: "123456",
+        erro: "Código errado ou vencido. Confira ou peça outro.",
+        reenviado: false,
+        esperaEfetiva: 60,
+        reenviosRealizados: 0,
+      }),
+    ).toEqual({ codigoComErro: "123456" });
   });
 
   it("usa fallback conservador 60s quando servidor não informa reenviarEmSegundos e respeita valor real quando informado", () => {

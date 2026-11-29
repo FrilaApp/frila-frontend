@@ -150,14 +150,6 @@ public struct TelaCodigo: View {
             if codigoComErro != nil && novoCodigo != codigoComErro {
                 codigoComErro = nil
             }
-            #if DEBUG
-            if deveBloquearEnvioAutomaticoEmCaptura {
-                return
-            }
-            #endif
-            if novoCodigo.count == 6 && viewModel.codigoValido && novoCodigo != codigoComErro {
-                confirmar()
-            }
         }
     }
 
