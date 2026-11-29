@@ -12209,12 +12209,12 @@
         }
       }
     },
-    "Sem senha e sem SMS: você entra com um código enviado ao seu e-mail.": {
+    "Confirmamos seu e-mail com um código de 6 dígitos uma única vez. Depois você cria sua senha para os próximos acessos.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sem senha e sem SMS: você entra com um código enviado ao seu e-mail."
+            "value": "Confirmamos seu e-mail com um código de 6 dígitos uma única vez. Depois você cria sua senha para os próximos acessos."
           }
         }
       }
@@ -16739,12 +16739,12 @@
         }
       }
     },
-    "Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta.": {
+    "Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta. Se você entrava só com código, é por aqui que cria sua senha.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta."
+            "value": "Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta. Se você entrava só com código, é por aqui que cria sua senha."
           }
         }
       }
@@ -16949,12 +16949,12 @@
         }
       }
     },
-    "Esqueci ou ainda não tenho senha": {
+    "Esqueci minha senha": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esqueci ou ainda não tenho senha"
+            "value": "Esqueci minha senha"
           }
         }
       }
