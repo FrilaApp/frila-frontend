@@ -307,6 +307,7 @@ struct CampoDeSenhaComVisibilidade: View {
             .accessibilityLabel(Text(senhaVisivel ? "Ocultar senha" : "Mostrar senha", bundle: bundleApresentacao))
             .accessibilityValue(Text(senhaVisivel ? "Visível" : "Oculta", bundle: bundleApresentacao))
             .accessibilityIdentifier(identificadorBotao)
+            .frilaKeyboardPassThrough(id: identificadorBotao)
         }
         .frame(minHeight: FrilaMetrica.alturaDoCampo)
         .padding(.leading, FrilaEspaco.bloco)
