@@ -349,11 +349,11 @@ public struct TelaCodigo: View {
 
     @MainActor
     private func manterAsCaixasNaTela(_ proxy: ScrollViewProxy) async {
-        guard campoFocado else { return }
+        guard campoFocado || viewModel.erro != nil else { return }
         // Um instante para a tela assentar com a mensagem já presa no alto.
         try? await Task.sleep(for: .milliseconds(150))
         guard !Task.isCancelled else { return }
-        proxy.scrollTo(Self.idDasCaixas, anchor: .bottom)
+        proxy.scrollTo(Self.idDasCaixas, anchor: campoFocado ? .bottom : .top)
     }
 
     private func reenviar() {
