@@ -164,6 +164,8 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         XCTAssertLessThanOrEqual(recusa.frame.maxY, enviar.frame.minY, "a mensagem fica acima do botão")
         XCTAssertLessThan(enviar.frame.minY - recusa.frame.maxY, 40, "e junto dele")
         XCTAssertTrue(enviar.isEnabled, "o botão volta a aceitar o toque")
+        XCTAssertTrue(app.textFields["total-chamada-centavos"].isEnabled, "depois da recusa, os campos destravam (#796)")
+        XCTAssertTrue(app.switches["confirmar-total-chamada"].isEnabled)
         XCTAssertFalse(app.staticTexts["prazo-chamada-enviada"].exists)
         anexar(app, "chamada-recusada-junto-ao-botao")
     }
