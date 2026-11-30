@@ -1099,9 +1099,11 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigoAX5.waitForExistence(timeout: 10))
         tfCodigoAX5.tap()
         tfCodigoAX5.typeText("123456")
-        if appAX5.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            appAX5.buttons["codigo-entrar"].tap()
-        }
+        // Em AX5, o botão "Entrar" fica no conteúdo rolável (não no rodapé fixo):
+        // fecha o teclado pelo OK da toolbar e rola até o botão antes de tocar.
+        fecharTecladoPeloOk(appAX5)
+        trazerParaAJanela(appAX5.buttons["codigo-entrar"], em: appAX5)
+        tocar(appAX5.buttons["codigo-entrar"])
         definirSenhaObrigatoria(appAX5)
 
         XCTAssertTrue(appAX5.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
