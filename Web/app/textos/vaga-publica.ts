@@ -12,7 +12,7 @@ export const vagaPublica = {
   transporte: "Transporte",
   materialProprio: "Leve material próprio",
   nadaIncluso: "Nada além do valor",
-  enderecoDepois: "O endereço e o contato aparecem só para quem for aceito no turno.",
+  enderecoDepois: "O endereço aparece só para quem for aceito no turno.",
   candidatar: "Entrar para se candidatar",
   verNoApp: "Ver a vaga",
   encerrada: "Esta vaga não está mais aberta.",
