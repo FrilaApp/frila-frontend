@@ -145,6 +145,53 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         XCTAssertTrue(cancelar.waitForExistence(timeout: 10), "a chamada recém-enviada aparece aberta, com Cancelar")
     }
 
+    // MARK: #941
+
+    /// A segunda chamada ao mesmo profissional é recusada (`409 chamada_ja_aberta`, RN34): a mensagem aparece na tela,
+    /// logo acima do botão tocado, e o botão volta.
+    func testRecusaDoEnvioApareceJuntoAoBotao() {
+        let app = abrir(["-FRILA_ABRIR_EQUIPE_CONFIANCA", "-FRILA_SCENARIO", "chamada-direta"])
+        preencherEEnviarChamada(em: app)
+        XCTAssertTrue(app.staticTexts["prazo-chamada-enviada"].waitForExistence(timeout: 10), "a primeira chamada sai")
+        app.buttons["Fechar"].firstMatch.tap()
+
+        preencherEEnviarChamada(em: app)
+
+        let recusa = app.staticTexts["Você já tem uma chamada aberta para este profissional."]
+        XCTAssertTrue(recusa.waitForExistence(timeout: 10), "a recusa do servidor vira texto na folha")
+        let enviar = app.buttons["enviar-chamada"]
+        XCTAssertTrue(recusa.isHittable, "a mensagem está na parte visível da folha, sem rolar")
+        XCTAssertLessThanOrEqual(recusa.frame.maxY, enviar.frame.minY, "a mensagem fica acima do botão")
+        XCTAssertLessThan(enviar.frame.minY - recusa.frame.maxY, 40, "e junto dele")
+        XCTAssertTrue(enviar.isEnabled, "o botão volta a aceitar o toque")
+        XCTAssertFalse(app.staticTexts["prazo-chamada-enviada"].exists)
+        anexar(app, "chamada-recusada-junto-ao-botao")
+    }
+
+    /// Abre "Chamar de novo" pela Equipe de confiança, preenche R$ 180, confirma o total e envia.
+    private func preencherEEnviarChamada(em app: XCUIApplication) {
+        let chamar = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'chamar-de-novo-'")).firstMatch
+        XCTAssertTrue(chamar.waitForExistence(timeout: 15))
+        rolarAte(chamar, em: app)
+        chamar.tap()
+
+        let valor = app.textFields["total-chamada-centavos"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10))
+        rolarAte(valor, em: app)
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText("180")
+        let ok = app.buttons.matching(NSPredicate(format: "label ==[c] 'ok'")).firstMatch
+        if ok.exists { ok.tap() }
+        let total = app.switches["confirmar-total-chamada"]
+        rolarAte(total, em: app)
+        total.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let enviar = app.buttons["enviar-chamada"]
+        rolarAte(enviar, em: app)
+        XCTAssertTrue(enviar.isEnabled, "com valor e total confirmado, a chamada sai")
+        enviar.tap()
+    }
+
     // MARK: B-124
 
     /// Fora da faixa de referência a chamada avisa e não trava: o texto aparece abaixo do campo, o Enviar segue ligado e a

@@ -48,10 +48,14 @@ public final class ChamadaDiretaViewModel {
     private let vagaAnterior: VagaResumo?
     private let api: any ApiCliente
     private let agora: @Sendable () -> Date
+    /// O prazo do envio; o teste injeta um menor.
+    private let prazoDoEnvio: Duration
 
     public init(api: any ApiCliente, profissionalID: UUID, estabelecimentoID: UUID,
-                vagaAnterior: VagaResumo? = nil, agora: @escaping @Sendable () -> Date = Date.init) {
+                vagaAnterior: VagaResumo? = nil, prazoDoEnvio: Duration = .seconds(15),
+                agora: @escaping @Sendable () -> Date = Date.init) {
         self.api = api
+        self.prazoDoEnvio = prazoDoEnvio
         self.profissionalID = profissionalID
         self.estabelecimentoID = estabelecimentoID
         self.vagaAnterior = vagaAnterior
@@ -196,7 +200,7 @@ public final class ChamadaDiretaViewModel {
         defer { enviando = false }
         do {
             let api = api
-            resultado = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.chamarProfissional(pedido) }
+            resultado = try await PrazoDaAbertura.esperar(prazoDoEnvio) { try await api.chamarProfissional(pedido) }
             mostrarJ7 = false
             recorrenciaPendente = false
         } catch let recusa as ErroDaApi where recusa.codigo == .recorrenciaNaoConfirmada {

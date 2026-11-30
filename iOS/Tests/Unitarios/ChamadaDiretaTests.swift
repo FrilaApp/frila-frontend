@@ -222,3 +222,91 @@ struct ChamadaDiretaTests {
         #expect(modelGenerica.erro == TextosChamadaDireta.erro)
     }
 }
+
+/// #941: toda recusa do envio vira texto na folha e o botão volta; nenhuma deixa o toque sem resposta.
+@Suite("Chamada direta: a recusa do envio fica visível (#941)")
+@MainActor
+struct ChamadaDiretaRecusaVisivelTests {
+    private let profissionalID = UUID(uuidString: "80000000-0000-0000-0000-000000000001")!
+
+    private func preparar(_ api: any ApiCliente, prazoDoEnvio: Duration = .seconds(15)) async throws
+        -> ChamadaDiretaViewModel {
+        let casa = try #require(try await api.meusEstabelecimentos().first)
+        let perfil = try await api.perfilPublico(id: profissionalID)
+        let model = ChamadaDiretaViewModel(api: api, profissionalID: profissionalID, estabelecimentoID: casa.id,
+                                           prazoDoEnvio: prazoDoEnvio)
+        await model.carregar()
+        model.funcaoID = try #require(model.funcoes.first { perfil.funcoes.contains($0.nome) }).id
+        model.valorCentavos = 18_000
+        model.totalConfirmado = true
+        return model
+    }
+
+    private func conferirRecusaVisivel(_ model: ChamadaDiretaViewModel, mensagem: String) {
+        #expect(!model.enviando)
+        #expect(model.erro == mensagem)
+        #expect(model.resultado == nil)
+        #expect(!model.mostrarJ7)
+        #expect(model.podeEnviar, "o botão volta a aceitar o toque")
+    }
+
+    @Test("409 chamada_ja_aberta do dublê (RN34): a segunda chamada ao mesmo profissional mostra a recusa")
+    func chamadaJaAberta() async throws {
+        let api = ApiClienteEmMemoria(cenario: .chamadaDireta)
+        let primeira = try await preparar(api)
+        await primeira.enviar()
+        #expect(primeira.resultado != nil)
+
+        let segunda = try await preparar(api)
+        await segunda.enviar()
+
+        #expect(await api.pedidosChamadaRecebidos.count == 2)
+        conferirRecusaVisivel(segunda, mensagem: TextosChamadaDireta.jaAberta)
+    }
+
+    @Test("Recusa do servidor vira o texto dela, também a que a folha não conhece e o 500", arguments: [
+        (ErroDaApi(codigo: .limiteDeChamadas), TextosChamadaDireta.limite),
+        (ErroDaApi(codigo: .profissionalIndisponivel, detalhes: "agenda_cheia"), TextosChamadaDireta.indisponivel),
+        (ErroDaApi(codigo: .trabalhoJaAberto), TextosChamadaDireta.erro),
+        // O 500 do PostgREST (com o código do Postgres) e o 500 sem corpo, pelo mesmo decodificador do app.
+        (DecodificadorErroAPI.mapear(codigo: "XX000", detalhes: nil), TextosChamadaDireta.erro),
+        (DecodificadorErroAPI.mapear(statusCode: 500, dados: Data()), TextosChamadaDireta.erro),
+    ])
+    func recusaDoServidor(recusa: ErroDaApi, mensagem: String) async throws {
+        let model = try await preparar(ApiQueRecusaAChamada(recusa))
+
+        await model.enviar()
+
+        conferirRecusaVisivel(model, mensagem: mensagem)
+    }
+
+    @Test("Sem resposta até o prazo do envio, a folha mostra o erro genérico", .timeLimit(.minutes(1)))
+    func prazoEstourado() async throws {
+        let model = try await preparar(ApiQueNaoRespondeAChamada(), prazoDoEnvio: .milliseconds(100))
+
+        await model.enviar()
+
+        conferirRecusaVisivel(model, mensagem: TextosChamadaDireta.erro)
+    }
+}
+
+private final class ApiQueRecusaAChamada: ApiClienteEncaminhador, @unchecked Sendable {
+    private let recusa: ErroDaApi
+
+    init(_ recusa: ErroDaApi) {
+        self.recusa = recusa
+        super.init(base: ApiClienteEmMemoria(cenario: .chamadaDireta))
+    }
+
+    override func chamarProfissional(_ pedido: PedidoChamada) async throws -> Chamada { throw recusa }
+}
+
+private final class ApiQueNaoRespondeAChamada: ApiClienteEncaminhador, @unchecked Sendable {
+    init() { super.init(base: ApiClienteEmMemoria(cenario: .chamadaDireta)) }
+
+    /// Só o cancelamento do prazo tira esta chamada do ar.
+    override func chamarProfissional(_ pedido: PedidoChamada) async throws -> Chamada {
+        try await Task.sleep(for: .seconds(600))
+        return try await base.chamarProfissional(pedido)
+    }
+}
