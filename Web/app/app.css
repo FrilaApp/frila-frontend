@@ -80,7 +80,7 @@ body {
 .botao-login-apple span { min-width: 0; padding: 12px 0; }
 /* Mantém a escala de uma linha quando o título quebra; ver ressalva HIG em docs/ativos-login-social.md. */
 .logo-login-apple { width: auto; height: min(calc(1lh + 24px), 56px); aspect-ratio: 1; flex-shrink: 0; object-fit: contain; }
-@container (max-width: 250px) {
+@container (max-width: 10em) {
   .botao-login-apple { padding: 0 8px; gap: 4px; }
   .logo-login-apple { height: 28px; }
   .botao-login-google { padding: 12px 8px; gap: 6px; }

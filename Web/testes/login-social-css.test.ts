@@ -13,6 +13,6 @@ describe("login social com fonte grande e tela estreita", () => {
     expect(css).not.toMatch(/overflow-wrap:\s*anywhere/);
     expect(css).toMatch(/\.botao-login-apple\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%/);
     expect(css).toMatch(/\.botao-login-google\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%/);
-    expect(css).toMatch(/@container\s*\(max-width:\s*250px\)/);
+    expect(css).toMatch(/@container\s*\(max-width:\s*10em\)/);
   });
 });
