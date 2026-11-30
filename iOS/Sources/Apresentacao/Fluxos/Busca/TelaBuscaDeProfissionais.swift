@@ -283,8 +283,12 @@ public struct TelaBuscaDeProfissionais: View {
     private func linha(_ cartao: CartaoProfissional) -> some View {
         let selecionado = viewModel.estaSelecionado(cartao.id)
         let forma = RoundedRectangle(cornerRadius: FrilaRaio.cartao, style: .continuous)
+        // Em texto de acessibilidade a marca vai acima: ao lado, ela tiraria do cartão a largura do texto (#827).
+        let disposicao = tamanhoDoTexto.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: FrilaEspaco.item))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: FrilaEspaco.item))
         return VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-            HStack(alignment: .top, spacing: FrilaEspaco.item) {
+            disposicao {
                 Button { viewModel.alternarSelecao(cartao.id) } label: {
                     Image(systemName: selecionado ? "checkmark.circle.fill" : "circle")
                         .font(.title2)
