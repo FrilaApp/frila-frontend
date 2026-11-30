@@ -59,25 +59,35 @@ func fecharTecladoPeloOk(_ app: XCUIApplication) -> Bool {
     let teclado = app.keyboards.firstMatch
     guard teclado.exists else { return true }
     let ok = app.toolbars.buttons.matching(NSPredicate(format: "label ==[c] %@", "ok")).firstMatch
-    guard ok.exists, ok.isHittable else { return false }
-    ok.tap()
-    let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
-    return XCTWaiter.wait(for: [sumiu], timeout: 2) == .completed
+    if ok.exists, ok.isHittable {
+        ok.tap()
+        let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
+        if XCTWaiter.wait(for: [sumiu], timeout: 2) == .completed { return true }
+    }
+    // Em iOS 26 (CI), o "OK" de ToolbarItemGroup(.keyboard) pode existir na barra sem ser exposto
+    // como botão filho em app.toolbars.buttons: toca no canto direito da barra acima do teclado.
+    if app.toolbars.firstMatch.exists {
+        let quadroDoTeclado = teclado.frame
+        let origem = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+        for recuo in [41.0, 30.0, 52.0] where teclado.exists {
+            origem.withOffset(CGVector(dx: quadroDoTeclado.maxX - 46, dy: quadroDoTeclado.minY - recuo)).tap()
+            let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
+            if XCTWaiter.wait(for: [sumiu], timeout: 2) == .completed { return true }
+        }
+    }
+    return !teclado.exists
 }
 
 /// Em AX5, o botão "Entrar" da TelaCodigo fica no conteúdo rolável (não no rodapé fixo).
-/// Fecha o teclado pelo OK da toolbar, aguarda o layout assentar (o safeAreaInsets.bottom do
-/// ScrollView atualiza de forma assíncrona), e rola até o botão com tentativas suficientes para
-/// alcançar conteúdo em y≈1044 numa tela de 874 pt.
 /// Em tamanho padrão (sem AX5), o botão está no rodapé fixo e é hittable imediatamente: a função
-/// retorna sem rolar.
+/// retorna sem fechar o teclado nem rolar.
+/// Quando não está hittable (AX5), fecha o teclado pelo OK da toolbar, aguarda o layout assentar
+/// e rola até o botão com tentativas suficientes para alcançar y≈1044 numa tela de 874 pt.
 func fecharTecladoERolarAteCodigoEntrar(_ app: XCUIApplication) {
-    fecharTecladoPeloOk(app)
-    // Aguarda o layout assentar após o teclado recolher: sem isso a ScrollView ainda reporta
-    // o safeAreaInsets.bottom antigo e os primeiros swipes não rolam a área correta.
     let botao = app.buttons["codigo-entrar"]
-    // Espera o botão existir antes de tentar rolar (pode estar fora do DOM em estados de erro).
     guard botao.waitForExistence(timeout: Espera.aparecer) else { return }
+    if botao.isHittable { return }
+    fecharTecladoPeloOk(app)
     if botao.isHittable { return }
     // Folga para o layout assentar após o teclado sumir.
     let layoutAssentou = XCTNSPredicateExpectation(
