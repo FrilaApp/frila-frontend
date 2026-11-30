@@ -5747,6 +5747,17 @@
         }
       }
     },
+    "Esta vaga já foi encerrada e não pode mais ser aberta para todos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta vaga já foi encerrada e não pode mais ser aberta para todos."
+          }
+        }
+      }
+    },
     "Esta vaga já foi preenchida": {
       "extractionState": "stale",
       "localizations": {
