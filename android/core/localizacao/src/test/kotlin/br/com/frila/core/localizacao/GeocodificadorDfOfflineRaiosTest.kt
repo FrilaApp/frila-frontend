@@ -80,4 +80,23 @@ class GeocodificadorDfOfflineRaiosTest {
         // Passou dos 6 km do polo: vale o centroide mais próximo.
         assertEquals("Sobradinho II", GeocodificadorDfOffline.resolverRegiaoAdministrativa(aSeteKm))
     }
+
+    @Test
+    fun `formatarExibicao so usa o polo ate 6 km`() {
+        val poloSobradinho = Coordenada(-15.6500, -47.7833)
+        val aCincoEMeio = Coordenada(-15.6150, -47.8183)
+        val aSeteKm = Coordenada(-15.6050, -47.8283)
+        assertTrue(aCincoEMeio.distanciaKmAte(poloSobradinho) in 5.3..5.7)
+        assertTrue(aSeteKm.distanciaKmAte(poloSobradinho) in 6.7..7.3)
+
+        // Dentro de 6 km do polo: sai o polo (nome igual ao da RA, então aparece só uma vez).
+        assertEquals("Sobradinho", GeocodificadorDfOffline.formatarExibicao(aCincoEMeio))
+        // Além de 6 km: sai só a RA do centroide mais próximo, sem o polo.
+        assertEquals("Sobradinho II", GeocodificadorDfOffline.formatarExibicao(aSeteKm))
+    }
+
+    @Test
+    fun `formatarExibicao longe de tudo cai no rotulo generico`() {
+        assertEquals("Brasília / DF", GeocodificadorDfOffline.formatarExibicao(Coordenada(-16.6869, -49.2648)))
+    }
 }
