@@ -48,16 +48,16 @@ internal fun BotaoAppleOficial(texto: String, aoClicar: () -> Unit, habilitado: 
         }) { itens, limites ->
             val margem = 12.dp.roundToPx()
             val minimo = FrilaMetricas.alturaBotao.roundToPx()
-            // A arte não participa da altura intrínseca: ela acompanha a altura do título.
+            // Em fonte normal tamanhoLogo == altura (48 dp); em fonte grande evita que o ícone cresça e roube largura do título.
+            val tamanhoLogo = minimo
             val titulo = itens[1].measure(limites.copy(minWidth = 0, minHeight = 0,
-                // Mesma largura de medição do Google: ícone de 20 dp + intervalo de 10 dp.
-                maxWidth = (limites.maxWidth - 2 * margem - (20.dp + 10.dp).roundToPx()).coerceAtLeast(0)))
+                maxWidth = (limites.maxWidth - 2 * margem - tamanhoLogo).coerceAtLeast(0)))
             val altura = max(minimo, titulo.height + 2 * margem)
-            val logo = itens[0].measure(androidx.compose.ui.unit.Constraints.fixed(altura, altura))
+            val logo = itens[0].measure(androidx.compose.ui.unit.Constraints.fixed(tamanhoLogo, tamanhoLogo))
             val largura = limites.constrainWidth(logo.width + titulo.width + 2 * margem)
             layout(largura, limites.constrainHeight(altura)) {
                 val inicio = (largura - logo.width - titulo.width) / 2
-                logo.placeRelative(inicio, 0)
+                logo.placeRelative(inicio, (altura - logo.height) / 2)
                 titulo.placeRelative(inicio + logo.width, (altura - titulo.height) / 2)
             }
         }

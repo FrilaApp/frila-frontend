@@ -1,10 +1,17 @@
 package br.com.frila.feature.entrada.senha
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -74,6 +81,32 @@ class LoginSocialAparenciaTest {
         tela.setContent { FrilaTheme { BotaoAppleOficial("Continuar com a Apple", {}, false) } }
         tela.onNodeWithText("Continuar com a Apple").assertIsNotEnabled()
     }
+    @Test fun appleTelaEstreitaFonteGrandeMantemRespiro() {
+        var margemPx = 0f
+        tela.setContent {
+            val densidade = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(densidade.density, 2f)) {
+                margemPx = with(LocalDensity.current) { 12.dp.toPx() }
+                FrilaTheme {
+                    Box(Modifier.width(272.dp)) {
+                        BotaoAppleOficial("Continuar com a Apple", {}, true, Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+        tela.capturar("android-depois-estreito-fonte-200")
+        val botao = tela.onRoot().fetchSemanticsNode().boundsInRoot
+        val texto = tela.onNodeWithText("Continuar com a Apple", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Texto encostou na borda esquerda (${texto.left} < ${botao.left + margemPx})",
+            texto.left >= botao.left + margemPx - 1f,
+        )
+        assertTrue(
+            "Texto encostou/ultrapassou a borda direita (${texto.right} > ${botao.right - margemPx})",
+            texto.right <= botao.right - margemPx + 1f,
+        )
+    }
+
     @Test fun claro() = capturar(false, false)
     @Test fun escuro() = capturar(true, false)
     @Test fun claroGrande() = capturar(false, true)
