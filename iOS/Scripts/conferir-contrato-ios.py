@@ -589,11 +589,15 @@ def conferir_dtos(
             "DTO" + schema_name,
         ]
         if schema.get("deprecated"):
-            # Esquema descontinuado (ex.: Contato, 0.2.122): nenhuma resposta o usa, e o app não o lê. Um
-            # struct de domínio de mesmo nome (cache de versões antigas) não é DTO do contrato.
-            avisos.append(f"Schema de objeto {schema_name} descontinuado (deprecated) no contrato; o app iOS não o lê")
-            continue
-        dto_name = next((c for c in candidates if c and c in struct_props), None)
+            # Esquema descontinuado (ex.: Contato, 0.2.122): só pula se não houver DTO correspondente;
+            # um struct de domínio de mesmo nome (cache de versões antigas) não é DTO do contrato.
+            dto_candidates = [ALIAS_DTO.get(schema_name), schema_name + "DTO", "DTO" + schema_name]
+            dto_name = next((c for c in dto_candidates if c and c in struct_props), None)
+            if not dto_name:
+                avisos.append(f"Schema de objeto {schema_name} descontinuado (deprecated) no contrato; o app iOS não o lê")
+                continue
+        else:
+            dto_name = next((c for c in candidates if c and c in struct_props), None)
         if not dto_name:
             if schema_name in SCHEMAS_NAO_CONSUMIDOS_PELO_APP:
                 avisos.append(

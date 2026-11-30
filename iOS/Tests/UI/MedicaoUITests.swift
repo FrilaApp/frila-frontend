@@ -203,8 +203,7 @@ final class MedicaoUITests: XCTestCase {
         for _ in 0..<vezes {
             XCTAssertTrue(turno.waitForExistence(timeout: 10))
             turno.tap()
-            // O telefone do exemplo do contrato (`Resources/Fixtures/contato.json`), que o dublê entrega.
-            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "+5561999990000")).firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.descendants(matching: .any)["tela-meu-turno"].waitForExistence(timeout: 10))
             voltar.tap()
         }
 

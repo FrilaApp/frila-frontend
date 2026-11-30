@@ -1114,7 +1114,6 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         "candidatos_da_vaga",
         "minhas_vagas",
         "meus_turnos",
-        "contato_do_turno",
         "situacao_da_conta",
         "estado_autenticacao",
         "historico_profissional",
