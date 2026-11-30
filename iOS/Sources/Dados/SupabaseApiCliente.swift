@@ -760,11 +760,6 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
     }
 
-    public func contatoDoTurno(id: UUID) async throws -> Contato {
-        let resposta: ContratoAPI.ContatoDTO = try await rpc("contato_do_turno", params: ContratoAPI.ID("turno_id", id))
-        return resposta.dominio()
-    }
-
     public func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho {
         let resposta: ContratoAPI.ResultadoACaminhoDTO = try await rpc("avisar_a_caminho", params: ContratoAPI.ID("turno_id", turnoID))
         return resposta.dominio()

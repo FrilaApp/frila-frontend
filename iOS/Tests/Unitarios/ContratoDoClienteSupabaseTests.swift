@@ -132,20 +132,7 @@ struct ContratoDoClienteSupabaseTests {
         #expect(resultado.aCaminhoEm == ContratoTests.aCaminho)
     }
 
-    // MARK: Contato e avaliação (RN10, RN07)
-
-    @Test("contato_do_turno manda o turno_id e lê nome, telefone, link e prazo do contato")
-    func contatoDoTurno() async throws {
-        try rpc("contato_do_turno", "contato")
-        let contato = try await cliente().contatoDoTurno(id: Self.turnoID)
-        let esperado = try ContratoTests.fixture("contato")
-
-        #expect(try corpoEnviado(para: "/rest/v1/rpc/contato_do_turno") == ["turno_id": Self.turnoID.uuidString.lowercased()])
-        #expect(contato.nome == esperado["nome"] as? String)
-        #expect(contato.telefone == esperado["telefone"] as? String)
-        #expect(contato.whatsappURL.absoluteString == esperado["whatsapp_url"] as? String)
-        #expect(contato.visivelAte == ContratoAPI.instante(try #require(esperado["visivel_ate"] as? String)))
-    }
+    // MARK: Avaliação (RN07)
 
     @Test("avaliar manda turno_id e resposta, e lê a avaliação criada")
     func avaliar() async throws {

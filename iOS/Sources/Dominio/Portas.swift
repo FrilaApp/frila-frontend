@@ -619,7 +619,6 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 
     // Turno
     func meusTurnos() async throws -> [Turno]
-    func contatoDoTurno(id: UUID) async throws -> Contato
     /// "Estou a caminho" (contrato 0.2.25): de 3 h antes até 15 min depois do início, e idempotente
     /// pelo turno. Não é presença. A porta existe; o botão fica para a v1.1 (decisão de produto).
     func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho

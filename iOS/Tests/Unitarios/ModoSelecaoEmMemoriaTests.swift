@@ -151,12 +151,7 @@ struct ModoSelecaoEmMemoriaTests {
 
         let confirmacao = try await cena.api.escolherCandidato(candidaturaID: escolhida)
 
-        // A confirmação não leva contato ao app. O servidor simulado ainda guarda o do profissional
-        // escolhido, até 7 dias depois do fim; a Fase 2 do contato fora do app o retira.
-        let contato = try await cena.api.contatoDoTurno(id: confirmacao.turnoID)
-        #expect(contato.nome == Cena.bruno.nome)
-        #expect(contato.visivelAte == cena.inicio.addingTimeInterval(4 * hora + 7 * 24 * hora))
-
+        // A confirmação não leva contato ao app (0.2.122): o profissional escolhido aparece só na posição.
         let vaga = try await cena.vagaNoPainel()
         #expect(vaga.estado == .preenchida)
         #expect(vaga.candidatosPendentes == 0)
@@ -485,7 +480,7 @@ struct ModoSelecaoEmMemoriaTests {
         let turno = try #require(try await cena.api.meusTurnos().first)
         #expect(turno.id == confirmacao.turnoID && turno.vaga.id == cena.vagaID)
         #expect(turno.contraparte.tipo == .estabelecimento)
-        #expect(try await cena.api.contatoDoTurno(id: turno.id).nome == turno.contraparte.nome)
+        #expect(turno.contato == nil && turno.contatoVisivelAte == nil)
         #expect(try await cena.api.minhasCandidaturas().map(\.estado) == [.aceita])
         await #expect(throws: ErroDaApi(codigo: .candidaturaIndisponivel)) { _ = try await cena.api.retirarCandidatura(id: minha) }
         // Reenviar a candidatura devolve o turno já confirmado, mesmo com a vaga cheia.
@@ -540,8 +535,7 @@ struct ModoSelecaoEmMemoriaTests {
         #expect(candidatos.map(\.profissional.nome) == ["Ana Cunha", "Bruno Tavares", "Carla Menezes", "Diego Rocha"])
         #expect(candidatos.map(\.criadaEm) == candidatos.map(\.criadaEm).sorted())
 
-        let confirmacao = try await api.escolherCandidato(candidaturaID: candidatos[2].candidaturaID)
-        #expect(try await api.contatoDoTurno(id: confirmacao.turnoID).nome == "Carla Menezes")
+        _ = try await api.escolherCandidato(candidaturaID: candidatos[2].candidaturaID)
         #expect(try await api.candidatosDaVaga(id: vaga.id).isEmpty)
     }
 
@@ -611,7 +605,7 @@ struct ModoSelecaoEmMemoriaTests {
         let turno = try #require(try await api.meusTurnos().first)
         #expect(turno.id == UUID(uuidString: "84000000-0000-0000-0000-000000000001"))
         #expect(turno.vaga.id == minha.vaga.id)
-        #expect(try await api.contatoDoTurno(id: turno.id).nome == turno.contraparte.nome)
+        #expect(turno.contato == nil && turno.contatoVisivelAte == nil)
         // A escolhida não se retira, e candidatar-se de novo devolve o mesmo turno.
         await #expect(throws: ErroDaApi(codigo: .candidaturaIndisponivel)) { try await api.retirarCandidatura(id: minha.id) }
         #expect(try await api.candidatar(vagaID: minha.vaga.id).turnoID == turno.id)

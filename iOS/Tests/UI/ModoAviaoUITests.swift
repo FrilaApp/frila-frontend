@@ -6,8 +6,8 @@ import XCTest
 /// contato aparece, com ou sem rede (contato fora do app).
 @MainActor
 final class ModoAviaoUITests: XCTestCase {
-    /// O telefone do exemplo do contrato (`Resources/Fixtures/contato.json`), que o dublê ainda entrega
-    /// como contato do turno: o app não pode mostrá-lo.
+    /// O telefone do exemplo do contrato, que o dublê entregava como contato do turno até o contrato
+    /// 0.2.122: o app não pode mostrá-lo.
     private static let telefoneDoDuble = "+5561999990000"
 
     private func telefone(_ app: XCUIApplication) -> XCUIElement {

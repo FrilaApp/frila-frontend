@@ -20,7 +20,7 @@ struct ContratoTests {
     @Test("As fixtures declaram a versão do contrato espelhado")
     func versao() throws {
         struct Versao: Decodable { let version: String }
-        #expect(try FixturesDoContrato.carregar("contract-version", como: Versao.self).version == "0.2.121")
+        #expect(try FixturesDoContrato.carregar("contract-version", como: Versao.self).version == "0.2.122")
     }
 
     @Test("Fixtures da 0.2.31 cobrem turno cancelado, avaliação dada e servidor anterior")
@@ -94,8 +94,7 @@ struct ContratoTests {
         #expect(turno.vaga.regiaoAdministrativa == "Plano Piloto")
         #expect(turno.aCaminhoEm == Self.aCaminho)
 
-        let contato = try FixturesDoContrato.carregar("contato", como: ContratoAPI.ContatoDTO.self).dominio()
-        #expect(contato.visivelAte == turno.contatoVisivelAte)
+        #expect(turno.contatoVisivelAte == nil)
     }
 
     @Test("Painel, registro, avaliação e configuração do contrato viram domínio")

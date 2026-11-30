@@ -226,8 +226,8 @@ struct MinhasVagasTests {
         #expect(SecaoMinhasVagas.allCases.allSatisfy { vm.vagas(na: $0).isEmpty })
     }
 
-    @Test("Dublê entrega perfil público e contato da posição confirmada")
-    func confirmadoTemPerfilPublicoEContatoLiberado() async throws {
+    @Test("Dublê entrega o perfil público da posição confirmada, e o turno sem contato (0.2.122)")
+    func confirmadoTemPerfilPublicoSemContato() async throws {
         let api = ApiClienteEmMemoria(cenario: .painelContratante, relogio: RelogioFixo(agora: agora))
         let estabelecimento = try estabelecimento()
         let periodo = try Periodo(inicio: agora.addingTimeInterval(-86_400), fim: agora.addingTimeInterval(365 * 86_400))
@@ -235,15 +235,15 @@ struct MinhasVagasTests {
         let posicao = try #require(painel.vagas.first?.posicoes.first(where: { $0.estado == .confirmada }))
         let perfil = try #require(posicao.profissional)
         let turnoID = try #require(posicao.turnoID)
-        let contato = try await api.contatoDoTurno(id: turnoID)
+        let turno = try #require(try await api.meusTurnos().first { $0.id == turnoID })
 
         #expect(painel.vagas.first?.oculta == false)
         #expect(posicao.aCaminhoEm == nil)
         #expect(perfil.tipo == .profissional)
         #expect(perfil.nome == "Ana Cunha")
         #expect(perfil.reputacao.taxaComparecimento != nil)
-        #expect(contato.nome == perfil.nome)
-        #expect(contato.estaVisivel(em: agora))
+        #expect(turno.contato == nil)
+        #expect(turno.contatoVisivelAte == nil)
     }
 
     @Test("Publicar e abrir o painel no mesmo dublê mostra a vaga nova no topo")

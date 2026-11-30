@@ -23,7 +23,7 @@
         "turnos_realizados": 19
       }
     },
-    "contato_visivel_ate": "2026-10-17T01:00:00Z",
+    "contato_visivel_ate": null,
     "a_caminho_em": "2026-10-09T19:40:12Z",
     "checkin_em": "2026-10-09T20:52:31.204+00:00",
     "checkin_tipo": "geolocalizado",

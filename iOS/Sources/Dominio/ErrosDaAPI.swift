@@ -4,6 +4,8 @@ public enum CodigoErroAPI: String, Codable, CaseIterable, Sendable {
     case naoAutenticado = "nao_autenticado"
     case semPermissao = "sem_permissao"
     case contatoExpirado = "contato_expirado"
+    /// `contato_do_turno` desativada na 0.2.122 (`410`): o Frila não troca contato entre as partes.
+    case contatoDescontinuado = "contato_descontinuado"
     case naoEncontrado = "nao_encontrado"
     case posicaoJaPreenchida = "posicao_ja_preenchida"
     case vagaEncerrada = "vaga_encerrada"

@@ -46,7 +46,7 @@ struct ApiEmMemoriaTests {
         #expect(turno.vaga.id == publicada.vagaID)
         #expect(turno.contraparte.id == casa.id)
         #expect(turno.contato == nil)
-        #expect(try await api.contatoDoTurno(id: turnoID).nome == casa.nome)
+        #expect(turno.contatoVisivelAte == nil)
 
         await #expect(throws: ErroDaApi(codigo: .posicaoJaPreenchida)) { try await api.candidatar(vagaID: publicada.vagaID) }
         #expect(try await api.vagasAbertas().contains { $0.id == publicada.vagaID } == false)
@@ -75,7 +75,6 @@ struct ApiEmMemoriaTests {
         let candidatura = try await api.candidatar(vagaID: vaga.id)
         let turnoID = try #require(candidatura.turnoID)
         #expect(try await api.meusTurnos().map(\.id) == [turnoID])
-        _ = try await api.contatoDoTurno(id: turnoID)
 
         await #expect(throws: ErroDaApi(codigo: .registroNoFuturo)) {
             try await api.fazerCheckin(turnoID: turnoID, distanciaMetros: 10, registradoEm: .now.addingTimeInterval(3_600))

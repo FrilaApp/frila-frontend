@@ -1136,7 +1136,7 @@ private struct TelaMeuTurnoParaTeste: View {
                 let vaga = VagaResumo(id: UUID(), funcao: "Garçom", local: "Bar do Lago", regiaoAdministrativa: "Plano Piloto", periodo: periodo, valor: Dinheiro(centavos: 15000))
                 let reputacao = Reputacao(positivas: 10, total: 10, taxaComparecimento: nil, turnosConsiderados: 0, turnosRealizados: 0)
                 let contraparte = PerfilPublico(id: UUID(), tipo: .estabelecimento, nome: "Bar do Lago", reputacao: reputacao)
-                let turno = Turno(id: UUID(), posicaoID: UUID(), vaga: vaga, contraparte: contraparte, contatoVisivelAte: fim.addingTimeInterval(86400), verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false)
+                let turno = Turno(id: UUID(), posicaoID: UUID(), vaga: vaga, contraparte: contraparte, verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false)
                 viewModel = MeuTurnoViewModel(turno: turno, api: api)
             }
         }
@@ -1177,7 +1177,7 @@ private struct TelaPresencaParaTeste: View {
                 let vaga = VagaResumo(id: UUID(), funcao: "Garçom", local: "Bar do Lago", regiaoAdministrativa: "Plano Piloto", periodo: periodo, valor: Dinheiro(centavos: 15000))
                 let reputacao = Reputacao(positivas: 10, total: 10, taxaComparecimento: nil, turnosConsiderados: 0, turnosRealizados: 0)
                 let contraparte = PerfilPublico(id: UUID(), tipo: .estabelecimento, nome: "Bar do Lago", reputacao: reputacao)
-                let turno = Turno(id: UUID(), posicaoID: UUID(), vaga: vaga, contraparte: contraparte, contatoVisivelAte: fim.addingTimeInterval(86400), verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false)
+                let turno = Turno(id: UUID(), posicaoID: UUID(), vaga: vaga, contraparte: contraparte, verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false)
                 let pVM = PresencaDoTurnoViewModel(turno: turno, api: api, localizacao: localizacao)
                 let mVM = MeuTurnoViewModel(turno: turno, api: api, presenca: pVM)
                 presencaVM = pVM
