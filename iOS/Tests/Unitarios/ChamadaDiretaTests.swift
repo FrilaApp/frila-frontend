@@ -264,10 +264,11 @@ struct ChamadaDiretaRecusaVisivelTests {
         conferirRecusaVisivel(segunda, mensagem: TextosChamadaDireta.jaAberta)
     }
 
-    @Test("Recusa do servidor vira o texto dela, também a que a folha não conhece e o 500", arguments: [
+    @Test("Recusa do servidor vira o texto dela; o 500 vira o texto genérico", arguments: [
         (ErroDaApi(codigo: .limiteDeChamadas), TextosChamadaDireta.limite),
         (ErroDaApi(codigo: .profissionalIndisponivel, detalhes: "agenda_cheia"), TextosChamadaDireta.indisponivel),
-        (ErroDaApi(codigo: .trabalhoJaAberto), TextosChamadaDireta.erro),
+        (ErroDaApi(codigo: .trabalhoJaAberto, detalhes: "c1000000-0000-0000-0000-000000000002"),
+         TextosChamadaDireta.trabalhoJaAberto),
         // O 500 do PostgREST (com o código do Postgres) e o 500 sem corpo, pelo mesmo decodificador do app.
         (DecodificadorErroAPI.mapear(codigo: "XX000", detalhes: nil), TextosChamadaDireta.erro),
         (DecodificadorErroAPI.mapear(statusCode: 500, dados: Data()), TextosChamadaDireta.erro),
@@ -341,6 +342,7 @@ struct ChamadaDiretaReenvioTests {
     @Test("Recusa definitiva destrava os campos; o reenvio leva o que mudou, com chave nova", arguments: [
         ErroDaApi(codigo: .campoInvalido, detalhes: "valor_centavos"),
         ErroDaApi(codigo: .chamadaJaAberta),
+        ErroDaApi(codigo: .trabalhoJaAberto, detalhes: "c1000000-0000-0000-0000-000000000002"),
         ErroDaApi(codigo: .profissionalIndisponivel, detalhes: "antecedencia_insuficiente"),
         ErroDaApi(codigo: .limiteDeChamadas),
         ErroDaApi(codigo: .semPermissao, detalhes: "recurso_desligado"),

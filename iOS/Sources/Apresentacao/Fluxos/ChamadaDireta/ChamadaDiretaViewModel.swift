@@ -228,6 +228,7 @@ public final class ChamadaDiretaViewModel {
         switch (erro as? ErroDaApi)?.codigo {
         case .campoInvalido where (erro as? ErroDaApi)?.detalhes == "valor_centavos": TextosChamadaDireta.valorInvalido
         case .chamadaJaAberta: TextosChamadaDireta.jaAberta
+        case .trabalhoJaAberto: TextosChamadaDireta.trabalhoJaAberto
         case .chamadaIndisponivel, .profissionalIndisponivel, .naoEncontrado: TextosChamadaDireta.indisponivel
         case .limiteDeChamadas: TextosChamadaDireta.limite
         case .recursoDesligado: TextosChamadaDireta.desligado
