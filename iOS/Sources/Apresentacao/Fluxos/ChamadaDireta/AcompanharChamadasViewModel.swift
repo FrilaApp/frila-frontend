@@ -74,15 +74,14 @@ public final class AcompanharChamadasViewModel {
             _ = try await api.cancelarChamada(id: chamadaID)
             sucessoMensagem = TextosChamadaDireta.chamadaCanceladaSucesso
             await carregar()
-        } catch let apiErro as ErroDaApi {
-            if apiErro.codigo == .chamadaIndisponivel {
-                erro = "A chamada já foi respondida ou não pode mais ser cancelada."
-            } else {
-                erro = TextosChamadaDireta.erro
-            }
-            await carregar()
         } catch {
-            erro = TextosChamadaDireta.erro
+            let mensagem = (error as? ErroDaApi)?.codigo == .chamadaIndisponivel
+                ? TextosChamadaDireta.chamadaJaRespondida
+                : TextosChamadaDireta.erro
+            // Recusada ou não, a lista é relida: o estado da chamada pode ter mudado do outro lado. O texto vem depois
+            // do `carregar()`, que zera o `erro`.
+            await carregar()
+            erro = mensagem
         }
     }
 
