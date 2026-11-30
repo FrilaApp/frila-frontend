@@ -70,7 +70,7 @@ public struct TelaEntradaComSenha: View {
                                 textContentType: .username,
                                 returnKeyType: .next
                             )
-                            .frame(height: FrilaMetrica.alturaDoCampo)
+                            .frame(minHeight: FrilaMetrica.alturaDoCampo)
                             .zIndex(1)
                             .accessibilityLabel(Text("E-mail", bundle: bundleApresentacao))
                             .accessibilityIdentifier("entrada-senha-email")

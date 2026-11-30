@@ -55,7 +55,7 @@ public struct TelaRecuperacaoSenha: View {
                             textContentType: .emailAddress,
                             returnKeyType: .send
                         )
-                        .frame(height: FrilaMetrica.alturaDoCampo)
+                        .frame(minHeight: FrilaMetrica.alturaDoCampo)
                         .zIndex(1)
                         .accessibilityLabel(Text("E-mail", bundle: bundleApresentacao))
                         .accessibilityIdentifier("recuperacao-email")

@@ -51,7 +51,7 @@ struct CampoEmailComDominio: View {
     /// Largura mínima da área de gestos quando o texto já ocupa quase todo o campo.
     private let larguraMinimaDaArea: CGFloat = 56
 
-    private var altura: CGFloat { FrilaMetrica.alturaDoCampo }
+    @ScaledMetric(relativeTo: .body) private var altura: CGFloat = FrilaMetrica.alturaDoCampo
     private var raioDoCampo: CGFloat { FrilaRaio.entrada }
     private var raioDaCapsula: CGFloat { max(raioDoCampo - respiro, 0) }
     private var reservaDireita: CGFloat { larguraDaCapsula + respiro * 2 }
@@ -218,6 +218,7 @@ struct CampoEmailComDominio: View {
             .animation(FrilaMovimento.animacao(.snappy(duration: 0.18), reduzir: reduzirMovimento || preenchendo), value: sugestaoAtual != nil)
             .animation(FrilaMovimento.animacao(estendido ? MovimentoDoCampo.expandir : MovimentoDoCampo.recolher, reduzir: reduzirMovimento), value: estendido)
         }
+        .frame(maxWidth: .infinity)
         .frame(height: altura)
         .onAppear { controle?.completarAntesDeEnviar = completarAntesDeEnviar }
         .onChange(of: sugestao?.prefixo) { _, _ in
@@ -982,9 +983,16 @@ private struct CampoEmailNativo: UIViewRepresentable {
         campo.textColor = FrilaCor.textoUIKit
         campo.placeholder = "nome@exemplo.com"
         campo.accessibilityIdentifier = identificadorAcessibilidade
+        campo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        campo.setContentHuggingPriority(.defaultLow, for: .horizontal)
         campo.addTarget(context.coordinator, action: #selector(Coordenador.editou(_:)), for: .editingChanged)
         foco.campo = campo
         return campo
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: CampoComMargens, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height else { return nil }
+        return CGSize(width: width, height: height)
     }
 
     func updateUIView(_ campo: CampoComMargens, context: Context) {
