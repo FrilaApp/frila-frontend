@@ -65,6 +65,30 @@ func fecharTecladoPeloOk(_ app: XCUIApplication) -> Bool {
     return XCTWaiter.wait(for: [sumiu], timeout: 2) == .completed
 }
 
+/// Em AX5, o botão "Entrar" da TelaCodigo fica no conteúdo rolável (não no rodapé fixo).
+/// Fecha o teclado pelo OK da toolbar, aguarda o layout assentar (o safeAreaInsets.bottom do
+/// ScrollView atualiza de forma assíncrona), e rola até o botão com tentativas suficientes para
+/// alcançar conteúdo em y≈1044 numa tela de 874 pt.
+/// Em tamanho padrão (sem AX5), o botão está no rodapé fixo e é hittable imediatamente: a função
+/// retorna sem rolar.
+func fecharTecladoERolarAteCodigoEntrar(_ app: XCUIApplication) {
+    fecharTecladoPeloOk(app)
+    // Aguarda o layout assentar após o teclado recolher: sem isso a ScrollView ainda reporta
+    // o safeAreaInsets.bottom antigo e os primeiros swipes não rolam a área correta.
+    let botao = app.buttons["codigo-entrar"]
+    // Espera o botão existir antes de tentar rolar (pode estar fora do DOM em estados de erro).
+    guard botao.waitForExistence(timeout: Espera.aparecer) else { return }
+    if botao.isHittable { return }
+    // Folga para o layout assentar após o teclado sumir.
+    let layoutAssentou = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "hittable == true"),
+        object: botao
+    )
+    if XCTWaiter.wait(for: [layoutAssentou], timeout: 1.5) == .completed { return }
+    // O layout ainda não assentou: rola com mais tentativas.
+    trazerParaAJanela(botao, em: app, tentativas: 8)
+}
+
 /// O formulário de publicar vaga (o Estúdio de Criação) na tela. A barra do Estúdio mostra
 /// "Publicar vaga, etapa n de 3" no lugar do título "Nova vaga" do formulário antigo.
 @discardableResult

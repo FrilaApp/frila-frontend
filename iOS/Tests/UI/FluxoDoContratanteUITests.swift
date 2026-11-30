@@ -213,15 +213,12 @@ final class FluxoDoContratanteUITests: XCTestCase {
         tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
         let codigo = app.textFields["Código de acesso"]
         XCTAssertTrue(codigo.waitForExistence(timeout: 10))
-        // Em tamanho padrão, o botão "Entrar" fica no rodapé ancorado (fixo).
-        // Em AX5, fica no conteúdo rolável. trazerParaAJanela funciona nos dois casos.
         trazerParaAJanela(codigo, em: app)
         codigo.tap()
         codigo.typeText("123456")
-        // Em AX5, fecha o teclado pelo OK da toolbar antes de rolar até o botão Entrar.
-        // Em tamanho padrão, fecharTecladoPeloOk retorna false (sem OK) e nada muda.
-        fecharTecladoPeloOk(app)
-        trazerParaAJanela(app.buttons["codigo-entrar"], em: app)
+        // Em AX5, fecha teclado pelo OK e aguarda layout assentar antes de rolar ao botão.
+        // Em tamanho padrão, o botão já é hittable no rodapé fixo e a função retorna imediatamente.
+        fecharTecladoERolarAteCodigoEntrar(app)
         tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
 
