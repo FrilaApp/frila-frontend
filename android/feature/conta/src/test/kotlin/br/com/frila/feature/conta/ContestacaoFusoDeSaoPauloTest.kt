@@ -86,7 +86,7 @@ class ContestacaoFusoDeSaoPauloTest {
             buscarSituacao = {
                 SituacaoDaContaDto(
                     estado = "suspensa",
-                    suspensao = SuspensaoDaContaDto(motivo = "Faltas sem aviso", desde = "2026-11-10T12:00:00Z", contestacao = protocolo(prazo = "2026-11-17")),
+                    suspensao = SuspensaoDaContaDto(motivo = "Faltas sem aviso", desde = "2026-11-10T01:30:00Z", contestacao = protocolo(prazo = "2026-11-17")),
                 )
             },
             contestar = { error("o teste não contesta") },
@@ -98,13 +98,14 @@ class ContestacaoFusoDeSaoPauloTest {
         vm.carregar()
 
         assertTrue(vm.estado.value.emAnalise)
+        assertEquals("09/11/2026", vm.estado.value.desde)
         assertEquals("17/11/2026", vm.estado.value.protocolo?.enviadoEm)
     }
 
     @Test
     fun `conta suspensa contesta as 01h30Z e a analise vale ate o prazo em Sao Paulo`() {
         val vm = ContaSuspensaViewModel(
-            buscarSituacao = { SituacaoDaContaDto(estado = "suspensa", suspensao = SuspensaoDaContaDto(motivo = "Faltas sem aviso", desde = "2026-11-10T12:00:00Z", contestacao = null)) },
+            buscarSituacao = { SituacaoDaContaDto(estado = "suspensa", suspensao = SuspensaoDaContaDto(motivo = "Faltas sem aviso", desde = "2026-11-10T01:30:00Z", contestacao = null)) },
             contestar = { protocolo(prazo = "2026-11-17") },
             aoReativar = {},
             relogio = { Instant.parse("2026-11-18T01:00:00Z") },
@@ -117,6 +118,7 @@ class ContestacaoFusoDeSaoPauloTest {
         vm.enviarContestacao()
 
         assertTrue(vm.estado.value.emAnalise)
+        assertEquals("09/11/2026", vm.estado.value.desde)
         assertEquals("17/11/2026", vm.estado.value.protocolo?.enviadoEm)
     }
 }
