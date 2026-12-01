@@ -182,6 +182,23 @@ class TelaEscalaDeEventoTest {
     }
 
     @Test
+    fun `falha ao carregar as funcoes mostra o aviso e o botao tentar novamente, nao o de reenvio`() {
+        val vm = EscalaDeEventoViewModel(
+            estabelecimento = EstabelecimentoDaVaga("e1", "CLS 408, Bloco B, Loja 12", "Plano Piloto", CoordenadaDto(-15.7942, -47.8822)),
+            buscarFuncoes = { error("sem rede") },
+            enviarEscala = { error("não deveria publicar") },
+            relogio = { base },
+            novaChave = { "chave-1" },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        montar(vm)
+
+        rule.onNodeWithText("Não foi possível carregar as funções.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Tentar novamente").performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Tentar de novo").assertCountEquals(0)
+    }
+
+    @Test
     fun `sem rede a escala fica pendente e o botao vira tentar de novo, o rotulo que a incerta cita`() {
         montar(viewModel(falhar = true))
         preencherPrimeiraVaga()
@@ -192,7 +209,7 @@ class TelaEscalaDeEventoTest {
         rule.onNodeWithText("Tentar de novo").assertIsEnabled()
         assertTrue(TextosEscala.ERRO_INCERTA.contains("Toque em Tentar de novo:"))
         rule.onAllNodesWithText("Tentar novamente").assertCountEquals(0)
-        rule.onNodeWithText(TextosEscala.PENDENTE).assertIsDisplayed()
+        rule.onNodeWithText("A publicação não foi concluída. Toque em Tentar de novo: a mesma escala é reenviada, sem criar outra.").assertIsDisplayed()
         // Pendente: o texto é o da tentativa incerta (iOS), nunca "Nada foi publicado".
         rule.onNodeWithText("Não sabemos se a escala foi publicada. Toque em Tentar de novo: a mesma escala é enviada, sem repetir vagas. Se fechar o app, confira em Minhas vagas antes de publicar de novo.").assertIsDisplayed()
         rule.onNodeWithText("Não foi possível publicar a escala. Nada foi publicado. Tente novamente.").assertDoesNotExist()

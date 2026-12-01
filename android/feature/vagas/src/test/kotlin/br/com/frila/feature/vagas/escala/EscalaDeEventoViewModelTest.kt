@@ -590,6 +590,7 @@ class EscalaDeEventoViewModelTest {
         Recusa(HttpStatusCode.Forbidden, "sem_permissao", null, ErroGlobalEscala.SEM_PERMISSAO),
         Recusa(HttpStatusCode.Forbidden, "sem_permissao", "conta_suspensa", ErroGlobalEscala.CONTA_SUSPENSA),
         Recusa(HttpStatusCode.UnprocessableEntity, "perfil_incompativel", null, ErroGlobalEscala.PERFIL_INCOMPATIVEL),
+        Recusa(HttpStatusCode.Forbidden, "conta_suspensa", null, ErroGlobalEscala.CONTA_SUSPENSA),
         Recusa(HttpStatusCode.NotFound, "nao_encontrado", null, ErroGlobalEscala.GENERICO),
     )
 
