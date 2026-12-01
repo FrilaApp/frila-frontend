@@ -199,6 +199,34 @@ class FuncoesEHorariosViewModelTest {
     }
 
     @Test
+    fun `janelas do mesmo dia e mesmo inicio se ordenam pelo fim`() = runBlocking {
+        val servidor = ServidorFalso()
+        val vm = servidor.viewModel()
+        vm.carregar().join()
+        vm.removerJanela(janelaSegunda)
+
+        // Entram na ordem inversa da esperada, para que só o fim as ordene.
+        vm.adicionarJanela(diaSemana = 1, inicio = "08:00", fim = "16:00")
+        vm.adicionarJanela(diaSemana = 1, inicio = "08:00", fim = "09:30")
+
+        assertEquals(listOf("09:30", "16:00"), vm.estado.value.disponibilidades.map { it.fim })
+    }
+
+    @Test
+    fun `a ordem compara horas e minutos como minutos do dia`() = runBlocking {
+        val servidor = ServidorFalso()
+        val vm = servidor.viewModel()
+        vm.carregar().join()
+        vm.removerJanela(janelaSegunda)
+
+        // 07:59 vem antes de 08:00 (479 < 480 min); somar hora + minuto daria 66 > 8.
+        vm.adicionarJanela(diaSemana = 1, inicio = "08:00", fim = "12:00")
+        vm.adicionarJanela(diaSemana = 1, inicio = "07:59", fim = "12:00")
+
+        assertEquals(listOf("07:59", "08:00"), vm.estado.value.disponibilidades.map { it.inicio })
+    }
+
+    @Test
     fun `validacao de formato recusa entradas invalidas`() = runBlocking {
         val servidor = ServidorFalso()
         val vm = servidor.viewModel()
@@ -206,6 +234,49 @@ class FuncoesEHorariosViewModelTest {
         val resultadoInvalido = vm.adicionarJanela(diaSemana = 1, inicio = "abc", fim = "16:00")
         assertFalse(resultadoInvalido)
         assertEquals("Informe horários válidos no formato HH:mm.", vm.estado.value.erroValidacaoHorario)
+    }
+
+    // ---- O8VICMDx: as bordas da hora, como o contrato pede (HoraDoDia ^([01][0-9]|2[0-3]):[0-5][0-9]$) ----
+
+    @Test
+    fun `23h59 e a ultima hora aceita, e 24h00 e recusada`() {
+        val vm = ServidorFalso().viewModel()
+
+        assertTrue(vm.adicionarJanela(diaSemana = 1, inicio = "22:00", fim = "23:59"))
+        assertFalse(vm.adicionarJanela(diaSemana = 2, inicio = "24:00", fim = "02:00"))
+        assertEquals(TextosFuncoesEHorarios.ERRO_FORMATO_HORA, vm.estado.value.erroValidacaoHorario)
+    }
+
+    @Test
+    fun `minuto 60 e recusado`() {
+        val vm = ServidorFalso().viewModel()
+
+        assertFalse(vm.adicionarJanela(diaSemana = 3, inicio = "10:60", fim = "12:00"))
+        assertEquals(TextosFuncoesEHorarios.ERRO_FORMATO_HORA, vm.estado.value.erroValidacaoHorario)
+    }
+
+    @Test
+    fun `hora e minuto de um digito ficam com dois digitos na janela`() {
+        val vm = ServidorFalso().viewModel()
+
+        assertTrue(vm.adicionarJanela(diaSemana = 2, inicio = "8:5", fim = "9:00"))
+
+        val janela = vm.estado.value.disponibilidades.single { it.diaSemana == 2 }
+        assertEquals("08:05", janela.inicio)
+        assertEquals("09:00", janela.fim)
+    }
+
+    @Test
+    fun `a hora de um digito chega ao servidor com dois digitos`() {
+        val servidor = ServidorFalso()
+        val vm = servidor.viewModel()
+        runBlocking { vm.carregar().join() }
+
+        assertTrue(vm.adicionarJanela(diaSemana = 4, inicio = "8:00", fim = "16:30"))
+        runBlocking { vm.salvar().join() }
+
+        val enviadas = servidor.atualizacoes.single().disponibilidades.orEmpty()
+        assertTrue("enviadas: $enviadas", enviadas.any { it.diaSemana == 4 && it.inicio == "08:00" && it.fim == "16:30" })
     }
 
     @Test

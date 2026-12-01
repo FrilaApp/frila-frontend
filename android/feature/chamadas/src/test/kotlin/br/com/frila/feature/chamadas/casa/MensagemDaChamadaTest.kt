@@ -18,6 +18,28 @@ class MensagemDaChamadaTest {
         mensagemDaChamada(assertThrows<ErroDaApi> { runBlocking { rede.chamadas.minhasChamadas() } })
     }
 
+    private fun mensagemDaFolhaPara(status: HttpStatusCode, codigo: String, detalhes: String? = null): String = runBlocking {
+        val rede = RedeDeTeste().apply { recusa("minhas_chamadas", status, codigo, detalhes) }
+        mensagemDaFolha(assertThrows<ErroDaApi> { runBlocking { rede.chamadas.minhasChamadas() } })
+    }
+
+    @Test
+    fun `409 trabalho_ja_aberto na folha devolve o texto proprio, enquanto mensagemDaChamada segue generica para a busca`() {
+        val vagaId = "55555555-5555-5555-5555-555555555555"
+        assertEquals(
+            TextosChamadaCasa.TRABALHO_JA_ABERTO,
+            mensagemDaFolhaPara(HttpStatusCode.Conflict, "trabalho_ja_aberto", vagaId),
+        )
+        assertEquals(
+            TextosChamadaCasa.TRABALHO_JA_ABERTO,
+            mensagemDaFolhaPara(HttpStatusCode.Conflict, "trabalho_ja_aberto"),
+        )
+        assertEquals(
+            TextosChamadaCasa.ERRO,
+            mensagemPara(HttpStatusCode.Conflict, "trabalho_ja_aberto", vagaId),
+        )
+    }
+
     @Test
     fun `valor zero ou negativo na vaga direta nova pede para conferir o valor (contrato 0_2_116)`() {
         assertEquals(TextosChamadaCasa.VALOR_INVALIDO, mensagemPara(HttpStatusCode.UnprocessableEntity, "campo_invalido", "valor_centavos"))
