@@ -140,7 +140,7 @@ public struct TelaCodigo: View {
                     #endif
                 }
                 .onChange(of: viewModel.erro) { _, novoErro in
-                    if novoErro != nil {
+                    if novoErro != nil, viewModel.erroRejeitaOCodigo {
                         codigoComErro = viewModel.codigo
                     }
                 }

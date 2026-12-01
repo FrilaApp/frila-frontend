@@ -97,6 +97,7 @@ struct AutenticacaoTests {
         let destino = await vm.confirmarCodigo()
         #expect(destino == nil)
         #expect(vm.erro == "Código incorreto. Confira os números e tente novamente.")
+        #expect(vm.erroRejeitaOCodigo)
     }
 
     @Test("CodigoViewModel: 403 otp_expired logo depois de pedir o código é código errado, não expirado")
@@ -109,6 +110,7 @@ struct AutenticacaoTests {
         let destino = await vm.confirmarCodigo()
         #expect(destino == nil)
         #expect(vm.erro == "Código incorreto. Confira os números e tente novamente.")
+        #expect(vm.erroRejeitaOCodigo)
     }
 
     @Test("CodigoViewModel rejeita código expirado com mensagem própria")
@@ -123,6 +125,43 @@ struct AutenticacaoTests {
         let destino = await vm.confirmarCodigo()
         #expect(destino == nil)
         #expect(vm.erro == "Código expirado. Peça um novo código para continuar.")
+        #expect(vm.erroRejeitaOCodigo)
+    }
+
+    @Test("CodigoViewModel: erro de conexão na confirmação não trava o mesmo código")
+    func erroDeConexaoNaoTravaMesmoCodigo() async {
+        let api = ApiCodigoComErro(erroConfirmar: ErroDaApi(codigo: .semRede))
+        let vm = CodigoViewModel(api: api, email: "teste@frila.app")
+        vm.codigo = "123456"
+
+        let destino = await vm.confirmarCodigo()
+        #expect(destino == nil)
+        #expect(vm.erro != nil)
+        #expect(!vm.erroRejeitaOCodigo)
+    }
+
+    @Test("CodigoViewModel: erro de servidor na confirmação não trava o mesmo código")
+    func erroDeServidorNaoTravaMesmoCodigo() async {
+        let api = ApiCodigoComErro(erroConfirmar: ErroDaApi(codigo: .respostaInvalida))
+        let vm = CodigoViewModel(api: api, email: "teste@frila.app")
+        vm.codigo = "123456"
+
+        let destino = await vm.confirmarCodigo()
+        #expect(destino == nil)
+        #expect(vm.erro != nil)
+        #expect(!vm.erroRejeitaOCodigo)
+    }
+
+    @Test("CodigoViewModel: falha no reenvio não trava o mesmo código")
+    func falhaDeReenvioNaoTravaMesmoCodigo() async {
+        let api = ApiCodigoComErro(erroReenviar: ErroDaApi(codigo: .semRede))
+        let vm = CodigoViewModel(api: api, email: "teste@frila.app")
+        vm.codigo = "123456"
+        vm.segundosRestantes = 0
+
+        await vm.reenviarCodigo()
+        #expect(vm.erro != nil)
+        #expect(!vm.erroRejeitaOCodigo)
     }
 
     @Test("CodigoViewModel: um segundo antes da validade ainda é código incorreto")
@@ -1062,4 +1101,29 @@ private final class RelogioDeAutenticacao: Relogio, @unchecked Sendable {
     private var instante = Date(timeIntervalSince1970: 1_790_000_000)
     var agora: Date { instante }
     func avancar(_ segundos: TimeInterval) { instante = instante.addingTimeInterval(segundos) }
+}
+
+private final class ApiCodigoComErro: ApiClienteEncaminhador, @unchecked Sendable {
+    private let erroConfirmar: (any Error)?
+    private let erroReenviar: (any Error)?
+
+    init(erroConfirmar: (any Error)? = nil, erroReenviar: (any Error)? = nil) {
+        self.erroConfirmar = erroConfirmar
+        self.erroReenviar = erroReenviar
+        super.init(base: ApiClienteEmMemoria())
+    }
+
+    override func confirmarDispositivoOTP(
+        origem: OrigemConfirmacaoDispositivoOTP,
+        codigo: String,
+        lembrarDispositivo: Bool
+    ) async throws -> ResultadoConfirmacaoDispositivoOTP {
+        if let erroConfirmar { throw erroConfirmar }
+        return try await super.confirmarDispositivoOTP(origem: origem, codigo: codigo, lembrarDispositivo: lembrarDispositivo)
+    }
+
+    override func solicitarCodigo(email: String) async throws {
+        if let erroReenviar { throw erroReenviar }
+        try await super.solicitarCodigo(email: email)
+    }
 }
