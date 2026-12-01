@@ -107,6 +107,7 @@ internal fun CampoDoCodigo(turno: ItemTurno) {
             aoClicar = { viewModel.validar(texto) },
             modifier = Modifier.fillMaxWidth(),
             habilitado = !enviando && RegraDePresenca.formatoDoCodigoValido(texto),
+            carregando = enviando,
         )
     }
 }
