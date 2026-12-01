@@ -235,6 +235,38 @@ class TelaCheckoutECodigoTest {
     }
 
     @Test
+    fun `o botao de confirmar o codigo diz Confirmar presenca, como o iOS`() {
+        // Fonte: iOS TextosDoCheckinPorCodigo.swift:18.
+        montar(manualPendente, noMeioDoTurno, validacao = validacao(Envios()))
+
+        compose.onNodeWithText("Confirmar presença").performScrollTo().assertIsDisplayed()
+        assertEquals(0, contar("Confirmar código"))
+    }
+
+    @Test
+    fun `enquanto o codigo e enviado o botao diz Conferindo o codigo, como o iOS`() {
+        // Fonte: iOS TextosDoCheckinPorCodigo.swift:21.
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val bloqueada = ValidacaoDoCodigoViewModel(
+            turnoId = "t1",
+            validar = { _, _, _ ->
+                portao.await()
+                Result.success(ResultadoRegistroDto("t1", "codigo", "verificado", "2026-11-01T21:10:00Z", 20))
+            },
+            medirDistancia = { 20 },
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        montar(manualPendente, noMeioDoTurno, validacao = bloqueada)
+
+        compose.onNodeWithTag("campo-do-codigo").performScrollTo().performTextInput("049215")
+        compose.onNodeWithText("Confirmar presença").performScrollTo().performClick()
+
+        compose.waitUntil(5_000) { contar("Conferindo o código…") > 0 }
+        assertEquals(0, contar("Confirmando…"))
+        portao.complete(Unit)
+    }
+
+    @Test
     fun `a explicacao do codigo e a do iOS`() {
         // Fonte: iOS TextosDoCheckinPorCodigo.swift:9-12.
         montar(manualPendente, noMeioDoTurno, validacao = validacao(Envios()))
