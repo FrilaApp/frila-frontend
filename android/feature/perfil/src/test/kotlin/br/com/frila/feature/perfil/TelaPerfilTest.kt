@@ -1060,7 +1060,7 @@ class TelaPerfilTest {
     }
 
     @Test
-    fun excluirContaComRotaDedicadaNavegaEMantemODialogoFechado() {
+    fun excluirContaNavegaParaARotaDedicadaSemAbrirDialogoNoPerfil() {
         runBlocking {
             val vm = criarViewModel()
             vm.carregar().join()
@@ -1077,25 +1077,7 @@ class TelaPerfilTest {
             rule.waitForIdle()
 
             assertEquals(1, navegou)
-            assertEquals(StatusExclusao.OCIOSO, vm.estado.value.statusExclusao)
             rule.onAllNodesWithText("Excluir conta definitivamente?").assertCountEquals(0)
-        }
-    }
-
-    @Test
-    fun excluirContaSemRotaDedicadaContinuaAbrindoODialogoDoPerfil() {
-        runBlocking {
-            val vm = criarViewModel()
-            vm.carregar().join()
-
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
-            rule.waitForIdle()
-
-            rule.onNodeWithText("Excluir conta").performScrollTo().performClick()
-            rule.waitForIdle()
-
-            assertEquals(StatusExclusao.DIALOGO_ABERTO, vm.estado.value.statusExclusao)
-            rule.onNodeWithText("Excluir conta definitivamente?").assertIsDisplayed()
         }
     }
 

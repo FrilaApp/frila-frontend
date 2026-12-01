@@ -10,7 +10,6 @@ import br.com.frila.core.rede.UsuarioDto
 enum class StatusPerfil { CARREGANDO, SUCESSO, ERRO }
 
 /** Status do fluxo de exclusão de conta (RF25/RN15/RNF08, UC16). */
-enum class StatusExclusao { OCIOSO, DIALOGO_ABERTO, EXCLUINDO, SUCESSO, ERRO }
 
 /**
  * Status do upload/compressão do avatar de perfil (RF03/RNF04). Sem `ENVIANDO`: não há endpoint
@@ -64,9 +63,6 @@ data class EstadoPerfil(
     val resumoFinanceiro: ResumoFinanceiroPerfil? = null,
     /** RF16/RNF10: turnos usados para montar o extrato em PDF (mesma lista de [resumoFinanceiro]). */
     val turnosExtrato: List<TurnoDto> = emptyList(),
-    val statusExclusao: StatusExclusao = StatusExclusao.OCIOSO,
-    val mensagemErroExclusao: String? = null,
-    val resultadoExclusao: ExclusaoDeContaDto? = null,
     val bio: String = "",
     val bioEmEdicao: String = "",
     val estaEditandoBio: Boolean = false,
