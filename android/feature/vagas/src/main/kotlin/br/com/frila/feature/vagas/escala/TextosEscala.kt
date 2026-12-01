@@ -19,7 +19,7 @@ object TextosEscala {
     const val MENOS_OPCOES = "Menos opções"
     const val REMOVER = "Remover a vaga %d"
     const val LIMITE = "Uma escala tem até %d vagas. Para mais, publique outra escala."
-    const val POSICOES_NA_ESCALA = "Na escala, cada vaga vai até 100 pessoas, e a soma de todas também."
+    const val POSICOES_NA_ESCALA = "Na escala, cada vaga leva até 100 pessoas, e a soma de todas também."
     const val TOTAL_DA_ESCALA = "Total de pessoas na escala: %d"
 
     const val PUBLICAR = "Publicar escala"
@@ -31,12 +31,12 @@ object TextosEscala {
     const val PUBLICADA_TITULO = "Escala publicada"
     const val PUBLICADA_UMA = "1 vaga publicada. Os profissionais são avisados em até 30 segundos."
     const val PUBLICADA_VARIAS = "%d vagas publicadas. Os profissionais são avisados em até 30 segundos."
-    const val VER_MINHAS_VAGAS = "Ver minhas vagas"
+    const val VER_MINHAS_VAGAS = "Ver em Minhas vagas"
 
     const val ENTRADA = "Publicar escala do evento"
     const val ENTRADA_APOIO = "Várias funções de um evento, de uma vez."
 
-    const val FUNCAO_CAMPO = "Escolha uma função."
+    const val FUNCAO_CAMPO = "Escolha a função desta vaga."
     const val FUNCAO_SELECIONAR = "Selecione uma função"
     const val FUNCAO_ESCOLHA = "Escolha a função"
     const val FUNCOES_CARREGANDO = "Carregando funções…"
@@ -52,21 +52,21 @@ object TextosEscala {
     const val QUANDO_CAMPO_FIM = "O fim precisa ser depois do início."
     const val SELECAO_SEM_ANTECEDENCIA_CAMPO = "A seleção exige início a mais de 24 horas."
     const val VALOR_CAMPO = "Informe um valor maior que zero."
-    const val RESPONSAVEL_CAMPO = "Informe quem recebe o profissional no local."
+    const val RESPONSAVEL_CAMPO = "Informe quem recebe os profissionais no local."
 
-    const val ERRO_CONFIRA_CAMPOS = "Confira os campos marcados. Nada foi publicado."
-    const val ERRO_QUANTIDADE = "Uma escala tem de 1 a 10 vagas."
+    const val ERRO_CONFIRA_CAMPOS = "Confira os campos marcados antes de publicar. Nada foi publicado."
+    const val ERRO_QUANTIDADE = "Uma escala tem de 1 a 10 vagas. Nada foi publicado."
     const val ERRO_SOMA_DE_POSICOES =
-        "A escala passou de 100 pessoas somando todas as vagas. Diminua ou publique outra escala."
-    const val ERRO_CADASTRO_DA_CASA = "O endereço da casa precisa de ajuste no cadastro do estabelecimento. Nada foi publicado."
-    const val ERRO_PERFIL_INCOMPATIVEL = "Esta conta é de profissional. Só contratantes publicam escalas."
-    const val ERRO_SEM_PERMISSAO = "Você não tem permissão para publicar neste estabelecimento."
-    const val ERRO_CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, não é possível publicar."
+        "A escala passou de 100 pessoas somando todas as vagas. Diminua ou publique outra escala. Nada foi publicado."
+    const val ERRO_CADASTRO_DA_CASA = "Confira o endereço no cadastro da casa e tente de novo. Nada foi publicado."
+    const val ERRO_PERFIL_INCOMPATIVEL = "Só quem contrata publica escalas. Nada foi publicado."
+    const val ERRO_SEM_PERMISSAO = "Sua conta não pode publicar escalas nesta casa. Nada foi publicado."
+    const val ERRO_CONTA_SUSPENSA = "Sua conta está suspensa e não pode publicar escalas. Nada foi publicado."
     const val ERRO_SESSAO = "Sua sessão expirou. Entre de novo."
     const val ERRO_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
     /** `429 limite_excedido`: o limite de escrita por minuto (paridade com `MensagemDoErroAPI` do iOS, que a escala usa). */
     const val ERRO_LIMITE_EXCEDIDO = "Você fez muitas tentativas. Aguarde antes de tentar novamente."
-    const val ERRO_GENERICO = "Não foi possível confirmar a publicação da escala. Tente novamente."
+    const val ERRO_GENERICO = "Não foi possível publicar a escala. Nada foi publicado. Tente novamente."
 
     // Rota (carga do estabelecimento antes do formulário).
     const val ROTA_TITULO_FALHA = "Não foi possível abrir a escala"

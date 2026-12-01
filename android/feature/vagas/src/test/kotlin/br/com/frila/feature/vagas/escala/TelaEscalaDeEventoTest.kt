@@ -137,7 +137,7 @@ class TelaEscalaDeEventoTest {
         rule.onNodeWithText(TextosEscala.PUBLICAR).performClick()
 
         assertTrue(enviados.isEmpty())
-        rule.onNodeWithText(TextosEscala.ERRO_CONFIRA_CAMPOS).assertIsDisplayed()
+        rule.onNodeWithText("Confira os campos marcados antes de publicar. Nada foi publicado.").assertIsDisplayed()
         rule.onNodeWithText(TextosEscala.NOME_CAMPO).assertIsDisplayed()
     }
 
@@ -212,7 +212,7 @@ class TelaEscalaDeEventoTest {
         rule.onNodeWithText(TextosEscala.ADICIONAR).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosEscala.PUBLICAR).performClick()
 
-        rule.onNodeWithText(TextosEscala.VER_MINHAS_VAGAS).assertIsDisplayed()
+        rule.onNodeWithText("Ver em Minhas vagas").assertIsDisplayed()
     }
 
     @Test

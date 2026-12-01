@@ -209,6 +209,31 @@ class EscalaDeEventoViewModelTest {
     }
 
     @Test
+    fun `cada erro global da publicacao tem o texto literal do iOS`() {
+        // iOS/.../Contratante/Escala/TextosDaEscala.swift:60-68 (enum Erro).
+        val esperado = mapOf(
+            ErroGlobalEscala.CONFIRA_CAMPOS to "Confira os campos marcados antes de publicar. Nada foi publicado.",
+            ErroGlobalEscala.QUANTIDADE to "Uma escala tem de 1 a 10 vagas. Nada foi publicado.",
+            ErroGlobalEscala.SOMA_DE_POSICOES to "A escala passou de 100 pessoas somando todas as vagas. Diminua ou publique outra escala. Nada foi publicado.",
+            ErroGlobalEscala.CADASTRO_DA_CASA to "Confira o endereço no cadastro da casa e tente de novo. Nada foi publicado.",
+            ErroGlobalEscala.PERFIL_INCOMPATIVEL to "Só quem contrata publica escalas. Nada foi publicado.",
+            ErroGlobalEscala.SEM_PERMISSAO to "Sua conta não pode publicar escalas nesta casa. Nada foi publicado.",
+            ErroGlobalEscala.CONTA_SUSPENSA to "Sua conta está suspensa e não pode publicar escalas. Nada foi publicado.",
+            ErroGlobalEscala.GENERICO to "Não foi possível publicar a escala. Nada foi publicado. Tente novamente.",
+        )
+        esperado.forEach { (erro, texto) -> assertEquals(texto, erro.mensagem, erro.name) }
+    }
+
+    @Test
+    fun `rotulos do formulario da escala tem o texto literal do iOS`() {
+        // iOS/.../Contratante/Escala/TextosDaEscala.swift:37 (somaDePessoas), :50 (verMinhasVagas), :56 (funcao), :55 (responsavel).
+        assertEquals("Na escala, cada vaga leva até 100 pessoas, e a soma de todas também.", TextosEscala.POSICOES_NA_ESCALA)
+        assertEquals("Ver em Minhas vagas", TextosEscala.VER_MINHAS_VAGAS)
+        assertEquals("Escolha a função desta vaga.", TextosEscala.FUNCAO_CAMPO)
+        assertEquals("Informe quem recebe os profissionais no local.", TextosEscala.RESPONSAVEL_CAMPO)
+    }
+
+    @Test
     fun `mostra todos os campos errados de uma vez`() = runBlocking {
         val rede = redeOk()
         val vm = viewModelCom(rede)
