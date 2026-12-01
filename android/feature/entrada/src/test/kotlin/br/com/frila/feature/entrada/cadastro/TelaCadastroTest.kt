@@ -171,7 +171,7 @@ class TelaCadastroTest {
         viewModel.concluirCadastro()
 
         // Mensagem de erro dedicada do nome é exibida com LiveRegionMode.Assertive
-        rule.onNodeWithText("Informe seu nome.")
+        rule.onNodeWithText("Informe seu nome completo.")
             .performScrollTo()
             .assertIsDisplayed()
             .assert(
@@ -180,6 +180,18 @@ class TelaCadastroTest {
                     LiveRegionMode.Assertive,
                 )
             )
+    }
+
+    @Test
+    fun erroNascimentoVazioExibeOTextoDoIosNoCampo() {
+        val viewModel = CadastroViewModel()
+        rule.setContent { FrilaTheme { TelaCadastro(viewModel = viewModel, aoConcluir = {}) } }
+
+        viewModel.concluirCadastro()
+
+        rule.onNodeWithText("Informe a data de nascimento no formato dd/mm/aaaa.")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
