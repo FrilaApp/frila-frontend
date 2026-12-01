@@ -182,13 +182,16 @@ class TelaEscalaDeEventoTest {
     }
 
     @Test
-    fun `sem rede a escala fica pendente e o botao vira tentar novamente`() {
+    fun `sem rede a escala fica pendente e o botao vira tentar de novo, o rotulo que a incerta cita`() {
         montar(viewModel(falhar = true))
         preencherPrimeiraVaga()
 
         rule.onNodeWithText(TextosEscala.PUBLICAR).performClick()
 
-        rule.onNodeWithText(TextosEscala.TENTAR_NOVAMENTE).assertIsEnabled()
+        // iOS TextosDaEscala.swift:46; a INCERTA (swift:64) manda tocar em exatamente este rótulo.
+        rule.onNodeWithText("Tentar de novo").assertIsEnabled()
+        assertTrue(TextosEscala.ERRO_INCERTA.contains("Toque em Tentar de novo:"))
+        rule.onAllNodesWithText("Tentar novamente").assertCountEquals(0)
         rule.onNodeWithText(TextosEscala.PENDENTE).assertIsDisplayed()
         // Pendente: o texto é o da tentativa incerta (iOS), nunca "Nada foi publicado".
         rule.onNodeWithText("Não sabemos se a escala foi publicada. Toque em Tentar de novo: a mesma escala é enviada, sem repetir vagas. Se fechar o app, confira em Minhas vagas antes de publicar de novo.").assertIsDisplayed()

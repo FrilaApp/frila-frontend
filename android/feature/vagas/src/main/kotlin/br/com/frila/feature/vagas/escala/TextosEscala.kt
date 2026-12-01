@@ -25,8 +25,10 @@ object TextosEscala {
     const val PUBLICAR = "Publicar escala"
     const val PUBLICANDO = "Publicando…"
     const val TENTAR_NOVAMENTE = "Tentar novamente"
+    /** Botão de reenvio da escala pendente: `TextosDaEscala.tentarDeNovo` do iOS (`TextosDaEscala.swift:46`), o rótulo que a INCERTA cita. */
+    const val TENTAR_DE_NOVO = "Tentar de novo"
     const val PENDENTE =
-        "A publicação não foi concluída. Toque em tentar novamente: a mesma escala é reenviada, sem criar outra."
+        "A publicação não foi concluída. Toque em Tentar de novo: a mesma escala é reenviada, sem criar outra."
 
     const val PUBLICADA_TITULO = "Escala publicada"
     const val PUBLICADA_UMA = "1 vaga publicada. Os profissionais são avisados em até 30 segundos."

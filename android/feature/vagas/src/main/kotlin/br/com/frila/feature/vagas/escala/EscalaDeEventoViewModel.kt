@@ -120,7 +120,7 @@ data class EstadoEscalaDeEvento(
  * de uma vez; o servidor continua sendo a regra (soma de posições, antecedência, termos).
  *
  * Idempotência: a `chave` é uma só para a escala inteira e nasce uma vez por publicação. Se a resposta se perde
- * (sem rede, corpo que não é JSON), o formulário trava e "Tentar novamente" reenvia o mesmo corpo com a mesma
+ * (sem rede, corpo que não é JSON), o formulário trava e "Tentar de novo" reenvia o mesmo corpo com a mesma
  * `chave`: o servidor devolve a mesma escala. Só uma recusa que prova que nada foi gravado descarta o corpo e libera a
  * edição, com `chave` nova na próxima tentativa (ver [soltaAEscala], igual ao iOS). Nenhuma falha deixa o botão preso.
  *
@@ -159,7 +159,7 @@ class EscalaDeEventoViewModel(
 
     /**
      * Volta à escala que ficou pendente (o formulário como estava e o corpo com a mesma `chave`). Sem envio em curso: o toque anterior
-     * foi interrompido e o resultado dele é desconhecido, então só "Tentar novamente" reenvia, e com o corpo guardado.
+     * foi interrompido e o resultado dele é desconhecido, então só "Tentar de novo" reenvia, e com o corpo guardado.
      */
     private fun restaurar(guardado: EstadoEscalaDeEvento): EstadoEscalaDeEvento {
         proximoId = (guardado.itens.maxOfOrNull { it.id } ?: -1) + 1
