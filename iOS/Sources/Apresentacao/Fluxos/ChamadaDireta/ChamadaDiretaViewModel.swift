@@ -207,8 +207,21 @@ public final class ChamadaDiretaViewModel {
             recorrenciaPendente = true
             mostrarJ7 = true
         } catch {
+            // Recusa definitiva: os campos destravam, e o próximo envio monta o pedido com o que está na tela, com chave
+            // nova (#796). A confirmação J7 era do pedido recusado e sai junto.
+            if !Self.resultadoIncerto(error) {
+                tentativa = nil
+                recorrenciaPendente = false
+            }
             erro = Self.mensagem(error)
         }
+    }
+
+    /// Sem resposta definitiva do servidor (prazo, sem rede, resposta ilegível, desconhecido, como o 5xx): a chamada pode
+    /// ter sido criada, e o reenvio repete o pedido com a mesma chave. É a regra da busca de profissionais.
+    private static func resultadoIncerto(_ erro: Error) -> Bool {
+        guard let api = erro as? ErroDaApi else { return true }
+        return [.semRede, .respostaInvalida, .desconhecido].contains(api.codigo)
     }
 
     private static func mensagem(_ erro: Error) -> String {
