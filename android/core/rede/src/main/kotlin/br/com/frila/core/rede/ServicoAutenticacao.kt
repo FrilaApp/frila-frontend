@@ -249,7 +249,7 @@ class ServicoAutenticacao(
             ok = dto.ok,
             desafioId = dto.desafioId,
             expiraEm = dto.expiraEm,
-            reenviarEmSegundos = (dto.reenviarEmSegundos ?: 60).coerceAtLeast(1),
+            reenviarEmSegundos = dto.reenviarEmSegundos?.takeIf { it > 0 } ?: 60,
         )
     }
 
