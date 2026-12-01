@@ -71,29 +71,110 @@ final class AcessibilidadeDoCatalogoUITests: XCTestCase {
         esperarEstabilizacaoDeFrame(elemento)
     }
 
-    /// Percorre o catálogo inteiro em AX5 e confere cada botão, campo e texto contra corte (truncamento), rótulo e alvo de 44 pt (#9bWsp2he).
-    func testTodoControleTemRotuloEAlvoMinimoEmAX5() {
+    /// Percorre a primeira metade do catálogo em AX5 (do topo até a âncora `abrir-folha-exemplo`) e confere
+    /// corte (truncamento), rótulo e alvo de 44 pt (#9bWsp2he, #991).
+    func testTodoControleTemRotuloEAlvoMinimoEmAX5PrimeiraMetade() {
         let app = abrirCatalogo(tamanho: Self.ax5)
+        let ancora = app.buttons["abrir-folha-exemplo"]
+        percorrerEValidarControlesEmAX5(
+            em: app,
+            apos: nil,
+            ate: ancora,
+            auditarTopo: true,
+            auditarFim: false,
+            minimoControles: 9,
+            etapa: "primeira-metade"
+        )
+    }
+
+    /// Percorre a segunda metade do catálogo em AX5 (após a âncora `abrir-folha-exemplo` até `abrir-licencas`)
+    /// e confere corte (truncamento), rótulo e alvo de 44 pt (#9bWsp2he, #991).
+    func testTodoControleTemRotuloEAlvoMinimoEmAX5SegundaMetade() {
+        let app = abrirCatalogo(tamanho: Self.ax5)
+        let ancora = app.buttons["abrir-folha-exemplo"]
+        let fim = app.buttons["abrir-licencas"]
+        percorrerEValidarControlesEmAX5(
+            em: app,
+            apos: ancora,
+            ate: fim,
+            auditarTopo: false,
+            auditarFim: true,
+            minimoControles: 4,
+            etapa: "segunda-metade"
+        )
+    }
+
+    private func rolarAteAncora(_ ancora: XCUIElement, em app: XCUIApplication, teto: Int = 60) {
+        var alcancou = false
+        for _ in 0..<teto {
+            if ancora.exists && ancora.isHittable {
+                alcancou = true
+                break
+            }
+            if ancora.exists && ancora.frame.maxY < 0 {
+                app.swipeDown()
+            } else {
+                app.swipeUp()
+            }
+        }
+        if ancora.exists && !ancora.isHittable {
+            trazerParaATela(ancora, em: app, tentativas: 4)
+        }
+        XCTAssertTrue(alcancou || ancora.isHittable, "o percurso não alcançou a âncora intermediária do catálogo")
+    }
+
+    private func percorrerEValidarControlesEmAX5(
+        em app: XCUIApplication,
+        apos ancoraInicial: XCUIElement?,
+        ate ancoraFinal: XCUIElement,
+        auditarTopo: Bool,
+        auditarFim: Bool,
+        minimoControles: Int,
+        etapa: String
+    ) {
         var conferidos = Set<String>()
         var problemas: [String] = []
-        let fim = app.buttons["abrir-licencas"]
 
         let pastaEvidencias = "/Users/cauecarneiro/Documents/Projetos/Apps/.workers/evidencias/fila-13-10/estranho-ax5-catalogo"
         let janela = app.windows.firstMatch.frame
 
+        if let ancoraInicial {
+            rolarAteAncora(ancoraInicial, em: app)
+        }
+
         // 1. Auditoria inicial contra corte de texto (E32 / .textClipped)
-        problemas.append(contentsOf: auditarTextoCortado(em: app, etapa: "topo"))
+        if auditarTopo {
+            problemas.append(contentsOf: auditarTextoCortado(em: app, etapa: "topo"))
+        }
 
         var alcancouFim = false
+        var jaPassouDaAncoraInicial = (ancoraInicial == nil)
         var ultimaAssinatura = ""
         let tetoDeSeguranca = 60
 
-        for _ in 0..<tetoDeSeguranca {
-            let controles = app.buttons.allElementsBoundByIndex + app.textFields.allElementsBoundByIndex
+        func coletarControlesVisiveis(_ controles: [XCUIElement]) {
+            let yMinimoExclusivo: CGFloat?
+            if !jaPassouDaAncoraInicial, let ancoraInicial {
+                if ancoraInicial.exists && ancoraInicial.frame.maxY > 0 {
+                    yMinimoExclusivo = ancoraInicial.frame.minY + 1
+                } else {
+                    jaPassouDaAncoraInicial = true
+                    yMinimoExclusivo = nil
+                }
+            } else {
+                yMinimoExclusivo = nil
+            }
+
+            let yMaximoInclusivo: CGFloat = (ancoraFinal.exists && !ancoraFinal.frame.isEmpty && janela.intersects(ancoraFinal.frame))
+                ? ancoraFinal.frame.minY + 1
+                : .infinity
+
             for controle in controles {
                 guard controle.exists else { continue }
                 let quadro = controle.frame
                 guard janela.intersects(quadro) else { continue }
+                if let yMin = yMinimoExclusivo, quadro.minY <= yMin { continue }
+                if quadro.minY > yMaximoInclusivo { continue }
                 let chave = "\(controle.elementType.rawValue)|\(controle.identifier)|\(controle.label)"
                 guard !conferidos.contains(chave) else { continue }
                 guard controle.isHittable else { continue }
@@ -115,8 +196,13 @@ final class AcessibilidadeDoCatalogoUITests: XCTestCase {
                     problemas.append("controle com texto elidido/truncado em AX5: \(label)")
                 }
             }
+        }
 
-            if fim.exists && fim.isHittable {
+        for _ in 0..<tetoDeSeguranca {
+            let controles = app.buttons.allElementsBoundByIndex + app.textFields.allElementsBoundByIndex
+            coletarControlesVisiveis(controles)
+
+            if ancoraFinal.exists && ancoraFinal.isHittable {
                 alcancouFim = true
                 break
             }
@@ -134,15 +220,20 @@ final class AcessibilidadeDoCatalogoUITests: XCTestCase {
             app.swipeUp()
         }
 
-        if fim.exists && !fim.isHittable {
-            trazerParaATela(fim, em: app, tentativas: 4)
+        if ancoraFinal.exists && !ancoraFinal.isHittable {
+            trazerParaATela(ancoraFinal, em: app, tentativas: 4)
+            let controles = app.buttons.allElementsBoundByIndex + app.textFields.allElementsBoundByIndex
+            coletarControlesVisiveis(controles)
         }
 
-        XCTAssertTrue(alcancouFim || fim.isHittable, "o percurso não alcançou o fim do catálogo")
-        XCTAssertGreaterThan(conferidos.count, 8, "o percurso não encontrou os controles do catálogo")
+        XCTAssertTrue(alcancouFim || ancoraFinal.isHittable, "o percurso (\(etapa)) não alcançou o fim esperado no catálogo")
+        XCTAssertGreaterThanOrEqual(conferidos.count, minimoControles, "o percurso (\(etapa)) não encontrou os controles esperados do catálogo")
+        XCTContext.runActivity(named: "Controles conferidos (\(etapa)): \(conferidos.count)") { _ in }
 
         // 3. Auditoria final contra corte de texto (.textClipped) ao alcançar o fim do catálogo
-        problemas.append(contentsOf: auditarTextoCortado(em: app, etapa: "fim"))
+        if auditarFim {
+            problemas.append(contentsOf: auditarTextoCortado(em: app, etapa: "fim"))
+        }
 
         if !problemas.isEmpty {
             let captura = app.screenshot()

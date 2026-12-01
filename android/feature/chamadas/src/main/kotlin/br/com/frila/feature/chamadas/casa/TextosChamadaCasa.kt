@@ -57,6 +57,8 @@ object TextosChamadaCasa {
     const val J7_CONFIRMAR = "Li o aviso e confirmo a chamada"
 
     const val JA_ABERTA = "Você já tem uma chamada aberta para este profissional."
+    const val TRABALHO_JA_ABERTO =
+        "Você já tem uma vaga aberta para este trabalho. Acompanhe as chamadas dela em Minhas vagas."
     const val INDISPONIVEL = "Este profissional não está disponível para esta chamada."
     const val LIMITE = "Você atingiu o limite de chamadas. Aguarde antes de tentar novamente."
     const val DESLIGADO = "A chamada direta está indisponível no momento."
