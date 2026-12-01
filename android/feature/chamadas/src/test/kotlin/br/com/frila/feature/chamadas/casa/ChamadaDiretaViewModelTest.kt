@@ -506,6 +506,37 @@ class ChamadaDiretaViewModelTest {
     }
 
     @Test
+    fun `409 trabalho_ja_aberto mostra o texto proprio, destrava os campos e o proximo envio usa chave nova`() = runBlocking {
+        val rede = rede().apply {
+            recusa("chamar_profissional", HttpStatusCode.Conflict, "trabalho_ja_aberto", vaga)
+        }
+        val vm = viewModelCom(rede).preenchida()
+
+        vm.enviar().join()
+
+        val tela = vm.estado.value
+        assertEquals(TextosChamadaCasa.TRABALHO_JA_ABERTO, tela.erro)
+        assertFalse(tela.enviando)
+        assertFalse(tela.travado)
+        assertTrue(tela.podeEditar)
+        assertTrue(tela.podeEnviar)
+        assertNull(tela.resultado)
+
+        // Como a recusa é definitiva, a folha destrava e o próximo envio nasce com chave nova.
+        vm.definirValor("200")
+        vm.confirmarTotal(true)
+        assertEquals("200", vm.estado.value.valorTexto)
+
+        rede.ok("chamar_profissional", chamadaJson)
+        vm.enviar().join()
+
+        val reenvio = vm.corpoEnviado(rede, 1)
+        assertEquals("chave-2", reenvio["chave"]!!.jsonPrimitive.content)
+        assertEquals("20000", reenvio["valor_centavos"]!!.jsonPrimitive.content)
+        assertNotNull(vm.estado.value.resultado)
+    }
+
+    @Test
     fun `sem rede mantem a chave e o reenvio devolve a mesma chamada, nunca uma segunda`() = runBlocking {
         var offline = true
         val rede = rede().apply {

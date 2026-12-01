@@ -42,6 +42,8 @@ data class ItemTurno(
     val vagaId: String = "",
     /** Quem recebe o profissional no local (`Vaga.responsavel_local`, lido do `detalhe_vaga`); `null` até a leitura, ou sem ela. */
     val quemRecebe: String? = null,
+    /** As observações da casa para a vaga (`Vaga.observacoes`, lidas do mesmo `detalhe_vaga`); `null` até a leitura, ou sem elas. */
+    val observacoes: String? = null,
 ) {
     /**
      * O que o cartão do turno agendado mostra depois de "Quem recebe:": o responsável do local ou, sem ele (ainda não lido, 404, em branco),
@@ -49,6 +51,10 @@ data class ItemTurno(
      */
     val quemRecebeNaTela: String?
         get() = if (estado == ESTADO_AGENDADO) quemRecebe?.takeIf { it.isNotBlank() } ?: estabelecimentoNome else null
+
+    /** As observações da vaga no cartão do turno agendado, como o iOS (`observacoesDaVaga`): em branco ou ausente não mostra nada. */
+    val observacoesNaTela: String?
+        get() = if (estado == ESTADO_AGENDADO) observacoes?.trim()?.takeIf { it.isNotEmpty() } else null
 
     private companion object {
         const val ESTADO_AGENDADO = "confirmada"

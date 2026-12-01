@@ -1013,6 +1013,17 @@
         }
       }
     },
+    "A chamada já foi respondida ou não pode mais ser cancelada.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chamada já foi respondida ou não pode mais ser cancelada."
+          }
+        }
+      }
+    },
     "A combinar": {
       "extractionState": "manual",
       "localizations": {
@@ -5743,6 +5754,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta vaga já foi cancelada ou encerrada."
+          }
+        }
+      }
+    },
+    "Esta vaga já foi encerrada e não pode mais ser aberta para todos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta vaga já foi encerrada e não pode mais ser aberta para todos."
           }
         }
       }
@@ -14296,6 +14318,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Você já tem uma chamada aberta para este profissional."
+          }
+        }
+      }
+    },
+    "Você já tem uma vaga aberta para este trabalho. Acompanhe as chamadas dela em Minhas vagas.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você já tem uma vaga aberta para este trabalho. Acompanhe as chamadas dela em Minhas vagas."
           }
         }
       }
