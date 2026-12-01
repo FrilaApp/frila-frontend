@@ -9,6 +9,10 @@ import br.com.frila.core.dominio.regra.ValidadorTelefone
 const val MENSAGEM_MENOR_DE_IDADE = "O Frila é exclusivo para maiores de 18 anos."
 const val MENSAGEM_CPF_INVALIDO = "Informe um CPF válido."
 const val MENSAGEM_TELEFONE_INVALIDO = "Informe um telefone válido com DDD."
+// Paridade com iOS/Sources/Apresentacao/Fluxos/Autenticacao/CadastroViewModel.swift:84,96,109.
+const val MENSAGEM_NOME_OBRIGATORIO = "Informe seu nome completo."
+const val MENSAGEM_NASCIMENTO_OBRIGATORIO = "Informe a data de nascimento no formato dd/mm/aaaa."
+const val MENSAGEM_TERMOS_OBRIGATORIOS = "É necessário aceitar os Termos de uso e a Política de privacidade para continuar."
 
 /** Perfil da conta (`PerfilConta` do contrato), escolhido no cadastro e fixo depois (RN25). */
 enum class PerfilDaConta(val chave: String) {
