@@ -986,4 +986,11 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
       ),
     ).toEqual({ passo: "desafio", email: "pessoa@frila.test", desafioId: "des-1", erro: "limite", reenviarEmSegundos: 30 });
   });
+
+  it("títulos h1.font-titulo têm quebra segura e hifenização para não cortar em 320 px a 200%", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const css = readFileSync(resolve(process.cwd(), "app/app.css"), "utf8");
+    expect(css).toMatch(/h1\.font-titulo\s*\{[^}]*overflow-wrap:\s*break-word;[^}]*hyphens:\s*auto;/s);
+  });
 });

@@ -43,3 +43,8 @@ body {
   color: var(--cor-tinta);
   font-family: var(--fonte-corpo);
 }
+
+h1.font-titulo {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
