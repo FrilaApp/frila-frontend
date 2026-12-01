@@ -45,10 +45,9 @@ fun ConteudoAberturaDeVaga(
         EstadoAberturaDeVaga.Carregando -> Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(FrilaTema.cores.fundo)
-                .semantics { contentDescription = TextosAberturaDeVaga.CARREGANDO },
+                .background(FrilaTema.cores.fundo),
             contentAlignment = Alignment.TopCenter,
-        ) { EstadoCarregando() }
+        ) { EstadoCarregando(modifier = Modifier.semantics { contentDescription = TextosAberturaDeVaga.CARREGANDO }) }
         is EstadoAberturaDeVaga.Falha -> Box(
             modifier = modifier
                 .fillMaxSize()
