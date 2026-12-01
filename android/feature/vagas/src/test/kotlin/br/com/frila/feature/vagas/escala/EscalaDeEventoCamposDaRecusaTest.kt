@@ -184,7 +184,7 @@ class EscalaDeEventoCamposDaRecusaTest {
         assertEquals(ErroGlobalEscala.SESSAO_EXPIRADA, recusada("nao_autenticado", null, h.Unauthorized).estado.value.erro)
         assertEquals(ErroGlobalEscala.LIMITE_EXCEDIDO, recusada("limite_excedido", null, h.TooManyRequests).estado.value.erro)
         assertEquals(ErroGlobalEscala.SEM_REDE, recusada("sem_rede", null, semRede = true).estado.value.erro)
-        assertEquals(ErroGlobalEscala.GENERICO, recusada("codigo_que_o_app_nao_conhece", null, h.InternalServerError).estado.value.erro)
+        assertEquals(ErroGlobalEscala.INCERTA, recusada("codigo_que_o_app_nao_conhece", null, h.InternalServerError).estado.value.erro)
     }
 
     @Test
