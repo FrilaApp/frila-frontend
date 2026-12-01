@@ -1,10 +1,24 @@
 package br.com.frila.feature.turnos
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
 /** Textos do check-out e da confirmação por código do profissional (tela provisória; o iOS ainda espera o desenho). */
 object TextosCheckoutECodigo {
     const val BOTAO_CHECKOUT = "Fazer check-out"
     const val CHECKOUT_REGISTRANDO = "Registrando o check-out…"
+    /** Quando ainda não se sabe a hora do check-out (feito agora neste aparelho, antes de a lista voltar do servidor). */
     const val CHECKOUT_FEITO = "Check-out registrado"
+    private const val CHECKOUT_REGISTRADO_ASSIM = "Check-out registrado às %s."
+    private const val CHECKOUT_REGISTRADO_COM_DISTANCIA = "Check-out registrado às %s, a %d m do endereço."
+    private val FORMATO_HORA_DO_CHECKOUT = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("America/Sao_Paulo"))
+
+    /** "Check-out registrado às HH:mm, a N m do endereço." (iOS `TextosDaPresenca.checkoutRegistrado`); sem a distância, só a hora. */
+    fun checkoutRegistrado(instante: Instant, metros: Int?): String {
+        val hora = FORMATO_HORA_DO_CHECKOUT.format(instante)
+        return if (metros == null) CHECKOUT_REGISTRADO_ASSIM.format(hora) else CHECKOUT_REGISTRADO_COM_DISTANCIA.format(hora, metros)
+    }
     const val BOTAO_CHECKOUT_TENTAR_DE_NOVO = "Tentar o check-out de novo"
     const val CHECKOUT_ERRO_PADRAO = "Não foi possível registrar o check-out. Tente de novo."
     const val CHECKOUT_FORA_DA_JANELA = "Fora do horário permitido para o check-out deste turno."

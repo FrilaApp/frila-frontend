@@ -48,7 +48,12 @@ internal fun SecaoDeCheckout(
     val checkinFeito = checkinFeitoOuNaFila(turno, estado)
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         when {
-            feito -> Text(TextosCheckoutECodigo.CHECKOUT_FEITO, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+            feito -> Text(
+                text = turno.checkoutEm?.let { TextosCheckoutECodigo.checkoutRegistrado(it, turno.checkoutDistanciaM) }
+                    ?: TextosCheckoutECodigo.CHECKOUT_FEITO,
+                style = FrilaTipo.corpo,
+                color = FrilaTema.cores.tinta,
+            )
             estado.checkout == StatusCheckout.REGISTRANDO -> BotaoDeAcaoDoTurno(
                 texto = TextosCheckoutECodigo.CHECKOUT_REGISTRANDO,
                 aoClicar = {},

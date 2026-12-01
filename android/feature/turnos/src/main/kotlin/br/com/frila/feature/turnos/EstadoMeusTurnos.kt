@@ -36,6 +36,8 @@ data class ItemTurno(
     val contraparteId: String? = null,
     /** L1-4: quando o check-out foi registrado (`Turno.checkout_em`); `null` enquanto não houve. */
     val checkoutEm: Instant? = null,
+    /** A distância do check-out até o endereço, em metros inteiros (`Turno.checkout_distancia_m`); `null` sem localização ou antes do check-out. */
+    val checkoutDistanciaM: Int? = null,
     /** L2-1 (US14): quando o profissional avisou "Estou a caminho" (`Turno.a_caminho_em`); `null` enquanto não avisou. */
     val aCaminhoEm: Instant? = null,
     /** A vaga do turno (`Turno.vaga.id`): é por ela que se lê o responsável do local (`detalhe_vaga`). */
