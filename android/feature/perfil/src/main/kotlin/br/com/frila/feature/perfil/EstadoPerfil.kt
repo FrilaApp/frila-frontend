@@ -1,7 +1,6 @@
 package br.com.frila.feature.perfil
 
 import br.com.frila.core.dominio.modelo.Dinheiro
-import br.com.frila.core.rede.ExclusaoDeContaDto
 import br.com.frila.core.rede.PerfilProfissionalDto
 import br.com.frila.core.rede.TurnoDto
 import br.com.frila.core.rede.UsuarioDto

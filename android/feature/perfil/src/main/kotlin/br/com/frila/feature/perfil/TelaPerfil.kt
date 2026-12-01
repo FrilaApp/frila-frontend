@@ -119,10 +119,10 @@ fun TelaPerfil(
     aoDeslogar: () -> Unit = {},
     aoAbrirAjuda: () -> Unit = {},
     /**
-     * Exclusão de conta em tela cheia (cartão mDizumRD). Nulo mantém o diálogo de confirmação
-     * deste perfil; informado, "Excluir conta" navega para a tela dedicada.
+     * Exclusão de conta em tela cheia (cartão mDizumRD): "Excluir conta" navega para a tela dedicada. Obrigatório, para um
+     * chamador novo não ficar com o botão sem efeito.
      */
-    aoAbrirExclusaoDeConta: () -> Unit = {},
+    aoAbrirExclusaoDeConta: () -> Unit,
     /** Equipe de confiança (RF18): nulo esconde o atalho, que só existe para quem administra um estabelecimento. */
     aoAbrirEquipe: (() -> Unit)? = null,
     /** Publicar vaga (RF04): nulo esconde o atalho, que só existe para quem é membro de um estabelecimento. */

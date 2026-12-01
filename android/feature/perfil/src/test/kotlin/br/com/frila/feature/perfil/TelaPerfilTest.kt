@@ -62,7 +62,7 @@ class TelaPerfilTest {
         runBlocking {
             val vm = criarViewModel()
             vm.carregar().join()
-            rule.setContent { FrilaTheme { TelaPerfil(vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(vm, aoAbrirExclusaoDeConta = {}) } }
             rule.onNodeWithTag("perfil-exportar-dados").performScrollTo().assertIsDisplayed().assertIsEnabled()
         }
     }
@@ -72,7 +72,7 @@ class TelaPerfilTest {
         runBlocking {
             val vm = criarViewModel(respostaContaJson = contaJson("contratante"))
             vm.carregar().join()
-            rule.setContent { FrilaTheme { TelaPerfil(vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(vm, aoAbrirExclusaoDeConta = {}) } }
             rule.onNodeWithTag("perfil-exportar-dados").performScrollTo().assertIsDisplayed().assertIsEnabled()
         }
     }
@@ -203,7 +203,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -227,7 +227,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -259,7 +259,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -378,7 +378,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true)
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -405,6 +405,7 @@ class TelaPerfilTest {
                     TelaPerfil(
                         viewModel = viewModel,
                         atalhosExtras = listOf(AtalhoDaConta("Pessoas e locais bloqueados", "entrada-bloqueios") { abriu++ }),
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -435,6 +436,7 @@ class TelaPerfilTest {
                         aoMinhasVagas = {},
                         aoPublicarVaga = {},
                         manterAtalhosDeContratanteNoErro = true,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -466,6 +468,7 @@ class TelaPerfilTest {
                         aoEncontrarProfissional = { aberta++ },
                         aoAbrirChamadasDiretas = {},
                         manterAtalhosDeContratanteNoErro = true,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -498,6 +501,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoEncontrarProfissional = {},
                         manterAtalhosDeContratanteNoErro = false,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -525,6 +529,7 @@ class TelaPerfilTest {
                         aoMinhasVagas = {},
                         aoPublicarVaga = {},
                         manterAtalhosDeContratanteNoErro = false,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -551,7 +556,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true)
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -577,7 +582,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true)
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -597,7 +602,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true)
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -627,6 +632,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -657,6 +663,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarDisponibilidadeBiometrica = { consultas++; DisponibilidadeBiometrica.DISPONIVEL },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -683,6 +690,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -701,7 +709,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -726,7 +734,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -749,7 +757,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -777,7 +785,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             // oCBz5Xxn: o avatar salvo entra no estado depois de uma leitura em Dispatchers.IO (carregarAvatarSalvo, ao montar a
@@ -802,6 +810,7 @@ class TelaPerfilTest {
                         aoDeslogar = {},
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.SEM_HARDWARE },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -830,6 +839,7 @@ class TelaPerfilTest {
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
                         autenticarBiometria = { _, aoSucesso, _ -> sucessoChamado = aoSucesso },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -863,6 +873,7 @@ class TelaPerfilTest {
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
                         autenticarBiometria = { _, _, aoErro -> aoErro("Autenticação cancelada") },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -893,6 +904,7 @@ class TelaPerfilTest {
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
                         autenticarBiometria = { _, _, _ -> autenticarFoiChamado = true },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -926,6 +938,7 @@ class TelaPerfilTest {
                         aoDeslogar = {},
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.HARDWARE_INDISPONIVEL },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -949,7 +962,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -989,6 +1002,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarNotificacoesDoSistema = { true },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1013,6 +1027,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarNotificacoesDoSistema = { false },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1043,7 +1058,7 @@ class TelaPerfilTest {
             rule.setContent {
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.lifecycle.compose.LocalLifecycleOwner provides dono,
-                ) { FrilaTheme { TelaPerfil(viewModel = vm, aoDeslogar = {}) } }
+                ) { FrilaTheme { TelaPerfil(viewModel = vm, aoDeslogar = {}, aoAbrirExclusaoDeConta = {}) } }
             }
             rule.waitForIdle()
             rule.onNodeWithText("Desativadas").performScrollTo().assertIsDisplayed()
@@ -1089,7 +1104,7 @@ class TelaPerfilTest {
             var aberta = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirEquipe = { aberta++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirEquipe = { aberta++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1109,7 +1124,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-equipe").assertCountEquals(0)
@@ -1125,7 +1140,7 @@ class TelaPerfilTest {
             var foto = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirApresentacao = { apresentacao++ }, aoAbrirFotoDePerfil = { foto++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirApresentacao = { apresentacao++ }, aoAbrirFotoDePerfil = { foto++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1149,7 +1164,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-apresentacao").assertCountEquals(0)
@@ -1165,7 +1180,7 @@ class TelaPerfilTest {
             var aberta = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirChamadasDiretas = { aberta++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirChamadasDiretas = { aberta++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1187,7 +1202,7 @@ class TelaPerfilTest {
             var aberta = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoEncontrarProfissional = { aberta++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoEncontrarProfissional = { aberta++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1207,7 +1222,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-encontrar-profissional").assertCountEquals(0)
@@ -1220,7 +1235,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-chamadas-diretas").assertCountEquals(0)
@@ -1235,7 +1250,7 @@ class TelaPerfilTest {
             var abertas = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoPublicarVaga = { abertas++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoPublicarVaga = { abertas++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1258,7 +1273,7 @@ class TelaPerfilTest {
             var abertas = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoMinhasVagas = { abertas++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoMinhasVagas = { abertas++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1281,7 +1296,7 @@ class TelaPerfilTest {
             vm.carregar().join()
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoMinhasVagas = {}, aoPublicarVaga = {}) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoMinhasVagas = {}, aoPublicarVaga = {}, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1300,7 +1315,7 @@ class TelaPerfilTest {
             var abertos = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoCadastrarEstabelecimento = { abertos++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoCadastrarEstabelecimento = { abertos++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1321,7 +1336,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-publicar-vaga").assertCountEquals(0)
@@ -1343,6 +1358,7 @@ class TelaPerfilTest {
                         viewModel = vm,
                         aoDeslogar = {},
                         aoAbrirAjuda = { ajudaClicada = true },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1370,6 +1386,7 @@ class TelaPerfilTest {
                         viewModel = vm,
                         aoDeslogar = {},
                         aoAbrirAjuda = { ajudaClicada = true },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1407,6 +1424,7 @@ class TelaPerfilTest {
                         },
                         podeSolicitarSelo = podeSolicitar,
                         aoAbrirSelo = aoAbrirSelo,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1488,6 +1506,7 @@ class TelaPerfilTest {
                             identidadeVerificada = true,
                         ),
                         podeSolicitarSelo = true,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1521,6 +1540,7 @@ class TelaPerfilTest {
                         aoDeslogar = {},
                         relatoriosDeFalhasAtivados = false,
                         aoAlternarRelatoriosDeFalhas = { alternouPara = it },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1560,7 +1580,7 @@ class TelaPerfilTest {
             )
             viewModel.carregar().join()
             assertEquals(StatusPerfil.SUCESSO, viewModel.estado.value.status)
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = viewModel, aoAbrirEquipe = {}, aoMinhasVagas = {}, aoPublicarVaga = {}) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = viewModel, aoAbrirEquipe = {}, aoMinhasVagas = {}, aoPublicarVaga = {}, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             pedirSairDeTodos()
@@ -1601,6 +1621,7 @@ class TelaPerfilTest {
                         aoMinhasVagas = {},
                         aoPublicarVaga = {},
                         manterAtalhosDeContratanteNoErro = true,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
