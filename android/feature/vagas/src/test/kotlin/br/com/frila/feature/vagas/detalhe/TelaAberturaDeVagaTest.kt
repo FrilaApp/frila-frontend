@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -66,6 +67,14 @@ class TelaAberturaDeVagaTest {
         montar(EstadoAberturaDeVaga.Carregando)
 
         rule.onNodeWithContentDescription(TextosAberturaDeVaga.CARREGANDO).assertIsDisplayed()
+    }
+
+    @Test
+    fun `o carregando e lido pelo leitor de tela como um no so`() {
+        montar(EstadoAberturaDeVaga.Carregando)
+
+        rule.onAllNodesWithContentDescription("Carregando a vaga.").assertCountEquals(1)
+        rule.onAllNodesWithContentDescription("Carregando…").assertCountEquals(0)
     }
 
     @Test
