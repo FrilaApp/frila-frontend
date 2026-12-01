@@ -46,7 +46,7 @@ class DialogoCancelamentoTurnoTest {
 
         // Alerta de falta e reputação da regra RN12
         compose.onNodeWithText(
-            "Faltam menos de 24 horas. Este cancelamento conta como falta e pode afetar sua reputação.",
+            "Faltam menos de 24 horas. Este cancelamento conta como falta na sua taxa de comparecimento.",
         ).assertIsDisplayed()
 
         // Controles de ação com alvo mínimo de 48dp
@@ -79,7 +79,7 @@ class DialogoCancelamentoTurnoTest {
             }
         }
 
-        compose.onNodeWithText("Este cancelamento não conta como falta nem afeta sua reputação.")
+        compose.onNodeWithText("Este cancelamento não afeta sua taxa de comparecimento.")
             .assertIsDisplayed()
 
         compose.onNodeWithText("Confirmar cancelamento")
