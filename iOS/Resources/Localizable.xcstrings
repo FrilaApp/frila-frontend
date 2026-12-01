@@ -14322,6 +14322,16 @@
         }
       }
     },
+    "Você já tem uma vaga aberta para este trabalho. Acompanhe as chamadas dela em Minhas vagas.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você já tem uma vaga aberta para este trabalho. Acompanhe as chamadas dela em Minhas vagas."
+          }
+        }
+      }
+    },
     "Você não cumpre todos os critérios necessários para se candidatar a esta vaga.": {
       "extractionState": "stale",
       "localizations": {
