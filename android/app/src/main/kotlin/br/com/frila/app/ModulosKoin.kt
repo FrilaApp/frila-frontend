@@ -451,7 +451,12 @@ val moduloFeatures = module {
      * Quem recebe o profissional no local de cada vaga agendada (`detalhe_vaga`, uma leitura por vaga) guardado na sessão: a atualização
      * automática e o puxar para atualizar de Meus turnos não a repetem. Logout, troca de conta e expiração o esvaziam (`limparGuardas`).
      */
-    single { QuemRecebeDasVagas { vagaId -> get<ServicoVagas>().detalheVaga(vagaId).responsavelLocal } }
+    single {
+        QuemRecebeDasVagas { vagaId ->
+            val vaga = get<ServicoVagas>().detalheVaga(vagaId)
+            QuemRecebeDasVagas.DetalheDoLocal(vaga.responsavelLocal, vaga.observacoes)
+        }
+    }
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         MeusTurnosViewModel(get(), filaDeAcoes = get(), quemRecebeDasVagas = get(),
