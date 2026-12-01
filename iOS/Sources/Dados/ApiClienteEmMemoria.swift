@@ -1029,7 +1029,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         await Task.yield()
         try verificarRede()
         if cenario == .codigoErrado || codigo == "000000" {
-            throw ErroDaApi(codigo: .naoAutenticado, codigoOriginal: "codigo_invalido")
+            throw ErroDaApi(codigo: .codigoInvalido, codigoOriginal: "codigo_invalido")
         }
         if cenario == .codigoExpirado || codigo == "999999" {
             throw ErroDaApi(codigo: .naoAutenticado, codigoOriginal: "otp_expired")
@@ -1057,7 +1057,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         await Task.yield()
         try verificarRede()
         if cenario == .codigoErrado || codigo == "000000" {
-            throw ErroDaApi(codigo: .naoAutenticado, codigoOriginal: "codigo_invalido")
+            throw ErroDaApi(codigo: .codigoInvalido, codigoOriginal: "codigo_invalido")
         }
         if cenario == .codigoExpirado || codigo == "999999" {
             let codigoOriginal = switch origem {

@@ -312,7 +312,7 @@ public final class CodigoViewModel {
             } else {
                 erro = String(localized: "Código incorreto. Confira os números e tente novamente.", bundle: bundleApresentacao)
             }
-        } else if erroApi.codigo == .naoEncontrado {
+        } else if erroApi.codigo == .naoEncontrado || erroApi.codigo == .codigoInvalido {
             erroRejeitaOCodigo = true
             erro = String(localized: "Código incorreto. Confira os números e tente novamente.", bundle: bundleApresentacao)
         } else {
