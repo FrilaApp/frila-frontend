@@ -32,7 +32,10 @@ class KoinQuemRecebeDosTurnosTest {
     )
 
     private fun servicoDeVagas(): ServicoVagas {
-        val detalhe = mockk<VagaDto> { every { responsavelLocal } returns "Carlos Silva" }
+        val detalhe = mockk<VagaDto> {
+            every { responsavelLocal } returns "Carlos Silva"
+            every { observacoes } returns "Chegar 15 min antes"
+        }
         return mockk { coEvery { detalheVaga("v1") } returns detalhe }
     }
 
@@ -47,6 +50,7 @@ class KoinQuemRecebeDosTurnosTest {
             propriedade.isAccessible = true
             assertSame(cache, propriedade.get(viewModel), "sem este registro o Quem recebe some sem crash nem log")
             assertEquals("Carlos Silva", runBlocking { cache.de("v1") }?.valor)
+            assertEquals("Chegar 15 min antes", runBlocking { cache.de("v1") }?.observacoes)
         } finally {
             app.close()
         }
