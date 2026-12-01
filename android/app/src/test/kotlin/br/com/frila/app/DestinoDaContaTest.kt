@@ -59,12 +59,13 @@ class DestinoDaContaTest {
     }
 
     @Test
-    fun `profissional sem perfil vai para o cadastro`() = runTest {
+    fun `profissional sem perfil vai para o feed sem voltar ao cadastro`() = runTest {
         val destino = avaliar(
             conta = { conta("profissional") },
             perfil = { throw erro(CodigoErroAPI.NAO_ENCONTRADO) },
         )
-        assertEquals(DestinoDaConta.Cadastro, destino)
+        assertEquals(DestinoDaConta.Profissional, destino)
+        assertEquals(Rotas.FEED, destino.rota())
     }
 
     @Test
