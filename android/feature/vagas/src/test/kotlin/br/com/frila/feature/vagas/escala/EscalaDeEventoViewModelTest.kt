@@ -225,6 +225,26 @@ class EscalaDeEventoViewModelTest {
     }
 
     @Test
+    fun `texto da incerta e o do iOS, e so a recusa definitiva da primeira tentativa diz que nada foi publicado`() = runBlocking {
+        // iOS/.../TextosDaEscala.swift:64 (Erro.incerta).
+        assertEquals(
+            "Não sabemos se a escala foi publicada. Toque em Tentar de novo: a mesma escala é enviada, sem repetir vagas. Se fechar o app, confira em Minhas vagas antes de publicar de novo.",
+            ErroGlobalEscala.INCERTA.mensagem,
+        )
+        // 1ª tentativa recusada por permissão: foi solta, "Nada foi publicado" é verdade.
+        val primeira = viewModelCom(redeEmTres(primeira = recusasDeQuemPode[0], segunda = null))
+        primeira.preencher()
+        primeira.publicar().join()
+        assertEquals("Sua conta não pode publicar escalas nesta casa. Nada foi publicado.", primeira.estado.value.erro?.mensagem)
+        // Reenvio recusado por permissão depois de uma tentativa incerta: o texto da incerta.
+        val reenvio = viewModelCom(redeEmTres(primeira = null, segunda = recusasDeQuemPode[0]))
+        reenvio.preencher()
+        reenvio.publicar().join()
+        reenvio.publicar().join()
+        assertEquals(ErroGlobalEscala.INCERTA.mensagem, reenvio.estado.value.erro?.mensagem)
+    }
+
+    @Test
     fun `rotulos do formulario da escala tem o texto literal do iOS`() {
         // iOS/.../Contratante/Escala/TextosDaEscala.swift:37 (somaDePessoas), :50 (verMinhasVagas), :56 (funcao), :55 (responsavel).
         assertEquals("Na escala, cada vaga leva até 100 pessoas, e a soma de todas também.", TextosEscala.POSICOES_NA_ESCALA)
@@ -481,7 +501,7 @@ class EscalaDeEventoViewModelTest {
             vm.preencher()
             runBlocking { vm.publicar().join() }
             val estado = vm.estado.value
-            assertEquals(ErroGlobalEscala.GENERICO, estado.erro)
+            assertEquals(ErroGlobalEscala.INCERTA, estado.erro)
             assertFalse(estado.enviando)
             assertNull(estado.publicada)
             assertNotNull(estado.pendente)
@@ -695,7 +715,8 @@ class EscalaDeEventoViewModelTest {
             val rotulo = "${recusa.codigo} ${recusa.detalhes}"
             assertNotNull(vm.estado.value.pendente, rotulo)
             assertFalse(vm.estado.value.podeEditar, rotulo)
-            assertEquals(recusa.erro, vm.estado.value.erro, rotulo)
+            // Reenvio de tentativa incerta: a recusa não prova que a 1ª não gravou, então nunca diz "Nada foi publicado".
+            assertEquals(ErroGlobalEscala.INCERTA, vm.estado.value.erro, rotulo)
 
             vm.publicar().join() // a conta voltou a poder: o mesmo corpo e a mesma chave devolvem a escala já gravada
 

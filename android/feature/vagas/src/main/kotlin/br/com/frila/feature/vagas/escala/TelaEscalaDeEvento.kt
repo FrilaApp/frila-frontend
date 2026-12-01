@@ -131,7 +131,7 @@ fun TelaEscalaDeEvento(
  * Publicar a escala de um evento (RF19): o evento no alto e, embaixo, uma vaga por função, cada uma num cartão. Um só
  * botão primário ancorado: "Publicar escala" publica tudo ou nada; o erro e o aviso de publicação pendente ficam
  * junto do botão, e cada campo mostra o próprio erro. Com a escala pendente o formulário trava e o botão vira
- * "Tentar novamente". Pronta, a tela dá lugar à confirmação com "Ver minhas vagas".
+ * "Tentar novamente". Pronta, a tela dá lugar à confirmação com "Ver em Minhas vagas".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -493,7 +493,7 @@ private fun CartaoDaVaga(
     }
 }
 
-/** Escala publicada: a confirmação e um só caminho adiante, "Ver minhas vagas". */
+/** Escala publicada: a confirmação e um só caminho adiante, "Ver em Minhas vagas". */
 @Composable
 private fun ConfirmacaoDaEscala(vagas: Int, aoConcluir: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(

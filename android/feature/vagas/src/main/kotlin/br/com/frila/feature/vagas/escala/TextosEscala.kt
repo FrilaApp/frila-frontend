@@ -66,6 +66,10 @@ object TextosEscala {
     const val ERRO_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
     /** `429 limite_excedido`: o limite de escrita por minuto (paridade com `MensagemDoErroAPI` do iOS, que a escala usa). */
     const val ERRO_LIMITE_EXCEDIDO = "Você fez muitas tentativas. Aguarde antes de tentar novamente."
+    /** Resultado incerto (a escala pode ter sido gravada): paridade com `Erro.incerta` do iOS, `TextosDaEscala.swift:64`. */
+    const val ERRO_INCERTA =
+        "Não sabemos se a escala foi publicada. Toque em Tentar de novo: a mesma escala é enviada, sem repetir vagas. " +
+            "Se fechar o app, confira em Minhas vagas antes de publicar de novo."
     const val ERRO_GENERICO = "Não foi possível publicar a escala. Nada foi publicado. Tente novamente."
 
     // Rota (carga do estabelecimento antes do formulário).

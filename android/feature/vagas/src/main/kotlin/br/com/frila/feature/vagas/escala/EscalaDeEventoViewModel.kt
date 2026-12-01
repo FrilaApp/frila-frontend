@@ -47,6 +47,7 @@ enum class ErroGlobalEscala(val mensagem: String) {
     SESSAO_EXPIRADA(TextosEscala.ERRO_SESSAO),
     SEM_REDE(TextosEscala.ERRO_SEM_REDE),
     LIMITE_EXCEDIDO(TextosEscala.ERRO_LIMITE_EXCEDIDO),
+    INCERTA(TextosEscala.ERRO_INCERTA),
     GENERICO(TextosEscala.ERRO_GENERICO),
 }
 
@@ -340,7 +341,7 @@ class EscalaDeEventoViewModel(
                 // Corpo não-JSON de gateway ou campo ausente escapam do ErroDaApi; sem isto o botão ficaria em
                 // "Publicando…" para sempre. O resultado é incerto: o corpo (e a chave) ficam pendentes para um
                 // reenvio idempotente. A mensagem nunca carrega o corpo cru.
-                atualizarGuardando { it.copy(enviando = false, erro = ErroGlobalEscala.GENERICO) }
+                atualizarGuardando { it.copy(enviando = false, erro = ErroGlobalEscala.INCERTA) }
             }
         }
     }
@@ -452,18 +453,23 @@ class EscalaDeEventoViewModel(
                 liberado.aplicarCampo(caminho, idDoItem, mensagem)
             }
             CodigoErroAPI.FUNCAO_INCOMPATIVEL -> liberado.comErroDeItem(idDoItem, mapOf(CampoDoItem.FUNCAO to TextosEscala.CAMPO_INVALIDO))
-            CodigoErroAPI.PERFIL_INCOMPATIVEL -> liberado.copy(erro = ErroGlobalEscala.PERFIL_INCOMPATIVEL)
-            CodigoErroAPI.CONTA_SUSPENSA -> liberado.copy(erro = ErroGlobalEscala.CONTA_SUSPENSA)
+            // "Nada foi publicado" só vale se a escala foi solta; com o corpo ainda pendente (reenvio) a tentativa anterior pode ter gravado.
+            CodigoErroAPI.PERFIL_INCOMPATIVEL -> liberado.copy(erro = ErroGlobalEscala.PERFIL_INCOMPATIVEL.ouIncertaSePendente(liberado))
+            CodigoErroAPI.CONTA_SUSPENSA -> liberado.copy(erro = ErroGlobalEscala.CONTA_SUSPENSA.ouIncertaSePendente(liberado))
             CodigoErroAPI.SEM_PERMISSAO -> liberado.copy(
-                erro = if (erro.detalhes == "conta_suspensa") ErroGlobalEscala.CONTA_SUSPENSA else ErroGlobalEscala.SEM_PERMISSAO,
+                erro = (if (erro.detalhes == "conta_suspensa") ErroGlobalEscala.CONTA_SUSPENSA else ErroGlobalEscala.SEM_PERMISSAO)
+                    .ouIncertaSePendente(liberado),
             )
             CodigoErroAPI.NAO_AUTENTICADO -> liberado.copy(erro = ErroGlobalEscala.SESSAO_EXPIRADA)
             CodigoErroAPI.SEM_REDE -> liberado.copy(erro = ErroGlobalEscala.SEM_REDE)
             // 429: o limite de escrita. Só a mensagem; quem solta a escala é soltaAEscala (primeira tentativa solta, reenvio mantém).
             CodigoErroAPI.LIMITE_EXCEDIDO -> liberado.copy(erro = ErroGlobalEscala.LIMITE_EXCEDIDO)
-            else -> liberado.copy(erro = ErroGlobalEscala.GENERICO)
+            else -> liberado.copy(erro = ErroGlobalEscala.GENERICO.ouIncertaSePendente(liberado))
         }
     }
+
+    private fun ErroGlobalEscala.ouIncertaSePendente(estado: EstadoEscalaDeEvento): ErroGlobalEscala =
+        if (estado.pendente != null) ErroGlobalEscala.INCERTA else this
 
     /** Sem item identificável, a recusa de item vira o erro geral "confira os campos": melhor que apontar a vaga errada. */
     private fun EstadoEscalaDeEvento.comErroDeItem(id: Int?, erros: Map<CampoDoItem, String>): EstadoEscalaDeEvento =

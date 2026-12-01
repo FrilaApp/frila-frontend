@@ -190,7 +190,9 @@ class TelaEscalaDeEventoTest {
 
         rule.onNodeWithText(TextosEscala.TENTAR_NOVAMENTE).assertIsEnabled()
         rule.onNodeWithText(TextosEscala.PENDENTE).assertIsDisplayed()
-        rule.onNodeWithText(TextosEscala.ERRO_GENERICO).assertIsDisplayed()
+        // Pendente: o texto é o da tentativa incerta (iOS), nunca "Nada foi publicado".
+        rule.onNodeWithText("Não sabemos se a escala foi publicada. Toque em Tentar de novo: a mesma escala é enviada, sem repetir vagas. Se fechar o app, confira em Minhas vagas antes de publicar de novo.").assertIsDisplayed()
+        rule.onNodeWithText("Não foi possível publicar a escala. Nada foi publicado. Tente novamente.").assertDoesNotExist()
         // Pendente: o formulário trava, o reenvio é o mesmo corpo.
         rule.onAllNodesWithText(TextosEscala.ADICIONAR)[0].performScrollTo().assertIsNotEnabled()
     }
