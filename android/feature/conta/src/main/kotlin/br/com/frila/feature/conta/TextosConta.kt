@@ -22,7 +22,7 @@ object TextosExclusaoDeConta {
     const val LISTA_TURNOS_INDISPONIVEL =
         "A lista de turnos está indisponível ou desatualizada. Você pode continuar com a exclusão."
     const val CONSEQUENCIA_PRAZO =
-        "O prazo para a exclusão completa das cópias de backup é de até 15 dias (LGPD, art. 18, VI)."
+        "O prazo para a exclusão completa das cópias de backup é de até 15 dias."
     const val CONFIRMACAO_CHECK =
         "Estou ciente das consequências e confirmo a exclusão definitiva da minha conta"
     const val BOTAO_EXCLUIR = "Excluir minha conta definitivamente"
@@ -35,7 +35,7 @@ object TextosExclusaoDeConta {
     const val CANCELAR = "Cancelar"
     const val CONCLUIDA_TITULO = "Conta excluída"
     const val ERRO_ADMIN_UNICO =
-        "Você é o único administrador deste estabelecimento. Transfira a administração antes de excluir a conta."
+        "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros."
     const val ERRO_SEM_REDE =
         "A conta não foi excluída por falta de conexão. Verifique sua internet e tente novamente."
     const val ERRO_SESSAO = "Sua sessão expirou. Entre de novo."
