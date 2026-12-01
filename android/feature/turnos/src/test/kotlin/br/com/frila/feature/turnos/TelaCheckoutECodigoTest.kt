@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -232,6 +234,43 @@ class TelaCheckoutECodigoTest {
         assertEquals(listOf("049215"), envios.codigos)
         assertEquals(listOf<Int?>(20), envios.distancias)
         compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CODIGO_VERIFICADO) > 0 }
+    }
+
+    @Test
+    fun `o botao de confirmar o codigo diz Confirmar presenca, como o iOS`() {
+        // Fonte: iOS TextosDoCheckinPorCodigo.swift:18.
+        montar(manualPendente, noMeioDoTurno, validacao = validacao(Envios()))
+
+        compose.onNodeWithText("Confirmar presença").performScrollTo().assertIsDisplayed()
+        assertEquals(0, contar("Confirmar código"))
+    }
+
+    @Test
+    fun `enquanto o codigo e enviado o botao segue Confirmar presenca e Conferindo o codigo aparece acima, como o iOS`() {
+        // Fonte: iOS EntradaDoCodigo.swift:139 (botao com carregando) e :159 (mensagem acima do botao).
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val bloqueada = ValidacaoDoCodigoViewModel(
+            turnoId = "t1",
+            validar = { _, _, _ ->
+                portao.await()
+                Result.success(ResultadoRegistroDto("t1", "codigo", "verificado", "2026-11-01T21:10:00Z", 20))
+            },
+            medirDistancia = { 20 },
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        montar(manualPendente, noMeioDoTurno, validacao = bloqueada)
+
+        compose.onNodeWithTag("campo-do-codigo").performScrollTo().performTextInput("049215")
+        compose.onNodeWithText("Confirmar presença").performScrollTo().performClick()
+
+        compose.waitUntil(5_000) { contar("Conferindo o código…") > 0 }
+        assertEquals(1, contar("Conferindo o código…"))
+        compose.onNodeWithText("Confirmar presença").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        assertEquals(0, contar("Confirmando…"))
+        val topoDaMensagem = compose.onNodeWithText("Conferindo o código…").getUnclippedBoundsInRoot().top
+        val topoDoBotao = compose.onNodeWithText("Confirmar presença").getUnclippedBoundsInRoot().top
+        assertTrue("a mensagem fica ACIMA do botão (mensagem em $topoDaMensagem, botão em $topoDoBotao)", topoDaMensagem < topoDoBotao)
+        portao.complete(Unit)
     }
 
     @Test

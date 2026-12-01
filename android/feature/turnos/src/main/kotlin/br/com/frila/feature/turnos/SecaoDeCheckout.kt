@@ -103,7 +103,7 @@ internal fun CampoDoCodigo(turno: ItemTurno) {
             MensagemJuntoAoBotao(texto = mensagem)
         }
         BotaoPrimario(
-            texto = if (enviando) TextosCheckoutECodigo.CODIGO_ENVIANDO else TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO,
+            texto = TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO,
             aoClicar = { viewModel.validar(texto) },
             modifier = Modifier.fillMaxWidth(),
             habilitado = !enviando && RegraDePresenca.formatoDoCodigoValido(texto),
@@ -112,7 +112,8 @@ internal fun CampoDoCodigo(turno: ItemTurno) {
 }
 
 internal fun textoDoResultado(resultado: ResultadoDaValidacao): String? = when (resultado) {
-    ResultadoDaValidacao.Aguardando, ResultadoDaValidacao.Enviando -> null
+    ResultadoDaValidacao.Aguardando -> null
+    ResultadoDaValidacao.Enviando -> TextosCheckoutECodigo.CODIGO_ENVIANDO
     ResultadoDaValidacao.ForaDoRaio -> TextosCheckoutECodigo.CODIGO_FORA_DO_RAIO
     is ResultadoDaValidacao.ChegueMaisPerto -> TextosCheckoutECodigo.CODIGO_CHEGUE_MAIS_PERTO.format(resultado.distanciaMetros)
     ResultadoDaValidacao.SemLocalizacao -> TextosCheckoutECodigo.CODIGO_SEM_LOCALIZACAO
