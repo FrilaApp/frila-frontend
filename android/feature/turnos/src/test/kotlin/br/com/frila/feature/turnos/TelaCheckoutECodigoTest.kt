@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -244,8 +246,8 @@ class TelaCheckoutECodigoTest {
     }
 
     @Test
-    fun `enquanto o codigo e enviado o botao diz Conferindo o codigo, como o iOS`() {
-        // Fonte: iOS TextosDoCheckinPorCodigo.swift:21.
+    fun `enquanto o codigo e enviado o botao segue Confirmar presenca e Conferindo o codigo aparece acima, como o iOS`() {
+        // Fonte: iOS EntradaDoCodigo.swift:139 (botao com carregando) e :159 (mensagem acima do botao).
         val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
         val bloqueada = ValidacaoDoCodigoViewModel(
             turnoId = "t1",
@@ -262,7 +264,12 @@ class TelaCheckoutECodigoTest {
         compose.onNodeWithText("Confirmar presença").performScrollTo().performClick()
 
         compose.waitUntil(5_000) { contar("Conferindo o código…") > 0 }
+        assertEquals(1, contar("Conferindo o código…"))
+        compose.onNodeWithText("Confirmar presença").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
         assertEquals(0, contar("Confirmando…"))
+        val topoDaMensagem = compose.onNodeWithText("Conferindo o código…").getUnclippedBoundsInRoot().top
+        val topoDoBotao = compose.onNodeWithText("Confirmar presença").getUnclippedBoundsInRoot().top
+        assertTrue("a mensagem fica ACIMA do botão (mensagem em $topoDaMensagem, botão em $topoDoBotao)", topoDaMensagem < topoDoBotao)
         portao.complete(Unit)
     }
 
