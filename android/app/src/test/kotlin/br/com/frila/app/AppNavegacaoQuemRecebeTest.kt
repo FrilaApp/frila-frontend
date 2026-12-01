@@ -74,7 +74,7 @@ class AppNavegacaoQuemRecebeTest {
 
     private fun montar(ler: suspend (String) -> String?): NavHostController {
         lateinit var nav: NavHostController
-        val cache = QuemRecebeDasVagas { id -> lidas += id; ler(id) }
+        val cache = QuemRecebeDasVagas { id -> lidas += id; QuemRecebeDasVagas.DetalheDoLocal(ler(id)) }
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         rule.setContent {
             KoinApplication(application = { modules(module { viewModel { entrada } }) }) {
