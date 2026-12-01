@@ -3,6 +3,9 @@ package br.com.frila.feature.turnos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -274,6 +277,7 @@ class TelaCheckoutECodigoTest {
         compose.waitUntil(5_000) { contar("Conferindo o código…") > 0 }
         assertEquals(1, contar("Conferindo o código…"))
         compose.onNodeWithText("Confirmar presença").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Confirmar presença").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Carregando"))
         assertEquals(0, contar("Confirmando…"))
         val topoDaMensagem = compose.onNodeWithText("Conferindo o código…").getUnclippedBoundsInRoot().top
         val topoDoBotao = compose.onNodeWithText("Confirmar presença").getUnclippedBoundsInRoot().top
