@@ -1013,6 +1013,17 @@
         }
       }
     },
+    "A chamada já foi respondida ou não pode mais ser cancelada.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chamada já foi respondida ou não pode mais ser cancelada."
+          }
+        }
+      }
+    },
     "A combinar": {
       "extractionState": "manual",
       "localizations": {

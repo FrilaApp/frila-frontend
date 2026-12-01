@@ -86,6 +86,8 @@ public enum TextosChamadaDireta {
     public static let publicarParaTodos = String(localized: "Publicar para todos", bundle: bundleApresentacao)
     public static let chamarOutraPessoa = String(localized: "Chamar outra pessoa", bundle: bundleApresentacao)
     public static let chamadaCanceladaSucesso = String(localized: "Chamada cancelada com sucesso.", bundle: bundleApresentacao)
+    /// `chamada_indisponivel` ao cancelar: a chamada já foi respondida (mesmo texto do Android). Texto provisório; a redação final é do Fabrício.
+    public static let chamadaJaRespondida = String(localized: "A chamada já foi respondida ou não pode mais ser cancelada.", bundle: bundleApresentacao)
     public static let vagaPublicadaSucesso = String(localized: "Vaga aberta para todos os profissionais da região.", bundle: bundleApresentacao)
     /// `409 vaga_encerrada` ao publicar para todos (mesmo texto do Android, #1106). Texto provisório; a redação final é do Fabrício.
     public static let vagaEncerradaAoPublicar = String(localized: "Esta vaga já foi encerrada e não pode mais ser aberta para todos.", bundle: bundleApresentacao)
