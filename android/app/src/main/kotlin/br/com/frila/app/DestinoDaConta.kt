@@ -23,10 +23,10 @@ data class CasaDoContratante(val id: String, val nome: String)
  * (`DestinoDaConta`): o servidor diz quem é a conta, o app não adivinha.
  */
 sealed interface DestinoDaConta {
-    /** Sem conta no servidor, ou profissional sem perfil: a única entrada de cadastro que o Android tem. */
+    /** Sem conta no servidor (`minha_conta` 404): única entrada de cadastro inicial no Android. */
     data object Cadastro : DestinoDaConta
 
-    /** Profissional com perfil: feed de vagas. */
+    /** Profissional já cadastrado (com perfil, ou ainda sem ponto base: o feed exibe "Falta o seu ponto base"). */
     data object Profissional : DestinoDaConta
 
     /** Contratante: Minhas vagas da primeira casa, ou o cadastro do estabelecimento se ainda não tem casa. */
@@ -52,7 +52,7 @@ fun DestinoDaConta.rota(): String = when (this) {
 /**
  * `minha_conta` → `404` é cadastro; com a conta, `situacao_da_conta` (L2-5, como o iOS): suspensa vai para [DestinoDaConta.ContaSuspensa].
  * Perfil `contratante` → primeira casa de `meus_estabelecimentos`;
- * perfil `profissional` → `meu_perfil_profissional` (`404` é cadastro, `200` é o feed). Erro de rede ou do
+ * perfil `profissional` → `meu_perfil_profissional` (`200` ou `404` sem ponto base vão para o feed, onde o aviso orienta a definir o ponto base). Erro de rede ou do
  * servidor sobe para quem chamou ([AvaliadorDeDestino] decide o que fazer).
  */
 suspend fun avaliarDestinoDaConta(
@@ -87,7 +87,7 @@ suspend fun avaliarDestinoDaConta(
             buscarPerfilProfissional()
             DestinoDaConta.Profissional
         } catch (erro: ErroDaApi) {
-            if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO) DestinoDaConta.Cadastro else throw erro
+            if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO) DestinoDaConta.Profissional else throw erro
         }
         else -> throw IllegalStateException("Perfil de conta desconhecido: ${conta.perfil}")
     }
