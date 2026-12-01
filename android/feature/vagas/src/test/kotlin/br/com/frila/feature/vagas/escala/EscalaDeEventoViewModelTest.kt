@@ -179,6 +179,36 @@ class EscalaDeEventoViewModelTest {
     }
 
     @Test
+    fun `nome do evento aceita de 3 a 100 letras depois de aparado`() = runBlocking {
+        listOf("abc", "x".repeat(100), "  abc  ", " " + "x".repeat(100) + " ").forEach { nome ->
+            val rede = redeOk()
+            val vm = viewModelCom(rede)
+            vm.preencher()
+            vm.editarNome(nome)
+
+            vm.publicar().join()
+
+            assertNull(vm.estado.value.errosDoEvento[CampoDoEvento.NOME], "'$nome'")
+            assertEquals(1, rede.publicacoes.size, "'$nome'")
+        }
+    }
+
+    @Test
+    fun `nome do evento com 2 ou 101 letras, ou so espacos em volta, nao publica`() = runBlocking {
+        listOf("ab", "  ab  ", "x".repeat(101), "   ").forEach { nome ->
+            val rede = redeOk()
+            val vm = viewModelCom(rede)
+            vm.preencher()
+            vm.editarNome(nome)
+
+            vm.publicar().join()
+
+            assertEquals(TextosEscala.NOME_CAMPO, vm.estado.value.errosDoEvento[CampoDoEvento.NOME], "'$nome'")
+            assertTrue(rede.publicacoes.isEmpty(), "'$nome'")
+        }
+    }
+
+    @Test
     fun `mostra todos os campos errados de uma vez`() = runBlocking {
         val rede = redeOk()
         val vm = viewModelCom(rede)
