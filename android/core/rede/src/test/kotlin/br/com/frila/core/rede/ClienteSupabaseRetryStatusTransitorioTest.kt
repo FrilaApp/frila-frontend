@@ -2,6 +2,7 @@ package br.com.frila.core.rede
 
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.http.HttpStatusCode
@@ -23,8 +24,8 @@ class ClienteSupabaseRetryStatusTransitorioTest {
     )
 
     @ParameterizedTest
-    @ValueSource(ints = [502, 504])
-    fun `GET com 502 ou 504 e refeito e para na primeira resposta boa`(status: Int) = runTest {
+    @ValueSource(ints = [502, 503, 504])
+    fun `GET com 502, 503 ou 504 e refeito e para na primeira resposta boa`(status: Int) = runTest {
         val tentativas = AtomicInteger(0)
         val engine = MockEngine {
             if (tentativas.incrementAndGet() < 3) {
@@ -42,8 +43,8 @@ class ClienteSupabaseRetryStatusTransitorioTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = [502, 504])
-    fun `GET com 502 ou 504 persistente para depois de 3 refeitas e totaliza 4 tentativas`(status: Int) = runTest {
+    @ValueSource(ints = [502, 503, 504])
+    fun `GET com 502, 503 ou 504 persistente para depois de 3 refeitas e totaliza 4 tentativas`(status: Int) = runTest {
         val tentativas = AtomicInteger(0)
         val engine = MockEngine {
             tentativas.incrementAndGet()
@@ -58,8 +59,8 @@ class ClienteSupabaseRetryStatusTransitorioTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = [502, 504])
-    fun `POST com 502 ou 504 nunca e refeito`(status: Int) = runTest {
+    @ValueSource(ints = [502, 503, 504])
+    fun `POST com 502, 503 ou 504 nunca e refeito`(status: Int) = runTest {
         val tentativas = AtomicInteger(0)
         val engine = MockEngine {
             tentativas.incrementAndGet()
@@ -86,5 +87,33 @@ class ClienteSupabaseRetryStatusTransitorioTest {
 
             assertEquals(1, tentativas.get())
         }
+    }
+
+    @Test
+    fun `POST com excecao de rede e tentado uma vez so`() = runTest {
+        val tentativas = AtomicInteger(0)
+        val engine = MockEngine {
+            tentativas.incrementAndGet()
+            throw ConnectTimeoutException("timeout", null)
+        }
+        val cliente = clienteCom(engine)
+
+        runCatching { cliente.http.post(cliente.urlRpc("candidatar")) }
+
+        assertEquals(1, tentativas.get())
+    }
+
+    @Test
+    fun `GET com excecao de rede e refeito ate 4 tentativas`() = runTest {
+        val tentativas = AtomicInteger(0)
+        val engine = MockEngine {
+            tentativas.incrementAndGet()
+            throw ConnectTimeoutException("timeout", null)
+        }
+        val cliente = clienteCom(engine)
+
+        runCatching { cliente.http.get(cliente.urlRpc("vagas_abertas")) }
+
+        assertEquals(4, tentativas.get())
     }
 }
