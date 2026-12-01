@@ -34,6 +34,19 @@ class ExtrairEmailDoJwtTest {
     }
 
     @Test
+    fun `claim email nulo devolve null e nao o texto null`() {
+        assertNull(ServicoAutenticacao.extrairEmailDoJwt(jwtComPayload("""{"email":null}""")))
+    }
+
+    @Test
+    fun `jwt com exatamente duas partes ainda entrega o email`() {
+        val codificador = Base64.getUrlEncoder().withoutPadding()
+        val jwt = "cabecalho." + codificador.encodeToString("""{"email":"A@B.com"}""".toByteArray())
+
+        assertEquals("a@b.com", ServicoAutenticacao.extrairEmailDoJwt(jwt))
+    }
+
+    @Test
     fun `claim email vazio ou so com espacos devolve null`() {
         assertNull(ServicoAutenticacao.extrairEmailDoJwt(jwtComPayload("""{"email":""}""")))
         assertNull(ServicoAutenticacao.extrairEmailDoJwt(jwtComPayload("""{"email":"   "}""")))

@@ -16,11 +16,11 @@ class TextoDoResultadoDoCodigoTest {
     @Test
     fun `fora do raio e sem localizacao tem textos proprios`() {
         assertEquals(
-            "Você está longe do local. Chegue mais perto e tente de novo.",
+            "Você ainda está longe do local. Aproxime-se e tente de novo.",
             textoDoResultado(ResultadoDaValidacao.ForaDoRaio),
         )
         assertEquals(
-            "Não conseguimos ler sua localização. Peça à casa para confirmar sua presença.",
+            "Não conseguimos sua localização. Peça ao responsável da casa que confirme sua chegada.",
             textoDoResultado(ResultadoDaValidacao.SemLocalizacao),
         )
     }
@@ -28,11 +28,11 @@ class TextoDoResultadoDoCodigoTest {
     @Test
     fun `chegue mais perto traz a distancia em metros`() {
         assertEquals(
-            "Você está a 120 m do local. Chegue mais perto (até 50 m) e tente de novo.",
+            "Você está a 120 m do local. Chegue mais perto e tente de novo: o código não foi enviado.",
             textoDoResultado(ResultadoDaValidacao.ChegueMaisPerto(120)),
         )
         assertEquals(
-            "Você está a 51 m do local. Chegue mais perto (até 50 m) e tente de novo.",
+            "Você está a 51 m do local. Chegue mais perto e tente de novo: o código não foi enviado.",
             textoDoResultado(ResultadoDaValidacao.ChegueMaisPerto(51)),
         )
     }
@@ -40,11 +40,11 @@ class TextoDoResultadoDoCodigoTest {
     @Test
     fun `bloqueio temporario e encerrado tem textos diferentes`() {
         assertEquals(
-            "Muitas tentativas. Espere alguns minutos e tente de novo.",
+            "Você errou várias vezes. Espere alguns minutos ou peça à casa para confirmar a sua chegada.",
             textoDoResultado(ResultadoDaValidacao.Bloqueado(BloqueioDoCodigo.TEMPORARIO)),
         )
         assertEquals(
-            "O código não vale mais neste turno. Peça à casa para confirmar sua presença.",
+            "O código não vale mais neste turno. Peça à casa para confirmar a sua chegada.",
             textoDoResultado(ResultadoDaValidacao.Bloqueado(BloqueioDoCodigo.ENCERRADO)),
         )
     }
@@ -55,13 +55,13 @@ class TextoDoResultadoDoCodigoTest {
         assertEquals("O código tem 6 números.", textoDoResultado(ResultadoDaValidacao.FormatoInvalido))
         assertEquals("Presença confirmada pelo código.", textoDoResultado(ResultadoDaValidacao.Verificado(registro)))
         assertEquals("A presença já estava confirmada.", textoDoResultado(ResultadoDaValidacao.JaVerificado))
-        assertEquals("Código incorreto. Confira os 6 números e tente de novo.", textoDoResultado(ResultadoDaValidacao.Invalido))
+        assertEquals("Esse código não vale. Confira com a casa e digite de novo.", textoDoResultado(ResultadoDaValidacao.Invalido))
         assertEquals(
-            "Confirmar por código não está disponível agora. Peça à casa para confirmar sua presença.",
+            "A leitura do código não está disponível agora. Peça à casa para confirmar a sua chegada.",
             textoDoResultado(ResultadoDaValidacao.RecursoDesligado),
         )
         assertEquals(
-            "Não recebemos a resposta. Veja se a presença já foi confirmada e, se não, digite o código de novo.",
+            "Não deu para saber se o código foi aceito. Veja se a sua presença já aparece como verificada; se não, digite de novo.",
             textoDoResultado(ResultadoDaValidacao.RespostaPerdida),
         )
         assertEquals("Não foi possível confirmar o código. Tente de novo.", textoDoResultado(ResultadoDaValidacao.Falhou))
