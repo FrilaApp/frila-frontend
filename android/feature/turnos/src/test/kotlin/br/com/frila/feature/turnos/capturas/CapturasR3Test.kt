@@ -259,7 +259,7 @@ class CapturasR3Test {
         compose.onNodeWithTag("campo-do-codigo").performTextInput("049215")
         compose.onNodeWithText("Confirmar presença").performClick()
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithTextSize("Código incorreto. Confira os 6 números e tente de novo.") > 0
+            compose.onAllNodesWithTextSize("Esse código não vale. Confira com a casa e digite de novo.") > 0
         }
         compose.capturar("r3-12-turno-codigo-errado")
     }

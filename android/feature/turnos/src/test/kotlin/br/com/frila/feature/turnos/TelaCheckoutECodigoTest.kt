@@ -267,6 +267,15 @@ class TelaCheckoutECodigoTest {
     }
 
     @Test
+    fun `a explicacao do codigo e a do iOS`() {
+        // Fonte: iOS TextosDoCheckinPorCodigo.swift:9-12.
+        montar(manualPendente, noMeioDoTurno, validacao = validacao(Envios()))
+
+        compose.onNodeWithText("Peça o código à casa e digite os 6 números abaixo para confirmar a sua presença.")
+            .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `o campo so aceita digitos e no maximo seis`() {
         montar(manualPendente, noMeioDoTurno, validacao = validacao(Envios()))
 
