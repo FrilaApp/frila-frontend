@@ -18,12 +18,18 @@ public final class AcompanharChamadasViewModel {
     private let api: any ApiCliente
     private let formatador = FormatadorFrila()
     private let agora: @Sendable () -> Date
+    private let novaChave: @Sendable () -> UUID
     private var encerradaPeloServidor = false
+    /// A chave de "publicar para todos" nasce uma vez: se a resposta se perde, tocar de novo reenvia a mesma chave e o
+    /// servidor devolve a mesma vaga, nunca uma segunda. Só uma recusa definitiva a solta (paridade com o Android).
+    private var chaveDaPublicacao: UUID?
 
-    public init(vagaID: UUID, api: any ApiCliente, agora: @escaping @Sendable () -> Date = Date.init) {
+    public init(vagaID: UUID, api: any ApiCliente, agora: @escaping @Sendable () -> Date = Date.init,
+                novaChave: @escaping @Sendable () -> UUID = UUID.init) {
         self.vagaID = vagaID
         self.api = api
         self.agora = agora
+        self.novaChave = novaChave
     }
 
     public var temChamadaAceita: Bool {
@@ -80,8 +86,10 @@ public final class AcompanharChamadasViewModel {
         }
     }
 
-    public func publicarParaTodos(chave: UUID = UUID()) async {
+    public func publicarParaTodos() async {
         guard podePublicarParaTodos, !acaoEmVoo else { return }
+        let chave = chaveDaPublicacao ?? novaChave()
+        chaveDaPublicacao = chave
         acaoEmVoo = true
         erro = nil
         sucessoMensagem = nil
@@ -93,6 +101,7 @@ public final class AcompanharChamadasViewModel {
             sucessoMensagem = TextosChamadaDireta.vagaPublicadaSucesso
             await carregar()
         } catch let apiErro as ErroDaApi where apiErro.codigo == .vagaEncerrada {
+            chaveDaPublicacao = nil
             // Vaga direta cancelada, encerrada ou fora da janela (RN35): o botão some e a lista é relida. O texto vem
             // depois do `carregar()`, que zera o `erro`.
             encerradaPeloServidor = true
@@ -100,8 +109,17 @@ public final class AcompanharChamadasViewModel {
             await carregar()
             erro = TextosChamadaDireta.vagaEncerradaAoPublicar
         } catch {
+            // Recusa definitiva do servidor: a próxima tentativa leva chave nova.
+            if !Self.resultadoIncerto(error) { chaveDaPublicacao = nil }
             erro = TextosChamadaDireta.erro
         }
+    }
+
+    /// Sem resposta definitiva do servidor (sem rede, resposta ilegível, desconhecido, como o 5xx): a vaga pode ter sido
+    /// aberta, e o reenvio repete o pedido com a mesma chave. Mesma regra da chamada direta e do Android.
+    private static func resultadoIncerto(_ erro: Error) -> Bool {
+        guard let api = erro as? ErroDaApi else { return true }
+        return [.semRede, .respostaInvalida, .desconhecido].contains(api.codigo)
     }
 
     /// A vaga direta já fechou pelo que a lista mostra, e `publicar_a_partir_da_chamada` responderia
