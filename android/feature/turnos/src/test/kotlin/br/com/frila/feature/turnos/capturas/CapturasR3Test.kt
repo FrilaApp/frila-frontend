@@ -257,7 +257,7 @@ class CapturasR3Test {
             validacao = validacaoQueErra(),
         )
         compose.onNodeWithTag("campo-do-codigo").performTextInput("049215")
-        compose.onNodeWithText("Confirmar código").performClick()
+        compose.onNodeWithText("Confirmar presença").performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithTextSize("Código incorreto. Confira os 6 números e tente de novo.") > 0
         }

@@ -15,8 +15,8 @@ object TextosCheckoutECodigo {
 
     const val CODIGO_ROTULO = "Código de 6 números"
     const val CODIGO_EXPLICACAO = "A casa mostra um código de 6 números. Digite aqui para confirmar sua presença."
-    const val BOTAO_CONFIRMAR_CODIGO = "Confirmar código"
-    const val CODIGO_ENVIANDO = "Confirmando…"
+    const val BOTAO_CONFIRMAR_CODIGO = "Confirmar presença"
+    const val CODIGO_ENVIANDO = "Conferindo o código…"
     const val CODIGO_VERIFICADO = "Presença confirmada pelo código."
     const val CODIGO_JA_VERIFICADO = "A presença já estava confirmada."
     const val CODIGO_INVALIDO = "Código incorreto. Confira os 6 números e tente de novo."
