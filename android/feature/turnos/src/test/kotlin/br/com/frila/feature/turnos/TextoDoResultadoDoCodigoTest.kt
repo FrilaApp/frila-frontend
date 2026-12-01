@@ -8,9 +8,10 @@ import org.junit.jupiter.api.Test
 class TextoDoResultadoDoCodigoTest {
 
     @Test
-    fun `aguardando e enviando nao mostram texto`() {
+    fun `aguardando nao mostra texto e enviando diz Conferindo o codigo, como o iOS`() {
+        // Fonte: iOS EntradaDoCodigo.swift:159 (Textos.enviando, TextosDoCheckinPorCodigo.swift:21).
         assertNull(textoDoResultado(ResultadoDaValidacao.Aguardando))
-        assertNull(textoDoResultado(ResultadoDaValidacao.Enviando))
+        assertEquals("Conferindo o código…", textoDoResultado(ResultadoDaValidacao.Enviando))
     }
 
     @Test

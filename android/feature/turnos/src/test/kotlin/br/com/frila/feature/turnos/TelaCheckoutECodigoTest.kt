@@ -244,8 +244,8 @@ class TelaCheckoutECodigoTest {
     }
 
     @Test
-    fun `enquanto o codigo e enviado o botao diz Conferindo o codigo, como o iOS`() {
-        // Fonte: iOS TextosDoCheckinPorCodigo.swift:21.
+    fun `enquanto o codigo e enviado o botao segue Confirmar presenca e Conferindo o codigo aparece acima, como o iOS`() {
+        // Fonte: iOS EntradaDoCodigo.swift:139 (botao com carregando) e :159 (mensagem acima do botao).
         val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
         val bloqueada = ValidacaoDoCodigoViewModel(
             turnoId = "t1",
@@ -262,6 +262,8 @@ class TelaCheckoutECodigoTest {
         compose.onNodeWithText("Confirmar presença").performScrollTo().performClick()
 
         compose.waitUntil(5_000) { contar("Conferindo o código…") > 0 }
+        assertEquals(1, contar("Conferindo o código…"))
+        compose.onNodeWithText("Confirmar presença").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
         assertEquals(0, contar("Confirmando…"))
         portao.complete(Unit)
     }
