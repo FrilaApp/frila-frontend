@@ -51,6 +51,7 @@ final class FrilaOutsideTapCoordinator {
     private(set) var scopeFrame: CGRect = .zero
     private var anchors: [String: FrilaAnchorRecord] = [:]
     private var activeKeyboard: FrilaActiveKeyboardRecord?
+    private var keyboardPassThroughFrames: [String: CGRect] = [:]
     private(set) var isKeyboardVisible: Bool = false
 
     #if canImport(UIKit) && os(iOS)
@@ -263,6 +264,14 @@ final class FrilaOutsideTapCoordinator {
         self.activeKeyboard?.fieldFrame = frame
     }
 
+    func registerKeyboardPassThrough(id: String, frame: CGRect) {
+        keyboardPassThroughFrames[id] = frame
+    }
+
+    func unregisterKeyboardPassThrough(id: String) {
+        keyboardPassThroughFrames.removeValue(forKey: id)
+    }
+
     func clearActiveKeyboard(fieldID: String? = nil) {
         if let fieldID = fieldID {
             guard activeKeyboard?.fieldID == fieldID else { return }
@@ -344,6 +353,9 @@ final class FrilaOutsideTapCoordinator {
         // para fechar APENAS o teclado, consumindo o toque para que alvos abaixo não ajam.
         if hasKeyboard {
             if let kb = activeKeyboard, !kb.fieldFrame.isEmpty, kb.fieldFrame.contains(point) {
+                return .protectedInside
+            }
+            if keyboardPassThroughFrames.values.contains(where: { !$0.isEmpty && $0.contains(point) }) {
                 return .protectedInside
             }
             return .outsideCandidate
@@ -589,9 +601,32 @@ public extension View {
             )
         )
     }
+    /// Registra um controle auxiliar de formulário (ex.: botão mostrar/ocultar senha) para agir no
+    /// primeiro toque sem ser consumido pelo fechamento do teclado de outro campo focado.
+    func frilaKeyboardPassThrough(id: String) -> some View {
+        modifier(FrilaKeyboardPassThroughModifier(id: id))
+    }
 }
 
-// MARK: - Pontes de Plataforma (UIKit & AppKit)
+private struct FrilaKeyboardPassThroughModifier: ViewModifier {
+    let id: String
+    @Environment(\.frilaOutsideTapCoordinator) private var coordinator
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { proxy in
+                if let name = coordinator?.coordinateSpaceName {
+                    return proxy.frame(in: .named(name))
+                }
+                return .zero
+            } action: { newFrame in
+                coordinator?.registerKeyboardPassThrough(id: id, frame: newFrame)
+            }
+            .onDisappear {
+                coordinator?.unregisterKeyboardPassThrough(id: id)
+            }
+    }
+}
 
 #if canImport(UIKit)
 struct FrilaOutsideTapBridgeView: UIViewRepresentable {
