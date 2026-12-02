@@ -59,6 +59,20 @@ export function loader({ request, context }: Route.LoaderArgs) {
   };
 }
 
+function lerEsperaDoFormulario(formulario: FormData): number | undefined {
+  const bruto = formulario.get("reenviar_em_segundos");
+  if (typeof bruto !== "string") return undefined;
+  const texto = bruto.trim();
+  if (!/^\d+$/.test(texto)) return undefined;
+  const valor = Number(texto);
+  if (!Number.isSafeInteger(valor) || valor < 1 || valor > 3600) return undefined;
+  return valor;
+}
+
+async function esperaDoPassoOuAmbiente(formulario: FormData): Promise<number | undefined> {
+  return lerEsperaDoFormulario(formulario) ?? (await lerEsperaOtpDiretoDesteAmbiente());
+}
+
 export async function action({ request }: Route.ActionArgs) {
   const formulario = await request.formData();
   const email = String(formulario.get("email") ?? "").trim().toLowerCase();
@@ -127,14 +141,14 @@ export async function action({ request }: Route.ActionArgs) {
       return { passo: "email", email, erro: "conta_demo" } satisfies Passo;
     }
     if (!/^\d{6}$/.test(codigo)) {
-      const reenviarEmSegundos = await lerEsperaOtpDiretoDesteAmbiente();
-      return {
+      const reenviarEmSegundos = await esperaDoPassoOuAmbiente(formulario);
+      return comTentativa({
         passo: "desafio",
         email,
         desafioId,
         erro: "codigo_incompleto",
         ...(reenviarEmSegundos !== undefined ? { reenviarEmSegundos } : {}),
-      } satisfies Passo;
+      }) satisfies Passo;
     }
     const lembrarDispositivo = formulario.get("lembrar_dispositivo") === "sim";
     const res = await auth.confirmarDispositivoOtp({
@@ -148,7 +162,7 @@ export async function action({ request }: Route.ActionArgs) {
       if (res.motivo === "desafio_expirado" || res.motivo === "desafio_ja_usado") {
         return comTentativa({ passo: "email", email, erro: res.motivo }) satisfies Passo;
       }
-      const reenviarEmSegundos = await lerEsperaOtpDiretoDesteAmbiente();
+      const reenviarEmSegundos = await esperaDoPassoOuAmbiente(formulario);
       return comTentativa({
         passo: "desafio",
         email,
@@ -172,7 +186,7 @@ export async function action({ request }: Route.ActionArgs) {
       if (res.motivo === "desafio_expirado" || res.motivo === "desafio_ja_usado") {
         return comTentativa({ passo: "email", email, erro: res.motivo }) satisfies Passo;
       }
-      const reenviarEmSegundos = await lerEsperaOtpDiretoDesteAmbiente();
+      const reenviarEmSegundos = await esperaDoPassoOuAmbiente(formulario);
       return comTentativa({
         passo: "desafio",
         email,

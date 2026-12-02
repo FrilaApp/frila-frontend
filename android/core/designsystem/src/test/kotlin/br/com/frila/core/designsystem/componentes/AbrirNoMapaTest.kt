@@ -22,11 +22,13 @@ class AbrirNoMapaTest {
 
     /** Guarda o que o app pediu para abrir; recusa (como o sistema, sem app) os esquemas em [semApp]. */
     private class Aparelho(private val semApp: Set<String>) : ContextWrapper(RuntimeEnvironment.getApplication()) {
-        val pedidos = mutableListOf<String>()
+        data class Pedido(val acao: String?, val dado: String)
+
+        val pedidos = mutableListOf<Pedido>()
 
         override fun startActivity(intent: Intent) {
             val dado = intent.data
-            pedidos += dado.toString()
+            pedidos += Pedido(intent.action, dado.toString())
             if (dado?.scheme in semApp) throw ActivityNotFoundException("sem app para ${dado?.scheme}")
         }
     }
@@ -39,7 +41,10 @@ class AbrirNoMapaTest {
 
         assertTrue(abriu)
         assertEquals(
-            listOf("geo:0,0?q=SQN%20108", "https://www.google.com/maps/search/?api=1&query=SQN%20108"),
+            listOf(
+                Aparelho.Pedido(Intent.ACTION_VIEW, "geo:0,0?q=SQN%20108"),
+                Aparelho.Pedido(Intent.ACTION_VIEW, "https://www.google.com/maps/search/?api=1&query=SQN%20108"),
+            ),
             aparelho.pedidos,
         )
     }
@@ -51,7 +56,7 @@ class AbrirNoMapaTest {
         assertTrue(abrirNoMapa(aparelho, linkDoMapa("Bar do Zé, CLN 201", latitude = -15.7942, longitude = -47.8822)))
 
         assertEquals(
-            "https://www.google.com/maps/search/?api=1&query=Bar%20do%20Z%C3%A9%2C%20CLN%20201",
+            Aparelho.Pedido(Intent.ACTION_VIEW, "https://www.google.com/maps/search/?api=1&query=Bar%20do%20Z%C3%A9%2C%20CLN%20201"),
             aparelho.pedidos.last(),
         )
     }
@@ -62,7 +67,7 @@ class AbrirNoMapaTest {
 
         assertTrue(abrirNoMapa(aparelho, linkDoMapa("SQN 108")))
 
-        assertEquals(listOf("geo:0,0?q=SQN%20108"), aparelho.pedidos)
+        assertEquals(listOf(Aparelho.Pedido(Intent.ACTION_VIEW, "geo:0,0?q=SQN%20108")), aparelho.pedidos)
     }
 
     @Test
@@ -72,5 +77,6 @@ class AbrirNoMapaTest {
         assertFalse(abrirNoMapa(aparelho, linkDoMapa("SQN 108")))
 
         assertEquals(2, aparelho.pedidos.size)
+        assertEquals(listOf(Intent.ACTION_VIEW, Intent.ACTION_VIEW), aparelho.pedidos.map { it.acao })
     }
 }

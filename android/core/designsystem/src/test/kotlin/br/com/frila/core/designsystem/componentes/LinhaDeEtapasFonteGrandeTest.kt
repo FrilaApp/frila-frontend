@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.Density
 import br.com.frila.core.designsystem.tema.FrilaTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,7 +53,8 @@ class LinhaDeEtapasFonteGrandeTest {
         montar(1.0f)
 
         compose.waitForIdle()
-        assert(quantosRotulosNaTela() == 4) { "rótulos: ${quantosRotulosNaTela()}" }
+        val rotulos = quantosRotulosNaTela()
+        assertEquals("rótulos: $rotulos", 4, rotulos)
         compose.onAllNodesWithText(frase, useUnmergedTree = true).assertCountEquals(0)
     }
 
@@ -61,7 +63,8 @@ class LinhaDeEtapasFonteGrandeTest {
         montar(1.3f)
 
         compose.waitForIdle()
-        assert(quantosRotulosNaTela() == 4) { "rótulos: ${quantosRotulosNaTela()}" }
+        val rotulos = quantosRotulosNaTela()
+        assertEquals("rótulos: $rotulos", 4, rotulos)
         compose.onAllNodesWithText(frase, useUnmergedTree = true).assertCountEquals(0)
     }
 
@@ -70,7 +73,8 @@ class LinhaDeEtapasFonteGrandeTest {
         montar(1.31f)
 
         compose.waitForIdle()
-        assert(quantosRotulosNaTela() == 0) { "rótulos: ${quantosRotulosNaTela()}" }
+        val rotulos = quantosRotulosNaTela()
+        assertEquals("rótulos: $rotulos", 0, rotulos)
         compose.onAllNodesWithText(frase, useUnmergedTree = true).assertCountEquals(1)
     }
 
@@ -79,22 +83,24 @@ class LinhaDeEtapasFonteGrandeTest {
         montar(2.0f)
 
         compose.waitForIdle()
-        assert(quantosRotulosNaTela() == 0) { "rótulos: ${quantosRotulosNaTela()}" }
-        assert(quantasFrasesNaTela() == 1) { "frases: ${quantasFrasesNaTela()}" }
+        val rotulos = quantosRotulosNaTela()
+        assertEquals("rótulos: $rotulos", 0, rotulos)
+        val frases = quantasFrasesNaTela()
+        assertEquals("frases: $frases", 1, frases)
     }
 
     @Test
     fun `a frase acompanha a etapa atual na fonte grande, da primeira a ultima`() {
         montar(2.0f, atual = 0)
         compose.waitForIdle()
-        assert(quantasFrasesNaTela("Etapa 1 de 4: Confirmado") == 1)
+        assertEquals(1, quantasFrasesNaTela("Etapa 1 de 4: Confirmado"))
     }
 
     @Test
     fun `na ultima etapa a frase diz 4 de 4`() {
         montar(2.0f, atual = 3)
         compose.waitForIdle()
-        assert(quantasFrasesNaTela("Etapa 4 de 4: Concluído") == 1)
+        assertEquals(1, quantasFrasesNaTela("Etapa 4 de 4: Concluído"))
     }
 
     @Test

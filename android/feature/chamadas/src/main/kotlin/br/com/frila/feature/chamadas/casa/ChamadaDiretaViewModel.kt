@@ -252,11 +252,11 @@ class ChamadaDiretaViewModel(
                         atualizar { it.copy(enviando = false, mostrarJ7 = true) }
                     }
                     resultadoIncerto(erro) ->
-                        atualizar { it.copy(enviando = false, erro = mensagemDaChamada(erro)) }
+                        atualizar { it.copy(enviando = false, erro = mensagemDaFolha(erro)) }
                     else -> {
                         tentativa = null
                         recorrenciaPendente = false
-                        atualizar { it.copy(enviando = false, travado = false, erro = mensagemDaChamada(erro)) }
+                        atualizar { it.copy(enviando = false, travado = false, erro = mensagemDaFolha(erro)) }
                     }
                 }
             } catch (_: Exception) {

@@ -70,6 +70,17 @@ internal fun mensagemDaChamada(erro: ErroDaApi): String = when {
     else -> TextosChamadaCasa.ERRO
 }
 
+/**
+ * A mensagem de uma recusa na folha da chamada direta (`ChamadaDiretaViewModel`). Trata `409 trabalho_ja_aberto`
+ * sem alterar [mensagemDaChamada], porque a busca de profissionais usa fluxo próprio (e fallback genérico) para ele.
+ */
+internal fun mensagemDaFolha(erro: ErroDaApi): String =
+    if (erro.codigo == CodigoErroAPI.TRABALHO_JA_ABERTO) {
+        TextosChamadaCasa.TRABALHO_JA_ABERTO
+    } else {
+        mensagemDaChamada(erro)
+    }
+
 /** `403 sem_permissao` com `details: recurso_desligado`: o recurso está desligado no servidor (RN46). */
 internal fun recursoDesligado(erro: ErroDaApi): Boolean =
     erro.codigo == CodigoErroAPI.SEM_PERMISSAO && erro.detalhesComoCodigo == CodigoErroAPI.RECURSO_DESLIGADO
