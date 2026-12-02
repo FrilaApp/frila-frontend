@@ -32,13 +32,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import br.com.frila.core.designsystem.abertura.LocalAberturaCobrindo
+import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.feature.entrada.R
 import kotlin.math.PI
 import kotlin.math.pow
@@ -61,11 +64,22 @@ import kotlin.math.sin
  *
  * Decorativa: o leitor de tela pula a arte.
  */
+internal fun deveExibirIlustracaoDeBoasVindas(
+    temaEscuro: Boolean,
+    fontScale: Float,
+    screenHeightDp: Int,
+): Boolean = !temaEscuro && fontScale < 1.5f && screenHeightDp >= 640
+
 @Composable
 fun IlustracaoDeBoasVindas(
     modifier: Modifier = Modifier,
     alturaMaxima: Dp = ALTURA_MAXIMA,
 ) {
+    val temaEscuro = FrilaTema.cores.fundo.luminance() < 0.5f
+    val fontScale = LocalDensity.current.fontScale
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    if (!deveExibirIlustracaoDeBoasVindas(temaEscuro, fontScale, screenHeightDp)) return
+
     val cobrindo = LocalAberturaCobrindo.current
     val contexto = LocalContext.current
     val comMovimento = remember {

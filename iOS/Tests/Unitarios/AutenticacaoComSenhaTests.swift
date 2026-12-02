@@ -1091,4 +1091,12 @@ struct EstadoVisibilidadeDeSenhaTests {
         #expect(reduzirMovimento.turma.y == 0.0)
         #expect(reduzirMovimento.turma.escala == 1.0)
     }
+
+    @Test("IlustracaoDeBoasVindas some no tema escuro, em tamanhos de acessibilidade e em altura compacta")
+    func ilustracaoRespeitaTemaEscuroTamanhoDeAcessibilidadeEAlturaCompacta() {
+        #expect(IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: .light, tamanhoDoTexto: .large, classeVertical: .regular) == true)
+        #expect(IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: .dark, tamanhoDoTexto: .large, classeVertical: .regular) == false)
+        #expect(IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: .light, tamanhoDoTexto: .accessibility1, classeVertical: .regular) == false)
+        #expect(IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: .light, tamanhoDoTexto: .large, classeVertical: .compact) == false)
+    }
 }

@@ -7,8 +7,10 @@ public struct TelaEntradaComSenha: View {
     var aoEsqueciSenha: (String) -> Void
     var aoConcluir: (DestinoCodigo) -> Void
 
+    @Environment(\.colorScheme) private var esquemaDeCores
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.verticalSizeClass) private var classeVertical
     @FocusState private var campoFocado: Campo?
     @State private var senhaFocada: Bool = false
     @State private var senhaVisivel: Bool = false
@@ -41,7 +43,7 @@ public struct TelaEntradaComSenha: View {
                         .destinoDoRotuloDaAbertura()
 
                     VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
-                        if !tamanhoDoTexto.isAccessibilitySize {
+                        if IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: esquemaDeCores, tamanhoDoTexto: tamanhoDoTexto, classeVertical: classeVertical) {
                             IlustracaoDeBoasVindas(ativa: !tecladoAberto)
                                 .frame(maxWidth: .infinity, maxHeight: 180)
                                 .mask { IlustracaoDeBoasVindas.esmaecimentoDaBase }

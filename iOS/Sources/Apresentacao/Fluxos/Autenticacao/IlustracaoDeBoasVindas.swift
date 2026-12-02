@@ -61,6 +61,9 @@ struct IlustracaoDeBoasVindas: View {
     /// Falso quando a entrada não está à frente (teclado aberto, tela do código por cima): a arte para de flutuar.
     let ativa: Bool
 
+    @Environment(\.colorScheme) private var esquemaDeCores
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.verticalSizeClass) private var classeVertical
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @Environment(\.scenePhase) private var fase
     @Environment(\.aberturaCobrindo) private var aberturaCobrindo
@@ -76,6 +79,15 @@ struct IlustracaoDeBoasVindas: View {
     private static let quadro = CGSize(width: 1376, height: 880)
     private static let rampaDaFlutuacao: TimeInterval = 0.4
 
+    /// A Turma sai no tema escuro (até haver arte própria), em tamanhos de acessibilidade ou em altura compacta.
+    static func deveExibir(
+        esquemaDeCores: ColorScheme,
+        tamanhoDoTexto: DynamicTypeSize,
+        classeVertical: UserInterfaceSizeClass?
+    ) -> Bool {
+        esquemaDeCores != .dark && !tamanhoDoTexto.isAccessibilitySize && classeVertical != .compact
+    }
+
     private var animada: Bool {
         ativa && !reduzirMovimento && fase == .active
     }
@@ -85,38 +97,44 @@ struct IlustracaoDeBoasVindas: View {
     }
 
     var body: some View {
-        TimelineView(AnimationTimelineSchedule(minimumInterval: nil, paused: !(animada || entrando || assentando))) { contexto in
-            desenho(em: contexto.date)
-        }
-        .aspectRatio(Self.proporcao, contentMode: .fit)
-        // Marca a mudança na mesma atualização em que `animada` muda (a `.task` só roda depois do desenho), para a
-        // rampa da flutuação não pular um quadro.
-        .onChange(of: animada) { mudouEm = .now }
-        .task(id: animada) {
-            if animada {
-                assentando = false
-            } else {
-                assentando = true
-                try? await Task.sleep(for: .seconds(Self.rampaDaFlutuacao + 0.05))
-                if !Task.isCancelled { assentando = false }
+        if Self.deveExibir(
+            esquemaDeCores: esquemaDeCores,
+            tamanhoDoTexto: tamanhoDoTexto,
+            classeVertical: classeVertical
+        ) {
+            TimelineView(AnimationTimelineSchedule(minimumInterval: nil, paused: !(animada || entrando || assentando))) { contexto in
+                desenho(em: contexto.date)
             }
-        }
-        .onChange(of: aberturaCobrindo, initial: true) { _, cobrindo in
-            guard !cobrindo, inicioDaEntrada == nil else { return }
-            switch Self.resolverModoDeEntrada(estado: estadoEntradaDaArte) {
-            case .animarEntrada:
-                inicioDaEntrada = .now
-            case .jaAssentada:
-                inicioDaEntrada = .distantPast
-                entradaConcluida = true
+            .aspectRatio(Self.proporcao, contentMode: .fit)
+            // Marca a mudança na mesma atualização em que `animada` muda (a `.task` só roda depois do desenho), para a
+            // rampa da flutuação não pular um quadro.
+            .onChange(of: animada) { mudouEm = .now }
+            .task(id: animada) {
+                if animada {
+                    assentando = false
+                } else {
+                    assentando = true
+                    try? await Task.sleep(for: .seconds(Self.rampaDaFlutuacao + 0.05))
+                    if !Task.isCancelled { assentando = false }
+                }
             }
+            .onChange(of: aberturaCobrindo, initial: true) { _, cobrindo in
+                guard !cobrindo, inicioDaEntrada == nil else { return }
+                switch Self.resolverModoDeEntrada(estado: estadoEntradaDaArte) {
+                case .animarEntrada:
+                    inicioDaEntrada = .now
+                case .jaAssentada:
+                    inicioDaEntrada = .distantPast
+                    entradaConcluida = true
+                }
+            }
+            .task(id: inicioDaEntrada) {
+                guard inicioDaEntrada != nil, !entradaConcluida else { return }
+                try? await Task.sleep(for: .seconds(EntradaDaArte.duracao + 0.05))
+                if !Task.isCancelled { entradaConcluida = true }
+            }
+            .accessibilityHidden(true)
         }
-        .task(id: inicioDaEntrada) {
-            guard inicioDaEntrada != nil, !entradaConcluida else { return }
-            try? await Task.sleep(for: .seconds(EntradaDaArte.duracao + 0.05))
-            if !Task.isCancelled { entradaConcluida = true }
-        }
-        .accessibilityHidden(true)
     }
 
     private func desenho(em data: Date) -> some View {

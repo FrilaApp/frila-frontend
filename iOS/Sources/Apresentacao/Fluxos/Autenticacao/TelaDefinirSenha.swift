@@ -29,8 +29,10 @@ public struct TelaDefinirSenha: View {
     @State private var viewModel: DefinirSenhaViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var esquemaDeCores
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.verticalSizeClass) private var classeVertical
 
     private let permitirPular: Bool
     private let aoConcluir: (() -> Void)?
@@ -71,7 +73,7 @@ public struct TelaDefinirSenha: View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                 VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
-                    if !tamanhoDoTexto.isAccessibilitySize {
+                    if IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: esquemaDeCores, tamanhoDoTexto: tamanhoDoTexto, classeVertical: classeVertical) {
                         IlustracaoDeBoasVindas(ativa: !tecladoAberto)
                             .frame(maxWidth: .infinity, maxHeight: 180)
                             .mask { IlustracaoDeBoasVindas.esmaecimentoDaBase }

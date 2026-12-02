@@ -10,7 +10,9 @@ public struct TelaRecuperacaoSenha: View {
     var aoVoltar: (String) -> Void
     var aoAvancarParaCodigo: (String) -> Void
 
+    @Environment(\.colorScheme) private var esquemaDeCores
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.verticalSizeClass) private var classeVertical
     @FocusState private var campoFocado: Bool
     @State private var tecladoAberto: Bool = false
     @State private var tarefaDeEnvio: Task<Void, Never>?
@@ -30,7 +32,7 @@ public struct TelaRecuperacaoSenha: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                     VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
-                        if !tamanhoDoTexto.isAccessibilitySize {
+                        if IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: esquemaDeCores, tamanhoDoTexto: tamanhoDoTexto, classeVertical: classeVertical) {
                             IlustracaoDeBoasVindas(ativa: !tecladoAberto)
                                 .frame(maxWidth: .infinity, maxHeight: 180)
                                 .mask { IlustracaoDeBoasVindas.esmaecimentoDaBase }

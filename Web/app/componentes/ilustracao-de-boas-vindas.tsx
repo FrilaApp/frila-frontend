@@ -10,7 +10,7 @@ export function IlustracaoDeBoasVindas() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none relative mx-auto mb-2 aspect-[1376/880] w-full max-w-[260px] select-none overflow-hidden sm:max-w-[300px]"
+      className="ilustracao-boas-vindas pointer-events-none relative mx-auto mb-2 aspect-[1376/880] w-full max-w-[260px] select-none overflow-hidden sm:max-w-[300px]"
     >
       <img
         src="/app/turma/turma_boas_vindas.png"

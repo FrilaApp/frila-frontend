@@ -128,9 +128,7 @@ fun TelaDefinirSenha(
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
-                if (LocalConfiguration.current.screenHeightDp >= 600) {
-                    IlustracaoDeBoasVindas(alturaMaxima = 104.dp)
-                }
+                IlustracaoDeBoasVindas(alturaMaxima = 104.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                     TituloDaTela("Definir senha")
                     Text(
