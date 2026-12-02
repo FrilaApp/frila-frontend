@@ -140,7 +140,7 @@ class FuncoesEHorariosViewModelTest {
 
         val resultadoIgual = vm.adicionarJanela(diaSemana = 1, inicio = "09:00", fim = "09:00")
         assertFalse(resultadoIgual)
-        assertEquals(TextosFuncoesEHorarios.ERRO_HORARIOS_IGUAIS, vm.estado.value.erroValidacaoHorario)
+        assertEquals("O horário de início e fim não podem ser iguais.", vm.estado.value.erroValidacaoHorario)
     }
 
     @Test
@@ -199,13 +199,41 @@ class FuncoesEHorariosViewModelTest {
     }
 
     @Test
+    fun `janelas do mesmo dia e mesmo inicio se ordenam pelo fim`() = runBlocking {
+        val servidor = ServidorFalso()
+        val vm = servidor.viewModel()
+        vm.carregar().join()
+        vm.removerJanela(janelaSegunda)
+
+        // Entram na ordem inversa da esperada, para que só o fim as ordene.
+        vm.adicionarJanela(diaSemana = 1, inicio = "08:00", fim = "16:00")
+        vm.adicionarJanela(diaSemana = 1, inicio = "08:00", fim = "09:30")
+
+        assertEquals(listOf("09:30", "16:00"), vm.estado.value.disponibilidades.map { it.fim })
+    }
+
+    @Test
+    fun `a ordem compara horas e minutos como minutos do dia`() = runBlocking {
+        val servidor = ServidorFalso()
+        val vm = servidor.viewModel()
+        vm.carregar().join()
+        vm.removerJanela(janelaSegunda)
+
+        // 07:59 vem antes de 08:00 (479 < 480 min); somar hora + minuto daria 66 > 8.
+        vm.adicionarJanela(diaSemana = 1, inicio = "08:00", fim = "12:00")
+        vm.adicionarJanela(diaSemana = 1, inicio = "07:59", fim = "12:00")
+
+        assertEquals(listOf("07:59", "08:00"), vm.estado.value.disponibilidades.map { it.inicio })
+    }
+
+    @Test
     fun `validacao de formato recusa entradas invalidas`() = runBlocking {
         val servidor = ServidorFalso()
         val vm = servidor.viewModel()
 
         val resultadoInvalido = vm.adicionarJanela(diaSemana = 1, inicio = "abc", fim = "16:00")
         assertFalse(resultadoInvalido)
-        assertEquals("Informe horários válidos no formato HH:mm.", vm.estado.value.erroValidacaoHorario)
+        assertEquals("Horário inválido. Use o formato HH:mm.", vm.estado.value.erroValidacaoHorario)
     }
 
     // ---- O8VICMDx: as bordas da hora, como o contrato pede (HoraDoDia ^([01][0-9]|2[0-3]):[0-5][0-9]$) ----
@@ -306,7 +334,7 @@ class FuncoesEHorariosViewModelTest {
         assertTrue(vm.estado.value.funcoesSelecionadas.isEmpty())
 
         vm.salvar().join()
-        assertEquals("Escolha ao menos uma função.", vm.estado.value.erro)
+        assertEquals("Selecione ao menos uma função.", vm.estado.value.erro)
         assertFalse(vm.estado.value.salvo)
         assertTrue(servidor.atualizacoes.isEmpty())
     }
