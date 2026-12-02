@@ -1,7 +1,6 @@
 package br.com.frila.feature.turnos.contratante
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import br.com.frila.core.designsystem.componentes.CampoDeTexto
 import br.com.frila.core.designsystem.componentes.LinkFrila
 import androidx.compose.foundation.layout.Arrangement
@@ -98,6 +97,8 @@ fun TelaTurnoDoContratante(
     /** O que o app põe depois da chegada e antes das ações de risco (incluir na equipe de confiança). Nulo não põe nada. */
     depoisDaChegada: (@Composable () -> Unit)? = null,
     aoAvaliarTurno: ((turnoId: String) -> Unit)? = null,
+    /** O profissional deste turno está entre os bloqueados da sessão (I1PonzKJ): a tela o diz, junto das ações de risco. */
+    profissionalBloqueado: Boolean = false,
 ) {
     val estado by viewModel.estado.collectAsState()
     ConteudoTurnoDoContratante(
@@ -120,6 +121,7 @@ fun TelaTurnoDoContratante(
         modifier = modifier,
         cartaoDoCodigo = codigoDaCasa?.let { codigo -> { CartaoDoCodigoDaCasa(codigo) } },
         depoisDaChegada = depoisDaChegada,
+        profissionalBloqueado = profissionalBloqueado,
     )
 }
 
@@ -137,13 +139,14 @@ fun ConteudoTurnoDoContratante(
     modifier: Modifier = Modifier,
     cartaoDoCodigo: (@Composable () -> Unit)? = null,
     depoisDaChegada: (@Composable () -> Unit)? = null,
+    profissionalBloqueado: Boolean = false,
 ) {
     // A folha de motivos substitui o corpo (como a tela de cancelar a vaga) em vez de abrir uma janela: assim a tela de baixo não fica
     // focável por baixo da folha, e o campo do detalhe vive na mesma composição.
     if (estado.pedindoCancelamento) {
         FolhaDeMotivosDoCancelamento(estado, acoes, modifier)
     } else {
-        CorpoDoTurnoDoContratante(estado, acoes, modifier, cartaoDoCodigo, depoisDaChegada)
+        CorpoDoTurnoDoContratante(estado, acoes, modifier, cartaoDoCodigo, depoisDaChegada, profissionalBloqueado)
     }
 }
 
@@ -154,6 +157,7 @@ private fun CorpoDoTurnoDoContratante(
     modifier: Modifier = Modifier,
     cartaoDoCodigo: (@Composable () -> Unit)? = null,
     depoisDaChegada: (@Composable () -> Unit)? = null,
+    profissionalBloqueado: Boolean = false,
 ) {
     val contexto = estado.contexto
     val pendente = estado.presenca == PresencaDoTurno.CHECKIN_MANUAL_PENDENTE && contexto.estadoDaPosicao != "cancelada"
@@ -287,8 +291,18 @@ private fun CorpoDoTurnoDoContratante(
             val denunciar = acoes.aoDenunciarProfissional
             val profissional = contexto.profissional
             val pedirSuporte = acoes.aoPedirSuporte
-            if (reabrirVisivel || pedirSuporte != null || (denunciar != null && profissional != null)) {
+            val dizBloqueado = profissionalBloqueado && profissional != null
+            if (reabrirVisivel || pedirSuporte != null || (denunciar != null && profissional != null) || dizBloqueado) {
                 Spacer(Modifier.height(FrilaEspacamento.item))
+                if (dizBloqueado) {
+                    // iOS: "Você bloqueou este profissional", logo acima das ações de segurança.
+                    Text(
+                        text = TextosTurnoDoContratante.VOCE_BLOQUEOU_PROFISSIONAL,
+                        style = FrilaTipo.apoio,
+                        color = FrilaTema.cores.tintaSuave,
+                        modifier = Modifier.testTag("turno-profissional-bloqueado"),
+                    )
+                }
                 if (reabrirVisivel) {
                     AcaoDiscreta(
                         texto = if (estado.reabrindo) TextosTurnoDoContratante.REABRINDO else TextosTurnoDoContratante.REABRIR_VAGA,
@@ -329,7 +343,8 @@ private fun CorpoDoTurnoDoContratante(
             },
             text = {
                 Text(
-                    text = TextosTurnoDoContratante.REABRIR_AVISO.format(contexto.profissional?.nome ?: "o profissional"),
+                    text = (if (contexto.ehChamadaDireta) TextosTurnoDoContratante.REABRIR_AVISO_DIRETA else TextosTurnoDoContratante.REABRIR_AVISO)
+                        .format(contexto.profissional?.nome ?: "o profissional"),
                     style = FrilaTipo.corpo,
                     color = FrilaTema.cores.tinta,
                 )
@@ -460,51 +475,60 @@ internal object TextosCancelarPosicao {
 @Composable
 private fun FolhaDeMotivosDoCancelamento(estado: EstadoTurnoDoContratante, acoes: AcoesTurnoDoContratante, modifier: Modifier = Modifier) {
     BackHandler(onBack = acoes.aoDesistir)
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(FrilaTema.cores.fundo)
-            .verticalScroll(rememberScrollState())
-            .padding(FrilaEspacamento.grupo),
-        verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
-    ) {
-        TituloDaTela(TextosCancelarPosicao.TITULO)
-        Text(
-            text = avisoDoEfeitoDoCancelamento(estado.contexto.inicio, estado.agora()),
-            style = FrilaTipo.corpo,
-            color = FrilaTema.cores.tinta,
-            modifier = Modifier.testTag("efeito-do-cancelamento"),
-        )
-        FrilaGrupoDeLinhas(titulo = TextosCancelarPosicao.MOTIVO_TITULO) {
-            MotivoDeCancelamentoDaCasa.entries.forEach { motivo ->
-                linha {
-                    FrilaLinhaDeOpcao(
-                        titulo = motivo.texto,
-                        marcada = estado.motivoDoCancelamento == motivo,
-                        aoClicar = { acoes.aoEscolherMotivoDoCancelamento(motivo) },
-                    )
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = FrilaTema.cores.fundo,
+        bottomBar = {
+            RodapeAncorado {
+                estado.avisoDoCancelamento?.let { MensagemJuntoAoBotao(it) }
+                BotaoPrimario(
+                    texto = TextosCancelarPosicao.CONFIRMAR,
+                    aoClicar = acoes.aoConfirmarCancelamento,
+                    habilitado = estado.motivoCompletoDoCancelamento != null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LinkFrila(texto = TextosCancelarPosicao.VOLTAR, aoClicar = acoes.aoDesistir)
+            }
+        },
+    ) { preenchimento ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(preenchimento)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.grupo),
+            verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
+        ) {
+            TituloDaTela(TextosCancelarPosicao.TITULO)
+            Text(
+                text = avisoDoEfeitoDoCancelamento(estado.contexto.inicio, estado.agora()),
+                style = FrilaTipo.corpo,
+                color = FrilaTema.cores.tinta,
+                modifier = Modifier.testTag("efeito-do-cancelamento"),
+            )
+            FrilaGrupoDeLinhas(titulo = TextosCancelarPosicao.MOTIVO_TITULO) {
+                MotivoDeCancelamentoDaCasa.entries.forEach { motivo ->
+                    linha {
+                        FrilaLinhaDeOpcao(
+                            titulo = motivo.texto,
+                            marcada = estado.motivoDoCancelamento == motivo,
+                            aoClicar = { acoes.aoEscolherMotivoDoCancelamento(motivo) },
+                        )
+                    }
                 }
             }
+            CampoDeTexto(
+                valor = estado.detalhesDoCancelamento,
+                aoMudar = acoes.aoMudarDetalhesDoCancelamento,
+                rotulo = if (estado.motivoDoCancelamento?.exigeDetalhes == true) {
+                    TextosCancelarPosicao.DETALHES_OBRIGATORIOS
+                } else {
+                    TextosCancelarPosicao.DETALHES_OPCIONAIS
+                },
+                umaLinha = false,
+                linhasMinimas = 3,
+            )
         }
-        CampoDeTexto(
-            valor = estado.detalhesDoCancelamento,
-            aoMudar = acoes.aoMudarDetalhesDoCancelamento,
-            rotulo = if (estado.motivoDoCancelamento?.exigeDetalhes == true) {
-                TextosCancelarPosicao.DETALHES_OBRIGATORIOS
-            } else {
-                TextosCancelarPosicao.DETALHES_OPCIONAIS
-            },
-            umaLinha = false,
-            linhasMinimas = 3,
-        )
-        estado.avisoDoCancelamento?.let { Text(it, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) }
-        BotaoPrimario(
-            texto = TextosCancelarPosicao.CONFIRMAR,
-            aoClicar = acoes.aoConfirmarCancelamento,
-            habilitado = estado.motivoCompletoDoCancelamento != null,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        LinkFrila(texto = TextosCancelarPosicao.VOLTAR, aoClicar = acoes.aoDesistir)
     }
 }
 

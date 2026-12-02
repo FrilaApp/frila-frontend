@@ -1,7 +1,6 @@
 package br.com.frila.feature.perfil
 
 import br.com.frila.core.dominio.modelo.Dinheiro
-import br.com.frila.core.rede.ExclusaoDeContaDto
 import br.com.frila.core.rede.PerfilProfissionalDto
 import br.com.frila.core.rede.TurnoDto
 import br.com.frila.core.rede.UsuarioDto
@@ -10,7 +9,6 @@ import br.com.frila.core.rede.UsuarioDto
 enum class StatusPerfil { CARREGANDO, SUCESSO, ERRO }
 
 /** Status do fluxo de exclusão de conta (RF25/RN15/RNF08, UC16). */
-enum class StatusExclusao { OCIOSO, DIALOGO_ABERTO, EXCLUINDO, SUCESSO, ERRO }
 
 /**
  * Status do upload/compressão do avatar de perfil (RF03/RNF04). Sem `ENVIANDO`: não há endpoint
@@ -57,12 +55,13 @@ data class EstadoPerfil(
     val conta: UsuarioDto? = null,
     val perfil: PerfilProfissionalDto? = null,
     val mensagemErro: String? = null,
+    /** "Sair de todos os dispositivos" em voo (iOS: `revogandoDispositivos`): trava a ação e o segundo toque. */
+    val revogandoDispositivos: Boolean = false,
+    /** A falha do pedido, mostrada junto da ação com o perfil carregado ou não (iOS: `erroAoRevogar`). Não é o `mensagemErro` do carregamento. */
+    val erroAoRevogar: String? = null,
     val resumoFinanceiro: ResumoFinanceiroPerfil? = null,
     /** RF16/RNF10: turnos usados para montar o extrato em PDF (mesma lista de [resumoFinanceiro]). */
     val turnosExtrato: List<TurnoDto> = emptyList(),
-    val statusExclusao: StatusExclusao = StatusExclusao.OCIOSO,
-    val mensagemErroExclusao: String? = null,
-    val resultadoExclusao: ExclusaoDeContaDto? = null,
     val bio: String = "",
     val bioEmEdicao: String = "",
     val estaEditandoBio: Boolean = false,
