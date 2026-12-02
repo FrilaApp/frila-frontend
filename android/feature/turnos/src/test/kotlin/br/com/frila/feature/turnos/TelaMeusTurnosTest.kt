@@ -399,7 +399,7 @@ class TelaMeusTurnosTest {
             viewModel.abrirCancelamento(turno)
             compose.waitForIdle()
 
-            compose.onNodeWithText("Faltam menos de 24 horas. Este cancelamento conta como falta e pode afetar sua reputação.").assertIsDisplayed()
+            compose.onNodeWithText("Faltam menos de 24 horas. Este cancelamento conta como falta na sua taxa de comparecimento.").assertIsDisplayed()
             compose.onNodeWithText("Confirmar cancelamento").assertIsDisplayed()
             compose.onNodeWithText("Voltar").assertIsDisplayed()
             compose.onNodeWithText("Qual é o motivo?").assertDoesNotExist()

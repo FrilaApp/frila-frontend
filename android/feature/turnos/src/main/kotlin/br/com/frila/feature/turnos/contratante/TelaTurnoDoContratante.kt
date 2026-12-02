@@ -343,7 +343,8 @@ private fun CorpoDoTurnoDoContratante(
             },
             text = {
                 Text(
-                    text = TextosTurnoDoContratante.REABRIR_AVISO.format(contexto.profissional?.nome ?: "o profissional"),
+                    text = (if (contexto.ehChamadaDireta) TextosTurnoDoContratante.REABRIR_AVISO_DIRETA else TextosTurnoDoContratante.REABRIR_AVISO)
+                        .format(contexto.profissional?.nome ?: "o profissional"),
                     style = FrilaTipo.corpo,
                     color = FrilaTema.cores.tinta,
                 )
