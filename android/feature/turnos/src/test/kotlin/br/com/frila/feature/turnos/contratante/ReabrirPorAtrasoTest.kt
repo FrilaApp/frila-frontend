@@ -135,7 +135,7 @@ class ReabrirPorAtrasoTest {
     @Test
     fun `reabrir uma vaga de chamada direta avisa com o texto da direta, e a comum com o da vaga comum`() = runBlocking {
         for ((origem, esperado) in listOf(
-            "chamada_direta" to "Vaga reaberta. A falta foi registrada, e a posição ficou aberta só para você chamar outra pessoa ou publicar para todos.",
+            "chamada_direta" to "Vaga reaberta. A falta foi registrada, e a posição ficou aberta só para você chamar outra pessoa.",
             "publicacao" to "Vaga reaberta. A falta foi registrada, e a posição voltou a ser oferecida.",
             null to "Vaga reaberta. A falta foi registrada, e a posição voltou a ser oferecida.",
         )) {

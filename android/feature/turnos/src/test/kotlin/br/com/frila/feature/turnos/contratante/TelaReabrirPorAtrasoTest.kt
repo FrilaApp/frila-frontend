@@ -116,7 +116,7 @@ class TelaReabrirPorAtrasoTest {
 
         // iOS TelaTurnoDoContratante.swift:19 (reabrirAvisoDireta).
         rule.onNodeWithText(
-            "Conta como falta para Ana. A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa ou publicar para todos.",
+            "Conta como falta para Ana. A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa.",
         ).assertIsDisplayed()
         rule.onAllNodesWithText("Conta como falta para Ana, e a vaga volta a ser oferecida a outros profissionais.").assertCountEquals(0)
     }
