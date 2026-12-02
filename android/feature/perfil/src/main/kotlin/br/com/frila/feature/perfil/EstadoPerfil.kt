@@ -55,6 +55,8 @@ data class EstadoPerfil(
     val conta: UsuarioDto? = null,
     val perfil: PerfilProfissionalDto? = null,
     val mensagemErro: String? = null,
+    /** 404 em `meu_perfil_profissional`: profissional cadastrado ainda sem perfil/ponto base. */
+    val perfilNaoEncontrado: Boolean = false,
     /** "Sair de todos os dispositivos" em voo (iOS: `revogandoDispositivos`): trava a ação e o segundo toque. */
     val revogandoDispositivos: Boolean = false,
     /** A falha do pedido, mostrada junto da ação com o perfil carregado ou não (iOS: `erroAoRevogar`). Não é o `mensagemErro` do carregamento. */
