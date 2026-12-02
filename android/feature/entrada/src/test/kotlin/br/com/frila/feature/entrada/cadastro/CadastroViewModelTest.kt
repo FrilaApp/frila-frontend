@@ -349,7 +349,7 @@ class CadastroViewModelTest {
         viewModel.concluirCadastro()
 
         assertFalse(viewModel.estado.value.concluido)
-        assertEquals("Informe seu nome.", viewModel.estado.value.erro)
+        assertEquals("Informe seu nome completo.", viewModel.estado.value.erro)
     }
 
     @Test
@@ -393,7 +393,7 @@ class CadastroViewModelTest {
         viewModel.concluirCadastro()
 
         assertFalse(viewModel.estado.value.concluido)
-        assertEquals("Você precisa aceitar os termos para continuar.", viewModel.estado.value.erro)
+        assertEquals("É necessário aceitar os Termos de uso e a Política de privacidade para continuar.", viewModel.estado.value.erro)
     }
 
     @Test
@@ -407,7 +407,7 @@ class CadastroViewModelTest {
         viewModel.concluirCadastro()
 
         assertFalse(viewModel.estado.value.concluido)
-        assertEquals("Informe sua data de nascimento.", viewModel.estado.value.erro)
+        assertEquals("Informe a data de nascimento no formato dd/mm/aaaa.", viewModel.estado.value.erro)
     }
 
 

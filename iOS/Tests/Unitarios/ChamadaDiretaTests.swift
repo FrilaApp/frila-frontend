@@ -222,3 +222,263 @@ struct ChamadaDiretaTests {
         #expect(modelGenerica.erro == TextosChamadaDireta.erro)
     }
 }
+
+/// #941: toda recusa do envio vira texto na folha e o botão volta; nenhuma deixa o toque sem resposta.
+@Suite("Chamada direta: a recusa do envio fica visível (#941)")
+@MainActor
+struct ChamadaDiretaRecusaVisivelTests {
+    private let profissionalID = UUID(uuidString: "80000000-0000-0000-0000-000000000001")!
+
+    private func preparar(_ api: any ApiCliente, prazoDoEnvio: Duration = .seconds(15)) async throws
+        -> ChamadaDiretaViewModel {
+        let casa = try #require(try await api.meusEstabelecimentos().first)
+        let perfil = try await api.perfilPublico(id: profissionalID)
+        let model = ChamadaDiretaViewModel(api: api, profissionalID: profissionalID, estabelecimentoID: casa.id,
+                                           prazoDoEnvio: prazoDoEnvio)
+        await model.carregar()
+        model.funcaoID = try #require(model.funcoes.first { perfil.funcoes.contains($0.nome) }).id
+        model.valorCentavos = 18_000
+        model.totalConfirmado = true
+        return model
+    }
+
+    private func conferirRecusaVisivel(_ model: ChamadaDiretaViewModel, mensagem: String) {
+        #expect(!model.enviando)
+        #expect(model.erro == mensagem)
+        #expect(model.resultado == nil)
+        #expect(!model.mostrarJ7)
+        #expect(model.podeEnviar, "o botão volta a aceitar o toque")
+    }
+
+    @Test("409 chamada_ja_aberta do dublê (RN34): a segunda chamada ao mesmo profissional mostra a recusa")
+    func chamadaJaAberta() async throws {
+        let api = ApiClienteEmMemoria(cenario: .chamadaDireta)
+        let primeira = try await preparar(api)
+        await primeira.enviar()
+        #expect(primeira.resultado != nil)
+
+        let segunda = try await preparar(api)
+        await segunda.enviar()
+
+        #expect(await api.pedidosChamadaRecebidos.count == 2)
+        conferirRecusaVisivel(segunda, mensagem: TextosChamadaDireta.jaAberta)
+    }
+
+    @Test("Recusa do servidor vira o texto dela; o 500 vira o texto genérico", arguments: [
+        (ErroDaApi(codigo: .limiteDeChamadas), TextosChamadaDireta.limite),
+        (ErroDaApi(codigo: .profissionalIndisponivel, detalhes: "agenda_cheia"), TextosChamadaDireta.indisponivel),
+        (ErroDaApi(codigo: .trabalhoJaAberto, detalhes: "c1000000-0000-0000-0000-000000000002"),
+         TextosChamadaDireta.trabalhoJaAberto),
+        // O 500 do PostgREST (com o código do Postgres) e o 500 sem corpo, pelo mesmo decodificador do app.
+        (DecodificadorErroAPI.mapear(codigo: "XX000", detalhes: nil), TextosChamadaDireta.erro),
+        (DecodificadorErroAPI.mapear(statusCode: 500, dados: Data()), TextosChamadaDireta.erro),
+    ])
+    func recusaDoServidor(recusa: ErroDaApi, mensagem: String) async throws {
+        let model = try await preparar(ApiQueRecusaAChamada(recusa))
+
+        await model.enviar()
+
+        conferirRecusaVisivel(model, mensagem: mensagem)
+    }
+
+    @Test("Sem resposta até o prazo do envio, a folha mostra o erro genérico", .timeLimit(.minutes(1)))
+    func prazoEstourado() async throws {
+        let model = try await preparar(ApiQueNaoRespondeAChamada(), prazoDoEnvio: .milliseconds(100))
+
+        await model.enviar()
+
+        conferirRecusaVisivel(model, mensagem: TextosChamadaDireta.erro)
+    }
+}
+
+private final class ApiQueRecusaAChamada: ApiClienteEncaminhador, @unchecked Sendable {
+    private let recusa: ErroDaApi
+
+    init(_ recusa: ErroDaApi) {
+        self.recusa = recusa
+        super.init(base: ApiClienteEmMemoria(cenario: .chamadaDireta))
+    }
+
+    override func chamarProfissional(_ pedido: PedidoChamada) async throws -> Chamada { throw recusa }
+}
+
+private final class ApiQueNaoRespondeAChamada: ApiClienteEncaminhador, @unchecked Sendable {
+    init() { super.init(base: ApiClienteEmMemoria(cenario: .chamadaDireta)) }
+
+    /// Só o cancelamento do prazo tira esta chamada do ar.
+    override func chamarProfissional(_ pedido: PedidoChamada) async throws -> Chamada {
+        try await Task.sleep(for: .seconds(600))
+        return try await base.chamarProfissional(pedido)
+    }
+}
+
+/// #796: a recusa definitiva destrava a folha e o reenvio leva o que a pessoa mudou; sem resposta do servidor, o
+/// reenvio repete o pedido, para não nascer uma segunda vaga.
+@Suite("Chamada direta: o reenvio depois do erro (#796)")
+@MainActor
+struct ChamadaDiretaReenvioTests {
+    private let profissionalID = UUID(uuidString: "80000000-0000-0000-0000-000000000001")!
+
+    private func preparar(_ api: any ApiCliente, prazoDoEnvio: Duration = .seconds(15)) async throws
+        -> ChamadaDiretaViewModel {
+        let casa = try #require(try await api.meusEstabelecimentos().first)
+        let perfil = try await api.perfilPublico(id: profissionalID)
+        let model = ChamadaDiretaViewModel(api: api, profissionalID: profissionalID, estabelecimentoID: casa.id,
+                                           prazoDoEnvio: prazoDoEnvio)
+        await model.carregar()
+        model.funcaoID = try #require(model.funcoes.first { perfil.funcoes.contains($0.nome) }).id
+        model.valorCentavos = 18_000
+        model.totalConfirmado = true
+        return model
+    }
+
+    /// O que a pessoa faria para corrigir o pedido: outro valor (confirmado de novo) e outro responsável.
+    private func corrigir(_ model: ChamadaDiretaViewModel) {
+        model.valorCentavos = 22_000
+        model.totalConfirmado = true
+        model.responsavel = "Gerente da noite"
+    }
+
+    @Test("Recusa definitiva destrava os campos; o reenvio leva o que mudou, com chave nova", arguments: [
+        ErroDaApi(codigo: .campoInvalido, detalhes: "valor_centavos"),
+        ErroDaApi(codigo: .chamadaJaAberta),
+        ErroDaApi(codigo: .trabalhoJaAberto, detalhes: "c1000000-0000-0000-0000-000000000002"),
+        ErroDaApi(codigo: .profissionalIndisponivel, detalhes: "antecedencia_insuficiente"),
+        ErroDaApi(codigo: .limiteDeChamadas),
+        ErroDaApi(codigo: .semPermissao, detalhes: "recurso_desligado"),
+    ])
+    func recusaDefinitiva(recusa: ErroDaApi) async throws {
+        let api = ApiQueFalhaUmaVez(.recusa(recusa))
+        let model = try await preparar(api)
+        await model.enviar()
+        #expect(model.erro != nil)
+        #expect(model.tentativa == nil, "sem tentativa guardada, a folha destrava os campos")
+
+        corrigir(model)
+        await model.enviar()
+
+        let pedidos = api.pedidos
+        try #require(pedidos.count == 2)
+        #expect(pedidos[1].trabalho?.valor.centavos == 22_000)
+        #expect(pedidos[1].trabalho?.responsavelLocal == "Gerente da noite")
+        #expect(pedidos[1].chave != pedidos[0].chave)
+        #expect(model.resultado != nil)
+    }
+
+    @Test("Resultado incerto guarda a tentativa: o reenvio repete o pedido e a chave", arguments: [
+        ErroDaApi(codigo: .semRede),
+        ErroDaApi(codigo: .respostaInvalida),
+        // Os dois 5xx: com o código do Postgres e sem corpo, pelo mesmo decodificador do app.
+        DecodificadorErroAPI.mapear(codigo: "XX000", detalhes: nil),
+        DecodificadorErroAPI.mapear(statusCode: 503, dados: Data()),
+    ])
+    func resultadoIncerto(falha: ErroDaApi) async throws {
+        let api = ApiQueFalhaUmaVez(.recusa(falha))
+        let model = try await preparar(api)
+        await model.enviar()
+        #expect(model.erro == TextosChamadaDireta.erro)
+        #expect(model.tentativa != nil, "os campos seguem travados")
+
+        corrigir(model)
+        await model.enviar()
+
+        let pedidos = api.pedidos
+        try #require(pedidos.count == 2)
+        #expect(pedidos[1] == pedidos[0])
+        #expect(model.resultado != nil)
+    }
+
+    @Test("Prazo estourado é incerto: o reenvio repete o pedido e a chave", .timeLimit(.minutes(1)))
+    func prazoEstourado() async throws {
+        let api = ApiQueFalhaUmaVez(.semResposta)
+        let model = try await preparar(api, prazoDoEnvio: .milliseconds(200))
+        await model.enviar()
+        #expect(model.tentativa != nil)
+
+        corrigir(model)
+        await model.enviar()
+
+        let pedidos = api.pedidos
+        try #require(pedidos.count == 2)
+        #expect(pedidos[1] == pedidos[0])
+        #expect(model.resultado != nil)
+    }
+
+    @Test("J7 confirmada e sem resposta: o reenvio repete o pedido confirmado, com a mesma chave")
+    func recorrenciaIncerta() async throws {
+        let api = ApiQueFalhaUmaVez(.recusa(ErroDaApi(codigo: .semRede)), naChamada: 2, cenario: .chamadaRecorrente)
+        let model = try await preparar(api)
+        await model.enviar()
+        #expect(model.mostrarJ7)
+        await model.enviar(confirmoRecorrencia: true)
+        #expect(model.erro == TextosChamadaDireta.erro)
+
+        corrigir(model)
+        await model.enviar()
+
+        let pedidos = api.pedidos
+        try #require(pedidos.count == 3)
+        #expect(pedidos[2] == pedidos[1])
+        #expect(pedidos[2].confirmoRecorrencia)
+        #expect(pedidos[2].chave == pedidos[0].chave)
+        #expect(model.resultado != nil)
+    }
+
+    @Test("J7 confirmada e recusada de vez: o próximo envio é outro pedido, sem a confirmação")
+    func recorrenciaRecusada() async throws {
+        let api = ApiQueFalhaUmaVez(.recusa(ErroDaApi(codigo: .limiteDeChamadas)), naChamada: 2,
+                                    cenario: .chamadaRecorrente)
+        let model = try await preparar(api)
+        await model.enviar()
+        await model.enviar(confirmoRecorrencia: true)
+        #expect(model.tentativa == nil)
+
+        corrigir(model)
+        await model.enviar(confirmoRecorrencia: true)
+        #expect(api.pedidos.count == 2, "a confirmação antiga não vale para o pedido novo")
+        await model.enviar()
+
+        let pedidos = api.pedidos
+        try #require(pedidos.count == 3)
+        #expect(pedidos[2].trabalho?.valor.centavos == 22_000)
+        #expect(!pedidos[2].confirmoRecorrencia)
+        #expect(pedidos[2].chave != pedidos[0].chave)
+        #expect(model.mostrarJ7, "o servidor pede a confirmação de novo")
+    }
+}
+
+/// Falha em um único envio (o `naChamada`) e repassa os outros ao dublê; guarda todo pedido que saiu.
+private final class ApiQueFalhaUmaVez: ApiClienteEncaminhador, @unchecked Sendable {
+    enum Falha {
+        case recusa(ErroDaApi)
+        /// Só o cancelamento do prazo tira o envio do ar.
+        case semResposta
+    }
+
+    private let falha: Falha
+    private let naChamada: Int
+    private let trava = NSLock()
+    private var recebidos: [PedidoChamada] = []
+
+    var pedidos: [PedidoChamada] { trava.withLock { recebidos } }
+
+    init(_ falha: Falha, naChamada: Int = 1, cenario: ApiClienteEmMemoria.Cenario = .chamadaDireta) {
+        self.falha = falha
+        self.naChamada = naChamada
+        super.init(base: ApiClienteEmMemoria(cenario: cenario))
+    }
+
+    override func chamarProfissional(_ pedido: PedidoChamada) async throws -> Chamada {
+        let numero = trava.withLock {
+            recebidos.append(pedido)
+            return recebidos.count
+        }
+        if numero == naChamada {
+            switch falha {
+            case let .recusa(erro): throw erro
+            case .semResposta: try await Task.sleep(for: .seconds(600))
+            }
+        }
+        return try await base.chamarProfissional(pedido)
+    }
+}
