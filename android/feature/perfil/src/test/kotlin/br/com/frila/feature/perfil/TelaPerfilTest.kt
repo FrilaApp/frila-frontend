@@ -1086,6 +1086,13 @@ class TelaPerfilTest {
 
             rule.onNodeWithText("Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos.").performScrollTo().assertIsDisplayed()
             rule.onAllNodesWithText("Encerra todas as sessões", substring = true).assertCountEquals(0)
+
+            // Ordem na tela: Sair de todos, depois Excluir conta, e a legenda colada abaixo do Excluir (nunca do Sair de todos).
+            val sairTodos = rule.onNodeWithTag("perfil-sair-todos-dispositivos").performScrollTo().getUnclippedBoundsInRoot()
+            val excluir = rule.onNodeWithText("Excluir conta").performScrollTo().getUnclippedBoundsInRoot()
+            val legenda = rule.onNodeWithTag("perfil-excluir-conta-legenda").performScrollTo().getUnclippedBoundsInRoot()
+            assertTrue(excluir.top >= sairTodos.bottom)
+            assertTrue(legenda.top >= excluir.bottom)
         }
     }
 
