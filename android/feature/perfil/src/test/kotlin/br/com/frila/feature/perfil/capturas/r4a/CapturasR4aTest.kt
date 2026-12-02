@@ -121,6 +121,7 @@ class CapturasR4aTest {
             podeSolicitarSelo = podeSolicitarSelo,
             verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.SEM_HARDWARE },
             verificarNotificacoesDoSistema = { true },
+            aoAbrirExclusaoDeConta = {},
         )
     }
 
@@ -213,6 +214,7 @@ class CapturasR4aTest {
                     aoPublicarVaga = {},
                     aoEncontrarProfissional = {},
                     verificarNotificacoesDoSistema = { true },
+                    aoAbrirExclusaoDeConta = {},
                 )
             }
         }
@@ -233,6 +235,7 @@ class CapturasR4aTest {
                     aoMinhasVagas = {},
                     aoPublicarVaga = {},
                     manterAtalhosDeContratanteNoErro = true,
+                    aoAbrirExclusaoDeConta = {},
                 )
             }
         }
@@ -254,6 +257,7 @@ class CapturasR4aTest {
                     aoAbrirPontoBase = {},
                     aoAbrirChamadasDiretas = {},
                     verificarNotificacoesDoSistema = { false },
+                    aoAbrirExclusaoDeConta = {},
                 )
             }
         }
