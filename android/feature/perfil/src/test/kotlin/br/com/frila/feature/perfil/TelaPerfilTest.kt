@@ -1088,9 +1088,10 @@ class TelaPerfilTest {
             rule.onAllNodesWithText("Encerra todas as sessões", substring = true).assertCountEquals(0)
 
             // Ordem na tela: Sair de todos, depois Excluir conta, e a legenda colada abaixo do Excluir (nunca do Sair de todos).
-            val sairTodos = rule.onNodeWithTag("perfil-sair-todos-dispositivos").performScrollTo().getUnclippedBoundsInRoot()
-            val excluir = rule.onNodeWithText("Excluir conta").performScrollTo().getUnclippedBoundsInRoot()
+            // Um só scroll, na legenda (o último do bloco); os três bounds saem do mesmo offset, sem novo scroll.
             val legenda = rule.onNodeWithTag("perfil-excluir-conta-legenda").performScrollTo().getUnclippedBoundsInRoot()
+            val excluir = rule.onNodeWithText("Excluir conta").getUnclippedBoundsInRoot()
+            val sairTodos = rule.onNodeWithTag("perfil-sair-todos-dispositivos").getUnclippedBoundsInRoot()
             assertTrue(excluir.top >= sairTodos.bottom)
             assertTrue(legenda.top >= excluir.bottom)
         }
