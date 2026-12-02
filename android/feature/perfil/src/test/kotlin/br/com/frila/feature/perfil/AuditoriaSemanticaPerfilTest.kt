@@ -126,6 +126,7 @@ class AuditoriaSemanticaPerfilTest {
                         aoDeslogar = {},
                         aoAbrirAjuda = {},
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.SEM_HARDWARE },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -167,6 +168,7 @@ class AuditoriaSemanticaPerfilTest {
                         aoDeslogar = {},
                         aoAbrirAjuda = {},
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.SEM_HARDWARE },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }

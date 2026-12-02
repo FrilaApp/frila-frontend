@@ -48,10 +48,14 @@ public final class ChamadaDiretaViewModel {
     private let vagaAnterior: VagaResumo?
     private let api: any ApiCliente
     private let agora: @Sendable () -> Date
+    /// O prazo do envio; o teste injeta um menor.
+    private let prazoDoEnvio: Duration
 
     public init(api: any ApiCliente, profissionalID: UUID, estabelecimentoID: UUID,
-                vagaAnterior: VagaResumo? = nil, agora: @escaping @Sendable () -> Date = Date.init) {
+                vagaAnterior: VagaResumo? = nil, prazoDoEnvio: Duration = .seconds(15),
+                agora: @escaping @Sendable () -> Date = Date.init) {
         self.api = api
+        self.prazoDoEnvio = prazoDoEnvio
         self.profissionalID = profissionalID
         self.estabelecimentoID = estabelecimentoID
         self.vagaAnterior = vagaAnterior
@@ -196,21 +200,35 @@ public final class ChamadaDiretaViewModel {
         defer { enviando = false }
         do {
             let api = api
-            resultado = try await PrazoDaAbertura.esperar(.seconds(15)) { try await api.chamarProfissional(pedido) }
+            resultado = try await PrazoDaAbertura.esperar(prazoDoEnvio) { try await api.chamarProfissional(pedido) }
             mostrarJ7 = false
             recorrenciaPendente = false
         } catch let recusa as ErroDaApi where recusa.codigo == .recorrenciaNaoConfirmada {
             recorrenciaPendente = true
             mostrarJ7 = true
         } catch {
+            // Recusa definitiva: os campos destravam, e o próximo envio monta o pedido com o que está na tela, com chave
+            // nova (#796). A confirmação J7 era do pedido recusado e sai junto.
+            if !Self.resultadoIncerto(error) {
+                tentativa = nil
+                recorrenciaPendente = false
+            }
             erro = Self.mensagem(error)
         }
+    }
+
+    /// Sem resposta definitiva do servidor (prazo, sem rede, resposta ilegível, desconhecido, como o 5xx): a chamada pode
+    /// ter sido criada, e o reenvio repete o pedido com a mesma chave. É a regra da busca de profissionais.
+    private static func resultadoIncerto(_ erro: Error) -> Bool {
+        guard let api = erro as? ErroDaApi else { return true }
+        return [.semRede, .respostaInvalida, .desconhecido].contains(api.codigo)
     }
 
     private static func mensagem(_ erro: Error) -> String {
         switch (erro as? ErroDaApi)?.codigo {
         case .campoInvalido where (erro as? ErroDaApi)?.detalhes == "valor_centavos": TextosChamadaDireta.valorInvalido
         case .chamadaJaAberta: TextosChamadaDireta.jaAberta
+        case .trabalhoJaAberto: TextosChamadaDireta.trabalhoJaAberto
         case .chamadaIndisponivel, .profissionalIndisponivel, .naoEncontrado: TextosChamadaDireta.indisponivel
         case .limiteDeChamadas: TextosChamadaDireta.limite
         case .recursoDesligado: TextosChamadaDireta.desligado
