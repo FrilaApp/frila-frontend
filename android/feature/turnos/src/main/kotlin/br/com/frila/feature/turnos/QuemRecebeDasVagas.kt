@@ -12,17 +12,23 @@ import kotlinx.coroutines.CompletableDeferred
  * durante a sessão. `meus_turnos` não traz o campo (`VagaResumo` não o tem), então cada vaga agendada custa uma leitura; o cache faz com
  * que a atualização automática e o puxar para atualizar não repitam essas leituras (cartão QpgRwPFM, decisão A).
  *
- * [ler] devolve o responsável da vaga (ou lança). Nunca lança daqui: toda falha é silenciosa, e a tela cai no nome da casa, como o iOS.
+ * [ler] devolve o responsável e as observações da vaga (ou lança). Nunca lança daqui: toda falha é silenciosa, e a tela cai no nome da casa, como o iOS.
  * - Resposta lida: guardada, e em branco vale como "sem responsável".
  * - Recusa definitiva (404 da vaga direta de quem não tem turno nela, 403, 422): guardada como "sem responsável", para não repetir a cada releitura.
  * - Falha passageira (sem rede, 5xx, limite, sessão): NÃO é guardada, a próxima releitura tenta de novo.
  * Duas leituras da mesma vaga ao mesmo tempo viram uma. [limpar] (logout, troca de conta, sessão expirada) esvazia tudo, e uma leitura que
  * estava em voo nesse momento não guarda o dado da conta que saiu.
  */
-class QuemRecebeDasVagas(private val ler: suspend (vagaId: String) -> String?) {
+class QuemRecebeDasVagas(private val ler: suspend (vagaId: String) -> DetalheDoLocal) {
 
-    /** O que se sabe de uma vaga: o responsável, ou `null` quando ela não tem (em branco, ou o servidor não a mostra a este profissional). */
-    class Lido(val valor: String?)
+    /** O que o `detalhe_vaga` diz do local e que o cartão do turno mostra: o responsável (`responsavel_local`) e as observações da casa. */
+    class DetalheDoLocal(val responsavel: String?, val observacoes: String? = null)
+
+    /**
+     * O que se sabe de uma vaga: o responsável e as observações, `null` quando a vaga não tem (em branco, ou o servidor não a mostra a este
+     * profissional). Vêm da mesma leitura do `detalhe_vaga`: as observações (fatia 2) não custam uma leitura a mais.
+     */
+    class Lido(val valor: String?, val observacoes: String? = null)
 
     private val guardados = ConcurrentHashMap<String, Lido>()
     private val emVoo = ConcurrentHashMap<String, CompletableDeferred<Lido?>>()
@@ -40,7 +46,8 @@ class QuemRecebeDasVagas(private val ler: suspend (vagaId: String) -> String?) {
         val daGeracao = geracao.get()
         try {
             resultado = try {
-                Lido(ler(vagaId)?.trim()?.takeIf { it.isNotEmpty() })
+                val detalhe = ler(vagaId)
+                Lido(detalhe.responsavel?.trim()?.takeIf { it.isNotEmpty() }, detalhe.observacoes?.trim()?.takeIf { it.isNotEmpty() })
             } catch (cancelada: CancellationException) {
                 throw cancelada
             } catch (erro: ErroDaApi) {

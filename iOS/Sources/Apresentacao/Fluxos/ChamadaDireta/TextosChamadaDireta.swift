@@ -32,6 +32,9 @@ public enum TextosChamadaDireta {
     public static let j7Mensagem = String(localized: "Esta é a terceira chamada à mesma pessoa em sete dias por uma casa de pessoa física. A contratação frequente pode caracterizar vínculo de emprego. O Frila não substitui as obrigações trabalhistas. Confirme que leu este aviso para continuar.", bundle: bundleApresentacao)
     public static let j7Confirmar = String(localized: "Li o aviso e confirmo a chamada", bundle: bundleApresentacao)
     public static let jaAberta = String(localized: "Você já tem uma chamada aberta para este profissional.", bundle: bundleApresentacao)
+    /// `409 trabalho_ja_aberto` (0.2.95): a casa já tem vaga direta aberta com a mesma função e o mesmo horário. Texto
+    /// provisório; a redação final é do Fabrício.
+    public static let trabalhoJaAberto = String(localized: "Você já tem uma vaga aberta para este trabalho. Acompanhe as chamadas dela em Minhas vagas.", bundle: bundleApresentacao)
     public static let indisponivel = String(localized: "Este profissional não está disponível para esta chamada.", bundle: bundleApresentacao)
     public static let limite = String(localized: "Você atingiu o limite de chamadas. Aguarde antes de tentar novamente.", bundle: bundleApresentacao)
     public static let desligado = String(localized: "A chamada direta está indisponível no momento.", bundle: bundleApresentacao)
@@ -86,7 +89,11 @@ public enum TextosChamadaDireta {
     public static let publicarParaTodos = String(localized: "Publicar para todos", bundle: bundleApresentacao)
     public static let chamarOutraPessoa = String(localized: "Chamar outra pessoa", bundle: bundleApresentacao)
     public static let chamadaCanceladaSucesso = String(localized: "Chamada cancelada com sucesso.", bundle: bundleApresentacao)
+    /// `chamada_indisponivel` ao cancelar: a chamada já foi respondida (mesmo texto do Android). Texto provisório; a redação final é do Fabrício.
+    public static let chamadaJaRespondida = String(localized: "A chamada já foi respondida ou não pode mais ser cancelada.", bundle: bundleApresentacao)
     public static let vagaPublicadaSucesso = String(localized: "Vaga aberta para todos os profissionais da região.", bundle: bundleApresentacao)
+    /// `409 vaga_encerrada` ao publicar para todos (mesmo texto do Android, #1106). Texto provisório; a redação final é do Fabrício.
+    public static let vagaEncerradaAoPublicar = String(localized: "Esta vaga já foi encerrada e não pode mais ser aberta para todos.", bundle: bundleApresentacao)
     public static let statusAberta = String(localized: "Aguardando resposta", bundle: bundleApresentacao)
     public static let statusAceita = String(localized: "Aceita", bundle: bundleApresentacao)
     public static let statusRecusada = String(localized: "Recusada", bundle: bundleApresentacao)

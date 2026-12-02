@@ -90,7 +90,7 @@ class TelaMeusTurnosQuemRecebeTest {
         val viewModel = MeusTurnosViewModel(
             servicoTurnos = ServicoTurnos(cliente),
             escopo = CoroutineScope(Dispatchers.Default),
-            quemRecebeDasVagas = QuemRecebeDasVagas { id -> vagas.detalheVaga(id).responsavelLocal },
+            quemRecebeDasVagas = QuemRecebeDasVagas { id -> QuemRecebeDasVagas.DetalheDoLocal(vagas.detalheVaga(id).responsavelLocal) },
         )
         val carga = viewModel.carregar()
         // Com o portão fechado a carga só termina quando o detalhe chega: aí basta a lista já estar na tela.
