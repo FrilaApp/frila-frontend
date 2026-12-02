@@ -338,6 +338,20 @@ class ApresentacaoERegioesViewModelTest {
     }
 
     @Test
+    fun `400 caracteres exatos em Onde ja trabalhei ainda cabem`() = runBlocking {
+        val r = rede()
+        val vm = r.viewModel()
+        vm.carregar().join()
+        vm.alterarOndeTrabalhei("x".repeat(400))
+
+        vm.salvar().join()
+
+        assertNull(vm.estado.value.erroOndeTrabalhei)
+        assertTrue(vm.estado.value.sucesso)
+        assertEquals(JsonPrimitive("x".repeat(400)), r.apresentacoes.single().ondeTrabalhei)
+    }
+
+    @Test
     fun `600 caracteres ainda cabem`() = runBlocking {
         val r = rede()
         val vm = r.viewModel()

@@ -264,6 +264,7 @@ export function PassoCodigoOtp({
         <p className="text-tinta-suave">{descricao}</p>
         <input type="hidden" name="email" value={email} />
         <input type="hidden" name="tentativa_id" defaultValue="" />
+        <input type="hidden" name="reenviar_em_segundos" value={String(esperaEfetiva)} />
         {desafioId ? <input type="hidden" name="desafio_id" value={desafioId} /> : null}
         <label className="flex flex-col gap-2 font-semibold" htmlFor="codigo">
           {rotuloDoCodigo}
@@ -339,6 +340,7 @@ export function PassoCodigoOtp({
       >
         <input type="hidden" name="email" value={email} />
         <input type="hidden" name="tentativa_id" defaultValue="" />
+        <input type="hidden" name="reenviar_em_segundos" value={String(esperaEfetiva)} />
         {desafioId ? <input type="hidden" name="desafio_id" value={desafioId} /> : null}
         {incluirCampoReenvio ? <input type="hidden" name="reenvio" value="1" /> : null}
         {atingiuLimiteReenvios ? (
