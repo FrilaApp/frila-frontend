@@ -23,7 +23,8 @@ object TextosTurnoDoContratante {
     const val SELO_PRESENCA_MARCADA = "Presença marcada"
     const val AGUARDANDO = "Aguardando o profissional chegar."
     const val A_CAMINHO = "%s está a caminho desde as %s."
-    const val EM_ATRASO = "Passaram 15 minutos do início e o check-in não chegou. Você pode esperar ou reabrir a posição."
+    /** iOS `TelaTurnoDoContratante.swift:14` (`emAtraso`), usado em :446. */
+    const val EM_ATRASO = "Passaram 15 minutos do início e não há check-in. Você pode esperar ou reabrir a vaga."
     const val CHECKIN_PENDENTE_COM_HORA = "%s fez o check-in às %s. Confirme a presença para ela contar."
     const val CHECKIN_PENDENTE = "%s fez o check-in. Confirme a presença para ela contar."
     const val CONFIRMAR_PRESENCA = "Confirmar presença"

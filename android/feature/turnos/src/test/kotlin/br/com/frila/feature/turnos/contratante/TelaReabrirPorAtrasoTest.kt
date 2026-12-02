@@ -86,6 +86,13 @@ class TelaReabrirPorAtrasoTest {
     }
 
     @Test
+    fun `em atraso o aviso traz o texto do iOS, sem a palavra posicao`() {
+        montar(estado())
+
+        rule.onNodeWithText("Passaram 15 minutos do início e não há check-in. Você pode esperar ou reabrir a vaga.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `sem a reabertura ligada, ou antes do atraso, o botao nao aparece`() {
         montar(estado(disponivel = false))
         rule.onAllNodesWithText(TextosTurnoDoContratante.REABRIR_VAGA).assertCountEquals(0)
