@@ -48,7 +48,12 @@ internal fun SecaoDeCheckout(
     val checkinFeito = checkinFeitoOuNaFila(turno, estado)
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         when {
-            feito -> Text(TextosCheckoutECodigo.CHECKOUT_FEITO, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+            feito -> Text(
+                text = turno.checkoutEm?.let { TextosCheckoutECodigo.checkoutRegistrado(it, turno.checkoutDistanciaM) }
+                    ?: TextosCheckoutECodigo.CHECKOUT_FEITO,
+                style = FrilaTipo.corpo,
+                color = FrilaTema.cores.tinta,
+            )
             estado.checkout == StatusCheckout.REGISTRANDO -> BotaoDeAcaoDoTurno(
                 texto = TextosCheckoutECodigo.CHECKOUT_REGISTRANDO,
                 aoClicar = {},
@@ -103,16 +108,18 @@ internal fun CampoDoCodigo(turno: ItemTurno) {
             MensagemJuntoAoBotao(texto = mensagem)
         }
         BotaoPrimario(
-            texto = if (enviando) TextosCheckoutECodigo.CODIGO_ENVIANDO else TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO,
+            texto = TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO,
             aoClicar = { viewModel.validar(texto) },
             modifier = Modifier.fillMaxWidth(),
             habilitado = !enviando && RegraDePresenca.formatoDoCodigoValido(texto),
+            carregando = enviando,
         )
     }
 }
 
 internal fun textoDoResultado(resultado: ResultadoDaValidacao): String? = when (resultado) {
-    ResultadoDaValidacao.Aguardando, ResultadoDaValidacao.Enviando -> null
+    ResultadoDaValidacao.Aguardando -> null
+    ResultadoDaValidacao.Enviando -> TextosCheckoutECodigo.CODIGO_ENVIANDO
     ResultadoDaValidacao.ForaDoRaio -> TextosCheckoutECodigo.CODIGO_FORA_DO_RAIO
     is ResultadoDaValidacao.ChegueMaisPerto -> TextosCheckoutECodigo.CODIGO_CHEGUE_MAIS_PERTO.format(resultado.distanciaMetros)
     ResultadoDaValidacao.SemLocalizacao -> TextosCheckoutECodigo.CODIGO_SEM_LOCALIZACAO
