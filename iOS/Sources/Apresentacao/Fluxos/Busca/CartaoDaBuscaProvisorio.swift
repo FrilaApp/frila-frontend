@@ -70,11 +70,16 @@ public struct FotoDoCartaoDaBusca: View {
 /// `TelaBuscaDeProfissionais`; sem laranja: a lista é de escolha.
 public struct CartaoDaBuscaProvisorio: View {
     private let cartao: CartaoProfissional
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
     public init(cartao: CartaoProfissional) { self.cartao = cartao }
 
     public var body: some View {
-        HStack(alignment: .top, spacing: FrilaEspaco.bloco) {
+        // Em texto de acessibilidade a foto vai acima: ao lado dela, o texto quebraria palavra a palavra (#827).
+        let disposicao = tamanhoDoTexto.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: FrilaEspaco.bloco))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: FrilaEspaco.bloco))
+        disposicao {
             FotoDoCartaoDaBusca(nome: cartao.nome, fotoURL: cartao.fotoURL)
             VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
                 Text(verbatim: cartao.nome)
@@ -96,8 +101,11 @@ public struct CartaoDaBuscaProvisorio: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            // Empilhado, o `Spacer` abriria um vão embaixo do texto; quem ocupa a largura é o quadro abaixo.
+            if !tamanhoDoTexto.isAccessibilitySize {
+                Spacer(minLength: 0)
+            }
         }
-        .frame(minHeight: FrilaMetrica.alvo)
+        .frame(maxWidth: .infinity, minHeight: FrilaMetrica.alvo, alignment: .leading)
     }
 }

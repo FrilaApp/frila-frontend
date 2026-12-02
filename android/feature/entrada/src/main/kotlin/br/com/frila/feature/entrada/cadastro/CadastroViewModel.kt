@@ -102,7 +102,7 @@ class CadastroViewModel(
 
         val nascimento = atual.nascimento
         if (nascimento == null) {
-            _estado.update { it.copy(erro = "Informe sua data de nascimento.") }
+            _estado.update { it.copy(erro = MENSAGEM_NASCIMENTO_OBRIGATORIO) }
             return null
         }
 
@@ -113,7 +113,7 @@ class CadastroViewModel(
         }
 
         if (atual.nome.isBlank()) {
-            _estado.update { it.copy(erro = "Informe seu nome.") }
+            _estado.update { it.copy(erro = MENSAGEM_NOME_OBRIGATORIO) }
             return null
         }
 
@@ -138,7 +138,7 @@ class CadastroViewModel(
         }
 
         if (!atual.aceitouTermos) {
-            _estado.update { it.copy(erro = "Você precisa aceitar os termos para continuar.") }
+            _estado.update { it.copy(erro = MENSAGEM_TERMOS_OBRIGATORIOS) }
             return null
         }
 

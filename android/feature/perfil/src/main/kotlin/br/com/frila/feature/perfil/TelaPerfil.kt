@@ -85,6 +85,7 @@ import br.com.frila.core.designsystem.componentes.EstiloDoSelo
 import br.com.frila.core.designsystem.componentes.FrilaDivisoria
 import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import br.com.frila.core.designsystem.componentes.LinkFrila
+import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
 import br.com.frila.core.designsystem.componentes.SeloDeStatus
 import br.com.frila.core.designsystem.componentes.TituloDaTela
@@ -118,10 +119,10 @@ fun TelaPerfil(
     aoDeslogar: () -> Unit = {},
     aoAbrirAjuda: () -> Unit = {},
     /**
-     * Exclusão de conta em tela cheia (cartão mDizumRD). Nulo mantém o diálogo de confirmação
-     * deste perfil; informado, "Excluir conta" navega para a tela dedicada.
+     * Exclusão de conta em tela cheia (cartão mDizumRD): "Excluir conta" navega para a tela dedicada. Obrigatório, para um
+     * chamador novo não ficar com o botão sem efeito.
      */
-    aoAbrirExclusaoDeConta: (() -> Unit)? = null,
+    aoAbrirExclusaoDeConta: () -> Unit,
     /** Equipe de confiança (RF18): nulo esconde o atalho, que só existe para quem administra um estabelecimento. */
     aoAbrirEquipe: (() -> Unit)? = null,
     /** Publicar vaga (RF04): nulo esconde o atalho, que só existe para quem é membro de um estabelecimento. */
@@ -191,13 +192,17 @@ fun TelaPerfil(
     },
     relatoriosDeFalhasAtivados: Boolean = false,
     aoAlternarRelatoriosDeFalhas: ((Boolean) -> Unit)? = null,
-    aoDeslogarTodos: (() -> Unit)? = null,
 ) {
     val exportacao: ExportarDadosViewModel = androidx.lifecycle.viewmodel.compose.viewModel {
         ExportarDadosViewModel(viewModel.exportarMeusDados)
     }
     val itemExportarDados: @Composable () -> Unit = { ItemExportarDados(exportacao) }
     val estado by viewModel.estado.collectAsStateWithLifecycle()
+    val sairDeTodos = SairDeTodos(
+        aoConfirmar = { viewModel.aoDeslogarTodos(aoDeslogar) },
+        revogando = estado.revogandoDispositivos,
+        erro = estado.erroAoRevogar,
+    )
     val contexto = LocalContext.current
     // Com o recurso desligado o hardware nem é consultado: o app não declara a permissão de biometria, e a consulta sem ela lança.
     val disponibilidadeBiometrica = remember(recursoBiometriaHabilitado) {
@@ -240,14 +245,6 @@ fun TelaPerfil(
         viewModel.carregarAvatarSalvo(contexto)
     }
 
-    // RF25/UC16: a exclusão com sucesso expulsa a navegação do mesmo jeito que o logout —
-    // a sessão local já foi limpa pelo ViewModel antes de chegar aqui.
-    LaunchedEffect(estado.statusExclusao) {
-        if (estado.statusExclusao == StatusExclusao.SUCESSO) {
-            aoDeslogar()
-        }
-    }
-
     Scaffold(
         modifier = modifier,
         containerColor = FrilaTema.cores.fundo,
@@ -262,8 +259,8 @@ fun TelaPerfil(
                         viewModel.aoDeslogar()
                         aoDeslogar()
                     },
-                    aoDeslogarTodos = { viewModel.aoDeslogarTodos(aoDeslogar) },
-                    aoAbrirExclusao = aoAbrirExclusaoDeConta ?: viewModel::abrirDialogoExclusao,
+                    sairDeTodos = sairDeTodos,
+                    aoAbrirExclusao = aoAbrirExclusaoDeConta,
                     biometriaAtivada = estado.biometriaAtivada,
                     disponibilidadeBiometrica = disponibilidadeBiometrica,
                     mensagemErroBiometria = mensagemErroBiometria,
@@ -296,8 +293,8 @@ fun TelaPerfil(
                         viewModel.aoDeslogar()
                         aoDeslogar()
                     },
-                    aoDeslogarTodos = { viewModel.aoDeslogarTodos(aoDeslogar) },
-                    aoAbrirExclusao = aoAbrirExclusaoDeConta ?: viewModel::abrirDialogoExclusao,
+                    sairDeTodos = sairDeTodos,
+                    aoAbrirExclusao = aoAbrirExclusaoDeConta,
                     modifier = Modifier.weight(1f),
                     atalhosExtras = atalhosExtras,
                     itemExportarDados = itemExportarDados,
@@ -343,8 +340,8 @@ fun TelaPerfil(
                         viewModel.aoDeslogar()
                         aoDeslogar()
                     },
-                    aoDeslogarTodos = { viewModel.aoDeslogarTodos(aoDeslogar) },
-                    aoAbrirExclusao = aoAbrirExclusaoDeConta ?: viewModel::abrirDialogoExclusao,
+                    sairDeTodos = sairDeTodos,
+                    aoAbrirExclusao = aoAbrirExclusaoDeConta,
                     biometriaAtivada = estado.biometriaAtivada,
                     disponibilidadeBiometrica = disponibilidadeBiometrica,
                     mensagemErroBiometria = mensagemErroBiometria,
@@ -379,19 +376,6 @@ fun TelaPerfil(
                     itemExportarDados = itemExportarDados,
                 )
             }
-        }
-
-        when (estado.statusExclusao) {
-            StatusExclusao.DIALOGO_ABERTO -> DialogoConfirmarExclusao(
-                aoConfirmar = { viewModel.confirmarExclusao() },
-                aoCancelar = viewModel::cancelarExclusao,
-            )
-            StatusExclusao.EXCLUINDO -> DialogoExcluindo()
-            StatusExclusao.ERRO -> DialogoErroExclusao(
-                mensagem = estado.mensagemErroExclusao,
-                aoFechar = viewModel::cancelarExclusao,
-            )
-            StatusExclusao.OCIOSO, StatusExclusao.SUCESSO -> Unit
         }
     }
 }
@@ -491,7 +475,7 @@ private fun ConteudoDoPerfil(
     itemExportarDados: @Composable () -> Unit = {},
     relatoriosDeFalhasAtivados: Boolean = false,
     aoAlternarRelatoriosDeFalhas: ((Boolean) -> Unit)? = null,
-    aoDeslogarTodos: (() -> Unit)? = null,
+    sairDeTodos: SairDeTodos? = null,
 ) {
     Column(
         modifier = modifier
@@ -537,7 +521,7 @@ private fun ConteudoDoPerfil(
         BlocoDeConta(
             aoDeslogar = aoDeslogar,
             aoAbrirExclusao = aoAbrirExclusao,
-            aoDeslogarTodos = aoDeslogarTodos,
+            sairDeTodos = sairDeTodos,
             biometriaAtivada = biometriaAtivada,
             disponibilidadeBiometrica = disponibilidadeBiometrica,
             mensagemErroBiometria = mensagemErroBiometria,
@@ -590,7 +574,7 @@ private fun ConteudoDaCasa(
     itemExportarDados: @Composable () -> Unit = {},
     relatoriosDeFalhasAtivados: Boolean = false,
     aoAlternarRelatoriosDeFalhas: ((Boolean) -> Unit)? = null,
-    aoDeslogarTodos: (() -> Unit)? = null,
+    sairDeTodos: SairDeTodos? = null,
 ) {
     Column(
         modifier = modifier
@@ -610,7 +594,7 @@ private fun ConteudoDaCasa(
         BlocoDeConta(
             aoDeslogar = aoDeslogar,
             aoAbrirExclusao = aoAbrirExclusao,
-            aoDeslogarTodos = aoDeslogarTodos,
+            sairDeTodos = sairDeTodos,
             biometriaAtivada = biometriaAtivada,
             disponibilidadeBiometrica = disponibilidadeBiometrica,
             mensagemErroBiometria = mensagemErroBiometria,
@@ -799,6 +783,8 @@ private fun BlocoDeAvatar(
 }
 
 private val TAMANHO_DO_AVATAR = 64.dp
+private const val LEGENDA_EXCLUIR_CONTA =
+    "Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos."
 
 /** RN07/RN08: binária com denominador obrigatório. Nunca nota, nunca média sem "de quantas". */
 @Composable
@@ -1065,26 +1051,41 @@ private fun EscopoDoGrupoDeLinhas.atalhosDaCasa(
     }
 }
 
+/**
+ * "Sair de todos os dispositivos": o que a ação precisa para travar enquanto o pedido está em voo ([revogando]) e mostrar a falha junto
+ * dela ([erro]), com o perfil carregado ou não. Sem este valor a ação não aparece.
+ */
+private class SairDeTodos(val aoConfirmar: () -> Unit, val revogando: Boolean, val erro: String?)
+
 /** Sair e excluir a conta: ações discretas no fim da tela, uma por linha. Excluir tem a sua confirmação própria. */
 @Composable
 private fun AcoesDeEncerrarConta(
     aoDeslogar: () -> Unit,
     aoAbrirExclusao: () -> Unit,
-    aoDeslogarTodos: (() -> Unit)? = null,
+    sairDeTodos: SairDeTodos? = null,
 ) {
     var confirmarSair by remember { mutableStateOf(false) }
     var confirmarSairTodos by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         AcaoDiscreta(texto = "Sair da conta", aoClicar = { confirmarSair = true })
-        if (aoDeslogarTodos != null) {
+        if (sairDeTodos != null) {
             AcaoDiscreta(
                 texto = "Sair de todos os dispositivos",
                 aoClicar = { confirmarSairTodos = true },
                 modifier = Modifier.testTag("perfil-sair-todos-dispositivos"),
+                habilitado = !sairDeTodos.revogando,
             )
+            sairDeTodos.erro?.let { MensagemJuntoAoBotao(it, Modifier.testTag("perfil-sair-todos-erro")) }
         }
         AcaoDiscreta(texto = "Excluir conta", aoClicar = aoAbrirExclusao)
+        // Legenda do iOS `PerfisDaConta.swift:30` (`explicacaoExcluir`), sob o botão em :612. Nó próprio, logo depois do botão na leitura.
+        Text(
+            text = LEGENDA_EXCLUIR_CONTA,
+            style = FrilaTipo.apoio,
+            color = FrilaTema.cores.tintaSuave,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.item).testTag("perfil-excluir-conta-legenda"),
+        )
     }
 
     if (confirmarSair) {
@@ -1097,7 +1098,7 @@ private fun AcoesDeEncerrarConta(
         )
     }
 
-    if (confirmarSairTodos && aoDeslogarTodos != null) {
+    if (confirmarSairTodos && sairDeTodos != null) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmarSairTodos = false },
             title = { Text("Sair de todos os dispositivos?") },
@@ -1106,7 +1107,7 @@ private fun AcoesDeEncerrarConta(
                 androidx.compose.material3.TextButton(
                     onClick = {
                         confirmarSairTodos = false
-                        aoDeslogarTodos()
+                        sairDeTodos.aoConfirmar()
                     },
                 ) {
                     Text("Sair de todos")
@@ -1153,7 +1154,7 @@ private fun BlocoDeConta(
     itemExportarDados: @Composable () -> Unit = {},
     relatoriosDeFalhasAtivados: Boolean = false,
     aoAlternarRelatoriosDeFalhas: ((Boolean) -> Unit)? = null,
-    aoDeslogarTodos: (() -> Unit)? = null,
+    sairDeTodos: SairDeTodos? = null,
 ) {
     val cores = FrilaTema.cores
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.secao)) {
@@ -1232,7 +1233,7 @@ private fun BlocoDeConta(
                 )
             }
         }
-        AcoesDeEncerrarConta(aoDeslogar = aoDeslogar, aoAbrirExclusao = aoAbrirExclusao, aoDeslogarTodos = aoDeslogarTodos)
+        AcoesDeEncerrarConta(aoDeslogar = aoDeslogar, aoAbrirExclusao = aoAbrirExclusao, sairDeTodos = sairDeTodos)
     }
 }
 
@@ -1241,104 +1242,6 @@ private fun textoIndisponibilidadeBiometrica(disponibilidade: DisponibilidadeBio
     DisponibilidadeBiometrica.HARDWARE_INDISPONIVEL -> "O sensor biométrico está indisponível agora."
     DisponibilidadeBiometrica.NAO_CADASTRADA -> "Cadastre uma biometria ou PIN nas configurações do aparelho para ativar."
     DisponibilidadeBiometrica.INDISPONIVEL, DisponibilidadeBiometrica.DISPONIVEL -> "Desbloqueio rápido indisponível neste aparelho."
-}
-
-/**
- * RF25/UC16: a única confirmação de excluir a conta, nativa, com a consequência escrita (irreversível, turnos futuros
- * cancelados e dados apagados em até 15 dias, como pede a LGPD). Sem vermelho: problema não tem cor.
- */
-@Composable
-private fun DialogoConfirmarExclusao(aoConfirmar: () -> Unit, aoCancelar: () -> Unit) {
-    val cores = FrilaTema.cores
-    AlertDialog(
-        onDismissRequest = aoCancelar,
-        containerColor = cores.superficie,
-        shape = RoundedCornerShape(FrilaRaios.cartao),
-        title = {
-            Text(
-                "Excluir conta definitivamente?",
-                style = FrilaTipo.nome,
-                color = cores.tinta,
-                modifier = Modifier.semantics { heading() },
-            )
-        },
-        text = {
-            Text(
-                "Esta ação não pode ser desfeita. Seus turnos futuros serão cancelados sem " +
-                    "penalidade para você, e seus dados pessoais serão apagados em até 15 dias, " +
-                    "conforme a LGPD.",
-                style = FrilaTipo.corpo,
-                color = cores.tinta,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = aoConfirmar,
-                modifier = Modifier.sizeIn(minWidth = FrilaMetricas.alvoMinimo, minHeight = FrilaMetricas.alvoMinimo),
-            ) {
-                Text("Sim, excluir minha conta", style = FrilaTipo.rotuloSecundario, color = cores.tinta)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = aoCancelar,
-                modifier = Modifier.sizeIn(minWidth = FrilaMetricas.alvoMinimo, minHeight = FrilaMetricas.alvoMinimo),
-            ) { Text("Cancelar", style = FrilaTipo.rotuloSecundario, color = cores.tinta) }
-        },
-    )
-}
-
-@Composable
-private fun DialogoExcluindo() {
-    val cores = FrilaTema.cores
-    AlertDialog(
-        onDismissRequest = {},
-        containerColor = cores.superficie,
-        shape = RoundedCornerShape(FrilaRaios.cartao),
-        title = { Text("Excluindo conta…", style = FrilaTipo.nome, color = cores.tinta, modifier = Modifier.semantics { heading() }) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                IndicadorCarregando()
-            }
-        },
-        confirmButton = {},
-    )
-}
-
-@Composable
-private fun DialogoErroExclusao(mensagem: String?, aoFechar: () -> Unit) {
-    val cores = FrilaTema.cores
-    AlertDialog(
-        onDismissRequest = aoFechar,
-        containerColor = cores.superficie,
-        shape = RoundedCornerShape(FrilaRaios.cartao),
-        title = {
-            Text(
-                "Não foi possível excluir a conta",
-                style = FrilaTipo.nome,
-                color = cores.tinta,
-                modifier = Modifier.semantics { heading() },
-            )
-        },
-        text = {
-            val textoErro = mensagem ?: "Tente de novo em instantes."
-            Text(
-                text = textoErro,
-                style = FrilaTipo.corpo,
-                color = cores.tinta,
-                modifier = Modifier.semantics {
-                    liveRegion = LiveRegionMode.Assertive
-                    error(textoErro)
-                },
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = aoFechar,
-                modifier = Modifier.sizeIn(minWidth = FrilaMetricas.alvoMinimo, minHeight = FrilaMetricas.alvoMinimo),
-            ) { Text("Entendi", style = FrilaTipo.rotuloSecundario, color = cores.tinta) }
-        },
-    )
 }
 
 @Composable
@@ -1360,7 +1263,7 @@ private fun Erro(
     /** Bloqueados e contestar não dependem do perfil ter carregado: continuam ao alcance com o perfil em erro. */
     atalhosExtras: List<AtalhoDaConta> = emptyList(),
     itemExportarDados: @Composable () -> Unit = {},
-    aoDeslogarTodos: (() -> Unit)? = null,
+    sairDeTodos: SairDeTodos? = null,
 ) {
     val temAtalhos = aoAbrirEquipe != null || aoMinhasVagas != null || aoPublicarVaga != null || aoEncontrarProfissional != null ||
         atalhosExtras.isNotEmpty()
@@ -1393,7 +1296,7 @@ private fun Erro(
             }
             itemExportarDados()
             // Sair e excluir não dependem do perfil: sem estes dois, uma conta em erro (casa sem rede, por exemplo) ficava presa.
-            AcoesDeEncerrarConta(aoDeslogar = aoDeslogar, aoAbrirExclusao = aoAbrirExclusao, aoDeslogarTodos = aoDeslogarTodos)
+            AcoesDeEncerrarConta(aoDeslogar = aoDeslogar, aoAbrirExclusao = aoAbrirExclusao, sairDeTodos = sairDeTodos)
         }
     }
 }
