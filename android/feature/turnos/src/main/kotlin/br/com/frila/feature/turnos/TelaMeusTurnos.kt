@@ -490,9 +490,9 @@ fun DialogoCancelamentoTurno(
             ) {
                 Text(
                     text = if (estado.contaComoFalta) {
-                        "Faltam menos de 24 horas. Este cancelamento conta como falta e pode afetar sua reputação."
+                        "Faltam menos de 24 horas. Este cancelamento conta como falta na sua taxa de comparecimento."
                     } else {
-                        "Este cancelamento não conta como falta nem afeta sua reputação."
+                        "Este cancelamento não afeta sua taxa de comparecimento."
                     },
                     style = if (estado.contaComoFalta) FrilaTipo.rotuloSecundario else FrilaTipo.corpo,
                     color = cores.tinta,
