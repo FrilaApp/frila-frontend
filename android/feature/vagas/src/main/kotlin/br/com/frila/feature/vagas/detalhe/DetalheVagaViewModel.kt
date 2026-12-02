@@ -137,7 +137,7 @@ class DetalheVagaViewModel(
             } catch (_: Exception) {
                 // Resposta que não decodifica não é ErroDaApi: sem isto a tela ficava em "enviando".
                 _estado.update {
-                    it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = "Não foi possível enviar sua candidatura. Tente de novo em instantes.")
+                    it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = "Não foi possível enviar a candidatura. Tente de novo.")
                 }
             }
         }
@@ -194,11 +194,11 @@ class DetalheVagaViewModel(
                     "Não é possível assumir dois turnos ao mesmo tempo."
             "perfil_suspenso" -> MENSAGEM_SUSPENSAO
             "funcao_incompativel" -> "Esta vaga exige uma função que não está cadastrada no seu perfil profissional."
-            else -> "Você não está elegível para este turno."
+            else -> "Você não cumpre todos os critérios necessários para se candidatar a esta vaga."
         }
         CodigoErroAPI.NAO_ENCONTRADO -> "Esta vaga não está mais disponível. Volte para a lista e escolha outra."
         CodigoErroAPI.SEM_REDE -> "Não foi possível confirmar o envio. Tente de novo quando a conexão voltar."
-        else -> "Não foi possível enviar sua candidatura. Tente de novo em instantes."
+        else -> "Não foi possível enviar a candidatura. Tente de novo."
     }
 
     private companion object {

@@ -150,7 +150,7 @@ class DetalheVagaViewModelTest {
         viewModel.candidatar().join()
 
         assertEquals(StatusCandidatura.ERRO, viewModel.estado.value.statusCandidatura)
-        assertEquals("Você não está elegível para este turno.", viewModel.estado.value.mensagem)
+        assertEquals("Você não cumpre todos os critérios necessários para se candidatar a esta vaga.", viewModel.estado.value.mensagem)
     }
 
     @Test
@@ -479,7 +479,7 @@ class DetalheVagaViewModelTest {
             """{"code":"inelegivel","message":"inelegivel","details":"outro_motivo"}""",
         )
 
-        assertEquals("Você não está elegível para este turno.", mensagem)
+        assertEquals("Você não cumpre todos os critérios necessários para se candidatar a esta vaga.", mensagem)
     }
 
     @Test
@@ -515,7 +515,7 @@ class DetalheVagaViewModelTest {
             """{"code":"codigo_que_nao_existe","message":"erro"}""",
         )
 
-        assertEquals("Não foi possível enviar sua candidatura. Tente de novo em instantes.", mensagem)
+        assertEquals("Não foi possível enviar a candidatura. Tente de novo.", mensagem)
     }
 
     @Test
@@ -543,7 +543,7 @@ class DetalheVagaViewModelTest {
         viewModel.candidatar().join()
 
         assertEquals(StatusCandidatura.ERRO, viewModel.estado.value.statusCandidatura)
-        assertTrue(viewModel.estado.value.mensagem != null)
+        assertEquals("Não foi possível enviar a candidatura. Tente de novo.", viewModel.estado.value.mensagem)
     }
 
     // ---- Toque duplo em "Candidatar-se" (cartão LJpa8DDy): uma requisição e um evento só ----

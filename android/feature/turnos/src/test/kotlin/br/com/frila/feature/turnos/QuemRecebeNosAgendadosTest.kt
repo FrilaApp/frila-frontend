@@ -95,7 +95,7 @@ class QuemRecebeNosAgendadosTest {
         }
         val cliente = ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine)
         val vagas = ServicoVagas(cliente)
-        val cache = if (comCache) QuemRecebeDasVagas { id -> vagas.detalheVaga(id).responsavelLocal } else null
+        val cache = if (comCache) QuemRecebeDasVagas { id -> QuemRecebeDasVagas.DetalheDoLocal(vagas.detalheVaga(id).responsavelLocal) } else null
         val vm = MeusTurnosViewModel(ServicoTurnos(cliente), escopo = CoroutineScope(Dispatchers.Default), quemRecebeDasVagas = cache)
         return vm to cache
     }
@@ -257,7 +257,7 @@ class QuemRecebeNosAgendadosTest {
     @Test
     fun `uma leitura em voo quando a sessao termina nao guarda o dado da conta que saiu`() = runBlocking {
         val portao = CompletableDeferred<Unit>()
-        val cache = QuemRecebeDasVagas { portao.await(); "Carlos Silva" }
+        val cache = QuemRecebeDasVagas { portao.await(); QuemRecebeDasVagas.DetalheDoLocal("Carlos Silva") }
         val leitura = async(Dispatchers.Default) { cache.de("v1") }
         kotlinx.coroutines.delay(100) // a leitura já está em voo
 
