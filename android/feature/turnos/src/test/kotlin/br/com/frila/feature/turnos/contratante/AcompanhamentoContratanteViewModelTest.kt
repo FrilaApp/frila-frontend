@@ -314,7 +314,7 @@ class AcompanhamentoContratanteViewModelTest {
 
     @Test
     fun `dePainel monta o contexto da linha do painel e devolve nulo sem turno`() {
-        val vaga = VagaResumoDto("v1", "Garçom", "SQN 108", "Asa Norte", "2026-11-12T21:00:00Z", "2026-11-13T03:00:00Z", 16_000)
+        val vaga = VagaResumoDto("v1", "Garçom", "SQN 108", "Asa Norte", "2026-11-12T21:00:00Z", "2026-11-13T03:00:00Z", 16_000, origem = "chamada_direta")
         val profissional = PerfilPublicoDto("p1", "profissional", "Ana", reputacao = ReputacaoDto(1, 1, null, 1, 1))
         val posicao = PosicaoNoPainelDto(
             id = "pos-1", estado = "confirmada", profissional = profissional, turnoId = "t1", verificacao = "pendente",
@@ -329,6 +329,7 @@ class AcompanhamentoContratanteViewModelTest {
         assertEquals(Instant.parse("2026-11-12T19:00:00Z"), contexto.aCaminhoEm)
         assertEquals(Instant.parse("2026-11-12T21:02:00Z"), contexto.checkinEm)
         assertEquals("manual", contexto.checkinTipo)
+        assertEquals("chamada_direta", contexto.origem)
         assertEquals(PresencaDoTurno.CHECKIN_MANUAL_PENDENTE, presencaDe(contexto))
         assertNull(ContextoDoTurnoContratante.dePainel(vaga, posicao.copy(turnoId = null)))
     }

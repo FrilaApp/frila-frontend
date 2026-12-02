@@ -22,7 +22,7 @@ object TextosExclusaoDeConta {
     const val LISTA_TURNOS_INDISPONIVEL =
         "A lista de turnos está indisponível ou desatualizada. Você pode continuar com a exclusão."
     const val CONSEQUENCIA_PRAZO =
-        "O prazo para a exclusão completa das cópias de backup é de até 15 dias (LGPD, art. 18, VI)."
+        "O prazo para a exclusão completa das cópias de backup é de até 15 dias."
     const val CONFIRMACAO_CHECK =
         "Estou ciente das consequências e confirmo a exclusão definitiva da minha conta"
     const val BOTAO_EXCLUIR = "Excluir minha conta definitivamente"
@@ -35,7 +35,7 @@ object TextosExclusaoDeConta {
     const val CANCELAR = "Cancelar"
     const val CONCLUIDA_TITULO = "Conta excluída"
     const val ERRO_ADMIN_UNICO =
-        "Você é o único administrador deste estabelecimento. Transfira a administração antes de excluir a conta."
+        "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros."
     const val ERRO_SEM_REDE =
         "A conta não foi excluída por falta de conexão. Verifique sua internet e tente novamente."
     const val ERRO_SESSAO = "Sua sessão expirou. Entre de novo."
@@ -64,6 +64,10 @@ object TextosContaSuspensa {
     const val BOTAO_CONTESTAR = "Contestar suspensão"
     const val ROTULO_RELATO = "Motivos da contestação"
     const val DICA_RELATO = "Mínimo de 10 caracteres."
+    /** O exemplo DENTRO do campo vazio (iOS: `promptRelato`, `TextosContaSuspensa.swift:13`). */
+    const val EXEMPLO_RELATO = "Descreva seus argumentos para contestar a suspensão\u2026"
+    /** No lugar da dica de 10 caracteres quando o relato já a atende (iOS: `relatoValidoAcessibilidade`, `TextosContaSuspensa.swift:16`). */
+    const val RELATO_MINIMO_ATENDIDO = "Mínimo de caracteres atendido"
     const val BOTAO_ENVIAR = "Enviar contestação"
     const val ENVIANDO = "Enviando contestação…"
     const val CANCELAR = "Cancelar"
@@ -90,6 +94,10 @@ object TextosContestarDespacho {
     const val EXPLICACAO = "Se você acha que deveria ter recebido uma vaga, peça a revisão. A Equipe Frila responde por e-mail em até 5 dias úteis."
     const val ROTULO_RELATO = "O que aconteceu"
     const val DICA_RELATO = "Mínimo de 10 caracteres."
+    /** O exemplo DENTRO do campo vazio (iOS: `promptRelato`, `TextosPorQueReceboVagas.swift:32`). */
+    const val EXEMPLO_RELATO = "Conte qual vaga esperava receber e por quê\u2026"
+    /** No lugar da dica de 10 caracteres quando o relato já a atende (iOS: `relatoValidoAcessibilidade`, `TextosPorQueReceboVagas.swift:34`). */
+    const val RELATO_MINIMO_ATENDIDO = "Mínimo de caracteres atendido"
     const val BOTAO_ENVIAR = "Enviar pedido"
     const val ENVIANDO = "Enviando pedido…"
     const val VOLTAR = "Voltar"
