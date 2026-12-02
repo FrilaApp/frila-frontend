@@ -1,5 +1,6 @@
 package br.com.frila.feature.entrada.senha
 
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -38,6 +39,80 @@ class TelasSenhaComposeTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun definirSenhaPreservaMarcaDeSenhaNosDoisCamposDuranteRevelacao() {
+        val armazenamento = ArmazenamentoDeSessaoEmMemoria()
+        val vm = DefinirSenhaViewModel(servicoSemantica(armazenamento), armazenamento,
+            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        rule.setContent { FrilaTheme { TelaDefinirSenha(vm, aoConcluir = {}) } }
+        val ausencias = conferirMarcaDeSenha("Nova senha", 0, true) +
+            conferirMarcaDeSenha("Confirmar senha", 1, true)
+        assertTrue("Sem marca de senha: $ausencias", ausencias.isEmpty())
+        assertEquals("ab", vm.estado.value.senha)
+        assertEquals("ab", vm.estado.value.confirmacao)
+    }
+
+    @Test
+    fun entradaPreservaMarcaDeSenhaOcultaEVisivel() {
+        val armazenamento = ArmazenamentoDeSessaoEmMemoria()
+        val vm = EntradaComSenhaViewModel(servicoSemantica(armazenamento), armazenamento,
+            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        rule.setContent {
+            FrilaTheme { TelaEntradaComSenha(vm, aoAutenticar = {}, aoCriarConta = {},
+                aoRecuperarSenha = {}, aoEntrarDemonstracao = {}) }
+        }
+        val ausencias = conferirMarcaDeSenha("Senha", 0, false)
+        assertTrue("Sem marca de senha: $ausencias", ausencias.isEmpty())
+        assertEquals("ab", vm.estado.value.senha)
+    }
+
+    private fun servicoSemantica(armazenamento: ArmazenamentoDeSessaoEmMemoria) =
+        ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave",
+            armazenamentoDeSessao = armazenamento,
+            engine = MockEngine { respond("{}", HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json")) }))
+
+    private fun conferirMarcaDeSenha(rotulo: String, indice: Int, breve: Boolean): List<String> {
+        val campo = rule.onNodeWithText(rotulo)
+        val ausencias = mutableListOf<String>()
+        fun conferir(etapa: String) {
+            if (!campo.fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.Password)) {
+                ausencias += "$rotulo: $etapa"
+            }
+        }
+        campo.performScrollTo()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeByFrame()
+        conferir("inicial")
+        campo.performTextInput("a")
+        rule.mainClock.advanceTimeByFrame()
+        campo.performTextInput("b")
+        rule.mainClock.advanceTimeByFrame()
+        conferir("apos digitar")
+        conferirTextoSemantico(rotulo, if (breve) "•b" else "••")
+        rule.mainClock.advanceTimeBy(800)
+        conferir("800 ms")
+        conferirTextoSemantico(rotulo, if (breve) "•b" else "••")
+        rule.mainClock.advanceTimeBy(400)
+        conferir("1200 ms")
+        conferirTextoSemantico(rotulo, "••")
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Mostrar senha"))[indice].performClick()
+        rule.mainClock.advanceTimeByFrame()
+        conferir("visivel")
+        conferirTextoSemantico(rotulo, "ab")
+        rule.onNodeWithContentDescription("Ocultar senha").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        conferir("oculta novamente")
+        conferirTextoSemantico(rotulo, "••")
+        rule.mainClock.autoAdvance = true
+        return ausencias
+    }
+
+    private fun conferirTextoSemantico(rotulo: String, esperado: String) {
+        assertEquals(esperado, rule.onNodeWithText(rotulo).fetchSemanticsNode().config[
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+    }
 
     @Test
     fun telaEntradaComSenhaExibeAcoesDeSenhaCriarContaRecuperarEDemoSemOtpRotineiro() {
@@ -243,5 +318,123 @@ class TelasSenhaComposeTest {
 
         org.junit.Assert.assertEquals("a", definirVm.estado.value.senha)
         org.junit.Assert.assertEquals("a", definirVm.estado.value.confirmacao)
+    }
+
+    @Test
+    fun definirSenhaTemBotoesIndependentesMostrarOcultarPreservandoValor() {
+        val armazenamento = ArmazenamentoDeSessaoEmMemoria().apply {
+            salvarSessao(Sessao("tok", "ref", "bearer", 3600))
+        }
+        val servico = ServicoAutenticacao(
+            ClienteSupabase(
+                "https://frila.supabase.co",
+                "chave",
+                armazenamentoDeSessao = armazenamento,
+                engine = MockEngine { respond("""{"id":"uid-1"}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) },
+            ),
+        )
+        val definirVm = DefinirSenhaViewModel(servico, armazenamento, escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        rule.setContent {
+            FrilaTheme {
+                TelaDefinirSenha(viewModel = definirVm, aoConcluir = {})
+            }
+        }
+
+        // Padrão sempre oculto nos dois campos: 2 botões "Mostrar senha", 0 "Ocultar senha"
+        org.junit.Assert.assertEquals(2, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Mostrar senha")).fetchSemanticsNodes().size)
+        org.junit.Assert.assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Ocultar senha")).fetchSemanticsNodes().size)
+
+        rule.onNodeWithText("Nova senha").performTextInput("Abc12345")
+        rule.waitForIdle()
+
+        // Alternar o primeiro botão muda só o primeiro campo para "Ocultar senha" e preserva o valor
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Mostrar senha"))[0].performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Ocultar senha")).fetchSemanticsNodes().size)
+        org.junit.Assert.assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Mostrar senha")).fetchSemanticsNodes().size)
+        org.junit.Assert.assertEquals("Abc12345", definirVm.estado.value.senha)
+
+        // Tocar novamente volta para oculto sem perder o valor
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Ocultar senha"))[0].performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(2, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Mostrar senha")).fetchSemanticsNodes().size)
+        org.junit.Assert.assertEquals("Abc12345", definirVm.estado.value.senha)
+    }
+
+    @Test
+    fun coordenadorFlagSecureMantemProtecaoEnquantoOutroCampoVisivelENaoRemoveOrigemExterna() {
+        val activity = org.robolectric.Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
+        val window = activity.window
+        val flagSecure = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        window.clearFlags(flagSecure)
+
+        // Sequência: mostrar Nova -> mostrar Confirmar -> ocultar Nova => FLAG_SECURE permanece ativo
+        CoordenadorFlagSecureJanela.adquirir(window) // Nova visível (1)
+        org.junit.Assert.assertTrue((window.attributes.flags and flagSecure) != 0)
+        CoordenadorFlagSecureJanela.adquirir(window) // Confirmar visível (2)
+        org.junit.Assert.assertTrue((window.attributes.flags and flagSecure) != 0)
+        CoordenadorFlagSecureJanela.liberar(window) // Nova oculta (1 ainda visível)
+        org.junit.Assert.assertTrue((window.attributes.flags and flagSecure) != 0)
+        CoordenadorFlagSecureJanela.liberar(window) // Confirmar oculta (0)
+        org.junit.Assert.assertTrue((window.attributes.flags and flagSecure) == 0)
+
+        // Se FLAG_SECURE já veio de outra origem, não é removido ao liberar todos os campos
+        window.addFlags(flagSecure)
+        CoordenadorFlagSecureJanela.adquirir(window)
+        CoordenadorFlagSecureJanela.liberar(window)
+        org.junit.Assert.assertTrue((window.attributes.flags and flagSecure) != 0)
+        window.clearFlags(flagSecure)
+    }
+
+    @Test
+    fun definirSenhaVoltaParaOcultoAoIrParaSegundoPlano() {
+        val armazenamento = ArmazenamentoDeSessaoEmMemoria().apply {
+            salvarSessao(Sessao("tok", "ref", "bearer", 3600))
+        }
+        val servico = ServicoAutenticacao(
+            ClienteSupabase(
+                "https://frila.supabase.co",
+                "chave",
+                armazenamentoDeSessao = armazenamento,
+                engine = MockEngine { respond("""{"id":"uid-1"}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) },
+            ),
+        )
+        val definirVm = DefinirSenhaViewModel(servico, armazenamento, escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        lateinit var registry: androidx.lifecycle.LifecycleRegistry
+        val lifecycleOwner = object : androidx.lifecycle.LifecycleOwner {
+            override val lifecycle: androidx.lifecycle.Lifecycle
+                get() = registry
+        }
+        registry = androidx.lifecycle.LifecycleRegistry(lifecycleOwner).apply {
+            handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_CREATE)
+            handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_START)
+            handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_RESUME)
+        }
+
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.lifecycle.compose.LocalLifecycleOwner provides lifecycleOwner,
+            ) {
+                FrilaTheme {
+                    TelaDefinirSenha(viewModel = definirVm, aoConcluir = {})
+                }
+            }
+        }
+
+        // Mostrar os dois campos
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Mostrar senha"))[0].performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Mostrar senha"))[0].performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(2, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Ocultar senha")).fetchSemanticsNodes().size)
+
+        // Ir para segundo plano (ON_PAUSE / ON_STOP) volta ambos para oculto
+        rule.runOnIdle {
+            registry.handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_PAUSE)
+            registry.handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_STOP)
+        }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(2, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Mostrar senha")).fetchSemanticsNodes().size)
+        org.junit.Assert.assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Ocultar senha")).fetchSemanticsNodes().size)
     }
 }

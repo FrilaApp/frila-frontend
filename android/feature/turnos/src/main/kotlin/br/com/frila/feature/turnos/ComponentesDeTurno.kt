@@ -107,6 +107,7 @@ internal fun CartaoDeStatusDoTurno(
             Text(text = turno.estabelecimentoNome, style = FrilaTipo.corpo, color = cores.tintaSuave)
             Text(text = turno.dataHorarioFormatado, style = FrilaTipo.corpo, color = cores.tinta)
             turno.quemRecebeNaTela?.let { Text(text = stringResource(R.string.turno_quem_recebe, it), style = FrilaTipo.corpo, color = cores.tinta) }
+            turno.observacoesNaTela?.let { Text(text = stringResource(R.string.turno_observacoes, it), style = FrilaTipo.corpo, color = cores.tinta) }
             Text(text = turno.valorFormatado, style = FrilaTipo.rotuloSecundario, color = cores.tinta)
             if (selo.etapa != null) {
                 Spacer(modifier = Modifier.height(FrilaEspacamento.item))
