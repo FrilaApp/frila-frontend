@@ -3,6 +3,9 @@ package br.com.frila.feature.turnos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -66,6 +69,7 @@ class TelaCheckoutECodigoTest {
         checkinTipo: String? = "geolocalizado",
         verificacao: String = "verificado",
         checkoutEm: String? = null,
+        checkoutDistanciaM: Int? = null,
     ) = """
         {
           "id": "t1", "posicao_id": "p1",
@@ -76,7 +80,7 @@ class TelaCheckoutECodigoTest {
           "contato_visivel_ate": null, "a_caminho_em": null,
           "checkin_em": ${checkinEm?.let { "\"$it\"" }}, "checkin_tipo": ${checkinTipo?.let { "\"$it\"" }},
           "checkin_distancia_m": null, "checkin_confirmado_em": null,
-          "checkout_em": ${checkoutEm?.let { "\"$it\"" }}, "checkout_distancia_m": null,
+          "checkout_em": ${checkoutEm?.let { "\"$it\"" }}, "checkout_distancia_m": $checkoutDistanciaM,
           "verificacao": "$verificacao", "valor_acordado_centavos": 16000, "pode_avaliar": false,
           "estado": "confirmada", "avaliacao": null, "cancelamento": null
         }
@@ -182,8 +186,15 @@ class TelaCheckoutECodigoTest {
     fun `turno que ja tem check-out mostra que foi registrado e nao oferece de novo`() {
         montar(turnoJson(checkoutEm = "2026-11-02T03:05:00Z"), logoDepoisDoFim)
 
-        compose.onNodeWithText(TextosCheckoutECodigo.CHECKOUT_FEITO).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Check-out registrado às 00:05.").performScrollTo().assertIsDisplayed()
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+    }
+
+    @Test
+    fun `turno com check-out e distancia mostra a hora e os metros, como o iOS`() {
+        montar(turnoJson(checkoutEm = "2026-11-02T03:05:00Z", checkoutDistanciaM = 20), logoDepoisDoFim)
+
+        compose.onNodeWithText("Check-out registrado às 00:05, a 20 m do endereço.").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -266,6 +277,7 @@ class TelaCheckoutECodigoTest {
         compose.waitUntil(5_000) { contar("Conferindo o código…") > 0 }
         assertEquals(1, contar("Conferindo o código…"))
         compose.onNodeWithText("Confirmar presença").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Confirmar presença").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Carregando"))
         assertEquals(0, contar("Confirmando…"))
         val topoDaMensagem = compose.onNodeWithText("Conferindo o código…").getUnclippedBoundsInRoot().top
         val topoDoBotao = compose.onNodeWithText("Confirmar presença").getUnclippedBoundsInRoot().top
