@@ -8,6 +8,7 @@ public struct TelaEntradaComSenha: View {
     var aoConcluir: (DestinoCodigo) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @FocusState private var campoFocado: Campo?
     @State private var senhaFocada: Bool = false
     @State private var senhaVisivel: Bool = false
@@ -116,6 +117,11 @@ public struct TelaEntradaComSenha: View {
                             .buttonStyle(.frilaLink)
                             .accessibilityIdentifier("entrada-senha-esqueci")
 
+                            if !usarRodapeAncorado {
+                                acaoDeEntrada
+                                    .padding(.top, FrilaEspaco.item)
+                            }
+
                             BotaoSecundario(verbatim: String(localized: "Criar conta", bundle: bundleApresentacao)) {
                                 cancelarEEsair { aoCriarConta(viewModel.email) }
                             }
@@ -160,17 +166,9 @@ public struct TelaEntradaComSenha: View {
             .scrollDismissesKeyboard(.interactively)
             .background(FrilaCor.fundo.ignoresSafeArea())
             .navigationBarBackButtonHidden(true)
-            .rodapeAncorado {
-                if let erro = viewModel.erro {
-                    MensagemJuntoAoBotao(verbatim: erro)
-                        .accessibilityIdentifier("entrada-senha-erro")
-                }
-
-                BotaoPrimario("Entrar com senha", carregando: viewModel.carregando) {
-                    executarEntrada()
-                }
-                .disabled(viewModel.carregando)
-                .accessibilityIdentifier("entrada-senha-confirmar")
+            // Com login social ou AX5, "Entrar com senha" vai para o fluxo da tela para Apple e Google não ficarem atrás do rodapé.
+            .rodapeAncoradoQuando(usarRodapeAncorado) {
+                acaoDeEntrada
             }
             .frilaKeyboardDismissScope()
         }
@@ -221,5 +219,34 @@ public struct TelaEntradaComSenha: View {
         tarefaDeEntrada?.cancel()
         viewModel.cancelarTentativaAtual()
         acao()
+    }
+
+    private var usarRodapeAncorado: Bool {
+        !tamanhoDoTexto.isAccessibilitySize && !viewModel.mostrarLoginSocial
+    }
+
+    @ViewBuilder
+    private var acaoDeEntrada: some View {
+        if let erro = viewModel.erro {
+            MensagemJuntoAoBotao(verbatim: erro)
+                .accessibilityIdentifier("entrada-senha-erro")
+        }
+
+        BotaoPrimario("Entrar com senha", carregando: viewModel.carregando) {
+            executarEntrada()
+        }
+        .disabled(viewModel.carregando)
+        .accessibilityIdentifier("entrada-senha-confirmar")
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func rodapeAncoradoQuando<Conteudo: View>(_ ativo: Bool, @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
+        if ativo {
+            rodapeAncorado(conteudo)
+        } else {
+            self
+        }
     }
 }

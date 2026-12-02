@@ -34,6 +34,42 @@ struct LoginSocialAparenciaTests {
         #expect(toques == 1)
     }
 
+    @Test func botoesSociaisFicamNoFluxoAbaixoDeEntrarComSenha() async throws {
+        let vm = EntradaComSenhaViewModel(api: ApiDaCapturaSocial())
+        let tela = TelaEntradaComSenha(viewModel: vm, aoCriarConta: { _ in }, aoEsqueciSenha: { _ in }, aoConcluir: { _ in })
+        let host = UIHostingController(rootView: tela)
+        let cena = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let janela = UIWindow(windowScene: cena)
+        janela.frame = CGRect(x: 0, y: 0, width: 430, height: 932)
+        janela.rootViewController = host
+        janela.makeKeyAndVisible()
+        defer { janela.isHidden = true }
+        host.view.frame = janela.bounds
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+
+        func encontrarApple(_ vista: UIView) -> ASAuthorizationAppleIDButton? {
+            if let botao = vista as? ASAuthorizationAppleIDButton { return botao }
+            return vista.subviews.lazy.compactMap { encontrarApple($0) }.first
+        }
+        func scrollViewAncestral(de vista: UIView) -> UIScrollView? {
+            var atual: UIView? = vista.superview
+            while let v = atual {
+                if let sv = v as? UIScrollView { return sv }
+                atual = v.superview
+            }
+            return nil
+        }
+
+        let apple = try #require(encontrarApple(host.view))
+        let scrollView = try #require(scrollViewAncestral(de: apple))
+        let quadroAppleNaJanela = apple.convert(apple.bounds, to: janela)
+        // Sem rodapé ancorado, o ScrollView não tem safeAreaInset extra embaixo (rodapé teria >= 72 pt) e o botão Apple fica no fluxo rolável.
+        #expect(scrollView.adjustedContentInset.bottom < 50, "Tela com login social não deve ter rodapé ancorado cobrindo o fluxo")
+        #expect(quadroAppleNaJanela.height >= 44)
+    }
+
     @Test func capturarTelaComDadosFicticios() async throws {
         guard let pasta = ProcessInfo.processInfo.environment["FRILA_CAPTURAS_SOCIAL"] else { return }
         for escuro in [false, true] {
