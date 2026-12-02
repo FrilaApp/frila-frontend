@@ -154,6 +154,24 @@ class ServicoAutenticacaoSenhaTest {
     }
 
     @Test
+    fun `reenviarDispositivoOtp usa fallback 60s quando reenviar_em_segundos eh zero ou negativo`() = runTest {
+        var respostaJson = """{"ok":true,"desafio_id":"des-0","reenviar_em_segundos":0}"""
+        val servico = ServicoAutenticacao(
+            ClienteSupabase(
+                "https://frila.supabase.co",
+                "chave-teste",
+                engine = MockEngine { respond(respostaJson, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) },
+            ),
+            ArmazenamentoDeDispositivoEmMemoria(),
+        )
+
+        assertEquals(60, servico.reenviarDispositivoOtp("des-0").reenviarEmSegundos)
+
+        respostaJson = """{"ok":true,"desafio_id":"des-neg","reenviar_em_segundos":-10}"""
+        assertEquals(60, servico.reenviarDispositivoOtp("des-neg").reenviarEmSegundos)
+    }
+
+    @Test
     fun `definirSenha usa Edge Function, revoga token quando manter false e revogarDispositivos limpa todos`() = runTest {
         val caminhos = mutableListOf<String>()
         val corpos = mutableListOf<String>()

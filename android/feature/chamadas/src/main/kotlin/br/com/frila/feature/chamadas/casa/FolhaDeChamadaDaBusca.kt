@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,7 +26,7 @@ import br.com.frila.core.designsystem.componentes.CampoDeTexto
 import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.FrilaBottomSheet
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
-import br.com.frila.core.designsystem.componentes.FrilaLinhaDeOpcao
+import br.com.frila.core.designsystem.componentes.LinhaDeInterruptor
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
 import br.com.frila.core.designsystem.componentes.TomAviso
@@ -47,28 +48,25 @@ internal sealed interface ResultadoDaFolha {
 /**
  * Valida os campos da folha com as mesmas regras de [EstadoChamadaDireta] (valor, total confirmado, responsável,
  * início a 2 h ou mais, turno de 2 a 16 h, recado até 300 caracteres) e monta o [TrabalhoDaChamada] de todos os
- * selecionados. O início e o término vêm como o texto "dd/mm/aaaa hh:mm" no fuso do DF.
+ * selecionados. O início e o término vêm dos seletores de data e hora (instantes), sem texto digitado.
  */
 internal fun validarFolhaDaBusca(
     funcaoId: String?,
     casa: MeuEstabelecimentoDto?,
     valorTexto: String,
     totalConfirmado: Boolean,
-    inicioTexto: String,
-    fimTexto: String,
+    inicio: Instant,
+    fim: Instant,
     responsavel: String,
     recado: String,
     agora: Instant,
 ): ResultadoDaFolha {
     if (funcaoId == null || casa == null) return ResultadoDaFolha.Falta(TextosChamadaCasa.BUSCA_SEM_CASA)
     val valor = ValorEmReais.centavos(valorTexto) ?: 0L
-    val inicio = lerDataEHora(inicioTexto)
-    val fim = lerDataEHora(fimTexto)
     return when {
         valor <= 0 -> ResultadoDaFolha.Falta(TextosChamadaCasa.FALTA_VALOR)
         !totalConfirmado -> ResultadoDaFolha.Falta(TextosChamadaCasa.FALTA_CONFIRMAR_TOTAL)
         responsavel.isBlank() -> ResultadoDaFolha.Falta(TextosChamadaCasa.FALTA_RESPONSAVEL)
-        inicio == null || fim == null -> ResultadoDaFolha.Falta(TextosChamadaCasa.BUSCA_DATA_INVALIDA)
         Duration.between(agora, inicio) < EstadoChamadaDireta.ANTECEDENCIA_MINIMA ->
             ResultadoDaFolha.Falta(TextosChamadaCasa.FALTA_ANTECEDENCIA)
         Duration.between(inicio, fim) !in EstadoChamadaDireta.DURACAO_MINIMA..EstadoChamadaDireta.DURACAO_MAXIMA ->
@@ -114,12 +112,30 @@ internal fun FolhaDeChamadaDaBusca(
     val termino = horarioDoFiltro?.fim ?: comeco.plus(Duration.ofHours(4))
     var valor by rememberSaveable { mutableStateOf("") }
     var totalConfirmado by rememberSaveable { mutableStateOf(false) }
-    var inicioTexto by rememberSaveable { mutableStateOf(dataEHora(comeco)) }
-    var fimTexto by rememberSaveable { mutableStateOf(dataEHora(termino)) }
+    // Instantes em milissegundos: o `rememberSaveable` guarda `Long`, e o horário é o de Brasília na tela (`CampoDeHorario`).
+    var inicioMs by rememberSaveable { mutableStateOf(comeco.toEpochMilli()) }
+    var fimMs by rememberSaveable { mutableStateOf(termino.toEpochMilli()) }
+    val inicio = Instant.ofEpochMilli(inicioMs)
+    val fim = Instant.ofEpochMilli(fimMs)
     var responsavel by rememberSaveable { mutableStateOf(estado.casa?.nome.orEmpty()) }
     var recado by rememberSaveable { mutableStateOf("") }
-    var faltando by rememberSaveable { mutableStateOf<String?>(null) }
+    // Só serve para refazer a conta na hora do toque (o relógio andou desde a última composição).
+    var toques by rememberSaveable { mutableStateOf(0) }
     val travada = estado.enviando || estado.resultadosDaChamada.isNotEmpty()
+    // O que falta, o tempo todo, como o iOS (`oQueFalta`): a mensagem acompanha o que a pessoa preenche e o botão só liga com tudo certo.
+    val situacao = remember(estado.filtroDaBusca, estado.casa, valor, totalConfirmado, inicioMs, fimMs, responsavel, recado, toques) {
+        validarFolhaDaBusca(
+            funcaoId = estado.filtroDaBusca?.funcaoId,
+            casa = estado.casa,
+            valorTexto = valor,
+            totalConfirmado = totalConfirmado,
+            inicio = inicio,
+            fim = fim,
+            responsavel = responsavel,
+            recado = recado,
+            agora = relogio(),
+        )
+    }
 
     FrilaBottomSheet(onDismissRequest = aoFechar, modifier = modifier, titulo = TextosChamadaCasa.BUSCA_FOLHA_TITULO) {
         Column(
@@ -130,6 +146,7 @@ internal fun FolhaDeChamadaDaBusca(
                 .padding(bottom = FrilaEspacamento.grupo),
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
         ) {
+            Text(text = TextosChamadaCasa.BUSCA_FOLHA_EXPLICACAO, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
             if (estado.casa == null) {
                 AvisoFrila(tom = TomAviso.ALERTA, mensagem = TextosChamadaCasa.BUSCA_SEM_CASA)
             }
@@ -148,27 +165,33 @@ internal fun FolhaDeChamadaDaBusca(
             )
             FrilaGrupoDeLinhas {
                 linha {
-                    FrilaLinhaDeOpcao(
-                        titulo = TextosChamadaCasa.CONFIRMAR_TOTAL,
-                        marcada = totalConfirmado,
-                        aoClicar = { totalConfirmado = !totalConfirmado },
-                        habilitada = !travada,
+                    // Interruptor (liga e desliga), como o `Toggle` do iOS e a `TelaChamadaDireta`; não é escolha única.
+                    LinhaDeInterruptor(
+                        rotulo = TextosChamadaCasa.CONFIRMAR_TOTAL,
+                        ligado = totalConfirmado,
+                        editavel = !travada,
+                        aoMudar = { totalConfirmado = it },
                         modifier = Modifier.testTag("folha-confirmar-total"),
                     )
                 }
             }
-            CampoDeTexto(
-                valor = inicioTexto,
-                aoMudar = { inicioTexto = it },
-                rotulo = TextosChamadaCasa.BUSCA_INICIO,
-                habilitado = !travada,
+            // Seletores de data e de hora do sistema, como o iOS; a faixa fica livre (o que falta avisa na hora, em vez de impedir).
+            CampoDeHorario(
+                rotulo = TextosChamadaCasa.INICIO,
+                valor = inicio,
+                editavel = !travada,
+                minimo = { Instant.EPOCH },
+                maximo = null,
+                aoEscolher = { inicioMs = it.toEpochMilli() },
                 modifier = Modifier.testTag("folha-inicio"),
             )
-            CampoDeTexto(
-                valor = fimTexto,
-                aoMudar = { fimTexto = it },
-                rotulo = TextosChamadaCasa.BUSCA_TERMINO,
-                habilitado = !travada,
+            CampoDeHorario(
+                rotulo = TextosChamadaCasa.TERMINO,
+                valor = fim,
+                editavel = !travada,
+                minimo = { Instant.EPOCH },
+                maximo = null,
+                aoEscolher = { fimMs = it.toEpochMilli() },
                 modifier = Modifier.testTag("folha-fim"),
             )
             CampoDeTexto(
@@ -188,8 +211,9 @@ internal fun FolhaDeChamadaDaBusca(
                 modifier = Modifier.testTag("folha-recado"),
             )
             if (estado.resultadosDaChamada.isEmpty()) {
-                faltando?.let { motivo ->
-                    if (!estado.enviando) MensagemJuntoAoBotao(motivo, modifier = Modifier.testTag("folha-falta"))
+                // "Sem casa" já tem o aviso no alto da folha: não repete a mesma frase junto do botão.
+                if (situacao is ResultadoDaFolha.Falta && !estado.enviando && situacao.motivo != TextosChamadaCasa.BUSCA_SEM_CASA) {
+                    MensagemJuntoAoBotao(situacao.motivo, modifier = Modifier.testTag("folha-falta"))
                 }
                 if (estado.enviando) {
                     Text(text = TextosChamadaCasa.CARREGANDO, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
@@ -197,26 +221,25 @@ internal fun FolhaDeChamadaDaBusca(
                 BotaoPrimario(
                     texto = TextosChamadaCasa.BUSCA_FOLHA_ENVIAR,
                     aoClicar = {
+                        // Refaz a conta com o relógio de agora: se o prazo de antecedência acabou entre a composição e o toque,
+                        // nada sai e a folha recompõe com o motivo novo.
                         val resultado = validarFolhaDaBusca(
                             funcaoId = estado.filtroDaBusca?.funcaoId,
                             casa = estado.casa,
                             valorTexto = valor,
                             totalConfirmado = totalConfirmado,
-                            inicioTexto = inicioTexto,
-                            fimTexto = fimTexto,
+                            inicio = inicio,
+                            fim = fim,
                             responsavel = responsavel,
                             recado = recado,
                             agora = relogio(),
                         )
                         when (resultado) {
-                            is ResultadoDaFolha.Falta -> faltando = resultado.motivo
-                            is ResultadoDaFolha.Pronto -> {
-                                faltando = null
-                                aoChamar(resultado.trabalho, resultado.recado)
-                            }
+                            is ResultadoDaFolha.Falta -> toques++
+                            is ResultadoDaFolha.Pronto -> aoChamar(resultado.trabalho, resultado.recado)
                         }
                     },
-                    habilitado = !estado.enviando,
+                    habilitado = !estado.enviando && situacao is ResultadoDaFolha.Pronto,
                     modifier = Modifier.fillMaxWidth().testTag("folha-enviar"),
                 )
             }
