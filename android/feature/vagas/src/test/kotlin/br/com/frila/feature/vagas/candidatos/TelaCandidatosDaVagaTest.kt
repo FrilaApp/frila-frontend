@@ -231,7 +231,7 @@ class TelaCandidatosDaVagaTest {
     fun `carregando mostra o indicador e nenhum cartao`() {
         montar(estado(lista = EstadoDosCandidatos.Carregando))
 
-        assertTrue(rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithContentDescription("Carregando…").assertExists()
         assertEquals(0, rule.onAllNodesWithTextCount("Ana"))
         assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.VAZIO_TITULO))
     }
