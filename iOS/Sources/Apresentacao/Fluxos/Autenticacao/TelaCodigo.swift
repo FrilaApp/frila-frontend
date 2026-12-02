@@ -54,18 +54,23 @@ public struct TelaCodigo: View {
                             .padding(.top, FrilaEspaco.grupo)
 
                         if !DemonstracaoContas.ehEmailDeDemonstracao(viewModel.email) {
-                            Toggle(isOn: $viewModel.lembrarDispositivo) {
-                                Text("Lembrar este dispositivo por 30 dias", bundle: bundleApresentacao)
-                                    .font(FrilaTipo.corpo)
-                                    .foregroundStyle(FrilaCor.texto)
+                            // Sobre `superficie` (#FFFFFF no claro), #F46700 alcança 3,09:1 sem mudar o tom da marca.
+                            FrilaGrupoDeLinhas(linhasComIcone: false) {
+                                Toggle(isOn: $viewModel.lembrarDispositivo) {
+                                    Text("Lembrar este dispositivo por 30 dias", bundle: bundleApresentacao)
+                                        .font(FrilaTipo.corpo)
+                                        .foregroundStyle(FrilaCor.texto)
+                                }
+                                // Só este controle usa a ação nos dois temas; mantém a chave e animação nativas.
+                                .toggleStyle(.switch)
+                                .tint(FrilaCor.acao)
+                                .padding(.horizontal, FrilaMedidaDeLinha.margem)
+                                .padding(.vertical, FrilaEspaco.item)
+                                .frame(minHeight: FrilaMetrica.alvo)
+                                .disabled(viewModel.carregando)
+                                .accessibilityIdentifier("codigo-lembrar-dispositivo")
+                                .accessibilityHint(Text("Se marcado, não pediremos um código neste aparelho pelos próximos 30 dias.", bundle: bundleApresentacao))
                             }
-                            // Só este controle usa a ação nos dois temas; mantém a chave e animação nativas.
-                            .toggleStyle(.switch)
-                            .tint(FrilaCor.acao)
-                            .frame(minHeight: FrilaMetrica.alvo)
-                            .disabled(viewModel.carregando)
-                            .accessibilityIdentifier("codigo-lembrar-dispositivo")
-                            .accessibilityHint(Text("Se marcado, não pediremos um código neste aparelho pelos próximos 30 dias.", bundle: bundleApresentacao))
                             .padding(.top, FrilaEspaco.bloco)
                         }
 
