@@ -306,6 +306,7 @@ class TelaPerfilTest {
             }
             rule.waitForIdle()
 
+            rule.onNodeWithText("Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos.").performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("Sair da conta").performScrollTo().performClick()
             rule.onNodeWithTag(TextosConfirmarSaida.TAG_SAIR).performClick()
             rule.onNodeWithText("Excluir conta").performScrollTo().performClick()
@@ -1071,6 +1072,20 @@ class TelaPerfilTest {
             assertTrue(androidx.core.app.NotificationManagerCompat.from(app).areNotificationsEnabled())
             rule.onNodeWithText("Ativadas").assertExists()
             rule.onNodeWithTag("aviso-notificacoes-desativadas-sistema").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun perfilCarregadoMostraALegendaDeExcluirContaDoIosSemLegendaEmSairDeTodos() {
+        runBlocking {
+            val vm = criarViewModel()
+            vm.carregar().join()
+
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
+            rule.waitForIdle()
+
+            rule.onNodeWithText("Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos.").performScrollTo().assertIsDisplayed()
+            rule.onAllNodesWithText("Encerra todas as sessões", substring = true).assertCountEquals(0)
         }
     }
 
