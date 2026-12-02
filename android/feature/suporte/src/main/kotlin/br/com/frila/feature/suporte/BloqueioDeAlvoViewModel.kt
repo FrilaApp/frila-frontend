@@ -2,6 +2,8 @@ package br.com.frila.feature.suporte
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import br.com.frila.core.dominio.modelo.AlvoBloqueado
+import br.com.frila.core.dominio.modelo.BloqueiosDaSessao
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.BloqueioDto
@@ -31,13 +33,26 @@ class BloqueioDeAlvoViewModel(
     private val alvoTipo: TipoDeAlvo,
     private val alvoId: String,
     private val bloquear: suspend (alvoTipo: String, alvoId: String) -> BloqueioDto,
+    /** O que a sessão já bloqueou (I1PonzKJ): a tela abre sabendo se este alvo já foi bloqueado. `null` ignora. */
+    private val bloqueios: BloqueiosDaSessao? = null,
     escopo: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(EstadoBloqueioDeAlvo())
+    private val _estado = MutableStateFlow(EstadoBloqueioDeAlvo(bloqueado = bloqueios?.contem(alvoTipo, alvoId) == true))
     val estado: StateFlow<EstadoBloqueioDeAlvo> = _estado.asStateFlow()
+
+    init {
+        // O alvo pode ser bloqueado (ou desbloqueado) por outra tela enquanto esta existe, como a Denúncia aberta a partir da chamada
+        // recebida: o conjunto da sessão manda, e este estado o acompanha em vez de ler só ao nascer.
+        bloqueios?.let { sessao ->
+            val alvo = AlvoBloqueado(alvoTipo, alvoId)
+            escopoDeTrabalho.launch {
+                sessao.alvos.collect { alvos -> _estado.update { it.copy(bloqueado = alvo in alvos) } }
+            }
+        }
+    }
 
     fun abrirDialogo() {
         _estado.update {
