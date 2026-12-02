@@ -175,6 +175,17 @@ public struct TelaCodigo: View {
                     .font(FrilaTipo.apoio)
                     .foregroundStyle(FrilaCor.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
+            } else if case .recuperacao = viewModel.modo {
+                Text("Confira seu e-mail", bundle: bundleApresentacao)
+                    .font(FrilaTipo.tituloDaTela)
+                    .foregroundStyle(FrilaCor.texto)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(String(format: String(localized: "Se houver uma conta com este e-mail, enviamos um código de 6 dígitos para %@.", bundle: bundleApresentacao), viewModel.email))
+                    .font(FrilaTipo.apoio)
+                    .foregroundStyle(FrilaCor.textoSecundario)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Confira seu e-mail", bundle: bundleApresentacao)
                     .font(FrilaTipo.tituloDaTela)
