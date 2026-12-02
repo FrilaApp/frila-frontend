@@ -51,15 +51,21 @@ struct CampoEmailComDominio: View {
     /// Largura mínima da área de gestos quando o texto já ocupa quase todo o campo.
     private let larguraMinimaDaArea: CGFloat = 56
 
-    @ScaledMetric(relativeTo: .body) private var altura: CGFloat = FrilaMetrica.alturaDoCampo
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    private var altura: CGFloat {
+        let _ = tamanhoDoTexto
+        return max(FrilaMetrica.alturaDoCampo, ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight))
+    }
     private var raioDoCampo: CGFloat { FrilaRaio.entrada }
     private var raioDaCapsula: CGFloat { max(raioDoCampo - respiro, 0) }
-    private var reservaDireita: CGFloat { larguraDaCapsula + respiro * 2 }
+    private var reservaDireita: CGFloat {
+        sugestao != nil ? larguraDaCapsula + respiro * 2 : FrilaEspaco.bloco
+    }
 
     private var alturaVisual: CGFloat { estendido ? altura * crescimento : altura }
 
     private var sugestao: SugestaoDominio? {
-        guard habilitado, estado.focado, !preenchendo else { return nil }
+        guard habilitado, estado.focado, !preenchendo, !tamanhoDoTexto.isAccessibilitySize else { return nil }
         return SugestaoDominio.criar(texto: texto, cursorNoFim: estado.cursorNoFim)
     }
 
@@ -110,6 +116,7 @@ struct CampoEmailComDominio: View {
                     aoMudarCursor: { novo in estado = novo }
                 )
                 .frame(width: largura, height: altura)
+                .clipped()
 
                 if let transicao {
                     PreenchimentoPorBlocos(transicao: transicao, tempo: tempoDaCadeia, mostrarGhost: !aguardandoCadeia,
@@ -253,6 +260,9 @@ struct CampoEmailComDominio: View {
         .onChange(of: habilitado) { _, habilitado in
             if !habilitado { cancelarPreenchimento() }
         }
+        .onChange(of: tamanhoDoTexto.isAccessibilitySize) { _, grande in
+            if grande { cancelarPreenchimento(); restaurarBlocoDoArroba() }
+        }
         .onDisappear { cancelarPreenchimento() }
     }
 
@@ -390,7 +400,7 @@ struct CampoEmailComDominio: View {
 
     /// Sugestão que uma tentativa de envio deve completar antes de enviar, se houver.
     private func completacaoPendente(cursorNoFim: Bool) -> SugestaoDominio? {
-        guard habilitado, textoAntesDoReinicio == nil,
+        guard habilitado, !tamanhoDoTexto.isAccessibilitySize, textoAntesDoReinicio == nil,
               let atual = SugestaoDominio.criar(texto: texto, cursorNoFim: cursorNoFim),
               // Sem prefixo não há escolha da pessoa: o envio nunca inventa o domínio.
               !atual.prefixo.isEmpty,
@@ -982,6 +992,7 @@ private struct CampoEmailNativo: UIViewRepresentable {
         campo.adjustsFontForContentSizeCategory = true
         campo.textColor = FrilaCor.textoUIKit
         campo.placeholder = "nome@exemplo.com"
+        campo.clipsToBounds = true
         campo.accessibilityIdentifier = identificadorAcessibilidade
         campo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         campo.setContentHuggingPriority(.defaultLow, for: .horizontal)
