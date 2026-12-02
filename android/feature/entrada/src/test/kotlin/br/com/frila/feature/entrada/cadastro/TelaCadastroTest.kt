@@ -171,7 +171,7 @@ class TelaCadastroTest {
         viewModel.concluirCadastro()
 
         // Mensagem de erro dedicada do nome é exibida com LiveRegionMode.Assertive
-        rule.onNodeWithText("Informe seu nome.")
+        rule.onNodeWithText("Informe seu nome completo.")
             .performScrollTo()
             .assertIsDisplayed()
             .assert(
@@ -180,6 +180,38 @@ class TelaCadastroTest {
                     LiveRegionMode.Assertive,
                 )
             )
+    }
+
+    @Test
+    fun erroNascimentoVazioExibeOTextoDoIosNoCampo() {
+        val viewModel = CadastroViewModel()
+        rule.setContent { FrilaTheme { TelaCadastro(viewModel = viewModel, aoConcluir = {}) } }
+
+        viewModel.concluirCadastro()
+
+        rule.onNodeWithText("Informe a data de nascimento no formato dd/mm/aaaa.")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun erroDeTermosMarcaOCampoDoAceiteComOTextoDoIos() {
+        val viewModel = CadastroViewModel()
+        rule.setContent { FrilaTheme { TelaCadastro(viewModel = viewModel, aoConcluir = {}) } }
+        viewModel.aoMudarNome("Profissional de Teste")
+        viewModel.aoMudarCpf("52998224725")
+        viewModel.aoMudarTelefone("11987654321")
+        viewModel.aoMudarNascimento(br.com.frila.core.dominio.modelo.DataCivil(java.time.LocalDate.of(2000, 6, 15)))
+
+        viewModel.concluirCadastro()
+
+        // O erro vai na semântica do próprio campo do aceite (destaque), não só no texto junto ao botão.
+        rule.onNode(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.Error,
+                "É necessário aceitar os Termos de uso e a Política de privacidade para continuar.",
+            ),
+        ).assertExists()
     }
 
     @Test

@@ -158,7 +158,7 @@ internal fun RotaPublicarVaga(
 /**
  * Rota da escala de evento (RF19): como a publicação de vaga, lê o estabelecimento da rota (endereço, região e ponto
  * vêm do cadastro) e só então cria o [EscalaDeEventoViewModel]. Falha de carga mostra o erro com "Tentar novamente";
- * quem não é membro (`403 sem_permissao`) vê o motivo, sem retentativa. Publicada, "Ver minhas vagas" chama [aoConcluir].
+ * quem não é membro (`403 sem_permissao`) vê o motivo, sem retentativa. Publicada, "Ver em Minhas vagas" chama [aoConcluir].
  */
 @Composable
 internal fun RotaEscalaDeEvento(

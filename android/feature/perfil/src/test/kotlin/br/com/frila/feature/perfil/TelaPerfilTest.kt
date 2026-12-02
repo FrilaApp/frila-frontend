@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -61,7 +62,7 @@ class TelaPerfilTest {
         runBlocking {
             val vm = criarViewModel()
             vm.carregar().join()
-            rule.setContent { FrilaTheme { TelaPerfil(vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(vm, aoAbrirExclusaoDeConta = {}) } }
             rule.onNodeWithTag("perfil-exportar-dados").performScrollTo().assertIsDisplayed().assertIsEnabled()
         }
     }
@@ -71,7 +72,7 @@ class TelaPerfilTest {
         runBlocking {
             val vm = criarViewModel(respostaContaJson = contaJson("contratante"))
             vm.carregar().join()
-            rule.setContent { FrilaTheme { TelaPerfil(vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(vm, aoAbrirExclusaoDeConta = {}) } }
             rule.onNodeWithTag("perfil-exportar-dados").performScrollTo().assertIsDisplayed().assertIsEnabled()
         }
     }
@@ -103,6 +104,7 @@ class TelaPerfilTest {
             br.com.frila.core.notificacoes.GerenciadorPreferenciasNotificacaoEmMemoria(),
         /** Corpo de `minha_conta`; nulo deixa o perfil sem o serviço da conta (o profissional de sempre). */
         respostaContaJson: String? = null,
+        revogarDispositivos: (suspend () -> Int)? = null,
     ): PerfilViewModel {
         val cliente = ClienteSupabase(
             baseUrl = "https://frila.supabase.co",
@@ -134,6 +136,7 @@ class TelaPerfilTest {
             comprimirFoto = comprimirFoto,
             obterAvatarSalvo = obterAvatarSalvo,
             preferenciasNotificacao = preferenciasNotificacao,
+            revogarDispositivos = revogarDispositivos,
             servicoConta = respostaContaJson?.let { corpo ->
                 ServicoConta(
                     ClienteSupabase(
@@ -200,7 +203,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -224,7 +227,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -256,7 +259,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -303,6 +306,7 @@ class TelaPerfilTest {
             }
             rule.waitForIdle()
 
+            rule.onNodeWithText("Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos.").performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("Sair da conta").performScrollTo().performClick()
             rule.onNodeWithTag(TextosConfirmarSaida.TAG_SAIR).performClick()
             rule.onNodeWithText("Excluir conta").performScrollTo().performClick()
@@ -375,7 +379,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true)
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -402,6 +406,7 @@ class TelaPerfilTest {
                     TelaPerfil(
                         viewModel = viewModel,
                         atalhosExtras = listOf(AtalhoDaConta("Pessoas e locais bloqueados", "entrada-bloqueios") { abriu++ }),
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -432,6 +437,7 @@ class TelaPerfilTest {
                         aoMinhasVagas = {},
                         aoPublicarVaga = {},
                         manterAtalhosDeContratanteNoErro = true,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -463,6 +469,7 @@ class TelaPerfilTest {
                         aoEncontrarProfissional = { aberta++ },
                         aoAbrirChamadasDiretas = {},
                         manterAtalhosDeContratanteNoErro = true,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -495,6 +502,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoEncontrarProfissional = {},
                         manterAtalhosDeContratanteNoErro = false,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -522,6 +530,7 @@ class TelaPerfilTest {
                         aoMinhasVagas = {},
                         aoPublicarVaga = {},
                         manterAtalhosDeContratanteNoErro = false,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -548,7 +557,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true)
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -574,7 +583,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true)
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -594,7 +603,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true)
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, recursoRemuneracoesHabilitado = true, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -624,6 +633,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -654,6 +664,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarDisponibilidadeBiometrica = { consultas++; DisponibilidadeBiometrica.DISPONIVEL },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -680,6 +691,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -698,7 +710,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -723,7 +735,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -746,7 +758,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -774,7 +786,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             // oCBz5Xxn: o avatar salvo entra no estado depois de uma leitura em Dispatchers.IO (carregarAvatarSalvo, ao montar a
@@ -799,6 +811,7 @@ class TelaPerfilTest {
                         aoDeslogar = {},
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.SEM_HARDWARE },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -827,6 +840,7 @@ class TelaPerfilTest {
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
                         autenticarBiometria = { _, aoSucesso, _ -> sucessoChamado = aoSucesso },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -860,6 +874,7 @@ class TelaPerfilTest {
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
                         autenticarBiometria = { _, _, aoErro -> aoErro("Autenticação cancelada") },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -890,6 +905,7 @@ class TelaPerfilTest {
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.DISPONIVEL },
                         autenticarBiometria = { _, _, _ -> autenticarFoiChamado = true },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -923,6 +939,7 @@ class TelaPerfilTest {
                         aoDeslogar = {},
                         recursoBiometriaHabilitado = true,
                         verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.HARDWARE_INDISPONIVEL },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -946,7 +963,7 @@ class TelaPerfilTest {
 
             rule.setContent {
                 FrilaTheme {
-                    TelaPerfil(viewModel = viewModel, aoDeslogar = {})
+                    TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
             rule.waitForIdle()
@@ -986,6 +1003,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarNotificacoesDoSistema = { true },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1010,6 +1028,7 @@ class TelaPerfilTest {
                         viewModel = viewModel,
                         aoDeslogar = {},
                         verificarNotificacoesDoSistema = { false },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1040,7 +1059,7 @@ class TelaPerfilTest {
             rule.setContent {
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.lifecycle.compose.LocalLifecycleOwner provides dono,
-                ) { FrilaTheme { TelaPerfil(viewModel = vm, aoDeslogar = {}) } }
+                ) { FrilaTheme { TelaPerfil(viewModel = vm, aoDeslogar = {}, aoAbrirExclusaoDeConta = {}) } }
             }
             rule.waitForIdle()
             rule.onNodeWithText("Desativadas").performScrollTo().assertIsDisplayed()
@@ -1057,7 +1076,29 @@ class TelaPerfilTest {
     }
 
     @Test
-    fun excluirContaComRotaDedicadaNavegaEMantemODialogoFechado() {
+    fun perfilCarregadoMostraALegendaDeExcluirContaDoIosSemLegendaEmSairDeTodos() {
+        runBlocking {
+            val vm = criarViewModel()
+            vm.carregar().join()
+
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
+            rule.waitForIdle()
+
+            rule.onNodeWithText("Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos.").performScrollTo().assertIsDisplayed()
+            rule.onAllNodesWithText("Encerra todas as sessões", substring = true).assertCountEquals(0)
+
+            // Ordem na tela: Sair de todos, depois Excluir conta, e a legenda colada abaixo do Excluir (nunca do Sair de todos).
+            // Um só scroll, na legenda (o último do bloco); os três bounds saem do mesmo offset, sem novo scroll.
+            val legenda = rule.onNodeWithTag("perfil-excluir-conta-legenda").performScrollTo().getUnclippedBoundsInRoot()
+            val excluir = rule.onNodeWithText("Excluir conta").getUnclippedBoundsInRoot()
+            val sairTodos = rule.onNodeWithTag("perfil-sair-todos-dispositivos").getUnclippedBoundsInRoot()
+            assertTrue(excluir.top >= sairTodos.bottom)
+            assertTrue(legenda.top >= excluir.bottom)
+        }
+    }
+
+    @Test
+    fun excluirContaNavegaParaARotaDedicadaSemAbrirDialogoNoPerfil() {
         runBlocking {
             val vm = criarViewModel()
             vm.carregar().join()
@@ -1074,25 +1115,7 @@ class TelaPerfilTest {
             rule.waitForIdle()
 
             assertEquals(1, navegou)
-            assertEquals(StatusExclusao.OCIOSO, vm.estado.value.statusExclusao)
             rule.onAllNodesWithText("Excluir conta definitivamente?").assertCountEquals(0)
-        }
-    }
-
-    @Test
-    fun excluirContaSemRotaDedicadaContinuaAbrindoODialogoDoPerfil() {
-        runBlocking {
-            val vm = criarViewModel()
-            vm.carregar().join()
-
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
-            rule.waitForIdle()
-
-            rule.onNodeWithText("Excluir conta").performScrollTo().performClick()
-            rule.waitForIdle()
-
-            assertEquals(StatusExclusao.DIALOGO_ABERTO, vm.estado.value.statusExclusao)
-            rule.onNodeWithText("Excluir conta definitivamente?").assertIsDisplayed()
         }
     }
 
@@ -1104,7 +1127,7 @@ class TelaPerfilTest {
             var aberta = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirEquipe = { aberta++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirEquipe = { aberta++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1124,7 +1147,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-equipe").assertCountEquals(0)
@@ -1140,7 +1163,7 @@ class TelaPerfilTest {
             var foto = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirApresentacao = { apresentacao++ }, aoAbrirFotoDePerfil = { foto++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirApresentacao = { apresentacao++ }, aoAbrirFotoDePerfil = { foto++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1164,7 +1187,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-apresentacao").assertCountEquals(0)
@@ -1180,7 +1203,7 @@ class TelaPerfilTest {
             var aberta = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirChamadasDiretas = { aberta++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirChamadasDiretas = { aberta++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1202,7 +1225,7 @@ class TelaPerfilTest {
             var aberta = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoEncontrarProfissional = { aberta++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoEncontrarProfissional = { aberta++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1222,7 +1245,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-encontrar-profissional").assertCountEquals(0)
@@ -1235,7 +1258,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-chamadas-diretas").assertCountEquals(0)
@@ -1250,7 +1273,7 @@ class TelaPerfilTest {
             var abertas = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoPublicarVaga = { abertas++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoPublicarVaga = { abertas++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1273,7 +1296,7 @@ class TelaPerfilTest {
             var abertas = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoMinhasVagas = { abertas++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoMinhasVagas = { abertas++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1296,7 +1319,7 @@ class TelaPerfilTest {
             vm.carregar().join()
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoMinhasVagas = {}, aoPublicarVaga = {}) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoMinhasVagas = {}, aoPublicarVaga = {}, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1315,7 +1338,7 @@ class TelaPerfilTest {
             var abertos = 0
 
             rule.setContent {
-                FrilaTheme { TelaPerfil(viewModel = vm, aoCadastrarEstabelecimento = { abertos++ }) }
+                FrilaTheme { TelaPerfil(viewModel = vm, aoCadastrarEstabelecimento = { abertos++ }, aoAbrirExclusaoDeConta = {}) }
             }
             rule.waitForIdle()
 
@@ -1336,7 +1359,7 @@ class TelaPerfilTest {
             val vm = criarViewModel()
             vm.carregar().join()
 
-            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-publicar-vaga").assertCountEquals(0)
@@ -1358,6 +1381,7 @@ class TelaPerfilTest {
                         viewModel = vm,
                         aoDeslogar = {},
                         aoAbrirAjuda = { ajudaClicada = true },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1385,6 +1409,7 @@ class TelaPerfilTest {
                         viewModel = vm,
                         aoDeslogar = {},
                         aoAbrirAjuda = { ajudaClicada = true },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1422,6 +1447,7 @@ class TelaPerfilTest {
                         },
                         podeSolicitarSelo = podeSolicitar,
                         aoAbrirSelo = aoAbrirSelo,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1503,6 +1529,7 @@ class TelaPerfilTest {
                             identidadeVerificada = true,
                         ),
                         podeSolicitarSelo = true,
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1536,6 +1563,7 @@ class TelaPerfilTest {
                         aoDeslogar = {},
                         relatoriosDeFalhasAtivados = false,
                         aoAlternarRelatoriosDeFalhas = { alternouPara = it },
+                        aoAbrirExclusaoDeConta = {},
                     )
                 }
             }
@@ -1548,6 +1576,88 @@ class TelaPerfilTest {
         toggle.assertIsOff()
         toggle.performClick()
         assertEquals(true, alternouPara)
+    }
+
+    // ---- "Sair de todos os dispositivos": trava em voo e erro visível com o perfil carregado (cartão 64qZLlpd) ----
+
+    private val textoSemRede = "Sem conexão. Tente novamente quando a internet voltar."
+
+    private fun pedirSairDeTodos() {
+        rule.onNodeWithTag("perfil-sair-todos-dispositivos").performScrollTo().performClick()
+        rule.onNodeWithText("Sair de todos").performClick()
+    }
+
+    private fun esperarErroDeSairDeTodos() {
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("perfil-sair-todos-erro").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun sairDeTodosComErroVisivelEAcaoLivre(respostaContaJson: String?) {
+        runBlocking {
+            val liberar = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val viewModel = criarViewModel(
+                respostaContaJson = respostaContaJson,
+                revogarDispositivos = {
+                    liberar.await()
+                    throw br.com.frila.core.rede.ErroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.SEM_REDE, "sem_rede", null, "x")
+                },
+            )
+            viewModel.carregar().join()
+            assertEquals(StatusPerfil.SUCESSO, viewModel.estado.value.status)
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = viewModel, aoAbrirEquipe = {}, aoMinhasVagas = {}, aoPublicarVaga = {}, aoAbrirExclusaoDeConta = {}) } }
+            rule.waitForIdle()
+
+            pedirSairDeTodos()
+            rule.waitUntil(5_000) { viewModel.estado.value.revogandoDispositivos }
+            rule.onNodeWithTag("perfil-sair-todos-dispositivos").performScrollTo().assertIsNotEnabled() // o pedido em voo trava a ação
+
+            liberar.complete(Unit)
+            esperarErroDeSairDeTodos()
+            rule.onNodeWithTag("perfil-sair-todos-erro").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(textoSemRede).assertIsDisplayed()
+            rule.onNodeWithTag("perfil-sair-todos-dispositivos").performScrollTo().assertIsEnabled() // e a falha a devolve
+        }
+    }
+
+    @Test
+    fun sairDeTodosQueFalhaMostraOErroNoPerfilDoProfissionalETravaEnquantoEmVoo() = sairDeTodosComErroVisivelEAcaoLivre(null)
+
+    @Test
+    fun sairDeTodosQueFalhaMostraOErroNoPerfilDaCasaETravaEnquantoEmVoo() =
+        sairDeTodosComErroVisivelEAcaoLivre(contaJson("contratante"))
+
+    @Test
+    fun sairDeTodosQueFalhaNoEstadoDeErroMostraOErroJuntoDaAcaoSemTrocarOTextoDoCarregamento() {
+        runBlocking {
+            val viewModel = criarViewModel(
+                respostaJson = """{"code":"nao_encontrado","message":"perfil nao encontrado"}""",
+                statusHttp = HttpStatusCode.NotFound,
+                revogarDispositivos = { throw br.com.frila.core.rede.ErroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.SEM_REDE, "sem_rede", null, "x") },
+            )
+            viewModel.carregar().join()
+            assertEquals(StatusPerfil.ERRO, viewModel.estado.value.status)
+            val erroDoCarregamento = viewModel.estado.value.mensagemErro
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoAbrirEquipe = {},
+                        aoMinhasVagas = {},
+                        aoPublicarVaga = {},
+                        manterAtalhosDeContratanteNoErro = true,
+                        aoAbrirExclusaoDeConta = {},
+                    )
+                }
+            }
+            rule.waitForIdle()
+
+            pedirSairDeTodos()
+            esperarErroDeSairDeTodos()
+
+            rule.onNodeWithTag("perfil-sair-todos-erro").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(textoSemRede).assertIsDisplayed()
+            assertEquals(erroDoCarregamento, viewModel.estado.value.mensagemErro)
+            rule.onNodeWithTag("perfil-sair-todos-dispositivos").performScrollTo().assertIsEnabled()
+        }
     }
 
     // ---- aEKuQB6w: "Sair da conta" pede confirmação, como o "Sair de todos" e como o iOS ----
@@ -1596,6 +1706,48 @@ class TelaPerfilTest {
             rule.waitForIdle()
             assertEquals(1, saidas)
             rule.onAllNodesWithText(TextosConfirmarSaida.TITULO).assertCountEquals(0)
+        }
+    }
+
+    // ---- 3DRgNM6W: "Sair da conta" sai só desta conta; revogar todos os aparelhos é a outra ação ----
+
+    @Test
+    fun sairDaContaNaoPedeAoServicoParaRevogarTodosOsDispositivos() {
+        runBlocking {
+            val revogacoes = java.util.concurrent.atomic.AtomicInteger(0)
+            val viewModel = criarViewModel(
+                respostaJson = """{"code":"nao_encontrado","message":"perfil nao encontrado"}""",
+                statusHttp = HttpStatusCode.NotFound,
+                revogarDispositivos = { revogacoes.incrementAndGet(); 2 },
+            )
+            viewModel.carregar().join()
+            var saidas = 0
+
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoDeslogar = { saidas++ },
+                        aoAbrirExclusaoDeConta = {},
+                        aoAbrirEquipe = {},
+                        aoMinhasVagas = {},
+                        aoPublicarVaga = {},
+                        manterAtalhosDeContratanteNoErro = true,
+                    )
+                }
+            }
+            rule.waitForIdle()
+            // A ação irmã existe na tela: o serviço de revogar está ligado, e é ele que "Sair da conta" não pode usar.
+            rule.onNodeWithTag("perfil-sair-todos-dispositivos").performScrollTo().assertIsDisplayed()
+
+            rule.onNodeWithText("Sair da conta").performScrollTo().performClick()
+            rule.onNodeWithTag(TextosConfirmarSaida.TAG_SAIR).performClick()
+            rule.waitUntil(5_000) { saidas == 1 }
+            rule.waitForIdle()
+
+            assertEquals(1, saidas)
+            assertEquals(0, revogacoes.get())
+            assertFalse(viewModel.estado.value.revogandoDispositivos)
         }
     }
 }
