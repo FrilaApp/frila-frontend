@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.MotivoCancelamento
 import br.com.frila.core.dominio.modelo.RegraCancelamentoTurno
+import br.com.frila.core.dominio.modelo.TextosDoCancelamento
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.FilaDeAcoes
@@ -28,7 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal const val CANCELAMENTO_NA_FILA = "O cancelamento será enviado quando a conexão voltar."
+internal const val CANCELAMENTO_NA_FILA = TextosDoCancelamento.NA_FILA_SEM_CONEXAO
 internal const val CANCELAMENTO_RECUSADO = "O cancelamento não foi aceito. Atualize a tela e tente de novo."
 
 private val ESTADOS_AGENDADOS = setOf("confirmada")
@@ -157,23 +158,24 @@ class MeusTurnosViewModel(
     private fun agendadosDe(turnos: List<TurnoDto>): List<ItemTurno> {
         val cache = quemRecebeDasVagas
         return itensDe(turnos, ESTADOS_AGENDADOS).map { item ->
-            item.copy(quemRecebe = item.quemRecebe ?: cache?.noCache(item.vagaId)?.valor)
+            val lido = cache?.noCache(item.vagaId)
+            item.copy(quemRecebe = item.quemRecebe ?: lido?.valor, observacoes = item.observacoes ?: lido?.observacoes)
         }
     }
 
     /**
-     * Lê o responsável do local das vagas agendadas que o cache ainda não conhece, em paralelo, e o põe nos itens quando chega. SÓ os
+     * Lê o responsável do local e as observações das vagas agendadas que o cache ainda não conhece, em paralelo, e o põe nos itens quando chega. SÓ os
      * agendados: o histórico não mostra o dado e não paga a leitura. Falha nenhuma sobe daqui (a tela cai no nome da casa).
      */
     private suspend fun completarQuemRecebe(agendados: List<ItemTurno>) {
         val cache = quemRecebeDasVagas ?: return
         val faltam = agendados.filter { it.vagaId.isNotEmpty() && cache.noCache(it.vagaId) == null }.map { it.vagaId }.distinct()
         if (faltam.isEmpty()) return
-        val lidos = coroutineScope { faltam.map { id -> async { id to cache.de(id)?.valor } }.awaitAll() }
-            .filter { (_, responsavel) -> responsavel != null }.toMap()
+        val lidos = coroutineScope { faltam.map { id -> async { id to cache.de(id) } }.awaitAll() }
+            .filter { (_, lido) -> lido != null && (lido.valor != null || lido.observacoes != null) }.toMap()
         if (lidos.isEmpty()) return
         _estado.update { e ->
-            e.copy(agendados = e.agendados.map { item -> lidos[item.vagaId]?.let { item.copy(quemRecebe = it) } ?: item })
+            e.copy(agendados = e.agendados.map { item -> lidos[item.vagaId]?.let { item.copy(quemRecebe = it?.valor, observacoes = it?.observacoes) } ?: item })
         }
     }
 

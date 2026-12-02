@@ -451,7 +451,12 @@ val moduloFeatures = module {
      * Quem recebe o profissional no local de cada vaga agendada (`detalhe_vaga`, uma leitura por vaga) guardado na sessão: a atualização
      * automática e o puxar para atualizar de Meus turnos não a repetem. Logout, troca de conta e expiração o esvaziam (`limparGuardas`).
      */
-    single { QuemRecebeDasVagas { vagaId -> get<ServicoVagas>().detalheVaga(vagaId).responsavelLocal } }
+    single {
+        QuemRecebeDasVagas { vagaId ->
+            val vaga = get<ServicoVagas>().detalheVaga(vagaId)
+            QuemRecebeDasVagas.DetalheDoLocal(vaga.responsavelLocal, vaga.observacoes)
+        }
+    }
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         MeusTurnosViewModel(get(), filaDeAcoes = get(), quemRecebeDasVagas = get(),
@@ -840,7 +845,11 @@ val moduloFeatures = module {
         )
     }
     /** L2-4: a vaga aberta pelo id (`detalhe_vaga`); as candidaturas da conta e a retirada de uma (`aoRetirar` avisa a lista). */
-    viewModel { (vagaId: String) -> AberturaDeVagaViewModel(vagaId = vagaId, buscarDetalhe = get<ServicoVagas>()::detalheVaga) }
+    viewModel { (vagaId: String) ->
+        val vagas = get<ServicoVagas>()
+        // xdvUylw7: com a vaga indisponível, a candidatura recusada ou expirada da conta muda o texto (avisos de recusa e de seleção).
+        AberturaDeVagaViewModel(vagaId = vagaId, buscarDetalhe = vagas::detalheVaga, buscarMinhasCandidaturas = { vagas.minhasCandidaturas() })
+    }
     viewModel {
         val vagas = get<ServicoVagas>()
         MinhasCandidaturasViewModel(buscar = { vagas.minhasCandidaturas() })

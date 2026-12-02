@@ -993,4 +993,113 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
     const css = readFileSync(resolve(process.cwd(), "app/app.css"), "utf8");
     expect(css).toMatch(/h1\.font-titulo\s*\{[^}]*overflow-wrap:\s*break-word;[^}]*hyphens:\s*auto;/s);
   });
+
+  it("P3 reenvio: saídas de erro do desafio preservam espera do passo (45s) sem reler configuracao_do_app (60s) e ignoram valor adulterado", async () => {
+    aberturaMock.lerEsperaOtpDiretoDesteAmbiente.mockClear();
+    aberturaMock.lerEsperaOtpDiretoDesteAmbiente.mockResolvedValue(60);
+
+    // 1. codigo_incompleto preserva tentativaId e 45s do passo sem reler ambiente
+    expect(
+      await entrarAction(
+        argumentos(
+          "/entrar",
+          {
+            email: "pessoa@frila.test",
+            desafio_id: "des-1",
+            codigo: "12",
+            intencao: "confirmar_desafio",
+            tentativa_id: "t-1",
+            reenviar_em_segundos: "45",
+          },
+          false,
+        ),
+      ),
+    ).toEqual({
+      passo: "desafio",
+      email: "pessoa@frila.test",
+      desafioId: "des-1",
+      erro: "codigo_incompleto",
+      tentativaId: "t-1",
+      reenviarEmSegundos: 45,
+    });
+
+    // 2. confirmar_desafio com erro da API preserva 45s sem reler ambiente
+    authMock.confirmarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "codigo_invalido" });
+    expect(
+      await entrarAction(
+        argumentos(
+          "/entrar",
+          {
+            email: "pessoa@frila.test",
+            desafio_id: "des-1",
+            codigo: "123456",
+            intencao: "confirmar_desafio",
+            tentativa_id: "t-2",
+            reenviar_em_segundos: "45",
+          },
+          false,
+        ),
+      ),
+    ).toEqual({
+      passo: "desafio",
+      email: "pessoa@frila.test",
+      desafioId: "des-1",
+      erro: "codigo_invalido",
+      tentativaId: "t-2",
+      reenviarEmSegundos: 45,
+    });
+
+    // 3. reenviar_desafio com erro da API preserva 45s sem reler ambiente
+    authMock.reenviarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "limite" });
+    expect(
+      await entrarAction(
+        argumentos(
+          "/entrar",
+          {
+            email: "pessoa@frila.test",
+            desafio_id: "des-1",
+            intencao: "reenviar_desafio",
+            tentativa_id: "t-3",
+            reenviar_em_segundos: "45",
+          },
+          false,
+        ),
+      ),
+    ).toEqual({
+      passo: "desafio",
+      email: "pessoa@frila.test",
+      desafioId: "des-1",
+      erro: "limite",
+      tentativaId: "t-3",
+      reenviarEmSegundos: 45,
+    });
+
+    expect(aberturaMock.lerEsperaOtpDiretoDesteAmbiente).not.toHaveBeenCalled();
+
+    // 4. Valor adulterado (0, negativo, texto, absurdo) cai no fallback seguro do ambiente
+    for (const adulterado of ["0", "-5", "abc", "99999"]) {
+      authMock.confirmarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "codigo_invalido" });
+      expect(
+        await entrarAction(
+          argumentos(
+            "/entrar",
+            {
+              email: "pessoa@frila.test",
+              desafio_id: "des-1",
+              codigo: "123456",
+              intencao: "confirmar_desafio",
+              reenviar_em_segundos: adulterado,
+            },
+            false,
+          ),
+        ),
+      ).toEqual({
+        passo: "desafio",
+        email: "pessoa@frila.test",
+        desafioId: "des-1",
+        erro: "codigo_invalido",
+        reenviarEmSegundos: 60,
+      });
+    }
+  });
 });
