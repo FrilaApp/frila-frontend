@@ -149,6 +149,42 @@ class ProcessadorDePushTest {
         assertTrue(resultado.silenciada)
     }
 
+    // ---- Item 254: o aviso neutralizado (RN15) sai no canal Geral e respeita a preferência dele (RF06) ----
+
+    private val pushDeOutraConta = mapOf(
+        "vinculo_id" to "vinculo-da-conta-anterior",
+        "tipo" to "vaga_urgente",
+        "titulo" to "Vaga confidencial",
+        "corpo" to "endereço sigiloso",
+    )
+
+    @Test
+    fun `aviso neutralizado com o canal Geral desligado sai silenciado`() {
+        val preferencias = GerenciadorPreferenciasNotificacaoEmMemoria()
+        preferencias.definirAtivado(GerenciadorDeCanais.CANAL_SISTEMA, false)
+
+        val comOutraSessao = processadorComSessao(sessaoCom(vinculoId = "vinculo-da-conta-atual"), preferencias).processar(pushDeOutraConta)
+        val semSessao = processadorComSessao(null, preferencias).processar(pushDeOutraConta)
+
+        for (resultado in listOf(comOutraSessao, semSessao)) {
+            assertTrue(resultado.neutralizada)
+            assertEquals(GerenciadorDeCanais.CANAL_SISTEMA, resultado.canal)
+            assertTrue(resultado.silenciada, "o canal Geral está desligado")
+        }
+    }
+
+    @Test
+    fun `aviso neutralizado obedece ao canal Geral, nao ao canal do tipo original`() {
+        // O tipo original (vaga_urgente) é do canal de urgência; o aviso neutralizado sai no Geral, e é a preferência dele que vale.
+        val preferencias = GerenciadorPreferenciasNotificacaoEmMemoria()
+        preferencias.definirAtivado(GerenciadorDeCanais.CANAL_URGENCIA, false)
+
+        val resultado = processadorComSessao(sessaoCom(vinculoId = "vinculo-da-conta-atual"), preferencias).processar(pushDeOutraConta)
+
+        assertTrue(resultado.neutralizada)
+        assertFalse(resultado.silenciada, "o Geral segue ligado: o aviso neutralizado aparece")
+    }
+
     @Test
     fun `canal ativado pelo usuario nao marca a notificacao como silenciada`() {
         val processador = processadorComSessao(sessaoCom(vinculoId = "vinculo-abc"))
@@ -297,5 +333,36 @@ class ProcessadorDePushTest {
         assertTrue(comVinculo.vinculoConfirmado)
         assertFalse(semVinculo.vinculoConfirmado, "o validador deixa passar o push sem vínculo, mas ele não confirma a conta")
         assertFalse(deOutraConta.vinculoConfirmado)
+    }
+
+    // ---- Dkl0qvR7 (item 289): o aviso de outra conta sai com o corpo do contrato e sem nenhum dado da vaga ou da pessoa ----
+
+    @Test
+    fun `aviso de outra conta sai com o corpo exato do contrato e sem nenhum dado do payload`() {
+        val payload = mapOf(
+            "vinculo_id" to "vinculo-da-conta-anterior",
+            "tipo" to "confirmacao",
+            "titulo" to "Turno confirmado no Bar do Zé",
+            "corpo" to "Ana, seu turno de garçom é amanhã às 19h na CLS 405",
+            "vaga_id" to "vaga-secreta-123",
+            "turno_id" to "turno-secreto-456",
+            "chamada_id" to "chamada-secreta-789",
+            "posicao_id" to "posicao-secreta-000",
+        )
+
+        val resultado = processadorComSessao(sessaoCom(vinculoId = "vinculo-da-conta-atual")).processar(payload)
+
+        assertTrue(resultado.neutralizada)
+        assertEquals("Abra o aplicativo para conferir.", resultado.corpo)
+        val falado = resultado.titulo + " " + resultado.corpo
+        for (dado in listOf("Bar do Zé", "Ana", "garçom", "19h", "CLS 405", "Turno confirmado", "vaga-secreta", "turno-secreto", "chamada-secreta", "posicao-secreta", "confirmacao")) {
+            assertFalse(falado.contains(dado, ignoreCase = true), "o aviso neutralizado vazou: $dado")
+        }
+        assertNull(resultado.vagaId)
+        assertNull(resultado.turnoId)
+        assertNull(resultado.chamadaId)
+        assertNull(resultado.posicaoId)
+        assertNull(resultado.tipo, "sem o tipo, o toque não abre a tela da outra conta")
+        assertFalse(resultado.vinculoConfirmado)
     }
 }

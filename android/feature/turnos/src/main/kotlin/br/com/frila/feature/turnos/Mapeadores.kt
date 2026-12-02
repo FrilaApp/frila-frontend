@@ -96,6 +96,7 @@ fun TurnoDto.paraItem(): ItemTurno {
         local = vaga.local,
         contraparteId = contraparte.id,
         checkoutEm = checkoutEm?.let { runCatching { instanteDoServidor(it) }.getOrNull() },
+        checkoutDistanciaM = checkoutDistanciaM,
         aCaminhoEm = aCaminhoEm?.let { runCatching { instanteDoServidor(it) }.getOrNull() },
         vagaId = vaga.id,
     )
