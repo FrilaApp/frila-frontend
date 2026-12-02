@@ -37,9 +37,15 @@ object TextosTurnoDoContratante {
     const val REABRINDO = "Reabrindo…"
     const val REABRIR_PERGUNTA = "Reabrir a vaga?"
     const val REABRIR_AVISO = "Conta como falta para %s, e a vaga volta a ser oferecida a outros profissionais."
+    /** Vaga direta (`origem = chamada_direta`). Diverge do iOS `TelaTurnoDoContratante.swift:19` de propósito: sem "publicar para todos", que o Android não libera nesse estado (`AcompanharChamadasViewModel` exige nenhuma chamada aceita). Provisório até o texto final do Fabrício. */
+    const val REABRIR_AVISO_DIRETA =
+        "Conta como falta para %s. A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa."
     const val REABRIR_CONFIRMAR = "Reabrir vaga"
     const val ESPERAR = "Esperar"
     const val VAGA_REABERTA = "Vaga reaberta. A falta foi registrada, e a posição voltou a ser oferecida."
+    /** Diverge do iOS `TelaTurnoDoContratante.swift:24` de propósito (sem "publicar para todos"). */
+    const val VAGA_REABERTA_DIRETA =
+        "Vaga reaberta. A falta foi registrada, e a posição ficou aberta só para você chamar outra pessoa."
     const val FALTA_SEM_REABERTURA = "Falta registrada. Falta menos de 1 hora para o fim do turno, e a vaga não foi reaberta."
     const val ERRO_ANTES_DA_TOLERANCIA = "Ainda não passaram 15 minutos do início do turno."
     const val ERRO_CHECKIN_REGISTRADO = "O profissional já fez o check-in. A vaga não pode ser reaberta."

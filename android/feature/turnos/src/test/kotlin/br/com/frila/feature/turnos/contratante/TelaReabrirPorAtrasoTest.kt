@@ -39,11 +39,12 @@ class TelaReabrirPorAtrasoTest {
         pedindo: Boolean = false,
         reabrindo: Boolean = false,
         aviso: AvisoDaReabertura? = null,
+        origem: String? = null,
     ) = EstadoTurnoDoContratante(
         contexto = ContextoDoTurnoContratante(
             turnoId = "t1", funcao = "Garçom", local = "SQN 108", inicio = Instant.parse("2026-11-12T21:00:00Z"),
             fim = Instant.parse("2026-11-13T03:00:00Z"), profissional = ana, aCaminhoEm = null, checkinEm = null,
-            checkinTipo = null, verificacao = null, emAtraso = emAtraso, posicaoId = "pos1", estadoDaPosicao = "confirmada",
+            checkinTipo = null, verificacao = null, emAtraso = emAtraso, posicaoId = "pos1", estadoDaPosicao = "confirmada", origem = origem,
         ),
         reaberturaDisponivel = disponivel,
         pedindoReabertura = pedindo,
@@ -107,6 +108,24 @@ class TelaReabrirPorAtrasoTest {
         rule.onNode(hasText(TextosTurnoDoContratante.REABRIR_CONFIRMAR) and hasAnyAncestor(isDialog())).performClick()
 
         assertEquals(1, c.confirmou)
+    }
+
+    @Test
+    fun `a pergunta de uma vaga de chamada direta nao promete oferecer a outros profissionais`() {
+        montar(estado(pedindo = true, origem = "chamada_direta"))
+
+        // iOS TelaTurnoDoContratante.swift:19 (reabrirAvisoDireta).
+        rule.onNodeWithText(
+            "Conta como falta para Ana. A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa.",
+        ).assertIsDisplayed()
+        rule.onAllNodesWithText("Conta como falta para Ana, e a vaga volta a ser oferecida a outros profissionais.").assertCountEquals(0)
+    }
+
+    @Test
+    fun `a pergunta da vaga comum continua dizendo que volta a ser oferecida`() {
+        montar(estado(pedindo = true, origem = "publicacao"))
+
+        rule.onNodeWithText("Conta como falta para Ana, e a vaga volta a ser oferecida a outros profissionais.").assertIsDisplayed()
     }
 
     @Test
