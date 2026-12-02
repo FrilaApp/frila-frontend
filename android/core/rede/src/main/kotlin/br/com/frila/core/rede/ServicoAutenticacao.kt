@@ -131,11 +131,16 @@ class ServicoAutenticacao(
     /**
      * Solicita OTP exclusivamente para recuperação/migração de conta existente (`create_user: false`).
      * Nunca cria usuário novo no Supabase Auth.
+     * Qualquer HTTP 4xx exceto 429 (ex.: 422 `otp_disabled`/`signup_disabled`, 404) retorna de forma
+     * neutra (como na Web), para avançar à tela do código sem revelar se a conta existe.
      */
     suspend fun solicitarOtpRecuperacao(email: String) {
         val resposta = cliente.http.post(cliente.urlCompleta("/auth/v1/otp")) {
             contentType(ContentType.Application.Json)
             setBody(EntrarOtpDto(email = email, createUser = false))
+        }
+        if (resposta.status.value in 400..499 && resposta.status.value != 429) {
+            return
         }
         cliente.corpoOuErro<Unit>(resposta)
     }
