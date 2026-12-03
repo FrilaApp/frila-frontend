@@ -99,26 +99,58 @@ class PedidoDePermissaoDaCasaTest {
         assertEquals(0, dialogos())
     }
 
+    private fun avisos() = rule.onAllNodesWithTag(TextosPermissaoDaCasa.TAG_AVISO_AJUSTES).fetchSemanticsNodes().size
+
     @Test
-    fun `negado sem justificativa (o sistema negou sem perguntar) abre os ajustes de notificacao`() {
+    fun `negado sem justificativa mostra o aviso com Abrir Ajustes e nada abre sozinho`() {
         justificativaAposPedir = false
         montar(versao = 33)
 
         rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_ATIVAR).performClick()
         rule.waitForIdle()
 
-        assertEquals(1, ajustesAbertos)
+        assertEquals(1, avisos())
+        assertEquals(0, ajustesAbertos)
         assertEquals(0, dialogos())
     }
 
     @Test
-    fun `negado com justificativa (a pessoa acabou de recusar) nao abre os ajustes`() {
+    fun `tocar Abrir Ajustes no aviso abre os ajustes de notificacao`() {
+        justificativaAposPedir = false
+        montar(versao = 33)
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_ATIVAR).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_ABRIR_AJUSTES).performClick()
+        rule.waitForIdle()
+
+        assertEquals(1, ajustesAbertos)
+        assertEquals(0, avisos())
+    }
+
+    @Test
+    fun `quem so dispensa o aviso nao vai aos ajustes`() {
+        justificativaAposPedir = false
+        montar(versao = 33)
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_ATIVAR).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_AVISO_AGORA_NAO).performClick()
+        rule.waitForIdle()
+
+        assertEquals(0, ajustesAbertos)
+        assertEquals(0, avisos())
+    }
+
+    @Test
+    fun `negado com justificativa (a pessoa acabou de recusar) nao mostra o aviso`() {
         justificativaAposPedir = true
         montar(versao = 33)
 
         rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_ATIVAR).performClick()
         rule.waitForIdle()
 
+        assertEquals(0, avisos())
         assertEquals(0, ajustesAbertos)
         assertEquals(0, dialogos())
     }
@@ -132,6 +164,7 @@ class PedidoDePermissaoDaCasaTest {
         rule.waitForIdle()
 
         assertEquals(0, ajustesAbertos)
+        assertEquals(0, avisos())
     }
 
     @Test
@@ -213,5 +246,11 @@ class PedidoDePermissaoDaCasaTest {
         )
         assertEquals("Ativar notificações", TextosPermissaoDaCasa.ATIVAR)
         assertEquals("Agora não", TextosPermissaoDaCasa.AGORA_NAO)
+        // iOS TextosDoPush.swift:65 (Aviso.negada, contratante) e :57 (Aviso.abrirAjustes)
+        assertEquals(
+            "As notificações estão desativadas. Você não recebe o aviso de quem aceitou a vaga, de check-in nem de atraso.",
+            TextosPermissaoDaCasa.AVISO_DESATIVADAS,
+        )
+        assertEquals("Abrir Ajustes", TextosPermissaoDaCasa.ABRIR_AJUSTES)
     }
 }

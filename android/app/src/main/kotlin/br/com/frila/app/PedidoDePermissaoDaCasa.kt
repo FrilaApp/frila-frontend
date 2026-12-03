@@ -45,11 +45,19 @@ internal object TextosPermissaoDaCasa {
         "Aviso quando alguém cancela",
     )
     const val ATIVAR = "Ativar notificações"
+
+    /** iOS `TextosDoPush.swift:65` (`Aviso.negada`, contratante) e `:57` (`Aviso.abrirAjustes`); os dois valem sem mudança no Android. */
+    const val AVISO_DESATIVADAS =
+        "As notificações estão desativadas. Você não recebe o aviso de quem aceitou a vaga, de check-in nem de atraso."
+    const val ABRIR_AJUSTES = "Abrir Ajustes"
     const val AGORA_NAO = "Agora não"
 
     const val TAG_DIALOGO = "dialogo-permissao-casa"
     const val TAG_ATIVAR = "permissao-casa-ativar"
     const val TAG_AGORA_NAO = "permissao-casa-agora-nao"
+    const val TAG_AVISO_AJUSTES = "permissao-casa-aviso-ajustes"
+    const val TAG_ABRIR_AJUSTES = "permissao-casa-abrir-ajustes"
+    const val TAG_AVISO_AGORA_NAO = "permissao-casa-aviso-agora-nao"
 }
 
 /**
@@ -117,6 +125,7 @@ internal fun PedidoDePermissaoDaCasa(
 ) {
     val contexto = LocalContext.current
     var visivel by remember { mutableStateOf(false) }
+    var avisoDosAjustes by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val deve = devePedirNotificacoesDaCasa(
             versaoDoSistema = versaoDoSistema,
@@ -131,11 +140,38 @@ internal fun PedidoDePermissaoDaCasa(
         }
     }
     val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { concedida ->
-        // Negada e sem justificativa de permissão: o sistema negou sem perguntar (recusa de vez, de fora deste fluxo). O iOS,
-        // negado, oferece "Abrir Ajustes" (`PermissaoDePushModelo.swift:48-76`); aqui a pessoa vai direto aos ajustes.
-        // Quem acabou de recusar o diálogo do sistema tem a justificativa (vira `true` na 1ª recusa) e não é levada.
-        if (!concedida && !recusouAntes(contexto)) abrirAjustes(contexto)
+        // Negada e sem justificativa: o sistema negou sem perguntar (recusa de vez, de fora deste fluxo) OU a pessoa só dispensou o
+        // diálogo na primeira vez (a doc do Android: dispensar "não muda o estado" e a justificativa segue `false`). Os dois casos
+        // são indistinguíveis aqui, então nada abre sozinho: aparece o aviso com "Abrir Ajustes" (iOS, negado: `PermissaoDePushModelo`
+        // oferece "Abrir Ajustes") e quem só dispensou ignora. Quem acabou de recusar tem a justificativa `true` e não vê o aviso.
+        if (!concedida && !recusouAntes(contexto)) avisoDosAjustes = true
         aoTerminar()
+    }
+    if (avisoDosAjustes) {
+        AlertDialog(
+            onDismissRequest = { avisoDosAjustes = false },
+            modifier = Modifier.testTag(TextosPermissaoDaCasa.TAG_AVISO_AJUSTES),
+            text = { Text(text = TextosPermissaoDaCasa.AVISO_DESATIVADAS, style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        avisoDosAjustes = false
+                        abrirAjustes(contexto)
+                    },
+                    modifier = Modifier
+                        .testTag(TextosPermissaoDaCasa.TAG_ABRIR_AJUSTES)
+                        .sizeIn(minWidth = FrilaMetricas.alvoMinimo, minHeight = FrilaMetricas.alvoMinimo),
+                ) { Text(TextosPermissaoDaCasa.ABRIR_AJUSTES) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { avisoDosAjustes = false },
+                    modifier = Modifier
+                        .testTag(TextosPermissaoDaCasa.TAG_AVISO_AGORA_NAO)
+                        .sizeIn(minWidth = FrilaMetricas.alvoMinimo, minHeight = FrilaMetricas.alvoMinimo),
+                ) { Text(TextosPermissaoDaCasa.AGORA_NAO, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            },
+        )
     }
     if (!visivel) return
 
