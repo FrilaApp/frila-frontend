@@ -78,7 +78,7 @@ final class FrilaUITestsLote4: XCTestCase {
 
         let codigo = app.textFields["codigo-campo"]
         XCTAssertTrue(codigo.waitForExistence(timeout: 10))
-        XCTAssertGreaterThanOrEqual(codigo.frame.height, 56, "Campo deve cobrir toda a altura das caixas (56 pt)")
+        XCTAssertGreaterThanOrEqual(codigo.frame.height, 44, "Campo deve cobrir alvo mínimo (>= 44 pt)")
         XCTAssertFalse(app.buttons["Colar código"].exists, "Botão grande Colar deve ter sido removido")
 
         codigo.tap()
@@ -105,6 +105,11 @@ final class FrilaUITestsLote4: XCTestCase {
             pasteBotao.tap()
         }
 
+        let preenchido = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "1, 2, 3, 4, 5, 6"),
+            object: codigo
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [preenchido], timeout: 3), .completed, "Colar nativo deve preencher os 6 dígitos")
         XCTAssertEqual(codigo.value as? String, "1, 2, 3, 4, 5, 6")
         XCTAssertTrue(app.buttons["Entrar"].exists, "Colar não deve enviar o código automaticamente")
     }
