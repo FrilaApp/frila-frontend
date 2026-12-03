@@ -272,23 +272,34 @@ public struct CampoFrila: View {
 /// e o mesmo foco.
 public struct CaixaDoCampoFrila: ViewModifier {
     private let emFoco: Bool
+    private let aoTocar: (() -> Void)?
 
-    public init(emFoco: Bool = false) { self.emFoco = emFoco }
+    public init(emFoco: Bool = false, aoTocar: (() -> Void)? = nil) {
+        self.emFoco = emFoco
+        self.aoTocar = aoTocar
+    }
 
     public func body(content: Content) -> some View {
         let forma = RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-        content
+        let base = content
             .padding(.horizontal, FrilaEspaco.bloco)
             .padding(.vertical, FrilaEspaco.item)
             .frame(maxWidth: .infinity, minHeight: FrilaMetrica.alturaDoCampo, alignment: .leading)
             .background(FrilaCor.superficieDoCampo, in: forma)
             .overlay(forma.strokeBorder(emFoco ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: emFoco ? 2 : 1))
+        if let aoTocar {
+            base
+                .contentShape(Rectangle())
+                .onTapGesture(perform: aoTocar)
+        } else {
+            base
+        }
     }
 }
 
 public extension View {
-    func caixaDoCampoFrila(emFoco: Bool = false) -> some View {
-        modifier(CaixaDoCampoFrila(emFoco: emFoco))
+    func caixaDoCampoFrila(emFoco: Bool = false, aoTocar: (() -> Void)? = nil) -> some View {
+        modifier(CaixaDoCampoFrila(emFoco: emFoco, aoTocar: aoTocar))
     }
 }
 

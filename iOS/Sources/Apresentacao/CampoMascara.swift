@@ -56,6 +56,7 @@ public struct CampoMascara: UIViewRepresentable {
         }
         campo.autocorrectionType = .no
         campo.spellCheckingType = .no
+        campo.setContentHuggingPriority(.defaultLow, for: .horizontal)
         campo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         campo.addTarget(context.coordinator, action: #selector(Coordenador.editar(_:)), for: .editingChanged)
         campo.delegate = context.coordinator
@@ -71,9 +72,18 @@ public struct CampoMascara: UIViewRepresentable {
         context.coordinator.formatar = formatar
         context.coordinator.emEdicao = emEdicao
         campo.isEnabled = habilitado
-        // O chamador pede para largar o foco (toque fora) ao marcar `emEdicao` como falso.
-        if let emEdicao, !emEdicao.wrappedValue, campo.isFirstResponder {
-            campo.resignFirstResponder()
+        // Sincroniza o foco programático (toque na caixa) e o fechamento (toque fora).
+        if let emEdicao {
+            if emEdicao.wrappedValue, !campo.isFirstResponder {
+                DispatchQueue.main.async {
+                    if emEdicao.wrappedValue, !campo.isFirstResponder, campo.window != nil {
+                        campo.becomeFirstResponder()
+                    }
+                }
+            } else if context.coordinator.ultimoEmEdicao, !emEdicao.wrappedValue, campo.isFirstResponder {
+                campo.resignFirstResponder()
+            }
+            context.coordinator.ultimoEmEdicao = emEdicao.wrappedValue
         }
         if campo.text != texto {
             let formatado = formatar(texto, campo.text ?? "")
@@ -105,19 +115,23 @@ public struct CampoMascara: UIViewRepresentable {
         var formatar: (String, String) -> String
         var emEdicao: Binding<Bool>?
         var ultimoTextoAplicado: String
+        var ultimoEmEdicao: Bool
 
         init(texto: Binding<String>, formatar: @escaping (String, String) -> String, emEdicao: Binding<Bool>?) {
             self.texto = texto
             self.formatar = formatar
             self.emEdicao = emEdicao
             self.ultimoTextoAplicado = texto.wrappedValue
+            self.ultimoEmEdicao = emEdicao?.wrappedValue ?? false
         }
 
         public func textFieldDidBeginEditing(_ campo: UITextField) {
+            ultimoEmEdicao = true
             emEdicao?.wrappedValue = true
         }
 
         public func textFieldDidEndEditing(_ campo: UITextField) {
+            ultimoEmEdicao = false
             emEdicao?.wrappedValue = false
         }
 
