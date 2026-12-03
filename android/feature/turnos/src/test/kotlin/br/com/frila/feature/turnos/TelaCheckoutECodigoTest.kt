@@ -3,10 +3,14 @@ package br.com.frila.feature.turnos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -32,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +69,7 @@ class TelaCheckoutECodigoTest {
         checkinTipo: String? = "geolocalizado",
         verificacao: String = "verificado",
         checkoutEm: String? = null,
+        checkoutDistanciaM: Int? = null,
     ) = """
         {
           "id": "t1", "posicao_id": "p1",
@@ -74,7 +80,7 @@ class TelaCheckoutECodigoTest {
           "contato_visivel_ate": null, "a_caminho_em": null,
           "checkin_em": ${checkinEm?.let { "\"$it\"" }}, "checkin_tipo": ${checkinTipo?.let { "\"$it\"" }},
           "checkin_distancia_m": null, "checkin_confirmado_em": null,
-          "checkout_em": ${checkoutEm?.let { "\"$it\"" }}, "checkout_distancia_m": null,
+          "checkout_em": ${checkoutEm?.let { "\"$it\"" }}, "checkout_distancia_m": $checkoutDistanciaM,
           "verificacao": "$verificacao", "valor_acordado_centavos": 16000, "pode_avaliar": false,
           "estado": "confirmada", "avaliacao": null, "cancelamento": null
         }
@@ -180,8 +186,15 @@ class TelaCheckoutECodigoTest {
     fun `turno que ja tem check-out mostra que foi registrado e nao oferece de novo`() {
         montar(turnoJson(checkoutEm = "2026-11-02T03:05:00Z"), logoDepoisDoFim)
 
-        compose.onNodeWithText(TextosCheckoutECodigo.CHECKOUT_FEITO).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Check-out registrado às 00:05.").performScrollTo().assertIsDisplayed()
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+    }
+
+    @Test
+    fun `turno com check-out e distancia mostra a hora e os metros, como o iOS`() {
+        montar(turnoJson(checkoutEm = "2026-11-02T03:05:00Z", checkoutDistanciaM = 20), logoDepoisDoFim)
+
+        compose.onNodeWithText("Check-out registrado às 00:05, a 20 m do endereço.").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -232,6 +245,53 @@ class TelaCheckoutECodigoTest {
         assertEquals(listOf("049215"), envios.codigos)
         assertEquals(listOf<Int?>(20), envios.distancias)
         compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CODIGO_VERIFICADO) > 0 }
+    }
+
+    @Test
+    fun `o botao de confirmar o codigo diz Confirmar presenca, como o iOS`() {
+        // Fonte: iOS TextosDoCheckinPorCodigo.swift:18.
+        montar(manualPendente, noMeioDoTurno, validacao = validacao(Envios()))
+
+        compose.onNodeWithText("Confirmar presença").performScrollTo().assertIsDisplayed()
+        assertEquals(0, contar("Confirmar código"))
+    }
+
+    @Test
+    fun `enquanto o codigo e enviado o botao segue Confirmar presenca e Conferindo o codigo aparece acima, como o iOS`() {
+        // Fonte: iOS EntradaDoCodigo.swift:139 (botao com carregando) e :159 (mensagem acima do botao).
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val bloqueada = ValidacaoDoCodigoViewModel(
+            turnoId = "t1",
+            validar = { _, _, _ ->
+                portao.await()
+                Result.success(ResultadoRegistroDto("t1", "codigo", "verificado", "2026-11-01T21:10:00Z", 20))
+            },
+            medirDistancia = { 20 },
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        montar(manualPendente, noMeioDoTurno, validacao = bloqueada)
+
+        compose.onNodeWithTag("campo-do-codigo").performScrollTo().performTextInput("049215")
+        compose.onNodeWithText("Confirmar presença").performScrollTo().performClick()
+
+        compose.waitUntil(5_000) { contar("Conferindo o código…") > 0 }
+        assertEquals(1, contar("Conferindo o código…"))
+        compose.onNodeWithText("Confirmar presença").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Confirmar presença").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Carregando"))
+        assertEquals(0, contar("Confirmando…"))
+        val topoDaMensagem = compose.onNodeWithText("Conferindo o código…").getUnclippedBoundsInRoot().top
+        val topoDoBotao = compose.onNodeWithText("Confirmar presença").getUnclippedBoundsInRoot().top
+        assertTrue("a mensagem fica ACIMA do botão (mensagem em $topoDaMensagem, botão em $topoDoBotao)", topoDaMensagem < topoDoBotao)
+        portao.complete(Unit)
+    }
+
+    @Test
+    fun `a explicacao do codigo e a do iOS`() {
+        // Fonte: iOS TextosDoCheckinPorCodigo.swift:9-12.
+        montar(manualPendente, noMeioDoTurno, validacao = validacao(Envios()))
+
+        compose.onNodeWithText("Peça o código à casa e digite os 6 números abaixo para confirmar a sua presença.")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test

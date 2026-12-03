@@ -276,7 +276,7 @@ class AutenticacaoComSenhaNavegacaoTest {
     fun migracaoLegadaOtpOnlyUsaCreateUserFalseDefineSenhaEPreservaContaExistenteNoFeed() {
         montarApp(contaExiste = true)
 
-        rule.onNodeWithText("Esqueci ou ainda não tenho senha").performScrollTo().performClick()
+        rule.onNodeWithText("Esqueci minha senha").performScrollTo().performClick()
         assertTrue(aguardar { rotaAtual() == Rotas.RECUPERAR_SENHA })
 
         rule.onNodeWithText("E-mail").performTextInput("legado@exemplo.test")
@@ -297,7 +297,7 @@ class AutenticacaoComSenhaNavegacaoTest {
     }
 
     private fun recuperarSenhaDe(email: String) {
-        rule.onNodeWithText("Esqueci ou ainda não tenho senha").performScrollTo().performClick()
+        rule.onNodeWithText("Esqueci minha senha").performScrollTo().performClick()
         assertTrue(aguardar { rotaAtual() == Rotas.RECUPERAR_SENHA })
         rule.onNodeWithText("E-mail").performTextInput(email)
         rule.onNodeWithText("Enviar código").performClick()
@@ -383,7 +383,7 @@ class AutenticacaoComSenhaNavegacaoTest {
         dispositivo.salvarToken("outra@exemplo.test", "tok-outra-conta")
         montarApp(contaExiste = true)
 
-        rule.onNodeWithText("Esqueci ou ainda não tenho senha").performScrollTo().performClick()
+        rule.onNodeWithText("Esqueci minha senha").performScrollTo().performClick()
         assertTrue(aguardar { rotaAtual() == Rotas.RECUPERAR_SENHA })
 
         rule.onNodeWithText("E-mail").performTextInput("legado@exemplo.test")

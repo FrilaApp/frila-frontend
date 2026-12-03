@@ -85,4 +85,6 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Fixa a JVM de teste em UTC para que o fuso da máquina não mascare ZoneId.systemDefault() em vals de topo.
+    systemProperty("user.timezone", "UTC")
 }

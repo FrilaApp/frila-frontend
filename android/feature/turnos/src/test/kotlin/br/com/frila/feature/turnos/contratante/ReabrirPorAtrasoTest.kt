@@ -39,11 +39,12 @@ class ReabrirPorAtrasoTest {
         posicaoId: String? = "pos1",
         verificacao: String? = null,
         checkinTipo: String? = null,
+        origem: String? = null,
     ) = ContextoDoTurnoContratante(
         turnoId = "t1", funcao = "Garçom", local = "SQN 108",
         inicio = Instant.parse("2026-11-12T21:00:00Z"), fim = Instant.parse("2026-11-13T03:00:00Z"),
         profissional = null, aCaminhoEm = null, checkinEm = null, checkinTipo = checkinTipo,
-        verificacao = verificacao, emAtraso = emAtraso, posicaoId = posicaoId, estadoDaPosicao = estadoDaPosicao,
+        verificacao = verificacao, emAtraso = emAtraso, posicaoId = posicaoId, estadoDaPosicao = estadoDaPosicao, origem = origem,
     )
 
     private class Rede(val resposta: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) {
@@ -130,6 +131,32 @@ class ReabrirPorAtrasoTest {
     }
 
     // ---- o envio ----
+
+    @Test
+    fun `reabrir uma vaga de chamada direta avisa com o texto da direta, e a comum com o da vaga comum`() = runBlocking {
+        for ((origem, esperado) in listOf(
+            "chamada_direta" to "Vaga reaberta. A falta foi registrada, e a posição ficou aberta só para você chamar outra pessoa.",
+            "publicacao" to "Vaga reaberta. A falta foi registrada, e a posição voltou a ser oferecida.",
+            null to "Vaga reaberta. A falta foi registrada, e a posição voltou a ser oferecida.",
+        )) {
+            val vm = viewModelCom(Rede { ok(reaberta = true) }, contexto(origem = origem))
+            vm.pedirReabertura()
+
+            vm.confirmarReabertura()!!.join()
+
+            assertEquals(esperado, vm.estado.value.avisoDaReabertura?.mensagem, "origem=$origem")
+        }
+    }
+
+    @Test
+    fun `vaga direta que ficou descoberta nao usa o texto da reabertura`() = runBlocking {
+        val vm = viewModelCom(Rede { ok(reaberta = false) }, contexto(origem = "chamada_direta"))
+        vm.pedirReabertura()
+
+        vm.confirmarReabertura()!!.join()
+
+        assertEquals(AvisoDaReabertura.FALTA_SEM_REABERTURA, vm.estado.value.avisoDaReabertura)
+    }
 
     @Test
     fun `confirmar manda POST reabrir_por_atraso com a posicao, registra a falta e reabre`() = runBlocking {
