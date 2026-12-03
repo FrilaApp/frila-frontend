@@ -12,6 +12,7 @@ import java.util.Base64
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -248,7 +249,7 @@ class ServicoAutenticacao(
             ok = dto.ok,
             desafioId = dto.desafioId,
             expiraEm = dto.expiraEm,
-            reenviarEmSegundos = (dto.reenviarEmSegundos ?: 60).coerceAtLeast(1),
+            reenviarEmSegundos = dto.reenviarEmSegundos?.takeIf { it > 0 } ?: 60,
         )
     }
 
@@ -440,7 +441,7 @@ class ServicoAutenticacao(
             val partes = jwt.split('.')
             if (partes.size < 2) return null
             val payloadJson = String(Base64.getUrlDecoder().decode(partes[1]), Charsets.UTF_8)
-            Json.parseToJsonElement(payloadJson).jsonObject["email"]?.jsonPrimitive?.content
+            Json.parseToJsonElement(payloadJson).jsonObject["email"]?.jsonPrimitive?.contentOrNull
                 ?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
         }.getOrNull()
     }
