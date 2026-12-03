@@ -83,7 +83,7 @@ class PerfilSemBiometriaInstrumentedTest {
 
         // Sem dublê da consulta de biometria: vale o caminho real do app.
         composeTestRule.setContent {
-            FrilaTheme { TelaPerfil(viewModel = viewModel, aoDeslogar = {}) }
+            FrilaTheme { TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {}) }
         }
 
         composeTestRule.onNodeWithText("Sair da conta").performScrollTo().assertExists()

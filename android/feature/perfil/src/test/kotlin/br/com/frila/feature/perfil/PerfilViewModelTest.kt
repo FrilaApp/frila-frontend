@@ -89,6 +89,7 @@ class PerfilViewModelTest {
         engineTurnos: MockEngine = MockEngine { respond(content = "[]", status = HttpStatusCode.OK, headers = headersOf(HttpHeaders.ContentType, "application/json")) },
         preferenciasNotificacao: GerenciadorPreferenciasNotificacao = GerenciadorPreferenciasNotificacaoEmMemoria(),
         engineConta: MockEngine? = null,
+        revogarDispositivos: (suspend () -> Int)? = null,
     ): PerfilViewModel {
         val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
         val clienteTurnos = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engineTurnos)
@@ -101,6 +102,7 @@ class PerfilViewModelTest {
             servicoConta = engineConta?.let {
                 ServicoConta(ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = it))
             },
+            revogarDispositivos = revogarDispositivos,
         )
     }
 
@@ -219,64 +221,6 @@ class PerfilViewModelTest {
         val viewModel = viewModelComEngine(MockEngine { respond(content = perfilJson, status = HttpStatusCode.OK) })
 
         assertEquals(StatusPerfil.CARREGANDO, viewModel.estado.value.status)
-    }
-
-    @Test
-    fun `confirmarExclusao com sucesso chama a API, limpa a sessao e vai para SUCESSO`() = runBlocking {
-        val armazenamento = mockk<ArmazenamentoDeSessao>(relaxed = true)
-        val engine = MockEngine {
-            respond(
-                content = """
-                    {
-                      "perfil_removido_em": "2026-11-02T10:00:00Z",
-                      "dados_apagados_ate": "2026-11-17",
-                      "turnos_cancelados": 1
-                    }
-                """.trimIndent(),
-                status = HttpStatusCode.Accepted,
-                headers = headersOf(HttpHeaders.ContentType, "application/json"),
-            )
-        }
-        val viewModel = viewModelComEngine(engine, armazenamento)
-
-        viewModel.abrirDialogoExclusao()
-        viewModel.confirmarExclusao().join()
-
-        assertEquals(StatusExclusao.SUCESSO, viewModel.estado.value.statusExclusao)
-        assertEquals(1, viewModel.estado.value.resultadoExclusao?.turnosCancelados)
-        verify(exactly = 1) { armazenamento.limparSessao() }
-    }
-
-    @Test
-    fun `cancelarExclusao volta o statusExclusao para OCIOSO sem chamar a API`() {
-        val viewModel = viewModelComEngine(MockEngine { respond(content = perfilJson, status = HttpStatusCode.OK) })
-
-        viewModel.abrirDialogoExclusao()
-        assertEquals(StatusExclusao.DIALOGO_ABERTO, viewModel.estado.value.statusExclusao)
-
-        viewModel.cancelarExclusao()
-
-        assertEquals(StatusExclusao.OCIOSO, viewModel.estado.value.statusExclusao)
-    }
-
-    @Test
-    fun `confirmarExclusao com administrador_unico mantem a sessao e define mensagem de erro`() = runBlocking {
-        val armazenamento = mockk<ArmazenamentoDeSessao>(relaxed = true)
-        val engine = MockEngine {
-            respond(
-                content = """{"code":"administrador_unico","message":"transfira a administracao antes"}""",
-                status = HttpStatusCode.Conflict,
-                headers = headersOf(HttpHeaders.ContentType, "application/json"),
-            )
-        }
-        val viewModel = viewModelComEngine(engine, armazenamento)
-
-        viewModel.abrirDialogoExclusao()
-        viewModel.confirmarExclusao().join()
-
-        assertEquals(StatusExclusao.ERRO, viewModel.estado.value.statusExclusao)
-        assertNotNull(viewModel.estado.value.mensagemErroExclusao)
-        verify(exactly = 0) { armazenamento.limparSessao() }
     }
 
     @Test
@@ -609,22 +553,81 @@ class PerfilViewModelTest {
         assertFalse(preferencias.estaAtivado(GerenciadorDeCanais.CANAL_URGENCIA))
     }
 
-    @Test
-    fun `confirmarExclusao com 401 pede para entrar de novo e sem rede avisa a falta de conexao, sem limpar a sessao`() = runBlocking {
-        val casos = listOf(
-            MockEngine { respond("""{"code":"nao_autenticado","message":"x"}""", HttpStatusCode.Unauthorized, headersOf(HttpHeaders.ContentType, "application/json")) }
-                to "Sua sessão expirou. Entre de novo.",
-            MockEngine { throw java.io.IOException("sem rede") } to "Sem conexão. Verifique sua internet e tente de novo.",
-        )
-        for ((engine, texto) in casos) {
-            val armazenamento = mockk<ArmazenamentoDeSessao>(relaxed = true)
-            val viewModel = viewModelComEngine(engine, armazenamento)
-            viewModel.abrirDialogoExclusao()
-            viewModel.confirmarExclusao().join()
+    // ---- "Sair de todos os dispositivos": trava em voo e erro visível (cartão 64qZLlpd) ----
 
-            assertEquals(StatusExclusao.ERRO, viewModel.estado.value.statusExclusao)
-            assertEquals(texto, viewModel.estado.value.mensagemErroExclusao)
-            verify(exactly = 0) { armazenamento.limparSessao() }
+    private val engineVazio = MockEngine { respond(content = "[]", status = HttpStatusCode.OK, headers = headersOf(HttpHeaders.ContentType, "application/json")) }
+
+    private fun erroDaApi(codigo: br.com.frila.core.dominio.modelo.CodigoErroAPI) =
+        br.com.frila.core.rede.ErroDaApi(codigo, codigo.name.lowercase(), null, "x")
+
+    @Test
+    fun `dois toques seguidos em sair de todos fazem um revoke so e uma saida so`() = runBlocking {
+        val liberar = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val pedidos = java.util.concurrent.atomic.AtomicInteger(0)
+        val armazenamento = mockk<ArmazenamentoDeSessao>(relaxed = true)
+        val viewModel = viewModelComEngine(engineVazio, armazenamento, revogarDispositivos = { pedidos.incrementAndGet(); liberar.await(); 2 })
+        val concluiu = java.util.concurrent.atomic.AtomicInteger(0)
+
+        val primeiro = viewModel.aoDeslogarTodos { concluiu.incrementAndGet() }
+        val segundo = viewModel.aoDeslogarTodos { concluiu.incrementAndGet() } // o segundo toque, com o pedido ainda em voo
+        assertTrue(viewModel.estado.value.revogandoDispositivos)
+        liberar.complete(Unit)
+        primeiro.join()
+        segundo.join()
+
+        assertEquals(1, pedidos.get())
+        assertEquals(1, concluiu.get())
+        verify(exactly = 1) { armazenamento.limparSessao() }
+        assertFalse(viewModel.estado.value.revogandoDispositivos)
+    }
+
+    @Test
+    fun `falha do revoke com o perfil carregado deixa o erro visivel, a sessao intacta e a acao livre para tentar de novo`() = runBlocking {
+        val armazenamento = mockk<ArmazenamentoDeSessao>(relaxed = true)
+        var tentativa = 0
+        val engine = MockEngine { respond(perfilJson, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }
+        val viewModel = viewModelComEngine(
+            engine, armazenamento,
+            revogarDispositivos = { if (++tentativa == 1) throw erroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.SEM_REDE) else 2 },
+        )
+        viewModel.carregar().join()
+        assertEquals(StatusPerfil.SUCESSO, viewModel.estado.value.status)
+        var concluiu = 0
+
+        viewModel.aoDeslogarTodos { concluiu++ }.join()
+
+        assertEquals("Sem conexão. Tente novamente quando a internet voltar.", viewModel.estado.value.erroAoRevogar)
+        assertFalse(viewModel.estado.value.revogandoDispositivos)
+        assertEquals(StatusPerfil.SUCESSO, viewModel.estado.value.status)
+        assertNull(viewModel.estado.value.mensagemErro) // o erro do carregamento não é reaproveitado
+        verify(exactly = 0) { armazenamento.limparSessao() }
+        assertEquals(0, concluiu)
+
+        viewModel.aoDeslogarTodos { concluiu++ }.join()
+
+        assertNull(viewModel.estado.value.erroAoRevogar)
+        verify(exactly = 1) { armazenamento.limparSessao() }
+        assertEquals(1, concluiu)
+        assertEquals(2, tentativa)
+    }
+
+    @Test
+    fun `o texto do erro de sair de todos segue o do iOS`() = runBlocking {
+        val genericoDoIos = "Não foi possível concluir esta ação. Tente novamente."
+        val casos = listOf(
+            erroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.SEM_REDE) to "Sem conexão. Tente novamente quando a internet voltar.",
+            erroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.NAO_AUTENTICADO) to "Sua sessão expirou. Entre novamente para continuar.",
+            erroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.SEM_PERMISSAO) to "Sua conta não pode realizar esta ação.",
+            erroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.LIMITE_EXCEDIDO) to "Você fez muitas tentativas. Aguarde antes de tentar novamente.",
+            erroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.DESCONHECIDO) to genericoDoIos,
+            IllegalStateException("corpo ilegível") to genericoDoIos,
+        )
+        for ((falha, texto) in casos) {
+            val viewModel = viewModelComEngine(engineVazio, revogarDispositivos = { throw falha })
+
+            viewModel.aoDeslogarTodos {}.join()
+
+            assertEquals(texto, viewModel.estado.value.erroAoRevogar, falha.toString())
         }
     }
 }
