@@ -44,6 +44,11 @@ body {
   font-family: var(--fonte-corpo);
 }
 
+h1.font-titulo {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
 /* Turma não aparece no tema escuro até haver arte própria (#1339). */
 html[data-aparencia="escuro"] .ilustracao-boas-vindas {
   display: none;

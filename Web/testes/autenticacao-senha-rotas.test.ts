@@ -516,7 +516,7 @@ describe("rotas: definir-senha, logout e trava SSR de precisa_definir_senha", ()
   });
 });
 
-describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo com basename='/app' real", () => {
+describe("Decisão A1: CTA 'Esqueci minha senha' e erro codigo_apenas_demo com basename='/app' real", () => {
   function EntrarRoteada() {
     return createElement(Entrar, {
       loaderData: useLoaderData(),
@@ -559,10 +559,10 @@ describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo 
     );
   }
 
-  it("GET /app/entrar exibe CTA 'Criar ou recuperar senha' apontando para /app/recuperar-senha sem /app/app/", async () => {
+  it("GET /app/entrar exibe CTA 'Esqueci minha senha' apontando para /app/recuperar-senha sem /app/app/", async () => {
     const html = await renderizarViaRoteador(new Request("https://frilabr.com/app/entrar"));
     expect(html).toContain('href="/app/recuperar-senha"');
-    expect(html).toContain("Criar ou recuperar senha");
+    expect(html).toContain("Esqueci minha senha");
     expect(html).toContain('href="/app/criar-conta"');
     expect(html).not.toContain("/app/app/");
   });
@@ -582,7 +582,7 @@ describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo 
       expect(html).toContain('role="alert"');
       expect(html).toContain("Contas reais entram com senha");
       expect(html).toContain('href="/app/recuperar-senha"');
-      expect(html).toContain("Criar ou recuperar senha");
+      expect(html).toContain("Esqueci minha senha");
       expect(html).not.toContain("/app/app/");
     }
     expect(htmlExistente.replace("existente@frila.test", "x")).toBe(
@@ -985,6 +985,13 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
         argumentos("/entrar", { email: "pessoa@frila.test", desafio_id: "des-1", intencao: "reenviar_desafio" }, false),
       ),
     ).toEqual({ passo: "desafio", email: "pessoa@frila.test", desafioId: "des-1", erro: "limite", reenviarEmSegundos: 30 });
+  });
+
+  it("títulos h1.font-titulo têm quebra segura e hifenização para não cortar em 320 px a 200%", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const css = readFileSync(resolve(process.cwd(), "app/app.css"), "utf8");
+    expect(css).toMatch(/h1\.font-titulo\s*\{[^}]*overflow-wrap:\s*break-word;[^}]*hyphens:\s*auto;/s);
   });
 
   it("P3 reenvio: saídas de erro do desafio preservam espera do passo (45s) sem reler configuracao_do_app (60s) e ignoram valor adulterado", async () => {

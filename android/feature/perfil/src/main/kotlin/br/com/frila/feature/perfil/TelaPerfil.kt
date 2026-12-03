@@ -783,6 +783,8 @@ private fun BlocoDeAvatar(
 }
 
 private val TAMANHO_DO_AVATAR = 64.dp
+private const val LEGENDA_EXCLUIR_CONTA =
+    "Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos."
 
 /** RN07/RN08: binária com denominador obrigatório. Nunca nota, nunca média sem "de quantas". */
 @Composable
@@ -1077,6 +1079,13 @@ private fun AcoesDeEncerrarConta(
             sairDeTodos.erro?.let { MensagemJuntoAoBotao(it, Modifier.testTag("perfil-sair-todos-erro")) }
         }
         AcaoDiscreta(texto = "Excluir conta", aoClicar = aoAbrirExclusao)
+        // Legenda do iOS `PerfisDaConta.swift:30` (`explicacaoExcluir`), sob o botão em :612. Nó próprio, logo depois do botão na leitura.
+        Text(
+            text = LEGENDA_EXCLUIR_CONTA,
+            style = FrilaTipo.apoio,
+            color = FrilaTema.cores.tintaSuave,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.item).testTag("perfil-excluir-conta-legenda"),
+        )
     }
 
     if (confirmarSair) {

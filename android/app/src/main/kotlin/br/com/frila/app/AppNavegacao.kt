@@ -51,6 +51,8 @@ import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.StatusConectividade
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
+import br.com.frila.feature.chamadas.casa.PerfilPublicoViewModel
+import br.com.frila.feature.chamadas.casa.TelaPerfilPublico
 import br.com.frila.feature.conta.ExclusaoDeContaViewModel
 import br.com.frila.feature.conta.ContaSuspensaViewModel
 import br.com.frila.feature.conta.ContestarDespachoViewModel
@@ -139,6 +141,7 @@ import br.com.frila.feature.perfil.TelaAjudaPerfil
 import br.com.frila.feature.perfil.TelaLicencas
 import br.com.frila.feature.perfil.TelaPerfil
 import br.com.frila.feature.perfil.TelaVerificacaoDocumento
+import br.com.frila.feature.perfil.TextosHistoricoDeTurnos
 import br.com.frila.feature.perfil.VerificacaoIdentidadeViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
 import br.com.frila.feature.suporte.DenunciaViewModel
@@ -169,6 +172,7 @@ import org.koin.core.parameter.parametersOf
 internal const val ENTRADA_BLOQUEIOS = "entrada-bloqueios"
 internal const val ENTRADA_PUBLICAR_ESCALA = "entrada-publicar-escala"
 internal const val ENTRADA_EQUIPE_DA_CASA = "entrada-equipe-da-casa"
+internal const val ENTRADA_HISTORICO_DA_CASA = "entrada-historico-da-casa"
 internal const val ENTRADA_TENHO_UM_CONVITE = "entrada-tenho-um-convite"
 internal const val ENTRADA_TROCAR_DE_CASA = "entrada-trocar-de-casa"
 internal const val ENTRADA_CONTESTAR_DESPACHO = "entrada-contestar-despacho"
@@ -200,6 +204,9 @@ object Rotas {
     const val APARENCIA = "aparencia"
     const val AJUDA = "ajuda"
     const val LICENCAS = "licencas"
+    /** O perfil público da casa, aberto pelo nome dela no detalhe da vaga (3k9E6ojp). */
+    const val PERFIL_DA_CASA = "vaga_casa/{estabelecimentoId}"
+    fun perfilDaCasa(estabelecimentoId: String) = "vaga_casa/$estabelecimentoId"
     const val VAGA_INDISPONIVEL = "vaga_indisponivel"
     const val ATUALIZACAO_OBRIGATORIA = "atualizacao_obrigatoria"
     const val TURNO_NAO_ENCONTRADO = "turno_nao_encontrado"
@@ -212,6 +219,7 @@ object Rotas {
     const val PUBLICAR_VAGA = "publicar_vaga/{estabelecimentoId}"
     const val PUBLICAR_ESCALA = "publicar_escala/{estabelecimentoId}"
     const val EQUIPE_DA_CASA = "equipe_da_casa/{estabelecimentoId}"
+    const val HISTORICO_TURNOS_DA_CASA = "historico_turnos_da_casa/{estabelecimentoId}"
     const val TENHO_UM_CONVITE = "tenho_um_convite"
     const val TROCAR_DE_CASA = "trocar_de_casa?atual={atual}"
     const val MINHAS_VAGAS = "minhas_vagas/{estabelecimentoId}?nomeEstabelecimento={nomeEstabelecimento}&vagaRecemPublicadaId={vagaRecemPublicadaId}"
@@ -327,6 +335,7 @@ object Rotas {
     fun publicarEscala(estabelecimentoId: String) = "publicar_escala/${Uri.encode(estabelecimentoId)}"
 
     fun equipeDaCasa(estabelecimentoId: String) = "equipe_da_casa/${Uri.encode(estabelecimentoId)}"
+    fun historicoDeTurnosDaCasa(estabelecimentoId: String) = "historico_turnos_da_casa/${Uri.encode(estabelecimentoId)}"
 
     fun trocarDeCasa(atual: String? = null) = if (atual == null) "trocar_de_casa" else "trocar_de_casa?atual=${Uri.encode(atual)}"
 
@@ -918,6 +927,7 @@ fun AppNavegacao(
                             TelaDetalheVaga(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
+                                aoAbrirPerfilDaCasa = { navController.navigate(Rotas.perfilDaCasa(it)) },
                                 aoNavegarParaConfirmada = { vagaConfirmada, _ ->
                                     navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id), vagaConfirmada)
                                 },
@@ -961,6 +971,7 @@ fun AppNavegacao(
                             TelaDetalheVaga(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
+                                aoAbrirPerfilDaCasa = { navController.navigate(Rotas.perfilDaCasa(it)) },
                                 aoNavegarParaConfirmada = { vagaConfirmada, _ ->
                                     navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id), vagaConfirmada)
                                 },
@@ -982,6 +993,18 @@ fun AppNavegacao(
                             )
                         }
                     }
+                }
+            }
+
+            composable(
+                route = Rotas.PERFIL_DA_CASA,
+                arguments = listOf(navArgument("estabelecimentoId") { type = NavType.StringType }),
+            ) { entrada ->
+                RotaProtegida(guardaBiometrico) {
+                    val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
+                    val viewModel: PerfilPublicoViewModel = koinViewModel(parameters = { parametersOf(estabelecimentoId) })
+                    // O profissional só lê o perfil da casa: sem "Chamar", que é da casa chamando um profissional.
+                    TelaPerfilPublico(viewModel = viewModel, aoVoltar = { navController.popBackStack() })
                 }
             }
 
@@ -1353,6 +1376,10 @@ fun AppNavegacao(
                         primeiraCasa?.takeIf { it.papel?.podeGerenciarEquipe == true }?.let { casa ->
                             AtalhoDaConta(TextosEquipeDaCasa.ENTRADA_EQUIPE, ENTRADA_EQUIPE_DA_CASA) { navController.navigate(Rotas.equipeDaCasa(casa.id)) }
                         },
+                        // rUFapFEL: o histórico e o extrato (CSV) da casa; o servidor recusa quem não é membro, e `primeiraCasa` já é membro.
+                        primeiraCasa?.let { casa ->
+                            AtalhoDaConta(TextosHistoricoDeTurnos.TITULO, ENTRADA_HISTORICO_DA_CASA) { navController.navigate(Rotas.historicoDeTurnosDaCasa(casa.id)) }
+                        },
                         primeiraCasa?.takeIf { it.total > 1 }?.let { casa ->
                             AtalhoDaConta(TextosEquipeDaCasa.ENTRADA_TROCAR, ENTRADA_TROCAR_DE_CASA) { navController.navigate(Rotas.trocarDeCasa(casa.id)) }
                         },
@@ -1467,6 +1494,20 @@ fun AppNavegacao(
             composable(Rotas.HISTORICO_TURNOS) {
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: HistoricoDeTurnosViewModel = koinViewModel()
+                    TelaHistoricoDeTurnos(
+                        viewModel = viewModel,
+                        aoVoltar = { navController.popBackStack() },
+                    )
+                }
+            }
+
+            composable(
+                route = Rotas.HISTORICO_TURNOS_DA_CASA,
+                arguments = listOf(navArgument("estabelecimentoId") { type = NavType.StringType }),
+            ) { entrada ->
+                RotaProtegida(guardaBiometrico) {
+                    val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
+                    val viewModel: HistoricoDeTurnosViewModel = koinViewModel(parameters = { parametersOf(estabelecimentoId) })
                     TelaHistoricoDeTurnos(
                         viewModel = viewModel,
                         aoVoltar = { navController.popBackStack() },
@@ -1610,9 +1651,12 @@ fun AppNavegacao(
                             viewModel.atualizarEmSilencio().join()
                         }
                     }
+                    // I1PonzKJ: quem a pessoa bloqueou nesta sessão some da lista já carregada (o servidor o tirou da equipe, B-022).
+                    val bloqueados = alvosBloqueadosDaSessao()
                     TelaEquipeDeConfianca(
                         viewModel = viewModel,
                         aoVoltar = { navController.popBackStack() },
+                        estaBloqueado = { perfil -> bloqueados.bloqueia(perfil) },
                         aoChamarDeNovo = if (chamadaDiretaHabilitada) {
                             { profissional ->
                                 navController.navigate(RotasChamadaCasa.chamar(estabelecimentoId, profissional.id))
