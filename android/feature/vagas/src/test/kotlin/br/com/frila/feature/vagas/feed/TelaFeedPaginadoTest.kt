@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,6 +20,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.util.Collections
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -56,13 +58,14 @@ class TelaFeedPaginadoTest {
     private val deslocamentos: MutableList<Int> = Collections.synchronizedList(mutableListOf())
 
     /** [segunda] responde o deslocamento 30: `null` é uma recusa (422, que o cliente não repete sozinho, ao contrário de um 503). */
-    private fun viewModel(primeira: Int, segunda: () -> List<String>?): FeedVagasViewModel {
+    private fun viewModel(primeira: Int, liberar: CompletableDeferred<Unit>? = null, segunda: () -> List<String>?): FeedVagasViewModel {
         val engine = MockEngine { request ->
             val d = request.url.parameters["deslocamento"]!!.toInt()
             deslocamentos += d
             if (d == 0) {
                 respond(pagina((0 until primeira).map { "v$it" }), HttpStatusCode.OK, json)
             } else {
+                liberar?.await()
                 segunda()?.let { respond(pagina(it), HttpStatusCode.OK, json) }
                     ?: respond("""{"code":"campo_invalido","message":"x"}""", HttpStatusCode.UnprocessableEntity, json)
             }
@@ -93,7 +96,7 @@ class TelaFeedPaginadoTest {
         vm.carregar().join()
         compose.setContent { FrilaTheme { TelaFeedVagas(vm, aoAbrirDetalhe = {}) } }
         compose.waitForIdle()
-        compose.onNodeWithText("30 vagas carregadas").assertExists()
+        compose.onNodeWithText("30 vagas carregadas, pela distância do seu ponto base.").assertExists()
         assertEquals(listOf(0), deslocamentos.toList())
 
         rolarAteOFim()
@@ -106,8 +109,8 @@ class TelaFeedPaginadoTest {
         // E a contagem, no topo, já não diz "carregadas".
         lista().performScrollToIndex(0)
         compose.waitForIdle()
-        compose.onNodeWithText("35 vagas").assertExists()
-        assertEquals(0, compose.onAllNodesWithText("35 vagas carregadas").fetchSemanticsNodes().size)
+        compose.onNodeWithText("35 vagas, pela distância do seu ponto base.").assertExists()
+        assertEquals(0, compose.onAllNodesWithText("35 vagas carregadas, pela distância do seu ponto base.").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -131,13 +134,48 @@ class TelaFeedPaginadoTest {
     }
 
     @Test
+    fun `enquanto a pagina seguinte vem o rodape mostra o indicador, e some quando ela chega`() = runBlocking {
+        val liberar = CompletableDeferred<Unit>()
+        val vm = viewModel(primeira = 30, liberar = liberar) { (30 until 35).map { "v$it" } }
+        vm.carregar().join()
+        compose.setContent { FrilaTheme { TelaFeedVagas(vm, aoAbrirDetalhe = {}) } }
+        compose.waitForIdle()
+
+        rolarAteOFim()
+        compose.waitUntil(5_000) { vm.estado.value.carregandoMais }
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAG_CARREGANDO_MAIS).assertExists()
+        compose.onNodeWithContentDescription("Carregando mais vagas").assertExists()
+        assertEquals(0, compose.onAllNodesWithTag(TAG_CARREGAR_MAIS).fetchSemanticsNodes().size)
+
+        liberar.complete(Unit)
+        compose.waitUntil(5_000) { vm.estado.value.vagas.size == 35 }
+        compose.waitForIdle()
+        assertSemRodape()
+        assertEquals(0, compose.onAllNodesWithTag(TAG_CARREGANDO_MAIS).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `depois de uma falha o botao diz Carregar mais vagas`() = runBlocking {
+        val vm = viewModel(primeira = 30) { null }
+        vm.carregar().join()
+        compose.setContent { FrilaTheme { TelaFeedVagas(vm, aoAbrirDetalhe = {}) } }
+
+        rolarAteOFim()
+        compose.waitUntil(5_000) { deslocamentos.size == 2 && !vm.estado.value.carregandoMais }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Carregar mais vagas").assertExists()
+    }
+
+    @Test
     fun `lista menor que uma pagina nao pede mais nem mostra o rodape`() = runBlocking {
         val vm = viewModel(primeira = 2) { error("não pede a segunda") }
         vm.carregar().join()
         compose.setContent { FrilaTheme { TelaFeedVagas(vm, aoAbrirDetalhe = {}) } }
         compose.waitForIdle()
 
-        compose.onNodeWithText("2 vagas").assertExists()
+        compose.onNodeWithText("2 vagas, pela distância do seu ponto base.").assertExists()
         assertSemRodape()
         assertEquals(listOf(0), deslocamentos.toList())
     }
