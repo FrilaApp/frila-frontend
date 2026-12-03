@@ -27,7 +27,7 @@ class MinhasCandidaturasTurnoCanceladoTest {
     )
 
     private fun itens(vm: MinhasCandidaturasViewModel) =
-        (vm.estado.value.lista as ListaDeCandidaturas.Carregadas).let { it.pendentes + it.anteriores }.associateBy { it.id }
+        (vm.estado.value.lista as ListaDeCandidaturas.Carregadas).let { it.pendentes + it.confirmadas + it.anteriores }.associateBy { it.id }
 
     private fun falhaDeRede() = ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", null, "x")
 
@@ -182,5 +182,26 @@ class MinhasCandidaturasTurnoCanceladoTest {
         assertEquals("Turno cancelado", itens(vm).getValue("c1").textoDoEstado)
         assertEquals(TextosCandidaturas.ESTADO_ACEITA, itens(vm).getValue("c2").textoDoEstado)
         assertEquals(DestinoDaCandidatura.Turno("t1"), itens(vm).getValue("c1").destino)
+    }
+
+    @Test
+    fun `a aceita com turno de pe e confirmada, a com turno cancelado e a recusada ficam em anteriores, e as secoes seguem a ordem do iOS`() {
+        estadosDosTurnos = { mapOf("t1" to "cancelada", "t2" to "confirmada") }
+        val vm = viewModel {
+            listOf(
+                candidatura("c1", "aceita", turnoId = "t1"), candidatura("c2", "aceita", turnoId = "t2"), candidatura("c3", "pendente"),
+                candidatura("c4", "recusada"), candidatura("c5", "aceita"), candidatura("c6", "aceita", turnoId = "t6"),
+            )
+        }
+
+        vm.carregar()
+
+        val lista = vm.estado.value.lista as ListaDeCandidaturas.Carregadas
+        assertEquals(listOf("c3"), lista.pendentes.map { it.id })
+        // Sem turno_id, ou com o turno fora da leitura, a aceita continua confirmada (o iOS só tira a de turno cancelado).
+        assertEquals(listOf("c2", "c5", "c6"), lista.confirmadas.map { it.id })
+        assertEquals(listOf("c1", "c4"), lista.anteriores.map { it.id })
+        assertTrue(lista.confirmadas.all { it.confirmada && !it.turnoCancelado })
+        assertTrue(lista.anteriores.none { it.confirmada })
     }
 }
