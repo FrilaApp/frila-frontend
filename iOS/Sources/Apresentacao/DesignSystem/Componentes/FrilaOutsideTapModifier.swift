@@ -51,6 +51,7 @@ final class FrilaOutsideTapCoordinator {
     private(set) var scopeFrame: CGRect = .zero
     private var anchors: [String: FrilaAnchorRecord] = [:]
     private var activeKeyboard: FrilaActiveKeyboardRecord?
+    private var formFieldFrames: [String: CGRect] = [:]
     private var keyboardPassThroughFrames: [String: CGRect] = [:]
     private(set) var isKeyboardVisible: Bool = false
 
@@ -117,9 +118,15 @@ final class FrilaOutsideTapCoordinator {
 
     /// Candidatos ativos incluem controles abertos, em recolhimento (R10) ou teclado focado neste escopo (R7).
     var hasActiveCandidates: Bool {
-        let hasOpenOrCollapsingAnchor = anchors.values.contains { $0.isOpen || $0.isCollapsing }
-        let hasKeyboard = (activeKeyboard != nil)
-        return hasOpenOrCollapsingAnchor || hasKeyboard
+        hasActiveInlineAnchors || hasActiveKeyboard
+    }
+
+    var hasActiveInlineAnchors: Bool {
+        anchors.values.contains { $0.isOpen || $0.isCollapsing }
+    }
+
+    var hasActiveKeyboard: Bool {
+        activeKeyboard != nil
     }
 
     func setKeyboardVisible(_ visible: Bool) {
@@ -264,6 +271,14 @@ final class FrilaOutsideTapCoordinator {
         self.activeKeyboard?.fieldFrame = frame
     }
 
+    func registerFormFieldFrame(id: String, frame: CGRect) {
+        formFieldFrames[id] = frame
+    }
+
+    func unregisterFormFieldFrame(id: String) {
+        formFieldFrames.removeValue(forKey: id)
+    }
+
     func registerKeyboardPassThrough(id: String, frame: CGRect) {
         keyboardPassThroughFrames[id] = frame
     }
@@ -348,11 +363,14 @@ final class FrilaOutsideTapCoordinator {
             return .ignore
         }
 
-        // Prioridade Q3 (R4): com teclado ativo, apenas o campo focado é protegido.
-        // Qualquer outro toque no escopo (inclusive dentro de roleta aberta) é outsideCandidate
-        // para fechar APENAS o teclado, consumindo o toque para que alvos abaixo não ajam.
+        // M21 (atualizado 03/12): com teclado ativo, protege o campo focado, outros campos de formulário
+        // registrados (troca de foco no 1º toque mantendo o teclado) e controles pass-through (ex.: olho da senha).
+        // Toque em área vazia fecha o teclado sem bloquear botões/links SwiftUI no reconhecimento simultâneo.
         if hasKeyboard {
             if let kb = activeKeyboard, !kb.fieldFrame.isEmpty, kb.fieldFrame.contains(point) {
+                return .protectedInside
+            }
+            if formFieldFrames.values.contains(where: { !$0.isEmpty && $0.contains(point) }) {
                 return .protectedInside
             }
             if keyboardPassThroughFrames.values.contains(where: { !$0.isEmpty && $0.contains(point) }) {
@@ -734,6 +752,9 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
         if preventedGestureRecognizer is UIPanGestureRecognizer {
             return false
         }
+        if coordinator.hasActiveKeyboard {
+            return false
+        }
         return true
     }
 
@@ -745,7 +766,7 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        if otherGestureRecognizer is UIPanGestureRecognizer {
+        if otherGestureRecognizer is UIPanGestureRecognizer || coordinator.hasActiveKeyboard {
             return true
         }
         return false
@@ -764,11 +785,26 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
         if otherGestureRecognizer is FrilaOutsideTapGestureRecognizer {
             return false
         }
-        // Só subordina controles quando o escopo possui candidatos ativos para fechamento
+        // Com teclado ativo, controles (botões, links, chaves, outros campos) devem agir já no 1º toque.
+        if coordinator.hasActiveKeyboard {
+            return false
+        }
+        // Só subordina controles quando o escopo possui âncoras inline (M20) ativas para fechamento
         guard coordinator.hasActiveCandidates else {
             return false
         }
         return true
+    }
+
+    private static func ehControleNativoOuCampo(_ view: UIView?) -> Bool {
+        var atual = view
+        while let v = atual {
+            if v is UIControl || v is UITextInput {
+                return true
+            }
+            atual = v.superview
+        }
+        return false
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -786,7 +822,15 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
             if className.contains("Keyboard") || className.contains("InputSet") {
                 return false
             }
+            if coordinator.hasActiveKeyboard && Self.ehControleNativoOuCampo(touchView) {
+                return false
+            }
         }
+
+        let deveConsumir = !coordinator.hasActiveKeyboard && coordinator.hasActiveInlineAnchors
+        self.delaysTouchesBegan = deveConsumir
+        self.delaysTouchesEnded = deveConsumir
+        self.cancelsTouchesInView = deveConsumir
 
         let pointInScope = scope.convert(touch.location(in: window), from: window)
         guard scope.bounds.contains(pointInScope) else { return false }
