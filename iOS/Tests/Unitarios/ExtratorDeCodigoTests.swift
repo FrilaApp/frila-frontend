@@ -52,30 +52,31 @@ struct ColarCodigoTests {
         CodigoViewModel(api: ApiClienteEmMemoria(cenario: .primeiroAcesso), email: "novo@frila.app")
     }
 
-    @Test("Colar preenche o campo com o código extraído")
+    @Test("Colagem nativa preenche o campo com o código extraído")
     func preenche() {
         let vm = criar()
-        vm.colar(["Seu código: 123-456"])
+        vm.codigo = "Seu código: 123-456"
         #expect(vm.codigo == "123456")
         #expect(vm.codigoValido)
         #expect(vm.avisoDeColagem == nil)
     }
 
-    @Test("Sem código válido: não preenche e avisa")
+    @Test("Colagem nativa sem código válido mantém o valor anterior e avisa")
     func semCodigo() {
         let vm = criar()
         vm.codigo = "12"
-        vm.colar(["nada por aqui"])
+        vm.codigo = "12nada por aqui"
         #expect(vm.codigo == "12")
         #expect(vm.avisoDeColagem != nil)
     }
 
-    @Test("Lista vazia avisa e um colar bom depois limpa o aviso")
-    func listaVazia() {
+    @Test("Colagem nativa válida depois de aviso limpa o aviso")
+    func limpaAvisoAoColarCodigoValido() {
         let vm = criar()
-        vm.colar([])
+        vm.codigo = "nada por aqui"
+        #expect(vm.codigo == "")
         #expect(vm.avisoDeColagem != nil)
-        vm.colar(["654321"])
+        vm.codigo = "654321"
         #expect(vm.avisoDeColagem == nil)
         #expect(vm.codigo == "654321")
     }

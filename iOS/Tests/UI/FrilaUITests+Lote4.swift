@@ -78,6 +78,7 @@ final class FrilaUITestsLote4: XCTestCase {
 
         let codigo = app.textFields["codigo-campo"]
         XCTAssertTrue(codigo.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Colar código"].exists, "Botão grande Colar deve ter sido removido")
 
         codigo.tap()
         codigo.press(forDuration: 1.2)

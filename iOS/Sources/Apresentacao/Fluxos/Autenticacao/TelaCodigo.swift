@@ -1,8 +1,8 @@
 import FrilaDominio
 import SwiftUI
 
-/// Confirmação do código (#13, T6b do redesign): título, as seis caixas, o Colar do sistema, o reenvio e, ancorados
-/// embaixo, a mensagem do envio e o botão "Entrar". Sem a ilustração do Fabrício (precisaria de asset novo).
+/// Confirmação do código (#13, T6b do redesign): título, as seis caixas (com colagem nativa por toque longo),
+/// o reenvio e, ancorados embaixo, a mensagem do envio e o botão "Entrar". Sem a ilustração do Fabrício (precisaria de asset novo).
 public struct TelaCodigo: View {
     @Bindable var viewModel: CodigoViewModel
     var aoVoltar: () -> Void
@@ -12,9 +12,6 @@ public struct TelaCodigo: View {
 
     /// 56 pt: o passo da grade de 8 acima do campo de 48, para o dígito em `.title2` respirar.
     private static let alturaDaCaixa: CGFloat = 56
-    /// O Colar do sistema cresce por escala (1,85 dá o alvo de 48 pt); o quadro reserva o lugar dele.
-    private static let escalaDoColar: CGFloat = 1.85
-    @ScaledMetric(relativeTo: .body) private var alturaDoBotaoColar: CGFloat = 26 * 1.85
     @State private var concluido = false
     @State private var codigoComErro: String?
 
@@ -45,9 +42,6 @@ public struct TelaCodigo: View {
                         caixasDeCodigo
                             .padding(.top, FrilaEspaco.item)
                             .id(Self.idDasCaixas)
-
-                        botaoColar
-                            .padding(.top, FrilaEspaco.bloco)
 
                         // Reenvio (logo abaixo das caixas)
                         blocoReenvio
@@ -237,24 +231,6 @@ public struct TelaCodigo: View {
             .accessibilityIdentifier("codigo-campo")
         }
         .frilaFormField(id: "codigo-acesso", isFocused: campoFocado, onDismiss: { campoFocado = false })
-    }
-
-    /// Controle nativo: cola sem o aviso "Permitir colar" e sem ler a área de transferência por baixo dos panos.
-    /// O sistema só aceita tinta, forma e rótulo; o tamanho vem da escala, a partir da borda esquerda, e o quadro reserva
-    /// o lugar dele (valor padrão da chave "Tamanho do Colar" do Laboratório do Fabrício: alvo, 1,85). Com texto grande
-    /// ele fica no tamanho do sistema, que já passa do alvo.
-    private var botaoColar: some View {
-        PasteButton(payloadType: String.self) { textos in
-            viewModel.colar(textos)
-        }
-        .labelStyle(.titleAndIcon)
-        .buttonBorderShape(.capsule)
-        .tint(FrilaCor.texto)
-        // Com texto grande o próprio controle já cresce (e passa dos 48 pt): sem a escala extra, ele cabe na largura.
-        .scaleEffect(tamanhoDoTexto.isAccessibilitySize ? 1 : Self.escalaDoColar, anchor: .leading)
-        .frame(height: tamanhoDoTexto.isAccessibilitySize ? nil : alturaDoBotaoColar, alignment: .leading)
-        .accessibilityLabel(Text("Colar código", bundle: bundleApresentacao))
-        .accessibilityIdentifier("codigo-colar")
     }
 
     private func caractereNoIndice(_ indice: Int) -> String {

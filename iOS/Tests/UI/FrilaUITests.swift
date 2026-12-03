@@ -689,11 +689,10 @@ final class AutenticacaoUITests: XCTestCase {
         let tfCodigo = app.textFields["Código de acesso"]
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
 
-        // O controle nativo de colar existe, com o rótulo do VoiceOver e alvo de pelo menos 44 pt
-        let colar = app.buttons["Colar código"]
-        XCTAssertTrue(colar.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertGreaterThanOrEqual(colar.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(colar.frame.width, 44)
+        // O botão grande Colar foi removido; o campo das 6 caixas mantém alvo de pelo menos 44 pt
+        XCTAssertFalse(app.buttons["Colar código"].exists)
+        XCTAssertGreaterThanOrEqual(tfCodigo.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(tfCodigo.frame.width, 44)
 
         // A tela continua funcionando: digitar o código segue valendo como antes
         tfCodigo.tap()

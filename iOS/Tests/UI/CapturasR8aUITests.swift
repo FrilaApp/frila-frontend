@@ -58,12 +58,10 @@ final class CapturasR8aUITests: XCTestCase {
     private func codigo(ax5: Bool) {
         let app = iniciar(["-FRILA_ENTRADA", "-FRILA_SCENARIO", "primeiro-acesso"], ax5: ax5)
         entrar(app)
-        let colar = app.buttons["Colar código"]
-        XCTAssertTrue(colar.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertGreaterThanOrEqual(colar.frame.height, 44, "o Colar tem alvo de ao menos 44 pt")
-        XCTAssertLessThanOrEqual(colar.frame.maxX, app.windows.firstMatch.frame.width, "o Colar cabe na largura da tela")
-        // O Colar fica abaixo das caixas: em AX5 uma rolagem o traz para a tela.
-        if ax5 { rolar(app) }
+        let campo = app.textFields["codigo-campo"]
+        XCTAssertTrue(campo.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertGreaterThanOrEqual(campo.frame.height, 44, "o campo do código tem alvo de ao menos 44 pt")
+        XCTAssertFalse(app.buttons["Colar código"].exists, "botão grande Colar foi removido")
         capturar("codigo-colar", ax5)
     }
 

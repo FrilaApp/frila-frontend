@@ -20,18 +20,44 @@ public final class CodigoViewModel {
     private let api: any ApiCliente
     public let email: String
     public let modo: Modo
+    @ObservationIgnored
+    private var ignorandoDidSetDoCodigo: Bool = false
+
     public var codigo: String = "" {
         didSet {
-            let apenasDigitos = codigo.filter(\.isNumber)
-            if apenasDigitos != codigo || apenasDigitos.count > ExtratorDeCodigo.tamanho,
-               let extraido = ExtratorDeCodigo.extrair(de: codigo) {
-                codigo = extraido
+            if ignorandoDidSetDoCodigo {
+                ignorandoDidSetDoCodigo = false
                 return
             }
+            let apenasDigitos = codigo.filter(\.isNumber)
+            if apenasDigitos != codigo || apenasDigitos.count > ExtratorDeCodigo.tamanho {
+                if let extraido = ExtratorDeCodigo.extrair(de: codigo) {
+                    avisoDeColagem = nil
+                    erro = nil
+                    erroRejeitaOCodigo = false
+                    ignorandoDidSetDoCodigo = true
+                    codigo = extraido
+                    return
+                }
+                // Colagem nativa sem código de 6 dígitos (ex.: texto sem números ou incompleto) preserva o valor anterior e avisa.
+                if (apenasDigitos != codigo || codigo.count - oldValue.count > 1),
+                   apenasDigitos.count < ExtratorDeCodigo.tamanho {
+                    avisoDeColagem = String(localized: "Não encontramos um código de 6 números no que você colou. Copie os 6 números do e-mail e cole novamente.", bundle: bundleApresentacao)
+                    ignorandoDidSetDoCodigo = true
+                    codigo = oldValue
+                    return
+                }
+            }
             if apenasDigitos.count > ExtratorDeCodigo.tamanho {
+                avisoDeColagem = nil
+                ignorandoDidSetDoCodigo = true
                 codigo = String(apenasDigitos.prefix(ExtratorDeCodigo.tamanho))
             } else if apenasDigitos != codigo {
+                avisoDeColagem = nil
+                ignorandoDidSetDoCodigo = true
                 codigo = apenasDigitos
+            } else if codigo != oldValue {
+                avisoDeColagem = nil
             }
         }
     }
@@ -112,25 +138,6 @@ public final class CodigoViewModel {
             return String(localized: "Vazio", bundle: bundleApresentacao)
         }
         return codigo.map(String.init).joined(separator: ", ")
-    }
-
-    /// Recebe o que o `PasteButton` entregou. Só o código extraído é guardado; o resto do texto é descartado.
-    public func colar(_ textos: [String]) {
-        var encontrado: String?
-        for texto in textos {
-            if let codigoExtraido = ExtratorDeCodigo.extrair(de: texto) {
-                encontrado = codigoExtraido
-                break
-            }
-        }
-        guard let encontrado else {
-            avisoDeColagem = String(localized: "Não encontramos um código no que você copiou. Copie os 6 números do e-mail e toque em Colar.", bundle: bundleApresentacao)
-            return
-        }
-        avisoDeColagem = nil
-        erro = nil
-        erroRejeitaOCodigo = false
-        codigo = encontrado
     }
 
     /// O que o VoiceOver anuncia depois de um reenvio: só o sucesso. Com erro (ou sem reenvio, no `guard` da contagem),
