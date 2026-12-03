@@ -27,7 +27,7 @@ fun podeAvisarACaminho(turno: ItemTurno, agora: Instant): Boolean {
 object TextosACaminho {
     const val BOTAO = "Estou a caminho"
     const val AVISANDO = "Avisando…"
-    const val ERRO_FORA_DA_JANELA = "O aviso a caminho só pode ser enviado de 3 horas antes até 15 minutos após o início do turno."
+    const val ERRO_FORA_DA_JANELA = "O aviso a caminho só pode ser enviado de 3 horas antes do início até 15 minutos depois do início ou da sua confirmação, o que vier por último."
     const val ERRO_SEM_REDE = "Sem conexão. Tente de novo quando a internet voltar."
     const val ERRO_CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, o aviso não pode ser enviado."
     const val ERRO_GENERICO = "Não foi possível enviar o aviso. Tente novamente."

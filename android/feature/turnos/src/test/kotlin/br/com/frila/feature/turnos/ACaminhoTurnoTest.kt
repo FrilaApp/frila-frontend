@@ -252,7 +252,10 @@ class ACaminhoTurnoTest {
 
     @Test
     fun `422 fora da janela vira o texto da janela`() =
-        recusaEsperada(recusa(HttpStatusCode.UnprocessableEntity, "a_caminho_fora_da_janela"), TextosACaminho.ERRO_FORA_DA_JANELA)
+        recusaEsperada(
+            recusa(HttpStatusCode.UnprocessableEntity, "a_caminho_fora_da_janela"),
+            "O aviso a caminho só pode ser enviado de 3 horas antes do início até 15 minutos depois do início ou da sua confirmação, o que vier por último.",
+        )
 
     @Test
     fun `403 conta suspensa vira o texto da suspensao`() =
