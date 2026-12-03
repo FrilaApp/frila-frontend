@@ -49,13 +49,90 @@ class CodigoViewModelTest {
         return viewModel to armazenamento
     }
 
-    @Test
-    fun `aoMudarCodigo so aceita digitos e limita a 6 caracteres`() {
-        val (viewModel, _) = viewModelComEngine(MockEngine { respond("{}", HttpStatusCode.OK) })
+    private fun viewModelSemRede() = viewModelComEngine(MockEngine { respond("{}", HttpStatusCode.OK) }).first
 
-        viewModel.aoMudarCodigo("1a2b3c4d5e6f7g")
+    @Test
+    fun `digitar um digito por vez monta o codigo e o setimo digito e ignorado`() {
+        val viewModel = viewModelSemRede()
+        var campo = ""
+        for (digito in "1234567") {
+            viewModel.aoMudarCodigo(campo + digito)
+            campo = viewModel.estado.value.codigo
+        }
 
         assertEquals("123456", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar so o codigo preenche o campo`() {
+        val viewModel = viewModelSemRede()
+
+        viewModel.aoMudarCodigo("482913")
+
+        assertEquals("482913", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar o codigo no meio de um texto com outros numeros pega so o grupo de 6`() {
+        val viewModel = viewModelSemRede()
+
+        viewModel.aoMudarCodigo("Pedido 12, seu código Frila: 482913. Não compartilhe")
+
+        assertEquals("482913", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar dois grupos de 6 diferentes nao preenche e avisa`() {
+        val viewModel = viewModelSemRede()
+        viewModel.aoMudarCodigo("12")
+
+        viewModel.aoMudarCodigo("123456 ou 654321")
+
+        assertEquals("12", viewModel.estado.value.codigo)
+        assertEquals(AVISO_NAO_ENCONTRAMOS_CODIGO, viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar texto sem grupo de 6 nao preenche e avisa`() {
+        val viewModel = viewModelSemRede()
+
+        viewModel.aoMudarCodigo("sem código aqui, 12345")
+
+        assertEquals("", viewModel.estado.value.codigo)
+        assertEquals(AVISO_NAO_ENCONTRAMOS_CODIGO, viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar 7 digitos seguidos nao preenche e avisa`() {
+        val viewModel = viewModelSemRede()
+
+        viewModel.aoMudarCodigo("1234567")
+
+        assertEquals("", viewModel.estado.value.codigo)
+        assertEquals(AVISO_NAO_ENCONTRAMOS_CODIGO, viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `um codigo bom depois do aviso limpa o aviso`() {
+        val viewModel = viewModelSemRede()
+        viewModel.aoMudarCodigo("nada por aqui")
+
+        viewModel.aoMudarCodigo("Código 654321")
+
+        assertEquals("654321", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `o texto do aviso e o do iOS`() {
+        // iOS CodigoViewModel.swift:122
+        assertEquals(
+            "Não encontramos um código no que você copiou. Copie os 6 números do e-mail e toque em Colar.",
+            AVISO_DE_COLAGEM,
+        )
     }
 
     @Test
@@ -679,4 +756,8 @@ class CodigoViewModelTest {
         }
     }
 
+    private companion object {
+        const val AVISO_NAO_ENCONTRAMOS_CODIGO =
+            "Não encontramos um código no que você copiou. Copie os 6 números do e-mail e toque em Colar."
+    }
 }

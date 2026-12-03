@@ -25,6 +25,10 @@ import java.time.Instant
 private const val TAMANHO_CODIGO = 6
 private const val LIMITE_REENVIOS = 3
 
+/** Texto do iOS (`CodigoViewModel.swift:122`), igual. */
+internal const val AVISO_DE_COLAGEM =
+    "Não encontramos um código no que você copiou. Copie os 6 números do e-mail e toque em Colar."
+
 /** Quanto tempo o código vale depois de enviado: 10 min, igual a `CodigoViewModel.validadeDoCodigo` do iOS. */
 private val VALIDADE_DO_CODIGO: Duration = Duration.ofSeconds(600)
 
@@ -90,9 +94,28 @@ class CodigoViewModel(
     private var verificacao: Job? = null
     private var codigoComErro: String? = null
 
-    /** Devolve a verificação disparada quando o código chega aos 6 dígitos (como o iOS), ou `null`. */
+    /**
+     * Só números, até 6 (ou um dígito além dos 6 já digitados), segue como antes: é digitação. Qualquer outra mudança é colagem: só
+     * entra o código que o [ExtratorDeCodigo] achar (um grupo de exatamente 6 números, regra do iOS); sem ele,
+     * o campo fica como estava e [EstadoCodigo.avisoDeColagem] avisa. O campo repassa o texto sem filtro.
+     */
     fun aoMudarCodigo(novoCodigo: String): Job? {
-        val somenteDigitos = novoCodigo.filter { it.isDigit() }.take(TAMANHO_CODIGO)
+        val atual = _estado.value.codigo
+        val digitando = novoCodigo.all { it.isDigit() } && (novoCodigo.length <= TAMANHO_CODIGO || novoCodigo.length - atual.length <= 1)
+        if (digitando) {
+            definirCodigo(novoCodigo.take(TAMANHO_CODIGO))
+            return null
+        }
+        val extraido = ExtratorDeCodigo.extrair(novoCodigo)
+        if (extraido == null) {
+            _estado.update { it.copy(avisoDeColagem = AVISO_DE_COLAGEM) }
+        } else {
+            definirCodigo(extraido)
+        }
+        return null
+    }
+
+    private fun definirCodigo(somenteDigitos: String) {
         val mudou = somenteDigitos != _estado.value.codigo
         if (mudou) {
             codigoComErro = null
@@ -101,10 +124,10 @@ class CodigoViewModel(
             it.copy(
                 codigo = somenteDigitos,
                 erro = null,
+                avisoDeColagem = null,
                 codigoBloqueadoPorErro = codigoComErro != null && somenteDigitos == codigoComErro,
             )
         }
-        return null
     }
 
     fun confirmarCodigo(): Job? {

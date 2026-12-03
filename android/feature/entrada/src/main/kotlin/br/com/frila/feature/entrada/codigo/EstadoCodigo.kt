@@ -35,4 +35,6 @@ data class EstadoCodigo(
     val dispositivoLembrado: Boolean = false,
     val codigoBloqueadoPorErro: Boolean = false,
     val atingiuLimiteReenvios: Boolean = false,
+    /** O que foi colado não tinha um código (um grupo de exatamente 6 números): nada foi preenchido. */
+    val avisoDeColagem: String? = null,
 )
