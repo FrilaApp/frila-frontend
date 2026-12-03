@@ -16,8 +16,10 @@ private val FORMATO_DATA_HORARIO: DateTimeFormatter = DateTimeFormatter.ofPatter
 private val FORMATO_HORARIO: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * v1SJQkm7: o intervalo do turno no fuso de Brasília, como o `FormatadorFrila.intervalo` do iOS: "20/11 18:00 – 23:00", e com o dia
- * do fim quando ele passa da meia-noite ("20/11 22:00 – 21/11 02:00"). Sem fim legível, só o início.
+ * v1SJQkm7: o intervalo do turno no fuso de Brasília: "20/11 18:00 – 23:00", e com a data do fim quando ele passa da meia-noite
+ * ("20/11 22:00 – 21/11 02:00"). Sem fim legível, só o início. Só o fuso coincide com o `FormatadorFrila.intervalo` do iOS
+ * (`FormatadorFrila.swift:22-26`), que usa o dia da semana nos dois extremos ("qui 18:00 – qui 23:00"); o formato fica pendente de
+ * decisão (item 375).
  */
 internal fun intervaloDoTurno(inicio: Instant, fim: Instant?): String {
     val inicioLocal = inicio.atZone(FUSO_BRASILIA)
