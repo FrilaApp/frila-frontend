@@ -166,8 +166,8 @@ struct SegurancaDoCodigoTests {
     func telaCodigoConfiguraColagemEAcessibilidade() throws {
         let tela = try #require(try Self.arquivosSwift().first { $0.nome.contains("TelaCodigo.swift") })
         let codigo = tela.linhas.joined(separator: "\n")
-        #expect(codigo.contains(".textContentType(.oneTimeCode)"))
-        #expect(codigo.contains(".accessibilityValue(viewModel.textoAcessibilidadeCodigo)"))
-        #expect(codigo.contains(".accessibilityIdentifier(\"codigo-campo\")"))
+        #expect(codigo.contains(".textContentType(.oneTimeCode)") || codigo.contains("textContentType = .oneTimeCode"))
+        #expect(codigo.contains("viewModel.textoAcessibilidadeCodigo"))
+        #expect(codigo.contains("\"codigo-campo\""))
     }
 }

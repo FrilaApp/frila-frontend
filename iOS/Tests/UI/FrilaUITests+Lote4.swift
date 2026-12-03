@@ -78,6 +78,7 @@ final class FrilaUITestsLote4: XCTestCase {
 
         let codigo = app.textFields["codigo-campo"]
         XCTAssertTrue(codigo.waitForExistence(timeout: 10))
+        XCTAssertGreaterThanOrEqual(codigo.frame.height, 56, "Campo deve cobrir toda a altura das caixas (56 pt)")
         XCTAssertFalse(app.buttons["Colar código"].exists, "Botão grande Colar deve ter sido removido")
 
         codigo.tap()

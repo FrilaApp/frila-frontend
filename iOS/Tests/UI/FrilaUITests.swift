@@ -674,7 +674,7 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(elemento.isHittable)
     }
 
-    func testTelaDoCodigoTemBotaoColarComRotuloEAlvoMinimo() {
+    func testTelaDoCodigoSemBotaoColarComAlvoMinimo() {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_ENTRADA", "-FRILA_SCENARIO", "primeiro-acesso"]
         app.launch()

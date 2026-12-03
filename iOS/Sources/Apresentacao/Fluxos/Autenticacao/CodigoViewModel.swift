@@ -40,7 +40,7 @@ public final class CodigoViewModel {
                     return
                 }
                 // Colagem nativa sem código de 6 dígitos (ex.: texto sem números ou incompleto) preserva o valor anterior e avisa.
-                if (apenasDigitos != codigo || codigo.count - oldValue.count > 1),
+                if apenasDigitos != codigo,
                    apenasDigitos.count < ExtratorDeCodigo.tamanho {
                     avisoDeColagem = String(localized: "Não encontramos um código de 6 números no que você colou. Copie os 6 números do e-mail e cole novamente.", bundle: bundleApresentacao)
                     ignorandoDidSetDoCodigo = true

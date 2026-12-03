@@ -1,5 +1,6 @@
 import FrilaDominio
 import SwiftUI
+import UIKit
 
 /// Confirmação do código (#13, T6b do redesign): título, as seis caixas (com colagem nativa por toque longo),
 /// o reenvio e, ancorados embaixo, a mensagem do envio e o botão "Entrar". Sem a ilustração do Fabrício (precisaria de asset novo).
@@ -7,7 +8,7 @@ public struct TelaCodigo: View {
     @Bindable var viewModel: CodigoViewModel
     var aoVoltar: () -> Void
     var aoConcluir: (DestinoCodigo) -> Void
-    @FocusState private var campoFocado: Bool
+    @State private var campoFocado: Bool = false
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
     /// 56 pt: o passo da grade de 8 acima do campo de 48, para o dígito em `.title2` respirar.
@@ -188,47 +189,37 @@ public struct TelaCodigo: View {
     }
 
     private var caixasDeCodigo: some View {
-        ZStack {
-            // Seis caixas de código: a da vez tem o contorno de 2 pt em tinta, como o foco dos campos; com erro, todas.
-            // Fica atrás e sem hit-testing para o toque e o toque longo (menu nativo Colar) irem direto para o TextField.
-            HStack(spacing: FrilaEspaco.item) {
-                ForEach(0..<6, id: \.self) { indice in
-                    let caractere = caractereNoIndice(indice)
-                    let estaAtiva = campoFocado && indice == viewModel.codigo.count
-                    let destacada = temErroNoCodigo || estaAtiva
+        // Seis caixas de código: a da vez tem o contorno de 2 pt em tinta, como o foco dos campos; com erro, todas.
+        // Fica sem hit-testing com o UITextField invisível em .overlay para cobrir a altura toda das caixas (inclusive em AX5).
+        HStack(spacing: FrilaEspaco.item) {
+            ForEach(0..<6, id: \.self) { indice in
+                let caractere = caractereNoIndice(indice)
+                let estaAtiva = campoFocado && indice == viewModel.codigo.count
+                let destacada = temErroNoCodigo || estaAtiva
 
-                    Text(verbatim: caractere)
-                        .font(Font.title2.weight(.semibold).monospacedDigit())
-                        .minimumScaleFactor(0.8)
-                        .lineLimit(1)
-                        .foregroundStyle(FrilaCor.texto)
-                        .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
-                        .background(FrilaCor.superficieDoCampo, in: RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-                                .strokeBorder(destacada ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: destacada ? 2 : 1)
-                        )
-                        .accessibilityHidden(true)
-                }
+                Text(verbatim: caractere)
+                    .font(Font.title2.weight(.semibold).monospacedDigit())
+                    .minimumScaleFactor(0.8)
+                    .lineLimit(1)
+                    .foregroundStyle(FrilaCor.texto)
+                    .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
+                    .background(FrilaCor.superficieDoCampo, in: RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
+                            .strokeBorder(destacada ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: destacada ? 2 : 1)
+                    )
+                    .accessibilityHidden(true)
             }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-
-            // Campo invisível por cima para captura de teclado, .oneTimeCode e menu nativo de colagem (toque longo)
-            TextField(text: $viewModel.codigo, prompt: Text("Código de acesso", bundle: bundleApresentacao)) {
-                Text("Código de acesso", bundle: bundleApresentacao)
-            }
-            .keyboardType(.numberPad)
-            .textContentType(.oneTimeCode)
-            .focused($campoFocado)
-            .foregroundStyle(.clear)
-            .tint(.clear)
-            .opacity(0.015)
-            .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
-            .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
-            .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
-            .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
-            .accessibilityIdentifier("codigo-campo")
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .overlay {
+            CampoCodigoNativo(
+                texto: $viewModel.codigo,
+                focado: $campoFocado,
+                valorAcessibilidade: viewModel.textoAcessibilidadeCodigo
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frilaFormField(id: "codigo-acesso", isFocused: campoFocado, onDismiss: { campoFocado = false })
     }
@@ -408,5 +399,111 @@ private extension View {
         } else {
             self
         }
+    }
+}
+
+/// `UITextField` invisível que preenche toda a área das 6 caixas (inclusive em AX5),
+/// garantindo alvo >= 56 pt para toque, `.oneTimeCode` e menu nativo `Colar` ao segurar em qualquer ponto.
+private struct CampoCodigoNativo: UIViewRepresentable {
+    @Binding var texto: String
+    @Binding var focado: Bool
+    var valorAcessibilidade: String
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIView(context: Context) -> CampoCodigoUITextField {
+        let campo = CampoCodigoUITextField()
+        campo.delegate = context.coordinator
+        campo.keyboardType = .numberPad
+        campo.textContentType = .oneTimeCode
+        campo.autocorrectionType = .no
+        campo.spellCheckingType = .no
+        campo.smartDashesType = .no
+        campo.smartQuotesType = .no
+        campo.textColor = .clear
+        campo.tintColor = .clear
+        campo.backgroundColor = .clear
+        campo.borderStyle = .none
+        campo.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        campo.setContentHuggingPriority(.defaultLow, for: .vertical)
+        campo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        campo.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        campo.accessibilityLabel = String(localized: "Código de acesso", bundle: bundleApresentacao)
+        campo.accessibilityHint = String(localized: "Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao)
+        campo.accessibilityIdentifier = "codigo-campo"
+        campo.accessibilityValue = valorAcessibilidade
+        campo.addTarget(context.coordinator, action: #selector(Coordinator.textoMudou(_:)), for: .editingChanged)
+        return campo
+    }
+
+    func updateUIView(_ uiView: CampoCodigoUITextField, context: Context) {
+        context.coordinator.parent = self
+        if uiView.text != texto {
+            uiView.text = texto
+        }
+        uiView.accessibilityValue = valorAcessibilidade
+        if focado, !uiView.isFirstResponder {
+            DispatchQueue.main.async {
+                if !uiView.isFirstResponder, uiView.window != nil {
+                    uiView.becomeFirstResponder()
+                }
+            }
+        } else if !focado, uiView.isFirstResponder {
+            DispatchQueue.main.async {
+                if uiView.isFirstResponder {
+                    uiView.resignFirstResponder()
+                }
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: CampoCodigoNativo
+
+        init(_ parent: CampoCodigoNativo) {
+            self.parent = parent
+        }
+
+        @objc func textoMudou(_ sender: UITextField) {
+            let novoTexto = sender.text ?? ""
+            if parent.texto != novoTexto {
+                parent.texto = novoTexto
+            }
+            if sender.text != parent.texto {
+                sender.text = parent.texto
+            }
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            if !parent.focado {
+                DispatchQueue.main.async {
+                    self.parent.focado = true
+                }
+            }
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            if parent.focado {
+                DispatchQueue.main.async {
+                    self.parent.focado = false
+                }
+            }
+        }
+    }
+}
+
+private final class CampoCodigoUITextField: UITextField {
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+    }
+
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        .zero
+    }
+
+    override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
+        []
     }
 }
