@@ -58,7 +58,7 @@ class EstiloDoSeloDaCandidaturaTest {
         vm.carregar()
 
         val lista = vm.estado.value.lista as ListaDeCandidaturas.Carregadas
-        val itens = (lista.pendentes + lista.anteriores).associateBy { it.id }
+        val itens = (lista.pendentes + lista.confirmadas + lista.anteriores).associateBy { it.id }
         assertEquals(EstiloDoSelo.ENCERRADO, estiloDoSelo(itens.getValue("c1")))
         assertEquals(EstiloDoSelo.CONFIRMADO, estiloDoSelo(itens.getValue("c2")))
     }
