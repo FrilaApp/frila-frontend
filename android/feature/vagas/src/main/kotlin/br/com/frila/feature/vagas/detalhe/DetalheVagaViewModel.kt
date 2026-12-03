@@ -50,9 +50,20 @@ class DetalheVagaViewModel(
         escopoDeTrabalho.launch {
             try {
                 val lido = servicoVagas.detalheVaga(vagaId)
-                _estado.update { if (it.detalhe == null) it.copy(detalhe = lido) else it }
+                val aberta = lido.estado == AberturaDeVagaViewModel.ESTADO_PUBLICADA && lido.posicoesAbertas > 0
+                // Só deixa de marcar como indisponível quem já tem candidatura confirmada ou pendente por seleção: a que confirma antes desta
+                // leitura voltar deixa a vaga sem posição aberta por causa dela, e o aviso "não está mais disponível" mentiria. ENVIANDO e ERRO
+                // são "sem candidatura" (nada foi obtido nem confirmado); se o envio em voo confirmar depois, `candidatar` desfaz o aviso.
+                _estado.update {
+                    if (it.detalhe == null) it.copy(detalhe = lido, indisponivel = !aberta && !it.temCandidatura()) else it
+                }
             } catch (erro: CancellationException) {
                 throw erro
+            } catch (erro: ErroDaApi) {
+                // `404`: a vaga não existe mais para esta pessoa (iOS `.naoEncontrada`). Qualquer outra falha (rede, 5xx...) fica silenciosa.
+                if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO) {
+                    _estado.update { if (!it.temCandidatura()) it.copy(indisponivel = true) else it }
+                }
             } catch (_: Exception) {
                 // Fica o que veio do feed.
             }
@@ -94,6 +105,8 @@ class DetalheVagaViewModel(
                 _estado.update {
                     it.copy(
                         statusCandidatura = if (confirmada) StatusCandidatura.CONFIRMADA else StatusCandidatura.PENDENTE,
+                        // Quem acabou de conseguir (ou pedir) o turno não vê "não está mais disponível", nem se a leitura chegou antes.
+                        indisponivel = false,
                         contato = resultado.contato,
                         mensagem = if (confirmada) {
                             "Candidatura confirmada! Confira o contato abaixo."
@@ -127,7 +140,7 @@ class DetalheVagaViewModel(
             } catch (_: Exception) {
                 // Resposta que não decodifica não é ErroDaApi: sem isto a tela ficava em "enviando".
                 _estado.update {
-                    it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = "Não foi possível enviar sua candidatura. Tente de novo em instantes.")
+                    it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = "Não foi possível enviar a candidatura. Tente de novo.")
                 }
             }
         }
@@ -184,11 +197,11 @@ class DetalheVagaViewModel(
                     "Não é possível assumir dois turnos ao mesmo tempo."
             "perfil_suspenso" -> MENSAGEM_SUSPENSAO
             "funcao_incompativel" -> "Esta vaga exige uma função que não está cadastrada no seu perfil profissional."
-            else -> "Você não está elegível para este turno."
+            else -> "Você não cumpre todos os critérios necessários para se candidatar a esta vaga."
         }
         CodigoErroAPI.NAO_ENCONTRADO -> "Esta vaga não está mais disponível. Volte para a lista e escolha outra."
         CodigoErroAPI.SEM_REDE -> "Não foi possível confirmar o envio. Tente de novo quando a conexão voltar."
-        else -> "Não foi possível enviar sua candidatura. Tente de novo em instantes."
+        else -> "Não foi possível enviar a candidatura. Tente de novo."
     }
 
     private companion object {
@@ -197,3 +210,7 @@ class DetalheVagaViewModel(
                 "O motivo e o caminho para contestar ficam na área da sua conta."
     }
 }
+
+/** Candidatura obtida: confirmada, ou pendente de seleção. `NENHUMA`, `ENVIANDO` e `ERRO` não obtiveram nada. */
+private fun EstadoDetalheVaga.temCandidatura() =
+    statusCandidatura == StatusCandidatura.CONFIRMADA || statusCandidatura == StatusCandidatura.PENDENTE

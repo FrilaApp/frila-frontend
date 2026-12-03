@@ -130,6 +130,15 @@ class KoinGrafoTest : KoinTest {
         assertNotNull(get<CheckinViewModel> { parametersOf("turno-1", null) })
     }
 
+    /** qmheBhAK: o repositório do feed recebe a página seguinte; sem ela o feed iria direto ao serviço e perderia a guarda da sessão. */
+    @Test
+    fun `o repositorio do feed do grafo pagina pela rede`() {
+        startKoin { modules(modulosDeTeste) }
+
+        val campo = RepositorioVagas::class.java.getDeclaredField("buscarPaginaNaRede").apply { isAccessible = true }
+        assertNotNull(campo.get(get<RepositorioVagas>()))
+    }
+
     @Test
     fun `ClienteSupabase e um singleton compartilhado entre os servicos`() {
         startKoin { modules(modulosDeTeste) }
@@ -175,6 +184,25 @@ class KoinGrafoTest : KoinTest {
         assertTrue(resultado.corrotinasCanceladas)
         job.join()
         assertTrue(job.isCancelled)
+    }
+
+    /** #793: o aviso de recusa que o grafo dá ao cliente chega ao coordenador, que está no mesmo grafo, sem ciclo ao montar. */
+    @Test
+    fun `a recusa do refresh avisada pelo cliente passa pela limpeza do Sair`() = kotlinx.coroutines.runBlocking {
+        startKoin { modules(modulosDeTeste) }
+        val gestor = get<GestorClienteKtor>()
+        val escopo = get<kotlinx.coroutines.CoroutineScope>(org.koin.core.qualifier.named(ESCOPO_DA_SESSAO))
+        val job = escopo.launch { kotlinx.coroutines.delay(60_000) }
+        val antigo = gestor.clienteAtual
+        val aviso = ClienteSupabase::class.java.getDeclaredField("aoRecusarSessao").apply { isAccessible = true }.get(antigo)
+
+        @Suppress("UNCHECKED_CAST")
+        (aviso as () -> Unit).invoke()
+
+        assertTrue(antigo.estaFechado, "o cliente da sessão recusada continuou aberto")
+        assertTrue(gestor.clienteAtual !== antigo)
+        job.join()
+        assertTrue(job.isCancelled, "o escopo da sessão seguiu vivo")
     }
 
     @Test

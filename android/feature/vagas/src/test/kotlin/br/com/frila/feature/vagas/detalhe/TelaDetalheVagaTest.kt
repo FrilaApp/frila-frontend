@@ -2,10 +2,12 @@ package br.com.frila.feature.vagas.detalhe
 
 import android.content.Intent
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -127,7 +129,7 @@ class TelaDetalheVagaTest {
 
         compose.onNodeWithText("Garçom").assertIsDisplayed()
         compose.onNodeWithText("Bar do Zé").assertIsDisplayed()
-        compose.onNodeWithText("Modo urgência: confirmação na hora").assertIsDisplayed()
+        compose.onNodeWithText("Se aceitar, o turno é seu.").assertIsDisplayed()
         // Sem rótulo: o ícone basta na leitura (o local e a região na mesma linha, a distância logo abaixo).
         compose.onNode(hasText("SQN 108, Asa Norte", substring = true)).assertExists()
         compose.onNode(hasText("4,2 km", substring = true)).assertExists()
@@ -155,7 +157,7 @@ class TelaDetalheVagaTest {
             }
         }
 
-        compose.onNodeWithText("Modo seleção: contratante escolhe depois").assertIsDisplayed()
+        compose.onNodeWithText("O estabelecimento escolhe entre os interessados.").assertIsDisplayed()
         compose.onNodeWithText("Candidatar-se").assertExists().assertIsEnabled()
     }
 
@@ -705,7 +707,8 @@ class TelaDetalheVagaTest {
     @Test
     fun `aberta pelo feed, se a leitura do detalhe falha a tela segue com o que veio do feed e sem erro`() {
         compose.setContent {
-            FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"nao_encontrado","message":"x"}""", HttpStatusCode.NotFound)) }
+            // Falha de rede/servidor (um 404 agora diz que a vaga não está mais disponível: item 160).
+            FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"erro_interno","message":"x"}""", HttpStatusCode.InternalServerError)) }
         }
         compose.waitForIdle()
         Thread.sleep(300)
@@ -754,6 +757,82 @@ class TelaDetalheVagaTest {
         assertEquals(0, compose.onAllNodesWithText("Rateio dos 10%", substring = true).fetchSemanticsNodes().size)
     }
 
+    // ---- 3k9E6ojp: tocar no nome da casa abre o perfil público, uma vez só ----
+
+    @Test
+    fun `tocar no nome da casa abre o perfil dela uma vez, mesmo com dois toques`() {
+        val abertos = mutableListOf<String>()
+        val viewModel = criarViewModel(criarVaga())
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModel, aoAbrirPerfilDaCasa = { abertos += it }) } }
+
+        compose.onNodeWithTag(TAG_ABRIR_PERFIL_DA_CASA)
+            .assertHasClickAction()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assert(hasText("Bar do Zé"))
+            .performClick()
+        compose.onNodeWithTag(TAG_ABRIR_PERFIL_DA_CASA).performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf("e1"), abertos)
+    }
+
+    @Test
+    fun `sem o caminho do perfil o nome da casa e so titulo, sem toque`() {
+        val viewModel = criarViewModel(criarVaga())
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModel) } }
+
+        compose.onNodeWithTag(TAG_ABRIR_PERFIL_DA_CASA)
+            .assertHasNoClickAction()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assert(hasText("Bar do Zé"))
+    }
+
+    // ── A vaga aberta pelo feed que já não está disponível (DLjTVc2e, item 160) ──────────────────────────────────────
+
+    @Test
+    fun `404 do detalhe mostra Esta vaga nao esta mais disponivel e esconde o botao Candidatar-se`() {
+        compose.setContent {
+            FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"nao_encontrado","message":"x"}""", HttpStatusCode.NotFound)) }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithText("Esta vaga não está mais disponível.").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `200 com a vaga encerrada mostra o aviso e esconde o botao`() {
+        val json = ClienteSupabase.jsonFrila.encodeToString(br.com.frila.core.rede.VagaDto.serializer(), vagaDoServidor(estado = "encerrada"))
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe(json)) } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().isNotEmpty() }
+
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `falha de rede do detalhe nao mostra o aviso e o botao segue`() {
+        compose.setContent {
+            FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"erro_interno","message":"x"}""", HttpStatusCode.InternalServerError)) }
+        }
+        compose.waitForIdle()
+        Thread.sleep(300)
+        compose.waitForIdle()
+
+        assertEquals(0, compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Candidatar-se").assertExists()
+    }
+
+    @Test
+    fun `vaga disponivel (publicada com posicao aberta) nao mostra o aviso e o botao segue`() {
+        val json = ClienteSupabase.jsonFrila.encodeToString(br.com.frila.core.rede.VagaDto.serializer(), vagaDoServidor())
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe(json)) } }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+        assertEquals(0, compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Candidatar-se").assertExists()
+    }
+
     // ── O selo Aguardando resposta (DLjTVc2e, item 151) ───────────────────────────────────────────────────────────────
 
     private val respostaPendente = """{"estado": "pendente", "candidatura_id": "c1", "posicao_id": null, "turno_id": null, "contato": null}"""
@@ -769,7 +848,7 @@ class TelaDetalheVagaTest {
     fun `por selecao, antes de candidatar mostra Por selecao e a frase da casa`() {
         candidatarEm("selecao", respostaPendente)
         compose.onNodeWithText("Por seleção").assertIsDisplayed()
-        compose.onNodeWithText("Modo seleção: contratante escolhe depois").assertIsDisplayed()
+        compose.onNodeWithText("O estabelecimento escolhe entre os interessados.").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Aguardando resposta").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Você se candidatou.").fetchSemanticsNodes().size)
     }
@@ -783,7 +862,7 @@ class TelaDetalheVagaTest {
         compose.onNodeWithText("Aguardando resposta").assertIsDisplayed()
         compose.onNodeWithText("Você se candidatou.").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Por seleção").fetchSemanticsNodes().size)
-        assertEquals(0, compose.onAllNodesWithText("Modo seleção: contratante escolhe depois").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("O estabelecimento escolhe entre os interessados.").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -805,7 +884,7 @@ class TelaDetalheVagaTest {
 
         compose.onNodeWithText("Urgência").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Aguardando resposta").fetchSemanticsNodes().size)
-        compose.onNodeWithText("Modo urgência: confirmação na hora").assertIsDisplayed()
+        compose.onNodeWithText("Se aceitar, o turno é seu.").assertIsDisplayed()
     }
 
     @Test
@@ -858,4 +937,33 @@ class TelaDetalheVagaTest {
 
     @Test
     fun `por selecao o valor vem com por pessoa e o aviso de valor integral`() = conferirOValor("selecao")
+
+    // ── O texto do modo (DLjTVc2e, item 152) ──────────────────────────────────────────────────────────────────────────
+
+    private fun notaDoModo(modo: String): String {
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(criarVaga(modo = modo))) } }
+        return compose.onNodeWithTag("nota-do-modo").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+    }
+
+    @Test
+    fun `em urgencia a frase e a nota sao as do iOS`() {
+        assertEquals(
+            "Se houver uma posição disponível e sua candidatura for válida, o turno é confirmado na hora, sem aprovação do contratante.",
+            notaDoModo("urgencia"),
+        )
+        compose.onNodeWithText("Se aceitar, o turno é seu.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `por selecao a frase e a nota sao as do iOS`() {
+        assertEquals("O estabelecimento escolhe entre os candidatos. Enviar a candidatura não confirma o turno.", notaDoModo("selecao"))
+        compose.onNodeWithText("O estabelecimento escolhe entre os interessados.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `os textos antigos do modo nao aparecem mais`() {
+        notaDoModo("selecao")
+        assertEquals(0, compose.onAllNodesWithText("Modo seleção", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Modo urgência", substring = true).fetchSemanticsNodes().size)
+    }
 }
