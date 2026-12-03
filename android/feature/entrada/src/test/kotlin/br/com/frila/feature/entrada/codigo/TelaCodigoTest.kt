@@ -25,6 +25,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -247,5 +249,40 @@ class TelaCodigoTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled))
+    }
+
+    @Test
+    fun colarNoCampoUmTextoComOutroNumeroPreencheSoOCodigoDe6Digitos() {
+        val (viewModel, _) = criarViewModel()
+        rule.setContent {
+            FrilaTheme {
+                TelaCodigo(viewModel = viewModel, aoAutenticar = {})
+            }
+        }
+
+        // Item 165: o campo real repassa o texto bruto. Filtrar para dígitos aqui daria 124829 (o "12" do pedido entra antes).
+        rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("Pedido 12, seu código Frila: 482913")
+        rule.waitForIdle()
+
+        assertEquals("482913", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun colarNoCampoUmTextoSemCodigoNaoPreencheEMostraOAvisoDoIos() {
+        val (viewModel, _) = criarViewModel()
+        rule.setContent {
+            FrilaTheme {
+                TelaCodigo(viewModel = viewModel, aoAutenticar = {})
+            }
+        }
+
+        rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456 ou 654321")
+        rule.waitForIdle()
+
+        assertEquals("", viewModel.estado.value.codigo)
+        // iOS CodigoViewModel.swift:122
+        rule.onNodeWithText("Não encontramos um código no que você copiou. Copie os 6 números do e-mail e toque em Colar.")
+            .assertIsDisplayed()
     }
 }
