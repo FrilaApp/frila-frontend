@@ -62,6 +62,35 @@ class ResolvedorCoordenadaDaVagaTest {
     }
 
     @Test
+    fun `polo so casa como palavra inteira, nao dentro de outra palavra`() {
+        // "Gamarra" contem "gama"; sem a fronteira de palavra o polo Gama venceria a regiao Ceilandia.
+        val resolvida = ResolvedorCoordenadaDaVaga.resolver(turnoComVaga(local = "Rua Gamarra 10", regiaoAdministrativa = "Ceilândia"))
+        assertEquals("Ceilândia", resolvida?.rotulo)
+    }
+
+    @Test
+    fun `polo casa sem acento e sem diferenca de caixa`() {
+        listOf("Aguas Claras", "ÁGUAS CLARAS", "rua 12, aguas claras").forEach { local ->
+            val resolvida = ResolvedorCoordenadaDaVaga.resolver(turnoComVaga(local = local, regiaoAdministrativa = "Gama"))
+            assertEquals("Águas Claras", resolvida?.rotulo, local)
+            assertEquals(-15.8397, resolvida?.coordenada?.latitude, local)
+            assertEquals(-48.0264, resolvida?.coordenada?.longitude, local)
+        }
+        assertEquals("Asa Norte", ResolvedorCoordenadaDaVaga.resolver(turnoComVaga(local = "SQN 108 ASA NORTE", regiaoAdministrativa = "Gama"))?.rotulo)
+    }
+
+    @Test
+    fun `quando dois polos casam o nome mais longo vence`() {
+        // "Guará I" vem antes de "Samambaia Norte" na lista e e mais curto: so o nome mais longo escolhe o segundo.
+        val resolvida = ResolvedorCoordenadaDaVaga.resolver(turnoComVaga(local = "Guará I e Samambaia Norte", regiaoAdministrativa = "Gama"))
+        assertEquals("Samambaia Norte", resolvida?.rotulo)
+        assertEquals(-15.8650, resolvida?.coordenada?.latitude)
+        assertEquals(-48.0850, resolvida?.coordenada?.longitude)
+        // "Asa Sul" (7) contra "Gama" (4): o curto vem depois na lista, entao ordem crescente escolheria Gama.
+        assertEquals("Asa Sul", ResolvedorCoordenadaDaVaga.resolver(turnoComVaga(local = "Asa Sul, perto do Gama", regiaoAdministrativa = "Gama"))?.rotulo)
+    }
+
+    @Test
     fun `cai para o centroide da regiao administrativa quando nenhum polo urbano casa`() {
         val turno = turnoComVaga(local = "endereço sem bairro reconhecivel", regiaoAdministrativa = "Gama")
         val resolvida = ResolvedorCoordenadaDaVaga.resolver(turno)
