@@ -140,6 +140,7 @@ fun ConteudoMinhasCandidaturas(estado: EstadoMinhasCandidaturas, acoes: AcoesMin
                     }
                     is ListaDeCandidaturas.Carregadas -> {
                         secao(TextosCandidaturas.AGUARDANDO, lista.pendentes, acoes)
+                        secao(TextosCandidaturas.CONFIRMADAS, lista.confirmadas, acoes)
                         secao(TextosCandidaturas.ANTERIORES, lista.anteriores, acoes)
                     }
                 }
