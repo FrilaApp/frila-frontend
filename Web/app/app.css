@@ -87,3 +87,8 @@ body {
   .checkbox-lembrar-dispositivo { appearance: auto; }
   .checkbox-lembrar-dispositivo::before { display: none; }
 }
+
+h1.font-titulo {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}

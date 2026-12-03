@@ -363,7 +363,8 @@ class AutenticacaoComSenhaViewModelsTest {
             modo = ModoCodigo.DEMO,
         )
 
-        vm.aoMudarCodigo("123456")?.join()
+        vm.aoMudarCodigo("123456")
+        vm.confirmarCodigo()?.join()
 
         assertEquals(listOf("/functions/v1/entrar-demonstracao"), caminhos)
         assertTrue(vm.estado.value.autenticado)
@@ -428,7 +429,8 @@ class AutenticacaoComSenhaViewModelsTest {
         vm.reenviarCodigo()?.join()
         assertEquals(45L, vm.segundosParaReenviar())
 
-        vm.aoMudarCodigo("123456")?.join()
+        vm.aoMudarCodigo("123456")
+        vm.confirmarCodigo()?.join()
         assertTrue(vm.estado.value.autenticado)
         assertTrue(vm.estado.value.dispositivoLembrado)
         assertEquals("tok-30d-android", dispositivo.obterToken("prof@exemplo.test"))

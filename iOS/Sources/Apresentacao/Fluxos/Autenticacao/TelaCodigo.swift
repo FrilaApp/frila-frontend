@@ -99,12 +99,14 @@ public struct TelaCodigo: View {
                 .scrollDismissesKeyboard(.interactively)
                 .background(FrilaCor.fundo.ignoresSafeArea())
                 .toolbar {
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button {
-                            campoFocado = false
-                        } label: {
-                            Text("OK", bundle: bundleApresentacao)
+                    if tamanhoDoTexto.isAccessibilitySize {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button {
+                                campoFocado = false
+                            } label: {
+                                Text("OK", bundle: bundleApresentacao)
+                            }
                         }
                     }
                     ToolbarItem(placement: .topBarLeading) {
@@ -145,25 +147,17 @@ public struct TelaCodigo: View {
                     #endif
                 }
                 .onChange(of: viewModel.erro) { _, novoErro in
-                    if novoErro != nil {
+                    if novoErro != nil, viewModel.erroRejeitaOCodigo {
                         codigoComErro = viewModel.codigo
                     }
                 }
             }
+            .frilaKeyboardDismissScope()
         }
-        .frilaKeyboardDismissScope()
         .onChange(of: viewModel.codigo) { _, novoCodigo in
             viewModel.avisoDeColagem = nil
             if codigoComErro != nil && novoCodigo != codigoComErro {
                 codigoComErro = nil
-            }
-            #if DEBUG
-            if deveBloquearEnvioAutomaticoEmCaptura {
-                return
-            }
-            #endif
-            if novoCodigo.count == 6 && viewModel.codigoValido && novoCodigo != codigoComErro {
-                confirmar()
             }
         }
     }
@@ -355,17 +349,18 @@ public struct TelaCodigo: View {
         BotaoPrimario("Entrar", carregando: viewModel.carregando, acao: confirmar)
             .disabled(!viewModel.codigoValido || viewModel.carregando || viewModel.codigo == codigoComErro)
             .accessibilityIdentifier("codigo-entrar")
+            .frilaKeyboardPassThrough(id: "codigo-entrar")
     }
 
     private static let idDasCaixas = "caixas-do-codigo"
 
     @MainActor
     private func manterAsCaixasNaTela(_ proxy: ScrollViewProxy) async {
-        guard campoFocado else { return }
+        guard campoFocado || viewModel.erro != nil else { return }
         // Um instante para a tela assentar com a mensagem já presa no alto.
         try? await Task.sleep(for: .milliseconds(150))
         guard !Task.isCancelled else { return }
-        proxy.scrollTo(Self.idDasCaixas, anchor: .bottom)
+        proxy.scrollTo(Self.idDasCaixas, anchor: campoFocado ? .bottom : .top)
     }
 
     private func reenviar() {
