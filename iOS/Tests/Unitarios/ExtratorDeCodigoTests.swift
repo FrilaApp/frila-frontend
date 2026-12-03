@@ -79,4 +79,17 @@ struct ColarCodigoTests {
         #expect(vm.avisoDeColagem == nil)
         #expect(vm.codigo == "654321")
     }
+
+    @Test("Colagem direta no campo extrai o código de texto com espaços ou sujeira sem enviar")
+    func colagemDiretaNoCampo() async {
+        let vm = criar()
+        vm.codigo = "Seu código: 123 456"
+        #expect(vm.codigo == "123456")
+        #expect(vm.codigoValido)
+        #expect(!vm.carregando)
+
+        vm.codigo = "Pedido 99: 654-321"
+        #expect(vm.codigo == "654321")
+        #expect(!vm.carregando)
+    }
 }

@@ -195,21 +195,8 @@ public struct TelaCodigo: View {
 
     private var caixasDeCodigo: some View {
         ZStack {
-            // Campo invisível para captura de teclado e colagem
-            TextField(text: $viewModel.codigo, prompt: Text("Código de acesso", bundle: bundleApresentacao)) {
-                Text("Código de acesso", bundle: bundleApresentacao)
-            }
-            .keyboardType(.numberPad)
-            .textContentType(.oneTimeCode)
-            .focused($campoFocado)
-            .opacity(0.01)
-            .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
-            .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
-            .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
-            .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
-            .accessibilityIdentifier("codigo-campo")
-
             // Seis caixas de código: a da vez tem o contorno de 2 pt em tinta, como o foco dos campos; com erro, todas.
+            // Fica atrás e sem hit-testing para o toque e o toque longo (menu nativo Colar) irem direto para o TextField.
             HStack(spacing: FrilaEspaco.item) {
                 ForEach(0..<6, id: \.self) { indice in
                     let caractere = caractereNoIndice(indice)
@@ -230,11 +217,24 @@ public struct TelaCodigo: View {
                         .accessibilityHidden(true)
                 }
             }
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                campoFocado = true
+
+            // Campo invisível por cima para captura de teclado, .oneTimeCode e menu nativo de colagem (toque longo)
+            TextField(text: $viewModel.codigo, prompt: Text("Código de acesso", bundle: bundleApresentacao)) {
+                Text("Código de acesso", bundle: bundleApresentacao)
             }
+            .keyboardType(.numberPad)
+            .textContentType(.oneTimeCode)
+            .focused($campoFocado)
+            .foregroundStyle(.clear)
+            .tint(.clear)
+            .opacity(0.015)
+            .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
+            .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
+            .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
+            .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
+            .accessibilityIdentifier("codigo-campo")
         }
         .frilaFormField(id: "codigo-acesso", isFocused: campoFocado, onDismiss: { campoFocado = false })
     }

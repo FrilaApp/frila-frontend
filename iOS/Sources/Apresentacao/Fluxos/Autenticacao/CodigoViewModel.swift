@@ -23,8 +23,13 @@ public final class CodigoViewModel {
     public var codigo: String = "" {
         didSet {
             let apenasDigitos = codigo.filter(\.isNumber)
-            if apenasDigitos.count > 6 {
-                codigo = String(apenasDigitos.prefix(6))
+            if apenasDigitos != codigo || apenasDigitos.count > ExtratorDeCodigo.tamanho,
+               let extraido = ExtratorDeCodigo.extrair(de: codigo) {
+                codigo = extraido
+                return
+            }
+            if apenasDigitos.count > ExtratorDeCodigo.tamanho {
+                codigo = String(apenasDigitos.prefix(ExtratorDeCodigo.tamanho))
             } else if apenasDigitos != codigo {
                 codigo = apenasDigitos
             }
