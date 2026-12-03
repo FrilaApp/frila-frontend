@@ -1,0 +1,170 @@
+package br.com.frila.app
+
+import android.Manifest
+import android.app.Application
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.core.app.ActivityOptionsCompat
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Item 249: depois de publicar, a casa é perguntada sobre notificações como no iOS (`FluxoDoContratante.swift:370-376`,
+ * `PermissaoDePushModelo.swift:35-53`): só no Android 13+, uma vez por sessão, nunca a quem já concedeu ou recusou.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class PedidoDePermissaoDaCasaTest {
+
+    @get:Rule(order = 0)
+    val registraActivity = RegistraActivityDeTeste()
+
+    @get:Rule(order = 1)
+    val rule = createComposeRule()
+
+    private val pedidosAoSistema = mutableListOf<String>()
+    private var marcadoComoPedido = 0
+
+    @Before
+    fun zerar() {
+        SessaoDoPedidoDaCasa.resetarParaTestes()
+    }
+
+    @After
+    fun limpar() {
+        SessaoDoPedidoDaCasa.resetarParaTestes()
+    }
+
+    private fun montar(
+        versao: Int = 33,
+        concedida: Boolean = false,
+        recusouAntes: Boolean = false,
+        jaPediu: Boolean = false,
+    ) {
+        val registro = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                assertTrue(contract is ActivityResultContracts.RequestPermission)
+                pedidosAoSistema += input as String
+                dispatchResult(requestCode, false)
+            }
+        }
+        val dono = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registro
+        }
+        rule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides dono) {
+                PedidoDePermissaoDaCasa(
+                    versaoDoSistema = versao,
+                    concedida = { concedida },
+                    recusouAntes = { recusouAntes },
+                    jaPediuAoSistema = { jaPediu },
+                    marcarPediuAoSistema = { marcadoComoPedido++ },
+                )
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun dialogos() = rule.onAllNodesWithTag(TextosPermissaoDaCasa.TAG_DIALOGO).fetchSemanticsNodes().size
+
+    @Test
+    fun `no Android 13 pergunta depois de publicar e Ativar faz o pedido do sistema`() {
+        montar(versao = 33)
+
+        assertEquals(1, dialogos())
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_ATIVAR).performClick()
+        rule.waitForIdle()
+
+        assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), pedidosAoSistema)
+        assertEquals(1, marcadoComoPedido)
+        assertEquals(0, dialogos())
+    }
+
+    @Test
+    fun `Agora nao fecha sem pedir ao sistema`() {
+        montar(versao = 33)
+
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_AGORA_NAO).performClick()
+        rule.waitForIdle()
+
+        assertEquals(emptyList<String>(), pedidosAoSistema)
+        assertEquals(0, marcadoComoPedido)
+        assertEquals(0, dialogos())
+    }
+
+    @Test
+    fun `no Android 12 ou antes nao pergunta`() {
+        montar(versao = 32)
+
+        assertEquals(0, dialogos())
+    }
+
+    @Test
+    fun `quem ja concedeu nao e perguntado de novo`() {
+        montar(concedida = true)
+
+        assertEquals(0, dialogos())
+    }
+
+    @Test
+    fun `quem recusou o pedido do sistema nao e perguntado de novo`() {
+        montar(recusouAntes = true)
+
+        assertEquals(0, dialogos())
+    }
+
+    @Test
+    fun `quem ja foi perguntado pela casa nao e perguntado de novo`() {
+        montar(jaPediu = true)
+
+        assertEquals(0, dialogos())
+    }
+
+    @Test
+    fun `depois de mostrada nao volta na mesma sessao`() {
+        montar(versao = 33)
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_AGORA_NAO).performClick()
+        rule.waitForIdle()
+
+        assertEquals(true, SessaoDoPedidoDaCasa.jaMostrada)
+        assertEquals(
+            false,
+            devePedirNotificacoesDaCasa(33, concedida = false, jaMostradaNaSessao = true, jaPediuAoSistema = false, recusouAntes = false),
+        )
+    }
+
+    @Test
+    fun `os textos sao os do iOS`() {
+        // iOS TextosDoPush.swift:11, :31, :47, :48, :49, :13, :14
+        assertEquals("Ative as notificações", TextosPermissaoDaCasa.TITULO)
+        assertEquals(
+            "É pela notificação que você fica sabendo quando alguém aceita a sua vaga e quando a pessoa chega para o turno.",
+            TextosPermissaoDaCasa.MENSAGEM,
+        )
+        assertEquals(
+            listOf(
+                "Confirmação de quem vai trabalhar",
+                "Check-in, atraso e vaga que ainda está sem ninguém",
+                "Aviso quando alguém cancela",
+            ),
+            TextosPermissaoDaCasa.ITENS,
+        )
+        assertEquals("Ativar notificações", TextosPermissaoDaCasa.ATIVAR)
+        assertEquals("Agora não", TextosPermissaoDaCasa.AGORA_NAO)
+    }
+}
