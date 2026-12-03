@@ -137,7 +137,7 @@ class TelaEscalaDeEventoTest {
         rule.onNodeWithText(TextosEscala.PUBLICAR).performClick()
 
         assertTrue(enviados.isEmpty())
-        rule.onNodeWithText(TextosEscala.ERRO_CONFIRA_CAMPOS).assertIsDisplayed()
+        rule.onNodeWithText("Confira os campos marcados antes de publicar. Nada foi publicado.").assertIsDisplayed()
         rule.onNodeWithText(TextosEscala.NOME_CAMPO).assertIsDisplayed()
     }
 
@@ -182,15 +182,37 @@ class TelaEscalaDeEventoTest {
     }
 
     @Test
-    fun `sem rede a escala fica pendente e o botao vira tentar novamente`() {
+    fun `falha ao carregar as funcoes mostra o aviso e o botao tentar novamente, nao o de reenvio`() {
+        val vm = EscalaDeEventoViewModel(
+            estabelecimento = EstabelecimentoDaVaga("e1", "CLS 408, Bloco B, Loja 12", "Plano Piloto", CoordenadaDto(-15.7942, -47.8822)),
+            buscarFuncoes = { error("sem rede") },
+            enviarEscala = { error("não deveria publicar") },
+            relogio = { base },
+            novaChave = { "chave-1" },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        montar(vm)
+
+        rule.onNodeWithText("Não foi possível carregar as funções.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Tentar novamente").performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Tentar de novo").assertCountEquals(0)
+    }
+
+    @Test
+    fun `sem rede a escala fica pendente e o botao vira tentar de novo, o rotulo que a incerta cita`() {
         montar(viewModel(falhar = true))
         preencherPrimeiraVaga()
 
         rule.onNodeWithText(TextosEscala.PUBLICAR).performClick()
 
-        rule.onNodeWithText(TextosEscala.TENTAR_NOVAMENTE).assertIsEnabled()
-        rule.onNodeWithText(TextosEscala.PENDENTE).assertIsDisplayed()
-        rule.onNodeWithText(TextosEscala.ERRO_GENERICO).assertIsDisplayed()
+        // iOS TextosDaEscala.swift:46; a INCERTA (swift:64) manda tocar em exatamente este rótulo.
+        rule.onNodeWithText("Tentar de novo").assertIsEnabled()
+        assertTrue(TextosEscala.ERRO_INCERTA.contains("Toque em Tentar de novo:"))
+        rule.onAllNodesWithText("Tentar novamente").assertCountEquals(0)
+        rule.onNodeWithText("A publicação não foi concluída. Toque em Tentar de novo: a mesma escala é reenviada, sem criar outra.").assertIsDisplayed()
+        // Pendente: o texto é o da tentativa incerta (iOS), nunca "Nada foi publicado".
+        rule.onNodeWithText("Não sabemos se a escala foi publicada. Toque em Tentar de novo: a mesma escala é enviada, sem repetir vagas. Se fechar o app, confira em Minhas vagas antes de publicar de novo.").assertIsDisplayed()
+        rule.onNodeWithText("Não foi possível publicar a escala. Nada foi publicado. Tente novamente.").assertDoesNotExist()
         // Pendente: o formulário trava, o reenvio é o mesmo corpo.
         rule.onAllNodesWithText(TextosEscala.ADICIONAR)[0].performScrollTo().assertIsNotEnabled()
     }
@@ -212,7 +234,7 @@ class TelaEscalaDeEventoTest {
         rule.onNodeWithText(TextosEscala.ADICIONAR).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosEscala.PUBLICAR).performClick()
 
-        rule.onNodeWithText(TextosEscala.VER_MINHAS_VAGAS).assertIsDisplayed()
+        rule.onNodeWithText("Ver em Minhas vagas").assertIsDisplayed()
     }
 
     @Test

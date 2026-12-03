@@ -119,10 +119,10 @@ fun TelaPerfil(
     aoDeslogar: () -> Unit = {},
     aoAbrirAjuda: () -> Unit = {},
     /**
-     * Exclusão de conta em tela cheia (cartão mDizumRD). Nulo mantém o diálogo de confirmação
-     * deste perfil; informado, "Excluir conta" navega para a tela dedicada.
+     * Exclusão de conta em tela cheia (cartão mDizumRD): "Excluir conta" navega para a tela dedicada. Obrigatório, para um
+     * chamador novo não ficar com o botão sem efeito.
      */
-    aoAbrirExclusaoDeConta: (() -> Unit)? = null,
+    aoAbrirExclusaoDeConta: () -> Unit,
     /** Equipe de confiança (RF18): nulo esconde o atalho, que só existe para quem administra um estabelecimento. */
     aoAbrirEquipe: (() -> Unit)? = null,
     /** Publicar vaga (RF04): nulo esconde o atalho, que só existe para quem é membro de um estabelecimento. */
@@ -245,14 +245,6 @@ fun TelaPerfil(
         viewModel.carregarAvatarSalvo(contexto)
     }
 
-    // RF25/UC16: a exclusão com sucesso expulsa a navegação do mesmo jeito que o logout —
-    // a sessão local já foi limpa pelo ViewModel antes de chegar aqui.
-    LaunchedEffect(estado.statusExclusao) {
-        if (estado.statusExclusao == StatusExclusao.SUCESSO) {
-            aoDeslogar()
-        }
-    }
-
     Scaffold(
         modifier = modifier,
         containerColor = FrilaTema.cores.fundo,
@@ -268,7 +260,7 @@ fun TelaPerfil(
                         aoDeslogar()
                     },
                     sairDeTodos = sairDeTodos,
-                    aoAbrirExclusao = aoAbrirExclusaoDeConta ?: viewModel::abrirDialogoExclusao,
+                    aoAbrirExclusao = aoAbrirExclusaoDeConta,
                     biometriaAtivada = estado.biometriaAtivada,
                     disponibilidadeBiometrica = disponibilidadeBiometrica,
                     mensagemErroBiometria = mensagemErroBiometria,
@@ -302,7 +294,7 @@ fun TelaPerfil(
                         aoDeslogar()
                     },
                     sairDeTodos = sairDeTodos,
-                    aoAbrirExclusao = aoAbrirExclusaoDeConta ?: viewModel::abrirDialogoExclusao,
+                    aoAbrirExclusao = aoAbrirExclusaoDeConta,
                     modifier = Modifier.weight(1f),
                     atalhosExtras = atalhosExtras,
                     itemExportarDados = itemExportarDados,
@@ -349,7 +341,7 @@ fun TelaPerfil(
                         aoDeslogar()
                     },
                     sairDeTodos = sairDeTodos,
-                    aoAbrirExclusao = aoAbrirExclusaoDeConta ?: viewModel::abrirDialogoExclusao,
+                    aoAbrirExclusao = aoAbrirExclusaoDeConta,
                     biometriaAtivada = estado.biometriaAtivada,
                     disponibilidadeBiometrica = disponibilidadeBiometrica,
                     mensagemErroBiometria = mensagemErroBiometria,
@@ -384,19 +376,6 @@ fun TelaPerfil(
                     itemExportarDados = itemExportarDados,
                 )
             }
-        }
-
-        when (estado.statusExclusao) {
-            StatusExclusao.DIALOGO_ABERTO -> DialogoConfirmarExclusao(
-                aoConfirmar = { viewModel.confirmarExclusao() },
-                aoCancelar = viewModel::cancelarExclusao,
-            )
-            StatusExclusao.EXCLUINDO -> DialogoExcluindo()
-            StatusExclusao.ERRO -> DialogoErroExclusao(
-                mensagem = estado.mensagemErroExclusao,
-                aoFechar = viewModel::cancelarExclusao,
-            )
-            StatusExclusao.OCIOSO, StatusExclusao.SUCESSO -> Unit
         }
     }
 }
@@ -804,6 +783,8 @@ private fun BlocoDeAvatar(
 }
 
 private val TAMANHO_DO_AVATAR = 64.dp
+private const val LEGENDA_EXCLUIR_CONTA =
+    "Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos."
 
 /** RN07/RN08: binária com denominador obrigatório. Nunca nota, nunca média sem "de quantas". */
 @Composable
@@ -1098,6 +1079,13 @@ private fun AcoesDeEncerrarConta(
             sairDeTodos.erro?.let { MensagemJuntoAoBotao(it, Modifier.testTag("perfil-sair-todos-erro")) }
         }
         AcaoDiscreta(texto = "Excluir conta", aoClicar = aoAbrirExclusao)
+        // Legenda do iOS `PerfisDaConta.swift:30` (`explicacaoExcluir`), sob o botão em :612. Nó próprio, logo depois do botão na leitura.
+        Text(
+            text = LEGENDA_EXCLUIR_CONTA,
+            style = FrilaTipo.apoio,
+            color = FrilaTema.cores.tintaSuave,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.item).testTag("perfil-excluir-conta-legenda"),
+        )
     }
 
     if (confirmarSair) {
@@ -1254,104 +1242,6 @@ private fun textoIndisponibilidadeBiometrica(disponibilidade: DisponibilidadeBio
     DisponibilidadeBiometrica.HARDWARE_INDISPONIVEL -> "O sensor biométrico está indisponível agora."
     DisponibilidadeBiometrica.NAO_CADASTRADA -> "Cadastre uma biometria ou PIN nas configurações do aparelho para ativar."
     DisponibilidadeBiometrica.INDISPONIVEL, DisponibilidadeBiometrica.DISPONIVEL -> "Desbloqueio rápido indisponível neste aparelho."
-}
-
-/**
- * RF25/UC16: a única confirmação de excluir a conta, nativa, com a consequência escrita (irreversível, turnos futuros
- * cancelados e dados apagados em até 15 dias, como pede a LGPD). Sem vermelho: problema não tem cor.
- */
-@Composable
-private fun DialogoConfirmarExclusao(aoConfirmar: () -> Unit, aoCancelar: () -> Unit) {
-    val cores = FrilaTema.cores
-    AlertDialog(
-        onDismissRequest = aoCancelar,
-        containerColor = cores.superficie,
-        shape = RoundedCornerShape(FrilaRaios.cartao),
-        title = {
-            Text(
-                "Excluir conta definitivamente?",
-                style = FrilaTipo.nome,
-                color = cores.tinta,
-                modifier = Modifier.semantics { heading() },
-            )
-        },
-        text = {
-            Text(
-                "Esta ação não pode ser desfeita. Seus turnos futuros serão cancelados sem " +
-                    "penalidade para você, e seus dados pessoais serão apagados em até 15 dias, " +
-                    "conforme a LGPD.",
-                style = FrilaTipo.corpo,
-                color = cores.tinta,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = aoConfirmar,
-                modifier = Modifier.sizeIn(minWidth = FrilaMetricas.alvoMinimo, minHeight = FrilaMetricas.alvoMinimo),
-            ) {
-                Text("Sim, excluir minha conta", style = FrilaTipo.rotuloSecundario, color = cores.tinta)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = aoCancelar,
-                modifier = Modifier.sizeIn(minWidth = FrilaMetricas.alvoMinimo, minHeight = FrilaMetricas.alvoMinimo),
-            ) { Text("Cancelar", style = FrilaTipo.rotuloSecundario, color = cores.tinta) }
-        },
-    )
-}
-
-@Composable
-private fun DialogoExcluindo() {
-    val cores = FrilaTema.cores
-    AlertDialog(
-        onDismissRequest = {},
-        containerColor = cores.superficie,
-        shape = RoundedCornerShape(FrilaRaios.cartao),
-        title = { Text("Excluindo conta…", style = FrilaTipo.nome, color = cores.tinta, modifier = Modifier.semantics { heading() }) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                IndicadorCarregando()
-            }
-        },
-        confirmButton = {},
-    )
-}
-
-@Composable
-private fun DialogoErroExclusao(mensagem: String?, aoFechar: () -> Unit) {
-    val cores = FrilaTema.cores
-    AlertDialog(
-        onDismissRequest = aoFechar,
-        containerColor = cores.superficie,
-        shape = RoundedCornerShape(FrilaRaios.cartao),
-        title = {
-            Text(
-                "Não foi possível excluir a conta",
-                style = FrilaTipo.nome,
-                color = cores.tinta,
-                modifier = Modifier.semantics { heading() },
-            )
-        },
-        text = {
-            val textoErro = mensagem ?: "Tente de novo em instantes."
-            Text(
-                text = textoErro,
-                style = FrilaTipo.corpo,
-                color = cores.tinta,
-                modifier = Modifier.semantics {
-                    liveRegion = LiveRegionMode.Assertive
-                    error(textoErro)
-                },
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = aoFechar,
-                modifier = Modifier.sizeIn(minWidth = FrilaMetricas.alvoMinimo, minHeight = FrilaMetricas.alvoMinimo),
-            ) { Text("Entendi", style = FrilaTipo.rotuloSecundario, color = cores.tinta) }
-        },
-    )
 }
 
 @Composable
