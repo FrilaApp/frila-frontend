@@ -1,5 +1,6 @@
 package br.com.frila.feature.vagas.painel
 
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -263,6 +264,20 @@ class TelaMinhasVagasTest {
         rule.onNodeWithText(TextosMinhasVagas.PUBLICAR_VAGA).performClick()
 
         assertEquals(1, chamadas.publicou)
+    }
+
+    @Test
+    fun `carregando de Minhas vagas e anunciado por um no so na arvore sem mesclar`() {
+        montar(EstadoMinhasVagas(lista = ListaMinhasVagas.Carregando))
+
+        val anuncios = rule.onAllNodes(
+            SemanticsMatcher("descrição com Carregando") { no ->
+                no.config.getOrNull(SemanticsProperties.ContentDescription)?.any { texto -> texto.contains("Carregando") } == true
+            },
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription] }
+
+        assertEquals("nós que anunciam o carregando: $anuncios", 1, anuncios.size)
     }
 
     @Test
