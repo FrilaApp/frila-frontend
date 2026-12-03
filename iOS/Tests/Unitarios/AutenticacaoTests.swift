@@ -1157,4 +1157,18 @@ struct TelaCadastroTermosSublinhadosTests {
         let linksSemSublinhado = texto.runs.filter { $0.link != nil && $0.underlineStyle != .single }
         #expect(linksSemSublinhado.isEmpty)
     }
+
+    @Test("TelaEntrada sublinha somente Termos de Uso e Política de Privacidade mantendo o texto")
+    func sublinhaSomenteLinksNaEntrada() {
+        let texto = TelaEntrada.textoLegalComLinksSublinhados
+        #expect(String(texto.characters) == "Ao continuar, você aceita os Termos de Uso e a Política de Privacidade.")
+
+        let sublinhados = texto.runs
+            .filter { $0.underlineStyle == .single }
+            .map { String(texto[$0.range].characters) }
+        #expect(sublinhados == ["Termos de Uso", "Política de Privacidade"])
+
+        let linksSemSublinhado = texto.runs.filter { $0.link != nil && $0.underlineStyle != .single }
+        #expect(linksSemSublinhado.isEmpty)
+    }
 }

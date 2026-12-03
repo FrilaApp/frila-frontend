@@ -121,12 +121,23 @@ public struct TelaEntrada: View {
     }
 
     private var textoLegal: some View {
-        Text("Ao continuar, você aceita os [Termos de Uso](https://frilabr.com/termos) e a [Política de Privacidade](https://frilabr.com/privacidade).", bundle: bundleApresentacao)
+        Text(Self.textoLegalComLinksSublinhados)
             .font(FrilaTipo.legenda)
             .foregroundStyle(FrilaCor.textoSecundario)
             .tint(FrilaCor.texto)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    static var textoLegalComLinksSublinhados: AttributedString {
+        var texto = AttributedString(
+            localized: "Ao continuar, você aceita os [Termos de Uso](https://frilabr.com/termos) e a [Política de Privacidade](https://frilabr.com/privacidade).",
+            bundle: bundleApresentacao
+        )
+        for run in texto.runs where run.link != nil {
+            texto[run.range].underlineStyle = .single
+        }
+        return texto
     }
 
     /// A Turma dá as boas-vindas, com a chave e o copo soltos. Decorativa: o leitor de tela pula.
