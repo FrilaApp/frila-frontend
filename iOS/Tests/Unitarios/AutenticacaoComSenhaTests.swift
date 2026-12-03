@@ -3,6 +3,7 @@ import Foundation
 @testable import FrilaDados
 import FrilaDominio
 import Testing
+import UIKit
 
 @Suite("Autenticação com senha")
 struct AutenticacaoComSenhaTests {
