@@ -36,6 +36,8 @@ data class ItemTurno(
     val contraparteId: String? = null,
     /** L1-4: quando o check-out foi registrado (`Turno.checkout_em`); `null` enquanto não houve. */
     val checkoutEm: Instant? = null,
+    /** A distância do check-out até o endereço, em metros inteiros (`Turno.checkout_distancia_m`); `null` sem localização ou antes do check-out. */
+    val checkoutDistanciaM: Int? = null,
     /** L2-1 (US14): quando o profissional avisou "Estou a caminho" (`Turno.a_caminho_em`); `null` enquanto não avisou. */
     val aCaminhoEm: Instant? = null,
     /** Cil1zc0C (contrato 0.2.106): quando a posição foi confirmada (`Turno.confirmado_em`); `null` em servidor anterior. */
@@ -44,6 +46,8 @@ data class ItemTurno(
     val vagaId: String = "",
     /** Quem recebe o profissional no local (`Vaga.responsavel_local`, lido do `detalhe_vaga`); `null` até a leitura, ou sem ela. */
     val quemRecebe: String? = null,
+    /** As observações da casa para a vaga (`Vaga.observacoes`, lidas do mesmo `detalhe_vaga`); `null` até a leitura, ou sem elas. */
+    val observacoes: String? = null,
 ) {
     /**
      * O que o cartão do turno agendado mostra depois de "Quem recebe:": o responsável do local ou, sem ele (ainda não lido, 404, em branco),
@@ -51,6 +55,10 @@ data class ItemTurno(
      */
     val quemRecebeNaTela: String?
         get() = if (estado == ESTADO_AGENDADO) quemRecebe?.takeIf { it.isNotBlank() } ?: estabelecimentoNome else null
+
+    /** As observações da vaga no cartão do turno agendado, como o iOS (`observacoesDaVaga`): em branco ou ausente não mostra nada. */
+    val observacoesNaTela: String?
+        get() = if (estado == ESTADO_AGENDADO) observacoes?.trim()?.takeIf { it.isNotEmpty() } else null
 
     private companion object {
         const val ESTADO_AGENDADO = "confirmada"

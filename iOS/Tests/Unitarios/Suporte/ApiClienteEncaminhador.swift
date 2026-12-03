@@ -101,6 +101,13 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     // Catálogo e vagas
     func funcoes() async throws -> [Funcao] { try await base.funcoes() }
     func chamarProfissional(_ pedido: PedidoChamada) async throws -> Chamada { try await base.chamarProfissional(pedido) }
+    func cancelarChamada(id: UUID) async throws -> Chamada { try await base.cancelarChamada(id: id) }
+    func minhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> [ChamadaResumo] {
+        try await base.minhasChamadas(estado: estado, cursor: cursor, limite: limite)
+    }
+    func publicarAPartirDaChamada(vagaID: UUID, chave: UUID, modo: ModoPreenchimento?) async throws -> VagaPublicada {
+        try await base.publicarAPartirDaChamada(vagaID: vagaID, chave: chave, modo: modo)
+    }
     func publicarVaga(_ publicacao: PublicacaoVaga) async throws -> VagaPublicada { try await base.publicarVaga(publicacao) }
     func publicarEscala(_ escala: PublicacaoEscala) async throws -> EscalaPublicada { try await base.publicarEscala(escala) }
     func republicarVaga(id: UUID, periodo: Periodo, chave: UUID) async throws -> VagaPublicada { try await base.republicarVaga(id: id, periodo: periodo, chave: chave) }
