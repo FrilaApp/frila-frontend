@@ -279,7 +279,7 @@ public struct TelaCadastro: View {
         .id(CadastroViewModel.CampoCadastro.termos)
     }
 
-    static var textoDoAceiteComLinksSublinhados: AttributedString {
+    public static var textoDoAceiteComLinksSublinhados: AttributedString {
         var texto = AttributedString(
             localized: "Li e aceito os [Termos de uso](https://frilabr.com/termos) e a [Política de privacidade](https://frilabr.com/privacidade)",
             bundle: bundleApresentacao

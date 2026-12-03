@@ -129,7 +129,7 @@ public struct TelaEntrada: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    static var textoLegalComLinksSublinhados: AttributedString {
+    public static var textoLegalComLinksSublinhados: AttributedString {
         var texto = AttributedString(
             localized: "Ao continuar, você aceita os [Termos de Uso](https://frilabr.com/termos) e a [Política de Privacidade](https://frilabr.com/privacidade).",
             bundle: bundleApresentacao

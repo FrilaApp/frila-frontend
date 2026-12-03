@@ -3,6 +3,7 @@ import FrilaApresentacao
 import FrilaDados
 import FrilaDominio
 import FrilaInfraestrutura
+import SwiftUI
 import Testing
 
 @MainActor
