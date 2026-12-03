@@ -188,6 +188,14 @@ class PedidoDePermissaoDaCasaTest {
     }
 
     @Test
+    fun `a intencao dos ajustes e a de notificacoes do app com o pacote no extra`() {
+        val intencao = intencaoDosAjustesDeNotificacao("br.com.frila.teste")
+
+        assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, intencao.action)
+        assertEquals("br.com.frila.teste", intencao.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE))
+    }
+
+    @Test
     fun `os textos sao os do iOS`() {
         // iOS TextosDoPush.swift:11, :31, :47, :48, :49, :13, :14
         assertEquals("Ative as notificações", TextosPermissaoDaCasa.TITULO)

@@ -77,6 +77,10 @@ internal object SessaoDoPedidoDaCasa {
     }
 }
 
+/** A intenção que abre os ajustes de notificação do app (o pacote no extra é o que leva à tela do Frila, não à lista geral). */
+internal fun intencaoDosAjustesDeNotificacao(pacote: String): Intent =
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pacote)
+
 private const val PREFERENCIAS = "frila_pedido_notificacao_casa"
 private const val CHAVE_PEDIU_AO_SISTEMA = "pediu_ao_sistema"
 
@@ -108,11 +112,7 @@ internal fun PedidoDePermissaoDaCasa(
         ctx.getSharedPreferences(PREFERENCIAS, Context.MODE_PRIVATE).edit().putBoolean(CHAVE_PEDIU_AO_SISTEMA, true).apply()
     },
     /** Os ajustes de notificação do Frila (a mesma intenção de `TelaPerfil`, "Configurações de notificação do sistema"). */
-    abrirAjustes: (Context) -> Unit = { ctx ->
-        ctx.startActivity(
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
-        )
-    },
+    abrirAjustes: (Context) -> Unit = { ctx -> ctx.startActivity(intencaoDosAjustesDeNotificacao(ctx.packageName)) },
     aoTerminar: () -> Unit = {},
 ) {
     val contexto = LocalContext.current
