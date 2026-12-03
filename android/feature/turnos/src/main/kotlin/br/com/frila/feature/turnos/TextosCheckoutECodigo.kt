@@ -1,10 +1,24 @@
 package br.com.frila.feature.turnos
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
 /** Textos do check-out e da confirmação por código do profissional (tela provisória; o iOS ainda espera o desenho). */
 object TextosCheckoutECodigo {
     const val BOTAO_CHECKOUT = "Fazer check-out"
     const val CHECKOUT_REGISTRANDO = "Registrando o check-out…"
+    /** Quando ainda não se sabe a hora do check-out (feito agora neste aparelho, antes de a lista voltar do servidor). */
     const val CHECKOUT_FEITO = "Check-out registrado"
+    private const val CHECKOUT_REGISTRADO_ASSIM = "Check-out registrado às %s."
+    private const val CHECKOUT_REGISTRADO_COM_DISTANCIA = "Check-out registrado às %s, a %d m do endereço."
+    private val FORMATO_HORA_DO_CHECKOUT = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("America/Sao_Paulo"))
+
+    /** "Check-out registrado às HH:mm, a N m do endereço." (iOS `TextosDaPresenca.checkoutRegistrado`); sem a distância, só a hora. */
+    fun checkoutRegistrado(instante: Instant, metros: Int?): String {
+        val hora = FORMATO_HORA_DO_CHECKOUT.format(instante)
+        return if (metros == null) CHECKOUT_REGISTRADO_ASSIM.format(hora) else CHECKOUT_REGISTRADO_COM_DISTANCIA.format(hora, metros)
+    }
     const val BOTAO_CHECKOUT_TENTAR_DE_NOVO = "Tentar o check-out de novo"
     const val CHECKOUT_ERRO_PADRAO = "Não foi possível registrar o check-out. Tente de novo."
     const val CHECKOUT_FORA_DA_JANELA = "Fora do horário permitido para o check-out deste turno."
@@ -14,20 +28,20 @@ object TextosCheckoutECodigo {
     const val CHECKOUT_NAO_ENCONTRADO = "Não encontramos este turno."
 
     const val CODIGO_ROTULO = "Código de 6 números"
-    const val CODIGO_EXPLICACAO = "A casa mostra um código de 6 números. Digite aqui para confirmar sua presença."
-    const val BOTAO_CONFIRMAR_CODIGO = "Confirmar código"
-    const val CODIGO_ENVIANDO = "Confirmando…"
+    const val CODIGO_EXPLICACAO = "Peça o código à casa e digite os 6 números abaixo para confirmar a sua presença."
+    const val BOTAO_CONFIRMAR_CODIGO = "Confirmar presença"
+    const val CODIGO_ENVIANDO = "Conferindo o código…"
     const val CODIGO_VERIFICADO = "Presença confirmada pelo código."
     const val CODIGO_JA_VERIFICADO = "A presença já estava confirmada."
-    const val CODIGO_INVALIDO = "Código incorreto. Confira os 6 números e tente de novo."
-    const val CODIGO_BLOQUEADO_TEMPORARIO = "Muitas tentativas. Espere alguns minutos e tente de novo."
-    const val CODIGO_BLOQUEADO_ENCERRADO = "O código não vale mais neste turno. Peça à casa para confirmar sua presença."
-    const val CODIGO_FORA_DO_RAIO = "Você está longe do local. Chegue mais perto e tente de novo."
-    const val CODIGO_CHEGUE_MAIS_PERTO = "Você está a %d m do local. Chegue mais perto (até 50 m) e tente de novo."
-    const val CODIGO_SEM_LOCALIZACAO = "Não conseguimos ler sua localização. Peça à casa para confirmar sua presença."
+    const val CODIGO_INVALIDO = "Esse código não vale. Confira com a casa e digite de novo."
+    const val CODIGO_BLOQUEADO_TEMPORARIO = "Você errou várias vezes. Espere alguns minutos ou peça à casa para confirmar a sua chegada."
+    const val CODIGO_BLOQUEADO_ENCERRADO = "O código não vale mais neste turno. Peça à casa para confirmar a sua chegada."
+    const val CODIGO_FORA_DO_RAIO = "Você ainda está longe do local. Aproxime-se e tente de novo."
+    const val CODIGO_CHEGUE_MAIS_PERTO = "Você está a %d m do local. Chegue mais perto e tente de novo: o código não foi enviado."
+    const val CODIGO_SEM_LOCALIZACAO = "Não conseguimos sua localização. Peça ao responsável da casa que confirme sua chegada."
     const val CODIGO_FORMATO_INVALIDO = "O código tem 6 números."
-    const val CODIGO_RECURSO_DESLIGADO = "Confirmar por código não está disponível agora. Peça à casa para confirmar sua presença."
+    const val CODIGO_RECURSO_DESLIGADO = "A leitura do código não está disponível agora. Peça à casa para confirmar a sua chegada."
     const val CODIGO_RESPOSTA_PERDIDA =
-        "Não recebemos a resposta. Veja se a presença já foi confirmada e, se não, digite o código de novo."
+        "Não deu para saber se o código foi aceito. Veja se a sua presença já aparece como verificada; se não, digite de novo."
     const val CODIGO_FALHOU = "Não foi possível confirmar o código. Tente de novo."
 }
