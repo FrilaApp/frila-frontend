@@ -269,6 +269,8 @@ data class TurnoDto(
     @SerialName("estado") val estado: String? = null,
     @SerialName("avaliacao") val avaliacao: AvaliacaoDto? = null,
     @SerialName("cancelamento") val cancelamento: CancelamentoDoTurnoDto? = null,
+    /** Contrato 0.2.106: quando a posição foi confirmada. Opcional para servidores anteriores; ausente vale o mesmo que nulo. */
+    @SerialName("confirmado_em") val confirmadoEm: String? = null,
 )
 
 /**
@@ -942,7 +944,12 @@ data class PreferenciaChamadasDto(
     @SerialName("antecedencia_minima_h") val antecedenciaMinimaH: Int,
     @SerialName("aceita_de") val aceitaDe: String,
     @SerialName("aceita_chamadas") val aceitaChamadas: Boolean? = null,
-    @SerialName("pendencias_para_busca") val pendenciasParaBusca: List<String> = emptyList(),
+    /**
+     * `null` quando o campo não veio: o servidor é anterior, ou `aceita_chamadas` está desligado (o `meu_perfil_detalhado` só manda
+     * o campo com `aceita_chamadas` true; migração 20261127080000). Ausente não é "nada falta": só a lista presente e vazia diz que
+     * o profissional aparece na busca (djhyFA5Z).
+     */
+    @SerialName("pendencias_para_busca") val pendenciasParaBusca: List<String>? = null,
 )
 
 /**

@@ -210,9 +210,10 @@ final class AuditoriaDeAcessibilidadeUITests: XCTestCase {
 
         codigo.tap()
         codigo.typeText("123456")
-        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            tocar(app.buttons["codigo-entrar"], em: app)
+        if ax5 {
+            fecharTecladoERolarAteCodigoEntrar(app)
         }
+        tocar(app.buttons["codigo-entrar"], em: app)
         definirSenhaObrigatoria(app)
 
         guard esperar(app.buttons["cadastro-termos"], "O cadastro deve abrir") else { return }

@@ -19,6 +19,7 @@ import br.com.frila.app.seguranca.LeitorDeAmbienteAndroid
 import br.com.frila.core.dominio.regra.AtualizacaoAutomatica
 import br.com.frila.core.dominio.modelo.Coordenada
 import br.com.frila.core.dominio.modelo.PapelMembro
+import br.com.frila.core.dominio.modelo.BloqueiosDaSessao
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.localizacao.GeocodificadorDfOffline
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
@@ -70,6 +71,7 @@ import br.com.frila.core.seguranca.LeitorDeAmbienteNulo
 import br.com.frila.feature.conta.ContaSuspensaViewModel
 import br.com.frila.feature.conta.ContestarDespachoViewModel
 import br.com.frila.feature.conta.ExclusaoDeContaViewModel
+import br.com.frila.feature.conta.ExclusaoEmVoo
 import br.com.frila.feature.entrada.cadastro.CadastroViewModel
 import br.com.frila.feature.entrada.codigo.CodigoViewModel
 import br.com.frila.feature.entrada.codigo.ModoCodigo
@@ -105,6 +107,7 @@ import br.com.frila.feature.equipe.casa.EquipeDaCasaViewModel
 import br.com.frila.feature.equipe.casa.TenhoUmConviteViewModel
 import br.com.frila.feature.equipe.casa.TrocarDeCasaViewModel
 import br.com.frila.feature.equipe.IncluirNaEquipeViewModel
+import br.com.frila.feature.estabelecimento.BuscadorDeEnderecoDoSistema
 import br.com.frila.feature.estabelecimento.CadastroEstabelecimentoViewModel
 import br.com.frila.feature.vagas.candidatos.CandidatosDaVagaViewModel
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
@@ -125,6 +128,7 @@ import br.com.frila.feature.perfil.FotoDePerfilViewModel
 import br.com.frila.feature.perfil.PerfilViewModel
 import br.com.frila.feature.perfil.PreparadorDeJpegDoAparelho
 import br.com.frila.feature.perfil.VerificacaoIdentidadeViewModel
+import br.com.frila.feature.suporte.BloqueioDeAlvoViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
 import br.com.frila.feature.suporte.DenunciaViewModel
 import br.com.frila.feature.turnos.AvaliacaoViewModel
@@ -153,6 +157,8 @@ private val configuracaoSupabase = ConfiguracaoSupabase.doBuildConfig()
 
 /** Qualificador do [CoroutineScope] cujos filhos o logout cancela. */
 const val ESCOPO_DA_SESSAO = "escopoDaSessao"
+/** F4owLsLH: onde roda o pedido de exclusão de conta. Não é o da sessão: o logout cancela os filhos daquele, e o `aoConcluir` cancelaria o job que o chamou. */
+const val ESCOPO_DA_EXCLUSAO = "escopoDaExclusao"
 
 /** Usa Android Keystore em produção e mantém o grafo utilizável em testes JVM sem [Context]. */
 val moduloSeguranca = module {
@@ -171,9 +177,17 @@ val moduloSeguranca = module {
                 runCatching { getOrNull<GuardaDaBusca>()?.limpar() }
                 // O responsável do local de cada vaga agendada (QpgRwPFM) é lido da conta que estava na sessão.
                 runCatching { getOrNull<QuemRecebeDasVagas>()?.limpar() }
+                // Quem a pessoa bloqueou nesta sessão (I1PonzKJ) é da conta que saiu: a próxima começa sem nenhum.
+                runCatching { getOrNull<BloqueiosDaSessao>()?.limpar() }
             },
         )
     }
+    /**
+     * Quem a pessoa bloqueou nesta sessão: só em memória, sem hidratar de `listar_bloqueios` (paridade com o iOS). Os escritores abaixo
+     * (denúncia, bloqueio avulso, desbloqueio) só o mexem depois de o servidor confirmar; logout, troca de conta e expiração o esvaziam
+     * por `limparGuardas`.
+     */
+    single { BloqueiosDaSessao() }
     single<ArmazenamentoDeSessao> {
         val origem = getOrNull<Context>()?.let(::ArmazenamentoDeSessaoKeystore)
             ?: ArmazenamentoDeSessaoEmMemoria()
@@ -195,6 +209,10 @@ val moduloSeguranca = module {
     }
     /** Cartão 101: escopo das corrotinas de sessão; o logout cancela os filhos, não o escopo. */
     single(named(ESCOPO_DA_SESSAO)) { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    /** F4owLsLH: sobrevive à tela (o iOS usa uma `Task` não estruturada) e ao logout, que cancela só o [ESCOPO_DA_SESSAO]. */
+    single(named(ESCOPO_DA_EXCLUSAO)) { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    /** Wx0DhfEh: o pedido de exclusão em voo, um só para todas as telas (a tela reaberta não manda o segundo). */
+    single { ExclusaoEmVoo() }
     /** Cartão 101: coordenador central de logout com limpeza segura de dados. */
     single {
         CoordenadorDeLogout(
@@ -251,6 +269,7 @@ val moduloRede = module {
     single {
         // Debug compilado sem o par DEV: o app sobe, mas diz no log por que não alcança o servidor (sem valores).
         configuracaoSupabase.problema?.let { Log.w("FRILA_CONFIG", "Supabase sem configuração que sirva: $it") }
+        val koin = getKoin()
         GestorClienteKtor {
             ClienteSupabase(
                 baseUrl = configuracaoSupabase.url,
@@ -258,6 +277,9 @@ val moduloRede = module {
                 armazenamentoDeSessao = get(),
                 monitorDeConectividade = get(),
                 registroDeErros = get<TelemetriaDeFalhas>().let { telemetria -> RegistroDeErroDaApi(telemetria::registrarErroDaApi) },
+                // #793: a recusa do refresh passa pela limpeza do Sair. O coordenador depende deste gestor, então é resolvido só
+                // na hora da recusa, nunca ao montar o cliente: sem ciclo no grafo.
+                aoRecusarSessao = { koin.get<CoordenadorDeLogout>().encerrarAposRecusa() },
             )
         }
     }
@@ -432,14 +454,22 @@ val moduloFeatures = module {
         )
     }
     viewModel { CadastroViewModel(get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar) }
-    viewModel { FeedVagasViewModel(get(), get(), repositorioVagas = get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar) }
+    // I1PonzKJ: o feed lê os bloqueados da sessão (o mesmo conjunto em que Denúncia e Bloqueio avulso gravam); sem o conjunto, nada se esconde.
+    viewModel {
+        FeedVagasViewModel(get(), get(), repositorioVagas = get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar, bloqueios = getOrNull())
+    }
     /** L2-4: a vaga da lista; aberta pelo id (link, aviso), vem também o detalhe lido do servidor (segundo parâmetro, opcional). */
     viewModel { params -> DetalheVagaViewModel(params.get<VagaAbertaDto>(), get(), detalhe = params.getOrNull<VagaDto>(), registrarEvento = get<RegistradorDeTelemetria>()::disparar) }
     /**
      * Quem recebe o profissional no local de cada vaga agendada (`detalhe_vaga`, uma leitura por vaga) guardado na sessão: a atualização
      * automática e o puxar para atualizar de Meus turnos não a repetem. Logout, troca de conta e expiração o esvaziam (`limparGuardas`).
      */
-    single { QuemRecebeDasVagas { vagaId -> get<ServicoVagas>().detalheVaga(vagaId).responsavelLocal } }
+    single {
+        QuemRecebeDasVagas { vagaId ->
+            val vaga = get<ServicoVagas>().detalheVaga(vagaId)
+            QuemRecebeDasVagas.DetalheDoLocal(vaga.responsavelLocal, vaga.observacoes)
+        }
+    }
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         MeusTurnosViewModel(get(), filaDeAcoes = get(), quemRecebeDasVagas = get(),
@@ -498,18 +528,33 @@ val moduloFeatures = module {
             aoConcluir = { coordenadorDeLogout.limparSessao() },
             // Só lê, para a tela listar os turnos futuros que a exclusão cancela: do profissional, ou das casas do contratante.
             consultarTurnos = { consultarTurnosDaConta(servicoConta, servicoTurnos, servicoMembros, servicoVagas) },
+            escopoDoPedido = get(named(ESCOPO_DA_EXCLUSAO)),
+            emVoo = get(),
         )
     }
     viewModel { (alvoTipo: TipoDeAlvo, alvoId: String, turnoId: String?, chamadaId: String?, fotoId: String?) ->
         val confianca = get<ServicoConfianca>()
+        val bloqueios = get<BloqueiosDaSessao>()
         DenunciaViewModel(
             alvoTipo = alvoTipo,
             alvoId = alvoId,
             denunciar = confianca::denunciar,
-            bloquear = confianca::bloquear,
+            bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
             turnoId = turnoId,
             chamadaId = chamadaId,
             fotoId = fotoId,
+            bloqueios = bloqueios,
+        )
+    }
+    // GpINsbhj: o bloqueio avulso de quem chamou (chamada recebida) e, no item 187, do perfil público visto pela casa.
+    viewModel { (alvoTipo: TipoDeAlvo, alvoId: String) ->
+        val confianca = get<ServicoConfianca>()
+        val bloqueios = get<BloqueiosDaSessao>()
+        BloqueioDeAlvoViewModel(
+            alvoTipo = alvoTipo,
+            alvoId = alvoId,
+            bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
+            bloqueios = bloqueios,
         )
     }
     viewModel { (estabelecimentoId: String) ->
@@ -524,7 +569,9 @@ val moduloFeatures = module {
     /** Cadastro do estabelecimento do contratante (RF02, UC10). */
     viewModel {
         val membros = get<ServicoMembros>()
-        CadastroEstabelecimentoViewModel(cadastrar = membros::cadastrarEstabelecimento)
+        // Busca de endereço pelo Geocoder da plataforma; sem Context (testes de JVM) não há busca e o cadastro segue com as coordenadas digitadas.
+        val buscador = getOrNull<Context>()?.let { BuscadorDeEnderecoDoSistema(it, GeocodificadorDfOffline::casarRegiaoAdministrativa) }
+        CadastroEstabelecimentoViewModel(cadastrar = membros::cadastrarEstabelecimento, buscador = buscador)
     }
     /**
      * Publicação de vaga (RF04, UC01). A rota só traz o id da casa; endereço, Região Administrativa e
@@ -736,9 +783,11 @@ val moduloFeatures = module {
     /**
      * Histórico de turnos e extrato (Item #32 da Paridade, Lote C).
      */
-    viewModel {
+    // rUFapFEL: com o id da casa como parâmetro é o histórico da casa (só CSV); sem parâmetro, o do profissional.
+    viewModel { parametros ->
         HistoricoDeTurnosViewModel(
             servicoTurnos = get<ServicoTurnos>(),
+            estabelecimentoId = parametros.getOrNull<String>(),
         )
     }
     /**
@@ -815,10 +864,19 @@ val moduloFeatures = module {
         )
     }
     /** L2-4: a vaga aberta pelo id (`detalhe_vaga`); as candidaturas da conta e a retirada de uma (`aoRetirar` avisa a lista). */
-    viewModel { (vagaId: String) -> AberturaDeVagaViewModel(vagaId = vagaId, buscarDetalhe = get<ServicoVagas>()::detalheVaga) }
+    viewModel { (vagaId: String) ->
+        val vagas = get<ServicoVagas>()
+        // xdvUylw7: com a vaga indisponível, a candidatura recusada ou expirada da conta muda o texto (avisos de recusa e de seleção).
+        AberturaDeVagaViewModel(vagaId = vagaId, buscarDetalhe = vagas::detalheVaga, buscarMinhasCandidaturas = { vagas.minhasCandidaturas() })
+    }
     viewModel {
         val vagas = get<ServicoVagas>()
-        MinhasCandidaturasViewModel(buscar = { vagas.minhasCandidaturas() })
+        val turnos = get<ServicoTurnos>()
+        // ARHvBJEK: `meus_turnos` reduzido a `turno id -> estado`, para a aceita de turno cancelado não dizer "Confirmada".
+        MinhasCandidaturasViewModel(
+            buscar = { vagas.minhasCandidaturas() },
+            buscarEstadosDosTurnos = { turnos.listarMeusTurnos().associate { it.id to it.estado } },
+        )
     }
     viewModel { (candidaturaId: String, aoRetirar: () -> Unit) ->
         val vagas = get<ServicoVagas>()
@@ -839,7 +897,11 @@ val moduloFeatures = module {
     /** L2-6: bloqueios da conta (listar e desfazer) e "Incluir na equipe" do profissional que cumpriu turno. */
     viewModel {
         val confianca = get<ServicoConfianca>()
-        BloqueiosViewModel(listar = confianca::listarBloqueios, desfazer = confianca::desbloquear)
+        val bloqueios = get<BloqueiosDaSessao>()
+        BloqueiosViewModel(
+            listar = confianca::listarBloqueios,
+            desfazer = { tipo, id -> bloqueios.removendoAposSucesso(tipo, id) { confianca.desbloquear(tipo, id) } },
+        )
     }
     viewModel { (estabelecimentoId: String, profissionalId: String) ->
         val confianca = get<ServicoConfianca>()

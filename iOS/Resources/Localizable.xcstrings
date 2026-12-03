@@ -1013,6 +1013,17 @@
         }
       }
     },
+    "A chamada já foi respondida ou não pode mais ser cancelada.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chamada já foi respondida ou não pode mais ser cancelada."
+          }
+        }
+      }
+    },
     "A combinar": {
       "extractionState": "manual",
       "localizations": {
@@ -1211,6 +1222,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "A posição volta a ser oferecida a outros profissionais, e quem estava confirmado será avisado."
+          }
+        }
+      }
+    },
+    "A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa ou publicar para todos. Quem estava confirmado será avisado.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa ou publicar para todos. Quem estava confirmado será avisado."
           }
         }
       }
@@ -1518,6 +1540,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "A vaga volta a ser oferecida a outros profissionais."
+          }
+        }
+      }
+    },
+    "O estabelecimento será avisado e poderá chamar outra pessoa.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O estabelecimento será avisado e poderá chamar outra pessoa."
           }
         }
       }
@@ -3858,6 +3891,17 @@
         }
       }
     },
+    "Conta como falta para %@. A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa ou publicar para todos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conta como falta para %@. A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa ou publicar para todos."
+          }
+        }
+      }
+    },
     "Conta de contratante": {
       "extractionState": "stale",
       "localizations": {
@@ -5710,6 +5754,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta vaga já foi cancelada ou encerrada."
+          }
+        }
+      }
+    },
+    "Esta vaga já foi encerrada e não pode mais ser aberta para todos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta vaga já foi encerrada e não pode mais ser aberta para todos."
           }
         }
       }
@@ -10188,6 +10243,17 @@
         }
       }
     },
+    "Posição cancelada. Ela continua aberta só para você chamar outra pessoa ou publicar para todos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posição cancelada. Ela continua aberta só para você chamar outra pessoa ou publicar para todos."
+          }
+        }
+      }
+    },
     "Posição cancelada. O turno ficou descoberto: depois do início não há reabertura.": {
       "extractionState": "stale",
       "localizations": {
@@ -12165,12 +12231,12 @@
         }
       }
     },
-    "Sem senha e sem SMS: você entra com um código enviado ao seu e-mail.": {
+    "Confirmamos seu e-mail com um código de 6 dígitos uma única vez. Depois você cria sua senha para os próximos acessos.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sem senha e sem SMS: você entra com um código enviado ao seu e-mail."
+            "value": "Confirmamos seu e-mail com um código de 6 dígitos uma única vez. Depois você cria sua senha para os próximos acessos."
           }
         }
       }
@@ -13270,6 +13336,17 @@
         }
       }
     },
+    "Turno cancelado. O estabelecimento foi avisado.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turno cancelado. O estabelecimento foi avisado."
+          }
+        }
+      }
+    },
     "Turno cancelado. O turno ficou descoberto, e o estabelecimento foi avisado.": {
       "extractionState": "stale",
       "localizations": {
@@ -13544,6 +13621,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vaga reaberta. A falta foi registrada, e a posição voltou a ser oferecida."
+          }
+        }
+      }
+    },
+    "Vaga reaberta. A falta foi registrada, e a posição ficou aberta só para você chamar outra pessoa ou publicar para todos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaga reaberta. A falta foi registrada, e a posição ficou aberta só para você chamar outra pessoa ou publicar para todos."
           }
         }
       }
@@ -14230,6 +14318,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Você já tem uma chamada aberta para este profissional."
+          }
+        }
+      }
+    },
+    "Você já tem uma vaga aberta para este trabalho. Acompanhe as chamadas dela em Minhas vagas.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você já tem uma vaga aberta para este trabalho. Acompanhe as chamadas dela em Minhas vagas."
           }
         }
       }
@@ -16673,12 +16771,12 @@
         }
       }
     },
-    "Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta.": {
+    "Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta. Se você entrava só com código, é por aqui que cria sua senha.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta."
+            "value": "Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta. Se você entrava só com código, é por aqui que cria sua senha."
           }
         }
       }
@@ -16783,6 +16881,16 @@
         }
       }
     },
+    "Recuperar senha": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperar senha"
+          }
+        }
+      }
+    },
     "Repita a nova senha": {
       "localizations": {
         "pt-BR": {
@@ -16883,12 +16991,12 @@
         }
       }
     },
-    "Esqueci ou ainda não tenho senha": {
+    "Esqueci minha senha": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esqueci ou ainda não tenho senha"
+            "value": "Esqueci minha senha"
           }
         }
       }

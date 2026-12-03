@@ -150,7 +150,7 @@ class DetalheVagaViewModelTest {
         viewModel.candidatar().join()
 
         assertEquals(StatusCandidatura.ERRO, viewModel.estado.value.statusCandidatura)
-        assertEquals("Você não está elegível para este turno.", viewModel.estado.value.mensagem)
+        assertEquals("Você não cumpre todos os critérios necessários para se candidatar a esta vaga.", viewModel.estado.value.mensagem)
     }
 
     @Test
@@ -479,7 +479,7 @@ class DetalheVagaViewModelTest {
             """{"code":"inelegivel","message":"inelegivel","details":"outro_motivo"}""",
         )
 
-        assertEquals("Você não está elegível para este turno.", mensagem)
+        assertEquals("Você não cumpre todos os critérios necessários para se candidatar a esta vaga.", mensagem)
     }
 
     @Test
@@ -515,7 +515,7 @@ class DetalheVagaViewModelTest {
             """{"code":"codigo_que_nao_existe","message":"erro"}""",
         )
 
-        assertEquals("Não foi possível enviar sua candidatura. Tente de novo em instantes.", mensagem)
+        assertEquals("Não foi possível enviar a candidatura. Tente de novo.", mensagem)
     }
 
     @Test
@@ -543,7 +543,7 @@ class DetalheVagaViewModelTest {
         viewModel.candidatar().join()
 
         assertEquals(StatusCandidatura.ERRO, viewModel.estado.value.statusCandidatura)
-        assertTrue(viewModel.estado.value.mensagem != null)
+        assertEquals("Não foi possível enviar a candidatura. Tente de novo.", viewModel.estado.value.mensagem)
     }
 
     // ---- Toque duplo em "Candidatar-se" (cartão LJpa8DDy): uma requisição e um evento só ----
@@ -805,5 +805,152 @@ class DetalheVagaViewModelTest {
         val vm = DetalheVagaViewModel(vagaDe("selecao"), ServicoVagas(cliente), detalhe = vagaDoServidor(), escopo = CoroutineScope(Dispatchers.Default))
         runBlocking { kotlinx.coroutines.delay(300) }
         assertEquals(false, vm.estado.value.indisponivel)
+    }
+
+    // ── A candidatura que confirma antes de detalhe_vaga voltar (item 174) ──────────────────────────────────────────
+
+    /** O `detalhe_vaga` só responde quando o teste soltar; a candidatura responde na hora com [confirmadaJson]. */
+    private fun viewModelComDetalheSegurado(
+        portao: kotlinx.coroutines.CompletableDeferred<Unit>,
+        modo: String = "urgencia",
+        respostaDaCandidatura: String = confirmadaJson,
+        statusDaCandidatura: HttpStatusCode = HttpStatusCode.OK,
+        portaoDaCandidatura: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
+        detalhe: () -> Pair<String, HttpStatusCode>,
+    ): DetalheVagaViewModel {
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("/detalhe_vaga")) {
+                portao.await()
+                val (corpo, status) = detalhe()
+                respond(corpo, status, cabecalhoJson)
+            } else {
+                portaoDaCandidatura?.await()
+                respond(respostaDaCandidatura, statusDaCandidatura, cabecalhoJson)
+            }
+        }
+        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
+        return DetalheVagaViewModel(vagaDe(modo), ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Default))
+    }
+
+    @Test
+    fun `a candidatura que confirma antes da leitura voltar com a vaga sem posicao aberta nao marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao) { vagaJson("publicada", 0) to HttpStatusCode.OK }
+
+        vm.candidatar().join()
+        assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+
+        assertEquals(false, vm.estado.value.indisponivel, "quem acabou de conseguir o turno não vê 'não está mais disponível'")
+        assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
+    }
+
+    @Test
+    fun `a candidatura que confirma antes de um 404 do detalhe tambem nao marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao) { """{"code":"nao_encontrado","message":"x"}""" to HttpStatusCode.NotFound }
+
+        vm.candidatar().join()
+        portao.complete(Unit)
+        kotlinx.coroutines.delay(300)
+
+        assertEquals(false, vm.estado.value.indisponivel)
+        assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
+    }
+
+    @Test
+    fun `sem candidatura, a mesma leitura (sem posicao aberta) marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao) { vagaJson("publicada", 0) to HttpStatusCode.OK }
+
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+
+        assertEquals(true, vm.estado.value.indisponivel)
+    }
+
+    @Test
+    fun `a candidatura pendente por selecao antes da leitura voltar sem posicao aberta tambem nao marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val pendente = """{"estado": "pendente", "candidatura_id": "c1", "posicao_id": null, "turno_id": null, "contato": null}"""
+        val vm = viewModelComDetalheSegurado(portao, modo = "selecao", respostaDaCandidatura = pendente) { vagaJson("publicada", 0) to HttpStatusCode.OK }
+
+        vm.candidatar().join()
+        assertEquals(StatusCandidatura.PENDENTE, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+
+        assertEquals(false, vm.estado.value.indisponivel)
+    }
+
+    private val vagaEncerradaJson = """{"code":"vaga_encerrada","message":"fechou 24h antes do inicio"}"""
+
+    @Test
+    fun `candidatura com erro e vaga encerrada no 200 marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao, respostaDaCandidatura = vagaEncerradaJson, statusDaCandidatura = HttpStatusCode.Conflict) {
+            vagaJson("encerrada", 2) to HttpStatusCode.OK
+        }
+
+        vm.candidatar().join()
+        assertEquals(StatusCandidatura.ERRO, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+
+        assertEquals(true, vm.estado.value.indisponivel, "quem só tentou e falhou não tem candidatura: a vaga fechada é indisponível")
+        assertEquals(StatusCandidatura.ERRO, vm.estado.value.statusCandidatura)
+    }
+
+    @Test
+    fun `candidatura com erro e 404 do detalhe marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao, respostaDaCandidatura = vagaEncerradaJson, statusDaCandidatura = HttpStatusCode.Conflict) {
+            """{"code":"nao_encontrado","message":"x"}""" to HttpStatusCode.NotFound
+        }
+
+        vm.candidatar().join()
+        assertEquals(StatusCandidatura.ERRO, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.indisponivel }
+
+        assertEquals(true, vm.estado.value.indisponivel)
+    }
+
+    @Test
+    fun `candidatura em voo e 404 do detalhe marca indisponivel, como o iOS`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val portaoDaCandidatura = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao, portaoDaCandidatura = portaoDaCandidatura) {
+            """{"code":"nao_encontrado","message":"x"}""" to HttpStatusCode.NotFound
+        }
+
+        val envio = vm.candidatar()
+        assertEquals(StatusCandidatura.ENVIANDO, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.indisponivel }
+        assertEquals(true, vm.estado.value.indisponivel)
+
+        portaoDaCandidatura.complete(Unit)
+        envio.join()
+    }
+
+    @Test
+    fun `candidatura em voo e vaga sem posicao aberta no 200 marca indisponivel, e a confirmacao que chega depois desfaz o aviso`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val portaoDaCandidatura = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao, portaoDaCandidatura = portaoDaCandidatura) { vagaJson("publicada", 0) to HttpStatusCode.OK }
+
+        val envio = vm.candidatar()
+        assertEquals(StatusCandidatura.ENVIANDO, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+        assertEquals(true, vm.estado.value.indisponivel, "ENVIANDO ainda não obteve a vaga")
+
+        portaoDaCandidatura.complete(Unit)
+        envio.join()
+
+        assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
+        assertEquals(false, vm.estado.value.indisponivel, "quem acabou de conseguir o turno não vê 'não está mais disponível'")
     }
 }

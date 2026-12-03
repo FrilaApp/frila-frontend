@@ -42,29 +42,50 @@ class TelasCandidaturasTest {
     )
 
     private val pendente = item("c1", "Garçom", true, TextosCandidaturas.ESTADO_PENDENTE, DestinoDaCandidatura.Vaga("vaga-c1"))
-    private val aceita = item("c2", "Barman", false, TextosCandidaturas.ESTADO_ACEITA, DestinoDaCandidatura.Turno("t2"))
+    private val aceita = item("c2", "Barman", false, TextosCandidaturas.ESTADO_ACEITA, DestinoDaCandidatura.Turno("t2")).copy(confirmada = true)
 
     private fun lista(estado: EstadoMinhasCandidaturas, acoes: AcoesMinhasCandidaturas = AcoesMinhasCandidaturas()) = rule.setContent {
         FrilaTheme { ConteudoMinhasCandidaturas(estado, acoes) }
     }
 
     private fun carregadas(vararg itens: ItemCandidatura) =
-        EstadoMinhasCandidaturas(ListaDeCandidaturas.Carregadas(itens.filter { it.pendente }, itens.filterNot { it.pendente }))
+        EstadoMinhasCandidaturas(ListaDeCandidaturas.Carregadas(itens.filter { it.pendente }, itens.filter { it.confirmada }, itens.filterNot { it.pendente || it.confirmada }))
 
     @Test
-    fun `a lista mostra as que aguardam resposta antes das anteriores, cada secao em cabecalho, e cada cartao com o essencial`() {
+    fun `a lista mostra as que aguardam resposta antes das confirmadas, cada secao em cabecalho, e cada cartao com o essencial`() {
         lista(carregadas(pendente, aceita))
 
         rule.onNodeWithText(TextosCandidaturas.TITULO).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         val aguardando = rule.onNodeWithText(TextosCandidaturas.AGUARDANDO).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        val anteriores = rule.onNodeWithText(TextosCandidaturas.ANTERIORES).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        assertTrue(aguardando.getUnclippedBoundsInRoot().top < anteriores.getUnclippedBoundsInRoot().top)
+        val confirmadas = rule.onNodeWithText(TextosCandidaturas.CONFIRMADAS).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        assertTrue(aguardando.getUnclippedBoundsInRoot().top < confirmadas.getUnclippedBoundsInRoot().top)
         rule.onNodeWithText("Garçom").assertIsDisplayed()
         rule.onNodeWithText(TextosCandidaturas.ESTADO_PENDENTE).assertIsDisplayed()
         rule.onNodeWithText(TextosCandidaturas.ESTADO_ACEITA).assertIsDisplayed()
         assertEquals(2, contar("01/12/2026, 18:00 – 21:00"))
         assertEquals(2, contar("R$\u00A0160,00 pelo turno"))
         AuditoriaSemanticaAcessibilidade.assertSemanticaValida(rule.onRoot().fetchSemanticsNode())
+    }
+
+    @Test
+    fun `as secoes seguem Aguardando, Confirmadas, Anteriores, e a vazia nao aparece`() {
+        val recusada = item("c3", "Auxiliar", false, TextosCandidaturas.ESTADO_RECUSADA, DestinoDaCandidatura.Vaga("vaga-c3"))
+        lista(carregadas(recusada, aceita, pendente))
+
+        val aguardando = rule.onNodeWithText(TextosCandidaturas.AGUARDANDO).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val confirmadas = rule.onNodeWithText("Confirmadas").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val anteriores = rule.onNodeWithText(TextosCandidaturas.ANTERIORES).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        assertTrue(aguardando.getUnclippedBoundsInRoot().top < confirmadas.getUnclippedBoundsInRoot().top)
+        assertTrue(confirmadas.getUnclippedBoundsInRoot().top < anteriores.getUnclippedBoundsInRoot().top)
+        val barman = rule.onNodeWithText("Barman").getUnclippedBoundsInRoot().top
+        assertTrue(confirmadas.getUnclippedBoundsInRoot().top < barman && barman < anteriores.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun `sem confirmadas a secao Confirmadas nao aparece`() {
+        lista(carregadas(pendente))
+
+        assertEquals(0, contar("Confirmadas"))
     }
 
     @Test

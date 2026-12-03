@@ -8,8 +8,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
@@ -30,7 +32,8 @@ fun EstadoErro(
     aoTentarNovamente: (() -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
-    val descricaoErro = mensagem ?: titulo
+    // Mensagem vazia ou em branco não aparece na tela (mais abaixo), então também não é o que se anuncia: cai no título.
+    val descricaoErro = mensagem?.takeIf { it.isNotBlank() } ?: titulo
 
     Column(
         modifier = modifier
@@ -41,7 +44,11 @@ fun EstadoErro(
                 top = FrilaEspacamento.respiro,
                 bottom = FrilaEspacamento.grupo,
             )
-            .semantics { error(descricaoErro) },
+            // Anunciado ao TalkBack ao aparecer, como o `AnunciarAoAparecer(tom: .erro)` do iOS: região viva assertiva (item 240).
+            .semantics {
+                error(descricaoErro)
+                liveRegion = LiveRegionMode.Assertive
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item, Alignment.CenterVertically),
     ) {
