@@ -75,7 +75,7 @@ class TelaPerfilContatoTest {
         runBlocking {
             val vm = viewModel("+5561988887777")
             vm.carregar().join()
-            rule.setContent { FrilaTheme { TelaPerfil(vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(vm, aoAbrirExclusaoDeConta = {}) } }
         }
 
         rule.onNodeWithText("(61) 98888-7777").performScrollTo().assertIsDisplayed()
@@ -87,7 +87,7 @@ class TelaPerfilContatoTest {
         runBlocking {
             val vm = viewModel("+5561988887777")
             vm.carregar().join()
-            rule.setContent { FrilaTheme { TelaPerfil(vm) } }
+            rule.setContent { FrilaTheme { TelaPerfil(vm, aoAbrirExclusaoDeConta = {}) } }
         }
 
         rule.onNodeWithTag("perfil-telefone").performScrollTo().performClick()
