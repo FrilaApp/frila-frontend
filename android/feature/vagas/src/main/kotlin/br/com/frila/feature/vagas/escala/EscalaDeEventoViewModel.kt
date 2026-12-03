@@ -47,6 +47,7 @@ enum class ErroGlobalEscala(val mensagem: String) {
     SESSAO_EXPIRADA(TextosEscala.ERRO_SESSAO),
     SEM_REDE(TextosEscala.ERRO_SEM_REDE),
     LIMITE_EXCEDIDO(TextosEscala.ERRO_LIMITE_EXCEDIDO),
+    INCERTA(TextosEscala.ERRO_INCERTA),
     GENERICO(TextosEscala.ERRO_GENERICO),
 }
 
@@ -119,7 +120,7 @@ data class EstadoEscalaDeEvento(
  * de uma vez; o servidor continua sendo a regra (soma de posições, antecedência, termos).
  *
  * Idempotência: a `chave` é uma só para a escala inteira e nasce uma vez por publicação. Se a resposta se perde
- * (sem rede, corpo que não é JSON), o formulário trava e "Tentar novamente" reenvia o mesmo corpo com a mesma
+ * (sem rede, corpo que não é JSON), o formulário trava e "Tentar de novo" reenvia o mesmo corpo com a mesma
  * `chave`: o servidor devolve a mesma escala. Só uma recusa que prova que nada foi gravado descarta o corpo e libera a
  * edição, com `chave` nova na próxima tentativa (ver [soltaAEscala], igual ao iOS). Nenhuma falha deixa o botão preso.
  *
@@ -158,7 +159,7 @@ class EscalaDeEventoViewModel(
 
     /**
      * Volta à escala que ficou pendente (o formulário como estava e o corpo com a mesma `chave`). Sem envio em curso: o toque anterior
-     * foi interrompido e o resultado dele é desconhecido, então só "Tentar novamente" reenvia, e com o corpo guardado.
+     * foi interrompido e o resultado dele é desconhecido, então só "Tentar de novo" reenvia, e com o corpo guardado.
      */
     private fun restaurar(guardado: EstadoEscalaDeEvento): EstadoEscalaDeEvento {
         proximoId = (guardado.itens.maxOfOrNull { it.id } ?: -1) + 1
@@ -220,12 +221,24 @@ class EscalaDeEventoViewModel(
 
     fun editarNome(texto: String) = editar { copy(nome = texto, errosDoEvento = errosDoEvento - CampoDoEvento.NOME) }
 
-    /** Mudar o dia do evento leva o início e o fim de todas as vagas junto, pelo mesmo número de dias. */
+    /**
+     * Mudar o dia do evento leva o início e o fim de todas as vagas junto, pelo mesmo número de dias. A vaga em seleção que, no dia
+     * novo, deixou de ter as 24 h de antecedência (RN24) volta para urgência, como no iOS (`deslocarVagas`): senão ela ficaria em
+     * seleção com o chip desabilitado e só o Publicar mostraria o erro.
+     */
     fun editarData(nova: LocalDate) = editar {
         val dias = ChronoUnit.DAYS.between(data, nova)
+        val agoraDoCalculo = relogio()
         copy(
             data = nova,
-            itens = itens.map { it.copy(inicio = it.inicio.somarDias(dias), fim = it.fim.somarDias(dias)) },
+            itens = itens.map { item ->
+                val movido = item.copy(inicio = item.inicio.somarDias(dias), fim = item.fim.somarDias(dias))
+                if (movido.modo == ModoDaVaga.SELECAO && !movido.inicio.isAfter(agoraDoCalculo.plus(EstadoEscalaDeEvento.ANTECEDENCIA_DA_SELECAO))) {
+                    movido.copy(modo = ModoDaVaga.URGENCIA)
+                } else {
+                    movido
+                }
+            },
             errosDoEvento = errosDoEvento - CampoDoEvento.DATA,
             errosDosItens = errosDosItens.mapValues { (_, erros) -> erros - CampoDoItem.INICIO - CampoDoItem.MODO },
         )
@@ -340,7 +353,7 @@ class EscalaDeEventoViewModel(
                 // Corpo não-JSON de gateway ou campo ausente escapam do ErroDaApi; sem isto o botão ficaria em
                 // "Publicando…" para sempre. O resultado é incerto: o corpo (e a chave) ficam pendentes para um
                 // reenvio idempotente. A mensagem nunca carrega o corpo cru.
-                atualizarGuardando { it.copy(enviando = false, erro = ErroGlobalEscala.GENERICO) }
+                atualizarGuardando { it.copy(enviando = false, erro = ErroGlobalEscala.INCERTA) }
             }
         }
     }
@@ -452,18 +465,23 @@ class EscalaDeEventoViewModel(
                 liberado.aplicarCampo(caminho, idDoItem, mensagem)
             }
             CodigoErroAPI.FUNCAO_INCOMPATIVEL -> liberado.comErroDeItem(idDoItem, mapOf(CampoDoItem.FUNCAO to TextosEscala.CAMPO_INVALIDO))
-            CodigoErroAPI.PERFIL_INCOMPATIVEL -> liberado.copy(erro = ErroGlobalEscala.PERFIL_INCOMPATIVEL)
-            CodigoErroAPI.CONTA_SUSPENSA -> liberado.copy(erro = ErroGlobalEscala.CONTA_SUSPENSA)
+            // "Nada foi publicado" só vale se a escala foi solta; com o corpo ainda pendente (reenvio) a tentativa anterior pode ter gravado.
+            CodigoErroAPI.PERFIL_INCOMPATIVEL -> liberado.copy(erro = ErroGlobalEscala.PERFIL_INCOMPATIVEL.ouIncertaSePendente(liberado))
+            CodigoErroAPI.CONTA_SUSPENSA -> liberado.copy(erro = ErroGlobalEscala.CONTA_SUSPENSA.ouIncertaSePendente(liberado))
             CodigoErroAPI.SEM_PERMISSAO -> liberado.copy(
-                erro = if (erro.detalhes == "conta_suspensa") ErroGlobalEscala.CONTA_SUSPENSA else ErroGlobalEscala.SEM_PERMISSAO,
+                erro = (if (erro.detalhes == "conta_suspensa") ErroGlobalEscala.CONTA_SUSPENSA else ErroGlobalEscala.SEM_PERMISSAO)
+                    .ouIncertaSePendente(liberado),
             )
             CodigoErroAPI.NAO_AUTENTICADO -> liberado.copy(erro = ErroGlobalEscala.SESSAO_EXPIRADA)
             CodigoErroAPI.SEM_REDE -> liberado.copy(erro = ErroGlobalEscala.SEM_REDE)
             // 429: o limite de escrita. Só a mensagem; quem solta a escala é soltaAEscala (primeira tentativa solta, reenvio mantém).
             CodigoErroAPI.LIMITE_EXCEDIDO -> liberado.copy(erro = ErroGlobalEscala.LIMITE_EXCEDIDO)
-            else -> liberado.copy(erro = ErroGlobalEscala.GENERICO)
+            else -> liberado.copy(erro = ErroGlobalEscala.GENERICO.ouIncertaSePendente(liberado))
         }
     }
+
+    private fun ErroGlobalEscala.ouIncertaSePendente(estado: EstadoEscalaDeEvento): ErroGlobalEscala =
+        if (estado.pendente != null) ErroGlobalEscala.INCERTA else this
 
     /** Sem item identificável, a recusa de item vira o erro geral "confira os campos": melhor que apontar a vaga errada. */
     private fun EstadoEscalaDeEvento.comErroDeItem(id: Int?, erros: Map<CampoDoItem, String>): EstadoEscalaDeEvento =
