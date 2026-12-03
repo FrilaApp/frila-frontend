@@ -156,7 +156,7 @@ class TelaFeedPaginadoTest {
     }
 
     @Test
-    fun `depois de uma falha o botao diz Carregar mais vagas`() = runBlocking {
+    fun `depois de uma falha o botao diz Carregar mais vagas`() = runBlocking<Unit> {
         val vm = viewModel(primeira = 30) { null }
         vm.carregar().join()
         compose.setContent { FrilaTheme { TelaFeedVagas(vm, aoAbrirDetalhe = {}) } }
