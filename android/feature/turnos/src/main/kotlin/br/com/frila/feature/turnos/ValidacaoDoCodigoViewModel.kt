@@ -115,7 +115,7 @@ class ValidacaoDoCodigoViewModel(
         } catch (erro: CancellationException) {
             throw erro
         } catch (erro: Exception) {
-            // `validar` devolve Result, mas um lançamento escapa; sem isto o botão ficaria preso em "Confirmando…".
+            // `validar` devolve Result, mas um lançamento escapa; sem isto o botão ficaria preso em "Conferindo o código…".
             Result.failure(erro)
         }
         resultado
