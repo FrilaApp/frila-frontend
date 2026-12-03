@@ -89,7 +89,7 @@ export const textos = {
     rotuloDaSenha: "Senha",
     entrarComSenha: "Entrar",
     entrando: "Entrando…",
-    esqueciSenha: "Criar ou recuperar senha",
+    esqueciSenha: "Esqueci minha senha",
     criarConta: "Criar conta",
     entrarComApple: "Continuar com a Apple",
     entrarComCodigo: "Entrar com código ou demonstração",
@@ -118,7 +118,7 @@ export const textos = {
       credenciais_invalidas: "E-mail ou senha incorretos. Confira os dados ou recupere sua senha.",
       conta_demo: "Esta conta usa apenas o modo demonstração.",
       codigo_apenas_demo:
-        "Contas reais entram com senha. Se você entrava por código ou esqueceu a senha, use Criar ou recuperar senha.",
+        "Contas reais entram com senha. Se você entrava por código ou esqueceu a senha, use Esqueci minha senha.",
       codigo_incompleto: "O código tem 6 dígitos.",
       codigo_invalido: "Código errado ou vencido. Confira ou peça outro.",
       desafio_expirado: "O código expirou. Digite sua senha novamente para receber um novo código.",
@@ -166,7 +166,7 @@ export const textos = {
   recuperarSenha: {
     tituloDaAba: "Recuperar senha · Frila",
     titulo: "Recuperar senha",
-    corpo: "Informe seu e-mail cadastrado. Se houver uma conta ativa, enviaremos um código de 6 dígitos para você redefinir sua senha.",
+    corpo: "Informe seu e-mail cadastrado. Se houver uma conta ativa, enviaremos um código de 6 dígitos para você redefinir sua senha. Se você entrava só com código, é por aqui que cria sua senha.",
     rotuloDoEmail: "E-mail",
     pedirCodigo: "Enviar código",
     enviando: "Enviando…",

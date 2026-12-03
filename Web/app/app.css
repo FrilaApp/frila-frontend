@@ -89,3 +89,8 @@ body {
 html[data-aparencia="escuro"] .botao-login-apple { background: #ffffff; color: #000000; border-color: #ffffff; }
 html[data-aparencia="escuro"] .logo-login-apple-claro { display: none; }
 html[data-aparencia="escuro"] .logo-login-apple-escuro { display: block; }
+
+h1.font-titulo {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}

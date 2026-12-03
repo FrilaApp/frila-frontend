@@ -54,7 +54,12 @@ data class ContextoDoTurnoContratante(
     /** L2-2: `confirmada`, `cancelada`… (`posicao.estado`); só a confirmada pode ser reaberta. */
     val estadoDaPosicao: String? = null,
     val estabelecimentoId: String? = null,
+    /** `VagaResumo.origem` do painel (0.2.55): `chamada_direta` na vaga criada por `chamar_profissional`; `null` vale `publicacao`. */
+    val origem: String? = null,
 ) {
+    /** A vaga nasceu de uma chamada direta: reabrir por atraso não a oferece a outros profissionais (RN35). */
+    val ehChamadaDireta: Boolean get() = origem == "chamada_direta"
+
     companion object {
         /** `null` se a posição ainda não tem turno (aberta, ou cancelada sem profissional). */
         fun dePainel(vaga: VagaResumoDto, posicao: PosicaoNoPainelDto, estabelecimentoId: String? = null): ContextoDoTurnoContratante? {
@@ -74,6 +79,7 @@ data class ContextoDoTurnoContratante(
                 posicaoId = posicao.id,
                 estadoDaPosicao = posicao.estado,
                 estabelecimentoId = estabelecimentoId,
+                origem = vaga.origem,
             )
         }
     }
@@ -110,6 +116,7 @@ data class ResultadoDaReabertura(val reaberta: Boolean)
 /** O que a última tentativa de reabrir a vaga deixou para a tela dizer (L2-2). */
 enum class AvisoDaReabertura(val mensagem: String, val erro: Boolean) {
     REABERTA(TextosTurnoDoContratante.VAGA_REABERTA, false),
+    REABERTA_DIRETA(TextosTurnoDoContratante.VAGA_REABERTA_DIRETA, false),
     FALTA_SEM_REABERTURA(TextosTurnoDoContratante.FALTA_SEM_REABERTURA, false),
     ANTES_DA_TOLERANCIA(TextosTurnoDoContratante.ERRO_ANTES_DA_TOLERANCIA, true),
     CHECKIN_REGISTRADO(TextosTurnoDoContratante.ERRO_CHECKIN_REGISTRADO, true),
@@ -487,7 +494,11 @@ class AcompanhamentoContratanteViewModel(
                         reabrindo = false,
                         reabertura = ResultadoDaReabertura(cancelamento.reaberta),
                         contexto = it.contexto.copy(estadoDaPosicao = "cancelada"),
-                        avisoDaReabertura = if (cancelamento.reaberta) AvisoDaReabertura.REABERTA else AvisoDaReabertura.FALTA_SEM_REABERTURA,
+                        avisoDaReabertura = when {
+                            !cancelamento.reaberta -> AvisoDaReabertura.FALTA_SEM_REABERTURA
+                            it.contexto.ehChamadaDireta -> AvisoDaReabertura.REABERTA_DIRETA
+                            else -> AvisoDaReabertura.REABERTA
+                        },
                     )
                 }
             } catch (erro: CancellationException) {

@@ -51,12 +51,19 @@ class DetalheVagaViewModel(
             try {
                 val lido = servicoVagas.detalheVaga(vagaId)
                 val aberta = lido.estado == AberturaDeVagaViewModel.ESTADO_PUBLICADA && lido.posicoesAbertas > 0
-                _estado.update { if (it.detalhe == null) it.copy(detalhe = lido, indisponivel = !aberta) else it }
+                // Só deixa de marcar como indisponível quem já tem candidatura confirmada ou pendente por seleção: a que confirma antes desta
+                // leitura voltar deixa a vaga sem posição aberta por causa dela, e o aviso "não está mais disponível" mentiria. ENVIANDO e ERRO
+                // são "sem candidatura" (nada foi obtido nem confirmado); se o envio em voo confirmar depois, `candidatar` desfaz o aviso.
+                _estado.update {
+                    if (it.detalhe == null) it.copy(detalhe = lido, indisponivel = !aberta && !it.temCandidatura()) else it
+                }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
                 // `404`: a vaga não existe mais para esta pessoa (iOS `.naoEncontrada`). Qualquer outra falha (rede, 5xx...) fica silenciosa.
-                if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO) _estado.update { it.copy(indisponivel = true) }
+                if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO) {
+                    _estado.update { if (!it.temCandidatura()) it.copy(indisponivel = true) else it }
+                }
             } catch (_: Exception) {
                 // Fica o que veio do feed.
             }
@@ -98,6 +105,8 @@ class DetalheVagaViewModel(
                 _estado.update {
                     it.copy(
                         statusCandidatura = if (confirmada) StatusCandidatura.CONFIRMADA else StatusCandidatura.PENDENTE,
+                        // Quem acabou de conseguir (ou pedir) o turno não vê "não está mais disponível", nem se a leitura chegou antes.
+                        indisponivel = false,
                         contato = resultado.contato,
                         mensagem = if (confirmada) {
                             "Candidatura confirmada! Confira o contato abaixo."
@@ -201,3 +210,7 @@ class DetalheVagaViewModel(
                 "O motivo e o caminho para contestar ficam na área da sua conta."
     }
 }
+
+/** Candidatura obtida: confirmada, ou pendente de seleção. `NENHUMA`, `ENVIANDO` e `ERRO` não obtiveram nada. */
+private fun EstadoDetalheVaga.temCandidatura() =
+    statusCandidatura == StatusCandidatura.CONFIRMADA || statusCandidatura == StatusCandidatura.PENDENTE

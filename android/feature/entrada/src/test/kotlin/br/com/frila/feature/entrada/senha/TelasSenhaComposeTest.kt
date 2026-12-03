@@ -147,7 +147,7 @@ class TelasSenhaComposeTest {
         rule.onNodeWithText("E-mail").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Senha").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Entrar").assertIsDisplayed()
-        rule.onNodeWithText("Esqueci ou ainda não tenho senha").performScrollTo().performClick()
+        rule.onNodeWithText("Esqueci minha senha").performScrollTo().performClick()
         rule.onNodeWithText("Criar conta").performScrollTo().performClick()
         rule.onNodeWithText("Entrar em modo demonstração").performScrollTo().performClick()
 

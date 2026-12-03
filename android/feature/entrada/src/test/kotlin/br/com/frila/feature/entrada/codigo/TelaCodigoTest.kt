@@ -128,6 +128,7 @@ class TelaCodigoTest {
         }
 
         rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456")
+        rule.onNodeWithText("Confirmar código").performClick()
         rule.waitUntil(5000) { viewModel.estado.value.erro != null }
         rule.waitForIdle()
 
@@ -167,9 +168,9 @@ class TelaCodigoTest {
             }
         }
 
-        // Completar os 6 dígitos confirma sozinho (como o iOS): não há toque no botão, que nesse momento
-        // pode estar em "Confirmando…".
+        // Completar os 6 dígitos habilita o botão; o envio é manual pelo botão.
         rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456")
+        rule.onNodeWithText("Confirmar código").performClick()
 
         rule.waitUntil(5000) { viewModel.estado.value.autenticado }
         rule.waitForIdle()
@@ -227,6 +228,8 @@ class TelaCodigoTest {
 
         // Erro no codigo trava o botao Confirmar ate nova digitacao
         rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456")
+        rule.waitForIdle()
+        rule.onNodeWithText("Confirmar código").performClick()
         rule.waitUntil(5000) { viewModel.estado.value.codigoBloqueadoPorErro }
         rule.waitForIdle()
         rule.onNodeWithText("Confirmar código")

@@ -262,6 +262,7 @@ private final class CampoSeguroInternoUITextField: UITextField {
 }
 
 struct CampoDeSenhaComVisibilidade: View {
+    @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @Binding var texto: String
     @Binding var senhaVisivel: Bool
     let placeholder: String
@@ -294,13 +295,16 @@ struct CampoDeSenhaComVisibilidade: View {
             )
 
             Button {
-                senhaVisivel.toggle()
+                withAnimation(FrilaMovimento.animacao(FrilaMovimento.transicaoDeEstado, reduzir: reduzirMovimento)) {
+                    senhaVisivel.toggle()
+                }
             } label: {
                 Image(systemName: senhaVisivel ? "eye.slash" : "eye")
                     .font(.body)
                     .foregroundStyle(FrilaCor.textoSecundario)
                     .frame(width: FrilaMetrica.alvo, height: FrilaMetrica.alvo)
                     .contentShape(Rectangle())
+                    .contentTransition(.opacity)
             }
             .buttonStyle(.plain)
             .disabled(!habilitado)
