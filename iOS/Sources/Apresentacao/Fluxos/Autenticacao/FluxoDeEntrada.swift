@@ -26,6 +26,7 @@ public struct FluxoDeEntrada: View {
     @State private var destinoAposDefinirSenha: DestinoCodigo?
     @State private var cadastroVM: CadastroViewModel?
     @State private var esperaPadraoOTPSegundos: Int = ConfiguracaoApp.cooldownPadraoOTPSegundos
+    @State private var estadoEntradaDaArte = EstadoEntradaDaArte()
 
     public init(
         api: any ApiCliente,
@@ -221,6 +222,7 @@ public struct FluxoDeEntrada: View {
                 }
             }
         }
+        .environment(\.estadoEntradaDaArte, estadoEntradaDaArte)
         .task {
             if let configuracao = try? await api.configuracaoDoApp() {
                 esperaPadraoOTPSegundos = configuracao.reenviarOTPEmSegundos
