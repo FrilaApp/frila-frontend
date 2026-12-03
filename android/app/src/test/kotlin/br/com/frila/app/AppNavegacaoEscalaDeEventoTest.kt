@@ -204,7 +204,7 @@ class AppNavegacaoEscalaDeEventoTest {
         assertEquals(2, chamadas)
     }
 
-    // ---- "Ver minhas vagas" depois de publicar (parecer do Lince Codex no #997) ----
+    // ---- "Ver em Minhas vagas" depois de publicar (parecer do Lince Codex no #997) ----
 
     private fun publicarEVerMinhasVagas() {
         esperarTexto(TextosEscala.PUBLICAR)
