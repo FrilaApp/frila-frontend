@@ -211,7 +211,7 @@ fun TelaEntradaComSenha(
                 )
 
                 LinkFrila(
-                    texto = "Esqueci ou ainda não tenho senha",
+                    texto = "Esqueci minha senha",
                     aoClicar = {
                         viewModel.cancelarTentativaAtual()
                         aoRecuperarSenha(estado.email.trim().lowercase())
