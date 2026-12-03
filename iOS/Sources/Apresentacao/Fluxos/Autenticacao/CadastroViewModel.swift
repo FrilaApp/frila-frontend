@@ -87,7 +87,7 @@ public final class CadastroViewModel {
 
         guard let telefoneE164 = normalizarTelefone(telefone) else {
             campoComErro = .telefone
-            erro = String(localized: "Informe um telefone válido com DDD.", bundle: bundleApresentacao)
+            erro = String(localized: "Informe um telefone ou celular válido.", bundle: bundleApresentacao)
             return nil
         }
 
@@ -184,7 +184,7 @@ public final class CadastroViewModel {
             erro = String(localized: "Informe uma data de nascimento válida.", bundle: bundleApresentacao)
         } else if erroApi.codigo == .campoInvalido, erroApi.detalhes == "telefone" {
             campoComErro = .telefone
-            erro = String(localized: "Informe um telefone válido com DDD.", bundle: bundleApresentacao)
+            erro = String(localized: "Informe um telefone ou celular válido.", bundle: bundleApresentacao)
         } else if erroApi.codigo == .contaExistente {
             erro = String(localized: "Esta conta já foi cadastrada.", bundle: bundleApresentacao)
         } else {
@@ -221,6 +221,10 @@ public final class CadastroViewModel {
 
     public static func normalizarTelefone(_ texto: String) -> String? {
         var digitos = texto.filter { $0 >= "0" && $0 <= "9" }
+        if texto.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("+"), !digitos.hasPrefix("55") {
+            guard (8...15).contains(digitos.count), digitos.first != "0", Set(digitos).count > 1 else { return nil }
+            return "+\(digitos)"
+        }
         if (11...12).contains(digitos.count), digitos.hasPrefix("0") { digitos.removeFirst() }
         if (12...13).contains(digitos.count), digitos.hasPrefix("55") { digitos.removeFirst(2) }
         guard (10...11).contains(digitos.count) else { return nil }
@@ -309,6 +313,11 @@ public final class CadastroViewModel {
     }
 
     public static func formatarTelefone(_ novoTexto: String, textoAnterior: String = "") -> String {
+        let internacionais = novoTexto.filter { $0 >= "0" && $0 <= "9" }
+        if novoTexto.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("+"),
+           !((12...13).contains(internacionais.count) && internacionais.hasPrefix("55")) {
+            return "+" + internacionais.prefix(15)
+        }
         var digitosNovos = Array(novoTexto.filter(\.isNumber))
         let digitosAnteriores = Array(textoAnterior.filter(\.isNumber))
 

@@ -170,12 +170,12 @@ public struct TelaCadastro: View {
             .id(CadastroViewModel.CampoCadastro.nome)
 
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                rotuloDoCampo("Telefone com WhatsApp")
+                rotuloDoCampo("Telefone ou celular")
 
                 CampoMascara(
                     texto: $viewModel.telefone,
-                    placeholder: String(localized: "(61) 9 0000-0000", bundle: bundleApresentacao),
-                    rotuloAcessibilidade: String(localized: "Telefone com WhatsApp", bundle: bundleApresentacao),
+                    placeholder: String(localized: "Telefone ou celular", bundle: bundleApresentacao),
+                    rotuloAcessibilidade: String(localized: "Telefone ou celular", bundle: bundleApresentacao),
                     identificadorAcessibilidade: "cadastro-telefone",
                     teclado: .phonePad,
                     tipoConteudo: .telephoneNumber,
@@ -183,13 +183,18 @@ public struct TelaCadastro: View {
                     formatar: CadastroViewModel.formatarTelefone
                 )
                 .caixaDoCampoFrila(emFoco: telefoneEmEdicao)
-                .accessibilityLabel(Text("Telefone com WhatsApp", bundle: bundleApresentacao))
+                .accessibilityLabel(Text("Telefone ou celular", bundle: bundleApresentacao))
                 .frilaFormField(id: "cadastro-telefone", isFocused: telefoneEmEdicao, onDismiss: { telefoneEmEdicao = false })
                 .accessibilityIdentifier("cadastro-telefone")
 
                 if viewModel.campoComErro == .telefone, let erro = viewModel.erro {
                     textoDeErroDoCampo(erro, identificador: "cadastro-erro-telefone")
                 }
+
+                Text("Telefone ou celular. No Brasil, inclua o DDD; para outro país, comece com + e o código do país.", bundle: bundleApresentacao)
+                    .font(FrilaTipo.legenda)
+                    .foregroundStyle(FrilaCor.textoSecundario)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Text("A outra parte só vê o seu número depois que o turno é confirmado.", bundle: bundleApresentacao)
                     .font(FrilaTipo.legenda)

@@ -8,13 +8,21 @@ private struct RelogioDoCadastro: Relogio { let agora: Date }
 
 @Suite("Cadastro: nascimento e telefone plausíveis") @MainActor
 struct CadastroValidacaoTests {
-    @Test(arguments: ["20987654321", "52987654321", "11887654321", "1161234567", "11999999999", "1133333333", "+1 11987654321"])
+    @Test(arguments: ["20987654321", "52987654321", "11887654321", "1161234567", "11999999999", "1133333333", "+11111111111"])
     func telefoneRecusado(_ telefone: String) {
         #expect(CadastroViewModel.normalizarTelefone(telefone) == nil)
     }
     @Test(arguments: ["(11) 98765-4321", "+55 11 98765-4321", "011987654321"])
     func celularAceito(_ telefone: String) {
         #expect(CadastroViewModel.normalizarTelefone(telefone) == "+5511987654321")
+    }
+    @Test func mascaraPermiteEstrangeiroProgressivamente() {
+        var texto = ""
+        for digito in "+351912345678" {
+            texto = CadastroViewModel.formatarTelefone(texto + String(digito), textoAnterior: texto)
+        }
+        #expect(texto == "+351912345678")
+        #expect(CadastroViewModel.normalizarTelefone(texto) == texto)
     }
     @Test func preservaFixoEDdd55() {
         #expect(CadastroViewModel.normalizarTelefone("55 3333-4444") == "+555533334444")

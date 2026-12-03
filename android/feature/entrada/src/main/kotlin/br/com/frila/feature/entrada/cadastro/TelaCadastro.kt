@@ -148,12 +148,18 @@ fun TelaCadastro(
             CampoDeTexto(
                 valor = estado.telefone,
                 aoMudar = viewModel::aoMudarTelefone,
-                rotulo = "Telefone com DDD",
-                dica = "(00) 00000-0000",
+                rotulo = "Telefone ou celular",
+                dica = "Telefone ou celular",
                 erro = erroTelefone,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                visualTransformation = remember { TelefoneVisualTransformation() },
+                visualTransformation = if (estado.telefone.startsWith("+")) VisualTransformation.None else remember { TelefoneVisualTransformation() },
                 modifier = Modifier.anunciandoOErro(erroTelefone),
+            )
+
+            Text(
+                "Telefone ou celular. No Brasil, inclua o DDD; para outro país, comece com + e o código do país.",
+                style = FrilaTipo.legenda,
+                color = cores.tintaSuave,
             )
 
             CampoDeNascimento(

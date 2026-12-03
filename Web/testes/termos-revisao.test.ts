@@ -62,7 +62,7 @@ describe("revisão do #836: cadastro grava a versão que a pessoa viu", () => {
   it.each(["20987654321", "11999999999", "11887654321"])("não envia telefone inválido: %s", async (telefone) => {
     const retorno = await cadastrar(argumentos({ ...campos, telefone, termos_versao: VERSAO_DOS_TERMOS }));
     expect(api.POST).not.toHaveBeenCalled();
-    expect(retorno.erros.telefone).toBe("Informe um telefone válido com DDD.");
+    expect(retorno.erros.telefone).toBe("Informe um telefone ou celular válido.");
   });
 
   it("o formulário do cadastro recebe a versão atual dos termos", async () => {

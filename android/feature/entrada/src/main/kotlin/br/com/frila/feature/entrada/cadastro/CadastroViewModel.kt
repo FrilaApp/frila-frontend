@@ -67,7 +67,11 @@ class CadastroViewModel(
     }
 
     fun aoMudarTelefone(novoTelefone: String) {
-        val digitos = ValidadorTelefone.extrairDigitosNacionais(novoTelefone).take(11)
+        val digitos = if (novoTelefone.trim().startsWith("+")) {
+            "+" + novoTelefone.filter { it in '0'..'9' }.take(15)
+        } else {
+            ValidadorTelefone.extrairDigitosNacionais(novoTelefone).take(11)
+        }
         val valido = digitos.length < 10 || ValidadorTelefone.ehValido(digitos)
         _estado.update {
             it.copy(

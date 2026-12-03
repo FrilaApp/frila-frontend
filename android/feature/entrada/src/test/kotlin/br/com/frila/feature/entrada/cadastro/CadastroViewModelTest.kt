@@ -141,8 +141,20 @@ class CadastroViewModelTest {
     fun `telefone colado com pais preserva os digitos nacionais`() {
         val vm = CadastroViewModel(hoje = { hojeFixo })
         vm.aoMudarTelefone("+55 (11) 98765-4321")
-        assertEquals("11987654321", vm.estado.value.telefone)
+        assertEquals("+5511987654321", vm.estado.value.telefone)
         assertEquals(null, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `digitacao progressiva preserva mais e numero estrangeiro inteiro`() {
+        val vm = CadastroViewModel(hoje = { hojeFixo })
+        var texto = ""
+        for (digito in "+351912345678") {
+            vm.aoMudarTelefone(texto + digito)
+            texto = vm.estado.value.telefone
+        }
+        assertEquals("+351912345678", texto)
+        assertEquals("+351912345678", br.com.frila.core.dominio.regra.ValidadorTelefone.paraE164(texto))
     }
 
     private val corpoUsuario =

@@ -162,7 +162,8 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
             id="telefone"
             name="telefone"
             type="tel"
-            autoComplete="tel-national"
+            autoComplete="tel"
+            placeholder={t.telefone}
             inputMode="tel"
             required
             defaultValue={valores.telefone}

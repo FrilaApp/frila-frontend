@@ -1,7 +1,7 @@
 package br.com.frila.core.dominio.regra
 
 /**
- * Validação e formatação de números telefônicos no padrão brasileiro (Anatel) e E.164.
+ * Validação e formatação de números brasileiros (Anatel) e estrangeiros em E.164 com +.
  *
  * Suporta:
  * - Telefonia móvel nacional: 11 dígitos com DDD (ex: "11987654321"). O primeiro dígito após DDD é sempre 9.
@@ -40,6 +40,11 @@ object ValidadorTelefone {
      * Valida se a sequência numérica representa um telefone brasileiro válido com DDD.
      */
     fun ehValido(telefoneRaw: String): Boolean {
+        val raw = telefoneRaw.trim()
+        val digitos = raw.filter { it in '0'..'9' }
+        if (raw.startsWith("+") && !digitos.startsWith("55")) {
+            return digitos.matches(Regex("[1-9][0-9]{7,14}")) && digitos.toSet().size > 1
+        }
         val nacionais = extrairDigitosNacionais(telefoneRaw)
         if (nacionais.length !in 10..11) return false
 
@@ -66,6 +71,7 @@ object ValidadorTelefone {
      */
     fun paraE164(telefoneRaw: String): String? {
         if (!ehValido(telefoneRaw)) return null
+        if (telefoneRaw.trim().startsWith("+")) return "+" + telefoneRaw.filter { it in '0'..'9' }
         val nacionais = extrairDigitosNacionais(telefoneRaw)
         return "+55$nacionais"
     }
@@ -74,6 +80,7 @@ object ValidadorTelefone {
      * Formata visualmente como "(XX) XXXXX-XXXX" para móvel ou "(XX) XXXX-XXXX" para fixo.
      */
     fun formatar(telefoneRaw: String): String {
+        if (telefoneRaw.trim().startsWith("+") && !telefoneRaw.filter { it in '0'..'9' }.startsWith("55")) return telefoneRaw.trim()
         val nacionais = extrairDigitosNacionais(telefoneRaw)
         return when (nacionais.length) {
             11 -> "(%s) %s-%s".format(

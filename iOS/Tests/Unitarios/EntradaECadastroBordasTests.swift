@@ -189,7 +189,7 @@ struct EntradaECadastroBordasTests {
         let semDDD = cadastroPreenchido(api)
         semDDD.telefone = "98888-777"
         #expect(await semDDD.criarConta() == nil)
-        #expect(semDDD.erro == "Informe um telefone válido com DDD.")
+        #expect(semDDD.erro == "Informe um telefone ou celular válido.")
 
         let dataErrada = cadastroPreenchido(api)
         dataErrada.nascimentoTexto = "12.04.1998"
@@ -238,6 +238,7 @@ struct EntradaECadastroBordasTests {
           arguments: [
               ("(61) 98888-7777", "+5561988887777"),
               ("6133334444", "+556133334444"),
+              ("+351 912 345 678", "+351912345678"),
               ("55 61 98888 7777", "+5561988887777"),
           ])
     func normalizacaoDoTelefone(digitado: String, esperado: String) async throws {
@@ -287,7 +288,7 @@ struct EntradaECadastroBordasTests {
         let vm = cadastroPreenchido(api)
         #expect(await vm.criarConta() == nil)
         #expect(vm.campoComErro == (campo == "telefone" ? .telefone : .nascimento))
-        #expect(vm.erro == (campo == "telefone" ? "Informe um telefone válido com DDD." : "Informe uma data de nascimento válida."))
+        #expect(vm.erro == (campo == "telefone" ? "Informe um telefone ou celular válido." : "Informe uma data de nascimento válida."))
     }
 
 }

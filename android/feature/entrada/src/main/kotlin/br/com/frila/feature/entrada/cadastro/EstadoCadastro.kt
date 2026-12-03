@@ -8,7 +8,7 @@ import br.com.frila.core.dominio.regra.ValidadorTelefone
 /** Mensagem fixa de recusa por idade (RN20) — nunca varia por locale ou texto solto na tela. */
 const val MENSAGEM_MENOR_DE_IDADE = "O Frila é exclusivo para maiores de 18 anos."
 const val MENSAGEM_CPF_INVALIDO = "Informe um CPF válido."
-const val MENSAGEM_TELEFONE_INVALIDO = "Informe um telefone válido com DDD."
+const val MENSAGEM_TELEFONE_INVALIDO = "Informe um telefone ou celular válido."
 // Paridade com iOS/Sources/Apresentacao/Fluxos/Autenticacao/CadastroViewModel.swift:84,96,109.
 const val MENSAGEM_NOME_OBRIGATORIO = "Informe seu nome completo."
 const val MENSAGEM_NASCIMENTO_INVALIDO = "Informe uma data de nascimento válida."

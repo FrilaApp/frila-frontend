@@ -15,6 +15,9 @@ const ddds = new Set([
  */
 export function telefoneParaE164(digitado: string): string | null {
   let digitos = digitado.replace(/\D/g, "");
+  if (digitado.trim().startsWith("+") && !digitos.startsWith("55")) {
+    return /^[1-9][0-9]{7,14}$/.test(digitos) && !/^(.)\1+$/.test(digitos) ? `+${digitos}` : null;
+  }
   // Zero antes do DDD ("061 9...").
   if ((digitos.length === 11 || digitos.length === 12) && digitos.startsWith("0")) {
     digitos = digitos.slice(1);
