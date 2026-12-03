@@ -190,7 +190,18 @@ export function CampoDeSenha({
           aria-controls={id}
           className="absolute right-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-controle text-tinta-suave hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <IconeOlho visivel={visivel} />
+          <span className="relative inline-flex h-5 w-5 items-center justify-center">
+            <span
+              className={`absolute inset-0 inline-flex items-center justify-center transition-opacity duration-[120ms] ease-out motion-reduce:transition-none ${visivel ? "opacity-100" : "opacity-0"}`}
+            >
+              <IconeOlho visivel />
+            </span>
+            <span
+              className={`absolute inset-0 inline-flex items-center justify-center transition-opacity duration-[120ms] ease-out motion-reduce:transition-none ${visivel ? "opacity-0" : "opacity-100"}`}
+            >
+              <IconeOlho visivel={false} />
+            </span>
+          </span>
         </button>
       ) : null}
     </div>

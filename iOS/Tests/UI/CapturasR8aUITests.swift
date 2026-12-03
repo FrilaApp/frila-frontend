@@ -72,6 +72,10 @@ final class CapturasR8aUITests: XCTestCase {
         entrar(app)
         app.textFields["Código de acesso"].tap()
         app.textFields["Código de acesso"].typeText("123456")
+        if ax5 {
+            fecharTecladoERolarAteCodigoEntrar(app)
+        }
+        tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
         XCTAssertTrue(app.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: Espera.aparecer), "o cadastro deve abrir")
         rolar(app, vezes: 2)

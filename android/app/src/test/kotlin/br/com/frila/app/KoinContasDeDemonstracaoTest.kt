@@ -70,7 +70,8 @@ class KoinContasDeDemonstracaoTest : KoinTest {
         assertTrue(pedidos.isEmpty(), "debug não solicita OTP para o domínio de teste")
 
         val codigo = get<CodigoViewModel> { parametersOf("qualquer@frila.test") }
-        codigo.aoMudarCodigo("123456")?.join()
+        codigo.aoMudarCodigo("123456")
+        codigo.confirmarCodigo()?.join()
         assertEquals(listOf("/functions/v1/entrar-demonstracao"), pedidos)
         assertTrue(codigo.estado.value.autenticado)
     }

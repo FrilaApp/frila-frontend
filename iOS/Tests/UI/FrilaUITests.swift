@@ -522,9 +522,9 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
         tfCodigo.tap()
         tfCodigo.typeText("123456")
-        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            app.buttons["codigo-entrar"].tap()
-        }
+        // Em tamanho padrão o botão está no rodapé fixo com frilaKeyboardPassThrough:
+        // age no primeiro toque sem fechar o teclado separadamente.
+        tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
 
         XCTAssertTrue(app.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
@@ -809,9 +809,9 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
         tfCodigo.tap()
         tfCodigo.typeText("123456")
-        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            app.buttons["codigo-entrar"].tap()
-        }
+        // Em tamanho padrão o botão está no rodapé fixo com frilaKeyboardPassThrough:
+        // age no primeiro toque sem fechar o teclado separadamente.
+        tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
 
         XCTAssertTrue(app.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
@@ -843,9 +843,9 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
         tfCodigo.tap()
         tfCodigo.typeText("123456")
-        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            app.buttons["codigo-entrar"].tap()
-        }
+        // Em tamanho padrão o botão está no rodapé fixo com frilaKeyboardPassThrough:
+        // age no primeiro toque sem fechar o teclado separadamente.
+        tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
 
         XCTAssertTrue(app.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
@@ -895,9 +895,9 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
         tfCodigo.tap()
         tfCodigo.typeText("123456")
-        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            app.buttons["codigo-entrar"].tap()
-        }
+        // Em tamanho padrão o botão está no rodapé fixo com frilaKeyboardPassThrough:
+        // age no primeiro toque sem fechar o teclado separadamente.
+        tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
 
         XCTAssertTrue(app.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
@@ -946,9 +946,9 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
         tfCodigo.tap()
         tfCodigo.typeText("123456")
-        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            app.buttons["codigo-entrar"].tap()
-        }
+        // Em tamanho padrão o botão está no rodapé fixo com frilaKeyboardPassThrough:
+        // age no primeiro toque sem fechar o teclado separadamente.
+        tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
 
         XCTAssertTrue(app.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
@@ -999,9 +999,9 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
         tfCodigo.tap()
         tfCodigo.typeText("123456")
-        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            app.buttons["codigo-entrar"].tap()
-        }
+        // Em tamanho padrão o botão está no rodapé fixo com frilaKeyboardPassThrough:
+        // age no primeiro toque sem fechar o teclado separadamente.
+        tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
 
         XCTAssertTrue(app.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
@@ -1050,9 +1050,7 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
         tfCodigo.tap()
         tfCodigo.typeText("123456")
-        if appPadrao.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            appPadrao.buttons["codigo-entrar"].tap()
-        }
+        tocar(appPadrao.buttons["codigo-entrar"])
         definirSenhaObrigatoria(appPadrao)
 
         XCTAssertTrue(appPadrao.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
@@ -1099,9 +1097,9 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigoAX5.waitForExistence(timeout: 10))
         tfCodigoAX5.tap()
         tfCodigoAX5.typeText("123456")
-        if appAX5.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            appAX5.buttons["codigo-entrar"].tap()
-        }
+        // Em AX5, fecha teclado pelo OK, aguarda layout assentar, e rola ao botão.
+        fecharTecladoERolarAteCodigoEntrar(appAX5)
+        tocar(appAX5.buttons["codigo-entrar"])
         definirSenhaObrigatoria(appAX5)
 
         XCTAssertTrue(appAX5.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
@@ -1139,9 +1137,7 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(tfCodigoMenor.waitForExistence(timeout: 10))
         tfCodigoMenor.tap()
         tfCodigoMenor.typeText("123456")
-        if appMenor.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            appMenor.buttons["codigo-entrar"].tap()
-        }
+        tocar(appMenor.buttons["codigo-entrar"])
         definirSenhaObrigatoria(appMenor)
 
         XCTAssertTrue(appMenor.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: 10))
