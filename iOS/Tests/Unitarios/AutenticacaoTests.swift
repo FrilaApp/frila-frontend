@@ -1141,3 +1141,20 @@ private final class ApiCodigoComErro: ApiClienteEncaminhador, @unchecked Sendabl
         try await super.solicitarCodigo(email: email)
     }
 }
+
+@MainActor
+struct TelaCadastroTermosSublinhadosTests {
+    @Test("TelaCadastro sublinha somente Termos de uso e Política de privacidade mantendo o texto")
+    func sublinhaSomenteLinks() {
+        let texto = TelaCadastro.textoDoAceiteComLinksSublinhados
+        #expect(String(texto.characters) == "Li e aceito os Termos de uso e a Política de privacidade")
+
+        let sublinhados = texto.runs
+            .filter { $0.underlineStyle == .single }
+            .map { String(texto[$0.range].characters) }
+        #expect(sublinhados == ["Termos de uso", "Política de privacidade"])
+
+        let linksSemSublinhado = texto.runs.filter { $0.link != nil && $0.underlineStyle != .single }
+        #expect(linksSemSublinhado.isEmpty)
+    }
+}
