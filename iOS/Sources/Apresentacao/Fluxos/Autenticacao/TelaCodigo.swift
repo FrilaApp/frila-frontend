@@ -444,15 +444,19 @@ private struct CampoCodigoNativo: UIViewRepresentable {
             uiView.text = texto
         }
         uiView.accessibilityValue = valorAcessibilidade
-        if focado, !uiView.isFirstResponder {
+        let swiftUIMudouParaFocado = !context.coordinator.ultimoFocoDoSwiftUI && focado
+        let swiftUIDesativouFoco = context.coordinator.ultimoFocoDoSwiftUI && !focado
+        context.coordinator.ultimoFocoDoSwiftUI = focado
+
+        if swiftUIMudouParaFocado, !uiView.isFirstResponder {
             DispatchQueue.main.async {
-                if !uiView.isFirstResponder, uiView.window != nil {
+                if self.focado, !uiView.isFirstResponder, uiView.window != nil {
                     uiView.becomeFirstResponder()
                 }
             }
-        } else if !focado, uiView.isFirstResponder {
+        } else if swiftUIDesativouFoco, uiView.isFirstResponder {
             DispatchQueue.main.async {
-                if uiView.isFirstResponder {
+                if !self.focado, uiView.isFirstResponder {
                     uiView.resignFirstResponder()
                 }
             }
@@ -461,9 +465,11 @@ private struct CampoCodigoNativo: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: CampoCodigoNativo
+        var ultimoFocoDoSwiftUI: Bool = false
 
         init(_ parent: CampoCodigoNativo) {
             self.parent = parent
+            self.ultimoFocoDoSwiftUI = parent.focado
         }
 
         @objc func textoMudou(_ sender: UITextField) {
