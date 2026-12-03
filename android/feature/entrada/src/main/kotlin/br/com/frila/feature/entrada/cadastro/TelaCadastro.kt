@@ -67,13 +67,13 @@ fun TelaCadastro(
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val cores = FrilaTema.cores
-    val erroNome = estado.erro?.takeIf { it == "Informe seu nome." }
+    val erroNome = estado.erro?.takeIf { it == MENSAGEM_NOME_OBRIGATORIO }
     val erroCpf = estado.erro?.takeIf { it == "Informe seu CPF." || it == MENSAGEM_CPF_INVALIDO }
     val erroTelefone = estado.erro?.takeIf { it == "Informe seu telefone." || it == MENSAGEM_TELEFONE_INVALIDO }
     val erroNascimento = estado.erro?.takeIf {
-        it == "Informe sua data de nascimento." || it == MENSAGEM_MENOR_DE_IDADE
+        it == MENSAGEM_NASCIMENTO_OBRIGATORIO || it == MENSAGEM_MENOR_DE_IDADE
     }
-    val erroTermos = estado.erro?.takeIf { it == "Você precisa aceitar os termos para continuar." }
+    val erroTermos = estado.erro?.takeIf { it == MENSAGEM_TERMOS_OBRIGATORIOS }
 
     LaunchedEffect(estado.concluido) {
         if (estado.concluido) {
