@@ -121,7 +121,7 @@ public struct TelaEntrada: View {
     }
 
     private var textoLegal: some View {
-        Text(Self.textoLegalComLinksSublinhados)
+        Text(Self.textoLegalComLinksSublinhados(bundle: bundleApresentacao))
             .font(FrilaTipo.legenda)
             .foregroundStyle(FrilaCor.textoSecundario)
             .tint(FrilaCor.texto)
@@ -129,10 +129,10 @@ public struct TelaEntrada: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    public static var textoLegalComLinksSublinhados: AttributedString {
+    public static func textoLegalComLinksSublinhados(bundle: Bundle = bundleApresentacao) -> AttributedString {
         var texto = AttributedString(
             localized: "Ao continuar, você aceita os [Termos de Uso](https://frilabr.com/termos) e a [Política de Privacidade](https://frilabr.com/privacidade).",
-            bundle: bundleApresentacao
+            bundle: bundle
         )
         for run in texto.runs where run.link != nil {
             texto[run.range].underlineStyle = .single
