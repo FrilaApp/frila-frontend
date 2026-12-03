@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -105,6 +107,12 @@ internal fun PedidoDePermissaoDaCasa(
     marcarPediuAoSistema: (Context) -> Unit = { ctx ->
         ctx.getSharedPreferences(PREFERENCIAS, Context.MODE_PRIVATE).edit().putBoolean(CHAVE_PEDIU_AO_SISTEMA, true).apply()
     },
+    /** Os ajustes de notificação do Frila (a mesma intenção de `TelaPerfil`, "Configurações de notificação do sistema"). */
+    abrirAjustes: (Context) -> Unit = { ctx ->
+        ctx.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
+        )
+    },
     aoTerminar: () -> Unit = {},
 ) {
     val contexto = LocalContext.current
@@ -122,7 +130,13 @@ internal fun PedidoDePermissaoDaCasa(
             visivel = true
         }
     }
-    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { aoTerminar() }
+    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { concedida ->
+        // Negada e sem justificativa de permissão: o sistema negou sem perguntar (recusa de vez, de fora deste fluxo). O iOS,
+        // negado, oferece "Abrir Ajustes" (`PermissaoDePushModelo.swift:48-76`); aqui a pessoa vai direto aos ajustes.
+        // Quem acabou de recusar o diálogo do sistema tem a justificativa (vira `true` na 1ª recusa) e não é levada.
+        if (!concedida && !recusouAntes(contexto)) abrirAjustes(contexto)
+        aoTerminar()
+    }
     if (!visivel) return
 
     AlertDialog(

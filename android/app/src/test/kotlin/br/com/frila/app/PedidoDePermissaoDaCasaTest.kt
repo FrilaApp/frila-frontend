@@ -39,6 +39,9 @@ class PedidoDePermissaoDaCasaTest {
 
     private val pedidosAoSistema = mutableListOf<String>()
     private var marcadoComoPedido = 0
+    private var ajustesAbertos = 0
+    private var respostaDoSistema = false
+    private var justificativaAposPedir = false
 
     @Before
     fun zerar() {
@@ -60,7 +63,7 @@ class PedidoDePermissaoDaCasaTest {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
                 assertTrue(contract is ActivityResultContracts.RequestPermission)
                 pedidosAoSistema += input as String
-                dispatchResult(requestCode, false)
+                dispatchResult(requestCode, respostaDoSistema)
             }
         }
         val dono = object : ActivityResultRegistryOwner {
@@ -71,9 +74,10 @@ class PedidoDePermissaoDaCasaTest {
                 PedidoDePermissaoDaCasa(
                     versaoDoSistema = versao,
                     concedida = { concedida },
-                    recusouAntes = { recusouAntes },
+                    recusouAntes = { if (pedidosAoSistema.isEmpty()) recusouAntes else justificativaAposPedir },
                     jaPediuAoSistema = { jaPediu },
                     marcarPediuAoSistema = { marcadoComoPedido++ },
+                    abrirAjustes = { ajustesAbertos++ },
                 )
             }
         }
@@ -93,6 +97,41 @@ class PedidoDePermissaoDaCasaTest {
         assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), pedidosAoSistema)
         assertEquals(1, marcadoComoPedido)
         assertEquals(0, dialogos())
+    }
+
+    @Test
+    fun `negado sem justificativa (o sistema negou sem perguntar) abre os ajustes de notificacao`() {
+        justificativaAposPedir = false
+        montar(versao = 33)
+
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_ATIVAR).performClick()
+        rule.waitForIdle()
+
+        assertEquals(1, ajustesAbertos)
+        assertEquals(0, dialogos())
+    }
+
+    @Test
+    fun `negado com justificativa (a pessoa acabou de recusar) nao abre os ajustes`() {
+        justificativaAposPedir = true
+        montar(versao = 33)
+
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_ATIVAR).performClick()
+        rule.waitForIdle()
+
+        assertEquals(0, ajustesAbertos)
+        assertEquals(0, dialogos())
+    }
+
+    @Test
+    fun `concedido no pedido nao abre os ajustes`() {
+        respostaDoSistema = true
+        montar(versao = 33)
+
+        rule.onNodeWithTag(TextosPermissaoDaCasa.TAG_ATIVAR).performClick()
+        rule.waitForIdle()
+
+        assertEquals(0, ajustesAbertos)
     }
 
     @Test
