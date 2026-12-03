@@ -20,8 +20,9 @@ object TextosCandidatosDaVaga {
     const val LISTA = "Candidatos da vaga"
     const val FUNCOES = "Funções: %s"
     const val DA_EQUIPE = "Da sua equipe"
-    const val SEM_AVALIACOES = "Sem avaliações ainda"
-    const val AVALIACOES = "%d de %d avaliações positivas"
+    /** `SeloReputacao.descricao` do iOS (`Componentes.swift:473-474`), como a Equipe de confiança (#1265). */
+    const val SEM_HISTORICO = "Sem histórico"
+    const val AVALIACOES = "%d de %d chamariam de novo"
     const val COMPARECIMENTO = "%d%% de comparecimento"
     const val FOTO_DE = "Foto de %s"
     const val ESCOLHER = "Escolher"

@@ -350,7 +350,7 @@ private fun CartaoDoCandidato(
 
 private fun textoDaReputacao(candidato: CandidatoDto): String {
     val reputacao = candidato.profissional.reputacao
-    if (reputacao.total == 0) return TextosCandidatosDaVaga.SEM_AVALIACOES
+    if (reputacao.total == 0) return TextosCandidatosDaVaga.SEM_HISTORICO
     val avaliacoes = TextosCandidatosDaVaga.AVALIACOES.format(reputacao.positivas, reputacao.total)
     val comparecimento = reputacao.taxaComparecimento
         ?.let { TextosCandidatosDaVaga.COMPARECIMENTO.format(Math.round(it * 100).toInt()) }
