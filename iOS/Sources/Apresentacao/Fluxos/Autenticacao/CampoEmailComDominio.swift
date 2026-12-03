@@ -12,6 +12,9 @@ struct CampoEmailComDominio: View {
     let aoEnviar: () -> Void
     /// Dá ao botão da tela a mesma regra do Return: com ghost, nada é enviado.
     var controle: ControleDoCampoEmail?
+    var identificadorAcessibilidade: String = "entrada-email"
+    var textContentType: UITextContentType = .emailAddress
+    var returnKeyType: UIReturnKeyType = .send
 
     @State private var estado = EstadoDoCursor()
     @State private var posicao: Double = 0
@@ -48,15 +51,21 @@ struct CampoEmailComDominio: View {
     /// Largura mínima da área de gestos quando o texto já ocupa quase todo o campo.
     private let larguraMinimaDaArea: CGFloat = 56
 
-    private var altura: CGFloat { FrilaMetrica.alturaDoCampo }
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    private var altura: CGFloat {
+        let _ = tamanhoDoTexto
+        return max(FrilaMetrica.alturaDoCampo, ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight))
+    }
     private var raioDoCampo: CGFloat { FrilaRaio.entrada }
     private var raioDaCapsula: CGFloat { max(raioDoCampo - respiro, 0) }
-    private var reservaDireita: CGFloat { larguraDaCapsula + respiro * 2 }
+    private var reservaDireita: CGFloat {
+        sugestao != nil ? larguraDaCapsula + respiro * 2 : FrilaEspaco.bloco
+    }
 
     private var alturaVisual: CGFloat { estendido ? altura * crescimento : altura }
 
     private var sugestao: SugestaoDominio? {
-        guard habilitado, estado.focado, !preenchendo else { return nil }
+        guard habilitado, estado.focado, !preenchendo, !tamanhoDoTexto.isAccessibilitySize else { return nil }
         return SugestaoDominio.criar(texto: texto, cursorNoFim: estado.cursorNoFim)
     }
 
@@ -98,12 +107,16 @@ struct CampoEmailComDominio: View {
                     reservaDireita: reservaDireita,
                     foco: foco,
                     ocultarTexto: preenchendo,
+                    identificadorAcessibilidade: identificadorAcessibilidade,
+                    textContentType: textContentType,
+                    returnKeyType: returnKeyType,
                     aoInteragir: { cancelarPreenchimento(); restaurarBlocoDoArroba() },
                     completaNoRetorno: estado.focado && completacaoPendente(cursorNoFim: estado.cursorNoFim) != nil,
                     aoEnviar: { if !completarAntesDeEnviar() { aoEnviar() } },
                     aoMudarCursor: { novo in estado = novo }
                 )
                 .frame(width: largura, height: altura)
+                .clipped()
 
                 if let transicao {
                     PreenchimentoPorBlocos(transicao: transicao, tempo: tempoDaCadeia, mostrarGhost: !aguardandoCadeia,
@@ -212,6 +225,7 @@ struct CampoEmailComDominio: View {
             .animation(FrilaMovimento.animacao(.snappy(duration: 0.18), reduzir: reduzirMovimento || preenchendo), value: sugestaoAtual != nil)
             .animation(FrilaMovimento.animacao(estendido ? MovimentoDoCampo.expandir : MovimentoDoCampo.recolher, reduzir: reduzirMovimento), value: estendido)
         }
+        .frame(maxWidth: .infinity)
         .frame(height: altura)
         .onAppear { controle?.completarAntesDeEnviar = completarAntesDeEnviar }
         .onChange(of: sugestao?.prefixo) { _, _ in
@@ -245,6 +259,9 @@ struct CampoEmailComDominio: View {
         }
         .onChange(of: habilitado) { _, habilitado in
             if !habilitado { cancelarPreenchimento() }
+        }
+        .onChange(of: tamanhoDoTexto.isAccessibilitySize) { _, grande in
+            if grande { cancelarPreenchimento(); restaurarBlocoDoArroba() }
         }
         .onDisappear { cancelarPreenchimento() }
     }
@@ -383,7 +400,7 @@ struct CampoEmailComDominio: View {
 
     /// Sugestão que uma tentativa de envio deve completar antes de enviar, se houver.
     private func completacaoPendente(cursorNoFim: Bool) -> SugestaoDominio? {
-        guard habilitado, textoAntesDoReinicio == nil,
+        guard habilitado, !tamanhoDoTexto.isAccessibilitySize, textoAntesDoReinicio == nil,
               let atual = SugestaoDominio.criar(texto: texto, cursorNoFim: cursorNoFim),
               // Sem prefixo não há escolha da pessoa: o envio nunca inventa o domínio.
               !atual.prefixo.isEmpty,
@@ -952,6 +969,9 @@ private struct CampoEmailNativo: UIViewRepresentable {
     let reservaDireita: CGFloat
     let foco: PonteDeFoco
     let ocultarTexto: Bool
+    let identificadorAcessibilidade: String
+    let textContentType: UITextContentType
+    let returnKeyType: UIReturnKeyType
     let aoInteragir: () -> Void
     let completaNoRetorno: Bool
     let aoEnviar: () -> Void
@@ -963,26 +983,34 @@ private struct CampoEmailNativo: UIViewRepresentable {
         let campo = CampoComMargens()
         campo.delegate = context.coordinator
         campo.keyboardType = .emailAddress
-        campo.textContentType = .emailAddress
+        campo.textContentType = textContentType
         campo.autocapitalizationType = .none
         campo.autocorrectionType = .no
         campo.spellCheckingType = .no
-        campo.returnKeyType = .send
+        campo.returnKeyType = returnKeyType
         campo.font = .preferredFont(forTextStyle: .body)
         campo.adjustsFontForContentSizeCategory = true
         campo.textColor = FrilaCor.textoUIKit
         campo.placeholder = "nome@exemplo.com"
-        campo.accessibilityIdentifier = "entrada-email"
+        campo.clipsToBounds = true
+        campo.accessibilityIdentifier = identificadorAcessibilidade
+        campo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        campo.setContentHuggingPriority(.defaultLow, for: .horizontal)
         campo.addTarget(context.coordinator, action: #selector(Coordenador.editou(_:)), for: .editingChanged)
         foco.campo = campo
         return campo
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: CampoComMargens, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height else { return nil }
+        return CGSize(width: width, height: height)
     }
 
     func updateUIView(_ campo: CampoComMargens, context: Context) {
         context.coordinator.pai = self
         campo.isEnabled = habilitado
         // A tecla avisa que o próximo Return completa, e ainda não envia.
-        let tecla: UIReturnKeyType = completaNoRetorno ? .next : .send
+        let tecla: UIReturnKeyType = completaNoRetorno ? .next : returnKeyType
         if campo.returnKeyType != tecla {
             campo.returnKeyType = tecla
             if campo.isFirstResponder { campo.reloadInputViews() }

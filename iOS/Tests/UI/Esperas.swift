@@ -228,11 +228,17 @@ func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval 
 
 /// Rola pelo meio da tela até o elemento ficar tocável e acima de um rodapé ancorado (AX5).
 func trazerAcimaDoRodape(_ elemento: XCUIElement, rodape: XCUIElement, em app: XCUIApplication, tentativas: Int = 6) {
+    let janela = app.windows.firstMatch.frame
     for _ in 0..<tentativas {
         let acima = !rodape.exists || elemento.frame.maxY <= rodape.frame.minY
         if elemento.exists && elemento.isHittable && acima { return }
-        let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
-        let fim = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22))
+        let dyInicio: CGFloat = if rodape.exists && janela.height > 0 {
+            max(0.25, min(0.55, (rodape.frame.minY - 60) / janela.height))
+        } else {
+            0.55
+        }
+        let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dyInicio))
+        let fim = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.20))
         inicio.press(forDuration: 0.05, thenDragTo: fim)
     }
 }
