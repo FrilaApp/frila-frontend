@@ -76,6 +76,7 @@ class TelaCandidatosDaVagaTest {
         var confirmou = 0
         var voltou = 0
         val denunciados = mutableListOf<String>()
+        val perfisAbertos = mutableListOf<String>()
     }
 
     private fun montar(
@@ -83,6 +84,7 @@ class TelaCandidatosDaVagaTest {
         chamadas: Chamadas = Chamadas(),
         carregarFoto: suspend (String) -> ImageBitmap? = { null },
         comDenunciar: Boolean = false,
+        comVerPerfil: Boolean = false,
     ): Chamadas {
         rule.setContent {
             FrilaTheme {
@@ -96,6 +98,7 @@ class TelaCandidatosDaVagaTest {
                         aoConfirmarEscolha = { chamadas.confirmou++ },
                         aoVoltar = { chamadas.voltou++ },
                         aoDenunciar = if (comDenunciar) ({ chamadas.denunciados += it.id }) else null,
+                        aoVerPerfil = if (comVerPerfil) ({ chamadas.perfisAbertos += it }) else null,
                     ),
                     carregarFoto = carregarFoto,
                 )
@@ -116,6 +119,32 @@ class TelaCandidatosDaVagaTest {
         val topoAna = rule.onNodeWithText("Ana").getUnclippedBoundsInRoot().top
         val topoBeto = rule.onNodeWithText("Beto").getUnclippedBoundsInRoot().top
         assertTrue("a ordem de chegada se mantém (RN06)", topoAna < topoBeto)
+    }
+
+    @Test
+    fun `o link de ver perfil mostra o texto do iOS em cada cartao e abre o perfil do candidato`() {
+        val c = montar(comVerPerfil = true)
+
+        assertEquals(2, rule.onAllNodesWithTextCount("Ver perfil público"))
+        rule.onNodeWithContentDescription("Ver perfil público de Ana").performClick()
+        assertEquals(listOf("p-c1"), c.perfisAbertos)
+    }
+
+    @Test
+    fun `a descricao acessivel do link diz de quem e o perfil, como no iOS`() {
+        montar(comVerPerfil = true)
+
+        rule.onNodeWithContentDescription("Ver perfil público de Ana").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Ver perfil público de Beto").assertIsDisplayed()
+    }
+
+    @Test
+    fun `sem aoVerPerfil o link nao aparece`() {
+        montar()
+
+        assertEquals(0, rule.onAllNodesWithTextCount("Ver perfil público"))
+        assertEquals(0, rule.onAllNodesWithTag("perfil-do-candidato-c1").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithTag("perfil-do-candidato-c2").fetchSemanticsNodes().size)
     }
 
     @Test
