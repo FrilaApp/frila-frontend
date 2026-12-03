@@ -22,6 +22,7 @@ class MapeadoresTest {
         checkinConfirmadoEm: String? = null,
         verificacao: String = "verificado",
         checkoutEm: String? = null,
+        checkoutDistanciaM: Int? = null,
     ) = TurnoDto(
         id = id,
         posicaoId = "posicao-1",
@@ -51,6 +52,7 @@ class MapeadoresTest {
         checkinDistanciaM = checkinDistanciaM,
         checkinConfirmadoEm = checkinConfirmadoEm,
         checkoutEm = checkoutEm,
+        checkoutDistanciaM = checkoutDistanciaM,
         verificacao = verificacao,
         valorAcordadoCentavos = 15000,
         podeAvaliar = false,
@@ -63,6 +65,12 @@ class MapeadoresTest {
             java.time.Instant.parse("2026-11-02T03:10:00Z"),
             criarTurnoDto(checkoutEm = "2026-11-02T03:10:00+00:00").paraItem().checkoutEm,
         )
+    }
+
+    @Test
+    fun `a distancia do check-out chega ao item, e nula quando o servidor nao a tem`() {
+        assertEquals(20, criarTurnoDto(checkoutEm = "2026-11-02T03:10:00Z", checkoutDistanciaM = 20).paraItem().checkoutDistanciaM)
+        assertNull(criarTurnoDto(checkoutEm = "2026-11-02T03:10:00Z").paraItem().checkoutDistanciaM)
     }
 
     @Test
