@@ -155,6 +155,8 @@ private val configuracaoSupabase = ConfiguracaoSupabase.doBuildConfig()
 
 /** Qualificador do [CoroutineScope] cujos filhos o logout cancela. */
 const val ESCOPO_DA_SESSAO = "escopoDaSessao"
+/** F4owLsLH: onde roda o pedido de exclusão de conta. Não é o da sessão: o logout cancela os filhos daquele, e o `aoConcluir` cancelaria o job que o chamou. */
+const val ESCOPO_DA_EXCLUSAO = "escopoDaExclusao"
 
 /** Usa Android Keystore em produção e mantém o grafo utilizável em testes JVM sem [Context]. */
 val moduloSeguranca = module {
@@ -205,6 +207,8 @@ val moduloSeguranca = module {
     }
     /** Cartão 101: escopo das corrotinas de sessão; o logout cancela os filhos, não o escopo. */
     single(named(ESCOPO_DA_SESSAO)) { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    /** F4owLsLH: sobrevive à tela (o iOS usa uma `Task` não estruturada) e ao logout, que cancela só o [ESCOPO_DA_SESSAO]. */
+    single(named(ESCOPO_DA_EXCLUSAO)) { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     /** Cartão 101: coordenador central de logout com limpeza segura de dados. */
     single {
         CoordenadorDeLogout(
@@ -444,7 +448,10 @@ val moduloFeatures = module {
         )
     }
     viewModel { CadastroViewModel(get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar) }
-    viewModel { FeedVagasViewModel(get(), get(), repositorioVagas = get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar) }
+    // I1PonzKJ: o feed lê os bloqueados da sessão (o mesmo conjunto em que Denúncia e Bloqueio avulso gravam); sem o conjunto, nada se esconde.
+    viewModel {
+        FeedVagasViewModel(get(), get(), repositorioVagas = get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar, bloqueios = getOrNull())
+    }
     /** L2-4: a vaga da lista; aberta pelo id (link, aviso), vem também o detalhe lido do servidor (segundo parâmetro, opcional). */
     viewModel { params -> DetalheVagaViewModel(params.get<VagaAbertaDto>(), get(), detalhe = params.getOrNull<VagaDto>(), registrarEvento = get<RegistradorDeTelemetria>()::disparar) }
     /**
@@ -515,6 +522,7 @@ val moduloFeatures = module {
             aoConcluir = { coordenadorDeLogout.limparSessao() },
             // Só lê, para a tela listar os turnos futuros que a exclusão cancela: do profissional, ou das casas do contratante.
             consultarTurnos = { consultarTurnosDaConta(servicoConta, servicoTurnos, servicoMembros, servicoVagas) },
+            escopoDoPedido = get(named(ESCOPO_DA_EXCLUSAO)),
         )
     }
     viewModel { (alvoTipo: TipoDeAlvo, alvoId: String, turnoId: String?, chamadaId: String?, fotoId: String?) ->
@@ -766,9 +774,11 @@ val moduloFeatures = module {
     /**
      * Histórico de turnos e extrato (Item #32 da Paridade, Lote C).
      */
-    viewModel {
+    // rUFapFEL: com o id da casa como parâmetro é o histórico da casa (só CSV); sem parâmetro, o do profissional.
+    viewModel { parametros ->
         HistoricoDeTurnosViewModel(
             servicoTurnos = get<ServicoTurnos>(),
+            estabelecimentoId = parametros.getOrNull<String>(),
         )
     }
     /**

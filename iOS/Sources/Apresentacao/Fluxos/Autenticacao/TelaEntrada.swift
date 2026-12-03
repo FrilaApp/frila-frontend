@@ -157,7 +157,7 @@ public struct TelaEntrada: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Sem senha e sem SMS: você entra com um código enviado ao seu e-mail.", bundle: bundleApresentacao)
+            Text("Confirmamos seu e-mail com um código de 6 dígitos uma única vez. Depois você cria sua senha para os próximos acessos.", bundle: bundleApresentacao)
                 .font(FrilaTipo.apoio)
                 .foregroundStyle(FrilaCor.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)

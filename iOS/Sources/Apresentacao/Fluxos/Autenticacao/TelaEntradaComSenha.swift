@@ -106,7 +106,7 @@ public struct TelaEntradaComSenha: View {
                             Button {
                                 cancelarEEsair { aoEsqueciSenha(viewModel.email) }
                             } label: {
-                                Text("Esqueci ou ainda não tenho senha", bundle: bundleApresentacao)
+                                Text("Esqueci minha senha", bundle: bundleApresentacao)
                             }
                             .buttonStyle(.frilaLink)
                             .accessibilityIdentifier("entrada-senha-esqueci")

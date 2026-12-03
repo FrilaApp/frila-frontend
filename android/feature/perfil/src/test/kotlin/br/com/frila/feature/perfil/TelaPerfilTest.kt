@@ -306,6 +306,7 @@ class TelaPerfilTest {
             }
             rule.waitForIdle()
 
+            rule.onNodeWithText("Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos.").performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("Sair da conta").performScrollTo().performClick()
             rule.onNodeWithTag(TextosConfirmarSaida.TAG_SAIR).performClick()
             rule.onNodeWithText("Excluir conta").performScrollTo().performClick()
@@ -1071,6 +1072,28 @@ class TelaPerfilTest {
             assertTrue(androidx.core.app.NotificationManagerCompat.from(app).areNotificationsEnabled())
             rule.onNodeWithText("Ativadas").assertExists()
             rule.onNodeWithTag("aviso-notificacoes-desativadas-sistema").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun perfilCarregadoMostraALegendaDeExcluirContaDoIosSemLegendaEmSairDeTodos() {
+        runBlocking {
+            val vm = criarViewModel()
+            vm.carregar().join()
+
+            rule.setContent { FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirExclusaoDeConta = {}) } }
+            rule.waitForIdle()
+
+            rule.onNodeWithText("Encerra a conta de forma permanente e não dá para desfazer. Antes de confirmar, você vê o que acontece com seus dados e turnos.").performScrollTo().assertIsDisplayed()
+            rule.onAllNodesWithText("Encerra todas as sessões", substring = true).assertCountEquals(0)
+
+            // Ordem na tela: Sair de todos, depois Excluir conta, e a legenda colada abaixo do Excluir (nunca do Sair de todos).
+            // Um só scroll, na legenda (o último do bloco); os três bounds saem do mesmo offset, sem novo scroll.
+            val legenda = rule.onNodeWithTag("perfil-excluir-conta-legenda").performScrollTo().getUnclippedBoundsInRoot()
+            val excluir = rule.onNodeWithText("Excluir conta").getUnclippedBoundsInRoot()
+            val sairTodos = rule.onNodeWithTag("perfil-sair-todos-dispositivos").getUnclippedBoundsInRoot()
+            assertTrue(excluir.top >= sairTodos.bottom)
+            assertTrue(legenda.top >= excluir.bottom)
         }
     }
 

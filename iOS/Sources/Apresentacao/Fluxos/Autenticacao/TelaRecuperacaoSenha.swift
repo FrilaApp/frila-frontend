@@ -29,13 +29,13 @@ public struct TelaRecuperacaoSenha: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                     VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                        Text("Recuperar acesso", bundle: bundleApresentacao)
+                        Text("Recuperar senha", bundle: bundleApresentacao)
                             .font(FrilaTipo.tituloDaTela)
                             .foregroundStyle(FrilaCor.texto)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
 
-                        Text("Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta.", bundle: bundleApresentacao)
+                        Text("Enviaremos um código de 6 dígitos para confirmar seu e-mail. Depois de validar o código, você poderá criar uma nova senha na mesma conta. Se você entrava só com código, é por aqui que cria sua senha.", bundle: bundleApresentacao)
                             .font(FrilaTipo.apoio)
                             .foregroundStyle(FrilaCor.textoSecundario)
                             .fixedSize(horizontal: false, vertical: true)
