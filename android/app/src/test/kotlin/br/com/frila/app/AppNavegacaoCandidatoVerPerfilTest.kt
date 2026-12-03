@@ -69,7 +69,7 @@ class AppNavegacaoCandidatoVerPerfilTest {
         reputacao = ReputacaoDto(positivas = 1, total = 1, turnosConsiderados = 1, turnosRealizados = 1),
     )
 
-    private fun montar(estabelecimentoId: String?) {
+    private fun montar(estabelecimentoId: String?, chamadaDiretaHabilitada: Boolean = true) {
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         val escopo = CoroutineScope(Dispatchers.Unconfined)
         rule.setContent {
@@ -120,12 +120,12 @@ class AppNavegacaoCandidatoVerPerfilTest {
                     armazenamentoDeSessao = sessao,
                     monitorDeConectividade = MonitorDeConectividadeFalso(),
                     navController = nav,
-                    chamadaDiretaHabilitada = true,
+                    chamadaDiretaHabilitada = chamadaDiretaHabilitada,
                 )
             }
         }
         rule.runOnIdle { nav.navigate(Rotas.candidatosDaVaga("v1", 2, null, estabelecimentoId)) }
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("perfil-do-candidato-c1").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Ana Souza").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun abrirPerfilDaAna() {
@@ -157,5 +157,12 @@ class AppNavegacaoCandidatoVerPerfilTest {
 
         assertEquals(listOf("p-c1"), perfisLidos)
         rule.onAllNodesWithText(TextosChamadaCasa.TITULO_DA_FOLHA).assertCountEquals(0)
+    }
+
+    @Test
+    fun `com a chave chamada_direta desligada o link Ver perfil publico nao aparece`() {
+        montar(estabelecimentoId = "casa-1", chamadaDiretaHabilitada = false)
+
+        rule.onAllNodesWithTag("perfil-do-candidato-c1").assertCountEquals(0)
     }
 }

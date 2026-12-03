@@ -46,8 +46,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Q2HssEym (CD-RF12): a casa denuncia e bloqueia o profissional a partir do perfil público dele. "Denunciar" abre a denúncia do
- * perfil (sem turno nem chamada); bloquear tira o "Chamar" da tela. Esconder o perfil bloqueado na sessão fica de fora: sem
- * `BloqueiosDaSessao` no Android.
+ * perfil (sem turno nem chamada); bloquear tira o "Chamar" da tela. O perfil bloqueado continua visível de propósito neste PR:
+ * esconder, como o iOS faz (`AcoesDeSeguranca.swift:345-359`), usando `BloqueiosDaSessao`, é o item 374.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h1600dp")

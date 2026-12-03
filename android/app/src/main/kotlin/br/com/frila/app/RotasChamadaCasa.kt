@@ -112,8 +112,8 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
             val comChamar = entrada.arguments?.getBoolean("comChamar", true) ?: true
             val viewModel: PerfilPublicoViewModel = koinViewModel(parameters = { parametersOf(profissionalId) })
             // CD-RF12: denunciar e bloquear o perfil que a casa está vendo (mesmo componente da chamada recebida do profissional).
-            // Bloqueada a pessoa, "Chamar" deixa de ser oferecido nesta tela; esconder o perfil na sessão fica de fora, sem
-            // `BloqueiosDaSessao` no Android.
+            // Bloqueada a pessoa, "Chamar" deixa de ser oferecido nesta tela. O perfil bloqueado continua visível de propósito neste
+            // PR: esconder, como o iOS faz (`AcoesDeSeguranca.swift:345-359`), usando `BloqueiosDaSessao`, é o item 374.
             val estado by viewModel.estado.collectAsStateWithLifecycle()
             val bloqueio = bloqueioDoPerfil((estado as? EstadoPerfilPublico.Carregado)?.perfil, "perfil-publico-$profissionalId")
             val estadoDoBloqueio = bloqueio?.estado?.collectAsStateWithLifecycle()?.value

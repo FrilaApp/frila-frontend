@@ -2,6 +2,7 @@ package br.com.frila.feature.suporte
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import br.com.frila.core.dominio.modelo.BloqueiosDaSessao
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
@@ -21,7 +22,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** O relato mínimo vale no contrato: `relato` com menos de 10 caracteres recebe `422 campo_invalido`. */
+/**
+ * O relato mínimo vale no contrato: `relato` com menos de 10 caracteres recebe `422 campo_invalido`. O servidor conta caracteres
+ * (`char_length` depois de `btrim`), não unidades UTF-16: um emoji vale 1.
+ */
 const val RELATO_MINIMO_CARACTERES = 10
 
 data class EstadoDenuncia(
@@ -37,7 +41,7 @@ data class EstadoDenuncia(
     val bloqueado: Boolean = false,
     val erroBloqueio: String? = null,
 ) {
-    val relatoValido: Boolean get() = relato.trim().length >= RELATO_MINIMO_CARACTERES
+    val relatoValido: Boolean get() = relato.trim().let { it.codePointCount(0, it.length) } >= RELATO_MINIMO_CARACTERES
     val podeEnviar: Boolean get() = relatoValido && !enviando && protocolo == null
 }
 
@@ -65,12 +69,14 @@ class DenunciaViewModel(
     private val chamadaId: String? = null,
     private val fotoId: String? = null,
     private val gerarChave: () -> String = { UUID.randomUUID().toString() },
+    /** O que a sessão já bloqueou (I1PonzKJ): a tela abre sabendo se este alvo já foi bloqueado. `null` ignora (testes antigos). */
+    private val bloqueios: BloqueiosDaSessao? = null,
     escopo: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(EstadoDenuncia())
+    private val _estado = MutableStateFlow(EstadoDenuncia(bloqueado = bloqueios?.contem(alvoTipo, alvoId) == true))
     val estado: StateFlow<EstadoDenuncia> = _estado.asStateFlow()
 
     /** Corpo e chave do último envio; a chave só é reaproveitada se o corpo for o mesmo. */

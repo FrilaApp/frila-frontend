@@ -38,7 +38,7 @@ fun TelaPerfilPublico(
     modifier: Modifier = Modifier,
     aoChamar: ((PerfilPublicoDto) -> Unit)? = null,
     acoesDeSeguranca: @Composable (PerfilPublicoDto) -> Unit = {},
-    /** Bloqueado nesta tela, "Chamar" deixa de ser oferecido. Não esconde o perfil: o conjunto de bloqueios da sessão não existe. */
+    /** Bloqueado nesta tela, "Chamar" deixa de ser oferecido. O perfil segue visível de propósito neste PR; escondê-lo (`BloqueiosDaSessao`, como o iOS) é o item 374. */
     bloqueado: Boolean = false,
 ) {
     val estado by viewModel.estado.collectAsState()

@@ -362,7 +362,8 @@ class CodigoViewModelTest {
         )
 
         // Erro ao completar 6 digitos -> repetir a mesma string nao dispara nova chamada
-        viewModel.aoMudarCodigo("123456")?.join()
+        viewModel.aoMudarCodigo("123456")
+        viewModel.confirmarCodigo()?.join()
         assertEquals(1, chamadas.get())
         assertNotNull(viewModel.estado.value.erro)
         assertNull(viewModel.aoMudarCodigo("123456"))
@@ -393,7 +394,8 @@ class CodigoViewModelTest {
     fun `codigo errado dentro da validade mostra Codigo incorreto, como no iOS`() = runBlocking {
         val (viewModel, armazenamento) = viewModelComEngine(motorComCodigoRecusadoPeloAuth())
 
-        viewModel.aoMudarCodigo("000000")?.join()
+        viewModel.aoMudarCodigo("000000")
+        viewModel.confirmarCodigo()?.join()
 
         assertEquals("Código incorreto. Confira os números e tente novamente.", viewModel.estado.value.erro)
         assertFalse(armazenamento.estaAutenticado())
@@ -405,7 +407,8 @@ class CodigoViewModelTest {
         val (viewModel, _) = viewModelComEngine(motorComCodigoRecusadoPeloAuth(), agora = { agora })
         agora = agora.plusSeconds(600)
 
-        viewModel.aoMudarCodigo("000000")?.join()
+        viewModel.aoMudarCodigo("000000")
+        viewModel.confirmarCodigo()?.join()
 
         assertEquals("Código expirado. Peça um novo código para continuar.", viewModel.estado.value.erro)
     }
@@ -417,7 +420,8 @@ class CodigoViewModelTest {
 
         viewModel.aoMudarCodigo("12345")
         assertEquals(0, chamadas.get())
-        viewModel.aoMudarCodigo("123456")?.join()
+        viewModel.aoMudarCodigo("123456")
+        viewModel.confirmarCodigo()?.join()
 
         assertEquals(1, chamadas.get())
     }
@@ -437,7 +441,8 @@ class CodigoViewModelTest {
             },
         )
 
-        val primeiro = viewModel.aoMudarCodigo("123456")
+        viewModel.aoMudarCodigo("123456")
+        val primeiro = viewModel.confirmarCodigo()
         val segundo = viewModel.confirmarCodigo()
         val terceiro = viewModel.confirmarCodigo()
         primeiro?.join()
@@ -463,7 +468,8 @@ class CodigoViewModelTest {
             email = "  Profissional@Exemplo.COM ",
         )
 
-        viewModel.aoMudarCodigo("123456")?.join()
+        viewModel.aoMudarCodigo("123456")
+        viewModel.confirmarCodigo()?.join()
 
         assertEquals("profissional@exemplo.com", viewModel.estado.value.email)
         assertTrue(corpo!!.contains("\"profissional@exemplo.com\""))
@@ -481,7 +487,8 @@ class CodigoViewModelTest {
             },
         )
 
-        viewModel.aoMudarCodigo("123456")?.join()
+        viewModel.aoMudarCodigo("123456")
+        viewModel.confirmarCodigo()?.join()
 
         assertFalse(viewModel.estado.value.carregando)
         assertEquals("Não foi possível confirmar o código. Tente de novo em instantes.", viewModel.estado.value.erro)
@@ -510,7 +517,8 @@ class CodigoViewModelTest {
             agora = { relogio },
             permitirDominioDeTeste = permitirDominioDeTeste,
         )
-        vm.aoMudarCodigo("123456")?.join()
+        vm.aoMudarCodigo("123456")
+        vm.confirmarCodigo()?.join()
         assertTrue(vm.estado.value.autenticado)
         assertTrue(armazenamento.estaAutenticado())
         relogio = relogio.plusSeconds(60)
@@ -555,7 +563,8 @@ class CodigoViewModelTest {
         )
 
         // 1) Erro em confirmarCodigo trava repetir o mesmo codigo sem nova digitacao
-        vm.aoMudarCodigo("123456")?.join()
+        vm.aoMudarCodigo("123456")
+        vm.confirmarCodigo()?.join()
         assertEquals(1, chamadas.get())
         assertTrue(vm.estado.value.codigoBloqueadoPorErro)
         assertNull(vm.confirmarCodigo())

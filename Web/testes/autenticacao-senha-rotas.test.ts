@@ -15,7 +15,7 @@ import { action as criarContaAction, loader as criarContaLoader } from "../app/r
 import { action as definirSenhaAction, loader as definirSenhaLoader } from "../app/rotas/definir-senha";
 import Entrar, { action as entrarAction, loader as entrarLoader } from "../app/rotas/entrar";
 import {
-  deveAutoSubmeterCodigoOtp,
+  erroBloqueiaMesmoCodigo,
   ESPERA_REENVIO_PADRAO_SEGUNDOS,
   formatarContagemReenvio,
   LIMITE_REENVIOS_OTP,
@@ -516,7 +516,7 @@ describe("rotas: definir-senha, logout e trava SSR de precisa_definir_senha", ()
   });
 });
 
-describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo com basename='/app' real", () => {
+describe("Decisão A1: CTA 'Esqueci minha senha' e erro codigo_apenas_demo com basename='/app' real", () => {
   function EntrarRoteada() {
     return createElement(Entrar, {
       loaderData: useLoaderData(),
@@ -559,10 +559,10 @@ describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo 
     );
   }
 
-  it("GET /app/entrar exibe CTA 'Criar ou recuperar senha' apontando para /app/recuperar-senha sem /app/app/", async () => {
+  it("GET /app/entrar exibe CTA 'Esqueci minha senha' apontando para /app/recuperar-senha sem /app/app/", async () => {
     const html = await renderizarViaRoteador(new Request("https://frilabr.com/app/entrar"));
     expect(html).toContain('href="/app/recuperar-senha"');
-    expect(html).toContain("Criar ou recuperar senha");
+    expect(html).toContain("Esqueci minha senha");
     expect(html).toContain('href="/app/criar-conta"');
     expect(html).not.toContain("/app/app/");
   });
@@ -582,7 +582,7 @@ describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo 
       expect(html).toContain('role="alert"');
       expect(html).toContain("Contas reais entram com senha");
       expect(html).toContain('href="/app/recuperar-senha"');
-      expect(html).toContain("Criar ou recuperar senha");
+      expect(html).toContain("Esqueci minha senha");
       expect(html).not.toContain("/app/app/");
     }
     expect(htmlExistente.replace("existente@frila.test", "x")).toBe(
@@ -603,28 +603,29 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
     expect(podeConfirmarCodigoOtp("654321", false, "123456")).toBe(true);
   });
 
-  it("deveAutoSubmeterCodigoOtp evita submissão duplicada e loop após erro até nova digitação", () => {
+  it("processarConclusaoTentativaOtp bloqueia mesmo código só em erro de código inválido e libera em erro de conexão", () => {
+    expect(erroBloqueiaMesmoCodigo("Código errado ou vencido. Confira ou peça outro.")).toBe(true);
+    expect(erroBloqueiaMesmoCodigo("Não deu para falar com o servidor. Tente de novo em instantes.")).toBe(false);
     expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: null, ultimoSubmetido: null }),
-    ).toBe(true);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: "123456", ultimoSubmetido: null }),
-    ).toBe(false);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: null, ultimoSubmetido: "123456" }),
-    ).toBe(false);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "654321", enviando: false, codigoComErro: "123456", ultimoSubmetido: "123456" }),
-    ).toBe(true);
-    expect(
-      deveAutoSubmeterCodigoOtp({
-        codigo: "654321",
-        enviando: false,
-        emComposicao: true,
-        codigoComErro: null,
-        ultimoSubmetido: null,
+      processarConclusaoTentativaOtp({
+        intencao: "confirmar",
+        codigoAtual: "123456",
+        erro: "Não deu para falar com o servidor. Tente de novo em instantes.",
+        reenviado: false,
+        esperaEfetiva: 60,
+        reenviosRealizados: 0,
       }),
-    ).toBe(false);
+    ).toEqual({ codigoComErro: null });
+    expect(
+      processarConclusaoTentativaOtp({
+        intencao: "confirmar",
+        codigoAtual: "123456",
+        erro: "Código errado ou vencido. Confira ou peça outro.",
+        reenviado: false,
+        esperaEfetiva: 60,
+        reenviosRealizados: 0,
+      }),
+    ).toEqual({ codigoComErro: "123456" });
   });
 
   it("usa fallback conservador 60s quando servidor não informa reenviarEmSegundos e respeita valor real quando informado", () => {
@@ -849,6 +850,7 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
     aberturaMock.lerEsperaOtpDiretoDesteAmbiente
       .mockResolvedValueOnce(30)
       .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(60)
       .mockResolvedValueOnce(undefined);
 
@@ -903,5 +905,202 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
     );
     expect(limite429).toEqual({ passo: "desafio", email: "pessoa@frila.test", desafioId: "des-1", erro: "limite" });
     expect(resolverEsperaReenvioSegundos(undefined)).toBe(60);
+  });
+
+  it("regressão #1118: saídas de erro no passo codigo e desafio preservam reenviarEmSegundos do servidor (30s) sem voltar a 60s", async () => {
+    aberturaMock.lerEsperaOtpDiretoDesteAmbiente.mockResolvedValue(30);
+
+    // criar-conta: código incompleto, código inválido e erro no reenvio
+    expect(
+      await criarContaAction(
+        argumentos("/criar-conta", { email: "ana@frila.test", codigo: "12", intencao: "confirmar" }, false),
+      ),
+    ).toEqual({ passo: "codigo", email: "ana@frila.test", erro: "codigo_incompleto", reenviarEmSegundos: 30 });
+
+    authMock.confirmarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "codigo_invalido" });
+    expect(
+      await criarContaAction(
+        argumentos("/criar-conta", { email: "ana@frila.test", codigo: "123456", intencao: "confirmar" }, false),
+      ),
+    ).toEqual({ passo: "codigo", email: "ana@frila.test", erro: "codigo_invalido", reenviarEmSegundos: 30 });
+
+    authMock.pedirCodigo.mockResolvedValueOnce({ ok: false, motivo: "limite" });
+    expect(
+      await criarContaAction(
+        argumentos("/criar-conta", { email: "ana@frila.test", intencao: "pedir", reenvio: "1" }, false),
+      ),
+    ).toEqual({ passo: "codigo", email: "ana@frila.test", erro: "limite", reenviarEmSegundos: 30 });
+
+    // recuperar-senha: código incompleto, código inválido e erro no reenvio
+    expect(
+      await recuperarSenhaAction(
+        argumentos("/recuperar-senha", { email: "ana@frila.test", codigo: "12", intencao: "confirmar" }, false),
+      ),
+    ).toEqual({ passo: "codigo", email: "ana@frila.test", erro: "codigo_incompleto", reenviarEmSegundos: 30 });
+
+    authMock.confirmarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "codigo_invalido" });
+    expect(
+      await recuperarSenhaAction(
+        argumentos("/recuperar-senha", { email: "ana@frila.test", codigo: "123456", intencao: "confirmar" }, false),
+      ),
+    ).toEqual({ passo: "codigo", email: "ana@frila.test", erro: "codigo_invalido", reenviarEmSegundos: 30 });
+
+    authMock.pedirCodigoRecuperacao.mockResolvedValueOnce({ ok: false, motivo: "limite" });
+    expect(
+      await recuperarSenhaAction(
+        argumentos("/recuperar-senha", { email: "ana@frila.test", intencao: "pedir", reenvio: "1" }, false),
+      ),
+    ).toEqual({ passo: "codigo", email: "ana@frila.test", erro: "limite", reenviarEmSegundos: 30 });
+
+    // entrar (demo codigo): código incompleto e código inválido
+    expect(
+      await entrarAction(
+        argumentos("/entrar", { email: "demo@frila.test", codigo: "", intencao: "confirmar" }, false),
+      ),
+    ).toEqual({ passo: "codigo", email: "demo@frila.test", erro: "codigo_incompleto", reenviarEmSegundos: 30 });
+
+    authMock.entrarDemonstracao.mockResolvedValueOnce({ ok: false, motivo: "codigo_invalido" });
+    expect(
+      await entrarAction(
+        argumentos("/entrar", { email: "demo@frila.test", codigo: "000000", intencao: "confirmar" }, false),
+      ),
+    ).toEqual({ passo: "codigo", email: "demo@frila.test", erro: "codigo_invalido", reenviarEmSegundos: 30 });
+
+    // entrar (desafio): código incompleto, código inválido e erro no reenvio
+    expect(
+      await entrarAction(
+        argumentos("/entrar", { email: "pessoa@frila.test", desafio_id: "des-1", codigo: "12", intencao: "confirmar_desafio" }, false),
+      ),
+    ).toEqual({ passo: "desafio", email: "pessoa@frila.test", desafioId: "des-1", erro: "codigo_incompleto", reenviarEmSegundos: 30 });
+
+    authMock.confirmarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "codigo_invalido" });
+    expect(
+      await entrarAction(
+        argumentos("/entrar", { email: "pessoa@frila.test", desafio_id: "des-1", codigo: "123456", intencao: "confirmar_desafio" }, false),
+      ),
+    ).toEqual({ passo: "desafio", email: "pessoa@frila.test", desafioId: "des-1", erro: "codigo_invalido", reenviarEmSegundos: 30 });
+
+    authMock.reenviarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "limite" });
+    expect(
+      await entrarAction(
+        argumentos("/entrar", { email: "pessoa@frila.test", desafio_id: "des-1", intencao: "reenviar_desafio" }, false),
+      ),
+    ).toEqual({ passo: "desafio", email: "pessoa@frila.test", desafioId: "des-1", erro: "limite", reenviarEmSegundos: 30 });
+  });
+
+  it("títulos h1.font-titulo têm quebra segura e hifenização para não cortar em 320 px a 200%", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const css = readFileSync(resolve(process.cwd(), "app/app.css"), "utf8");
+    expect(css).toMatch(/h1\.font-titulo\s*\{[^}]*overflow-wrap:\s*break-word;[^}]*hyphens:\s*auto;/s);
+  });
+
+  it("P3 reenvio: saídas de erro do desafio preservam espera do passo (45s) sem reler configuracao_do_app (60s) e ignoram valor adulterado", async () => {
+    aberturaMock.lerEsperaOtpDiretoDesteAmbiente.mockClear();
+    aberturaMock.lerEsperaOtpDiretoDesteAmbiente.mockResolvedValue(60);
+
+    // 1. codigo_incompleto preserva tentativaId e 45s do passo sem reler ambiente
+    expect(
+      await entrarAction(
+        argumentos(
+          "/entrar",
+          {
+            email: "pessoa@frila.test",
+            desafio_id: "des-1",
+            codigo: "12",
+            intencao: "confirmar_desafio",
+            tentativa_id: "t-1",
+            reenviar_em_segundos: "45",
+          },
+          false,
+        ),
+      ),
+    ).toEqual({
+      passo: "desafio",
+      email: "pessoa@frila.test",
+      desafioId: "des-1",
+      erro: "codigo_incompleto",
+      tentativaId: "t-1",
+      reenviarEmSegundos: 45,
+    });
+
+    // 2. confirmar_desafio com erro da API preserva 45s sem reler ambiente
+    authMock.confirmarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "codigo_invalido" });
+    expect(
+      await entrarAction(
+        argumentos(
+          "/entrar",
+          {
+            email: "pessoa@frila.test",
+            desafio_id: "des-1",
+            codigo: "123456",
+            intencao: "confirmar_desafio",
+            tentativa_id: "t-2",
+            reenviar_em_segundos: "45",
+          },
+          false,
+        ),
+      ),
+    ).toEqual({
+      passo: "desafio",
+      email: "pessoa@frila.test",
+      desafioId: "des-1",
+      erro: "codigo_invalido",
+      tentativaId: "t-2",
+      reenviarEmSegundos: 45,
+    });
+
+    // 3. reenviar_desafio com erro da API preserva 45s sem reler ambiente
+    authMock.reenviarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "limite" });
+    expect(
+      await entrarAction(
+        argumentos(
+          "/entrar",
+          {
+            email: "pessoa@frila.test",
+            desafio_id: "des-1",
+            intencao: "reenviar_desafio",
+            tentativa_id: "t-3",
+            reenviar_em_segundos: "45",
+          },
+          false,
+        ),
+      ),
+    ).toEqual({
+      passo: "desafio",
+      email: "pessoa@frila.test",
+      desafioId: "des-1",
+      erro: "limite",
+      tentativaId: "t-3",
+      reenviarEmSegundos: 45,
+    });
+
+    expect(aberturaMock.lerEsperaOtpDiretoDesteAmbiente).not.toHaveBeenCalled();
+
+    // 4. Valor adulterado (0, negativo, texto, absurdo) cai no fallback seguro do ambiente
+    for (const adulterado of ["0", "-5", "abc", "99999"]) {
+      authMock.confirmarDispositivoOtp.mockResolvedValueOnce({ ok: false, motivo: "codigo_invalido" });
+      expect(
+        await entrarAction(
+          argumentos(
+            "/entrar",
+            {
+              email: "pessoa@frila.test",
+              desafio_id: "des-1",
+              codigo: "123456",
+              intencao: "confirmar_desafio",
+              reenviar_em_segundos: adulterado,
+            },
+            false,
+          ),
+        ),
+      ).toEqual({
+        passo: "desafio",
+        email: "pessoa@frila.test",
+        desafioId: "des-1",
+        erro: "codigo_invalido",
+        reenviarEmSegundos: 60,
+      });
+    }
   });
 });

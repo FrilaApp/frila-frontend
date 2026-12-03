@@ -90,6 +90,10 @@ final class CapturasR1UITests: XCTestCase {
         entrar(email: "teste@frila.app", app)
         app.textFields["Código de acesso"].tap()
         app.textFields["Código de acesso"].typeText("000000")
+        if ax5 {
+            fecharTecladoERolarAteCodigoEntrar(app)
+        }
+        tocar(app.buttons["codigo-entrar"])
         let erro = app.descendants(matching: .any)["codigo-erro"]
         XCTAssertTrue(erro.waitForExistence(timeout: Espera.aparecer), "o erro do código aparece")
         // A captura vem antes das conferências: se uma delas falhar, a imagem mostra o que a pessoa via.
@@ -117,15 +121,21 @@ final class CapturasR1UITests: XCTestCase {
         // O "OK" não aparece para o teste como botão (a barra do teclado existe, sem filhos): o toque vai no lugar
         // dele, no canto direito da barra, logo acima do teclado.
         let tecladoAberto = app.keyboards.firstMatch
-        if tecladoAberto.exists {
+        if ax5, tecladoAberto.exists {
             let quadroDoTeclado = tecladoAberto.frame
             let canto = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
             for recuo in [41.0, 30.0, 52.0] where app.keyboards.count > 0 {
                 canto.withOffset(CGVector(dx: quadroDoTeclado.maxX - 46, dy: quadroDoTeclado.minY - recuo)).tap()
                 _ = tecladoAberto.waitForNonExistence(timeout: 2)
             }
+        } else if tecladoAberto.exists {
+            // Em tamanho padrão não há barra "OK" acima do teclado: o toque fora das caixas fecha pelo frilaKeyboardDismissScope.
+            let pontoFora = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: 24, dy: max(120, caixas.frame.minY - 24)))
+            pontoFora.tap()
+            _ = tecladoAberto.waitForNonExistence(timeout: 2)
         }
-        XCTAssertEqual(app.keyboards.count, 0, "o teclado fecha pelo OK antes da rolagem")
+        XCTAssertEqual(app.keyboards.count, 0, "o teclado fecha antes da rolagem")
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
 
         // A janela livre: abaixo do erro preso no alto (texto grande) ou da barra, e acima do pé da tela ou do grupo
@@ -160,6 +170,10 @@ final class CapturasR1UITests: XCTestCase {
         entrar(email: "novo@frila.app", app)
         app.textFields["Código de acesso"].tap()
         app.textFields["Código de acesso"].typeText("123456")
+        if ax5 {
+            fecharTecladoERolarAteCodigoEntrar(app)
+        }
+        tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
         XCTAssertTrue(app.staticTexts["Como você quer usar o Frila?"].waitForExistence(timeout: Espera.aparecer), "o cadastro deve abrir")
         conferirAlvo(app.buttons["cadastro-continuar"], "Continuar")
