@@ -453,6 +453,86 @@ class PublicarVagaViewModelTest {
     }
 
     @Test
+    fun `editar o inicio depois de horario_invalido limpa o erro do inicio e o do fim`() {
+        val vm = recusaDe(HttpStatusCode.UnprocessableEntity, "horario_invalido")
+        assertEquals(setOf(CampoPublicacao.INICIO, CampoPublicacao.FIM), vm.estado.value.errosDeCampo.keys)
+
+        vm.editarInicio(base.plus(Duration.ofHours(5)))
+
+        assertEquals(emptySet<CampoPublicacao>(), vm.estado.value.errosDeCampo.keys)
+        assertNull(vm.estado.value.erro)
+    }
+
+    @Test
+    fun `editar o fim depois de horario_invalido limpa so o erro do fim`() {
+        val vm = recusaDe(HttpStatusCode.UnprocessableEntity, "horario_invalido")
+
+        vm.editarFim(vm.estado.value.inicio.plus(Duration.ofHours(6)))
+
+        assertEquals(setOf(CampoPublicacao.INICIO), vm.estado.value.errosDeCampo.keys)
+    }
+
+    @Test
+    fun `editar o inicio limpa o erro do modo, e deixa o erro de outro campo`() {
+        val comModo = recusaDe(HttpStatusCode.UnprocessableEntity, "campo_invalido", "modo")
+        assertEquals(setOf(CampoPublicacao.MODO), comModo.estado.value.errosDeCampo.keys)
+        comModo.editarInicio(base.plus(Duration.ofHours(5)))
+        assertEquals(emptySet<CampoPublicacao>(), comModo.estado.value.errosDeCampo.keys)
+
+        val comValor = recusaDe(HttpStatusCode.UnprocessableEntity, "campo_invalido", "valor_centavos")
+        comValor.editarInicio(base.plus(Duration.ofHours(5)))
+        assertEquals(setOf(CampoPublicacao.VALOR), comValor.estado.value.errosDeCampo.keys)
+    }
+
+    @Test
+    fun `escolher o modo depois da recusa limpa o erro do modo e o do inicio, e deixa o de outro campo`() {
+        val semAntecedencia = recusaDe(HttpStatusCode.UnprocessableEntity, "selecao_sem_antecedencia")
+        assertEquals(setOf(CampoPublicacao.INICIO), semAntecedencia.estado.value.errosDeCampo.keys)
+        semAntecedencia.escolherModo(ModoDaVaga.URGENCIA)
+        assertEquals(emptySet<CampoPublicacao>(), semAntecedencia.estado.value.errosDeCampo.keys)
+        assertNull(semAntecedencia.estado.value.erro)
+
+        val comModo = recusaDe(HttpStatusCode.UnprocessableEntity, "campo_invalido", "modo")
+        comModo.escolherModo(ModoDaVaga.URGENCIA)
+        assertEquals(emptySet<CampoPublicacao>(), comModo.estado.value.errosDeCampo.keys)
+
+        val comValor = recusaDe(HttpStatusCode.UnprocessableEntity, "campo_invalido", "valor_centavos")
+        comValor.escolherModo(ModoDaVaga.URGENCIA)
+        assertEquals(setOf(CampoPublicacao.VALOR), comValor.estado.value.errosDeCampo.keys)
+    }
+
+    @Test
+    fun `cada details da recusa marca o campo certo, tanto em campo_obrigatorio quanto em campo_invalido`() {
+        val esperado = mapOf(
+            "estabelecimento_id" to CampoPublicacao.ESTABELECIMENTO,
+            "regiao_administrativa" to CampoPublicacao.ESTABELECIMENTO,
+            "ponto" to CampoPublicacao.ESTABELECIMENTO,
+            "latitude" to CampoPublicacao.ESTABELECIMENTO,
+            "longitude" to CampoPublicacao.ESTABELECIMENTO,
+            "funcao_id" to CampoPublicacao.FUNCAO,
+            "inicio_em" to CampoPublicacao.INICIO,
+            "fim_em" to CampoPublicacao.FIM,
+            "local" to CampoPublicacao.LOCAL,
+            "valor_centavos" to CampoPublicacao.VALOR,
+            "posicoes" to CampoPublicacao.POSICOES,
+            "responsavel_local" to CampoPublicacao.RESPONSAVEL,
+            "modo" to CampoPublicacao.MODO,
+            "traje" to CampoPublicacao.TRAJE,
+            "observacoes" to CampoPublicacao.OBSERVACOES,
+        )
+        for ((detalhe, campo) in esperado) {
+            for (codigo in listOf("campo_obrigatorio", "campo_invalido")) {
+                val estado = recusaDe(HttpStatusCode.UnprocessableEntity, codigo, detalhe).estado.value
+
+                assertEquals(setOf(campo), estado.errosDeCampo.keys, "$codigo / $detalhe")
+                val antiContato = codigo == "campo_invalido" && campo == CampoPublicacao.OBSERVACOES
+                val erroGlobal = if (antiContato) ErroGlobalPublicacao.ANTI_CONTATO else ErroGlobalPublicacao.CONFIRA_CAMPOS
+                assertEquals(erroGlobal, estado.erro, "$codigo / $detalhe")
+            }
+        }
+    }
+
+    @Test
     fun `422 selecao_sem_antecedencia aponta o inicio e libera a edicao`() {
         val vm = recusaDe(HttpStatusCode.UnprocessableEntity, "selecao_sem_antecedencia")
         val estado = vm.estado.value
@@ -783,5 +863,49 @@ class PublicarVagaViewModelTest {
         assertEquals(2, rede.publicacoes.size)
         assertEquals(rede.publicacoes[0].corpo, rede.publicacoes[1].corpo)
         assertEquals("360", rede.publicacoes[1].corpo!!["alerta_antecedencia_min"]!!.jsonPrimitive.content)
+    }
+
+    // ---- cHT8Zvtw (item 202): o prazo exato de escolha e a janela curta, como o iOS ----
+
+    private val agoraDoPrazo: Instant = Instant.parse("2026-11-10T15:00:00Z")
+
+    /** Uma vaga em seleção cujo prazo de escolha (24 h antes do início) fica a [ate] de agora. */
+    private fun emSelecaoComPrazoA(ate: java.time.Duration, modo: ModoDaVaga = ModoDaVaga.SELECAO): EstadoPublicarVaga {
+        val inicio = agoraDoPrazo.plus(EstadoPublicarVaga.ANTECEDENCIA_DA_SELECAO).plus(ate)
+        return EstadoPublicarVaga(inicio = inicio, fim = inicio.plus(java.time.Duration.ofHours(4)), modo = modo, agora = agoraDoPrazo)
+    }
+
+    @Test
+    fun `o prazo de escolha e 24 horas antes do inicio`() {
+        val estado = emSelecaoComPrazoA(java.time.Duration.ofHours(30))
+        assertEquals(estado.inicio.minus(java.time.Duration.ofHours(24)), estado.prazoDeEscolha)
+    }
+
+    @Test
+    fun `fora do modo selecao nao ha prazo nem aviso`() {
+        val estado = emSelecaoComPrazoA(java.time.Duration.ofHours(2), modo = ModoDaVaga.URGENCIA)
+        assertNull(estado.prazoDeEscolha)
+        assertFalse(estado.janelaDeEscolhaCurta)
+    }
+
+    @Test
+    fun `12 horas exatas para escolher nao e prazo curto`() {
+        assertFalse(emSelecaoComPrazoA(java.time.Duration.ofHours(12)).janelaDeEscolhaCurta)
+    }
+
+    @Test
+    fun `12 horas e 1 minuto para escolher nao e prazo curto`() {
+        assertFalse(emSelecaoComPrazoA(java.time.Duration.ofHours(12).plusMinutes(1)).janelaDeEscolhaCurta)
+    }
+
+    @Test
+    fun `11 horas e 59 minutos para escolher e prazo curto`() {
+        assertTrue(emSelecaoComPrazoA(java.time.Duration.ofHours(12).minusMinutes(1)).janelaDeEscolhaCurta)
+    }
+
+    @Test
+    fun `o prazo sai no fuso de Sao Paulo`() {
+        // 02:30 UTC do dia 11 é 23:30 do dia 10 em São Paulo.
+        assertEquals("10/11/2026 às 23:30", formatarDataEHora(Instant.parse("2026-11-11T02:30:00Z")))
     }
 }

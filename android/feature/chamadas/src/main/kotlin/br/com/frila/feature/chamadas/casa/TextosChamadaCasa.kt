@@ -57,6 +57,8 @@ object TextosChamadaCasa {
     const val J7_CONFIRMAR = "Li o aviso e confirmo a chamada"
 
     const val JA_ABERTA = "Você já tem uma chamada aberta para este profissional."
+    const val TRABALHO_JA_ABERTO =
+        "Você já tem uma vaga aberta para este trabalho. Acompanhe as chamadas dela em Minhas vagas."
     const val INDISPONIVEL = "Este profissional não está disponível para esta chamada."
     const val LIMITE = "Você atingiu o limite de chamadas. Aguarde antes de tentar novamente."
     const val DESLIGADO = "A chamada direta está indisponível no momento."
@@ -153,6 +155,9 @@ object TextosChamadaCasa {
     const val BUSCA_LIMITE_DE_BUSCAS = "Você fez muitas buscas em pouco tempo. Aguarde um pouco e tente de novo."
     const val BUSCA_INDISPONIVEL = "A busca de profissionais está indisponível no momento."
     const val BUSCA_ERRO = "Não foi possível buscar agora. Verifique sua conexão e tente novamente."
+    /** Iguais a `TextosBuscaDeProfissionais.semPermissao` e `contaSuspensa` do iOS. */
+    const val BUSCA_SEM_PERMISSAO = "Sua conta não tem permissão para buscar profissionais."
+    const val BUSCA_CONTA_SUSPENSA = "Sua conta está suspensa e não pode buscar profissionais agora."
     const val BUSCA_ERRO_AO_CARREGAR_MAIS = "Não foi possível carregar mais profissionais. Tente novamente."
     const val BUSCA_LIMITE_DE_SELECAO = "Você pode chamar até 3 profissionais de uma vez."
     const val BUSCA_HORARIO_INVALIDO = "O término precisa ser depois do início."
@@ -173,6 +178,8 @@ object TextosChamadaCasa {
     const val BUSCA_SEM_CASA = "Não foi possível carregar os dados da casa para chamar."
     const val BUSCA_FOLHA_TITULO = "Chamar profissionais"
     const val BUSCA_FOLHA_ENVIAR = "Enviar chamadas"
+    /** Igual a `TextosBuscaDeProfissionais.folhaExplicacao` do iOS. */
+    const val BUSCA_FOLHA_EXPLICACAO = "O mesmo valor total e o mesmo horário vão para cada profissional selecionado."
     const val BUSCA_RESULTADO_ENVIADA = "Chamada enviada"
     const val BUSCA_RESULTADO_NAO_ENVIADA = "Não enviada. Tente de novo."
     const val BUSCA_ENVIO_PENDENTE = "Há um envio pendente. Toque em Chamar e depois em Tentar de novo antes de buscar ou trocar a seleção."

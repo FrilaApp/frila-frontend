@@ -1,6 +1,9 @@
 package br.com.frila.feature.vagas.feed
 
+import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ClienteSupabase
+import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.RepositorioVagas
 import br.com.frila.core.rede.ServicoVagas
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -77,6 +80,61 @@ class FeedPaginadoTest {
         assertFalse(vm.estado.value.carregandoMais)
         vm.carregarMais().join()
         assertEquals(listOf(0, 30), rede.deslocamentos)
+    }
+
+    @Test
+    fun `segunda pagina cheia, de exatos 30, mantem haMaisPaginas e deixa pedir a terceira`() = runBlocking {
+        val rede = Rede { d ->
+            respond(
+                when (d) {
+                    0 -> pagina(primeira)
+                    30 -> pagina((30 until 60).map { "v$it" })
+                    else -> pagina((60 until 65).map { "v$it" })
+                },
+                HttpStatusCode.OK,
+                json,
+            )
+        }
+        val vm = viewModel(rede)
+        vm.carregar().join()
+
+        vm.carregarMais().join()
+        assertEquals(60, vm.ids().size)
+        assertTrue(vm.estado.value.haMaisPaginas)
+
+        vm.carregarMais().join()
+
+        assertEquals(listOf(0, 30, 60), rede.deslocamentos)
+        assertEquals(65, vm.ids().size)
+        assertFalse(vm.estado.value.haMaisPaginas)
+    }
+
+    @Test
+    fun `vindo do cache offline haMaisPaginas e falso mesmo com 30 vagas e nao pede a seguinte`() = runBlocking {
+        val rede = Rede { respond(pagina(primeira), HttpStatusCode.OK, json) }
+        val vagas = rede.servico.listarVagasAbertas()
+        assertEquals(30, vagas.size)
+        val agora = { java.time.Instant.parse("2026-11-01T00:00:00Z") }
+        var offline = false
+        val repositorio = RepositorioVagas(null, agora = agora) {
+            if (offline) throw ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", null, "Teste") else vagas
+        }
+        repositorio.listar()
+        offline = true
+        val vm = FeedVagasViewModel(
+            servicoVagas = rede.servico,
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+            repositorioVagas = repositorio,
+            agora = agora,
+        )
+
+        vm.carregar().join()
+
+        assertTrue(vm.estado.value.emCache)
+        assertEquals(30, vm.ids().size)
+        assertFalse(vm.estado.value.haMaisPaginas)
+        vm.carregarMais().join()
+        assertEquals(listOf(0), rede.deslocamentos)
     }
 
     @Test

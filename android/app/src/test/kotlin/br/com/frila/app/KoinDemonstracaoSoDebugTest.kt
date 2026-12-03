@@ -1,7 +1,6 @@
 package br.com.frila.app
 
 import br.com.frila.core.notificacoes.RegistradorDeDispositivo
-import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ServicoAutenticacao
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.seguranca.ArmazenamentoDeSessaoEmMemoria
@@ -52,7 +51,7 @@ class KoinDemonstracaoSoDebugTest : KoinTest {
     fun antes() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         pedidos.clear()
-        val cliente = ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { request ->
+        val cliente = clienteSupabaseDeTeste("https://frila.supabase.co", "chave-teste", engine = MockEngine { request ->
             pedidos += request.url.encodedPath
             respond(
                 """{"access_token":"token-teste","refresh_token":"refresh-teste","token_type":"bearer","expires_in":3600}""",
@@ -70,6 +69,7 @@ class KoinDemonstracaoSoDebugTest : KoinTest {
 
     @AfterEach
     fun depois() {
+        encerrarOsClientesDoTeste()
         stopKoin()
         Dispatchers.resetMain()
     }
@@ -84,7 +84,9 @@ class KoinDemonstracaoSoDebugTest : KoinTest {
         entrada.solicitarCodigo()?.join()
         assertTrue(pedidos.isEmpty(), "debug não solicita OTP para o domínio de teste: $pedidos")
 
-        get<CodigoViewModel> { parametersOf(email) }.aoMudarCodigo("123456")?.join()
+        val codigo = get<CodigoViewModel> { parametersOf(email) }
+        codigo.aoMudarCodigo("123456")
+        codigo.confirmarCodigo()?.join()
         assertEquals(listOf("/functions/v1/entrar-demonstracao"), pedidos)
     }
 
@@ -100,7 +102,8 @@ class KoinDemonstracaoSoDebugTest : KoinTest {
         assertTrue(entrada.estado.value.otpSolicitado)
 
         val codigo = get<CodigoViewModel> { parametersOf(email) }
-        codigo.aoMudarCodigo("123456")?.join()
+        codigo.aoMudarCodigo("123456")
+        codigo.confirmarCodigo()?.join()
         assertEquals(listOf("/auth/v1/otp", "/functions/v1/confirmar-dispositivo-otp"), pedidos)
         assertFalse(pedidos.any { it.contains("entrar-demonstracao") }, "release não chama a demonstração: $pedidos")
     }

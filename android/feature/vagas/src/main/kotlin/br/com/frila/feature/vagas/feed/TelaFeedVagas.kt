@@ -287,12 +287,16 @@ private fun CabecalhoDaLista(estado: EstadoFeed) {
     }
 }
 
-/** "30 vagas" quando é tudo; "30 vagas carregadas" quando o servidor tem mais (como `contagem(total:haMais:)` do iOS). */
+/**
+ * A contagem do feed, literal do iOS (`TextosDoProfissional.Lista.contagem(total:haMais:)`, `TextosDoProfissional.swift:36-48`):
+ * "30 vagas, pela distância do seu ponto base." quando é tudo e "30 vagas carregadas, ..." quando o servidor tem mais. O sufixo é
+ * verdadeiro: `vagas_abertas` ordena pela distância até o ponto base do perfil, e o feed não envia coordenada.
+ */
 internal fun textoDaContagem(total: Int, haMais: Boolean): String = when {
-    haMais && total == 1 -> "1 vaga carregada"
-    haMais -> "$total vagas carregadas"
-    total == 1 -> "1 vaga"
-    else -> "$total vagas"
+    haMais && total == 1 -> "1 vaga carregada, pela distância do seu ponto base."
+    haMais -> "$total vagas carregadas, pela distância do seu ponto base."
+    total == 1 -> "1 vaga, pela distância do seu ponto base."
+    else -> "$total vagas, pela distância do seu ponto base."
 }
 
 /**

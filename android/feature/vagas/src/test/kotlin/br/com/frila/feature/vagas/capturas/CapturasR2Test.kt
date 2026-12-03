@@ -347,14 +347,14 @@ class CapturasR2Test {
         val pendente = item("c1", "Garçom", true, TextosCandidaturas.ESTADO_PENDENTE, DestinoDaCandidatura.Vaga("v1"))
         val aceita = item("c2", "Barman", false, TextosCandidaturas.ESTADO_ACEITA, DestinoDaCandidatura.Turno("t2"))
         val recusada = item("c3", "Auxiliar de cozinha", false, TextosCandidaturas.ESTADO_RECUSADA, DestinoDaCandidatura.Vaga("v3"))
-        candidaturas(EstadoMinhasCandidaturas(ListaDeCandidaturas.Carregadas(listOf(pendente), listOf(aceita, recusada))))
+        candidaturas(EstadoMinhasCandidaturas(ListaDeCandidaturas.Carregadas(listOf(pendente), listOf(aceita), listOf(recusada))))
         compose.capturar("r2-16-candidaturas-com-dados")
     }
 
     @Test
     fun `candidaturas - fonte 2x`() {
         val pendente = item("c1", "Garçom", true, TextosCandidaturas.ESTADO_PENDENTE, DestinoDaCandidatura.Vaga("v1"))
-        candidaturas(EstadoMinhasCandidaturas(ListaDeCandidaturas.Carregadas(listOf(pendente), emptyList())), escala = 2f)
+        candidaturas(EstadoMinhasCandidaturas(ListaDeCandidaturas.Carregadas(listOf(pendente), emptyList(), emptyList())), escala = 2f)
         compose.capturar("r2-17-candidaturas-fonte-2x")
     }
 
