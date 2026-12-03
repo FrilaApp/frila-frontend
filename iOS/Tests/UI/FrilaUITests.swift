@@ -696,6 +696,7 @@ final class AutenticacaoUITests: XCTestCase {
 
         // A tela continua funcionando: digitar o código segue valendo como antes
         tfCodigo.tap()
+        tfCodigo.garantirFocoDoTeclado()
         tfCodigo.typeText("123456")
         if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
             app.buttons["codigo-entrar"].tap()
