@@ -67,7 +67,7 @@ class CadastroViewModel(
     }
 
     fun aoMudarTelefone(novoTelefone: String) {
-        val digitos = novoTelefone.filter { it.isDigit() }.take(11)
+        val digitos = ValidadorTelefone.extrairDigitosNacionais(novoTelefone).take(11)
         val valido = digitos.length < 10 || ValidadorTelefone.ehValido(digitos)
         _estado.update {
             it.copy(
@@ -77,12 +77,17 @@ class CadastroViewModel(
         }
     }
 
-    fun aoMudarNascimento(novaData: DataCivil) {
-        val maiorDeIdade = ValidadorMaioridade.ehMaiorDeIdade(novaData, hoje())
+    fun aoMudarNascimento(novaData: DataCivil?) {
+        val maiorDeIdade = novaData != null && ValidadorMaioridade.ehMaiorDeIdade(novaData, hoje())
         _estado.update {
             it.copy(
                 nascimento = novaData,
-                erro = if (maiorDeIdade) null else MENSAGEM_MENOR_DE_IDADE,
+                nascimentoInformadoInvalido = novaData == null,
+                erro = when {
+                    novaData == null || !ValidadorMaioridade.nascimentoValido(novaData, hoje()) -> MENSAGEM_NASCIMENTO_INVALIDO
+                    !maiorDeIdade -> MENSAGEM_MENOR_DE_IDADE
+                    else -> null
+                },
             )
         }
     }
@@ -100,9 +105,18 @@ class CadastroViewModel(
         val atual = _estado.value
         if (atual.enviando) return null
 
+        if (atual.nascimentoInformadoInvalido) {
+            _estado.update { it.copy(erro = MENSAGEM_NASCIMENTO_INVALIDO, concluido = false) }
+            return null
+        }
         val nascimento = atual.nascimento
         if (nascimento == null) {
             _estado.update { it.copy(erro = MENSAGEM_NASCIMENTO_OBRIGATORIO) }
+            return null
+        }
+
+        if (!ValidadorMaioridade.nascimentoValido(nascimento, hoje())) {
+            _estado.update { it.copy(erro = MENSAGEM_NASCIMENTO_INVALIDO, concluido = false) }
             return null
         }
 
@@ -176,7 +190,7 @@ class CadastroViewModel(
         CodigoErroAPI.CAMPO_INVALIDO, CodigoErroAPI.CAMPO_OBRIGATORIO -> when (erro.detalhes) {
             "nome" -> "Informe um nome válido."
             "telefone" -> MENSAGEM_TELEFONE_INVALIDO
-            "nascimento" -> "Informe uma data de nascimento válida."
+            "nascimento" -> MENSAGEM_NASCIMENTO_INVALIDO
             else -> MENSAGEM_CADASTRO_INDISPONIVEL
         }
         CodigoErroAPI.NAO_AUTENTICADO -> "Sua sessão expirou. Entre de novo para continuar."

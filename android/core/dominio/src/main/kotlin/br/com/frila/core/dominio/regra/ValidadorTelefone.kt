@@ -10,6 +10,7 @@ package br.com.frila.core.dominio.regra
  */
 object ValidadorTelefone {
 
+    // Fonte oficial Anatel: https://www.anatel.gov.br/Portal/verificaDocumentos/documento.asp?documentoPath=telefonia_fixa%2Fstfc%2Fcod_prestadoras%2Flista_csp_codigos_nacionais.pdf&numeroPublicacao=141766&filtro=1
     private val DDDS_VALIDOS = setOf(
         11, 12, 13, 14, 15, 16, 17, 18, 19,
         21, 22, 24, 27, 28,
@@ -26,7 +27,8 @@ object ValidadorTelefone {
      * Extrai os dígitos nacionais (10 ou 11 dígitos sem código de país +55).
      */
     fun extrairDigitosNacionais(telefoneRaw: String): String {
-        val digitos = telefoneRaw.filter { it.isDigit() }
+        var digitos = telefoneRaw.filter { it in '0'..'9' }
+        if (digitos.length in 11..12 && digitos.startsWith("0")) digitos = digitos.substring(1)
         return if (digitos.length in 12..13 && digitos.startsWith("55")) {
             digitos.substring(2)
         } else {
@@ -43,6 +45,9 @@ object ValidadorTelefone {
 
         val ddd = nacionais.substring(0, 2).toIntOrNull() ?: return false
         if (ddd !in DDDS_VALIDOS) return false
+
+        val numero = nacionais.substring(2)
+        if (numero.all { it == numero[0] }) return false
 
         val primeiroDigitoNumero = nacionais[2]
 

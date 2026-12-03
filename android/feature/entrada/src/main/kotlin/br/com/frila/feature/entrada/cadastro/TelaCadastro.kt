@@ -71,7 +71,7 @@ fun TelaCadastro(
     val erroCpf = estado.erro?.takeIf { it == "Informe seu CPF." || it == MENSAGEM_CPF_INVALIDO }
     val erroTelefone = estado.erro?.takeIf { it == "Informe seu telefone." || it == MENSAGEM_TELEFONE_INVALIDO }
     val erroNascimento = estado.erro?.takeIf {
-        it == MENSAGEM_NASCIMENTO_OBRIGATORIO || it == MENSAGEM_MENOR_DE_IDADE
+        it == MENSAGEM_NASCIMENTO_OBRIGATORIO || it == MENSAGEM_NASCIMENTO_INVALIDO || it == MENSAGEM_MENOR_DE_IDADE
     }
     val erroTermos = estado.erro?.takeIf { it == MENSAGEM_TERMOS_OBRIGATORIOS }
 
@@ -251,7 +251,7 @@ private fun Modifier.anunciandoOErro(erro: String?): Modifier = semantics {
 @Composable
 private fun CampoDeNascimento(
     nascimento: DataCivil?,
-    aoMudar: (DataCivil) -> Unit,
+    aoMudar: (DataCivil?) -> Unit,
     mensagemErro: String?,
 ) {
     var texto by remember {
@@ -264,7 +264,7 @@ private fun CampoDeNascimento(
         valor = texto,
         aoMudar = { novoTexto ->
             texto = novoTexto
-            parseDataBr(novoTexto)?.let(aoMudar)
+            aoMudar(parseDataBr(novoTexto))
         },
         rotulo = "Data de nascimento (dd/mm/aaaa)",
         dica = "dd/mm/aaaa",
@@ -276,10 +276,12 @@ private fun CampoDeNascimento(
 }
 
 private fun parseDataBr(texto: String): DataCivil? {
+    if (!texto.matches(Regex("[0-9]{2}/[0-9]{2}/[0-9]{4}"))) return null
     val partes = texto.split("/")
     if (partes.size != 3) return null
     val dia = partes[0].toIntOrNull() ?: return null
     val mes = partes[1].toIntOrNull() ?: return null
     val ano = partes[2].toIntOrNull() ?: return null
+    if (ano !in 1..9999) return null
     return runCatching { DataCivil.de(ano, mes, dia) }.getOrNull()
 }

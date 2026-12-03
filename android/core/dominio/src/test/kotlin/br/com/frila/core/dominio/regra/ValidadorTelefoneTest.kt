@@ -7,6 +7,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ValidadorTelefoneTest {
+    @Test
+    fun `recusa assinante repetido mesmo com DDD valido`() {
+        assertFalse(ValidadorTelefone.ehValido("11999999999"))
+        assertFalse(ValidadorTelefone.ehValido("1133333333"))
+    }
+
 
     @Test
     fun `celular valido com ddd e nono digito deve ser aceito`() {

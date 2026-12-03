@@ -6921,6 +6921,16 @@
         }
       }
     },
+    "Informe uma data de nascimento válida.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe uma data de nascimento válida."
+          }
+        }
+      }
+    },
     "Informe a data de nascimento no formato dd/mm/aaaa.": {
       "extractionState": "stale",
       "localizations": {

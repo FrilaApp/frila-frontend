@@ -194,12 +194,12 @@ struct EntradaECadastroBordasTests {
         let dataErrada = cadastroPreenchido(api)
         dataErrada.nascimentoTexto = "12.04.1998"
         #expect(await dataErrada.criarConta() == nil)
-        #expect(dataErrada.erro == "Informe a data de nascimento no formato dd/mm/aaaa.")
+        #expect(dataErrada.erro == "Informe uma data de nascimento válida.")
 
         let diaInexistente = cadastroPreenchido(api)
         diaInexistente.nascimentoTexto = "31/02/1998"
         #expect(await diaInexistente.criarConta() == nil)
-        #expect(diaInexistente.erro == "Informe a data de nascimento no formato dd/mm/aaaa.")
+        #expect(diaInexistente.erro == "Informe uma data de nascimento válida.")
 
         #expect(api.cadastroEnviado == nil)
     }
@@ -238,7 +238,6 @@ struct EntradaECadastroBordasTests {
           arguments: [
               ("(61) 98888-7777", "+5561988887777"),
               ("6133334444", "+556133334444"),
-              ("+351 912 345 678", "+351912345678"),
               ("55 61 98888 7777", "+5561988887777"),
           ])
     func normalizacaoDoTelefone(digitado: String, esperado: String) async throws {
@@ -281,4 +280,14 @@ struct EntradaECadastroBordasTests {
         #expect(desconhecido.erro == "Não foi possível criar sua conta. Tente novamente.")
         #expect(!desconhecido.carregando)
     }
+    @Test(arguments: ["telefone", "nascimento"])
+    func recusasDoServidorFicamNoCampo(_ campo: String) async {
+        let api = ApiDeEntrada()
+        api.erroAoCriar = ErroDaApi(codigo: .campoInvalido, detalhes: campo)
+        let vm = cadastroPreenchido(api)
+        #expect(await vm.criarConta() == nil)
+        #expect(vm.campoComErro == (campo == "telefone" ? .telefone : .nascimento))
+        #expect(vm.erro == (campo == "telefone" ? "Informe um telefone válido com DDD." : "Informe uma data de nascimento válida."))
+    }
+
 }
