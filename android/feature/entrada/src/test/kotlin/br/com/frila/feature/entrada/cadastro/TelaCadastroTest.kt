@@ -43,6 +43,18 @@ class TelaCadastroTest {
     val rule = createComposeRule()
 
     @Test
+    fun campoTelefonePreservaNumeroEstrangeiroSemMascaraBrasileira() {
+        val vm = CadastroViewModel()
+        rule.setContent { FrilaTheme { TelaCadastro(viewModel = vm, aoConcluir = {}) } }
+        val campo = rule.onNode(
+            hasText("Telefone ou celular") and SemanticsMatcher.keyIsDefined(SemanticsActions.SetText),
+        )
+        campo.performScrollTo().performTextInput("+351912345678")
+        campo.assert(hasText("+351912345678"))
+        rule.runOnIdle { assertEquals("+351912345678", vm.estado.value.telefone) }
+    }
+
+    @Test
     fun tituloPossuiSemanticaDeCabecalho() {
         val viewModel = CadastroViewModel()
         rule.setContent {

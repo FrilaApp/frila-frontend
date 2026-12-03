@@ -88,9 +88,11 @@ class ValidadorTelefoneBordasTest {
     }
 
     @Test
-    fun `numero com codigo de outro pais ou longo demais e recusado`() {
-        assertFalse(ValidadorTelefone.ehValido("+4411987654321"))
-        assertFalse(ValidadorTelefone.ehValido("+441134567890"))
+    fun `estrangeiro E164 passa e tamanho brasileiro incorreto nao`() {
+        assertTrue(ValidadorTelefone.ehValido("+4411987654321"))
+        assertTrue(ValidadorTelefone.ehValido("+441134567890"))
+        assertEquals("+351912345678", ValidadorTelefone.paraE164("+351 912 345 678"))
+        assertFalse(ValidadorTelefone.ehValido("+11111111111"))
         assertFalse(ValidadorTelefone.ehValido("55119876543210"))
         assertFalse(ValidadorTelefone.ehValido("+55 11 98765-43210"))
     }

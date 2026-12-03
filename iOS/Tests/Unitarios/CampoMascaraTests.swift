@@ -10,8 +10,8 @@ final class CampoMascaraTests: XCTestCase {
         var texto = ""
         let tela = UIHostingController(rootView: CampoMascara(
             texto: Binding(get: { texto }, set: { texto = $0 }),
-            placeholder: "(61) 9 0000-0000",
-            rotuloAcessibilidade: "Telefone com WhatsApp",
+            placeholder: "Telefone ou celular",
+            rotuloAcessibilidade: "Telefone ou celular",
             identificadorAcessibilidade: "cadastro-telefone",
             teclado: .phonePad,
             tipoConteudo: .telephoneNumber,
@@ -119,8 +119,8 @@ final class CampoMascaraTests: XCTestCase {
         var telefoneTexto = ""
         let telaTelefone = UIHostingController(rootView: CampoMascara(
             texto: Binding(get: { telefoneTexto }, set: { telefoneTexto = $0 }),
-            placeholder: "(61) 9 0000-0000",
-            rotuloAcessibilidade: "Telefone com WhatsApp",
+            placeholder: "Telefone ou celular",
+            rotuloAcessibilidade: "Telefone ou celular",
             formatar: CadastroViewModel.formatarTelefone
         ))
         let janela = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
@@ -130,6 +130,17 @@ final class CampoMascaraTests: XCTestCase {
         defer { janela.isHidden = true }
         let campoTelefone = try XCTUnwrap(campoDeTexto(em: telaTelefone.view))
         let delegadoTelefone = try XCTUnwrap(campoTelefone.delegate)
+
+        // Estrangeiro mantém + e os 12 dígitos ao passar pelo delegado real do campo.
+        _ = delegadoTelefone.textField?(
+            campoTelefone,
+            shouldChangeCharactersIn: NSRange(location: 0, length: 0),
+            replacementString: "+351912345678"
+        )
+        XCTAssertEqual(campoTelefone.text, "+351912345678")
+        XCTAssertEqual(telefoneTexto, "+351912345678")
+        campoTelefone.text = ""
+        telefoneTexto = ""
 
         // Colar com DDI +55
         _ = delegadoTelefone.textField?(
@@ -206,8 +217,8 @@ final class CampoMascaraTests: XCTestCase {
         var telefoneTexto = ""
         let telaTelefone = UIHostingController(rootView: CampoMascara(
             texto: Binding(get: { telefoneTexto }, set: { telefoneTexto = $0 }),
-            placeholder: "(61) 9 0000-0000",
-            rotuloAcessibilidade: "Telefone com WhatsApp",
+            placeholder: "Telefone ou celular",
+            rotuloAcessibilidade: "Telefone ou celular",
             formatar: CadastroViewModel.formatarTelefone
         ))
         let janelaTelefone = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
@@ -263,8 +274,8 @@ final class CampoMascaraTests: XCTestCase {
         var telefoneTexto = ""
         let telaTelefone = UIHostingController(rootView: CampoMascara(
             texto: Binding(get: { telefoneTexto }, set: { telefoneTexto = $0 }),
-            placeholder: "(61) 9 0000-0000",
-            rotuloAcessibilidade: "Telefone com WhatsApp",
+            placeholder: "Telefone ou celular",
+            rotuloAcessibilidade: "Telefone ou celular",
             formatar: CadastroViewModel.formatarTelefone
         ))
         let janelaTelefone = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
@@ -292,8 +303,8 @@ final class CampoMascaraTests: XCTestCase {
         var texto = ""
         let tela = UIHostingController(rootView: CampoMascara(
             texto: Binding(get: { texto }, set: { texto = $0 }),
-            placeholder: "(61) 9 0000-0000",
-            rotuloAcessibilidade: "Telefone com WhatsApp",
+            placeholder: "Telefone ou celular",
+            rotuloAcessibilidade: "Telefone ou celular",
             formatar: CadastroViewModel.formatarTelefone
         ))
         let janela = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
@@ -365,8 +376,8 @@ final class CampoMascaraTests: XCTestCase {
         var texto = "(61) 98888-7777"
         let tela = UIHostingController(rootView: CampoMascara(
             texto: Binding(get: { texto }, set: { texto = $0 }),
-            placeholder: "(61) 9 0000-0000",
-            rotuloAcessibilidade: "Telefone com WhatsApp",
+            placeholder: "Telefone ou celular",
+            rotuloAcessibilidade: "Telefone ou celular",
             formatar: CadastroViewModel.formatarTelefone
         ))
         let janela = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 100))

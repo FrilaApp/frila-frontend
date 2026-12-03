@@ -10,7 +10,7 @@ class TextosFixosDoCadastroLiteraisTest {
     fun `mensagens de recusa do cadastro`() {
         assertEquals("O Frila é exclusivo para maiores de 18 anos.", MENSAGEM_MENOR_DE_IDADE)
         assertEquals("Informe um CPF válido.", MENSAGEM_CPF_INVALIDO)
-        assertEquals("Informe um telefone válido com DDD.", MENSAGEM_TELEFONE_INVALIDO)
+        assertEquals("Informe um telefone ou celular válido.", MENSAGEM_TELEFONE_INVALIDO)
     }
 
     @Test

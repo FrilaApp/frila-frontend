@@ -779,7 +779,7 @@ struct AutenticacaoTests {
         destino = await vm.criarConta()
         #expect(destino == nil)
         #expect(vm.campoComErro == .telefone)
-        #expect(vm.erro == "Informe um telefone válido com DDD.")
+        #expect(vm.erro == "Informe um telefone ou celular válido.")
 
         // 3. Preenche telefone, nascimento vazio
         vm.telefone = "61988887777"

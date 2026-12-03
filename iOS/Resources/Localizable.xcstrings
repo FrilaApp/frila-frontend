@@ -6921,6 +6921,46 @@
         }
       }
     },
+    "Telefone ou celular": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefone ou celular"
+          }
+        }
+      }
+    },
+    "Telefone ou celular. No Brasil, inclua o DDD; para outro país, comece com + e o código do país.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefone ou celular. No Brasil, inclua o DDD; para outro país, comece com + e o código do país."
+          }
+        }
+      }
+    },
+    "Informe um telefone ou celular válido.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe um telefone ou celular válido."
+          }
+        }
+      }
+    },
+    "Informe uma data de nascimento válida.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe uma data de nascimento válida."
+          }
+        }
+      }
+    },
     "Informe a data de nascimento no formato dd/mm/aaaa.": {
       "extractionState": "stale",
       "localizations": {

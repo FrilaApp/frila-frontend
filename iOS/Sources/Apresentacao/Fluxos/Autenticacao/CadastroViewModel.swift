@@ -87,13 +87,21 @@ public final class CadastroViewModel {
 
         guard let telefoneE164 = normalizarTelefone(telefone) else {
             campoComErro = .telefone
-            erro = String(localized: "Informe um telefone válido com DDD.", bundle: bundleApresentacao)
+            erro = String(localized: "Informe um telefone ou celular válido.", bundle: bundleApresentacao)
             return nil
         }
 
         guard let nascimento = normalizarDataNascimento(nascimentoTexto) else {
             campoComErro = .nascimento
-            erro = String(localized: "Informe a data de nascimento no formato dd/mm/aaaa.", bundle: bundleApresentacao)
+            erro = nascimentoTexto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? String(localized: "Informe a data de nascimento no formato dd/mm/aaaa.", bundle: bundleApresentacao)
+                : String(localized: "Informe uma data de nascimento válida.", bundle: bundleApresentacao)
+            return nil
+        }
+
+        guard let hoje = DataCivil.deSaoPaulo(relogio.agora), Self.nascimentoValido(nascimento, hoje: hoje) else {
+            campoComErro = .nascimento
+            erro = String(localized: "Informe uma data de nascimento válida.", bundle: bundleApresentacao)
             return nil
         }
 
@@ -171,6 +179,12 @@ public final class CadastroViewModel {
     private func tratarErroDeCriacao(_ erroApi: ErroDaApi) {
         if erroApi.codigo == .menorDeIdade {
             erro = String(localized: "O Frila é exclusivo para maiores de 18 anos.", bundle: bundleApresentacao)
+        } else if erroApi.codigo == .campoInvalido, erroApi.detalhes == "nascimento" {
+            campoComErro = .nascimento
+            erro = String(localized: "Informe uma data de nascimento válida.", bundle: bundleApresentacao)
+        } else if erroApi.codigo == .campoInvalido, erroApi.detalhes == "telefone" {
+            campoComErro = .telefone
+            erro = String(localized: "Informe um telefone ou celular válido.", bundle: bundleApresentacao)
         } else if erroApi.codigo == .contaExistente {
             erro = String(localized: "Esta conta já foi cadastrada.", bundle: bundleApresentacao)
         } else {
@@ -206,18 +220,35 @@ public final class CadastroViewModel {
     }
 
     public static func normalizarTelefone(_ texto: String) -> String? {
-        let digitos = texto.filter(\.isNumber)
-        guard digitos.count >= 10 else { return nil }
-
-        if texto.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("+") {
+        var digitos = texto.filter { $0 >= "0" && $0 <= "9" }
+        if texto.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("+"), !digitos.hasPrefix("55") {
+            guard (8...15).contains(digitos.count), digitos.first != "0", Set(digitos).count > 1 else { return nil }
             return "+\(digitos)"
         }
+        if (11...12).contains(digitos.count), digitos.hasPrefix("0") { digitos.removeFirst() }
+        if (12...13).contains(digitos.count), digitos.hasPrefix("55") { digitos.removeFirst(2) }
+        guard (10...11).contains(digitos.count) else { return nil }
+        // Códigos Nacionais, Anatel: https://www.anatel.gov.br/Portal/verificaDocumentos/documento.asp?documentoPath=telefonia_fixa%2Fstfc%2Fcod_prestadoras%2Flista_csp_codigos_nacionais.pdf&numeroPublicacao=141766&filtro=1
+        let ddds: Set<Int> = [
+            11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 24,
+            27, 28, 31, 32, 33, 34, 35, 37, 38, 41, 42, 43,
+            44, 45, 46, 47, 48, 49, 51, 53, 54, 55, 61, 62,
+            63, 64, 65, 66, 67, 68, 69, 71, 73, 74, 75, 77,
+            79, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92,
+            93, 94, 95, 96, 97, 98, 99,
+        ]
+        guard let ddd = Int(digitos.prefix(2)), ddds.contains(ddd) else { return nil }
+        let numero = digitos.dropFirst(2)
+        guard Set(numero).count > 1, let inicial = numero.first,
+              numero.count == 9 ? inicial == "9" : "2345".contains(inicial) else { return nil }
+        return "+55\(digitos)"
+    }
 
-        // Se tem 10 ou 11 dígitos no padrão brasileiro, adiciona o código do país +55
-        if digitos.count == 10 || digitos.count == 11 {
-            return "+55\(digitos)"
-        }
-        return "+\(digitos)"
+    /// Idade civil completa: o limite de 100 inclui a véspera do 101º aniversário.
+    public static func nascimentoValido(_ nascimento: DataCivil, hoje: DataCivil) -> Bool {
+        let aindaNaoFezAniversario = (hoje.mes, hoje.dia) < (nascimento.mes, nascimento.dia)
+        let idade = hoje.ano - nascimento.ano - (aindaNaoFezAniversario ? 1 : 0)
+        return nascimento <= hoje && idade <= 100
     }
 
     public static func normalizarDataNascimento(_ texto: String) -> DataCivil? {
@@ -282,6 +313,11 @@ public final class CadastroViewModel {
     }
 
     public static func formatarTelefone(_ novoTexto: String, textoAnterior: String = "") -> String {
+        let internacionais = novoTexto.filter { $0 >= "0" && $0 <= "9" }
+        if novoTexto.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("+"),
+           !((12...13).contains(internacionais.count) && internacionais.hasPrefix("55")) {
+            return "+" + internacionais.prefix(15)
+        }
         var digitosNovos = Array(novoTexto.filter(\.isNumber))
         let digitosAnteriores = Array(textoAnterior.filter(\.isNumber))
 

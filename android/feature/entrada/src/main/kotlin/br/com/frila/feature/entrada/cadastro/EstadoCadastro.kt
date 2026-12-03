@@ -8,9 +8,10 @@ import br.com.frila.core.dominio.regra.ValidadorTelefone
 /** Mensagem fixa de recusa por idade (RN20) — nunca varia por locale ou texto solto na tela. */
 const val MENSAGEM_MENOR_DE_IDADE = "O Frila é exclusivo para maiores de 18 anos."
 const val MENSAGEM_CPF_INVALIDO = "Informe um CPF válido."
-const val MENSAGEM_TELEFONE_INVALIDO = "Informe um telefone válido com DDD."
+const val MENSAGEM_TELEFONE_INVALIDO = "Informe um telefone ou celular válido."
 // Paridade com iOS/Sources/Apresentacao/Fluxos/Autenticacao/CadastroViewModel.swift:84,96,109.
 const val MENSAGEM_NOME_OBRIGATORIO = "Informe seu nome completo."
+const val MENSAGEM_NASCIMENTO_INVALIDO = "Informe uma data de nascimento válida."
 const val MENSAGEM_NASCIMENTO_OBRIGATORIO = "Informe a data de nascimento no formato dd/mm/aaaa."
 const val MENSAGEM_TERMOS_OBRIGATORIOS = "É necessário aceitar os Termos de uso e a Política de privacidade para continuar."
 
@@ -41,15 +42,16 @@ data class EstadoCadastro(
     val cpf: String = "",
     val telefone: String = "",
     val nascimento: DataCivil? = null,
+    val nascimentoInformadoInvalido: Boolean = false,
     val aceitouTermos: Boolean = false,
     val erro: String? = null,
     val concluido: Boolean = false,
     /** `true` enquanto `criar_conta` está em voo: bloqueia um segundo envio. */
     val enviando: Boolean = false,
 ) {
-    /** `false` só quando há data de nascimento preenchida e ela indica menor de idade (RN20). */
+    /** Recusa data inválida, futura e idade fora de 18–100 anos completos. */
     val nascimentoValido: Boolean
-        get() = nascimento?.let { ValidadorMaioridade.ehMaiorDeIdade(it) } ?: true
+        get() = !nascimentoInformadoInvalido && (nascimento?.let { ValidadorMaioridade.nascimentoValido(it) && ValidadorMaioridade.ehMaiorDeIdade(it) } ?: true)
 
     /** `false` quando CPF com 11 dígitos possui dígitos verificadores inválidos. */
     val cpfValido: Boolean
