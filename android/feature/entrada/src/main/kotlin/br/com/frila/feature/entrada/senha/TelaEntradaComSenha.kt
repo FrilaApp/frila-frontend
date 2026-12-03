@@ -190,13 +190,14 @@ fun TelaEntradaComSenha(
                     },
                 )
 
-                CampoDeTexto(
+                CampoDeSenhaComRevelacaoBreve(
                     valor = estado.senha,
                     aoMudar = viewModel::aoMudarSenha,
                     rotulo = "Senha",
                     erro = erroSenha,
                     habilitado = !estado.carregando,
-                    visualTransformation = PasswordVisualTransformation(),
+                    ocultarAoEnviar = estado.carregando,
+                    revelacaoBreve = false,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
@@ -210,7 +211,7 @@ fun TelaEntradaComSenha(
                 )
 
                 LinkFrila(
-                    texto = "Esqueci ou ainda não tenho senha",
+                    texto = "Esqueci minha senha",
                     aoClicar = {
                         viewModel.cancelarTentativaAtual()
                         aoRecuperarSenha(estado.email.trim().lowercase())

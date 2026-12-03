@@ -83,7 +83,21 @@ class ChamadaRecebidaViewModel(
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(carregando = false, erro = mensagemAoCarregar(erro)) }
+                _estado.update { tela ->
+                    // 404 com a chamada já na tela (RF26, ex.: a casa foi bloqueada pela Denúncia e a volta recarrega): o servidor a tirou do
+                    // alcance e recusaria a resposta. Mantém o que a pessoa lia, mas desliga Aceitar e Recusar e explica. Sem detalhe
+                    // (primeira carga) e nas outras falhas (rede, desligado, suspensa) nada se sabe da chamada: segue o erro de sempre.
+                    if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO && tela.detalhe != null) {
+                        tela.copy(
+                            carregando = false,
+                            erro = null,
+                            mensagemDeConcorrencia = TextosChamadaProfissional.INDISPONIVEL,
+                            mostrarRecusa = false,
+                        )
+                    } else {
+                        tela.copy(carregando = false, erro = mensagemAoCarregar(erro))
+                    }
+                }
             } catch (_: Exception) {
                 _estado.update { it.copy(carregando = false, erro = TextosChamadaProfissional.ERRO) }
             } finally {
@@ -214,8 +228,11 @@ class ChamadaRecebidaViewModel(
         )
         erro.recursoDesligado -> tela.copy(erro = TextosChamadaProfissional.DESLIGADO)
         erro.contaSuspensa -> tela.copy(erro = TextosChamadaProfissional.CONTA_SUSPENSA)
-        // Bloqueio entre as partes: o servidor devolve 404 e a chamada some do alcance (RF26).
-        erro.codigo == CodigoErroAPI.NAO_ENCONTRADO -> tela.copy(erro = TextosChamadaProfissional.INDISPONIVEL)
+        // Bloqueio entre as partes: o servidor devolve 404 e a chamada some do alcance (RF26). Como no 404 ao recarregar (#1243), as
+        // respostas desligam e a tela explica, mantendo o detalhe: com só o erro, Aceitar e Recusar seguiam na tela e o servidor recusaria
+        // de novo (SC5jtZfS).
+        erro.codigo == CodigoErroAPI.NAO_ENCONTRADO ->
+            tela.copy(erro = null, mensagemDeConcorrencia = TextosChamadaProfissional.INDISPONIVEL, mostrarRecusa = false)
         else -> tela.copy(erro = TextosChamadaProfissional.ERRO)
     }
 }

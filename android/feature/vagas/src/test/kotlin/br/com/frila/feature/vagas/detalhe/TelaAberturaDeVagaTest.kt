@@ -1,15 +1,18 @@
 package br.com.frila.feature.vagas.detalhe
 
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.componentes.AuditoriaSemanticaAcessibilidade
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
@@ -43,10 +46,15 @@ class TelaAberturaDeVagaTest {
 
     private fun contar(texto: String) = rule.onAllNodesWithText(texto).fetchSemanticsNodes().size
 
-    private fun montar(estado: EstadoAberturaDeVaga, toques: Toques = Toques()): Toques {
+    private fun montar(estado: EstadoAberturaDeVaga, toques: Toques = Toques(), rotuloDoVoltar: String? = null): Toques {
         rule.setContent {
             FrilaTheme {
-                ConteudoAberturaDeVaga(estado, aoTentarDeNovo = { toques.tentou++ }, aoVoltarParaFeed = { toques.voltou++ }) { vaga ->
+                ConteudoAberturaDeVaga(
+                    estado,
+                    aoTentarDeNovo = { toques.tentou++ },
+                    aoVoltarParaFeed = { toques.voltou++ },
+                    rotuloDoVoltar = rotuloDoVoltar,
+                ) { vaga ->
                     Text("vaga aberta ${vaga.id}")
                 }
             }
@@ -59,6 +67,14 @@ class TelaAberturaDeVagaTest {
         montar(EstadoAberturaDeVaga.Carregando)
 
         rule.onNodeWithContentDescription(TextosAberturaDeVaga.CARREGANDO).assertIsDisplayed()
+    }
+
+    @Test
+    fun `o carregando e lido pelo leitor de tela como um no so`() {
+        montar(EstadoAberturaDeVaga.Carregando)
+
+        rule.onAllNodesWithContentDescription("Carregando a vaga.").assertCountEquals(1)
+        rule.onAllNodesWithContentDescription("Carregando…").assertCountEquals(0)
     }
 
     @Test
@@ -92,6 +108,51 @@ class TelaAberturaDeVagaTest {
         assertEquals(1, toques.voltou)
     }
 
+    // ---- xdvUylw7 (item 271) ----
+
+    @Test
+    fun `candidatura recusada diz que o estabelecimento escolheu outra pessoa, nao vaga preenchida`() {
+        montar(
+            EstadoAberturaDeVaga.Indisponivel(
+                MotivoIndisponibilidadeVaga.PREENCHIDA, ModoPreenchimentoVaga.SELECAO,
+                candidatura = br.com.frila.core.dominio.modelo.EstadoCandidatura.RECUSADA,
+            ),
+        )
+
+        rule.onNodeWithText(TextosVagaIndisponivel.RECUSADA_TITULO).assertExists()
+        rule.onAllNodesWithText(TextosVagaIndisponivel.PREENCHIDA_TITULO).assertCountEquals(0)
+    }
+
+    @Test
+    fun `candidatura expirada diz que a selecao foi encerrada`() {
+        montar(
+            EstadoAberturaDeVaga.Indisponivel(MotivoIndisponibilidadeVaga.ENCERRADA, ModoPreenchimentoVaga.SELECAO, candidaturaExpirada = true),
+        )
+        rule.onNodeWithText(TextosVagaIndisponivel.EXPIRADA_TITULO).assertExists()
+    }
+
+    @Test
+    fun `candidatura expirada com a vaga cancelada diz que a casa cancelou`() {
+        montar(
+            EstadoAberturaDeVaga.Indisponivel(
+                MotivoIndisponibilidadeVaga.ENCERRADA, ModoPreenchimentoVaga.SELECAO, vagaCancelada = true, candidaturaExpirada = true,
+            ),
+        )
+        rule.onNodeWithText(TextosVagaIndisponivel.CANCELADA_TITULO).assertExists()
+    }
+
+    @Test
+    fun `kNHS9OQ6 - o rotulo do voltar chega ao botao da vaga indisponivel, e o toque volta`() {
+        val toques = montar(
+            EstadoAberturaDeVaga.Indisponivel(MotivoIndisponibilidadeVaga.PREENCHIDA, ModoPreenchimentoVaga.SELECAO),
+            rotuloDoVoltar = TextosVagaIndisponivel.BOTAO_VER_MINHAS_CANDIDATURAS,
+        )
+
+        rule.onNodeWithText(TextosVagaIndisponivel.BOTAO_VER_MINHAS_CANDIDATURAS).performScrollTo().performClick()
+        rule.onAllNodesWithText(TextosVagaIndisponivel.BOTAO_VOLTAR_PADRAO).assertCountEquals(0)
+        assertEquals(1, toques.voltou)
+    }
+
     @Test
     fun `vaga que aceita candidatura e entregue a quem desenha o detalhe`() {
         montar(EstadoAberturaDeVaga.Aberta(vagaDoServidor()))
@@ -111,7 +172,7 @@ class TelaAberturaDeVagaTest {
 
         rule.onNodeWithText("Garçom").assertIsDisplayed()
         rule.onNodeWithText("Posições abertas: 2 de 3").assertIsDisplayed()
-        rule.onNodeWithText("Responsável no local: Procure a gerente no balcão").assertIsDisplayed()
+        rule.onNodeWithText("Quem recebe: Procure a gerente no balcão").assertIsDisplayed()
         rule.onNodeWithText("Traje: Camisa preta").assertIsDisplayed()
         rule.onNodeWithText("Observações: Chegar 15 minutos antes").assertIsDisplayed()
         rule.onNode(hasText("de distância", substring = true)).assertIsDisplayed()
@@ -121,7 +182,7 @@ class TelaAberturaDeVagaTest {
     fun `sem distancia, traje nem observacoes no detalhe, a tela nao inventa as linhas`() {
         detalhe(vagaDoServidor(distanciaKm = null, traje = null, observacoes = " "))
 
-        rule.onNodeWithText("Responsável no local: Procure a gerente no balcão").assertIsDisplayed()
+        rule.onNodeWithText("Quem recebe: Procure a gerente no balcão").assertIsDisplayed()
         assertEquals(0, rule.onAllNodes(hasText("de distância", substring = true)).fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodes(hasText("Traje:", substring = true)).fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodes(hasText("Observações:", substring = true)).fetchSemanticsNodes().size)
