@@ -389,6 +389,20 @@ public extension View {
     func caixaDoCampoFrila(emFoco: Bool = false, aoTocar: (() -> Void)? = nil) -> some View {
         modifier(CaixaDoCampoFrila(emFoco: emFoco, aoTocar: aoTocar))
     }
+
+    /// Barra "OK" acima de teclados numéricos/decimais sem tecla Return.
+    func frilaBarraOkNoTeclado(quando ativo: Bool = true, fechar: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                if ativo {
+                    Spacer()
+                    Button(String(localized: "OK", bundle: bundleApresentacao)) {
+                        fechar()
+                    }
+                }
+            }
+        }
+    }
 }
 
 

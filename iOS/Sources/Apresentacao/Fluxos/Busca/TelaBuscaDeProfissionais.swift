@@ -482,6 +482,7 @@ private struct FolhaDeChamadaDaBusca: View {
                     Button { fechar() } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
                 }
             }
+            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor) { campoEmFoco = nil }
             .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
         }
     }

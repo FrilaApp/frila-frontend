@@ -331,12 +331,6 @@ private struct FrilaKeyboardScopeInnerModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if let coordinator, coordinator.hasActiveKeyboard, !coordinator.hasActiveInlineAnchors {
-                    coordinator.performOutsideTap()
-                }
-            }
             .environment(\.frilaIsKeyboardVisible, keyboardObserver.isKeyboardVisible)
             .onAppear {
                 coordinator?.setKeyboardObserver(keyboardObserver)

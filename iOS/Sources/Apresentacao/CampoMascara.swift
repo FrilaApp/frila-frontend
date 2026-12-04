@@ -98,7 +98,7 @@ public struct CampoMascara: UIViewRepresentable {
     }
 
     /// Barra "Ok" acima do teclado. Só encerra a edição, sem enviar nem avançar o formulário.
-    private static func barraOk(para campo: UITextField) -> UIToolbar {
+    static func barraOk(para campo: UITextField) -> UIToolbar {
         let barra = UIToolbar(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
         let ok = UIBarButtonItem(
             title: String(localized: "OK", bundle: bundleApresentacao),
