@@ -114,46 +114,6 @@ final class FrilaUITestsLote4: XCTestCase {
         XCTAssertTrue(app.buttons["Entrar"].exists, "Colar não deve enviar o código automaticamente")
     }
 
-    func testT6bCursorPermaneceNoFimAoTocarNaPrimeiraCaixaEBordas() {
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "-FRILA_ENTRADA",
-            "-FRILA_SCENARIO", "primeiro-acesso",
-            "-FRILA_MODO_CLARO",
-            "-AppleLanguages", "(pt-BR)",
-            "-AppleLocale", "pt_BR",
-            "-FRILA_SEM_ANIMACOES"
-        ]
-        app.launch()
-
-        abrirCriarContaPelaEntrada(app)
-        let email = app.textFields["entrada-email"]
-        XCTAssertTrue(email.waitForExistence(timeout: 10))
-        email.tap()
-        email.digitarEEsperar("ju.ramos@email.com")
-
-        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
-
-        let codigo = app.textFields["codigo-campo"]
-        XCTAssertTrue(codigo.waitForExistence(timeout: 10))
-        XCTAssertGreaterThanOrEqual(codigo.frame.height, 44)
-
-        // Toca perto da borda superior e digita 1234
-        codigo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
-        codigo.garantirFocoDoTeclado()
-        codigo.typeText("1234")
-
-        // Toca na caixa 1 (esquerda, borda inferior) e digita 56: cursor deve continuar no fim -> 123456 (não 561234)
-        codigo.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.85)).tap()
-        codigo.typeText("56")
-
-        let preenchido = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value == %@", "1, 2, 3, 4, 5, 6"),
-            object: codigo
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [preenchido], timeout: 3), .completed, "Cursor deve permanecer no fim ao tocar na caixa 1")
-    }
-
     func testT6bCodigoRealAX5() {
         let app = XCUIApplication()
         app.launchArguments = [

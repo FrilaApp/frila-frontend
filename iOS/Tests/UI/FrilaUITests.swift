@@ -689,13 +689,14 @@ final class AutenticacaoUITests: XCTestCase {
         let tfCodigo = app.textFields["Código de acesso"]
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
 
-        // O botão grande Colar foi removido; o campo das 6 caixas mantém alvo de pelo menos 44 pt
+        // O botão grande Colar foi removido; o campo único mantém alvo >= 44 pt, rótulo e sem placeholder "000000"
         XCTAssertFalse(app.buttons["Colar código"].exists)
+        XCTAssertNotEqual(tfCodigo.placeholderValue, "000000")
         XCTAssertGreaterThanOrEqual(tfCodigo.frame.height, 44)
         XCTAssertGreaterThanOrEqual(tfCodigo.frame.width, 44)
 
-        // A tela continua funcionando: digitar o código segue valendo como antes
-        tfCodigo.tap()
+        // Tocar na borda direita/inferior do campo vazio também deve focar o teclado
+        tfCodigo.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.85)).tap()
         tfCodigo.garantirFocoDoTeclado()
         tfCodigo.typeText("123456")
         if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {

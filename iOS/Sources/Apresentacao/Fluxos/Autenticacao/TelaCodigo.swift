@@ -1,8 +1,8 @@
 import FrilaDominio
 import SwiftUI
 
-/// Confirmação do código (#13, T6b do redesign): título, as seis caixas (com colagem nativa por toque longo),
-/// o reenvio e, ancorados embaixo, a mensagem do envio e o botão "Entrar". Sem a ilustração do Fabrício (precisaria de asset novo).
+/// Confirmação do código (#13, T6b): título, campo único visível de 6 dígitos (colagem pelo menu nativo),
+/// reenvio e, ancorados embaixo, a mensagem do envio e o botão "Entrar". Sem a ilustração do Fabrício (precisaria de asset novo).
 public struct TelaCodigo: View {
     @Bindable var viewModel: CodigoViewModel
     var aoVoltar: () -> Void
@@ -10,8 +10,6 @@ public struct TelaCodigo: View {
     @FocusState private var campoFocado: Bool
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
-    /// 56 pt: o passo da grade de 8 acima do campo de 48, para o dígito em `.title2` respirar.
-    private static let alturaDaCaixa: CGFloat = 56
     @State private var concluido = false
     @State private var codigoComErro: String?
 
@@ -38,8 +36,8 @@ public struct TelaCodigo: View {
                             .foregroundStyle(FrilaCor.textoSecundario)
                             .padding(.top, FrilaEspaco.grupo)
 
-                        // Seis caixas de código
-                        caixasDeCodigo
+                        // Campo único visível de código
+                        campoDeCodigo
                             .padding(.top, FrilaEspaco.item)
                             .id(Self.idDasCaixas)
 
@@ -187,68 +185,31 @@ public struct TelaCodigo: View {
         codigoComErro != nil && codigoComErro == viewModel.codigo && viewModel.erro != nil
     }
 
-    private var caixasDeCodigo: some View {
-        ZStack {
-            // Seis caixas de código: a da vez tem o contorno de 2 pt em tinta, como o foco dos campos; com erro, todas.
-            // Fica atrás e sem hit-testing para toque e toque longo (menu nativo Colar) irem direto para o TextField.
-            HStack(spacing: FrilaEspaco.item) {
-                ForEach(0..<6, id: \.self) { indice in
-                    let caractere = caractereNoIndice(indice)
-                    let estaAtiva = campoFocado && indice == viewModel.codigo.count
-                    let destacada = temErroNoCodigo || estaAtiva
-
-                    Text(verbatim: caractere)
-                        .font(Font.title2.weight(.semibold).monospacedDigit())
-                        .minimumScaleFactor(0.8)
-                        .lineLimit(1)
-                        .foregroundStyle(FrilaCor.texto)
-                        .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
-                        .background(FrilaCor.superficieDoCampo, in: RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-                                .strokeBorder(destacada ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: destacada ? 2 : 1)
-                        )
-                        .accessibilityHidden(true)
-                }
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-
-            // Campo invisível por cima: usa token do design system e escala vertical no padrão (em AX5 o Dynamic Type
-            // já passa de 44 pt), mantendo @FocusState e ToolbarItemGroup(.keyboard) nativos do SwiftUI.
-            campoTextoCodigo
-                .font(FrilaTipo.valorDoCampo)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .focused($campoFocado)
-                .foregroundStyle(.clear)
-                .tint(.clear)
-                .opacity(0.015)
-                .scaleEffect(x: 1, y: tamanhoDoTexto.isAccessibilitySize ? 1 : 2.6)
-                .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
-                .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
-                .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
-                .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
-                .accessibilityIdentifier("codigo-campo")
+    private var campoDeCodigo: some View {
+        TextField(
+            text: $viewModel.codigo,
+            prompt: Text(verbatim: "")
+        ) {
+            Text("Código de acesso", bundle: bundleApresentacao)
         }
+        .textFieldStyle(.plain)
+        .font(Font.title2.weight(.semibold).monospacedDigit())
+        .foregroundStyle(FrilaCor.texto)
+        .tint(FrilaCor.texto)
+        .keyboardType(.numberPad)
+        .textContentType(.oneTimeCode)
+        .focused($campoFocado)
+        .frame(maxWidth: .infinity, minHeight: FrilaMetrica.alvo, alignment: .leading)
+        .caixaDoCampoFrila(emFoco: campoFocado || temErroNoCodigo)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            campoFocado = true
+        }
+        .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
+        .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
+        .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
+        .accessibilityIdentifier("codigo-campo")
         .frilaFormField(id: "codigo-acesso", isFocused: campoFocado, onDismiss: { campoFocado = false })
-    }
-
-    @ViewBuilder
-    private var campoTextoCodigo: some View {
-        if #available(iOS 18.0, *) {
-            CampoCodigoComCursorNoFim(codigo: $viewModel.codigo)
-        } else {
-            TextField(text: $viewModel.codigo, prompt: Text("Código de acesso", bundle: bundleApresentacao)) {
-                Text("Código de acesso", bundle: bundleApresentacao)
-            }
-        }
-    }
-
-    private func caractereNoIndice(_ indice: Int) -> String {
-        guard indice < viewModel.codigo.count else { return "" }
-        let index = viewModel.codigo.index(viewModel.codigo.startIndex, offsetBy: indice)
-        return String(viewModel.codigo[index])
     }
 
     private var textoContagemReenvio: String {
@@ -419,27 +380,6 @@ private extension View {
             rodapeAncorado(conteudo)
         } else {
             self
-        }
-    }
-}
-
-@available(iOS 18.0, *)
-private struct CampoCodigoComCursorNoFim: View {
-    @Binding var codigo: String
-    @State private var selecao: TextSelection?
-
-    var body: some View {
-        TextField(text: $codigo, selection: $selecao, prompt: Text("Código de acesso", bundle: bundleApresentacao)) {
-            Text("Código de acesso", bundle: bundleApresentacao)
-        }
-        .onChange(of: selecao) { _, novaSelecao in
-            let fim = TextSelection(insertionPoint: codigo.endIndex)
-            if novaSelecao != nil, novaSelecao != fim {
-                selecao = fim
-            }
-        }
-        .onChange(of: codigo) { _, novoCodigo in
-            selecao = TextSelection(insertionPoint: novoCodigo.endIndex)
         }
     }
 }
