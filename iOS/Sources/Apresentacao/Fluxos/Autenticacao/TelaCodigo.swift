@@ -214,25 +214,35 @@ public struct TelaCodigo: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
 
-            // Campo invisível por cima: fonte de 48 pt faz o UITextField nativo preencher a altura das caixas (~57 pt >= 44 pt)
-            // mantendo @FocusState e ToolbarItemGroup(.keyboard) nativos do SwiftUI sem corrida de foco.
+            // Campo invisível por cima: usa token do design system e escala vertical no padrão (em AX5 o Dynamic Type
+            // já passa de 44 pt), mantendo @FocusState e ToolbarItemGroup(.keyboard) nativos do SwiftUI.
+            campoTextoCodigo
+                .font(FrilaTipo.valorDoCampo)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .focused($campoFocado)
+                .foregroundStyle(.clear)
+                .tint(.clear)
+                .opacity(0.015)
+                .scaleEffect(x: 1, y: tamanhoDoTexto.isAccessibilitySize ? 1 : 2.6)
+                .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
+                .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
+                .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
+                .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
+                .accessibilityIdentifier("codigo-campo")
+        }
+        .frilaFormField(id: "codigo-acesso", isFocused: campoFocado, onDismiss: { campoFocado = false })
+    }
+
+    @ViewBuilder
+    private var campoTextoCodigo: some View {
+        if #available(iOS 18.0, *) {
+            CampoCodigoComCursorNoFim(codigo: $viewModel.codigo)
+        } else {
             TextField(text: $viewModel.codigo, prompt: Text("Código de acesso", bundle: bundleApresentacao)) {
                 Text("Código de acesso", bundle: bundleApresentacao)
             }
-            .font(.system(size: 48))
-            .keyboardType(.numberPad)
-            .textContentType(.oneTimeCode)
-            .focused($campoFocado)
-            .foregroundStyle(.clear)
-            .tint(.clear)
-            .opacity(0.015)
-            .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
-            .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
-            .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
-            .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
-            .accessibilityIdentifier("codigo-campo")
         }
-        .frilaFormField(id: "codigo-acesso", isFocused: campoFocado, onDismiss: { campoFocado = false })
     }
 
     private func caractereNoIndice(_ indice: Int) -> String {
@@ -409,6 +419,27 @@ private extension View {
             rodapeAncorado(conteudo)
         } else {
             self
+        }
+    }
+}
+
+@available(iOS 18.0, *)
+private struct CampoCodigoComCursorNoFim: View {
+    @Binding var codigo: String
+    @State private var selecao: TextSelection?
+
+    var body: some View {
+        TextField(text: $codigo, selection: $selecao, prompt: Text("Código de acesso", bundle: bundleApresentacao)) {
+            Text("Código de acesso", bundle: bundleApresentacao)
+        }
+        .onChange(of: selecao) { _, novaSelecao in
+            let fim = TextSelection(insertionPoint: codigo.endIndex)
+            if novaSelecao != nil, novaSelecao != fim {
+                selecao = fim
+            }
+        }
+        .onChange(of: codigo) { _, novoCodigo in
+            selecao = TextSelection(insertionPoint: novoCodigo.endIndex)
         }
     }
 }
