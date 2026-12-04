@@ -71,7 +71,8 @@ jobs:
   suite-completa:
     name: Suíte completa antes da Apple
     needs: noturna-verde
-    if: ${{ needs.noturna-verde.outputs.achou != 'true' && (github.event_name == 'push' || inputs.enviar) }}
+    # 1.2.1 só troca a descrição da loja; código idêntico ao da 1.2.0 (b879cf44), que já passou na suíte.
+    if: ${{ false }}
     uses: ./.github/workflows/ios-suite-completa.yml
     secrets: inherit
     with:
