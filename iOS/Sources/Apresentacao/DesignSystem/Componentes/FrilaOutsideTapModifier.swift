@@ -50,7 +50,8 @@ final class FrilaOutsideTapCoordinator {
 
     private(set) var scopeFrame: CGRect = .zero
     private var anchors: [String: FrilaAnchorRecord] = [:]
-    private var activeKeyboard: FrilaActiveKeyboardRecord?
+    private(set) var activeKeyboard: FrilaActiveKeyboardRecord?
+    private(set) var keyboardGeneration: UInt64 = 0
     private var keyboardPassThroughFrames: [String: CGRect] = [:]
     private(set) var isKeyboardVisible: Bool = false
 
@@ -258,6 +259,7 @@ final class FrilaOutsideTapCoordinator {
         fieldFrame: CGRect,
         onDismiss: @escaping @MainActor @Sendable () -> Void
     ) {
+        keyboardGeneration &+= 1
         self.activeKeyboard = FrilaActiveKeyboardRecord(
             fieldID: fieldID,
             fieldFrame: fieldFrame,
@@ -294,6 +296,7 @@ final class FrilaOutsideTapCoordinator {
             self.activeKeyboard = nil
             self.isKeyboardVisible = false
             dismissAction()
+            dismissScopeFocus()
         } else {
             dismissScopeFocus()
         }
@@ -952,6 +955,8 @@ final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRec
     private var startPoint: CGPoint = .zero
     private var startTime: TimeInterval = 0
     private weak var firstResponderNoToque: UIView?
+    private var fieldIDNoToque: String?
+    private var geracaoNoToque: UInt64 = 0
 
     init(coordinator: FrilaOutsideTapCoordinator, scopeView: UIView) {
         self.coordinator = coordinator
@@ -1023,6 +1028,8 @@ final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRec
         startPoint = scope.convert(touch.location(in: window), from: window)
         startTime = event.timestamp
         firstResponderNoToque = window.frilaEncontrarFirstResponder()
+        fieldIDNoToque = coordinator.activeKeyboard?.fieldID
+        geracaoNoToque = coordinator.keyboardGeneration
         state = .possible
     }
 
@@ -1058,15 +1065,22 @@ final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRec
         }
 
         let responderAnterior = firstResponderNoToque
+        let fieldIDAnterior = fieldIDNoToque
+        let geracaoAnterior = geracaoNoToque
         let coord = coordinator
-        DispatchQueue.main.async { [weak window] in
-            guard let window else { return }
+        DispatchQueue.main.async { [weak window, weak scope] in
+            guard let window, let scope, scope.window === window else { return }
+            guard coord.hasActiveKeyboardOnly,
+                  coord.activeKeyboard?.fieldID == fieldIDAnterior,
+                  coord.keyboardGeneration == geracaoAnterior else {
+                return
+            }
             let responderAtual = window.frilaEncontrarFirstResponder()
             if responderAtual !== responderAnterior, responderAtual != nil {
                 return
             }
             guard responderAtual != nil else { return }
-            coord.performOutsideTap()
+            coord.dismissActiveKeyboard()
         }
     }
 
@@ -1082,6 +1096,8 @@ final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRec
         startPoint = .zero
         startTime = 0
         firstResponderNoToque = nil
+        fieldIDNoToque = nil
+        geracaoNoToque = 0
     }
 }
 

@@ -412,13 +412,67 @@ final class FrilaUITestsLote4: XCTestCase {
         XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
         XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado", "Tocar no link Política de privacidade não deve marcar o aceite")
 
-        // Linha selecionável (perfil) também deve agir no 1º toque com campo focado
+        // Linha selecionável (perfil) também deve agir no 1º toque com campo focado e fechar o teclado
         trazerAcimaDoRodape(perfil, rodape: continuar, em: app)
-        nome.tap()
-        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3))
         let perfilProfissional = app.buttons["cadastro-perfil-profissional"]
         XCTAssertTrue(perfilProfissional.waitForExistence(timeout: 5))
+        XCTAssertTrue(perfil.isSelected || (perfil.value as? String)?.contains("Selecionado") == true, "Contratante deve estar selecionado antes do toque")
+        XCTAssertFalse(perfilProfissional.isSelected || (perfilProfissional.value as? String)?.contains("Selecionado") == true, "Profissional não deve estar selecionado antes do toque")
+        nome.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3))
         perfilProfissional.tap()
-        XCTAssertTrue(perfilProfissional.isSelected || (perfilProfissional.value as? String)?.contains("Selecionado") == true || !perfil.isSelected, "1º toque em linha selecionável com teclado ativo deve alternar seleção")
+        XCTAssertTrue(perfilProfissional.isSelected || (perfilProfissional.value as? String)?.contains("Selecionado") == true, "1º toque em linha selecionável com teclado ativo deve selecionar Profissional")
+        XCTAssertFalse(perfil.isSelected || (perfil.value as? String)?.contains("Selecionado") == true, "Contratante deve deixar de ficar selecionado")
+        let fechouAposLinha = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hasKeyboardFocus == false"),
+            object: nome
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [fechouAposLinha], timeout: 3), .completed, "Toque na linha selecionável também deve fechar o foco do campo")
+    }
+
+    func testToqueEmAreaVaziaDentroDeScrollViewFechaTeclado() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-FRILA_ENTRADA",
+            "-FRILA_SCENARIO", "primeiro-acesso",
+            "-FRILA_CADASTRO_UI_TEST"
+        ]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+
+        abrirCriarContaPelaEntrada(app)
+        let email = app.textFields["entrada-email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        email.digitarEEsperar("vazio@frila.app")
+        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
+        let codigo = app.textFields["Código de acesso"]
+        XCTAssertTrue(codigo.waitForExistence(timeout: 10))
+        codigo.tap()
+        codigo.typeText("123456")
+        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
+            app.buttons["codigo-entrar"].tap()
+        }
+        definirSenhaObrigatoria(app)
+
+        let perfil = app.buttons["cadastro-perfil-contratante"]
+        XCTAssertTrue(perfil.waitForExistence(timeout: 10))
+        perfil.tap()
+
+        let nome = app.textFields["cadastro-nome"]
+        XCTAssertTrue(nome.waitForExistence(timeout: 10))
+        nome.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3))
+
+        // Toca em área vazia (título estático acima dos campos dentro do ScrollView)
+        let titulo = app.staticTexts["Como você quer usar o Frila?"]
+        XCTAssertTrue(titulo.waitForExistence(timeout: 5))
+        titulo.tap()
+
+        let perdeuFoco = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hasKeyboardFocus == false"),
+            object: nome
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [perdeuFoco], timeout: 3), .completed, "Toque em área vazia dentro de ScrollView deve fechar o foco do campo")
     }
 }

@@ -457,6 +457,9 @@ private struct FolhaDeChamadaDaBusca: View {
                                    emFoco: campoEmFoco == .responsavel)
                             .focused($campoEmFoco, equals: .responsavel)
                             .accessibilityIdentifier("busca-responsavel")
+                            .frilaFormField(id: "busca-responsavel", isFocused: campoEmFoco == .responsavel) {
+                                campoEmFoco = nil
+                            }
                     }
                     campo(TextosChamadaDireta.recado) {
                         TextField(text: $rascunho.recado, axis: .vertical) { Text(verbatim: TextosChamadaDireta.recado) }
@@ -466,6 +469,9 @@ private struct FolhaDeChamadaDaBusca: View {
                             .lineLimit(3...6)
                             .focused($campoEmFoco, equals: .recado)
                             .caixaDoCampoFrila(emFoco: campoEmFoco == .recado)
+                            .frilaFormField(id: "busca-recado", isFocused: campoEmFoco == .recado) {
+                                campoEmFoco = nil
+                            }
                     }
                     if tamanhoDoTexto.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: FrilaEspaco.item) { acaoDoEnvio }

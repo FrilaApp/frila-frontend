@@ -17,11 +17,9 @@ func tocar(_ elemento: XCUIElement, timeout: TimeInterval = Espera.aparecer, fil
     elemento.tap()
 }
 
-/// Toca em um botão quando um campo pode estar com o teclado aberto.
+/// Toca uma única vez em um botão quando um campo pode estar com o teclado aberto.
 ///
-/// Regra atual (M21, 03/12): toque em botão age já no 1º toque e fecha o teclado; se um campo de
-/// fallback ainda estiver segurando o foco sem acionar o botão, faz no máximo uma tentativa extra
-/// apenas quando o elemento não iniciou transição e continua igual.
+/// Regra atual (M21): o toque no botão age já no 1º toque e fecha o teclado sem necessidade de segundo tap.
 func tocarFechandoTeclado(_ elemento: XCUIElement, em app: XCUIApplication, timeout: TimeInterval = Espera.aparecer, file: StaticString = #filePath, line: UInt = #line) {
     tocar(elemento, timeout: timeout, file: file, line: line)
 }

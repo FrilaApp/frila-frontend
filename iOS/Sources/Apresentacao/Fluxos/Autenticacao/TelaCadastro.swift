@@ -183,7 +183,7 @@ public struct TelaCadastro: View {
                     emEdicao: $telefoneEmEdicao,
                     formatar: CadastroViewModel.formatarTelefone
                 )
-                .caixaDoCampoFrila(emFoco: telefoneEmEdicao) { telefoneEmEdicao = true }
+                .caixaDoCampoFrila(emFoco: telefoneEmEdicao)
                 .accessibilityLabel(Text("Telefone com WhatsApp", bundle: bundleApresentacao))
                 .frilaFormField(id: "cadastro-telefone", isFocused: telefoneEmEdicao, onDismiss: { telefoneEmEdicao = false })
                 .accessibilityIdentifier("cadastro-telefone")
@@ -212,7 +212,7 @@ public struct TelaCadastro: View {
                     emEdicao: $nascimentoEmEdicao,
                     formatar: CadastroViewModel.formatarDataNascimento
                 )
-                .caixaDoCampoFrila(emFoco: nascimentoEmEdicao) { nascimentoEmEdicao = true }
+                .caixaDoCampoFrila(emFoco: nascimentoEmEdicao)
                 .accessibilityLabel(Text("Data de nascimento", bundle: bundleApresentacao))
                 .frilaFormField(id: "cadastro-nascimento", isFocused: nascimentoEmEdicao, onDismiss: { nascimentoEmEdicao = false })
                 .accessibilityIdentifier("cadastro-nascimento")
