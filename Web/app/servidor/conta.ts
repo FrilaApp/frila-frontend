@@ -1,7 +1,7 @@
 import type { components } from "../contrato/tipos.gerado";
 import type { Api } from "./api";
 
-export type Usuario = components["schemas"]["Usuario"];
+export type Usuario = Omit<components["schemas"]["Usuario"], "telefone"> & { telefone?: string | null };
 export type Perfil = Usuario["perfil"];
 
 export type LeituraDaConta =
@@ -24,10 +24,10 @@ export async function lerMinhaConta(api: Api | null): Promise<LeituraDaConta> {
   }
 }
 
-export const CAMPOS_DO_CADASTRO = ["perfil", "nome", "telefone", "nascimento", "termos_versao"] as const;
+export const CAMPOS_DO_CADASTRO = ["perfil", "nome", "nascimento", "termos_versao"] as const;
 export type CampoDoCadastro = (typeof CAMPOS_DO_CADASTRO)[number];
 
-export type DadosDoCadastro = { perfil: Perfil; nome: string; telefone: string; nascimento: string; termos_versao: string };
+export type DadosDoCadastro = { perfil: Perfil; nome: string; nascimento: string; termos_versao: string };
 
 export type ResultadoDoCadastro =
   | { ok: true }
@@ -35,7 +35,7 @@ export type ResultadoDoCadastro =
   | { ok: false; motivo: "campo"; campo: CampoDoCadastro; tipo: "obrigatorio" | "invalido" }
   | { ok: false; motivo: "menor_de_idade" | "ja_existe" | "sem_sessao" | "indisponivel" };
 
-/** Cria a conta. Toda regra (maioridade, nome, telefone, versão dos termos) é do servidor: aqui só se traduz a recusa. */
+/** Cria a conta. Toda regra (maioridade, nome, versão dos termos) é do servidor: aqui só se traduz a recusa. */
 export async function criarConta(api: Api | null, dados: DadosDoCadastro): Promise<ResultadoDoCadastro> {
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {

@@ -18,7 +18,6 @@ const VERSAO_ANTIGA = "2026-11-13";
 const campos = {
   perfil: "profissional",
   nome: "Pessoa Sintética",
-  telefone: "(11) 99999-0000",
   nascimento: "1990-04-12",
   aceite: "sim",
 };
@@ -74,6 +73,7 @@ describe("revisão do #836: cadastro grava a versão que a pessoa viu", () => {
   it("formulário na versão atual: grava essa versão", async () => {
     await redirecionamento(cadastrar(argumentos({ ...campos, termos_versao: VERSAO_DOS_TERMOS })));
     expect(api.POST).toHaveBeenCalledOnce();
+    expect(api.POST.mock.calls[0]?.[1].body).not.toHaveProperty("telefone");
     expect(api.POST.mock.calls[0]?.[1].body.termos_versao).toBe(VERSAO_DOS_TERMOS);
   });
 });
