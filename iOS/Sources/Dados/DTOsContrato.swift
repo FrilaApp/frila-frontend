@@ -74,7 +74,7 @@ enum ContratoAPI {
         let id: UUID
         let perfil: PerfilConta
         let nome: String
-        let telefone: String
+        let telefone: String?
         let email: String
         let nascimento: String
         let estado: EstadoConta
@@ -119,7 +119,6 @@ enum ContratoAPI {
     struct CriarConta: Encodable {
         let perfil: PerfilConta
         let nome: String
-        let telefone: String
         let nascimento: String
         let termosVersao: String
         let sinalIdade: SinalIdade?
@@ -127,14 +126,13 @@ enum ContratoAPI {
         init(_ cadastro: CadastroConta) {
             perfil = cadastro.perfil
             nome = cadastro.nome
-            telefone = cadastro.telefone
             nascimento = cadastro.nascimento.contrato
             termosVersao = cadastro.versaoTermos
             sinalIdade = cadastro.sinalIdade
         }
 
         enum CodingKeys: String, CodingKey {
-            case perfil, nome, telefone, nascimento
+            case perfil, nome, nascimento
             case termosVersao = "termos_versao"
             case sinalIdade = "sinal_idade"
         }

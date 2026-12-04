@@ -2,7 +2,6 @@ import Foundation
 
 public struct CadastroConta: Codable, Equatable, Sendable {
     public let nome: String
-    public let telefone: String
     public let nascimento: DataCivil
     public let perfil: PerfilConta
     /// Versão dos termos que a tela exibiu. O instante do aceite é carimbado pelo servidor.
@@ -12,14 +11,12 @@ public struct CadastroConta: Codable, Equatable, Sendable {
 
     public init(
         nome: String,
-        telefone: String,
         nascimento: DataCivil,
         perfil: PerfilConta,
         versaoTermos: String,
         sinalIdade: SinalIdade? = nil
     ) {
         self.nome = nome
-        self.telefone = telefone
         self.nascimento = nascimento
         self.perfil = perfil
         self.versaoTermos = versaoTermos
@@ -500,7 +497,7 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     func meuPerfilDetalhado() async throws -> PerfilProfissionalDetalhado
     func atualizarApresentacaoProfissional(_ apresentacao: ApresentacaoDoProfissional) async throws -> PerfilProfissionalDetalhado
     func definirRegioesAtendidas(_ regioes: RegioesAtendidas) async throws -> PerfilProfissionalDetalhado
-    /// Troca telefone e/ou e-mail da conta. O backend ainda não oferece a operação (ver o handoff em
+    /// Troca o e-mail da conta. O backend ainda não oferece a operação (ver o handoff em
     /// `operacao/conta-editar-contato-handoff-backend.md`): `suportaEdicaoDeContato` diz se este cliente a
     /// atende, e a interface só oferece Editar quando diz que sim. O padrão é não suportar.
     var suportaEdicaoDeContato: Bool { get }

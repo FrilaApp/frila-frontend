@@ -519,7 +519,7 @@ struct BuscaDeProfissionaisDubleTests {
     func cadastroGuardaAVersao() async throws {
         let api = ApiClienteEmMemoria(cenario: .primeiroAcesso, relogio: RelogioAjustavel(Self.agora))
         let conta = try await api.criarConta(CadastroConta(
-            nome: "Ana", telefone: "+5561988887777", nascimento: try DataCivil(ano: 1990, mes: 1, dia: 1),
+            nome: "Ana", nascimento: try DataCivil(ano: 1990, mes: 1, dia: 1),
             perfil: .contratante, versaoTermos: "2026-11-13"))
         #expect(conta.termosVersao == "2026-11-13")
         #expect(try await api.minhaConta().termosVersao == "2026-11-13")

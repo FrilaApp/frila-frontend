@@ -613,6 +613,16 @@
         }
       }
     },
+    "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail."
+          }
+        }
+      }
+    },
     "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail. O telefone pode ser o mesmo.": {
       "extractionState": "stale",
       "localizations": {

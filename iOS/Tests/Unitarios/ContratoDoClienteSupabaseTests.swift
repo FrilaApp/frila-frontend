@@ -147,15 +147,17 @@ struct ContratoDoClienteSupabaseTests {
 
     // MARK: Conta e perfil (dados pessoais)
 
-    @Test("criar_conta manda perfil, nome, telefone E.164, nascimento e termos_versao, e lê a conta")
+    @Test("criar_conta manda perfil, nome, nascimento e termos_versao, sem telefone, e lê a conta")
     func criarConta() async throws {
         try rpc("criar_conta", "usuario")
         let conta = try await cliente().criarConta(CadastroConta(
-            nome: "Ana Cunha", telefone: "+5561988887777", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
+            nome: "Ana Cunha", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
             perfil: .profissional, versaoTermos: "2026-09-22"
         ))
 
-        #expect(try corpoEnviado(para: "/rest/v1/rpc/criar_conta") == (try ContratoTests.fixture("requisicao-criar-conta")))
+        let corpo = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")
+        #expect(corpo.keys.contains("telefone") == false)
+        #expect(corpo == (try ContratoTests.fixture("requisicao-criar-conta")))
         #expect(conta.nome == "Ana Cunha")
         #expect(conta.telefone == "+5561988887777")
         #expect(conta.email == "ana.cunha@frila.app")
@@ -174,7 +176,7 @@ struct ContratoDoClienteSupabaseTests {
         for (sinal, esperado) in valores {
             try rpc("criar_conta", "usuario")
             _ = try await cliente().criarConta(CadastroConta(
-                nome: "Ana Cunha", telefone: "+5561988887777", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
+                nome: "Ana Cunha", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
                 perfil: .profissional, versaoTermos: "2026-09-22", sinalIdade: sinal
             ))
             let corpo = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")
@@ -184,7 +186,7 @@ struct ContratoDoClienteSupabaseTests {
         // Sem sinal: a chave sinal_idade não está presente no corpo enviado
         try rpc("criar_conta", "usuario")
         _ = try await cliente().criarConta(CadastroConta(
-            nome: "Ana Cunha", telefone: "+5561988887777", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
+            nome: "Ana Cunha", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
             perfil: .profissional, versaoTermos: "2026-09-22"
         ))
         let corpoSemSinal = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")

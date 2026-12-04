@@ -22,11 +22,9 @@ public struct SessaoUsuario: Codable, Equatable, Sendable {
 
 /// Troca de contato da conta. O que vem nulo não muda.
 public struct AlteracaoDeContato: Equatable, Sendable {
-    public let telefone: String?
     public let email: String?
 
-    public init(telefone: String? = nil, email: String? = nil) {
-        self.telefone = telefone
+    public init(email: String? = nil) {
         self.email = email
     }
 }
@@ -36,7 +34,8 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
     public let id: UUID
     public let perfil: PerfilConta
     public let nome: String
-    public let telefone: String
+    /// O cadastro não pede telefone; quem já tinha continua com ele no servidor. O app não o mostra.
+    public let telefone: String?
     public let email: String
     public let nascimento: DataCivil
     public let estado: EstadoConta
@@ -44,7 +43,7 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
     /// trata como não aceita.
     public let termosVersao: String?
 
-    public init(id: UUID, perfil: PerfilConta, nome: String, telefone: String, email: String, nascimento: DataCivil,
+    public init(id: UUID, perfil: PerfilConta, nome: String, telefone: String? = nil, email: String, nascimento: DataCivil,
                 estado: EstadoConta, termosVersao: String? = nil) {
         self.id = id
         self.perfil = perfil

@@ -79,9 +79,6 @@ final class FluxoDoContratanteUITests: XCTestCase {
         let nome = app.textFields["cadastro-nome"]
         nome.tap()
         nome.digitarEEsperar("Responsável do Café")
-        let telefone = app.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]
@@ -147,9 +144,6 @@ final class FluxoDoContratanteUITests: XCTestCase {
         let nome = app.textFields["cadastro-nome"]
         nome.tap()
         nome.digitarEEsperar("Responsável do Café")
-        let telefone = app.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]
@@ -230,11 +224,6 @@ final class FluxoDoContratanteUITests: XCTestCase {
         trazerParaATela(nome, em: app)
         nome.tap()
         nome.digitarEEsperar("Responsável do Café")
-        fecharTecladoSeVisivel(app: app)
-        let telefone = app.textFields["cadastro-telefone"]
-        trazerParaATela(telefone, em: app)
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]

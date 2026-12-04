@@ -532,10 +532,8 @@ final class AutenticacaoUITests: XCTestCase {
         let nome = app.textFields["cadastro-nome"]
         nome.tap()
         nome.typeText("Novo Usuário")
-
-        let telefone = app.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
+        XCTAssertTrue(app.textFields["cadastro-nascimento"].exists)
+        XCTAssertFalse(app.textFields["cadastro-telefone"].exists, "o cadastro não pede telefone")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]
@@ -852,10 +850,6 @@ final class AutenticacaoUITests: XCTestCase {
         let nome = app.textFields["cadastro-nome"]
         nome.tap()
         nome.typeText("Menor de Idade")
-
-        let telefone = app.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]
@@ -904,10 +898,6 @@ final class AutenticacaoUITests: XCTestCase {
         let nome = app.textFields["cadastro-nome"]
         nome.tap()
         nome.typeText("Menor Pelo Sistema")
-
-        let telefone = app.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]
@@ -955,10 +945,6 @@ final class AutenticacaoUITests: XCTestCase {
         let nome = app.textFields["cadastro-nome"]
         nome.tap()
         nome.typeText("Novo Usuário")
-
-        let telefone = app.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]
@@ -1057,10 +1043,6 @@ final class AutenticacaoUITests: XCTestCase {
         let nome = appPadrao.textFields["cadastro-nome"]
         nome.tap()
         nome.typeText("Carlos Silva")
-
-        let telefone = appPadrao.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: appPadrao)
 
         let nascimento = appPadrao.textFields["cadastro-nascimento"]
@@ -1106,10 +1088,6 @@ final class AutenticacaoUITests: XCTestCase {
         let nomeAX5 = appAX5.textFields["cadastro-nome"]
         nomeAX5.tap()
         nomeAX5.typeText("Carlos Silva")
-
-        let telefoneAX5 = appAX5.textFields["cadastro-telefone"]
-        telefoneAX5.tap()
-        telefoneAX5.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: appAX5)
 
         let nascimentoAX5 = appAX5.textFields["cadastro-nascimento"]
@@ -1144,10 +1122,6 @@ final class AutenticacaoUITests: XCTestCase {
         let nomeMenor = appMenor.textFields["cadastro-nome"]
         nomeMenor.tap()
         nomeMenor.typeText("Menor de Idade")
-
-        let telefoneMenor = appMenor.textFields["cadastro-telefone"]
-        telefoneMenor.tap()
-        telefoneMenor.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: appMenor)
 
         let nascimentoMenor = appMenor.textFields["cadastro-nascimento"]

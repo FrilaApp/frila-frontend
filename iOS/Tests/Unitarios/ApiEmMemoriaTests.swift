@@ -15,7 +15,7 @@ struct ApiEmMemoriaTests {
         await #expect(throws: ErroDaApi(codigo: .naoEncontrado)) { try await api.minhaConta() }
 
         let conta = try await api.criarConta(CadastroConta(
-            nome: "Casa Teste", telefone: "+5561988887777", nascimento: try DataCivil("1990-01-31"),
+            nome: "Casa Teste", nascimento: try DataCivil("1990-01-31"),
             perfil: .contratante, versaoTermos: "2026-09-22"
         ))
         #expect(try await api.minhaConta() == conta)
@@ -98,7 +98,7 @@ struct ApiEmMemoriaTests {
         await #expect(throws: ErroDaApi(codigo: .perfilIncompativel)) { try await profissional.cadastrarEstabelecimento(cadastro) }
 
         let contaNova = ApiClienteEmMemoria(cenario: .primeiroAcesso)
-        _ = try await contaNova.criarConta(CadastroConta(nome: "Casa", telefone: "+5561988887777", nascimento: try DataCivil("1990-01-31"), perfil: .contratante, versaoTermos: "2026-09-22"))
+        _ = try await contaNova.criarConta(CadastroConta(nome: "Casa", nascimento: try DataCivil("1990-01-31"), perfil: .contratante, versaoTermos: "2026-09-22"))
         await #expect(throws: ErroDaApi(codigo: .perfilIncompativel)) {
             try await contaNova.criarPerfilProfissional(DadosPerfilProfissional(funcoes: [], pontoBase: ponto, disponibilidades: []))
         }

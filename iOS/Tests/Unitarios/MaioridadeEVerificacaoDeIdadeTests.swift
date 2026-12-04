@@ -43,7 +43,6 @@ struct MaioridadeEVerificacaoDeIdadeTests {
         let vm = CadastroViewModel(api: api, email: "jovem@frila.app", relogio: relogioFixo)
 
         vm.nome = "Jovem Aprendiz"
-        vm.telefone = "61999991111"
         // Data correspondente a menor de 18 anos em 2026
         vm.nascimentoTexto = "01/01/2012"
         vm.aceitouTermos = true
@@ -60,7 +59,6 @@ struct MaioridadeEVerificacaoDeIdadeTests {
         let vm = CadastroViewModel(api: api, email: "menor@frila.app", verificadorDeIdade: verificador)
 
         vm.nome = "Candidato Menor"
-        vm.telefone = "61999992222"
         vm.nascimentoTexto = "01/01/2000" // Data declarada adulta
         vm.aceitouTermos = true
 
@@ -79,7 +77,6 @@ struct MaioridadeEVerificacaoDeIdadeTests {
         let vm = CadastroViewModel(api: api, email: "adulto@frila.app", relogio: relogioFixo, verificadorDeIdade: verificador)
 
         vm.nome = "Profissional Adulto"
-        vm.telefone = "61999993333"
         vm.nascimentoTexto = "01/01/2000" // 26 anos
         vm.aceitouTermos = true
 
@@ -101,7 +98,6 @@ struct MaioridadeEVerificacaoDeIdadeTests {
             let vm = CadastroViewModel(api: api, email: "adulto-\(resultado)@frila.app", relogio: relogioFixo, verificadorDeIdade: verificador)
 
             vm.nome = "Adulto Fallback"
-            vm.telefone = "61999994444"
             vm.nascimentoTexto = "10/05/1995"
             vm.aceitouTermos = true
 
@@ -121,7 +117,6 @@ struct MaioridadeEVerificacaoDeIdadeTests {
         let vm = CadastroViewModel(api: api, email: "menor-indisp@frila.app", relogio: relogioFixo, verificadorDeIdade: verificador)
 
         vm.nome = "Menor Fallback"
-        vm.telefone = "61999995555"
         vm.nascimentoTexto = "15/10/2010" // 16 anos
         vm.aceitouTermos = true
 
@@ -149,7 +144,6 @@ struct MaioridadeEVerificacaoDeIdadeTests {
             let verificador = VerificadorDeIdadeSimulado(resultado: .dezoitoOuMais)
             let vm = CadastroViewModel(api: api, email: "niver-hoje@frila.app", relogio: relogioHoje, verificadorDeIdade: verificador)
             vm.nome = "Aniversariante Hoje"
-            vm.telefone = "61999996666"
             vm.nascimentoTexto = "15/10/2008"
             vm.aceitouTermos = true
 
@@ -164,7 +158,6 @@ struct MaioridadeEVerificacaoDeIdadeTests {
             let verificador = VerificadorDeIdadeSimulado(resultado: .dezoitoOuMais)
             let vm = CadastroViewModel(api: api, email: "niver-amanha@frila.app", relogio: relogioHoje, verificadorDeIdade: verificador)
             vm.nome = "Aniversariante Amanhã"
-            vm.telefone = "61999997777"
             vm.nascimentoTexto = "16/10/2008"
             vm.aceitouTermos = true
 
@@ -180,7 +173,6 @@ struct MaioridadeEVerificacaoDeIdadeTests {
         let vm = CadastroViewModel(api: api, email: "api-menor@frila.app")
 
         vm.nome = "Menor Servidor"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "01/01/1990"
         vm.aceitouTermos = true
 
@@ -204,7 +196,6 @@ struct MaioridadeEVerificacaoDeIdadeTests {
         )
 
         vm.nome = "Profissional Adulto"
-        vm.telefone = "61999993333"
         vm.nascimentoTexto = "01/01/2000" // 26 anos
         vm.aceitouTermos = true
 

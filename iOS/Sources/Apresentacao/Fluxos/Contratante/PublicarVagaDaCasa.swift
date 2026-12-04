@@ -8,35 +8,31 @@ private enum TextosPublicarVagaDaCasa {
 
 public enum EstadoDaPublicacaoDaCasa: Equatable, Sendable {
     case carregando
-    case pronta(Estabelecimento, telefoneResponsavel: String)
+    case pronta(Estabelecimento)
     case erro(mensagem: String)
 }
 
 /// O que a publicação de uma vaga precisa de quem já tem estabelecimento: o cadastro da casa
-/// (endereço, região e ponto, que preenchem a vaga) e o telefone do responsável. O cadastro vem de
-/// `meu_estabelecimento` (contrato 0.2.29), porque `meus_estabelecimentos` não traz endereço.
+/// (endereço, região e ponto, que preenchem a vaga). O cadastro vem de `meu_estabelecimento`
+/// (contrato 0.2.29), porque `meus_estabelecimentos` não traz endereço.
 @MainActor @Observable
 public final class PublicacaoDaCasaViewModel {
     public private(set) var estado: EstadoDaPublicacaoDaCasa = .carregando
     private let estabelecimentoID: UUID
     private let estabelecimento: @Sendable (UUID) async throws -> Estabelecimento
-    private let minhaConta: @Sendable () async throws -> Conta
     private var carregando = false
 
     public convenience init(api: any ApiCliente, estabelecimentoID: UUID) {
         self.init(estabelecimentoID: estabelecimentoID,
-                  estabelecimento: { try await api.meuEstabelecimento(id: $0) },
-                  minhaConta: { try await api.minhaConta() })
+                  estabelecimento: { try await api.meuEstabelecimento(id: $0) })
     }
 
     public init(
         estabelecimentoID: UUID,
-        estabelecimento: @escaping @Sendable (UUID) async throws -> Estabelecimento,
-        minhaConta: @escaping @Sendable () async throws -> Conta
+        estabelecimento: @escaping @Sendable (UUID) async throws -> Estabelecimento
     ) {
         self.estabelecimentoID = estabelecimentoID
         self.estabelecimento = estabelecimento
-        self.minhaConta = minhaConta
     }
 
     /// O que já foi lido fica guardado: abrir a publicação de novo na mesma sessão não volta à
@@ -49,8 +45,7 @@ public final class PublicacaoDaCasaViewModel {
         defer { carregando = false }
         do {
             let casa = try await estabelecimento(estabelecimentoID)
-            let conta = try await minhaConta()
-            estado = .pronta(casa, telefoneResponsavel: conta.telefone)
+            estado = .pronta(casa)
         } catch is CancellationError {
             // A saída da tela cancela o carregamento, sem apresentar uma falha de rede.
         } catch {
@@ -97,7 +92,7 @@ public struct DestinoDePublicarVaga: View {
                     .padding(FrilaEspaco.grupo)
                 }
                 .background(FrilaCor.fundo.ignoresSafeArea())
-            case let .pronta(estabelecimento, _):
+            case let .pronta(estabelecimento):
                 // O "Publicar vaga" do app é o Estúdio de Criação do FrilaLowPhase (Docs/EstudioDeVaga.md).
                 TelaEstudioDeVaga(api: api, fila: fila, estabelecimento: estabelecimento, rascunhoDaBusca: rascunhoDaBusca, sair: sair, aoPublicar: aoPublicar, aoCancelar: cancelar)
             case let .erro(mensagem):
