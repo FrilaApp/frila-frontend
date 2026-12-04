@@ -44,7 +44,6 @@ import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.mascara.CpfVisualTransformation
-import br.com.frila.core.designsystem.mascara.TelefoneVisualTransformation
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
@@ -69,7 +68,6 @@ fun TelaCadastro(
     val cores = FrilaTema.cores
     val erroNome = estado.erro?.takeIf { it == MENSAGEM_NOME_OBRIGATORIO }
     val erroCpf = estado.erro?.takeIf { it == "Informe seu CPF." || it == MENSAGEM_CPF_INVALIDO }
-    val erroTelefone = estado.erro?.takeIf { it == "Informe seu telefone." || it == MENSAGEM_TELEFONE_INVALIDO }
     val erroNascimento = estado.erro?.takeIf {
         it == MENSAGEM_NASCIMENTO_OBRIGATORIO || it == MENSAGEM_MENOR_DE_IDADE
     }
@@ -83,9 +81,9 @@ fun TelaCadastro(
 
     // O que não é de um campo (o aceite, a rede, o servidor) fica junto ao botão, em tinta.
     val erroDaAcao = estado.erro?.takeUnless {
-        it == erroNome || it == erroCpf || it == erroTelefone || it == erroNascimento
+        it == erroNome || it == erroCpf || it == erroNascimento
     }
-    val podeSubmeter = estado.nascimentoValido && estado.cpfValido && estado.telefoneValido
+    val podeSubmeter = estado.nascimentoValido && estado.cpfValido
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -143,17 +141,6 @@ fun TelaCadastro(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 visualTransformation = remember { CpfVisualTransformation() },
                 modifier = Modifier.anunciandoOErro(erroCpf),
-            )
-
-            CampoDeTexto(
-                valor = estado.telefone,
-                aoMudar = viewModel::aoMudarTelefone,
-                rotulo = "Telefone com DDD",
-                dica = "(00) 00000-0000",
-                erro = erroTelefone,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                visualTransformation = remember { TelefoneVisualTransformation() },
-                modifier = Modifier.anunciandoOErro(erroTelefone),
             )
 
             CampoDeNascimento(

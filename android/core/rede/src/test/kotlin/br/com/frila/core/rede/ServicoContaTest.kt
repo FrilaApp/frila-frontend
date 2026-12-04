@@ -59,7 +59,6 @@ class ServicoContaTest {
     private val dadosDeCadastro = CriarContaDto(
         perfil = "profissional",
         nome = "Ana Souza",
-        telefone = "+5511987654321",
         nascimento = "2000-06-15",
         termosVersao = "2026-11-16",
     )
@@ -85,13 +84,25 @@ class ServicoContaTest {
         assertEquals(HttpMethod.Post, metodo)
         assertTrue(tipoDeConteudo!!.startsWith("application/json"))
         assertEquals(
-            """{"perfil":"profissional","nome":"Ana Souza","telefone":"+5511987654321","nascimento":"2000-06-15","termos_versao":"2026-11-16"}""",
+            """{"perfil":"profissional","nome":"Ana Souza","nascimento":"2000-06-15","termos_versao":"2026-11-16"}""",
             corpo,
         )
+        assertFalse(corpo!!.contains("telefone"), "telefone precisa ficar fora do JSON")
         assertFalse(corpo!!.contains("sinal_idade"), "sinal_idade nulo precisa ficar fora do JSON")
         assertEquals("u1", conta.id)
         assertEquals("profissional", conta.perfil)
         assertEquals("ativa", conta.estado)
+    }
+
+    @Test
+    fun `minhaConta e criarConta aceitam telefone ausente nulo ou legado`() = runTest {
+        for (campo in listOf("", "\"telefone\":null,", "\"telefone\":\"+5511987654321\",")) {
+            val semTelefone = corpoUsuario.replace("\"telefone\":\"+5511987654321\",", campo)
+            val servico = servico(semTelefone, HttpStatusCode.OK)
+            val esperado = if (campo.contains("+55")) "+5511987654321" else null
+            assertEquals(esperado, servico.minhaConta().telefone, campo)
+            assertEquals(esperado, servico.criarConta(dadosDeCadastro).telefone, campo)
+        }
     }
 
     @Test

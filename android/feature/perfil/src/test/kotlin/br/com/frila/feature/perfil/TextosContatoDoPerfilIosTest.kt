@@ -9,9 +9,8 @@ class TextosContatoDoPerfilIosTest {
     @Test
     fun `os textos do contato sao os do iOS`() {
         assertEquals(
-            listOf("Telefone", "E-mail", "Copiar", "Copiado", "—"),
+            listOf("E-mail", "Copiar", "Copiado", "—"),
             listOf(
-                TextosContatoDoPerfil.TELEFONE,
                 TextosContatoDoPerfil.EMAIL,
                 TextosContatoDoPerfil.COPIAR,
                 TextosContatoDoPerfil.COPIADO,
