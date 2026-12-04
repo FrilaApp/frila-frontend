@@ -695,10 +695,32 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(tfCodigo.frame.height, 44)
         XCTAssertGreaterThanOrEqual(tfCodigo.frame.width, 44)
 
-        // Tocar na borda direita/inferior do campo vazio também deve focar o teclado
-        tfCodigo.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.85)).tap()
-        tfCodigo.garantirFocoDoTeclado()
-        tfCodigo.typeText("123456")
+        // Tocar em cada borda (esquerda, direita, topo, base) deve focar imediatamente sem toque corretivo
+        let bordas: [(String, CGVector)] = [
+            ("esquerda", CGVector(dx: 0.08, dy: 0.5)),
+            ("direita", CGVector(dx: 0.92, dy: 0.5)),
+            ("topo", CGVector(dx: 0.5, dy: 0.15)),
+            ("base", CGVector(dx: 0.5, dy: 0.85))
+        ]
+        for (nome, vetor) in bordas {
+            if app.keyboards.firstMatch.exists {
+                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+            }
+            tfCodigo.coordinate(withNormalizedOffset: vetor).tap()
+            let focou = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "hasKeyboardFocus == 1"),
+                object: tfCodigo
+            )
+            XCTAssertEqual(
+                XCTWaiter.wait(for: [focou], timeout: 3),
+                .completed,
+                "Tocar na borda \(nome) do campo de código deve focar o teclado imediatamente"
+            )
+        }
+        tfCodigo.typeText("1234")
+        tfCodigo.typeText("abc")
+        XCTAssertEqual(tfCodigo.value as? String, "1, 2, 3, 4", "Letras inválidas não devem permanecer visíveis no campo focado")
+        tfCodigo.typeText("56")
         if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
             app.buttons["codigo-entrar"].tap()
         }

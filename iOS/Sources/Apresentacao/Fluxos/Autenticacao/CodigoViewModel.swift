@@ -30,7 +30,11 @@ public final class CodigoViewModel {
                 return
             }
             let apenasDigitos = codigo.filter(\.isNumber)
-            if apenasDigitos != codigo || apenasDigitos.count > ExtratorDeCodigo.tamanho {
+            let digitouSetimoDigitoManual = apenasDigitos == codigo
+                && oldValue.count == ExtratorDeCodigo.tamanho
+                && codigo.count == ExtratorDeCodigo.tamanho + 1
+
+            if apenasDigitos != codigo || (apenasDigitos.count > ExtratorDeCodigo.tamanho && !digitouSetimoDigitoManual) {
                 if let extraido = ExtratorDeCodigo.extrair(de: codigo) {
                     avisoDeColagem = nil
                     erro = nil
@@ -39,23 +43,16 @@ public final class CodigoViewModel {
                     codigo = extraido
                     return
                 }
-                // Colagem nativa sem código de 6 dígitos (ex.: texto sem números ou incompleto) preserva o valor anterior e avisa.
-                if apenasDigitos != codigo,
-                   apenasDigitos.count < ExtratorDeCodigo.tamanho {
-                    avisoDeColagem = String(localized: "Não encontramos um código de 6 números no que você colou. Copie os 6 números do e-mail e cole novamente.", bundle: bundleApresentacao)
-                    ignorandoDidSetDoCodigo = true
-                    codigo = oldValue
-                    return
-                }
+                // Colagem nativa inválida ou ambígua (sem candidato único de 6 dígitos) preserva o valor anterior e avisa.
+                avisoDeColagem = String(localized: "Não encontramos um código de 6 números no que você colou. Copie os 6 números do e-mail e cole novamente.", bundle: bundleApresentacao)
+                ignorandoDidSetDoCodigo = true
+                codigo = oldValue
+                return
             }
-            if apenasDigitos.count > ExtratorDeCodigo.tamanho {
+            if digitouSetimoDigitoManual {
                 avisoDeColagem = nil
                 ignorandoDidSetDoCodigo = true
                 codigo = String(apenasDigitos.prefix(ExtratorDeCodigo.tamanho))
-            } else if apenasDigitos != codigo {
-                avisoDeColagem = nil
-                ignorandoDidSetDoCodigo = true
-                codigo = apenasDigitos
             } else if codigo != oldValue {
                 avisoDeColagem = nil
             }

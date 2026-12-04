@@ -93,4 +93,43 @@ struct ColarCodigoTests {
         #expect(vm.codigo == "654321")
         #expect(!vm.carregando)
     }
+
+    @Test("Colagem ambígua ou com dígitos demais rejeita, preserva valor anterior e avisa")
+    func rejeitaAmbiguaOuLonga() {
+        let vm = criar()
+        vm.codigo = "12"
+
+        vm.codigo = "123456 ou 654321"
+        #expect(vm.codigo == "12")
+        #expect(vm.avisoDeColagem != nil)
+
+        vm.codigo = "1234567"
+        #expect(vm.codigo == "12")
+        #expect(vm.avisoDeColagem != nil)
+
+        vm.codigo = "12 abc 3456"
+        #expect(vm.codigo == "12")
+        #expect(vm.avisoDeColagem != nil)
+
+        vm.codigo = "123456"
+        #expect(vm.codigo == "123456")
+        #expect(vm.avisoDeColagem == nil)
+
+        vm.codigo = "123456 ou 654321"
+        #expect(vm.codigo == "123456")
+        #expect(vm.avisoDeColagem != nil)
+
+        vm.codigo = "654321"
+        #expect(vm.codigo == "654321")
+        #expect(vm.avisoDeColagem == nil)
+    }
+
+    @Test("Digitação manual do sétimo dígito trunca sem aviso de colagem")
+    func digitacaoManualSetimoDigito() {
+        let vm = criar()
+        vm.codigo = "123456"
+        vm.codigo = "1234567"
+        #expect(vm.codigo == "123456")
+        #expect(vm.avisoDeColagem == nil)
+    }
 }

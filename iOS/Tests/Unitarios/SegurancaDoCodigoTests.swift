@@ -125,21 +125,32 @@ struct SegurancaDoCodigoTests {
 
     // MARK: - Acessibilidade e Colagem do Código (JayUsWVo)
 
-    @Test("Entrada de código suporta colagem direta limitando a 6 dígitos e filtrando caracteres mistos")
+    @Test("Entrada de código extrai código válido na colagem e rejeita sequências inválidas")
     @MainActor
     func colagemDeCodigoFiltraELimita() {
         let api = ApiClienteEmMemoria()
         let vm = CodigoViewModel(api: api, email: "teste@frila.app")
 
-        // Código colado com mais de 6 caracteres limita em 6 dígitos
+        // Colagem válida com separadores extrai os 6 dígitos
+        vm.codigo = "123-456"
+        #expect(vm.codigo == "123456")
+        #expect(vm.codigoValido)
+        #expect(vm.avisoDeColagem == nil)
+
+        // Digitação manual do 7º dígito mantém o limite de 6 dígitos
+        vm.codigo = "1234567"
+        #expect(vm.codigo == "123456")
+        #expect(vm.codigoValido)
+        #expect(vm.avisoDeColagem == nil)
+
+        // Colagem com dígitos demais ou texto misto sem candidato único preserva o valor anterior e avisa
         vm.codigo = "12345678"
         #expect(vm.codigo == "123456")
-        #expect(vm.codigoValido)
+        #expect(vm.avisoDeColagem != nil)
 
-        // Código colado com caracteres mistos filtra apenas dígitos e limita em 6
         vm.codigo = "12ab34cd5678"
         #expect(vm.codigo == "123456")
-        #expect(vm.codigoValido)
+        #expect(vm.avisoDeColagem != nil)
     }
 
     @Test("VoiceOver anuncia dígitos separadamente com vírgula para leitura dígito a dígito")
