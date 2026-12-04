@@ -427,6 +427,9 @@ private struct FolhaDeChamadaDaBusca: View {
                             .focused($campoEmFoco, equals: .valor)
                             .keyboardType(.decimalPad)
                             .accessibilityIdentifier("busca-valor-total")
+                            .frilaFormField(id: "busca-valor-total", isFocused: campoEmFoco == .valor) {
+                                campoEmFoco = nil
+                            }
                         // B-124: só avisa; o envio não depende do aviso.
                         if let aviso = rascunho.avisoDoValor {
                             Text(verbatim: aviso)
@@ -485,6 +488,7 @@ private struct FolhaDeChamadaDaBusca: View {
             .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor) { campoEmFoco = nil }
             .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
         }
+        .frilaKeyboardDismissScope()
     }
 
     /// O que falta e o botão laranja. Ancorados embaixo; em texto de acessibilidade, no fim do formulário.

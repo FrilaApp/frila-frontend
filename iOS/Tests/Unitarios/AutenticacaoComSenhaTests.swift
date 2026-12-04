@@ -1064,35 +1064,13 @@ struct EstadoVisibilidadeDeSenhaTests {
         #expect(coord.evaluateTouch(at: pontoFora) == .outsideCandidate)
     }
 
-    @Test("toque em outro campo registrado preserva teclado aberto e toque em área vazia fecha")
+    @Test("reconhecedor passivo de teclado não consome nem atrasa toques e preserva consumo para âncora inline")
     @MainActor
-    func toqueEmOutroCampoRegistradoPreservaTeclado() {
-        let coord = FrilaOutsideTapCoordinator()
-        coord.setKeyboardVisible(true)
-        coord.setActiveKeyboard(
-            fieldID: "definir-senha-nova",
-            fieldFrame: CGRect(x: 20, y: 240, width: 350, height: 48),
-            onDismiss: {}
-        )
-        coord.registerFormFieldFrame(
-            id: "definir-senha-nova",
-            frame: CGRect(x: 20, y: 240, width: 350, height: 48)
-        )
-        coord.registerFormFieldFrame(
-            id: "definir-senha-confirmacao",
-            frame: CGRect(x: 20, y: 340, width: 350, height: 48)
-        )
-
-        #expect(coord.evaluateTouch(at: CGPoint(x: 120, y: 360)) == .protectedInside)
-        #expect(coord.evaluateTouch(at: CGPoint(x: 120, y: 520)) == .outsideCandidate)
-    }
-
-    @Test("com teclado ativo o reconhecedor não bloqueia outros gestos e preserva consumo para âncora inline sem teclado")
-    @MainActor
-    func reconhecedorNaoConsomeControlesComTecladoAtivoEMantemConsumoParaRoleta() {
+    func reconhecedorPassivoNaoConsomeControlesComTecladoAtivoEMantemConsumoParaRoleta() {
         let coord = FrilaOutsideTapCoordinator()
         let escopo = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
-        let gr = FrilaOutsideTapGestureRecognizer(coordinator: coord, scopeView: escopo)
+        let grInline = FrilaOutsideTapGestureRecognizer(coordinator: coord, scopeView: escopo)
+        let grPassivo = FrilaPassiveKeyboardTapRecognizer(coordinator: coord, scopeView: escopo)
         let outroTap = UITapGestureRecognizer()
 
         coord.setKeyboardVisible(true)
@@ -1101,15 +1079,22 @@ struct EstadoVisibilidadeDeSenhaTests {
             fieldFrame: CGRect(x: 20, y: 240, width: 350, height: 48),
             onDismiss: {}
         )
-        #expect(gr.gestureRecognizer(gr, shouldRecognizeSimultaneouslyWith: outroTap) == true)
-        #expect(gr.canPrevent(outroTap) == false)
-        #expect(gr.gestureRecognizer(gr, shouldBeRequiredToFailBy: outroTap) == false)
+        #expect(coord.hasActiveKeyboardOnly == true)
+        #expect(coord.hasActiveInlineAnchors == false)
+        #expect(grPassivo.delaysTouchesBegan == false)
+        #expect(grPassivo.delaysTouchesEnded == false)
+        #expect(grPassivo.cancelsTouchesInView == false)
+        #expect(grPassivo.gestureRecognizer(grPassivo, shouldRecognizeSimultaneouslyWith: outroTap) == true)
+        #expect(grPassivo.canPrevent(outroTap) == false)
+        #expect(grPassivo.gestureRecognizer(grPassivo, shouldBeRequiredToFailBy: outroTap) == false)
 
         coord.clearActiveKeyboard()
         coord.setKeyboardVisible(false)
         coord.registerAnchor(id: "roleta", frame: CGRect(x: 20, y: 300, width: 350, height: 200), isOpen: true, onClose: {})
-        #expect(gr.gestureRecognizer(gr, shouldRecognizeSimultaneouslyWith: outroTap) == false)
-        #expect(gr.canPrevent(outroTap) == true)
-        #expect(gr.gestureRecognizer(gr, shouldBeRequiredToFailBy: outroTap) == true)
+        #expect(coord.hasActiveInlineAnchors == true)
+        #expect(coord.hasActiveKeyboardOnly == false)
+        #expect(grInline.gestureRecognizer(grInline, shouldRecognizeSimultaneouslyWith: outroTap) == false)
+        #expect(grInline.canPrevent(outroTap) == true)
+        #expect(grInline.gestureRecognizer(grInline, shouldBeRequiredToFailBy: outroTap) == true)
     }
 }

@@ -1,8 +1,5 @@
 import FrilaDominio
 import SwiftUI
-#if canImport(UIKit) && os(iOS)
-import UIKit
-#endif
 
 /// Estilo tátil canônico para botões do Frila (escala 0,96, mola interpolante 350/25).
 /// Com Reduzir Movimento ativo: sem escala (1,0 imediato), mantendo atenuação de opacidade (0,92).
@@ -244,6 +241,7 @@ public extension View {
 /// grupo, é de quem monta a tela. `emFoco` vem do `@FocusState` da tela, para o campo não ter um foco só dele.
 public struct CampoFrila: View {
     @Environment(\.erroDeCampoFrila) private var erroDeCampo
+    @FocusState private var focoDaBorda: Bool
     private let titulo: Text
     private let emFoco: Bool
     @Binding private var texto: String
@@ -265,7 +263,8 @@ public struct CampoFrila: View {
             .textFieldStyle(.plain)
             .font(FrilaTipo.corpo)
             .foregroundStyle(FrilaCor.texto)
-            .caixaDoCampoFrila(emFoco: emFoco)
+            .focused($focoDaBorda)
+            .caixaDoCampoFrila(emFoco: emFoco, aoTocar: { focoDaBorda = true })
             .accessibilityLabel(titulo)
             .modifier(ErroLidoComoValor(texto: texto, erro: erroDeCampo))
     }
@@ -288,16 +287,7 @@ public struct CaixaDoCampoFrila: ViewModifier {
             .padding(.horizontal, FrilaEspaco.bloco)
             .padding(.vertical, FrilaEspaco.item)
             .frame(maxWidth: .infinity, minHeight: FrilaMetrica.alturaDoCampo, alignment: .leading)
-            .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-                        .fill(FrilaCor.superficieDoCampo)
-                    #if canImport(UIKit) && os(iOS)
-                    FrilaCaixaFocoBridge(aoTocar: aoTocar)
-                        .accessibilityHidden(true)
-                    #endif
-                }
-            }
+            .background(FrilaCor.superficieDoCampo, in: forma)
             .overlay(forma.strokeBorder(emFoco ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: emFoco ? 2 : 1))
         if let aoTocar {
             base
@@ -308,82 +298,6 @@ public struct CaixaDoCampoFrila: ViewModifier {
         }
     }
 }
-
-#if canImport(UIKit) && os(iOS)
-
-/// Garante que tocar em qualquer ponto da caixa (inclusive padding/borda fora da linha intrínseca
-/// do `TextField` ou `CampoMascara`) foque o campo de texto correspondente no 1º toque.
-private struct FrilaCaixaFocoBridge: UIViewRepresentable {
-    var aoTocar: (() -> Void)?
-
-    func makeUIView(context: Context) -> FrilaCaixaFocoView {
-        let view = FrilaCaixaFocoView()
-        view.aoTocar = aoTocar
-        return view
-    }
-
-    func updateUIView(_ uiView: FrilaCaixaFocoView, context: Context) {
-        uiView.aoTocar = aoTocar
-    }
-}
-
-private final class FrilaCaixaFocoView: UIView {
-    var aoTocar: (() -> Void)?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .clear
-        isAccessibilityElement = false
-        accessibilityElementsHidden = true
-        let tap = UITapGestureRecognizer(target: self, action: #selector(aoTocarNaCaixa))
-        tap.cancelsTouchesInView = false
-        addGestureRecognizer(tap)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard self.point(inside: point, with: event) else { return nil }
-        return encontrarCampoNaCaixa() != nil || aoTocar != nil ? self : nil
-    }
-
-    @objc private func aoTocarNaCaixa() {
-        aoTocar?()
-        if let campo = encontrarCampoNaCaixa(), !campo.isFirstResponder {
-            campo.becomeFirstResponder()
-        }
-    }
-
-    private func encontrarCampoNaCaixa() -> UIView? {
-        guard let window else { return nil }
-        let caixaNaJanela = convert(bounds, to: window).insetBy(dx: -2, dy: -2)
-        var ancestral = superview
-        for _ in 0..<4 {
-            guard let atual = ancestral else { break }
-            if let encontrado = buscarCampo(em: atual, dentroDe: caixaNaJanela, janela: window) {
-                return encontrado
-            }
-            ancestral = atual.superview
-        }
-        return nil
-    }
-
-    private func buscarCampo(em view: UIView, dentroDe caixa: CGRect, janela: UIWindow) -> UIView? {
-        if (view is UITextField || view is UITextView), view.isUserInteractionEnabled, !view.isHidden {
-            let rect = view.convert(view.bounds, to: janela)
-            if !rect.isEmpty, caixa.intersects(rect) {
-                return view
-            }
-        }
-        for subview in view.subviews where !subview.isHidden {
-            if let encontrado = buscarCampo(em: subview, dentroDe: caixa, janela: janela) {
-                return encontrado
-            }
-        }
-        return nil
-    }
-}
-#endif
 
 public extension View {
     func caixaDoCampoFrila(emFoco: Bool = false, aoTocar: (() -> Void)? = nil) -> some View {
@@ -401,6 +315,41 @@ public extension View {
                     }
                 }
             }
+        }
+    }
+
+    /// Em testes de UI (`-FRILA_CADASTRO_UI_TEST`), registra a última URL aberta via `openURL` sem depender da rede.
+    func frilaRegistrarAberturaDeLinkUITest() -> some View {
+        modifier(FrilaRegistrarAberturaDeLinkUITestModifier())
+    }
+}
+
+private struct FrilaRegistrarAberturaDeLinkUITestModifier: ViewModifier {
+    @Environment(\.openURL) private var openURLSistema
+    @State private var ultimaURL: String = ""
+
+    private var ativo: Bool {
+        ProcessInfo.processInfo.arguments.contains("-FRILA_CADASTRO_UI_TEST")
+    }
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if ativo {
+            content
+                .environment(\.openURL, OpenURLAction { url in
+                    ultimaURL = url.absoluteString
+                    return .systemAction
+                })
+                .overlay(alignment: .topLeading) {
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityElement()
+                        .accessibilityIdentifier("ultima-url-aberta")
+                        .accessibilityValue(ultimaURL)
+                }
+        } else {
+            content
         }
     }
 }

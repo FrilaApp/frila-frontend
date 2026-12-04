@@ -345,10 +345,10 @@ final class FrilaUITestsLote4: XCTestCase {
         linkEntrada.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10), "1º toque em Termos de Uso na TelaEntrada com e-mail focado deve abrir o Safari")
-        let paginaTermosEntrada = safari.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[cd] 'Termos de Uso' OR value CONTAINS[cd] 'frilabr.com/termos'"))
-            .firstMatch
-        XCTAssertTrue(paginaTermosEntrada.waitForExistence(timeout: 10), "Safari deve abrir /termos a partir da TelaEntrada")
+        app.activate()
+        let urlAbertaEntrada = app.descendants(matching: .any)["ultima-url-aberta"]
+        XCTAssertTrue(urlAbertaEntrada.waitForExistence(timeout: 5))
+        XCTAssertEqual(urlAbertaEntrada.value as? String, "https://frilabr.com/termos", "TelaEntrada deve abrir exatamente /termos sem depender da rede")
 
         // Reinicia o app para validar TelaCadastro com Nome focado sem herdar foco de retorno do Safari
         app.terminate()
@@ -388,12 +388,11 @@ final class FrilaUITestsLote4: XCTestCase {
         let linkTermos = termosCheckbox.coordinate(withNormalizedOffset: CGVector(dx: 4.3, dy: 0.35))
         linkTermos.tap()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10), "1º toque em Termos de uso na TelaCadastro com Nome focado deve abrir o Safari")
-        let paginaTermos = safari.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[cd] 'Termos de Uso' OR value CONTAINS[cd] 'frilabr.com/termos'"))
-            .firstMatch
-        XCTAssertTrue(paginaTermos.waitForExistence(timeout: 10), "Safari deve abrir o destino de Termos de Uso (/termos)")
 
         app.activate()
+        let urlAbertaCadastro = app.descendants(matching: .any)["ultima-url-aberta"]
+        XCTAssertTrue(urlAbertaCadastro.waitForExistence(timeout: 5))
+        XCTAssertEqual(urlAbertaCadastro.value as? String, "https://frilabr.com/termos", "TelaCadastro deve abrir exatamente /termos")
         XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
         XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado", "Tocar no link Termos de uso não deve marcar o aceite")
 
@@ -406,12 +405,10 @@ final class FrilaUITestsLote4: XCTestCase {
         let linkPolitica = termosCheckbox.coordinate(withNormalizedOffset: CGVector(dx: 2.2, dy: 0.78))
         linkPolitica.tap()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10), "1º toque em Política de privacidade na TelaCadastro com Nome focado deve abrir o Safari")
-        let paginaPrivacidade = safari.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[cd] 'Política de Privacidade' OR label CONTAINS[cd] 'Privacidade' OR value CONTAINS[cd] 'frilabr.com/privacidade'"))
-            .firstMatch
-        XCTAssertTrue(paginaPrivacidade.waitForExistence(timeout: 10), "Safari deve abrir o destino de Política de Privacidade (/privacidade)")
 
         app.activate()
+        XCTAssertTrue(urlAbertaCadastro.waitForExistence(timeout: 5))
+        XCTAssertEqual(urlAbertaCadastro.value as? String, "https://frilabr.com/privacidade", "TelaCadastro deve abrir exatamente /privacidade")
         XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
         XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado", "Tocar no link Política de privacidade não deve marcar o aceite")
 

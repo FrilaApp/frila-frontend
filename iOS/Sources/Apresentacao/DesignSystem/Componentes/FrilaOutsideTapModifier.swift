@@ -51,7 +51,6 @@ final class FrilaOutsideTapCoordinator {
     private(set) var scopeFrame: CGRect = .zero
     private var anchors: [String: FrilaAnchorRecord] = [:]
     private var activeKeyboard: FrilaActiveKeyboardRecord?
-    private var formFieldFrames: [String: CGRect] = [:]
     private var keyboardPassThroughFrames: [String: CGRect] = [:]
     private(set) var isKeyboardVisible: Bool = false
 
@@ -118,15 +117,15 @@ final class FrilaOutsideTapCoordinator {
 
     /// Candidatos ativos incluem controles abertos, em recolhimento (R10) ou teclado focado neste escopo (R7).
     var hasActiveCandidates: Bool {
-        hasActiveInlineAnchors || hasActiveKeyboard
+        hasActiveInlineAnchors || (activeKeyboard != nil)
     }
 
     var hasActiveInlineAnchors: Bool {
         anchors.values.contains { $0.isOpen || $0.isCollapsing }
     }
 
-    var hasActiveKeyboard: Bool {
-        activeKeyboard != nil
+    var hasActiveKeyboardOnly: Bool {
+        activeKeyboard != nil && !hasActiveInlineAnchors
     }
 
     func setKeyboardVisible(_ visible: Bool) {
@@ -271,14 +270,6 @@ final class FrilaOutsideTapCoordinator {
         self.activeKeyboard?.fieldFrame = frame
     }
 
-    func registerFormFieldFrame(id: String, frame: CGRect) {
-        formFieldFrames[id] = frame
-    }
-
-    func unregisterFormFieldFrame(id: String) {
-        formFieldFrames.removeValue(forKey: id)
-    }
-
     func registerKeyboardPassThrough(id: String, frame: CGRect) {
         keyboardPassThroughFrames[id] = frame
     }
@@ -363,14 +354,11 @@ final class FrilaOutsideTapCoordinator {
             return .ignore
         }
 
-        // M21 (atualizado 03/12): com teclado ativo, protege o campo focado, outros campos de formulário
-        // registrados (troca de foco no 1º toque mantendo o teclado) e controles pass-through (ex.: olho da senha).
-        // Toque em área vazia fecha o teclado sem bloquear botões/links SwiftUI no reconhecimento simultâneo.
+        // Prioridade Q3 (R4): com teclado ativo, apenas o campo focado é protegido.
+        // Qualquer outro toque no escopo (inclusive dentro de roleta aberta) é outsideCandidate
+        // para fechar APENAS o teclado, consumindo o toque para que alvos abaixo não ajam.
         if hasKeyboard {
             if let kb = activeKeyboard, !kb.fieldFrame.isEmpty, kb.fieldFrame.contains(point) {
-                return .protectedInside
-            }
-            if formFieldFrames.values.contains(where: { !$0.isEmpty && $0.contains(point) }) {
                 return .protectedInside
             }
             if keyboardPassThroughFrames.values.contains(where: { !$0.isEmpty && $0.contains(point) }) {
@@ -669,6 +657,7 @@ struct FrilaOutsideTapBridgeView: UIViewRepresentable {
 final class FrilaBridgeUIView: UIView {
     private(set) var coordinator: FrilaOutsideTapCoordinator
     private var gestureRecognizer: FrilaOutsideTapGestureRecognizer?
+    private var passiveKeyboardRecognizer: FrilaPassiveKeyboardTapRecognizer?
     private weak var attachedWindow: UIWindow?
 
     init(coordinator: FrilaOutsideTapCoordinator) {
@@ -684,6 +673,7 @@ final class FrilaBridgeUIView: UIView {
     func updateCoordinator(_ newCoordinator: FrilaOutsideTapCoordinator) {
         self.coordinator = newCoordinator
         gestureRecognizer?.updateCoordinator(newCoordinator)
+        passiveKeyboardRecognizer?.updateCoordinator(newCoordinator)
     }
 
     func cleanup() {
@@ -692,8 +682,13 @@ final class FrilaBridgeUIView: UIView {
             gr.delegate = nil
             attachedWindow?.removeGestureRecognizer(gr)
             self.gestureRecognizer = nil
-            self.attachedWindow = nil
         }
+        if let passivo = passiveKeyboardRecognizer {
+            passivo.delegate = nil
+            attachedWindow?.removeGestureRecognizer(passivo)
+            self.passiveKeyboardRecognizer = nil
+        }
+        self.attachedWindow = nil
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {
@@ -714,6 +709,11 @@ final class FrilaBridgeUIView: UIView {
             window.addGestureRecognizer(gr)
             self.gestureRecognizer = gr
             self.attachedWindow = window
+        }
+        if passiveKeyboardRecognizer == nil {
+            let passivo = FrilaPassiveKeyboardTapRecognizer(coordinator: coordinator, scopeView: self)
+            window.addGestureRecognizer(passivo)
+            self.passiveKeyboardRecognizer = passivo
         }
     }
 
@@ -752,9 +752,6 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
         if preventedGestureRecognizer is UIPanGestureRecognizer {
             return false
         }
-        if coordinator.hasActiveKeyboard {
-            return false
-        }
         return true
     }
 
@@ -766,7 +763,7 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        if otherGestureRecognizer is UIPanGestureRecognizer || coordinator.hasActiveKeyboard {
+        if otherGestureRecognizer is UIPanGestureRecognizer {
             return true
         }
         return false
@@ -785,32 +782,16 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
         if otherGestureRecognizer is FrilaOutsideTapGestureRecognizer {
             return false
         }
-        // Com teclado ativo, controles (botões, links, chaves, outros campos) devem agir já no 1º toque.
-        if coordinator.hasActiveKeyboard {
-            return false
-        }
-        // Só subordina controles quando o escopo possui âncoras inline (M20) ativas para fechamento
+        // Só subordina controles quando o escopo possui candidatos ativos para fechamento
         guard coordinator.hasActiveCandidates else {
             return false
         }
         return true
     }
 
-    private static func ehControleNativoOuCampo(_ view: UIView?) -> Bool {
-        var atual = view
-        while let v = atual {
-            if v is UIControl || v is UITextInput {
-                return true
-            }
-            atual = v.superview
-        }
-        return false
-    }
-
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        // O reconhecedor de janela atua apenas para âncoras inline (M20).
-        // Quando só o teclado está ativo, não intercepta toques na UIWindow para que botões, links e campos
-        // do SwiftUI ajam nativamente no 1º toque; área vazia é tratada pelo .onTapGesture do escopo.
+        // O reconhecedor consumidor atua apenas quando há âncoras inline (M20).
+        // Quando só o teclado está ativo, o `FrilaPassiveKeyboardTapRecognizer` deixa o toque passar.
         guard coordinator.hasActiveInlineAnchors else { return false }
         guard let scope = scopeView, let window = scope.window else { return false }
 
@@ -826,10 +807,6 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
                 return false
             }
         }
-
-        self.delaysTouchesBegan = true
-        self.delaysTouchesEnded = true
-        self.cancelsTouchesInView = true
 
         let pointInScope = scope.convert(touch.location(in: window), from: window)
         guard scope.bounds.contains(pointInScope) else { return false }
@@ -962,6 +939,163 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
         acceptedDisposition = .ignore
     }
 }
+
+/// Reconhecedor passivo para o caso "teclado aberto sem âncora inline": nunca atrasa nem cancela toques,
+/// deixando botões, links e outros campos agirem no 1º toque; no próximo ciclo fecha o teclado apenas se
+/// o first responder não mudou para outro campo.
+final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    private var coordinator: FrilaOutsideTapCoordinator
+    private weak var scopeView: UIView?
+
+    private var activeTouch: UITouch?
+    private var activeTouchCount: Int = 0
+    private var startPoint: CGPoint = .zero
+    private var startTime: TimeInterval = 0
+    private weak var firstResponderNoToque: UIView?
+
+    init(coordinator: FrilaOutsideTapCoordinator, scopeView: UIView) {
+        self.coordinator = coordinator
+        self.scopeView = scopeView
+        super.init(target: nil, action: nil)
+
+        self.delegate = self
+        self.delaysTouchesBegan = false
+        self.delaysTouchesEnded = false
+        self.cancelsTouchesInView = false
+    }
+
+    func updateCoordinator(_ newCoordinator: FrilaOutsideTapCoordinator) {
+        self.coordinator = newCoordinator
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
+        false
+    }
+
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+        false
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        false
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard coordinator.hasActiveKeyboardOnly else { return false }
+        guard let scope = scopeView, let window = scope.window else { return false }
+        if let touchWindow = touch.window, touchWindow !== window { return false }
+
+        if let touchView = touch.view {
+            let className = String(describing: type(of: touchView))
+            if className.contains("Keyboard") || className.contains("InputSet") {
+                return false
+            }
+        }
+
+        let pointInScope = scope.convert(touch.location(in: window), from: window)
+        guard scope.bounds.contains(pointInScope) else { return false }
+
+        return coordinator.evaluateTouch(at: pointInScope) == .outsideCandidate
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        activeTouchCount += touches.count
+        if activeTouchCount > 1 || activeTouch != nil {
+            state = .failed
+            return
+        }
+        guard let touch = touches.first, let scope = scopeView, let window = scope.window else {
+            state = .failed
+            return
+        }
+        activeTouch = touch
+        startPoint = scope.convert(touch.location(in: window), from: window)
+        startTime = event.timestamp
+        firstResponderNoToque = window.frilaEncontrarFirstResponder()
+        state = .possible
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesMoved(touches, with: event)
+        guard let touch = activeTouch, touches.contains(touch), let scope = scopeView, let window = scope.window else {
+            state = .failed
+            return
+        }
+        let currentPoint = scope.convert(touch.location(in: window), from: window)
+        if hypot(currentPoint.x - startPoint.x, currentPoint.y - startPoint.y) > FrilaGeometry.outsideTapMaxMovement {
+            state = .failed
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesEnded(touches, with: event)
+        guard let touch = activeTouch, touches.contains(touch), let scope = scopeView, let window = scope.window else {
+            state = .failed
+            return
+        }
+        let currentPoint = scope.convert(touch.location(in: window), from: window)
+        let distance = hypot(currentPoint.x - startPoint.x, currentPoint.y - startPoint.y)
+        let duration = event.timestamp - startTime
+        let validation = coordinator.validateGesture(movement: distance, duration: duration, touchCount: 1)
+
+        // Sempre falha para nunca bloquear gestos internos do SwiftUI (botões, links em Text, campos);
+        // o fechamento acontece no próximo ciclo apenas se o first responder não mudou para outro campo.
+        state = .failed
+        guard validation == .recognized,
+              coordinator.evaluateTouch(at: currentPoint) == .outsideCandidate else {
+            return
+        }
+
+        let responderAnterior = firstResponderNoToque
+        let coord = coordinator
+        DispatchQueue.main.async { [weak window] in
+            guard let window else { return }
+            let responderAtual = window.frilaEncontrarFirstResponder()
+            if responderAtual !== responderAnterior, responderAtual != nil {
+                return
+            }
+            guard responderAtual != nil else { return }
+            coord.performOutsideTap()
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesCancelled(touches, with: event)
+        state = .failed
+    }
+
+    override func reset() {
+        super.reset()
+        activeTouch = nil
+        activeTouchCount = 0
+        startPoint = .zero
+        startTime = 0
+        firstResponderNoToque = nil
+    }
+}
+
+private extension UIView {
+    func frilaEncontrarFirstResponder() -> UIView? {
+        if isFirstResponder { return self }
+        for subview in subviews {
+            if let encontrado = subview.frilaEncontrarFirstResponder() {
+                return encontrado
+            }
+        }
+        return nil
+    }
+}
 #elseif canImport(AppKit)
 struct FrilaOutsideTapBridgeView: NSViewRepresentable {
     let coordinator: FrilaOutsideTapCoordinator
@@ -1040,7 +1174,9 @@ final class FrilaBridgeNSView: NSView, NSGestureRecognizerDelegate {
     // MARK: - Pre-recognition triage (R5)
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
-        guard coordinator.hasActiveCandidates else { return false }
+        // O reconhecedor consumidor atua apenas quando há âncoras inline (M20).
+        // Quando só o teclado está ativo, o `FrilaPassiveKeyboardTapRecognizer` deixa o toque passar.
+        guard coordinator.hasActiveInlineAnchors else { return false }
         guard let contentView = attachedView, let window = self.window else { return false }
 
         if gestureRecognizer.view?.window !== window { return false }

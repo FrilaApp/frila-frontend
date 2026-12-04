@@ -415,7 +415,6 @@ struct FrilaFormFieldRegistrationModifier: ViewModifier {
             guard let coord = coordinator else { return }
             if let activeField = fields.first(where: { $0.id == id }) {
                 localFrame = activeField.frame
-                coord.registerFormFieldFrame(id: id, frame: activeField.frame)
                 if activeField.isFocused {
                     coord.updateActiveKeyboardFrame(fieldID: id, frame: activeField.frame)
                 }
@@ -443,7 +442,6 @@ struct FrilaFormFieldRegistrationModifier: ViewModifier {
             }
         }
         .onDisappear {
-            coordinator?.unregisterFormFieldFrame(id: id)
             coordinator?.clearActiveKeyboard(fieldID: id)
         }
     }
