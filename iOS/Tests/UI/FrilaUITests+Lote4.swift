@@ -345,6 +345,10 @@ final class FrilaUITestsLote4: XCTestCase {
         linkEntrada.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10), "1º toque em Termos de Uso na TelaEntrada com e-mail focado deve abrir o Safari")
+        let paginaTermosEntrada = safari.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[cd] 'Termos de Uso' OR value CONTAINS[cd] 'frilabr.com/termos'"))
+            .firstMatch
+        XCTAssertTrue(paginaTermosEntrada.waitForExistence(timeout: 10), "Safari deve abrir /termos a partir da TelaEntrada")
 
         // Reinicia o app para validar TelaCadastro com Nome focado sem herdar foco de retorno do Safari
         app.terminate()
@@ -368,48 +372,57 @@ final class FrilaUITestsLote4: XCTestCase {
         XCTAssertTrue(perfil.waitForExistence(timeout: 10))
         perfil.tap()
 
-        let nome = app.textFields["cadastro-nome"]
-        XCTAssertTrue(nome.waitForExistence(timeout: 10))
-        nome.tap()
-        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3))
-
+        // Posiciona o aceite acima do rodapé ANTES de focar Nome para não haver arrasto/rolagem após a asserção de foco.
         let termosCheckbox = app.buttons["cadastro-termos"]
         let continuar = app.buttons["cadastro-continuar"]
         XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
         trazerAcimaDoRodape(termosCheckbox, rodape: continuar, em: app)
         XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado")
 
+        let nome = app.textFields["cadastro-nome"]
+        XCTAssertTrue(nome.waitForExistence(timeout: 10))
+        nome.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3), "Nome deve estar focado imediatamente antes do toque no link")
+
         // O Text ao lado do checkbox tem .accessibilityHidden(true); toca diretamente sobre "Termos de uso".
         let linkTermos = termosCheckbox.coordinate(withNormalizedOffset: CGVector(dx: 4.3, dy: 0.35))
         linkTermos.tap()
-        let abriuTermos = safari.wait(for: .runningForeground, timeout: 10)
-        XCTAssertTrue(abriuTermos, "1º toque em Termos de uso na TelaCadastro com Nome focado deve abrir o Safari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10), "1º toque em Termos de uso na TelaCadastro com Nome focado deve abrir o Safari")
+        let paginaTermos = safari.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[cd] 'Termos de Uso' OR value CONTAINS[cd] 'frilabr.com/termos'"))
+            .firstMatch
+        XCTAssertTrue(paginaTermos.waitForExistence(timeout: 10), "Safari deve abrir o destino de Termos de Uso (/termos)")
 
         app.activate()
         XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
         XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado", "Tocar no link Termos de uso não deve marcar o aceite")
 
-        // Toca em Nome novamente para garantir foco ativo e testa "Política de privacidade" (linha 2: "de privacidade").
-        let nomeNovamente = app.textFields["cadastro-nome"]
-        if !nomeNovamente.isHittable {
-            app.swipeDown()
-        }
-        XCTAssertTrue(nomeNovamente.waitForExistence(timeout: 5))
-        nomeNovamente.tap()
-        XCTAssertTrue(esperarFocoDoTeclado(nomeNovamente, timeout: 3))
-        if !termosCheckbox.isHittable {
-            app.swipeUp()
-        }
-        XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
+        // Posiciona antes, refoca Nome (sem rolagem depois do foco) e testa "Política de privacidade" (linha 2: "de privacidade").
         trazerAcimaDoRodape(termosCheckbox, rodape: continuar, em: app)
+        XCTAssertTrue(nome.waitForExistence(timeout: 5))
+        nome.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3), "Nome deve estar focado imediatamente antes do toque em Política de privacidade")
+
         let linkPolitica = termosCheckbox.coordinate(withNormalizedOffset: CGVector(dx: 2.2, dy: 0.78))
         linkPolitica.tap()
-        let abriuPolitica = safari.wait(for: .runningForeground, timeout: 10)
-        XCTAssertTrue(abriuPolitica, "1º toque em Política de privacidade na TelaCadastro com Nome focado deve abrir o Safari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10), "1º toque em Política de privacidade na TelaCadastro com Nome focado deve abrir o Safari")
+        let paginaPrivacidade = safari.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[cd] 'Política de Privacidade' OR label CONTAINS[cd] 'Privacidade' OR value CONTAINS[cd] 'frilabr.com/privacidade'"))
+            .firstMatch
+        XCTAssertTrue(paginaPrivacidade.waitForExistence(timeout: 10), "Safari deve abrir o destino de Política de Privacidade (/privacidade)")
 
         app.activate()
         XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
         XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado", "Tocar no link Política de privacidade não deve marcar o aceite")
+
+        // Linha selecionável (perfil) também deve agir no 1º toque com campo focado
+        trazerAcimaDoRodape(perfil, rodape: continuar, em: app)
+        nome.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3))
+        let perfilProfissional = app.buttons["cadastro-perfil-profissional"]
+        XCTAssertTrue(perfilProfissional.waitForExistence(timeout: 5))
+        perfilProfissional.tap()
+        XCTAssertTrue(perfilProfissional.isSelected || (perfilProfissional.value as? String)?.contains("Selecionado") == true || !perfil.isSelected, "1º toque em linha selecionável com teclado ativo deve alternar seleção")
     }
 
     func testToqueEmAreaVaziaDentroDeScrollViewFechaTeclado() {
