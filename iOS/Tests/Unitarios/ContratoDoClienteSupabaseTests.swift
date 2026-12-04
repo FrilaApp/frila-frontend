@@ -156,7 +156,7 @@ struct ContratoDoClienteSupabaseTests {
         ))
 
         let corpo = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")
-        #expect(corpo.keys.contains("telefone") == false)
+        #expect(corpo["telefone"] == nil)
         #expect(corpo == (try ContratoTests.fixture("requisicao-criar-conta")))
         #expect(conta.nome == "Ana Cunha")
         #expect(conta.telefone == "+5561988887777")
