@@ -43,7 +43,7 @@ public final class CodigoViewModel {
                     codigo = extraido
                     return
                 }
-                // Colagem nativa inválida ou ambígua (sem candidato único de 6 dígitos) preserva o valor anterior e avisa.
+                // Colagem nativa inválida, ambígua ou longa demais preserva o valor anterior e avisa.
                 avisoDeColagem = String(localized: "Não encontramos um código de 6 números no que você colou. Copie os 6 números do e-mail e cole novamente.", bundle: bundleApresentacao)
                 ignorandoDidSetDoCodigo = true
                 codigo = oldValue

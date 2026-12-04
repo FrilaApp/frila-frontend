@@ -695,17 +695,34 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(tfCodigo.frame.height, 44)
         XCTAssertGreaterThanOrEqual(tfCodigo.frame.width, 44)
 
-        // Tocar em cada borda (esquerda, direita, topo, base) deve focar imediatamente sem toque corretivo
-        let bordas: [(String, CGVector)] = [
+        // Ao abrir a tela, o campo deve adquirir foco automaticamente sem toque corretivo
+        let focouNaAbertura = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hasKeyboardFocus == 1"),
+            object: tfCodigo
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [focouNaAbertura], timeout: 3),
+            .completed,
+            "Campo de código deve iniciar focado ao abrir a tela"
+        )
+
+        // Tocar nas áreas internas do campo (esquerda, centro, direita) deve focar imediatamente após confirmar desfoco
+        let pontos: [(String, CGVector)] = [
             ("esquerda", CGVector(dx: 0.08, dy: 0.5)),
-            ("direita", CGVector(dx: 0.92, dy: 0.5)),
-            ("topo", CGVector(dx: 0.5, dy: 0.15)),
-            ("base", CGVector(dx: 0.5, dy: 0.85))
+            ("centro", CGVector(dx: 0.5, dy: 0.5)),
+            ("direita", CGVector(dx: 0.92, dy: 0.5))
         ]
-        for (nome, vetor) in bordas {
-            if app.keyboards.firstMatch.exists {
-                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
-            }
+        for (nome, vetor) in pontos {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+            let desfocou = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "hasKeyboardFocus == 0"),
+                object: tfCodigo
+            )
+            XCTAssertEqual(
+                XCTWaiter.wait(for: [desfocou], timeout: 3),
+                .completed,
+                "Campo deve perder o foco antes do toque na borda \(nome)"
+            )
             tfCodigo.coordinate(withNormalizedOffset: vetor).tap()
             let focou = XCTNSPredicateExpectation(
                 predicate: NSPredicate(format: "hasKeyboardFocus == 1"),

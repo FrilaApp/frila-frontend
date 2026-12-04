@@ -1,6 +1,5 @@
 import FrilaDominio
 import SwiftUI
-import UIKit
 
 /// Confirmação do código (#13, T6b): título, campo único visível de 6 dígitos (colagem pelo menu nativo),
 /// reenvio e, ancorados embaixo, a mensagem do envio e o botão "Entrar". Sem a ilustração do Fabrício (precisaria de asset novo).
@@ -8,11 +7,12 @@ public struct TelaCodigo: View {
     @Bindable var viewModel: CodigoViewModel
     var aoVoltar: () -> Void
     var aoConcluir: (DestinoCodigo) -> Void
-    @State private var campoFocado: Bool = false
+    @FocusState private var campoFocado: Bool
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
     @State private var concluido = false
     @State private var codigoComErro: String?
+    @State private var textoCampo: String = ""
 
     public init(
         viewModel: CodigoViewModel,
@@ -127,10 +127,20 @@ public struct TelaCodigo: View {
                     }
                 }
                 .onAppear {
-                    campoFocado = true
                     #if DEBUG
                     aplicarEstadoCapturaSeNecessario()
                     #endif
+                }
+                .task {
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("sem-teclado") {
+                        return
+                    }
+                    #endif
+                    try? await Task.sleep(for: .milliseconds(350))
+                    if !Task.isCancelled {
+                        campoFocado = true
+                    }
                 }
                 .onChange(of: viewModel.erro) { _, novoErro in
                     if novoErro != nil, viewModel.erroRejeitaOCodigo {
@@ -187,19 +197,44 @@ public struct TelaCodigo: View {
     }
 
     private var campoDeCodigo: some View {
-        let forma = RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-        let emFoco = campoFocado || temErroNoCodigo
-        return CampoCodigoNativo(
-            texto: $viewModel.codigo,
-            emEdicao: $campoFocado,
-            valorAcessibilidade: viewModel.textoAcessibilidadeCodigo,
-            rotuloAcessibilidade: String(localized: "Código de acesso", bundle: bundleApresentacao),
-            dicaAcessibilidade: String(localized: "Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao)
-        )
-        .frame(maxWidth: .infinity, minHeight: FrilaMetrica.alturaDoCampo + FrilaEspaco.item)
-        .background(FrilaCor.superficieDoCampo, in: forma)
-        .overlay(forma.strokeBorder(emFoco ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: emFoco ? 2 : 1))
+        TextField(
+            text: $textoCampo,
+            prompt: Text(verbatim: "")
+        ) {
+            Text("Código de acesso", bundle: bundleApresentacao)
+        }
+        .textFieldStyle(.plain)
+        .font(Font.title2.weight(.semibold).monospacedDigit())
+        .foregroundStyle(FrilaCor.texto)
+        .tint(FrilaCor.texto)
+        .keyboardType(.numberPad)
+        .textContentType(.oneTimeCode)
+        .focused($campoFocado)
+        .frame(maxWidth: .infinity, minHeight: FrilaMetrica.alvo, alignment: .leading)
+        .caixaDoCampoFrila(emFoco: campoFocado || temErroNoCodigo)
+        .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
+        .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
+        .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
+        .accessibilityIdentifier("codigo-campo")
         .frilaFormField(id: "codigo-acesso", isFocused: campoFocado, onDismiss: { campoFocado = false })
+        .onAppear {
+            if textoCampo != viewModel.codigo {
+                textoCampo = viewModel.codigo
+            }
+        }
+        .onChange(of: textoCampo) { _, novo in
+            if viewModel.codigo != novo {
+                viewModel.codigo = novo
+            }
+            if textoCampo != viewModel.codigo {
+                textoCampo = viewModel.codigo
+            }
+        }
+        .onChange(of: viewModel.codigo) { _, novo in
+            if textoCampo != novo {
+                textoCampo = novo
+            }
+        }
     }
 
     private var textoContagemReenvio: String {
@@ -360,123 +395,6 @@ public struct TelaCodigo: View {
         }
     }
     #endif
-}
-
-private final class CampoCodigoUITextField: UITextField {
-    override func textRect(forBounds bounds: CGRect) -> CGRect {
-        bounds.inset(by: UIEdgeInsets(top: 0, left: FrilaEspaco.bloco, bottom: 0, right: FrilaEspaco.bloco))
-    }
-
-    override func editingRect(forBounds bounds: CGRect) -> CGRect {
-        textRect(forBounds: bounds)
-    }
-
-    override func placeholderRect(forBounds bounds: CGRect) -> CGRect {
-        textRect(forBounds: bounds)
-    }
-}
-
-private struct CampoCodigoNativo: UIViewRepresentable {
-    @Binding var texto: String
-    @Binding var emEdicao: Bool
-    let valorAcessibilidade: String
-    let rotuloAcessibilidade: String
-    let dicaAcessibilidade: String
-
-    func makeCoordinator() -> Coordenador {
-        Coordenador(texto: $texto, emEdicao: $emEdicao)
-    }
-
-    func makeUIView(context: Context) -> UITextField {
-        let campo = CampoCodigoUITextField()
-        campo.keyboardType = .numberPad
-        campo.textContentType = .oneTimeCode
-        campo.borderStyle = .none
-        campo.autocorrectionType = .no
-        campo.spellCheckingType = .no
-        campo.textColor = FrilaCor.textoUIKit
-        campo.tintColor = FrilaCor.textoUIKit
-        campo.font = Self.fonteDoCodigo()
-        campo.adjustsFontForContentSizeCategory = true
-        campo.contentVerticalAlignment = .center
-        campo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        campo.accessibilityIdentifier = "codigo-campo"
-        campo.accessibilityLabel = rotuloAcessibilidade
-        campo.accessibilityHint = dicaAcessibilidade
-        campo.accessibilityValue = valorAcessibilidade
-        campo.delegate = context.coordinator
-        campo.text = texto
-        return campo
-    }
-
-    func updateUIView(_ campo: UITextField, context: Context) {
-        context.coordinator.texto = $texto
-        context.coordinator.emEdicao = $emEdicao
-        campo.accessibilityLabel = rotuloAcessibilidade
-        campo.accessibilityHint = dicaAcessibilidade
-        campo.accessibilityValue = valorAcessibilidade
-        if !emEdicao && campo.isFirstResponder {
-            campo.resignFirstResponder()
-        }
-        if campo.text != texto {
-            campo.text = texto
-        }
-    }
-
-    private static func fonteDoCodigo() -> UIFont {
-        let base = UIFont.preferredFont(forTextStyle: .title2)
-        let desc = base.fontDescriptor.addingAttributes([
-            .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold],
-            .featureSettings: [[
-                UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
-                UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector
-            ]]
-        ])
-        return UIFont(descriptor: desc, size: 0)
-    }
-
-    @MainActor
-    final class Coordenador: NSObject, UITextFieldDelegate {
-        var texto: Binding<String>
-        var emEdicao: Binding<Bool>
-
-        init(texto: Binding<String>, emEdicao: Binding<Bool>) {
-            self.texto = texto
-            self.emEdicao = emEdicao
-        }
-
-        func textFieldDidBeginEditing(_ textField: UITextField) {
-            if !emEdicao.wrappedValue {
-                emEdicao.wrappedValue = true
-            }
-        }
-
-        func textFieldDidEndEditing(_ textField: UITextField) {
-            if emEdicao.wrappedValue {
-                emEdicao.wrappedValue = false
-            }
-        }
-
-        func textField(
-            _ textField: UITextField,
-            shouldChangeCharactersIn range: NSRange,
-            replacementString string: String
-        ) -> Bool {
-            let atual = textField.text ?? ""
-            guard let intervalo = Range(range, in: atual) else { return false }
-            let candidato = atual.replacingCharacters(in: intervalo, with: string)
-            texto.wrappedValue = candidato
-            let aceito = texto.wrappedValue
-            if aceito != candidato {
-                textField.text = aceito
-                if let fim = textField.position(from: textField.endOfDocument, offset: 0) {
-                    textField.selectedTextRange = textField.textRange(from: fim, to: fim)
-                }
-                return false
-            }
-            return true
-        }
-    }
 }
 
 private extension View {
