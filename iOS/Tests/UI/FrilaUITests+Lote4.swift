@@ -279,4 +279,182 @@ final class FrilaUITestsLote4: XCTestCase {
         XCTAssertTrue(enviada.waitForExistence(timeout: 10))
         capturar("T3c-ax5")
     }
+
+    func testToqueNaBordaDeCampoFrilaMoveFocoNoPrimeiroToque() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-FRILA_ENTRADA",
+            "-FRILA_SCENARIO", "primeiro-acesso",
+            "-FRILA_CADASTRO_UI_TEST"
+        ]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+
+        abrirCriarContaPelaEntrada(app)
+        let email = app.textFields["entrada-email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        email.digitarEEsperar("borda@frila.app")
+        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
+        let codigo = app.textFields["Código de acesso"]
+        XCTAssertTrue(codigo.waitForExistence(timeout: 10))
+        codigo.tap()
+        codigo.typeText("123456")
+        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
+            app.buttons["codigo-entrar"].tap()
+        }
+        definirSenhaObrigatoria(app)
+
+        let perfil = app.buttons["cadastro-perfil-contratante"]
+        XCTAssertTrue(perfil.waitForExistence(timeout: 10))
+        perfil.tap()
+
+        let telefone = app.textFields["cadastro-telefone"]
+        XCTAssertTrue(telefone.waitForExistence(timeout: 10))
+        telefone.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(telefone, timeout: 3), "Telefone deve receber foco")
+
+        let nome = app.textFields["cadastro-nome"]
+        XCTAssertTrue(nome.waitForExistence(timeout: 10))
+        // 1 único toque na borda superior-direita da caixa de Nome (CampoFrila)
+        nome.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.1)).tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3), "1º toque na borda de Nome deve mover o foco vindo de Telefone")
+        nome.typeText("Ana")
+        XCTAssertEqual(nome.value as? String, "Ana")
+    }
+
+    func testToqueEmLinkDeTextoComCampoFocadoAbreNoPrimeiroToque() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-FRILA_ENTRADA",
+            "-FRILA_SCENARIO", "primeiro-acesso",
+            "-FRILA_CADASTRO_UI_TEST"
+        ]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+
+        // 1. TelaEntrada: focar e-mail e tocar 1 vez em "Termos de Uso"
+        abrirCriarContaPelaEntrada(app)
+        let email = app.textFields["entrada-email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(email, timeout: 3))
+
+        let linkEntrada = app.links["Termos de Uso"].firstMatch
+        XCTAssertTrue(linkEntrada.waitForExistence(timeout: 5))
+        linkEntrada.tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 10), "1º toque em Termos de Uso na TelaEntrada com e-mail focado deve abrir o Safari")
+
+        // Reinicia o app para validar TelaCadastro com Nome focado sem herdar foco de retorno do Safari
+        app.terminate()
+        app.launch()
+        abrirCriarContaPelaEntrada(app)
+        let emailCadastro = app.textFields["entrada-email"]
+        XCTAssertTrue(emailCadastro.waitForExistence(timeout: 10))
+        emailCadastro.tap()
+        emailCadastro.digitarEEsperar("link@frila.app")
+        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
+        let codigo = app.textFields["Código de acesso"]
+        XCTAssertTrue(codigo.waitForExistence(timeout: 10))
+        codigo.tap()
+        codigo.typeText("123456")
+        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
+            app.buttons["codigo-entrar"].tap()
+        }
+        definirSenhaObrigatoria(app)
+
+        let perfil = app.buttons["cadastro-perfil-contratante"]
+        XCTAssertTrue(perfil.waitForExistence(timeout: 10))
+        perfil.tap()
+
+        let nome = app.textFields["cadastro-nome"]
+        XCTAssertTrue(nome.waitForExistence(timeout: 10))
+        nome.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3))
+
+        let termosCheckbox = app.buttons["cadastro-termos"]
+        let continuar = app.buttons["cadastro-continuar"]
+        XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
+        trazerAcimaDoRodape(termosCheckbox, rodape: continuar, em: app)
+        XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado")
+
+        // O Text ao lado do checkbox tem .accessibilityHidden(true); toca diretamente sobre "Termos de uso".
+        let linkTermos = termosCheckbox.coordinate(withNormalizedOffset: CGVector(dx: 4.3, dy: 0.35))
+        linkTermos.tap()
+        let abriuTermos = safari.wait(for: .runningForeground, timeout: 10)
+        XCTAssertTrue(abriuTermos, "1º toque em Termos de uso na TelaCadastro com Nome focado deve abrir o Safari")
+
+        app.activate()
+        XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
+        XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado", "Tocar no link Termos de uso não deve marcar o aceite")
+
+        // Toca em Nome novamente para garantir foco ativo e testa "Política de privacidade" (linha 2: "de privacidade").
+        let nomeNovamente = app.textFields["cadastro-nome"]
+        if !nomeNovamente.isHittable {
+            app.swipeDown()
+        }
+        XCTAssertTrue(nomeNovamente.waitForExistence(timeout: 5))
+        nomeNovamente.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nomeNovamente, timeout: 3))
+        if !termosCheckbox.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
+        trazerAcimaDoRodape(termosCheckbox, rodape: continuar, em: app)
+        let linkPolitica = termosCheckbox.coordinate(withNormalizedOffset: CGVector(dx: 2.2, dy: 0.78))
+        linkPolitica.tap()
+        let abriuPolitica = safari.wait(for: .runningForeground, timeout: 10)
+        XCTAssertTrue(abriuPolitica, "1º toque em Política de privacidade na TelaCadastro com Nome focado deve abrir o Safari")
+
+        app.activate()
+        XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
+        XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado", "Tocar no link Política de privacidade não deve marcar o aceite")
+    }
+
+    func testToqueEmAreaVaziaDentroDeScrollViewFechaTeclado() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-FRILA_ENTRADA",
+            "-FRILA_SCENARIO", "primeiro-acesso",
+            "-FRILA_CADASTRO_UI_TEST"
+        ]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+
+        abrirCriarContaPelaEntrada(app)
+        let email = app.textFields["entrada-email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        email.digitarEEsperar("vazio@frila.app")
+        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
+        let codigo = app.textFields["Código de acesso"]
+        XCTAssertTrue(codigo.waitForExistence(timeout: 10))
+        codigo.tap()
+        codigo.typeText("123456")
+        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
+            app.buttons["codigo-entrar"].tap()
+        }
+        definirSenhaObrigatoria(app)
+
+        let perfil = app.buttons["cadastro-perfil-contratante"]
+        XCTAssertTrue(perfil.waitForExistence(timeout: 10))
+        perfil.tap()
+
+        let nome = app.textFields["cadastro-nome"]
+        XCTAssertTrue(nome.waitForExistence(timeout: 10))
+        nome.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3))
+
+        // Toca em área vazia (título/texto estático acima dos campos dentro do ScrollView)
+        let titulo = app.staticTexts["Como você quer usar o Frila?"]
+        XCTAssertTrue(titulo.waitForExistence(timeout: 5))
+        titulo.tap()
+
+        let perdeuFoco = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hasKeyboardFocus == false"),
+            object: nome
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [perdeuFoco], timeout: 3), .completed, "Toque em área vazia dentro de ScrollView deve fechar o foco do campo")
+    }
 }

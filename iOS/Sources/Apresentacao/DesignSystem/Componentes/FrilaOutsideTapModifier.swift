@@ -808,7 +808,10 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard coordinator.hasActiveCandidates else { return false }
+        // O reconhecedor de janela atua apenas para âncoras inline (M20).
+        // Quando só o teclado está ativo, não intercepta toques na UIWindow para que botões, links e campos
+        // do SwiftUI ajam nativamente no 1º toque; área vazia é tratada pelo .onTapGesture do escopo.
+        guard coordinator.hasActiveInlineAnchors else { return false }
         guard let scope = scopeView, let window = scope.window else { return false }
 
         // R8: Descarte de eventos de outro dono / outra janela
@@ -822,15 +825,11 @@ final class FrilaOutsideTapGestureRecognizer: UIGestureRecognizer, UIGestureReco
             if className.contains("Keyboard") || className.contains("InputSet") {
                 return false
             }
-            if coordinator.hasActiveKeyboard && Self.ehControleNativoOuCampo(touchView) {
-                return false
-            }
         }
 
-        let deveConsumir = !coordinator.hasActiveKeyboard && coordinator.hasActiveInlineAnchors
-        self.delaysTouchesBegan = deveConsumir
-        self.delaysTouchesEnded = deveConsumir
-        self.cancelsTouchesInView = deveConsumir
+        self.delaysTouchesBegan = true
+        self.delaysTouchesEnded = true
+        self.cancelsTouchesInView = true
 
         let pointInScope = scope.convert(touch.location(in: window), from: window)
         guard scope.bounds.contains(pointInScope) else { return false }
