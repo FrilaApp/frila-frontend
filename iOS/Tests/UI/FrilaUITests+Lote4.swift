@@ -372,11 +372,16 @@ final class FrilaUITestsLote4: XCTestCase {
         XCTAssertTrue(perfil.waitForExistence(timeout: 10))
         perfil.tap()
 
-        // Posiciona o aceite acima do rodapé ANTES de focar Nome para não haver arrasto/rolagem após a asserção de foco.
+        // Posiciona o aceite na metade superior (acima de onde o teclado abrirá) ANTES de focar Nome para não haver rolagem após o foco.
         let termosCheckbox = app.buttons["cadastro-termos"]
         let continuar = app.buttons["cadastro-continuar"]
         XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
         trazerAcimaDoRodape(termosCheckbox, rodape: continuar, em: app)
+        let alturaJanela = max(app.windows.firstMatch.frame.height, 1)
+        for _ in 0..<4 where termosCheckbox.frame.maxY > alturaJanela * 0.48 {
+            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+            de.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30)))
+        }
         XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado")
 
         let nome = app.textFields["cadastro-nome"]
