@@ -7,7 +7,6 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.DataCivil
 import br.com.frila.core.dominio.regra.ValidadorCpf
 import br.com.frila.core.dominio.regra.ValidadorMaioridade
-import br.com.frila.core.dominio.regra.ValidadorTelefone
 import br.com.frila.core.rede.CriarContaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ServicoConta
@@ -28,9 +27,9 @@ const val TERMOS_VERSAO_ANTERIOR = "2026-11-13"
 private const val MENSAGEM_CADASTRO_INDISPONIVEL = "Não foi possível concluir o cadastro. Tente de novo em instantes."
 
 /**
- * Tela de cadastro: o perfil (profissional ou contratante, fixo na conta: RN25), Nome, CPF, Telefone, Data de Nascimento e
+ * Tela de cadastro: o perfil (profissional ou contratante, fixo na conta: RN25), Nome, CPF, Data de Nascimento e
  * aceite de termos.
- * Validação de maioridade (RN20), dígitos verificadores de CPF e formato de telefone com DDD.
+ * Validação de maioridade (RN20), e dígitos verificadores de CPF.
  * Passando a validação local, cria a conta com `criar_conta` (RF01); o CPF não vai: nenhum
  * documento é pedido no cadastro (RN14).
  *
@@ -62,17 +61,6 @@ class CadastroViewModel(
             it.copy(
                 cpf = digitos,
                 erro = if (valido) null else MENSAGEM_CPF_INVALIDO,
-            )
-        }
-    }
-
-    fun aoMudarTelefone(novoTelefone: String) {
-        val digitos = novoTelefone.filter { it.isDigit() }.take(11)
-        val valido = digitos.length < 10 || ValidadorTelefone.ehValido(digitos)
-        _estado.update {
-            it.copy(
-                telefone = digitos,
-                erro = if (valido) null else MENSAGEM_TELEFONE_INVALIDO,
             )
         }
     }
@@ -127,32 +115,20 @@ class CadastroViewModel(
             return null
         }
 
-        if (atual.telefone.isBlank()) {
-            _estado.update { it.copy(erro = "Informe seu telefone.") }
-            return null
-        }
-
-        if (!ValidadorTelefone.ehValido(atual.telefone)) {
-            _estado.update { it.copy(erro = MENSAGEM_TELEFONE_INVALIDO) }
-            return null
-        }
-
         if (!atual.aceitouTermos) {
             _estado.update { it.copy(erro = MENSAGEM_TERMOS_OBRIGATORIOS) }
             return null
         }
 
-        val telefoneE164 = ValidadorTelefone.paraE164(atual.telefone)
         val servico = servicoConta
-        if (telefoneE164 == null || servico == null) {
-            _estado.update { it.copy(erro = if (telefoneE164 == null) MENSAGEM_TELEFONE_INVALIDO else MENSAGEM_CADASTRO_INDISPONIVEL) }
+        if (servico == null) {
+            _estado.update { it.copy(erro = MENSAGEM_CADASTRO_INDISPONIVEL) }
             return null
         }
 
         val dados = CriarContaDto(
             perfil = atual.perfil.chave,
             nome = atual.nome.trim(),
-            telefone = telefoneE164,
             nascimento = nascimento.data.toString(),
             termosVersao = termosVersao,
         )
@@ -175,7 +151,6 @@ class CadastroViewModel(
             "Já existe uma conta com este e-mail. Entre com o código para continuar."
         CodigoErroAPI.CAMPO_INVALIDO, CodigoErroAPI.CAMPO_OBRIGATORIO -> when (erro.detalhes) {
             "nome" -> "Informe um nome válido."
-            "telefone" -> MENSAGEM_TELEFONE_INVALIDO
             "nascimento" -> "Informe uma data de nascimento válida."
             else -> MENSAGEM_CADASTRO_INDISPONIVEL
         }

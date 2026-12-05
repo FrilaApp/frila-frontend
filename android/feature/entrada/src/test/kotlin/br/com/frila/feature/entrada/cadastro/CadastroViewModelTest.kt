@@ -30,7 +30,6 @@ class CadastroViewModelTest {
     private fun preencherCamposObrigatorios(viewModel: CadastroViewModel, nascimento: DataCivil) {
         viewModel.aoMudarNome("Profissional de Teste")
         viewModel.aoMudarCpf("52998224725") // CPF válido
-        viewModel.aoMudarTelefone("11987654321") // Celular válido
         viewModel.aoMudarNascimento(nascimento)
         viewModel.aoMudarAceiteDeTermos(true)
     }
@@ -92,16 +91,6 @@ class CadastroViewModelTest {
     }
 
     @Test
-    fun `aoMudarTelefone com formato invalido exibe erro em tempo real`() {
-        val viewModel = CadastroViewModel()
-
-        viewModel.aoMudarTelefone("00987654321") // DDD 00 inválido
-
-        assertEquals(MENSAGEM_TELEFONE_INVALIDO, viewModel.estado.value.erro)
-        assertFalse(viewModel.estado.value.telefoneValido)
-    }
-
-    @Test
     fun `concluirCadastro bloqueia menor de 18 anos mesmo com todos os outros campos validos (RN20)`() {
         val viewModel = CadastroViewModel(hoje = { hojeFixo })
         preencherCamposObrigatorios(viewModel, nascimento = DataCivil.de(2010, 1, 1))
@@ -113,7 +102,7 @@ class CadastroViewModelTest {
     }
 
     private val corpoUsuario =
-        """{"id":"u1","perfil":"profissional","nome":"Profissional de Teste","telefone":"+5511987654321","email":"p@exemplo.com","nascimento":"2000-06-15","estado":"ativa"}"""
+        """{"id":"u1","perfil":"profissional","nome":"Profissional de Teste","email":"p@exemplo.com","nascimento":"2000-06-15","estado":"ativa"}"""
 
     private class Envios {
         val caminhos = mutableListOf<String>()
@@ -156,7 +145,7 @@ class CadastroViewModelTest {
     }
 
     @Test
-    fun `concluirCadastro aceita maior de 18 anos com todos os campos validos e cria a conta (RN20)`() = runBlocking {
+    fun `concluirCadastro cria conta sem telefone no formulario corpo e resposta (RN20)`() = runBlocking {
         val envios = Envios()
         val viewModel = viewModelComServidor(envios)
         preencherCamposObrigatorios(viewModel, nascimento = DataCivil.de(2000, 6, 15))
@@ -167,8 +156,9 @@ class CadastroViewModelTest {
         assertFalse(viewModel.estado.value.enviando)
         assertEquals(null, viewModel.estado.value.erro)
         assertEquals(listOf("/rest/v1/rpc/criar_conta"), envios.caminhos)
+        assertFalse(envios.corpos.single().contains("telefone"))
         assertEquals(
-            """{"perfil":"profissional","nome":"Profissional de Teste","telefone":"+5511987654321","nascimento":"2000-06-15","termos_versao":"2026-11-16"}""",
+            """{"perfil":"profissional","nome":"Profissional de Teste","nascimento":"2000-06-15","termos_versao":"2026-11-16"}""",
             envios.corpos.single(),
         )
     }
@@ -342,7 +332,6 @@ class CadastroViewModelTest {
     fun `concluirCadastro exige nome preenchido`() {
         val viewModel = CadastroViewModel()
         viewModel.aoMudarCpf("52998224725")
-        viewModel.aoMudarTelefone("11987654321")
         viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
         viewModel.aoMudarAceiteDeTermos(true)
 
@@ -357,7 +346,6 @@ class CadastroViewModelTest {
         val viewModel = CadastroViewModel()
         viewModel.aoMudarNome("Profissional de Teste")
         viewModel.aoMudarCpf("12345678900") // dígitos verificadores errados
-        viewModel.aoMudarTelefone("11987654321")
         viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
         viewModel.aoMudarAceiteDeTermos(true)
 
@@ -368,26 +356,10 @@ class CadastroViewModelTest {
     }
 
     @Test
-    fun `concluirCadastro exige telefone valido com DDD`() {
-        val viewModel = CadastroViewModel()
-        viewModel.aoMudarNome("Profissional de Teste")
-        viewModel.aoMudarCpf("52998224725")
-        viewModel.aoMudarTelefone("11887654321") // 11 dígitos sem 9 inicial
-        viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
-        viewModel.aoMudarAceiteDeTermos(true)
-
-        viewModel.concluirCadastro()
-
-        assertFalse(viewModel.estado.value.concluido)
-        assertEquals(MENSAGEM_TELEFONE_INVALIDO, viewModel.estado.value.erro)
-    }
-
-    @Test
     fun `concluirCadastro exige aceite dos termos`() {
         val viewModel = CadastroViewModel()
         viewModel.aoMudarNome("Profissional de Teste")
         viewModel.aoMudarCpf("52998224725")
-        viewModel.aoMudarTelefone("11987654321")
         viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
 
         viewModel.concluirCadastro()
@@ -401,7 +373,6 @@ class CadastroViewModelTest {
         val viewModel = CadastroViewModel()
         viewModel.aoMudarNome("Profissional de Teste")
         viewModel.aoMudarCpf("52998224725")
-        viewModel.aoMudarTelefone("11987654321")
         viewModel.aoMudarAceiteDeTermos(true)
 
         viewModel.concluirCadastro()
@@ -432,7 +403,6 @@ class CadastroViewModelTest {
     fun `concluirCadastro com 422 campo_obrigatorio aponta o campo, como o campo_invalido`() = runBlocking {
         val esperadoPorCampo = mapOf(
             "nome" to "Informe um nome válido.",
-            "telefone" to MENSAGEM_TELEFONE_INVALIDO,
             "nascimento" to "Informe uma data de nascimento válida.",
         )
         for ((campo, esperado) in esperadoPorCampo) {

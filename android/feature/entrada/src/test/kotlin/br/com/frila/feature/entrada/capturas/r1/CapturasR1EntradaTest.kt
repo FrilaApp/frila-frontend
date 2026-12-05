@@ -149,7 +149,6 @@ class CapturasR1EntradaTest {
         val vm = CadastroViewModel()
         vm.aoMudarNome("Ana Souza")
         vm.aoMudarCpf("52998224725")
-        vm.aoMudarTelefone("61999998888")
         vm.aoMudarNascimento(DataCivil.de(1990, 5, 10))
         vm.concluirCadastro()
         compose.setContent { FrilaTheme(temaEscuro = false) { TelaCadastro(vm, aoConcluir = {}) } }

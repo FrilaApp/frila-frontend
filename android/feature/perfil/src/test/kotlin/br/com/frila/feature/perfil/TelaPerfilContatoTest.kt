@@ -30,7 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** wdgLuHOV: o perfil do profissional mostra o telefone e o e-mail da conta, e tocar copia para a área de transferência do sistema. */
+/** O perfil mantém o e-mail copiável e não exibe o telefone legado da conta. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h2400dp")
 class TelaPerfilContatoTest {
@@ -71,27 +71,27 @@ class TelaPerfilContatoTest {
     }
 
     @Test
-    fun `o perfil mostra o telefone formatado e o e-mail da conta`() {
+    fun `o perfil esconde telefone legado e mostra o e-mail da conta`() {
         runBlocking {
             val vm = viewModel("+5561988887777")
             vm.carregar().join()
             rule.setContent { FrilaTheme { TelaPerfil(vm, aoAbrirExclusaoDeConta = {}) } }
         }
 
-        rule.onNodeWithText("(61) 98888-7777").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("(61) 98888-7777").assertDoesNotExist()
+        rule.onNodeWithText("+5561988887777").assertDoesNotExist()
+        rule.onNodeWithTag("perfil-telefone").assertDoesNotExist()
         rule.onNodeWithText("ana@exemplo.com").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun `tocar no telefone e no e-mail copia para a area de transferencia do sistema`() {
+    fun `tocar no e-mail copia para a area de transferencia do sistema`() {
         runBlocking {
             val vm = viewModel("+5561988887777")
             vm.carregar().join()
             rule.setContent { FrilaTheme { TelaPerfil(vm, aoAbrirExclusaoDeConta = {}) } }
         }
 
-        rule.onNodeWithTag("perfil-telefone").performScrollTo().performClick()
-        rule.runOnIdle { assertEquals("(61) 98888-7777", textoDaAreaDeTransferencia()) }
         rule.onNodeWithTag("perfil-email").performScrollTo().performClick()
         rule.runOnIdle { assertEquals("ana@exemplo.com", textoDaAreaDeTransferencia()) }
     }
