@@ -1,6 +1,6 @@
 # 01 — Arquitetura e Módulos (Android v1.1)
 
-**Cartão:** `XTijdYVk` · **Status:** Normativo · **Baseado em:** `docs/proposta-android.md` (§2, §3)
+**Cartão:** `XTijdYVk` · **Status:** Normativo
 
 ---
 
@@ -136,7 +136,7 @@ val moduloApp = module {
 de `Application.onCreate()`. Nenhum módulo de feature chama `startKoin` ou `get()` fora do escopo
 de `viewModel { }`/`factory { }` — resolução direta de serviço dentro de composables é proibida.
 
-## 6. Decisão de workspace (aberta no `docs/proposta-android.md`)
+## 6. Decisão de workspace
 
 A proposta original deixa em aberto monorepo em subpasta `android/` vs. repositório dedicado
 `frila-android`. Este documento assume **monorepo em `android/`** como estrutura de referência

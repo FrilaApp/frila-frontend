@@ -218,8 +218,8 @@ não comprova o orçamento de uma sessão pela rede.
 Na mesma validação, passaram os 18 testes unitários das suítes `MedicaoDeDesempenhoTests` e
 `ModoAviaoMeuTurnoTests` e o teste de interface `ModoAviaoUITests`: após confirmar um turno e
 reabrir o app com o dublê sem rede, os dados e o contato permanecem legíveis e o check-in vai
-para a fila local. São 19 testes aprovados, sem falhas nem pulos. A prova e o comando ficam em
-[`docs/evidencias/desempenho-rede-local`](../../docs/evidencias/desempenho-rede-local).
+para a fila local. São 19 testes aprovados, sem falhas nem pulos. A prova e o comando ficavam numa pasta de evidências que saiu do repositório em
+04/12/2026 (fica no histórico do git).
 Em 12/10/2026 (cartão 57hJ7FV0), a suíte `ModoAviaoUITests` foi re-executada e aprovada no
 simulador Thor (42,3 s, 0 falhas, log `thor-20261012-201959-35668.log`), confirmando a
 persistência offline do turno e enfileiramento do check-in local, e a medição de rede HTTP
