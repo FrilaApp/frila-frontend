@@ -203,8 +203,7 @@ public struct FluxoDoContratante: View {
         case .carregando:
             EstadoCarregando()
         case let .cadastro(conta):
-            TelaCadastroEstabelecimento(api: api, fila: fila, responsavelNome: conta.nome,
-                                       responsavelTelefone: conta.telefone, sair: sair,
+            TelaCadastroEstabelecimento(api: api, fila: fila, responsavelNome: conta.nome, sair: sair,
                                        excluirConta: { mostrandoExclusaoDeConta = true },
                                        aoPublicarPrimeiraVaga: { Task { await model.carregar() } })
         case let .vagas(estabelecimento):

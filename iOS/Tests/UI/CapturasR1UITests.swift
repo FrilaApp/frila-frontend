@@ -183,10 +183,6 @@ final class CapturasR1UITests: XCTestCase {
         rolarAte(nome, app)
         nome.tap()
         nome.typeText("Carlos Silva")
-        let telefone = app.textFields["cadastro-telefone"]
-        rolarAte(telefone, app)
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         let nascimento = app.textFields["cadastro-nascimento"]
         rolarAte(nascimento, app)
         nascimento.tap()

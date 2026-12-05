@@ -20,7 +20,7 @@ struct ContratoTests {
     @Test("As fixtures declaram a versão do contrato espelhado")
     func versao() throws {
         struct Versao: Decodable { let version: String }
-        #expect(try FixturesDoContrato.carregar("contract-version", como: Versao.self).version == "0.2.122")
+        #expect(try FixturesDoContrato.carregar("contract-version", como: Versao.self).version == "0.2.123")
     }
 
     @Test("Fixtures da 0.2.31 cobrem turno cancelado, avaliação dada e servidor anterior")
@@ -186,15 +186,25 @@ struct ContratoTests {
 
     @Test("criar_conta manda termos_versao e nenhuma data de aceite")
     func criarConta() throws {
-        let cadastro = CadastroConta(nome: "Ana Cunha", telefone: "+5561988887777", nascimento: try DataCivil("1998-04-12"), perfil: .profissional, versaoTermos: "2026-09-22")
+        let cadastro = CadastroConta(nome: "Ana Cunha", nascimento: try DataCivil("1998-04-12"), perfil: .profissional, versaoTermos: "2026-09-22")
         #expect(try Self.objeto(ContratoAPI.CriarConta(cadastro)) == Self.fixture("requisicao-criar-conta"))
+    }
+
+    @Test("Usuario decodifica sem o campo, com nulo, com texto vazio e com o telefone legado", arguments: [
+        ("", nil as String?), (#""telefone":null,"#, nil), (#""telefone":"","#, nil), (#""telefone":"+5561988887777","#, "+5561988887777"),
+    ])
+    func usuarioComOuSemTelefone(campo: String, esperado: String?) throws {
+        let json = #"{"id":"10000000-0000-0000-0000-000000000001","perfil":"profissional","nome":"Ana",\#(campo)"email":"ana@frila.app","nascimento":"1998-04-12","estado":"ativa"}"#
+        let conta = try ContratoAPI.decodificador().decode(ContratoAPI.UsuarioDTO.self, from: Data(json.utf8)).dominio()
+        #expect(conta.telefone == esperado)
+        // O mesmo vale para o que fica guardado no aparelho.
+        #expect(try JSONDecoder().decode(Conta.self, from: JSONEncoder().encode(conta)) == conta)
     }
 
     @Test("criar_conta codifica sinal_idade com cada um dos 3 valores e omite a chave sem sinal")
     func criarContaSinalIdade() throws {
         let base = CadastroConta(
             nome: "Ana Cunha",
-            telefone: "+5561988887777",
             nascimento: try DataCivil("1998-04-12"),
             perfil: .profissional,
             versaoTermos: "2026-09-22"
@@ -206,21 +216,21 @@ struct ContratoTests {
 
         // Com cada um dos 3 valores do contrato 0.2.45
         let dezoitoOuMais = CadastroConta(
-            nome: base.nome, telefone: base.telefone, nascimento: base.nascimento,
+            nome: base.nome, nascimento: base.nascimento,
             perfil: base.perfil, versaoTermos: base.versaoTermos, sinalIdade: .dezoitoOuMais
         )
         let objDezoito = try Self.objeto(ContratoAPI.CriarConta(dezoitoOuMais))
         #expect(objDezoito["sinal_idade"] as? String == "dezoito_ou_mais")
 
         let recusou = CadastroConta(
-            nome: base.nome, telefone: base.telefone, nascimento: base.nascimento,
+            nome: base.nome, nascimento: base.nascimento,
             perfil: base.perfil, versaoTermos: base.versaoTermos, sinalIdade: .recusou
         )
         let objRecusou = try Self.objeto(ContratoAPI.CriarConta(recusou))
         #expect(objRecusou["sinal_idade"] as? String == "recusou")
 
         let indisponivel = CadastroConta(
-            nome: base.nome, telefone: base.telefone, nascimento: base.nascimento,
+            nome: base.nome, nascimento: base.nascimento,
             perfil: base.perfil, versaoTermos: base.versaoTermos, sinalIdade: .indisponivel
         )
         let objIndisponivel = try Self.objeto(ContratoAPI.CriarConta(indisponivel))

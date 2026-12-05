@@ -398,7 +398,7 @@ private struct EntradaDoApp: View {
                 let apiCadastro = ProcessInfo.processInfo.arguments.contains("-FRILA_CADASTRO_UI_TEST")
                     ? ApiClienteEmMemoria(cenario: .primeiroAcesso) : api
                 if let armazenamento {
-                    TelaCadastroEstabelecimento(api: apiCadastro, fila: armazenamento, responsavelNome: "Conta de teste", responsavelTelefone: "(61) 99999-0000", sair: acaoDeSair)
+                    TelaCadastroEstabelecimento(api: apiCadastro, fila: armazenamento, responsavelNome: "Conta de teste", sair: acaoDeSair)
                 } else {
                     EstadoCarregando()
                 }

@@ -1135,7 +1135,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         guard let atual = conta else { throw erro("nao_encontrado") }
         let nova = Conta(
             id: atual.id, perfil: atual.perfil, nome: atual.nome,
-            telefone: alteracao.telefone ?? atual.telefone, email: alteracao.email ?? atual.email,
+            telefone: atual.telefone, email: alteracao.email ?? atual.email,
             nascimento: atual.nascimento, estado: atual.estado
         )
         conta = nova
@@ -1156,7 +1156,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
             throw erro("menor_de_idade")
         }
         let nova = Conta(
-            id: UUID(), perfil: cadastro.perfil, nome: cadastro.nome, telefone: cadastro.telefone,
+            id: UUID(), perfil: cadastro.perfil, nome: cadastro.nome,
             email: "voce@frila.app", nascimento: cadastro.nascimento, estado: .ativa
         )
         conta = nova
