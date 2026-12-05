@@ -29,11 +29,11 @@ describe("conta", () => {
     expect(pedidos[0]?.headers.get("apikey")).toBe("sb_publishable_teste");
   });
 
-  it.each([{}, { telefone: null }, { telefone: "+5561999990000" }])("lê e cria conta com telefone ausente, nulo ou legado: %j", async (contato) => {
+  it.each([{}, { telefone: null }, { telefone: "" }, { telefone: "+5561999990000" }])("lê e cria conta com telefone ausente, nulo, vazio ou legado, sem mostrá-lo: %j", async (contato) => {
     const { telefone: _telefone, ...semTelefone } = usuario;
     void _telefone;
     const { api } = apiQueResponde(() => Response.json({ ...semTelefone, ...contato }));
-    expect((await lerMinhaConta(api)).estado).toBe("ok");
+    expect(await lerMinhaConta(api)).toEqual({ estado: "ok", nome: "Ana Cunha", perfil: "contratante", termosVersao: "2026-11-16" });
     expect(await criarConta(api, dados)).toEqual({ ok: true });
   });
 

@@ -1,6 +1,7 @@
 import type { components } from "../contrato/tipos.gerado";
 import type { Api } from "./api";
 
+/** O servidor manda `telefone: ""` só pelos apps já instalados; a web não lê o campo e aceita ausente, nulo ou vazio. */
 export type Usuario = Omit<components["schemas"]["Usuario"], "telefone"> & { telefone?: string | null };
 export type Perfil = Usuario["perfil"];
 
