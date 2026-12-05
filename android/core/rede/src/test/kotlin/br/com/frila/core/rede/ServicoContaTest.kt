@@ -95,11 +95,15 @@ class ServicoContaTest {
     }
 
     @Test
-    fun `minhaConta e criarConta aceitam telefone ausente nulo ou legado`() = runTest {
-        for (campo in listOf("", "\"telefone\":null,", "\"telefone\":\"+5511987654321\",")) {
+    fun `minhaConta e criarConta aceitam telefone ausente nulo vazio ou legado`() = runTest {
+        for (campo in listOf("", "\"telefone\":null,", "\"telefone\":\"\",", "\"telefone\":\"+5511987654321\",")) {
             val semTelefone = corpoUsuario.replace("\"telefone\":\"+5511987654321\",", campo)
             val servico = servico(semTelefone, HttpStatusCode.OK)
-            val esperado = if (campo.contains("+55")) "+5511987654321" else null
+            val esperado = when {
+                campo.contains("+55") -> "+5511987654321"
+                campo.contains("\"telefone\":\"\"") -> ""
+                else -> null
+            }
             assertEquals(esperado, servico.minhaConta().telefone, campo)
             assertEquals(esperado, servico.criarConta(dadosDeCadastro).telefone, campo)
         }
