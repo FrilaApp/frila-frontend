@@ -263,7 +263,7 @@ public struct TelaCadastro: View {
                 }
                 .accessibilityIdentifier("cadastro-termos")
 
-                Text("Li e aceito os [Termos de uso](https://frilabr.com/termos) e a [Política de privacidade](https://frilabr.com/privacidade)", bundle: bundleApresentacao)
+                Text(Self.textoDoAceiteComLinksSublinhados(bundle: bundleApresentacao))
                     .font(FrilaTipo.corpo)
                     .foregroundStyle(FrilaCor.texto)
                     .tint(FrilaCor.texto)
@@ -277,6 +277,17 @@ public struct TelaCadastro: View {
             }
         }
         .id(CadastroViewModel.CampoCadastro.termos)
+    }
+
+    public static func textoDoAceiteComLinksSublinhados(bundle: Bundle = bundleApresentacao) -> AttributedString {
+        var texto = AttributedString(
+            localized: "Li e aceito os [Termos de uso](https://frilabr.com/termos) e a [Política de privacidade](https://frilabr.com/privacidade)",
+            bundle: bundle
+        )
+        for run in texto.runs where run.link != nil {
+            texto[run.range].underlineStyle = .single
+        }
+        return texto
     }
 
     /// O rótulo visível acima do campo é da tela; o título do `CampoFrila` é a dica dentro dele.

@@ -3,6 +3,7 @@ import FrilaApresentacao
 import FrilaDados
 import FrilaDominio
 import FrilaInfraestrutura
+import SwiftUI
 import Testing
 
 @MainActor
@@ -1139,5 +1140,36 @@ private final class ApiCodigoComErro: ApiClienteEncaminhador, @unchecked Sendabl
     override func solicitarCodigo(email: String) async throws {
         if let erroReenviar { throw erroReenviar }
         try await super.solicitarCodigo(email: email)
+    }
+}
+
+@MainActor
+struct TelaCadastroTermosSublinhadosTests {
+    @Test("TelaCadastro sublinha somente Termos de uso e Política de privacidade mantendo o texto")
+    func sublinhaSomenteLinks() {
+        let texto = TelaCadastro.textoDoAceiteComLinksSublinhados()
+        #expect(String(texto.characters) == "Li e aceito os Termos de uso e a Política de privacidade")
+
+        let sublinhados = texto.runs
+            .filter { $0.underlineStyle == .single }
+            .map { String(texto[$0.range].characters) }
+        #expect(sublinhados == ["Termos de uso", "Política de privacidade"])
+
+        let linksSemSublinhado = texto.runs.filter { $0.link != nil && $0.underlineStyle != .single }
+        #expect(linksSemSublinhado.isEmpty)
+    }
+
+    @Test("TelaEntrada sublinha somente Termos de Uso e Política de Privacidade mantendo o texto")
+    func sublinhaSomenteLinksNaEntrada() {
+        let texto = TelaEntrada.textoLegalComLinksSublinhados()
+        #expect(String(texto.characters) == "Ao continuar, você aceita os Termos de Uso e a Política de Privacidade.")
+
+        let sublinhados = texto.runs
+            .filter { $0.underlineStyle == .single }
+            .map { String(texto[$0.range].characters) }
+        #expect(sublinhados == ["Termos de Uso", "Política de Privacidade"])
+
+        let linksSemSublinhado = texto.runs.filter { $0.link != nil && $0.underlineStyle != .single }
+        #expect(linksSemSublinhado.isEmpty)
     }
 }
