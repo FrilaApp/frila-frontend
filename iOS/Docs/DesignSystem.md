@@ -5,7 +5,7 @@ Desde o Hi-Fi (Fase 2, 24/10/2026) o design system do app é o do FrilaLowPhase,
 os tipos da origem mantêm os nomes canônicos (`FrilaColor`, `FrilaTypography`, `FrilaGeometry`, `FrilaMotion`,
 `FrilaShadow`, `FrilaButton`, `FrilaFilterChip`…) e os tokens antigos do app (`FrilaCor`, `FrilaTipo`,
 `FrilaRaio`, `FrilaMovimento`) mantêm os nomes com os valores da origem. Os documentos de design do Fabrício
-ficam em `Docs/Enxertos/FrilaLowPhase/` (`DESIGN.md`, `REGRAS-DE-DESIGN.md`, `design-system/`).
+ficam no repositório de origem, `fbtostadev/FrilaLowPhase` (`DESIGN.md`, `RULES.md`, `docs/design-system/`).
 
 ## Onde mora
 
@@ -67,7 +67,7 @@ ficam em `Docs/Enxertos/FrilaLowPhase/` (`DESIGN.md`, `REGRAS-DE-DESIGN.md`, `de
 
 ## Regras herdadas da origem
 
-`Docs/Enxertos/FrilaLowPhase/REGRAS-DE-DESIGN.md`: zero emojis na UI (G3), pílulas 100% redondas (G6), alvo
+`RULES.md` do FrilaLowPhase (§1 e §3): zero emojis na UI (G3), pílulas 100% redondas (G6), alvo
 mínimo 44 pt (G8), nenhum texto solto como botão (M1), controle expandido fecha com toque fora (M20).
 
 ## Antipadrões

@@ -108,7 +108,7 @@ A mensagem de recusa em `ValidacaoClienteAPI.swift` deve ser ajustada para:
 `"Esta vaga acabou de ser preenchida. Volte para a lista e escolha outra vaga."`
 
 > [!IMPORTANT]
-> **Ponto para decisão e aprovação da Júlia:**  
+> **Ponto para decisão e aprovação do time:**  
 > Homologar formalmente o descarte definitivo do termo "Oportunidade" em favor de "Vaga" em todo o aplicativo, autorizando a atualização textual em `ValidacaoClienteAPI.swift` e nos estados vazios do catálogo de design system.
 
 ---
@@ -354,7 +354,7 @@ Trechos de texto com redação normativa aprovada por requisitos e decisões de 
 | **Cinco partes do cartão contempladas** | Concluído | Seções 1 (Voz e tom), 2 (Glossário), 3 (Formatos), 4 (Erros) e 5 (Textos fixos). |
 | **Contagem de códigos do contrato = Linhas da tabela** | Concluído | **33 códigos do contrato = 33 linhas na tabela de erros** (Seção 4.2). |
 | **Exemplo de cada formato com turno 18:00 às 02:00 e valor R$ 1.250,00** | Concluído | Seção 3.1 (`R$ 1.250,00`) e Seção 3.4 (`18:00 às 02:00 (dia seguinte)`). |
-| **Divergência "Vagas × Oportunidades" mapeada com recomendação e ponto para Júlia** | Concluído | Seção 2.3 com arquivos citados (`ValidacaoClienteAPI.swift`, `CatalogoDesignSystem.swift`), recomendação de padronização em "Vaga" e ponto de decisão para a Júlia. |
+| **Divergência "Vagas × Oportunidades" mapeada com recomendação e ponto de decisão** | Concluído | Seção 2.3 com arquivos citados (`ValidacaoClienteAPI.swift`, `CatalogoDesignSystem.swift`), recomendação de padronização em "Vaga" e ponto de decisão para o time. |
 | **Cada texto usa só termos do glossário** | Concluído | Vocabulário auditado em todas as tabelas e exemplos. |
 | **Nenhuma promessa de tempo** | Concluído | Eliminados termos como "em instantes", "rápido" ou "em poucos minutos". |
 | **Nada de "comissão"** | Concluído | Termo estritamente proibido; uso de "valor integral sem desconto". |

@@ -3,8 +3,8 @@
 O "Publicar vaga" do contratante é o Estúdio de Criação de Vagas do FrilaLowPhase (Laboratório →
 Studio Lab), com a prévia e a celebração. Entrou no app como enxerto isolado (Hi-Fi, Fase 1, PR #498)
 e, na Fase 2, virou parte do design system do app, numa camada só, sem prefixo. Os documentos de design
-da origem (`DESIGN.md`, `DESIGN-SOURCE-DOCUMENT.md`, `design-system/` com o `JOB_CREATION_FLOW_SPEC.md`,
-`prototipo-midfi/`) ficam em `Docs/Enxertos/FrilaLowPhase/`, só para consulta.
+da origem (`DESIGN.md`, `docs/design-system/` com o `JOB_CREATION_FLOW_SPEC.md` e o protótipo MidFi)
+ficam no repositório `fbtostadev/FrilaLowPhase`, só para consulta.
 
 ## De onde veio
 
@@ -81,7 +81,7 @@ validação, mesma fila. Não há campo, regra nem endpoint novo.
     dos 10%, observações e alerta de vaga vazia (`participaRateio`, `observacoes`,
     `alertaAntecedenciaMinutos` do `PublicarVagaViewModel`), funções do Publicar vaga que o estúdio da
     origem não desenhou. O cartão-linha (título, apoio, chevron) é o do protótipo midfi da origem
-    (`prototipo-midfi/Publicar.dc.html`), que lá abria a tela `MaisOpcoes.dc.html`; aqui abre no lugar,
+    (`Publicar.dc.html`), que lá abria a tela `MaisOpcoes.dc.html`; aqui abre no lugar,
     com as molas de disclosure da origem (`FrilaMotion.disclosureExpand/Collapse`,
     `frilaDisclosureDrop`). Dentro: linha Sim/Não do formulário (`FrilaJobFormYesNoRow`), campo
     rotulado com apoio (`FrilaJobFormLabeledField`) e o segmentado com 2, 3 e 6 horas antes. Mesmos
