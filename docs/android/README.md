@@ -14,7 +14,6 @@ o mesmo contrato OpenAPI usado por todas as plataformas.
 
 Fontes de origem desta documentação:
 
-- `docs/proposta-android.md` — proposta arquitetural original (Trovão, Engenharia Mobile)
 - `iOS/Sources/Apresentacao/DesignTokens.swift` — tokens de design já em produção no iOS
 - `iOS/Contrato/openapi.yaml` — contrato normativo da API (versão medida: 0.2.45)
 
@@ -48,7 +47,7 @@ CI, sem nenhuma tela de feature ainda implementada.
 
 ## Decisões já fechadas por esta documentação
 
-A proposta original (`docs/proposta-android.md` §9) deixava em aberto DI e cliente HTTP. Esta
+A proposta original (de 15/10/2026, fora do repositório desde 04/12/2026) deixava em aberto DI e cliente HTTP. Esta
 documentação os fecha para efeito do alicerce do cartão `XTijdYVk`:
 
 - **Injeção de dependência:** Koin (não Hilt) — ver `01-arquitetura-e-modulos.md` §5.
