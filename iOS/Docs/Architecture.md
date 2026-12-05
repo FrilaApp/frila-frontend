@@ -12,7 +12,7 @@ App -> Infraestrutura -> Dominio
 - `FrilaDados`: cliente Supabase, DTOs, dublê em memória, fixtures, cache SwiftData e fila offline.
 - `FrilaApresentacao`: views SwiftUI, componentes e view models `@Observable` isolados no `MainActor`.
 - `FrilaInfraestrutura`: Keychain auxiliar e integrações de plataforma. O CoreLocation fica aqui (`LeitorDeLocalizacaoDoSistema`), atrás da porta `LeitorDeLocalizacao` do domínio; a apresentação só conhece a porta. O MetricKit foi substituído pelo Firebase Crashlytics (#198).
-- `Frila`: composição das dependências e ciclo de vida. A cortina de privacidade (`.cortinaDePrivacidade()`, #137) é ligada na raiz da cena (`FrilaApp.swift:84`), cobrindo a interface fora de `.active` (proteção no seletor de tarefas do sistema).
+- `Frila`: composição das dependências e ciclo de vida. A cortina de privacidade (`.cortinaDePrivacidade()`, #137) é ligada na raiz da cena (`FrilaApp.swift:84`), cobrindo a interface em segundo plano (`.background`, via `didEnterBackground`), sem piscar ao puxar notificações ou Central de Controle.
 
 `DespachoService`, `NotificacaoService` e `ElegibilidadeSpec` não entram no app na v1.0. Elegibilidade, despacho, teto e agrupamento são regras críticas do backend; o cliente apenas consome vagas e recebe push. Isso resolve a divergência entre os diagramas antigos e o cartão mais recente da Sprint 0.
 

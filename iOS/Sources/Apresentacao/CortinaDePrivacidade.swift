@@ -1,14 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// Uma janela opaca da própria cena cobre a raiz e todas as apresentações modais (A4).
-/// Os avisos síncronos do UIKit mostram a cortina antes da foto do seletor de apps;
-/// somente a reativação da cena a esconde. A janela nunca se torna chave nem entra no VoiceOver.
+/// Uma janela opaca da própria cena cobre a raiz e todas as apresentações modais em segundo plano (A4).
+/// Os avisos síncronos do UIKit mostram a cortina em `didEnterBackground` (sem cobrir Central de Notificações,
+/// Central de Controle nem `.inactive` transitório); a reativação da cena (`didActivate`) a esconde.
+/// A janela nunca se torna chave nem entra no VoiceOver.
 public struct CortinaDePrivacidade: ViewModifier {
     public init() {}
 
     nonisolated public static func esconde(_ fase: ScenePhase) -> Bool {
-        fase != .active
+        fase == .background
     }
 
     public func body(content: Content) -> some View {
@@ -53,11 +54,10 @@ private final class AncoraDaCortina: UIView {
         janela.rootViewController = controlador
         cortina = janela
 
-        observar(UIScene.willDeactivateNotification, na: novaCena, esconderConteudo: true)
         observar(UIScene.didEnterBackgroundNotification, na: novaCena, esconderConteudo: true)
         observar(UIScene.willEnterForegroundNotification, na: novaCena, esconderConteudo: true)
         observar(UIScene.didActivateNotification, na: novaCena, esconderConteudo: false)
-        atualizar(esconderConteudo: novaCena.activationState != .foregroundActive)
+        atualizar(esconderConteudo: novaCena.activationState == .background)
     }
 
     private func observar(_ aviso: Notification.Name, na cena: UIWindowScene, esconderConteudo: Bool) {
