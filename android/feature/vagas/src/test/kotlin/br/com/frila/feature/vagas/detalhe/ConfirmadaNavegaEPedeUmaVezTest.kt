@@ -70,7 +70,7 @@ class ConfirmadaNavegaEPedeUmaVezTest {
           "candidatura_id": "c1",
           "posicao_id": "p1",
           "turno_id": "t1",
-          "contato": { "nome": "Zé da Silva", "telefone": "61988887777" }
+          "contato": null
         }
     """.trimIndent()
 
@@ -136,7 +136,7 @@ class ConfirmadaNavegaEPedeUmaVezTest {
                     TelaDetalheVaga(
                         viewModel = viewModel,
                         verificarPermissaoNotificacao = { contagem.consultasDePermissao++; false },
-                        aoNavegarParaConfirmada = { _, _ -> contagem.navegacoes++ },
+                        aoNavegarParaConfirmada = { _ -> contagem.navegacoes++ },
                     )
                 } else {
                     TelaDetalheVaga(
@@ -144,7 +144,7 @@ class ConfirmadaNavegaEPedeUmaVezTest {
                         verificarPermissaoNotificacao = { contagem.consultasDePermissao++; false },
                         jaPediuNaSessao = { false },
                         marcarPediuNaSessao = {},
-                        aoNavegarParaConfirmada = { _, _ -> contagem.navegacoes++ },
+                        aoNavegarParaConfirmada = { _ -> contagem.navegacoes++ },
                     )
                 }
             }

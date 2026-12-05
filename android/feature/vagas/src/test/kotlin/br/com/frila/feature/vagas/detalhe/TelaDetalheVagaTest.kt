@@ -162,7 +162,45 @@ class TelaDetalheVagaTest {
     }
 
     @Test
-    fun `ao candidatar-se em modo urgencia confirma e exibe cartao de contato`() {
+    fun `ao candidatar-se em modo urgencia com contato nulo confirma e nao mostra contato`() {
+        runBlocking {
+            val respostaJson = """
+                {
+                  "estado": "confirmada",
+                  "candidatura_id": "c1",
+                  "posicao_id": "p1",
+                  "turno_id": "t1",
+                  "contato": null
+                }
+            """.trimIndent()
+            val vaga = criarVaga(modo = "urgencia")
+            val viewModel = criarViewModel(vaga, respostaJson = respostaJson)
+
+            compose.setContent {
+                FrilaTheme {
+                    TelaDetalheVaga(viewModel = viewModel)
+                }
+            }
+
+            viewModel.candidatar().join()
+            compose.waitForIdle()
+
+            // Mensagem de sucesso com LiveRegionMode.Polite para TalkBack
+            compose.onNodeWithText("Candidatura confirmada!")
+                .assertExists()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+            // Sem lugar para contato na tela
+            assertEquals(0, compose.onAllNodesWithText("Contato confirmado").fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodesWithText("Telefone", substring = true).fetchSemanticsNodes().size)
+
+            // Botão atualiza texto e fica desabilitado
+            compose.onNodeWithText("Candidatura confirmada").assertExists().assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun `mesmo que o servidor antigo mande contato na resposta confirmada a tela nao mostra contato`() {
         runBlocking {
             val respostaJson = """
                 {
@@ -188,18 +226,10 @@ class TelaDetalheVagaTest {
             viewModel.candidatar().join()
             compose.waitForIdle()
 
-            // Mensagem de sucesso com LiveRegionMode.Polite para TalkBack
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.")
-                .assertExists()
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-
-            // Contato confirmado visível
-            compose.onNodeWithText("Contato confirmado").assertExists()
-            compose.onNodeWithText("Nome: Zé da Silva").assertExists()
-            compose.onNodeWithText("Telefone: 61988887777").assertExists()
-
-            // Botão atualiza texto e fica desabilitado
-            compose.onNodeWithText("Candidatura confirmada").assertExists().assertIsNotEnabled()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
+            assertEquals(0, compose.onAllNodesWithText("Contato confirmado").fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodesWithText("Nome: Zé da Silva").fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodesWithText("Telefone: 61988887777").fetchSemanticsNodes().size)
         }
     }
 
@@ -352,7 +382,7 @@ class TelaDetalheVagaTest {
             assertEquals(1, pedidos)
             assertEquals(concedida, resultado)
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.").assertExists()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
         }
     }
 
@@ -420,7 +450,7 @@ class TelaDetalheVagaTest {
             assertEquals(0, pedidosLauncher)
             assertEquals(false, resultadoRecebido)
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.").assertExists()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
         }
     }
 
@@ -486,7 +516,7 @@ class TelaDetalheVagaTest {
             vm.candidatar().join()
             compose.waitForIdle()
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.").assertExists()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
         }
     }
 
@@ -518,7 +548,7 @@ class TelaDetalheVagaTest {
             compose.waitForIdle()
 
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.").assertExists()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
         }
     }
 
@@ -617,7 +647,7 @@ class TelaDetalheVagaTest {
                     TelaDetalheVaga(
                         viewModel = viewModel,
                         verificarPermissaoNotificacao = { false },
-                        aoNavegarParaConfirmada = { _, _ -> navegacoesConfirmadas++ },
+                        aoNavegarParaConfirmada = { _ -> navegacoesConfirmadas++ },
                     )
                 }
                 if (passo < 0) Unit
@@ -836,7 +866,7 @@ class TelaDetalheVagaTest {
     // ── O selo Aguardando resposta (DLjTVc2e, item 151) ───────────────────────────────────────────────────────────────
 
     private val respostaPendente = """{"estado": "pendente", "candidatura_id": "c1", "posicao_id": null, "turno_id": null, "contato": null}"""
-    private val respostaConfirmada = """{"estado": "confirmada", "candidatura_id": "c1", "posicao_id": "p1", "turno_id": "t1", "contato": {"nome": "Zé", "telefone": "61988887777"}}"""
+    private val respostaConfirmada = """{"estado": "confirmada", "candidatura_id": "c1", "posicao_id": "p1", "turno_id": "t1", "contato": null}"""
 
     private fun candidatarEm(modo: String, resposta: String): DetalheVagaViewModel {
         val viewModel = criarViewModel(criarVaga(modo = modo), respostaJson = resposta)
