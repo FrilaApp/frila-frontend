@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Frila API
-  version: 0.2.122
+  version: 0.2.123
   summary: Contrato entre o app do Frila, em iOS, Android e web, e o backend no Supabase.
   description: |
     Contrato escrito **antes** do backend (decisão B16, 21/09/2026), para que iOS, Android e web
@@ -116,6 +116,45 @@ info:
     | 429 | `limite_excedido` | Limite de requisições |
 
     ## Estado
+
+    **Versão 0.2.123, de 04/12/2026.** Cadastro sem telefone (`frila-backend` #396), só no contrato.
+    Decisão do Cauê de 04/12/2026: "vamos parar de pedir o telefone no cadastro". Desde 04/11/2026 o
+    Frila não troca contato entre as partes e, desde a 0.2.122, nenhuma resposta traz o contato da
+    outra parte: o telefone deixou de ter uso no produto. **O servidor ainda não mudou:** até o PR do
+    `frila-backend` desta frente ele segue como na 0.2.122, exigindo o telefone no cadastro.
+
+    - **`criar_conta`:** o `telefone` deixa de ser obrigatório e de ser pedido. Os três apps (iOS,
+      Android e web) param de mandar o campo: ele some do corpo, nem vazio nem `null`. O contrato o
+      mantém como **opcional e `deprecated`**, e o servidor o **ignora**: não confere o formato, não o
+      guarda e não recusa a chamada. Fica no esquema porque o PostgREST responde `404` (`PGRST202`) à
+      chamada que traz um argumento que a função não conhece; o servidor que o tirasse do pedido
+      quebraria o app já instalado que ainda o manda. Ignorar, em vez de guardar, é minimização: o
+      dado não tem mais finalidade (LGPD, art. 6º, III). A justificativa "porque é o contato do turno
+      (RN10)" sai do texto.
+    - **Respostas:** nenhuma devolve o telefone de ninguém. `Usuario.telefone`, que `criar_conta` e
+      `minha_conta` usam, **continua obrigatório e continua texto, mas o servidor manda sempre `""`**:
+      nunca o número, haja ou não telefone gravado. A chave fica por compatibilidade: os apps já
+      instalados leem o campo como texto obrigatório (iOS `UsuarioDTO.telefone: String`, Android
+      `UsuarioDto.telefone: String`), e sem a chave, ou com `null`, o app da loja falharia ao ler a
+      conta e o login quebraria. O campo fica `deprecated`, o esquema diz o valor (`const: ""`) e a
+      chave só sai numa versão que exija um app novo (hoje não há versão mínima).
+    - **`exportar-meus-dados`:** o titular continua recebendo o telefone que tem guardado, se tiver,
+      porque é dado dele (LGPD, art. 18). `MeusDados.conta` passa a usar o esquema novo
+      `UsuarioExportado`, que é o `Usuario` com `telefone` opcional (formato E.164 ou `null`). Conta
+      criada daqui em diante não tem telefone, e o servidor devolve `telefone: null`.
+    - **Telefones já gravados:** ficam na base, sem aparecer a ninguém. Apagá-los é irreversível e só
+      acontece depois do parecer da Bússola e do OK do Cauê.
+
+    **Compatibilidade.** Compatível com o app já instalado: o pedido fica mais permissivo (o campo
+    segue aceito) e, na resposta, a chave e o tipo não mudam, só o valor (sempre vazio). Por isso não
+    há exceção nova no `api/README.md`. Os apps novos, nos PRs do `frila-frontend` desta frente,
+    deixam de mandar o telefone e aceitam a chave ausente, `null` ou `""`; tirar a chave da resposta é
+    uma versão futura, que só vale com versão mínima nova do app. Não foi conferido se o app da loja
+    é exatamente o código lido na `main` do `frila-frontend`.
+
+    **Fica de fora:** o esquema `Contato` continua `deprecated`, só para os clientes já gerados; o evento
+    de telemetria `contato_aberto` segue no enum, sem uso; a Política de Privacidade e os Termos não
+    mudam aqui (a Bússola propõe o texto, com o OK do Cauê).
 
     **Versão 0.2.122, de 30/11/2026.** Fase 2 do contato fora do app (`frila-backend` #396), só no
     contrato. Executa a decisão de produto de 04/11/2026 (Fabrício e Cauê), anunciada na 0.2.49:
@@ -2405,11 +2444,11 @@ paths:
       description: |
         Cria a linha de `usuario` ligada à conta de autenticação do chamador. O e-mail vem da conta
         já confirmada pelo código. O perfil (`profissional` ou `contratante`) é gravado aqui e não
-        muda depois (RN25): para usar o outro perfil, a pessoa cria outra conta, com outro e-mail. O
-        telefone é obrigatório, porque é o contato do turno (RN10); o banco confere só o formato, sem
-        verificação por SMS, e o mesmo número pode estar em outra conta. A maioridade é verificada
-        no banco pela data de nascimento, e não por um booleano enviado pela tela (RN20). Nenhum
-        documento é pedido aqui (RN14).
+        muda depois (RN25): para usar o outro perfil, a pessoa cria outra conta, com outro e-mail. **Desde
+        a 0.2.123 o telefone não é pedido:** o Frila não troca contato entre as partes. Os apps não
+        mandam o campo; se algum app já instalado ainda o mandar, o servidor o ignora (não confere, não
+        guarda, não recusa). A maioridade é verificada no banco pela data de nascimento, e não por um
+        booleano enviado pela tela (RN20). Nenhum documento é pedido aqui (RN14).
 
         Se o app consultou a faixa etária do aparelho (Declared Age Range), envia o resultado
         em `sinal_idade`. O servidor guarda só a faixa, o método e o instante da aferição —
@@ -2433,7 +2472,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [perfil, nome, telefone, nascimento, termos_versao]
+              required: [perfil, nome, nascimento, termos_versao]
               properties:
                 perfil:
                   $ref: '#/components/schemas/PerfilConta'
@@ -2441,7 +2480,14 @@ paths:
                   type: string
                   minLength: 2
                 telefone:
-                  $ref: '#/components/schemas/Telefone'
+                  deprecated: true
+                  type: [string, 'null']
+                  description: |
+                    0.2.123. Não é mais pedido: os apps não mandam o campo, e o servidor ignora o que
+                    vier (qualquer texto, inclusive vazio ou fora do formato E.164): não confere, não
+                    guarda e não recusa a chamada. Fica no esquema só para o app já instalado que
+                    ainda o manda, porque o PostgREST responde `404` (`PGRST202`) à chamada com um
+                    argumento que a função desconhece.
                 nascimento:
                   type: string
                   format: date
@@ -8207,7 +8253,15 @@ components:
         nome:
           type: string
         telefone:
-          $ref: '#/components/schemas/Telefone'
+          deprecated: true
+          type: string
+          const: ''
+          description: |
+            0.2.123. Descontinuado: o servidor manda sempre `""`, nunca o número, haja ou não telefone
+            gravado. A chave fica obrigatória só porque os apps já instalados leem o campo como texto
+            obrigatório (iOS e Android); os apps novos a ignoram e aceitam a chave ausente, `null` ou
+            `""`. Sai numa versão futura, com versão mínima nova do app. Quem quer o telefone que tem
+            guardado o recebe em `exportar-meus-dados` (`UsuarioExportado`).
         email:
           type: string
           format: email
@@ -8228,6 +8282,41 @@ components:
             definição obrigatória de senha antes de acessar o produto. Opcional para compatibilidade
             com versões anteriores.
           type: boolean
+    UsuarioExportado:
+      type: object
+      required: [id, perfil, nome, email, nascimento, estado]
+      description: |
+        0.2.123. A conta do titular dentro de `MeusDados` (`exportar-meus-dados`). É o `Usuario` com uma
+        diferença: o telefone que o titular tem guardado **volta aqui**, porque é dado dele (LGPD,
+        art. 18). Conta criada depois da 0.2.123 não tem telefone, e o servidor devolve `telefone: null` (o esquema tolera a chave ausente).
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        perfil:
+          $ref: '#/components/schemas/PerfilConta'
+        nome:
+          type: string
+        telefone:
+          description: |
+            O telefone guardado do titular, em E.164; `null` quando ele não tem (o esquema tolera a chave ausente). É a única
+            resposta do contrato que ainda traz telefone.
+          oneOf:
+            - $ref: '#/components/schemas/Telefone'
+            - type: 'null'
+        email:
+          type: string
+          format: email
+        nascimento:
+          type: string
+          format: date
+        estado:
+          $ref: '#/components/schemas/EstadoConta'
+        termos_versao:
+          type: string
+          description: Como em `Usuario.termos_versao`.
+        precisa_definir_senha:
+          type: boolean
+          description: Como em `Usuario.precisa_definir_senha`.
     EstadoAutenticacao:
       type: object
       required: [autenticado, dispositivo_verificado, precisa_definir_senha, tem_conta]
@@ -10312,7 +10401,7 @@ components:
         gerado_em:
           $ref: '#/components/schemas/Instante'
         conta:
-          $ref: '#/components/schemas/Usuario'
+          $ref: '#/components/schemas/UsuarioExportado'
         perfil_profissional:
           description: |
             0.2.58. O perfil do titular no mesmo objeto que `/rpc/meu_perfil_detalhado` devolve, para

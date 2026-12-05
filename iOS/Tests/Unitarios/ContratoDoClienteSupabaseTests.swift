@@ -159,7 +159,7 @@ struct ContratoDoClienteSupabaseTests {
         #expect(corpo["telefone"] == nil)
         #expect(corpo == (try ContratoTests.fixture("requisicao-criar-conta")))
         #expect(conta.nome == "Ana Cunha")
-        #expect(conta.telefone == "+5561988887777")
+        #expect(conta.telefone == nil)
         #expect(conta.email == "ana.cunha@frila.app")
         #expect(conta.nascimento == (try DataCivil(ano: 1998, mes: 4, dia: 12)))
         #expect(conta.estado == .ativa)

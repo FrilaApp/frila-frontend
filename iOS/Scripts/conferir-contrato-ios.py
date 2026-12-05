@@ -465,7 +465,8 @@ def conferir_dtos(
         "Telefone",
         "Uuid",
     }
-    RAW_PAYLOADS = {"MeusDados"}
+    # UsuarioExportado (0.2.123) só existe dentro de MeusDados, que o app repassa sem ler.
+    RAW_PAYLOADS = {"MeusDados", "UsuarioExportado"}
 
     # Mapeamento de apelidos para schemas cujos nomes em Swift diferem por convenção
     ALIAS_DTO = {
