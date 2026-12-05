@@ -52,31 +52,84 @@ struct ColarCodigoTests {
         CodigoViewModel(api: ApiClienteEmMemoria(cenario: .primeiroAcesso), email: "novo@frila.app")
     }
 
-    @Test("Colar preenche o campo com o código extraído")
+    @Test("Colagem nativa preenche o campo com o código extraído")
     func preenche() {
         let vm = criar()
-        vm.colar(["Seu código: 123-456"])
+        vm.codigo = "Seu código: 123-456"
         #expect(vm.codigo == "123456")
         #expect(vm.codigoValido)
         #expect(vm.avisoDeColagem == nil)
     }
 
-    @Test("Sem código válido: não preenche e avisa")
+    @Test("Colagem nativa sem código válido mantém o valor anterior e avisa")
     func semCodigo() {
         let vm = criar()
         vm.codigo = "12"
-        vm.colar(["nada por aqui"])
+        vm.codigo = "12nada por aqui"
         #expect(vm.codigo == "12")
         #expect(vm.avisoDeColagem != nil)
     }
 
-    @Test("Lista vazia avisa e um colar bom depois limpa o aviso")
-    func listaVazia() {
+    @Test("Colagem nativa válida depois de aviso limpa o aviso")
+    func limpaAvisoAoColarCodigoValido() {
         let vm = criar()
-        vm.colar([])
+        vm.codigo = "nada por aqui"
+        #expect(vm.codigo == "")
         #expect(vm.avisoDeColagem != nil)
-        vm.colar(["654321"])
+        vm.codigo = "654321"
         #expect(vm.avisoDeColagem == nil)
         #expect(vm.codigo == "654321")
+    }
+
+    @Test("Colagem direta no campo extrai o código de texto com espaços ou sujeira sem enviar")
+    func colagemDiretaNoCampo() async {
+        let vm = criar()
+        vm.codigo = "Seu código: 123 456"
+        #expect(vm.codigo == "123456")
+        #expect(vm.codigoValido)
+        #expect(!vm.carregando)
+
+        vm.codigo = "Pedido 99: 654-321"
+        #expect(vm.codigo == "654321")
+        #expect(!vm.carregando)
+    }
+
+    @Test("Colagem ambígua ou com dígitos demais rejeita, preserva valor anterior e avisa")
+    func rejeitaAmbiguaOuLonga() {
+        let vm = criar()
+        vm.codigo = "12"
+
+        vm.codigo = "123456 ou 654321"
+        #expect(vm.codigo == "12")
+        #expect(vm.avisoDeColagem != nil)
+
+        vm.codigo = "1234567"
+        #expect(vm.codigo == "12")
+        #expect(vm.avisoDeColagem != nil)
+
+        vm.codigo = "12 abc 3456"
+        #expect(vm.codigo == "12")
+        #expect(vm.avisoDeColagem != nil)
+
+        vm.codigo = "123456"
+        #expect(vm.codigo == "123456")
+        #expect(vm.avisoDeColagem == nil)
+
+        vm.codigo = "123456 ou 654321"
+        #expect(vm.codigo == "123456")
+        #expect(vm.avisoDeColagem != nil)
+
+        vm.codigo = "654321"
+        #expect(vm.codigo == "654321")
+        #expect(vm.avisoDeColagem == nil)
+    }
+
+    @Test("Digitação manual do sétimo dígito trunca sem aviso de colagem")
+    func digitacaoManualSetimoDigito() {
+        let vm = criar()
+        vm.codigo = "123456"
+        vm.codigo = "1234567"
+        #expect(vm.codigo == "123456")
+        #expect(vm.avisoDeColagem == nil)
     }
 }

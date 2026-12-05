@@ -1,8 +1,8 @@
 import FrilaDominio
 import SwiftUI
 
-/// Confirmação do código (#13, T6b do redesign): título, as seis caixas, o Colar do sistema, o reenvio e, ancorados
-/// embaixo, a mensagem do envio e o botão "Entrar". Sem a ilustração do Fabrício (precisaria de asset novo).
+/// Confirmação do código (#13, T6b): título, campo único visível de 6 dígitos (colagem pelo menu nativo),
+/// reenvio e, ancorados embaixo, a mensagem do envio e o botão "Entrar". Sem a ilustração do Fabrício (precisaria de asset novo).
 public struct TelaCodigo: View {
     @Bindable var viewModel: CodigoViewModel
     var aoVoltar: () -> Void
@@ -10,13 +10,9 @@ public struct TelaCodigo: View {
     @FocusState private var campoFocado: Bool
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
-    /// 56 pt: o passo da grade de 8 acima do campo de 48, para o dígito em `.title2` respirar.
-    private static let alturaDaCaixa: CGFloat = 56
-    /// O Colar do sistema cresce por escala (1,85 dá o alvo de 48 pt); o quadro reserva o lugar dele.
-    private static let escalaDoColar: CGFloat = 1.85
-    @ScaledMetric(relativeTo: .body) private var alturaDoBotaoColar: CGFloat = 26 * 1.85
     @State private var concluido = false
     @State private var codigoComErro: String?
+    @State private var textoCampo: String = ""
 
     public init(
         viewModel: CodigoViewModel,
@@ -41,13 +37,10 @@ public struct TelaCodigo: View {
                             .foregroundStyle(FrilaCor.textoSecundario)
                             .padding(.top, FrilaEspaco.grupo)
 
-                        // Seis caixas de código
-                        caixasDeCodigo
+                        // Campo único visível de código
+                        campoDeCodigo
                             .padding(.top, FrilaEspaco.item)
                             .id(Self.idDasCaixas)
-
-                        botaoColar
-                            .padding(.top, FrilaEspaco.bloco)
 
                         // Reenvio (logo abaixo das caixas)
                         blocoReenvio
@@ -134,10 +127,20 @@ public struct TelaCodigo: View {
                     }
                 }
                 .onAppear {
-                    campoFocado = true
                     #if DEBUG
                     aplicarEstadoCapturaSeNecessario()
                     #endif
+                }
+                .task {
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("sem-teclado") {
+                        return
+                    }
+                    #endif
+                    try? await Task.sleep(for: .milliseconds(350))
+                    if !Task.isCancelled {
+                        campoFocado = true
+                    }
                 }
                 .onChange(of: viewModel.erro) { _, novoErro in
                     if novoErro != nil, viewModel.erroRejeitaOCodigo {
@@ -193,74 +196,45 @@ public struct TelaCodigo: View {
         codigoComErro != nil && codigoComErro == viewModel.codigo && viewModel.erro != nil
     }
 
-    private var caixasDeCodigo: some View {
-        ZStack {
-            // Campo invisível para captura de teclado e colagem
-            TextField(text: $viewModel.codigo, prompt: Text("Código de acesso", bundle: bundleApresentacao)) {
-                Text("Código de acesso", bundle: bundleApresentacao)
-            }
-            .keyboardType(.numberPad)
-            .textContentType(.oneTimeCode)
-            .focused($campoFocado)
-            .opacity(0.01)
-            .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
-            .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
-            .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
-            .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
-            .accessibilityIdentifier("codigo-campo")
-
-            // Seis caixas de código: a da vez tem o contorno de 2 pt em tinta, como o foco dos campos; com erro, todas.
-            HStack(spacing: FrilaEspaco.item) {
-                ForEach(0..<6, id: \.self) { indice in
-                    let caractere = caractereNoIndice(indice)
-                    let estaAtiva = campoFocado && indice == viewModel.codigo.count
-                    let destacada = temErroNoCodigo || estaAtiva
-
-                    Text(verbatim: caractere)
-                        .font(Font.title2.weight(.semibold).monospacedDigit())
-                        .minimumScaleFactor(0.8)
-                        .lineLimit(1)
-                        .foregroundStyle(FrilaCor.texto)
-                        .frame(maxWidth: .infinity, minHeight: Self.alturaDaCaixa)
-                        .background(FrilaCor.superficieDoCampo, in: RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-                                .strokeBorder(destacada ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: destacada ? 2 : 1)
-                        )
-                        .accessibilityHidden(true)
-                }
-            }
-            .accessibilityHidden(true)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                campoFocado = true
-            }
+    private var campoDeCodigo: some View {
+        TextField(
+            text: $textoCampo,
+            prompt: Text(verbatim: "")
+        ) {
+            Text("Código de acesso", bundle: bundleApresentacao)
         }
-        .frilaFormField(id: "codigo-acesso", isFocused: campoFocado, onDismiss: { campoFocado = false })
-    }
-
-    /// Controle nativo: cola sem o aviso "Permitir colar" e sem ler a área de transferência por baixo dos panos.
-    /// O sistema só aceita tinta, forma e rótulo; o tamanho vem da escala, a partir da borda esquerda, e o quadro reserva
-    /// o lugar dele (valor padrão da chave "Tamanho do Colar" do Laboratório do Fabrício: alvo, 1,85). Com texto grande
-    /// ele fica no tamanho do sistema, que já passa do alvo.
-    private var botaoColar: some View {
-        PasteButton(payloadType: String.self) { textos in
-            viewModel.colar(textos)
-        }
-        .labelStyle(.titleAndIcon)
-        .buttonBorderShape(.capsule)
+        .textFieldStyle(.plain)
+        .font(Font.title2.weight(.semibold).monospacedDigit())
+        .foregroundStyle(FrilaCor.texto)
         .tint(FrilaCor.texto)
-        // Com texto grande o próprio controle já cresce (e passa dos 48 pt): sem a escala extra, ele cabe na largura.
-        .scaleEffect(tamanhoDoTexto.isAccessibilitySize ? 1 : Self.escalaDoColar, anchor: .leading)
-        .frame(height: tamanhoDoTexto.isAccessibilitySize ? nil : alturaDoBotaoColar, alignment: .leading)
-        .accessibilityLabel(Text("Colar código", bundle: bundleApresentacao))
-        .accessibilityIdentifier("codigo-colar")
-    }
-
-    private func caractereNoIndice(_ indice: Int) -> String {
-        guard indice < viewModel.codigo.count else { return "" }
-        let index = viewModel.codigo.index(viewModel.codigo.startIndex, offsetBy: indice)
-        return String(viewModel.codigo[index])
+        .keyboardType(.numberPad)
+        .textContentType(.oneTimeCode)
+        .focused($campoFocado)
+        .frame(maxWidth: .infinity, minHeight: FrilaMetrica.alvo, alignment: .leading)
+        .caixaDoCampoFrila(emFoco: campoFocado || temErroNoCodigo)
+        .accessibilityLabel(Text("Código de acesso", bundle: bundleApresentacao))
+        .accessibilityValue(viewModel.textoAcessibilidadeCodigo)
+        .accessibilityHint(Text("Digite os seis números enviados para seu e-mail", bundle: bundleApresentacao))
+        .accessibilityIdentifier("codigo-campo")
+        .frilaFormField(id: "codigo-acesso", isFocused: campoFocado, onDismiss: { campoFocado = false })
+        .onAppear {
+            if textoCampo != viewModel.codigo {
+                textoCampo = viewModel.codigo
+            }
+        }
+        .onChange(of: textoCampo) { _, novo in
+            if viewModel.codigo != novo {
+                viewModel.codigo = novo
+            }
+            if textoCampo != viewModel.codigo {
+                textoCampo = viewModel.codigo
+            }
+        }
+        .onChange(of: viewModel.codigo) { _, novo in
+            if textoCampo != novo {
+                textoCampo = novo
+            }
+        }
     }
 
     private var textoContagemReenvio: String {

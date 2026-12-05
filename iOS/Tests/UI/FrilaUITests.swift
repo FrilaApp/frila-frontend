@@ -674,7 +674,7 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(elemento.isHittable)
     }
 
-    func testTelaDoCodigoTemBotaoColarComRotuloEAlvoMinimo() {
+    func testTelaDoCodigoSemBotaoColarComAlvoMinimo() {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_ENTRADA", "-FRILA_SCENARIO", "primeiro-acesso"]
         app.launch()
@@ -689,15 +689,55 @@ final class AutenticacaoUITests: XCTestCase {
         let tfCodigo = app.textFields["Código de acesso"]
         XCTAssertTrue(tfCodigo.waitForExistence(timeout: 10))
 
-        // O controle nativo de colar existe, com o rótulo do VoiceOver e alvo de pelo menos 44 pt
-        let colar = app.buttons["Colar código"]
-        XCTAssertTrue(colar.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertGreaterThanOrEqual(colar.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(colar.frame.width, 44)
+        // O botão grande Colar foi removido; o campo único mantém alvo >= 44 pt, rótulo e sem placeholder "000000"
+        XCTAssertFalse(app.buttons["Colar código"].exists)
+        XCTAssertNotEqual(tfCodigo.placeholderValue, "000000")
+        XCTAssertGreaterThanOrEqual(tfCodigo.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(tfCodigo.frame.width, 44)
 
-        // A tela continua funcionando: digitar o código segue valendo como antes
-        tfCodigo.tap()
-        tfCodigo.typeText("123456")
+        // Ao abrir a tela, o campo deve adquirir foco automaticamente sem toque corretivo
+        let focouNaAbertura = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hasKeyboardFocus == 1"),
+            object: tfCodigo
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [focouNaAbertura], timeout: 3),
+            .completed,
+            "Campo de código deve iniciar focado ao abrir a tela"
+        )
+
+        // Tocar nas áreas internas do campo (esquerda, centro, direita) deve focar imediatamente após confirmar desfoco
+        let pontos: [(String, CGVector)] = [
+            ("esquerda", CGVector(dx: 0.08, dy: 0.5)),
+            ("centro", CGVector(dx: 0.5, dy: 0.5)),
+            ("direita", CGVector(dx: 0.92, dy: 0.5))
+        ]
+        for (nome, vetor) in pontos {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+            let desfocou = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "hasKeyboardFocus == 0"),
+                object: tfCodigo
+            )
+            XCTAssertEqual(
+                XCTWaiter.wait(for: [desfocou], timeout: 3),
+                .completed,
+                "Campo deve perder o foco antes do toque na borda \(nome)"
+            )
+            tfCodigo.coordinate(withNormalizedOffset: vetor).tap()
+            let focou = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "hasKeyboardFocus == 1"),
+                object: tfCodigo
+            )
+            XCTAssertEqual(
+                XCTWaiter.wait(for: [focou], timeout: 3),
+                .completed,
+                "Tocar na borda \(nome) do campo de código deve focar o teclado imediatamente"
+            )
+        }
+        tfCodigo.typeText("1234")
+        tfCodigo.typeText("abc")
+        XCTAssertEqual(tfCodigo.value as? String, "1, 2, 3, 4", "Letras inválidas não devem permanecer visíveis no campo focado")
+        tfCodigo.typeText("56")
         if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
             app.buttons["codigo-entrar"].tap()
         }
