@@ -241,6 +241,7 @@ public extension View {
 /// grupo, é de quem monta a tela. `emFoco` vem do `@FocusState` da tela, para o campo não ter um foco só dele.
 public struct CampoFrila: View {
     @Environment(\.erroDeCampoFrila) private var erroDeCampo
+    @FocusState private var focoDaBorda: Bool
     private let titulo: Text
     private let emFoco: Bool
     @Binding private var texto: String
@@ -262,7 +263,8 @@ public struct CampoFrila: View {
             .textFieldStyle(.plain)
             .font(FrilaTipo.corpo)
             .foregroundStyle(FrilaCor.texto)
-            .caixaDoCampoFrila(emFoco: emFoco)
+            .focused($focoDaBorda)
+            .caixaDoCampoFrila(emFoco: emFoco) { focoDaBorda = true }
             .accessibilityLabel(titulo)
             .modifier(ErroLidoComoValor(texto: texto, erro: erroDeCampo))
     }
@@ -272,23 +274,82 @@ public struct CampoFrila: View {
 /// e o mesmo foco.
 public struct CaixaDoCampoFrila: ViewModifier {
     private let emFoco: Bool
+    private let aoTocar: (() -> Void)?
 
-    public init(emFoco: Bool = false) { self.emFoco = emFoco }
+    public init(emFoco: Bool = false, aoTocar: (() -> Void)? = nil) {
+        self.emFoco = emFoco
+        self.aoTocar = aoTocar
+    }
 
     public func body(content: Content) -> some View {
         let forma = RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-        content
+        let caixa = content
             .padding(.horizontal, FrilaEspaco.bloco)
             .padding(.vertical, FrilaEspaco.item)
             .frame(maxWidth: .infinity, minHeight: FrilaMetrica.alturaDoCampo, alignment: .leading)
             .background(FrilaCor.superficieDoCampo, in: forma)
             .overlay(forma.strokeBorder(emFoco ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: emFoco ? 2 : 1))
+            .contentShape(forma)
+
+        if let aoTocar {
+            caixa.onTapGesture(perform: aoTocar)
+        } else {
+            caixa
+        }
     }
 }
 
 public extension View {
-    func caixaDoCampoFrila(emFoco: Bool = false) -> some View {
-        modifier(CaixaDoCampoFrila(emFoco: emFoco))
+    func caixaDoCampoFrila(emFoco: Bool = false, aoTocar: (() -> Void)? = nil) -> some View {
+        modifier(CaixaDoCampoFrila(emFoco: emFoco, aoTocar: aoTocar))
+    }
+
+    /// Barra "OK" acima de teclados numéricos/decimais sem tecla Return.
+    func frilaBarraOkNoTeclado(quando ativo: Bool = true, fechar: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                if ativo {
+                    Spacer()
+                    Button(String(localized: "OK", bundle: bundleApresentacao)) {
+                        fechar()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Em testes de UI (`-FRILA_CADASTRO_UI_TEST`), registra a última URL aberta via `openURL` sem depender da rede.
+    func frilaRegistrarAberturaDeLinkUITest() -> some View {
+        modifier(FrilaRegistrarAberturaDeLinkUITestModifier())
+    }
+}
+
+private struct FrilaRegistrarAberturaDeLinkUITestModifier: ViewModifier {
+    @State private var ultimaURL: String = ""
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-FRILA_CADASTRO_UI_TEST") {
+            content
+                .environment(\.openURL, OpenURLAction { url in
+                    ultimaURL = url.absoluteString
+                    return .systemAction
+                })
+                .overlay(alignment: .topLeading) {
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityElement()
+                        .accessibilityIdentifier("ultima-url-aberta")
+                        .accessibilityValue(ultimaURL)
+                }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }
 

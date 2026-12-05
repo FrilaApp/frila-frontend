@@ -427,6 +427,9 @@ private struct FolhaDeChamadaDaBusca: View {
                             .focused($campoEmFoco, equals: .valor)
                             .keyboardType(.decimalPad)
                             .accessibilityIdentifier("busca-valor-total")
+                            .frilaFormField(id: "busca-valor-total", isFocused: campoEmFoco == .valor) {
+                                campoEmFoco = nil
+                            }
                         // B-124: só avisa; o envio não depende do aviso.
                         if let aviso = rascunho.avisoDoValor {
                             Text(verbatim: aviso)
@@ -454,6 +457,9 @@ private struct FolhaDeChamadaDaBusca: View {
                                    emFoco: campoEmFoco == .responsavel)
                             .focused($campoEmFoco, equals: .responsavel)
                             .accessibilityIdentifier("busca-responsavel")
+                            .frilaFormField(id: "busca-responsavel", isFocused: campoEmFoco == .responsavel) {
+                                campoEmFoco = nil
+                            }
                     }
                     campo(TextosChamadaDireta.recado) {
                         TextField(text: $rascunho.recado, axis: .vertical) { Text(verbatim: TextosChamadaDireta.recado) }
@@ -463,6 +469,9 @@ private struct FolhaDeChamadaDaBusca: View {
                             .lineLimit(3...6)
                             .focused($campoEmFoco, equals: .recado)
                             .caixaDoCampoFrila(emFoco: campoEmFoco == .recado)
+                            .frilaFormField(id: "busca-recado", isFocused: campoEmFoco == .recado) {
+                                campoEmFoco = nil
+                            }
                     }
                     if tamanhoDoTexto.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: FrilaEspaco.item) { acaoDoEnvio }
@@ -482,8 +491,10 @@ private struct FolhaDeChamadaDaBusca: View {
                     Button { fechar() } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
                 }
             }
+            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor) { campoEmFoco = nil }
             .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
         }
+        .frilaKeyboardDismissScope()
     }
 
     /// O que falta e o botão laranja. Ancorados embaixo; em texto de acessibilidade, no fim do formulário.

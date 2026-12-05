@@ -601,7 +601,7 @@ public struct TelaCadastroEstabelecimento: View {
                 emEdicao: $documentoEmEdicao,
                 formatar: { texto, _ in CadastroEstabelecimentoViewModel.formatarDocumento(texto) }
             )
-            .caixaDoCampoFrila(emFoco: documentoEmEdicao)
+            .caixaDoCampoFrila(emFoco: documentoEmEdicao) { documentoEmEdicao = true }
             .overlay(bordaDeErro(.documento))
             .frilaFormField(id: "cadastro-estabelecimento-documento", isFocused: documentoEmEdicao, onDismiss: { documentoEmEdicao = false })
 

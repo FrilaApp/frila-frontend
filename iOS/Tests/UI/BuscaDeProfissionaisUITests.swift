@@ -215,8 +215,19 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     /// Em AX5 os filtros ocupam a tela e a lista fica abaixo: rola até o elemento aparecer.
     private func procurar(_ elemento: XCUIElement, em app: XCUIApplication, paraBaixo: Bool = true) -> Bool {
         for _ in 0..<12 {
-            if elemento.exists && elemento.isHittable { return true }
-            if paraBaixo { app.swipeUp() } else { app.swipeDown() }
+            let teclado = app.keyboards.firstMatch
+            let livreDoTeclado = !paraBaixo || !teclado.exists || elemento.frame.maxY < teclado.frame.minY - 60
+            if elemento.exists && elemento.isHittable && livreDoTeclado { return true }
+            if paraBaixo {
+                if teclado.exists {
+                    let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                    de.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+                } else {
+                    app.swipeUp()
+                }
+            } else {
+                app.swipeDown()
+            }
         }
         return elemento.exists
     }

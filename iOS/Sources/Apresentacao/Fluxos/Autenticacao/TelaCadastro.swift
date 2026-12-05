@@ -74,6 +74,7 @@ public struct TelaCadastro: View {
             }
         }
         .frilaKeyboardDismissScope()
+        .frilaRegistrarAberturaDeLinkUITest()
     }
 
     /// A mensagem do erro e o botão, juntos: ancorados embaixo, ou no fim do conteúdo com texto grande.
@@ -182,7 +183,7 @@ public struct TelaCadastro: View {
                     emEdicao: $telefoneEmEdicao,
                     formatar: CadastroViewModel.formatarTelefone
                 )
-                .caixaDoCampoFrila(emFoco: telefoneEmEdicao)
+                .caixaDoCampoFrila(emFoco: telefoneEmEdicao) { telefoneEmEdicao = true }
                 .accessibilityLabel(Text("Telefone com WhatsApp", bundle: bundleApresentacao))
                 .frilaFormField(id: "cadastro-telefone", isFocused: telefoneEmEdicao, onDismiss: { telefoneEmEdicao = false })
                 .accessibilityIdentifier("cadastro-telefone")
@@ -211,7 +212,7 @@ public struct TelaCadastro: View {
                     emEdicao: $nascimentoEmEdicao,
                     formatar: CadastroViewModel.formatarDataNascimento
                 )
-                .caixaDoCampoFrila(emFoco: nascimentoEmEdicao)
+                .caixaDoCampoFrila(emFoco: nascimentoEmEdicao) { nascimentoEmEdicao = true }
                 .accessibilityLabel(Text("Data de nascimento", bundle: bundleApresentacao))
                 .frilaFormField(id: "cadastro-nascimento", isFocused: nascimentoEmEdicao, onDismiss: { nascimentoEmEdicao = false })
                 .accessibilityIdentifier("cadastro-nascimento")
