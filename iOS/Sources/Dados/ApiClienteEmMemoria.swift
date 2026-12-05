@@ -80,7 +80,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         case respostaInvalidaPublicacao = "resposta-invalida-publicacao"
         /// Painel com uma vaga vazia dentro da janela de alerta do contratante.
         case alertaVagaVazia = "alerta-vaga-vazia"
-        /// Painel com uma posição confirmada para testar perfil público e contato liberado.
+        /// Painel com uma posição confirmada para testar o perfil público do profissional.
         case painelContratante = "painel-contratante"
         /// Como `painelContratante`, com o profissional do turno já na equipe de confiança da casa (#24).
         case equipeDeConfiancaComMembro = "equipe-de-confianca-com-membro"
@@ -127,7 +127,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Como `candidaturaPendente`, mas a retirada não sai do aparelho: `retirar_candidatura` é sem rede.
         case retirarSemRede = "retirar-sem-rede"
         /// Conta de profissional que a casa escolheu na vaga de seleção: candidatura `aceita`, vaga
-        /// `preenchida` e o turno em Meus turnos, com o contato da casa (critério 1 do #10).
+        /// `preenchida` e o turno em Meus turnos (critério 1 do #10).
         case candidaturaEscolhida = "candidatura-escolhida"
         /// Conta de profissional cuja candidatura foi aceita na vaga de seleção, mas o turno foi cancelado (#10).
         case candidaturaComTurnoCancelado = "candidatura-com-turno-cancelado"
@@ -283,7 +283,6 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// Fotos cujo arquivo já foi expurgado: `pedir_nova_analise_midia` vira `expurgada`.
     private var midiasExpurgadas: Set<UUID> = []
     public private(set) var pedidosDeUploadDeMidia: [PedidoDeUploadDeMidia] = []
-    private let contatoDeExemplo: Contato
     private let perfilPublicoDeExemplo: PerfilPublico
     private var sessaoAtiva = false
     private var conta: Conta?
@@ -303,7 +302,6 @@ public actor ApiClienteEmMemoria: ApiCliente {
     private var estabelecimentos: [Estabelecimento]
     private var vagas: [Vaga]
     private var turnos: [Turno] = []
-    private var contatos: [UUID: Contato] = [:]
     /// As candidaturas da conta e as dos candidatos simulados (contrato 0.2.24). No modo seleção,
     /// reenviar devolve a mesma pendente; no modo urgência, cada confirmação guarda uma `aceita`.
     private var candidaturas: [CandidaturaGuardada] = []
@@ -492,7 +490,6 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 )
             )
             midias = Self.midiasIniciais(cenario, agora: relogio.agora)
-            contatoDeExemplo = try FixturesDoContrato.carregar("contato", como: ContratoAPI.ContatoDTO.self).dominio()
             perfilPublicoDeExemplo = try FixturesDoContrato.carregar("perfil-publico", como: ContratoAPI.PerfilPublicoDTO.self).dominio()
             candidatosDeExemplo = try FixturesDoContrato.carregar("candidatos", como: [ContratoAPI.CandidatoDTO].self).map { $0.dominio() }
             let usuario = try FixturesDoContrato.carregar("usuario", como: ContratoAPI.UsuarioDTO.self).dominio()
@@ -632,15 +629,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 let vaga = self.vagas.first {
                 let turnoID = UUID(uuidString: "82000000-0000-0000-0000-000000000001")!
                 let posicaoID = UUID(uuidString: "82000000-0000-0000-0000-000000000002")!
-                let contato = Contato(
-                    nome: perfilPublicoDeExemplo.nome,
-                    telefone: contatoDeExemplo.telefone,
-                    whatsappURL: contatoDeExemplo.whatsappURL,
-                    visivelAte: vaga.periodo.fim.addingTimeInterval(7 * 24 * 60 * 60)
-                )
                 let turnoExemplo = Turno(
                     id: turnoID, posicaoID: posicaoID, vaga: vaga.resumo,
-                    contraparte: perfilPublicoDeExemplo, contatoVisivelAte: contato.visivelAte,
+                    contraparte: perfilPublicoDeExemplo,
                     verificacao: cenario == .turnoNaoVerificadoContratante ? .naoVerificado
                         : (cenario == .painelContratante || (cenario == .equipeDeConfiancaComMembro || cenario.deChamada) || cenario == .checkinConfirmado || ehCicloContratante || cenario == .servidorAntigo) ? .verificado : .pendente,
                     valorAcordado: vaga.valor, podeAvaliar: false
@@ -656,7 +647,6 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     )
                 } else {
                     turnos = [turnoExemplo]
-                    contatos[turnoID] = contato
                     if cenario == .turnoNaoVerificadoContratante {
                         // O check-in manual que a casa não confirmou até o fim: o turno fecha não verificado.
                         checkins[turnoID] = ResultadoRegistro(
@@ -728,19 +718,14 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     )]
                     switch estado {
                     case .aceita:
-                        // O que `escolher_candidato` deixa para quem foi escolhido: o turno, com o
-                        // contato da casa liberado (RN10), e a vaga cheia.
+                        // O que `escolher_candidato` deixa para quem foi escolhido: o turno, sem contato
+                        // (0.2.122), e a vaga cheia.
                         let turnoID = UUID(uuidString: "84000000-0000-0000-0000-000000000001")!
-                        let visivelAte = selecao.periodo.fim.addingTimeInterval(7 * 24 * 60 * 60)
                         turnos = [Turno(
                             id: turnoID, posicaoID: UUID(uuidString: "84000000-0000-0000-0000-000000000002")!, vaga: selecao.resumo,
-                            contraparte: selecao.estabelecimento, contatoVisivelAte: visivelAte,
+                            contraparte: selecao.estabelecimento,
                             verificacao: .pendente, valorAcordado: selecao.valor, podeAvaliar: false
                         )]
-                        contatos[turnoID] = Contato(
-                            nome: selecao.estabelecimento.nome, telefone: contatoDeExemplo.telefone,
-                            whatsappURL: contatoDeExemplo.whatsappURL, visivelAte: visivelAte
-                        )
                         self.vagas[0] = Self.copia(selecao, posicoesAbertas: 0, estado: .preenchida)
                         if cenario == .candidaturaComTurnoCancelado {
                             candidaturas[0].turnoID = turnoID
@@ -754,7 +739,6 @@ public actor ApiClienteEmMemoria: ApiCliente {
                                 )
                             }
                             turnos = []
-                            contatos = [:]
                         }
                     case .recusada:
                         self.vagas[0] = Self.copia(selecao, posicoesAbertas: 0, estado: .preenchida)
@@ -781,13 +765,6 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     periodo: periodo,
                     valor: vaga.valor
                 )
-                let visivelAte = fim.addingTimeInterval(7 * 24 * 60 * 60)
-                let contato = Contato(
-                    nome: vaga.estabelecimento.nome,
-                    telefone: contatoDeExemplo.telefone,
-                    whatsappURL: contatoDeExemplo.whatsappURL,
-                    visivelAte: visivelAte
-                )
                 let checkinPresenca = Presenca(
                     instante: inicio,
                     tipo: .geolocalizado,
@@ -805,21 +782,18 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     posicaoID: posicaoID,
                     vaga: resumo,
                     contraparte: vaga.estabelecimento,
-                    contatoVisivelAte: visivelAte,
                     aCaminhoEm: inicio.addingTimeInterval(-30 * 60),
                     checkin: checkinPresenca,
                     checkout: checkoutPresenca,
                     verificacao: .verificado,
                     valorAcordado: vaga.valor,
-                    podeAvaliar: true,
-                    contato: contato
+                    podeAvaliar: true
                 )
                 if cenario == .profissionalServidorAntigo {
                     turnos.append(turnoEncerrado)
                 } else {
                     turnos = [turnoEncerrado]
                 }
-                contatos[turnoID] = contato
                 checkins[turnoID] = ResultadoRegistro(
                     turnoID: turnoID,
                     tipo: .geolocalizado,
@@ -846,26 +820,19 @@ public actor ApiClienteEmMemoria: ApiCliente {
                           estado: .cancelada, avaliacaoInformada: true, cancelamento: cancelamento)
                 }
                 turnos = []
-                contatos = [:]
             }
             if cenario == .turnoAvaliado, let turno = turnos.first {
                 avaliacoes[turno.id] = Avaliacao(turnoID: turno.id, resposta: false, criadaEm: relogio.agora)
             }
             if cenario.deTurnoConfirmado, let vaga = self.vagas.first {
-                // O turno que a candidatura confirmou, com o contato da casa liberado (RN10). A vaga
-                // perde uma posição aberta, como no backend; o cancelamento devolve uma nova (RN12).
+                // O turno que a candidatura confirmou, sem contato (0.2.122). A vaga perde uma posição
+                // aberta, como no backend; o cancelamento devolve uma nova (RN12).
                 let turnoID = UUID(uuidString: "23000000-0000-0000-0000-000000000001")!
                 let posicaoID = UUID(uuidString: "23000000-0000-0000-0000-000000000002")!
-                let contato = Contato(
-                    nome: vaga.estabelecimento.nome, telefone: contatoDeExemplo.telefone,
-                    whatsappURL: contatoDeExemplo.whatsappURL, visivelAte: vaga.periodo.fim.addingTimeInterval(7 * 24 * 60 * 60)
-                )
                 turnos = [Turno(
                     id: turnoID, posicaoID: posicaoID, vaga: vaga.resumo, contraparte: vaga.estabelecimento,
-                    contatoVisivelAte: contato.visivelAte, verificacao: .pendente, valorAcordado: vaga.valor,
-                    podeAvaliar: false, contato: contato
+                    verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false
                 )]
-                contatos[turnoID] = contato
                 self.vagas[0] = Self.comPosicoesAbertas(max(0, vaga.posicoesAbertas - 1), em: vaga)
             }
             if cenario == .turnoNaoVerificado, let vaga = self.vagas.first {
@@ -875,16 +842,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 let resumo = VagaResumo(id: vaga.id, funcao: vaga.funcao.nome, local: vaga.local,
                                         regiaoAdministrativa: vaga.regiaoAdministrativa,
                                         periodo: try Periodo(inicio: inicio, fim: fim), valor: vaga.valor)
-                let contato = Contato(nome: vaga.estabelecimento.nome, telefone: contatoDeExemplo.telefone,
-                                      whatsappURL: contatoDeExemplo.whatsappURL, visivelAte: fim.addingTimeInterval(7 * 24 * 3600))
                 // Check-in manual feito, que a casa não confirmou até o fim: a presença fica não verificada.
                 let checkin = Presenca(instante: inicio.addingTimeInterval(-2 * 60), tipo: .manual, distanciaMetros: nil)
                 turnos = [Turno(
                     id: turnoID, posicaoID: UUID(uuidString: "22000000-0000-0000-0000-000000000002")!, vaga: resumo,
-                    contraparte: vaga.estabelecimento, contatoVisivelAte: contato.visivelAte, checkin: checkin,
-                    verificacao: .naoVerificado, valorAcordado: vaga.valor, podeAvaliar: false, contato: contato
+                    contraparte: vaga.estabelecimento, checkin: checkin,
+                    verificacao: .naoVerificado, valorAcordado: vaga.valor, podeAvaliar: false
                 )]
-                contatos[turnoID] = contato
                 checkins[turnoID] = ResultadoRegistro(turnoID: turnoID, tipo: .manual, verificacao: .naoVerificado,
                                                       registradoEm: checkin.instante, distanciaMetros: nil)
             }
@@ -896,14 +860,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 let resumo = VagaResumo(id: vaga.id, funcao: vaga.funcao.nome, local: vaga.local,
                                         regiaoAdministrativa: vaga.regiaoAdministrativa,
                                         periodo: try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(6 * 3600)), valor: vaga.valor)
-                let contato = Contato(nome: vaga.estabelecimento.nome, telefone: contatoDeExemplo.telefone,
-                                      whatsappURL: contatoDeExemplo.whatsappURL, visivelAte: inicio.addingTimeInterval(7 * 24 * 3600))
                 turnos = [Turno(
                     id: turnoID, posicaoID: UUID(uuidString: "24000000-0000-0000-0000-000000000002")!, vaga: resumo,
-                    contraparte: vaga.estabelecimento, contatoVisivelAte: contato.visivelAte, verificacao: .pendente,
-                    valorAcordado: vaga.valor, podeAvaliar: false, contato: contato
+                    contraparte: vaga.estabelecimento, verificacao: .pendente,
+                    valorAcordado: vaga.valor, podeAvaliar: false
                 )]
-                contatos[turnoID] = contato
                 codigosDeCheckin[turnoID] = CodigoEmitido(
                     codigo: Self.codigosDeExemplo[0],
                     expiraEm: relogio.agora.addingTimeInterval(Self.validadeDoCodigoDeCheckin)
@@ -1174,7 +1135,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         guard let atual = conta else { throw erro("nao_encontrado") }
         let nova = Conta(
             id: atual.id, perfil: atual.perfil, nome: atual.nome,
-            telefone: alteracao.telefone ?? atual.telefone, email: alteracao.email ?? atual.email,
+            telefone: atual.telefone, email: alteracao.email ?? atual.email,
             nascimento: atual.nascimento, estado: atual.estado
         )
         conta = nova
@@ -1195,7 +1156,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
             throw erro("menor_de_idade")
         }
         let nova = Conta(
-            id: UUID(), perfil: cadastro.perfil, nome: cadastro.nome, telefone: cadastro.telefone,
+            id: UUID(), perfil: cadastro.perfil, nome: cadastro.nome,
             email: "voce@frila.app", nascimento: cadastro.nascimento, estado: .ativa
         )
         conta = nova
@@ -1885,7 +1846,6 @@ public actor ApiClienteEmMemoria: ApiCliente {
             posicaoID: posicaoID,
             vaga: vaga.resumo,
             contraparte: vaga.estabelecimento,
-            contatoVisivelAte: vaga.periodo.fim.addingTimeInterval(7 * 24 * 3600),
             verificacao: .pendente,
             valorAcordado: vaga.valor,
             podeAvaliar: false
@@ -2416,8 +2376,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         let reabertaPorAtraso = (posicoesReabertas[vagaID] ?? []).contains { posicoesReabertasPorAtraso.contains($0) }
             && agora < vaga.periodo.fim.addingTimeInterval(-60 * 60)
         guard vaga.periodo.inicio > agora || reabertaPorAtraso else { throw erro("vaga_encerrada") }
-        // Contrato 0.2.24: na vaga de seleção a candidatura fica pendente, sem posição, turno nem
-        // contato, e a vaga não aceita candidatura a partir de 24 h antes do início (RN24). A
+        // Contrato 0.2.24: na vaga de seleção a candidatura fica pendente, sem posição nem turno,
+        // e a vaga não aceita candidatura a partir de 24 h antes do início (RN24). A
         // exceção é a posição reposta em urgência (0.2.38, D4 e D5): nela a candidatura segue o
         // caminho da urgência, abaixo, e confirma na hora.
         if vaga.modo == .selecao, posicaoEmUrgenciaAberta(vagaID) == nil {
@@ -2440,16 +2400,13 @@ public actor ApiClienteEmMemoria: ApiCliente {
             return ResultadoCandidatura(estado: .pendente, candidaturaID: candidaturaID, posicaoID: nil, turnoID: nil)
         }
 
-        let visivelAte = vaga.periodo.fim.addingTimeInterval(7 * 24 * 60 * 60)
-        let contato = Contato(nome: vaga.estabelecimento.nome, telefone: contatoDeExemplo.telefone, whatsappURL: contatoDeExemplo.whatsappURL, visivelAte: visivelAte)
         // A posição que um cancelamento reabriu é ocupada com o id que o painel já mostrava.
         let posicaoID = ocuparPosicaoAberta(vagaID)
         let turno = Turno(
-            id: UUID(), posicaoID: posicaoID, vaga: vaga.resumo, contraparte: vaga.estabelecimento, contatoVisivelAte: visivelAte,
+            id: UUID(), posicaoID: posicaoID, vaga: vaga.resumo, contraparte: vaga.estabelecimento,
             verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false
         )
         turnos.append(turno)
-        contatos[turno.id] = contato
         vagas[indice] = Self.comPosicoesAbertas(vaga.posicoesAbertas - 1, em: vaga)
         // No modo urgência a candidatura já nasce aceita, e é assim que `minhas_candidaturas` a lista.
         let candidaturaID = UUID()
@@ -2593,15 +2550,6 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 avaliacaoLidaEm: Date()
             )
         }
-    }
-
-    public func contatoDoTurno(id: UUID) async throws -> Contato {
-        try verificarFalhaGeral()
-        guard let turno = turnos.first(where: { $0.id == id }), let contato = contatos[id] else { throw erro("nao_encontrado") }
-        // Contrato 0.2.9: com bloqueio entre as partes, o contato responde 404.
-        guard bloqueios[Alvo(turno.contraparte)] == nil else { throw erro("nao_encontrado") }
-        guard turno.contatoVisivel(em: relogio.agora) else { throw erro("contato_expirado") }
-        return contato
     }
 
     /// Segue `avisar_a_caminho` do backend (`20260930160000_avisar_a_caminho.sql`): o aviso já
@@ -3031,7 +2979,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     /// Segue `bloquear` do backend (`20260929100000_denunciar_e_bloquear.sql`): alvo que não existe é
     /// `404`, e bloquear de novo devolve o bloqueio que já existe. A partir daí as vagas da casa
-    /// bloqueada saem da lista, e detalhe, candidatura e contato respondem `404`. O `perfil_publico`
+    /// bloqueada saem da lista, e detalhe e candidatura respondem `404`. O `perfil_publico`
     /// também responde `404`, conforme o contrato 0.2.28. O alvo é do outro perfil: conta de profissional
     /// bloqueia estabelecimento, e conta de contratante, profissional; o contrário é `422
     /// campo_invalido`, com `alvo_tipo`, conferido antes de procurar o alvo.
@@ -3506,27 +3454,15 @@ public actor ApiClienteEmMemoria: ApiCliente {
     private func confirmarEscolha(candidatura indice: Int, vaga daVaga: Int) -> ResultadoConfirmacao {
         let vaga = vagas[daVaga]
         let escolhida = candidaturas[indice]
-        let visivelAte = vaga.periodo.fim.addingTimeInterval(7 * 24 * 60 * 60)
-        // O que a casa recebe na resposta: o contato do profissional, liberado pela escolha (RN10).
-        let contatoDoProfissional = Contato(
-            nome: escolhida.profissional.nome, telefone: contatoDeExemplo.telefone, whatsappURL: contatoDeExemplo.whatsappURL,
-            visivelAte: visivelAte
-        )
+        // A resposta não traz contato (0.2.122): o Frila não troca contato entre as partes.
         let posicaoID = ocuparPosicaoAberta(vaga.id)
         let turno = Turno(
             id: UUID(), posicaoID: posicaoID, vaga: vaga.resumo,
-            contraparte: escolhida.daConta ? vaga.estabelecimento : escolhida.profissional, contatoVisivelAte: visivelAte,
+            contraparte: escolhida.daConta ? vaga.estabelecimento : escolhida.profissional,
             verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false
         )
         turnos.append(turno)
-        if escolhida.daConta {
-            // O turno é da conta do dublê, que o lê como profissional: o contato dele é o da casa.
-            contatos[turno.id] = Contato(
-                nome: vaga.estabelecimento.nome, telefone: contatoDeExemplo.telefone, whatsappURL: contatoDeExemplo.whatsappURL,
-                visivelAte: visivelAte
-            )
-        } else {
-            contatos[turno.id] = contatoDoProfissional
+        if !escolhida.daConta {
             profissionaisEscolhidos[turno.id] = escolhida.profissional
         }
         candidaturas[indice].estado = .aceita
@@ -3631,7 +3567,6 @@ public actor ApiClienteEmMemoria: ApiCliente {
             estado: .cancelada, avaliacao: avaliacoes[turno.id], avaliacaoInformada: true,
             cancelamento: CancelamentoDoTurno(causa: causa, falta: falta, canceladaEm: relogio.agora)
         ))
-        contatos[turno.id] = nil
         var nova: UUID?
         if reabrir, let daVaga = vagas.firstIndex(where: { $0.id == turno.vaga.id }) {
             let vaga = vagas[daVaga]

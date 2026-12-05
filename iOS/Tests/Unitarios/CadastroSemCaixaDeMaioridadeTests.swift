@@ -21,11 +21,10 @@ struct CadastroSemCaixaDeMaioridadeTests {
         return CadastroViewModel(api: ApiClienteEmMemoria(), email: "a5@frila.app", relogio: RelogioFixo(agora: hoje))
     }
 
-    @Test("Para quem tem 18 anos ou mais, nome, telefone, nascimento e termos bastam: não há outra confirmação de idade")
+    @Test("Para quem tem 18 anos ou mais, nome, nascimento e termos bastam: não há outra confirmação de idade")
     func adultoSoPrecisaDaData() {
         let vm = viewModel()
         vm.nome = "Maria Souza"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "15/05/1995"
         #expect(!vm.formularioPreenchido, "falta aceitar os termos")
         vm.aceitouTermos = true
@@ -37,7 +36,6 @@ struct CadastroSemCaixaDeMaioridadeTests {
     func menorFicaBarradoPelaData() {
         let vm = viewModel()
         vm.nome = "João Souza"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "15/05/2015"
         vm.aceitouTermos = true
         #expect(vm.ehMenorDeIdade)

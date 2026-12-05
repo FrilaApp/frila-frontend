@@ -14,14 +14,12 @@ public final class CadastroViewModel {
 
     public enum CampoCadastro: Hashable, Sendable {
         case nome
-        case telefone
         case nascimento
         case termos
     }
 
     public var perfil: PerfilConta = .profissional
     public var nome: String = ""
-    public var telefone: String = ""
     public var nascimentoTexto: String = ""
     public var aceitouTermos: Bool = false
     public var carregando: Bool = false
@@ -71,9 +69,8 @@ public final class CadastroViewModel {
 
     public var formularioPreenchido: Bool {
         let nomeLimpo = nome.trimmingCharacters(in: .whitespacesAndNewlines)
-        let telefoneLimpo = telefone.trimmingCharacters(in: .whitespacesAndNewlines)
         let nascimentoLimpo = nascimentoTexto.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !nomeLimpo.isEmpty && !telefoneLimpo.isEmpty && !nascimentoLimpo.isEmpty && aceitouTermos && !ehMenorDeIdade
+        return !nomeLimpo.isEmpty && !nascimentoLimpo.isEmpty && aceitouTermos && !ehMenorDeIdade
     }
 
     public func criarConta() async -> DestinoAposEntrada? {
@@ -82,12 +79,6 @@ public final class CadastroViewModel {
         guard nomeLimpo.count >= 2 else {
             campoComErro = .nome
             erro = String(localized: "Informe seu nome completo.", bundle: bundleApresentacao)
-            return nil
-        }
-
-        guard let telefoneE164 = normalizarTelefone(telefone) else {
-            campoComErro = .telefone
-            erro = String(localized: "Informe um telefone válido com DDD.", bundle: bundleApresentacao)
             return nil
         }
 
@@ -137,7 +128,6 @@ public final class CadastroViewModel {
 
         let cadastro = CadastroConta(
             nome: nomeLimpo,
-            telefone: telefoneE164,
             nascimento: nascimento,
             perfil: perfil,
             // Termos de uso 1.2 e Política de privacidade 1.3, publicados em frilabr.com em 16/11/2026 (contrato 0.2.91).
@@ -205,21 +195,6 @@ public final class CadastroViewModel {
         }
     }
 
-    public static func normalizarTelefone(_ texto: String) -> String? {
-        let digitos = texto.filter(\.isNumber)
-        guard digitos.count >= 10 else { return nil }
-
-        if texto.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("+") {
-            return "+\(digitos)"
-        }
-
-        // Se tem 10 ou 11 dígitos no padrão brasileiro, adiciona o código do país +55
-        if digitos.count == 10 || digitos.count == 11 {
-            return "+55\(digitos)"
-        }
-        return "+\(digitos)"
-    }
-
     public static func normalizarDataNascimento(_ texto: String) -> DataCivil? {
         let limpo = texto.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -242,10 +217,6 @@ public final class CadastroViewModel {
         }
 
         return nil
-    }
-
-    public func normalizarTelefone(_ texto: String) -> String? {
-        Self.normalizarTelefone(texto)
     }
 
     public func normalizarDataNascimento(_ texto: String) -> DataCivil? {
@@ -279,52 +250,6 @@ public final class CadastroViewModel {
         }
 
         return resultado
-    }
-
-    public static func formatarTelefone(_ novoTexto: String, textoAnterior: String = "") -> String {
-        var digitosNovos = Array(novoTexto.filter(\.isNumber))
-        let digitosAnteriores = Array(textoAnterior.filter(\.isNumber))
-
-        if digitosNovos.count > 11 && digitosNovos.prefix(2) == ["5", "5"] {
-            digitosNovos = Array(digitosNovos.dropFirst(2))
-        }
-
-        // Se o usuário apagou caractere de formatação (ex: estava em "(61) " e ficou "(61)", ou "(61) 9888-" e ficou "(61) 9888")
-        if digitosNovos.count == digitosAnteriores.count && novoTexto.count < textoAnterior.count && !digitosNovos.isEmpty {
-            digitosNovos.removeLast()
-        }
-
-        let digitos = Array(digitosNovos.prefix(11))
-        if digitos.isEmpty { return "" }
-
-        let count = digitos.count
-        if count == 1 {
-            return "(\(digitos[0])"
-        }
-        if count == 2 {
-            if novoTexto.count >= textoAnterior.count {
-                return "(\(digitos[0])\(digitos[1])) "
-            } else {
-                return "(\(digitos[0])\(digitos[1])"
-            }
-        }
-
-        let ddd = String(digitos[0..<2])
-        if count <= 6 {
-            let resto = String(digitos[2..<count])
-            return "(\(ddd)) \(resto)"
-        }
-        if count <= 10 {
-            let parte1 = String(digitos[2..<6])
-            let parte2 = String(digitos[6..<count])
-            if parte2.isEmpty {
-                return "(\(ddd)) \(parte1)"
-            }
-            return "(\(ddd)) \(parte1)-\(parte2)"
-        }
-        let parte1 = String(digitos[2..<7])
-        let parte2 = String(digitos[7..<11])
-        return "(\(ddd)) \(parte1)-\(parte2)"
     }
 }
 

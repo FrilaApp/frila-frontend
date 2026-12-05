@@ -25,11 +25,6 @@ private final class ApiDubleModoAviao: ApiClienteEncaminhador, @unchecked Sendab
         if semRede { throw ErroDaApi(codigo: .semRede) }
         return try await super.meusTurnos()
     }
-
-    override func contatoDoTurno(id: UUID) async throws -> Contato {
-        Issue.record("contato_do_turno não deve ser chamado")
-        throw ErroDaApi(codigo: .desconhecido)
-    }
 }
 
 private func criarArmazenamentoLocal() throws -> ArmazenamentoSwiftData {

@@ -274,15 +274,7 @@ final class ConferenciaVisualLote1e4UITests: XCTestCase {
         capturar("V19-equipe-ax3")
     }
 
-    // MARK: V20 a V22: telefone e foto
-
-    func testV20TelefoneComMascara() {
-        let app = abrir(["-FRILA_SCENARIO", "success", "-FRILA_ABA_CONTA"])
-        let telefone = app.staticTexts["perfil-telefone-valor"]
-        XCTAssertTrue(telefone.waitForExistence(timeout: 15))
-        XCTAssertEqual(telefone.label, "(61) 98888-7777")
-        capturar("V20-telefone-claro")
-    }
+    // MARK: V21 e V22: foto
 
     func testV21FotoComRecursoDesligado() {
         let app = abrir(["-FRILA_SCENARIO", "foto-recurso-desligado"])

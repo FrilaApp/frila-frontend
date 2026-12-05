@@ -362,13 +362,12 @@ public struct TelaCadastroEstabelecimento: View {
     #endif
     private let api: any ApiCliente
     private let responsavelNome: String
-    private let responsavelTelefone: String
     private let fila: (any FilaDeAcoes)?
     private let sair: () -> Void
     private let excluirConta: (() -> Void)?
     private let aoPublicarPrimeiraVaga: () -> Void
 
-    public init(api: any ApiCliente, fila: (any FilaDeAcoes)? = nil, responsavelNome: String, responsavelTelefone: String, sair: @escaping () -> Void = {}, excluirConta: (() -> Void)? = nil, aoPublicarPrimeiraVaga: @escaping () -> Void = {}) {
+    public init(api: any ApiCliente, fila: (any FilaDeAcoes)? = nil, responsavelNome: String, sair: @escaping () -> Void = {}, excluirConta: (() -> Void)? = nil, aoPublicarPrimeiraVaga: @escaping () -> Void = {}) {
         let model = CadastroEstabelecimentoViewModel(api: api)
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-FRILA_CADASTRO_UI_TEST") {
@@ -382,7 +381,6 @@ public struct TelaCadastroEstabelecimento: View {
         _model = State(initialValue: model)
         self.api = api
         self.responsavelNome = responsavelNome
-        self.responsavelTelefone = responsavelTelefone
         self.fila = fila
         self.sair = sair
         self.excluirConta = excluirConta
@@ -839,9 +837,6 @@ public struct TelaCadastroEstabelecimento: View {
                 FrilaLinhaDeDado(icone: "person") {
                     Text(verbatim: responsavelNome).font(FrilaTipo.rotuloSecundario)
                 }
-                FrilaLinhaDeDado(icone: "phone") {
-                    Text(verbatim: formatarTelefoneResponsavel(responsavelTelefone))
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .cartaoFrila()
@@ -849,27 +844,6 @@ public struct TelaCadastroEstabelecimento: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("responsavel-conta")
-    }
-
-    private func formatarTelefoneResponsavel(_ texto: String) -> String {
-        let digitos = Array(texto.filter(\.isNumber))
-        var corpo = digitos
-        if (corpo.count == 12 || corpo.count == 13), corpo.prefix(2) == ["5", "5"] {
-            corpo = Array(corpo.dropFirst(2))
-        }
-        if corpo.count == 11 {
-            let ddd = String(corpo[0..<2])
-            let parte1 = String(corpo[2..<7])
-            let parte2 = String(corpo[7..<11])
-            return "(\(ddd)) \(parte1)-\(parte2)"
-        }
-        if corpo.count == 10 {
-            let ddd = String(corpo[0..<2])
-            let parte1 = String(corpo[2..<6])
-            let parte2 = String(corpo[6..<10])
-            return "(\(ddd)) \(parte1)-\(parte2)"
-        }
-        return texto
     }
 
     private func temErroNoCampo(_ campo: CampoCadastro) -> Bool {

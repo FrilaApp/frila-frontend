@@ -132,20 +132,7 @@ struct ContratoDoClienteSupabaseTests {
         #expect(resultado.aCaminhoEm == ContratoTests.aCaminho)
     }
 
-    // MARK: Contato e avaliação (RN10, RN07)
-
-    @Test("contato_do_turno manda o turno_id e lê nome, telefone, link e prazo do contato")
-    func contatoDoTurno() async throws {
-        try rpc("contato_do_turno", "contato")
-        let contato = try await cliente().contatoDoTurno(id: Self.turnoID)
-        let esperado = try ContratoTests.fixture("contato")
-
-        #expect(try corpoEnviado(para: "/rest/v1/rpc/contato_do_turno") == ["turno_id": Self.turnoID.uuidString.lowercased()])
-        #expect(contato.nome == esperado["nome"] as? String)
-        #expect(contato.telefone == esperado["telefone"] as? String)
-        #expect(contato.whatsappURL.absoluteString == esperado["whatsapp_url"] as? String)
-        #expect(contato.visivelAte == ContratoAPI.instante(try #require(esperado["visivel_ate"] as? String)))
-    }
+    // MARK: Avaliação (RN07)
 
     @Test("avaliar manda turno_id e resposta, e lê a avaliação criada")
     func avaliar() async throws {
@@ -160,17 +147,19 @@ struct ContratoDoClienteSupabaseTests {
 
     // MARK: Conta e perfil (dados pessoais)
 
-    @Test("criar_conta manda perfil, nome, telefone E.164, nascimento e termos_versao, e lê a conta")
+    @Test("criar_conta manda perfil, nome, nascimento e termos_versao, sem telefone, e lê a conta")
     func criarConta() async throws {
         try rpc("criar_conta", "usuario")
         let conta = try await cliente().criarConta(CadastroConta(
-            nome: "Ana Cunha", telefone: "+5561988887777", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
+            nome: "Ana Cunha", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
             perfil: .profissional, versaoTermos: "2026-09-22"
         ))
 
-        #expect(try corpoEnviado(para: "/rest/v1/rpc/criar_conta") == (try ContratoTests.fixture("requisicao-criar-conta")))
+        let corpo = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")
+        #expect(corpo["telefone"] == nil)
+        #expect(corpo == (try ContratoTests.fixture("requisicao-criar-conta")))
         #expect(conta.nome == "Ana Cunha")
-        #expect(conta.telefone == "+5561988887777")
+        #expect(conta.telefone == nil)
         #expect(conta.email == "ana.cunha@frila.app")
         #expect(conta.nascimento == (try DataCivil(ano: 1998, mes: 4, dia: 12)))
         #expect(conta.estado == .ativa)
@@ -187,7 +176,7 @@ struct ContratoDoClienteSupabaseTests {
         for (sinal, esperado) in valores {
             try rpc("criar_conta", "usuario")
             _ = try await cliente().criarConta(CadastroConta(
-                nome: "Ana Cunha", telefone: "+5561988887777", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
+                nome: "Ana Cunha", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
                 perfil: .profissional, versaoTermos: "2026-09-22", sinalIdade: sinal
             ))
             let corpo = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")
@@ -197,7 +186,7 @@ struct ContratoDoClienteSupabaseTests {
         // Sem sinal: a chave sinal_idade não está presente no corpo enviado
         try rpc("criar_conta", "usuario")
         _ = try await cliente().criarConta(CadastroConta(
-            nome: "Ana Cunha", telefone: "+5561988887777", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
+            nome: "Ana Cunha", nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
             perfil: .profissional, versaoTermos: "2026-09-22"
         ))
         let corpoSemSinal = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")

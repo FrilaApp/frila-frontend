@@ -4,7 +4,7 @@ import FrilaDominio
 import Testing
 
 /// #98: o ponto base é do profissional e serve só para o despacho. Nada do que uma pessoa recebe
-/// sobre a outra (perfil público, posições do painel do contratante, contato liberado) carrega
+/// sobre a outra (perfil público, posições do painel do contratante) carrega
 /// coordenada; o único lugar com o ponto base é o próprio perfil (`meu_perfil_profissional`).
 @Suite("Ponto base do profissional fica fora das telas de outra pessoa (#98)")
 struct PontoBasePrivadoTests {
@@ -53,12 +53,5 @@ struct PontoBasePrivadoTests {
             #expect(coordenadas(em: posicao).isEmpty)
         }
         #expect(!chaves(emJSON: try jsonDaFixture("painel")).contains("ponto_base"))
-    }
-
-    @Test("Contato liberado depois da confirmação: nome, telefone e WhatsApp, sem coordenada")
-    func contatoSemPonto() throws {
-        let contato = try FixturesDoContrato.carregar("contato", como: ContratoAPI.ContatoDTO.self).dominio()
-        #expect(coordenadas(em: contato).isEmpty)
-        #expect(!chaves(emJSON: try jsonDaFixture("contato")).contains("ponto_base"))
     }
 }

@@ -3,7 +3,7 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
 enum CampoDeContato: Hashable {
-    case telefone, email
+    case email
 }
 
 /// Dono único da cópia de contato. Toque e deslize chegam aqui, então cada intenção escreve uma vez

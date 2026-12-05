@@ -74,7 +74,7 @@ enum ContratoAPI {
         let id: UUID
         let perfil: PerfilConta
         let nome: String
-        let telefone: String
+        let telefone: String?
         let email: String
         let nascimento: String
         let estado: EstadoConta
@@ -85,7 +85,9 @@ enum ContratoAPI {
 
         func dominio() throws -> Conta {
             guard let data = try? DataCivil(nascimento) else { throw ErroDeConversao(campo: "nascimento") }
-            return Conta(id: id, perfil: perfil, nome: nome, telefone: telefone, email: email, nascimento: data,
+            // Sem telefone, o servidor manda texto vazio (compatível com os apps da loja); aqui é o mesmo que ausente.
+            return Conta(id: id, perfil: perfil, nome: nome, telefone: telefone.flatMap { $0.isEmpty ? nil : $0 },
+                         email: email, nascimento: data,
                          estado: estado, termosVersao: termosVersao)
         }
 
@@ -119,7 +121,6 @@ enum ContratoAPI {
     struct CriarConta: Encodable {
         let perfil: PerfilConta
         let nome: String
-        let telefone: String
         let nascimento: String
         let termosVersao: String
         let sinalIdade: SinalIdade?
@@ -127,14 +128,13 @@ enum ContratoAPI {
         init(_ cadastro: CadastroConta) {
             perfil = cadastro.perfil
             nome = cadastro.nome
-            telefone = cadastro.telefone
             nascimento = cadastro.nascimento.contrato
             termosVersao = cadastro.versaoTermos
             sinalIdade = cadastro.sinalIdade
         }
 
         enum CodingKeys: String, CodingKey {
-            case perfil, nome, telefone, nascimento
+            case perfil, nome, nascimento
             case termosVersao = "termos_versao"
             case sinalIdade = "sinal_idade"
         }
@@ -1554,40 +1554,6 @@ enum ContratoAPI {
         }
     }
 
-    struct ContatoDTO: Codable {
-        let nome: String
-        let telefone: String
-        let whatsappURL: URL
-        let visivelAte: Date
-        enum CodingKeys: String, CodingKey {
-            case nome, telefone
-            case whatsappURL = "whatsapp_url"
-            case visivelAte = "visivel_ate"
-        }
-        /// O app abre o `whatsapp_url` como vem; por isso só passa o link do WhatsApp em https
-        /// (auditoria de 03/10/2026, A5). Outro esquema ou host é trocado pelo `wa.me` montado do
-        /// telefone, sem erro: `candidatar` e `escolher_candidato` já gravaram no servidor quando a
-        /// resposta chega, e um erro aqui faria a ação bem-sucedida parecer falha (e a repetição, 409).
-        static let hostsDoWhatsApp: Set<String> = ["wa.me", "api.whatsapp.com"]
-        private static let log = Logger(subsystem: "com.frila.org.app", category: "contrato")
-
-        func dominio() -> Contato {
-            Contato(nome: nome, telefone: telefone, whatsappURL: Self.linkSeguro(whatsappURL, telefone: telefone), visivelAte: visivelAte)
-        }
-
-        /// O link como veio, se é do WhatsApp em https; senão, `https://wa.me/` + os dígitos do
-        /// telefone E.164 (`+5561999990000` → `https://wa.me/5561999990000`, como no contrato).
-        static func linkSeguro(_ url: URL, telefone: String) -> URL {
-            if url.scheme?.lowercased() == "https", let host = url.host()?.lowercased(), hostsDoWhatsApp.contains(host) {
-                return url
-            }
-            // Só o fato, nunca o link nem o número.
-            log.notice("whatsapp_url_saneado")
-            let digitos = telefone.filter(\.isNumber)
-            return URL(string: "https://wa.me/\(digitos)") ?? URL(string: "https://wa.me/")!
-        }
-    }
-
     // MARK: Modo seleção (0.2.24)
 
     /// `Candidatura` do contrato: o que `minhas_candidaturas` lista e `retirar_candidatura` devolve.
@@ -1669,7 +1635,7 @@ enum ContratoAPI {
         let posicaoID: UUID
         let vaga: VagaResumoDTO
         let contraparte: PerfilPublicoDTO
-        let contatoVisivelAte: Date
+        let contatoVisivelAte: Date?
         let aCaminhoEm: Date?
         let checkinEm: Date?
         let checkinTipo: TipoRegistro?
@@ -1708,8 +1674,9 @@ enum ContratoAPI {
             posicaoID = try container.decode(UUID.self, forKey: .posicaoID)
             vaga = try container.decode(VagaResumoDTO.self, forKey: .vaga)
             contraparte = try container.decode(PerfilPublicoDTO.self, forKey: .contraparte)
-            // Ausente ou nulo (o servidor deixa de mandar o prazo do contato): sem prazo, o turno segue.
-            contatoVisivelAte = try container.decodeIfPresent(Date.self, forKey: .contatoVisivelAte) ?? .distantFuture
+            // Desde a 0.2.122 vem `null`. O servidor anterior à Fase 2 ainda manda uma data, que o app não
+            // usa: ilegível, ausente ou nula, o turno segue sem prazo.
+            contatoVisivelAte = try? container.decodeIfPresent(Date.self, forKey: .contatoVisivelAte)
             aCaminhoEm = try container.decodeIfPresent(Date.self, forKey: .aCaminhoEm)
             checkinEm = try container.decodeIfPresent(Date.self, forKey: .checkinEm)
             // Como no painel: um tipo de check-in novo fica sem valor, e o turno segue.

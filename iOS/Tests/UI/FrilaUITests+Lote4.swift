@@ -309,16 +309,16 @@ final class FrilaUITestsLote4: XCTestCase {
         XCTAssertTrue(perfil.waitForExistence(timeout: 10))
         perfil.tap()
 
-        let telefone = app.textFields["cadastro-telefone"]
-        XCTAssertTrue(telefone.waitForExistence(timeout: 10))
-        telefone.tap()
-        XCTAssertTrue(esperarFocoDoTeclado(telefone, timeout: 3), "Telefone deve receber foco")
+        let nascimento = app.textFields["cadastro-nascimento"]
+        XCTAssertTrue(nascimento.waitForExistence(timeout: 10))
+        nascimento.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(nascimento, timeout: 3), "Data de nascimento deve receber foco")
 
         let nome = app.textFields["cadastro-nome"]
         XCTAssertTrue(nome.waitForExistence(timeout: 10))
         // 1 único toque na borda superior-direita da caixa de Nome (CampoFrila)
         nome.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.1)).tap()
-        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3), "1º toque na borda de Nome deve mover o foco vindo de Telefone")
+        XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3), "1º toque na borda de Nome deve mover o foco vindo de Data de nascimento")
         nome.typeText("Ana")
         XCTAssertEqual(nome.value as? String, "Ana")
     }

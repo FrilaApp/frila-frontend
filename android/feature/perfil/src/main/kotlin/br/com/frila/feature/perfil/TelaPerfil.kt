@@ -304,7 +304,6 @@ fun TelaPerfil(
                 )
                 StatusPerfil.SUCESSO -> ConteudoDoPerfil(
                     nome = estado.conta?.nome,
-                    telefone = estado.conta?.telefone,
                     email = estado.conta?.email,
                     aoCopiarContato = { texto -> areaDeTransferencia.setText(AnnotatedString(texto)) },
                     fotoLocalPath = estado.fotoLocalPath,
@@ -426,7 +425,6 @@ private fun SecaoDoPerfil(titulo: String, conteudo: @Composable () -> Unit) {
 @Composable
 private fun ConteudoDoPerfil(
     nome: String?,
-    telefone: String?,
     email: String?,
     aoCopiarContato: (String) -> Unit,
     fotoLocalPath: String?,
@@ -500,8 +498,8 @@ private fun ConteudoDoPerfil(
             mensagemErroFoto = mensagemErroFoto,
             aoSelecionarFoto = aoSelecionarFoto,
         )
-        // wdgLuHOV: telefone e e-mail da conta, cada um com copiar (como o iOS); editar o contato fica de fora.
-        BlocoDeContato(telefone = telefone, email = email, aoCopiar = aoCopiarContato)
+        // E-mail da conta com copiar; editar o contato fica de fora.
+        BlocoDeContato(email = email, aoCopiar = aoCopiarContato)
         BlocoDeReputacao(reputacao)
         BlocoDeSeloConfianca(verificacaoIdentidade, podeSolicitarSelo, aoAbrirSelo)
         // C0-11: o iOS não tem; só aparece com a trava ligada, que nada no app liga.

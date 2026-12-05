@@ -208,7 +208,7 @@ Exibida quando a notificação traz um identificador de turno que não pertence 
 | Nenhum push com motivo de suspensão | **Atendido** | Push de suspensão contém mensagem neutra e genérica ("Aviso sobre sua conta / Sua conta foi suspensa. Abra o aplicativo para mais detalhes."). |
 | Nenhum push com relato de denúncia | **Atendido** | Denúncias e relatos são restritos ao canal interno da Equipe Frila e e-mail operacional. |
 | Sem promessa vaga de tempo | **Atendido** | Prazos baseados exclusivamente em marcos objetivos ("às 19:00", "em 3 horas", "ao chegar ao local"). |
-| Contagem de caracteres e compatibilidade com iPhone SE | **Atendido (com evidências)** | A contagem é coberta por `TextosDeNotificacaoTests` e a renderização visual foi conferida no simulador do iPhone SE (3ª geração) com envio de todos os 19 tipos via `xcrun simctl push`. Capturas e relatório consolidado disponíveis em [`Evidencias/relatorio-truncamento-push-se.md`](Evidencias/relatorio-truncamento-push-se.md) e pasta [`Evidencias/push-se/`](Evidencias/push-se/). Prova visual confirmou o truncamento do texto contratual de 128 car. e a conformidade da proposta de 79 car. (Critério 2 do cartão `VyY2SGsX`). |
+| Contagem de caracteres e compatibilidade com iPhone SE | **Atendido (com evidências)** | A contagem é coberta por `TextosDeNotificacaoTests` e a renderização visual foi conferida no simulador do iPhone SE (3ª geração) com envio de todos os 19 tipos via `xcrun simctl push`. As capturas e o relatório dessa conferência saíram do repositório em 04/12/2026 (ficam no histórico do git). A prova visual confirmou o truncamento do texto contratual de 128 car. e a conformidade da proposta de 79 car. (Critério 2 do cartão `VyY2SGsX`). |
 
 ---
 
@@ -218,7 +218,7 @@ Exibida quando a notificação traz um identificador de turno que não pertence 
    - **Aprovação:** Nick Fury, por delegação do Cauê, em 16/10 ([registro no cartão](https://trello.com/c/VyY2SGsX#comment-6ad245c6eae4ae436dacdaa1)).
    - **Limite:** A aprovação da redação não comprova as capturas no iPhone SE nem a entrega e conferência dos frames; esses critérios continuam abertos.
 2. **Ajuste de Caracteres em `candidatura_recusada`:**
-   - **Responsável:** Júlia.
+   - **Responsável:** time do Frila.
    - **Decisão:** O contrato OpenAPI 0.2.38 fixou o corpo em 128 caracteres (*"O estabelecimento escolheu outro profissional para esta vaga. Sua candidatura foi encerrada e você está livre para outras vagas."*), ultrapassando o limite visual de 110 caracteres da tela bloqueada do iPhone SE. Proposta recomendada: encurtar para *"A vaga foi preenchida com outro profissional. Você está livre para novas vagas."* (79 car., decidido em 16/10/2026; cartão xNIWtzuk do backend).
 3. **Handoff dos Frames de Alta Fidelidade:**
    - **Responsável:** Fabrício (Design).

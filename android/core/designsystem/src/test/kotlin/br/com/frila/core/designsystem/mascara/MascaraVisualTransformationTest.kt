@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test
 class MascaraVisualTransformationTest {
 
     private val cpfTransformation = CpfVisualTransformation()
-    private val telefoneTransformation = TelefoneVisualTransformation()
 
     @Test
     fun `CpfVisualTransformation formata 11 digitos corretamente`() {
@@ -36,26 +35,4 @@ class MascaraVisualTransformationTest {
         assertEquals(11, mapper.transformedToOriginal(20))
     }
 
-    @Test
-    fun `TelefoneVisualTransformation formata celular de 11 digitos corretamente`() {
-        val transformed = telefoneTransformation.filter(AnnotatedString("11987654321"))
-        assertEquals("(11) 98765-4321", transformed.text.text)
-    }
-
-    @Test
-    fun `TelefoneVisualTransformation formata telefone fixo de 10 digitos corretamente`() {
-        val transformed = telefoneTransformation.filter(AnnotatedString("1134567890"))
-        assertEquals("(11) 3456-7890", transformed.text.text)
-    }
-
-    @Test
-    fun `TelefoneVisualTransformation mapeia offsets sem corromper posicao do cursor`() {
-        val raw = "11987654321"
-        val transformed = telefoneTransformation.filter(AnnotatedString(raw))
-        val mapper = transformed.offsetMapping
-
-        assertEquals(1, mapper.originalToTransformed(0)) // após '('
-        assertEquals(15, mapper.originalToTransformed(11))
-        assertEquals(11, mapper.transformedToOriginal(15))
-    }
 }

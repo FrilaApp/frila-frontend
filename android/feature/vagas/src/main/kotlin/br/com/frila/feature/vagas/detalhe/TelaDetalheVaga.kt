@@ -57,7 +57,6 @@ import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoVerNoMapa
 import br.com.frila.core.designsystem.componentes.linkDoMapa
-import br.com.frila.core.rede.ContatoDto
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.EstiloDoSelo
@@ -109,7 +108,7 @@ fun TelaDetalheVaga(
     aoResultadoPermissao: (Boolean) -> Unit = {},
     /** Nulo (o padrão) deixa a tela sem a barra de topo: quem a abre ainda volta pelo gesto do sistema. */
     aoVoltar: (() -> Unit)? = null,
-    aoNavegarParaConfirmada: ((VagaAbertaDto, ContatoDto?) -> Unit)? = null,
+    aoNavegarParaConfirmada: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaConflito: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaVagaPreenchida: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaVagaEncerrada: ((VagaAbertaDto) -> Unit)? = null,
@@ -137,7 +136,7 @@ fun TelaDetalheVaga(
         estado.ehFuncaoIncompativel,
     ) {
         if (estado.navegarParaConfirmada && viewModel.consumirNavegacaoParaConfirmada()) {
-            aoNavegarParaConfirmada?.invoke(estado.vaga, estado.contato)
+            aoNavegarParaConfirmada?.invoke(estado.vaga)
             if (!jaPediuNaSessao()) {
                 if (!verificarPermissaoNotificacao(contexto)) {
                     marcarPediuNaSessao()
@@ -345,18 +344,6 @@ fun TelaDetalheVaga(
                                 TextosAberturaDeVaga.POSICOES_ABERTAS,
                                 TextosAberturaDeVaga.POSICOES_DE.format(detalhe.posicoesAbertas, detalhe.posicoes),
                             )
-                        }
-                    }
-                }
-            }
-
-            estado.contato?.let { contato ->
-                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                    RotuloDeGrupo(texto = "Contato confirmado")
-                    CartaoFrila(modifier = Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                            LinhaDeTexto("Nome", contato.nome)
-                            LinhaDeTexto("Telefone", contato.telefone)
                         }
                     }
                 }

@@ -88,6 +88,7 @@ public extension ButtonStyle where Self == EstiloChipTatil {
 }
 
 /// Os dois botões do sistema do Fabrício (`Botoes.swift` do redesign; DESIGN.md do protótipo, "Componentes").
+/// O protótipo, com o DESIGN.md citado nesta página, fica no repositório de origem `fbtostadev/FrilaLowPhase`.
 /// O toque troca a cor do fundo em 120 ms (D-DS-03), sem encolher o botão.
 public struct EstiloDoBotaoFrila: ButtonStyle {
     public enum Papel: Equatable, Sendable { case primario, secundario }

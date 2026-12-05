@@ -201,9 +201,9 @@ private actor Chamadas {
 }
 
 @MainActor
-@Suite("Publicar vaga a partir de Minhas vagas: o cadastro da casa e o telefone do responsável")
+@Suite("Publicar vaga a partir de Minhas vagas: o cadastro da casa")
 struct PublicacaoDaCasaViewModelTests {
-    @Test("Lê o cadastro da casa e o telefone da conta, e fica pronta para o formulário")
+    @Test("Lê o cadastro da casa e fica pronta para o formulário")
     func pronta() async throws {
         let api = ApiClienteEmMemoria(cenario: .contratante)
         let modelo = PublicacaoDaCasaViewModel(api: api, estabelecimentoID: casaID)
@@ -212,8 +212,7 @@ struct PublicacaoDaCasaViewModelTests {
         await modelo.carregar()
 
         let casa = try await api.meuEstabelecimento(id: casaID)
-        let conta = try await api.minhaConta()
-        #expect(modelo.estado == .pronta(casa, telefoneResponsavel: conta.telefone))
+        #expect(modelo.estado == .pronta(casa))
     }
 
     @Test("Sem rede mostra a falha de rede, e tentar de novo com rede abre a publicação")
@@ -225,8 +224,7 @@ struct PublicacaoDaCasaViewModelTests {
             estabelecimento: { id in
                 if semRede.valor { throw ErroDaApi(codigo: .semRede) }
                 return try await comRede.meuEstabelecimento(id: id)
-            },
-            minhaConta: { try await comRede.minhaConta() }
+            }
         )
 
         await modelo.carregar()
@@ -258,8 +256,7 @@ struct PublicacaoDaCasaViewModelTests {
             estabelecimento: { id in
                 await chamadas.mais()
                 return try await api.meuEstabelecimento(id: id)
-            },
-            minhaConta: { try await api.minhaConta() }
+            }
         )
 
         await modelo.carregar()
@@ -272,8 +269,7 @@ struct PublicacaoDaCasaViewModelTests {
     func rpcInexistente() async {
         let modelo = PublicacaoDaCasaViewModel(
             estabelecimentoID: casaID,
-            estabelecimento: { _ in throw ErroDaApi(codigo: .desconhecido, codigoOriginal: "PGRST202") },
-            minhaConta: { try await ApiClienteEmMemoria(cenario: .contratante).minhaConta() }
+            estabelecimento: { _ in throw ErroDaApi(codigo: .desconhecido, codigoOriginal: "PGRST202") }
         )
 
         await modelo.carregar()
@@ -287,7 +283,7 @@ struct PublicacaoDaCasaViewModelTests {
         let modelo = PublicacaoDaCasaViewModel(api: api, estabelecimentoID: casaID)
         await modelo.carregar()
 
-        guard case let .pronta(estabelecimento, _) = modelo.estado else {
+        guard case let .pronta(estabelecimento) = modelo.estado else {
             Issue.record("devia estar pronta com o estabelecimento lido")
             return
         }

@@ -22,11 +22,9 @@ public struct SessaoUsuario: Codable, Equatable, Sendable {
 
 /// Troca de contato da conta. O que vem nulo não muda.
 public struct AlteracaoDeContato: Equatable, Sendable {
-    public let telefone: String?
     public let email: String?
 
-    public init(telefone: String? = nil, email: String? = nil) {
-        self.telefone = telefone
+    public init(email: String? = nil) {
         self.email = email
     }
 }
@@ -36,7 +34,8 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
     public let id: UUID
     public let perfil: PerfilConta
     public let nome: String
-    public let telefone: String
+    /// O cadastro não pede telefone; quem já tinha continua com ele no servidor. O app não o mostra.
+    public let telefone: String?
     public let email: String
     public let nascimento: DataCivil
     public let estado: EstadoConta
@@ -44,7 +43,7 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
     /// trata como não aceita.
     public let termosVersao: String?
 
-    public init(id: UUID, perfil: PerfilConta, nome: String, telefone: String, email: String, nascimento: DataCivil,
+    public init(id: UUID, perfil: PerfilConta, nome: String, telefone: String? = nil, email: String, nascimento: DataCivil,
                 estado: EstadoConta, termosVersao: String? = nil) {
         self.id = id
         self.perfil = perfil
@@ -955,7 +954,9 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
     public let posicaoID: UUID
     public let vaga: VagaResumo
     public let contraparte: PerfilPublico
-    public let contatoVisivelAte: Date
+    /// Desde o contrato 0.2.122 o servidor manda `null`: o Frila não troca contato entre as partes. Fica
+    /// opcional só para ler o servidor anterior à Fase 2 e os caches antigos; o app não o usa.
+    public let contatoVisivelAte: Date?
     /// Quando o profissional avisou que está a caminho (contrato 0.2.25). Não é presença: o
     /// check-in continua sendo o registro que vale.
     public let aCaminhoEm: Date?
@@ -975,8 +976,8 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
     public let cancelamento: CancelamentoDoTurno?
     public var servidorInformaAvaliacao: Bool { avaliacaoInformada == true || avaliacao != nil }
     public var cancelado: Bool { estado == .cancelada }
-    /// O contrato não traz o contato em `meus_turnos`: o app o anexa depois de `contato_do_turno`
-    /// ou da candidatura, e o esconde depois de `contatoVisivelAte` mesmo sem rede (RN10).
+    /// Sempre `nil` desde o contrato 0.2.122: o Frila não troca contato entre as partes. Fica para ler
+    /// caches de versões antigas, que o cache esvazia na leitura.
     public let contato: Contato?
 
     public init(
@@ -984,7 +985,7 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
         posicaoID: UUID,
         vaga: VagaResumo,
         contraparte: PerfilPublico,
-        contatoVisivelAte: Date,
+        contatoVisivelAte: Date? = nil,
         aCaminhoEm: Date? = nil,
         checkin: Presenca? = nil,
         checkout: Presenca? = nil,
@@ -1031,8 +1032,6 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
     public func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }
-
-    public func contatoVisivel(em instante: Date) -> Bool { instante <= contatoVisivelAte }
 
     public func com(contato: Contato?) -> Turno {
         Turno(
