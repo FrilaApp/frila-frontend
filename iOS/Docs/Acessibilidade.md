@@ -494,11 +494,11 @@ Consolidação técnica oficial para atendimento dos critérios de acessibilidad
 Conforme decisão formal do Cauê em 21/10/2026 (PR #441 / commit `891c297c`), os requisitos de adaptação ao tamanho máximo de acessibilidade Dynamic Type XXXL (**AX5**) foram retirados do escopo obrigatório da v1.0 do Frila iOS. Os testes correspondentes na suíte `AuditoriaDeAcessibilidadeUITests` e testes de UI foram marcados com `XCTSkip("Acessibilidade em AX5 adiada (decisão do Cauê, 21/10)")`. Qualquer tela sob este critério é formalmente classificada como **fora de escopo AX5**. A regra do projeto estabelece que não se mexe em AX5.
 
 ### 2. Estado Real Aferido por Tela (Sprint 1 e Sprint 2)
-A matriz completa tela a tela com prova de código e situação real encontra-se espelhada em [historico/MatrizCicloERevisaoAcessibilidadeS1S2.md](historico/MatrizCicloERevisaoAcessibilidadeS1S2.md) (Seções 2.6, 3.4 e 4.4):
+A matriz completa tela a tela com prova de código e situação real ficava num documento de out/2026 que saiu do repositório em 04/12/2026 (fica no histórico do git). O resumo:
 - **Telas do Sprint 1 (18 telas/estados):**
   - **Cumpre:** VoiceOver com rótulos e traços semânticos (`.isHeader`, `children: .combine`), alvos de toque mínimos de 44 pt (`FrilaMetrica.alvoMinimo`), contraste WCAG AA conforme paleta de tokens em `DesignSystem.xcassets`, transições respeitando `accessibilityReduceMotion` e comunicação não-cromática de estados.
   - **Fora de escopo AX5:** Todas as 18 telas do Sprint 1 têm o critério AX5 classificado como **fora de escopo AX5** (adiado pelo Cauê em 21/10).
-  - **Não testado:** VoiceOver em aparelho físico real por pessoa usuária de tecnologia assistiva e confronto visual de 100% dos frames contra o Figma (dependente de ação humana com Fabrício/Júlia).
+  - **Não testado:** VoiceOver em aparelho físico real por pessoa usuária de tecnologia assistiva e confronto visual de 100% dos frames contra o Figma (dependente de ação humana com o Fabrício).
 - **Telas do Sprint 2 (19 telas/folhas/estados):**
   - **Cumpre:** Instrumentação completa de acessibilidade nas telas de presença (GPS e manual), acompanhamento do turno, avaliação mútua, denúncia, cancelamento com motivo, suporte no turno, exclusão de conta e telas de perfil.
   - **Fora de escopo AX5:** Todas as 19 telas do Sprint 2 têm o critério AX5 classificado como **fora de escopo AX5**.
@@ -525,35 +525,34 @@ Nesta rodada automatizada na branch `main` (`609b9a28`), foi executada a confer�
 
 | # | Superfície / Componente | Comportamento Histórico (13/10) | Estado Aferido na `main` (01/11) | Prova Técnica no Repositório |
 |---|---|---|---|---|
-| 01 | Entrada (`TelaEntrada.swift`) | Campo de e-mail e botão Continuar | Campo cresce verticalmente sem corte; botão >= 44 pt | `testEntradaCodigoECadastroEmAX5` · `01_entrada_ax5.png` |
-| 02 | Código OTP (`TelaCodigo.swift`) | Grade de dígitos OTP | Teclado numérico, campo acessível sem sobreposição | `testEntradaCodigoECadastroEmAX5` · `02_codigo_ax5.png` |
+| 01 | Entrada (`TelaEntrada.swift`) | Campo de e-mail e botão Continuar | Campo cresce verticalmente sem corte; botão >= 44 pt | `testEntradaCodigoECadastroEmAX5` |
+| 02 | Código OTP (`TelaCodigo.swift`) | Grade de dígitos OTP | Teclado numérico, campo acessível sem sobreposição | `testEntradaCodigoECadastroEmAX5` |
 | 03 | Cadastro (`TelaCadastro.swift`) | Cartões de perfil Contratante/Profissional | Quebra vertical, checkmark visível e trait `.isSelected` | `TelaCadastro.swift:233` · `testEntradaCodigoECadastroEmAX5` |
-| 04 | Lista de Vagas (`TelaVagas.swift`) | Cartões de vaga e pílulas de filtro | Pílulas em AX5; cartões mantidos em AX1 por design (evita >900 pt) | `TelaVagas.swift:164` · `03_vagas_lista_ax5.png` |
-| 05 | Detalhe da Vaga (`TelaDetalheVaga.swift`) | Quando, Valor e Posições lado a lado | Empilhamento vertical em coluna única via layout acessível | `AcessibilidadeDoProfissionalUITests` · `04_vaga_detalhe_ax5.png` |
-| 06 | Candidatura Confirmada (`TelasDaCandidatura.swift`) | Título e botão Ver meus turnos | Anúncio de voz, botão com 52 pt de altura mínima | `05_candidatura_confirmada_ax5.png` |
-| 07 | Vaga Indisponível (`DestinosDoAviso.swift`) | Mensagem de aviso e retorno | Título com quebra natural, botão secundário 44 pt | `testVagaIndisponivelDoPushEmAX5` · `06_vaga_indisponivel_ax5.png` |
-| 08 | Meus Turnos (`TelaMeusTurnos.swift`) | Cartões de turnos ativos e histórico | Rolagem vertical com espaçamento elástico | `testMeusTurnosMeuTurnoEAvaliacaoEmAX5` · `07_meus_turnos_ax5.png` |
+| 04 | Lista de Vagas (`TelaVagas.swift`) | Cartões de vaga e pílulas de filtro | Pílulas em AX5; cartões mantidos em AX1 por design (evita >900 pt) | `TelaVagas.swift:164` |
+| 05 | Detalhe da Vaga (`TelaDetalheVaga.swift`) | Quando, Valor e Posições lado a lado | Empilhamento vertical em coluna única via layout acessível | `AcessibilidadeDoProfissionalUITests` |
+| 06 | Candidatura Confirmada (`TelasDaCandidatura.swift`) | Título e botão Ver meus turnos | Anúncio de voz, botão com 52 pt de altura mínima | captura AX5 (fora do repositório desde 04/12/2026) |
+| 07 | Vaga Indisponível (`DestinosDoAviso.swift`) | Mensagem de aviso e retorno | Título com quebra natural, botão secundário 44 pt | `testVagaIndisponivelDoPushEmAX5` |
+| 08 | Meus Turnos (`TelaMeusTurnos.swift`) | Cartões de turnos ativos e histórico | Rolagem vertical com espaçamento elástico | `testMeusTurnosMeuTurnoEAvaliacaoEmAX5` |
 | 09 | Meu Turno (`TelaMeuTurno.swift`) | Contato "Marina" e botões de mapa/ajuda | `ViewThatFits` com recuo para `VStack`, alvos >= 44 pt | `TelaMeuTurno.swift:71` (PR #133) · `testMeuTurnoComPresencaEmAX5` |
 | 10 | Presença no Turno (`SecaoDePresenca.swift`) | Check-in, GPS e confirmação | Botões primários empilhados com alvos >= 44 pt | `testMeuTurnoComPresencaEmAX5` |
-| 11 | Avaliação do Turno (`TelaAvaliacao.swift`) | Botões Sim/Não e campo de texto | Botões com altura mínima de 44 pt e indicação não cromática | `testMeusTurnosMeuTurnoEAvaliacaoEmAX5` · `08_avaliacao_turno_ax5.png` |
-| 12 | Minhas Vagas Painel (`MinhasVagas.swift`) | Seções ativas em alerta/hoje | `VStack` elimina falso positivo de Dynamic Type; botão visível | `testMinhasVagasDetalheEPerfilPublicoEmAX5` · `09_minhas_vagas_painel_ax5.png` |
-| 13 | Publicar Vaga (`PublicarVaga.swift`) | Stepper e seletor de categorias | Stepper com rótulo "Ajustar posições", tela rolável | `PublicarVagaEmMinhasVagasUITests` · `10_publicar_vaga_ax5.png` |
-| 14 | Cadastro Estabelecimento (`CadastroEstabelecimento.swift`) | Campo CPF/CNPJ | `CampoMascara` dinâmico em `caixaDoCampoFrila()` sem corte | `CadastroEstabelecimentoUITests:362` (PR #408) · `11_cadastro_estabelecimento_ax5.png` |
-| 15 | Suporte no Turno (`FolhaSuporteTurno.swift`) | Contador de caracteres e botão de envio | Plural nativo `%lld caracteres` e dica explicativa em botão | `SuporteTurnoTests` (PR #394) · `12_suporte_turno_ax5.png` |
-| 16 | Conta Suspensa (`TelaContaSuspensa.swift`) | Botões Enviar contestação e Cancelar | `AnyLayout` empilha botões verticalmente em AX5 | `ContaSuspensaUITests` · `13_conta_suspensa_ax5.png` |
-| 17 | Atualização Obrigatória (`AtualizacaoObrigatoria.swift`) | Título grande e botão App Store | Título com expansão multilinha; botão primário 44 pt | `testAtualizacaoObrigatoriaEmAX5` · `14_atualizacao_obrigatoria_ax5.png` |
-| 18 | Explicação de Push (`TelasDaPermissaoDePush.swift`) | Título e botões de consentimento | Layout rolável com botões Ativar e Agora não visíveis | `testExplicacaoDoPushEmAX5` · `15_explicacao_push_ax5.png` |
+| 11 | Avaliação do Turno (`TelaAvaliacao.swift`) | Botões Sim/Não e campo de texto | Botões com altura mínima de 44 pt e indicação não cromática | `testMeusTurnosMeuTurnoEAvaliacaoEmAX5` |
+| 12 | Minhas Vagas Painel (`MinhasVagas.swift`) | Seções ativas em alerta/hoje | `VStack` elimina falso positivo de Dynamic Type; botão visível | `testMinhasVagasDetalheEPerfilPublicoEmAX5` |
+| 13 | Publicar Vaga (`PublicarVaga.swift`) | Stepper e seletor de categorias | Stepper com rótulo "Ajustar posições", tela rolável | `PublicarVagaEmMinhasVagasUITests` |
+| 14 | Cadastro Estabelecimento (`CadastroEstabelecimento.swift`) | Campo CPF/CNPJ | `CampoMascara` dinâmico em `caixaDoCampoFrila()` sem corte | `CadastroEstabelecimentoUITests:362` (PR #408) |
+| 15 | Suporte no Turno (`FolhaSuporteTurno.swift`) | Contador de caracteres e botão de envio | Plural nativo `%lld caracteres` e dica explicativa em botão | `SuporteTurnoTests` (PR #394) |
+| 16 | Conta Suspensa (`TelaContaSuspensa.swift`) | Botões Enviar contestação e Cancelar | `AnyLayout` empilha botões verticalmente em AX5 | `ContaSuspensaUITests` |
+| 17 | Atualização Obrigatória (`AtualizacaoObrigatoria.swift`) | Título grande e botão App Store | Título com expansão multilinha; botão primário 44 pt | `testAtualizacaoObrigatoriaEmAX5` |
+| 18 | Explicação de Push (`TelasDaPermissaoDePush.swift`) | Título e botões de consentimento | Layout rolável com botões Ativar e Agora não visíveis | `testExplicacaoDoPushEmAX5` |
 | 19 | Histórico de Turnos (`TelaHistoricoDeTurnos.swift`) | Seletor CSV/PDF | Pílulas (`FiltroPill`) substituem controle segmentado nativo | `HistoricoDeTurnosUITests` (PR #129) · `testHistoricoDeTurnosEmAX5` |
 | 20 | Folha de Cancelamento (`FolhaDeCancelamento.swift`) | Aviso e motivos de cancelamento | `AvisoFrila` empilha ícone e texto; alvos >= 44 pt | `testFolhaDeCancelamentoEmAX5` |
 | 21 | Licenças de Código Aberto (`TelaLicencas.swift`) | Links de pacotes e detalhe | Links com área de toque >= 44 pt e texto completo | `testLicencasEDetalheEmAX5` |
 | 22 | Itens de Toolbar (`FluxoDoProfissional.swift`, etc.) | Botões Fechar, Catálogo, Meus turnos | Suporte a `accessibilityShowsLargeContentViewer()` | `FluxoDoContratante.swift:116`, `FrilaApp.swift` |
 
 ### 3. Veredito do Critério 3 e Atualização N-074
-- **Cobertura Comprovada por Captura Visual:** **43 de 43 telas da v1.0** (100% das superfícies e fluxos do app) capturadas individualmente no simulador iPhone 17 Pro sob AX5 (`UICTContentSizeCategoryAccessibilityXXXL`), com validação rigorosa de hash SHA-256 (zero duplicatas) e verificação semântica via Apple Vision OCR (`gerar_auditoria_ax5.py`).
+- **Cobertura Comprovada por Captura Visual:** **43 de 43 telas da v1.0** (100% das superfícies e fluxos do app) capturadas individualmente no simulador iPhone 17 Pro sob AX5 (`UICTContentSizeCategoryAccessibilityXXXL`), com validação rigorosa de hash SHA-256 (zero duplicatas) e verificação semântica via Apple Vision OCR. As capturas e o relatório saíram do repositório em 04/12/2026 (ficam no histórico do git).
 - **Telas Restantes:** 0 telas de aplicação restantes (as únicas exceções são as 2 folhas modais nativas do sistema iOS, gerenciadas pelo próprio SO: `UIActivityViewController` e `MFMailComposeViewController`).
-- **Correção de Evidências Trocadas (P2-01):** As telas `05_candidatura_confirmada_ax5.png` (TurnoConfirmado real com WhatsApp), `07_meus_turnos_ax5.png` (TelaMeusTurnos real com aba ativa) e `15_explicacao_push_ax5.png` (TelaExplicacaoDoPush real com "Ativar notificações" / "Agora não") foram corrigidas e revalidadas via OCR.
+- **Correção de Evidências Trocadas (P2-01):** As capturas de TurnoConfirmado (real, com WhatsApp), TelaMeusTurnos (real, com aba ativa) e TelaExplicacaoDoPush (real, com "Ativar notificações" / "Agora não") foram corrigidas e revalidadas via OCR.
 - **Registro de Limitações em AX5 (P2-02):** Documentado truncamento em primeira dobra de Publicar Vaga (`PU...`), título inline de Conta Suspensa (`Conta susp...`) e congelamento dos cartões da lista de vagas em AX1 por decisão de design (evita cartões >900 pt).
 - **Botões escondidos:** Zero. Todos os controles essenciais de ação possuem área útil >= 44 pt e permanecem acessíveis com rolagem.
-- **Relatório de evidências visuais completo:** [relatorio-ax5-telas.md](Evidencias/relatorio-ax5-telas.md).
 
 

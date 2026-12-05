@@ -57,6 +57,6 @@ A partir da pasta `iOS/`:
 
 ## 5. Próximas Etapas Humanas
 Conforme os limites de atuação de agentes definidos no Cartão 33:
-1. **Aprovação de ordem final:** Decisão visual de produto/design pelo Fabrício e pela Júlia.
+1. **Aprovação de ordem final:** Decisão visual de produto/design pelo Fabrício.
 2. **Build 1.0 final de produção:** Compilação final assinada (prevista para 05/11).
 3. **Vídeo de prévia da loja:** Captura e edição de vídeo de prévia da App Store.
