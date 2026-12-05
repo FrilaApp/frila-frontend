@@ -955,7 +955,9 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
     public let posicaoID: UUID
     public let vaga: VagaResumo
     public let contraparte: PerfilPublico
-    public let contatoVisivelAte: Date
+    /// Desde o contrato 0.2.122 o servidor manda `null`: o Frila não troca contato entre as partes. Fica
+    /// opcional só para ler o servidor anterior à Fase 2 e os caches antigos; o app não o usa.
+    public let contatoVisivelAte: Date?
     /// Quando o profissional avisou que está a caminho (contrato 0.2.25). Não é presença: o
     /// check-in continua sendo o registro que vale.
     public let aCaminhoEm: Date?
@@ -975,8 +977,8 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
     public let cancelamento: CancelamentoDoTurno?
     public var servidorInformaAvaliacao: Bool { avaliacaoInformada == true || avaliacao != nil }
     public var cancelado: Bool { estado == .cancelada }
-    /// O contrato não traz o contato em `meus_turnos`: o app o anexa depois de `contato_do_turno`
-    /// ou da candidatura, e o esconde depois de `contatoVisivelAte` mesmo sem rede (RN10).
+    /// Sempre `nil` desde o contrato 0.2.122: o Frila não troca contato entre as partes. Fica para ler
+    /// caches de versões antigas, que o cache esvazia na leitura.
     public let contato: Contato?
 
     public init(
@@ -984,7 +986,7 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
         posicaoID: UUID,
         vaga: VagaResumo,
         contraparte: PerfilPublico,
-        contatoVisivelAte: Date,
+        contatoVisivelAte: Date? = nil,
         aCaminhoEm: Date? = nil,
         checkin: Presenca? = nil,
         checkout: Presenca? = nil,
@@ -1031,8 +1033,6 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
     public func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }
-
-    public func contatoVisivel(em instante: Date) -> Bool { instante <= contatoVisivelAte }
 
     public func com(contato: Contato?) -> Turno {
         Turno(

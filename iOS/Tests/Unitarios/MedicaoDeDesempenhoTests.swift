@@ -291,7 +291,7 @@ struct MedicaoDeDesempenhoTests {
         #expect(leituras.contains("vagas_abertas"))
         #expect(leituras.contains("detalhe_vaga"))
         #expect(leituras.contains("meus_turnos"))
-        #expect(leituras.contains("contato_do_turno"))
+        #expect(!leituras.contains("contato_do_turno"))
         #expect(leituras.contains("minha_conta"))
         #expect(leituras.contains("configuracao_do_app"))
 

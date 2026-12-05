@@ -89,7 +89,6 @@ private final class RepositorioTurnosDuble: TurnoRepositorio, @unchecked Sendabl
 }
 
 private final class ApiClienteDuble: ApiClienteEncaminhador, @unchecked Sendable {
-    var onContatoDoTurno: (@Sendable (UUID) async throws -> Contato)?
     var onDetalheDaVaga: (@Sendable (UUID) async throws -> Vaga)?
     var onMeusTurnos: (@Sendable () async throws -> [Turno])?
 
@@ -101,10 +100,6 @@ private final class ApiClienteDuble: ApiClienteEncaminhador, @unchecked Sendable
     override func meusTurnos() async throws -> [Turno] {
         if let onMeusTurnos { return try await onMeusTurnos() }
         return try await base.meusTurnos()
-    }
-    override func contatoDoTurno(id: UUID) async throws -> Contato {
-        if let onContatoDoTurno { return try await onContatoDoTurno(id) }
-        return try await base.contatoDoTurno(id: id)
     }
 
     var onAvisarACaminho: (@Sendable (UUID) async throws -> ResultadoACaminho)?
@@ -118,20 +113,14 @@ private final class ApiClienteDuble: ApiClienteEncaminhador, @unchecked Sendable
 @Suite("Meu turno do profissional (#109): detalhe, Como chegar e modo avião")
 struct MeuTurnoViewModelTests {
 
-    @Test("O app não chama contato_do_turno nem usa o contato que o turno ainda traga de uma versão antiga")
+    @Test("O app não usa o contato que o turno ainda traga de uma versão antiga (a porta nem tem contato_do_turno)")
     func naoChamaContatoDoTurno() async throws {
         let agora = dataReferencia()
         let fim = agora.addingTimeInterval(4 * 3_600)
         let visivelAte = fim.addingTimeInterval(7 * 24 * 3_600)
         let legado = try criarContatoExemplo(visivelAte: visivelAte)
         let turno = try criarTurnoExemplo(inicio: agora, fim: fim, contatoVisivelAte: visivelAte, contato: legado)
-        let api = ApiClienteDuble()
-        api.onContatoDoTurno = { _ in
-            Issue.record("contato_do_turno não deve ser chamado")
-            return legado
-        }
-
-        let vm = MeuTurnoViewModel(turno: turno, api: api, relogio: RelogioSimulado(agora))
+        let vm = MeuTurnoViewModel(turno: turno, api: ApiClienteDuble(), relogio: RelogioSimulado(agora))
         await vm.carregar()
 
         // Nem o nome do contato legado serve de "quem recebe": vale a contraparte.
