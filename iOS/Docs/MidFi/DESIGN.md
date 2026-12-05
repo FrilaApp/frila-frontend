@@ -1,6 +1,6 @@
 # DESIGN.md: linguagem visual do Frila (MidFi → SwiftUI)
 
-Fonte única de decisões visuais para as telas do primeiro TestFlight com o design do Fabrício. A referência é o protótipo MidFi (`FrilaLowPhase/docs/prototype/midfi/project/*.dc.html`). As regras de código ficam em [`../GuiaDoFabricio.md`](../GuiaDoFabricio.md), e os fluxos e estados de cada tela em [`FLUXOS.md`](FLUXOS.md).
+Fonte única de decisões visuais para as telas do primeiro TestFlight com o design do Fabrício. A referência é o protótipo MidFi (`FrilaLowPhase/docs/prototype/midfi/project/*.dc.html`). As regras de código ficam em [`../GuiaDoFabricio.md`](../GuiaDoFabricio.md).
 
 Quando o quadro e este documento divergirem, vale este documento. Se faltar regra, quem decide é o design (Claude, depois Codex). Quem implementa não decide.
 

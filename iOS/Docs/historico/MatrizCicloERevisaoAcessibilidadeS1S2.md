@@ -42,7 +42,7 @@ A suíte completa `CicloDePontaAPontaUITests` foi executada no simulador Loki vi
 
 ### 1.2. Matriz de Execução do Roteiro Manual com Dois iPhones Físicos (Para Cauê)
 
-Para atendimento do critério *"Roteiro manual executado com dois iPhones reais"* do cartão [AZI1goKB](https://trello.com/c/AZI1goKB), o protocolo operacional detalhado com pré-condições, ações tela a tela e contingências está consolidado em [RoteiroTesteManualCiclo.md](RoteiroTesteManualCiclo.md).
+Para atendimento do critério *"Roteiro manual executado com dois iPhones reais"* do cartão [AZI1goKB](https://trello.com/c/AZI1goKB), o protocolo operacional detalhado com pré-condições, ações tela a tela e contingências estava num roteiro manual que saiu do repositório em 04/12/2026 (fica no histórico do git).
 
 Abaixo, a matriz de sincronização do ciclo com nomes de tela e arquivos estritamente conferidos contra `origin/main`:
 
