@@ -190,8 +190,8 @@ struct ContratoTests {
         #expect(try Self.objeto(ContratoAPI.CriarConta(cadastro)) == Self.fixture("requisicao-criar-conta"))
     }
 
-    @Test("Usuario decodifica com telefone, sem o campo e com o campo nulo (cadastro sem telefone)", arguments: [
-        (#""telefone":"+5561988887777","#, "+5561988887777" as String?), ("", nil), (#""telefone":null,"#, nil),
+    @Test("Usuario decodifica sem o campo, com nulo, com texto vazio e com o telefone legado", arguments: [
+        ("", nil as String?), (#""telefone":null,"#, nil), (#""telefone":"","#, nil), (#""telefone":"+5561988887777","#, "+5561988887777"),
     ])
     func usuarioComOuSemTelefone(campo: String, esperado: String?) throws {
         let json = #"{"id":"10000000-0000-0000-0000-000000000001","perfil":"profissional","nome":"Ana",\#(campo)"email":"ana@frila.app","nascimento":"1998-04-12","estado":"ativa"}"#

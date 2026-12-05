@@ -85,7 +85,9 @@ enum ContratoAPI {
 
         func dominio() throws -> Conta {
             guard let data = try? DataCivil(nascimento) else { throw ErroDeConversao(campo: "nascimento") }
-            return Conta(id: id, perfil: perfil, nome: nome, telefone: telefone, email: email, nascimento: data,
+            // Sem telefone, o servidor manda texto vazio (compatível com os apps da loja); aqui é o mesmo que ausente.
+            return Conta(id: id, perfil: perfil, nome: nome, telefone: telefone.flatMap { $0.isEmpty ? nil : $0 },
+                         email: email, nascimento: data,
                          estado: estado, termosVersao: termosVersao)
         }
 
