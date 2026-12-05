@@ -44,7 +44,6 @@ A organização `FrilaApp` é composta por repositórios modulares com responsab
 | `FrilaApp/frila-documentacao` | **CLONAR (só leitura)** | Especificação de requisitos, casos de uso, arquitetura e contrato canônico `frila-documentacao/api/openapi.yaml`. | Referência normativa para regras de negócio (RN), requisitos funcionais (RF) e escopo de MVP (`frila-documentacao/historico/produto/05-ESCOPO-DO-MVP.md`). |
 | `fbtostadev/FrilaLowPhase` | **SEU, JÁ TEM** | Repositório do design do Fabrício, pacote SwiftPM `FrilaDesignSystem` (`Sources/FrilaDesignSystem/{Components,Primitives,Shifts}`) e app de exemplo. | **Origem do design.** Fora da organização `FrilaApp`: serve só de fonte; o código entra no app real adaptado, não copiado às cegas. Não é dependência do `frila-frontend`. |
 | `FrilaApp/frila-backend` | **NÃO CLONAR** | Banco Postgres, migrações Supabase, RPCs e Edge Functions. | **Desnecessário.** Conforme decisão arquitetural de 07/10/2026 (`iOS/Docs/Environments.md:37-43`), desenvolvedores do app utilizam o cliente em memória (`ApiClienteEmMemoria`) localmente e conectam-se ao servidor hospedado `frila-dev`, dispensando Docker e setup local de banco. |
-| `FrilaApp/Bancada` | **NÃO CLONAR** | Ferramental de engenharia interna de agentes e harnesses. | Não possui código de produto nem documentação consumível pela UI. |
 
 ### 2.1 Pré-requisitos da máquina de desenvolvimento
 - **Sistema Operacional:** macOS 14 Sonoma ou macOS 15 Sequoia (a CI utiliza runners `macos-26`).
