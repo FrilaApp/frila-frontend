@@ -73,6 +73,20 @@ final class FrilaOutsideTapCoordinator {
         self.scopeWindow = nil
         self.keyboardObserver?.detachScope()
     }
+
+    /// ScrollViews dentro de `safeArea` deixam itens rolados invadirem o topo/base; inclui a margem segura quando o escopo encosta nela.
+    func expandedScopeBoundsForSafeArea(_ scope: UIView) -> CGRect {
+        guard !scope.bounds.isEmpty, let window = scope.window else { return scope.bounds }
+        let frameInWindow = scope.convert(scope.bounds, to: window)
+        let topBleed = frameInWindow.minY <= window.safeAreaInsets.top + 1 ? window.safeAreaInsets.top : 0
+        let bottomBleed = (window.bounds.height - frameInWindow.maxY) <= window.safeAreaInsets.bottom + 1 ? window.safeAreaInsets.bottom : 0
+        return CGRect(
+            x: scope.bounds.minX,
+            y: scope.bounds.minY - topBleed,
+            width: scope.bounds.width,
+            height: scope.bounds.height + topBleed + bottomBleed
+        )
+    }
     #endif
 
     #if canImport(AppKit) && os(macOS)
@@ -335,7 +349,7 @@ final class FrilaOutsideTapCoordinator {
         let effectiveBounds: CGRect
         #if canImport(UIKit) && os(iOS)
         if let scope = scopeView, !scope.bounds.isEmpty {
-            effectiveBounds = scope.bounds
+            effectiveBounds = expandedScopeBoundsForSafeArea(scope)
         } else if !scopeFrame.isEmpty {
             effectiveBounds = CGRect(origin: .zero, size: scopeFrame.size)
         } else {
@@ -1008,7 +1022,7 @@ final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRec
         }
 
         let pointInScope = scope.convert(touch.location(in: window), from: window)
-        guard scope.bounds.contains(pointInScope) else { return false }
+        guard coordinator.expandedScopeBoundsForSafeArea(scope).contains(pointInScope) else { return false }
 
         return coordinator.evaluateTouch(at: pointInScope) == .outsideCandidate
     }
