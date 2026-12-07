@@ -18,6 +18,7 @@ import {
 } from "../servidor/sessao";
 import { textos } from "../textos/pt-BR";
 import { CampoDeSenha } from "../componentes/campo-de-senha";
+import { IlustracaoDeBoasVindas } from "../componentes/ilustracao-de-boas-vindas";
 import { PassoCodigoOtp } from "./passo-codigo-otp";
 import type { Route } from "./+types/entrar";
 
@@ -256,6 +257,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
 
       {estado.passo === "email" ? (
         <Form method="post" className="flex flex-col gap-4" noValidate>
+          <IlustracaoDeBoasVindas />
           <h1 className="font-titulo text-3xl font-bold">{textos.entrar.titulo}</h1>
           <p className="text-tinta-suave">{textos.entrar.corpo}</p>
           <label className="flex flex-col gap-2 font-semibold" htmlFor="email">

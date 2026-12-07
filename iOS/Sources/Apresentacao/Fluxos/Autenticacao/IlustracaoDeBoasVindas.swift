@@ -1,5 +1,35 @@
 import SwiftUI
 
+/// Mantém no fluxo de entrada se a animação inicial da Turma já começou nesta sessão de login,
+/// evitando que trocas de tela (Entrar ↔ Criar conta ↔ Recuperar ↔ Definir senha) repitam a entrada.
+@MainActor
+final class EstadoEntradaDaArte {
+    private(set) var jaIniciouEntrada: Bool
+
+    init(jaIniciouEntrada: Bool = false) {
+        self.jaIniciouEntrada = jaIniciouEntrada
+    }
+
+    /// Retorna `true` se esta montagem deve animar a entrada; marca imediatamente como iniciada
+    /// para que trocas rápidas antes de 0,82 s também não repitam a animação na próxima tela.
+    func consumirEntradaSeNecessario() -> Bool {
+        guard !jaIniciouEntrada else { return false }
+        jaIniciouEntrada = true
+        return true
+    }
+}
+
+private struct EstadoEntradaDaArteKey: EnvironmentKey {
+    static let defaultValue: EstadoEntradaDaArte? = nil
+}
+
+extension EnvironmentValues {
+    var estadoEntradaDaArte: EstadoEntradaDaArte? {
+        get { self[EstadoEntradaDaArteKey.self] }
+        set { self[EstadoEntradaDaArteKey.self] = newValue }
+    }
+}
+
 /// A arte da entrada (D-DS-21): a Turma em três camadas de profundidade (o cozinheiro atrás, a atendente no meio e
 /// o barman na frente), a chave e o copo, soltos, sem mancha atrás. Paradas, as três camadas da Turma refazem a
 /// arte inteira (1376 × 880 unidades, as posições da arte original). Desenho do Fabrício, portado sem o Laboratório.
@@ -18,12 +48,26 @@ import SwiftUI
 ///
 /// A entrada da arte (0,82 s) é da arte, não do roteiro da abertura: a duração da abertura não a muda.
 struct IlustracaoDeBoasVindas: View {
+    /// Opaco até 80% da altura; dali até a base, cai para zero numa curva de suavidade dupla (6t⁵ − 15t⁴ + 10t³),
+    /// sem marca onde o esmaecimento começa nem onde termina. 24 paradas para não formar faixas.
+    static let esmaecimentoDaBase = LinearGradient(
+        stops: [Gradient.Stop(color: .black, location: 0)] + (0...24).map { passo in
+            let t = Double(passo) / 24
+            let opacidade = 1 - t * t * t * (t * (t * 6 - 15) + 10)
+            return Gradient.Stop(color: .black.opacity(opacidade), location: 0.80 + 0.20 * t)
+        },
+        startPoint: .top, endPoint: .bottom
+    )
     /// Falso quando a entrada não está à frente (teclado aberto, tela do código por cima): a arte para de flutuar.
     let ativa: Bool
 
+    @Environment(\.colorScheme) private var esquemaDeCores
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.verticalSizeClass) private var classeVertical
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @Environment(\.scenePhase) private var fase
     @Environment(\.aberturaCobrindo) private var aberturaCobrindo
+    @Environment(\.estadoEntradaDaArte) private var estadoEntradaDaArte
     @State private var inicioDaEntrada: Date?
     @State private var entradaConcluida = false
     /// Depois de desativar, a flutuação sai numa rampa antes de o desenho parar.
@@ -35,6 +79,15 @@ struct IlustracaoDeBoasVindas: View {
     private static let quadro = CGSize(width: 1376, height: 880)
     private static let rampaDaFlutuacao: TimeInterval = 0.4
 
+    /// A Turma sai no tema escuro (até haver arte própria), em tamanhos de acessibilidade ou em altura compacta.
+    static func deveExibir(
+        esquemaDeCores: ColorScheme,
+        tamanhoDoTexto: DynamicTypeSize,
+        classeVertical: UserInterfaceSizeClass?
+    ) -> Bool {
+        esquemaDeCores != .dark && !tamanhoDoTexto.isAccessibilitySize && classeVertical != .compact
+    }
+
     private var animada: Bool {
         ativa && !reduzirMovimento && fase == .active
     }
@@ -44,32 +97,44 @@ struct IlustracaoDeBoasVindas: View {
     }
 
     var body: some View {
-        TimelineView(AnimationTimelineSchedule(minimumInterval: nil, paused: !(animada || entrando || assentando))) { contexto in
-            desenho(em: contexto.date)
-        }
-        .aspectRatio(Self.proporcao, contentMode: .fit)
-        // Marca a mudança na mesma atualização em que `animada` muda (a `.task` só roda depois do desenho), para a
-        // rampa da flutuação não pular um quadro.
-        .onChange(of: animada) { mudouEm = .now }
-        .task(id: animada) {
-            if animada {
-                assentando = false
-            } else {
-                assentando = true
-                try? await Task.sleep(for: .seconds(Self.rampaDaFlutuacao + 0.05))
-                if !Task.isCancelled { assentando = false }
+        if Self.deveExibir(
+            esquemaDeCores: esquemaDeCores,
+            tamanhoDoTexto: tamanhoDoTexto,
+            classeVertical: classeVertical
+        ) {
+            TimelineView(AnimationTimelineSchedule(minimumInterval: nil, paused: !(animada || entrando || assentando))) { contexto in
+                desenho(em: contexto.date)
             }
+            .aspectRatio(Self.proporcao, contentMode: .fit)
+            // Marca a mudança na mesma atualização em que `animada` muda (a `.task` só roda depois do desenho), para a
+            // rampa da flutuação não pular um quadro.
+            .onChange(of: animada) { mudouEm = .now }
+            .task(id: animada) {
+                if animada {
+                    assentando = false
+                } else {
+                    assentando = true
+                    try? await Task.sleep(for: .seconds(Self.rampaDaFlutuacao + 0.05))
+                    if !Task.isCancelled { assentando = false }
+                }
+            }
+            .onChange(of: aberturaCobrindo, initial: true) { _, cobrindo in
+                guard !cobrindo, inicioDaEntrada == nil else { return }
+                switch Self.resolverModoDeEntrada(estado: estadoEntradaDaArte) {
+                case .animarEntrada:
+                    inicioDaEntrada = .now
+                case .jaAssentada:
+                    inicioDaEntrada = .distantPast
+                    entradaConcluida = true
+                }
+            }
+            .task(id: inicioDaEntrada) {
+                guard inicioDaEntrada != nil, !entradaConcluida else { return }
+                try? await Task.sleep(for: .seconds(EntradaDaArte.duracao + 0.05))
+                if !Task.isCancelled { entradaConcluida = true }
+            }
+            .accessibilityHidden(true)
         }
-        .onChange(of: aberturaCobrindo, initial: true) { _, cobrindo in
-            guard !cobrindo, inicioDaEntrada == nil else { return }
-            inicioDaEntrada = .now
-        }
-        .task(id: inicioDaEntrada) {
-            guard inicioDaEntrada != nil, !entradaConcluida else { return }
-            try? await Task.sleep(for: .seconds(EntradaDaArte.duracao + 0.05))
-            if !Task.isCancelled { entradaConcluida = true }
-        }
-        .accessibilityHidden(true)
     }
 
     private func desenho(em data: Date) -> some View {
@@ -94,6 +159,17 @@ struct IlustracaoDeBoasVindas: View {
                     .offset(y: flutuacaoDaChave * h)
             }
         }
+    }
+
+    enum ModoDeEntrada: Equatable {
+        case animarEntrada
+        case jaAssentada
+    }
+
+    @MainActor
+    static func resolverModoDeEntrada(estado: EstadoEntradaDaArte?) -> ModoDeEntrada {
+        guard let estado else { return .animarEntrada }
+        return estado.consumirEntradaSeNecessario() ? .animarEntrada : .jaAssentada
     }
 
     /// Segundos desde o começo da entrada; antes dela, negativo (tudo invisível).
