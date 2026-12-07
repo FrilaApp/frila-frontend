@@ -387,6 +387,12 @@ final class FrilaUITestsLote4: XCTestCase {
         let nome = app.textFields["cadastro-nome"]
         XCTAssertTrue(nome.waitForExistence(timeout: 10))
         nome.tap()
+        // Após remover cadastro-telefone, TelaCadastro cabe em 852 pt e só rola para cima de onde abre o teclado depois do foco.
+        let teclado = app.keyboards.firstMatch
+        for _ in 0..<4 where teclado.exists && termosCheckbox.frame.maxY > teclado.frame.minY - 8 {
+            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            de.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)))
+        }
         XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3), "Nome deve estar focado imediatamente antes do toque no link")
 
         // O Text ao lado do checkbox tem .accessibilityHidden(true); toca diretamente sobre "Termos de uso".
@@ -401,10 +407,14 @@ final class FrilaUITestsLote4: XCTestCase {
         XCTAssertTrue(termosCheckbox.waitForExistence(timeout: 5))
         XCTAssertEqual(termosCheckbox.value as? String, "Não selecionado", "Tocar no link Termos de uso não deve marcar o aceite")
 
-        // Posiciona antes, refoca Nome (sem rolagem depois do foco) e testa "Política de privacidade" (linha 2: "de privacidade").
+        // Posiciona antes, refoca Nome e garante o aceite acima do teclado antes de testar "Política de privacidade".
         trazerAcimaDoRodape(termosCheckbox, rodape: continuar, em: app)
         XCTAssertTrue(nome.waitForExistence(timeout: 5))
         nome.tap()
+        for _ in 0..<4 where teclado.exists && termosCheckbox.frame.maxY > teclado.frame.minY - 8 {
+            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            de.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)))
+        }
         XCTAssertTrue(esperarFocoDoTeclado(nome, timeout: 3), "Nome deve estar focado imediatamente antes do toque em Política de privacidade")
 
         let linkPolitica = termosCheckbox.coordinate(withNormalizedOffset: CGVector(dx: 2.2, dy: 0.78))

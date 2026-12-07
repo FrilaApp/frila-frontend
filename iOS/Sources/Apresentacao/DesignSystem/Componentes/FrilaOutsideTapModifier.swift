@@ -145,9 +145,6 @@ final class FrilaOutsideTapCoordinator {
 
     func setKeyboardVisible(_ visible: Bool) {
         self.isKeyboardVisible = visible
-        if !visible {
-            self.activeKeyboard = nil
-        }
     }
 
     var activeKeyboardFieldID: String? {

@@ -43,6 +43,7 @@ public struct TelaEditarServicos: View {
         }
         .font(FrilaTipo.corpo).foregroundStyle(FrilaCor.texto).background(FrilaCor.fundo)
         .navigationTitle(Text("Editar serviços", bundle: bundleApresentacao))
+        .toolbar(.hidden, for: .tabBar)
         .scrollDismissesKeyboard(.interactively).frilaKeyboardDismissScope()
         .frilaBarraOkNoTeclado(quando: focoNumerico != nil) { focoNumerico = nil }
         // O identificador da tela fica na rolagem, antes do rodapé: posto depois, ele cobria o do botão "Salvar alterações".

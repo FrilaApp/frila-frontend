@@ -313,6 +313,9 @@ public extension View {
                     Spacer()
                     Button(String(localized: "OK", bundle: bundleApresentacao)) {
                         fechar()
+                        #if canImport(UIKit)
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        #endif
                     }
                 }
             }
