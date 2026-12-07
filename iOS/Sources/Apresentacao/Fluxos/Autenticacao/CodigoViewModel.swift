@@ -161,12 +161,17 @@ public final class CodigoViewModel {
 
         case .recuperacao:
             // Recuperação nunca cria usuário novo (`shouldCreateUser: false`) e não usa fallback de demo.
+            // A mensagem informativa é idêntica com e sem conta (cópia neutra da Web).
+            let mensagemNeutraReenvio = String(
+                localized: "Se houver uma conta com este e-mail, enviamos um novo código.",
+                bundle: bundleApresentacao
+            )
             do {
                 try await api.solicitarCodigoDeRecuperacao(email: email)
                 guard !Task.isCancelled else { return }
                 reenviosFeitos += 1
                 iniciarTemporizador()
-                mensagemInformativa = String(localized: "Novo código enviado para seu e-mail.", bundle: bundleApresentacao)
+                mensagemInformativa = mensagemNeutraReenvio
             } catch is CancellationError {
                 return
             } catch let erroApi as ErroDaApi {
@@ -176,10 +181,7 @@ public final class CodigoViewModel {
                     || erroApi.codigoOriginal == "user_not_found" {
                     reenviosFeitos += 1
                     iniciarTemporizador()
-                    mensagemInformativa = String(
-                        localized: "Se existir uma conta ativa com este e-mail, enviaremos um novo código.",
-                        bundle: bundleApresentacao
-                    )
+                    mensagemInformativa = mensagemNeutraReenvio
                     return
                 }
                 erro = MensagemDoErroAPI.texto(erroApi)
