@@ -1,5 +1,8 @@
 package br.com.frila.feature.vagas.detalhe
 
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -75,6 +78,20 @@ class TelaAberturaDeVagaTest {
 
         rule.onAllNodesWithContentDescription("Carregando a vaga.").assertCountEquals(1)
         rule.onAllNodesWithContentDescription("Carregando…").assertCountEquals(0)
+    }
+
+    @Test
+    fun `carregando da abertura de vaga e anunciado por um no so na arvore sem mesclar`() {
+        montar(EstadoAberturaDeVaga.Carregando)
+
+        val anuncios = rule.onAllNodes(
+            SemanticsMatcher("descrição com Carregando") { no ->
+                no.config.getOrNull(SemanticsProperties.ContentDescription)?.any { texto -> texto.contains("Carregando") } == true
+            },
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription] }
+
+        assertEquals("nós que anunciam o carregando: $anuncios", 1, anuncios.size)
     }
 
     @Test
