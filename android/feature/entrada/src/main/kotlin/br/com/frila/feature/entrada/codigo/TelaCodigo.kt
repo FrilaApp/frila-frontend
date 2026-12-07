@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -209,6 +210,11 @@ fun TelaCodigo(
                         checked = estado.lembrarDispositivo,
                         onCheckedChange = null,
                         enabled = !estado.carregando,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = cores.acao,
+                            uncheckedColor = cores.tintaSuave,
+                            checkmarkColor = cores.sobreAcao,
+                        ).copy(checkedBorderColor = cores.acaoPressionada),
                     )
                     Text(
                         text = "Lembrar este dispositivo por 30 dias",
