@@ -43,9 +43,8 @@ public struct TelaEditarServicos: View {
         }
         .font(FrilaTipo.corpo).foregroundStyle(FrilaCor.texto).background(FrilaCor.fundo)
         .navigationTitle(Text("Editar serviços", bundle: bundleApresentacao))
-        .toolbar(.hidden, for: .tabBar)
+        .modifier(BarraOkQuandoTecladoVisivel(ativo: focoNumerico != nil) { focoNumerico = nil })
         .scrollDismissesKeyboard(.interactively).frilaKeyboardDismissScope()
-        .frilaBarraOkNoTeclado(quando: focoNumerico != nil) { focoNumerico = nil }
         // O identificador da tela fica na rolagem, antes do rodapé: posto depois, ele cobria o do botão "Salvar alterações".
         .accessibilityIdentifier("tela-editar-servicos")
         .rodapeAncorado {
@@ -68,6 +67,16 @@ public struct TelaEditarServicos: View {
         .disabled(modelo.salvando)
         .task { await modelo.carregar() }
         .onChange(of: modelo.rascunhos) { _, _ in modelo.limparSucesso() }
+    }
+}
+
+private struct BarraOkQuandoTecladoVisivel: ViewModifier {
+    @Environment(\.frilaIsKeyboardVisible) private var tecladoVisivel
+    let ativo: Bool
+    let fechar: () -> Void
+
+    func body(content: Content) -> some View {
+        content.frilaBarraOkNoTeclado(quando: ativo && tecladoVisivel, fechar: fechar)
     }
 }
 

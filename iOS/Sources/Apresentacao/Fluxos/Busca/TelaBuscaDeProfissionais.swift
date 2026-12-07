@@ -445,6 +445,10 @@ private struct FolhaDeChamadaDaBusca: View {
                         }
                         .accessibilityIdentifier("busca-confirmo-total")
                         .modifier(LinhaDeControleDaCasa())
+                        .onChange(of: rascunho.totalConfirmado) { _, _ in
+                            campoEmFoco = nil
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        }
                     }
                     FrilaGrupoDeLinhas(linhasComIcone: false) {
                         LinhaDeDataDaCasa(rotulo: TextosBuscaDeProfissionais.inicio, data: $rascunho.inicio,
