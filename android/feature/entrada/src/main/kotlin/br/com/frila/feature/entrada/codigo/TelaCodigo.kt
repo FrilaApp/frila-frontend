@@ -82,7 +82,7 @@ fun TelaCodigo(
     val focoDoCodigo = remember { FocusRequester() }
 
     // Uma mensagem só junto do botão: o erro vence o aviso do reenvio.
-    val mensagem = estado.erro ?: (estado.mensagemReenvio ?: "Novo código enviado para seu e-mail.").takeIf { estado.reenviado }
+    val mensagem = estado.erro ?: estado.avisoDeColagem ?: (estado.mensagemReenvio ?: "Novo código enviado para seu e-mail.").takeIf { estado.reenviado }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -139,6 +139,8 @@ fun TelaCodigo(
                 CaixasDeCodigo(
                     codigo = estado.codigo,
                     aoMudar = { viewModel.aoMudarCodigo(it) },
+                    // O ViewModel decide o que é digitar e o que é colar (o código no meio de um texto).
+                    repassaTextoBruto = true,
                     comErro = estado.erro != null,
                     // Como na main: o campo continua editável enquanto confirma (o ViewModel já impede o envio em dobro).
                     rotulo = "Código de 6 dígitos",
