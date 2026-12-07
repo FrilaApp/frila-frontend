@@ -59,7 +59,7 @@ class PerfilViewModel(
     val estado: StateFlow<EstadoPerfil> = _estado.asStateFlow()
 
     fun carregar(): Job {
-        _estado.update { it.copy(status = StatusPerfil.CARREGANDO, mensagemErro = null) }
+        _estado.update { it.copy(status = StatusPerfil.CARREGANDO, mensagemErro = null, perfilNaoEncontrado = false) }
         return escopoDeTrabalho.launch {
             try {
                 // Como o iOS: a conta diz quem é. A casa não tem perfil profissional e o perfil dela é a conta.
@@ -92,7 +92,13 @@ class PerfilViewModel(
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(status = StatusPerfil.ERRO, mensagemErro = mensagemDeErro(erro)) }
+                _estado.update {
+                    it.copy(
+                        status = StatusPerfil.ERRO,
+                        mensagemErro = mensagemDeErro(erro),
+                        perfilNaoEncontrado = erro.codigo == CodigoErroAPI.NAO_ENCONTRADO,
+                    )
+                }
             } catch (_: Exception) {
                 // Resposta 200 ilegível (HTML de portal, campo omitido) não é ErroDaApi: sem isto a tela ficava em "carregando".
                 _estado.update { it.copy(status = StatusPerfil.ERRO, mensagemErro = MENSAGEM_ERRO_CARREGAR) }
