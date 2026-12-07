@@ -12,6 +12,7 @@ public struct TelaRecuperacaoSenha: View {
 
     @FocusState private var campoFocado: Bool
     @State private var tarefaDeEnvio: Task<Void, Never>?
+    @State private var controleDoCampo = ControleDoCampoEmail()
 
     public init(
         viewModel: RecuperacaoSenhaViewModel,
@@ -45,24 +46,18 @@ public struct TelaRecuperacaoSenha: View {
                             .font(FrilaTipo.rotuloDeGrupo)
                             .foregroundStyle(FrilaCor.textoSecundario)
 
-                        TextField(text: $viewModel.email, prompt: Text("nome@exemplo.com", bundle: bundleApresentacao)) {
-                            Text("E-mail", bundle: bundleApresentacao)
-                        }
-                        .keyboardType(.emailAddress)
-                        .textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.send)
-                        .focused($campoFocado)
-                        .onSubmit { enviarCodigo() }
-                        .disabled(viewModel.carregando)
-                        .padding(.horizontal, FrilaEspaco.bloco)
-                        .frame(height: FrilaMetrica.alturaDoCampo)
-                        .background(FrilaCor.superficie, in: RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-                                .strokeBorder(FrilaCor.borda, lineWidth: 1)
+                        CampoEmailComDominio(
+                            texto: $viewModel.email,
+                            habilitado: !viewModel.carregando,
+                            aoEnviar: enviarCodigo,
+                            controle: controleDoCampo,
+                            identificadorAcessibilidade: "recuperacao-email",
+                            textContentType: .emailAddress,
+                            returnKeyType: .send
                         )
+                        .frame(minHeight: FrilaMetrica.alturaDoCampo)
+                        .zIndex(1)
+                        .accessibilityLabel(Text("E-mail", bundle: bundleApresentacao))
                         .accessibilityIdentifier("recuperacao-email")
 
                         if let mensagemNeutra = viewModel.mensagemNeutra {
@@ -121,6 +116,7 @@ public struct TelaRecuperacaoSenha: View {
     }
 
     private func enviarCodigo() {
+        if controleDoCampo.completarAntesDeEnviar?() == true { return }
         guard !viewModel.carregando else { return }
         campoFocado = false
         tarefaDeEnvio?.cancel()
