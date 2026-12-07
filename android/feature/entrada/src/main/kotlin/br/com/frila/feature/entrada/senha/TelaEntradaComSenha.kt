@@ -232,7 +232,7 @@ fun TelaEntradaComSenha(
                 )
 
                 if (estado.mostrarLoginSocial) {
-                    BotaoSecundario(
+                    BotaoGoogleOficial(
                         texto = "Continuar com o Google",
                         aoClicar = {
                             viewModel.iniciarEntradaSocial(ProvedorSocial.GOOGLE, aoAbrirLoginSocial)
@@ -240,7 +240,7 @@ fun TelaEntradaComSenha(
                         habilitado = !estado.carregando,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    BotaoSecundario(
+                    BotaoAppleOficial(
                         texto = "Continuar com a Apple",
                         aoClicar = {
                             viewModel.iniciarEntradaSocial(ProvedorSocial.APPLE, aoAbrirLoginSocial)
