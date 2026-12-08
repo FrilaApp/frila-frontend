@@ -615,6 +615,7 @@ struct CampoValorVaga: UIViewRepresentable {
         campo.accessibilityLabel = TextosPublicarVaga.valor
         campo.accessibilityIdentifier = "valor-vaga-campo"
         campo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        campo.inputAccessoryView = CampoMascara.barraOk(para: campo)
         campo.addTarget(context.coordinator, action: #selector(Coordenador.editar(_:)), for: .editingChanged)
         campo.delegate = context.coordinator
         return campo

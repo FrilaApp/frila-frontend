@@ -3,6 +3,7 @@ import Foundation
 @testable import FrilaDados
 import FrilaDominio
 import Testing
+import UIKit
 
 @Suite("Autenticação com senha")
 struct AutenticacaoComSenhaTests {
@@ -1061,5 +1062,39 @@ struct EstadoVisibilidadeDeSenhaTests {
         #expect(coord.evaluateTouch(at: pontoOlhoNova) == .protectedInside)
         // Tocar fora do campo focado e fora do olho continua fechando o teclado.
         #expect(coord.evaluateTouch(at: pontoFora) == .outsideCandidate)
+    }
+
+    @Test("reconhecedor passivo de teclado não consome nem atrasa toques e preserva consumo para âncora inline")
+    @MainActor
+    func reconhecedorPassivoNaoConsomeControlesComTecladoAtivoEMantemConsumoParaRoleta() {
+        let coord = FrilaOutsideTapCoordinator()
+        let escopo = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let grInline = FrilaOutsideTapGestureRecognizer(coordinator: coord, scopeView: escopo)
+        let grPassivo = FrilaPassiveKeyboardTapRecognizer(coordinator: coord, scopeView: escopo)
+        let outroTap = UITapGestureRecognizer()
+
+        coord.setKeyboardVisible(true)
+        coord.setActiveKeyboard(
+            fieldID: "definir-senha-nova",
+            fieldFrame: CGRect(x: 20, y: 240, width: 350, height: 48),
+            onDismiss: {}
+        )
+        #expect(coord.hasActiveKeyboardOnly == true)
+        #expect(coord.hasActiveInlineAnchors == false)
+        #expect(grPassivo.delaysTouchesBegan == false)
+        #expect(grPassivo.delaysTouchesEnded == false)
+        #expect(grPassivo.cancelsTouchesInView == false)
+        #expect(grPassivo.gestureRecognizer(grPassivo, shouldRecognizeSimultaneouslyWith: outroTap) == true)
+        #expect(grPassivo.canPrevent(outroTap) == false)
+        #expect(grPassivo.gestureRecognizer(grPassivo, shouldBeRequiredToFailBy: outroTap) == false)
+
+        coord.clearActiveKeyboard()
+        coord.setKeyboardVisible(false)
+        coord.registerAnchor(id: "roleta", frame: CGRect(x: 20, y: 300, width: 350, height: 200), isOpen: true, onClose: {})
+        #expect(coord.hasActiveInlineAnchors == true)
+        #expect(coord.hasActiveKeyboardOnly == false)
+        #expect(grInline.gestureRecognizer(grInline, shouldRecognizeSimultaneouslyWith: outroTap) == false)
+        #expect(grInline.canPrevent(outroTap) == true)
+        #expect(grInline.gestureRecognizer(grInline, shouldBeRequiredToFailBy: outroTap) == true)
     }
 }
