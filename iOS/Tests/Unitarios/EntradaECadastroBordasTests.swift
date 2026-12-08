@@ -188,12 +188,12 @@ struct EntradaECadastroBordasTests {
         let dataErrada = cadastroPreenchido(api)
         dataErrada.nascimentoTexto = "12.04.1998"
         #expect(await dataErrada.criarConta() == nil)
-        #expect(dataErrada.erro == "Informe a data de nascimento no formato dd/mm/aaaa.")
+        #expect(dataErrada.erro == "Informe uma data de nascimento válida.")
 
         let diaInexistente = cadastroPreenchido(api)
         diaInexistente.nascimentoTexto = "31/02/1998"
         #expect(await diaInexistente.criarConta() == nil)
-        #expect(diaInexistente.erro == "Informe a data de nascimento no formato dd/mm/aaaa.")
+        #expect(diaInexistente.erro == "Informe uma data de nascimento válida.")
 
         #expect(api.cadastroEnviado == nil)
     }
