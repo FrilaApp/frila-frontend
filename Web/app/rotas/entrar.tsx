@@ -239,7 +239,7 @@ export async function action({ request }: Route.ActionArgs) {
 const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoBotaoSecundario =
-  "inline-flex min-h-12 w-full items-center justify-center rounded-controle border border-borda bg-superficie px-4 text-lg font-semibold";
+  "inline-flex min-h-12 w-full items-center justify-center rounded-controle border border-borda bg-superficie px-4 py-3 text-lg font-semibold";
 const classeDoLink = "min-h-11 font-semibold underline underline-offset-4";
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -306,17 +306,25 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
             {enviando ? textos.entrar.entrando : textos.entrar.entrarComSenha}
           </button>
 
-          {appleLigado ? (
-            <a href={`${BASE}/entrar/apple`} className={classeDoBotaoSecundario}>
-              {textos.entrar.entrarComApple}
-            </a>
-          ) : null}
+          {appleLigado || googleLigado ? (
+            <div className="botoes-login-social">
+              {appleLigado ? (
+                <a href={`${BASE}/entrar/apple`} className={`${classeDoBotaoSecundario} botao-login-apple`}>
+                  <img src={`${BASE}/marcas/apple-siwa-logo-only-branco.svg`} alt="" aria-hidden="true" className="logo-login-apple logo-login-apple-claro" width="56" height="56" />
+                  <img src={`${BASE}/marcas/apple-siwa-logo-only-preto.svg`} alt="" aria-hidden="true" className="logo-login-apple logo-login-apple-escuro" width="56" height="56" />
+                  <span>{textos.entrar.entrarComApple}</span>
+                </a>
+              ) : null}
 
-          {googleLigado ? (
-            // Link (GET) e não formulário: a política de conteúdo (`form-action 'self'`) barraria o redirecionamento ao Google.
-            <a href={`${BASE}/entrar/google`} className={classeDoBotaoSecundario}>
-              {textos.entrar.entrarComGoogle}
-            </a>
+              {googleLigado ? (
+                // Link (GET) e não formulário: a política de conteúdo (`form-action 'self'`) barraria o redirecionamento ao Google.
+                <a href={`${BASE}/entrar/google`} className={`${classeDoBotaoSecundario} botao-login-google`}>
+                  <img src={`${BASE}/marcas/google-g-oficial.png`} alt="" aria-hidden="true" className="logo-login-google" width="200" height="204" />
+                  {textos.entrar.entrarComGoogle}
+                </a>
+              ) : null}
+
+            </div>
           ) : null}
 
           {appleLigado || googleLigado ? (

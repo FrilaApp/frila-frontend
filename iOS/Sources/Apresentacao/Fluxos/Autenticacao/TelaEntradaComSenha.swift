@@ -129,6 +129,11 @@ public struct TelaEntradaComSenha: View {
                             .buttonStyle(.frilaLink)
                             .accessibilityIdentifier("entrada-senha-esqueci")
 
+                            if !usarRodapeAncorado {
+                                acaoDeEntrada
+                                    .padding(.top, FrilaEspaco.item)
+                            }
+
                             BotaoSecundario(verbatim: String(localized: "Criar conta", bundle: bundleApresentacao)) {
                                 cancelarEEsair { aoCriarConta(viewModel.email) }
                             }
@@ -140,13 +145,13 @@ public struct TelaEntradaComSenha: View {
                                     .padding(.vertical, FrilaEspaco.item)
 
                                 // Diretriz 4.8 da App Store: Apple e Google sempre juntos no iOS.
-                                BotaoSecundario(verbatim: String(localized: "Continuar com a Apple", bundle: bundleApresentacao)) {
+                                BotaoAppleOficial {
                                     executarEntradaSocial { await viewModel.entrarComApple() }
                                 }
                                 .disabled(viewModel.carregando)
                                 .accessibilityIdentifier("entrada-social-apple")
 
-                                BotaoSecundario(verbatim: String(localized: "Continuar com o Google", bundle: bundleApresentacao)) {
+                                BotaoGoogleOficial {
                                     executarEntradaSocial { await viewModel.entrarComGoogle() }
                                 }
                                 .disabled(viewModel.carregando)
@@ -173,17 +178,9 @@ public struct TelaEntradaComSenha: View {
             .scrollDismissesKeyboard(.interactively)
             .background(FrilaCor.fundo.ignoresSafeArea())
             .navigationBarBackButtonHidden(true)
-            .rodapeAncorado {
-                if let erro = viewModel.erro {
-                    MensagemJuntoAoBotao(verbatim: erro)
-                        .accessibilityIdentifier("entrada-senha-erro")
-                }
-
-                BotaoPrimario("Entrar com senha", carregando: viewModel.carregando) {
-                    executarEntrada()
-                }
-                .disabled(viewModel.carregando)
-                .accessibilityIdentifier("entrada-senha-confirmar")
+            // Com login social ou AX5, "Entrar com senha" vai para o fluxo da tela para Apple e Google não ficarem atrás do rodapé.
+            .rodapeAncoradoQuando(usarRodapeAncorado) {
+                acaoDeEntrada
             }
             .frilaKeyboardDismissScope()
         }
@@ -236,5 +233,34 @@ public struct TelaEntradaComSenha: View {
         tarefaDeEntrada?.cancel()
         viewModel.cancelarTentativaAtual()
         acao()
+    }
+
+    private var usarRodapeAncorado: Bool {
+        !tamanhoDoTexto.isAccessibilitySize && !viewModel.mostrarLoginSocial
+    }
+
+    @ViewBuilder
+    private var acaoDeEntrada: some View {
+        if let erro = viewModel.erro {
+            MensagemJuntoAoBotao(verbatim: erro)
+                .accessibilityIdentifier("entrada-senha-erro")
+        }
+
+        BotaoPrimario("Entrar com senha", carregando: viewModel.carregando) {
+            executarEntrada()
+        }
+        .disabled(viewModel.carregando)
+        .accessibilityIdentifier("entrada-senha-confirmar")
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func rodapeAncoradoQuando<Conteudo: View>(_ ativo: Bool, @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
+        if ativo {
+            rodapeAncorado(conteudo)
+        } else {
+            self
+        }
     }
 }
