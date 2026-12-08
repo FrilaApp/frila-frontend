@@ -106,7 +106,8 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         // ficar inteiro acima dele, e cobra isso antes de auditar.
         func limite() -> CGFloat {
             let teclado = app.keyboards.firstMatch
-            return teclado.exists ? teclado.frame.minY : app.windows.firstMatch.frame.maxY
+            // Reserva 60 pt para a barra/pílula "OK" acima do teclado numérico, evitando sobreposição na auditoria de contraste.
+            return teclado.exists ? teclado.frame.minY - 60 : app.windows.firstMatch.frame.maxY
         }
         for _ in 0..<10 where !(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8) {
             let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.45))
@@ -121,6 +122,11 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         let confirmo = app.switches["busca-confirmo-total"]
         XCTAssertTrue(procurar(confirmo, em: app))
         confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let tecladoFechou = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: app.keyboards.firstMatch
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [tecladoFechou], timeout: 3), .completed, "tocar em Confirmo deve fechar o teclado no 1º toque")
         let enviar = app.buttons["busca-enviar-chamadas"]
         XCTAssertTrue(procurar(enviar, em: app))
         // O `procurar` se contenta com o elemento existir: antes de tocar, o botão tem de estar mesmo tocável.
@@ -194,11 +200,11 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         valor.tap()
         valor.typeText("200")
         let confirmo = app.switches["busca-confirmo-total"]
-        XCTAssertTrue(confirmo.waitForExistence(timeout: 5))
+        XCTAssertTrue(procurar(confirmo, em: app))
         // O centro da linha não aciona o switch: toca no lado dele (como na chamada direta).
         confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         let enviar = app.buttons["busca-enviar-chamadas"]
-        for _ in 0..<4 where !(enviar.exists && enviar.isHittable) { app.swipeUp() }
+        XCTAssertTrue(procurar(enviar, em: app))
         XCTAssertTrue(enviar.waitForExistence(timeout: 5) && enviar.isEnabled, "com valor e total confirmado, o envio libera")
         enviar.tap()
     }
@@ -215,8 +221,19 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     /// Em AX5 os filtros ocupam a tela e a lista fica abaixo: rola até o elemento aparecer.
     private func procurar(_ elemento: XCUIElement, em app: XCUIApplication, paraBaixo: Bool = true) -> Bool {
         for _ in 0..<12 {
-            if elemento.exists && elemento.isHittable { return true }
-            if paraBaixo { app.swipeUp() } else { app.swipeDown() }
+            let teclado = app.keyboards.firstMatch
+            let livreDoTeclado = !paraBaixo || !teclado.exists || elemento.frame.maxY < teclado.frame.minY - 60
+            if elemento.exists && elemento.isHittable && livreDoTeclado { return true }
+            if paraBaixo {
+                if teclado.exists {
+                    let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                    de.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+                } else {
+                    app.swipeUp()
+                }
+            } else {
+                app.swipeDown()
+            }
         }
         return elemento.exists
     }
