@@ -338,9 +338,6 @@ private struct FrilaKeyboardScopeInnerModifier: ViewModifier {
             }
             .onChange(of: keyboardObserver.isKeyboardVisible) { _, isVisible in
                 coordinator?.setKeyboardVisible(isVisible)
-                if !isVisible {
-                    coordinator?.clearActiveKeyboard()
-                }
             }
     }
 }
