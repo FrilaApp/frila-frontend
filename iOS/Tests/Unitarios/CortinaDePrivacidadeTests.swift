@@ -3,12 +3,12 @@ import SwiftUI
 import Testing
 import UIKit
 
-@Suite("Cortina de privacidade no seletor de apps", .serialized)
+@Suite("Cortina de privacidade em segundo plano", .serialized)
 struct CortinaDePrivacidadeTests {
-    @Test("Esconde fora de .active: no seletor de apps (.inactive) e em segundo plano")
-    func escondeForaDeAtivo() {
+    @Test("Esconde somente em segundo plano (.background): .active e .inactive ficam visíveis")
+    func escondeSomenteEmSegundoPlano() {
         #expect(!CortinaDePrivacidade.esconde(.active))
-        #expect(CortinaDePrivacidade.esconde(.inactive))
+        #expect(!CortinaDePrivacidade.esconde(.inactive))
         #expect(CortinaDePrivacidade.esconde(.background))
     }
 
@@ -39,12 +39,19 @@ struct CortinaDePrivacidadeTests {
         }
         #expect(raiz.presentedViewController === folha)
 
-        // A mesma notificação síncrona que o UIKit envia antes da foto do seletor de apps.
+        // Central de Notificações / Central de Controle (.inactive) não devem piscar a cortina.
         NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: cena)
+        #expect(cena.windows.allSatisfy {
+            janelasAnteriores.contains(ObjectIdentifier($0)) || $0.isHidden
+                || $0.rootViewController?.view.accessibilityIdentifier != "cortina-de-privacidade"
+        }, "willDeactivate não deve mostrar a cortina")
+
+        // Em segundo plano (didEnterBackground) a janela opaca cobre a cena acima das folhas.
+        NotificationCenter.default.post(name: UIScene.didEnterBackgroundNotification, object: cena)
         let cortina = try #require(cena.windows.first {
             !janelasAnteriores.contains(ObjectIdentifier($0)) && !$0.isHidden
                 && $0.rootViewController?.view.accessibilityIdentifier == "cortina-de-privacidade"
-        }, "O overlay antigo não cria uma janela acima da apresentação modal")
+        }, "didEnterBackground precisa mostrar a janela da cortina acima da apresentação modal")
         #expect(cortina.windowLevel > janela.windowLevel)
         #expect(cena.windows.filter { !$0.isHidden }.allSatisfy { $0.windowLevel <= cortina.windowLevel })
         #expect(cortina.bounds == cena.coordinateSpace.bounds)
@@ -54,8 +61,6 @@ struct CortinaDePrivacidadeTests {
         #expect(cena.windows.first { $0.isKeyWindow } === chaveAnterior)
         #expect(cortina.accessibilityElementsHidden)
 
-        NotificationCenter.default.post(name: UIScene.didEnterBackgroundNotification, object: cena)
-        #expect(!cortina.isHidden)
         NotificationCenter.default.post(name: UIScene.willEnterForegroundNotification, object: cena)
         #expect(!cortina.isHidden, "A volta ao primeiro plano ainda inativo mantém a proteção")
         NotificationCenter.default.post(name: UIScene.didActivateNotification, object: cena)
