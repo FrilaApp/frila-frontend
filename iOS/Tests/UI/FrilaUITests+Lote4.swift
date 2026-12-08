@@ -54,6 +54,66 @@ final class FrilaUITestsLote4: XCTestCase {
         capturar("T6b-padrao")
     }
 
+    func testT6bColarNativoPorToqueLongo() {
+        UIPasteboard.general.string = "Seu código: 123 456"
+
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-FRILA_ENTRADA",
+            "-FRILA_SCENARIO", "primeiro-acesso",
+            "-FRILA_MODO_CLARO",
+            "-AppleLanguages", "(pt-BR)",
+            "-AppleLocale", "pt_BR",
+            "-FRILA_SEM_ANIMACOES"
+        ]
+        app.launch()
+
+        abrirCriarContaPelaEntrada(app)
+        let email = app.textFields["entrada-email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        email.digitarEEsperar("ju.ramos@email.com")
+
+        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
+
+        let codigo = app.textFields["codigo-campo"]
+        XCTAssertTrue(codigo.waitForExistence(timeout: 10))
+        XCTAssertGreaterThanOrEqual(codigo.frame.height, 44, "Campo deve cobrir alvo mínimo (>= 44 pt)")
+        XCTAssertFalse(app.buttons["Colar código"].exists, "Botão grande Colar deve ter sido removido")
+
+        codigo.tap()
+        codigo.press(forDuration: 1.2)
+
+        let colarMenu = app.menuItems["Colar"].firstMatch
+        let pasteMenu = app.menuItems["Paste"].firstMatch
+        let colarBotao = app.buttons["Colar"].firstMatch
+        let pasteBotao = app.buttons["Paste"].firstMatch
+
+        let encontrouMenu = colarMenu.waitForExistence(timeout: 5)
+            || pasteMenu.waitForExistence(timeout: 1)
+            || colarBotao.waitForExistence(timeout: 1)
+            || pasteBotao.waitForExistence(timeout: 1)
+        XCTAssertTrue(encontrouMenu, "Menu nativo Colar/Paste não apareceu ao segurar nas caixas do código")
+
+        if colarMenu.exists {
+            colarMenu.tap()
+        } else if pasteMenu.exists {
+            pasteMenu.tap()
+        } else if colarBotao.exists {
+            colarBotao.tap()
+        } else {
+            pasteBotao.tap()
+        }
+
+        let preenchido = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "1, 2, 3, 4, 5, 6"),
+            object: codigo
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [preenchido], timeout: 3), .completed, "Colar nativo deve preencher os 6 dígitos")
+        XCTAssertEqual(codigo.value as? String, "1, 2, 3, 4, 5, 6")
+        XCTAssertTrue(app.buttons["Entrar"].exists, "Colar não deve enviar o código automaticamente")
+    }
+
     func testT6bCodigoRealAX5() {
         let app = XCUIApplication()
         app.launchArguments = [
