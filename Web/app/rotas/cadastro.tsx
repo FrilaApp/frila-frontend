@@ -4,6 +4,7 @@ import { type CampoDoCadastro, criarConta, lerMinhaConta, type Perfil } from "..
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { registrarEvento } from "../servidor/eventos";
 import { exigirSessao } from "../servidor/guarda";
+import { validarNascimento } from "../servidor/nascimento";
 import { textos } from "../textos/pt-BR";
 import { VERSAO_DOS_TERMOS } from "../versao";
 import type { Route } from "./+types/cadastro";
@@ -40,12 +41,14 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     nascimento: String(formulario.get("nascimento") ?? ""),
   };
 
-  // Aqui só se confere se dá para montar o pedido. A regra (idade, nome aceito, versão dos termos) é do servidor.
+  // Prevenção no formulário; a RPC repete as regras para pedidos diretos.
   const erros: Erros = {};
   const perfil = valores.perfil === "profissional" || valores.perfil === "contratante" ? (valores.perfil as Perfil) : null;
   if (!perfil) erros.perfil = t.erros.perfil;
   if (valores.nome.length < 2) erros.nome = t.erros.nomeObrigatorio;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(valores.nascimento)) erros.nascimento = t.erros.nascimentoObrigatorio;
+  const erroNascimento = validarNascimento(valores.nascimento);
+  if (!valores.nascimento) erros.nascimento = t.erros.nascimentoObrigatorio;
+  else if (erroNascimento) erros.nascimento = erroNascimento === "menor_de_idade" ? t.erros.menorDeIdade : t.erros.nascimentoInvalido;
   if (formulario.get("aceite") !== "sim") erros.aceite = t.erros.aceite;
   // Termos mudaram depois que a página abriu (ou a versão não veio): não grava; a tela volta com os atuais.
   else if (formulario.get("termos_versao") !== VERSAO_DOS_TERMOS) erros.aceite = t.erros.termosMudaramNaTela;
@@ -143,6 +146,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
           />
           <Aviso id="erro-nome" texto={erros.nome} />
         </label>
+
 
         <label className={classeDoRotulo} htmlFor="nascimento">
           {t.nascimento}

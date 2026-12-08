@@ -10,6 +10,15 @@ class ValidadorMaioridadeTest {
     private val hoje = DataCivil.de(2026, 10, 22)
 
     @Test
+    fun `cadastro recusa nascimento futuro e mais de 100 anos completos`() {
+        assertTrue(ValidadorMaioridade.nascimentoValido(DataCivil.de(1926, 10, 22), hoje))
+        assertTrue(ValidadorMaioridade.nascimentoValido(DataCivil.de(1925, 10, 23), hoje))
+        assertFalse(ValidadorMaioridade.nascimentoValido(DataCivil.de(1925, 10, 22), hoje))
+        assertFalse(ValidadorMaioridade.nascimentoValido(DataCivil.de(1000, 1, 1), hoje))
+        assertFalse(ValidadorMaioridade.nascimentoValido(DataCivil.de(2026, 10, 23), hoje))
+    }
+
+    @Test
     fun `aceita exatamente 18 anos completos hoje`() {
         val nascimento = DataCivil.de(2008, 10, 22)
 

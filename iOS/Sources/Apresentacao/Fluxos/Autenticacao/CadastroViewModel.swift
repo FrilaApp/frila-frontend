@@ -84,7 +84,15 @@ public final class CadastroViewModel {
 
         guard let nascimento = normalizarDataNascimento(nascimentoTexto) else {
             campoComErro = .nascimento
-            erro = String(localized: "Informe a data de nascimento no formato dd/mm/aaaa.", bundle: bundleApresentacao)
+            erro = nascimentoTexto.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? String(localized: "Informe a data de nascimento no formato dd/mm/aaaa.", bundle: bundleApresentacao)
+                : String(localized: "Informe uma data de nascimento válida.", bundle: bundleApresentacao)
+            return nil
+        }
+
+        guard let hoje = DataCivil.deSaoPaulo(relogio.agora), Self.nascimentoValido(nascimento, hoje: hoje) else {
+            campoComErro = .nascimento
+            erro = String(localized: "Informe uma data de nascimento válida.", bundle: bundleApresentacao)
             return nil
         }
 
@@ -161,6 +169,9 @@ public final class CadastroViewModel {
     private func tratarErroDeCriacao(_ erroApi: ErroDaApi) {
         if erroApi.codigo == .menorDeIdade {
             erro = String(localized: "O Frila é exclusivo para maiores de 18 anos.", bundle: bundleApresentacao)
+        } else if erroApi.codigo == .campoInvalido, erroApi.detalhes == "nascimento" {
+            campoComErro = .nascimento
+            erro = String(localized: "Informe uma data de nascimento válida.", bundle: bundleApresentacao)
         } else if erroApi.codigo == .contaExistente {
             erro = String(localized: "Esta conta já foi cadastrada.", bundle: bundleApresentacao)
         } else {
@@ -193,6 +204,13 @@ public final class CadastroViewModel {
             estado.tarefaVerificacao = tarefaVerificacao
             estado.tarefaTimer = tarefaTimer
         }
+    }
+
+    /// Idade civil completa: o limite de 100 inclui a véspera do 101º aniversário.
+    public static func nascimentoValido(_ nascimento: DataCivil, hoje: DataCivil) -> Bool {
+        let aindaNaoFezAniversario = (hoje.mes, hoje.dia) < (nascimento.mes, nascimento.dia)
+        let idade = hoje.ano - nascimento.ano - (aindaNaoFezAniversario ? 1 : 0)
+        return nascimento <= hoje && idade <= 100
     }
 
     public static func normalizarDataNascimento(_ texto: String) -> DataCivil? {
