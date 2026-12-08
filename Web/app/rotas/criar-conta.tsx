@@ -4,6 +4,7 @@ import { contextoDaSessao } from "../contexto";
 import { authDesteAmbiente, emailsDeDemonstracao, lerEsperaOtpDiretoDesteAmbiente } from "../servidor/deste-ambiente";
 import { cookieDoDispositivo, cookiesDaSessao, ehPedidoSeguro, visitanteDoPedido } from "../servidor/sessao";
 import { textos } from "../textos/pt-BR";
+import { IlustracaoDeBoasVindas } from "../componentes/ilustracao-de-boas-vindas";
 import { PassoCodigoOtp } from "./passo-codigo-otp";
 import type { Route } from "./+types/criar-conta";
 
@@ -105,6 +106,7 @@ export default function CriarConta({ actionData }: Route.ComponentProps) {
 
       {estado.passo === "email" ? (
         <Form method="post" className="flex flex-col gap-4" noValidate>
+          <IlustracaoDeBoasVindas />
           <h1 className="font-titulo text-3xl font-bold">{textos.criarConta.titulo}</h1>
           <p className="text-tinta-suave">{textos.criarConta.corpo}</p>
           <label className="flex flex-col gap-2 font-semibold" htmlFor="email">

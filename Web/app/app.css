@@ -48,3 +48,15 @@ h1.font-titulo {
   overflow-wrap: break-word;
   hyphens: auto;
 }
+
+/* Turma não aparece no tema escuro até haver arte própria (#1339). */
+html[data-aparencia="escuro"] .ilustracao-boas-vindas {
+  display: none;
+}
+
+/* Em tela baixa (< 640 px) ou fonte ampliada (>= 1,5x), a ilustração sai para priorizar o formulário. */
+@media (max-height: 639px), (max-height: 40rem) {
+  .ilustracao-boas-vindas {
+    display: none;
+  }
+}

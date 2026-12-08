@@ -1062,4 +1062,41 @@ struct EstadoVisibilidadeDeSenhaTests {
         // Tocar fora do campo focado e fora do olho continua fechando o teclado.
         #expect(coord.evaluateTouch(at: pontoFora) == .outsideCandidate)
     }
+
+    @Test("IlustracaoDeBoasVindas anima apenas na primeira montagem do fluxo e nasce assentada nas trocas de tela")
+    @MainActor
+    func ilustracaoAnimaUmaVezNoFluxoDeEntrada() {
+        let estadoDoFluxo = EstadoEntradaDaArte()
+        #expect(estadoDoFluxo.jaIniciouEntrada == false)
+
+        // 1ª montagem (ex.: Entrar com senha): anima a entrada e já marca como iniciada imediatamente
+        // (mesmo antes de completar 0,82 s).
+        #expect(IlustracaoDeBoasVindas.resolverModoDeEntrada(estado: estadoDoFluxo) == .animarEntrada)
+        #expect(estadoDoFluxo.jaIniciouEntrada == true)
+
+        // Troca rápida para Criar conta, Recuperar senha, Definir senha ou volta para Entrar:
+        // nasce já assentada sem repetir a animação de entrada.
+        #expect(IlustracaoDeBoasVindas.resolverModoDeEntrada(estado: estadoDoFluxo) == .jaAssentada)
+        #expect(IlustracaoDeBoasVindas.resolverModoDeEntrada(estado: estadoDoFluxo) == .jaAssentada)
+
+        // Sem estado de fluxo compartilhado (ex.: Definir senha aberta pelo Perfil): anima normalmente.
+        #expect(IlustracaoDeBoasVindas.resolverModoDeEntrada(estado: nil) == .animarEntrada)
+
+        // Estado assentado em t = duracao: opacidade 1, deslocamento 0, escala 1 (também em Reduzir Movimento).
+        let assentada = EntradaDaArte(no: EntradaDaArte.duracao, comMovimento: true)
+        #expect(assentada.turma.opacidade == 1.0)
+        #expect(assentada.turma.y == 0.0)
+        #expect(assentada.turma.escala == 1.0)
+        let reduzirMovimento = EntradaDaArte(no: 0.25, comMovimento: false)
+        #expect(reduzirMovimento.turma.y == 0.0)
+        #expect(reduzirMovimento.turma.escala == 1.0)
+    }
+
+    @Test("IlustracaoDeBoasVindas some no tema escuro, em tamanhos de acessibilidade e em altura compacta")
+    func ilustracaoRespeitaTemaEscuroTamanhoDeAcessibilidadeEAlturaCompacta() {
+        #expect(IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: .light, tamanhoDoTexto: .large, classeVertical: .regular) == true)
+        #expect(IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: .dark, tamanhoDoTexto: .large, classeVertical: .regular) == false)
+        #expect(IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: .light, tamanhoDoTexto: .accessibility1, classeVertical: .regular) == false)
+        #expect(IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: .light, tamanhoDoTexto: .large, classeVertical: .compact) == false)
+    }
 }
