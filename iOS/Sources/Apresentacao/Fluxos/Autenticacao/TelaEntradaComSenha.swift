@@ -16,6 +16,7 @@ public struct TelaEntradaComSenha: View {
     @State private var senhaVisivel: Bool = false
     @State private var tecladoAberto: Bool = false
     @State private var tarefaDeEntrada: Task<Void, Never>?
+    @State private var controleDoCampo = ControleDoCampoEmail()
 
     private enum Campo: Hashable {
         case email
@@ -70,27 +71,21 @@ public struct TelaEntradaComSenha: View {
                                 .font(FrilaTipo.rotuloDeGrupo)
                                 .foregroundStyle(FrilaCor.textoSecundario)
 
-                            TextField(text: $viewModel.email, prompt: Text("nome@exemplo.com", bundle: bundleApresentacao)) {
-                                Text("E-mail", bundle: bundleApresentacao)
-                            }
-                            .keyboardType(.emailAddress)
-                            .textContentType(.username)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.next)
-                            .focused($campoFocado, equals: .email)
-                            .onSubmit {
-                                campoFocado = nil
-                                senhaFocada = true
-                            }
-                            .disabled(viewModel.carregando)
-                            .padding(.horizontal, FrilaEspaco.bloco)
-                            .frame(height: FrilaMetrica.alturaDoCampo)
-                            .background(FrilaCor.superficie, in: RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-                                    .strokeBorder(FrilaCor.borda, lineWidth: 1)
+                            CampoEmailComDominio(
+                                texto: $viewModel.email,
+                                habilitado: !viewModel.carregando,
+                                aoEnviar: {
+                                    campoFocado = nil
+                                    senhaFocada = true
+                                },
+                                controle: controleDoCampo,
+                                identificadorAcessibilidade: "entrada-senha-email",
+                                textContentType: .username,
+                                returnKeyType: .next
                             )
+                            .frame(minHeight: FrilaMetrica.alturaDoCampo)
+                            .zIndex(1)
+                            .accessibilityLabel(Text("E-mail", bundle: bundleApresentacao))
                             .accessibilityIdentifier("entrada-senha-email")
                         }
 
@@ -202,6 +197,7 @@ public struct TelaEntradaComSenha: View {
     }
 
     private func executarEntrada() {
+        if controleDoCampo.completarAntesDeEnviar?() == true { return }
         guard !viewModel.carregando else { return }
         senhaVisivel = false
         campoFocado = nil
