@@ -1075,7 +1075,6 @@ struct EstadoVisibilidadeDeSenhaTests {
         #expect(coord.evaluateTouch(at: pontoFora) == .outsideCandidate)
     }
 
-<<<<<<< HEAD
     @Test("IlustracaoDeBoasVindas anima apenas na primeira montagem do fluxo e nasce assentada nas trocas de tela")
     @MainActor
     func ilustracaoAnimaUmaVezNoFluxoDeEntrada() {
