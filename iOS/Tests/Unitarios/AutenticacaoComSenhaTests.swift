@@ -230,16 +230,16 @@ struct AutenticacaoComSenhaTests {
 
     // MARK: - RecuperacaoSenhaViewModel (recovery-only)
 
-    @Test("Recuperação apresenta estado neutro para identidade inexistente/social-only sem avançar nem criar conta")
+    @Test("Recuperação avança para código sem expor mensagem diferente para identidade inexistente/social-only")
     @MainActor
-    func recuperacaoIdentidadeInexistenteMostraEstadoNeutro() async {
+    func recuperacaoIdentidadeInexistenteAvancaParaCodigo() async {
         let api = ApiClienteEmMemoria(cenario: .identidadeInexistenteNaRecuperacao, sessaoAtivaInicial: false)
         let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "naoexiste@exemplo.test")
 
         let resultado = await vm.solicitarRecuperacao()
 
-        #expect(resultado == .estadoNeutro)
-        #expect(vm.mensagemNeutra != nil)
+        #expect(resultado == .avancarParaCodigo(email: "naoexiste@exemplo.test"))
+        #expect(vm.mensagemNeutra == nil)
         #expect(vm.erro == nil)
         #expect(await api.possuiSessao() == false)
         #expect(await api.chamadasASolicitarRecuperacao == 1)
@@ -308,20 +308,31 @@ struct AutenticacaoComSenhaTests {
         #expect(await recuperacaoVM.solicitarRecuperacao() == .avancarParaCodigo(email: "prof@exemplo.test"))
         #expect(roteiro.corposDoOTP.last?["create_user"] as? Bool == false)
 
-        // 3. Reenvio na tela de código em modo .recuperacao também envia create_user: false
+        // 3. Reenvio na tela de código em modo .recuperacao também envia create_user: false e usa cópia neutra
         let codigoVM = CodigoViewModel(api: cliente, email: "prof@exemplo.test", modo: .recuperacao)
         codigoVM.segundosRestantes = 0
         await codigoVM.reenviarCodigo()
         #expect(roteiro.corposDoOTP.count == 3)
         #expect(roteiro.corposDoOTP.last?["create_user"] as? Bool == false)
+        #expect(codigoVM.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
 
-        // 4. Quando GoTrue recusa criação (422 otp_disabled), RecuperacaoSenhaViewModel mostra estado neutro sem avançar
+        // 4. Quando GoTrue recusa criação (422 otp_disabled ou 422 genérico), avança para código com o mesmo comportamento
         roteiro.respostaOTP = .http(422, #"{"error_code":"otp_disabled","msg":"Signups not allowed for otp"}"#)
         let vmInexistente = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "socialonly@exemplo.test")
-        #expect(await vmInexistente.solicitarRecuperacao() == .estadoNeutro)
-        #expect(vmInexistente.mensagemNeutra != nil)
+        #expect(await vmInexistente.solicitarRecuperacao() == .avancarParaCodigo(email: "socialonly@exemplo.test"))
+        #expect(vmInexistente.mensagemNeutra == nil)
         #expect(vmInexistente.erro == nil)
         #expect(cliente.haSessaoGuardada == false)
+
+        roteiro.respostaOTP = .http(422, #"{"error_code":"signup_disabled","msg":"Signups not allowed"}"#)
+        let vm422Generico = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "semconta@exemplo.test")
+        #expect(await vm422Generico.solicitarRecuperacao() == .avancarParaCodigo(email: "semconta@exemplo.test"))
+        #expect(vm422Generico.mensagemNeutra == nil)
+        #expect(vm422Generico.erro == nil)
+
+        codigoVM.segundosRestantes = 0
+        await codigoVM.reenviarCodigo()
+        #expect(codigoVM.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
 
         // 5. 429 no GoTrue não é escondido pelo estado neutro
         roteiro.respostaOTP = .http(429, #"{"error_code":"over_email_send_rate_limit","msg":"Rate limit exceeded"}"#)

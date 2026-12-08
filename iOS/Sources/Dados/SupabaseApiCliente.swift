@@ -84,6 +84,15 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             try await cliente.auth.signInWithOTP(email: email, shouldCreateUser: false)
         } catch is CancellationError {
             throw CancellationError()
+        } catch let authError as AuthError {
+            // Qualquer 4xx exceto 429 (ex.: 422 `otp_disabled`/`signup_disabled`) retorna de forma neutra,
+            // igual à Web e ao Android, para avançar à tela do código sem revelar se a conta existe.
+            if case let .api(_, _, _, resposta) = authError,
+               (400..<500).contains(resposta.statusCode),
+               resposta.statusCode != 429 {
+                return
+            }
+            throw mapear(authError)
         } catch {
             throw mapear(error)
         }
