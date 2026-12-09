@@ -40,30 +40,23 @@ final class HistoricoDeTurnosUITests: XCTestCase {
     }
 
     func testPeriodoSemTurnosAvisaENaoAbreCompartilhamento() {
-        let app = abrir(cenario: "exportar-turnos-sem-turnos", item: "perfil-historico-turnos")
+        let app = abrir(cenario: "exportar-turnos-sem-turnos", item: "perfil-historico-turnos", esperarBotaoExportar: false)
 
-        app.buttons["historico-exportar"].tap()
-
-        let aviso = app.descendants(matching: .any)["historico-sem-turnos"]
-        XCTAssertTrue(aviso.waitForExistence(timeout: 5), "O 204 mostra que o período não tem turnos")
-        XCTAssertTrue(aviso.label.contains("Nenhum turno nesse período"))
-        verificarAVista(aviso, app)
+        let estadoVazio = app.descendants(matching: .any)["historico-sem-turnos-concluidos"]
+        XCTAssertTrue(estadoVazio.waitForExistence(timeout: 5), "Sem turnos no servidor, a tela mostra estado vazio")
+        XCTAssertFalse(app.buttons["historico-exportar"].exists, "Sem turnos, o botão Exportar fica oculto")
+        XCTAssertFalse(app.buttons["historico-este-mes"].exists, "Sem turnos, os seletores de período ficam ocultos")
         XCTAssertFalse(app.otherElements["ActivityListView"].exists, "Sem turnos, nada vai para o compartilhar")
         XCTAssertFalse(app.navigationBars["UIActivityContentView"].exists)
         anexar(app, "historico-sem-turnos")
-
-        // O aviso fala do pedido anterior: mudar o período o tira da tela.
-        app.buttons["historico-mes-passado"].tap()
-        XCTAssertFalse(aviso.exists)
     }
 
     func testErroDeRedeMostraMensagemETentarNovamente() {
-        let app = abrir(cenario: "exportar-sem-rede", item: "perfil-historico-turnos")
-
-        app.buttons["historico-exportar"].tap()
+        let app = abrir(cenario: "exportar-sem-rede", item: "perfil-historico-turnos", esperarBotaoExportar: false)
 
         let erro = app.descendants(matching: .any)["historico-erro"]
         XCTAssertTrue(erro.waitForExistence(timeout: 5), "Sem rede, a tela explica o erro")
+        XCTAssertFalse(app.descendants(matching: .any)["historico-sem-turnos-concluidos"].exists, "Erro de rede nunca vira estado vazio")
         XCTAssertTrue(app.buttons["historico-tentar-novamente"].exists, "E oferece tentar de novo")
         verificarAVista(app.buttons["historico-tentar-novamente"], app)
         anexar(app, "historico-erro-de-rede")
@@ -130,7 +123,12 @@ final class HistoricoDeTurnosUITests: XCTestCase {
 
     private static let dataEstavel = "2026-10-15T12:00:00Z"
 
-    private func abrir(cenario: String, item: String, extras: [String] = []) -> XCUIApplication {
+    private func abrir(
+        cenario: String,
+        item: String,
+        extras: [String] = [],
+        esperarBotaoExportar: Bool = true
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-FRILA_SCENARIO", cenario,
@@ -147,7 +145,9 @@ final class HistoricoDeTurnosUITests: XCTestCase {
         for _ in 0..<8 where !entrada.isHittable { app.swipeUp() }
         entrada.tap()
 
-        XCTAssertTrue(app.buttons["historico-exportar"].waitForExistence(timeout: 5), "A tela do histórico abre com o botão Exportar")
+        if esperarBotaoExportar {
+            XCTAssertTrue(app.buttons["historico-exportar"].waitForExistence(timeout: 5), "A tela do histórico abre com o botão Exportar")
+        }
         return app
     }
 
