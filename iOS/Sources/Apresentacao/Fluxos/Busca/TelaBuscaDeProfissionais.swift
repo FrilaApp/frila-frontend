@@ -477,7 +477,7 @@ private struct FolhaDeChamadaDaBusca: View {
                                 campoEmFoco = nil
                             }
                     }
-                    if tamanhoDoTexto.isAccessibilitySize {
+                    if !mostrarRodapeAncorado {
                         VStack(alignment: .leading, spacing: FrilaEspaco.item) { acaoDoEnvio }
                     }
                 }
@@ -496,12 +496,16 @@ private struct FolhaDeChamadaDaBusca: View {
                 }
             }
             .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor) { campoEmFoco = nil }
-            .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
+            .rodapeAncoradoSe(mostrarRodapeAncorado) { acaoDoEnvio }
         }
         .frilaKeyboardDismissScope()
     }
 
-    /// O que falta e o botão laranja. Ancorados embaixo; em texto de acessibilidade, no fim do formulário.
+    private var mostrarRodapeAncorado: Bool {
+        !tamanhoDoTexto.isAccessibilitySize && campoEmFoco == nil
+    }
+
+    /// O que falta e o botão laranja. Ancorados embaixo; em texto de acessibilidade ou com o teclado aberto, no fim do formulário.
     @ViewBuilder
     private var acaoDoEnvio: some View {
         if let falta = rascunho.oQueFalta {
