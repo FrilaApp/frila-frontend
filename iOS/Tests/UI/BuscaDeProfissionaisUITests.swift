@@ -299,4 +299,39 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
 
     func testTermosPendentesPedeOAceiteEABuscaPassa() { aceitarOsTermosERepetirABusca(ax5: false) }
     func testTermosPendentesAX5() { aceitarOsTermosERepetirABusca(ax5: true) }
+
+    func testFolhaComTecladoAbertoNaoCobreConfirmoEmPadrao() {
+        let app = abrir(cenario)
+        abrirABusca(app)
+        buscar(app)
+
+        let selecoes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'"))
+        XCTAssertTrue(selecoes.firstMatch.waitForExistence(timeout: 15))
+        selecoes.element(boundBy: 0).tap()
+        app.buttons["chamar-selecionados"].tap()
+
+        let valor = app.textFields["busca-valor-total"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10))
+        valor.tap()
+        valor.typeText("200")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(confirmo.waitForExistence(timeout: 5))
+        let enviar = app.buttons["busca-enviar-chamadas"]
+        // Com o teclado aberto, o rodapé não pode flutuar sobre o cartão Confirmo.
+        if enviar.exists && enviar.isHittable {
+            XCTAssertGreaterThan(enviar.frame.minY, confirmo.frame.maxY + 20)
+        }
+        let anexo = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        anexo.name = "1439-depois-padrao-valor-teclado-ok"
+        anexo.lifetime = .keepAlways
+        add(anexo)
+
+        // Ao confirmar, o teclado fecha e o rodapé ancorado volta na base da folha.
+        confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(confirmo.value as? String, "1")
+        XCTAssertTrue(enviar.waitForExistence(timeout: 5))
+        XCTAssertTrue(enviar.isHittable)
+    }
 }
