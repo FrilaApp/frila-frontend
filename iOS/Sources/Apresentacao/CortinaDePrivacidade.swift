@@ -27,6 +27,14 @@ private struct PonteDaCortina: UIViewRepresentable {
     }
 }
 
+private struct MarcaDaCortina: View {
+    var body: some View {
+        RotuloDaMarca(cor: FrilaCor.marca)
+            .frame(height: 44)
+            .accessibilityHidden(true)
+    }
+}
+
 private final class AncoraDaCortina: UIView {
     private weak var cena: UIWindowScene?
     private var cortina: UIWindow?
@@ -46,11 +54,26 @@ private final class AncoraDaCortina: UIView {
         janela.windowLevel = .alert + 1
         janela.isUserInteractionEnabled = false
         janela.accessibilityElementsHidden = true
+
         let controlador = UIViewController()
         controlador.view.backgroundColor = FrilaCor.fundoUIKit
         controlador.view.isOpaque = true
         controlador.view.accessibilityIdentifier = "cortina-de-privacidade"
         controlador.view.accessibilityElementsHidden = true
+
+        let marca = UIHostingController(rootView: MarcaDaCortina())
+        marca.view.backgroundColor = .clear
+        marca.view.isUserInteractionEnabled = false
+        marca.view.accessibilityElementsHidden = true
+        marca.view.translatesAutoresizingMaskIntoConstraints = false
+        controlador.addChild(marca)
+        controlador.view.addSubview(marca.view)
+        NSLayoutConstraint.activate([
+            marca.view.centerXAnchor.constraint(equalTo: controlador.view.centerXAnchor),
+            marca.view.centerYAnchor.constraint(equalTo: controlador.view.centerYAnchor)
+        ])
+        marca.didMove(toParent: controlador)
+
         janela.rootViewController = controlador
         cortina = janela
 
