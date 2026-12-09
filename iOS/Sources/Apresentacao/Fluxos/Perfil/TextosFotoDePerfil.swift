@@ -55,7 +55,7 @@ public enum TextosFotoDePerfil {
 
     // MARK: Recorte
     public static let recorteTitulo = String(localized: "Ajustar a foto", bundle: bundleApresentacao)
-    public static let recorteInstrucao = String(localized: "Arraste e aproxime para deixar seu rosto no quadrado.", bundle: bundleApresentacao)
+    public static let recorteInstrucao = String(localized: "Arraste e aproxime para deixar seu rosto no círculo.", bundle: bundleApresentacao)
     public static let recorteUsar = String(localized: "Usar esta foto", bundle: bundleApresentacao)
     public static let recorteAproximar = String(localized: "Aproximar", bundle: bundleApresentacao)
     public static let recorteAfastar = String(localized: "Afastar", bundle: bundleApresentacao)

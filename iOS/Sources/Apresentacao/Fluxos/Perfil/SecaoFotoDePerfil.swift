@@ -305,7 +305,7 @@ struct TelaRecorteDeFoto: View {
             VStack(spacing: FrilaEspaco.grupo) {
                 Text(verbatim: TextosFotoDePerfil.recorteInstrucao)
                     .font(FrilaTipo.corpo)
-                    .foregroundStyle(FrilaCor.textoSecundario)
+                    .foregroundStyle(FrilaCor.texto)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -355,6 +355,9 @@ struct TelaRecorteDeFoto: View {
                 ProgressView()
             }
         }
+        .frame(width: lado, height: lado)
+        .clipped()
+        .overlay { mascaraCircular }
         .clipShape(RoundedRectangle(cornerRadius: FrilaRaio.pequeno, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: FrilaRaio.pequeno, style: .continuous).strokeBorder(FrilaCor.borda, lineWidth: 2))
         .contentShape(Rectangle())
@@ -370,6 +373,26 @@ struct TelaRecorteDeFoto: View {
             }
         }
         .accessibilityIdentifier("perfil-foto-recorte-area")
+    }
+
+    /// Máscara circular estilo WhatsApp sobre o quadrado `lado x lado`: escurece os cantos externos e mantém
+    /// borda dupla (escura + clara) para contraste em fotos claras e pretas, nos modos claro e escuro.
+    private var mascaraCircular: some View {
+        ZStack {
+            ZStack {
+                Color.black.opacity(0.55)
+                Circle()
+                    .blendMode(.destinationOut)
+            }
+            .compositingGroup()
+
+            Circle()
+                .strokeBorder(Color.black.opacity(0.35), lineWidth: 3)
+            Circle()
+                .strokeBorder(Color.white.opacity(0.95), lineWidth: 1.5)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// Lado a lado no tamanho padrão; um embaixo do outro quando o texto é grande, para o rótulo não ser cortado.
