@@ -14,8 +14,7 @@ final class RemessaR4Itens1e2UITests: XCTestCase {
             "-FRILA_SCENARIO", "primeiro-acesso",
             "-FRILA_MODO_CLARO",
             "-AppleLanguages", "(pt-BR)",
-            "-AppleLocale", "pt_BR",
-            "-FRILA_SEM_ANIMACOES"
+            "-AppleLocale", "pt_BR"
         ]
         app.launch()
 
@@ -25,18 +24,20 @@ final class RemessaR4Itens1e2UITests: XCTestCase {
         tocarFechandoTeclado(esqueci, em: app)
 
         let campoRecuperacao = app.textFields["recuperacao-email"]
-        let botaoVoltar = app.buttons["recuperacao-voltar"]
+        let botaoVoltar = app.navigationBars.buttons.firstMatch
         XCTAssertTrue(campoRecuperacao.waitForExistence(timeout: 10))
         XCTAssertTrue(botaoVoltar.exists)
 
-        // 1. Volta pelo botão chevron
+        // 1. Volta pelo botão nativo da barra
         tocarFechandoTeclado(botaoVoltar, em: app)
         XCTAssertTrue(campoEmailLogin.waitForExistence(timeout: 10))
 
         // 2. Empurra novamente e volta pelo gesto nativo da borda esquerda
         tocarFechandoTeclado(esqueci, em: app)
         XCTAssertTrue(campoRecuperacao.waitForExistence(timeout: 10))
-        fecharTecladoSeAberto(em: app)
+        if app.buttons["OK"].exists && app.buttons["OK"].isHittable {
+            app.buttons["OK"].tap()
+        }
 
         let inicioBorda = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
         let fimDireita = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))

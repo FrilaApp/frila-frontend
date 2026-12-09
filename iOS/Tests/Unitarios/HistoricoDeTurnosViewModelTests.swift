@@ -374,19 +374,26 @@ struct HistoricoDeTurnosViewModelTests {
         }
     }
 
-    private static func turnoTeste(inicio: Date, estado: EstadoPosicao) -> Turno {
+    private static func turnoTeste(inicio: Date, estado: EstadoPosicao) throws -> Turno {
         let vaga = VagaResumo(
             id: UUID(),
-            estabelecimento: "Café Teste",
-            funcao: Funcao(id: UUID(), nome: "Garçom"),
-            periodo: Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600)),
+            funcao: "Garçom",
+            local: "Café Teste",
+            regiaoAdministrativa: "Plano Piloto",
+            periodo: try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600)),
             valor: Dinheiro(centavos: 15000)
+        )
+        let contraparte = PerfilPublico(
+            id: UUID(),
+            tipo: .estabelecimento,
+            nome: "Café Teste",
+            reputacao: Reputacao(positivas: 1, total: 1, taxaComparecimento: 1, turnosConsiderados: 1, turnosRealizados: 1)
         )
         return Turno(
             id: UUID(),
             posicaoID: UUID(),
             vaga: vaga,
-            contraparte: "Café Teste",
+            contraparte: contraparte,
             verificacao: .verificado,
             valorAcordado: vaga.valor,
             podeAvaliar: false,
@@ -394,20 +401,28 @@ struct HistoricoDeTurnosViewModelTests {
         )
     }
 
-    @Test("Disponibilidade: sem turno concluído (vazio ou só confirmado/cancelado) bloqueia opções e exportar")
+    @Test("Disponibilidade: lista vazia do servidor bloqueia opções e exportar; qualquer estado em meus_turnos equivale a turnos_exportacao")
     func disponibilidadeSemTurnosConcluidos() async throws {
         let diretorio = try Self.diretorio()
         defer { try? FileManager.default.removeItem(at: diretorio) }
-        let soConfirmado = Self.turnoTeste(inicio: Self.agora, estado: .confirmada)
-        let cancelado = Self.turnoTeste(inicio: Self.agora.addingTimeInterval(-86400), estado: .cancelada)
-        let duble = DubleDisponibilidadeTurnos(resultado: .success([soConfirmado, cancelado]))
-        let vm = Self.modelo(duble, diretorio: diretorio)
+        let dubleVazio = DubleDisponibilidadeTurnos(resultado: .success([]))
+        let vmVazio = Self.modelo(dubleVazio, diretorio: diretorio)
 
-        await vm.carregarDisponibilidade()
+        await vmVazio.carregarDisponibilidade()
 
-        #expect(vm.disponibilidade == .semTurnosConcluidos)
-        #expect(!vm.temTurnosNoPeriodo)
-        #expect(!vm.podeExportar)
+        #expect(vmVazio.disponibilidade == .semTurnosConcluidos)
+        #expect(!vmVazio.temTurnosNoPeriodo)
+        #expect(!vmVazio.podeExportar)
+
+        let confirmadoNoPeriodo = try Self.turnoTeste(inicio: Self.agora, estado: .confirmada)
+        let dubleComConfirmado = DubleDisponibilidadeTurnos(resultado: .success([confirmadoNoPeriodo]))
+        let vmComConfirmado = Self.modelo(dubleComConfirmado, diretorio: diretorio)
+
+        await vmComConfirmado.carregarDisponibilidade()
+
+        #expect(vmComConfirmado.disponibilidade == .pronto)
+        #expect(vmComConfirmado.temTurnosNoPeriodo)
+        #expect(vmComConfirmado.podeExportar)
     }
 
     @Test("Disponibilidade: erro de rede nunca vira estado vazio e permite tentar novamente")
@@ -422,7 +437,7 @@ struct HistoricoDeTurnosViewModelTests {
         #expect(vm.disponibilidade == .erro(mensagem: MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede)), repetivel: true))
         #expect(vm.disponibilidade != .semTurnosConcluidos)
 
-        duble.resultadoTurnos = .success([Self.turnoTeste(inicio: Self.agora.addingTimeInterval(-3600), estado: .cumprida)])
+        duble.resultadoTurnos = .success([try Self.turnoTeste(inicio: Self.agora.addingTimeInterval(-3600), estado: .cumprida)])
         await vm.carregarDisponibilidade()
 
         #expect(vm.disponibilidade == .pronto)
@@ -436,7 +451,7 @@ struct HistoricoDeTurnosViewModelTests {
         // 15/09/2026 12:00 UTC (mês passado para agora = 03/10/2026)
         let inicioMesPassado = ContratoAPI.instante("2026-09-15T12:00:00Z")!
         let estabelecimento = UUID()
-        let duble = DubleDisponibilidadeTurnos(resultado: .success([Self.turnoTeste(inicio: inicioMesPassado, estado: .cumprida)]))
+        let duble = DubleDisponibilidadeTurnos(resultado: .success([try Self.turnoTeste(inicio: inicioMesPassado, estado: .cumprida)]))
         let vm = Self.modelo(duble, estabelecimentoID: estabelecimento, diretorio: diretorio)
 
         await vm.carregarDisponibilidade()

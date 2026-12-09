@@ -2567,33 +2567,33 @@ public actor ApiClienteEmMemoria: ApiCliente {
         }
         // Nos cenários gerais de histórico/exportação, garante turnos concluídos neste mês e no passado
         // sem alterar `meusTurnos()` de outras telas.
-        if let hoje = DataCivil.deSaoPaulo(relogio.agora), let vagaBase = vagas.first ?? Optional(vagaDeExemplo) {
-            let esteMes = PeriodoDeExportacao.esteMes(hoje: hoje).instantes(agora: relogio.agora).de.addingTimeInterval(3600)
-            let mesPassado = PeriodoDeExportacao.mesPassado(hoje: hoje).instantes(agora: relogio.agora).de.addingTimeInterval(3600)
-            let concluidoEsteMes = Self.turnoConcluidoDeExemplo(id: UUID(uuidString: "83000000-0000-0000-0000-000000000001")!, inicio: esteMes, vagaBase: vagaBase)
-            let concluidoMesPassado = Self.turnoConcluidoDeExemplo(id: UUID(uuidString: "83000000-0000-0000-0000-000000000002")!, inicio: mesPassado, vagaBase: vagaBase)
+        if let hoje = DataCivil.deSaoPaulo(relogio.agora) {
+            let esteMes = PeriodoDeExportacao.esteMes(hoje: hoje).inicio.addingTimeInterval(3600)
+            let mesPassado = PeriodoDeExportacao.mesPassado(hoje: hoje).inicio.addingTimeInterval(3600)
+            let concluidoEsteMes = try Self.turnoConcluidoDeExemplo(id: UUID(uuidString: "83000000-0000-0000-0000-000000000001")!, inicio: esteMes, vagaBase: vagas.first, fallbackContraparte: perfilPublicoDeExemplo)
+            let concluidoMesPassado = try Self.turnoConcluidoDeExemplo(id: UUID(uuidString: "83000000-0000-0000-0000-000000000002")!, inicio: mesPassado, vagaBase: vagas.first, fallbackContraparte: perfilPublicoDeExemplo)
             return base + [concluidoEsteMes, concluidoMesPassado]
         }
         return base
     }
 
-    private static func turnoConcluidoDeExemplo(id: UUID, inicio: Date, vagaBase: Vaga) -> Turno {
-        let periodo = Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600))
+    private static func turnoConcluidoDeExemplo(id: UUID, inicio: Date, vagaBase: Vaga?, fallbackContraparte: PerfilPublico) throws -> Turno {
+        let periodo = try Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600))
         let resumo = VagaResumo(
-            id: vagaBase.id,
-            estabelecimento: vagaBase.estabelecimento,
-            funcao: vagaBase.funcao,
+            id: vagaBase?.id ?? UUID(),
+            funcao: vagaBase?.funcao.nome ?? "Garçom",
+            local: vagaBase?.local ?? "Café do Centro",
+            regiaoAdministrativa: vagaBase?.regiaoAdministrativa ?? "Plano Piloto",
             periodo: periodo,
-            valor: vagaBase.valor,
-            ponto: vagaBase.ponto
+            valor: vagaBase?.valor ?? Dinheiro(centavos: 18000)
         )
         return Turno(
             id: id,
             posicaoID: id,
             vaga: resumo,
-            contraparte: vagaBase.estabelecimento,
+            contraparte: vagaBase?.estabelecimento ?? fallbackContraparte,
             verificacao: .verificado,
-            valorAcordado: vagaBase.valor,
+            valorAcordado: resumo.valor,
             podeAvaliar: false,
             estado: .cumprida
         )

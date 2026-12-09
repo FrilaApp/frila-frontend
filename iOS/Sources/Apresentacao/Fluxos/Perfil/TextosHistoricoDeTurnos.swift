@@ -30,23 +30,23 @@ public enum TextosHistoricoDeTurnos {
         bundle: bundleApresentacao
     )
     public static let semTurnosConcluidos = String(
-        localized: "Ainda não há turnos concluídos.",
+        localized: "Ainda não há turnos para exportar.",
         bundle: bundleApresentacao
     )
     public static let semTurnosConcluidosDescricao = String(
-        localized: "Quando você concluir turnos, poderá escolher o período e exportar o histórico em CSV ou PDF.",
+        localized: "Quando você tiver turnos registrados, poderá escolher o período e exportar o histórico em CSV ou PDF.",
         bundle: bundleApresentacao
     )
     public static let semTurnosConcluidosEstabelecimentoDescricao = String(
-        localized: "Quando este estabelecimento tiver turnos concluídos, você poderá escolher o período e exportar o histórico em CSV ou PDF.",
+        localized: "Quando este estabelecimento tiver turnos registrados, você poderá escolher o período e exportar o histórico em CSV ou PDF.",
         bundle: bundleApresentacao
     )
     public static let carregandoDisponibilidade = String(
-        localized: "Verificando turnos concluídos…",
+        localized: "Verificando turnos disponíveis…",
         bundle: bundleApresentacao
     )
     public static let nenhumTurnoNoPeriodoMotivo = String(
-        localized: "Nenhum turno concluído neste período.",
+        localized: "Nenhum turno disponível neste período.",
         bundle: bundleApresentacao
     )
     public static let tentarNovamente = String(localized: "Tentar novamente", bundle: bundleApresentacao)

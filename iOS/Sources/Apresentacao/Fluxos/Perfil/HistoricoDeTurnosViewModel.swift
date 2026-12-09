@@ -45,7 +45,7 @@ public final class HistoricoDeTurnosViewModel {
     public private(set) var fimEscolhido: Date
     public private(set) var estado: Estado = .ocioso
     public private(set) var disponibilidade: Disponibilidade = .carregando
-    private var turnosConcluidos: [Turno] = []
+    private var turnosDisponiveis: [Turno] = []
     public var mostrarFolhaCompartilhamento = false
     public private(set) var arquivoParaCompartilhar: URL?
 
@@ -181,13 +181,13 @@ public final class HistoricoDeTurnosViewModel {
 
     public var ehEstabelecimento: Bool { estabelecimentoID != nil }
 
-    /// Verdadeiro quando a consulta prévia encontrou ao menos um turno concluído no período selecionado.
+    /// Verdadeiro quando a consulta prévia encontrou ao menos um turno exportável no período selecionado
+    /// (equivalência 1:1 com `privado.turnos_exportacao`: `public.turno` no intervalo `de...ate` em São Paulo).
     public var temTurnosNoPeriodo: Bool {
         guard disponibilidade == .pronto, let periodo else { return false }
-        let intervalo = periodo.instantes(agora: relogio.agora)
-        return turnosConcluidos.contains { turno in
+        return turnosDisponiveis.contains { turno in
             let inicio = turno.vaga.periodo.inicio
-            return inicio >= intervalo.de && inicio <= intervalo.ate
+            return inicio >= periodo.inicio && inicio <= periodo.fim
         }
     }
 
@@ -199,9 +199,8 @@ public final class HistoricoDeTurnosViewModel {
         disponibilidade = .carregando
         do {
             let turnos = try await api.meusTurnos(estabelecimentoID: estabelecimentoID)
-            let concluidos = turnos.filter { $0.estado == .cumprida || ($0.estado == nil && $0.checkin != nil) }
-            turnosConcluidos = concluidos
-            disponibilidade = concluidos.isEmpty ? .semTurnosConcluidos : .pronto
+            turnosDisponiveis = turnos
+            disponibilidade = turnos.isEmpty ? .semTurnosConcluidos : .pronto
         } catch let erro as ErroDaApi {
             disponibilidade = .erro(
                 mensagem: MensagemDoErroAPI.texto(erro),
