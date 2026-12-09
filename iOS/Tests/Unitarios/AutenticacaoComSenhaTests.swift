@@ -316,7 +316,7 @@ struct AutenticacaoComSenhaTests {
         #expect(roteiro.corposDoOTP.last?["create_user"] as? Bool == false)
         #expect(codigoVM.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
 
-        // 4. Quando GoTrue recusa criação (422 otp_disabled ou 422 genérico), avança para código com o mesmo comportamento
+        // 4. Somente pares explícitos de status e código avançam de modo neutro
         roteiro.respostaOTP = .http(422, #"{"error_code":"otp_disabled","msg":"Signups not allowed for otp"}"#)
         let vmInexistente = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "socialonly@exemplo.test")
         #expect(await vmInexistente.solicitarRecuperacao() == .avancarParaCodigo(email: "socialonly@exemplo.test"))
@@ -324,15 +324,26 @@ struct AutenticacaoComSenhaTests {
         #expect(vmInexistente.erro == nil)
         #expect(cliente.haSessaoGuardada == false)
 
-        roteiro.respostaOTP = .http(422, #"{"error_code":"signup_disabled","msg":"Signups not allowed"}"#)
-        let vm422Generico = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "semconta@exemplo.test")
-        #expect(await vm422Generico.solicitarRecuperacao() == .avancarParaCodigo(email: "semconta@exemplo.test"))
-        #expect(vm422Generico.mensagemNeutra == nil)
-        #expect(vm422Generico.erro == nil)
-
+        roteiro.respostaOTP = .http(404, #"{"error_code":"user_not_found","msg":"User not found"}"#)
+        let vm404 = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "semconta@exemplo.test")
+        #expect(await vm404.solicitarRecuperacao() == .avancarParaCodigo(email: "semconta@exemplo.test"))
         codigoVM.segundosRestantes = 0
         await codigoVM.reenviarCodigo()
         #expect(codigoVM.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
+
+        // Nenhum outro status/código pode avançar, inclusive combinações cruzadas e 404 genérico.
+        for (status, codigo) in [(422, "signup_disabled"), (404, "outro"), (401, "otp_disabled"),
+                                 (422, "user_not_found"), (500, "otp_disabled"), (403, "forbidden")] {
+            roteiro.respostaOTP = .http(status, "{\"error_code\":\"\(codigo)\",\"msg\":\"falha\"}")
+            let vm = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
+            #expect(await vm.solicitarRecuperacao() == nil)
+            #expect(vm.erro != nil)
+            let reenvio = CodigoViewModel(api: cliente, email: "prof@exemplo.test", modo: .recuperacao)
+            reenvio.segundosRestantes = 0
+            await reenvio.reenviarCodigo()
+            #expect(reenvio.erro != nil)
+            #expect(reenvio.mensagemInformativa == nil)
+        }
 
         // 5. 429 no GoTrue não é escondido pelo estado neutro
         roteiro.respostaOTP = .http(429, #"{"error_code":"over_email_send_rate_limit","msg":"Rate limit exceeded"}"#)

@@ -171,8 +171,7 @@ public final class CodigoViewModel {
                 return
             } catch let erroApi as ErroDaApi {
                 guard !Task.isCancelled else { return }
-                if erroApi.codigo == .naoEncontrado
-                    || erroApi.codigoOriginal == "otp_disabled"
+                if erroApi.codigoOriginal == "otp_disabled"
                     || erroApi.codigoOriginal == "user_not_found" {
                     reenviosFeitos += 1
                     iniciarTemporizador()

@@ -85,12 +85,19 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         } catch is CancellationError {
             throw CancellationError()
         } catch let authError as AuthError {
-            // Qualquer 4xx exceto 429 (ex.: 422 `otp_disabled`/`signup_disabled`) retorna de forma neutra,
-            // igual à Web e ao Android, para avançar à tela do código sem revelar se a conta existe.
-            if case let .api(_, _, _, resposta) = authError,
-               (400..<500).contains(resposta.statusCode),
-               resposta.statusCode != 429 {
-                return
+            // A decisão do produto neutraliza apenas estas combinações; o status é parte do contrato.
+            if case let .api(_, codigo, _, resposta) = authError {
+                let par = (resposta.statusCode, codigo.rawValue)
+                if (par.0 == 422 && par.1 == "otp_disabled") ||
+                    (par.0 == 404 && par.1 == "user_not_found") {
+                    return
+                }
+                // Não encaminhar esses códigos fora do par reconhecido aos VMs como identidade ausente.
+                if par.1 == "otp_disabled" || par.1 == "user_not_found" {
+                    let codigo: CodigoErroAPI = par.0 == 429 ? .limiteExcedido :
+                        ([401, 403].contains(par.0) ? .naoAutenticado : .desconhecido)
+                    throw ErroDaApi(codigo: codigo, codigoOriginal: "http_\(par.0)")
+                }
             }
             throw mapear(authError)
         } catch {

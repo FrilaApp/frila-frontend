@@ -98,8 +98,7 @@ public final class RecuperacaoSenhaViewModel {
         if erroApi.codigo == .limiteExcedido || erroApi.codigo == .semRede {
             return false
         }
-        return erroApi.codigo == .naoEncontrado
-            || erroApi.codigoOriginal == "otp_disabled"
+        return erroApi.codigoOriginal == "otp_disabled"
             || erroApi.codigoOriginal == "user_not_found"
     }
 }
