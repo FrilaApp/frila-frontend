@@ -1032,17 +1032,18 @@ struct CampoEmailNativo: UIViewRepresentable {
 
             // Evita sobrescrever o UITextField com snapshot defasado durante reentrância de editou(_:)
             // ou enquanto o binding ainda não refletiu a edição ativa do usuário.
+            // Se markedTextRange != nil bloquear a aplicação de um novo binding, preserva ultimoTextoDoBinding
+            // para que a alteração pendente seja reconciliada assim que a composição terminar.
             let textoMudouNoBinding = ultimoTextoDoBinding != novoPai.texto
-            if !atualizandoBinding,
-               textoMudouNoBinding,
-               campo.text != novoPai.texto,
-               campo.markedTextRange == nil {
-                campo.text = novoPai.texto
-                campo.selectedTextRange = campo.textRange(from: campo.endOfDocument, to: campo.endOfDocument)
-                relatar(campo)
-            }
             if !atualizandoBinding {
-                ultimoTextoDoBinding = novoPai.texto
+                if campo.text == novoPai.texto {
+                    ultimoTextoDoBinding = novoPai.texto
+                } else if textoMudouNoBinding, campo.markedTextRange == nil {
+                    campo.text = novoPai.texto
+                    campo.selectedTextRange = campo.textRange(from: campo.endOfDocument, to: campo.endOfDocument)
+                    relatar(campo)
+                    ultimoTextoDoBinding = novoPai.texto
+                }
             }
             if let selecao = novoPai.foco.selecaoParaRestaurar, campo.markedTextRange == nil {
                 novoPai.foco.selecaoParaRestaurar = nil
