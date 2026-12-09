@@ -46,7 +46,7 @@ public struct TelaEntradaComSenha: View {
                         if IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: esquemaDeCores, tamanhoDoTexto: tamanhoDoTexto, classeVertical: classeVertical) {
                             IlustracaoDeBoasVindas(ativa: !tecladoAberto)
                                 .frame(maxWidth: .infinity, maxHeight: 180)
-                                .mask { IlustracaoDeBoasVindas.esmaecimentoDaBase }
+                                .mask { IlustracaoDeBoasVindas.mascaraDaBase }
                                 .accessibilityHidden(true)
                         }
 

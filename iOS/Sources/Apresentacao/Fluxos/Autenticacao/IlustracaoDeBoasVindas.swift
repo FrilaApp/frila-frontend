@@ -58,8 +58,22 @@ struct IlustracaoDeBoasVindas: View {
         },
         startPoint: .top, endPoint: .bottom
     )
+
+    /// Estende a máscara 16 pt acima do topo do quadro para que a entrada com sobra e a flutuação da
+    /// chave (`y = 1`, até `-0.012 * h`) não sejam recortadas sem alterar a arte nem os 180 pt de altura.
+    static var mascaraDaBase: some View {
+        esmaecimentoDaBase.padding(.top, -16)
+    }
     /// Falso quando a entrada não está à frente (teclado aberto, tela do código por cima): a arte para de flutuar.
     let ativa: Bool
+    private let dataFixa: Date?
+    private let forcarAssentada: Bool
+
+    init(ativa: Bool, dataFixa: Date? = nil, forcarAssentada: Bool = false) {
+        self.ativa = ativa
+        self.dataFixa = dataFixa
+        self.forcarAssentada = forcarAssentada
+    }
 
     @Environment(\.colorScheme) private var esquemaDeCores
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
@@ -102,8 +116,8 @@ struct IlustracaoDeBoasVindas: View {
             tamanhoDoTexto: tamanhoDoTexto,
             classeVertical: classeVertical
         ) {
-            TimelineView(AnimationTimelineSchedule(minimumInterval: nil, paused: !(animada || entrando || assentando))) { contexto in
-                desenho(em: contexto.date)
+            TimelineView(AnimationTimelineSchedule(minimumInterval: nil, paused: dataFixa != nil || !(animada || entrando || assentando))) { contexto in
+                desenho(em: dataFixa ?? contexto.date)
             }
             .aspectRatio(Self.proporcao, contentMode: .fit)
             // Marca a mudança na mesma atualização em que `animada` muda (a `.task` só roda depois do desenho), para a
@@ -138,10 +152,10 @@ struct IlustracaoDeBoasVindas: View {
     }
 
     private func desenho(em data: Date) -> some View {
-        let entrada = EntradaDaArte(no: tempoDaEntrada(em: data), comMovimento: !reduzirMovimento)
+        let entrada = EntradaDaArte(no: forcarAssentada ? EntradaDaArte.duracao : tempoDaEntrada(em: data), comMovimento: !reduzirMovimento)
         // Flutuação: ±1,2% da altura, em 3,6 s e 4,2 s, fora de fase. Entra e sai numa rampa de 0,4 s quando a
         // arte liga ou desliga.
-        let rampa = min(max(data.timeIntervalSince(mudouEm) / Self.rampaDaFlutuacao, 0), 1)
+        let rampa = dataFixa != nil ? 1.0 : min(max(data.timeIntervalSince(mudouEm) / Self.rampaDaFlutuacao, 0), 1)
         let intensidade = reduzirMovimento ? 0 : (animada ? rampa : 1 - rampa)
         let segundos = data.timeIntervalSinceReferenceDate
         let flutuacaoDaChave = intensidade * 0.012 * sin(2 * .pi * segundos / 3.6)
