@@ -60,6 +60,23 @@ struct CortinaDePrivacidadeTests {
         #expect(!cortina.isKeyWindow)
         #expect(cena.windows.first { $0.isKeyWindow } === chaveAnterior)
         #expect(cortina.accessibilityElementsHidden)
+        #expect(cortina.rootViewController?.children.isEmpty == false)
+        if estilo == .pageSheet {
+            let anterior = PreferenciaDeAparencia.compartilhada.aparencia
+            defer { PreferenciaDeAparencia.compartilhada.escolher(anterior) }
+
+            for (aparencia, estiloEsperado) in [
+                (Aparencia.claro, UIUserInterfaceStyle.light),
+                (Aparencia.escuro, UIUserInterfaceStyle.dark)
+            ] {
+                PreferenciaDeAparencia.compartilhada.escolher(aparencia)
+                NotificationCenter.default.post(name: UIScene.didEnterBackgroundNotification, object: cena)
+                #expect(cortina.overrideUserInterfaceStyle == estiloEsperado)
+                cortina.layoutIfNeeded()
+                #expect(cortina.rootViewController?.view.isOpaque == true)
+                #expect(cortina.rootViewController?.view.backgroundColor?.cgColor.alpha == 1)
+            }
+        }
 
         NotificationCenter.default.post(name: UIScene.willEnterForegroundNotification, object: cena)
         #expect(!cortina.isHidden, "A volta ao primeiro plano ainda inativo mantém a proteção")
