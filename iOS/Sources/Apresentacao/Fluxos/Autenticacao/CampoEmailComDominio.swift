@@ -946,7 +946,7 @@ final class PonteDeFoco {
 }
 
 /// UITextField puro: sem subviews, sem gestos próprios. Só informa onde está o cursor.
-private struct CampoEmailNativo: UIViewRepresentable {
+struct CampoEmailNativo: UIViewRepresentable {
     @Binding var texto: String
     let habilitado: Bool
     let reservaDireita: CGFloat
@@ -979,41 +979,60 @@ private struct CampoEmailNativo: UIViewRepresentable {
     }
 
     func updateUIView(_ campo: CampoComMargens, context: Context) {
-        context.coordinator.pai = self
-        campo.isEnabled = habilitado
-        // A tecla avisa que o próximo Return completa, e ainda não envia.
-        let tecla: UIReturnKeyType = completaNoRetorno ? .next : .send
-        if campo.returnKeyType != tecla {
-            campo.returnKeyType = tecla
-            if campo.isFirstResponder { campo.reloadInputViews() }
-        }
-        campo.reservaDireita = reservaDireita
-        campo.aoInteragir = aoInteragir
-        campo.aoToqueNaJanela = ocultarTexto ? aoInteragir : nil
-        if campo.text != texto, campo.markedTextRange == nil {
-            campo.text = texto
-            campo.selectedTextRange = campo.textRange(from: campo.endOfDocument, to: campo.endOfDocument)
-            context.coordinator.relatar(campo)
-        }
-        if let selecao = foco.selecaoParaRestaurar, campo.markedTextRange == nil {
-            foco.selecaoParaRestaurar = nil
-            if let inicio = campo.position(from: campo.beginningOfDocument, offset: selecao.location),
-               let fim = campo.position(from: inicio, offset: selecao.length) {
-                campo.selectedTextRange = campo.textRange(from: inicio, to: fim)
-                context.coordinator.relatar(campo)
-            }
-        }
-        // Publica primeiro conteúdo e seleção; só depois revela ou oculta a apresentação nativa.
-        campo.layoutIfNeeded()
-        campo.textColor = ocultarTexto ? .clear : FrilaCor.textoUIKit
-        campo.tintColor = ocultarTexto ? .clear : nil
+        context.coordinator.sincronizar(campo, com: self)
     }
 
     final class Coordenador: NSObject, UITextFieldDelegate {
         var pai: CampoEmailNativo
+        private var atualizandoBinding = false
+        private var ultimoTextoDoBinding: String?
+
         init(_ pai: CampoEmailNativo) { self.pai = pai }
 
+        func sincronizar(_ campo: CampoComMargens, com novoPai: CampoEmailNativo) {
+            pai = novoPai
+            campo.isEnabled = novoPai.habilitado
+            // A tecla avisa que o próximo Return completa, e ainda não envia.
+            let tecla: UIReturnKeyType = novoPai.completaNoRetorno ? .next : .send
+            if campo.returnKeyType != tecla {
+                campo.returnKeyType = tecla
+                if campo.isFirstResponder { campo.reloadInputViews() }
+            }
+            campo.reservaDireita = novoPai.reservaDireita
+            campo.aoInteragir = novoPai.aoInteragir
+            campo.aoToqueNaJanela = novoPai.ocultarTexto ? novoPai.aoInteragir : nil
+
+            // Evita sobrescrever o UITextField com snapshot defasado durante reentrância de editou(_:)
+            // ou enquanto o binding ainda não refletiu a edição ativa do usuário.
+            let textoMudouNoBinding = ultimoTextoDoBinding != novoPai.texto
+            if !atualizandoBinding,
+               textoMudouNoBinding,
+               campo.text != novoPai.texto,
+               campo.markedTextRange == nil {
+                campo.text = novoPai.texto
+                campo.selectedTextRange = campo.textRange(from: campo.endOfDocument, to: campo.endOfDocument)
+                relatar(campo)
+            }
+            if !atualizandoBinding {
+                ultimoTextoDoBinding = novoPai.texto
+            }
+            if let selecao = novoPai.foco.selecaoParaRestaurar, campo.markedTextRange == nil {
+                novoPai.foco.selecaoParaRestaurar = nil
+                if let inicio = campo.position(from: campo.beginningOfDocument, offset: selecao.location),
+                   let fim = campo.position(from: inicio, offset: selecao.length) {
+                    campo.selectedTextRange = campo.textRange(from: inicio, to: fim)
+                    relatar(campo)
+                }
+            }
+            // Publica primeiro conteúdo e seleção; só depois revela ou oculta a apresentação nativa.
+            campo.layoutIfNeeded()
+            campo.textColor = novoPai.ocultarTexto ? .clear : FrilaCor.textoUIKit
+            campo.tintColor = novoPai.ocultarTexto ? .clear : nil
+        }
+
         @objc func editou(_ campo: CampoComMargens) {
+            atualizandoBinding = true
+            defer { atualizandoBinding = false }
             pai.texto = campo.text ?? ""
             relatar(campo)
         }
@@ -1049,7 +1068,7 @@ private struct CampoEmailNativo: UIViewRepresentable {
     }
 }
 
-private final class CampoComMargens: UITextField {
+final class CampoComMargens: UITextField {
     private let referenciaDaBaseline = UIView()
     var baselineDoTexto: CGFloat { referenciaDaBaseline.frame.minY }
 
