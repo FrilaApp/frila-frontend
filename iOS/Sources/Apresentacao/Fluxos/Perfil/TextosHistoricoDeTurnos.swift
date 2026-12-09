@@ -29,6 +29,26 @@ public enum TextosHistoricoDeTurnos {
         localized: "Nenhum turno nesse período. Nenhum arquivo foi gerado.",
         bundle: bundleApresentacao
     )
+    public static let semTurnosConcluidos = String(
+        localized: "Ainda não há turnos concluídos.",
+        bundle: bundleApresentacao
+    )
+    public static let semTurnosConcluidosDescricao = String(
+        localized: "Quando você concluir turnos, poderá escolher o período e exportar o histórico em CSV ou PDF.",
+        bundle: bundleApresentacao
+    )
+    public static let semTurnosConcluidosEstabelecimentoDescricao = String(
+        localized: "Quando este estabelecimento tiver turnos concluídos, você poderá escolher o período e exportar o histórico em CSV ou PDF.",
+        bundle: bundleApresentacao
+    )
+    public static let carregandoDisponibilidade = String(
+        localized: "Verificando turnos concluídos…",
+        bundle: bundleApresentacao
+    )
+    public static let nenhumTurnoNoPeriodoMotivo = String(
+        localized: "Nenhum turno concluído neste período.",
+        bundle: bundleApresentacao
+    )
     public static let tentarNovamente = String(localized: "Tentar novamente", bundle: bundleApresentacao)
 
     /// "De 01/10/2026 a 31/10/2026", ou "Em 03/10/2026" quando o período é de um dia só.

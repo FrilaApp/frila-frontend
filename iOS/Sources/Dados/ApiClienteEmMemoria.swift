@@ -2552,6 +2552,53 @@ public actor ApiClienteEmMemoria: ApiCliente {
         }
     }
 
+    public func meusTurnos(estabelecimentoID: UUID?) async throws -> [Turno] {
+        try verificarRede()
+        guard conta != nil else { throw erro("nao_autenticado") }
+        if cenario == .exportarSemRede { throw ErroDaApi(codigo: .semRede) }
+        if cenario == .exportarErroServidor { throw ErroDaApi(codigo: .desconhecido) }
+        if let estabelecimentoID, !estabelecimentos.contains(where: { $0.id == estabelecimentoID }) {
+            throw erro("sem_permissao")
+        }
+        if cenario == .exportarTurnosSemTurnos { return [] }
+        let base = try await meusTurnos()
+        if base.contains(where: { $0.estado == .cumprida || ($0.estado == nil && $0.checkin != nil) }) {
+            return base
+        }
+        // Nos cenários gerais de histórico/exportação, garante turnos concluídos neste mês e no passado
+        // sem alterar `meusTurnos()` de outras telas.
+        if let hoje = DataCivil.deSaoPaulo(relogio.agora), let vagaBase = vagas.first ?? Optional(vagaDeExemplo) {
+            let esteMes = PeriodoDeExportacao.esteMes(hoje: hoje).instantes(agora: relogio.agora).de.addingTimeInterval(3600)
+            let mesPassado = PeriodoDeExportacao.mesPassado(hoje: hoje).instantes(agora: relogio.agora).de.addingTimeInterval(3600)
+            let concluidoEsteMes = Self.turnoConcluidoDeExemplo(id: UUID(uuidString: "83000000-0000-0000-0000-000000000001")!, inicio: esteMes, vagaBase: vagaBase)
+            let concluidoMesPassado = Self.turnoConcluidoDeExemplo(id: UUID(uuidString: "83000000-0000-0000-0000-000000000002")!, inicio: mesPassado, vagaBase: vagaBase)
+            return base + [concluidoEsteMes, concluidoMesPassado]
+        }
+        return base
+    }
+
+    private static func turnoConcluidoDeExemplo(id: UUID, inicio: Date, vagaBase: Vaga) -> Turno {
+        let periodo = Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600))
+        let resumo = VagaResumo(
+            id: vagaBase.id,
+            estabelecimento: vagaBase.estabelecimento,
+            funcao: vagaBase.funcao,
+            periodo: periodo,
+            valor: vagaBase.valor,
+            ponto: vagaBase.ponto
+        )
+        return Turno(
+            id: id,
+            posicaoID: id,
+            vaga: resumo,
+            contraparte: vagaBase.estabelecimento,
+            verificacao: .verificado,
+            valorAcordado: vagaBase.valor,
+            podeAvaliar: false,
+            estado: .cumprida
+        )
+    }
+
     /// Segue `avisar_a_caminho` do backend (`20260930160000_avisar_a_caminho.sql`): o aviso já
     /// gravado volta como está, antes de conferir a janela; a janela vai de 3 h antes até 15 min
     /// depois do início, com as duas bordas dentro; turno que não é de quem chama é `403 sem_permissao`.

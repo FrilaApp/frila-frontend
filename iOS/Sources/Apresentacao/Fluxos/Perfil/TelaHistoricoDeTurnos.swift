@@ -17,26 +17,83 @@ public struct TelaHistoricoDeTurnos: View {
     }
 
     public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                Text(verbatim: TextosHistoricoDeTurnos.explicacao)
-                    .font(FrilaTipo.apoio)
-                    .foregroundStyle(FrilaCor.textoSecundario)
-                    .fixedSize(horizontal: false, vertical: true)
+        Group {
+            switch model.disponibilidade {
+            case .carregando:
+                VStack(spacing: FrilaEspaco.bloco) {
+                    ProgressView()
+                    Text(verbatim: TextosHistoricoDeTurnos.carregandoDisponibilidade)
+                        .font(FrilaTipo.apoio)
+                        .foregroundStyle(FrilaCor.textoSecundario)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(FrilaCor.fundo)
+                .accessibilityIdentifier("historico-carregando")
+            case .semTurnosConcluidos:
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
+                        Text(verbatim: TextosHistoricoDeTurnos.semTurnosConcluidos)
+                            .font(FrilaTipo.tituloDaTela)
+                            .foregroundStyle(FrilaCor.texto)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: model.ehEstabelecimento ? TextosHistoricoDeTurnos.semTurnosConcluidosEstabelecimentoDescricao : TextosHistoricoDeTurnos.semTurnosConcluidosDescricao)
+                            .font(FrilaTipo.apoio)
+                            .foregroundStyle(FrilaCor.textoSecundario)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(FrilaEspaco.grupo)
+                    .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                secaoPeriodo
-                secaoFormato
+                    .cartaoFrila()
+                    .padding(.horizontal, FrilaEspaco.grupo)
+                    .padding(.vertical, FrilaEspaco.bloco)
+                }
+                .background(FrilaCor.fundo)
+                .accessibilityIdentifier("historico-sem-turnos-concluidos")
+            case let .erro(mensagem, repetivel):
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
+                        MensagemJuntoAoBotao(verbatim: mensagem)
+                            .accessibilityIdentifier("historico-erro")
+                        if repetivel {
+                            Button { Task { await model.carregarDisponibilidade() } } label: {
+                                Text(verbatim: TextosHistoricoDeTurnos.tentarNovamente)
+                            }
+                            .buttonStyle(.frilaLink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("historico-tentar-novamente")
+                        }
+                    }
+                    .padding(.horizontal, FrilaEspaco.grupo)
+                    .padding(.vertical, FrilaEspaco.bloco)
+                    .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                }
+                .background(FrilaCor.fundo)
+            case .pronto:
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                        Text(verbatim: TextosHistoricoDeTurnos.explicacao)
+                            .font(FrilaTipo.apoio)
+                            .foregroundStyle(FrilaCor.textoSecundario)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        secaoPeriodo
+                        secaoFormato
+                    }
+                    .padding(.horizontal, FrilaEspaco.grupo)
+                    .padding(.vertical, FrilaEspaco.bloco)
+                    .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .background(FrilaCor.fundo)
+                .rodapeAncorado { rodape }
             }
-            .padding(.horizontal, FrilaEspaco.grupo)
-            .padding(.vertical, FrilaEspaco.bloco)
-            .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura, alignment: .leading)
-            .frame(maxWidth: .infinity)
         }
-        .scrollDismissesKeyboard(.interactively)
-        .background(FrilaCor.fundo)
-        .rodapeAncorado { rodape }
         .navigationTitle(Text(verbatim: TextosHistoricoDeTurnos.titulo))
         .navigationBarTitleDisplayMode(.inline)
+        .task { await model.carregarDisponibilidade() }
         .sheet(isPresented: Bindable(model).mostrarFolhaCompartilhamento, onDismiss: {
             model.folhaCompartilhamentoFechada()
         }) {
@@ -161,12 +218,15 @@ public struct TelaHistoricoDeTurnos: View {
                     .accessibilityIdentifier("historico-tentar-novamente")
             }
         case .ocioso, .carregando:
-            EmptyView()
+            if model.periodo != nil && !model.temTurnosNoPeriodo {
+                MensagemJuntoAoBotao(verbatim: TextosHistoricoDeTurnos.nenhumTurnoNoPeriodoMotivo)
+                    .accessibilityIdentifier("historico-sem-turnos-periodo")
+            }
         }
         BotaoPrimario(verbatim: TextosHistoricoDeTurnos.exportar, carregando: model.estaCarregando) {
             Task { await model.exportar() }
         }
-        .disabled(model.periodo == nil)
+        .disabled(!model.podeExportar)
         .accessibilityHint(Text(verbatim: TextosHistoricoDeTurnos.dicaExportar))
         .accessibilityIdentifier("historico-exportar")
     }

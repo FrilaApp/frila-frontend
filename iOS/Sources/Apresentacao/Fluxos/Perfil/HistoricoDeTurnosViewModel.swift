@@ -26,6 +26,13 @@ public final class HistoricoDeTurnosViewModel {
         }
     }
 
+    public enum Disponibilidade: Equatable, Sendable {
+        case carregando
+        case pronto
+        case semTurnosConcluidos
+        case erro(mensagem: String, repetivel: Bool)
+    }
+
     private let api: any ApiCliente
     private let estabelecimentoID: UUID?
     private let relogio: any Relogio
@@ -37,6 +44,8 @@ public final class HistoricoDeTurnosViewModel {
     public private(set) var inicioEscolhido: Date
     public private(set) var fimEscolhido: Date
     public private(set) var estado: Estado = .ocioso
+    public private(set) var disponibilidade: Disponibilidade = .carregando
+    private var turnosConcluidos: [Turno] = []
     public var mostrarFolhaCompartilhamento = false
     public private(set) var arquivoParaCompartilhar: URL?
 
@@ -167,6 +176,39 @@ public final class HistoricoDeTurnosViewModel {
             let novoFim = min(fim, agora)
             let novoInicio = inicioAtual > novoFim ? novoFim : min(inicioAtual, agora)
             return (novoInicio, novoFim)
+        }
+    }
+
+    public var ehEstabelecimento: Bool { estabelecimentoID != nil }
+
+    /// Verdadeiro quando a consulta prévia encontrou ao menos um turno concluído no período selecionado.
+    public var temTurnosNoPeriodo: Bool {
+        guard disponibilidade == .pronto, let periodo else { return false }
+        let intervalo = periodo.instantes(agora: relogio.agora)
+        return turnosConcluidos.contains { turno in
+            let inicio = turno.vaga.periodo.inicio
+            return inicio >= intervalo.de && inicio <= intervalo.ate
+        }
+    }
+
+    public var podeExportar: Bool {
+        disponibilidade == .pronto && periodo != nil && temTurnosNoPeriodo
+    }
+
+    public func carregarDisponibilidade() async {
+        disponibilidade = .carregando
+        do {
+            let turnos = try await api.meusTurnos(estabelecimentoID: estabelecimentoID)
+            let concluidos = turnos.filter { $0.estado == .cumprida || ($0.estado == nil && $0.checkin != nil) }
+            turnosConcluidos = concluidos
+            disponibilidade = concluidos.isEmpty ? .semTurnosConcluidos : .pronto
+        } catch let erro as ErroDaApi {
+            disponibilidade = .erro(
+                mensagem: MensagemDoErroAPI.texto(erro),
+                repetivel: erro.codigo != .naoAutenticado && erro.codigo != .semPermissao
+            )
+        } catch {
+            disponibilidade = .erro(mensagem: MensagemDoErroAPI.texto(ErroDaApi(codigo: .desconhecido)), repetivel: true)
         }
     }
 

@@ -358,4 +358,96 @@ struct HistoricoDeTurnosViewModelTests {
         #expect(FileManager.default.fileExists(atPath: alheio.path))
         vm.folhaCompartilhamentoFechada()
     }
+
+    private final class DubleDisponibilidadeTurnos: ApiClienteEncaminhador, @unchecked Sendable {
+        var resultadoTurnos: Result<[Turno], ErroDaApi>
+        var estabelecimentoConsultado: UUID?
+
+        init(resultado: Result<[Turno], ErroDaApi>) {
+            self.resultadoTurnos = resultado
+            super.init(base: ApiClienteEmMemoria())
+        }
+
+        override func meusTurnos(estabelecimentoID: UUID?) async throws -> [Turno] {
+            estabelecimentoConsultado = estabelecimentoID
+            return try resultadoTurnos.get()
+        }
+    }
+
+    private static func turnoTeste(inicio: Date, estado: EstadoPosicao) -> Turno {
+        let vaga = VagaResumo(
+            id: UUID(),
+            estabelecimento: "Café Teste",
+            funcao: Funcao(id: UUID(), nome: "Garçom"),
+            periodo: Periodo(inicio: inicio, fim: inicio.addingTimeInterval(4 * 3600)),
+            valor: Dinheiro(centavos: 15000)
+        )
+        return Turno(
+            id: UUID(),
+            posicaoID: UUID(),
+            vaga: vaga,
+            contraparte: "Café Teste",
+            verificacao: .verificado,
+            valorAcordado: vaga.valor,
+            podeAvaliar: false,
+            estado: estado
+        )
+    }
+
+    @Test("Disponibilidade: sem turno concluído (vazio ou só confirmado/cancelado) bloqueia opções e exportar")
+    func disponibilidadeSemTurnosConcluidos() async throws {
+        let diretorio = try Self.diretorio()
+        defer { try? FileManager.default.removeItem(at: diretorio) }
+        let soConfirmado = Self.turnoTeste(inicio: Self.agora, estado: .confirmada)
+        let cancelado = Self.turnoTeste(inicio: Self.agora.addingTimeInterval(-86400), estado: .cancelada)
+        let duble = DubleDisponibilidadeTurnos(resultado: .success([soConfirmado, cancelado]))
+        let vm = Self.modelo(duble, diretorio: diretorio)
+
+        await vm.carregarDisponibilidade()
+
+        #expect(vm.disponibilidade == .semTurnosConcluidos)
+        #expect(!vm.temTurnosNoPeriodo)
+        #expect(!vm.podeExportar)
+    }
+
+    @Test("Disponibilidade: erro de rede nunca vira estado vazio e permite tentar novamente")
+    func disponibilidadeErroDeRedeNaoViraVazio() async throws {
+        let diretorio = try Self.diretorio()
+        defer { try? FileManager.default.removeItem(at: diretorio) }
+        let duble = DubleDisponibilidadeTurnos(resultado: .failure(ErroDaApi(codigo: .semRede)))
+        let vm = Self.modelo(duble, diretorio: diretorio)
+
+        await vm.carregarDisponibilidade()
+
+        #expect(vm.disponibilidade == .erro(mensagem: MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede)), repetivel: true))
+        #expect(vm.disponibilidade != .semTurnosConcluidos)
+
+        duble.resultadoTurnos = .success([Self.turnoTeste(inicio: Self.agora.addingTimeInterval(-3600), estado: .cumprida)])
+        await vm.carregarDisponibilidade()
+
+        #expect(vm.disponibilidade == .pronto)
+        #expect(vm.podeExportar)
+    }
+
+    @Test("Disponibilidade: turno concluído só em outro mês desabilita exportar em Este mês e habilita em Mês passado (contratante)")
+    func disponibilidadeFiltraPorPeriodoEPerfilContratante() async throws {
+        let diretorio = try Self.diretorio()
+        defer { try? FileManager.default.removeItem(at: diretorio) }
+        // 15/09/2026 12:00 UTC (mês passado para agora = 03/10/2026)
+        let inicioMesPassado = ContratoAPI.instante("2026-09-15T12:00:00Z")!
+        let estabelecimento = UUID()
+        let duble = DubleDisponibilidadeTurnos(resultado: .success([Self.turnoTeste(inicio: inicioMesPassado, estado: .cumprida)]))
+        let vm = Self.modelo(duble, estabelecimentoID: estabelecimento, diretorio: diretorio)
+
+        await vm.carregarDisponibilidade()
+
+        #expect(duble.estabelecimentoConsultado == estabelecimento)
+        #expect(vm.disponibilidade == .pronto)
+        #expect(!vm.temTurnosNoPeriodo)
+        #expect(!vm.podeExportar)
+
+        vm.escolher(.mesPassado)
+        #expect(vm.temTurnosNoPeriodo)
+        #expect(vm.podeExportar)
+    }
 }

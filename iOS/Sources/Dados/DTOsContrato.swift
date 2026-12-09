@@ -1615,6 +1615,14 @@ enum ContratoAPI {
         let estado: EstadoCandidatura?
     }
 
+    struct MeusTurnosParametros: Encodable {
+        let estabelecimentoID: UUID?
+
+        enum CodingKeys: String, CodingKey {
+            case estabelecimentoID = "estabelecimento_id"
+        }
+    }
+
     struct CancelamentoDoTurnoDTO: Decodable {
         let causa: CausaDoCancelamento
         let falta: Bool

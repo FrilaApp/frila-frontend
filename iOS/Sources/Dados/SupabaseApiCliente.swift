@@ -766,7 +766,16 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     // MARK: Turno
 
     public func meusTurnos() async throws -> [Turno] {
-        try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
+        try await meusTurnos(estabelecimentoID: nil)
+    }
+
+    public func meusTurnos(estabelecimentoID: UUID?) async throws -> [Turno] {
+        if let estabelecimentoID {
+            return try await lista("meus_turnos", params: ContratoAPI.MeusTurnosParametros(estabelecimentoID: estabelecimentoID)) {
+                (item: ContratoAPI.TurnoDTO) in try item.dominio()
+            }
+        }
+        return try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
     }
 
     public func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho {

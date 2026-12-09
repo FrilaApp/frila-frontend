@@ -125,6 +125,12 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
 
     // Turno
     func meusTurnos() async throws -> [Turno] { try await base.meusTurnos() }
+    func meusTurnos(estabelecimentoID: UUID?) async throws -> [Turno] {
+        if let estabelecimentoID {
+            return try await base.meusTurnos(estabelecimentoID: estabelecimentoID)
+        }
+        return try await meusTurnos()
+    }
     /// A `ler` da porta tem implementação padrão, que não é despachada pela subclasse: fica aqui para
     /// poder ser sobrescrita. Chama o `meusTurnos` deste objeto, e não o da base.
     func ler() async throws -> LeituraDeTurnos { LeituraDeTurnos(turnos: try await meusTurnos(), origem: .rede) }

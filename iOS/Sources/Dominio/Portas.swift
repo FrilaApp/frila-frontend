@@ -616,6 +616,7 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 
     // Turno
     func meusTurnos() async throws -> [Turno]
+    func meusTurnos(estabelecimentoID: UUID?) async throws -> [Turno]
     /// "Estou a caminho" (contrato 0.2.25): de 3 h antes até 15 min depois do início, e idempotente
     /// pelo turno. Não é presença. A porta existe; o botão fica para a v1.1 (decisão de produto).
     func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho
@@ -721,6 +722,9 @@ public extension ApiCliente {
     /// Quem não conhece os sinais manda o check-in de antes (sem `sinais`).
     func fazerCheckin(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date, sinais: SinaisDoCheckin?) async throws -> ResultadoRegistro {
         try await fazerCheckin(turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)
+    }
+    func meusTurnos(estabelecimentoID: UUID?) async throws -> [Turno] {
+        try await meusTurnos()
     }
     func publicarEscala(_ escala: PublicacaoEscala) async throws -> EscalaPublicada { throw ErroDaApi(codigo: .respostaInvalida) }
     func membrosDaCasa(estabelecimentoID: UUID) async throws -> [MembroDaCasa] { throw ErroDaApi(codigo: .respostaInvalida) }
