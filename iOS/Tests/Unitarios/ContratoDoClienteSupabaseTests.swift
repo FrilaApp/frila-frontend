@@ -880,4 +880,20 @@ struct RedeRuimEValorNovoTests {
         }
         #expect(erro?.codigo == .respostaInvalida)
     }
+
+    @Test("Consulta meusTurnos(estabelecimentoID:) falha explicitamente com respostaInvalida quando há elemento inválido (sem falso vazio)")
+    func meusTurnosEstritoFalhaComElementoInvalido() async throws {
+        rpc("meus_turnos", Data("[{\"invalido\":true}]".utf8))
+        let api = try cliente(BackendDeContrato.self)
+
+        let erroProf = await #expect(throws: ErroDaApi.self) {
+            _ = try await api.meusTurnos(estabelecimentoID: nil)
+        }
+        #expect(erroProf?.codigo == .respostaInvalida)
+
+        let erroCasa = await #expect(throws: ErroDaApi.self) {
+            _ = try await api.meusTurnos(estabelecimentoID: UUID())
+        }
+        #expect(erroCasa?.codigo == .respostaInvalida)
+    }
 }

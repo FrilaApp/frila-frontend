@@ -192,6 +192,13 @@ public struct FluxoDeEntrada: View {
             }
         }
         .environment(\.estadoEntradaDaArte, estadoEntradaDaArte)
+        .onChange(of: caminhoRecuperacao) { antigo, novo in
+            // Ao voltar pelo botão ou gesto nativo de pop, sincroniza o e-mail editado na recuperação para o login.
+            if !antigo.isEmpty, novo.isEmpty, case .senha = rotaAtual, let recuperacaoVM {
+                entradaComSenhaVM?.email = recuperacaoVM.email
+                rotaAtual = .senha(email: recuperacaoVM.email)
+            }
+        }
         .task {
             if let configuracao = try? await api.configuracaoDoApp() {
                 esperaPadraoOTPSegundos = configuracao.reenviarOTPEmSegundos

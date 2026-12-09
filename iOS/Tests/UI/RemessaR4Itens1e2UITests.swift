@@ -20,21 +20,32 @@ final class RemessaR4Itens1e2UITests: XCTestCase {
 
         let campoEmailLogin = app.textFields["entrada-senha-email"]
         XCTAssertTrue(campoEmailLogin.waitForExistence(timeout: 10))
+        UIPasteboard.general.string = "antes@frila.app"
+        colarPeloMenuNativo(em: campoEmailLogin, app: app)
+        esperarValor(campoEmailLogin, "antes@frila.app")
         let esqueci = app.buttons["entrada-senha-esqueci"]
         tocarFechandoTeclado(esqueci, em: app)
 
         let campoRecuperacao = app.textFields["recuperacao-email"]
         let botaoVoltar = app.navigationBars.buttons.firstMatch
         XCTAssertTrue(campoRecuperacao.waitForExistence(timeout: 10))
+        XCTAssertEqual(campoRecuperacao.value as? String, "antes@frila.app")
         XCTAssertTrue(botaoVoltar.exists)
 
-        // 1. Volta pelo botão nativo da barra
+        // Edita e-mail na recuperação e volta pelo botão nativo
+        campoRecuperacao.tap()
+        campoRecuperacao.typeText(".br")
+        esperarValor(campoRecuperacao, "antes@frila.app.br")
         tocarFechandoTeclado(botaoVoltar, em: app)
         XCTAssertTrue(campoEmailLogin.waitForExistence(timeout: 10))
+        XCTAssertEqual(campoEmailLogin.value as? String, "antes@frila.app.br", "Pop pelo botão nativo deve sincronizar e-mail editado")
 
-        // 2. Empurra novamente e volta pelo gesto nativo da borda esquerda
+        // Empurra novamente, edita e-mail e volta pelo gesto nativo da borda esquerda
         tocarFechandoTeclado(esqueci, em: app)
         XCTAssertTrue(campoRecuperacao.waitForExistence(timeout: 10))
+        campoRecuperacao.tap()
+        campoRecuperacao.typeText("g")
+        esperarValor(campoRecuperacao, "antes@frila.app.brg")
         if app.buttons["OK"].exists && app.buttons["OK"].isHittable {
             app.buttons["OK"].tap()
         }
@@ -45,12 +56,14 @@ final class RemessaR4Itens1e2UITests: XCTestCase {
 
         XCTAssertTrue(campoEmailLogin.waitForExistence(timeout: 10), "Gesto nativo da borda esquerda deve retornar ao Login")
         XCTAssertTrue(campoEmailLogin.isHittable)
+        XCTAssertEqual(campoEmailLogin.value as? String, "antes@frila.app.brg", "Pop pelo gesto nativo deve sincronizar e-mail editado")
     }
 
     func testCampoOTPSoportaDigitarApagarColarAmbiguoEColarValidoPreservandoAX() {
         let app = XCUIApplication()
         app.launchArguments = [
             "-FRILA_ENTRADA",
+            "-FRILA_ABRIR_CODIGO",
             "-FRILA_SCENARIO", "primeiro-acesso",
             "-FRILA_MODO_CLARO",
             "-AppleLanguages", "(pt-BR)",
@@ -58,13 +71,6 @@ final class RemessaR4Itens1e2UITests: XCTestCase {
             "-FRILA_SEM_ANIMACOES"
         ]
         app.launch()
-
-        abrirCriarContaPelaEntrada(app)
-        let email = app.textFields["entrada-email"]
-        XCTAssertTrue(email.waitForExistence(timeout: 10))
-        email.tap()
-        email.digitarEEsperar("r4.otp@email.com")
-        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
 
         let codigo = app.textFields["codigo-campo"]
         XCTAssertTrue(codigo.waitForExistence(timeout: 10))

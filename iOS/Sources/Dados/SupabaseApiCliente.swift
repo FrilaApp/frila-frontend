@@ -766,16 +766,16 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     // MARK: Turno
 
     public func meusTurnos() async throws -> [Turno] {
-        try await meusTurnos(estabelecimentoID: nil)
+        try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
     }
 
     public func meusTurnos(estabelecimentoID: UUID?) async throws -> [Turno] {
         if let estabelecimentoID {
-            return try await lista("meus_turnos", params: ContratoAPI.MeusTurnosParametros(estabelecimentoID: estabelecimentoID)) {
+            return try await listaEstrita("meus_turnos", params: ContratoAPI.MeusTurnosParametros(estabelecimentoID: estabelecimentoID)) {
                 (item: ContratoAPI.TurnoDTO) in try item.dominio()
             }
         }
-        return try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
+        return try await listaEstrita("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
     }
 
     public func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho {
@@ -1207,6 +1207,15 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         let (itens, descartados) = resposta.validos(converter)
         Self.registrarDescartados(descartados, rpc: nome)
         return itens
+    }
+
+    /// Lista estrita: falha explicitamente com `respostaInvalida` se qualquer elemento for inválido,
+    /// evitando que descarte silencioso produza falso estado vazio (ex.: elegibilidade de exportação).
+    private func listaEstrita<Item: Decodable, Dominio>(
+        _ nome: String, params: some Encodable = SemParametros(), converter: (Item) throws -> Dominio
+    ) async throws -> [Dominio] {
+        let resposta: [Item] = try await rpc(nome, params: params)
+        return try self.converter { try resposta.map(converter) }
     }
 
     private static func registrarDescartados(_ quantidade: Int, rpc: String) {
