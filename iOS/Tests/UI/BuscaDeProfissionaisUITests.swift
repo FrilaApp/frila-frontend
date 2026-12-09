@@ -222,7 +222,9 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     private func procurar(_ elemento: XCUIElement, em app: XCUIApplication, paraBaixo: Bool = true) -> Bool {
         for _ in 0..<12 {
             let teclado = app.keyboards.firstMatch
-            let livreDoTeclado = !paraBaixo || !teclado.exists || elemento.frame.maxY < teclado.frame.minY - 60
+            let quadro = elemento.frame
+            let livreDoTeclado = !paraBaixo || !teclado.exists
+                || (quadro.midY > 140 && quadro.midY < teclado.frame.minY - 70)
             if elemento.exists && elemento.isHittable && livreDoTeclado { return true }
             if paraBaixo {
                 if teclado.exists {
@@ -235,7 +237,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
                 app.swipeDown()
             }
         }
-        return elemento.exists
+        return false
     }
 
     private func capturar(ax5: Bool) {
@@ -314,15 +316,18 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertTrue(valor.waitForExistence(timeout: 10))
         valor.tap()
         valor.typeText("200")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let teclado = app.keyboards.firstMatch
+        XCTAssertTrue(teclado.waitForExistence(timeout: 5))
 
         let confirmo = app.switches["busca-confirmo-total"]
         XCTAssertTrue(confirmo.waitForExistence(timeout: 5))
+        XCTAssertTrue(confirmo.isHittable, "o cartão Confirmo deve ficar visível e tocável com o teclado aberto")
+        XCTAssertLessThan(confirmo.frame.maxY, teclado.frame.minY, "o cartão Confirmo inteiro deve ficar acima do teclado")
+
         let enviar = app.buttons["busca-enviar-chamadas"]
-        // Com o teclado aberto, o rodapé não pode flutuar sobre o cartão Confirmo.
-        if enviar.exists && enviar.isHittable {
-            XCTAssertGreaterThan(enviar.frame.minY, confirmo.frame.maxY + 20)
-        }
+        // Com o teclado aberto, o rodapé não pode flutuar ancorado sobre o cartão Confirmo.
+        XCTAssertFalse(enviar.isHittable, "com o teclado aberto, o botão Enviar chamadas deve descer para o fim do formulário")
+        XCTAssertTrue(!enviar.exists || enviar.frame.minY > confirmo.frame.maxY + 100)
         let anexo = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         anexo.name = "1439-depois-padrao-valor-teclado-ok"
         anexo.lifetime = .keepAlways
