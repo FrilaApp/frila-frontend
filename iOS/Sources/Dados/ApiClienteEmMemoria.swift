@@ -1019,9 +1019,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         chamadasASolicitarRecuperacao += 1
         await Task.yield()
         try verificarRede()
-        if cenario == .identidadeInexistenteNaRecuperacao || cenario == .primeiroAcesso {
-            throw ErroDaApi(codigo: .naoEncontrado, codigoOriginal: "otp_disabled")
-        }
+        // O dublê representa a resposta neutra já normalizada pelo cliente de rede.
     }
 
     public func verificarCodigo(email: String, codigo: String) async throws {

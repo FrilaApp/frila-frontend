@@ -77,11 +77,6 @@ public final class RecuperacaoSenhaViewModel {
             return nil
         } catch let erroApi as ErroDaApi {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-            if Self.indicaIdentidadeInexistenteOuIndisponivel(erroApi) {
-                erro = nil
-                mensagemNeutra = nil
-                return .avancarParaCodigo(email: limpo)
-            }
             erro = MensagemDoErroAPI.texto(erroApi)
             return nil
         } catch {
@@ -91,14 +86,4 @@ public final class RecuperacaoSenhaViewModel {
         }
     }
 
-    /// `shouldCreateUser: false` devolve `otp_disabled` ou `user_not_found` quando o e-mail não
-    /// tem identidade OTP ativa (inexistente ou social-only). Nunca esconde 429 (`limiteExcedido`)
-    /// nem `semRede`.
-    private static func indicaIdentidadeInexistenteOuIndisponivel(_ erroApi: ErroDaApi) -> Bool {
-        if erroApi.codigo == .limiteExcedido || erroApi.codigo == .semRede {
-            return false
-        }
-        return erroApi.codigoOriginal == "otp_disabled"
-            || erroApi.codigoOriginal == "user_not_found"
-    }
 }

@@ -290,6 +290,24 @@ struct AutenticacaoComSenhaTests {
         #expect(vm.carregando == false)
     }
 
+    @Test("Os view models nunca neutralizam erros sem status HTTP")
+    @MainActor
+    func viewModelsNaoNeutralizamErroSemStatus() async {
+        for erro in [ErroDaApi(codigo: .limiteExcedido, codigoOriginal: "otp_disabled"),
+                     ErroDaApi(codigo: .semRede, codigoOriginal: "user_not_found"),
+                     ErroDaApi(codigo: .naoEncontrado, codigoOriginal: "user_not_found")] {
+            let api = ApiComErroDeSenha(erro: erro)
+            let recuperacao = RecuperacaoSenhaViewModel(api: api, emailInicial: "prof@exemplo.test")
+            #expect(await recuperacao.solicitarRecuperacao() == nil)
+            #expect(recuperacao.erro != nil)
+            let reenvio = CodigoViewModel(api: api, email: "prof@exemplo.test", modo: .recuperacao)
+            reenvio.segundosRestantes = 0
+            await reenvio.reenviarCodigo()
+            #expect(reenvio.erro != nil)
+            #expect(reenvio.mensagemInformativa == nil)
+        }
+    }
+
     // MARK: - SupabaseApiCliente (HTTP stub + FilaDeSessao)
 
     @Test("Recuperação envia create_user:false no envio e no reenvio, preservando OTP de entrada com create_user:true")
@@ -324,6 +342,12 @@ struct AutenticacaoComSenhaTests {
         #expect(vmInexistente.erro == nil)
         #expect(cliente.haSessaoGuardada == false)
 
+        let reenvio422 = CodigoViewModel(api: cliente, email: "semconta@exemplo.test", modo: .recuperacao)
+        reenvio422.segundosRestantes = 0
+        await reenvio422.reenviarCodigo()
+        #expect(reenvio422.erro == nil)
+        #expect(reenvio422.mensagemInformativa != nil)
+
         roteiro.respostaOTP = .http(404, #"{"error_code":"user_not_found","msg":"User not found"}"#)
         let vm404 = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "semconta@exemplo.test")
         #expect(await vm404.solicitarRecuperacao() == .avancarParaCodigo(email: "semconta@exemplo.test"))
@@ -333,7 +357,8 @@ struct AutenticacaoComSenhaTests {
 
         // Nenhum outro status/código pode avançar, inclusive combinações cruzadas e 404 genérico.
         for (status, codigo) in [(422, "signup_disabled"), (404, "outro"), (401, "otp_disabled"),
-                                 (422, "user_not_found"), (500, "otp_disabled"), (403, "forbidden")] {
+                                 (422, "user_not_found"), (429, "otp_disabled"), (429, "user_not_found"),
+                                 (500, "otp_disabled"), (403, "forbidden")] {
             roteiro.respostaOTP = .http(status, "{\"error_code\":\"\(codigo)\",\"msg\":\"falha\"}")
             let vm = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
             #expect(await vm.solicitarRecuperacao() == nil)
