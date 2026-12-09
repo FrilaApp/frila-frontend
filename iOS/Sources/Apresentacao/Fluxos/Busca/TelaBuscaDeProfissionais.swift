@@ -75,11 +75,14 @@ public struct TelaBuscaDeProfissionais: View {
         .background(FrilaCor.fundo)
         .navigationTitle(Text(verbatim: TextosBuscaDeProfissionais.titulo))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(FrilaCor.fundo, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 // Fechar e arrastar ficam livres mesmo com envio em curso ou incerto (ninguém fica preso offline): a guarda
                 // segura o ViewModel, e reabrir mostra o envio ou o pendente com o mesmo trabalho e as mesmas chaves.
                 Button { fechar() } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
+                    .accessibilityShowsLargeContentViewer { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
                     .accessibilityIdentifier("busca-fechar")
             }
         }
@@ -490,9 +493,12 @@ private struct FolhaDeChamadaDaBusca: View {
             .background(FrilaCor.fundo)
             .navigationTitle(Text(verbatim: TextosBuscaDeProfissionais.folhaTitulo))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(FrilaCor.fundo, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { fechar() } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
+                        .accessibilityShowsLargeContentViewer { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
                 }
             }
             .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor) { campoEmFoco = nil }

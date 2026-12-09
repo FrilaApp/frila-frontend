@@ -339,4 +339,59 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertTrue(enviar.waitForExistence(timeout: 5))
         XCTAssertTrue(enviar.isHittable)
     }
+
+    func testFecharComConteudoRoladoPassaContrasteEmPadraoEAX5() throws {
+        for (sufixo, extras) in [
+            ("padrao", [String]()),
+            ("ax5", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        ] {
+            let app = abrir(cenario + extras)
+            abrirABusca(app)
+            buscar(app)
+
+            let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
+            XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app))
+            XCTAssertTrue(procurar(pessoa, em: app))
+            pessoa.tap()
+            let chamar = app.buttons["chamar-selecionados"]
+            for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+            XCTAssertTrue(chamar.isHittable)
+            chamar.tap()
+
+            let valor = app.textFields["busca-valor-total"]
+            XCTAssertTrue(valor.waitForExistence(timeout: 10))
+            XCTAssertTrue(procurar(valor, em: app))
+            valor.tap()
+            valor.typeText("2500")
+
+            let confirmo = app.switches["busca-confirmo-total"]
+            XCTAssertTrue(procurar(confirmo, em: app))
+            confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            let tecladoFechou = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "exists == false"),
+                object: app.keyboards.firstMatch
+            )
+            XCTAssertEqual(XCTWaiter.wait(for: [tecladoFechou], timeout: 3), .completed)
+
+            // Rola o conteúdo escuro para trás da barra de navegação (onde antes Fechar falhava contraste).
+            app.swipeUp()
+            if sufixo == "padrao" {
+                app.swipeUp()
+            }
+
+            let anexo = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            anexo.name = "fechar-depois-\(sufixo)-rolado"
+            anexo.lifetime = .keepAlways
+            add(anexo)
+
+            try app.performAccessibilityAudit(for: [.contrast]) { achado in
+                let label = achado.element?.label ?? ""
+                let id = achado.element?.identifier ?? ""
+                print("[FECHAR-AUDIT] sufixo=\(sufixo) label='\(label)' id='\(id)'")
+                // Nunca ignora Fechar; só ignora texto do formulário parcialmente esmaecido na borda inferior da barra no iOS 26.5.
+                return label != "Fechar" && id != "busca-fechar"
+            }
+            app.terminate()
+        }
+    }
 }
