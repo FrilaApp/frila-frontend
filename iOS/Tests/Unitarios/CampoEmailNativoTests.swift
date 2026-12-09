@@ -152,8 +152,53 @@ struct CampoEmailNativoTests {
         #expect(campo.text == "")
     }
 
-    @Test("Alteração externa durante composição (markedTextRange != nil) é aplicada quando a composição termina")
+    @Test("Alteração externa durante composição reconcilia em editou(_:) sem depender de novo updateUIView e sem sobrescrever o binding")
     func alteracaoExternaDuranteComposicaoEhAplicadaQuandoComposicaoTermina() {
+        let foco = PonteDeFoco()
+        let campo = CampoComMargens(frame: CGRect(x: 0, y: 0, width: 320, height: 48))
+        let janela = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 200))
+        janela.addSubview(campo)
+        janela.makeKeyAndVisible()
+        _ = campo.becomeFirstResponder()
+
+        var estado = "ab"
+        var sobrescreveuBinding = false
+        let binding = Binding<String>(
+            get: { estado },
+            set: { novo in
+                sobrescreveuBinding = true
+                estado = novo
+            }
+        )
+        let coordenador = CampoEmailNativo.Coordenador(criarNativo(texto: binding, foco: foco))
+        coordenador.sincronizar(campo, com: criarNativo(texto: binding, foco: foco))
+        #expect(campo.text == "ab")
+
+        // Inicia composição IME.
+        campo.setMarkedText("gm", selectedRange: NSRange(location: 2, length: 0))
+        #expect(campo.markedTextRange != nil)
+        #expect(campo.text == "abgm")
+
+        // Limpeza externa chega durante a composição: não deve interromper o IME nem descartar a pendência.
+        estado = ""
+        coordenador.sincronizar(campo, com: criarNativo(texto: binding, foco: foco))
+        #expect(campo.text == "abgm")
+        #expect(campo.markedTextRange != nil)
+
+        // Composição termina e UIKit dispara editou(_:) sem nenhum novo sincronizar/updateUIView.
+        campo.unmarkText()
+        #expect(campo.markedTextRange == nil)
+        coordenador.editou(campo)
+        #expect(campo.text == "")
+        #expect(estado == "")
+        #expect(!sobrescreveuBinding)
+
+        campo.resignFirstResponder()
+        janela.isHidden = true
+    }
+
+    @Test("Alteração externa durante composição reconcilia ao encerrar edição (textFieldDidEndEditing) sem novo updateUIView")
+    func alteracaoExternaDuranteComposicaoReconciliaAoEncerrarEdicao() {
         let foco = PonteDeFoco()
         let campo = CampoComMargens(frame: CGRect(x: 0, y: 0, width: 320, height: 48))
         let janela = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 200))
@@ -163,23 +208,16 @@ struct CampoEmailNativoTests {
 
         let coordenador = CampoEmailNativo.Coordenador(criarNativo(texto: .constant("ab"), foco: foco))
         coordenador.sincronizar(campo, com: criarNativo(texto: .constant("ab"), foco: foco))
-        #expect(campo.text == "ab")
-
-        // Inicia composição IME.
         campo.setMarkedText("gm", selectedRange: NSRange(location: 2, length: 0))
         #expect(campo.markedTextRange != nil)
+
+        coordenador.sincronizar(campo, com: criarNativo(texto: .constant("novo@exemplo.com"), foco: foco))
         #expect(campo.text == "abgm")
 
-        // Limpeza externa chega durante a composição: não deve interromper o IME nem descartar a pendência.
-        coordenador.sincronizar(campo, com: criarNativo(texto: .constant(""), foco: foco))
-        #expect(campo.text == "abgm")
-        #expect(campo.markedTextRange != nil)
-
-        // Composição termina e a próxima sincronização traz o mesmo valor externo ("").
+        // Ao perder foco / encerrar composição, reconcilia sem chamar sincronizar novamente.
         campo.unmarkText()
-        #expect(campo.markedTextRange == nil)
-        coordenador.sincronizar(campo, com: criarNativo(texto: .constant(""), foco: foco))
-        #expect(campo.text == "")
+        coordenador.textFieldDidEndEditing(campo)
+        #expect(campo.text == "novo@exemplo.com")
 
         campo.resignFirstResponder()
         janela.isHidden = true

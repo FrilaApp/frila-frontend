@@ -1014,6 +1014,7 @@ struct CampoEmailNativo: UIViewRepresentable {
         var pai: CampoEmailNativo
         private var atualizandoBinding = false
         private var ultimoTextoDoBinding: String?
+        private var textoExternoPendente: String?
 
         init(_ pai: CampoEmailNativo) { self.pai = pai }
 
@@ -1032,17 +1033,22 @@ struct CampoEmailNativo: UIViewRepresentable {
 
             // Evita sobrescrever o UITextField com snapshot defasado durante reentrância de editou(_:)
             // ou enquanto o binding ainda não refletiu a edição ativa do usuário.
-            // Se markedTextRange != nil bloquear a aplicação de um novo binding, preserva ultimoTextoDoBinding
-            // para que a alteração pendente seja reconciliada assim que a composição terminar.
-            let textoMudouNoBinding = ultimoTextoDoBinding != novoPai.texto
+            // Se markedTextRange != nil bloquear um novo binding, guarda textoExternoPendente para
+            // reconciliar assim que a composição terminar (sem depender de outro updateUIView).
             if !atualizandoBinding {
                 if campo.text == novoPai.texto {
+                    textoExternoPendente = nil
                     ultimoTextoDoBinding = novoPai.texto
-                } else if textoMudouNoBinding, campo.markedTextRange == nil {
-                    campo.text = novoPai.texto
-                    campo.selectedTextRange = campo.textRange(from: campo.endOfDocument, to: campo.endOfDocument)
-                    relatar(campo)
-                    ultimoTextoDoBinding = novoPai.texto
+                } else if ultimoTextoDoBinding != novoPai.texto || textoExternoPendente != nil {
+                    if campo.markedTextRange == nil {
+                        textoExternoPendente = nil
+                        campo.text = novoPai.texto
+                        campo.selectedTextRange = campo.textRange(from: campo.endOfDocument, to: campo.endOfDocument)
+                        relatar(campo)
+                        ultimoTextoDoBinding = novoPai.texto
+                    } else {
+                        textoExternoPendente = novoPai.texto
+                    }
                 }
             }
             if let selecao = novoPai.foco.selecaoParaRestaurar, campo.markedTextRange == nil {
@@ -1059,7 +1065,30 @@ struct CampoEmailNativo: UIViewRepresentable {
             campo.tintColor = novoPai.ocultarTexto ? .clear : nil
         }
 
+        @discardableResult
+        private func reconciliarPendenteSePossivel(_ textField: UITextField) -> Bool {
+            guard let pendente = textoExternoPendente, textField.markedTextRange == nil else {
+                return false
+            }
+            textoExternoPendente = nil
+            ultimoTextoDoBinding = pendente
+            if textField.text != pendente {
+                textField.text = pendente
+                textField.selectedTextRange = textField.textRange(from: textField.endOfDocument, to: textField.endOfDocument)
+                relatar(textField)
+            }
+            return true
+        }
+
         @objc func editou(_ campo: CampoComMargens) {
+            if reconciliarPendenteSePossivel(campo) {
+                return
+            }
+            if textoExternoPendente != nil {
+                // Enquanto houver atualização externa pendente durante composição, não sobrescreve o binding.
+                relatar(campo)
+                return
+            }
             atualizandoBinding = true
             defer { atualizandoBinding = false }
             pai.texto = campo.text ?? ""
@@ -1067,9 +1096,13 @@ struct CampoEmailNativo: UIViewRepresentable {
         }
         func textFieldShouldReturn(_ textField: UITextField) -> Bool { pai.aoEnviar(); return true }
         func textFieldDidBeginEditing(_ textField: UITextField) { relatar(textField) }
-        func textFieldDidEndEditing(_ textField: UITextField) { relatar(textField) }
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            reconciliarPendenteSePossivel(textField)
+            relatar(textField)
+        }
         func textFieldDidChangeSelection(_ textField: UITextField) {
             (textField as? CampoComMargens)?.corrigirSelecaoDoToque(origem: "delegate")
+            reconciliarPendenteSePossivel(textField)
             relatar(textField)
         }
 
