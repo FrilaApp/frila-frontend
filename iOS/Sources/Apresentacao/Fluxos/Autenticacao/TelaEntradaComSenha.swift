@@ -36,8 +36,7 @@ public struct TelaEntradaComSenha: View {
     }
 
     public var body: some View {
-        NavigationStack {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                     RotuloDaMarca()
                         .frame(height: 32)
@@ -178,7 +177,6 @@ public struct TelaEntradaComSenha: View {
                 acaoDeEntrada
             }
             .frilaKeyboardDismissScope()
-        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tecladoAberto = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tecladoAberto = false }
         .onChange(of: viewModel.email) { _, _ in viewModel.erro = nil }

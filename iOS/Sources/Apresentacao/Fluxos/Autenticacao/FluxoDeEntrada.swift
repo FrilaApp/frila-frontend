@@ -19,6 +19,7 @@ public struct FluxoDeEntrada: View {
     private let aoConcluir: (DestinoAposEntrada) -> Void
 
     @State private var rotaAtual: RotaEntrada = .senha(email: "")
+    @State private var caminhoRecuperacao: [String] = []
     @State private var entradaVM: EntradaViewModel
     @State private var codigoVM: CodigoViewModel?
     @State private var entradaComSenhaVM: EntradaComSenhaViewModel?
@@ -95,23 +96,10 @@ public struct FluxoDeEntrada: View {
                         }
                 }
             case let .senha(email):
-                if let entradaComSenhaVM {
-                    TelaEntradaComSenha(
-                        viewModel: entradaComSenhaVM,
-                        aoCriarConta: { emailAtual in
-                            entradaVM.email = emailAtual
-                            rotaAtual = .entrada
-                        },
-                        aoEsqueciSenha: { emailAtual in
-                            recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: emailAtual)
-                            rotaAtual = .recuperacao(email: emailAtual)
-                        },
-                        aoConcluir: encaminharDestino
-                    )
-                } else {
-                    EstadoCarregando()
-                        .onAppear {
-                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email)
+                NavigationStack(path: $caminhoRecuperacao) {
+                    conteudoEntradaComSenha(email: email)
+                        .navigationDestination(for: String.self) { emailRecuperacao in
+                            conteudoRecuperacao(email: emailRecuperacao)
                         }
                 }
             case let .desafioDispositivo(email, desafioID):
@@ -140,28 +128,8 @@ public struct FluxoDeEntrada: View {
                         }
                 }
             case let .recuperacao(email):
-                if let recuperacaoVM {
-                    TelaRecuperacaoSenha(
-                        viewModel: recuperacaoVM,
-                        aoVoltar: { emailAtual in
-                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: emailAtual)
-                            rotaAtual = .senha(email: emailAtual)
-                        },
-                        aoAvancarParaCodigo: { emailAtual in
-                            codigoVM = CodigoViewModel(
-                                api: api,
-                                email: emailAtual,
-                                modo: .recuperacao,
-                                esperaInicialSegundos: esperaPadraoOTPSegundos
-                            )
-                            rotaAtual = .codigoDeRecuperacao(email: emailAtual)
-                        }
-                    )
-                } else {
-                    EstadoCarregando()
-                        .onAppear {
-                            recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: email)
-                        }
+                NavigationStack {
+                    conteudoRecuperacao(email: email)
                 }
             case let .codigoDeRecuperacao(email):
                 if let codigoVM {
@@ -169,7 +137,8 @@ public struct FluxoDeEntrada: View {
                         viewModel: codigoVM,
                         aoVoltar: {
                             recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: email)
-                            rotaAtual = .recuperacao(email: email)
+                            caminhoRecuperacao = [email]
+                            rotaAtual = .senha(email: email)
                         },
                         aoConcluir: { destino in
                             // Recuperação de senha nunca encaminha para criação de cadastro novo.
@@ -227,6 +196,58 @@ public struct FluxoDeEntrada: View {
             if let configuracao = try? await api.configuracaoDoApp() {
                 esperaPadraoOTPSegundos = configuracao.reenviarOTPEmSegundos
             }
+        }
+    }
+
+    @ViewBuilder
+    private func conteudoEntradaComSenha(email: String) -> some View {
+        if let entradaComSenhaVM {
+            TelaEntradaComSenha(
+                viewModel: entradaComSenhaVM,
+                aoCriarConta: { emailAtual in
+                    entradaVM.email = emailAtual
+                    caminhoRecuperacao = []
+                    rotaAtual = .entrada
+                },
+                aoEsqueciSenha: { emailAtual in
+                    recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: emailAtual)
+                    caminhoRecuperacao = [emailAtual]
+                },
+                aoConcluir: encaminharDestino
+            )
+        } else {
+            EstadoCarregando()
+                .onAppear {
+                    entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email)
+                }
+        }
+    }
+
+    @ViewBuilder
+    private func conteudoRecuperacao(email: String) -> some View {
+        if let recuperacaoVM {
+            TelaRecuperacaoSenha(
+                viewModel: recuperacaoVM,
+                aoVoltar: { emailAtual in
+                    entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: emailAtual)
+                    caminhoRecuperacao = []
+                    rotaAtual = .senha(email: emailAtual)
+                },
+                aoAvancarParaCodigo: { emailAtual in
+                    codigoVM = CodigoViewModel(
+                        api: api,
+                        email: emailAtual,
+                        modo: .recuperacao,
+                        esperaInicialSegundos: esperaPadraoOTPSegundos
+                    )
+                    rotaAtual = .codigoDeRecuperacao(email: emailAtual)
+                }
+            )
+        } else {
+            EstadoCarregando()
+                .onAppear {
+                    recuperacaoVM = RecuperacaoSenhaViewModel(api: api, emailInicial: email)
+                }
         }
     }
 

@@ -181,5 +181,30 @@ struct SegurancaDoCodigoTests {
         #expect(codigo.contains(".oneTimeCode"))
         #expect(codigo.contains("viewModel.textoAcessibilidadeCodigo"))
         #expect(codigo.contains("\"codigo-campo\""))
+        #expect(codigo.contains("ForEach(0..<6"))
+        #expect(codigo.contains(".allowsHitTesting(false)"))
+    }
+
+    @Test("CodigoViewModel preserva digitar, apagar e colar 6 dígitos com leitura AX")
+    @MainActor
+    func codigoViewModelDigitarApagarColar() {
+        let api = ApiClienteEmMemoria()
+        let vm = CodigoViewModel(api: api, email: "teste@frila.app")
+
+        // Digitar progressivo
+        vm.codigo = "1"
+        vm.codigo = "12"
+        #expect(vm.textoAcessibilidadeCodigo == "1, 2")
+
+        // Apagar
+        vm.codigo = "1"
+        #expect(vm.codigo == "1")
+        #expect(vm.textoAcessibilidadeCodigo == "1")
+
+        // Colar com texto ao redor
+        vm.codigo = "Seu código Frila é 654321."
+        #expect(vm.codigo == "654321")
+        #expect(vm.avisoDeColagem == nil)
+        #expect(vm.textoAcessibilidadeCodigo == "6, 5, 4, 3, 2, 1")
     }
 }

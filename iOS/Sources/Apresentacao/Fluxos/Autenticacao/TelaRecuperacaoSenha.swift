@@ -29,8 +29,7 @@ public struct TelaRecuperacaoSenha: View {
     }
 
     public var body: some View {
-        NavigationStack {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                     VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
                         if IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: esquemaDeCores, tamanhoDoTexto: tamanhoDoTexto, classeVertical: classeVertical) {
@@ -115,8 +114,8 @@ public struct TelaRecuperacaoSenha: View {
                 }
                 .disabled(viewModel.carregando)
                 .accessibilityIdentifier("recuperacao-enviar-codigo")
-            }
         }
+        .background(HabilitadorGestoVoltarNativo())
         .frilaKeyboardDismissScope()
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tecladoAberto = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tecladoAberto = false }
@@ -147,5 +146,51 @@ public struct TelaRecuperacaoSenha: View {
         tarefaDeEnvio?.cancel()
         viewModel.cancelarTentativaAtual()
         aoVoltar(viewModel.email)
+    }
+}
+
+/// Reabilita o gesto nativo de voltar da borda esquerda quando `navigationBarBackButtonHidden(true)`
+/// é usado para manter o botão `recuperacao-voltar` customizado na barra.
+private struct HabilitadorGestoVoltarNativo: UIViewControllerRepresentable {
+    func makeCoordinator() -> Coordenador { Coordenador() }
+
+    func makeUIViewController(context: Context) -> Controlador {
+        Controlador(coordenador: context.coordinator)
+    }
+
+    func updateUIViewController(_ uiViewController: Controlador, context: Context) {
+        uiViewController.habilitar()
+    }
+
+    final class Coordenador: NSObject, UIGestureRecognizerDelegate {
+        weak var navigationController: UINavigationController?
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+
+    final class Controlador: UIViewController {
+        let coordenador: Coordenador
+
+        init(coordenador: Coordenador) {
+            self.coordenador = coordenador
+            super.init(nibName: nil, bundle: nil)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
+        override func didMoveToParent(_ parent: UIViewController?) {
+            super.didMoveToParent(parent)
+            habilitar()
+        }
+
+        func habilitar() {
+            guard let nav = navigationController else { return }
+            coordenador.navigationController = nav
+            nav.interactivePopGestureRecognizer?.isEnabled = true
+            nav.interactivePopGestureRecognizer?.delegate = coordenador
+        }
     }
 }
