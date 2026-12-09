@@ -980,17 +980,28 @@ private struct CampoEmailNativo: UIViewRepresentable {
 
     func updateUIView(_ campo: CampoComMargens, context: Context) {
         context.coordinator.pai = self
+        #if DEBUG
+        context.coordinator.diagnostico("update", campo: campo, binding: texto.count)
+        #endif
         campo.isEnabled = habilitado
         // A tecla avisa que o próximo Return completa, e ainda não envia.
         let tecla: UIReturnKeyType = completaNoRetorno ? .next : .send
         if campo.returnKeyType != tecla {
             campo.returnKeyType = tecla
-            if campo.isFirstResponder { campo.reloadInputViews() }
+            if campo.isFirstResponder {
+                #if DEBUG
+                context.coordinator.diagnostico("reloadInputViews", campo: campo, binding: texto.count)
+                #endif
+                campo.reloadInputViews()
+            }
         }
         campo.reservaDireita = reservaDireita
         campo.aoInteragir = aoInteragir
         campo.aoToqueNaJanela = ocultarTexto ? aoInteragir : nil
         if campo.text != texto, campo.markedTextRange == nil {
+            #if DEBUG
+            context.coordinator.diagnostico("update_sobrescreve", campo: campo, binding: texto.count)
+            #endif
             campo.text = texto
             campo.selectedTextRange = campo.textRange(from: campo.endOfDocument, to: campo.endOfDocument)
             context.coordinator.relatar(campo)
@@ -1013,13 +1024,43 @@ private struct CampoEmailNativo: UIViewRepresentable {
         var pai: CampoEmailNativo
         init(_ pai: CampoEmailNativo) { self.pai = pai }
 
+        #if DEBUG
+        private var sequenciaDiagnostica = 0
+        func diagnostico(_ evento: String, campo: UITextField, binding: Int, insercao: Int = -1, remocao: Int = -1) {
+            sequenciaDiagnostica += 1
+            let selecao = campo.selectedTextRange.map { campo.offset(from: campo.beginningOfDocument, to: $0.start) } ?? -1
+            print("[EMAIL-DIAG] seq=\(sequenciaDiagnostica) tempo=\(ProcessInfo.processInfo.systemUptime) evento=\(evento) tamanhoCampo=\((campo.text ?? "").count) tamanhoBinding=\(binding) foco=\(campo.isFirstResponder) selecao=\(selecao) marcado=\(campo.markedTextRange != nil) insercao=\(insercao) remocao=\(remocao)")
+        }
+
+        func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+            diagnostico("shouldChange", campo: textField, binding: pai.texto.count, insercao: string.count, remocao: range.length)
+            return true
+        }
+        #endif
+
         @objc func editou(_ campo: CampoComMargens) {
+            #if DEBUG
+            diagnostico("editingChanged_antes", campo: campo, binding: pai.texto.count)
+            #endif
             pai.texto = campo.text ?? ""
+            #if DEBUG
+            diagnostico("editingChanged_depois", campo: campo, binding: pai.texto.count)
+            #endif
             relatar(campo)
         }
         func textFieldShouldReturn(_ textField: UITextField) -> Bool { pai.aoEnviar(); return true }
-        func textFieldDidBeginEditing(_ textField: UITextField) { relatar(textField) }
-        func textFieldDidEndEditing(_ textField: UITextField) { relatar(textField) }
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            #if DEBUG
+            diagnostico("didBeginEditing", campo: textField, binding: pai.texto.count)
+            #endif
+            relatar(textField)
+        }
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            #if DEBUG
+            diagnostico("didEndEditing", campo: textField, binding: pai.texto.count)
+            #endif
+            relatar(textField)
+        }
         func textFieldDidChangeSelection(_ textField: UITextField) {
             (textField as? CampoComMargens)?.corrigirSelecaoDoToque(origem: "delegate")
             relatar(textField)
