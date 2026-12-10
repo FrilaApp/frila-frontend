@@ -707,6 +707,16 @@ struct FotoPerfilTests {
             #expect(!frase.localizedCaseInsensitiveContains("revis"), "o app não promete revisão por pessoa: \(frase)")
         }
     }
+
+    @Test("TelaRecorteDeFoto calcula lado quadrado proporcional à largura até o máximo de 360 pt")
+    func ladoDoQuadroDeRecorte() {
+        // iPhone 16 (393 pt) menos 2 * FrilaEspaco.grupo (48 pt) = 345 pt
+        #expect(TelaRecorteDeFoto.ladoDoQuadro(larguraDisponivel: 393) == 345)
+        // iPhone SE (375 pt) menos 48 pt = 327 pt
+        #expect(TelaRecorteDeFoto.ladoDoQuadro(larguraDisponivel: 375) == 327)
+        // Telas maiores (430 pt) -> 382, limitado a 360 pt
+        #expect(TelaRecorteDeFoto.ladoDoQuadro(larguraDisponivel: 430) == 360)
+    }
 }
 
 // MARK: - Apoio

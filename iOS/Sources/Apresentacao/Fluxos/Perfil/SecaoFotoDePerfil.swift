@@ -285,10 +285,16 @@ struct AvatarDaFoto: View {
 
 /// Recorte quadrado 1:1: a imagem se arrasta e se aproxima por trás de um quadrado fixo. O resultado
 /// é só `zoom` e deslocamento normalizados (`RecorteQuadrado`); quem corta de verdade é o preparador.
-struct TelaRecorteDeFoto: View {
-    let dados: Data
-    let aoUsar: (RecorteQuadrado) -> Void
-    let aoCancelar: () -> Void
+public struct TelaRecorteDeFoto: View {
+    private let dados: Data
+    private let aoUsar: (RecorteQuadrado) -> Void
+    private let aoCancelar: () -> Void
+
+    public init(dados: Data, aoUsar: @escaping (RecorteQuadrado) -> Void, aoCancelar: @escaping () -> Void) {
+        self.dados = dados
+        self.aoUsar = aoUsar
+        self.aoCancelar = aoCancelar
+    }
 
     @State private var imagem: UIImage?
     @State private var zoom: Double = 1
@@ -300,33 +306,34 @@ struct TelaRecorteDeFoto: View {
 
     private let ladoMaximo: CGFloat = 360
 
-    var body: some View {
+    public var body: some View {
         NavigationStack {
-            VStack(spacing: FrilaEspaco.grupo) {
-                Text(verbatim: TextosFotoDePerfil.recorteInstrucao)
-                    .font(FrilaTipo.corpo)
-                    .foregroundStyle(FrilaCor.texto)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+            GeometryReader { geometria in
+                let lado = Self.ladoDoQuadro(larguraDisponivel: geometria.size.width)
+                ScrollView {
+                    VStack(spacing: FrilaEspaco.grupo) {
+                        Text(verbatim: TextosFotoDePerfil.recorteInstrucao)
+                            .font(FrilaTipo.corpo)
+                            .foregroundStyle(FrilaCor.texto)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                GeometryReader { geometria in
-                    let lado = min(geometria.size.width, ladoMaximo)
-                    quadro(lado: lado)
-                        .frame(width: lado, height: lado)
-                        .frame(maxWidth: .infinity)
-                        .onAppear { ladoDoQuadro = lado }
-                        .onChange(of: lado) { _, novo in ladoDoQuadro = novo }
+                        quadro(lado: lado)
+                            .frame(width: lado, height: lado)
+                            .onAppear { ladoDoQuadro = lado }
+                            .onChange(of: lado) { _, novo in ladoDoQuadro = novo }
+
+                        controlesDeZoom
+
+                        BotaoPrimario(verbatim: TextosFotoDePerfil.recorteUsar) { aoUsar(recorteAtual) }
+                            .disabled(imagem == nil)
+                            .accessibilityIdentifier("perfil-foto-recorte-usar")
+                    }
+                    .padding(FrilaEspaco.grupo)
+                    .frame(maxWidth: .infinity, minHeight: geometria.size.height, alignment: .top)
                 }
-                .frame(maxHeight: ladoMaximo)
-
-                controlesDeZoom
-
-                BotaoPrimario(verbatim: TextosFotoDePerfil.recorteUsar) { aoUsar(recorteAtual) }
-                    .disabled(imagem == nil)
-                    .accessibilityIdentifier("perfil-foto-recorte-usar")
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .padding(FrilaEspaco.grupo)
-            .frame(maxHeight: .infinity, alignment: .top)
             .background(FrilaCor.fundo)
             .navigationTitle(Text(verbatim: TextosFotoDePerfil.recorteTitulo))
             .navigationBarTitleDisplayMode(.inline)
@@ -338,6 +345,10 @@ struct TelaRecorteDeFoto: View {
             }
         }
         .task { imagem = await Self.imagemParaExibir(dados) }
+    }
+
+    static func ladoDoQuadro(larguraDisponivel: CGFloat) -> CGFloat {
+        min(max(larguraDisponivel - (FrilaEspaco.grupo * 2), 0), 360)
     }
 
     private func quadro(lado: CGFloat) -> some View {
@@ -361,7 +372,7 @@ struct TelaRecorteDeFoto: View {
         .clipShape(RoundedRectangle(cornerRadius: FrilaRaio.pequeno, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: FrilaRaio.pequeno, style: .continuous).strokeBorder(FrilaCor.borda, lineWidth: 2))
         .contentShape(Rectangle())
-        .gesture(arrastar(lado: lado).simultaneously(with: aproximar(lado: lado)))
+        .highPriorityGesture(arrastar(lado: lado).simultaneously(with: aproximar(lado: lado)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: TextosFotoDePerfil.recorteArea))
         .accessibilityHint(Text(verbatim: TextosFotoDePerfil.recorteInstrucao))
@@ -413,7 +424,7 @@ struct TelaRecorteDeFoto: View {
     }
 
     private func arrastar(lado: CGFloat) -> some Gesture {
-        DragGesture()
+        DragGesture(minimumDistance: 0)
             .onChanged { valor in
                 deslocamento = CGSize(
                     width: deslocamentoBase.width + valor.translation.width,
