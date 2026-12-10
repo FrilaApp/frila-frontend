@@ -347,7 +347,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
             "O mesmo valor total e o mesmo horário vão para cada profissional selecionado.",
             "Valor muito alto, confira.", "aviso-valor-busca",
             "19:33", "23:33", "Início", "Término", "Confirmo", "busca-confirmo-total",
-            "Chamar profissionais", "buscar-profissionais"
+            "Chamar profissionais", "buscar-profissionais", "18 de 19 chamariam de novo"
         ]
 
         func auditarTela(
