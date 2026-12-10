@@ -440,6 +440,8 @@ private struct EntradaDoApp: View {
                 TelaPerfilPublicoParaTeste(api: api)
             } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_DETALHE_LICENCA") {
                 TelaDetalheLicencaParaTeste()
+            } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_RECORTE_FOTO") {
+                TelaRecorteDeFotoParaTeste()
             } else if ProcessInfo.processInfo.arguments.contains("-FRILA_ABRIR_CATALOGO") {
                 catalogo
             } else {
@@ -1442,6 +1444,23 @@ private struct TelaDetalheLicencaParaTeste: View {
                 )
             }
         }
+    }
+}
+
+private struct TelaRecorteDeFotoParaTeste: View {
+    private let dados: Data = {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1200))
+        let imagem = renderer.image { ctx in
+            UIColor(white: 0.08, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
+            UIColor(white: 0.22, alpha: 1).setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: 250, y: 350, width: 400, height: 400))
+        }
+        return imagem.jpegData(compressionQuality: 0.9) ?? Data()
+    }()
+
+    var body: some View {
+        TelaRecorteDeFoto(dados: dados, aoUsar: { _ in }, aoCancelar: {})
     }
 }
 #endif

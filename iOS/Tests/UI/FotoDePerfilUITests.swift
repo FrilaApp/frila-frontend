@@ -201,4 +201,62 @@ final class FotoDePerfilUITests: XCTestCase {
     @MainActor func testAuditoriaDaFotoRecusadaEmAX5() throws { try auditar("foto-recusada", ax5: true) }
     @MainActor func testAuditoriaDaFotoAprovada() throws { try auditar("foto-aprovada", ax5: false) }
     @MainActor func testAuditoriaDaFotoAprovadaEmAX5() throws { try auditar("foto-aprovada", ax5: true) }
+
+    @MainActor
+    func testRecorteDeFotoEmPadraoEAX5NaoSobrepoeERolaAteUsar() throws {
+        let pasta = "/Users/jotape/Documents/Frila-AO/.maestri/relatorios/qa/recorte-ax5"
+        try FileManager.default.createDirectory(atPath: pasta, withIntermediateDirectories: true)
+
+        for (sufixo, ax5, modoFlag) in [
+            ("padrao-claro", false, "-FRILA_MODO_CLARO"),
+            ("padrao-escuro", false, "-FRILA_MODO_ESCURO"),
+            ("ax5-claro", true, "-FRILA_MODO_CLARO"),
+            ("ax5-escuro", true, "-FRILA_MODO_ESCURO"),
+        ] {
+            let app = XCUIApplication()
+            var args = ["-FRILA_ABRIR_RECORTE_FOTO", modoFlag, "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+            if ax5 { args += ["-UIPreferredContentSizeCategoryName", Self.ax5] }
+            AjudanteDeLancamentoUITests.abrir(app, argumentos: args)
+
+            let area = app.otherElements["perfil-foto-recorte-area"]
+            let afastar = app.buttons["Afastar"]
+            let aproximar = app.buttons["Aproximar"]
+            let usar = app.buttons["perfil-foto-recorte-usar"]
+            XCTAssertTrue(area.waitForExistence(timeout: Espera.aparecer))
+            XCTAssertTrue(afastar.waitForExistence(timeout: 5))
+            XCTAssertTrue(aproximar.waitForExistence(timeout: 5))
+            XCTAssertTrue(usar.waitForExistence(timeout: 5))
+
+            // O quadrado de recorte deve manter proporção 1:1 e não pode ser sobreposto pelos controles.
+            XCTAssertEqual(area.frame.width, area.frame.height, accuracy: 2, "\(sufixo): quadro deve continuar 1:1")
+            XCTAssertFalse(area.frame.intersects(afastar.frame), "\(sufixo): Afastar não pode sobrepor o quadro")
+            XCTAssertFalse(area.frame.intersects(aproximar.frame), "\(sufixo): Aproximar não pode sobrepor o quadro")
+            XCTAssertFalse(area.frame.intersects(usar.frame), "\(sufixo): Usar esta foto não pode sobrepor o quadro")
+
+            try app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(pasta)/depois-\(sufixo).png"))
+
+            // Arrasta dentro do quadro: a foto captura o gesto sem deixar o ScrollView roubar a rolagem.
+            let usarAntesDoArraste = usar.frame.minY
+            let centroQuadro = area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let destinoQuadro = area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            centroQuadro.press(forDuration: 0.05, thenDragTo: destinoQuadro)
+            XCTAssertEqual(usar.frame.minY, usarAntesDoArraste, accuracy: 4, "\(sufixo): arrastar no quadro não deve rolar o ScrollView")
+
+            if ax5 {
+                // Rola a partir da área fora do quadro (sobre Afastar / região inferior) até Usar esta foto ficar tocável.
+                for _ in 0..<5 where !usar.isHittable {
+                    let de = afastar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                    let para = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+                    de.press(forDuration: 0.05, thenDragTo: para)
+                }
+                XCTAssertTrue(usar.isHittable, "\(sufixo): Usar esta foto deve ficar tocável após rolar em AX5")
+                let modo = modoFlag == "-FRILA_MODO_CLARO" ? "claro" : "escuro"
+                try app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(pasta)/depois-ax5-rolado-\(modo).png"))
+            } else {
+                XCTAssertTrue(usar.isHittable, "\(sufixo): Usar esta foto deve estar visível e tocável no tamanho padrão")
+            }
+
+            app.terminate()
+        }
+    }
 }
