@@ -337,6 +337,8 @@ public struct TelaRecorteDeFoto: View {
             .background(FrilaCor.fundo)
             .navigationTitle(Text(verbatim: TextosFotoDePerfil.recorteTitulo))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(FrilaCor.fundo, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(action: aoCancelar) { Text(verbatim: TextosFotoDePerfil.cancelar) }
