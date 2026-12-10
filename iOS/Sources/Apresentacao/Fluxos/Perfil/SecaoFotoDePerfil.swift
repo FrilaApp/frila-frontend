@@ -296,6 +296,7 @@ public struct TelaRecorteDeFoto: View {
         self.aoCancelar = aoCancelar
     }
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var imagem: UIImage?
     @State private var zoom: Double = 1
     @State private var base: Double = 1
@@ -339,9 +340,16 @@ public struct TelaRecorteDeFoto: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(FrilaCor.fundo, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(verbatim: TextosFotoDePerfil.recorteTitulo)
+                        .font(.headline)
+                        .foregroundStyle(FrilaCor.texto)
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button(action: aoCancelar) { Text(verbatim: TextosFotoDePerfil.cancelar) }
+                        .foregroundStyle(FrilaCor.texto)
                         .accessibilityIdentifier("perfil-foto-recorte-cancelar")
                 }
             }
