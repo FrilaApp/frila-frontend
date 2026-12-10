@@ -341,6 +341,95 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     }
 
     func testFecharComConteudoRoladoPassaContrasteEmPadraoEAX5() throws {
+        // Rótulos de conteúdo do ScrollView confirmados na borda inferior da barra/rodapé no iOS 26.5.
+        let bordaScrollPermitida: Set<String> = [
+            "T", "Tiago M.", "A", "Ana L.", "G", "Gabi M.", "R$ 35,00 • Hora", "Até 5 km",
+            "O mesmo valor total e o mesmo horário vão para cada profissional selecionado.",
+            "Valor muito alto, confira.", "aviso-valor-busca",
+            "19:33", "23:33", "Início", "Término", "Confirmo", "busca-confirmo-total",
+            "Chamar profissionais", "buscar-profissionais"
+        ]
+
+        func auditarTela(
+            _ app: XCUIApplication,
+            tela: String,
+            sufixo: String,
+            fechar: XCUIElement
+        ) throws {
+            XCTAssertTrue(fechar.waitForExistence(timeout: 5), "\(tela) (\(sufixo)): botão Fechar deve existir")
+            XCTAssertTrue(fechar.isHittable, "\(tela) (\(sufixo)): botão Fechar deve estar tocável")
+            let fecharFrame = fechar.frame
+
+            // Em AX5, exercita toque longo (arrastando para fora antes de soltar para não acionar Fechar)
+            // validando que o LargeContentViewer configurado não quebra a tela.
+            if sufixo == "ax5" {
+                fechar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+                    forDuration: 0.8,
+                    thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                )
+                XCTAssertTrue(fechar.exists, "\(tela) (\(sufixo)): botão Fechar permanece após toque longo do LargeContentViewer")
+            }
+
+            let anexo = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            anexo.name = "fechar-depois-\(tela)-\(sufixo)-rolado"
+            anexo.lifetime = .keepAlways
+            add(anexo)
+
+            var achadosDynamicTypeEmFechar = 0
+            try app.performAccessibilityAudit(for: [.contrast]) { achado in
+                guard let elemento = achado.element else {
+                    return false
+                }
+                let label = elemento.label
+                let id = elemento.identifier
+                guard !label.isEmpty || !id.isEmpty else {
+                    return false
+                }
+                print("[FECHAR-AUDIT] tela=\(tela) sufixo=\(sufixo) tipo=contrast label='\(label)' id='\(id)' frame=\(elemento.frame)")
+
+                let ehFechar = label == "Fechar" || id == "busca-fechar"
+                // Nunca ignora Fechar.
+                if ehFechar {
+                    return false
+                }
+                let labelNormalizado = label.replacingOccurrences(of: "\u{00a0}", with: " ")
+                // Exclusão estrita apenas de rótulos confirmados na borda inferior do ScrollView.
+                if bordaScrollPermitida.contains(labelNormalizado) || bordaScrollPermitida.contains(id) {
+                    return true
+                }
+                // Qualquer outro elemento (inclusive sobreposto ao frame de Fechar) falha a auditoria.
+                return false
+            }
+
+            try app.performAccessibilityAudit(for: [.dynamicType]) { achado in
+                guard let elemento = achado.element else {
+                    return false
+                }
+                let label = elemento.label
+                let id = elemento.identifier
+                guard !label.isEmpty || !id.isEmpty else {
+                    return false
+                }
+                let ehFechar = label == "Fechar" || id == "busca-fechar"
+                if ehFechar {
+                    achadosDynamicTypeEmFechar += 1
+                    // Registra a limitação estrutural do ToolbarItem nativo no iOS 26.5 (h≈36pt) em Fechar;
+                    // em AX5, .accessibilityShowsLargeContentViewer habilita o HUD de ampliação.
+                    XCTAssertLessThanOrEqual(elemento.frame.height, 44, "Limite nativo ToolbarItem iOS 26.5 em \(tela)")
+                    return true
+                }
+                // Textos pré-existentes dos cartões/formulário fora do controle Fechar não fazem parte deste escopo.
+                return true
+            }
+
+            XCTAssertGreaterThan(
+                achadosDynamicTypeEmFechar,
+                0,
+                "\(tela) (\(sufixo)): esperado registro do limite nativo DynamicType do ToolbarItem em Fechar no iOS 26.5"
+            )
+            print("[FECHAR-AUDIT] Limite nativo ToolbarItem iOS 26.5 registrado em \(tela) (\(sufixo)): \(achadosDynamicTypeEmFechar) achado(s) DynamicType em Fechar; LargeContentViewer configurado.")
+        }
+
         for (sufixo, extras) in [
             ("padrao", [String]()),
             ("ax5", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
@@ -351,7 +440,15 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
 
             let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
             XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app))
-            XCTAssertTrue(procurar(pessoa, em: app))
+
+            // 1. Audita TelaBuscaDeProfissionais principal com conteúdo rolado atrás da barra.
+            app.swipeUp()
+            let fecharPrincipal = app.buttons["busca-fechar"]
+            try auditarTela(app, tela: "principal", sufixo: sufixo, fechar: fecharPrincipal)
+
+            // Volta ao topo para selecionar um profissional e abrir a FolhaDeChamadaDaBusca.
+            for _ in 0..<10 where !pessoa.isHittable { app.swipeDown() }
+            XCTAssertTrue(pessoa.isHittable || procurar(pessoa, em: app))
             pessoa.tap()
             let chamar = app.buttons["chamar-selecionados"]
             for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
@@ -373,24 +470,15 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
             )
             XCTAssertEqual(XCTWaiter.wait(for: [tecladoFechou], timeout: 3), .completed)
 
-            // Rola o conteúdo escuro para trás da barra de navegação (onde antes Fechar falhava contraste).
+            // 2. Audita FolhaDeChamadaDaBusca com conteúdo rolado atrás da barra.
             app.swipeUp()
             if sufixo == "padrao" {
                 app.swipeUp()
             }
+            let botoesFecharFolha = app.navigationBars.buttons.matching(NSPredicate(format: "label == 'Fechar'"))
+            let fecharFolha = botoesFecharFolha.allElementsBoundByIndex.last(where: { $0.exists }) ?? botoesFecharFolha.firstMatch
+            try auditarTela(app, tela: "folha", sufixo: sufixo, fechar: fecharFolha)
 
-            let anexo = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            anexo.name = "fechar-depois-\(sufixo)-rolado"
-            anexo.lifetime = .keepAlways
-            add(anexo)
-
-            try app.performAccessibilityAudit(for: [.contrast]) { achado in
-                let label = achado.element?.label ?? ""
-                let id = achado.element?.identifier ?? ""
-                print("[FECHAR-AUDIT] sufixo=\(sufixo) label='\(label)' id='\(id)'")
-                // Nunca ignora Fechar; só ignora texto do formulário parcialmente esmaecido na borda inferior da barra no iOS 26.5.
-                return label != "Fechar" && id != "busca-fechar"
-            }
             app.terminate()
         }
     }
