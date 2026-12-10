@@ -204,8 +204,10 @@ final class FotoDePerfilUITests: XCTestCase {
 
     @MainActor
     func testRecorteDeFotoEmPadraoEAX5NaoSobrepoeERolaAteUsar() throws {
-        let pasta = "/Users/jotape/Documents/Frila-AO/.maestri/relatorios/qa/recorte-ax5"
-        try FileManager.default.createDirectory(atPath: pasta, withIntermediateDirectories: true)
+        let pastaOpcional = ProcessInfo.processInfo.environment["FRILA_DIR_CAPTURAS_RECORTE"]
+        if let pastaOpcional, !pastaOpcional.isEmpty {
+            try FileManager.default.createDirectory(atPath: pastaOpcional, withIntermediateDirectories: true)
+        }
 
         for (sufixo, ax5, modoFlag) in [
             ("padrao-claro", false, "-FRILA_MODO_CLARO"),
@@ -233,7 +235,10 @@ final class FotoDePerfilUITests: XCTestCase {
             XCTAssertFalse(area.frame.intersects(aproximar.frame), "\(sufixo): Aproximar não pode sobrepor o quadro")
             XCTAssertFalse(area.frame.intersects(usar.frame), "\(sufixo): Usar esta foto não pode sobrepor o quadro")
 
-            try app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(pasta)/depois-\(sufixo).png"))
+            anexar(app, "recorte-depois-\(sufixo)")
+            if let pastaOpcional, !pastaOpcional.isEmpty {
+                try app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(pastaOpcional)/depois-\(sufixo).png"))
+            }
 
             // Arrasta dentro do quadro: a foto captura o gesto sem deixar o ScrollView roubar a rolagem.
             let usarAntesDoArraste = usar.frame.minY
@@ -251,9 +256,15 @@ final class FotoDePerfilUITests: XCTestCase {
                 }
                 XCTAssertTrue(usar.isHittable, "\(sufixo): Usar esta foto deve ficar tocável após rolar em AX5")
                 let modo = modoFlag == "-FRILA_MODO_CLARO" ? "claro" : "escuro"
-                try app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(pasta)/depois-ax5-rolado-\(modo).png"))
+                anexar(app, "recorte-depois-ax5-rolado-\(modo)")
+                if let pastaOpcional, !pastaOpcional.isEmpty {
+                    try app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(pastaOpcional)/depois-ax5-rolado-\(modo).png"))
+                }
             } else {
                 XCTAssertTrue(usar.isHittable, "\(sufixo): Usar esta foto deve estar visível e tocável no tamanho padrão")
+                XCTAssertFalse(afastar.isEnabled, "\(sufixo): Afastar inicia desabilitado antes do zoom")
+                area.pinch(withScale: 2.0, velocity: 1.0)
+                XCTAssertTrue(afastar.isEnabled, "\(sufixo): pinch no quadro deve habilitar Afastar")
             }
 
             app.terminate()
