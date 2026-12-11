@@ -71,7 +71,7 @@ Conferidas no dossiê `SegurancaEPrivacidade.md` (PR #192):
    - Keychain: `AfterFirstUnlockThisDeviceOnly` para token de push e sessão (`A2`, `ArmazenamentoKeychain.swift:17`).
    - Arquivos temporários: `completeFileProtection` (`A1`, `A3`).
    - SwiftData: `completeUntilFirstUserAuthentication` (`CacheSwiftData.swift:70-73`).
-3. **Proteção de tela:** Cortina de privacidade sobre o seletor de apps (`A4`, `CortinaDePrivacidade.swift`).
+3. **Proteção de tela:** Cortina de privacidade em segundo plano (`A4`, `CortinaDePrivacidade.swift`; no seletor de apps aberto direto do app em `.active`, a miniatura pode exibir conteúdo para evitar o piscar ao puxar notificações/Central de Controle).
 4. **Minimização de dados:** Coordenada GPS nunca enviada ao servidor; apenas `distanciaMetros`.
 5. **Logs sem dados pessoais:** Nenhum nome, e-mail, telefone ou documento nos logs (`SegurancaEPrivacidade.md:34-40`).
 6. **Controle de acesso:** Chave `service_role` recusada no build (`ConfiguracaoAmbiente.swift:155-163`).
