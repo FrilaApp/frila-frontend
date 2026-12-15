@@ -29,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -55,8 +56,19 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class)
 class RoteamentoOAuthSocialIntentTest {
 
+    private val escoposDeTrabalho = mutableListOf<CoroutineScope>()
+
+    private fun novoEscopoDeTrabalho(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).also(escoposDeTrabalho::add)
+
     @After
     fun depois() {
+        runBlocking {
+            escoposDeTrabalho.forEach { escopo ->
+                escopo.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+            }
+            escoposDeTrabalho.clear()
+        }
         runCatching { stopKoin() }
     }
 
@@ -117,7 +129,7 @@ class RoteamentoOAuthSocialIntentTest {
         val vm = EntradaComSenhaViewModel(
             servicoAutenticacao = ServicoAutenticacao(ClienteSupabase("https://dev.supabase.co", "anon", engine = engine)),
             armazenamentoDeSessao = armazenamento,
-            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            escopo = novoEscopoDeTrabalho(),
             mostrarLoginSocial = true,
         )
         val canalCallback = MutableStateFlow<String?>(null)
@@ -174,7 +186,7 @@ class RoteamentoOAuthSocialIntentTest {
         val vmAntes = EntradaComSenhaViewModel(
             servicoAutenticacao = servicoAuth,
             armazenamentoDeSessao = armazenamentoSessao,
-            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            escopo = novoEscopoDeTrabalho(),
             mostrarLoginSocial = true,
             armazenamentoOAuthPendente = armazenamentoOAuth,
         )
@@ -193,7 +205,7 @@ class RoteamentoOAuthSocialIntentTest {
         val vmNovoProcesso = EntradaComSenhaViewModel(
             servicoAutenticacao = servicoAuth,
             armazenamentoDeSessao = armazenamentoSessao,
-            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            escopo = novoEscopoDeTrabalho(),
             mostrarLoginSocial = true,
             armazenamentoOAuthPendente = armazenamentoOAuth,
         )
@@ -224,7 +236,7 @@ class RoteamentoOAuthSocialIntentTest {
         val vm = EntradaComSenhaViewModel(
             servicoAutenticacao = servicoAuth,
             armazenamentoDeSessao = armazenamentoSessao,
-            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            escopo = novoEscopoDeTrabalho(),
             mostrarLoginSocial = true,
             urlCallbackOAuth = SegurancaOAuthSocial.URL_CALLBACK_APP_LINK,
             permitirCustomSchemeDev = false,
