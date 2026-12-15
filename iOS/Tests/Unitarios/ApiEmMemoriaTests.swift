@@ -15,7 +15,7 @@ struct ApiEmMemoriaTests {
         await #expect(throws: ErroDaApi(codigo: .naoEncontrado)) { try await api.minhaConta() }
 
         let conta = try await api.criarConta(CadastroConta(
-            nome: "Casa Teste", telefone: "+5561988887777", nascimento: try DataCivil("1990-01-31"),
+            nome: "Casa Teste", nascimento: try DataCivil("1990-01-31"),
             perfil: .contratante, versaoTermos: "2026-09-22"
         ))
         #expect(try await api.minhaConta() == conta)
@@ -46,7 +46,7 @@ struct ApiEmMemoriaTests {
         #expect(turno.vaga.id == publicada.vagaID)
         #expect(turno.contraparte.id == casa.id)
         #expect(turno.contato == nil)
-        #expect(try await api.contatoDoTurno(id: turnoID).nome == casa.nome)
+        #expect(turno.contatoVisivelAte == nil)
 
         await #expect(throws: ErroDaApi(codigo: .posicaoJaPreenchida)) { try await api.candidatar(vagaID: publicada.vagaID) }
         #expect(try await api.vagasAbertas().contains { $0.id == publicada.vagaID } == false)
@@ -75,7 +75,6 @@ struct ApiEmMemoriaTests {
         let candidatura = try await api.candidatar(vagaID: vaga.id)
         let turnoID = try #require(candidatura.turnoID)
         #expect(try await api.meusTurnos().map(\.id) == [turnoID])
-        _ = try await api.contatoDoTurno(id: turnoID)
 
         await #expect(throws: ErroDaApi(codigo: .registroNoFuturo)) {
             try await api.fazerCheckin(turnoID: turnoID, distanciaMetros: 10, registradoEm: .now.addingTimeInterval(3_600))
@@ -99,7 +98,7 @@ struct ApiEmMemoriaTests {
         await #expect(throws: ErroDaApi(codigo: .perfilIncompativel)) { try await profissional.cadastrarEstabelecimento(cadastro) }
 
         let contaNova = ApiClienteEmMemoria(cenario: .primeiroAcesso)
-        _ = try await contaNova.criarConta(CadastroConta(nome: "Casa", telefone: "+5561988887777", nascimento: try DataCivil("1990-01-31"), perfil: .contratante, versaoTermos: "2026-09-22"))
+        _ = try await contaNova.criarConta(CadastroConta(nome: "Casa", nascimento: try DataCivil("1990-01-31"), perfil: .contratante, versaoTermos: "2026-09-22"))
         await #expect(throws: ErroDaApi(codigo: .perfilIncompativel)) {
             try await contaNova.criarPerfilProfissional(DadosPerfilProfissional(funcoes: [], pontoBase: ponto, disponibilidades: []))
         }

@@ -119,11 +119,8 @@ fun ConteudoMinhasCandidaturas(estado: EstadoMinhasCandidaturas, acoes: AcoesMin
                     }
                 }
                 when (val lista = estado.lista) {
-                    ListaDeCandidaturas.Carregando -> item {
-                        Box(Modifier.fillMaxWidth().semantics { contentDescription = TextosCandidaturas.CARREGANDO }) {
-                            EstadoCarregando(modifier = Modifier.fillMaxWidth())
-                        }
-                    }
+                    // O EstadoCarregando já se anuncia sozinho; um rótulo na volta fazia o TalkBack ler o carregando duas vezes.
+                    ListaDeCandidaturas.Carregando -> item { EstadoCarregando(modifier = Modifier.fillMaxWidth()) }
                     ListaDeCandidaturas.Vazia -> item {
                         EstadoVazio(
                             titulo = TextosCandidaturas.VAZIO_TITULO,
@@ -140,6 +137,7 @@ fun ConteudoMinhasCandidaturas(estado: EstadoMinhasCandidaturas, acoes: AcoesMin
                     }
                     is ListaDeCandidaturas.Carregadas -> {
                         secao(TextosCandidaturas.AGUARDANDO, lista.pendentes, acoes)
+                        secao(TextosCandidaturas.CONFIRMADAS, lista.confirmadas, acoes)
                         secao(TextosCandidaturas.ANTERIORES, lista.anteriores, acoes)
                     }
                 }

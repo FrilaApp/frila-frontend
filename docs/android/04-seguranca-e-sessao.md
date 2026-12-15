@@ -1,6 +1,6 @@
 # 04 — Segurança e Sessão (Android v1.1)
 
-**Status:** Normativo · **Fonte:** `docs/proposta-android.md` §5, RN15, LGPD
+**Status:** Normativo · **Fonte:** RN15, LGPD
 
 ---
 

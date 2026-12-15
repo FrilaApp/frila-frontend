@@ -188,6 +188,33 @@ class ServicoVagasTest {
     }
 
     @Test
+    fun `candidatar no modo urgencia com contato nulo decodifica turno sem contato`() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "estado": "confirmada",
+                      "candidatura_id": "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88",
+                      "posicao_id": "0b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                      "turno_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d",
+                      "contato": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
+        val servico = ServicoVagas(cliente)
+
+        val resultado = servico.candidatar("11111111-1111-1111-1111-111111111111")
+
+        assertEquals("confirmada", resultado.estado)
+        assertEquals("9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d", resultado.turnoId)
+        assertEquals(null, resultado.contato)
+    }
+
+    @Test
     fun `candidatar no modo urgencia decodifica turno e contato`() = runTest {
         val engine = MockEngine {
             respond(

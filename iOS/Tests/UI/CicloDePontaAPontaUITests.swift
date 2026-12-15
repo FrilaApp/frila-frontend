@@ -51,10 +51,6 @@ final class CicloDePontaAPontaUITests: XCTestCase {
         XCTAssertTrue(nome.waitForExistence(timeout: 10))
         nome.tap()
         nome.digitarEEsperar("Responsável do Café")
-
-        let telefone = app.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]

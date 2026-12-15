@@ -24,9 +24,6 @@
   "configuracao-do-app.json": {
     "schema": "#/components/schemas/ConfiguracaoDoApp"
   },
-  "contato.json": {
-    "schema": "#/components/schemas/Contato"
-  },
   "criterios-de-notificacao.json": {
     "schema": "#/components/schemas/CriteriosDeNotificacao"
   },

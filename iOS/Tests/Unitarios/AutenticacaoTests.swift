@@ -297,7 +297,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "novo@frila.app")
 
         vm.nome = "Maria Oliveira"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "15/05/1995"
         vm.aceitouTermos = false
 
@@ -318,7 +317,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "novo@frila.app", relogio: relogioFixo)
 
         vm.nome = "Maria Oliveira"
-        vm.telefone = "61999998888"
         // 17 anos em 01/10/2026
         vm.nascimentoTexto = "15/10/2008"
         vm.aceitouTermos = true
@@ -341,7 +339,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "jovem@frila.app", relogio: relogioFixo)
 
         vm.nome = "Menor de Idade"
-        vm.telefone = "61999998888"
         // 17 anos em 01/10/2026
         vm.nascimentoTexto = "02/10/2008"
         vm.aceitouTermos = true
@@ -361,7 +358,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "jovem@frila.app")
 
         vm.nome = "Menor de Idade"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "01/01/1990"
         vm.aceitouTermos = true
 
@@ -379,7 +375,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "jovem@frila.app", verificadorDeIdade: verificador)
 
         vm.nome = "Candidato Jovem"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "15/05/1995"
         vm.aceitouTermos = true
 
@@ -401,7 +396,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "adulto@frila.app", verificadorDeIdade: verificador)
 
         vm.nome = "Candidato Adulto"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "15/05/1995"
         vm.aceitouTermos = true
 
@@ -420,7 +414,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "recusou@frila.app", verificadorDeIdade: verificador)
 
         vm.nome = "Candidato Privativo"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "15/05/1995"
         vm.aceitouTermos = true
 
@@ -439,7 +432,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "legado@frila.app", verificadorDeIdade: verificador)
 
         vm.nome = "Candidato Sistema Antigo"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "15/05/1995"
         vm.aceitouTermos = true
 
@@ -479,7 +471,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "jaexiste@frila.app")
 
         vm.nome = "Conta Repetida"
-        vm.telefone = "61999998888"
         vm.nascimentoTexto = "01/01/1990"
         vm.aceitouTermos = true
 
@@ -495,7 +486,6 @@ struct AutenticacaoTests {
 
         vm.perfil = .profissional
         vm.nome = "Beatriz Souza"
-        vm.telefone = "(61) 98888-7777"
         vm.nascimentoTexto = "12/04/1998"
         vm.aceitouTermos = true
 
@@ -505,7 +495,7 @@ struct AutenticacaoTests {
         let conta = try await api.minhaConta()
         #expect(conta.nome == "Beatriz Souza")
         #expect(conta.perfil == .profissional)
-        #expect(conta.telefone == "+5561988887777")
+        #expect(conta.telefone == nil)
     }
 
     @Test("CadastroViewModel cria conta contratante e vai para Início do contratante")
@@ -515,7 +505,6 @@ struct AutenticacaoTests {
 
         vm.perfil = .contratante
         vm.nome = "Carlos Gerente"
-        vm.telefone = "61977776666"
         vm.nascimentoTexto = "20/08/1985"
         vm.aceitouTermos = true
 
@@ -533,7 +522,6 @@ struct AutenticacaoTests {
 
         vm.perfil = .profissional
         vm.nome = "Beatriz Souza"
-        vm.telefone = "(61) 98888-7777"
         vm.nascimentoTexto = "12/04/1998"
         vm.aceitouTermos = true
 
@@ -693,7 +681,6 @@ struct AutenticacaoTests {
         let api = ApiClienteEmMemoria(cenario: .primeiroAcesso)
         let vm = CadastroViewModel(api: api, email: "teste@frila.app")
         vm.nome = "Teste da Silva"
-        vm.telefone = "11999998888"
         vm.nascimentoTexto = "01/01/1990"
         vm.aceitouTermos = true
 
@@ -743,26 +730,6 @@ struct AutenticacaoTests {
         #expect(CadastroViewModel.formatarDataNascimento("17/10/2000/", textoAnterior: "17/10/2000") == "17/10/2000")
     }
 
-    @Test("CadastroViewModel: máscara de telefone formata 10 e 11 dígitos no padrão brasileiro")
-    func mascaraTelefoneFormatacao() {
-        #expect(CadastroViewModel.formatarTelefone("6") == "(6")
-        #expect(CadastroViewModel.formatarTelefone("61", textoAnterior: "6") == "(61) ")
-        #expect(CadastroViewModel.formatarTelefone("619", textoAnterior: "(61) ") == "(61) 9")
-        // 10 dígitos (fixo): (DD) XXXX-XXXX
-        #expect(CadastroViewModel.formatarTelefone("6133334444") == "(61) 3333-4444")
-        // 11 dígitos (móvel): (DD) 9XXXX-XXXX
-        #expect(CadastroViewModel.formatarTelefone("61988887777") == "(61) 98888-7777")
-        // Colagem com código +55
-        #expect(CadastroViewModel.formatarTelefone("+5561988887777") == "(61) 98888-7777")
-        #expect(CadastroViewModel.formatarTelefone("5561988887777") == "(61) 98888-7777")
-    }
-
-    @Test("CadastroViewModel: apagar na máscara de telefone remove caracteres de controle e dígitos correspondentes")
-    func mascaraTelefoneApagar() {
-        #expect(CadastroViewModel.formatarTelefone("(61)", textoAnterior: "(61) ") == "(6")
-        #expect(CadastroViewModel.formatarTelefone("(61) 9888", textoAnterior: "(61) 9888-") == "(61) 988")
-    }
-
     @Test("CadastroViewModel: ao tocar em Continuar com campo pendente, indica o campo com erro")
     func validacaoAoTocarContinuarIndicaCampo() async {
         let api = ApiClienteEmMemoria(cenario: .primeiroAcesso)
@@ -774,28 +741,21 @@ struct AutenticacaoTests {
         #expect(vm.campoComErro == .nome)
         #expect(vm.erro == "Informe seu nome completo.")
 
-        // 2. Preenche nome, telefone vazio
+        // 2. Preenche nome, nascimento vazio
         vm.nome = "Carlos Silva"
-        destino = await vm.criarConta()
-        #expect(destino == nil)
-        #expect(vm.campoComErro == .telefone)
-        #expect(vm.erro == "Informe um telefone válido com DDD.")
-
-        // 3. Preenche telefone, nascimento vazio
-        vm.telefone = "61988887777"
         destino = await vm.criarConta()
         #expect(destino == nil)
         #expect(vm.campoComErro == .nascimento)
         #expect(vm.erro == "Informe a data de nascimento no formato dd/mm/aaaa.")
 
-        // 4. Preenche nascimento válido (maior de 18), termos desmarcados
+        // 3. Preenche nascimento válido (maior de 18), termos desmarcados
         vm.nascimentoTexto = "15/05/1995"
         destino = await vm.criarConta()
         #expect(destino == nil)
         #expect(vm.campoComErro == .termos)
         #expect(vm.erro == "É necessário aceitar os Termos de uso e a Política de privacidade para continuar.")
 
-        // 5. Aceita termos: tudo válido
+        // 4. Aceita termos: tudo válido
         vm.aceitouTermos = true
         destino = await vm.criarConta()
         #expect(destino == .funcoesEHorarios)
@@ -810,7 +770,6 @@ struct AutenticacaoTests {
         let vm = CadastroViewModel(api: api, email: "jovem@frila.app", relogio: relogioFixo)
 
         vm.nome = "Jovem Menor"
-        vm.telefone = "61988887777"
         vm.aceitouTermos = true
 
         // Data incompleta: ehMenorDeIdade ainda falso
@@ -838,7 +797,6 @@ struct AutenticacaoTests {
         let relogio20300228 = RelogioFixo(agora: iso.date(from: "2030-02-28T12:00:00Z")!)
         let vm2030Menor = CadastroViewModel(api: api, email: "bissexto@frila.app", relogio: relogio20300228)
         vm2030Menor.nome = "Jovem Bissexto"
-        vm2030Menor.telefone = "61988887777"
         vm2030Menor.aceitouTermos = true
         vm2030Menor.nascimentoTexto = "29/02/2012"
         #expect(vm2030Menor.ehMenorDeIdade)
@@ -852,7 +810,6 @@ struct AutenticacaoTests {
         let relogio20300301 = RelogioFixo(agora: iso.date(from: "2030-03-01T12:00:00Z")!)
         let vm2030Adulto = CadastroViewModel(api: api, email: "bissexto@frila.app", relogio: relogio20300301)
         vm2030Adulto.nome = "Jovem Bissexto"
-        vm2030Adulto.telefone = "61988887777"
         vm2030Adulto.aceitouTermos = true
         vm2030Adulto.nascimentoTexto = "29/02/2012"
         #expect(!vm2030Adulto.ehMenorDeIdade)
@@ -869,7 +826,6 @@ struct AutenticacaoTests {
         let relogio20260301 = RelogioFixo(agora: iso.date(from: "2026-03-01T12:00:00Z")!)
         let vm2026Adulto = CadastroViewModel(api: api, email: "bissexto2008@frila.app", relogio: relogio20260301)
         vm2026Adulto.nome = "Adulto Bissexto"
-        vm2026Adulto.telefone = "61988887777"
         vm2026Adulto.aceitouTermos = true
         vm2026Adulto.nascimentoTexto = "29/02/2008"
         #expect(!vm2026Adulto.ehMenorDeIdade)

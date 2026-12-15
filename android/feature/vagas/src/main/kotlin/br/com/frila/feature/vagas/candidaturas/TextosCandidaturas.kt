@@ -5,6 +5,7 @@ object TextosCandidaturas {
     const val TITULO = "Candidaturas"
     const val ROTULO_VOLTAR = "Voltar"
     const val AGUARDANDO = "Aguardando resposta"
+    const val CONFIRMADAS = "Confirmadas"
     const val ANTERIORES = "Anteriores"
     const val VAZIO_TITULO = "Nenhuma candidatura"
     const val VAZIO_MENSAGEM = "As vagas a que você se candidatar aparecem aqui."

@@ -2,7 +2,6 @@ package br.com.frila.feature.vagas.detalhe
 
 import br.com.frila.core.rede.EventoDeTelemetria
 import br.com.frila.core.rede.ClienteSupabase
-import br.com.frila.core.rede.ContatoDto
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.InclusosDto
 import br.com.frila.core.rede.PerfilPublicoDto
@@ -70,7 +69,7 @@ class DetalheVagaViewModelTest {
     }
 
     @Test
-    fun `candidatar no modo urgencia confirma e expoe o contato`() = runBlocking {
+    fun `candidatar no modo urgencia com contato nulo confirma e nao promete contato`() = runBlocking {
         val viewModel = viewModelComEngine(
             vaga = vagaDe("urgencia"),
             engine = MockEngine {
@@ -81,7 +80,7 @@ class DetalheVagaViewModelTest {
                           "candidatura_id": "c1",
                           "posicao_id": "p1",
                           "turno_id": "t1",
-                          "contato": {"nome": "Bar do Zé", "telefone": "+5561999990000"}
+                          "contato": null
                         }
                     """.trimIndent(),
                     status = HttpStatusCode.OK,
@@ -93,11 +92,12 @@ class DetalheVagaViewModelTest {
         viewModel.candidatar().join()
 
         assertEquals(StatusCandidatura.CONFIRMADA, viewModel.estado.value.statusCandidatura)
-        assertEquals(ContatoDto(nome = "Bar do Zé", telefone = "+5561999990000"), viewModel.estado.value.contato)
+        assertEquals("Candidatura confirmada!", viewModel.estado.value.mensagem)
+        assertTrue(viewModel.estado.value.navegarParaConfirmada)
     }
 
     @Test
-    fun `candidatar no modo selecao fica pendente sem contato`() = runBlocking {
+    fun `candidatar no modo selecao fica pendente`() = runBlocking {
         val viewModel = viewModelComEngine(
             vaga = vagaDe("selecao"),
             engine = MockEngine {
@@ -112,7 +112,6 @@ class DetalheVagaViewModelTest {
         viewModel.candidatar().join()
 
         assertEquals(StatusCandidatura.PENDENTE, viewModel.estado.value.statusCandidatura)
-        assertNull(viewModel.estado.value.contato)
     }
 
     @Test
@@ -284,14 +283,14 @@ class DetalheVagaViewModelTest {
     }
 
     @Test
-    fun `consumirNavegacaoParaConfirmada desliga o evento e mantem status CONFIRMADA contato e mensagem`() = runBlocking {
+    fun `consumirNavegacaoParaConfirmada desliga o evento e mantem status CONFIRMADA e mensagem`() = runBlocking {
         val corpoConfirmada = """
             {
               "estado": "confirmada",
               "candidatura_id": "c1",
               "posicao_id": "p1",
               "turno_id": "t1",
-              "contato": {"nome": "Bar do Zé", "telefone": "+5561999990000"}
+              "contato": null
             }
         """.trimIndent()
         val viewModel = viewModelComEngine(
@@ -305,8 +304,7 @@ class DetalheVagaViewModelTest {
             },
         )
         viewModel.candidatar().join()
-        val contatoEsperado = ContatoDto(nome = "Bar do Zé", telefone = "+5561999990000")
-        val mensagemEsperada = "Candidatura confirmada! Confira o contato abaixo."
+        val mensagemEsperada = "Candidatura confirmada!"
 
         assertTrue(viewModel.estado.value.navegarParaConfirmada)
         assertTrue(viewModel.consumirNavegacaoParaConfirmada(), "o primeiro consumo recebe o evento")
@@ -314,7 +312,6 @@ class DetalheVagaViewModelTest {
 
         assertFalse(viewModel.estado.value.navegarParaConfirmada)
         assertEquals(StatusCandidatura.CONFIRMADA, viewModel.estado.value.statusCandidatura)
-        assertEquals(contatoEsperado, viewModel.estado.value.contato)
         assertEquals(mensagemEsperada, viewModel.estado.value.mensagem)
 
         viewModel.candidatar().join()
@@ -549,7 +546,7 @@ class DetalheVagaViewModelTest {
     // ---- Toque duplo em "Candidatar-se" (cartão LJpa8DDy): uma requisição e um evento só ----
 
     private val confirmadaJson =
-        """{"estado":"confirmada","candidatura_id":"c1","posicao_id":"p1","turno_id":"t1","contato":{"nome":"Bar do Zé","telefone":"+5561999990000"}}"""
+        """{"estado":"confirmada","candidatura_id":"c1","posicao_id":"p1","turno_id":"t1","contato":null}"""
     private val cabecalhoJson = headersOf(HttpHeaders.ContentType, "application/json")
 
     @Test
@@ -584,7 +581,7 @@ class DetalheVagaViewModelTest {
         assertEquals(StatusCandidatura.CONFIRMADA, tela.statusCandidatura)
         assertEquals(true, tela.navegarParaConfirmada)
         assertEquals(false, tela.ehVagaPreenchida)
-        assertEquals("Candidatura confirmada! Confira o contato abaixo.", tela.mensagem)
+        assertEquals("Candidatura confirmada!", tela.mensagem)
     }
 
     @Test
