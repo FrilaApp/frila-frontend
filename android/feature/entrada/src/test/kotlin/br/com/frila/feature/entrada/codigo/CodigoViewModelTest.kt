@@ -127,10 +127,10 @@ class CodigoViewModelTest {
     }
 
     @Test
-    fun `o texto do aviso e o do iOS`() {
-        // iOS CodigoViewModel.swift:122
+    fun `o aviso manda usar o Colar do menu do campo, que o Android tem, e nao um botao Colar`() {
+        // O iOS (CodigoViewModel.swift:122) fala em "toque em Colar", um botão que só existe lá.
         assertEquals(
-            "Não encontramos um código no que você copiou. Copie os 6 números do e-mail e toque em Colar.",
+            "Não encontramos um código no que você copiou. Copie os 6 números do e-mail, toque e segure as caixas do código e escolha Colar.",
             AVISO_DE_COLAGEM,
         )
     }
@@ -758,6 +758,6 @@ class CodigoViewModelTest {
 
     private companion object {
         const val AVISO_NAO_ENCONTRAMOS_CODIGO =
-            "Não encontramos um código no que você copiou. Copie os 6 números do e-mail e toque em Colar."
+            "Não encontramos um código no que você copiou. Copie os 6 números do e-mail, toque e segure as caixas do código e escolha Colar."
     }
 }

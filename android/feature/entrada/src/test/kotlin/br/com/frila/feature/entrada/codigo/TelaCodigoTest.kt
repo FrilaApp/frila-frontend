@@ -1,5 +1,9 @@
 package br.com.frila.feature.entrada.codigo
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -339,7 +343,29 @@ class TelaCodigoTest {
     }
 
     @Test
-    fun colarNoCampoUmTextoSemCodigoNaoPreencheEMostraOAvisoDoIos() {
+    fun colarPeloMenuDoCampoUsaAAreaDeTransferenciaEPreencheSoOCodigo() {
+        val (viewModel, _) = criarViewModel()
+        lateinit var contexto: Context
+        rule.setContent {
+            contexto = LocalContext.current
+            FrilaTheme {
+                TelaCodigo(viewModel = viewModel, aoAutenticar = {})
+            }
+        }
+        rule.runOnIdle {
+            contexto.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("e-mail do Frila", "Pedido 12, seu código Frila: 482913"))
+        }
+
+        // O "Colar" do menu de tocar e segurar o campo, que o aviso de colagem cita, é esta ação.
+        rule.onNodeWithContentDescription("Código de 6 dígitos").performSemanticsAction(SemanticsActions.PasteText)
+        rule.waitForIdle()
+
+        assertEquals("482913", viewModel.estado.value.codigo)
+    }
+
+    @Test
+    fun colarNoCampoUmTextoSemCodigoNaoPreencheEMostraOAviso() {
         val (viewModel, _) = criarViewModel()
         rule.setContent {
             FrilaTheme {
@@ -351,8 +377,7 @@ class TelaCodigoTest {
         rule.waitForIdle()
 
         assertEquals("", viewModel.estado.value.codigo)
-        // iOS CodigoViewModel.swift:122
-        rule.onNodeWithText("Não encontramos um código no que você copiou. Copie os 6 números do e-mail e toque em Colar.")
+        rule.onNodeWithText("Não encontramos um código no que você copiou. Copie os 6 números do e-mail, toque e segure as caixas do código e escolha Colar.")
             .assertIsDisplayed()
     }
 }

@@ -25,9 +25,12 @@ import java.time.Instant
 private const val TAMANHO_CODIGO = 6
 private const val LIMITE_REENVIOS = 3
 
-/** Texto do iOS (`CodigoViewModel.swift:122`), igual. */
+/**
+ * Mesma ideia do aviso do iOS (`CodigoViewModel.swift:122`), mas o "toque em Colar" de lá é um botão que o Android não tem:
+ * aqui o Colar sai do menu que abre ao tocar e segurar o campo.
+ */
 internal const val AVISO_DE_COLAGEM =
-    "Não encontramos um código no que você copiou. Copie os 6 números do e-mail e toque em Colar."
+    "Não encontramos um código no que você copiou. Copie os 6 números do e-mail, toque e segure as caixas do código e escolha Colar."
 
 /** Quanto tempo o código vale depois de enviado: 10 min, igual a `CodigoViewModel.validadeDoCodigo` do iOS. */
 private val VALIDADE_DO_CODIGO: Duration = Duration.ofSeconds(600)
