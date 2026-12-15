@@ -1,5 +1,9 @@
 package br.com.frila.feature.entrada.codigo
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -31,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -318,5 +323,61 @@ class TelaCodigoTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled))
+    }
+
+    @Test
+    fun colarNoCampoUmTextoComOutroNumeroPreencheSoOCodigoDe6Digitos() {
+        val (viewModel, _) = criarViewModel()
+        rule.setContent {
+            FrilaTheme {
+                TelaCodigo(viewModel = viewModel, aoAutenticar = {})
+            }
+        }
+
+        // Item 165: o campo real repassa o texto bruto. Filtrar para dígitos aqui daria 124829 (o "12" do pedido entra antes).
+        rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("Pedido 12, seu código Frila: 482913")
+        rule.waitForIdle()
+
+        assertEquals("482913", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun colarPeloMenuDoCampoUsaAAreaDeTransferenciaEPreencheSoOCodigo() {
+        val (viewModel, _) = criarViewModel()
+        lateinit var contexto: Context
+        rule.setContent {
+            contexto = LocalContext.current
+            FrilaTheme {
+                TelaCodigo(viewModel = viewModel, aoAutenticar = {})
+            }
+        }
+        rule.runOnIdle {
+            contexto.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("e-mail do Frila", "Pedido 12, seu código Frila: 482913"))
+        }
+
+        // O "Colar" do menu de tocar e segurar o campo, que o aviso de colagem cita, é esta ação.
+        rule.onNodeWithContentDescription("Código de 6 dígitos").performSemanticsAction(SemanticsActions.PasteText)
+        rule.waitForIdle()
+
+        assertEquals("482913", viewModel.estado.value.codigo)
+    }
+
+    @Test
+    fun colarNoCampoUmTextoSemCodigoNaoPreencheEMostraOAviso() {
+        val (viewModel, _) = criarViewModel()
+        rule.setContent {
+            FrilaTheme {
+                TelaCodigo(viewModel = viewModel, aoAutenticar = {})
+            }
+        }
+
+        rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456 ou 654321")
+        rule.waitForIdle()
+
+        assertEquals("", viewModel.estado.value.codigo)
+        rule.onNodeWithText("Não encontramos um código no que você copiou. Copie os 6 números do e-mail, toque e segure as caixas do código e escolha Colar.")
+            .assertIsDisplayed()
     }
 }
