@@ -19,7 +19,7 @@ o mesmo mínimo. A mudança de tema recria o controle com o estilo correto.
 ## Apple em Web e Android — somente local
 
 O JP autorizou o uso local e informou aceite da EA1677 em 29/11/2026.
-Origem única: `/Users/jotape/Documents/Frila-arte-apple-siwa/`, variantes
+Origem única: pacote oficial Apple Sign in with Apple (EA1677), fora do repositório, variantes
 `Sign in with Apple - Logo Only/SVG/Logo - SIWA - Logo-only - Black.svg`
 e `White.svg` (56 × 56). Web: cópias integrais dos SVGs. Android:
 transposição para VectorDrawable preservando viewport, retângulo, caminho,
