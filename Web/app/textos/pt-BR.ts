@@ -81,6 +81,13 @@ export const textos = {
     titulo: "Olá",
     tituloDaAba: "Frila",
   },
+  callbackAndroid: {
+    tituloDaAba: "Retorno ao Frila no celular",
+    titulo: "Continue no Frila no celular",
+    corpo: "Este endereço é o retorno da entrada no aplicativo Frila. A entrada por este retorno não pode ser concluída no navegador.",
+    voltar: "Abra o aplicativo Frila no celular e tente entrar novamente.",
+    entrarNaWeb: "Ir para a entrada na Web",
+  },
   entrar: {
     tituloDaAba: "Entrar no Frila",
     titulo: "Entrar",
