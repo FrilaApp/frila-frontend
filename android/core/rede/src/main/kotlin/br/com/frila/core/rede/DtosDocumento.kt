@@ -3,6 +3,9 @@ package br.com.frila.core.rede
 @JvmInline
 value class ChaveDispositivoDocumento(val valor: String)
 
+@kotlinx.serialization.Serializable
+data class InformarDocumentoDto(@kotlinx.serialization.SerialName("documento") val documento: String)
+
 object DocumentoLogin {
     fun chaveDispositivo(documento: String): ChaveDispositivoDocumento = ChaveDispositivoDocumento(
         "doc:" + java.security.MessageDigest.getInstance("SHA-256")

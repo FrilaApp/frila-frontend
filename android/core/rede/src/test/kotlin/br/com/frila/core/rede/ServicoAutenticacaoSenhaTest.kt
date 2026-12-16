@@ -29,7 +29,7 @@ class ServicoAutenticacaoSenhaTest {
         }
         val cliente = ClienteSupabase("https://sintetico.test", "chave", engine = MockEngine { req ->
             if (req.url.encodedPath.endsWith("revogar-dispositivos")) {
-                respond("""{"dispositivos_revogados":2}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                respond("""{"ok":true,"dispositivos_revogados":2}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
             } else {
                 assertTrue((req.body as TextContent).text.contains("doc-antigo"))
                 respond("""{"status":"desafio_otp","desafio_id":"sintetico","descartar_device_token":true}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))

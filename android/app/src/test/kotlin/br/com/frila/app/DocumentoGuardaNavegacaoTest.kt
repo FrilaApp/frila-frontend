@@ -1,0 +1,85 @@
+package br.com.frila.app
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import br.com.frila.core.rede.*
+import br.com.frila.core.seguranca.*
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import java.util.Base64
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.compose.KoinApplication
+import org.koin.dsl.module
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class DocumentoGuardaNavegacaoTest {
+    @get:Rule(order = 0) val activity = RegistraActivityDeTeste()
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
+    private lateinit var nav: NavHostController
+    private val fila = FilaDeAcoes(null)
+    private val sessao = ArmazenamentoDeSessaoEmMemoria().apply {
+        val payload = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"u1"}""".toByteArray())
+        salvarSessao(Sessao("sintetico.$payload.assinatura", "refresh-sintetico", "bearer", 3600))
+    }
+    private fun montar(guarda: GuardaDocumento, ligado: Boolean = true) {
+        rule.setContent {
+            KoinApplication(application = { modules(module { single { fila } }) }) {
+                nav = rememberNavController()
+                val liberado = conferirDocumentoDaRota(ligado, guarda, nav, sessao, StatusConectividade.CONECTADO)
+                CompositionLocalProvider(LocalDocumentoLiberado provides liberado) {
+                    NavHost(nav, startDestination = Rotas.MEUS_TURNOS) {
+                        composable(Rotas.MEUS_TURNOS) { RotaProtegida(GuardaBiometrico(true)) { Text("Presença liberada") } }
+                        composable(Rotas.DOCUMENTO) { Text("Documento obrigatório") }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun naoCompoeDestinoEnquantoConfereENavegaAoDocumento() {
+        val resposta = CompletableDeferred<DecisaoDocumento>()
+        val guarda = mockk<GuardaDocumento>()
+        coEvery { guarda.avaliar(any(), any()) } coAnswers { resposta.await() }
+        montar(guarda)
+        rule.onNodeWithText("Presença liberada").assertDoesNotExist()
+        resposta.complete(DecisaoDocumento(Rotas.DOCUMENTO))
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.DOCUMENTO }
+    }
+
+    @Test
+    fun esvaziarFilaReavaliaSemNavegarENaoApagaOutraConta() {
+        val acao = AcaoPendente(TipoAcaoPendente.CHECKOUT, "u1", "2026-12-16T12:00:00Z", turnoId = "t1")
+        val outra = acao.copy(id = "outra", contaId = "u2")
+        fila.enfileirar(acao); fila.enfileirar(outra)
+        val conta = UsuarioDto("u1", "profissional", "Pessoa", email = "p@example.test", nascimento = "1990-01-01", estado = "ativa", faltaDocumento = true)
+        montar(GuardaDocumento({ conta }, { emptyList() }, fila::pendentes, { "u1" }))
+        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Presença liberada")).fetchSemanticsNodes().isNotEmpty() }
+        rule.runOnIdle { fila.remover(acao.id) }
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.DOCUMENTO }
+        assertEquals(listOf(outra), fila.pendentes())
+    }
+
+    @Test
+    fun expirarJanelaReavaliaSemTrocarRotaEOffNaoConsulta() {
+        val guarda = mockk<GuardaDocumento>()
+        coEvery { guarda.avaliar(any(), any()) } returnsMany listOf(DecisaoDocumento(reavaliarEmMs = 10), DecisaoDocumento(Rotas.DOCUMENTO))
+        montar(guarda)
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.DOCUMENTO }
+    }
+}

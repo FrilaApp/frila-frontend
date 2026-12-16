@@ -185,6 +185,7 @@ object Rotas {
     const val RECUPERAR_SENHA = "recuperar_senha?email={email}"
     const val CODIGO = "codigo/{email}?modo={modo}&desafioId={desafioId}&reenviarEmSegundos={reenviarEmSegundos}&chaveDocumento={chaveDocumento}"
     const val DEFINIR_SENHA = "definir_senha?origem={origem}&manterDispositivo={manterDispositivo}&email={email}"
+    const val DOCUMENTO = "documento_conta"
     const val CADASTRO = "cadastro"
     /** Pergunta ao servidor quem é a conta e segue para a tela do papel (#782, #783). */
     const val ABERTURA = "abertura"
@@ -428,6 +429,8 @@ fun AppNavegacao(
      * código do turno. Desligada (padrão), a tela de turnos fica como antes.
      */
     checkinPorCodigoHabilitado: Boolean = false,
+    loginDocumentoAtivo: Boolean = BuildConfig.LOGIN_DOCUMENTO_ATIVO,
+    guardaDocumento: GuardaDocumento? = if (loginDocumentoAtivo) getKoin().getOrNull() else null,
     callbackOAuthSocial: StateFlow<String?>? = null,
     aoConsumirCallbackOAuthSocial: () -> Unit = {},
     /** Abre o navegador do login social; `false` quando o aparelho não tem navegador (a navegação avisa). */
@@ -594,6 +597,9 @@ fun AppNavegacao(
         }
     }
 
+    val documentoLiberado = conferirDocumentoDaRota(loginDocumentoAtivo, guardaDocumento, navController,
+        armazenamentoDeSessao, statusConectividade)
+    androidx.compose.runtime.CompositionLocalProvider(LocalDocumentoLiberado provides documentoLiberado) {
     Column(modifier = Modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
@@ -1575,6 +1581,26 @@ fun AppNavegacao(
                 }
             }
 
+            composable(Rotas.DOCUMENTO) {
+                if (loginDocumentoAtivo) {
+                    val vm: br.com.frila.feature.conta.DocumentoPendenteViewModel = koinViewModel()
+                    val estado by vm.estado.collectAsStateWithLifecycle()
+                    LaunchedEffect(estado.concluido, estado.suspensa, estado.semConta, estado.semSessao) {
+                        val destino = when {
+                            estado.suspensa -> Rotas.contaSuspensa()
+                            estado.semSessao -> { armazenamentoDeSessao.limparSessao(); Rotas.ENTRADA }
+                            estado.semConta -> Rotas.CADASTRO
+                            estado.concluido -> if (avaliadorDeDestino != null) Rotas.ABERTURA else Rotas.FEED
+                            else -> null
+                        }
+                        if (destino != null) navController.navigate(destino) { popUpTo(Rotas.DOCUMENTO) { inclusive = true } }
+                    }
+                    br.com.frila.feature.conta.TelaDocumentoPendente(vm,
+                        aoSair = { armazenamentoDeSessao.limparSessao(); irParaEntrada() },
+                        aoExcluir = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) })
+                }
+            }
+
             composable(Rotas.EXCLUSAO_DE_CONTA) {
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: ExclusaoDeContaViewModel = koinViewModel()
@@ -2125,6 +2151,8 @@ fun AppNavegacao(
     }
     BarraDaRaiz(navController = navController, papel = papelDaRaiz, padraoAtual = padraoAtual)
     }
+    } // CompositionLocalProvider: conferência de documento
+
 }
 
 /** A duração da vaga de origem, em minutos, dentro do que a republicação aceita (2 a 16 h). Sem os dois instantes, o mínimo. */
