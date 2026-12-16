@@ -58,6 +58,15 @@ struct DocumentoPendenteTests {
         #expect(!DocumentoPendenteViewModel.liberaPresenca(turnos: [], pendentes: [acao], contaID: UUID(), agora: agora))
     }
 
+    @Test("Suspensão durante leitura dos turnos chega à contestação")
+    func suspensaNosTurnos() async {
+        let api = ApiDocumento(ativo: true, falta: true, perfil: .profissional)
+        let modelo = DocumentoPendenteViewModel(api: api)
+        await modelo.atualizar(repositorio: api, fila: nil, consultarRede: true)
+        #expect(modelo.suspensao == api.situacao)
+        #expect(!modelo.exigeDocumento)
+    }
+
     @Test("Instantes com fuso do servidor representam a mesma janela")
     func fusoDoServidor() throws {
         #expect(ContratoAPI.instante("2026-12-16T12:00:00-03:00") == ContratoAPI.instante("2026-12-16T15:00:00Z"))
@@ -79,11 +88,13 @@ private final class ApiDocumento: ApiClienteEncaminhador, @unchecked Sendable {
     let ativo: Bool
     let falta: Bool
     let suspensa: Bool
+    let perfil: PerfilConta
     let situacao = SituacaoDaConta(estado: .suspensa, suspensao: nil)
-    init(ativo: Bool, falta: Bool, suspensa: Bool = false) {
+    init(ativo: Bool, falta: Bool, suspensa: Bool = false, perfil: PerfilConta = .contratante) {
         self.ativo = ativo
         self.falta = falta
         self.suspensa = suspensa
+        self.perfil = perfil
         super.init(base: ApiClienteEmMemoria(cenario: .contratante))
     }
     override func configuracaoDoApp() async throws -> ConfiguracaoApp {
@@ -94,8 +105,9 @@ private final class ApiDocumento: ApiClienteEncaminhador, @unchecked Sendable {
         return try conta(falta: falta)
     }
     override func informarDocumento(_ documento: String) async throws -> Conta { try conta(falta: false) }
+    override func meusTurnos() async throws -> [Turno] { throw ErroDaApi(codigo: .semPermissao, detalhes: "conta_suspensa") }
     override func situacaoDaConta() async throws -> SituacaoDaConta { situacao }
     private func conta(falta: Bool) throws -> Conta {
-        Conta(id: UUID(), perfil: .contratante, nome: "Teste", email: "teste@exemplo.test", nascimento: try DataCivil("1990-01-01"), estado: .ativa, faltaDocumento: falta)
+        Conta(id: UUID(), perfil: perfil, nome: "Teste", email: "teste@exemplo.test", nascimento: try DataCivil("1990-01-01"), estado: .ativa, faltaDocumento: falta)
     }
 }

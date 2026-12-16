@@ -46,7 +46,7 @@ public final class EntradaComSenhaViewModel {
     }
 
     public var entradaEhEmail: Bool { emailNormalizado.contains("@") }
-    public var identificadorParaCodigo: String { entradaEhEmail ? emailNormalizado : "" }
+    public var identificadorParaCodigo: String { documentoAtivo && !entradaEhEmail ? "" : email }
 
     private var documentoDeLoginTemFormato: Bool {
         let escalares = email.unicodeScalars

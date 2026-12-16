@@ -56,11 +56,14 @@ public final class DocumentoPendenteViewModel {
             guard atual == geracao, !Task.isCancelled else { return }
             // Só quem tem pendência conhecida precisa consultar turnos para decidir sobre a cobrança.
             if lida.faltaDocumento == true, lida.perfil == .profissional {
-                if let novos = try? await PrazoDaAbertura.esperar(.seconds(8), { try await repositorio.meusTurnos() }) {
+                do {
+                    let novos = try await PrazoDaAbertura.esperar(.seconds(8), { try await repositorio.meusTurnos() })
                     guard atual == geracao, !Task.isCancelled else { return }
                     turnos = novos
                     presencaIndisponivel = false
-                } else {
+                } catch {
+                    guard atual == geracao, !Task.isCancelled else { return }
+                    await tratarSuspensao(erro: error, geracao: atual)
                     // Sem conseguir conferir presença, preserva o acesso aos turnos e à fila offline.
                     presencaIndisponivel = true
                     presencaLiberada = true

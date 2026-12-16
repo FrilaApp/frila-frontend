@@ -645,6 +645,7 @@ struct AutenticacaoComSenhaTests {
         let vm = EntradaComSenhaViewModel(api: api, emailInicial: "52998224725")
         vm.senha = "SenhaSintetica#2026"
         #expect(await vm.entrar() == nil)
+        #expect(vm.identificadorParaCodigo == "52998224725")
         vm.documentoAtivo = true
         for invalido in ["５２９９８２２４７２５", "12АBC34501DE35", "5299822472\n"] {
             vm.email = invalido
