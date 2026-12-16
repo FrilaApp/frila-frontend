@@ -107,9 +107,8 @@ class DetalheVagaViewModel(
                         statusCandidatura = if (confirmada) StatusCandidatura.CONFIRMADA else StatusCandidatura.PENDENTE,
                         // Quem acabou de conseguir (ou pedir) o turno não vê "não está mais disponível", nem se a leitura chegou antes.
                         indisponivel = false,
-                        contato = resultado.contato,
                         mensagem = if (confirmada) {
-                            "Candidatura confirmada! Confira o contato abaixo."
+                            "Candidatura confirmada!"
                         } else {
                             "Candidatura enviada. Aguarde a escolha do contratante."
                         },
@@ -148,8 +147,8 @@ class DetalheVagaViewModel(
 
     /**
      * Os 6 eventos de navegação do detalhe disparam uma única vez por resultado de candidatura.
-     * Cada consumo lê e limpa o evento de forma atômica no `_estado`, preservando status, contato e mensagem
-     * (em especial `statusCandidatura == StatusCandidatura.CONFIRMADA`, que mantém o cartão e o botão desabilitado).
+     * Cada consumo lê e limpa o evento de forma atômica no `_estado`, preservando status e mensagem
+     * (em especial `statusCandidatura == StatusCandidatura.CONFIRMADA`, que mantém o botão desabilitado).
      * Sem isto, o `LaunchedEffect` da tela reentra na recomposição, na volta do destino (`popBackStack`) ou
      * na rotação com o `estado` ainda verdadeiro e empilha o destino de novo.
      */

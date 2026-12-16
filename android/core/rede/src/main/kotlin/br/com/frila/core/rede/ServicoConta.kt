@@ -18,7 +18,7 @@ data class UsuarioDto(
     @SerialName("id") val id: String,
     @SerialName("perfil") val perfil: String,
     @SerialName("nome") val nome: String,
-    @SerialName("telefone") val telefone: String,
+    @SerialName("telefone") val telefone: String? = null,
     @SerialName("email") val email: String,
     @SerialName("nascimento") val nascimento: String,
     @SerialName("estado") val estado: String,

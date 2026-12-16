@@ -1,6 +1,7 @@
 package br.com.frila.feature.vagas.candidaturas
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -65,6 +66,21 @@ class TelasCandidaturasTest {
         assertEquals(2, contar("01/12/2026, 18:00 – 21:00"))
         assertEquals(2, contar("R$\u00A0160,00 pelo turno"))
         AuditoriaSemanticaAcessibilidade.assertSemanticaValida(rule.onRoot().fetchSemanticsNode())
+    }
+
+    @Test
+    fun `carregando e anunciado por um no so (o TalkBack nao le duas vezes)`() {
+        lista(EstadoMinhasCandidaturas(ListaDeCandidaturas.Carregando))
+
+        val anunciosDeCarregando = rule.onAllNodes(
+            SemanticsMatcher("descrição com Carregando") { no ->
+                no.config.getOrNull(SemanticsProperties.ContentDescription)?.any { texto -> texto.contains("Carregando") } == true
+            },
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+
+        assertEquals(1, anunciosDeCarregando.size)
+        assertEquals(listOf("Carregando\u2026"), anunciosDeCarregando.single().config[SemanticsProperties.ContentDescription])
     }
 
     @Test

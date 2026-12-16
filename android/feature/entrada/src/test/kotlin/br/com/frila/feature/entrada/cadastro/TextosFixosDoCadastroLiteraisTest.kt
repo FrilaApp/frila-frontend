@@ -3,14 +3,13 @@ package br.com.frila.feature.entrada.cadastro
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/** Cartão do item 326: os textos fixos do cadastro (idade, CPF, telefone, escolha de perfil) pelo literal, não pelo nome da constante. */
+/** Cartão do item 326: os textos fixos do cadastro (idade, CPF, escolha de perfil) pelo literal, não pelo nome da constante. */
 class TextosFixosDoCadastroLiteraisTest {
 
     @Test
     fun `mensagens de recusa do cadastro`() {
         assertEquals("O Frila é exclusivo para maiores de 18 anos.", MENSAGEM_MENOR_DE_IDADE)
         assertEquals("Informe um CPF válido.", MENSAGEM_CPF_INVALIDO)
-        assertEquals("Informe um telefone válido com DDD.", MENSAGEM_TELEFONE_INVALIDO)
     }
 
     @Test
@@ -32,7 +31,7 @@ class TextosFixosDoCadastroLiteraisTest {
     fun `aviso de perfil fixo`() {
         assertEquals("O perfil fica fixo nesta conta.", TextosEscolhaDoPerfil.AVISO_FIXO_TITULO)
         assertEquals(
-            "Para usar o outro lado, crie outra conta, com outro e-mail. O telefone pode ser o mesmo.",
+            "Para usar o outro lado, crie outra conta, com outro e-mail.",
             TextosEscolhaDoPerfil.AVISO_FIXO,
         )
     }

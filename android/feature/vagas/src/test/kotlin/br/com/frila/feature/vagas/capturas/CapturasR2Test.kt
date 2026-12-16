@@ -276,12 +276,12 @@ class CapturasR2Test {
     }
 
     @Test
-    fun `detalhe - candidatura confirmada com contato`() {
+    fun `detalhe - candidatura confirmada`() {
         val viewModel = viewModelDoDetalhe(
             "urgencia",
             resposta = """
                 {"estado": "confirmada", "candidatura_id": "c1", "posicao_id": "p1", "turno_id": "t1",
-                 "contato": {"nome": "Zé da Silva", "telefone": "61988887777"}}
+                 "contato": null}
             """.trimIndent(),
         )
         detalhe(viewModel)

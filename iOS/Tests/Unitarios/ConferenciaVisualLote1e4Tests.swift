@@ -184,16 +184,6 @@ struct ConferenciaVisualLote1e4Tests {
         #expect(resumo.hasSuffix("por diária de 8 h"), "\(resumo)")
     }
 
-    // MARK: V20: telefone com máscara
-
-    @Test("V20: o telefone brasileiro aparece com máscara; outro formato aparece como veio")
-    func telefone() {
-        #expect(FormatoDeTelefone.paraExibir("+5561988887777") == "(61) 98888-7777")
-        #expect(FormatoDeTelefone.paraExibir("+556133334444") == "(61) 3333-4444")
-        #expect(FormatoDeTelefone.paraExibir("+351912345678") == "+351912345678")
-        #expect(FormatoDeTelefone.paraExibir("") == "")
-    }
-
     // MARK: V24: o contador do relato
 
     @Test("V24: o contador vai até 10/10 e não passa disso")
