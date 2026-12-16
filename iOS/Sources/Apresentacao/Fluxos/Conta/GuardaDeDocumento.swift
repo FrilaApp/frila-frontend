@@ -14,7 +14,6 @@ public struct GuardaDeDocumento: ViewModifier {
     private let sair: () -> Void
     private let abrirTurnos: () -> Void
     @State private var ultimaConta: UUID?
-    @State private var estavaLiberada = false
 
     public init(api: any ApiCliente, repositorio: any TurnoRepositorio, fila: (any FilaDeAcoes)?, habilitada: Bool,
                 contaID: UUID?, presencaVisivel: Bool, sair: @escaping () -> Void, abrirTurnos: @escaping () -> Void) {
@@ -44,20 +43,9 @@ public struct GuardaDeDocumento: ViewModifier {
             if ultimaConta != contaID || !habilitada {
                 modelo.reiniciar()
                 ultimaConta = contaID
-                estavaLiberada = false
             }
             guard habilitada, fase == .active else { return }
-            var ciclos = 0
-            while !Task.isCancelled {
-                await modelo.atualizar(repositorio: repositorio, fila: fila, consultarRede: ciclos % 6 == 0)
-                guard !Task.isCancelled else { return }
-                if modelo.presencaLiberada && !estavaLiberada && modelo.conta?.perfil == .profissional && modelo.conta?.faltaDocumento == true {
-                    abrirTurnos()
-                }
-                estavaLiberada = modelo.presencaLiberada
-                ciclos += 1
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
-            }
+            await modelo.acompanhar(repositorio: repositorio, fila: fila, aoLiberarPresenca: abrirTurnos)
         }
     }
 

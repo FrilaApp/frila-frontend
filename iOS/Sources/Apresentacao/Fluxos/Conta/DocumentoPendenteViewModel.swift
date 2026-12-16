@@ -25,6 +25,27 @@ public final class DocumentoPendenteViewModel {
 
     public var exigeDocumento: Bool { ativo && conta?.faltaDocumento == true && !presencaLiberada && suspensao == nil }
 
+    public var deveReavaliar: Bool { ativo && conta?.faltaDocumento == true && suspensao == nil }
+
+    /// Uma leitura por ativação; somente pendência conhecida mantém o ciclo de presença/fila.
+    public func acompanhar(repositorio: any TurnoRepositorio, fila: (any FilaDeAcoes)?,
+                           aoLiberarPresenca: @MainActor () -> Void = {}) async {
+        var ciclos = 0
+        var estavaLiberada = false
+        while !Task.isCancelled {
+            if ciclos > 0 && !deveReavaliar { return }
+            await atualizar(repositorio: repositorio, fila: fila, consultarRede: ciclos % 6 == 0)
+            guard !Task.isCancelled else { return }
+            if presencaLiberada && !estavaLiberada && conta?.perfil == .profissional && conta?.faltaDocumento == true {
+                aoLiberarPresenca()
+            }
+            estavaLiberada = presencaLiberada
+            guard deveReavaliar else { return }
+            ciclos += 1
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        }
+    }
+
     public func reiniciar() {
         geracao = UUID()
         conta = nil

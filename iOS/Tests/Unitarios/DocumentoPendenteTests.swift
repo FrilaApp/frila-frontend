@@ -17,6 +17,30 @@ struct DocumentoPendenteTests {
         #expect(!modelo.exigeDocumento)
     }
 
+    @Test("OFF lê configuração uma vez por ativação e encerra; não consulta conta nem turnos")
+    func semLacoComFlagOff() async {
+        let api = ApiDocumento(ativo: false, falta: true)
+        let modelo = DocumentoPendenteViewModel(api: api)
+        await modelo.acompanhar(repositorio: api, fila: nil)
+        #expect(api.chamadasConfiguracao == 1)
+        #expect(api.chamadasConta == 0)
+        #expect(!modelo.deveReavaliar)
+        await modelo.acompanhar(repositorio: api, fila: nil)
+        #expect(api.chamadasConfiguracao == 2)
+        #expect(api.chamadasConta == 0)
+    }
+
+    @Test("ON sem pendência lê uma conta e encerra sem sondagem")
+    func semSondagemSemPendencia() async {
+        let api = ApiDocumento(ativo: true, falta: false)
+        let modelo = DocumentoPendenteViewModel(api: api)
+        await modelo.acompanhar(repositorio: api, fila: nil)
+        #expect(api.chamadasConfiguracao == 1)
+        #expect(api.chamadasConta == 1)
+        #expect(!modelo.deveReavaliar)
+        #expect(!modelo.exigeDocumento)
+    }
+
     @Test("Pendência conhecida cobra, salvar libera, reinício de conta apaga estado pessoal")
     func salvarEReiniciar() async throws {
         let api = ApiDocumento(ativo: true, falta: true)
@@ -85,6 +109,11 @@ struct DocumentoPendenteTests {
 }
 
 private final class ApiDocumento: ApiClienteEncaminhador, @unchecked Sendable {
+    private let trava = NSLock()
+    private var configuracoes = 0
+    private var contas = 0
+    var chamadasConfiguracao: Int { trava.withLock { configuracoes } }
+    var chamadasConta: Int { trava.withLock { contas } }
     let ativo: Bool
     let falta: Bool
     let suspensa: Bool
@@ -98,9 +127,11 @@ private final class ApiDocumento: ApiClienteEncaminhador, @unchecked Sendable {
         super.init(base: ApiClienteEmMemoria(cenario: .contratante))
     }
     override func configuracaoDoApp() async throws -> ConfiguracaoApp {
-        ConfiguracaoApp(versaoMinima: "1.0", versaoRecomendada: "1.0", mensagem: nil, urlDaLoja: URL(string: "https://exemplo.test")!, recursos: RecursosDoApp(documentoProfissionalObrigatorio: ativo))
+        trava.withLock { configuracoes += 1 }
+        return ConfiguracaoApp(versaoMinima: "1.0", versaoRecomendada: "1.0", mensagem: nil, urlDaLoja: URL(string: "https://exemplo.test")!, recursos: RecursosDoApp(documentoProfissionalObrigatorio: ativo))
     }
     override func minhaConta() async throws -> Conta {
+        trava.withLock { contas += 1 }
         if suspensa { throw ErroDaApi(codigo: .semPermissao, detalhes: "conta_suspensa") }
         return try conta(falta: falta)
     }
