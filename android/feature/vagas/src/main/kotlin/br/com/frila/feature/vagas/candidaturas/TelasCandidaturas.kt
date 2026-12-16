@@ -119,11 +119,8 @@ fun ConteudoMinhasCandidaturas(estado: EstadoMinhasCandidaturas, acoes: AcoesMin
                     }
                 }
                 when (val lista = estado.lista) {
-                    ListaDeCandidaturas.Carregando -> item {
-                        Box(Modifier.fillMaxWidth().semantics { contentDescription = TextosCandidaturas.CARREGANDO }) {
-                            EstadoCarregando(modifier = Modifier.fillMaxWidth())
-                        }
-                    }
+                    // O EstadoCarregando já se anuncia sozinho; um rótulo na volta fazia o TalkBack ler o carregando duas vezes.
+                    ListaDeCandidaturas.Carregando -> item { EstadoCarregando(modifier = Modifier.fillMaxWidth()) }
                     ListaDeCandidaturas.Vazia -> item {
                         EstadoVazio(
                             titulo = TextosCandidaturas.VAZIO_TITULO,
@@ -140,6 +137,7 @@ fun ConteudoMinhasCandidaturas(estado: EstadoMinhasCandidaturas, acoes: AcoesMin
                     }
                     is ListaDeCandidaturas.Carregadas -> {
                         secao(TextosCandidaturas.AGUARDANDO, lista.pendentes, acoes)
+                        secao(TextosCandidaturas.CONFIRMADAS, lista.confirmadas, acoes)
                         secao(TextosCandidaturas.ANTERIORES, lista.anteriores, acoes)
                     }
                 }
@@ -160,8 +158,10 @@ private fun LazyListScope.secao(titulo: String, itens: List<ItemCandidatura>, ac
 private val margem: Modifier = Modifier.padding(horizontal = FrilaEspacamento.grupo)
 
 /** O selo diz o estado da candidatura: aguardando é contorno, escolhida é amarelo, o que fechou sem você é tinta suave. */
-private fun estiloDoSelo(item: ItemCandidatura): EstiloDoSelo = when {
+internal fun estiloDoSelo(item: ItemCandidatura): EstiloDoSelo = when {
     item.pendente -> EstiloDoSelo.CONTORNO
+    // Decidido pela flag, não pelo texto: o turno cancelado é encerrado, mesmo que o texto da aceita mude.
+    item.turnoCancelado -> EstiloDoSelo.ENCERRADO
     item.textoDoEstado == TextosCandidaturas.ESTADO_ACEITA -> EstiloDoSelo.CONFIRMADO
     else -> EstiloDoSelo.ENCERRADO
 }

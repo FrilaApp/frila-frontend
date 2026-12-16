@@ -278,7 +278,6 @@ struct TelemetriaTests {
         let api = ApiClienteEmMemoria(cenario: .primeiroAcesso)
         let vmCadastro = CadastroViewModel(api: api, email: "novo@frila.app")
         vmCadastro.nome = "Profissional Teste"
-        vmCadastro.telefone = "(61) 98765-4321"
         vmCadastro.nascimentoTexto = "01/01/1990"
         vmCadastro.aceitouTermos = true
 
@@ -296,7 +295,6 @@ struct TelemetriaTests {
         let telemetriaFalha = RegistradorDeTelemetria(api: apiErro)
         let vmFalha = CadastroViewModel(api: apiFalha, email: "outro@frila.app", telemetria: telemetriaFalha)
         vmFalha.nome = "Profissional Teste 2"
-        vmFalha.telefone = "(61) 98765-4322"
         vmFalha.nascimentoTexto = "01/01/1990"
         vmFalha.aceitouTermos = true
         let destinoSucessoMesmoComTelemetriaFalhando = await vmFalha.criarConta()
@@ -309,7 +307,6 @@ struct TelemetriaTests {
         let api = ApiClienteEmMemoria(cenario: .primeiroAcesso)
         let vmCadastro = CadastroViewModel(api: api, email: "novo@frila.app")
         vmCadastro.nome = "Profissional Teste"
-        vmCadastro.telefone = "(61) 98765-4321"
         vmCadastro.nascimentoTexto = "01/01/1990"
         vmCadastro.aceitouTermos = true
 
@@ -336,7 +333,6 @@ struct TelemetriaTests {
         let api = ApiClienteEmMemoria(cenario: .primeiroAcesso)
         let vmCadastro = CadastroViewModel(api: api, email: "novo@frila.app")
         vmCadastro.nome = "Profissional Teste"
-        vmCadastro.telefone = "(61) 98765-4321"
         vmCadastro.nascimentoTexto = "01/01/1990"
         vmCadastro.aceitouTermos = true
 

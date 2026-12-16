@@ -236,6 +236,42 @@ class AutenticacaoComSenhaViewModelsTest {
     }
 
     @Test
+    fun `recuperacao trata 422 generico e demais 4xx exceto 429 como neutro e avanca para codigo`() = runBlocking {
+        var statusAtual = HttpStatusCode.UnprocessableEntity
+        var corpoAtual = """{"code":422,"error_code":"signup_disabled","msg":"Signups not allowed"}"""
+        val engine = MockEngine {
+            respond(corpoAtual, statusAtual, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave", engine = engine))
+        val vm = RecuperacaoSenhaViewModel(servico, escopo = escopo(), emailInicial = "semconta@exemplo.test")
+
+        vm.solicitarRecuperacao()?.join()
+        assertTrue(vm.estado.value.avancarParaCodigo)
+        assertNull(vm.estado.value.erro)
+
+        statusAtual = HttpStatusCode.UnprocessableEntity
+        corpoAtual = "{}"
+        vm.aoNavegarParaCodigo()
+        vm.solicitarRecuperacao()?.join()
+        assertTrue(vm.estado.value.avancarParaCodigo)
+        assertNull(vm.estado.value.erro)
+
+        statusAtual = HttpStatusCode.BadRequest
+        corpoAtual = """{"error_code":"unexpected_400"}"""
+        vm.aoNavegarParaCodigo()
+        vm.solicitarRecuperacao()?.join()
+        assertTrue(vm.estado.value.avancarParaCodigo)
+        assertNull(vm.estado.value.erro)
+
+        statusAtual = HttpStatusCode.InternalServerError
+        corpoAtual = """{"code":"erro_interno"}"""
+        vm.aoNavegarParaCodigo()
+        vm.solicitarRecuperacao()?.join()
+        assertFalse(vm.estado.value.avancarParaCodigo)
+        assertEquals("Não foi possível enviar o código. Tente de novo em instantes.", vm.estado.value.erro)
+    }
+
+    @Test
     fun `cancelamento na recuperacao impede retorno tardio de mutar estado ou avancar`() = runBlocking {
         val iniciou = CompletableDeferred<Unit>()
         val liberar = CompletableDeferred<Unit>()
@@ -363,7 +399,8 @@ class AutenticacaoComSenhaViewModelsTest {
             modo = ModoCodigo.DEMO,
         )
 
-        vm.aoMudarCodigo("123456")?.join()
+        vm.aoMudarCodigo("123456")
+        vm.confirmarCodigo()?.join()
 
         assertEquals(listOf("/functions/v1/entrar-demonstracao"), caminhos)
         assertTrue(vm.estado.value.autenticado)
@@ -428,7 +465,8 @@ class AutenticacaoComSenhaViewModelsTest {
         vm.reenviarCodigo()?.join()
         assertEquals(45L, vm.segundosParaReenviar())
 
-        vm.aoMudarCodigo("123456")?.join()
+        vm.aoMudarCodigo("123456")
+        vm.confirmarCodigo()?.join()
         assertTrue(vm.estado.value.autenticado)
         assertTrue(vm.estado.value.dispositivoLembrado)
         assertEquals("tok-30d-android", dispositivo.obterToken("prof@exemplo.test"))

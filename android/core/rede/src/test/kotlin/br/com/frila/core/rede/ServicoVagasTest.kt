@@ -80,6 +80,42 @@ class ServicoVagasTest {
     }
 
     @Test
+    fun `listarVagasAbertas pede a primeira pagina de 30 e, com deslocamento, a seguinte`() = runTest {
+        val pedidos = mutableListOf<io.ktor.http.Parameters>()
+        val engine = MockEngine { request ->
+            pedidos += request.url.parameters
+            respond(content = "[]", status = HttpStatusCode.OK, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val servico = ServicoVagas(ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine))
+
+        servico.listarVagasAbertas()
+        servico.listarVagasAbertas(deslocamento = 30)
+
+        assertEquals(listOf("30", "30"), pedidos.map { it["limite"] })
+        assertEquals(listOf("0", "30"), pedidos.map { it["deslocamento"] })
+    }
+
+    @Test
+    fun `listarVagasAbertas aceita limite de 1 a 100 e recusa 0 e 101 sem chamar a rede`() = runTest {
+        val pedidos = mutableListOf<io.ktor.http.Parameters>()
+        val engine = MockEngine { request ->
+            pedidos += request.url.parameters
+            respond(content = "[]", status = HttpStatusCode.OK, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val servico = ServicoVagas(ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine))
+
+        servico.listarVagasAbertas(limite = 1)
+        servico.listarVagasAbertas(limite = 100)
+        assertEquals(listOf("1", "100"), pedidos.map { it["limite"] })
+
+        for (invalido in listOf(0, 101)) {
+            val erro = runCatching { servico.listarVagasAbertas(limite = invalido) }.exceptionOrNull()
+            assertTrue(erro is IllegalArgumentException, "limite $invalido devia ser recusado")
+        }
+        assertEquals(2, pedidos.size)
+    }
+
+    @Test
     fun `listarVagasAbertas com distanciaMaxKm envia distancia_max_km na URL`() = runTest {
         var parametros: io.ktor.http.Parameters? = null
         val engine = MockEngine { request ->
@@ -149,6 +185,33 @@ class ServicoVagasTest {
         assertEquals(io.ktor.http.HttpMethod.Post, metodoChamado)
         assertEquals("pendente", resultado.estado)
         assertEquals("6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88", resultado.candidaturaId)
+    }
+
+    @Test
+    fun `candidatar no modo urgencia com contato nulo decodifica turno sem contato`() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "estado": "confirmada",
+                      "candidatura_id": "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88",
+                      "posicao_id": "0b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+                      "turno_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d",
+                      "contato": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
+        val servico = ServicoVagas(cliente)
+
+        val resultado = servico.candidatar("11111111-1111-1111-1111-111111111111")
+
+        assertEquals("confirmada", resultado.estado)
+        assertEquals("9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d", resultado.turnoId)
+        assertEquals(null, resultado.contato)
     }
 
     @Test

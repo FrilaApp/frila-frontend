@@ -12,8 +12,8 @@
     "hint": null
   },
   {
-    "code": "contato_expirado",
-    "message": "contato_expirado",
+    "code": "contato_descontinuado",
+    "message": "contato_descontinuado",
     "details": null,
     "hint": null
   },

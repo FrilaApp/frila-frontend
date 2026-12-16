@@ -70,7 +70,6 @@ struct EntradaECadastroBordasTests {
     private func cadastroPreenchido(_ api: any ApiCliente) -> CadastroViewModel {
         let vm = CadastroViewModel(api: api, email: "novo@frila.app", relogio: RelogioFixo(agora: agora))
         vm.nome = "Beatriz Souza"
-        vm.telefone = "(61) 98888-7777"
         vm.nascimentoTexto = "12/04/1998"
         vm.aceitouTermos = true
         return vm
@@ -176,7 +175,7 @@ struct EntradaECadastroBordasTests {
 
     // MARK: Cadastro: validação campo a campo
 
-    @Test("Cadastro: nome com menos de 2 letras, telefone sem DDD e data fora do formato são recusados antes da API")
+    @Test("Cadastro: nome com menos de 2 letras e data fora do formato são recusados antes da API")
     func validacaoDosCampos() async {
         let api = ApiDeEntrada()
         api.erroAoCriar = ErroQualquer()
@@ -185,11 +184,6 @@ struct EntradaECadastroBordasTests {
         semNome.nome = " B "
         #expect(await semNome.criarConta() == nil)
         #expect(semNome.erro == "Informe seu nome completo.")
-
-        let semDDD = cadastroPreenchido(api)
-        semDDD.telefone = "98888-777"
-        #expect(await semDDD.criarConta() == nil)
-        #expect(semDDD.erro == "Informe um telefone válido com DDD.")
 
         let dataErrada = cadastroPreenchido(api)
         dataErrada.nascimentoTexto = "12.04.1998"
@@ -213,7 +207,6 @@ struct EntradaECadastroBordasTests {
         let relogioMenor = RelogioFixo(agora: iso.date(from: "2026-02-28T12:00:00Z")!)
         let vmMenor = CadastroViewModel(api: api, email: "bissexto@frila.app", relogio: relogioMenor)
         vmMenor.nome = "Jovem Bissexto"
-        vmMenor.telefone = "(61) 98888-7777"
         vmMenor.nascimentoTexto = "29/02/2008"
         vmMenor.aceitouTermos = true
 
@@ -226,28 +219,11 @@ struct EntradaECadastroBordasTests {
         let relogioAdulto = RelogioFixo(agora: iso.date(from: "2026-03-01T12:00:00Z")!)
         let vmAdulto = CadastroViewModel(api: api, email: "bissexto@frila.app", relogio: relogioAdulto)
         vmAdulto.nome = "Jovem Bissexto"
-        vmAdulto.telefone = "(61) 98888-7777"
         vmAdulto.nascimentoTexto = "29/02/2008"
         vmAdulto.aceitouTermos = true
 
         #expect(await vmAdulto.criarConta() != nil)
         #expect(api.cadastroEnviado != nil)
-    }
-
-    @Test("Cadastro: o telefone vai em E.164 — DDD brasileiro ganha +55; com + ou com o 55 na frente fica como veio",
-          arguments: [
-              ("(61) 98888-7777", "+5561988887777"),
-              ("6133334444", "+556133334444"),
-              ("+351 912 345 678", "+351912345678"),
-              ("55 61 98888 7777", "+5561988887777"),
-          ])
-    func normalizacaoDoTelefone(digitado: String, esperado: String) async throws {
-        let api = ApiDeEntrada()
-        let vm = cadastroPreenchido(api)
-        vm.telefone = digitado
-
-        #expect(await vm.criarConta() != nil)
-        #expect(try #require(api.cadastroEnviado).telefone == esperado)
     }
 
     @Test("Cadastro: a data de nascimento aceita dd/mm/aaaa e aaaa-mm-dd, e vai ao contrato como aaaa-mm-dd")
