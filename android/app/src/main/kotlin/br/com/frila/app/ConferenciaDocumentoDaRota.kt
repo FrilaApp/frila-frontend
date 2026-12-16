@@ -50,14 +50,22 @@ internal fun conferirDocumentoDaRota(
     val versaoDocumento = conta?.versaoDocumento?.collectAsStateWithLifecycle()?.value
     var conferida by remember(guarda, identidade) { mutableStateOf<String?>(null) }
     val ciclo = LocalLifecycleOwner.current.lifecycle
+    // A conferência que manda a Meus turnos vale lá: repeti-la somaria outra espera inteira com a tela escondida.
+    // Só vale se nada do que a provocaria mudou, e é usada uma vez; o temporizador dela continua no destino.
+    val contexto = listOf(identidade, conectividade, versaoFila, versaoPresenca, versaoDocumento)
+    val herdada = remember(guarda) { arrayOfNulls<Pair<List<Any?>, DecisaoDocumento>>(1) }
     LaunchedEffect(precisa, guarda, topo?.id, identidade, conectividade, versaoFila, versaoPresenca, versaoDocumento, ciclo) {
         if (!precisa || rota == null) return@LaunchedEffect
         val entrada = topo ?: return@LaunchedEffect
+        var recebida = herdada[0]?.takeIf { rota == Rotas.MEUS_TURNOS && it.first == contexto }?.second
+        herdada[0] = null
         ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                val decisao = guarda.avaliar(rota, entrada.arguments?.getString("turnoId"))
+                val decisao = recebida?.also { recebida = null }
+                    ?: guarda.avaliar(rota, entrada.arguments?.getString("turnoId"))
                 if (identidade != contaDaSessaoParaTelemetria(sessao.obterSessao()) || nav.currentBackStackEntry?.id != entrada.id) break
                 if (decisao.destino != null && decisao.destino != rota) {
+                    if (decisao.destino == Rotas.MEUS_TURNOS) herdada[0] = contexto to decisao.copy(destino = null)
                     nav.navigate(decisao.destino) { popUpTo(entrada.destination.id) { inclusive = true }; launchSingleTop = true }
                     break
                 }
