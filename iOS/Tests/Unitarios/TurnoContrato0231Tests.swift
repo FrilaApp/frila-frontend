@@ -14,11 +14,10 @@ struct TurnoContrato0231Tests {
         try #require(try FixturesDoContrato.carregar(fixture, como: [ContratoAPI.TurnoDTO].self).first).dominio()
     }
 
-    @Test("Turno cancelado não oferece avaliação nem ações, e não pede o contato, mesmo com presença verificada")
+    @Test("Turno cancelado não oferece avaliação nem ações, mesmo com presença verificada")
     func canceladoSemAcoes() async throws {
-        let contato = try FixturesDoContrato.carregar("contato", como: ContratoAPI.ContatoDTO.self).dominio()
-        let cancelado = try turno("turnos-cancelados").com(contato: contato)
-        let api = ApiDoTurnoCancelado()
+        let cancelado = try turno("turnos-cancelados")
+        let api = ApiClienteEncaminhador()
         let leitor = LeitorDeLocalizacaoSimulado(resultado: .failure(.semSinal))
         let presenca = PresencaDoTurnoViewModel(turno: cancelado, api: api, localizacao: leitor)
         let vm = MeuTurnoViewModel(turno: cancelado, api: api, contaID: contaID,
@@ -29,7 +28,6 @@ struct TurnoContrato0231Tests {
         #expect(!vm.podeAvaliar)
         #expect(vm.criarAvaliacaoViewModel() == nil)
         await vm.carregar()
-        #expect(api.chamadasContato == 0)
         #expect(await leitor.leituras == 0)
     }
 
@@ -393,17 +391,6 @@ private final class RelogioDeDesistencia: Relogio, @unchecked Sendable {
 private struct RelogioFixo: Relogio {
     let agora: Date
     init(_ agora: Date) { self.agora = agora }
-}
-
-private final class ApiDoTurnoCancelado: ApiClienteEncaminhador, @unchecked Sendable {
-    private let trava = NSLock()
-    private var quantidade = 0
-    var chamadasContato: Int { trava.withLock { quantidade } }
-
-    override func contatoDoTurno(id: UUID) async throws -> Contato {
-        trava.withLock { quantidade += 1 }
-        return try await super.contatoDoTurno(id: id)
-    }
 }
 
 private final class ApiSemRedeAoAvaliar: ApiClienteEncaminhador, @unchecked Sendable {

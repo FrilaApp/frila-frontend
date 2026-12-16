@@ -3,7 +3,8 @@ import SwiftUI
 
 /// "Mais opções" no fim do estúdio: rateio dos 10%, observações e alerta de vaga vazia, campos do
 /// contrato que o Estúdio da origem não desenhou. O cartão-linha é o do protótipo midfi da origem
-/// (`Publicar.dc.html`: título, apoio em cinza e chevron), que lá levava à tela `MaisOpcoes.dc.html`;
+/// (repositório `fbtostadev/FrilaLowPhase`, `Publicar.dc.html`: título, apoio em cinza e chevron), que lá
+/// levava à tela `MaisOpcoes.dc.html`;
 /// aqui ele abre no lugar, com o assentamento dos containers que expandem (`FrilaMotion.disclosure*`).
 /// Os campos usam as peças do formulário da origem (linha Sim/Não, campo rotulado, segmentado) e os
 /// mesmos textos e identificadores do formulário antigo. O traje fica na etapa Turno, onde a origem o pôs.

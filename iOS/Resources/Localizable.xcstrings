@@ -613,6 +613,16 @@
         }
       }
     },
+    "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail."
+          }
+        }
+      }
+    },
     "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail. O telefone pode ser o mesmo.": {
       "extractionState": "stale",
       "localizations": {
@@ -16977,6 +16987,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se existir uma conta ativa com este e-mail, enviaremos um novo código."
+          }
+        }
+      }
+    },
+    "Se houver uma conta com este e-mail, enviamos um código de 6 dígitos para %@.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houver uma conta com este e-mail, enviamos um código de 6 dígitos para %@."
+          }
+        }
+      }
+    },
+    "Se houver uma conta com este e-mail, enviamos um novo código.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houver uma conta com este e-mail, enviamos um novo código."
           }
         }
       }
