@@ -45,7 +45,7 @@ public struct GuardaDeDocumento: ViewModifier {
                 ultimaConta = contaID
             }
             guard habilitada, fase == .active else { return }
-            await modelo.acompanhar(repositorio: repositorio, fila: fila, aoLiberarPresenca: abrirTurnos)
+            await modelo.acompanhar(repositorio: repositorio, fila: fila, aoLiberarPresenca: { abrirTurnos() })
         }
     }
 
