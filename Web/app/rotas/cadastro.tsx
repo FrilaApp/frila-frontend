@@ -1,11 +1,13 @@
+import { useState } from "react";
+import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
 import { Form, redirect, useNavigation } from "react-router";
 
 import { type CampoDoCadastro, criarConta, lerMinhaConta, type Perfil } from "../servidor/conta";
-import { apiDoUsuario } from "../servidor/deste-ambiente";
+import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
 import { registrarEvento } from "../servidor/eventos";
 import { exigirSessao } from "../servidor/guarda";
 import { textos } from "../textos/pt-BR";
-import { VERSAO_DOS_TERMOS } from "../versao";
+import { VERSAO_DA_WEB, VERSAO_DOS_TERMOS } from "../versao";
 import type { Route } from "./+types/cadastro";
 
 type Campo = Exclude<CampoDoCadastro, "termos_versao"> | "aceite";
@@ -28,7 +30,7 @@ export async function loader({ context }: Route.LoaderArgs) {
     throw redirect("/");
   }
   // A versão dos termos vai no formulário: o aceite grava a versão que a pessoa viu, não a deste deploy.
-  return { email: sessao.email, indisponivel: conta.estado === "indisponivel", termosVersao: VERSAO_DOS_TERMOS };
+  return { documentoLigado: authDesteAmbiente()?.documentoLigado === true, email: sessao.email, indisponivel: conta.estado === "indisponivel", termosVersao: VERSAO_DOS_TERMOS };
 }
 
 export async function action({ request, context }: Route.ActionArgs): Promise<Retorno> {
@@ -42,7 +44,10 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
 
   // Aqui só se confere se dá para montar o pedido. A regra (idade, nome aceito, versão dos termos) é do servidor.
   const erros: Erros = {};
+  const documentoLigado = authDesteAmbiente()?.documentoLigado === true;
+  const documento = String(formulario.get("documento") ?? "");
   const perfil = valores.perfil === "profissional" || valores.perfil === "contratante" ? (valores.perfil as Perfil) : null;
+  if (documentoLigado && valores.perfil === "profissional" && !formatoDocumentoValido(documento, true)) erros.documento = textos.documento.erros.documento_invalido;
   if (!perfil) erros.perfil = t.erros.perfil;
   if (valores.nome.length < 2) erros.nome = t.erros.nomeObrigatorio;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(valores.nascimento)) erros.nascimento = t.erros.nascimentoObrigatorio;
@@ -58,6 +63,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     nome: valores.nome,
     nascimento: valores.nascimento,
     termos_versao: VERSAO_DOS_TERMOS,
+    ...(documentoLigado && perfil === "profissional" ? { documento: normalizarDocumento(documento), plataforma: "web" as const, versao_app: VERSAO_DA_WEB } : {}),
   });
   if (resultado.ok || resultado.motivo === "ja_existe") {
     if (resultado.ok) registrarEvento(sessao, "cadastro_concluido");
@@ -66,11 +72,15 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   if (resultado.motivo === "sem_sessao") {
     throw redirect("/entrar");
   }
+  if (resultado.motivo === "documento_ja_em_uso" || resultado.motivo === "documento_invalido") {
+    return { erros: { documento: textos.documento.erros[resultado.motivo] }, valores };
+  }
   if (resultado.motivo === "menor_de_idade") {
     return { erros: { nascimento: t.erros.menorDeIdade }, valores };
   }
   if (resultado.motivo === "campo") {
     const doServidor: Record<CampoDoCadastro, Erros> = {
+      documento: { documento: textos.documento.erros.documento_invalido },
       perfil: { perfil: t.erros.perfil },
       nome: { nome: resultado.tipo === "obrigatorio" ? t.erros.nomeObrigatorio : t.erros.nomeInvalido },
       nascimento: { nascimento: resultado.tipo === "obrigatorio" ? t.erros.nascimentoObrigatorio : t.erros.nascimentoInvalido },
@@ -99,6 +109,8 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
   const erros = actionData?.erros ?? {};
   const valores = actionData?.valores ?? { perfil: "", nome: "", nascimento: "" };
 
+  const [perfilEscolhido, escolherPerfil] = useState(valores.perfil);
+
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -119,7 +131,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
           </p>
           {(["contratante", "profissional"] as const).map((opcao) => (
             <label key={opcao} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
-              <input type="radio" name="perfil" value={opcao} defaultChecked={valores.perfil === opcao} className="size-5" required />
+              <input type="radio" name="perfil" value={opcao} defaultChecked={valores.perfil === opcao} onChange={() => escolherPerfil(opcao)} className="size-5" required />
               <span>
                 <strong>{textos.conta.perfil[opcao]}</strong>: {t.opcoesDoPerfil[opcao]}
               </span>
@@ -127,6 +139,16 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
           ))}
           <Aviso id="erro-perfil" texto={erros.perfil} />
         </fieldset>
+
+        {loaderData.documentoLigado && perfilEscolhido === "profissional" ? (
+          <label className={classeDoRotulo} htmlFor="documento">
+            {textos.documento.cpf}
+            <input id="documento" name="documento" type="text" inputMode="numeric" autoComplete="off" required className={classeDoCampo}
+              onBlur={(evento) => { evento.currentTarget.value = mascararDocumento(evento.currentTarget.value); }} aria-invalid={Boolean(erros.documento)} aria-describedby={erros.documento ? "erro-documento" : undefined} />
+            <Aviso id="erro-documento" texto={erros.documento} />
+            {erros.documento === textos.documento.erros.documento_ja_em_uso ? <a href="mailto:suporte@frilabr.com" className="underline">{textos.documento.suporte}</a> : null}
+          </label>
+        ) : null}
 
         <label className={classeDoRotulo} htmlFor="nome">
           {t.nome}

@@ -12,7 +12,7 @@ import { action as cadastrar, loader as carregarCadastro } from "../app/rotas/ca
 import { VERSAO_DOS_TERMOS } from "../app/versao";
 
 const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, authDesteAmbiente: () => null }));
 
 const VERSAO_ANTIGA = "2026-11-13";
 const campos = {

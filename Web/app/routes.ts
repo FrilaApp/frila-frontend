@@ -26,6 +26,7 @@ export default [
   // Conta suspensa, contestação e suporte (os dois lados)
   route("conta/suspensa", "rotas/conta/suspensa.tsx"),
   // Minha conta: exportar os dados e excluir a conta (2.11)
+  route("conta/documento", "rotas/conta/documento.tsx"),
   route("conta", "rotas/conta/dados.tsx"),
   route("conta/aparencia", "rotas/conta/aparencia.tsx"),
   route("conta/meus-dados", "rotas/conta/meus-dados.ts"),
