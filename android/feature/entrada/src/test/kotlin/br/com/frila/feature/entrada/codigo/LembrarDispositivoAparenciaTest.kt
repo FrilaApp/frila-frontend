@@ -20,6 +20,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,14 +38,19 @@ class LembrarDispositivoAparenciaTest {
 
     private fun conferir(escuro: Boolean) {
         val cliente = ClienteSupabase("https://exemplo.supabase.co", "chave-teste", engine = MockEngine { respond("{}") })
-        val vm = CodigoViewModel("captura@frila.test", ServicoAutenticacao(cliente), ArmazenamentoDeSessaoEmMemoria(), escopo = CoroutineScope(Dispatchers.Default))
-        tela.setContent { FrilaTheme(temaEscuro = escuro) { TelaCodigo(vm, aoAutenticar = {}) } }
-        val controle = tela.onNodeWithTag("codigo-lembrar-dispositivo")
-        controle.performScrollTo().assertIsOff().assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
-        capturar(escuro, false)
-        controle.performClick().assertIsOn()
-        capturar(escuro, true)
-        controle.performClick().assertIsOff()
+        val escopo = CoroutineScope(Dispatchers.Default)
+        try {
+            val vm = CodigoViewModel("captura@frila.test", ServicoAutenticacao(cliente), ArmazenamentoDeSessaoEmMemoria(), escopo = escopo)
+            tela.setContent { FrilaTheme(temaEscuro = escuro) { TelaCodigo(vm, aoAutenticar = {}) } }
+            val controle = tela.onNodeWithTag("codigo-lembrar-dispositivo")
+            controle.performScrollTo().assertIsOff().assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
+            capturar(escuro, false)
+            controle.performClick().assertIsOn()
+            capturar(escuro, true)
+            controle.performClick().assertIsOff()
+        } finally {
+            escopo.cancel()
+        }
     }
 
     private fun capturar(escuro: Boolean, marcado: Boolean) {

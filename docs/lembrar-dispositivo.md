@@ -2,7 +2,7 @@
 
 Pedido do JP de 29/11/2026: o controle usa o laranja de ação da marca, mantendo
 posição, texto, valor inicial desmarcado e envio existente. Este ajuste não muda
-os 30 dias, a confirmação de código, o envio automático ou a autenticação.
+os 30 dias, a confirmação manual do código pelo botão Entrar ou a autenticação.
 
 - **Web:** o mesmo `input type="checkbox"`, nome `lembrar_dispositivo` e valor
   `sim`, dentro do mesmo rótulo. O desenho usa preenchimento `--cor-acao`, marca
@@ -16,7 +16,9 @@ os 30 dias, a confirmação de código, o envio automático ou a autenticação.
 - **iOS:** continua sendo um `Toggle` com estilo de chave do sistema. Só este
   controle usa `.toggleStyle(.switch).tint(FrilaCor.acao)`; isso evita que o estilo
   global `.frila` substitua a ação por preto no tema claro. O estilo global e as
-  outras chaves não mudam. A animação continua nativa.
+  outras chaves não mudam. O `Toggle` fica dentro de `FrilaGrupoDeLinhas`, sobre
+  `FrilaCor.superficie` (`#FFFFFF` no claro, `#171717` no escuro). A animação
+  continua nativa.
 
 ## Movimento
 
@@ -46,12 +48,11 @@ O laranja sozinho fica abaixo de 3:1 no fundo claro; a borda mais escura mantém
 o limite do checkbox distinguível na Web e no Android. A marca branca também
 supera 3:1 contra o preenchimento.
 
-**Chave iOS:** o botão branco contra o trilho laranja tem 3,09:1; o trilho contra
-o fundo claro tem 2,88:1 (e 6,10:1 no escuro). Mantivemos a chave nativa solicitada,
-sem adicionar uma borda própria nem declarar conformidade global de acessibilidade.
-O estado também é comunicado por posição e pela semântica nativa.
-
-Nas capturas iOS 26.5, o fundo claro efetivo foi `#F9F7F5`; os pixels centrais
-amostrados do trilho e do botão foram `#F46700` e `#FFFFFF`. Nesse fundo, o
-trilho mede **2,90:1**; no escuro `#111111`, **6,10:1**. Botão/trilho: **3,09:1**
-nos dois temas. Esses valores amostram áreas planas, não as bordas suavizadas.
+**Chave iOS atual:** o botão branco contra o trilho laranja tem 3,09:1. Dentro
+de `FrilaGrupoDeLinhas`, o trilho `#F46700` contra a superfície clara `#FFFFFF`
+também tem **3,09:1**. A referência é a superfície do grupo, não o fundo externo
+`#F9F6F4` nem o `#F9F7F5` amostrado em capturas da composição anterior.
+Mantivemos a chave nativa, sem borda própria nem declaração de conformidade
+global de acessibilidade. O estado também é comunicado por posição e pela
+semântica nativa. Estes valores são cálculos das cores de referência do código;
+não representam nova captura ou auditoria visual executada nesta atualização.
