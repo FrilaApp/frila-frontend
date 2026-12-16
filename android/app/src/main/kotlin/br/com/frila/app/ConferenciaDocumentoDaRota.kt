@@ -33,10 +33,11 @@ internal fun conferirDocumentoDaRota(
     sessao: ArmazenamentoDeSessao,
     conectividade: StatusConectividade,
 ): Boolean {
+    if (!ligado || guarda == null) return true
     val topo by nav.currentBackStackEntryAsState()
     val rota = topo?.destination?.route
     val identidade = contaDaSessaoParaTelemetria(sessao.obterSessao())
-    val precisa = ligado && guarda != null && sessao.estaAutenticado() && !GuardaDocumento.dispensa(rota)
+    val precisa = sessao.estaAutenticado() && !GuardaDocumento.dispensa(rota)
     val koin = getKoin()
     val fila = remember(koin) { koin.getOrNull<FilaDeAcoes>() }
     val turnos = remember(koin) { koin.getOrNull<ServicoTurnos>() }
@@ -47,7 +48,7 @@ internal fun conferirDocumentoDaRota(
     var conferida by remember(guarda, identidade) { mutableStateOf<String?>(null) }
     val ciclo = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(precisa, guarda, topo?.id, identidade, conectividade, versaoFila, versaoPresenca, versaoDocumento, ciclo) {
-        if (!precisa || guarda == null || rota == null) return@LaunchedEffect
+        if (!precisa || rota == null) return@LaunchedEffect
         val entrada = topo ?: return@LaunchedEffect
         ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -63,6 +64,6 @@ internal fun conferirDocumentoDaRota(
             }
         }
     }
-    if (ligado && guarda != null && sessao.estaAutenticado() && topo == null) return false
+    if (sessao.estaAutenticado() && topo == null) return false
     return !precisa || conferida == topo?.id
 }

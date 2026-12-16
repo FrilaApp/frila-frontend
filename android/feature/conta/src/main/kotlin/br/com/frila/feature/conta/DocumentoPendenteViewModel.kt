@@ -42,12 +42,12 @@ class DocumentoPendenteViewModel(
     fun carregar(): kotlinx.coroutines.Job {
         carregamento?.takeIf { it.isActive }?.let { return it }
         return trabalho.launch {
-        _estado.update { it.copy(carregando = true, erro = null) }
-        try {
-            val usuario = withTimeout(8_000) { conta.minhaConta() }
-            _estado.update { it.copy(carregando = false, profissional = usuario.perfil == "profissional",
-                suspensa = usuario.estado == "suspensa", concluido = usuario.faltaDocumento == false) }
-        } catch (erro: Exception) { tratar(erro) }
+            _estado.update { it.copy(carregando = true, erro = null) }
+            try {
+                val usuario = withTimeout(8_000) { conta.minhaConta() }
+                _estado.update { it.copy(carregando = false, profissional = usuario.perfil == "profissional",
+                    suspensa = usuario.estado == "suspensa", concluido = usuario.faltaDocumento == false) }
+            } catch (erro: Exception) { tratar(erro) }
         }.also { carregamento = it }
     }
 

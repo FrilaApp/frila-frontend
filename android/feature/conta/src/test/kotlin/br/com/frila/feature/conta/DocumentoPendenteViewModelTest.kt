@@ -6,13 +6,10 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runCurrent
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class DocumentoPendenteViewModelTest {
     private fun usuario(falta: Boolean = true, perfil: String = "profissional", estado: String = "ativa") =
         """{"id":"u1","perfil":"$perfil","nome":"Pessoa Sintética","email":"p@example.test","nascimento":"1990-01-01","estado":"$estado","falta_documento":$falta}"""

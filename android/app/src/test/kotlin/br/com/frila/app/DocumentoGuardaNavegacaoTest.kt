@@ -14,6 +14,7 @@ import br.com.frila.core.rede.*
 import br.com.frila.core.seguranca.*
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CompletableDeferred
 import java.util.Base64
 import org.junit.Assert.*
@@ -36,9 +37,9 @@ class DocumentoGuardaNavegacaoTest {
         val payload = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"u1"}""".toByteArray())
         salvarSessao(Sessao("sintetico.$payload.assinatura", "refresh-sintetico", "bearer", 3600))
     }
-    private fun montar(guarda: GuardaDocumento, ligado: Boolean = true) {
+    private fun montar(guarda: GuardaDocumento, ligado: Boolean = true, turnos: ServicoTurnos? = null) {
         rule.setContent {
-            KoinApplication(application = { modules(module { single { fila } }) }) {
+            KoinApplication(application = { modules(module { single { fila }; if (turnos != null) single { turnos } }) }) {
                 nav = rememberNavController()
                 val liberado = conferirDocumentoDaRota(ligado, guarda, nav, sessao, StatusConectividade.CONECTADO)
                 CompositionLocalProvider(LocalDocumentoLiberado provides liberado) {
@@ -76,10 +77,37 @@ class DocumentoGuardaNavegacaoTest {
     }
 
     @Test
-    fun expirarJanelaReavaliaSemTrocarRotaEOffNaoConsulta() {
+    fun expirarJanelaReavaliaSemTrocarRota() {
         val guarda = mockk<GuardaDocumento>()
         coEvery { guarda.avaliar(any(), any()) } returnsMany listOf(DecisaoDocumento(reavaliarEmMs = 10), DecisaoDocumento(Rotas.DOCUMENTO))
         montar(guarda)
         rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.DOCUMENTO }
     }
+    @Test
+    fun checkoutOnlineReavaliaPeloServico() {
+        var terminou = false
+        val cliente = ClienteSupabase("https://sintetico.test", "chave", engine = io.ktor.client.engine.mock.MockEngine {
+            terminou = true
+            respond("""{"turno_id":"t1","tipo":"checkout","verificacao":"pendente","registrado_em":"2026-12-16T12:00:00Z"}""",
+                io.ktor.http.HttpStatusCode.OK, io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "application/json"))
+        })
+        val guarda = mockk<GuardaDocumento>()
+        coEvery { guarda.avaliar(any(), any()) } answers { if (terminou) DecisaoDocumento(Rotas.DOCUMENTO) else DecisaoDocumento() }
+        val turnos = ServicoTurnos(cliente)
+        try {
+            montar(guarda, turnos = turnos)
+            rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Presença liberada")).fetchSemanticsNodes().isNotEmpty() }
+            kotlinx.coroutines.runBlocking { turnos.fazerCheckout("t1", null, "2026-12-16T12:00:00Z") }
+            rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.DOCUMENTO }
+        } finally { cliente.close() }
+    }
+
+    @Test
+    fun flagOffNaoConsultaGuarda() {
+        val guarda = mockk<GuardaDocumento>()
+        montar(guarda, ligado = false)
+        rule.onNodeWithText("Presença liberada").assertExists()
+        io.mockk.coVerify(exactly = 0) { guarda.avaliar(any(), any()) }
+    }
+
 }

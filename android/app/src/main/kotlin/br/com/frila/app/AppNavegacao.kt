@@ -608,6 +608,7 @@ fun AppNavegacao(
             // Com a barra de abas embaixo, é ela que recua para a barra de navegação do sistema: a tela não recua de novo.
             .then(if (comBarraDaRaiz) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
     ) {
+        if (!documentoLiberado) androidx.compose.material3.Text("Conferindo sua conta…", modifier = Modifier.align(Alignment.Center))
         NavHost(navController = navController, startDestination = destinoInicial) {
             composable(Rotas.ENTRADA) {
                 val koin = getKoin()
@@ -1582,22 +1583,30 @@ fun AppNavegacao(
             }
 
             composable(Rotas.DOCUMENTO) {
-                if (loginDocumentoAtivo) {
-                    val vm: br.com.frila.feature.conta.DocumentoPendenteViewModel = koinViewModel()
-                    val estado by vm.estado.collectAsStateWithLifecycle()
-                    LaunchedEffect(estado.concluido, estado.suspensa, estado.semConta, estado.semSessao) {
-                        val destino = when {
-                            estado.suspensa -> Rotas.contaSuspensa()
-                            estado.semSessao -> { armazenamentoDeSessao.limparSessao(); Rotas.ENTRADA }
-                            estado.semConta -> Rotas.CADASTRO
-                            estado.concluido -> if (avaliadorDeDestino != null) Rotas.ABERTURA else Rotas.FEED
-                            else -> null
+                RotaProtegida(guardaBiometrico) {
+                    if (loginDocumentoAtivo) {
+                        val vm: br.com.frila.feature.conta.DocumentoPendenteViewModel = koinViewModel()
+                        val estado by vm.estado.collectAsStateWithLifecycle()
+                        LaunchedEffect(estado.concluido, estado.suspensa, estado.semConta, estado.semSessao) {
+                            val destino = when {
+                                estado.suspensa -> Rotas.contaSuspensa()
+                                estado.semSessao -> { armazenamentoDeSessao.limparSessao(); Rotas.ENTRADA }
+                                estado.semConta -> Rotas.CADASTRO
+                                estado.concluido -> if (avaliadorDeDestino != null) Rotas.ABERTURA else Rotas.FEED
+                                else -> null
+                            }
+                            if (destino != null) navController.navigate(destino) { popUpTo(Rotas.DOCUMENTO) { inclusive = true } }
                         }
-                        if (destino != null) navController.navigate(destino) { popUpTo(Rotas.DOCUMENTO) { inclusive = true } }
+                        br.com.frila.feature.conta.TelaDocumentoPendente(vm,
+                            aoSair = { armazenamentoDeSessao.limparSessao(); irParaEntrada() },
+                            aoExcluir = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) })
+                    } else {
+                        LaunchedEffect(Unit) {
+                            navController.navigate(if (avaliadorDeDestino != null) Rotas.ABERTURA else Rotas.FEED) {
+                                popUpTo(Rotas.DOCUMENTO) { inclusive = true }
+                            }
+                        }
                     }
-                    br.com.frila.feature.conta.TelaDocumentoPendente(vm,
-                        aoSair = { armazenamentoDeSessao.limparSessao(); irParaEntrada() },
-                        aoExcluir = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) })
                 }
             }
 
