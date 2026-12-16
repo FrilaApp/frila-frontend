@@ -78,6 +78,12 @@ try {
   const entrar = await fetch(`${BASE}/app/entrar`);
   const htmlDoEntrar = await entrar.text();
   confere("GET /app/entrar mostra o formulário e não vai para buscador", entrar.status === 200 && htmlDoEntrar.includes('name="email"') && htmlDoEntrar.includes('content="noindex"'));
+  const retorno = await fetch(`${BASE}/app/auth/callback?code=fixture-do-codigo&tx=fixture-da-transacao`, { redirect: "manual" });
+  const retornoHtml = await retorno.text();
+  confere("callback do Android responde no Worker sem repassar parâmetros", retorno.status === 200 &&
+    retornoHtml.includes('href="/app/entrar"') && !retornoHtml.includes("fixture-") && !retorno.headers.has("location"));
+  confere("callback do Android exclui cache, referência e indexação", retorno.headers.get("cache-control") === "no-store" &&
+    retorno.headers.get("referrer-policy") === "no-referrer" && retorno.headers.get("x-robots-tag") === "noindex, nofollow");
   const forjado = await fetch(`${BASE}/app/entrar`, { method: "POST", redirect: "manual", headers: { Origin: "https://outro.example" }, body: new URLSearchParams({ email: "a@b.co", intencao: "pedir" }) });
   confere("envio vindo de outro site é recusado (403)", forjado.status === 403, String(forjado.status));
   const semOrigem = await fetch(`${BASE}/app/sair`, { method: "POST", redirect: "manual" });

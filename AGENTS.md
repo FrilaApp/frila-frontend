@@ -2,7 +2,7 @@
 
 Apps do **Frila**: `iOS/` (SwiftUI, iOS 17+, a plataforma principal) e `android/` (Kotlin, em construção). Português do Brasil em tudo: código de domínio, commits, PRs e documentos. Vale para pessoa e agente, de qualquer ferramenta; pedido do sócio na conversa vale mais que este arquivo.
 
-**O que o Frila é hoje:** [`frila-docs/produto/AGORA.md`](https://github.com/FrilaApp/frila-docs/blob/main/produto/AGORA.md) (repositório privado do time). Vale, nesta ordem: a decisão mais recente dos sócios, o AGORA (e os módulos dele), o que está no ar e, por último, documento antigo. O que está em `iOS/Docs/historico/` não vale como regra. Doc não trava código: se divergirem, vale a decisão mais recente e o doc se corrige depois.
+**O que o Frila é hoje:** [`frila-docs/produto/AGORA.md`](https://github.com/FrilaApp/frila-docs/blob/main/produto/AGORA.md) (repositório privado do time). Vale, nesta ordem: a decisão mais recente dos sócios, o AGORA (e os módulos dele), o que está no ar e, por último, documento antigo. Doc não trava código: se divergirem, vale a decisão mais recente e o doc se corrige depois.
 
 ## Rodar e testar (a partir de `iOS/`)
 ```bash

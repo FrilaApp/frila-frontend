@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
@@ -41,6 +42,21 @@ class TelaCadastroTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun cadastroNaoPedeTelefoneENaoDependeDeleParaHabilitarOEnvio() {
+        val viewModel = CadastroViewModel(hoje = { DataCivil.de(2026, 11, 16) })
+        viewModel.aoMudarNome("Pessoa Sintética")
+        viewModel.aoMudarCpf("52998224725")
+        viewModel.aoMudarNascimento(DataCivil.de(2000, 6, 15))
+        viewModel.aoMudarAceiteDeTermos(true)
+        rule.setContent { FrilaTheme { TelaCadastro(viewModel = viewModel, aoConcluir = {}) } }
+
+        rule.onNodeWithText("Telefone com DDD").assertDoesNotExist()
+        rule.onNodeWithText("(00) 00000-0000").assertDoesNotExist()
+        rule.onNodeWithTag("cadastro-telefone").assertDoesNotExist()
+        rule.onNodeWithText("Concluir cadastro").assertIsEnabled()
+    }
 
     @Test
     fun tituloPossuiSemanticaDeCabecalho() {
@@ -90,7 +106,7 @@ class TelaCadastroTest {
             apiKey = "chave-teste",
             engine = MockEngine {
                 respond(
-                    """{"id":"u1","perfil":"contratante","nome":"Casa de Teste","telefone":"+5511987654321","email":"c@exemplo.com","nascimento":"2000-06-15","estado":"ativa"}""",
+                    """{"id":"u1","perfil":"contratante","nome":"Casa de Teste","email":"c@exemplo.com","nascimento":"2000-06-15","estado":"ativa"}""",
                     HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"),
                 )
             },
@@ -107,7 +123,6 @@ class TelaCadastroTest {
             viewModel.aoEscolherPerfil(PerfilDaConta.CONTRATANTE)
             viewModel.aoMudarNome("Casa de Teste")
             viewModel.aoMudarCpf("52998224725")
-            viewModel.aoMudarTelefone("11987654321")
             viewModel.aoMudarNascimento(DataCivil.de(2000, 6, 15))
             viewModel.aoMudarAceiteDeTermos(true)
             viewModel.concluirCadastro()
@@ -200,7 +215,6 @@ class TelaCadastroTest {
         rule.setContent { FrilaTheme { TelaCadastro(viewModel = viewModel, aoConcluir = {}) } }
         viewModel.aoMudarNome("Profissional de Teste")
         viewModel.aoMudarCpf("52998224725")
-        viewModel.aoMudarTelefone("11987654321")
         viewModel.aoMudarNascimento(br.com.frila.core.dominio.modelo.DataCivil(java.time.LocalDate.of(2000, 6, 15)))
 
         viewModel.concluirCadastro()

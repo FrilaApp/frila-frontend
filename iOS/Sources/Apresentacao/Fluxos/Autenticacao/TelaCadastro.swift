@@ -11,7 +11,6 @@ public struct TelaCadastro: View {
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @FocusState private var focoNoNome: Bool
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
-    @State private var telefoneEmEdicao = false
     @State private var nascimentoEmEdicao = false
     @Bindable var viewModel: CadastroViewModel
     var aoConcluir: (DestinoAposEntrada) -> Void
@@ -51,12 +50,6 @@ public struct TelaCadastro: View {
         }
         .onChange(of: viewModel.nome) { _, _ in
             if viewModel.campoComErro == .nome {
-                viewModel.campoComErro = nil
-                viewModel.erro = nil
-            }
-        }
-        .onChange(of: viewModel.telefone) { _, _ in
-            if viewModel.campoComErro == .telefone {
                 viewModel.campoComErro = nil
                 viewModel.erro = nil
             }
@@ -143,7 +136,7 @@ public struct TelaCadastro: View {
 
             // Aviso de perfil fixo na conta (RN25)
             AvisoFrila(
-                "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail. O telefone pode ser o mesmo.",
+                "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail.",
                 tom: .alerta
             )
             .accessibilityIdentifier("cadastro-aviso-fixo")
@@ -168,35 +161,6 @@ public struct TelaCadastro: View {
                 }
             }
             .id(CadastroViewModel.CampoCadastro.nome)
-
-            VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                rotuloDoCampo("Telefone com WhatsApp")
-
-                CampoMascara(
-                    texto: $viewModel.telefone,
-                    placeholder: String(localized: "(61) 9 0000-0000", bundle: bundleApresentacao),
-                    rotuloAcessibilidade: String(localized: "Telefone com WhatsApp", bundle: bundleApresentacao),
-                    identificadorAcessibilidade: "cadastro-telefone",
-                    teclado: .phonePad,
-                    tipoConteudo: .telephoneNumber,
-                    emEdicao: $telefoneEmEdicao,
-                    formatar: CadastroViewModel.formatarTelefone
-                )
-                .caixaDoCampoFrila(emFoco: telefoneEmEdicao)
-                .accessibilityLabel(Text("Telefone com WhatsApp", bundle: bundleApresentacao))
-                .frilaFormField(id: "cadastro-telefone", isFocused: telefoneEmEdicao, onDismiss: { telefoneEmEdicao = false })
-                .accessibilityIdentifier("cadastro-telefone")
-
-                if viewModel.campoComErro == .telefone, let erro = viewModel.erro {
-                    textoDeErroDoCampo(erro, identificador: "cadastro-erro-telefone")
-                }
-
-                Text("A outra parte só vê o seu número depois que o turno é confirmado.", bundle: bundleApresentacao)
-                    .font(FrilaTipo.legenda)
-                    .foregroundStyle(FrilaCor.textoSecundario)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .id(CadastroViewModel.CampoCadastro.telefone)
 
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 rotuloDoCampo("Data de nascimento")

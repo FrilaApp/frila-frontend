@@ -937,7 +937,7 @@ fun AppNavegacao(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
                                 aoAbrirPerfilDaCasa = { navController.navigate(Rotas.perfilDaCasa(it)) },
-                                aoNavegarParaConfirmada = { vagaConfirmada, _ ->
+                                aoNavegarParaConfirmada = { vagaConfirmada ->
                                     navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id), vagaConfirmada)
                                 },
                                 aoNavegarParaConflito = { vagaConflito ->
@@ -991,7 +991,7 @@ fun AppNavegacao(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
                                 aoAbrirPerfilDaCasa = { navController.navigate(Rotas.perfilDaCasa(it)) },
-                                aoNavegarParaConfirmada = { vagaConfirmada, _ ->
+                                aoNavegarParaConfirmada = { vagaConfirmada ->
                                     navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id), vagaConfirmada)
                                 },
                                 aoNavegarParaConflito = { vagaConflito ->

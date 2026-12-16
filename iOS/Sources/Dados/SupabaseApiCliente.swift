@@ -84,6 +84,15 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             try await cliente.auth.signInWithOTP(email: email, shouldCreateUser: false)
         } catch is CancellationError {
             throw CancellationError()
+        } catch let authError as AuthError {
+            // Qualquer 4xx exceto 429 (ex.: 422 `otp_disabled`/`signup_disabled`) retorna de forma neutra,
+            // igual à Web e ao Android, para avançar à tela do código sem revelar se a conta existe.
+            if case let .api(_, _, _, resposta) = authError,
+               (400..<500).contains(resposta.statusCode),
+               resposta.statusCode != 429 {
+                return
+            }
+            throw mapear(authError)
         } catch {
             throw mapear(error)
         }
@@ -760,11 +769,6 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
     }
 
-    public func contatoDoTurno(id: UUID) async throws -> Contato {
-        let resposta: ContratoAPI.ContatoDTO = try await rpc("contato_do_turno", params: ContratoAPI.ID("turno_id", id))
-        return resposta.dominio()
-    }
-
     public func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho {
         let resposta: ContratoAPI.ResultadoACaminhoDTO = try await rpc("avisar_a_caminho", params: ContratoAPI.ID("turno_id", turnoID))
         return resposta.dominio()
@@ -1119,7 +1123,6 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         "candidatos_da_vaga",
         "minhas_vagas",
         "meus_turnos",
-        "contato_do_turno",
         "situacao_da_conta",
         "estado_autenticacao",
         "historico_profissional",

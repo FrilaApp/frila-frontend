@@ -38,7 +38,7 @@ object TextosSuporte {
     const val BLOQUEIO_TITULO = "Bloquear este perfil?"
     const val BLOQUEIO_EFEITO =
         "Vocês não voltam a se cruzar em notificações, listas ou candidaturas. " +
-            "O bloqueio vale para todo o estabelecimento."
+            "O bloqueio vale para todo o estabelecimento e você pode desfazer quando quiser no seu perfil."
     const val CANCELAR = "Cancelar"
     const val INDISPONIVEL = "Perfil indisponível"
     const val ERRO_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
