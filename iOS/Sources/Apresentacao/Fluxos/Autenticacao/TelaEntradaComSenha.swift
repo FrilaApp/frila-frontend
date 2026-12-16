@@ -7,10 +7,14 @@ public struct TelaEntradaComSenha: View {
     var aoEsqueciSenha: (String) -> Void
     var aoConcluir: (DestinoCodigo) -> Void
 
+    @Environment(\.colorScheme) private var esquemaDeCores
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.verticalSizeClass) private var classeVertical
     @FocusState private var campoFocado: Campo?
     @State private var senhaFocada: Bool = false
     @State private var senhaVisivel: Bool = false
+    @State private var tecladoAberto: Bool = false
     @State private var tarefaDeEntrada: Task<Void, Never>?
 
     private enum Campo: Hashable {
@@ -38,17 +42,26 @@ public struct TelaEntradaComSenha: View {
                         .frame(height: 32)
                         .destinoDoRotuloDaAbertura()
 
-                    VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                        Text("Entrar com senha", bundle: bundleApresentacao)
-                            .font(FrilaTipo.tituloDaTela)
-                            .foregroundStyle(FrilaCor.texto)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
+                        if IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: esquemaDeCores, tamanhoDoTexto: tamanhoDoTexto, classeVertical: classeVertical) {
+                            IlustracaoDeBoasVindas(ativa: !tecladoAberto)
+                                .frame(maxWidth: .infinity, maxHeight: 180)
+                                .mask { IlustracaoDeBoasVindas.esmaecimentoDaBase }
+                                .accessibilityHidden(true)
+                        }
 
-                        Text("Use o e-mail da sua conta e a senha cadastrada.", bundle: bundleApresentacao)
-                            .font(FrilaTipo.apoio)
-                            .foregroundStyle(FrilaCor.textoSecundario)
-                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                            Text("Entrar com senha", bundle: bundleApresentacao)
+                                .font(FrilaTipo.tituloDaTela)
+                                .foregroundStyle(FrilaCor.texto)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+
+                            Text("Use o e-mail da sua conta e a senha cadastrada.", bundle: bundleApresentacao)
+                                .font(FrilaTipo.apoio)
+                                .foregroundStyle(FrilaCor.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
@@ -174,6 +187,8 @@ public struct TelaEntradaComSenha: View {
             }
             .frilaKeyboardDismissScope()
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tecladoAberto = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tecladoAberto = false }
         .onChange(of: viewModel.email) { _, _ in viewModel.erro = nil }
         .onChange(of: viewModel.senha) { _, _ in viewModel.erro = nil }
         .onChange(of: scenePhase) { _, novaFase in

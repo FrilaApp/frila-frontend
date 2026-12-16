@@ -33,6 +33,7 @@ import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.feature.entrada.entrada.IlustracaoDeBoasVindas
 
 private const val ERRO_EMAIL_INVALIDO = "Informe um e-mail válido."
 
@@ -96,13 +97,16 @@ fun TelaCriarConta(
                 ),
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                TituloDaTela("Criar conta")
-                Text(
-                    text = "Confirmamos seu e-mail com um código de 6 dígitos uma única vez. Depois você cria sua senha para os próximos acessos.",
-                    style = FrilaTipo.apoio,
-                    color = cores.tintaSuave,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
+                IlustracaoDeBoasVindas()
+                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                    TituloDaTela("Criar conta")
+                    Text(
+                        text = "Confirmamos seu e-mail com um código de 6 dígitos uma única vez. Depois você cria sua senha para os próximos acessos.",
+                        style = FrilaTipo.apoio,
+                        color = cores.tintaSuave,
+                    )
+                }
             }
 
             CampoDeTexto(

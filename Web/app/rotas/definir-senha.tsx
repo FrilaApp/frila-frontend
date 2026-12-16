@@ -1,6 +1,7 @@
 import { Form, redirect, useNavigation } from "react-router";
 
 import { CampoDeSenha } from "../componentes/campo-de-senha";
+import { IlustracaoDeBoasVindas } from "../componentes/ilustracao-de-boas-vindas";
 import { lerMinhaConta } from "../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente, emailsDeDemonstracao } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
@@ -139,6 +140,7 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
 
       <Form method="post" className="flex flex-col gap-4" noValidate>
         <input type="hidden" name="origem" value={origem} />
+        <IlustracaoDeBoasVindas />
         <h1 className="font-titulo text-3xl font-bold">{textosDaTela.titulo}</h1>
         <p className="text-tinta-suave">{textosDaTela.corpo}</p>
 

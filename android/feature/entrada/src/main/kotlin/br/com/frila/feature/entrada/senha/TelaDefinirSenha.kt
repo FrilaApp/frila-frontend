@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
@@ -75,6 +76,7 @@ import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.feature.entrada.entrada.IlustracaoDeBoasVindas
 
 /**
  * Tela de criação ou atualização de senha na sessão autenticada atual (`PUT /auth/v1/user`),
@@ -132,13 +134,16 @@ fun TelaDefinirSenha(
                 ),
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                TituloDaTela("Definir senha")
-                Text(
-                    text = "Crie uma senha para esta conta. Nos próximos acessos você entrará usando seu e-mail e esta senha.",
-                    style = FrilaTipo.apoio,
-                    color = cores.tintaSuave,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
+                IlustracaoDeBoasVindas(alturaMaxima = 104.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                    TituloDaTela("Definir senha")
+                    Text(
+                        text = "Crie uma senha para esta conta. Nos próximos acessos você entrará usando seu e-mail e esta senha.",
+                        style = FrilaTipo.apoio,
+                        color = cores.tintaSuave,
+                    )
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco)) {

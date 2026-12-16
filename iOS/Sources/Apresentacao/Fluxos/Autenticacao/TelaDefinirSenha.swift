@@ -29,7 +29,10 @@ public struct TelaDefinirSenha: View {
     @State private var viewModel: DefinirSenhaViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var esquemaDeCores
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.verticalSizeClass) private var classeVertical
 
     private let permitirPular: Bool
     private let aoConcluir: (() -> Void)?
@@ -37,6 +40,7 @@ public struct TelaDefinirSenha: View {
     @State private var campoFocado: Campo?
     @State private var visibilidade = EstadoVisibilidadeDeSenha()
     @State private var focoCampos = FocoCamposSenha()
+    @State private var tecladoAberto = false
 
     private enum Campo: Hashable {
         case senha
@@ -68,17 +72,26 @@ public struct TelaDefinirSenha: View {
         ScrollViewReader { scrollProxy in
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                    Text("Definir senha", bundle: bundleApresentacao)
-                        .font(FrilaTipo.tituloDaTela)
-                        .foregroundStyle(FrilaCor.texto)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
+                    if IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: esquemaDeCores, tamanhoDoTexto: tamanhoDoTexto, classeVertical: classeVertical) {
+                        IlustracaoDeBoasVindas(ativa: !tecladoAberto)
+                            .frame(maxWidth: .infinity, maxHeight: 180)
+                            .mask { IlustracaoDeBoasVindas.esmaecimentoDaBase }
+                            .accessibilityHidden(true)
+                    }
 
-                    Text("Crie ou atualize a senha desta conta para entrar sem depender do código por e-mail. Você continua podendo usar o código quando quiser.", bundle: bundleApresentacao)
-                        .font(FrilaTipo.apoio)
-                        .foregroundStyle(FrilaCor.textoSecundario)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                        Text("Definir senha", bundle: bundleApresentacao)
+                            .font(FrilaTipo.tituloDaTela)
+                            .foregroundStyle(FrilaCor.texto)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+
+                        Text("Crie ou atualize a senha desta conta para entrar sem depender do código por e-mail. Você continua podendo usar o código quando quiser.", bundle: bundleApresentacao)
+                            .font(FrilaTipo.apoio)
+                            .foregroundStyle(FrilaCor.textoSecundario)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
@@ -210,6 +223,8 @@ public struct TelaDefinirSenha: View {
             .accessibilityIdentifier("definir-senha-salvar")
         }
         .frilaKeyboardDismissScope()
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tecladoAberto = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tecladoAberto = false }
         .onChange(of: viewModel.senha) { _, _ in viewModel.erro = nil }
         .onChange(of: viewModel.confirmacao) { _, _ in viewModel.erro = nil }
         .onChange(of: scenePhase) { _, novaFase in

@@ -9,7 +9,9 @@ public struct TelaEntrada: View {
     var aoAvancarParaCodigo: (String) -> Void
     var aoEntrarComSenha: ((String) -> Void)?
 
+    @Environment(\.colorScheme) private var esquemaDeCores
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.verticalSizeClass) private var classeVertical
     @State private var erroLocal: String?
     @State private var controleDoCampo = ControleDoCampoEmail()
     /// Com o teclado aberto (aqui ou na tela do código, por cima), a arte para de flutuar.
@@ -36,8 +38,8 @@ public struct TelaEntrada: View {
                             .destinoDoRotuloDaAbertura()
                         // A arte e o título formam um bloco: a base da arte esmaece no fundo e o título começa logo abaixo.
                         VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
-                            // Com texto grande a arte sai: é decorativa e empurraria o campo para fora da primeira tela.
-                            if !tamanhoDoTexto.isAccessibilitySize {
+                            // No tema escuro, em texto grande ou altura compacta a arte sai para priorizar o formulário.
+                            if IlustracaoDeBoasVindas.deveExibir(esquemaDeCores: esquemaDeCores, tamanhoDoTexto: tamanhoDoTexto, classeVertical: classeVertical) {
                                 arte
                             }
                             cabecalho
