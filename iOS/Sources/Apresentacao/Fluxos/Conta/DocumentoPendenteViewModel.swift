@@ -1,0 +1,119 @@
+import Foundation
+import FrilaDominio
+import Observation
+
+/// A cobrança de documento é local. Nunca entra no sincronizador nem envolve as RPCs de presença.
+@MainActor @Observable
+public final class DocumentoPendenteViewModel {
+    public var documento = ""
+    public private(set) var conta: Conta?
+    public private(set) var ativo = false
+    public private(set) var presencaLiberada = false
+    public private(set) var salvando = false
+    public private(set) var erro: String?
+    public private(set) var suspensao: SituacaoDaConta?
+    private var turnos: [Turno] = []
+    private var presencaIndisponivel = false
+    private var geracao = UUID()
+    private let api: any ApiCliente
+    private let relogio: any Relogio
+
+    public init(api: any ApiCliente, relogio: any Relogio = RelogioDoSistema()) {
+        self.api = api
+        self.relogio = relogio
+    }
+
+    public var exigeDocumento: Bool { ativo && conta?.faltaDocumento == true && !presencaLiberada && suspensao == nil }
+
+    public func reiniciar() {
+        geracao = UUID()
+        conta = nil
+        ativo = false
+        presencaLiberada = false
+        suspensao = nil
+        documento = ""
+        erro = nil
+        turnos = []
+        presencaIndisponivel = false
+        salvando = false
+    }
+
+    /// Ausência de pendência conhecida libera o conteúdo imediatamente, antes de qualquer await.
+    /// Os turnos já convertidos pelo cliente usam os instantes com fuso do contrato; não reinterpretamos strings.
+    public func atualizar(repositorio: any TurnoRepositorio, fila: (any FilaDeAcoes)?, consultarRede: Bool) async {
+        guard !salvando else { return }
+        let atual = geracao
+        let pendentes = (try? await fila?.pendentes()) ?? []
+        guard atual == geracao, !Task.isCancelled else { return }
+        presencaLiberada = presencaIndisponivel || Self.liberaPresenca(turnos: turnos, pendentes: pendentes, contaID: conta?.id, agora: relogio.agora)
+        guard consultarRede else { return }
+        do {
+            let configuracao = try await PrazoDaAbertura.esperar(.seconds(8)) { [api] in try await api.configuracaoDoApp() }
+            guard atual == geracao, !Task.isCancelled else { return }
+            ativo = configuracao.recursos.documentoProfissionalObrigatorio
+            guard ativo else { return }
+            let lida = try await PrazoDaAbertura.esperar(.seconds(8)) { [api] in try await api.minhaConta() }
+            guard atual == geracao, !Task.isCancelled else { return }
+            // Só quem tem pendência conhecida precisa consultar turnos para decidir sobre a cobrança.
+            if lida.faltaDocumento == true, lida.perfil == .profissional {
+                if let novos = try? await PrazoDaAbertura.esperar(.seconds(8), { try await repositorio.meusTurnos() }) {
+                    guard atual == geracao, !Task.isCancelled else { return }
+                    turnos = novos
+                    presencaIndisponivel = false
+                } else {
+                    // Sem conseguir conferir presença, preserva o acesso aos turnos e à fila offline.
+                    presencaIndisponivel = true
+                    presencaLiberada = true
+                    conta = lida
+                    return
+                }
+            }
+            guard atual == geracao, !Task.isCancelled else { return }
+            conta = lida
+            presencaLiberada = Self.liberaPresenca(turnos: turnos, pendentes: pendentes, contaID: lida.id, agora: relogio.agora)
+        } catch {
+            guard atual == geracao, !Task.isCancelled else { return }
+            await tratarSuspensao(erro: error, geracao: atual)
+        }
+    }
+
+    public static func liberaPresenca(turnos: [Turno], pendentes: [AcaoPendente], contaID: UUID?, agora: Date) -> Bool {
+        if pendentes.contains(where: { ($0.tipo == .checkin || $0.tipo == .checkout) && ($0.contaID == nil || $0.contaID == contaID) }) { return true }
+        return turnos.contains {
+            !$0.cancelado && $0.checkout == nil
+                && agora >= $0.vaga.periodo.inicio.addingTimeInterval(-3600)
+                && agora <= $0.vaga.periodo.fim.addingTimeInterval(3600)
+        }
+    }
+
+    public func salvar() async {
+        guard !salvando else { return }
+        geracao = UUID()
+        let atual = geracao
+        salvando = true
+        erro = nil
+        defer { if atual == geracao { salvando = false } }
+        do {
+            let valor = documento
+            let atualizada = try await PrazoDaAbertura.esperar(.seconds(8)) { [api] in try await api.informarDocumento(valor) }
+            guard atual == geracao, !Task.isCancelled else { return }
+            conta = atualizada
+            documento = ""
+        } catch {
+            guard atual == geracao, !Task.isCancelled else { return }
+            if let tipado = error as? ErroDaApi, tipado.codigoOriginal == "documento_ja_em_uso" {
+                self.erro = String(localized: "Este documento já está em uso. Procure o suporte.", bundle: bundleApresentacao)
+            } else {
+                self.erro = MensagemDoErroAPI.texto((error as? ErroDaApi) ?? ErroDaApi(codigo: .respostaInvalida))
+            }
+            await tratarSuspensao(erro: error, geracao: atual)
+        }
+    }
+
+    private func tratarSuspensao(erro: Error, geracao atual: UUID) async {
+        guard let tipado = erro as? ErroDaApi, tipado.codigo == .semPermissao, tipado.detalhes == "conta_suspensa" else { return }
+        if let situacao = try? await PrazoDaAbertura.esperar(.seconds(8), { [api] in try await api.situacaoDaConta() }), atual == geracao, !Task.isCancelled {
+            suspensao = situacao
+        }
+    }
+}

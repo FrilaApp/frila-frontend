@@ -129,7 +129,9 @@ public struct DispositivoNoKeychainDoAparelho: ArmazenamentoDeDeviceToken {
     public func associar(documento: String, usuarioID: UUID) {
         guard let chaveDocumento = Self.chaveDoDocumento(documento) else { return }
         let chaveVinculo = Self.chaveDoVinculo(usuarioID: usuarioID)
-        let dados = Data(chaveDocumento.utf8)
+        var chaves = Set((obter(chave: chaveVinculo) ?? "").split(separator: "\n").map(String.init))
+        chaves.insert(chaveDocumento)
+        let dados = Data(chaves.sorted().joined(separator: "\n").utf8)
         _ = operacoes.secItemDelete(consulta(chave: chaveVinculo) as CFDictionary)
         var item = consulta(chave: chaveVinculo)
         item[kSecValueData as String] = dados
@@ -146,7 +148,9 @@ public struct DispositivoNoKeychainDoAparelho: ArmazenamentoDeDeviceToken {
         if operacoes.secItemCopyMatching(busca as CFDictionary, &resultado) == errSecSuccess,
            let dados = resultado as? Data,
            let chaveDocumento = String(data: dados, encoding: .utf8) {
-            _ = operacoes.secItemDelete(consulta(chave: chaveDocumento) as CFDictionary)
+            for chave in chaveDocumento.split(separator: "\n") {
+                _ = operacoes.secItemDelete(consulta(chave: String(chave)) as CFDictionary)
+            }
         }
         _ = operacoes.secItemDelete(consulta(chave: chaveVinculo) as CFDictionary)
     }
@@ -198,7 +202,7 @@ public struct DispositivoNoKeychainDoAparelho: ArmazenamentoDeDeviceToken {
 final class ArmazenamentoDeDeviceTokenEmMemoria: ArmazenamentoDeDeviceToken, @unchecked Sendable {
     private let trava = NSLock()
     private var tokens: [String: String] = [:]
-    private var documentosPorUsuario: [UUID: String] = [:]
+    private var documentosPorUsuario: [UUID: Set<String>] = [:]
 
     func salvar(token: String, email: String) throws {
         let chave = DispositivoNoKeychainDoAparelho.chaveDaConta(email: email)
@@ -246,13 +250,13 @@ final class ArmazenamentoDeDeviceTokenEmMemoria: ArmazenamentoDeDeviceToken, @un
 
     func associar(documento: String, usuarioID: UUID) {
         guard let chave = DispositivoNoKeychainDoAparelho.chaveDoDocumento(documento) else { return }
-        trava.withLock { documentosPorUsuario[usuarioID] = chave }
+        trava.withLock { _ = documentosPorUsuario[usuarioID, default: []].insert(chave) }
     }
 
     func removerDocumento(usuarioID: UUID) {
         trava.withLock {
-            if let chave = documentosPorUsuario.removeValue(forKey: usuarioID) {
-                tokens.removeValue(forKey: chave)
+            if let chaves = documentosPorUsuario.removeValue(forKey: usuarioID) {
+                for chave in chaves { tokens.removeValue(forKey: chave) }
             }
         }
     }

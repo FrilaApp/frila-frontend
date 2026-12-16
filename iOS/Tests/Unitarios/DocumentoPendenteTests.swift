@@ -1,0 +1,95 @@
+import Foundation
+@testable import FrilaApresentacao
+@testable import FrilaDados
+import FrilaDominio
+import Testing
+
+@MainActor @Suite("Documento pendente")
+struct DocumentoPendenteTests {
+    private let agora = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test("Sem pendência conhecida libera imediatamente; flag OFF ignora sinal do servidor")
+    func flagDesligada() async throws {
+        let api = ApiDocumento(ativo: false, falta: true)
+        let modelo = DocumentoPendenteViewModel(api: api)
+        #expect(!modelo.exigeDocumento)
+        await modelo.atualizar(repositorio: api, fila: nil, consultarRede: true)
+        #expect(!modelo.exigeDocumento)
+    }
+
+    @Test("Pendência conhecida cobra, salvar libera, reinício de conta apaga estado pessoal")
+    func salvarEReiniciar() async throws {
+        let api = ApiDocumento(ativo: true, falta: true)
+        let modelo = DocumentoPendenteViewModel(api: api)
+        await modelo.atualizar(repositorio: api, fila: nil, consultarRede: true)
+        #expect(modelo.exigeDocumento)
+        modelo.documento = "52998224725"
+        await modelo.salvar()
+        #expect(!modelo.exigeDocumento)
+        #expect(modelo.documento.isEmpty)
+        modelo.reiniciar()
+        #expect(modelo.conta == nil)
+        #expect(!modelo.exigeDocumento)
+    }
+
+    @Test("Sinal ausente é retrocompatível; DTO mantém o sinal ao alterar termos")
+    func dtoSinal() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000001","perfil":"profissional","nome":"Teste","email":"teste@exemplo.test","nascimento":"1990-01-01","estado":"ativa","falta_documento":true}"#
+        let conta = try ContratoAPI.decodificador().decode(ContratoAPI.UsuarioDTO.self, from: Data(json.utf8)).dominio()
+        #expect(conta.faltaDocumento == true)
+        #expect(conta.comTermosVersao("2026-11-16").faltaDocumento == true)
+        let antigo = json.replacingOccurrences(of: ",\"falta_documento\":true", with: "")
+        #expect(try ContratoAPI.decodificador().decode(ContratoAPI.UsuarioDTO.self, from: Data(antigo.utf8)).dominio().faltaDocumento == nil)
+    }
+
+    @Test("Janela abre pelo temporizador e fecha após presença; fila da mesma conta mantém acesso")
+    func janelaEFila() throws {
+        let vaga = VagaResumo(id: UUID(), funcao: "Teste", local: "Casa", regiaoAdministrativa: "Teste",
+                             periodo: try Periodo(inicio: agora.addingTimeInterval(3600), fim: agora.addingTimeInterval(7200)), valor: Dinheiro(centavos: 10000))
+        let turno = Turno(id: UUID(), posicaoID: UUID(), vaga: vaga,
+                          contraparte: PerfilPublico(id: UUID(), tipo: .estabelecimento, nome: "Casa", reputacao: Reputacao(positivas: 0, total: 0, taxaComparecimento: nil, turnosConsiderados: 0, turnosRealizados: 0)),
+                          verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false)
+        #expect(!DocumentoPendenteViewModel.liberaPresenca(turnos: [turno], pendentes: [], contaID: nil, agora: agora.addingTimeInterval(-1)))
+        #expect(DocumentoPendenteViewModel.liberaPresenca(turnos: [turno], pendentes: [], contaID: nil, agora: agora))
+        #expect(!DocumentoPendenteViewModel.liberaPresenca(turnos: [turno], pendentes: [], contaID: nil, agora: agora.addingTimeInterval(10801)))
+        let id = UUID()
+        let acao = AcaoPendente(tipo: .checkout, contaID: id, instanteDoToque: agora, chave: UUID())
+        #expect(DocumentoPendenteViewModel.liberaPresenca(turnos: [], pendentes: [acao], contaID: id, agora: agora))
+        #expect(!DocumentoPendenteViewModel.liberaPresenca(turnos: [], pendentes: [acao], contaID: UUID(), agora: agora))
+    }
+
+    @Test("Suspensa em minha_conta segue para contestação")
+    func suspensa() async throws {
+        let api = ApiDocumento(ativo: true, falta: true, suspensa: true)
+        #expect(try await DestinoDaConta.avaliar(api: api) == .contaSuspensa(api.situacao))
+        let modelo = DocumentoPendenteViewModel(api: api)
+        await modelo.atualizar(repositorio: api, fila: nil, consultarRede: true)
+        #expect(modelo.suspensao == api.situacao)
+        #expect(!modelo.exigeDocumento)
+    }
+}
+
+private final class ApiDocumento: ApiClienteEncaminhador, @unchecked Sendable {
+    let ativo: Bool
+    let falta: Bool
+    let suspensa: Bool
+    let situacao = SituacaoDaConta(estado: .suspensa, suspensao: nil)
+    init(ativo: Bool, falta: Bool, suspensa: Bool = false) {
+        self.ativo = ativo
+        self.falta = falta
+        self.suspensa = suspensa
+        super.init(base: ApiClienteEmMemoria(cenario: .contratante))
+    }
+    override func configuracaoDoApp() async throws -> ConfiguracaoApp {
+        ConfiguracaoApp(versaoMinima: "1.0", versaoRecomendada: "1.0", mensagem: nil, urlDaLoja: URL(string: "https://exemplo.test")!, recursos: RecursosDoApp(documentoProfissionalObrigatorio: ativo))
+    }
+    override func minhaConta() async throws -> Conta {
+        if suspensa { throw ErroDaApi(codigo: .semPermissao, detalhes: "conta_suspensa") }
+        return try conta(falta: falta)
+    }
+    override func informarDocumento(_ documento: String) async throws -> Conta { try conta(falta: false) }
+    override func situacaoDaConta() async throws -> SituacaoDaConta { situacao }
+    private func conta(falta: Bool) throws -> Conta {
+        Conta(id: UUID(), perfil: .contratante, nome: "Teste", email: "teste@exemplo.test", nascimento: try DataCivil("1990-01-01"), estado: .ativa, faltaDocumento: falta)
+    }
+}

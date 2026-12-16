@@ -638,6 +638,55 @@ struct AutenticacaoComSenhaTests {
         #expect(armazenamentoDispositivo.obter(email: "prof@exemplo.test") == "tok-vm-30d")
     }
 
+    @Test("Documento: flag OFF recusa entrada; Unicode não vira ASCII nem segue para OTP/recuperação")
+    @MainActor
+    func documentoFlagEUnicode() async {
+        let api = ApiClienteEmMemoria(cenario: .sucesso)
+        let vm = EntradaComSenhaViewModel(api: api, emailInicial: "52998224725")
+        vm.senha = "SenhaSintetica#2026"
+        #expect(await vm.entrar() == nil)
+        vm.documentoAtivo = true
+        for invalido in ["５２９９８２２４７２５", "12АBC34501DE35", "5299822472\n"] {
+            vm.email = invalido
+            #expect(await vm.entrar() == nil)
+            #expect(vm.identificadorParaCodigo.isEmpty)
+        }
+        #expect(await api.chamadasAEntrarComSenha == 0)
+    }
+
+    @Test("Documento: desafio não carrega documento na rota; erro OTP e reenvio preservam a confiança")
+    @MainActor
+    func documentoDesafioReenvioERevogacao() async throws {
+        let roteiro = RoteiroDeSenha()
+        let storage = ArmazenamentoDeDeviceTokenEmMemoria()
+        let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro, armazenamentoDeDispositivo: storage)
+        roteiro.respostaAutenticarSenha = .http(200, #"{"status":"desafio_otp","desafio_id":"doc-1","descartar_device_token":false}"#)
+        let vm = EntradaComSenhaViewModel(api: cliente, emailInicial: "12.ABC.345/01DE-35", documentoAtivo: true)
+        vm.senha = "SenhaSintetica#2026"
+        #expect(await vm.entrar() == .desafioOTP(email: "", desafioID: "doc-1"))
+        #expect(roteiro.corposAutenticarSenha.last?["email"] == nil)
+        #expect(roteiro.corposAutenticarSenha.last?["identificador"] as? String == "12.ABC.345/01DE-35")
+        roteiro.respostaConfirmarOTP = .http(422, #"{"code":"codigo_invalido","message":"codigo_invalido"}"#)
+        do {
+            _ = try await cliente.confirmarDispositivoOTP(origem: .loginDispositivo(desafioID: "doc-1"), codigo: "000000", lembrarDispositivo: true)
+            Issue.record("Código errado deveria falhar")
+        } catch {}
+        roteiro.respostaReenviarOTP = .http(200, #"{"ok":true,"desafio_id":"doc-2","reenviar_em_segundos":30}"#)
+        _ = try await cliente.reenviarDispositivoOTP(desafioID: "doc-1")
+        roteiro.respostaConfirmarOTP = .http(200, #"{"sessao":\#(RoteiroDeSenha.sessao("token-doc")),"precisa_definir_senha":false,"device_token":"tok-doc"}"#)
+        _ = try await cliente.confirmarDispositivoOTP(origem: .loginDispositivo(desafioID: "doc-2"), codigo: "123456", lembrarDispositivo: true)
+        #expect(storage.obter(documento: "12abc34501de35") == "tok-doc")
+        await cliente.sair(tokenFCM: nil)
+        #expect(storage.obter(documento: "12abc34501de35") == "tok-doc")
+        _ = try await cliente.entrarComSenha(identificador: "12abc34501de35", senha: "SenhaSintetica#2026")
+        #expect(roteiro.corposAutenticarSenha.last?["device_token"] as? String == "tok-doc")
+        roteiro.respostaConfirmarOTP = .http(200, #"{"sessao":\#(RoteiroDeSenha.sessao("token-doc-2")),"precisa_definir_senha":false,"device_token":"tok-doc-2"}"#)
+        _ = try await cliente.confirmarDispositivoOTP(origem: .loginDispositivo(desafioID: "doc-1"), codigo: "123456", lembrarDispositivo: true)
+        roteiro.respostaRevogarDispositivos = .http(200, #"{"ok":true,"dispositivos_revogados":2}"#)
+        _ = try await cliente.revogarDispositivos()
+        #expect(storage.obter(documento: "12abc34501de35") == nil)
+    }
+
     private static func criarClienteSupabase(
         roteiro: RoteiroDeSenha,
         armazenamentoDeDispositivo: ArmazenamentoDeDeviceTokenEmMemoria = ArmazenamentoDeDeviceTokenEmMemoria()

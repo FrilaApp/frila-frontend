@@ -1,6 +1,56 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Informe seu documento": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe seu documento"
+          }
+        }
+      }
+    },
+    "Para continuar, informe o documento da sua conta.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para continuar, informe o documento da sua conta."
+          }
+        }
+      }
+    },
+    "CPF/CNPJ": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPF/CNPJ"
+          }
+        }
+      }
+    },
+    "Salvar documento": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar documento"
+          }
+        }
+      }
+    },
+    "Este documento já está em uso. Procure o suporte.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este documento já está em uso. Procure o suporte."
+          }
+        }
+      }
+    },
     " avaliações indicam que trabalhariam lá de novo": {
       "localizations": {
         "pt-BR": {

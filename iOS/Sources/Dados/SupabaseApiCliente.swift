@@ -255,17 +255,22 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
 
     public func reenviarDispositivoOTP(desafioID: String) async throws -> ResultadoReenvioDispositivoOTP {
         do {
+            return try await filaDeSessao.executar { [self] in
             try Task.checkCancellation()
             let resposta: ContratoAPI.ReenviarDispositivoOTPRespostaDTO = try await cliente.functions.invoke(
                 "reenviar-dispositivo-otp",
                 options: FunctionInvokeOptions(body: ContratoAPI.ReenviarDispositivoOTPRequisicao(desafioID: desafioID)),
                 decoder: decodificador
             )
+            if let documento = documentoPorDesafio.removeValue(forKey: desafioID) {
+                documentoPorDesafio[resposta.desafioID] = documento
+            }
             return ResultadoReenvioDispositivoOTP(
                 desafioID: resposta.desafioID,
                 expiraEm: resposta.expiraEm.flatMap(ContratoAPI.instante),
                 reenviarEmSegundos: ConfiguracaoApp.normalizarCooldownOTP(resposta.reenviarEmSegundos)
             )
+            }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -1041,7 +1046,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     public func sair(tokenFCM: String?) async {
         if let tokenFCM { try? await removerDispositivo(tokenFCM: tokenFCM) }
         // Logout normal encerra apenas a sessão local e preserva o `device_token` de confiança (0.2.112).
-        try? await filaDeSessao.executar { [cliente] in
+        try? await filaDeSessao.executar { [self] in
+            documentoPorDesafio.removeAll()
             try? await cliente.auth.signOut(scope: .local)
         }
     }

@@ -463,6 +463,9 @@ private struct EntradaDoApp: View {
             }
         }
         #endif
+        .modifier(GuardaDeDocumento(api: api, repositorio: repositorioTurnos, fila: armazenamento,
+                                   habilitada: Self.temFluxo(destinoAtual) || destinoAtual == .funcoesEHorarios, contaID: contaID, sair: acaoDeSair,
+                                   abrirTurnos: { roteador.abrirMeusTurnos() }))
         .environment(permissaoDePush)
         .sheet(isPresented: $permissaoDePush.explicacaoVisivel) {
             TelaExplicacaoDoPush(modelo: permissaoDePush, perfil: destinoAtual == .contratante ? .contratante : .profissional)
