@@ -26,7 +26,7 @@ public struct FluxoDeEntrada: View {
     @State private var destinoAposDefinirSenha: DestinoCodigo?
     @State private var cadastroVM: CadastroViewModel?
     @State private var esperaPadraoOTPSegundos: Int = ConfiguracaoApp.cooldownPadraoOTPSegundos
-    @State private var documentoProfissionalAtivo = false
+    @State private var documentoProfissionalObrigatorio = false
 
     public init(
         api: any ApiCliente,
@@ -68,7 +68,7 @@ public struct FluxoDeEntrada: View {
                         rotaAtual = .codigo(email: email)
                     },
                     aoEntrarComSenha: { email in
-                        entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email, documentoAtivo: documentoProfissionalAtivo)
+                        entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email)
                         rotaAtual = .senha(email: email)
                     }
                 )
@@ -111,7 +111,7 @@ public struct FluxoDeEntrada: View {
                 } else {
                     EstadoCarregando()
                         .onAppear {
-                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email, documentoAtivo: documentoProfissionalAtivo)
+                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email)
                         }
                 }
             case let .desafioDispositivo(email, desafioID):
@@ -119,7 +119,7 @@ public struct FluxoDeEntrada: View {
                     TelaCodigo(
                         viewModel: codigoVM,
                         aoVoltar: {
-                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email, documentoAtivo: documentoProfissionalAtivo)
+                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: email)
                             rotaAtual = .senha(email: email)
                         },
                         aoConcluir: { destino in
@@ -144,7 +144,7 @@ public struct FluxoDeEntrada: View {
                     TelaRecuperacaoSenha(
                         viewModel: recuperacaoVM,
                         aoVoltar: { emailAtual in
-                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: emailAtual, documentoAtivo: documentoProfissionalAtivo)
+                            entradaComSenhaVM = EntradaComSenhaViewModel(api: api, emailInicial: emailAtual)
                             rotaAtual = .senha(email: emailAtual)
                         },
                         aoAvancarParaCodigo: { emailAtual in
@@ -217,8 +217,13 @@ public struct FluxoDeEntrada: View {
                 } else {
                     EstadoCarregando()
                         .onAppear {
-                            cadastroVM = CadastroViewModel(api: api, email: email, relogio: relogio, verificadorDeIdade: verificadorDeIdade,
-                                                           documentoProfissionalObrigatorio: documentoProfissionalAtivo)
+                            cadastroVM = CadastroViewModel(
+                                api: api,
+                                email: email,
+                                relogio: relogio,
+                                verificadorDeIdade: verificadorDeIdade,
+                                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio
+                            )
                         }
                 }
             }
@@ -226,9 +231,8 @@ public struct FluxoDeEntrada: View {
         .task {
             if let configuracao = try? await api.configuracaoDoApp() {
                 esperaPadraoOTPSegundos = configuracao.reenviarOTPEmSegundos
-                documentoProfissionalAtivo = configuracao.recursos.documentoProfissionalObrigatorio
-                entradaComSenhaVM?.documentoAtivo = documentoProfissionalAtivo
-                cadastroVM?.documentoProfissionalObrigatorio = documentoProfissionalAtivo
+                documentoProfissionalObrigatorio = configuracao.recursos.documentoProfissionalObrigatorio
+                cadastroVM?.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
             }
         }
     }
@@ -236,8 +240,13 @@ public struct FluxoDeEntrada: View {
     private func encaminharDestino(_ destino: DestinoCodigo) {
         switch destino {
         case let .cadastro(email):
-            cadastroVM = CadastroViewModel(api: api, email: email, relogio: relogio, verificadorDeIdade: verificadorDeIdade,
-                                           documentoProfissionalObrigatorio: documentoProfissionalAtivo)
+            cadastroVM = CadastroViewModel(
+                api: api,
+                email: email,
+                relogio: relogio,
+                verificadorDeIdade: verificadorDeIdade,
+                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio
+            )
             rotaAtual = .cadastro(email: email)
         case let .destino(destinoFinal):
             aoConcluir(destinoFinal)

@@ -1701,7 +1701,7 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
     /// Busca de profissionais e "Aceito chamadas diretas" (contrato 0.2.88). Só vale `true` com
     /// `chamadaDireta` também `true`. Desligado, o app esconde "Encontrar profissional" e a preferência.
     public let buscaProfissionais: Bool
-    /// Campo de CPF no cadastro profissional e entrada por documento (contrato 0.2.124). Ausente vale desligado.
+    /// Campo de CPF no cadastro profissional (contrato 0.2.124). Ausente vale desligado.
     public let documentoProfissionalObrigatorio: Bool
 
     public init(fotoDePerfil: Bool = false, chamadaDireta: Bool = false, perfilRico: Bool = false, checkinPorCodigo: Bool = false,

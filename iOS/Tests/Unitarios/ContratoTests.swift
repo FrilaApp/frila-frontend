@@ -187,7 +187,44 @@ struct ContratoTests {
     @Test("criar_conta manda termos_versao e nenhuma data de aceite")
     func criarConta() throws {
         let cadastro = CadastroConta(nome: "Ana Cunha", nascimento: try DataCivil("1998-04-12"), perfil: .profissional, versaoTermos: "2026-09-22")
-        #expect(try Self.objeto(ContratoAPI.CriarConta(cadastro)) == Self.fixture("requisicao-criar-conta"))
+        let corpo = try Self.objeto(ContratoAPI.CriarConta(cadastro))
+        let corpoLegado = corpo.mutableCopy() as! NSMutableDictionary
+        let fixture = try Self.fixture("requisicao-criar-conta")
+        corpoLegado.removeObject(forKey: "plataforma")
+        corpoLegado.removeObject(forKey: "versao_app")
+        #expect(corpoLegado == fixture)
+        #expect(corpo["documento"] == nil)
+        #expect(corpo["plataforma"] as? String == "ios")
+    }
+
+    @Test("criar_conta envia CPF opcional, plataforma iOS e versão do app")
+    func criarContaComDocumento() throws {
+        let cadastro = CadastroConta(
+            nome: "Ana Cunha",
+            nascimento: try DataCivil("1998-04-12"),
+            perfil: .profissional,
+            versaoTermos: "2026-11-16",
+            documento: "529.982.247-25"
+        )
+        let corpo = try Self.objeto(ContratoAPI.CriarConta(cadastro))
+        #expect(corpo["documento"] as? String == "529.982.247-25")
+        #expect(corpo["plataforma"] as? String == "ios")
+        #expect(corpo["versao_app"] != nil)
+    }
+
+    @Test("recurso de documento profissional ausente permanece desligado e reconhece o valor explícito")
+    func recursoDocumentoProfissionalComPadraoDesligado() throws {
+        let ausente = try JSONDecoder().decode(
+            ContratoAPI.RecursosDoAppDTO.self,
+            from: Data(#"{}"#.utf8)
+        )
+        let ligado = try JSONDecoder().decode(
+            ContratoAPI.RecursosDoAppDTO.self,
+            from: Data(#"{"documento_profissional_obrigatorio":true}"#.utf8)
+        )
+
+        #expect(!ausente.dominio().documentoProfissionalObrigatorio)
+        #expect(ligado.dominio().documentoProfissionalObrigatorio)
     }
 
     @Test("Usuario decodifica sem o campo, com nulo, com texto vazio e com o telefone legado", arguments: [

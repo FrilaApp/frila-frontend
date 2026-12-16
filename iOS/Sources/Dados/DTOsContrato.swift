@@ -166,21 +166,13 @@ enum ContratoAPI {
     }
 
     struct AutenticarSenhaRequisicao: Encodable {
-        let email: String?
-        let identificador: String?
+        let email: String
         let senha: String
         let plataforma: String = "ios"
         let deviceToken: String?
 
-        init(email: String? = nil, identificador: String? = nil, senha: String, deviceToken: String?) {
-            self.email = email
-            self.identificador = identificador
-            self.senha = senha
-            self.deviceToken = deviceToken
-        }
-
         enum CodingKeys: String, CodingKey {
-            case email, identificador, senha, plataforma
+            case email, senha, plataforma
             case deviceToken = "device_token"
         }
     }

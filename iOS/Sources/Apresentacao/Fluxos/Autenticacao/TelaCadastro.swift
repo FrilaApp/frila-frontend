@@ -216,7 +216,7 @@ public struct TelaCadastro: View {
                         teclado: .numberPad,
                         tipoConteudo: nil,
                         emEdicao: $cpfEmEdicao,
-                        formatar: CadastroViewModel.formatarCPF
+                        formatar: { texto, _ in CadastroViewModel.formatarCPF(texto) }
                     )
                     .caixaDoCampoFrila(emFoco: cpfEmEdicao)
                     .accessibilityLabel(Text("CPF", bundle: bundleApresentacao))

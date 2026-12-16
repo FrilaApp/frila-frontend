@@ -11,11 +11,6 @@ public protocol ArmazenamentoDeDeviceToken: Sendable {
     func salvar(token: String, email: String) throws
     func obter(email: String) -> String?
     func remover(email: String)
-    func salvar(token: String, documento: String) throws
-    func obter(documento: String) -> String?
-    func remover(documento: String)
-    func associar(documento: String, usuarioID: UUID)
-    func removerDocumento(usuarioID: UUID)
     func removerTodos()
 }
 
@@ -35,45 +30,9 @@ public struct DispositivoNoKeychainDoAparelho: ArmazenamentoDeDeviceToken {
 
     public static func chaveDaConta(email: String) -> String {
         let normalizado = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return chave(hashDe: normalizado)
-    }
-
-    /// A chave do login por documento usa a mesma normalização estrita do servidor e namespace próprio.
-    /// O documento em claro nunca compõe o identificador persistido no Keychain.
-    public static func chaveDoDocumento(_ documento: String) -> String? {
-        guard let normalizado = normalizarDocumento(documento) else { return nil }
-        return chave(hashDe: "doc:\(normalizado)")
-    }
-
-    private static func chave(hashDe valor: String) -> String {
-        let digest = SHA256.hash(data: Data(valor.utf8))
+        let digest = SHA256.hash(data: Data(normalizado.utf8))
         let hex = digest.map { String(format: "%02x", $0) }.joined()
         return "frila.dispositivo_token.\(hex)"
-    }
-
-    private static func normalizarDocumento(_ documento: String) -> String? {
-        var resultado = String.UnicodeScalarView()
-        for escalar in documento.unicodeScalars {
-            switch escalar.value {
-            case 32, 45, 46, 47:
-                continue
-            case 48...57, 65...90:
-                resultado.append(escalar)
-            case 97...122:
-                resultado.append(UnicodeScalar(escalar.value - 32)!)
-            default:
-                return nil
-            }
-        }
-        let normalizado = String(resultado)
-        let escalares = Array(normalizado.unicodeScalars)
-        guard escalares.count == 11 || escalares.count == 14 else { return nil }
-        if escalares.count == 11, !escalares.allSatisfy({ (48...57).contains($0.value) }) { return nil }
-        if escalares.count == 14 {
-            guard escalares.prefix(12).allSatisfy({ (48...57).contains($0.value) || (65...90).contains($0.value) }),
-                  escalares.suffix(2).allSatisfy({ (48...57).contains($0.value) }) else { return nil }
-        }
-        return normalizado
     }
 
     public func salvar(token: String, email: String) throws {
@@ -93,69 +52,6 @@ public struct DispositivoNoKeychainDoAparelho: ArmazenamentoDeDeviceToken {
 
     public func obter(email: String) -> String? {
         let chave = Self.chaveDaConta(email: email)
-        return obter(chave: chave)
-    }
-
-    public func remover(email: String) {
-        let chave = Self.chaveDaConta(email: email)
-        _ = operacoes.secItemDelete(consulta(chave: chave) as CFDictionary)
-    }
-
-    public func salvar(token: String, documento: String) throws {
-        guard let chave = Self.chaveDoDocumento(documento) else { throw ErroDeDocumentoDoDeviceToken.invalido }
-        guard !token.isEmpty else {
-            _ = operacoes.secItemDelete(consulta(chave: chave) as CFDictionary)
-            return
-        }
-        let dados = Data(token.utf8)
-        _ = operacoes.secItemDelete(consulta(chave: chave) as CFDictionary)
-        var item = consulta(chave: chave)
-        item[kSecValueData as String] = dados
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = operacoes.secItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw ErroDoKeychainDaSessao.status(status) }
-    }
-
-    public func obter(documento: String) -> String? {
-        guard let chave = Self.chaveDoDocumento(documento) else { return nil }
-        return obter(chave: chave)
-    }
-
-    public func remover(documento: String) {
-        guard let chave = Self.chaveDoDocumento(documento) else { return }
-        _ = operacoes.secItemDelete(consulta(chave: chave) as CFDictionary)
-    }
-
-    public func associar(documento: String, usuarioID: UUID) {
-        guard let chaveDocumento = Self.chaveDoDocumento(documento) else { return }
-        let chaveVinculo = Self.chaveDoVinculo(usuarioID: usuarioID)
-        let dados = Data(chaveDocumento.utf8)
-        _ = operacoes.secItemDelete(consulta(chave: chaveVinculo) as CFDictionary)
-        var item = consulta(chave: chaveVinculo)
-        item[kSecValueData as String] = dados
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        _ = operacoes.secItemAdd(item as CFDictionary, nil)
-    }
-
-    public func removerDocumento(usuarioID: UUID) {
-        let chaveVinculo = Self.chaveDoVinculo(usuarioID: usuarioID)
-        var busca = consulta(chave: chaveVinculo)
-        busca[kSecReturnData as String] = true
-        busca[kSecMatchLimit as String] = kSecMatchLimitOne
-        var resultado: CFTypeRef?
-        if operacoes.secItemCopyMatching(busca as CFDictionary, &resultado) == errSecSuccess,
-           let dados = resultado as? Data,
-           let chaveDocumento = String(data: dados, encoding: .utf8) {
-            _ = operacoes.secItemDelete(consulta(chave: chaveDocumento) as CFDictionary)
-        }
-        _ = operacoes.secItemDelete(consulta(chave: chaveVinculo) as CFDictionary)
-    }
-
-    private static func chaveDoVinculo(usuarioID: UUID) -> String {
-        "frila.dispositivo_token_documento.usuario.\(usuarioID.uuidString.lowercased())"
-    }
-
-    private func obter(chave: String) -> String? {
         var consulta = consulta(chave: chave)
         consulta[kSecReturnData as String] = true
         consulta[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -164,6 +60,11 @@ public struct DispositivoNoKeychainDoAparelho: ArmazenamentoDeDeviceToken {
         guard status == errSecSuccess, let dados = resultado as? Data else { return nil }
         let token = String(data: dados, encoding: .utf8)
         return (token?.isEmpty == false) ? token : nil
+    }
+
+    public func remover(email: String) {
+        let chave = Self.chaveDaConta(email: email)
+        _ = operacoes.secItemDelete(consulta(chave: chave) as CFDictionary)
     }
 
     public func removerTodos() {
@@ -198,7 +99,6 @@ public struct DispositivoNoKeychainDoAparelho: ArmazenamentoDeDeviceToken {
 final class ArmazenamentoDeDeviceTokenEmMemoria: ArmazenamentoDeDeviceToken, @unchecked Sendable {
     private let trava = NSLock()
     private var tokens: [String: String] = [:]
-    private var documentosPorUsuario: [UUID: String] = [:]
 
     func salvar(token: String, email: String) throws {
         let chave = DispositivoNoKeychainDoAparelho.chaveDaConta(email: email)
@@ -221,50 +121,7 @@ final class ArmazenamentoDeDeviceTokenEmMemoria: ArmazenamentoDeDeviceToken, @un
         _ = trava.withLock { tokens.removeValue(forKey: chave) }
     }
 
-    func salvar(token: String, documento: String) throws {
-        guard let chave = DispositivoNoKeychainDoAparelho.chaveDoDocumento(documento) else {
-            throw ErroDeDocumentoDoDeviceToken.invalido
-        }
-        trava.withLock {
-            if token.isEmpty {
-                tokens.removeValue(forKey: chave)
-            } else {
-                tokens[chave] = token
-            }
-        }
-    }
-
-    func obter(documento: String) -> String? {
-        guard let chave = DispositivoNoKeychainDoAparelho.chaveDoDocumento(documento) else { return nil }
-        return trava.withLock { tokens[chave] }
-    }
-
-    func remover(documento: String) {
-        guard let chave = DispositivoNoKeychainDoAparelho.chaveDoDocumento(documento) else { return }
-        _ = trava.withLock { tokens.removeValue(forKey: chave) }
-    }
-
-    func associar(documento: String, usuarioID: UUID) {
-        guard let chave = DispositivoNoKeychainDoAparelho.chaveDoDocumento(documento) else { return }
-        trava.withLock { documentosPorUsuario[usuarioID] = chave }
-    }
-
-    func removerDocumento(usuarioID: UUID) {
-        trava.withLock {
-            if let chave = documentosPorUsuario.removeValue(forKey: usuarioID) {
-                tokens.removeValue(forKey: chave)
-            }
-        }
-    }
-
     func removerTodos() {
-        trava.withLock {
-            tokens.removeAll()
-            documentosPorUsuario.removeAll()
-        }
+        trava.withLock { tokens.removeAll() }
     }
-}
-
-enum ErroDeDocumentoDoDeviceToken: Error {
-    case invalido
 }

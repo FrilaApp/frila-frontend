@@ -451,29 +451,6 @@ struct AutenticacaoComSenhaTests {
         #expect(storage.obter(email: "bob@exemplo.test") == nil)
     }
 
-    @Test("Token de dispositivo por documento usa SHA-256 namespaced e a normalização do servidor")
-    func dispositivoKeychainDocumentoHashEIsolamento() throws {
-        let documento = "12abc34501de35"
-        let mascarado = "12.ABC.345/01DE-35"
-        let chave = try #require(DispositivoNoKeychainDoAparelho.chaveDoDocumento(documento))
-        #expect(DispositivoNoKeychainDoAparelho.chaveDoDocumento(mascarado) == chave)
-        #expect(chave.contains(documento) == false)
-        #expect(chave.contains("12ABC34501DE35") == false)
-        #expect(DispositivoNoKeychainDoAparelho.chaveDoDocumento("12ABC34501DE3\n") == nil)
-        #expect(DispositivoNoKeychainDoAparelho.chaveDaConta(email: documento) != chave)
-
-        let storage = ArmazenamentoDeDeviceTokenEmMemoria()
-        try storage.salvar(token: "token-30d", documento: mascarado)
-        #expect(storage.obter(documento: documento) == "token-30d")
-        let usuarioID = UUID()
-        storage.associar(documento: documento, usuarioID: usuarioID)
-        storage.removerDocumento(usuarioID: usuarioID)
-        #expect(storage.obter(documento: mascarado) == nil)
-        try storage.salvar(token: "token-30d", documento: mascarado)
-        storage.remover(documento: documento)
-        #expect(storage.obter(documento: mascarado) == nil)
-    }
-
     @Test("Confiança 30d: desafio OTP, opt-in Keychain, logout normal preserva e revogar-dispositivos limpa")
     func fluxoCompletoDispositivo30Dias() async throws {
         let roteiro = RoteiroDeSenha()
