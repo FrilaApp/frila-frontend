@@ -17,6 +17,7 @@ enum class CodigoErroAPI {
     @SerialName("nao_autenticado") NAO_AUTENTICADO,
     @SerialName("sem_permissao") SEM_PERMISSAO,
     @SerialName("contato_expirado") CONTATO_EXPIRADO,
+    @SerialName("contato_descontinuado") CONTATO_DESCONTINUADO,
     @SerialName("nao_encontrado") NAO_ENCONTRADO,
     @SerialName("posicao_ja_preenchida") POSICAO_JA_PREENCHIDA,
     @SerialName("vaga_encerrada") VAGA_ENCERRADA,

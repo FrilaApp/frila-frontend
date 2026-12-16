@@ -3,9 +3,16 @@ package br.com.frila.feature.entrada.senha
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.provider.Settings
 import android.view.Window
 import android.view.WindowManager
 import java.util.WeakHashMap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -452,11 +459,29 @@ internal fun CampoDeSenhaComRevelacaoBreve(
                         stateDescription = estadoAnunciado
                     },
             ) {
-                Icon(
-                    imageVector = if (visivel) IconeOlhoOculto else IconeOlhoAberto,
-                    contentDescription = descricaoBotao,
-                    tint = cores.tintaSuave,
-                )
+                val contextoAnim = LocalView.current.context
+                val duracaoOlhoMs = remember(contextoAnim) {
+                    val escala = Settings.Global.getFloat(
+                        contextoAnim.contentResolver,
+                        Settings.Global.ANIMATOR_DURATION_SCALE,
+                        1f,
+                    )
+                    if (escala == 0f) 0 else 120
+                }
+                AnimatedContent(
+                    targetState = visivel,
+                    transitionSpec = {
+                        fadeIn(tween(duracaoOlhoMs, easing = FastOutSlowInEasing)) togetherWith
+                            fadeOut(tween(duracaoOlhoMs, easing = FastOutSlowInEasing))
+                    },
+                    label = "alternar-olho-senha",
+                ) { estaVisivel ->
+                    Icon(
+                        imageVector = if (estaVisivel) IconeOlhoOculto else IconeOlhoAberto,
+                        contentDescription = descricaoBotao,
+                        tint = cores.tintaSuave,
+                    )
+                }
             }
         },
         modifier = modifier.semantics { password() },

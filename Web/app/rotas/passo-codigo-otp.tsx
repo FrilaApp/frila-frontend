@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Form, useSubmit } from "react-router";
+import { Form } from "react-router";
 
 export const ESPERA_REENVIO_PADRAO_SEGUNDOS = 60;
 export const LIMITE_REENVIOS_OTP = 3;
@@ -8,6 +8,12 @@ export function resolverEsperaReenvioSegundos(reenviarEmSegundos?: number): numb
   return typeof reenviarEmSegundos === "number" && Number.isFinite(reenviarEmSegundos) && reenviarEmSegundos > 0
     ? Math.floor(reenviarEmSegundos)
     : ESPERA_REENVIO_PADRAO_SEGUNDOS;
+}
+
+const ERRO_DE_CODIGO_INVALIDO = /código (errado|inv[aá]lido)|vencido|expirou|já foi utilizado/i;
+
+export function erroBloqueiaMesmoCodigo(erro: string | null): boolean {
+  return erro !== null && ERRO_DE_CODIGO_INVALIDO.test(erro);
 }
 
 export function processarConclusaoTentativaOtp(opcoes: {
@@ -39,7 +45,9 @@ export function processarConclusaoTentativaOtp(opcoes: {
   }
 
   if (opcoes.erro) {
-    return { codigoComErro: opcoes.codigoAtual };
+    return {
+      codigoComErro: erroBloqueiaMesmoCodigo(opcoes.erro) ? opcoes.codigoAtual : null,
+    };
   }
   return {};
 }
@@ -59,20 +67,6 @@ export function podeConfirmarCodigoOtp(
   codigoComErro: string | null = null,
 ): boolean {
   return !enviando && /^\d{6}$/.test(codigo) && (codigoComErro === null || codigo !== codigoComErro);
-}
-
-export function deveAutoSubmeterCodigoOtp(opcoes: {
-  codigo: string;
-  enviando: boolean;
-  emComposicao?: boolean;
-  codigoComErro: string | null;
-  ultimoSubmetido: string | null;
-}): boolean {
-  if (opcoes.enviando || opcoes.emComposicao) return false;
-  if (!/^\d{6}$/.test(opcoes.codigo)) return false;
-  if (opcoes.codigoComErro !== null && opcoes.codigo === opcoes.codigoComErro) return false;
-  if (opcoes.ultimoSubmetido !== null && opcoes.codigo === opcoes.ultimoSubmetido) return false;
-  return true;
 }
 
 export function formatarContagemReenvio(segundos: number): string {
@@ -127,9 +121,7 @@ export function PassoCodigoOtp({
   incluirCampoReenvio = false,
   acaoVoltar,
 }: PassoCodigoOtpProps) {
-  const submit = useSubmit();
   const formRef = useRef<HTMLFormElement>(null);
-  const ultimoSubmetidoRef = useRef<string | null>(null);
   const enviandoAnteriorRef = useRef(enviando);
   const ultimaIntencaoRef = useRef<"confirmar" | "reenviar" | null>(null);
   const ultimaTentativaProcessadaRef = useRef<string | null>(null);
@@ -138,7 +130,6 @@ export function PassoCodigoOtp({
   const erroInicialTratadoRef = useRef(false);
 
   const [codigo, setCodigo] = useState("");
-  const [emComposicao, setEmComposicao] = useState(false);
   const [codigoComErro, setCodigoComErro] = useState<string | null>(null);
   const [segundosRestantes, setSegundosRestantes] = useState<number>(0);
   const [reenviosRealizados, setReenviosRealizados] = useState<number>(0);
@@ -208,34 +199,11 @@ export function PassoCodigoOtp({
     }
     if (resultado.limparCodigo) {
       setCodigo("");
-      ultimoSubmetidoRef.current = null;
     }
     if (resultado.codigoComErro !== undefined) {
       setCodigoComErro(resultado.codigoComErro);
     }
   }, [tentativaId, enviando, erro, reenviado, esperaEfetiva, reenviosRealizados]);
-
-  // Submete automaticamente uma única vez ao completar 6 dígitos novos fora de composição IME.
-  useEffect(() => {
-    if (
-      deveAutoSubmeterCodigoOtp({
-        codigo,
-        enviando,
-        emComposicao,
-        codigoComErro,
-        ultimoSubmetido: ultimoSubmetidoRef.current,
-      }) &&
-      formRef.current
-    ) {
-      const id = gerarTentativaId("confirmar");
-      ultimoSubmetidoRef.current = codigo;
-      ultimaIntencaoRef.current = "confirmar";
-      const formData = new FormData(formRef.current);
-      formData.set("intencao", intencaoConfirmar);
-      formData.set("tentativa_id", id);
-      void submit(formData, { method: "post" });
-    }
-  }, [codigo, enviando, emComposicao, codigoComErro, intencaoConfirmar, submit]);
 
   const confirmarHabilitado = podeConfirmarCodigoOtp(codigo, enviando, codigoComErro);
   const atingiuLimiteReenvios = reenviosRealizados >= LIMITE_REENVIOS_OTP;
@@ -278,21 +246,10 @@ export function PassoCodigoOtp({
             required
             autoFocus
             value={codigo}
-            onCompositionStart={() => setEmComposicao(true)}
-            onCompositionEnd={(evento) => {
-              setEmComposicao(false);
-              const proximo = normalizarCodigoOtp(evento.currentTarget.value);
-              if (proximo !== codigo) {
-                setCodigoComErro(null);
-                ultimoSubmetidoRef.current = null;
-              }
-              setCodigo(proximo);
-            }}
             onChange={(evento) => {
               const proximo = normalizarCodigoOtp(evento.target.value);
               if (proximo !== codigo) {
                 setCodigoComErro(null);
-                ultimoSubmetidoRef.current = null;
               }
               setCodigo(proximo);
             }}

@@ -2,6 +2,7 @@ package br.com.frila.app
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -900,6 +901,13 @@ fun AppNavegacao(
                         viewModel = viewModel,
                         aoAbrirDetalhe = { vagaId -> navController.navigate(Rotas.detalhe(vagaId)) },
                         aoDefinirPontoBase = { navController.navigate(Rotas.PONTO_BASE) },
+                        aoAbrirAjustesDeNotificacao = {
+                            abrirForaDoApp(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, contextoDaNavegacao.packageName),
+                                AvisoDeAberturaExterna.semAjustesDeNotificacao,
+                            )
+                        },
                     )
                 }
             }
@@ -929,7 +937,7 @@ fun AppNavegacao(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
                                 aoAbrirPerfilDaCasa = { navController.navigate(Rotas.perfilDaCasa(it)) },
-                                aoNavegarParaConfirmada = { vagaConfirmada, _ ->
+                                aoNavegarParaConfirmada = { vagaConfirmada ->
                                     navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id), vagaConfirmada)
                                 },
                                 aoNavegarParaConflito = { vagaConflito ->
@@ -983,7 +991,7 @@ fun AppNavegacao(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
                                 aoAbrirPerfilDaCasa = { navController.navigate(Rotas.perfilDaCasa(it)) },
-                                aoNavegarParaConfirmada = { vagaConfirmada, _ ->
+                                aoNavegarParaConfirmada = { vagaConfirmada ->
                                     navegarComVaga(navController, Rotas.turnoConfirmado(vagaConfirmada.id), vagaConfirmada)
                                 },
                                 aoNavegarParaConflito = { vagaConflito ->
@@ -1330,6 +1338,7 @@ fun AppNavegacao(
                         aoAbrirEmailDeSuporte = { pedido ->
                             abrirExterno(contexto, intentDoEmailDeSuporte(EnderecosOficiais.padrao.emailSuporte, turnoId, pedido))
                         },
+                        aoLigar = { numero -> abrirForaDoApp(intentParaLigar(numero), AvisoDeAberturaExterna.semTelefone(numero)) },
                         aoVoltar = { navController.popBackStack() },
                     )
                 }
@@ -1645,10 +1654,7 @@ fun AppNavegacao(
                             viewModel = viewModel,
                             aoFechar = { navController.popBackStack() },
                             aoLigar = { numero ->
-                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$numero")).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                abrirForaDoApp(intent, AvisoDeAberturaExterna.semTelefone(numero))
+                                abrirForaDoApp(intentParaLigar(numero), AvisoDeAberturaExterna.semTelefone(numero))
                             },
                         )
                     }
@@ -2006,6 +2012,16 @@ fun AppNavegacao(
                         // Denúncia sem turno associado: a candidatura ainda não virou turno.
                         aoDenunciar = { profissional ->
                             navController.navigate(Rotas.denuncia(TipoDeAlvo.PROFISSIONAL, profissional.id, fotoId = profissional.fotoId))
+                        },
+                        // R2fbierN: o perfil do candidato abre só para ler, sem "Chamar" (como o iOS). Sem a casa na rota (aviso push), o
+                        // segmento dela leva um marcador: com comChamar=false a rota não o usa.
+                        // Chave `chamada_direta` desligada: o link nem aparece (mesmo padrão de "Chamar de novo" na equipe).
+                        aoVerPerfil = if (chamadaDiretaHabilitada) {
+                            { profissionalId ->
+                                navController.navigate(RotasChamadaCasa.perfilPublico(estabelecimentoId ?: "sem-casa", profissionalId, comChamar = false))
+                            }
+                        } else {
+                            null
                         },
                     )
                 }

@@ -71,6 +71,7 @@ import br.com.frila.core.seguranca.LeitorDeAmbienteNulo
 import br.com.frila.feature.conta.ContaSuspensaViewModel
 import br.com.frila.feature.conta.ContestarDespachoViewModel
 import br.com.frila.feature.conta.ExclusaoDeContaViewModel
+import br.com.frila.feature.conta.ExclusaoEmVoo
 import br.com.frila.feature.entrada.cadastro.CadastroViewModel
 import br.com.frila.feature.entrada.codigo.CodigoViewModel
 import br.com.frila.feature.entrada.codigo.ModoCodigo
@@ -106,6 +107,7 @@ import br.com.frila.feature.equipe.casa.EquipeDaCasaViewModel
 import br.com.frila.feature.equipe.casa.TenhoUmConviteViewModel
 import br.com.frila.feature.equipe.casa.TrocarDeCasaViewModel
 import br.com.frila.feature.equipe.IncluirNaEquipeViewModel
+import br.com.frila.feature.estabelecimento.BuscadorDeEnderecoDoSistema
 import br.com.frila.feature.estabelecimento.CadastroEstabelecimentoViewModel
 import br.com.frila.feature.vagas.candidatos.CandidatosDaVagaViewModel
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
@@ -209,6 +211,8 @@ val moduloSeguranca = module {
     single(named(ESCOPO_DA_SESSAO)) { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     /** F4owLsLH: sobrevive à tela (o iOS usa uma `Task` não estruturada) e ao logout, que cancela só o [ESCOPO_DA_SESSAO]. */
     single(named(ESCOPO_DA_EXCLUSAO)) { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    /** Wx0DhfEh: o pedido de exclusão em voo, um só para todas as telas (a tela reaberta não manda o segundo). */
+    single { ExclusaoEmVoo() }
     /** Cartão 101: coordenador central de logout com limpeza segura de dados. */
     single {
         CoordenadorDeLogout(
@@ -301,7 +305,9 @@ val moduloRede = module {
     factory {
         val servico = get<ServicoVagas>()
         val armazenamento = get<ArmazenamentoDeSessao>()
-        get<CacheVagasDaSessao>().criar(armazenamento) { servico.listarVagasAbertas() }
+        get<CacheVagasDaSessao>().criar(armazenamento, pagina = { servico.listarVagasAbertas(deslocamento = it) }) {
+            servico.listarVagasAbertas()
+        }
     }
     single { ServicoDispositivo { get<GestorClienteKtor>().clienteAtual } }
     single { ServicoTurnos { get<GestorClienteKtor>().clienteAtual } }
@@ -407,7 +413,7 @@ val moduloFeatures = module {
             armazenamentoDeSessao = get(),
             aoEntrar = { get<RegistradorDeDispositivo>().registrarEmSegundoPlano() },
             permitirDominioDeTeste = BuildConfig.DEBUG,
-            mostrarLoginSocial = BuildConfig.DEBUG,
+            mostrarLoginSocial = BuildConfig.DEBUG || BuildConfig.LOGIN_SOCIAL_RELEASE_ATIVO,
             armazenamentoOAuthPendente = get(),
             urlCallbackOAuth = SegurancaOAuthSocial.urlCallbackParaAmbiente(usarAppLinks = !BuildConfig.DEBUG),
             permitirCustomSchemeDev = BuildConfig.DEBUG,
@@ -523,6 +529,7 @@ val moduloFeatures = module {
             // Só lê, para a tela listar os turnos futuros que a exclusão cancela: do profissional, ou das casas do contratante.
             consultarTurnos = { consultarTurnosDaConta(servicoConta, servicoTurnos, servicoMembros, servicoVagas) },
             escopoDoPedido = get(named(ESCOPO_DA_EXCLUSAO)),
+            emVoo = get(),
         )
     }
     viewModel { (alvoTipo: TipoDeAlvo, alvoId: String, turnoId: String?, chamadaId: String?, fotoId: String?) ->
@@ -562,7 +569,9 @@ val moduloFeatures = module {
     /** Cadastro do estabelecimento do contratante (RF02, UC10). */
     viewModel {
         val membros = get<ServicoMembros>()
-        CadastroEstabelecimentoViewModel(cadastrar = membros::cadastrarEstabelecimento)
+        // Busca de endereço pelo Geocoder da plataforma; sem Context (testes de JVM) não há busca e o cadastro segue com as coordenadas digitadas.
+        val buscador = getOrNull<Context>()?.let { BuscadorDeEnderecoDoSistema(it, GeocodificadorDfOffline::casarRegiaoAdministrativa) }
+        CadastroEstabelecimentoViewModel(cadastrar = membros::cadastrarEstabelecimento, buscador = buscador)
     }
     /**
      * Publicação de vaga (RF04, UC01). A rota só traz o id da casa; endereço, Região Administrativa e
@@ -862,7 +871,12 @@ val moduloFeatures = module {
     }
     viewModel {
         val vagas = get<ServicoVagas>()
-        MinhasCandidaturasViewModel(buscar = { vagas.minhasCandidaturas() })
+        val turnos = get<ServicoTurnos>()
+        // ARHvBJEK: `meus_turnos` reduzido a `turno id -> estado`, para a aceita de turno cancelado não dizer "Confirmada".
+        MinhasCandidaturasViewModel(
+            buscar = { vagas.minhasCandidaturas() },
+            buscarEstadosDosTurnos = { turnos.listarMeusTurnos().associate { it.id to it.estado } },
+        )
     }
     viewModel { (candidaturaId: String, aoRetirar: () -> Unit) ->
         val vagas = get<ServicoVagas>()

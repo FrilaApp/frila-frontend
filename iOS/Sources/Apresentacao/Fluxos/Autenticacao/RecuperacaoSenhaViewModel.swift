@@ -78,11 +78,9 @@ public final class RecuperacaoSenhaViewModel {
         } catch let erroApi as ErroDaApi {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
             if Self.indicaIdentidadeInexistenteOuIndisponivel(erroApi) {
-                mensagemNeutra = String(
-                    localized: "Se existir uma conta ativa com este e-mail, enviaremos um código de 6 dígitos. Confira sua caixa de entrada ou volte para entrar com código.",
-                    bundle: bundleApresentacao
-                )
-                return .estadoNeutro
+                erro = nil
+                mensagemNeutra = nil
+                return .avancarParaCodigo(email: limpo)
             }
             erro = MensagemDoErroAPI.texto(erroApi)
             return nil

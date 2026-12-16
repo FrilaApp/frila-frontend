@@ -290,6 +290,8 @@ fun CaixasDeCodigo(
     habilitado: Boolean = true,
     rotulo: String = "Código de acesso",
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    /** `true`: [aoMudar] recebe o texto como veio (colagem inclusa) e quem chama decide; o padrão filtra para dígitos. */
+    repassaTextoBruto: Boolean = false,
 ) {
     val cores = FrilaTema.cores
     val interacao = remember { MutableInteractionSource() }
@@ -298,7 +300,7 @@ fun CaixasDeCodigo(
 
     BasicTextField(
         value = codigo,
-        onValueChange = { novo -> aoMudar(novo.filter(Char::isDigit).take(quantidade)) },
+        onValueChange = { novo -> aoMudar(if (repassaTextoBruto) novo else novo.filter(Char::isDigit).take(quantidade)) },
         modifier = modifier
             .fillMaxWidth()
             .semantics { contentDescription = rotulo },
