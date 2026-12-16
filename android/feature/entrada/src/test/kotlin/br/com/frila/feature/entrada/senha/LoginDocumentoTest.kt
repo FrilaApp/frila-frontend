@@ -103,6 +103,32 @@ class LoginDocumentoTest {
     }
 
     @Test
+    fun cadastroOnRecusaDigitosUnicodeSemRedeEOffPreservaLegado() = runTest {
+        var envios = 0
+        val cliente = ClienteSupabase("https://sintetico.test", "chave", engine = MockEngine { req ->
+            envios++
+            assertFalse((req.body as TextContent).text.contains("documento"))
+            respond("""{"id":"u1","perfil":"profissional","nome":"Pessoa Sintética","email":"p@example.test","nascimento":"1990-01-01","estado":"ativa"}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        try {
+            for (ativo in listOf(true, false)) {
+                val vm = CadastroViewModel(ServicoConta(cliente), escopo = this, loginDocumentoAtivo = ativo)
+                vm.aoMudarNome("Pessoa Sintética"); vm.aoMudarNascimento(DataCivil.de(1990, 1, 1)); vm.aoMudarAceiteDeTermos(true)
+                vm.aoMudarCpf("１１１４４４７７７３５")
+                if (ativo) {
+                    assertEquals("", vm.estado.value.cpf)
+                    assertNull(vm.concluirCadastro())
+                    assertEquals(0, envios)
+                } else {
+                    assertEquals("１１１４４４７７７３５", vm.estado.value.cpf)
+                    vm.concluirCadastro()!!.join()
+                    assertEquals(1, envios)
+                }
+            }
+        } finally { cliente.close() }
+    }
+
+    @Test
     fun cadastroOffPreservaPayloadEOnEnviaCpfSoDoProfissional() = runTest {
         val corpos = mutableListOf<String>()
         val cliente = ClienteSupabase("https://sintetico.test", "chave", engine = MockEngine { req ->
@@ -116,7 +142,7 @@ class LoginDocumentoTest {
                 assertEquals(!ativo || perfil == PerfilDaConta.PROFISSIONAL, vm.estado.value.exigeCpf)
                 if (vm.estado.value.exigeCpf) {
                     assertNull(vm.concluirCadastro())
-                    vm.aoMudarCpf("11144477735")
+                    vm.aoMudarCpf("111.444.777-35")
                 }
                 vm.concluirCadastro()!!.join()
                 assertTrue(vm.estado.value.concluido)

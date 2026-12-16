@@ -7,6 +7,7 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.DataCivil
 import br.com.frila.core.dominio.regra.ValidadorCpf
 import br.com.frila.core.dominio.regra.ValidadorMaioridade
+import br.com.frila.core.rede.DocumentoLogin
 import br.com.frila.core.rede.CriarContaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ServicoConta
@@ -57,7 +58,11 @@ class CadastroViewModel(
     }
 
     fun aoMudarCpf(novoCpf: String) {
-        val digitos = novoCpf.filter { it.isDigit() }.take(11)
+        val digitos = if (loginDocumentoAtivo) {
+            DocumentoLogin.normalizar(novoCpf).filter { it in '0'..'9' }.take(11)
+        } else {
+            novoCpf.filter { it.isDigit() }.take(11)
+        }
         val valido = digitos.length < 11 || ValidadorCpf.ehValido(digitos)
         _estado.update {
             it.copy(
@@ -113,7 +118,7 @@ class CadastroViewModel(
             return null
         }
 
-        if (exigirCpf && !ValidadorCpf.ehValido(atual.cpf)) {
+        if (exigirCpf && ((loginDocumentoAtivo && !DocumentoLogin.formatoValido(atual.cpf, somenteCpf = true)) || !ValidadorCpf.ehValido(atual.cpf))) {
             _estado.update { it.copy(erro = MENSAGEM_CPF_INVALIDO) }
             return null
         }
@@ -134,7 +139,7 @@ class CadastroViewModel(
             nome = atual.nome.trim(),
             nascimento = nascimento.data.toString(),
             termosVersao = termosVersao,
-            documento = atual.cpf.takeIf { loginDocumentoAtivo && atual.perfil == PerfilDaConta.PROFISSIONAL },
+            documento = DocumentoLogin.normalizar(atual.cpf).takeIf { loginDocumentoAtivo && atual.perfil == PerfilDaConta.PROFISSIONAL },
             plataforma = "android".takeIf { loginDocumentoAtivo },
             versaoApp = versaoApp.takeIf { loginDocumentoAtivo },
         )
