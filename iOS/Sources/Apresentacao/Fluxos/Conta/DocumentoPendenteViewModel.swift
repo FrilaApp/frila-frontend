@@ -75,6 +75,11 @@ public final class DocumentoPendenteViewModel {
             guard ativo else { return }
             let lida = try await PrazoDaAbertura.esperar(.seconds(8)) { [api] in try await api.minhaConta() }
             guard atual == geracao, !Task.isCancelled else { return }
+            if lida.estado == .suspensa {
+                conta = lida
+                suspensao = SituacaoDaConta(estado: .suspensa, suspensao: nil)
+                return
+            }
             // Só quem tem pendência conhecida precisa consultar turnos para decidir sobre a cobrança.
             if lida.faltaDocumento == true, lida.perfil == .profissional {
                 do {
@@ -112,6 +117,10 @@ public final class DocumentoPendenteViewModel {
 
     public func salvar() async {
         guard !salvando else { return }
+        guard Self.documentoTemFormato(documento, perfil: conta?.perfil) else {
+            erro = String(localized: "Documento inválido. Confira o CPF ou CNPJ informado.", bundle: bundleApresentacao)
+            return
+        }
         geracao = UUID()
         let atual = geracao
         salvando = true
@@ -125,13 +134,31 @@ public final class DocumentoPendenteViewModel {
             documento = ""
         } catch {
             guard atual == geracao, !Task.isCancelled else { return }
-            if let tipado = error as? ErroDaApi, tipado.codigoOriginal == "documento_ja_em_uso" {
+            if let tipado = error as? ErroDaApi, tipado.codigoOriginal == "documento_invalido" {
+                self.erro = String(localized: "Documento inválido. Confira o CPF ou CNPJ informado.", bundle: bundleApresentacao)
+            } else if let tipado = error as? ErroDaApi, tipado.codigoOriginal == "documento_ja_em_uso" {
                 self.erro = String(localized: "Este documento já está em uso. Procure o suporte.", bundle: bundleApresentacao)
             } else {
                 self.erro = MensagemDoErroAPI.texto((error as? ErroDaApi) ?? ErroDaApi(codigo: .respostaInvalida))
             }
             await tratarSuspensao(erro: error, geracao: atual)
         }
+    }
+
+    /// Validação local de formato ASCII; dígitos verificadores e titularidade ficam no servidor.
+    private static func documentoTemFormato(_ texto: String, perfil: PerfilConta?) -> Bool {
+        var valores: [UInt32] = []
+        for escalar in texto.unicodeScalars {
+            switch escalar.value {
+            case 32, 45, 46, 47: continue
+            case 48...57, 65...90: valores.append(escalar.value)
+            case 97...122: valores.append(escalar.value - 32)
+            default: return false
+            }
+        }
+        if valores.count == 11 { return valores.allSatisfy { (48...57).contains($0) } }
+        return perfil != .profissional && valores.count == 14
+            && valores.suffix(2).allSatisfy { (48...57).contains($0) }
     }
 
     private func tratarSuspensao(erro: Error, geracao atual: UUID) async {

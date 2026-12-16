@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Documento inválido. Confira o CPF ou CNPJ informado.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documento inválido. Confira o CPF ou CNPJ informado."
+          }
+        }
+      }
+    },
     "Informe seu documento": {
       "localizations": {
         "pt-BR": {

@@ -82,6 +82,38 @@ struct DocumentoPendenteTests {
         #expect(!DocumentoPendenteViewModel.liberaPresenca(turnos: [], pendentes: [acao], contaID: UUID(), agora: agora))
     }
 
+    @Test("Conta com estado suspensa e pendência abre contestação sem laço")
+    func estadoSuspensa() async {
+        let api = ApiDocumento(ativo: true, falta: true, estado: .suspensa)
+        let modelo = DocumentoPendenteViewModel(api: api)
+        await modelo.acompanhar(repositorio: api, fila: nil)
+        #expect(modelo.suspensao?.estado == .suspensa)
+        #expect(!modelo.exigeDocumento)
+        #expect(!modelo.deveReavaliar)
+        #expect(api.chamadasConta == 1)
+    }
+
+    @Test("Coleta recusa Unicode antes da rede e explica documento_invalido do servidor")
+    func validarDocumentoPendente() async {
+        let api = ApiDocumento(ativo: true, falta: true)
+        let modelo = DocumentoPendenteViewModel(api: api)
+        await modelo.atualizar(repositorio: api, fila: nil, consultarRede: true)
+        for invalido in ["５２９９８２２４７２５", "12АBC34501DE35", "52998224725\n", "１２.ABC.345/01DE-35"] {
+            modelo.documento = invalido
+            await modelo.salvar()
+            #expect(modelo.erro == "Documento inválido. Confira o CPF ou CNPJ informado.")
+        }
+        #expect(api.chamadasSalvar == 0)
+        let recusando = ApiDocumento(ativo: true, falta: true, erroAoSalvar: ErroDaApi(codigo: .regraRecusou, codigoOriginal: "documento_invalido"))
+        let outro = DocumentoPendenteViewModel(api: recusando)
+        await outro.atualizar(repositorio: recusando, fila: nil, consultarRede: true)
+        outro.documento = "52998224725"
+        await outro.salvar()
+        #expect(recusando.chamadasSalvar == 1)
+        #expect(outro.erro == "Documento inválido. Confira o CPF ou CNPJ informado.")
+        #expect(outro.exigeDocumento)
+    }
+
     @Test("Suspensão durante leitura dos turnos chega à contestação")
     func suspensaNosTurnos() async {
         let api = ApiDocumento(ativo: true, falta: true, perfil: .profissional)
@@ -112,18 +144,24 @@ private final class ApiDocumento: ApiClienteEncaminhador, @unchecked Sendable {
     private let trava = NSLock()
     private var configuracoes = 0
     private var contas = 0
+    private var salvamentos = 0
+    var chamadasSalvar: Int { trava.withLock { salvamentos } }
     var chamadasConfiguracao: Int { trava.withLock { configuracoes } }
     var chamadasConta: Int { trava.withLock { contas } }
     let ativo: Bool
     let falta: Bool
     let suspensa: Bool
     let perfil: PerfilConta
+    let estado: EstadoConta
+    let erroAoSalvar: ErroDaApi?
     let situacao = SituacaoDaConta(estado: .suspensa, suspensao: nil)
-    init(ativo: Bool, falta: Bool, suspensa: Bool = false, perfil: PerfilConta = .contratante) {
+    init(ativo: Bool, falta: Bool, suspensa: Bool = false, perfil: PerfilConta = .contratante, estado: EstadoConta = .ativa, erroAoSalvar: ErroDaApi? = nil) {
         self.ativo = ativo
         self.falta = falta
         self.suspensa = suspensa
         self.perfil = perfil
+        self.estado = estado
+        self.erroAoSalvar = erroAoSalvar
         super.init(base: ApiClienteEmMemoria(cenario: .contratante))
     }
     override func configuracaoDoApp() async throws -> ConfiguracaoApp {
@@ -135,10 +173,14 @@ private final class ApiDocumento: ApiClienteEncaminhador, @unchecked Sendable {
         if suspensa { throw ErroDaApi(codigo: .semPermissao, detalhes: "conta_suspensa") }
         return try conta(falta: falta)
     }
-    override func informarDocumento(_ documento: String) async throws -> Conta { try conta(falta: false) }
+    override func informarDocumento(_ documento: String) async throws -> Conta {
+        trava.withLock { salvamentos += 1 }
+        if let erroAoSalvar { throw erroAoSalvar }
+        return try conta(falta: false)
+    }
     override func meusTurnos() async throws -> [Turno] { throw ErroDaApi(codigo: .semPermissao, detalhes: "conta_suspensa") }
     override func situacaoDaConta() async throws -> SituacaoDaConta { situacao }
     private func conta(falta: Bool) throws -> Conta {
-        Conta(id: UUID(), perfil: perfil, nome: "Teste", email: "teste@exemplo.test", nascimento: try DataCivil("1990-01-01"), estado: .ativa, faltaDocumento: falta)
+        Conta(id: UUID(), perfil: perfil, nome: "Teste", email: "teste@exemplo.test", nascimento: try DataCivil("1990-01-01"), estado: estado, faltaDocumento: falta)
     }
 }
