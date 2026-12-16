@@ -1701,14 +1701,17 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
     /// Busca de profissionais e "Aceito chamadas diretas" (contrato 0.2.88). Só vale `true` com
     /// `chamadaDireta` também `true`. Desligado, o app esconde "Encontrar profissional" e a preferência.
     public let buscaProfissionais: Bool
+    /// Campo de CPF no cadastro profissional e entrada por documento (contrato 0.2.124). Ausente vale desligado.
+    public let documentoProfissionalObrigatorio: Bool
 
     public init(fotoDePerfil: Bool = false, chamadaDireta: Bool = false, perfilRico: Bool = false, checkinPorCodigo: Bool = false,
-                buscaProfissionais: Bool = false) {
+                buscaProfissionais: Bool = false, documentoProfissionalObrigatorio: Bool = false) {
         self.fotoDePerfil = fotoDePerfil
         self.chamadaDireta = chamadaDireta
         self.perfilRico = perfilRico
         self.checkinPorCodigo = checkinPorCodigo
         self.buscaProfissionais = buscaProfissionais && chamadaDireta
+        self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
     }
 
     /// Chave ausente vale `false` (contrato 0.2.54): um valor guardado antes de uma chave nova ainda se lê.
@@ -1719,6 +1722,7 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
         perfilRico = try c.decodeIfPresent(Bool.self, forKey: .perfilRico) ?? false
         checkinPorCodigo = try c.decodeIfPresent(Bool.self, forKey: .checkinPorCodigo) ?? false
         buscaProfissionais = (try c.decodeIfPresent(Bool.self, forKey: .buscaProfissionais) ?? false) && chamadaDireta
+        documentoProfissionalObrigatorio = try c.decodeIfPresent(Bool.self, forKey: .documentoProfissionalObrigatorio) ?? false
     }
 
     public static let desligados = RecursosDoApp()

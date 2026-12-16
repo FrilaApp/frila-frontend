@@ -17369,6 +17369,86 @@
           }
         }
       }
+    },
+    "CPF/CNPJ ou e-mail": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPF/CNPJ ou e-mail"
+          }
+        }
+      }
+    },
+    "CPF": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPF"
+          }
+        }
+      }
+    },
+    "000.000.000-00": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "000.000.000-00"
+          }
+        }
+      }
+    },
+    "Informe um CPF com 11 dígitos.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe um CPF com 11 dígitos."
+          }
+        }
+      }
+    },
+    "Informe um CPF, CNPJ ou e-mail válido.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe um CPF, CNPJ ou e-mail válido."
+          }
+        }
+      }
+    },
+    "Se mais de uma conta usa este documento, entre com o e-mail.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se mais de uma conta usa este documento, entre com o e-mail."
+          }
+        }
+      }
+    },
+    "Enviamos um código de 6 dígitos ao e-mail da sua conta para confirmar este dispositivo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviamos um código de 6 dígitos ao e-mail da sua conta para confirmar este dispositivo."
+          }
+        }
+      }
+    },
+    "Use o CPF/CNPJ ou e-mail da sua conta e a senha cadastrada.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use o CPF/CNPJ ou e-mail da sua conta e a senha cadastrada."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

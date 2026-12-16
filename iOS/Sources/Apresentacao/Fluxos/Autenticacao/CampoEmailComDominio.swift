@@ -15,6 +15,9 @@ struct CampoEmailComDominio: View {
     var identificadorAcessibilidade: String = "entrada-email"
     var textContentType: UITextContentType = .emailAddress
     var returnKeyType: UIReturnKeyType = .send
+    var keyboardType: UIKeyboardType = .emailAddress
+    var placeholder: String = "nome@exemplo.com"
+    var sugestoesDeDominioAtivas: Bool = true
 
     @State private var estado = EstadoDoCursor()
     @State private var posicao: Double = 0
@@ -65,7 +68,7 @@ struct CampoEmailComDominio: View {
     private var alturaVisual: CGFloat { estendido ? altura * crescimento : altura }
 
     private var sugestao: SugestaoDominio? {
-        guard habilitado, estado.focado, !preenchendo, !tamanhoDoTexto.isAccessibilitySize else { return nil }
+        guard habilitado, sugestoesDeDominioAtivas, estado.focado, !preenchendo, !tamanhoDoTexto.isAccessibilitySize else { return nil }
         return SugestaoDominio.criar(texto: texto, cursorNoFim: estado.cursorNoFim)
     }
 
@@ -109,6 +112,8 @@ struct CampoEmailComDominio: View {
                     ocultarTexto: preenchendo,
                     identificadorAcessibilidade: identificadorAcessibilidade,
                     textContentType: textContentType,
+                    keyboardType: keyboardType,
+                    placeholder: placeholder,
                     returnKeyType: returnKeyType,
                     aoInteragir: { cancelarPreenchimento(); restaurarBlocoDoArroba() },
                     completaNoRetorno: estado.focado && completacaoPendente(cursorNoFim: estado.cursorNoFim) != nil,
@@ -971,6 +976,8 @@ private struct CampoEmailNativo: UIViewRepresentable {
     let ocultarTexto: Bool
     let identificadorAcessibilidade: String
     let textContentType: UITextContentType
+    let keyboardType: UIKeyboardType
+    let placeholder: String
     let returnKeyType: UIReturnKeyType
     let aoInteragir: () -> Void
     let completaNoRetorno: Bool
@@ -982,7 +989,7 @@ private struct CampoEmailNativo: UIViewRepresentable {
     func makeUIView(context: Context) -> CampoComMargens {
         let campo = CampoComMargens()
         campo.delegate = context.coordinator
-        campo.keyboardType = .emailAddress
+        campo.keyboardType = keyboardType
         campo.textContentType = textContentType
         campo.autocapitalizationType = .none
         campo.autocorrectionType = .no
@@ -991,7 +998,7 @@ private struct CampoEmailNativo: UIViewRepresentable {
         campo.font = .preferredFont(forTextStyle: .body)
         campo.adjustsFontForContentSizeCategory = true
         campo.textColor = FrilaCor.textoUIKit
-        campo.placeholder = "nome@exemplo.com"
+        campo.placeholder = placeholder
         campo.clipsToBounds = true
         campo.accessibilityIdentifier = identificadorAcessibilidade
         campo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -1009,6 +1016,11 @@ private struct CampoEmailNativo: UIViewRepresentable {
     func updateUIView(_ campo: CampoComMargens, context: Context) {
         context.coordinator.pai = self
         campo.isEnabled = habilitado
+        if campo.keyboardType != keyboardType {
+            campo.keyboardType = keyboardType
+            if campo.isFirstResponder { campo.reloadInputViews() }
+        }
+        if campo.placeholder != placeholder { campo.placeholder = placeholder }
         // A tecla avisa que o próximo Return completa, e ainda não envia.
         let tecla: UIReturnKeyType = completaNoRetorno ? .next : returnKeyType
         if campo.returnKeyType != tecla {

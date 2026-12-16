@@ -8,19 +8,22 @@ public struct CadastroConta: Codable, Equatable, Sendable {
     public let versaoTermos: String
     /// Faixa etária aferida via Declared Age Range (contrato 0.2.45, Lei 15.211/2025).
     public let sinalIdade: SinalIdade?
+    public let documento: String?
 
     public init(
         nome: String,
         nascimento: DataCivil,
         perfil: PerfilConta,
         versaoTermos: String,
-        sinalIdade: SinalIdade? = nil
+        sinalIdade: SinalIdade? = nil,
+        documento: String? = nil
     ) {
         self.nome = nome
         self.nascimento = nascimento
         self.perfil = perfil
         self.versaoTermos = versaoTermos
         self.sinalIdade = sinalIdade
+        self.documento = documento
     }
 }
 
@@ -456,6 +459,7 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     func solicitarCodigoDeRecuperacao(email: String) async throws
     func verificarCodigo(email: String, codigo: String) async throws
     func entrarComSenha(email: String, senha: String) async throws -> ResultadoEntradaComSenha
+    func entrarComSenha(identificador: String, senha: String) async throws -> ResultadoEntradaComSenha
     func confirmarDispositivoOTP(
         origem: OrigemConfirmacaoDispositivoOTP,
         codigo: String,
@@ -868,6 +872,10 @@ public extension ApiCliente {
 
     func entrarComSenha(email: String, senha: String) async throws -> ResultadoEntradaComSenha {
         throw ErroDaApi(codigo: .respostaInvalida)
+    }
+
+    func entrarComSenha(identificador: String, senha: String) async throws -> ResultadoEntradaComSenha {
+        try await entrarComSenha(email: identificador, senha: senha)
     }
 
     func confirmarDispositivoOTP(

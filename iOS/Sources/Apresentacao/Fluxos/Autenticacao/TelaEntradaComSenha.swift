@@ -46,17 +46,30 @@ public struct TelaEntradaComSenha: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
 
-                        Text("Use o e-mail da sua conta e a senha cadastrada.", bundle: bundleApresentacao)
-                            .font(FrilaTipo.apoio)
-                            .foregroundStyle(FrilaCor.textoSecundario)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if viewModel.documentoAtivo {
+                            Text("Use o CPF/CNPJ ou e-mail da sua conta e a senha cadastrada.", bundle: bundleApresentacao)
+                                .font(FrilaTipo.apoio)
+                                .foregroundStyle(FrilaCor.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("Use o e-mail da sua conta e a senha cadastrada.", bundle: bundleApresentacao)
+                                .font(FrilaTipo.apoio)
+                                .foregroundStyle(FrilaCor.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
                         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                            Text("E-mail", bundle: bundleApresentacao)
-                                .font(FrilaTipo.rotuloDeGrupo)
-                                .foregroundStyle(FrilaCor.textoSecundario)
+                            if viewModel.documentoAtivo {
+                                Text("CPF/CNPJ ou e-mail", bundle: bundleApresentacao)
+                                    .font(FrilaTipo.rotuloDeGrupo)
+                                    .foregroundStyle(FrilaCor.textoSecundario)
+                            } else {
+                                Text("E-mail", bundle: bundleApresentacao)
+                                    .font(FrilaTipo.rotuloDeGrupo)
+                                    .foregroundStyle(FrilaCor.textoSecundario)
+                            }
 
                             CampoEmailComDominio(
                                 texto: $viewModel.email,
@@ -68,11 +81,18 @@ public struct TelaEntradaComSenha: View {
                                 controle: controleDoCampo,
                                 identificadorAcessibilidade: "entrada-senha-email",
                                 textContentType: .username,
-                                returnKeyType: .next
+                                returnKeyType: .next,
+                                keyboardType: viewModel.documentoAtivo && !viewModel.entradaEhEmail ? .asciiCapable : .emailAddress,
+                                placeholder: viewModel.documentoAtivo
+                                    ? String(localized: "CPF/CNPJ ou e-mail", bundle: bundleApresentacao)
+                                    : "nome@exemplo.com",
+                                sugestoesDeDominioAtivas: !viewModel.documentoAtivo || viewModel.entradaEhEmail
                             )
                             .frame(minHeight: FrilaMetrica.alturaDoCampo)
                             .zIndex(1)
-                            .accessibilityLabel(Text("E-mail", bundle: bundleApresentacao))
+                            .accessibilityLabel(Text(viewModel.documentoAtivo
+                                ? String(localized: "CPF/CNPJ ou e-mail", bundle: bundleApresentacao)
+                                : String(localized: "E-mail", bundle: bundleApresentacao)))
                             .accessibilityIdentifier("entrada-senha-email")
                         }
 
@@ -104,7 +124,7 @@ public struct TelaEntradaComSenha: View {
 
                         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                             Button {
-                                cancelarEEsair { aoEsqueciSenha(viewModel.email) }
+                                cancelarEEsair { aoEsqueciSenha(viewModel.identificadorParaCodigo) }
                             } label: {
                                 Text("Esqueci minha senha", bundle: bundleApresentacao)
                             }
@@ -112,7 +132,7 @@ public struct TelaEntradaComSenha: View {
                             .accessibilityIdentifier("entrada-senha-esqueci")
 
                             BotaoSecundario(verbatim: String(localized: "Criar conta", bundle: bundleApresentacao)) {
-                                cancelarEEsair { aoCriarConta(viewModel.email) }
+                                cancelarEEsair { aoCriarConta(viewModel.identificadorParaCodigo) }
                             }
                             .disabled(viewModel.carregando)
                             .accessibilityIdentifier("entrada-senha-criar-conta")

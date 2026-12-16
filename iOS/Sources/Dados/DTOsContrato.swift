@@ -124,6 +124,9 @@ enum ContratoAPI {
         let nascimento: String
         let termosVersao: String
         let sinalIdade: SinalIdade?
+        let documento: String?
+        let plataforma: String = "ios"
+        let versaoApp: String?
 
         init(_ cadastro: CadastroConta) {
             perfil = cadastro.perfil
@@ -131,12 +134,15 @@ enum ContratoAPI {
             nascimento = cadastro.nascimento.contrato
             termosVersao = cadastro.versaoTermos
             sinalIdade = cadastro.sinalIdade
+            documento = cadastro.documento
+            versaoApp = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         }
 
         enum CodingKeys: String, CodingKey {
-            case perfil, nome, nascimento
+            case perfil, nome, nascimento, documento, plataforma
             case termosVersao = "termos_versao"
             case sinalIdade = "sinal_idade"
+            case versaoApp = "versao_app"
         }
     }
 
@@ -160,13 +166,21 @@ enum ContratoAPI {
     }
 
     struct AutenticarSenhaRequisicao: Encodable {
-        let email: String
+        let email: String?
+        let identificador: String?
         let senha: String
         let plataforma: String = "ios"
         let deviceToken: String?
 
+        init(email: String? = nil, identificador: String? = nil, senha: String, deviceToken: String?) {
+            self.email = email
+            self.identificador = identificador
+            self.senha = senha
+            self.deviceToken = deviceToken
+        }
+
         enum CodingKeys: String, CodingKey {
-            case email, senha, plataforma
+            case email, identificador, senha, plataforma
             case deviceToken = "device_token"
         }
     }
@@ -2424,6 +2438,7 @@ enum ContratoAPI {
         let checkinPorCodigo: Bool?
         /// 0.2.88. Só vale `true` com `chamada_direta` também `true` (o domínio confere).
         let buscaProfissionais: Bool?
+        let documentoProfissionalObrigatorio: Bool?
 
         enum CodingKeys: String, CodingKey {
             case fotoDePerfil = "foto_de_perfil"
@@ -2431,6 +2446,7 @@ enum ContratoAPI {
             case perfilRico = "perfil_rico"
             case checkinPorCodigo = "checkin_por_codigo"
             case buscaProfissionais = "busca_profissionais"
+            case documentoProfissionalObrigatorio = "documento_profissional_obrigatorio"
         }
 
         func dominio() -> RecursosDoApp {
@@ -2439,7 +2455,8 @@ enum ContratoAPI {
                 chamadaDireta: chamadaDireta ?? false,
                 perfilRico: perfilRico ?? false,
                 checkinPorCodigo: checkinPorCodigo ?? false,
-                buscaProfissionais: buscaProfissionais ?? false
+                buscaProfissionais: buscaProfissionais ?? false,
+                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio ?? false
             )
         }
     }
