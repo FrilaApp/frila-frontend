@@ -9,6 +9,7 @@ public struct GuardaDeDocumento: ViewModifier {
     private let repositorio: any TurnoRepositorio
     private let fila: (any FilaDeAcoes)?
     private let habilitada: Bool
+    private let presencaVisivel: Bool
     private let contaID: UUID?
     private let sair: () -> Void
     private let abrirTurnos: () -> Void
@@ -16,12 +17,13 @@ public struct GuardaDeDocumento: ViewModifier {
     @State private var estavaLiberada = false
 
     public init(api: any ApiCliente, repositorio: any TurnoRepositorio, fila: (any FilaDeAcoes)?, habilitada: Bool,
-                contaID: UUID?, sair: @escaping () -> Void, abrirTurnos: @escaping () -> Void) {
+                contaID: UUID?, presencaVisivel: Bool, sair: @escaping () -> Void, abrirTurnos: @escaping () -> Void) {
         self.api = api
         self.repositorio = repositorio
         self.fila = fila
         self.habilitada = habilitada
         self.contaID = contaID
+        self.presencaVisivel = presencaVisivel
         self.sair = sair
         self.abrirTurnos = abrirTurnos
         _modelo = State(initialValue: DocumentoPendenteViewModel(api: api))
@@ -29,12 +31,12 @@ public struct GuardaDeDocumento: ViewModifier {
 
     public func body(content: Content) -> some View {
         ZStack {
-            content.accessibilityHidden(habilitada && (modelo.exigeDocumento || modelo.suspensao != nil))
+            content.accessibilityHidden(habilitada && (cobrarDocumento || modelo.suspensao != nil))
             if habilitada {
                 if let situacao = modelo.suspensao {
                     TelaContaSuspensa(viewModel: ContaSuspensaViewModel(situacao: situacao, api: api, aoReativar: { modelo.reiniciar() }, sair: sair), api: api)
-                } else if modelo.exigeDocumento {
-                    TelaDocumentoPendente(modelo: modelo, api: api, sair: sair)
+                } else if cobrarDocumento {
+                    TelaDocumentoPendente(modelo: modelo, api: api, sair: sair, abrirTurnos: abrirTurnos)
                 }
             }
         }
@@ -59,6 +61,10 @@ public struct GuardaDeDocumento: ViewModifier {
         }
     }
 
+    private var cobrarDocumento: Bool {
+        modelo.ativo && modelo.conta?.faltaDocumento == true && (!modelo.presencaLiberada || !presencaVisivel)
+    }
+
     private struct Ciclo: Equatable {
         let contaID: UUID?
         let habilitada: Bool
@@ -70,6 +76,7 @@ private struct TelaDocumentoPendente: View {
     @Bindable var modelo: DocumentoPendenteViewModel
     let api: any ApiCliente
     let sair: () -> Void
+    let abrirTurnos: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -90,6 +97,9 @@ private struct TelaDocumentoPendente: View {
                     if let erro = modelo.erro { AvisoFrila(verbatim: erro, tom: .erro) }
                     BotaoPrimario("Salvar documento") { Task { await modelo.salvar() } }
                         .disabled(modelo.salvando || modelo.documento.isEmpty)
+                    if modelo.presencaLiberada {
+                        BotaoSecundario("Meus turnos", acao: abrirTurnos)
+                    }
                     NavigationLink {
                         TelaExclusaoDeConta(viewModel: ExclusaoDeContaViewModel(api: api, aoConcluir: sair))
                     } label: { Text("Excluir conta", bundle: bundleApresentacao) }

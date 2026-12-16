@@ -58,6 +58,12 @@ struct DocumentoPendenteTests {
         #expect(!DocumentoPendenteViewModel.liberaPresenca(turnos: [], pendentes: [acao], contaID: UUID(), agora: agora))
     }
 
+    @Test("Instantes com fuso do servidor representam a mesma janela")
+    func fusoDoServidor() throws {
+        #expect(ContratoAPI.instante("2026-12-16T12:00:00-03:00") == ContratoAPI.instante("2026-12-16T15:00:00Z"))
+        #expect(ContratoAPI.instante("2026-12-16T12:00:00") == nil)
+    }
+
     @Test("Suspensa em minha_conta segue para contestação")
     func suspensa() async throws {
         let api = ApiDocumento(ativo: true, falta: true, suspensa: true)
