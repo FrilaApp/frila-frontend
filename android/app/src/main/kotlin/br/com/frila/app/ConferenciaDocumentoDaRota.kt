@@ -24,7 +24,10 @@ import org.koin.compose.getKoin
 
 internal val LocalDocumentoLiberado = staticCompositionLocalOf { true }
 
-/** Não compõe a rota protegida antes da primeira conferência. Não interrompe o sincronizador da fila. */
+/**
+ * Sem estado conhecido, não compõe a rota protegida antes da conferência; com último estado sem pendência, compõe na hora e reconfere em
+ * segundo plano. A tela do documento nunca é escondida. Não interrompe o sincronizador da fila.
+ */
 @Composable
 internal fun conferirDocumentoDaRota(
     ligado: Boolean,
@@ -54,7 +57,7 @@ internal fun conferirDocumentoDaRota(
             while (true) {
                 val decisao = guarda.avaliar(rota, entrada.arguments?.getString("turnoId"))
                 if (identidade != contaDaSessaoParaTelemetria(sessao.obterSessao()) || nav.currentBackStackEntry?.id != entrada.id) break
-                if (decisao.destino != null) {
+                if (decisao.destino != null && decisao.destino != rota) {
                     nav.navigate(decisao.destino) { popUpTo(entrada.destination.id) { inclusive = true }; launchSingleTop = true }
                     break
                 }
@@ -65,5 +68,5 @@ internal fun conferirDocumentoDaRota(
         }
     }
     if (sessao.estaAutenticado() && topo == null) return false
-    return !precisa || conferida == topo?.id
+    return !precisa || rota == Rotas.DOCUMENTO || conferida == topo?.id || guarda.liberaDeImediato(identidade)
 }

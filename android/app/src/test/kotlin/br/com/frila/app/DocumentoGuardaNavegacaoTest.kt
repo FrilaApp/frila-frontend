@@ -52,10 +52,24 @@ class DocumentoGuardaNavegacaoTest {
         }
     }
 
+    private fun guardaSimulada(liberada: Boolean = false) =
+        mockk<GuardaDocumento> { io.mockk.every { liberaDeImediato(any()) } returns liberada }
+
+    @Test
+    fun semPendenciaConhecidaMostraODestinoEnquantoReconfere() {
+        val resposta = CompletableDeferred<DecisaoDocumento>()
+        val guarda = guardaSimulada(liberada = true)
+        coEvery { guarda.avaliar(any(), any()) } coAnswers { resposta.await() }
+        montar(guarda)
+        rule.onNodeWithText("Presença liberada").assertExists()
+        resposta.complete(DecisaoDocumento(Rotas.DOCUMENTO))
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.DOCUMENTO }
+    }
+
     @Test
     fun naoCompoeDestinoEnquantoConfereENavegaAoDocumento() {
         val resposta = CompletableDeferred<DecisaoDocumento>()
-        val guarda = mockk<GuardaDocumento>()
+        val guarda = guardaSimulada()
         coEvery { guarda.avaliar(any(), any()) } coAnswers { resposta.await() }
         montar(guarda)
         rule.onNodeWithText("Presença liberada").assertDoesNotExist()
@@ -78,7 +92,7 @@ class DocumentoGuardaNavegacaoTest {
 
     @Test
     fun expirarJanelaReavaliaSemTrocarRota() {
-        val guarda = mockk<GuardaDocumento>()
+        val guarda = guardaSimulada()
         coEvery { guarda.avaliar(any(), any()) } returnsMany listOf(DecisaoDocumento(reavaliarEmMs = 10), DecisaoDocumento(Rotas.DOCUMENTO))
         montar(guarda)
         rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.DOCUMENTO }
@@ -91,7 +105,7 @@ class DocumentoGuardaNavegacaoTest {
             respond("""{"turno_id":"t1","tipo":"checkout","verificacao":"pendente","registrado_em":"2026-12-16T12:00:00Z"}""",
                 io.ktor.http.HttpStatusCode.OK, io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "application/json"))
         })
-        val guarda = mockk<GuardaDocumento>()
+        val guarda = guardaSimulada()
         coEvery { guarda.avaliar(any(), any()) } answers { if (terminou) DecisaoDocumento(Rotas.DOCUMENTO) else DecisaoDocumento() }
         val turnos = ServicoTurnos(cliente)
         try {
@@ -104,7 +118,7 @@ class DocumentoGuardaNavegacaoTest {
 
     @Test
     fun flagOffNaoConsultaGuarda() {
-        val guarda = mockk<GuardaDocumento>()
+        val guarda = guardaSimulada()
         montar(guarda, ligado = false)
         rule.onNodeWithText("Presença liberada").assertExists()
         io.mockk.coVerify(exactly = 0) { guarda.avaliar(any(), any()) }

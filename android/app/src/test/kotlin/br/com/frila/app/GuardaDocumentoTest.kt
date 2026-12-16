@@ -25,7 +25,7 @@ class GuardaDocumentoTest {
             assertNull(guarda.avaliar(Rotas.FEED).destino)
         }
         val guarda = GuardaDocumento({ error("não deve ler conta") }, { emptyList() }, { emptyList() }, { "u1" })
-        for (rota in listOf(Rotas.DOCUMENTO, Rotas.EXCLUSAO_DE_CONTA, Rotas.CONTA_SUSPENSA, Rotas.PERFIL, Rotas.ENTRADA)) {
+        for (rota in listOf(Rotas.EXCLUSAO_DE_CONTA, Rotas.CONTA_SUSPENSA, Rotas.PERFIL, Rotas.ENTRADA)) {
             assertNull(guarda.avaliar(rota).destino)
         }
     }
@@ -67,6 +67,32 @@ class GuardaDocumentoTest {
         assertEquals(Rotas.DOCUMENTO, guarda.avaliar(Rotas.TURNO_AVISO, "t1").destino)
         turnos = listOf(turno()); instante = agora.plusSeconds(7200).plusMillis(1)
         assertEquals(Rotas.DOCUMENTO, guarda.avaliar(Rotas.MEUS_TURNOS).destino)
+    }
+
+    @Test
+    fun `tela do documento solta quem entra na janela de presenca e nao navega para si mesma`() = runTest {
+        var instante = agora.minusSeconds(1)
+        val guarda = GuardaDocumento({ conta() }, { listOf(turno()) }, { emptyList() }, { "u1" }, { instante })
+        val fora = guarda.avaliar(Rotas.DOCUMENTO)
+        assertNull(fora.destino)
+        assertEquals(30_000L, fora.reavaliarEmMs)
+        instante = agora
+        assertEquals(Rotas.MEUS_TURNOS, guarda.avaliar(Rotas.DOCUMENTO).destino)
+        val casa = GuardaDocumento({ conta(perfil = "contratante") }, { error("não deve ler turnos") }, { emptyList() }, { "u1" })
+        assertNull(casa.avaliar(Rotas.DOCUMENTO).destino)
+    }
+
+    @Test
+    fun `so libera de imediato com ultimo estado sem pendencia da mesma conta`() = runTest {
+        var falta = false
+        val guarda = GuardaDocumento({ conta(falta = falta) }, { emptyList() }, { emptyList() }, { "u1" })
+        assertFalse(guarda.liberaDeImediato("u1"))
+        guarda.avaliar(Rotas.FEED)
+        assertTrue(guarda.liberaDeImediato("u1"))
+        assertFalse(guarda.liberaDeImediato("u2"))
+        falta = true
+        guarda.avaliar(Rotas.FEED)
+        assertFalse(guarda.liberaDeImediato("u1"))
     }
 
     @Test
