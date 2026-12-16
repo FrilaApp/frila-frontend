@@ -10,6 +10,7 @@ public final class EntradaComSenhaViewModel {
     public var senha: String = ""
     public var carregando: Bool = false
     public var erro: String?
+    public var documentoAtivo: Bool
 
     /// Identifica a tentativa corrente para que uma chamada cancelada ou atrasada nunca sobrescreva
     /// o estado nem entregue um destino obsoleto para uma tentativa posterior.
@@ -18,11 +19,13 @@ public final class EntradaComSenhaViewModel {
     public init(
         api: any ApiCliente,
         emailInicial: String = "",
-        provedorSocial: (any ProvedorUIAutenticacaoSocial)? = nil
+        provedorSocial: (any ProvedorUIAutenticacaoSocial)? = nil,
+        documentoAtivo: Bool = false
     ) {
         self.api = api
         self.email = emailInicial
         self.provedorSocial = provedorSocial ?? AutenticadorSocialNativo()
+        self.documentoAtivo = documentoAtivo
     }
 
     /// Apple e Google aparecem sempre juntos (diretriz 4.8 da App Store), somente quando habilitados no build.
@@ -42,6 +45,26 @@ public final class EntradaComSenhaViewModel {
         return true
     }
 
+    public var entradaEhEmail: Bool { emailNormalizado.contains("@") }
+    public var identificadorParaCodigo: String { entradaEhEmail ? emailNormalizado : "" }
+
+    private var documentoDeLoginTemFormato: Bool {
+        let escalares = email.unicodeScalars
+        var normalizados: [UInt32] = []
+        for escalar in escalares {
+            switch escalar.value {
+            case 32, 45, 46, 47: continue
+            case 48...57, 65...90: normalizados.append(escalar.value)
+            case 97...122: normalizados.append(escalar.value - 32)
+            default: return false
+            }
+        }
+        guard normalizados.count == 11 || normalizados.count == 14 else { return false }
+        if normalizados.count == 11 { return normalizados.allSatisfy { (48...57).contains($0) } }
+        return normalizados.prefix(12).allSatisfy { (48...57).contains($0) || (65...90).contains($0) }
+            && normalizados.suffix(2).allSatisfy { (48...57).contains($0) }
+    }
+
     public func cancelarTentativaAtual() {
         tentativaAtual = nil
         carregando = false
@@ -49,16 +72,17 @@ public final class EntradaComSenhaViewModel {
 
     public func entrar() async -> DestinoCodigo? {
         guard !carregando else { return nil }
-        let limpo = emailNormalizado
-        guard emailValido else {
-            erro = String(localized: "Informe um e-mail válido.", bundle: bundleApresentacao)
+        let limpo = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ehEmail = emailValido
+        guard ehEmail || (documentoAtivo && documentoDeLoginTemFormato) else {
+            erro = String(localized: documentoAtivo ? "Informe um CPF, CNPJ ou e-mail válido." : "Informe um e-mail válido.", bundle: bundleApresentacao)
             return nil
         }
         guard !senha.isEmpty else {
             erro = String(localized: "Digite sua senha para entrar.", bundle: bundleApresentacao)
             return nil
         }
-        if DemonstracaoContas.ehEmailDeDemonstracao(limpo) {
+        if ehEmail, DemonstracaoContas.ehEmailDeDemonstracao(emailNormalizado) {
             erro = String(localized: "Esta conta entra apenas com código por e-mail.", bundle: bundleApresentacao)
             return nil
         }
@@ -77,16 +101,18 @@ public final class EntradaComSenhaViewModel {
 
         let resultado: ResultadoEntradaComSenha
         do {
-            resultado = try await api.entrarComSenha(email: limpo, senha: senhaEnviada)
+            resultado = try await api.entrarComSenha(identificador: ehEmail ? emailNormalizado : limpo, senha: senhaEnviada)
         } catch is CancellationError {
             return nil
         } catch let erroApi as ErroDaApi {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-            tratarErroDeEntrada(erroApi)
+            tratarErroDeEntrada(erroApi, avisoDocumento: !ehEmail)
             return nil
         } catch {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-            erro = String(localized: "Não foi possível entrar agora. Tente novamente.", bundle: bundleApresentacao)
+            erro = !ehEmail
+                ? String(localized: "Se mais de uma conta usa este documento, entre com o e-mail.", bundle: bundleApresentacao)
+                : String(localized: "Não foi possível entrar agora. Tente novamente.", bundle: bundleApresentacao)
             return nil
         }
 
@@ -95,16 +121,16 @@ public final class EntradaComSenhaViewModel {
         switch resultado {
         case let .desafioOTP(desafioID, _, reenviarEmSegundos):
             senha = ""
-            return .desafioOTP(email: limpo, desafioID: desafioID, reenviarEmSegundos: reenviarEmSegundos)
+            return .desafioOTP(email: ehEmail ? emailNormalizado : "", desafioID: desafioID, reenviarEmSegundos: reenviarEmSegundos)
         case let .autenticado(precisaDefinirSenha):
             do {
-                let destino = try await DestinoDaConta.avaliar(api: api, emailParaCadastro: limpo)
+                let destino = try await DestinoDaConta.avaliar(api: api, emailParaCadastro: ehEmail ? emailNormalizado : "")
                 guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
                 senha = ""
                 let proximo: DestinoCodigo
                 switch destino {
                 case let .cadastro(emailCad):
-                    proximo = .cadastro(email: emailCad ?? limpo)
+                    proximo = .cadastro(email: emailCad ?? (ehEmail ? emailNormalizado : ""))
                 case .profissional:
                     DestinoGuardado.salvar(.profissional)
                     proximo = .destino(.profissional)
@@ -117,7 +143,7 @@ public final class EntradaComSenhaViewModel {
                 case let .contaSuspensa(situacao):
                     proximo = .destino(.contaSuspensa(situacao))
                 case .definirSenhaObrigatoria:
-                    proximo = .cadastro(email: limpo)
+                    proximo = .cadastro(email: ehEmail ? emailNormalizado : "")
                 }
                 return precisaDefinirSenha ? .definirSenha(proximo) : proximo
             } catch is CancellationError {
@@ -313,7 +339,11 @@ public final class EntradaComSenhaViewModel {
         }
     }
 
-    private func tratarErroDeEntrada(_ erroApi: ErroDaApi) {
+    private func tratarErroDeEntrada(_ erroApi: ErroDaApi, avisoDocumento: Bool = false) {
+        if avisoDocumento {
+            erro = String(localized: "Se mais de uma conta usa este documento, entre com o e-mail.", bundle: bundleApresentacao)
+            return
+        }
         if erroApi.codigo == .naoAutenticado {
             erro = String(localized: "E-mail ou senha incorretos. Confira os dados ou entre com código.", bundle: bundleApresentacao)
         } else {

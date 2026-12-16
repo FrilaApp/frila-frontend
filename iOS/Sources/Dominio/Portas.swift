@@ -462,6 +462,7 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     func solicitarCodigoDeRecuperacao(email: String) async throws
     func verificarCodigo(email: String, codigo: String) async throws
     func entrarComSenha(email: String, senha: String) async throws -> ResultadoEntradaComSenha
+    func entrarComSenha(identificador: String, senha: String) async throws -> ResultadoEntradaComSenha
     func confirmarDispositivoOTP(
         origem: OrigemConfirmacaoDispositivoOTP,
         codigo: String,
@@ -879,6 +880,10 @@ public extension ApiCliente {
 
     func entrarComSenha(email: String, senha: String) async throws -> ResultadoEntradaComSenha {
         throw ErroDaApi(codigo: .respostaInvalida)
+    }
+
+    func entrarComSenha(identificador: String, senha: String) async throws -> ResultadoEntradaComSenha {
+        try await entrarComSenha(email: identificador, senha: senha)
     }
 
     func confirmarDispositivoOTP(
