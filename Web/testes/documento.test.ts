@@ -49,7 +49,7 @@ describe("documento: contrato e estados APP", () => {
   });
 
   it.each([[409, "documento_ja_em_uso"], [409, "documento_ja_informado"], [422, "documento_invalido"], [422, "perfil_incompativel"], [404, "nao_encontrado"], [503, "indisponivel"], [401, "sem_sessao"], [403, "conta_suspensa"]])("informar_documento traduz %s/%s sem ecoar documento", async (status, motivo) => {
-    const { api, pedidos } = prepararApi(() => Response.json({ code: motivo }, { status: Number(status) }));
+    const { api, pedidos } = prepararApi(() => Response.json(Number(status) === 403 ? { code: "sem_permissao", details: "conta_suspensa" } : { code: motivo }, { status: Number(status) }));
     expect(await informarDocumento(api, "11144477735")).toEqual({ ok: false, motivo });
     const pedido = pedidos[0];
     if (!pedido) throw new Error("esperava requisição de documento");
@@ -113,4 +113,10 @@ it("suporte só adia documento para o turno ativo da própria conta", async () =
   expect(await destinoDocumentoPendente(api, "/app/suporte/outro")).toBe("/turnos");
   turnos = [];
   expect(await destinoDocumentoPendente(api, "/app/suporte/t1")).toBe("/conta/documento");
+});
+
+
+it.each([{ code: "sem_permissao" }, { code: "conta_suspensa" }, { code: "sem_permissao", details: "outro" }])("403 sem details de suspensão permanece indisponível: %j", async (corpo) => {
+  const { api } = prepararApi(() => Response.json(corpo, { status: 403 }));
+  expect(await informarDocumento(api, "11144477735")).toEqual({ ok: false, motivo: "indisponivel" });
 });

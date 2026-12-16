@@ -17,7 +17,7 @@ const mundo = vi.hoisted(() => ({
   env: { SUPABASE_URL: "https://sintetico.test", SUPABASE_CHAVE_PUBLICAVEL: "sb_publishable_sintetica", LOGIN_DOCUMENTO: undefined as string | undefined },
   pedidos: [] as { url: string; corpo: Record<string, unknown> | null }[],
   authStatus: 401, authCorpo: { code: "credenciais_invalidas" } as Record<string, unknown>,
-  falta: true, perfil: "profissional", contaStatus: 200, documentoStatus: 200, documentoCode: "", turnos: [] as unknown[],
+  falta: true, perfil: "profissional", contaStatus: 200, documentoStatus: 200, documentoCode: "", documentoDetails: undefined as string | undefined, turnos: [] as unknown[],
 }));
 vi.mock("cloudflare:workers", () => ({ env: mundo.env, waitUntil: () => undefined }));
 vi.mock("../app/servidor/eventos", () => ({ registrarEvento: vi.fn() }));
@@ -30,7 +30,7 @@ vi.mock("../app/servidor/sessao", async (original) => ({
 beforeEach(() => {
   mundo.env.LOGIN_DOCUMENTO = undefined; mundo.pedidos = []; mundo.authStatus = 401;
   mundo.authCorpo = { code: "credenciais_invalidas" }; mundo.falta = true; mundo.perfil = "profissional";
-  mundo.contaStatus = 200; mundo.documentoStatus = 200; mundo.documentoCode = ""; mundo.turnos = [];
+  mundo.contaStatus = 200; mundo.documentoStatus = 200; mundo.documentoCode = ""; mundo.documentoDetails = undefined; mundo.turnos = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(input, init);
     const corpo = await req.json().catch(() => null) as Record<string, unknown> | null;
@@ -40,7 +40,7 @@ beforeEach(() => {
     if (path.endsWith("minha_conta") || path.endsWith("criar_conta")) return Response.json({ perfil: mundo.perfil, nome: "Pessoa Sintética", falta_documento: mundo.falta }, { status: mundo.contaStatus });
     if (path.endsWith("informar_documento")) {
       if (mundo.documentoStatus === 200) mundo.falta = false;
-      return Response.json(mundo.documentoStatus === 200 ? { falta_documento: false } : { code: mundo.documentoCode }, { status: mundo.documentoStatus });
+      return Response.json(mundo.documentoStatus === 200 ? { falta_documento: false } : { code: mundo.documentoCode, details: mundo.documentoDetails }, { status: mundo.documentoStatus });
     }
     if (path.endsWith("contestar_suspensao")) return Response.json({ ocorrencia_id: "11111111-1111-4111-8111-111111111111", prazo_resposta_ate: "2026-12-21" });
     if (path.endsWith("meus_turnos")) return Response.json(mundo.turnos);
@@ -169,12 +169,12 @@ describe("APP-01..08: documento nas rotas Web", () => {
 });
 
 
-it("flag ON: 403 conta_suspensa em informar_documento vai à contestação; outro 403 não mascara como suspensão", async () => {
-  mundo.env.LOGIN_DOCUMENTO = "ligado"; mundo.documentoStatus = 403; mundo.documentoCode = "conta_suspensa";
+it("flag ON: 403 sem_permissao/details conta_suspensa vai à contestação; 403 sem details não redireciona", async () => {
+  mundo.env.LOGIN_DOCUMENTO = "ligado"; mundo.documentoStatus = 403; mundo.documentoCode = "sem_permissao"; mundo.documentoDetails = "conta_suspensa";
   const resposta = await capturar(() => informar(args({ documento: "11144477735" }, "/app/conta/documento", true)));
   expect(resposta).toBeInstanceOf(Response);
   expect((resposta as Response).headers.get("Location")).toBe("/conta/suspensa");
-  mundo.documentoCode = "sem_permissao";
+  mundo.documentoDetails = undefined;
   expect(await informar(args({ documento: "11144477735" }, "/app/conta/documento", true))).toEqual({ erro: "indisponivel" });
 });
 

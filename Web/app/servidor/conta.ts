@@ -75,7 +75,7 @@ export async function informarDocumento(api: Api | null, documento: string): Pro
     const { data, error, response } = await api.POST("/rpc/informar_documento", { body: { documento }, signal: prazo() });
     if (data && data.falta_documento === false) return { ok: true };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
-    if (response.status === 403 && error?.code === "conta_suspensa") return { ok: false, motivo: "conta_suspensa" };
+    if (response.status === 403 && error?.details === "conta_suspensa") return { ok: false, motivo: "conta_suspensa" };
     if (response.status === 404) return { ok: false, motivo: "nao_encontrado" };
     if (response.status === 409 && (error?.code === "documento_ja_em_uso" || error?.code === "documento_ja_informado")) return { ok: false, motivo: error.code };
     if (response.status === 422 && (error?.code === "documento_invalido" || error?.code === "perfil_incompativel")) return { ok: false, motivo: error.code };
