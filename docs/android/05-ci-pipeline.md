@@ -1,6 +1,6 @@
 # 05 — Pipeline de CI (Android v1.1)
 
-**Status:** Normativo · **Fonte:** `docs/proposta-android.md` §7; convenções medidas em `.github/workflows/ios.yml`
+**Status:** Normativo · **Fonte:** convenções medidas em `.github/workflows/ios.yml`
 
 ---
 

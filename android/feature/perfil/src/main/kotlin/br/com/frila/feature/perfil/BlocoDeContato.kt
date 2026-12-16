@@ -26,7 +26,6 @@ import br.com.frila.core.designsystem.tema.FrilaTipo
 import kotlinx.coroutines.delay
 
 object TextosContatoDoPerfil {
-    const val TELEFONE = "Telefone"
     const val EMAIL = "E-mail"
     const val COPIAR = "Copiar"
     const val COPIADO = "Copiado"
@@ -36,26 +35,15 @@ object TextosContatoDoPerfil {
 /** Quanto tempo o "Copiado" fica no lugar do valor (o iOS usa `FrilaMotion.copyTipHold`). */
 private const val TEMPO_DO_COPIADO_MS = 1_500L
 
-/**
- * Telefone e e-mail da conta, cada um com "copiar" (`ContatoCopiavel` do iOS): rótulo acima do valor, um toque copia o valor como está
- * na tela e "Copiado" aparece no lugar dele. O telefone vai formatado ([FormatoDeTelefone.paraExibir]); contato vazio mostra "—".
- * Editar o contato fica de fora.
- */
+/** E-mail da conta com copiar. Contato vazio mostra "—"; editar o contato fica de fora. */
 @Composable
 internal fun BlocoDeContato(
-    telefone: String?,
     email: String?,
     aoCopiar: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CartaoFrila(modifier = modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-            ContatoCopiavel(
-                rotulo = TextosContatoDoPerfil.TELEFONE,
-                valor = FormatoDeTelefone.paraExibir(telefone.orEmpty()),
-                aoCopiar = aoCopiar,
-                tag = "perfil-telefone",
-            )
             ContatoCopiavel(
                 rotulo = TextosContatoDoPerfil.EMAIL,
                 valor = email.orEmpty(),
