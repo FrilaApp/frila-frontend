@@ -48,7 +48,7 @@ describe("documento: contrato e estados APP", () => {
     expect(pedidos).toHaveLength(1);
   });
 
-  it.each([[409, "documento_ja_em_uso"], [409, "documento_ja_informado"], [422, "documento_invalido"], [422, "perfil_incompativel"], [404, "nao_encontrado"], [503, "indisponivel"], [401, "sem_sessao"]])("informar_documento traduz %s/%s sem ecoar documento", async (status, motivo) => {
+  it.each([[409, "documento_ja_em_uso"], [409, "documento_ja_informado"], [422, "documento_invalido"], [422, "perfil_incompativel"], [404, "nao_encontrado"], [503, "indisponivel"], [401, "sem_sessao"], [403, "conta_suspensa"]])("informar_documento traduz %s/%s sem ecoar documento", async (status, motivo) => {
     const { api, pedidos } = prepararApi(() => Response.json({ code: motivo }, { status: Number(status) }));
     expect(await informarDocumento(api, "11144477735")).toEqual({ ok: false, motivo });
     const pedido = pedidos[0];
@@ -89,7 +89,7 @@ describe("documento: contrato e estados APP", () => {
 
   it("APP-04: sair/excluir/exportar acessíveis; sinal ausente/false preserva app antigo", async () => {
     const { api, pedidos } = prepararApi(() => Response.json(usuario));
-    for (const rota of ["/app/sair", "/app/conta", "/app/conta/documento", "/app/conta/meus-dados"]) expect(await destinoDocumentoPendente(api, rota)).toBeNull();
+    for (const rota of ["/app/conta/suspensa", "/app/conta/suspensa.data", "/app/sair", "/app/conta", "/app/conta/documento", "/app/conta/meus-dados"]) expect(await destinoDocumentoPendente(api, rota)).toBeNull();
     expect(pedidos).toHaveLength(0);
     for (const falta of [undefined, false]) {
       const cliente = prepararApi(() => Response.json({ ...usuario, falta_documento: falta })).api;
@@ -102,4 +102,15 @@ describe("documento: contrato e estados APP", () => {
     expect(await destinoDocumentoPendente(api, "/app/turnos/t1")).toBeNull();
     expect(await destinoDocumentoPendente(api, "/app/vagas")).toBe("/turnos");
   });
+});
+
+
+it("suporte só adia documento para o turno ativo da própria conta", async () => {
+  let turnos = [turno()];
+  const { api } = prepararApi((p) => Response.json(p.endsWith("minha_conta") ? usuario : turnos));
+  expect(await destinoDocumentoPendente(api, "/app/suporte/t1")).toBeNull();
+  expect(await destinoDocumentoPendente(api, "/app/suporte/t1.data")).toBeNull();
+  expect(await destinoDocumentoPendente(api, "/app/suporte/outro")).toBe("/turnos");
+  turnos = [];
+  expect(await destinoDocumentoPendente(api, "/app/suporte/t1")).toBe("/conta/documento");
 });

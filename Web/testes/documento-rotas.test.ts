@@ -5,6 +5,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { contextoDaSessao } from "../app/contexto";
 import Entrar, { action as entrar, loader as carregarEntrada } from "../app/rotas/entrar";
 import Documento, { action as informar, loader as carregarDocumento } from "../app/rotas/conta/documento";
+import { action as contestar } from "../app/rotas/conta/suspensa";
 import { action as cadastrar } from "../app/rotas/cadastro";
 import { action as recuperar } from "../app/rotas/recuperar-senha";
 import { authDesteAmbiente } from "../app/servidor/deste-ambiente";
@@ -41,6 +42,7 @@ beforeEach(() => {
       if (mundo.documentoStatus === 200) mundo.falta = false;
       return Response.json(mundo.documentoStatus === 200 ? { falta_documento: false } : { code: mundo.documentoCode }, { status: mundo.documentoStatus });
     }
+    if (path.endsWith("contestar_suspensao")) return Response.json({ ocorrencia_id: "11111111-1111-4111-8111-111111111111", prazo_resposta_ate: "2026-12-21" });
     if (path.endsWith("meus_turnos")) return Response.json(mundo.turnos);
     if (path.includes("confirmar-dispositivo-otp")) return Response.json({ code: "codigo_invalido" }, { status: 401 });
     return Response.json({});
@@ -164,4 +166,29 @@ describe("APP-01..08: documento nas rotas Web", () => {
     expect(semFlag.status).toBe(200);
     expect(mundo.pedidos).toHaveLength(0);
   });
+});
+
+
+it("flag ON: 403 conta_suspensa em informar_documento vai à contestação; outro 403 não mascara como suspensão", async () => {
+  mundo.env.LOGIN_DOCUMENTO = "ligado"; mundo.documentoStatus = 403; mundo.documentoCode = "conta_suspensa";
+  const resposta = await capturar(() => informar(args({ documento: "11144477735" }, "/app/conta/documento", true)));
+  expect(resposta).toBeInstanceOf(Response);
+  expect((resposta as Response).headers.get("Location")).toBe("/conta/suspensa");
+  mundo.documentoCode = "sem_permissao";
+  expect(await informar(args({ documento: "11144477735" }, "/app/conta/documento", true))).toEqual({ erro: "indisponivel" });
+});
+
+it.each(["/app/conta/suspensa", "/app/conta/suspensa.data"])("flag ON: falta_documento não intercepta GET nem POST da contestação em %s", async (caminho) => {
+  mundo.env.LOGIN_DOCUMENTO = "ligado";
+  const context = new RouterContextProvider(); context.set(contextoDaSessao, sessao);
+  const get = { context, params: {}, request: new Request(`https://frila.test${caminho}`) } as never;
+  const pagina = await middlewareDeSessao(get, async () => new Response("contestação"));
+  expect(pagina).toBeInstanceOf(Response);
+  expect((pagina as Response).status).toBe(200);
+  expect(mundo.pedidos).toHaveLength(0);
+  const post = args({ relato: "Relato sintético para contestação." }, caminho, true);
+  const resposta = await middlewareDeSessao(post, async () => new Response(JSON.stringify(await contestar(post))));
+  expect(resposta).toBeInstanceOf(Response);
+  expect(await (resposta as Response).json()).toEqual({ resultado: "enviada" });
+  expect(mundo.pedidos.map((p) => new URL(p.url).pathname)).toEqual(["/rest/v1/rpc/contestar_suspensao"]);
 });

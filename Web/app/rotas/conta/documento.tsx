@@ -32,6 +32,7 @@ export async function action({ context, request }: Route.ActionArgs) {
   const resultado = await informarDocumento(apiDoUsuario(sessao), normalizarDocumento(documento));
   if (resultado.ok) throw redirect("/");
   if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
+  if (resultado.motivo === "conta_suspensa") throw redirect("/conta/suspensa");
   return { erro: resultado.motivo };
 }
 
