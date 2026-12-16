@@ -16991,6 +16991,26 @@
         }
       }
     },
+    "Se houver uma conta com este e-mail, enviamos um código de 6 dígitos para %@.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houver uma conta com este e-mail, enviamos um código de 6 dígitos para %@."
+          }
+        }
+      }
+    },
+    "Se houver uma conta com este e-mail, enviamos um novo código.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houver uma conta com este e-mail, enviamos um novo código."
+          }
+        }
+      }
+    },
     "Use o e-mail da sua conta e a senha cadastrada.": {
       "localizations": {
         "pt-BR": {
