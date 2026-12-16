@@ -78,7 +78,6 @@ final class CapturasR1UITests: XCTestCase {
         let app = iniciar(["-FRILA_ENTRADA", "-FRILA_SCENARIO", "primeiro-acesso"], ax5: ax5)
         entrar(email: "novo@frila.app", app)
         conferirAlvo(app.buttons["codigo-entrar"], "Entrar")
-        conferirAlvo(app.buttons["Colar código"], "Colar código")
         capturar("r1-codigo", ax5)
         app.textFields["Código de acesso"].tap()
         app.textFields["Código de acesso"].typeText("123")

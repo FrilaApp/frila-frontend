@@ -66,14 +66,16 @@ struct AutenticacaoTests {
 
     // MARK: - CodigoViewModel
 
-    @Test("CodigoViewModel limita código a 6 dígitos numéricos")
+    @Test("CodigoViewModel limita código digitado manualmente a 6 dígitos numéricos")
     func limiteDeDigitos() {
         let api = ApiClienteEmMemoria()
         let vm = CodigoViewModel(api: api, email: "teste@frila.app")
 
-        vm.codigo = "12ab34cd5678"
+        vm.codigo = "123456"
+        vm.codigo = "1234567"
         #expect(vm.codigo == "123456")
         #expect(vm.codigoValido)
+        #expect(vm.avisoDeColagem == nil)
     }
 
     @Test("CodigoViewModel formata leitura do VoiceOver dígito a dígito")
