@@ -29,7 +29,16 @@ func tocarFechandoTeclado(_ elemento: XCUIElement, em app: XCUIApplication, time
     tocar(elemento, timeout: timeout, file: file, line: line)
     guard estavaAberto else { return }
     let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
-    guard XCTWaiter.wait(for: [sumiu], timeout: 3) == .completed else { return }
+    guard XCTWaiter.wait(for: [sumiu], timeout: timeout) == .completed || !teclado.exists else {
+        if elemento.exists {
+            XCTFail(
+                "O teclado não fechou na espera de até \(timeout) s após tocar em \(elemento.identifier) (rótulo: \(elemento.label), teclado.exists: \(teclado.exists)).",
+                file: file,
+                line: line
+            )
+        }
+        return
+    }
     // Folga para uma transição de tela iniciada pelo primeiro toque terminar antes de decidir.
     let saiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: elemento)
     guard XCTWaiter.wait(for: [saiu], timeout: 1) != .completed else { return }
