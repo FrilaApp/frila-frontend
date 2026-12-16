@@ -52,12 +52,18 @@ data class ItemCandidatura(
     val destino: DestinoDaCandidatura,
     /** Aceita, mas o turno que nasceu dela foi cancelado (`meus_turnos`, cruzado por `turno_id`). */
     val turnoCancelado: Boolean = false,
+    /** Aceita e com o turno de pé: fica na seção "Confirmadas", e não entre as anteriores (`confirmadas` do iOS). */
+    val confirmada: Boolean = false,
 )
 
 sealed interface ListaDeCandidaturas {
     data object Carregando : ListaDeCandidaturas
     data object Vazia : ListaDeCandidaturas
-    data class Carregadas(val pendentes: List<ItemCandidatura>, val anteriores: List<ItemCandidatura>) : ListaDeCandidaturas
+    data class Carregadas(
+        val pendentes: List<ItemCandidatura>,
+        val confirmadas: List<ItemCandidatura>,
+        val anteriores: List<ItemCandidatura>,
+    ) : ListaDeCandidaturas
     data class Erro(val mensagem: String, val podeTentarDeNovo: Boolean) : ListaDeCandidaturas
 }
 
@@ -71,7 +77,7 @@ data class EstadoMinhasCandidaturas(
 
 /**
  * As candidaturas do profissional (`minhas_candidaturas`; paridade com `MinhasCandidaturasViewModel` do iOS): as que
- * aguardam resposta primeiro, as anteriores depois, na ordem em que o servidor as manda (da mais nova para a mais
+ * aguardam resposta primeiro, depois as confirmadas (aceitas com o turno de pé), as anteriores por último, na ordem em que o servidor as manda (da mais nova para a mais
  * antiga). A aceita leva ao turno que nasceu dela; as outras, à vaga. Candidatura com estado que este app não conhece
  * fica fora da lista, como no iOS, em vez de derrubá-la. Falha de releitura não apaga o que já está na tela.
  *
@@ -161,9 +167,10 @@ class MinhasCandidaturasViewModel(
 
     private fun aplicar(candidaturas: List<CandidaturaDto>) {
         val itens = candidaturas.mapNotNull { it.paraItem() }
-        val (pendentes, anteriores) = itens.partition { it.pendente }
+        val (pendentes, resto) = itens.partition { it.pendente }
+        val (confirmadas, anteriores) = resto.partition { it.confirmada }
         _estado.value = EstadoMinhasCandidaturas(
-            lista = if (itens.isEmpty()) ListaDeCandidaturas.Vazia else ListaDeCandidaturas.Carregadas(pendentes, anteriores),
+            lista = if (itens.isEmpty()) ListaDeCandidaturas.Vazia else ListaDeCandidaturas.Carregadas(pendentes, confirmadas, anteriores),
         )
     }
 
@@ -209,6 +216,7 @@ class MinhasCandidaturasViewModel(
                 else -> DestinoDaCandidatura.Vaga(vaga.id)
             },
             turnoCancelado = turnoCancelado,
+            confirmada = aceita && !turnoCancelado,
         )
     }
 }

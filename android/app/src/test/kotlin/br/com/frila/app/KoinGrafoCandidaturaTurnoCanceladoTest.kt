@@ -109,7 +109,7 @@ class KoinGrafoCandidaturaTurnoCanceladoTest : KoinTest {
         runBlocking { vm.carregar().join() }
 
         val lista = vm.estado.value.lista as ListaDeCandidaturas.Carregadas
-        val itens = (lista.pendentes + lista.anteriores).associateBy { it.id }
+        val itens = (lista.pendentes + lista.confirmadas + lista.anteriores).associateBy { it.id }
         assertTrue(itens.getValue("c1").turnoCancelado, "o turno t1 esta cancelado em meus_turnos")
         assertFalse(itens.getValue("c2").turnoCancelado, "o turno t2 esta de pe")
         assertEquals(1, caminhos.count { it.endsWith("minhas_candidaturas") })

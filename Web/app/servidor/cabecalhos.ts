@@ -37,11 +37,11 @@ export function politicaDeConteudo(nonce: string): string {
   ].join("; ");
 }
 
-/** Devolve a mesma resposta com os cabeçalhos fixos. O que a rota já definiu não é trocado. */
+/** Devolve a mesma resposta com os cabeçalhos fixos. Preserva Cache-Control e Referrer-Policy definidos pela rota. */
 export function comCabecalhosDeSeguranca(resposta: Response): Response {
   const nova = new Response(resposta.body, resposta);
   for (const [nome, valor] of Object.entries(cabecalhosFixos)) {
-    nova.headers.set(nome, valor);
+    if (nome !== "Referrer-Policy" || !nova.headers.has(nome)) nova.headers.set(nome, valor);
   }
   if (!nova.headers.has("Cache-Control")) {
     nova.headers.set("Cache-Control", "private, no-store");

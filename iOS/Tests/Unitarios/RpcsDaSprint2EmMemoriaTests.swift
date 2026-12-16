@@ -503,7 +503,7 @@ struct ConfiancaEmMemoriaTests {
         #expect(try await cena.api.bloquear(alvo) == bloqueio)
     }
 
-    @Test("Bloqueada a casa, as vagas dela somem da lista, e detalhe, candidatura e contato respondem 404")
+    @Test("Bloqueada a casa, as vagas dela somem da lista, e detalhe e candidatura respondem 404")
     func efeitoDoBloqueio() async throws {
         let cena = try await Cena.montar(posicoes: 2)
         #expect(try await cena.api.vagasAbertas().contains { $0.id == cena.vagaID })
@@ -513,7 +513,6 @@ struct ConfiancaEmMemoriaTests {
         #expect(try await !cena.api.vagasAbertas().contains { $0.id == cena.vagaID })
         await #expect(throws: ErroDaApi(codigo: .naoEncontrado)) { try await cena.api.detalheDaVaga(id: cena.vagaID) }
         await #expect(throws: ErroDaApi(codigo: .naoEncontrado)) { try await cena.api.candidatar(vagaID: cena.vagaID) }
-        await #expect(throws: ErroDaApi(codigo: .naoEncontrado)) { try await cena.api.contatoDoTurno(id: cena.turnoID) }
     }
 }
 

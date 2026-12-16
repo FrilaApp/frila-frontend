@@ -150,7 +150,10 @@ internal fun RotaPublicarVaga(
         is EstadoDoEstabelecimentoDaRota.Pronto -> {
             val viewModel: PublicarVagaViewModel = koinViewModel(parameters = { parametersOf(atual.estabelecimento) })
             if (aoPreparar != null) LaunchedEffect(viewModel) { aoPreparar(viewModel) }
-            TelaPublicarVaga(viewModel = viewModel, aoPublicar = { }, aoVoltar = aoVoltar)
+            // Depois de publicar a casa é perguntada sobre notificações, como no iOS (`FluxoDoContratante.swift:370-376`).
+            var publicou by remember(viewModel) { mutableStateOf(false) }
+            TelaPublicarVaga(viewModel = viewModel, aoPublicar = { publicou = true }, aoVoltar = aoVoltar)
+            if (publicou) PedidoDePermissaoDaCasa()
         }
     }
 }
