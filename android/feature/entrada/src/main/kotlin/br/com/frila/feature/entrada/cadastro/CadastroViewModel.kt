@@ -43,6 +43,8 @@ class CadastroViewModel(
     private val termosVersao: String = TERMOS_VERSAO_ATUAL,
     private val hoje: () -> DataCivil = DataCivil::hoje,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    private val loginDocumentoAtivo: Boolean = false,
+    private val versaoApp: String = "1.0.0",
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -105,12 +107,13 @@ class CadastroViewModel(
             return null
         }
 
-        if (atual.cpf.isBlank()) {
+        val exigirCpf = !loginDocumentoAtivo || atual.perfil == PerfilDaConta.PROFISSIONAL
+        if (exigirCpf && atual.cpf.isBlank()) {
             _estado.update { it.copy(erro = "Informe seu CPF.") }
             return null
         }
 
-        if (!ValidadorCpf.ehValido(atual.cpf)) {
+        if (exigirCpf && !ValidadorCpf.ehValido(atual.cpf)) {
             _estado.update { it.copy(erro = MENSAGEM_CPF_INVALIDO) }
             return null
         }
@@ -131,6 +134,9 @@ class CadastroViewModel(
             nome = atual.nome.trim(),
             nascimento = nascimento.data.toString(),
             termosVersao = termosVersao,
+            documento = atual.cpf.takeIf { loginDocumentoAtivo && atual.perfil == PerfilDaConta.PROFISSIONAL },
+            plataforma = "android".takeIf { loginDocumentoAtivo },
+            versaoApp = versaoApp.takeIf { loginDocumentoAtivo },
         )
         _estado.update { it.copy(erro = null, enviando = true) }
         return escopoDeTrabalho.launch {
@@ -146,6 +152,8 @@ class CadastroViewModel(
 
     /** `criar_conta` recusa com `422` (campo ou idade) e `409` (conta ou perfil já existentes). */
     private fun mensagemDeErro(erro: ErroDaApi): String = when (erro.codigo) {
+        CodigoErroAPI.DOCUMENTO_JA_EM_USO -> "Este CPF já está em uso. Fale com suporte@frilabr.com."
+        CodigoErroAPI.DOCUMENTO_INVALIDO -> MENSAGEM_CPF_INVALIDO
         CodigoErroAPI.MENOR_DE_IDADE -> MENSAGEM_MENOR_DE_IDADE
         CodigoErroAPI.CONTA_EXISTENTE, CodigoErroAPI.PERFIL_JA_EXISTE ->
             "Já existe uma conta com este e-mail. Entre com o código para continuar."

@@ -414,6 +414,7 @@ val moduloFeatures = module {
             aoEntrar = { get<RegistradorDeDispositivo>().registrarEmSegundoPlano() },
             permitirDominioDeTeste = BuildConfig.DEBUG,
             mostrarLoginSocial = BuildConfig.DEBUG || BuildConfig.LOGIN_SOCIAL_RELEASE_ATIVO,
+            loginDocumentoAtivo = BuildConfig.LOGIN_DOCUMENTO_ATIVO,
             armazenamentoOAuthPendente = get(),
             urlCallbackOAuth = SegurancaOAuthSocial.urlCallbackParaAmbiente(usarAppLinks = !BuildConfig.DEBUG),
             permitirCustomSchemeDev = BuildConfig.DEBUG,
@@ -453,7 +454,7 @@ val moduloFeatures = module {
             reenviarEmSegundosInicial = params.getOrNull<Int>(),
         )
     }
-    viewModel { CadastroViewModel(get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar) }
+    viewModel { CadastroViewModel(get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar, loginDocumentoAtivo = BuildConfig.LOGIN_DOCUMENTO_ATIVO, versaoApp = BuildConfig.VERSION_NAME) }
     // I1PonzKJ: o feed lê os bloqueados da sessão (o mesmo conjunto em que Denúncia e Bloqueio avulso gravam); sem o conjunto, nada se esconde.
     viewModel {
         FeedVagasViewModel(get(), get(), repositorioVagas = get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar, bloqueios = getOrNull())

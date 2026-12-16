@@ -154,13 +154,14 @@ class ServicoAutenticacao(
     }
 
     /** Login rotineiro por e-mail e senha via Edge Function (`POST /functions/v1/autenticar-senha`). */
-    suspend fun entrarComSenha(email: String, senha: String): ResultadoEntradaComSenha {
-        val deviceToken = armazenamentoDeDispositivo.obterToken(email)
+    suspend fun entrarComSenha(email: String, senha: String, porDocumento: Boolean = false): ResultadoEntradaComSenha {
+        val deviceToken = if (porDocumento) null else armazenamentoDeDispositivo.obterToken(email)
         val resposta = cliente.http.post(cliente.urlCompleta("/functions/v1/autenticar-senha")) {
             contentType(ContentType.Application.Json)
             setBody(
                 AutenticarSenhaRequisicaoDto(
-                    email = email,
+                    email = if (porDocumento) null else email,
+                    identificador = if (porDocumento) DocumentoLogin.normalizar(email) else null,
                     senha = senha,
                     plataforma = "android",
                     deviceToken = deviceToken,
@@ -177,7 +178,7 @@ class ServicoAutenticacao(
                 )
             }
             "desafio_otp" -> {
-                if (dto.descartarDeviceToken == true) {
+                if (dto.descartarDeviceToken == true && !porDocumento) {
                     armazenamentoDeDispositivo.removerToken(email)
                 }
                 val desafioId = dto.desafioId?.takeIf { it.isNotBlank() }

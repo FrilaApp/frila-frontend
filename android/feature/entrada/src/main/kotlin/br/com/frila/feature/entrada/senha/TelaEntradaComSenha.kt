@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import br.com.frila.core.rede.DocumentoLogin
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -169,7 +170,7 @@ fun TelaEntradaComSenha(
                 Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                     TituloDaTela("Bem-vindo ao Frila")
                     Text(
-                        text = "Entre com seu e-mail e senha.",
+                        text = if (estado.loginDocumentoAtivo) "Entre com CPF/CNPJ ou e-mail e senha." else "Entre com seu e-mail e senha.",
                         style = FrilaTipo.apoio,
                         color = cores.tintaSuave,
                     )
@@ -180,10 +181,11 @@ fun TelaEntradaComSenha(
                 CampoDeTexto(
                     valor = estado.email,
                     aoMudar = viewModel::aoMudarEmail,
-                    rotulo = "E-mail",
+                    rotulo = if (estado.loginDocumentoAtivo) DocumentoLogin.ROTULO else "E-mail",
+                    dica = if (estado.loginDocumentoAtivo) DocumentoLogin.ROTULO else null,
                     erro = erroEmail,
                     habilitado = !estado.carregando,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                    keyboardOptions = KeyboardOptions(keyboardType = if (estado.loginDocumentoAtivo) KeyboardType.Text else KeyboardType.Email, imeAction = ImeAction.Next),
                     modifier = Modifier.semantics {
                         contentType = ContentType.Username
                         if (erroEmail != null) liveRegion = LiveRegionMode.Assertive
@@ -214,7 +216,7 @@ fun TelaEntradaComSenha(
                     texto = "Esqueci minha senha",
                     aoClicar = {
                         viewModel.cancelarTentativaAtual()
-                        aoRecuperarSenha(estado.email.trim().lowercase())
+                        aoRecuperarSenha(estado.email.trim().lowercase().let { if (estado.loginDocumentoAtivo && !it.contains("@")) "" else it })
                     },
                     habilitado = !estado.carregando,
                 )
@@ -225,7 +227,7 @@ fun TelaEntradaComSenha(
                     texto = "Criar conta",
                     aoClicar = {
                         viewModel.cancelarTentativaAtual()
-                        aoCriarConta(estado.email.trim().lowercase())
+                        aoCriarConta(estado.email.trim().lowercase().let { if (estado.loginDocumentoAtivo && !it.contains("@")) "" else it })
                     },
                     habilitado = !estado.carregando,
                     modifier = Modifier.fillMaxWidth(),

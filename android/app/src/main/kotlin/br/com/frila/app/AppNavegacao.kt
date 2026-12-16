@@ -185,6 +185,7 @@ object Rotas {
     const val RECUPERAR_SENHA = "recuperar_senha?email={email}"
     const val CODIGO = "codigo/{email}?modo={modo}&desafioId={desafioId}&reenviarEmSegundos={reenviarEmSegundos}"
     const val DEFINIR_SENHA = "definir_senha?origem={origem}&manterDispositivo={manterDispositivo}&email={email}"
+    const val DOCUMENTO = "documento_conta"
     const val CADASTRO = "cadastro"
     /** Pergunta ao servidor quem é a conta e segue para a tela do papel (#782, #783). */
     const val ABERTURA = "abertura"
@@ -261,16 +262,17 @@ object Rotas {
         desafioId: String? = null,
         reenviarEmSegundos: Int? = null,
     ): String {
+        val emailDaRota = email.ifEmpty { "documento" }
         val esperaValida = reenviarEmSegundos?.takeIf { it > 0 }
         val base = if (modo == ModoCodigo.ENTRADA && desafioId.isNullOrBlank() && esperaValida == null) {
-            "codigo/$email"
+            "codigo/$emailDaRota"
         } else {
             val params = buildList {
                 if (modo != ModoCodigo.ENTRADA) add("modo=${modo.chave}")
                 if (!desafioId.isNullOrBlank()) add("desafioId=${Uri.encode(desafioId)}")
                 if (esperaValida != null) add("reenviarEmSegundos=$esperaValida")
             }
-            "codigo/$email?${params.joinToString("&")}"
+            "codigo/$emailDaRota?${params.joinToString("&")}"
         }
         return base
     }
@@ -718,7 +720,7 @@ fun AppNavegacao(
                     navArgument("reenviarEmSegundos") { type = NavType.IntType; defaultValue = 0 },
                 ),
             ) { entrada ->
-                val email = entrada.arguments?.getString("email").orEmpty()
+                val email = entrada.arguments?.getString("email").orEmpty().let { if (BuildConfig.LOGIN_DOCUMENTO_ATIVO && it == "documento") "" else it }
                 val modo = ModoCodigo.deChave(entrada.arguments?.getString("modo"))
                 val desafioId = entrada.arguments?.getString("desafioId")?.takeIf { it.isNotBlank() }
                 val reenviarEmSegundos = entrada.arguments?.getInt("reenviarEmSegundos")?.takeIf { it > 0 }

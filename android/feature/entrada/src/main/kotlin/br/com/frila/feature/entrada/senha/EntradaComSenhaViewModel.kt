@@ -3,6 +3,7 @@ package br.com.frila.feature.entrada.senha
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.DocumentoLogin
 import br.com.frila.core.rede.DemonstracaoContas
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ProvedorSocial
@@ -46,6 +47,7 @@ data class EstadoEntradaComSenha(
     val precisaDefinirSenha: Boolean = false,
     val desafioOtp: DesafioOtpPendente? = null,
     val mostrarLoginSocial: Boolean = false,
+    val loginDocumentoAtivo: Boolean = false,
 )
 
 private data class PedidoOAuthEmAndamento(
@@ -73,11 +75,12 @@ class EntradaComSenhaViewModel(
     private val armazenamentoOAuthPendente: ArmazenamentoOAuthPendente = ArmazenamentoOAuthPendenteEmMemoria(),
     private val urlCallbackOAuth: String = SegurancaOAuthSocial.URL_CALLBACK,
     private val permitirCustomSchemeDev: Boolean = true,
+    private val loginDocumentoAtivo: Boolean = false,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
     private val _estado = MutableStateFlow(
-        EstadoEntradaComSenha(email = emailInicial, mostrarLoginSocial = mostrarLoginSocial),
+        EstadoEntradaComSenha(email = emailInicial, mostrarLoginSocial = mostrarLoginSocial, loginDocumentoAtivo = loginDocumentoAtivo),
     )
     val estado: StateFlow<EstadoEntradaComSenha> = _estado.asStateFlow()
 
@@ -278,7 +281,12 @@ class EntradaComSenhaViewModel(
         val email = _estado.value.email.trim().lowercase()
         val senha = _estado.value.senha
 
-        if (!PADRAO_EMAIL_SENHA.matches(email)) {
+        val porDocumento = loginDocumentoAtivo && !email.contains("@")
+        if (porDocumento && !DocumentoLogin.formatoValido(_estado.value.email)) {
+            _estado.update { it.copy(erro = "Confira o documento informado. ${DocumentoLogin.AVISO_EMAIL}") }
+            return null
+        }
+        if (!porDocumento && !PADRAO_EMAIL_SENHA.matches(email)) {
             _estado.update { it.copy(erro = "Informe um e-mail válido.") }
             return null
         }
@@ -297,10 +305,10 @@ class EntradaComSenhaViewModel(
 
         return escopoDeTrabalho.launch {
             try {
-                when (val resultado = servicoAutenticacao.entrarComSenha(email, senha)) {
+                when (val resultado = servicoAutenticacao.entrarComSenha(email, senha, porDocumento)) {
                     is ResultadoEntradaComSenha.Autenticado -> {
                         if (tentativaAtual != idTentativa) return@launch
-                        armazenamentoDeSessao.salvarSessao(resultado.sessao.paraSessao(email = email))
+                        armazenamentoDeSessao.salvarSessao(resultado.sessao.paraSessao(email = if (porDocumento) null else email))
                         _estado.update {
                             it.copy(
                                 carregando = false,
@@ -327,7 +335,7 @@ class EntradaComSenhaViewModel(
                                 erro = null,
                                 autenticado = false,
                                 desafioOtp = DesafioOtpPendente(
-                                    email = email,
+                                    email = if (porDocumento) "" else email,
                                     desafioId = resultado.desafioId,
                                     reenviarEmSegundos = resultado.reenviarEmSegundos?.takeIf { it > 0 },
                                 ),
@@ -342,10 +350,10 @@ class EntradaComSenhaViewModel(
                 throw cancelado
             } catch (erro: ErroDaApi) {
                 if (tentativaAtual != idTentativa) return@launch
-                _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro)) }
+                _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro) + if (porDocumento) " ${DocumentoLogin.AVISO_EMAIL}" else "") }
             } catch (_: Exception) {
                 if (tentativaAtual != idTentativa) return@launch
-                _estado.update { it.copy(carregando = false, erro = "Não foi possível entrar agora. Tente de novo em instantes.") }
+                _estado.update { it.copy(carregando = false, erro = "Não foi possível entrar agora. Tente de novo em instantes." + if (porDocumento) " ${DocumentoLogin.AVISO_EMAIL}" else "") }
             }
         }.also { pedido = it }
     }
