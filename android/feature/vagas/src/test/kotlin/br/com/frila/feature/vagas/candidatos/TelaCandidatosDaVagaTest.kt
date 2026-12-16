@@ -159,13 +159,21 @@ class TelaCandidatosDaVagaTest {
         onAllNodesWithText(texto).fetchSemanticsNodes().size
 
     @Test
-    fun `mostra funcoes e reputacao, e sem avaliacoes quando nao ha`() {
+    fun `mostra funcoes e reputacao, e sem historico quando nao ha`() {
         montar()
 
         rule.onNodeWithText("Funções: garçom, barman").assertIsDisplayed()
-        rule.onNodeWithText("4 de 5 avaliações positivas · 90% de comparecimento").assertIsDisplayed()
-        rule.onNodeWithText(TextosCandidatosDaVaga.SEM_AVALIACOES).assertIsDisplayed()
+        rule.onNodeWithText("4 de 5 chamariam de novo · 90% de comparecimento").assertIsDisplayed()
+        rule.onNodeWithText("Sem histórico").assertIsDisplayed()
+        rule.onAllNodesWithTextCount("Sem avaliações ainda").let { assertEquals(0, it) }
         rule.onAllNodesWithTextCount("Funções: ").let { assertEquals(0, it) }
+    }
+
+    @Test
+    fun `total negativo na reputacao tambem mostra sem historico como na equipe`() {
+        montar(estado(EstadoDosCandidatos.Carregados(listOf(candidato("c3", "Caio", total = -1)))))
+
+        rule.onNodeWithText("Sem histórico").assertIsDisplayed()
     }
 
     @Test
