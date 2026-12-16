@@ -170,6 +170,13 @@ class TelaCandidatosDaVagaTest {
     }
 
     @Test
+    fun `total negativo na reputacao tambem mostra sem historico como na equipe`() {
+        montar(estado(EstadoDosCandidatos.Carregados(listOf(candidato("c3", "Caio", total = -1)))))
+
+        rule.onNodeWithText("Sem histórico").assertIsDisplayed()
+    }
+
+    @Test
     fun `tocar em escolher pede a escolha do candidato do cartao`() {
         val chamadas = montar()
 
