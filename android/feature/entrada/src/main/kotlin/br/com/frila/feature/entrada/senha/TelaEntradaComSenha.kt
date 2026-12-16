@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import br.com.frila.core.rede.DocumentoLogin
 import androidx.compose.ui.text.input.KeyboardType
@@ -183,6 +184,7 @@ fun TelaEntradaComSenha(
                     aoMudar = viewModel::aoMudarEmail,
                     rotulo = if (estado.loginDocumentoAtivo) DocumentoLogin.ROTULO else "E-mail",
                     dica = if (estado.loginDocumentoAtivo) DocumentoLogin.ROTULO else null,
+                    visualTransformation = if (estado.loginDocumentoAtivo) DocumentoVisualTransformation else VisualTransformation.None,
                     erro = erroEmail,
                     habilitado = !estado.carregando,
                     keyboardOptions = KeyboardOptions(keyboardType = if (estado.loginDocumentoAtivo) KeyboardType.Text else KeyboardType.Email, imeAction = ImeAction.Next),
@@ -191,6 +193,10 @@ fun TelaEntradaComSenha(
                         if (erroEmail != null) liveRegion = LiveRegionMode.Assertive
                     },
                 )
+
+                if (estado.loginDocumentoAtivo) {
+                    Text(DocumentoLogin.AVISO_EMAIL, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                }
 
                 CampoDeSenhaComRevelacaoBreve(
                     valor = estado.senha,

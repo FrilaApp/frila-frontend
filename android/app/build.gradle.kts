@@ -41,11 +41,12 @@ val assinarReleaseComDebugParaSmoke: Boolean = (
     project.findProperty("frila.smoke.release") as? String ?: System.getenv("FRILA_SMOKE_RELEASE")
 )?.toBoolean() == true
 
-// Chave de build para login social em Release (distinta de flag remota; OFF por padrão; Prod permanece OFF).
+// Login por documento só em build explicitamente habilitado; OFF por padrão.
 val loginDocumentoAtivo: Boolean = (
     project.findProperty("frila.loginDocumento") as? String ?: System.getenv("FRILA_LOGIN_DOCUMENTO")
 )?.trim()?.equals("true", ignoreCase = true) == true
 
+// Chave de build para login social em Release (distinta de flag remota; OFF por padrão).
 val loginSocialReleaseAtivo: Boolean = (
     project.findProperty("frila.loginSocialRelease") as? String
         ?: System.getenv("FRILA_LOGIN_SOCIAL_RELEASE")

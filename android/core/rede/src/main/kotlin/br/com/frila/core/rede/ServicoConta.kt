@@ -22,10 +22,6 @@ data class UsuarioDto(
     @SerialName("email") val email: String,
     @SerialName("nascimento") val nascimento: String,
     @SerialName("estado") val estado: String,
-    @SerialName("falta_documento") val faltaDocumento: Boolean? = null,
-    @SerialName("documento_mascarado") val documentoMascarado: String? = null,
-    @SerialName("precisa_definir_senha") val precisaDefinirSenha: Boolean? = null,
-    @SerialName("termos_versao") val termosVersao: String? = null,
 )
 
 /** Quem é a conta que acabou de entrar (RF01, UC09, UC10). */
@@ -34,14 +30,6 @@ class ServicoConta(private val provedorDeCliente: () -> ClienteSupabase) {
 
     /** Lido a cada chamada: após `GestorClienteKtor.recriar()` o cliente anterior está fechado. */
     private val cliente: ClienteSupabase get() = provedorDeCliente()
-
-    suspend fun informarDocumento(documento: String): UsuarioDto {
-        val resposta = cliente.http.post(cliente.urlRpc("informar_documento")) {
-            contentType(ContentType.Application.Json)
-            setBody(InformarDocumentoDto(documento))
-        }
-        return cliente.corpoOuErro(resposta)
-    }
 
     /** JSON bruto do titular: o cliente autenticado mapeia erros sem decodificar os dados pessoais. */
     suspend fun exportarMeusDados(): ByteArray {

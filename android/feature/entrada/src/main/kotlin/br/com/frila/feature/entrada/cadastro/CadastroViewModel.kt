@@ -30,8 +30,8 @@ private const val MENSAGEM_CADASTRO_INDISPONIVEL = "Não foi possível concluir 
  * Tela de cadastro: o perfil (profissional ou contratante, fixo na conta: RN25), Nome, CPF, Data de Nascimento e
  * aceite de termos.
  * Validação de maioridade (RN20), e dígitos verificadores de CPF.
- * Passando a validação local, cria a conta com `criar_conta` (RF01); o CPF não vai: nenhum
- * documento é pedido no cadastro (RN14).
+ * Com login por documento ativo, envia CPF do profissional em `criar_conta` (contrato 0.2.124).
+ * Com a flag desligada, preserva a validação e o payload legados.
  *
  * `escopo` é nulo em produção (usa `viewModelScope`); testes injetam um escopo dedicado.
  * [concluirCadastro] devolve o [Job] do envio (ou `null` quando a validação recusa antes da rede).
@@ -49,7 +49,7 @@ class CadastroViewModel(
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(EstadoCadastro())
+    private val _estado = MutableStateFlow(EstadoCadastro(loginDocumentoAtivo = loginDocumentoAtivo))
     val estado: StateFlow<EstadoCadastro> = _estado.asStateFlow()
 
     fun aoMudarNome(novoNome: String) {
@@ -107,7 +107,7 @@ class CadastroViewModel(
             return null
         }
 
-        val exigirCpf = !loginDocumentoAtivo || atual.perfil == PerfilDaConta.PROFISSIONAL
+        val exigirCpf = atual.exigeCpf
         if (exigirCpf && atual.cpf.isBlank()) {
             _estado.update { it.copy(erro = "Informe seu CPF.") }
             return null

@@ -35,6 +35,7 @@ object TextosEscolhaDoPerfil {
 data class EstadoCadastro(
     /** Como no iOS, começa em profissional; a pessoa troca antes de concluir. */
     val perfil: PerfilDaConta = PerfilDaConta.PROFISSIONAL,
+    val loginDocumentoAtivo: Boolean = false,
     val nome: String = "",
     val cpf: String = "",
     val nascimento: DataCivil? = null,
@@ -44,12 +45,15 @@ data class EstadoCadastro(
     /** `true` enquanto `criar_conta` está em voo: bloqueia um segundo envio. */
     val enviando: Boolean = false,
 ) {
+    val exigeCpf: Boolean
+        get() = !loginDocumentoAtivo || perfil == PerfilDaConta.PROFISSIONAL
+
     /** `false` só quando há data de nascimento preenchida e ela indica menor de idade (RN20). */
     val nascimentoValido: Boolean
         get() = nascimento?.let { ValidadorMaioridade.ehMaiorDeIdade(it) } ?: true
 
     /** `false` quando CPF com 11 dígitos possui dígitos verificadores inválidos. */
     val cpfValido: Boolean
-        get() = cpf.length < 11 || ValidadorCpf.ehValido(cpf)
+        get() = !exigeCpf || cpf.length < 11 || ValidadorCpf.ehValido(cpf)
 
 }

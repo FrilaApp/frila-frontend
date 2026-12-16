@@ -185,7 +185,6 @@ object Rotas {
     const val RECUPERAR_SENHA = "recuperar_senha?email={email}"
     const val CODIGO = "codigo/{email}?modo={modo}&desafioId={desafioId}&reenviarEmSegundos={reenviarEmSegundos}"
     const val DEFINIR_SENHA = "definir_senha?origem={origem}&manterDispositivo={manterDispositivo}&email={email}"
-    const val DOCUMENTO = "documento_conta"
     const val CADASTRO = "cadastro"
     /** Pergunta ao servidor quem é a conta e segue para a tela do papel (#782, #783). */
     const val ABERTURA = "abertura"

@@ -132,16 +132,18 @@ fun TelaCadastro(
                 modifier = Modifier.anunciandoOErro(erroNome),
             )
 
-            CampoDeTexto(
-                valor = estado.cpf,
-                aoMudar = viewModel::aoMudarCpf,
-                rotulo = "CPF",
-                dica = "000.000.000-00",
-                erro = erroCpf,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                visualTransformation = remember { CpfVisualTransformation() },
-                modifier = Modifier.anunciandoOErro(erroCpf),
-            )
+            if (estado.exigeCpf) {
+                CampoDeTexto(
+                    valor = estado.cpf,
+                    aoMudar = viewModel::aoMudarCpf,
+                    rotulo = "CPF",
+                    dica = "000.000.000-00",
+                    erro = erroCpf,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = remember { CpfVisualTransformation() },
+                    modifier = Modifier.anunciandoOErro(erroCpf),
+                )
+            }
 
             CampoDeNascimento(
                 nascimento = estado.nascimento,
