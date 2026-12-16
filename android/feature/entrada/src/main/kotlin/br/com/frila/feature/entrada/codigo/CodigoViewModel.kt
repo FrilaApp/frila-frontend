@@ -63,6 +63,7 @@ class CodigoViewModel(
     val modo: ModoCodigo = ModoCodigo.ENTRADA,
     desafioIdInicial: String? = null,
     reenviarEmSegundosInicial: Int? = null,
+    private val chaveDocumento: br.com.frila.core.rede.ChaveDispositivoDocumento? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -177,7 +178,7 @@ class CodigoViewModel(
                                 }
                                 return@launch
                             }
-                            OrigemConfirmacaoDispositivoOtp.LoginDispositivo(desafioId = desafioId, email = estadoAtual.email)
+                            OrigemConfirmacaoDispositivoOtp.LoginDispositivo(desafioId = desafioId, email = estadoAtual.email, chaveDocumento = chaveDocumento)
                         }
                         ModoCodigo.DEMO -> OrigemConfirmacaoDispositivoOtp.Cadastro(estadoAtual.email)
                     }

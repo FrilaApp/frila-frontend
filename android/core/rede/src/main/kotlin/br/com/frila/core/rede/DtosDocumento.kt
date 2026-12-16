@@ -1,6 +1,14 @@
 package br.com.frila.core.rede
 
+@JvmInline
+value class ChaveDispositivoDocumento(val valor: String)
+
 object DocumentoLogin {
+    fun chaveDispositivo(documento: String): ChaveDispositivoDocumento = ChaveDispositivoDocumento(
+        "doc:" + java.security.MessageDigest.getInstance("SHA-256")
+            .digest(normalizar(documento).toByteArray(Charsets.US_ASCII))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) },
+    )
     const val ROTULO = "CPF/CNPJ ou e-mail"
     const val AVISO_EMAIL = "Se mais de uma conta usa este documento, entre com o e-mail"
     fun normalizar(valor: String): String = valor.filterNot { it in ".-/ " }.map { if (it in 'a'..'z') it.uppercaseChar() else it }.joinToString("")

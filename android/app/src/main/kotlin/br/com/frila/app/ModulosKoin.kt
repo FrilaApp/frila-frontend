@@ -452,6 +452,7 @@ val moduloFeatures = module {
             modo = params.getOrNull<ModoCodigo>() ?: ModoCodigo.ENTRADA,
             desafioIdInicial = params.getOrNull<String>(),
             reenviarEmSegundosInicial = params.getOrNull<Int>(),
+            chaveDocumento = params.getOrNull<br.com.frila.core.rede.ChaveDispositivoDocumento>(),
         )
     }
     viewModel { CadastroViewModel(get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar, loginDocumentoAtivo = BuildConfig.LOGIN_DOCUMENTO_ATIVO, versaoApp = BuildConfig.VERSION_NAME) }

@@ -67,6 +67,7 @@ fun TelaEntradaComSenha(
     aoExigirDesafioOtp: (String, String) -> Unit = { _, _ -> },
     aoExigirDesafioOtpComEspera: ((String, String, Int?) -> Unit)? = null,
     aoExigirDefinirSenha: () -> Unit = aoAutenticar,
+    aoExigirDesafioDocumento: ((DesafioOtpPendente) -> Unit)? = null,
     aoAbrirLoginSocial: (String) -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
@@ -89,7 +90,9 @@ fun TelaEntradaComSenha(
     LaunchedEffect(estado.desafioOtp) {
         estado.desafioOtp?.let { desafio ->
             val comEspera = aoExigirDesafioOtpComEspera
-            if (comEspera != null) {
+            if (desafio.chaveDocumento != null && aoExigirDesafioDocumento != null) {
+                aoExigirDesafioDocumento(desafio)
+            } else if (comEspera != null) {
                 comEspera(desafio.email, desafio.desafioId, desafio.reenviarEmSegundos)
             } else {
                 aoExigirDesafioOtp(desafio.email, desafio.desafioId)

@@ -183,7 +183,7 @@ object Rotas {
     const val ENTRADA = "entrada"
     const val CRIAR_CONTA = "criar_conta?email={email}"
     const val RECUPERAR_SENHA = "recuperar_senha?email={email}"
-    const val CODIGO = "codigo/{email}?modo={modo}&desafioId={desafioId}&reenviarEmSegundos={reenviarEmSegundos}"
+    const val CODIGO = "codigo/{email}?modo={modo}&desafioId={desafioId}&reenviarEmSegundos={reenviarEmSegundos}&chaveDocumento={chaveDocumento}"
     const val DEFINIR_SENHA = "definir_senha?origem={origem}&manterDispositivo={manterDispositivo}&email={email}"
     const val CADASTRO = "cadastro"
     /** Pergunta ao servidor quem é a conta e segue para a tela do papel (#782, #783). */
@@ -260,6 +260,7 @@ object Rotas {
         modo: ModoCodigo = ModoCodigo.ENTRADA,
         desafioId: String? = null,
         reenviarEmSegundos: Int? = null,
+        chaveDocumento: br.com.frila.core.rede.ChaveDispositivoDocumento? = null,
     ): String {
         val emailDaRota = email.ifEmpty { "documento" }
         val esperaValida = reenviarEmSegundos?.takeIf { it > 0 }
@@ -270,6 +271,7 @@ object Rotas {
                 if (modo != ModoCodigo.ENTRADA) add("modo=${modo.chave}")
                 if (!desafioId.isNullOrBlank()) add("desafioId=${Uri.encode(desafioId)}")
                 if (esperaValida != null) add("reenviarEmSegundos=$esperaValida")
+                chaveDocumento?.let { add("chaveDocumento=${Uri.encode(it.valor)}") }
             }
             "codigo/$emailDaRota?${params.joinToString("&")}"
         }
@@ -643,6 +645,9 @@ fun AppNavegacao(
                                 Rotas.codigo(email, ModoCodigo.LOGIN_DISPOSITIVO, desafioId, reenviarEmSegundos),
                             )
                         },
+                        aoExigirDesafioDocumento = { desafio ->
+                            navController.navigate(Rotas.codigo("", ModoCodigo.LOGIN_DISPOSITIVO, desafio.desafioId, desafio.reenviarEmSegundos, desafio.chaveDocumento))
+                        },
                         aoExigirDefinirSenha = {
                             navController.navigate(Rotas.definirSenha(origem = "pendente", manterDispositivoAtual = true)) {
                                 popUpTo(Rotas.ENTRADA) { inclusive = true }
@@ -717,6 +722,7 @@ fun AppNavegacao(
                     navArgument("modo") { type = NavType.StringType; defaultValue = ModoCodigo.ENTRADA.chave },
                     navArgument("desafioId") { type = NavType.StringType; defaultValue = "" },
                     navArgument("reenviarEmSegundos") { type = NavType.IntType; defaultValue = 0 },
+                    navArgument("chaveDocumento") { type = NavType.StringType; defaultValue = "" },
                 ),
             ) { entrada ->
                 val email = entrada.arguments?.getString("email").orEmpty().let { if (BuildConfig.LOGIN_DOCUMENTO_ATIVO && it == "documento") "" else it }
@@ -724,7 +730,7 @@ fun AppNavegacao(
                 val desafioId = entrada.arguments?.getString("desafioId")?.takeIf { it.isNotBlank() }
                 val reenviarEmSegundos = entrada.arguments?.getInt("reenviarEmSegundos")?.takeIf { it > 0 }
                 val viewModel: CodigoViewModel = koinViewModel(
-                    parameters = { parametersOf(email, modo, desafioId, reenviarEmSegundos) },
+                    parameters = { parametersOf(email, modo, desafioId, reenviarEmSegundos, entrada.arguments?.getString("chaveDocumento")?.takeIf { Regex("doc:[0-9a-f]{64}").matches(it) }?.let { br.com.frila.core.rede.ChaveDispositivoDocumento(it) }) },
                 )
                 TelaCodigo(
                     viewModel = viewModel,

@@ -19,6 +19,34 @@ import org.junit.jupiter.api.Test
 class ServicoAutenticacaoSenhaTest {
 
     @Test
+    fun `token de documento usa hash normalizado descarta e revoga junto com email`() = runTest {
+        val documento = "12.abc.345/01de-35"
+        val chave = DocumentoLogin.chaveDispositivo(documento).valor
+        assertEquals(DocumentoLogin.chaveDispositivo("12ABC34501DE35").valor, chave)
+        assertTrue(Regex("doc:[0-9a-f]{64}").matches(chave))
+        val dispositivo = ArmazenamentoDeDispositivoEmMemoria().apply {
+            salvarToken(chave, "doc-antigo"); salvarToken("p@example.test", "email-antigo")
+        }
+        val cliente = ClienteSupabase("https://sintetico.test", "chave", engine = MockEngine { req ->
+            if (req.url.encodedPath.endsWith("revogar-dispositivos")) {
+                respond("""{"dispositivos_revogados":2}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                assertTrue((req.body as TextContent).text.contains("doc-antigo"))
+                respond("""{"status":"desafio_otp","desafio_id":"sintetico","descartar_device_token":true}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        })
+        try {
+            val servico = ServicoAutenticacao(cliente, dispositivo)
+            servico.entrarComSenha(documento, "sintetica", porDocumento = true)
+            assertEquals(null, dispositivo.obterToken(chave))
+            assertEquals("email-antigo", dispositivo.obterToken("p@example.test"))
+            dispositivo.salvarToken(chave, "doc-novo")
+            servico.revogarDispositivos()
+            assertEquals(null, dispositivo.obterToken(chave)); assertEquals(null, dispositivo.obterToken("p@example.test"))
+        } finally { cliente.close() }
+    }
+
+    @Test
     fun `solicitarOtp envia create_user true e solicitarOtpRecuperacao envia create_user false`() = runTest {
         val corpos = mutableListOf<String>()
         val engine = MockEngine { request ->
