@@ -104,7 +104,7 @@ struct DocumentoPendenteTests {
             #expect(modelo.erro == "Documento inválido. Confira o CPF ou CNPJ informado.")
         }
         #expect(api.chamadasSalvar == 0)
-        let recusando = ApiDocumento(ativo: true, falta: true, erroAoSalvar: ErroDaApi(codigo: .regraRecusou, codigoOriginal: "documento_invalido"))
+        let recusando = ApiDocumento(ativo: true, falta: true, erroAoSalvar: ErroDaApi(codigo: .desconhecido, codigoOriginal: "documento_invalido"))
         let outro = DocumentoPendenteViewModel(api: recusando)
         await outro.atualizar(repositorio: recusando, fila: nil, consultarRede: true)
         outro.documento = "52998224725"
