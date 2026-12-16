@@ -188,13 +188,10 @@ struct ContratoTests {
     func criarConta() throws {
         let cadastro = CadastroConta(nome: "Ana Cunha", nascimento: try DataCivil("1998-04-12"), perfil: .profissional, versaoTermos: "2026-09-22")
         let corpo = try Self.objeto(ContratoAPI.CriarConta(cadastro))
-        let corpoLegado = corpo.mutableCopy() as! NSMutableDictionary
-        let fixture = try Self.fixture("requisicao-criar-conta")
-        corpoLegado.removeObject(forKey: "plataforma")
-        corpoLegado.removeObject(forKey: "versao_app")
-        #expect(corpoLegado == fixture)
+        #expect(corpo == (try Self.fixture("requisicao-criar-conta")))
         #expect(corpo["documento"] == nil)
-        #expect(corpo["plataforma"] as? String == "ios")
+        #expect(corpo["plataforma"] == nil)
+        #expect(corpo["versao_app"] == nil)
     }
 
     @Test("criar_conta envia CPF opcional, plataforma iOS e versão do app")
@@ -204,7 +201,8 @@ struct ContratoTests {
             nascimento: try DataCivil("1998-04-12"),
             perfil: .profissional,
             versaoTermos: "2026-11-16",
-            documento: "529.982.247-25"
+            documento: "529.982.247-25",
+            documentoProfissionalObrigatorio: true
         )
         let corpo = try Self.objeto(ContratoAPI.CriarConta(cadastro))
         #expect(corpo["documento"] as? String == "529.982.247-25")

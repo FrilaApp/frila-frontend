@@ -165,7 +165,8 @@ public final class CadastroViewModel {
             // Termos de uso 1.2 e Política de privacidade 1.3, publicados em frilabr.com em 16/11/2026 (contrato 0.2.91).
             versaoTermos: "2026-11-16",
             sinalIdade: sinalIdade,
-            documento: perfil == .profissional && documentoProfissionalObrigatorio ? documento : nil
+            documento: perfil == .profissional && documentoProfissionalObrigatorio ? documento : nil,
+            documentoProfissionalObrigatorio: documentoProfissionalObrigatorio
         )
 
         do {

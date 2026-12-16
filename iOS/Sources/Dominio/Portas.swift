@@ -9,6 +9,7 @@ public struct CadastroConta: Codable, Equatable, Sendable {
     /// Faixa etária aferida via Declared Age Range (contrato 0.2.45, Lei 15.211/2025).
     public let sinalIdade: SinalIdade?
     public let documento: String?
+    public let documentoProfissionalObrigatorio: Bool
 
     public init(
         nome: String,
@@ -16,7 +17,8 @@ public struct CadastroConta: Codable, Equatable, Sendable {
         perfil: PerfilConta,
         versaoTermos: String,
         sinalIdade: SinalIdade? = nil,
-        documento: String? = nil
+        documento: String? = nil,
+        documentoProfissionalObrigatorio: Bool = false
     ) {
         self.nome = nome
         self.nascimento = nascimento
@@ -24,6 +26,7 @@ public struct CadastroConta: Codable, Equatable, Sendable {
         self.versaoTermos = versaoTermos
         self.sinalIdade = sinalIdade
         self.documento = documento
+        self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
     }
 }
 

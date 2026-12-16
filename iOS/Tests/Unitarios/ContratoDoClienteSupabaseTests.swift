@@ -157,13 +157,10 @@ struct ContratoDoClienteSupabaseTests {
 
         let corpo = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")
         #expect(corpo["telefone"] == nil)
-        let corpoLegado = corpo.mutableCopy() as! NSMutableDictionary
-        let fixture = try ContratoTests.fixture("requisicao-criar-conta")
-        corpoLegado.removeObject(forKey: "plataforma")
-        corpoLegado.removeObject(forKey: "versao_app")
-        #expect(corpoLegado == fixture)
+        #expect(corpo == (try ContratoTests.fixture("requisicao-criar-conta")))
         #expect(corpo["documento"] == nil)
-        #expect(corpo["plataforma"] as? String == "ios")
+        #expect(corpo["plataforma"] == nil)
+        #expect(corpo["versao_app"] == nil)
         #expect(conta.nome == "Ana Cunha")
         #expect(conta.telefone == nil)
         #expect(conta.email == "ana.cunha@frila.app")
@@ -179,7 +176,8 @@ struct ContratoDoClienteSupabaseTests {
             nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
             perfil: .profissional,
             versaoTermos: "2026-11-16",
-            documento: "529.982.247-25"
+            documento: "529.982.247-25",
+            documentoProfissionalObrigatorio: true
         ))
 
         let corpo = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")

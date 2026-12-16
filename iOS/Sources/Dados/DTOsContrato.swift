@@ -125,7 +125,7 @@ enum ContratoAPI {
         let termosVersao: String
         let sinalIdade: SinalIdade?
         let documento: String?
-        let plataforma: String = "ios"
+        let plataforma: String?
         let versaoApp: String?
 
         init(_ cadastro: CadastroConta) {
@@ -135,7 +135,12 @@ enum ContratoAPI {
             termosVersao = cadastro.versaoTermos
             sinalIdade = cadastro.sinalIdade
             documento = cadastro.documento
-            versaoApp = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            // Os metadados só acompanham o cadastro quando a coleta de documento está ativa.
+            // Com o recurso desligado, omiti-los preserva a assinatura legada de seis argumentos da RPC.
+            plataforma = cadastro.documentoProfissionalObrigatorio ? "ios" : nil
+            versaoApp = !cadastro.documentoProfissionalObrigatorio
+                ? nil
+                : Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         }
 
         enum CodingKeys: String, CodingKey {
