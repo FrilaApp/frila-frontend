@@ -729,9 +729,6 @@ final class FrilaBridgeUIView: UIView {
             window.addGestureRecognizer(passivo)
             self.passiveKeyboardRecognizer = passivo
         }
-        #if DEBUG
-        DiagnosticoDeToque.instalar(em: window)
-        #endif
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -987,10 +984,6 @@ final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRec
         self.coordinator = newCoordinator
     }
 
-    static func pertenceAChave(_ view: UIView?) -> Bool {
-        sequence(first: view, next: { $0?.superview }).contains { $0 is UISwitch }
-    }
-
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
         false
     }
@@ -1024,10 +1017,6 @@ final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRec
                 return false
             }
         }
-
-        // Chave fica de fora: fechar o teclado no mesmo toque redesenha a tela com o valor antigo antes de o UISwitch
-        // confirmar o novo, e a mudança se perde. Quem precisar fechar o teclado faz isso no `onChange` do Toggle.
-        if Self.pertenceAChave(touch.view) { return false }
 
         let pointInScope = scope.convert(touch.location(in: window), from: window)
         guard coordinator.expandedScopeBoundsForSafeArea(scope).contains(pointInScope) else { return false }
@@ -1134,96 +1123,6 @@ private extension UIView {
         return nil
     }
 }
-
-// DIAGNÓSTICO TEMPORÁRIO (#1439): sai do PR depois de uma rodada de CI.
-#if DEBUG
-/// Só observa: registra onde o toque caiu e o que a chave recebeu. Grava apenas nomes de classes, coordenadas e estados,
-/// nunca texto de campo. Ligado só quando o teste informa o arquivo em `FRILA_DIAG_TOQUE_ARQUIVO`.
-final class DiagnosticoDeToque: UIGestureRecognizer, UIGestureRecognizerDelegate {
-    private let arquivo: String
-    private var linhas: [String] = []
-    private let inicio = ProcessInfo.processInfo.systemUptime
-    private weak var chave: UISwitch?
-
-    static func instalar(em window: UIWindow) {
-        guard let arquivo = ProcessInfo.processInfo.environment["FRILA_DIAG_TOQUE_ARQUIVO"],
-              window.gestureRecognizers?.contains(where: { $0 is DiagnosticoDeToque }) != true else { return }
-        window.addGestureRecognizer(DiagnosticoDeToque(arquivo: arquivo))
-    }
-
-    private init(arquivo: String) {
-        self.arquivo = arquivo
-        super.init(target: nil, action: nil)
-        delegate = self
-        cancelsTouchesInView = false
-        delaysTouchesBegan = false
-        delaysTouchesEnded = false
-    }
-
-    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
-
-    private func registrar(_ texto: String) {
-        linhas.append(String(format: "%8.3f ", ProcessInfo.processInfo.systemUptime - inicio) + texto)
-        try? linhas.joined(separator: "\n").write(toFile: arquivo, atomically: true, encoding: .utf8)
-    }
-
-    private func cadeia(_ view: UIView?) -> String {
-        sequence(first: view, next: { $0?.superview }).prefix(8).compactMap { $0.map { String(describing: type(of: $0)) } }
-            .joined(separator: " < ")
-    }
-
-    private func chaves(em view: UIView) -> [UISwitch] {
-        if let chave = view as? UISwitch { return [chave] }
-        return view.subviews.flatMap { chaves(em: $0) }
-    }
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let toque = touches.first, let window = view as? UIWindow else { return }
-        let ponto = toque.location(in: window)
-        registrar("began ponto=\(ponto) view=\(cadeia(toque.view))")
-        for c in chaves(em: window) {
-            let area = c.convert(c.bounds, to: window)
-            registrar("chave area=\(area) contemPonto=\(area.contains(ponto)) ligada=\(c.isOn) habilitada=\(c.isEnabled)")
-            guard area.insetBy(dx: -40, dy: -40).contains(ponto) else { continue }
-            if chave !== c {
-                c.addTarget(self, action: #selector(mudou), for: .valueChanged)
-                c.addTarget(self, action: #selector(baixou), for: .touchDown)
-                c.addTarget(self, action: #selector(soltou), for: [.touchUpInside, .touchUpOutside])
-                c.addTarget(self, action: #selector(cancelou), for: .touchCancel)
-                chave = c
-            }
-        }
-        for gr in toque.gestureRecognizers ?? [] where gr !== self {
-            registrar("reconhecedor \(type(of: gr)) em \(gr.view.map { String(describing: type(of: $0)) } ?? "-")")
-            gr.addTarget(self, action: #selector(reconheceu(_:)))
-        }
-        if let rolagem = sequence(first: toque.view, next: { $0?.superview }).compactMap({ $0 as? UIScrollView }).first {
-            registrar("rolagem y=\(rolagem.contentOffset.y) arrastando=\(rolagem.isDragging) desacelerando=\(rolagem.isDecelerating)")
-        }
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { encerrar("ended", touches) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { encerrar("cancelled", touches) }
-
-    private func encerrar(_ fase: String, _ touches: Set<UITouch>) {
-        if let toque = touches.first, let window = view as? UIWindow { registrar("\(fase) ponto=\(toque.location(in: window))") }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self else { return }
-            self.registrar("0,6s depois: ligada=\(self.chave.map { String($0.isOn) } ?? "-") naJanela=\(self.chave?.window != nil)")
-        }
-        state = .failed
-    }
-
-    @objc private func mudou() { registrar("chave valueChanged ligada=\(chave?.isOn == true)") }
-    @objc private func baixou() { registrar("chave touchDown") }
-    @objc private func soltou() { registrar("chave touchUp") }
-    @objc private func cancelou() { registrar("chave touchCancel") }
-    @objc private func reconheceu(_ gr: UIGestureRecognizer) { registrar("reconheceu \(type(of: gr)) estado=\(gr.state.rawValue)") }
-}
-#endif
 #elseif canImport(AppKit)
 struct FrilaOutsideTapBridgeView: NSViewRepresentable {
     let coordinator: FrilaOutsideTapCoordinator

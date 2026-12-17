@@ -13,10 +13,9 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func abrir(_ argumentos: [String], ambiente: [String: String] = [:]) -> XCUIApplication {
+    private func abrir(_ argumentos: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = argumentos
-        app.launchEnvironment.merge(ambiente) { _, novo in novo }
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()
         return app
@@ -59,8 +58,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         valor.typeText("200")
         let confirmo = app.switches["busca-confirmo-total"]
         XCTAssertTrue(confirmo.waitForExistence(timeout: 5))
-        // O centro da linha não aciona o switch: toca no lado dele (como na chamada direta).
-        confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        ligarConfirmo(confirmo)
         let enviar = app.buttons["busca-enviar-chamadas"]
         for _ in 0..<4 where !(enviar.exists && enviar.isHittable) { app.swipeUp() }
         XCTAssertTrue(enviar.waitForExistence(timeout: 5))
@@ -76,10 +74,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
 
     /// Na folha de chamada da busca o valor fora da faixa de referência avisa e não trava o envio.
     private func avisarValorForaDaFaixaSemTravar(ax5: Bool, auditar: Bool = true) throws {
-        // DIAGNÓSTICO TEMPORÁRIO (#1439): o app grava aqui o que o toque e a chave receberam.
-        let diagnostico = NSTemporaryDirectory() + "diag-toque-\(UUID().uuidString).txt"
-        let app = abrir(cenario + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []),
-                        ambiente: ["FRILA_DIAG_TOQUE_ARQUIVO": diagnostico])
+        let app = abrir(cenario + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
         abrirABusca(app)
         buscar(app)
         let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
@@ -132,27 +127,13 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertTrue(procurar(confirmo, em: app))
         // Depois da auditoria a folha ainda pode estar se ajustando: só toca com a chave parada.
         XCTAssertTrue(esperarParar(confirmo), "a folha assenta antes do toque em Confirmo")
-        let antes = "chave=\(confirmo.frame) tocavel=\(confirmo.isHittable) teclado=\(app.keyboards.firstMatch.frame)"
-        confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        ligarConfirmo(confirmo)
         let tecladoFechou = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"),
             object: app.keyboards.firstMatch
         )
-        let espera = XCTWaiter.wait(for: [tecladoFechou], timeout: 3)
-        let ligada = confirmo.value as? String
-        anexarDiagnostico(diagnostico, "diag-1o-toque", "\(antes) valor=\(ligada ?? "-") tecladoAberto=\(app.keyboards.firstMatch.exists)")
-        // DIAGNÓSTICO TEMPORÁRIO (#1439): se falhar, as duas asserções são registradas e só então vem um 2º toque.
-        let falhou = espera != .completed || ligada != "1"
-        if falhou { continueAfterFailure = true }
-        XCTAssertEqual(espera, .completed, "tocar em Confirmo deve fechar o teclado no 1º toque")
-        XCTAssertEqual(ligada, "1", "o mesmo toque que fecha o teclado liga Confirmo")
-        if falhou {
-            confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-            Thread.sleep(forTimeInterval: 2)
-            anexarDiagnostico(diagnostico, "diag-2o-toque", "valor=\(confirmo.value as? String ?? "-") tecladoAberto=\(app.keyboards.firstMatch.exists)")
-            continueAfterFailure = false
-            return
-        }
+        XCTAssertEqual(XCTWaiter.wait(for: [tecladoFechou], timeout: 3), .completed, "tocar em Confirmo deve fechar o teclado no 1º toque")
+        XCTAssertEqual(confirmo.value as? String, "1", "o mesmo toque que fecha o teclado liga Confirmo")
         let enviar = app.buttons["busca-enviar-chamadas"]
         XCTAssertTrue(procurar(enviar, em: app))
         // O `procurar` se contenta com o elemento existir: antes de tocar, o botão tem de estar mesmo tocável.
@@ -174,21 +155,11 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertTrue(enviada.firstMatch.exists, "a chamada sai com o valor fora da faixa")
     }
 
-    private func anexarDiagnostico(_ arquivo: String, _ nome: String, _ doTeste: String) {
-        let doApp = (try? String(contentsOfFile: arquivo, encoding: .utf8)) ?? "(o app não gravou nada)"
-        let texto = "teste: \(doTeste)\n\(doApp)"
-        print("[\(nome)]\n\(texto)")
-        let anexo = XCTAttachment(string: texto)
-        anexo.name = nome
-        anexo.lifetime = .keepAlways
-        add(anexo)
-    }
-
     func testValorForaDaFaixaAvisaSemTravarOEnvio() throws { try avisarValorForaDaFaixaSemTravar(ax5: false) }
     func testValorForaDaFaixaAvisaSemTravarOEnvioEmAX5() throws { try avisarValorForaDaFaixaSemTravar(ax5: true) }
 
-    /// Regressão: o mesmo fluxo, toque e asserções, sem auditoria antes, como a pessoa usa. O fechamento do teclado pelo
-    /// toque fora engolia a mudança da chave em parte das vezes; por isso repete.
+    /// O mesmo fluxo, toque e asserções, sem auditoria antes, como a pessoa usa: o 1º toque com o teclado aberto liga a chave.
+    /// Repete porque a falha que o motivou era intermitente.
     func testPrimeiroToqueEmConfirmoComOTecladoAbertoLigaAChave() throws {
         for vez in 1...4 {
             try XCTContext.runActivity(named: "vez \(vez) de 4") { _ in
@@ -247,8 +218,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         valor.typeText("200")
         let confirmo = app.switches["busca-confirmo-total"]
         XCTAssertTrue(procurar(confirmo, em: app))
-        // O centro da linha não aciona o switch: toca no lado dele (como na chamada direta).
-        confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        ligarConfirmo(confirmo)
         let enviar = app.buttons["busca-enviar-chamadas"]
         XCTAssertTrue(procurar(enviar, em: app))
         XCTAssertTrue(enviar.waitForExistence(timeout: 5) && enviar.isEnabled, "com valor e total confirmado, o envio libera")
@@ -262,6 +232,13 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         anexo.name = nome
         anexo.lifetime = .keepAlways
         add(anexo)
+    }
+
+    /// Toca no lado do switch (o centro da linha não o aciona) com duração de dedo. Um toque de 0 ms não é reconhecido pelo
+    /// `UISwitch` e a chave não muda (reproduzido, medido pelo `touch.timestamp`); a hipótese é que na CI o `tap()` por
+    /// coordenada às vezes chega assim (#1439).
+    private func ligarConfirmo(_ confirmo: XCUIElement) {
+        confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.1)
     }
 
     /// Em AX5 os filtros ocupam a tela e a lista fica abaixo: rola até o elemento aparecer.
