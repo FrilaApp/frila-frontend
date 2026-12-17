@@ -452,6 +452,7 @@ val moduloFeatures = module {
             modo = params.getOrNull<ModoCodigo>() ?: ModoCodigo.ENTRADA,
             desafioIdInicial = params.getOrNull<String>(),
             reenviarEmSegundosInicial = params.getOrNull<Int>(),
+            chaveDocumento = params.getOrNull<br.com.frila.core.rede.ChaveDispositivoDocumento>(),
         )
     }
     viewModel { CadastroViewModel(get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar, loginDocumentoAtivo = BuildConfig.LOGIN_DOCUMENTO_ATIVO, versaoApp = BuildConfig.VERSION_NAME) }
@@ -894,6 +895,15 @@ val moduloFeatures = module {
         val conta = get<ServicoConta>()
         ContaSuspensaViewModel(buscarSituacao = conta::situacaoDaConta, contestar = conta::contestarSuspensao, aoReativar = aoReativar)
     }
+    single {
+        val conta = get<ServicoConta>()
+        val turnos = get<ServicoTurnos>()
+        val fila = get<br.com.frila.core.rede.FilaDeAcoes>()
+        val sessao = get<ArmazenamentoDeSessao>()
+        GuardaDocumento(conta::minhaConta, turnos::listarMeusTurnos, fila::pendentes,
+            { contaDaSessaoParaTelemetria(sessao.obterSessao()) })
+    }
+    viewModel { br.com.frila.feature.conta.DocumentoPendenteViewModel(get()) }
     viewModel { ContestarDespachoViewModel(pedirRevisao = get<ServicoConta>()::pedirRevisaoDespacho) }
     /** L2-6: bloqueios da conta (listar e desfazer) e "Incluir na equipe" do profissional que cumpriu turno. */
     viewModel {

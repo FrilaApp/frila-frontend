@@ -78,7 +78,7 @@ sealed interface ResultadoEntradaComSenha {
 }
 
 sealed interface OrigemConfirmacaoDispositivoOtp {
-    data class LoginDispositivo(val desafioId: String, val email: String) : OrigemConfirmacaoDispositivoOtp
+    data class LoginDispositivo(val desafioId: String, val email: String, val chaveDocumento: ChaveDispositivoDocumento? = null) : OrigemConfirmacaoDispositivoOtp
     data class Cadastro(val email: String) : OrigemConfirmacaoDispositivoOtp
     data class Recuperacao(val email: String) : OrigemConfirmacaoDispositivoOtp
 }
@@ -155,7 +155,8 @@ class ServicoAutenticacao(
 
     /** Login rotineiro por e-mail e senha via Edge Function (`POST /functions/v1/autenticar-senha`). */
     suspend fun entrarComSenha(email: String, senha: String, porDocumento: Boolean = false): ResultadoEntradaComSenha {
-        val deviceToken = if (porDocumento) null else armazenamentoDeDispositivo.obterToken(email)
+        val chaveDispositivo = if (porDocumento) DocumentoLogin.chaveDispositivo(email).valor else email
+        val deviceToken = armazenamentoDeDispositivo.obterToken(chaveDispositivo)
         val resposta = cliente.http.post(cliente.urlCompleta("/functions/v1/autenticar-senha")) {
             contentType(ContentType.Application.Json)
             setBody(
@@ -178,8 +179,8 @@ class ServicoAutenticacao(
                 )
             }
             "desafio_otp" -> {
-                if (dto.descartarDeviceToken == true && !porDocumento) {
-                    armazenamentoDeDispositivo.removerToken(email)
+                if (dto.descartarDeviceToken == true) {
+                    armazenamentoDeDispositivo.removerToken(chaveDispositivo)
                 }
                 val desafioId = dto.desafioId?.takeIf { it.isNotBlank() }
                     ?: throw ErroDaApi(CodigoErroAPI.RESPOSTA_INVALIDA, "resposta_invalida", null, "Desafio ausente")
@@ -207,7 +208,7 @@ class ServicoAutenticacao(
                 codigo = codigo,
                 plataforma = "android",
                 lembrarDispositivo = lembrarDispositivo,
-            ) to origem.email
+            ) to (origem.chaveDocumento?.valor ?: origem.email)
             is OrigemConfirmacaoDispositivoOtp.Cadastro -> ConfirmarDispositivoOtpRequisicaoDto(
                 tipo = "cadastro",
                 desafioId = null,

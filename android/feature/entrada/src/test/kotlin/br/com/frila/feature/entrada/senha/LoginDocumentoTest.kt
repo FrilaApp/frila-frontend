@@ -70,7 +70,7 @@ class LoginDocumentoTest {
     }
 
     @Test
-    fun desafioPorDocumentoConfirmaEReenviaSoComIdSemChaveDeDispositivoDocumento() = runTest {
+    fun desafioPorDocumentoConfirmaEReenviaSoComIdELembraTokenPorHash() = runTest {
         val corpos = mutableListOf<String>()
         val dispositivos = ArmazenamentoDeDispositivoEmMemoria()
         val armazenamento = ArmazenamentoDeSessaoEmMemoria()
@@ -90,15 +90,20 @@ class LoginDocumentoTest {
             val desafio = entrada.estado.value.desafioOtp!!
             assertEquals("", desafio.email)
             var agora = java.time.Instant.parse("2026-12-16T12:00:00Z")
-            val codigo = CodigoViewModel(desafio.email, servico, armazenamento, escopo = this, agora = { agora }, modo = ModoCodigo.LOGIN_DISPOSITIVO, desafioIdInicial = desafio.desafioId, reenviarEmSegundosInicial = 1)
+            val codigo = CodigoViewModel(desafio.email, servico, armazenamento, escopo = this, agora = { agora }, modo = ModoCodigo.LOGIN_DISPOSITIVO, desafioIdInicial = desafio.desafioId, reenviarEmSegundosInicial = 1, chaveDocumento = desafio.chaveDocumento)
             agora = agora.plusSeconds(2); codigo.reenviarCodigo()?.join()
+            codigo.aoAlternarLembrarDispositivo(true)
             codigo.aoMudarCodigo("123456"); codigo.confirmarCodigo()?.join()
             assertTrue(codigo.estado.value.autenticado)
             assertNull(armazenamento.obterSessao()?.email)
             assertNull(dispositivos.obterToken("11144477735"))
+            assertEquals("nao-associar-a-documento", dispositivos.obterToken(DocumentoLogin.chaveDispositivo("111.444.777-35").valor))
             assertTrue(corpos.last().contains("des-novo"))
             assertFalse(corpos.drop(1).any { it.contains("11144477735") })
             assertEquals(kotlinx.serialization.json.JsonNull, Json.parseToJsonElement(corpos.last()).jsonObject["email"])
+            servico.entrarComSenha("111.444.777-35", "SenhaSintetica#2026", porDocumento = true)
+            assertTrue(corpos.last().contains("\"device_token\":\"nao-associar-a-documento\""))
+
         } finally { cliente.close() }
     }
 

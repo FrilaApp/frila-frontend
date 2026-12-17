@@ -16,6 +16,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -67,9 +71,11 @@ fun TelaEntradaComSenha(
     aoExigirDesafioOtp: (String, String) -> Unit = { _, _ -> },
     aoExigirDesafioOtpComEspera: ((String, String, Int?) -> Unit)? = null,
     aoExigirDefinirSenha: () -> Unit = aoAutenticar,
+    aoExigirDesafioDocumento: ((DesafioOtpPendente) -> Unit)? = null,
     aoAbrirLoginSocial: (String) -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
+    var identificadorComFoco by remember { mutableStateOf(false) }
     val cores = FrilaTema.cores
     val erroEmail = estado.erro?.takeIf { it == ERRO_EMAIL_INVALIDO }
     val erroSenha = estado.erro?.takeIf { it == ERRO_SENHA_VAZIA }
@@ -89,7 +95,9 @@ fun TelaEntradaComSenha(
     LaunchedEffect(estado.desafioOtp) {
         estado.desafioOtp?.let { desafio ->
             val comEspera = aoExigirDesafioOtpComEspera
-            if (comEspera != null) {
+            if (desafio.chaveDocumento != null && aoExigirDesafioDocumento != null) {
+                aoExigirDesafioDocumento(desafio)
+            } else if (comEspera != null) {
                 comEspera(desafio.email, desafio.desafioId, desafio.reenviarEmSegundos)
             } else {
                 aoExigirDesafioOtp(desafio.email, desafio.desafioId)
@@ -184,11 +192,11 @@ fun TelaEntradaComSenha(
                     aoMudar = viewModel::aoMudarEmail,
                     rotulo = if (estado.loginDocumentoAtivo) DocumentoLogin.ROTULO else "E-mail",
                     dica = if (estado.loginDocumentoAtivo) DocumentoLogin.ROTULO else null,
-                    visualTransformation = if (estado.loginDocumentoAtivo) DocumentoVisualTransformation else VisualTransformation.None,
+                    visualTransformation = if (estado.loginDocumentoAtivo && !identificadorComFoco) DocumentoVisualTransformation else VisualTransformation.None,
                     erro = erroEmail,
                     habilitado = !estado.carregando,
                     keyboardOptions = KeyboardOptions(keyboardType = if (estado.loginDocumentoAtivo) KeyboardType.Text else KeyboardType.Email, imeAction = ImeAction.Next),
-                    modifier = Modifier.semantics {
+                    modifier = Modifier.onFocusChanged { identificadorComFoco = it.isFocused }.semantics {
                         contentType = ContentType.Username
                         if (erroEmail != null) liveRegion = LiveRegionMode.Assertive
                     },

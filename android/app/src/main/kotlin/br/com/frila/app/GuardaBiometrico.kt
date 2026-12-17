@@ -97,7 +97,7 @@ fun RotaProtegida(
     guarda: GuardaBiometrico,
     conteudo: @Composable () -> Unit,
 ) {
-    if (guarda.desbloqueada) {
+    if (guarda.desbloqueada && LocalDocumentoLiberado.current) {
         conteudo()
     }
 }

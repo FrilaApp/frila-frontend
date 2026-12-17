@@ -188,6 +188,7 @@ def main() -> None:
         "ConfirmarCheckinManualDto": "/rpc/confirmar_checkin_manual",
         "RemoverDispositivoDto": "/rpc/remover_dispositivo",
         "CriarContaDto": "/rpc/criar_conta",
+        "InformarDocumentoDto": "/rpc/informar_documento",
         "DefinirServicosDto": "/rpc/definir_servicos",
         "DefinirPreferenciaChamadasDto": "/rpc/definir_preferencia_chamadas",
         "BuscarProfissionaisDto": "/rpc/buscar_profissionais",

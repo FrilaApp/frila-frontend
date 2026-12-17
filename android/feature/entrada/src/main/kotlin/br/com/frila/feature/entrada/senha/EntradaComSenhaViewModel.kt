@@ -35,6 +35,7 @@ data class DesafioOtpPendente(
     val email: String,
     val desafioId: String,
     val reenviarEmSegundos: Int? = null,
+    val chaveDocumento: br.com.frila.core.rede.ChaveDispositivoDocumento? = null,
 )
 
 /** Estado da tela de login rotineiro por e-mail e senha. A senha existe só em memória enquanto o usuário digita. */
@@ -336,6 +337,7 @@ class EntradaComSenhaViewModel(
                                 autenticado = false,
                                 desafioOtp = DesafioOtpPendente(
                                     email = if (porDocumento) "" else email,
+                                    chaveDocumento = if (porDocumento) DocumentoLogin.chaveDispositivo(email) else null,
                                     desafioId = resultado.desafioId,
                                     reenviarEmSegundos = resultado.reenviarEmSegundos?.takeIf { it > 0 },
                                 ),

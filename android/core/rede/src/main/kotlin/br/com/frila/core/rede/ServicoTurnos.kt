@@ -13,6 +13,9 @@ import kotlinx.coroutines.CancellationException
 class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
     constructor(cliente: ClienteSupabase) : this({ cliente })
 
+    private val _versaoPresenca = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val versaoPresenca: kotlinx.coroutines.flow.StateFlow<Int> = _versaoPresenca
+
     /** Lido a cada chamada: após `GestorClienteKtor.recriar()` o cliente anterior está fechado. */
     private val cliente: ClienteSupabase get() = provedorDeCliente()
 
@@ -61,7 +64,7 @@ class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
             contentType(ContentType.Application.Json)
             setBody(RegistroDePresencaDto(turnoId = turnoId, distanciaM = distanciaMetros, registradoEm = registradoEm))
         }
-        return cliente.corpoOuErro(resposta)
+        return cliente.corpoOuErro<ResultadoRegistroDto>(resposta).also { _versaoPresenca.value++ }
     }
 
     /**

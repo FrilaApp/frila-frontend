@@ -185,6 +185,7 @@ object Rotas {
     const val RECUPERAR_SENHA = "recuperar_senha?email={email}"
     const val CODIGO = "codigo/{email}?modo={modo}&desafioId={desafioId}&reenviarEmSegundos={reenviarEmSegundos}"
     const val DEFINIR_SENHA = "definir_senha?origem={origem}&manterDispositivo={manterDispositivo}&email={email}"
+    const val DOCUMENTO = "documento_conta"
     const val CADASTRO = "cadastro"
     /** Pergunta ao servidor quem é a conta e segue para a tela do papel (#782, #783). */
     const val ABERTURA = "abertura"
@@ -426,6 +427,8 @@ fun AppNavegacao(
      * código do turno. Desligada (padrão), a tela de turnos fica como antes.
      */
     checkinPorCodigoHabilitado: Boolean = false,
+    loginDocumentoAtivo: Boolean = BuildConfig.LOGIN_DOCUMENTO_ATIVO,
+    guardaDocumento: GuardaDocumento? = if (loginDocumentoAtivo) getKoin().getOrNull() else null,
     callbackOAuthSocial: StateFlow<String?>? = null,
     aoConsumirCallbackOAuthSocial: () -> Unit = {},
     /** Abre o navegador do login social; `false` quando o aparelho não tem navegador (a navegação avisa). */
@@ -592,6 +595,11 @@ fun AppNavegacao(
         }
     }
 
+    // Só em memória: o hash do CPF é reversível e não vai na rota (que é salva com o estado). Perdido, o aparelho apenas não é lembrado.
+    val chavesPorDesafio = androidx.compose.runtime.remember { mutableMapOf<String, br.com.frila.core.rede.ChaveDispositivoDocumento>() }
+    val documentoLiberado = conferirDocumentoDaRota(loginDocumentoAtivo, guardaDocumento, navController,
+        armazenamentoDeSessao, statusConectividade)
+    androidx.compose.runtime.CompositionLocalProvider(LocalDocumentoLiberado provides documentoLiberado) {
     Column(modifier = Modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
@@ -600,6 +608,7 @@ fun AppNavegacao(
             // Com a barra de abas embaixo, é ela que recua para a barra de navegação do sistema: a tela não recua de novo.
             .then(if (comBarraDaRaiz) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
     ) {
+        if (!documentoLiberado) androidx.compose.material3.Text("Conferindo sua conta…", modifier = Modifier.align(Alignment.Center))
         NavHost(navController = navController, startDestination = destinoInicial) {
             composable(Rotas.ENTRADA) {
                 val koin = getKoin()
@@ -642,6 +651,10 @@ fun AppNavegacao(
                             navController.navigate(
                                 Rotas.codigo(email, ModoCodigo.LOGIN_DISPOSITIVO, desafioId, reenviarEmSegundos),
                             )
+                        },
+                        aoExigirDesafioDocumento = { desafio ->
+                            desafio.chaveDocumento?.let { chavesPorDesafio[desafio.desafioId] = it }
+                            navController.navigate(Rotas.codigo("", ModoCodigo.LOGIN_DISPOSITIVO, desafio.desafioId, desafio.reenviarEmSegundos))
                         },
                         aoExigirDefinirSenha = {
                             navController.navigate(Rotas.definirSenha(origem = "pendente", manterDispositivoAtual = true)) {
@@ -724,7 +737,7 @@ fun AppNavegacao(
                 val desafioId = entrada.arguments?.getString("desafioId")?.takeIf { it.isNotBlank() }
                 val reenviarEmSegundos = entrada.arguments?.getInt("reenviarEmSegundos")?.takeIf { it > 0 }
                 val viewModel: CodigoViewModel = koinViewModel(
-                    parameters = { parametersOf(email, modo, desafioId, reenviarEmSegundos) },
+                    parameters = { parametersOf(email, modo, desafioId, reenviarEmSegundos, desafioId?.let { chavesPorDesafio[it] }) },
                 )
                 TelaCodigo(
                     viewModel = viewModel,
@@ -1569,6 +1582,34 @@ fun AppNavegacao(
                 }
             }
 
+            composable(Rotas.DOCUMENTO) {
+                RotaProtegida(guardaBiometrico) {
+                    if (loginDocumentoAtivo) {
+                        val vm: br.com.frila.feature.conta.DocumentoPendenteViewModel = koinViewModel()
+                        val estado by vm.estado.collectAsStateWithLifecycle()
+                        LaunchedEffect(estado.concluido, estado.suspensa, estado.semConta, estado.semSessao) {
+                            val destino = when {
+                                estado.suspensa -> Rotas.contaSuspensa()
+                                estado.semSessao -> { armazenamentoDeSessao.limparSessao(); Rotas.ENTRADA }
+                                estado.semConta -> Rotas.CADASTRO
+                                estado.concluido -> if (avaliadorDeDestino != null) Rotas.ABERTURA else Rotas.FEED
+                                else -> null
+                            }
+                            if (destino != null) navController.navigate(destino) { popUpTo(Rotas.DOCUMENTO) { inclusive = true } }
+                        }
+                        br.com.frila.feature.conta.TelaDocumentoPendente(vm,
+                            aoSair = { armazenamentoDeSessao.limparSessao(); irParaEntrada() },
+                            aoExcluir = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) })
+                    } else {
+                        LaunchedEffect(Unit) {
+                            navController.navigate(if (avaliadorDeDestino != null) Rotas.ABERTURA else Rotas.FEED) {
+                                popUpTo(Rotas.DOCUMENTO) { inclusive = true }
+                            }
+                        }
+                    }
+                }
+            }
+
             composable(Rotas.EXCLUSAO_DE_CONTA) {
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: ExclusaoDeContaViewModel = koinViewModel()
@@ -2119,6 +2160,8 @@ fun AppNavegacao(
     }
     BarraDaRaiz(navController = navController, papel = papelDaRaiz, padraoAtual = padraoAtual)
     }
+    } // CompositionLocalProvider: conferência de documento
+
 }
 
 /** A duração da vaga de origem, em minutos, dentro do que a republicação aceita (2 a 16 h). Sem os dois instantes, o mínimo. */
