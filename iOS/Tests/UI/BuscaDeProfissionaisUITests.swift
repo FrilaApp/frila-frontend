@@ -115,18 +115,24 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         }
         XCTAssertTrue(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8, "o aviso fica inteiro à vista: \(aviso.frame)")
         salvar(app, "busca-aviso-valor-alto-\(ax5 ? "ax5" : "padrao")")
-        try app.performAccessibilityAudit(for: [.dynamicType, .textClipped, .contrast]) { achado in
-            achado.element?.identifier != "aviso-valor-busca"
-        }
+        // As auditorias de Dynamic Type e de texto cortado mexem na folha, que volta a rolar até o campo em foco: juntas,
+        // o contraste era medido com o aviso já meio coberto pelo teclado. Contraste primeiro e sozinho, com o aviso inteiro.
+        let soOAviso: (XCUIAccessibilityAuditIssue) -> Bool = { $0.element?.identifier != "aviso-valor-busca" }
+        try app.performAccessibilityAudit(for: [.contrast], soOAviso)
+        XCTAssertTrue(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8, "o contraste foi medido com o aviso inteiro: \(aviso.frame)")
+        try app.performAccessibilityAudit(for: [.dynamicType, .textClipped], soOAviso)
 
         let confirmo = app.switches["busca-confirmo-total"]
         XCTAssertTrue(procurar(confirmo, em: app))
+        // Depois da auditoria a folha ainda pode estar se ajustando: só toca com a chave parada.
+        XCTAssertTrue(esperarParar(confirmo), "a folha assenta antes do toque em Confirmo")
         confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         let tecladoFechou = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"),
             object: app.keyboards.firstMatch
         )
         XCTAssertEqual(XCTWaiter.wait(for: [tecladoFechou], timeout: 3), .completed, "tocar em Confirmo deve fechar o teclado no 1º toque")
+        XCTAssertEqual(confirmo.value as? String, "1", "o mesmo toque que fecha o teclado liga Confirmo")
         let enviar = app.buttons["busca-enviar-chamadas"]
         XCTAssertTrue(procurar(enviar, em: app))
         // O `procurar` se contenta com o elemento existir: antes de tocar, o botão tem de estar mesmo tocável.
@@ -219,6 +225,18 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     }
 
     /// Em AX5 os filtros ocupam a tela e a lista fica abaixo: rola até o elemento aparecer.
+    private func esperarParar(_ elemento: XCUIElement, timeout: TimeInterval = 8) -> Bool {
+        let limite = Date().addingTimeInterval(timeout)
+        var anterior = elemento.frame
+        while Date() < limite {
+            Thread.sleep(forTimeInterval: 0.5)
+            let atual = elemento.frame
+            if atual == anterior { return true }
+            anterior = atual
+        }
+        return false
+    }
+
     private func procurar(_ elemento: XCUIElement, em app: XCUIApplication, paraBaixo: Bool = true) -> Bool {
         for _ in 0..<12 {
             let teclado = app.keyboards.firstMatch
