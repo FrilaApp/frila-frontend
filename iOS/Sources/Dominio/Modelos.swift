@@ -42,9 +42,12 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
     /// 0.2.90. A última versão dos Termos e da Política que a conta aceitou (`Usuario.termos_versao`). Ausente, o app
     /// trata como não aceita.
     public let termosVersao: String?
+    public let faltaDocumento: Bool?
+    /// Máscara totalmente redigida do servidor; nunca contém o documento original.
+    public let documentoMascarado: String?
 
     public init(id: UUID, perfil: PerfilConta, nome: String, telefone: String? = nil, email: String, nascimento: DataCivil,
-                estado: EstadoConta, termosVersao: String? = nil) {
+                estado: EstadoConta, termosVersao: String? = nil, faltaDocumento: Bool? = nil, documentoMascarado: String? = nil) {
         self.id = id
         self.perfil = perfil
         self.nome = nome
@@ -52,6 +55,8 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
         self.email = email
         self.nascimento = nascimento
         self.estado = estado
+        self.faltaDocumento = faltaDocumento
+        self.documentoMascarado = documentoMascarado
         self.termosVersao = termosVersao
     }
 
@@ -60,7 +65,7 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
     /// A mesma conta com outra versão de termos aceita.
     public func comTermosVersao(_ versao: String?) -> Conta {
         Conta(id: id, perfil: perfil, nome: nome, telefone: telefone, email: email, nascimento: nascimento,
-              estado: estado, termosVersao: versao)
+              estado: estado, termosVersao: versao, faltaDocumento: faltaDocumento, documentoMascarado: documentoMascarado)
     }
 }
 

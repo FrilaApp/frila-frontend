@@ -79,6 +79,8 @@ enum ContratoAPI {
         let nascimento: String
         let estado: EstadoConta
         /// 0.2.90. Opcional: ausente, o app trata como não aceita.
+        let faltaDocumento: Bool?
+        let documentoMascarado: String?
         let termosVersao: String?
         /// 0.2.112. Opcional: indica se a conta ainda precisa definir senha.
         let precisaDefinirSenha: Bool?
@@ -88,17 +90,21 @@ enum ContratoAPI {
             // Sem telefone, o servidor manda texto vazio (compatível com os apps da loja); aqui é o mesmo que ausente.
             return Conta(id: id, perfil: perfil, nome: nome, telefone: telefone.flatMap { $0.isEmpty ? nil : $0 },
                          email: email, nascimento: data,
-                         estado: estado, termosVersao: termosVersao)
+                         estado: estado, termosVersao: termosVersao, faltaDocumento: faltaDocumento, documentoMascarado: documentoMascarado)
         }
 
         enum CodingKeys: String, CodingKey {
             case id, perfil, nome, telefone, email, nascimento, estado
+            case faltaDocumento = "falta_documento"
+            case documentoMascarado = "documento_mascarado"
             case termosVersao = "termos_versao"
             case precisaDefinirSenha = "precisa_definir_senha"
         }
     }
 
     /// Corpo de `aceitar_termos` (0.2.90). O instante do aceite é do servidor: o cliente só manda a versão.
+    struct InformarDocumento: Encodable { let documento: String }
+
     struct AceitarTermos: Encodable {
         let termosVersao: String
 

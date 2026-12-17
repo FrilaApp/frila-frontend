@@ -232,7 +232,21 @@ struct ContratoTests {
         let json = #"{"id":"10000000-0000-0000-0000-000000000001","perfil":"profissional","nome":"Ana",\#(campo)"email":"ana@frila.app","nascimento":"1998-04-12","estado":"ativa"}"#
         let conta = try ContratoAPI.decodificador().decode(ContratoAPI.UsuarioDTO.self, from: Data(json.utf8)).dominio()
         #expect(conta.telefone == esperado)
+        #expect(conta.documentoMascarado == nil)
+        #expect(conta.faltaDocumento == nil)
         // O mesmo vale para o que fica guardado no aparelho.
+        #expect(try JSONDecoder().decode(Conta.self, from: JSONEncoder().encode(conta)) == conta)
+    }
+
+    @Test("Usuario preserva máscara e pendência do documento, inclusive ao trocar termos")
+    func usuarioComDocumentoMascarado() throws {
+        let json = #"{"id":"10000000-0000-0000-0000-000000000001","perfil":"profissional","nome":"Teste","email":"teste@exemplo.test","nascimento":"1998-04-12","estado":"ativa","falta_documento":false,"documento_mascarado":"***.***.***-**"}"#
+        let conta = try ContratoAPI.decodificador().decode(ContratoAPI.UsuarioDTO.self, from: Data(json.utf8)).dominio()
+        #expect(conta.documentoMascarado == "***.***.***-**")
+        #expect(conta.faltaDocumento == false)
+        let atualizada = conta.comTermosVersao("2026-11-16")
+        #expect(atualizada.documentoMascarado == conta.documentoMascarado)
+        #expect(atualizada.faltaDocumento == conta.faltaDocumento)
         #expect(try JSONDecoder().decode(Conta.self, from: JSONEncoder().encode(conta)) == conta)
     }
 
