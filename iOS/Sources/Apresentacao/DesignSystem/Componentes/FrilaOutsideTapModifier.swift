@@ -984,6 +984,10 @@ final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRec
         self.coordinator = newCoordinator
     }
 
+    static func pertenceAChave(_ view: UIView?) -> Bool {
+        sequence(first: view, next: { $0?.superview }).contains { $0 is UISwitch }
+    }
+
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
         false
     }
@@ -1017,6 +1021,10 @@ final class FrilaPassiveKeyboardTapRecognizer: UIGestureRecognizer, UIGestureRec
                 return false
             }
         }
+
+        // Chave fica de fora: fechar o teclado no mesmo toque redesenha a tela com o valor antigo antes de o UISwitch
+        // confirmar o novo, e a mudança se perde. Quem precisar fechar o teclado faz isso no `onChange` do Toggle.
+        if Self.pertenceAChave(touch.view) { return false }
 
         let pointInScope = scope.convert(touch.location(in: window), from: window)
         guard coordinator.expandedScopeBoundsForSafeArea(scope).contains(pointInScope) else { return false }

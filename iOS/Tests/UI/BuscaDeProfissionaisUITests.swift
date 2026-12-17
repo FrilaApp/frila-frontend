@@ -159,8 +159,8 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     func testValorForaDaFaixaAvisaSemTravarOEnvio() throws { try avisarValorForaDaFaixaSemTravar(ax5: false) }
     func testValorForaDaFaixaAvisaSemTravarOEnvioEmAX5() throws { try avisarValorForaDaFaixaSemTravar(ax5: true) }
 
-    /// EXPERIMENTO (remover ou consolidar depois do resultado na CI): o mesmo fluxo, toque e asserções, sem auditoria antes.
-    /// Repete porque a falha é intermitente e a CI só reexecuta o que falha.
+    /// Regressão: o mesmo fluxo, toque e asserções, sem auditoria antes, como a pessoa usa. O fechamento do teclado pelo
+    /// toque fora engolia a mudança da chave em parte das vezes; por isso repete.
     func testPrimeiroToqueEmConfirmoComOTecladoAbertoLigaAChave() throws {
         for vez in 1...4 {
             try XCTContext.runActivity(named: "vez \(vez) de 4") { _ in
