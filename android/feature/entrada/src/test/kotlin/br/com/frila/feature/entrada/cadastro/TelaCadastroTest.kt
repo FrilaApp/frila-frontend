@@ -44,6 +44,17 @@ class TelaCadastroTest {
     val rule = createComposeRule()
 
     @Test
+    fun documentoOnPedeCpfSoDoProfissionalETrocaDePerfilOcultaCampo() {
+        val vm = CadastroViewModel(loginDocumentoAtivo = true)
+        rule.setContent { FrilaTheme { TelaCadastro(viewModel = vm, aoConcluir = {}) } }
+        rule.onNodeWithText("CPF").performScrollTo().assertIsDisplayed()
+        rule.runOnIdle { vm.aoEscolherPerfil(PerfilDaConta.CONTRATANTE) }
+        rule.onNodeWithText("CPF").assertDoesNotExist()
+        rule.runOnIdle { vm.aoEscolherPerfil(PerfilDaConta.PROFISSIONAL) }
+        rule.onNodeWithText("CPF").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun cadastroNaoPedeTelefoneENaoDependeDeleParaHabilitarOEnvio() {
         val viewModel = CadastroViewModel(hoje = { DataCivil.de(2026, 11, 16) })
         viewModel.aoMudarNome("Pessoa Sintética")

@@ -9,7 +9,8 @@ import kotlinx.serialization.Serializable
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class AutenticarSenhaRequisicaoDto(
-    @SerialName("email") val email: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("email") val email: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("identificador") val identificador: String? = null,
     @SerialName("senha") val senha: String,
     @EncodeDefault @SerialName("plataforma") val plataforma: String = "android",
     @SerialName("device_token") val deviceToken: String? = null,
