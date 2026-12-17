@@ -74,7 +74,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     // MARK: B-124
 
     /// Na folha de chamada da busca o valor fora da faixa de referência avisa e não trava o envio.
-    private func avisarValorForaDaFaixaSemTravar(ax5: Bool) throws {
+    private func avisarValorForaDaFaixaSemTravar(ax5: Bool, auditar: Bool = true) throws {
         let app = abrir(cenario + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
         abrirABusca(app)
         buscar(app)
@@ -114,13 +114,15 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
             de.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.30)))
         }
         XCTAssertTrue(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8, "o aviso fica inteiro à vista: \(aviso.frame)")
-        salvar(app, "busca-aviso-valor-alto-\(ax5 ? "ax5" : "padrao")")
-        // As auditorias de Dynamic Type e de texto cortado mexem na folha, que volta a rolar até o campo em foco: juntas,
-        // o contraste era medido com o aviso já meio coberto pelo teclado. Contraste primeiro e sozinho, com o aviso inteiro.
-        let soOAviso: (XCUIAccessibilityAuditIssue) -> Bool = { $0.element?.identifier != "aviso-valor-busca" }
-        try app.performAccessibilityAudit(for: [.contrast], soOAviso)
-        XCTAssertTrue(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8, "o contraste foi medido com o aviso inteiro: \(aviso.frame)")
-        try app.performAccessibilityAudit(for: [.dynamicType, .textClipped], soOAviso)
+        if auditar {
+            salvar(app, "busca-aviso-valor-alto-\(ax5 ? "ax5" : "padrao")")
+            // As auditorias de Dynamic Type e de texto cortado mexem na folha, que volta a rolar até o campo em foco: juntas,
+            // o contraste era medido com o aviso já meio coberto pelo teclado. Contraste primeiro e sozinho, com o aviso inteiro.
+            let soOAviso: (XCUIAccessibilityAuditIssue) -> Bool = { $0.element?.identifier != "aviso-valor-busca" }
+            try app.performAccessibilityAudit(for: [.contrast], soOAviso)
+            XCTAssertTrue(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8, "o contraste foi medido com o aviso inteiro: \(aviso.frame)")
+            try app.performAccessibilityAudit(for: [.dynamicType, .textClipped], soOAviso)
+        }
 
         let confirmo = app.switches["busca-confirmo-total"]
         XCTAssertTrue(procurar(confirmo, em: app))
@@ -156,6 +158,16 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
 
     func testValorForaDaFaixaAvisaSemTravarOEnvio() throws { try avisarValorForaDaFaixaSemTravar(ax5: false) }
     func testValorForaDaFaixaAvisaSemTravarOEnvioEmAX5() throws { try avisarValorForaDaFaixaSemTravar(ax5: true) }
+
+    /// EXPERIMENTO (remover ou consolidar depois do resultado na CI): o mesmo fluxo, toque e asserções, sem auditoria antes.
+    /// Repete porque a falha é intermitente e a CI só reexecuta o que falha.
+    func testPrimeiroToqueEmConfirmoComOTecladoAbertoLigaAChave() throws {
+        for vez in 1...4 {
+            try XCTContext.runActivity(named: "vez \(vez) de 4") { _ in
+                try avisarValorForaDaFaixaSemTravar(ax5: false, auditar: false)
+            }
+        }
+    }
 
     func testComAChaveDesligadaOBotaoNaoExiste() {
         let app = abrir(cenario + ["-FRILA_CHAMADA_DIRETA_DESLIGADA"])
