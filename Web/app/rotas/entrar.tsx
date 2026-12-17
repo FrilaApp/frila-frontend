@@ -1,3 +1,4 @@
+import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "../servidor/documento";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
@@ -21,8 +22,8 @@ import { CampoDeSenha } from "../componentes/campo-de-senha";
 import { PassoCodigoOtp } from "./passo-codigo-otp";
 import type { Route } from "./+types/entrar";
 
-type Erro = keyof typeof textos.entrar.erros;
-type Passo =
+type Erro = keyof typeof textos.entrar.erros | "documento_invalido";
+type Passo = (
   | { passo: "email"; email: string; erro?: Erro; tentativaId?: string }
   | { passo: "codigo"; email: string; reenviado?: boolean; reenviarEmSegundos?: number; erro?: Erro; tentativaId?: string }
   | {
@@ -33,7 +34,7 @@ type Passo =
       reenviarEmSegundos?: number;
       erro?: Erro;
       tentativaId?: string;
-    };
+    }) & { porDocumento?: boolean };
 
 const FORMATO_DO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TERMOS = "https://frilabr.com/termos";
@@ -53,6 +54,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
       ? (erroParam as Erro)
       : undefined;
   return {
+    ...(authDesteAmbiente()?.documentoLigado === true ? { documentoLigado: true as const } : {}),
     appleLigado: appleEntrarLigado(),
     googleLigado: googleLigadoNesteAmbiente(),
     erroUrl,
@@ -75,23 +77,27 @@ async function esperaDoPassoOuAmbiente(formulario: FormData): Promise<number | u
 
 export async function action({ request }: Route.ActionArgs) {
   const formulario = await request.formData();
-  const email = String(formulario.get("email") ?? "").trim().toLowerCase();
+  const bruto = String(formulario.get("email") ?? "");
+  let email = bruto.trim().toLowerCase();
   const senha = String(formulario.get("senha") ?? "");
   const codigo = String(formulario.get("codigo") ?? "").trim();
   const desafioId = String(formulario.get("desafio_id") ?? "").trim();
   const intencao = String(formulario.get("intencao") ?? "");
   const tentativaId = String(formulario.get("tentativa_id") ?? "").trim() || undefined;
-  const comTentativa = <T extends Passo>(passo: T): T => (tentativaId ? { ...passo, tentativaId } : passo);
+  const auth = authDesteAmbiente();
+  const porDocumento = auth?.documentoLigado === true && !email.includes("@") && !["pedir", "confirmar"].includes(intencao);
+  const desafioDocumento = porDocumento && ["confirmar_desafio", "reenviar_desafio"].includes(intencao);
+  if (porDocumento || (auth?.documentoLigado && !email.includes("@"))) email = ""; // não ecoar documento no retorno
+  const comTentativa = <T extends Passo>(passo: T): T => ({ ...passo, ...(tentativaId ? { tentativaId } : {}), ...(porDocumento ? { porDocumento: true } : {}) });
   const seguro = ehPedidoSeguro(request);
   const visitante = visitanteDoPedido(request);
-
-  if (!FORMATO_DO_EMAIL.test(email) || email.length > 254) {
+  if (porDocumento && !desafioDocumento && !formatoDocumentoValido(bruto)) {
+    return comTentativa({ passo: "email", email, erro: "documento_invalido" }) satisfies Passo;
+  }
+  if (!porDocumento && (!FORMATO_DO_EMAIL.test(email) || email.length > 254)) {
     return { passo: "email", email, erro: "email_invalido" } satisfies Passo;
   }
-  const auth = authDesteAmbiente();
-  if (!auth) {
-    return { passo: "email", email, erro: "indisponivel" } satisfies Passo;
-  }
+  if (!auth) return { passo: "email", email, erro: "indisponivel" } satisfies Passo;
   const ehDemonstracao = emailsDeDemonstracao().has(email);
 
   if (intencao === "pedir") {
@@ -209,17 +215,18 @@ export async function action({ request }: Route.ActionArgs) {
     return { passo: "email", email, erro: "conta_demo" } satisfies Passo;
   }
   if (senha.length === 0) {
-    return { passo: "email", email, erro: "senha_invalida" } satisfies Passo;
+    return comTentativa({ passo: "email", email, erro: "senha_invalida" }) satisfies Passo;
   }
   const deviceToken = lerCookieDoDispositivo(request);
-  const entrada = await auth.autenticarSenha({ email, senha, deviceToken, visitante });
+  const entrada = await auth.autenticarSenha({ ...(porDocumento ? { identificador: normalizarDocumento(bruto) } : { email }), senha, deviceToken, visitante });
   if (!entrada.ok) {
-    return { passo: "email", email, erro: entrada.motivo } satisfies Passo;
+    return comTentativa({ passo: "email", email, erro: entrada.motivo }) satisfies Passo;
   }
 
   if (entrada.status === "desafio_otp") {
     const passoDesafio: Passo = {
       passo: "desafio",
+      ...(porDocumento ? { porDocumento: true } : {}),
       email,
       desafioId: entrada.desafioId,
       ...(entrada.reenviarEmSegundos !== undefined ? { reenviarEmSegundos: entrada.reenviarEmSegundos } : {}),
@@ -246,7 +253,8 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
   const estado: Passo = actionData ?? { passo: "email", email: "", erro: loaderData?.erroUrl };
-  const erro = estado.erro ? textos.entrar.erros[estado.erro] : null;
+  const erro = estado.erro === "documento_invalido" ? textos.documento.erros.documento_invalido : estado.erro ? textos.entrar.erros[estado.erro] : null;
+  const documentoLigado = loaderData?.documentoLigado === true;
   const appleLigado = loaderData?.appleLigado === true;
   const googleLigado = loaderData?.googleLigado === true;
 
@@ -257,15 +265,17 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
       {estado.passo === "email" ? (
         <Form method="post" className="flex flex-col gap-4" noValidate>
           <h1 className="font-titulo text-3xl font-bold">{textos.entrar.titulo}</h1>
-          <p className="text-tinta-suave">{textos.entrar.corpo}</p>
+          <p className="text-tinta-suave">{documentoLigado ? textos.documento.loginCorpo : textos.entrar.corpo}</p>
           <label className="flex flex-col gap-2 font-semibold" htmlFor="email">
-            {textos.entrar.rotuloDoEmail}
+            {documentoLigado ? textos.documento.identificador : textos.entrar.rotuloDoEmail}
             <input
               id="email"
               name="email"
-              type="email"
-              autoComplete="email"
-              inputMode="email"
+              type={documentoLigado ? "text" : "email"}
+              placeholder={documentoLigado ? textos.documento.identificador : undefined}
+              autoComplete={documentoLigado ? "username" : "email"}
+              inputMode={documentoLigado ? "text" : "email"}
+              onBlur={documentoLigado ? (evento) => { evento.currentTarget.value = mascararDocumento(evento.currentTarget.value); } : undefined}
               autoCapitalize="none"
               spellCheck={false}
               required
@@ -293,6 +303,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
           {erro ? (
             <div id="erro" role="alert" className="flex flex-col gap-2 font-semibold">
               <p>{erro}</p>
+              {estado.porDocumento ? <p>{textos.documento.avisoEmail}</p> : null}
               {estado.erro === "codigo_apenas_demo" ? (
                 <Link to="/recuperar-senha" className={classeDoLink}>
                   {textos.entrar.esqueciSenha}
@@ -354,7 +365,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
           titulo={textos.entrar.tituloDoDesafio}
           descricao={
             <>
-              {textos.entrar.corpoDoDesafio} <strong className="break-all text-tinta">{estado.email}</strong>
+              {estado.porDocumento ? textos.documento.codigoEnviado : <>{textos.entrar.corpoDoDesafio} <strong className="break-all text-tinta">{estado.email}</strong></>}
             </>
           }
           email={estado.email}
@@ -366,7 +377,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
           intencaoConfirmar="confirmar_desafio"
           intencaoReenviar="reenviar_desafio"
           enviando={enviando}
-          erro={erro}
+          erro={erro && estado.porDocumento ? `${erro} ${textos.documento.avisoEmail}` : erro}
           reenviado={estado.reenviado}
           reenviarEmSegundos={estado.reenviarEmSegundos}
           tentativaId={estado.tentativaId}

@@ -2,6 +2,7 @@
  * Catálogo único de textos da web. Tela nenhuma escreve texto direto no JSX:
  * todo texto visível sai daqui.
  */
+import { documento } from "./documento";
 import { contaDados } from "./conta-dados";
 import { contratante } from "./contratante";
 import { contratanteEscala } from "./contratante-escala";
@@ -23,6 +24,7 @@ import { suspensao } from "./suspensao";
 import { vagaPublica } from "./vaga-publica";
 
 export const textos = {
+  documento,
   marca: "Frila",
   aparencia: {
     titulo: "Aparência",
