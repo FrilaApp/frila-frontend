@@ -1,0 +1,65 @@
+import { Form, Link, redirect, useNavigation } from "react-router";
+
+import { informarDocumento, lerMinhaConta } from "../../servidor/conta";
+import { apiDoUsuario, authDesteAmbiente } from "../../servidor/deste-ambiente";
+import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../../servidor/documento";
+import { exigirSessao } from "../../servidor/guarda";
+import { textos } from "../../textos/pt-BR";
+import type { Route } from "./+types/documento";
+
+const t = textos.documento;
+
+export function meta() {
+  return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
+}
+
+export async function loader({ context }: Route.LoaderArgs) {
+  const sessao = exigirSessao(context);
+  if (authDesteAmbiente()?.documentoLigado !== true) throw redirect("/");
+  const conta = await lerMinhaConta(apiDoUsuario(sessao));
+  if (conta.estado === "sem_conta") throw redirect("/cadastro");
+  if (conta.estado === "ok" && conta.faltaDocumento !== true) throw redirect("/");
+  return { profissional: conta.estado === "ok" && conta.perfil === "profissional", indisponivel: conta.estado !== "ok" };
+}
+
+export async function action({ context, request }: Route.ActionArgs) {
+  const sessao = exigirSessao(context);
+  if (authDesteAmbiente()?.documentoLigado !== true) throw redirect("/");
+  const conta = await lerMinhaConta(apiDoUsuario(sessao));
+  if (conta.estado !== "ok") return { erro: "indisponivel" as const };
+  const documento = String((await request.formData()).get("documento") ?? "");
+  if (!formatoDocumentoValido(documento, conta.perfil === "profissional")) return { erro: "documento_invalido" as const };
+  const resultado = await informarDocumento(apiDoUsuario(sessao), normalizarDocumento(documento));
+  if (resultado.ok) throw redirect("/");
+  if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
+  if (resultado.motivo === "conta_suspensa") throw redirect("/conta/suspensa");
+  return { erro: resultado.motivo };
+}
+
+// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício. Fabrício revisa depois.
+export default function Documento({ loaderData, actionData }: Route.ComponentProps) {
+  const enviando = useNavigation().state !== "idle";
+  const erro = actionData?.erro ?? (loaderData.indisponivel ? "indisponivel" : null);
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
+      <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      <p>{t.corpo}</p>
+      <Form method="post" className="flex flex-col gap-4" noValidate>
+        <label className="flex flex-col gap-2 font-semibold" htmlFor="documento">
+          {loaderData.profissional ? t.cpf : t.campo}
+          <input id="documento" name="documento" type="text" autoComplete="off" inputMode={loaderData.profissional ? "numeric" : "text"}
+            required maxLength={32} aria-invalid={Boolean(erro)} aria-describedby={erro ? "erro-documento" : undefined}
+            onBlur={(evento) => { evento.currentTarget.value = mascararDocumento(evento.currentTarget.value); }}
+            className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg" />
+        </label>
+        {erro ? <p id="erro-documento" role="alert">{t.erros[erro]}</p> : null}
+        {erro ? <a href="mailto:suporte@frilabr.com" className="min-h-11 font-semibold underline">{t.suporte}</a> : null}
+        <button type="submit" disabled={enviando} className="min-h-12 rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60">
+          {enviando ? t.salvando : t.salvar}
+        </button>
+      </Form>
+      <Form method="post" action="/sair"><button type="submit" className="min-h-11 font-semibold underline">{t.sair}</button></Form>
+      <Link to="/conta" className="min-h-11 font-semibold underline">{t.excluir}</Link>
+    </main>
+  );
+}

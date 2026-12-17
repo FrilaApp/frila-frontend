@@ -79,6 +79,8 @@ enum ContratoAPI {
         let nascimento: String
         let estado: EstadoConta
         /// 0.2.90. Opcional: ausente, o app trata como não aceita.
+        let faltaDocumento: Bool?
+        let documentoMascarado: String?
         let termosVersao: String?
         /// 0.2.112. Opcional: indica se a conta ainda precisa definir senha.
         let precisaDefinirSenha: Bool?
@@ -88,17 +90,21 @@ enum ContratoAPI {
             // Sem telefone, o servidor manda texto vazio (compatível com os apps da loja); aqui é o mesmo que ausente.
             return Conta(id: id, perfil: perfil, nome: nome, telefone: telefone.flatMap { $0.isEmpty ? nil : $0 },
                          email: email, nascimento: data,
-                         estado: estado, termosVersao: termosVersao)
+                         estado: estado, termosVersao: termosVersao, faltaDocumento: faltaDocumento, documentoMascarado: documentoMascarado)
         }
 
         enum CodingKeys: String, CodingKey {
             case id, perfil, nome, telefone, email, nascimento, estado
+            case faltaDocumento = "falta_documento"
+            case documentoMascarado = "documento_mascarado"
             case termosVersao = "termos_versao"
             case precisaDefinirSenha = "precisa_definir_senha"
         }
     }
 
     /// Corpo de `aceitar_termos` (0.2.90). O instante do aceite é do servidor: o cliente só manda a versão.
+    struct InformarDocumento: Encodable { let documento: String }
+
     struct AceitarTermos: Encodable {
         let termosVersao: String
 
@@ -124,6 +130,9 @@ enum ContratoAPI {
         let nascimento: String
         let termosVersao: String
         let sinalIdade: SinalIdade?
+        let documento: String?
+        let plataforma: String?
+        let versaoApp: String?
 
         init(_ cadastro: CadastroConta) {
             perfil = cadastro.perfil
@@ -131,12 +140,20 @@ enum ContratoAPI {
             nascimento = cadastro.nascimento.contrato
             termosVersao = cadastro.versaoTermos
             sinalIdade = cadastro.sinalIdade
+            documento = cadastro.documento
+            // Os metadados só acompanham o cadastro quando a coleta de documento está ativa.
+            // Com o recurso desligado, omiti-los preserva a assinatura legada de seis argumentos da RPC.
+            plataforma = cadastro.documentoProfissionalObrigatorio ? "ios" : nil
+            versaoApp = !cadastro.documentoProfissionalObrigatorio
+                ? nil
+                : Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         }
 
         enum CodingKeys: String, CodingKey {
-            case perfil, nome, nascimento
+            case perfil, nome, nascimento, documento, plataforma
             case termosVersao = "termos_versao"
             case sinalIdade = "sinal_idade"
+            case versaoApp = "versao_app"
         }
     }
 
@@ -160,13 +177,21 @@ enum ContratoAPI {
     }
 
     struct AutenticarSenhaRequisicao: Encodable {
-        let email: String
+        let email: String?
+        let identificador: String?
         let senha: String
         let plataforma: String = "ios"
         let deviceToken: String?
 
+        init(email: String? = nil, identificador: String? = nil, senha: String, deviceToken: String?) {
+            self.email = email
+            self.identificador = identificador
+            self.senha = senha
+            self.deviceToken = deviceToken
+        }
+
         enum CodingKeys: String, CodingKey {
-            case email, senha, plataforma
+            case email, identificador, senha, plataforma
             case deviceToken = "device_token"
         }
     }
@@ -2424,6 +2449,7 @@ enum ContratoAPI {
         let checkinPorCodigo: Bool?
         /// 0.2.88. Só vale `true` com `chamada_direta` também `true` (o domínio confere).
         let buscaProfissionais: Bool?
+        let documentoProfissionalObrigatorio: Bool?
 
         enum CodingKeys: String, CodingKey {
             case fotoDePerfil = "foto_de_perfil"
@@ -2431,6 +2457,7 @@ enum ContratoAPI {
             case perfilRico = "perfil_rico"
             case checkinPorCodigo = "checkin_por_codigo"
             case buscaProfissionais = "busca_profissionais"
+            case documentoProfissionalObrigatorio = "documento_profissional_obrigatorio"
         }
 
         func dominio() -> RecursosDoApp {
@@ -2439,7 +2466,8 @@ enum ContratoAPI {
                 chamadaDireta: chamadaDireta ?? false,
                 perfilRico: perfilRico ?? false,
                 checkinPorCodigo: checkinPorCodigo ?? false,
-                buscaProfissionais: buscaProfissionais ?? false
+                buscaProfissionais: buscaProfissionais ?? false,
+                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio ?? false
             )
         }
     }

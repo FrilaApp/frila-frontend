@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Documento inválido. Confira o CPF ou CNPJ informado.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documento inválido. Confira o CPF ou CNPJ informado."
+          }
+        }
+      }
+    },
+    "Informe seu documento": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe seu documento"
+          }
+        }
+      }
+    },
+    "Para continuar, informe o documento da sua conta.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para continuar, informe o documento da sua conta."
+          }
+        }
+      }
+    },
+    "CPF/CNPJ": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPF/CNPJ"
+          }
+        }
+      }
+    },
+    "Salvar documento": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar documento"
+          }
+        }
+      }
+    },
+    "Este documento já está em uso. Procure o suporte.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este documento já está em uso. Procure o suporte."
+          }
+        }
+      }
+    },
     " avaliações indicam que trabalhariam lá de novo": {
       "localizations": {
         "pt-BR": {
@@ -17366,6 +17426,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta. Se escolher Ocultar Meu E-mail na Apple (Private Relay), pode criar uma conta separada."
+          }
+        }
+      }
+    },
+    "CPF/CNPJ ou e-mail": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPF/CNPJ ou e-mail"
+          }
+        }
+      }
+    },
+    "CPF": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPF"
+          }
+        }
+      }
+    },
+    "000.000.000-00": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "000.000.000-00"
+          }
+        }
+      }
+    },
+    "Informe um CPF com 11 dígitos.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe um CPF com 11 dígitos."
+          }
+        }
+      }
+    },
+    "Informe um CPF, CNPJ ou e-mail válido.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe um CPF, CNPJ ou e-mail válido."
+          }
+        }
+      }
+    },
+    "Se mais de uma conta usa este documento, entre com o e-mail.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se mais de uma conta usa este documento, entre com o e-mail."
+          }
+        }
+      }
+    },
+    "Enviamos um código de 6 dígitos ao e-mail da sua conta para confirmar este dispositivo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviamos um código de 6 dígitos ao e-mail da sua conta para confirmar este dispositivo."
+          }
+        }
+      }
+    },
+    "Use o CPF/CNPJ ou e-mail da sua conta e a senha cadastrada.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use o CPF/CNPJ ou e-mail da sua conta e a senha cadastrada."
           }
         }
       }

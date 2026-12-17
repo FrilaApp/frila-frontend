@@ -1,7 +1,8 @@
 import type { MiddlewareFunction } from "react-router";
 
 import { contextoDaSessao, contextoDoAuth } from "../contexto";
-import { authDesteAmbiente } from "./deste-ambiente";
+import { destinoDocumentoPendente } from "./pendencia-documento";
+import { apiDoUsuario, authDesteAmbiente } from "./deste-ambiente";
 import { BASE } from "./porteiro";
 import { lerClaimsDoToken, resolverSessao, respostaJaGravaSessao } from "./sessao";
 
@@ -36,7 +37,22 @@ export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request
     }
   }
 
+  const redirecionarDocumento = (destino: string) => {
+    const headers = new Headers({ Location: new URL(`${BASE}${destino}`, request.url).toString(), "Cache-Control": "no-store" });
+    for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+    return new Response(null, { status: 302, headers });
+  };
+  if (sessao && auth?.documentoLigado === true) {
+    const destino = await destinoDocumentoPendente(apiDoUsuario(sessao), new URL(request.url).pathname);
+    if (destino) return redirecionarDocumento(destino);
+  }
   const resposta = await next();
+  if (sessao && auth?.documentoLigado === true && request.method === "POST" &&
+      /^\/app\/turnos\/[^/]+(?:\.data)?$/.test(new URL(request.url).pathname)) {
+    // Reconsulta após mutação: checkout concluído encerra a exceção já nesta resposta.
+    const destino = await destinoDocumentoPendente(apiDoUsuario(sessao), "/");
+    if (destino === "/conta/documento") return redirecionarDocumento(destino);
+  }
   if (cookies.length > 0 && !respostaJaGravaSessao(resposta)) {
     for (const linha of cookies) resposta.headers.append("Set-Cookie", linha);
   }

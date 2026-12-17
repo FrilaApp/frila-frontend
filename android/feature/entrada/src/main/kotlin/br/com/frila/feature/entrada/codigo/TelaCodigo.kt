@@ -244,7 +244,7 @@ internal fun textoDeApoioDoCodigo(modo: ModoCodigo, email: String): String = whe
     ModoCodigo.RECUPERACAO ->
         "Se houver uma conta com este e-mail, enviamos um código de 6 dígitos para $email."
     ModoCodigo.LOGIN_DISPOSITIVO ->
-        "Enviamos um código de 6 dígitos para $email para confirmar este dispositivo."
+        if (email.isEmpty()) "Enviamos um código ao e-mail da sua conta para confirmar este dispositivo." else "Enviamos um código de 6 dígitos para $email para confirmar este dispositivo."
     else ->
         "Enviamos um código de 6 dígitos para $email."
 }

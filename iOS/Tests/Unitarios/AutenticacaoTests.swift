@@ -535,6 +535,53 @@ struct AutenticacaoTests {
         #expect(!cadastro.versaoTermos.isEmpty)
     }
 
+    @Test("Cadastro profissional só exige e envia CPF quando o recurso por versão está ligado")
+    func cadastroProfissionalComCpfCondicionadoAoRecurso() async throws {
+        let api = ApiClienteEspiaoCadastro()
+        let vm = CadastroViewModel(
+            api: api,
+            email: "novo@frila.app",
+            documentoProfissionalObrigatorio: true
+        )
+
+        vm.perfil = .profissional
+        vm.nome = "Beatriz Souza"
+        vm.nascimentoTexto = "12/04/1998"
+        vm.aceitouTermos = true
+
+        #expect(!vm.formularioPreenchido)
+        #expect(await vm.criarConta() == nil)
+        #expect(vm.campoComErro == .documento)
+        #expect(api.chamadasACriarConta == 0)
+
+        vm.documento = "529.982.247-25"
+        #expect(vm.formularioPreenchido)
+        #expect(await vm.criarConta() == .funcoesEHorarios)
+        #expect(api.ultimoCadastroRecebido?.documento == "529.982.247-25")
+    }
+
+    @Test("Cadastro profissional mantém CPF opcional quando o recurso está desligado")
+    func cadastroProfissionalSemCpfComRecursoDesligado() async throws {
+        let api = ApiClienteEspiaoCadastro()
+        let vm = CadastroViewModel(api: api, email: "novo@frila.app")
+
+        vm.perfil = .profissional
+        vm.nome = "Beatriz Souza"
+        vm.nascimentoTexto = "12/04/1998"
+        vm.aceitouTermos = true
+
+        #expect(!vm.documentoProfissionalObrigatorio)
+        #expect(vm.formularioPreenchido)
+        #expect(await vm.criarConta() == .funcoesEHorarios)
+        #expect(api.ultimoCadastroRecebido?.documento == nil)
+    }
+
+    @Test("Máscara do CPF aplica pontuação progressiva sem aceitar letras")
+    func mascaraProgressivaDeCpf() {
+        #expect(CadastroViewModel.formatarCPF("52998224725") == "529.982.247-25")
+        #expect(CadastroViewModel.formatarCPF("52a998224725") == "529.982.247-25")
+    }
+
     // MARK: - DestinoDaConta
 
     @Test("DestinoDaConta: profissional com perfil vai para .profissional")

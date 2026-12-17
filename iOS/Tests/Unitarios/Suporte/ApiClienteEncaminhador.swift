@@ -61,6 +61,7 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func possuiSessao() async -> Bool { await base.possuiSessao() }
 
     // Conta e perfil
+    func informarDocumento(_ documento: String) async throws -> Conta { try await base.informarDocumento(documento) }
     func minhaConta() async throws -> Conta { try await base.minhaConta() }
     func criarConta(_ cadastro: CadastroConta) async throws -> Conta { try await base.criarConta(cadastro) }
     func criarPerfilProfissional(_ dados: DadosPerfilProfissional) async throws -> PerfilProfissional { try await base.criarPerfilProfissional(dados) }

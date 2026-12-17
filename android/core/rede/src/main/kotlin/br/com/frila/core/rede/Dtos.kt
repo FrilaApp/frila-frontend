@@ -155,6 +155,9 @@ data class CriarContaDto(
     @SerialName("nascimento") val nascimento: String,
     @SerialName("termos_versao") val termosVersao: String,
     @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("sinal_idade") val sinalIdade: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("documento") val documento: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("plataforma") val plataforma: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("versao_app") val versaoApp: String? = null,
 )
 
 /**

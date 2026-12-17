@@ -36,7 +36,7 @@ export type ResultadoAutenticarSenha =
       descartarDeviceToken: boolean;
       reenviarEmSegundos?: number;
     }
-  | { ok: false; motivo: "credenciais_invalidas" | "limite" | "indisponivel" };
+  | { ok: false; motivo: "credenciais_invalidas" | "documento_invalido" | "limite" | "indisponivel" };
 
 export type FalhaConfirmarDispositivo =
   | "codigo_invalido"
@@ -93,7 +93,7 @@ function ehSessaoValida(valor: unknown): valor is Sessao {
 
 export function criarAuth(
   ambiente: AmbienteDoSupabase,
-  opcoes: { fetch?: typeof fetch; prazoMs?: number; chavesIp?: ChavesDoIp } = {},
+  opcoes: { fetch?: typeof fetch; prazoMs?: number; documentoLigado?: boolean; chavesIp?: ChavesDoIp } = {},
 ) {
   const cabecalhos = { apikey: ambiente.chavePublicavel, Authorization: `Bearer ${ambiente.chavePublicavel}` };
   const buscar = opcoes.fetch ?? fetch;
@@ -147,6 +147,7 @@ export function criarAuth(
   };
 
   return {
+    documentoLigado: opcoes.documentoLigado === true,
     /** Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). */
     async pedirCodigo(
       email: string,
@@ -215,11 +216,15 @@ export function criarAuth(
      * via Edge Function `POST /functions/v1/autenticar-senha` (contrato 0.2.112 + B-116 `anon`).
      */
     async autenticarSenha(params: {
-      email: string;
+      email?: string;
+      identificador?: string;
       senha: string;
       deviceToken?: string | null;
       visitante?: string | null;
     }): Promise<ResultadoAutenticarSenha> {
+      if (params.identificador !== undefined && (!opcoes.documentoLigado || params.email !== undefined)) {
+        return { ok: false, motivo: "credenciais_invalidas" };
+      }
       try {
         const headers = await cabecalhosComIp(
           { ...cabecalhos, "Content-Type": "application/json" },
@@ -229,7 +234,7 @@ export function criarAuth(
           method: "POST",
           headers,
           body: JSON.stringify({
-            email: params.email,
+            ...(params.identificador !== undefined ? { identificador: params.identificador } : { email: params.email }),
             senha: params.senha,
             plataforma: "web",
             device_token: params.deviceToken ?? null,
@@ -263,7 +268,8 @@ export function criarAuth(
           }
           return { ok: false, motivo: "indisponivel" };
         }
-        await resposta.body?.cancel();
+        const erro = await resposta.json().catch(() => null) as { code?: string } | null;
+        if (params.identificador !== undefined && resposta.status === 422 && erro?.code === "documento_invalido") return { ok: false, motivo: "documento_invalido" };
         if (resposta.status === 429) return { ok: false, motivo: "limite" };
         if (resposta.status === 401) return { ok: false, motivo: "credenciais_invalidas" };
         return { ok: false, motivo: "indisponivel" };

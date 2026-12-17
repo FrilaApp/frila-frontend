@@ -414,6 +414,7 @@ val moduloFeatures = module {
             aoEntrar = { get<RegistradorDeDispositivo>().registrarEmSegundoPlano() },
             permitirDominioDeTeste = BuildConfig.DEBUG,
             mostrarLoginSocial = BuildConfig.DEBUG || BuildConfig.LOGIN_SOCIAL_RELEASE_ATIVO,
+            loginDocumentoAtivo = BuildConfig.LOGIN_DOCUMENTO_ATIVO,
             armazenamentoOAuthPendente = get(),
             urlCallbackOAuth = SegurancaOAuthSocial.urlCallbackParaAmbiente(usarAppLinks = !BuildConfig.DEBUG),
             permitirCustomSchemeDev = BuildConfig.DEBUG,
@@ -451,9 +452,10 @@ val moduloFeatures = module {
             modo = params.getOrNull<ModoCodigo>() ?: ModoCodigo.ENTRADA,
             desafioIdInicial = params.getOrNull<String>(),
             reenviarEmSegundosInicial = params.getOrNull<Int>(),
+            chaveDocumento = params.getOrNull<br.com.frila.core.rede.ChaveDispositivoDocumento>(),
         )
     }
-    viewModel { CadastroViewModel(get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar) }
+    viewModel { CadastroViewModel(get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar, loginDocumentoAtivo = BuildConfig.LOGIN_DOCUMENTO_ATIVO, versaoApp = BuildConfig.VERSION_NAME) }
     // I1PonzKJ: o feed lê os bloqueados da sessão (o mesmo conjunto em que Denúncia e Bloqueio avulso gravam); sem o conjunto, nada se esconde.
     viewModel {
         FeedVagasViewModel(get(), get(), repositorioVagas = get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar, bloqueios = getOrNull())
@@ -893,6 +895,15 @@ val moduloFeatures = module {
         val conta = get<ServicoConta>()
         ContaSuspensaViewModel(buscarSituacao = conta::situacaoDaConta, contestar = conta::contestarSuspensao, aoReativar = aoReativar)
     }
+    single {
+        val conta = get<ServicoConta>()
+        val turnos = get<ServicoTurnos>()
+        val fila = get<br.com.frila.core.rede.FilaDeAcoes>()
+        val sessao = get<ArmazenamentoDeSessao>()
+        GuardaDocumento(conta::minhaConta, turnos::listarMeusTurnos, fila::pendentes,
+            { contaDaSessaoParaTelemetria(sessao.obterSessao()) })
+    }
+    viewModel { br.com.frila.feature.conta.DocumentoPendenteViewModel(get()) }
     viewModel { ContestarDespachoViewModel(pedirRevisao = get<ServicoConta>()::pedirRevisaoDespacho) }
     /** L2-6: bloqueios da conta (listar e desfazer) e "Incluir na equipe" do profissional que cumpriu turno. */
     viewModel {

@@ -78,7 +78,7 @@ sealed interface ResultadoEntradaComSenha {
 }
 
 sealed interface OrigemConfirmacaoDispositivoOtp {
-    data class LoginDispositivo(val desafioId: String, val email: String) : OrigemConfirmacaoDispositivoOtp
+    data class LoginDispositivo(val desafioId: String, val email: String, val chaveDocumento: ChaveDispositivoDocumento? = null) : OrigemConfirmacaoDispositivoOtp
     data class Cadastro(val email: String) : OrigemConfirmacaoDispositivoOtp
     data class Recuperacao(val email: String) : OrigemConfirmacaoDispositivoOtp
 }
@@ -154,13 +154,15 @@ class ServicoAutenticacao(
     }
 
     /** Login rotineiro por e-mail e senha via Edge Function (`POST /functions/v1/autenticar-senha`). */
-    suspend fun entrarComSenha(email: String, senha: String): ResultadoEntradaComSenha {
-        val deviceToken = armazenamentoDeDispositivo.obterToken(email)
+    suspend fun entrarComSenha(email: String, senha: String, porDocumento: Boolean = false): ResultadoEntradaComSenha {
+        val chaveDispositivo = if (porDocumento) DocumentoLogin.chaveDispositivo(email).valor else email
+        val deviceToken = armazenamentoDeDispositivo.obterToken(chaveDispositivo)
         val resposta = cliente.http.post(cliente.urlCompleta("/functions/v1/autenticar-senha")) {
             contentType(ContentType.Application.Json)
             setBody(
                 AutenticarSenhaRequisicaoDto(
-                    email = email,
+                    email = if (porDocumento) null else email,
+                    identificador = if (porDocumento) DocumentoLogin.normalizar(email) else null,
                     senha = senha,
                     plataforma = "android",
                     deviceToken = deviceToken,
@@ -178,7 +180,7 @@ class ServicoAutenticacao(
             }
             "desafio_otp" -> {
                 if (dto.descartarDeviceToken == true) {
-                    armazenamentoDeDispositivo.removerToken(email)
+                    armazenamentoDeDispositivo.removerToken(chaveDispositivo)
                 }
                 val desafioId = dto.desafioId?.takeIf { it.isNotBlank() }
                     ?: throw ErroDaApi(CodigoErroAPI.RESPOSTA_INVALIDA, "resposta_invalida", null, "Desafio ausente")
@@ -206,7 +208,7 @@ class ServicoAutenticacao(
                 codigo = codigo,
                 plataforma = "android",
                 lembrarDispositivo = lembrarDispositivo,
-            ) to origem.email
+            ) to (origem.chaveDocumento?.valor ?: origem.email)
             is OrigemConfirmacaoDispositivoOtp.Cadastro -> ConfirmarDispositivoOtpRequisicaoDto(
                 tipo = "cadastro",
                 desafioId = null,

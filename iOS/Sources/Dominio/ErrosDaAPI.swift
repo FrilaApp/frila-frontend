@@ -16,6 +16,10 @@ public enum CodigoErroAPI: String, Codable, CaseIterable, Sendable {
     case avaliacaoJaRegistrada = "avaliacao_ja_registrada"
     case contaExistente = "conta_existente"
     case documentoJaCadastrado = "documento_ja_cadastrado"
+    case documentoInvalido = "documento_invalido"
+    case documentoJaEmUso = "documento_ja_em_uso"
+    case documentoJaInformado = "documento_ja_informado"
+    case indisponivel
     case administradorUnico = "administrador_unico"
     case perfilJaExiste = "perfil_ja_existe"
     case campoObrigatorio = "campo_obrigatorio"

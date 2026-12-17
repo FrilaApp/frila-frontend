@@ -20,7 +20,7 @@ struct ContratoTests {
     @Test("As fixtures declaram a versão do contrato espelhado")
     func versao() throws {
         struct Versao: Decodable { let version: String }
-        #expect(try FixturesDoContrato.carregar("contract-version", como: Versao.self).version == "0.2.123")
+        #expect(try FixturesDoContrato.carregar("contract-version", como: Versao.self).version == "0.2.124")
     }
 
     @Test("Fixtures da 0.2.31 cobrem turno cancelado, avaliação dada e servidor anterior")
@@ -187,7 +187,42 @@ struct ContratoTests {
     @Test("criar_conta manda termos_versao e nenhuma data de aceite")
     func criarConta() throws {
         let cadastro = CadastroConta(nome: "Ana Cunha", nascimento: try DataCivil("1998-04-12"), perfil: .profissional, versaoTermos: "2026-09-22")
-        #expect(try Self.objeto(ContratoAPI.CriarConta(cadastro)) == Self.fixture("requisicao-criar-conta"))
+        let corpo = try Self.objeto(ContratoAPI.CriarConta(cadastro))
+        #expect(corpo == (try Self.fixture("requisicao-criar-conta")))
+        #expect(corpo["documento"] == nil)
+        #expect(corpo["plataforma"] == nil)
+        #expect(corpo["versao_app"] == nil)
+    }
+
+    @Test("criar_conta envia CPF opcional, plataforma iOS e versão do app")
+    func criarContaComDocumento() throws {
+        let cadastro = CadastroConta(
+            nome: "Ana Cunha",
+            nascimento: try DataCivil("1998-04-12"),
+            perfil: .profissional,
+            versaoTermos: "2026-11-16",
+            documento: "529.982.247-25",
+            documentoProfissionalObrigatorio: true
+        )
+        let corpo = try Self.objeto(ContratoAPI.CriarConta(cadastro))
+        #expect(corpo["documento"] as? String == "529.982.247-25")
+        #expect(corpo["plataforma"] as? String == "ios")
+        #expect(corpo["versao_app"] != nil)
+    }
+
+    @Test("recurso de documento profissional ausente permanece desligado e reconhece o valor explícito")
+    func recursoDocumentoProfissionalComPadraoDesligado() throws {
+        let ausente = try JSONDecoder().decode(
+            ContratoAPI.RecursosDoAppDTO.self,
+            from: Data(#"{}"#.utf8)
+        )
+        let ligado = try JSONDecoder().decode(
+            ContratoAPI.RecursosDoAppDTO.self,
+            from: Data(#"{"documento_profissional_obrigatorio":true}"#.utf8)
+        )
+
+        #expect(!ausente.dominio().documentoProfissionalObrigatorio)
+        #expect(ligado.dominio().documentoProfissionalObrigatorio)
     }
 
     @Test("Usuario decodifica sem o campo, com nulo, com texto vazio e com o telefone legado", arguments: [
@@ -197,7 +232,21 @@ struct ContratoTests {
         let json = #"{"id":"10000000-0000-0000-0000-000000000001","perfil":"profissional","nome":"Ana",\#(campo)"email":"ana@frila.app","nascimento":"1998-04-12","estado":"ativa"}"#
         let conta = try ContratoAPI.decodificador().decode(ContratoAPI.UsuarioDTO.self, from: Data(json.utf8)).dominio()
         #expect(conta.telefone == esperado)
+        #expect(conta.documentoMascarado == nil)
+        #expect(conta.faltaDocumento == nil)
         // O mesmo vale para o que fica guardado no aparelho.
+        #expect(try JSONDecoder().decode(Conta.self, from: JSONEncoder().encode(conta)) == conta)
+    }
+
+    @Test("Usuario preserva máscara e pendência do documento, inclusive ao trocar termos")
+    func usuarioComDocumentoMascarado() throws {
+        let json = #"{"id":"10000000-0000-0000-0000-000000000001","perfil":"profissional","nome":"Teste","email":"teste@exemplo.test","nascimento":"1998-04-12","estado":"ativa","falta_documento":false,"documento_mascarado":"***.***.***-**"}"#
+        let conta = try ContratoAPI.decodificador().decode(ContratoAPI.UsuarioDTO.self, from: Data(json.utf8)).dominio()
+        #expect(conta.documentoMascarado == "***.***.***-**")
+        #expect(conta.faltaDocumento == false)
+        let atualizada = conta.comTermosVersao("2026-11-16")
+        #expect(atualizada.documentoMascarado == conta.documentoMascarado)
+        #expect(atualizada.faltaDocumento == conta.faltaDocumento)
         #expect(try JSONDecoder().decode(Conta.self, from: JSONEncoder().encode(conta)) == conta)
     }
 
