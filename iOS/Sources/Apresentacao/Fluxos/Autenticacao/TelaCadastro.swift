@@ -12,6 +12,7 @@ public struct TelaCadastro: View {
     @FocusState private var focoNoNome: Bool
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @State private var nascimentoEmEdicao = false
+    @State private var cpfEmEdicao = false
     @Bindable var viewModel: CadastroViewModel
     var aoConcluir: (DestinoAposEntrada) -> Void
 
@@ -56,6 +57,12 @@ public struct TelaCadastro: View {
         }
         .onChange(of: viewModel.nascimentoTexto) { _, _ in
             if viewModel.campoComErro == .nascimento {
+                viewModel.campoComErro = nil
+                viewModel.erro = nil
+            }
+        }
+        .onChange(of: viewModel.documento) { _, _ in
+            if viewModel.campoComErro == .documento {
                 viewModel.campoComErro = nil
                 viewModel.erro = nil
             }
@@ -197,6 +204,31 @@ public struct TelaCadastro: View {
                 }
             }
             .id(CadastroViewModel.CampoCadastro.nascimento)
+
+            if viewModel.perfil == .profissional, viewModel.documentoProfissionalObrigatorio {
+                VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                    rotuloDoCampo("CPF")
+                    CampoMascara(
+                        texto: $viewModel.documento,
+                        placeholder: String(localized: "000.000.000-00", bundle: bundleApresentacao),
+                        rotuloAcessibilidade: String(localized: "CPF", bundle: bundleApresentacao),
+                        identificadorAcessibilidade: "cadastro-documento",
+                        teclado: .numberPad,
+                        tipoConteudo: nil,
+                        emEdicao: $cpfEmEdicao,
+                        formatar: { texto, _ in CadastroViewModel.formatarCPF(texto) }
+                    )
+                    .caixaDoCampoFrila(emFoco: cpfEmEdicao)
+                    .accessibilityLabel(Text("CPF", bundle: bundleApresentacao))
+                    .frilaFormField(id: "cadastro-documento", isFocused: cpfEmEdicao, onDismiss: { cpfEmEdicao = false })
+                    .accessibilityIdentifier("cadastro-documento")
+
+                    if viewModel.campoComErro == .documento, let erro = viewModel.erro {
+                        textoDeErroDoCampo(erro, identificador: "cadastro-erro-documento")
+                    }
+                }
+                .id(CadastroViewModel.CampoCadastro.documento)
+            }
         }
     }
 

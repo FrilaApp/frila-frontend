@@ -8,19 +8,25 @@ public struct CadastroConta: Codable, Equatable, Sendable {
     public let versaoTermos: String
     /// Faixa etária aferida via Declared Age Range (contrato 0.2.45, Lei 15.211/2025).
     public let sinalIdade: SinalIdade?
+    public let documento: String?
+    public let documentoProfissionalObrigatorio: Bool
 
     public init(
         nome: String,
         nascimento: DataCivil,
         perfil: PerfilConta,
         versaoTermos: String,
-        sinalIdade: SinalIdade? = nil
+        sinalIdade: SinalIdade? = nil,
+        documento: String? = nil,
+        documentoProfissionalObrigatorio: Bool = false
     ) {
         self.nome = nome
         self.nascimento = nascimento
         self.perfil = perfil
         self.versaoTermos = versaoTermos
         self.sinalIdade = sinalIdade
+        self.documento = documento
+        self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
     }
 }
 
@@ -485,6 +491,7 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 
     // Conta e perfil
     /// `ErroDaApi.naoEncontrado` quando há sessão e ainda não há conta: é o primeiro acesso.
+    func informarDocumento(_ documento: String) async throws -> Conta
     func minhaConta() async throws -> Conta
     func criarConta(_ cadastro: CadastroConta) async throws -> Conta
     func criarPerfilProfissional(_ dados: DadosPerfilProfissional) async throws -> PerfilProfissional
@@ -718,6 +725,10 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 }
 
 public extension ApiCliente {
+    func informarDocumento(_ documento: String) async throws -> Conta {
+        throw ErroDaApi(codigo: .respostaInvalida)
+    }
+
     /// Quem não conhece os sinais manda o check-in de antes (sem `sinais`).
     func fazerCheckin(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date, sinais: SinaisDoCheckin?) async throws -> ResultadoRegistro {
         try await fazerCheckin(turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)

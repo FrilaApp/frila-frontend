@@ -356,6 +356,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
 
     // MARK: Conta e perfil
 
+    public func informarDocumento(_ documento: String) async throws -> Conta {
+        let dto: ContratoAPI.UsuarioDTO = try await rpc("informar_documento", params: ContratoAPI.InformarDocumento(documento: documento))
+        return try dto.dominio()
+    }
+
     public func minhaConta() async throws -> Conta {
         let usuario: ContratoAPI.UsuarioDTO = try await rpc("minha_conta")
         return try converter { try usuario.dominio() }

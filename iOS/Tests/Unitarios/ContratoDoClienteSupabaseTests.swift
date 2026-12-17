@@ -158,11 +158,32 @@ struct ContratoDoClienteSupabaseTests {
         let corpo = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")
         #expect(corpo["telefone"] == nil)
         #expect(corpo == (try ContratoTests.fixture("requisicao-criar-conta")))
+        #expect(corpo["documento"] == nil)
+        #expect(corpo["plataforma"] == nil)
+        #expect(corpo["versao_app"] == nil)
         #expect(conta.nome == "Ana Cunha")
         #expect(conta.telefone == nil)
         #expect(conta.email == "ana.cunha@frila.app")
         #expect(conta.nascimento == (try DataCivil(ano: 1998, mes: 4, dia: 12)))
         #expect(conta.estado == .ativa)
+    }
+
+    @Test("criar_conta envia documento opcional sem telefone")
+    func criarContaComDocumento() async throws {
+        try rpc("criar_conta", "usuario")
+        _ = try await cliente().criarConta(CadastroConta(
+            nome: "Ana Cunha",
+            nascimento: try DataCivil(ano: 1998, mes: 4, dia: 12),
+            perfil: .profissional,
+            versaoTermos: "2026-11-16",
+            documento: "529.982.247-25",
+            documentoProfissionalObrigatorio: true
+        ))
+
+        let corpo = try corpoEnviado(para: "/rest/v1/rpc/criar_conta")
+        #expect(corpo["documento"] as? String == "529.982.247-25")
+        #expect(corpo["plataforma"] as? String == "ios")
+        #expect(corpo["telefone"] == nil)
     }
 
     @Test("criar_conta envia sinal_idade no corpo da RPC para cada valor do contrato e omite sem sinal")

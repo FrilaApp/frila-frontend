@@ -11,10 +11,13 @@ public final class CadastroViewModel {
     private let prazoVerificacaoIdade: Duration
     private var jaEmitiuCadastro = false
     public let email: String
+    public var documentoProfissionalObrigatorio: Bool
+    public var documento: String = ""
 
     public enum CampoCadastro: Hashable, Sendable {
         case nome
         case nascimento
+        case documento
         case termos
     }
 
@@ -32,7 +35,8 @@ public final class CadastroViewModel {
         relogio: any Relogio = RelogioDoSistema(),
         verificadorDeIdade: any VerificadorDeIdade = VerificadorDeIdadeIndisponivel(),
         telemetria: RegistradorDeTelemetria? = nil,
-        prazoVerificacaoIdade: Duration = .seconds(5)
+        prazoVerificacaoIdade: Duration = .seconds(5),
+        documentoProfissionalObrigatorio: Bool = false
     ) {
         self.api = api
         self.email = email
@@ -40,6 +44,7 @@ public final class CadastroViewModel {
         self.verificadorDeIdade = verificadorDeIdade
         self.telemetria = telemetria ?? RegistradorDeTelemetria(api: api)
         self.prazoVerificacaoIdade = prazoVerificacaoIdade
+        self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
     }
 
     public var ehMenorDeIdade: Bool {
@@ -67,10 +72,31 @@ public final class CadastroViewModel {
         return nil
     }
 
+    public static func formatarCPF(_ texto: String) -> String {
+        let digitos = texto.unicodeScalars.filter { (48...57).contains($0.value) }.prefix(11).map { String($0) }
+        let valor = digitos.joined()
+        var resultado = ""
+        for (indice, digito) in valor.enumerated() {
+            if indice == 3 || indice == 6 { resultado.append(".") }
+            if indice == 9 { resultado.append("-") }
+            resultado.append(digito)
+        }
+        return resultado
+    }
+
     public var formularioPreenchido: Bool {
         let nomeLimpo = nome.trimmingCharacters(in: .whitespacesAndNewlines)
         let nascimentoLimpo = nascimentoTexto.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cpfObrigatorio = perfil == .profissional && documentoProfissionalObrigatorio
         return !nomeLimpo.isEmpty && !nascimentoLimpo.isEmpty && aceitouTermos && !ehMenorDeIdade
+            && (!cpfObrigatorio || cpfTemOnzeDigitos)
+    }
+
+    private var cpfTemOnzeDigitos: Bool {
+        let digitos = documento.unicodeScalars.filter { (48...57).contains($0.value) }
+        return digitos.count == 11 && documento.unicodeScalars.allSatisfy {
+            (48...57).contains($0.value) || [32, 45, 46].contains($0.value)
+        }
     }
 
     public func criarConta() async -> DestinoAposEntrada? {
@@ -98,6 +124,12 @@ public final class CadastroViewModel {
         guard aceitouTermos else {
             campoComErro = .termos
             erro = String(localized: "É necessário aceitar os Termos de uso e a Política de privacidade para continuar.", bundle: bundleApresentacao)
+            return nil
+        }
+
+        if perfil == .profissional, documentoProfissionalObrigatorio, !cpfTemOnzeDigitos {
+            campoComErro = .documento
+            erro = String(localized: "Informe um CPF com 11 dígitos.", bundle: bundleApresentacao)
             return nil
         }
 
@@ -132,7 +164,9 @@ public final class CadastroViewModel {
             perfil: perfil,
             // Termos de uso 1.2 e Política de privacidade 1.3, publicados em frilabr.com em 16/11/2026 (contrato 0.2.91).
             versaoTermos: "2026-11-16",
-            sinalIdade: sinalIdade
+            sinalIdade: sinalIdade,
+            documento: perfil == .profissional && documentoProfissionalObrigatorio ? documento : nil,
+            documentoProfissionalObrigatorio: documentoProfissionalObrigatorio
         )
 
         do {

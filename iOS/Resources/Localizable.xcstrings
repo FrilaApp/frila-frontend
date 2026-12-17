@@ -17021,16 +17021,6 @@
         }
       }
     },
-    "Esqueci minha senha": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esqueci minha senha"
-          }
-        }
-      }
-    },
     "Criar conta": {
       "localizations": {
         "pt-BR": {
@@ -17366,6 +17356,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta. Se escolher Ocultar Meu E-mail na Apple (Private Relay), pode criar uma conta separada."
+          }
+        }
+      }
+    },
+    "CPF": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPF"
+          }
+        }
+      }
+    },
+    "000.000.000-00": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "000.000.000-00"
+          }
+        }
+      }
+    },
+    "Informe um CPF com 11 dígitos.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe um CPF com 11 dígitos."
           }
         }
       }
