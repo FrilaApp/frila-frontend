@@ -13,9 +13,10 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func abrir(_ argumentos: [String]) -> XCUIApplication {
+    private func abrir(_ argumentos: [String], ambiente: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = argumentos
+        app.launchEnvironment.merge(ambiente) { _, novo in novo }
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()
         return app
@@ -75,7 +76,10 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
 
     /// Na folha de chamada da busca o valor fora da faixa de referência avisa e não trava o envio.
     private func avisarValorForaDaFaixaSemTravar(ax5: Bool, auditar: Bool = true) throws {
-        let app = abrir(cenario + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
+        // DIAGNÓSTICO TEMPORÁRIO (#1439): o app grava aqui o que o toque e a chave receberam.
+        let diagnostico = NSTemporaryDirectory() + "diag-toque-\(UUID().uuidString).txt"
+        let app = abrir(cenario + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []),
+                        ambiente: ["FRILA_DIAG_TOQUE_ARQUIVO": diagnostico])
         abrirABusca(app)
         buscar(app)
         let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
@@ -128,13 +132,27 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertTrue(procurar(confirmo, em: app))
         // Depois da auditoria a folha ainda pode estar se ajustando: só toca com a chave parada.
         XCTAssertTrue(esperarParar(confirmo), "a folha assenta antes do toque em Confirmo")
+        let antes = "chave=\(confirmo.frame) tocavel=\(confirmo.isHittable) teclado=\(app.keyboards.firstMatch.frame)"
         confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         let tecladoFechou = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"),
             object: app.keyboards.firstMatch
         )
-        XCTAssertEqual(XCTWaiter.wait(for: [tecladoFechou], timeout: 3), .completed, "tocar em Confirmo deve fechar o teclado no 1º toque")
-        XCTAssertEqual(confirmo.value as? String, "1", "o mesmo toque que fecha o teclado liga Confirmo")
+        let espera = XCTWaiter.wait(for: [tecladoFechou], timeout: 3)
+        let ligada = confirmo.value as? String
+        anexarDiagnostico(diagnostico, "diag-1o-toque", "\(antes) valor=\(ligada ?? "-") tecladoAberto=\(app.keyboards.firstMatch.exists)")
+        // DIAGNÓSTICO TEMPORÁRIO (#1439): se falhar, as duas asserções são registradas e só então vem um 2º toque.
+        let falhou = espera != .completed || ligada != "1"
+        if falhou { continueAfterFailure = true }
+        XCTAssertEqual(espera, .completed, "tocar em Confirmo deve fechar o teclado no 1º toque")
+        XCTAssertEqual(ligada, "1", "o mesmo toque que fecha o teclado liga Confirmo")
+        if falhou {
+            confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            Thread.sleep(forTimeInterval: 2)
+            anexarDiagnostico(diagnostico, "diag-2o-toque", "valor=\(confirmo.value as? String ?? "-") tecladoAberto=\(app.keyboards.firstMatch.exists)")
+            continueAfterFailure = false
+            return
+        }
         let enviar = app.buttons["busca-enviar-chamadas"]
         XCTAssertTrue(procurar(enviar, em: app))
         // O `procurar` se contenta com o elemento existir: antes de tocar, o botão tem de estar mesmo tocável.
@@ -154,6 +172,16 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
             app.swipeDown(velocity: .fast)
         }
         XCTAssertTrue(enviada.firstMatch.exists, "a chamada sai com o valor fora da faixa")
+    }
+
+    private func anexarDiagnostico(_ arquivo: String, _ nome: String, _ doTeste: String) {
+        let doApp = (try? String(contentsOfFile: arquivo, encoding: .utf8)) ?? "(o app não gravou nada)"
+        let texto = "teste: \(doTeste)\n\(doApp)"
+        print("[\(nome)]\n\(texto)")
+        let anexo = XCTAttachment(string: texto)
+        anexo.name = nome
+        anexo.lifetime = .keepAlways
+        add(anexo)
     }
 
     func testValorForaDaFaixaAvisaSemTravarOEnvio() throws { try avisarValorForaDaFaixaSemTravar(ax5: false) }
