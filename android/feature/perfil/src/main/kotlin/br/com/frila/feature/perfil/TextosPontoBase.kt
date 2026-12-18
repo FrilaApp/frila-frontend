@@ -3,6 +3,10 @@ package br.com.frila.feature.perfil
 /** Textos do ponto base. Os que o iOS já tem (`TextosDoProfissional.Perfil`) vêm iguais. */
 object TextosPontoBase {
     const val TITULO = "Ponto base"
+    const val DEFINIR = "Definir ponto base"
+
+    /** Aba Conta do profissional sem perfil (404 em `meu_perfil_profissional`); o botão é [DEFINIR]. */
+    const val PERFIL_INCOMPLETO = "Seu perfil profissional está incompleto. Defina seu ponto base para continuar."
     const val DICA = "Para calcular a distância até as vagas. Não é sua localização em tempo real."
     const val ESCOLHA_A_REGIAO = "Escolha a região onde você fica"
     const val PONTO_BASE_SALVO = "Ponto base salvo"
