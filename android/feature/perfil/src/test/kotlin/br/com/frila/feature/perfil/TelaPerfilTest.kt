@@ -545,6 +545,61 @@ class TelaPerfilTest {
     }
 
     @Test
+    fun erroPerfilNaoEncontradoComPontoBaseExibeAtalhoDefinirPontoBase() {
+        runBlocking {
+            val viewModel = criarViewModel(
+                respostaJson = """{"code":"nao_encontrado","message":"Perfil não encontrado"}""",
+                statusHttp = HttpStatusCode.NotFound,
+            )
+            viewModel.carregar().join()
+            assertEquals(StatusPerfil.ERRO, viewModel.estado.value.status)
+
+            var abriuPontoBase = false
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoAbrirPontoBase = { abriuPontoBase = true },
+                        aoAbrirExclusaoDeConta = {},
+                    )
+                }
+            }
+            rule.waitForIdle()
+
+            rule.onNodeWithText("Não encontramos seu perfil.").assertIsDisplayed()
+            rule.onNodeWithTag("perfil-ponto-base").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Definir ponto base").assertIsDisplayed()
+            rule.onNodeWithTag("perfil-ponto-base").performClick()
+            assertTrue(abriuPontoBase)
+        }
+    }
+
+    @Test
+    fun erroDeRedeNaoExibeAtalhoDefinirPontoBase() {
+        runBlocking {
+            val viewModel = criarViewModel(
+                respostaJson = """{"code":"erro_interno","message":"Falha interna"}""",
+                statusHttp = HttpStatusCode.InternalServerError,
+            )
+            viewModel.carregar().join()
+            assertEquals(StatusPerfil.ERRO, viewModel.estado.value.status)
+
+            rule.setContent {
+                FrilaTheme {
+                    TelaPerfil(
+                        viewModel = viewModel,
+                        aoAbrirPontoBase = {},
+                        aoAbrirExclusaoDeConta = {},
+                    )
+                }
+            }
+            rule.waitForIdle()
+
+            rule.onAllNodesWithTag("perfil-ponto-base").assertCountEquals(0)
+        }
+    }
+
+    @Test
     fun blocoDeRemuneracoesExibeValoresFormatadosComSemanticaDeCabecalho() {
         runBlocking {
             val turnosJson = "[" + listOf(

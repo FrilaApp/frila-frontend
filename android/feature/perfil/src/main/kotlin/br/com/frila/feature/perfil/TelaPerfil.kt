@@ -286,6 +286,7 @@ fun TelaPerfil(
                 StatusPerfil.ERRO -> Erro(
                     mensagem = estado.mensagemErro,
                     aoTentarNovamente = viewModel::carregar,
+                    aoAbrirPontoBase = aoAbrirPontoBase.takeIf { estado.perfilNaoEncontrado },
                     aoAbrirEquipe = aoAbrirEquipe.takeIf { manterAtalhosDeContratanteNoErro },
                     aoPublicarVaga = aoPublicarVaga.takeIf { manterAtalhosDeContratanteNoErro },
                     aoMinhasVagas = aoMinhasVagas.takeIf { manterAtalhosDeContratanteNoErro },
@@ -1262,6 +1263,7 @@ private fun Carregando(modifier: Modifier = Modifier) {
 private fun Erro(
     mensagem: String?,
     aoTentarNovamente: () -> Unit,
+    aoAbrirPontoBase: (() -> Unit)? = null,
     aoAbrirEquipe: (() -> Unit)? = null,
     aoPublicarVaga: (() -> Unit)? = null,
     aoMinhasVagas: (() -> Unit)? = null,
@@ -1295,6 +1297,13 @@ private fun Erro(
                 .padding(start = FrilaEspacamento.grupo, end = FrilaEspacamento.grupo, bottom = FrilaEspacamento.grupo),
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.secao),
         ) {
+            if (aoAbrirPontoBase != null) {
+                BotaoPrimario(
+                    texto = "Definir ponto base",
+                    aoClicar = aoAbrirPontoBase,
+                    modifier = Modifier.fillMaxWidth().testTag("perfil-ponto-base"),
+                )
+            }
             if (temAtalhos) {
                 FrilaGrupoDeLinhas {
                     atalhosDaCasa(aoAbrirEquipe, aoMinhasVagas, aoPublicarVaga, null, aoEncontrarProfissional)
