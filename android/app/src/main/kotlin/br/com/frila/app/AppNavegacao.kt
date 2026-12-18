@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -26,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -127,6 +130,7 @@ import br.com.frila.feature.perfil.AtalhoDaConta
 import br.com.frila.feature.perfil.EnderecosOficiais
 import br.com.frila.feature.perfil.ApresentacaoERegioesViewModel
 import br.com.frila.feature.perfil.PontoBaseViewModel
+import br.com.frila.feature.perfil.StatusPerfil
 import br.com.frila.feature.perfil.FuncoesEHorariosViewModel
 import br.com.frila.feature.perfil.HistoricoDeTurnosViewModel
 import br.com.frila.feature.perfil.PorQueReceboVagasViewModel
@@ -1397,7 +1401,33 @@ fun AppNavegacao(
                     // Ao voltar do fluxo do selo a rota entra de novo em composição e relê o estado.
                     LaunchedEffect(viewModelSelo) { viewModelSelo?.carregar() }
                     var casas by remember { mutableStateOf<CasasDaConta>(CasasDaConta.Desconhecidas) }
-                    LaunchedEffect(servicoMembros, casaEscolhidaId) { casas = buscarCasasDaConta(servicoMembros, casaEscolhidaId) }
+                    // Refaz a consulta das casas sem esperar a rota ser recriada (Tentar novamente, retomada e volta da rede).
+                    var tentativaDasCasas by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(servicoMembros, casaEscolhidaId, tentativaDasCasas) { casas = buscarCasasDaConta(servicoMembros, casaEscolhidaId) }
+                    val estadoDoPerfil by viewModel.estado.collectAsStateWithLifecycle()
+                    val precisaRecuperar by rememberUpdatedState(casas == CasasDaConta.Indisponivel || estadoDoPerfil.status == StatusPerfil.ERRO)
+                    // Perfil e casas são consultas separadas: recuperar uma sem a outra deixava o menu errado (QA 17/12).
+                    val recarregarPerfilECasas: () -> Unit = {
+                        viewModel.carregar()
+                        tentativaDasCasas++
+                    }
+                    // Volta da rede: só conta a passagem de "sem conexão" para "conectado" enquanto esta tela está aberta.
+                    var estavaSemConexao by remember { mutableStateOf(statusConectividade == StatusConectividade.SEM_CONEXAO) }
+                    LaunchedEffect(statusConectividade) {
+                        if (statusConectividade == StatusConectividade.SEM_CONEXAO) {
+                            estavaSemConexao = true
+                        } else if (estavaSemConexao) {
+                            estavaSemConexao = false
+                            if (precisaRecuperar) recarregarPerfilECasas()
+                        }
+                    }
+                    // Retomada: a primeira é a própria abertura da tela, que já carregou; só as seguintes (voltar do segundo plano) refazem.
+                    var jaAbriu by remember { mutableStateOf(false) }
+                    LifecycleResumeEffect(Unit) {
+                        if (jaAbriu && precisaRecuperar) recarregarPerfilECasas()
+                        jaAbriu = true
+                        onPauseOrDispose {}
+                    }
                     val primeiraCasa = casas as? CasasDaConta.Primeira
                     // L2-5 e L2-6: "Pessoas e locais bloqueados" é dos dois papéis; contestar o despacho é só do profissional
                     // (mesma regra de `casas` das outras entradas dele). São linhas do grupo da conta, no Perfil.
@@ -1437,6 +1467,8 @@ fun AppNavegacao(
                         viewModel = viewModel,
                         atalhosExtras = atalhosDaConta,
                         manterAtalhosDeContratanteNoErro = primeiraCasa != null,
+                        atalhosIndisponiveis = casas == CasasDaConta.Indisponivel,
+                        aoTentarNovamente = recarregarPerfilECasas,
                         recursoSeloHabilitado = recursoSeloHabilitado,
                         verificacaoIdentidade = estadoSelo?.verificacao,
                         podeSolicitarSelo = estadoSelo?.podeSolicitar == true,

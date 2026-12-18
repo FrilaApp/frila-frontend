@@ -52,8 +52,14 @@ internal object TextosPublicarVagaDaRota {
 
 /** O que o perfil sabe sobre as casas da conta, para decidir quais atalhos de contratante mostrar. */
 internal sealed interface CasasDaConta {
-    /** Não foi possível saber (profissional, sem rede, sem o serviço): nenhum atalho de contratante. */
+    /** Conta de profissional (a lista de casas recusa com `422 perfil_incompativel`) ou sem o serviço: nenhum atalho de contratante. */
     data object Desconhecidas : CasasDaConta
+
+    /**
+     * A consulta falhou (sem rede, resposta ilegível, erro do servidor): não dá para saber se a conta é de casa ou de
+     * profissional. Nenhum atalho de um papel nem do outro; a tela avisa e "Tentar novamente" refaz todas as consultas.
+     */
+    data object Indisponivel : CasasDaConta
 
     /** Contratante sem estabelecimento: pode cadastrar o primeiro. */
     data object Nenhuma : CasasDaConta
@@ -67,9 +73,10 @@ internal sealed interface CasasDaConta {
 }
 
 /**
- * Casas da conta (a lista vem ordenada por nome). Qualquer falha (conta de profissional recebe `422
- * perfil_incompativel`, sem rede, resposta ilegível, sem o serviço no grafo) é [CasasDaConta.Desconhecidas]:
- * o perfil nunca quebra por causa disso, e conta de profissional nunca é convidada a cadastrar uma casa.
+ * Casas da conta (a lista vem ordenada por nome). Conta de profissional (`422 perfil_incompativel`) e sem o serviço no
+ * grafo são [CasasDaConta.Desconhecidas]; qualquer outra falha (sem rede, resposta ilegível, erro do servidor) é
+ * [CasasDaConta.Indisponivel]. O perfil nunca quebra por causa disso, e conta de profissional nunca é convidada a
+ * cadastrar uma casa.
  */
 internal suspend fun buscarCasasDaConta(servicoMembros: ServicoMembros?, preferidaId: String? = null): CasasDaConta = try {
     val casas = servicoMembros?.listarMeusEstabelecimentos().orEmpty()
@@ -79,8 +86,10 @@ internal suspend fun buscarCasasDaConta(servicoMembros: ServicoMembros?, preferi
         ?: if (servicoMembros == null) CasasDaConta.Desconhecidas else CasasDaConta.Nenhuma
 } catch (erro: CancellationException) {
     throw erro
+} catch (erro: ErroDaApi) {
+    if (erro.codigo == CodigoErroAPI.PERFIL_INCOMPATIVEL) CasasDaConta.Desconhecidas else CasasDaConta.Indisponivel
 } catch (_: Exception) {
-    CasasDaConta.Desconhecidas
+    CasasDaConta.Indisponivel
 }
 
 internal sealed interface EstadoDoEstabelecimentoDaRota {
