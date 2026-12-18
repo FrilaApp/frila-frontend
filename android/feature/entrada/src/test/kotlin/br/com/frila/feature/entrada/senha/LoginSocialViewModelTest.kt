@@ -202,6 +202,7 @@ class LoginSocialViewModelTest {
             armazenamentoDeSessao = armazenamento,
             escopo = escopo(),
             mostrarLoginSocial = true,
+            mostrarApple = true,
         )
 
         // 1. Cancelamento com tx correspondente
@@ -222,6 +223,23 @@ class LoginSocialViewModelTest {
         assertFalse(vm.estado.value.autenticado)
         assertNull(armazenamento.obterSessao())
         assertEquals(EntradaComSenhaViewModel.MENSAGEM_CONFLITO_IDENTIDADE, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `retorno Apple pendente nao conclui quando so Google esta habilitado`() = runBlocking {
+        val pendencia = br.com.frila.core.seguranca.ArmazenamentoOAuthPendenteEmMemoria()
+        val sessao = ArmazenamentoDeSessaoEmMemoria()
+        val servico = ServicoAutenticacao(clienteAutenticarSocialMock())
+        fun criar(apple: Boolean) = EntradaComSenhaViewModel(
+            servico, sessao, escopo = escopo(), mostrarLoginSocial = true,
+            mostrarApple = apple, armazenamentoOAuthPendente = pendencia,
+        )
+        criar(true).iniciarEntradaSocial(ProvedorSocial.APPLE) {}?.join()
+        val tx = checkNotNull(pendencia.obter()).txLocal
+        val vm = criar(false)
+        assertNull(vm.aoReceberCallbackOAuth("frila-auth://auth/callback?code=cod-apple&tx=$tx"))
+        assertNull(pendencia.obter())
+        assertNull(sessao.obterSessao())
     }
 
     @Test
@@ -365,6 +383,10 @@ class LoginSocialViewModelTest {
 
     @Test
     fun `iniciar o login social sem rede mostra o aviso de sem conexao`() = falhasDeRede.forEach { verificarIniciar(it, textoSemRede) }
+
+    @Test
+    fun `Google com a Edge desligada orienta usar email e senha sem abrir o navegador`() =
+        verificarIniciar(Falha.Http(HttpStatusCode.ServiceUnavailable, """{"code":"indisponivel","message":"indisponivel"}"""), textoPadrao)
 
     @Test
     fun `iniciar o login social com outro erro do servidor mostra o aviso padrao`() =

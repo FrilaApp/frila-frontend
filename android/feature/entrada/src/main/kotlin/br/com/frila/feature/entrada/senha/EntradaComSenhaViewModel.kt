@@ -48,6 +48,7 @@ data class EstadoEntradaComSenha(
     val precisaDefinirSenha: Boolean = false,
     val desafioOtp: DesafioOtpPendente? = null,
     val mostrarLoginSocial: Boolean = false,
+    val mostrarApple: Boolean = false,
     val loginDocumentoAtivo: Boolean = false,
 )
 
@@ -77,13 +78,24 @@ class EntradaComSenhaViewModel(
     private val urlCallbackOAuth: String = SegurancaOAuthSocial.URL_CALLBACK,
     private val permitirCustomSchemeDev: Boolean = true,
     private val loginDocumentoAtivo: Boolean = false,
+    mostrarApple: Boolean = false,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
     private val _estado = MutableStateFlow(
-        EstadoEntradaComSenha(email = emailInicial, mostrarLoginSocial = mostrarLoginSocial, loginDocumentoAtivo = loginDocumentoAtivo),
+        EstadoEntradaComSenha(
+            email = emailInicial,
+            mostrarLoginSocial = mostrarLoginSocial,
+            mostrarApple = mostrarLoginSocial && mostrarApple,
+            loginDocumentoAtivo = loginDocumentoAtivo,
+        ),
     )
     val estado: StateFlow<EstadoEntradaComSenha> = _estado.asStateFlow()
+
+    private fun permite(provedor: ProvedorSocial): Boolean = when (provedor) {
+        ProvedorSocial.GOOGLE -> estado.value.mostrarLoginSocial
+        ProvedorSocial.APPLE -> estado.value.mostrarApple
+    }
 
     private val sequenciaDeTentativa = AtomicLong(0L)
     private var tentativaAtual: Long = 0L
@@ -125,7 +137,7 @@ class EntradaComSenhaViewModel(
         provedor: ProvedorSocial,
         aoUrlPronta: (String) -> Unit,
     ): Job? {
-        if (!_estado.value.mostrarLoginSocial || _estado.value.carregando) return null
+        if (!permite(provedor) || _estado.value.carregando) return null
         val idTentativa = sequenciaDeTentativa.incrementAndGet()
         tentativaAtual = idTentativa
         val verifier = SegurancaOAuthSocial.gerarVerifierPkce()
@@ -184,6 +196,14 @@ class EntradaComSenhaViewModel(
      */
     fun aoReceberCallbackOAuth(callbackUrl: String): Job? {
         val pendente = armazenamentoOAuthPendente.obter() ?: return null
+        val provedorSocial = when (pendente.provedor) {
+            ProvedorOAuthSocial.GOOGLE -> ProvedorSocial.GOOGLE
+            ProvedorOAuthSocial.APPLE -> ProvedorSocial.APPLE
+        }
+        if (!permite(provedorSocial)) {
+            armazenamentoOAuthPendente.limpar()
+            return null
+        }
         val analisado = SegurancaOAuthSocial.analisarCallback(
             callbackUrl,
             stateEsperado = pendente.txLocal,
@@ -214,10 +234,6 @@ class EntradaComSenhaViewModel(
                 _estado.update { it.copy(carregando = true, erro = null) }
                 escopoDeTrabalho.launch {
                     try {
-                        val provedorSocial = when (pendente.provedor) {
-                            ProvedorOAuthSocial.GOOGLE -> ProvedorSocial.GOOGLE
-                            ProvedorOAuthSocial.APPLE -> ProvedorSocial.APPLE
-                        }
                         val resposta = servicoAutenticacao.concluirLoginSocialPkce(
                             provedor = provedorSocial,
                             transacaoId = pendente.transacaoId,

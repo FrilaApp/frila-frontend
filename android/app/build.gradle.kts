@@ -46,7 +46,7 @@ val loginDocumentoAtivo: Boolean = (
     project.findProperty("frila.loginDocumento") as? String ?: System.getenv("FRILA_LOGIN_DOCUMENTO")
 )?.trim()?.equals("true", ignoreCase = true) == true
 
-// Chave de build para login social em Release (distinta de flag remota; OFF por padrão).
+// Opt-in exclusivo do Google em Release (distinta de flag remota; OFF por padrão).
 val loginSocialReleaseAtivo: Boolean = (
     project.findProperty("frila.loginSocialRelease") as? String
         ?: System.getenv("FRILA_LOGIN_SOCIAL_RELEASE")

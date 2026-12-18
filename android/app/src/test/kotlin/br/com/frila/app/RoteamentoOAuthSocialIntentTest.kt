@@ -312,6 +312,11 @@ class RoteamentoOAuthSocialIntentTest {
         try {
             val vm = aplicacao.koin.get<EntradaComSenhaViewModel>()
             assertEquals(habilitado, vm.estado.value.mostrarLoginSocial)
+            assertEquals(BuildConfig.DEBUG, vm.estado.value.mostrarApple)
+            if (!BuildConfig.DEBUG) {
+                assertNull(vm.iniciarEntradaSocial(ProvedorSocial.APPLE) {})
+                assertEquals(0, requisicoes.get())
+            }
 
             val appLink = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/auth/callback?code=fixture&tx=fixture"))
             val custom = Intent(Intent.ACTION_VIEW, Uri.parse("frila-auth://auth/callback?code=fixture&tx=fixture"))

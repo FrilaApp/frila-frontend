@@ -38,12 +38,12 @@ import org.robolectric.annotation.GraphicsMode
 class LoginSocialAparenciaTest {
     @get:Rule val tela = createComposeRule()
 
-    private fun conferirBotoes(escuro: Boolean, grande: Boolean) {
+    private fun montarTela(escuro: Boolean, grande: Boolean, social: Boolean, apple: Boolean) {
         val armazenamento = ArmazenamentoDeSessaoEmMemoria()
         val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave-teste",
             armazenamentoDeSessao = armazenamento, engine = MockEngine { respond("{}") }))
         val vm = EntradaComSenhaViewModel(servico, armazenamento,
-            escopo = CoroutineScope(Dispatchers.Default), mostrarLoginSocial = true)
+            escopo = CoroutineScope(Dispatchers.Default), mostrarLoginSocial = social, mostrarApple = apple)
         tela.setContent {
             val densidade = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(densidade.density, if (grande) 2f else 1f)) {
@@ -53,6 +53,23 @@ class LoginSocialAparenciaTest {
                 }
             }
         }
+    }
+
+    @Test fun releaseSemOptInNaoExibeLoginSocial() {
+        montarTela(escuro = false, grande = false, social = false, apple = false)
+        tela.onNodeWithText("Continuar com o Google").assertDoesNotExist()
+        tela.onNodeWithText("Continuar com a Apple").assertDoesNotExist()
+    }
+
+    @Test fun releaseComOptInExibeApenasGoogle() {
+        montarTela(escuro = false, grande = false, social = true, apple = false)
+        tela.onNodeWithText("Continuar com o Google").performScrollTo().assertHasClickAction()
+        tela.onNodeWithText("Continuar com a Apple").assertDoesNotExist()
+        tela.onNodeWithText("Private Relay", substring = true).assertDoesNotExist()
+    }
+
+    private fun conferirBotoes(escuro: Boolean, grande: Boolean) {
+        montarTela(escuro, grande, social = true, apple = true)
         tela.onNodeWithText("Continuar com o Google").performScrollTo().assertHasClickAction()
         tela.onNodeWithText("Continuar com a Apple").performScrollTo().assertHasClickAction()
         val alturaGoogle = tela.onNodeWithText("Continuar com o Google").fetchSemanticsNode().size.height

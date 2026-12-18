@@ -414,6 +414,7 @@ val moduloFeatures = module {
             aoEntrar = { get<RegistradorDeDispositivo>().registrarEmSegundoPlano() },
             permitirDominioDeTeste = BuildConfig.DEBUG,
             mostrarLoginSocial = BuildConfig.DEBUG || BuildConfig.LOGIN_SOCIAL_RELEASE_ATIVO,
+            mostrarApple = BuildConfig.DEBUG,
             loginDocumentoAtivo = BuildConfig.LOGIN_DOCUMENTO_ATIVO,
             armazenamentoOAuthPendente = get(),
             urlCallbackOAuth = SegurancaOAuthSocial.urlCallbackParaAmbiente(usarAppLinks = !BuildConfig.DEBUG),

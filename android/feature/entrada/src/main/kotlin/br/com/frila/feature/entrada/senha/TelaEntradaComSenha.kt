@@ -256,16 +256,22 @@ fun TelaEntradaComSenha(
                         habilitado = !estado.carregando,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    BotaoAppleOficial(
-                        texto = "Continuar com a Apple",
-                        aoClicar = {
-                            viewModel.iniciarEntradaSocial(ProvedorSocial.APPLE, aoAbrirLoginSocial)
-                        },
-                        habilitado = !estado.carregando,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (estado.mostrarApple) {
+                        BotaoAppleOficial(
+                            texto = "Continuar com a Apple",
+                            aoClicar = {
+                                viewModel.iniciarEntradaSocial(ProvedorSocial.APPLE, aoAbrirLoginSocial)
+                            },
+                            habilitado = !estado.carregando,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Text(
-                        text = "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta. Se escolher Ocultar Meu E-mail na Apple (Private Relay), pode criar uma conta separada.",
+                        text = if (estado.mostrarApple) {
+                            "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta. Se escolher Ocultar Meu E-mail na Apple (Private Relay), pode criar uma conta separada."
+                        } else {
+                            "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta."
+                        },
                         style = FrilaTipo.legenda,
                         color = cores.tintaSuave,
                     )
