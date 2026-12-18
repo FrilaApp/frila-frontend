@@ -689,6 +689,73 @@ struct AutenticacaoComSenhaTests {
         #expect(storage.obter(documento: "12abc34501de35") == nil)
     }
 
+    // MARK: - Login por documento: mensagem pelo código + aviso fixo acrescentado
+
+    private static let avisoDeDocumento = "Se mais de uma conta usa este documento, entre com o e-mail."
+    private static let credenciaisIncorretas = "E-mail ou senha incorretos. Confira os dados ou entre com código."
+
+    @Test("Documento: 401 credenciais_invalidas mostra o texto de credenciais + aviso; por e-mail segue só o texto de credenciais")
+    @MainActor
+    func documento401TextoDeCredenciaisMaisAviso() async {
+        let roteiro = RoteiroDeSenha()
+        let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
+        roteiro.respostaAutenticarSenha = .http(401, #"{"code":"credenciais_invalidas","message":"credenciais_invalidas"}"#)
+
+        let porDocumento = EntradaComSenhaViewModel(api: cliente, emailInicial: "12.ABC.345/01DE-35", documentoAtivo: true)
+        porDocumento.senha = "SenhaSintetica#2026"
+        #expect(await porDocumento.entrar() == nil)
+        #expect(porDocumento.erro == Self.credenciaisIncorretas + " " + Self.avisoDeDocumento)
+
+        let porEmail = EntradaComSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
+        porEmail.senha = "SenhaSintetica#2026"
+        #expect(await porEmail.entrar() == nil)
+        #expect(porEmail.erro == Self.credenciaisIncorretas)
+    }
+
+    @Test("Documento: 429 limite_excedido diz que são muitas tentativas e acrescenta o aviso; por e-mail só o texto do limite")
+    @MainActor
+    func documento429DizOLimiteMaisAviso() async {
+        let roteiro = RoteiroDeSenha()
+        let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
+        roteiro.respostaAutenticarSenha = .http(429, #"{"code":"limite_excedido","message":"limite_excedido"}"#)
+        let limite = MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido))
+
+        let porDocumento = EntradaComSenhaViewModel(api: cliente, emailInicial: "12.ABC.345/01DE-35", documentoAtivo: true)
+        porDocumento.senha = "SenhaSintetica#2026"
+        #expect(await porDocumento.entrar() == nil)
+        #expect(porDocumento.erro == limite + " " + Self.avisoDeDocumento)
+        #expect(porDocumento.erro?.contains("muitas tentativas") == true)
+
+        let porEmail = EntradaComSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
+        porEmail.senha = "SenhaSintetica#2026"
+        #expect(await porEmail.entrar() == nil)
+        #expect(porEmail.erro == limite)
+    }
+
+    @Test("Documento: sem rede diz que está sem conexão e acrescenta o aviso; erro que não é da API usa o texto genérico + aviso")
+    @MainActor
+    func documentoSemRedeMaisAviso() async {
+        let semRede = MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede))
+        let vm = EntradaComSenhaViewModel(
+            api: ApiComErroDeSenha(erro: ErroDaApi(codigo: .semRede)),
+            emailInicial: "12.ABC.345/01DE-35",
+            documentoAtivo: true
+        )
+        vm.senha = "SenhaSintetica#2026"
+        #expect(await vm.entrar() == nil)
+        #expect(vm.erro == semRede + " " + Self.avisoDeDocumento)
+
+        struct FalhaQualquer: Error {}
+        let generico = EntradaComSenhaViewModel(
+            api: ApiQueFalhaSemTipo(erro: FalhaQualquer()),
+            emailInicial: "12.ABC.345/01DE-35",
+            documentoAtivo: true
+        )
+        generico.senha = "SenhaSintetica#2026"
+        #expect(await generico.entrar() == nil)
+        #expect(generico.erro == "Não foi possível entrar agora. Tente novamente. " + Self.avisoDeDocumento)
+    }
+
     private static func criarClienteSupabase(
         roteiro: RoteiroDeSenha,
         armazenamentoDeDispositivo: ArmazenamentoDeDeviceTokenEmMemoria = ArmazenamentoDeDeviceTokenEmMemoria()
@@ -729,6 +796,18 @@ private final class ApiComErroDeSenha: ApiClienteEncaminhador, @unchecked Sendab
     }
 
     override func solicitarCodigoDeRecuperacao(email: String) async throws {
+        throw erro
+    }
+}
+
+private final class ApiQueFalhaSemTipo: ApiClienteEncaminhador, @unchecked Sendable {
+    private let erro: Error
+    init(erro: Error) {
+        self.erro = erro
+        super.init(base: ApiClienteEmMemoria(cenario: .sucesso, sessaoAtivaInicial: false))
+    }
+
+    override func entrarComSenha(email: String, senha: String) async throws -> ResultadoEntradaComSenha {
         throw erro
     }
 }
