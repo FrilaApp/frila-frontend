@@ -33,7 +33,10 @@ fun TelaDocumentoPendente(vm: DocumentoPendenteViewModel, aoSair: () -> Unit, ao
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(FrilaEspacamento.grupo),
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo)) {
         TituloDaTela("Informe seu documento")
-        Text("Para continuar usando sua conta, informe seu documento.", style = FrilaTipo.apoio)
+        Text(
+            if (estado.profissional == false) DocumentoPendenteViewModel.APOIO_CONTRATANTE else DocumentoPendenteViewModel.APOIO_PROFISSIONAL,
+            style = FrilaTipo.apoio,
+        )
         CampoDeTexto(valor = estado.documento, aoMudar = vm::mudarDocumento,
             rotulo = if (estado.profissional == true) "CPF" else "CPF ou CNPJ",
             habilitado = !estado.enviando && !estado.carregando,
