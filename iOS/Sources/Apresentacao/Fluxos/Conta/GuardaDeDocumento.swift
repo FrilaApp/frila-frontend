@@ -73,7 +73,7 @@ private struct TelaDocumentoPendente: View {
                     Text("Informe seu documento", bundle: bundleApresentacao)
                         .font(FrilaTipo.tituloDaTela)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Para continuar, informe o documento da sua conta.", bundle: bundleApresentacao)
+                    Text(verbatim: modelo.textoDeApoio)
                         .font(FrilaTipo.corpo)
                     TextField(String(localized: "CPF/CNPJ", bundle: bundleApresentacao), text: $modelo.documento)
                         .textInputAutocapitalization(.characters)

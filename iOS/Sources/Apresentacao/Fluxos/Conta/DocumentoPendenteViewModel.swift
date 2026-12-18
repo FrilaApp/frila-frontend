@@ -137,12 +137,27 @@ public final class DocumentoPendenteViewModel {
             if let tipado = error as? ErroDaApi, tipado.codigoOriginal == "documento_invalido" {
                 self.erro = String(localized: "Documento inválido. Confira o CPF ou CNPJ informado.", bundle: bundleApresentacao)
             } else if let tipado = error as? ErroDaApi, tipado.codigoOriginal == "documento_ja_em_uso" {
-                self.erro = String(localized: "Este documento já está em uso. Procure o suporte.", bundle: bundleApresentacao)
+                self.erro = Self.mensagemDocumentoEmUso(perfil: conta?.perfil)
             } else {
                 self.erro = MensagemDoErroAPI.texto((error as? ErroDaApi) ?? ErroDaApi(codigo: .respostaInvalida))
             }
             await tratarSuspensao(erro: error, geracao: atual)
         }
+    }
+
+    /// Texto de apoio da tela: o contratante pode informar CPF ou CNPJ da casa; o profissional mantém o texto antigo.
+    public var textoDeApoio: String {
+        if conta?.perfil == .contratante {
+            return String(localized: "Informe seu CPF. Se você vai cadastrar uma casa, pode informar o CNPJ dela. Se foi convidado para uma casa, use o seu CPF.", bundle: bundleApresentacao)
+        }
+        return String(localized: "Para continuar, informe o documento da sua conta.", bundle: bundleApresentacao)
+    }
+
+    static func mensagemDocumentoEmUso(perfil: PerfilConta?, suporte: String = EnderecosOficiais.padrao.emailSuporte) -> String {
+        if perfil == .profissional {
+            return String(localized: "Este documento já está em uso. Se acha que é engano, fale com \(suporte).", bundle: bundleApresentacao)
+        }
+        return String(localized: "Este documento já está em uso. Se você foi convidado para uma casa, informe o seu CPF pessoal. Se acha que é engano, fale com \(suporte).", bundle: bundleApresentacao)
     }
 
     /// Validação local de formato ASCII; dígitos verificadores e titularidade ficam no servidor.

@@ -117,6 +117,40 @@ struct DocumentoPendenteTests {
         #expect(outro.exigeDocumento)
     }
 
+    @Test("409 documento_ja_em_uso: contratante é orientado a usar o CPF pessoal; profissional só vê o suporte")
+    func documentoEmUsoPorPerfil() async {
+        let erro = DecodificadorErroAPI.mapear(codigo: "documento_ja_em_uso", detalhes: nil)
+        #expect(erro.codigoOriginal == "documento_ja_em_uso")
+        let esperado: [(PerfilConta, String)] = [
+            (.contratante, "Este documento já está em uso. Se você foi convidado para uma casa, informe o seu CPF pessoal. Se acha que é engano, fale com suporte@frilabr.com."),
+            (.profissional, "Este documento já está em uso. Se acha que é engano, fale com suporte@frilabr.com."),
+        ]
+        for (perfil, texto) in esperado {
+            let api = ApiDocumento(ativo: true, falta: true, perfil: perfil, erroAoSalvar: erro)
+            let modelo = DocumentoPendenteViewModel(api: api)
+            await modelo.atualizar(repositorio: api, fila: nil, consultarRede: true)
+            modelo.documento = "52998224725"
+            await modelo.salvar()
+            #expect(api.chamadasSalvar == 1)
+            #expect(modelo.erro == texto)
+        }
+    }
+
+    @Test("Texto de apoio: contratante vê CPF/casa/convite; profissional mantém o antigo")
+    func textoDeApoioPorPerfil() async {
+        let esperado: [(PerfilConta, String)] = [
+            (.contratante, "Informe seu CPF. Se você vai cadastrar uma casa, pode informar o CNPJ dela. Se foi convidado para uma casa, use o seu CPF."),
+            (.profissional, "Para continuar, informe o documento da sua conta."),
+        ]
+        for (perfil, texto) in esperado {
+            let api = ApiDocumento(ativo: true, falta: true, perfil: perfil)
+            let modelo = DocumentoPendenteViewModel(api: api)
+            await modelo.atualizar(repositorio: api, fila: nil, consultarRede: true)
+            #expect(modelo.textoDeApoio == texto)
+        }
+        #expect(DocumentoPendenteViewModel(api: ApiDocumento(ativo: true, falta: true)).textoDeApoio == "Para continuar, informe o documento da sua conta.")
+    }
+
     @Test("Suspensão durante leitura dos turnos chega à contestação")
     func suspensaNosTurnos() async {
         let api = ApiDocumento(ativo: true, falta: true, perfil: .profissional)
