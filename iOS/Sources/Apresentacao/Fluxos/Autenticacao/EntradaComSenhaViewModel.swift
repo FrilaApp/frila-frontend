@@ -110,9 +110,8 @@ public final class EntradaComSenhaViewModel {
             return nil
         } catch {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-            erro = !ehEmail
-                ? String(localized: "Se mais de uma conta usa este documento, entre com o e-mail.", bundle: bundleApresentacao)
-                : String(localized: "Não foi possível entrar agora. Tente novamente.", bundle: bundleApresentacao)
+            let texto = String(localized: "Não foi possível entrar agora. Tente novamente.", bundle: bundleApresentacao)
+            erro = ehEmail ? texto : comAvisoDeDocumento(texto)
             return nil
         }
 
@@ -339,15 +338,22 @@ public final class EntradaComSenhaViewModel {
         }
     }
 
+    /// A mensagem sai do código do erro, como no login por e-mail. No login por documento o aviso fixo do contrato
+    /// (0.2.124: "em toda falha de login por documento") é ACRESCENTADO, como no Android e na Web, e não no lugar:
+    /// o 401 segue idêntico para documento inexistente, senha errada e empate (anti-enumeração), e 429, sem rede e
+    /// 5xx continuam dizendo o que são.
     private func tratarErroDeEntrada(_ erroApi: ErroDaApi, avisoDocumento: Bool = false) {
-        if avisoDocumento {
-            erro = String(localized: "Se mais de uma conta usa este documento, entre com o e-mail.", bundle: bundleApresentacao)
-            return
-        }
+        let texto: String
         if erroApi.codigo == .naoAutenticado {
-            erro = String(localized: "E-mail ou senha incorretos. Confira os dados ou entre com código.", bundle: bundleApresentacao)
+            texto = String(localized: "E-mail ou senha incorretos. Confira os dados ou entre com código.", bundle: bundleApresentacao)
         } else {
-            erro = MensagemDoErroAPI.texto(erroApi)
+            texto = MensagemDoErroAPI.texto(erroApi)
         }
+        erro = avisoDocumento ? comAvisoDeDocumento(texto) : texto
+    }
+
+    private func comAvisoDeDocumento(_ texto: String) -> String {
+        let aviso = String(localized: "Se mais de uma conta usa este documento, entre com o e-mail.", bundle: bundleApresentacao)
+        return texto + " " + aviso
     }
 }
