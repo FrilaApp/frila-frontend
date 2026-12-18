@@ -1400,12 +1400,21 @@ fun AppNavegacao(
                     val estadoSelo = viewModelSelo?.estado?.collectAsStateWithLifecycle()?.value
                     // Ao voltar do fluxo do selo a rota entra de novo em composição e relê o estado.
                     LaunchedEffect(viewModelSelo) { viewModelSelo?.carregar() }
-                    var casas by remember { mutableStateOf<CasasDaConta>(CasasDaConta.Desconhecidas) }
+                    var casasConsultadas by remember { mutableStateOf<CasasDaConta>(CasasDaConta.Desconhecidas) }
                     // Refaz a consulta das casas sem esperar a rota ser recriada (Tentar novamente, retomada e volta da rede).
                     var tentativaDasCasas by remember { mutableIntStateOf(0) }
-                    LaunchedEffect(servicoMembros, casaEscolhidaId, tentativaDasCasas) { casas = buscarCasasDaConta(servicoMembros, casaEscolhidaId) }
+                    LaunchedEffect(servicoMembros, casaEscolhidaId, tentativaDasCasas) { casasConsultadas = buscarCasasDaConta(servicoMembros, casaEscolhidaId) }
                     val estadoDoPerfil by viewModel.estado.collectAsStateWithLifecycle()
-                    val precisaRecuperar by rememberUpdatedState(casas == CasasDaConta.Indisponivel || estadoDoPerfil.status == StatusPerfil.ERRO)
+                    // Casas indisponíveis, mas a conta (minha_conta) já disse que é profissional: ele não tem casa mesmo, então
+                    // segue como profissional (atalhos e "Definir ponto base"). Sem a conta (ainda não chegou ou também
+                    // falhou) o papel é desconhecido e vale `Indisponivel`. Contratante não muda.
+                    val casas = if (casasConsultadas == CasasDaConta.Indisponivel && estadoDoPerfil.ehProfissional) {
+                        CasasDaConta.Desconhecidas
+                    } else {
+                        casasConsultadas
+                    }
+                    // A recuperação olha a consulta crua: o profissional também refaz as casas quando elas falharam.
+                    val precisaRecuperar by rememberUpdatedState(casasConsultadas == CasasDaConta.Indisponivel || estadoDoPerfil.status == StatusPerfil.ERRO)
                     // Perfil e casas são consultas separadas: recuperar uma sem a outra deixava o menu errado (QA 17/12).
                     val recarregarPerfilECasas: () -> Unit = {
                         viewModel.carregar()

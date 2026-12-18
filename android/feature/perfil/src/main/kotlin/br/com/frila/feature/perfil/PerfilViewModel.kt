@@ -8,6 +8,7 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ServicoConta
 import br.com.frila.core.rede.ServicoPerfil
+import br.com.frila.core.rede.UsuarioDto
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.TurnoDto
 import br.com.frila.core.notificacoes.GerenciadorDeCanais
@@ -61,9 +62,12 @@ class PerfilViewModel(
     fun carregar(): Job {
         _estado.update { it.copy(status = StatusPerfil.CARREGANDO, mensagemErro = null, perfilNaoEncontrado = false) }
         return escopoDeTrabalho.launch {
+            // Lida antes do perfil: se o perfil falhar (404, sem rede), a conta já diz quem é e fica no estado de erro.
+            var contaLida: UsuarioDto? = null
             try {
                 // Como o iOS: a conta diz quem é. A casa não tem perfil profissional e o perfil dela é a conta.
                 val conta = servicoConta?.minhaConta()
+                contaLida = conta
                 if (conta?.perfil == EstadoPerfil.PERFIL_CONTRATANTE) {
                     _estado.update {
                         it.copy(
@@ -95,13 +99,14 @@ class PerfilViewModel(
                 _estado.update {
                     it.copy(
                         status = StatusPerfil.ERRO,
+                        conta = contaLida ?: it.conta,
                         mensagemErro = mensagemDeErro(erro),
                         perfilNaoEncontrado = erro.codigo == CodigoErroAPI.NAO_ENCONTRADO,
                     )
                 }
             } catch (_: Exception) {
                 // Resposta 200 ilegível (HTML de portal, campo omitido) não é ErroDaApi: sem isto a tela ficava em "carregando".
-                _estado.update { it.copy(status = StatusPerfil.ERRO, mensagemErro = MENSAGEM_ERRO_CARREGAR) }
+                _estado.update { it.copy(status = StatusPerfil.ERRO, conta = contaLida ?: it.conta, mensagemErro = MENSAGEM_ERRO_CARREGAR) }
             }
         }
     }

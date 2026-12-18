@@ -21,6 +21,7 @@ import br.com.frila.feature.entrada.entrada.EstadoEntrada
 import br.com.frila.feature.perfil.EstadoPerfil
 import br.com.frila.feature.perfil.PerfilViewModel
 import br.com.frila.feature.perfil.StatusPerfil
+import br.com.frila.feature.perfil.TextosPontoBase
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -205,6 +206,71 @@ class AppNavegacaoPerfilOfflineTest {
 
         esperarTag("perfil-cadastrar-estabelecimento")
         rule.onAllNodesWithText("Não conseguimos carregar os atalhos da sua conta agora.").assertCountEquals(0)
+    }
+
+    private val avisoDeAtalhos = "Não conseguimos carregar os atalhos da sua conta agora."
+    private fun casasSempreFora() = mockk<ServicoMembros> { coEvery { listarMeusEstabelecimentos() } throws IOException("503") }
+
+    // Acompanhamento B: casas indisponíveis, mas a conta já disse que é profissional.
+
+    @Test
+    fun profissionalSemPerfilComCasasForaTemOBotaoDeDefinirOPontoBase() {
+        val semPerfil = erroDeRede.copy(conta = conta("profissional"), perfilNaoEncontrado = true)
+        montar(casasSempreFora(), semPerfil, depois = semPerfil)
+
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(TextosPontoBase.DEFINIR).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithText(avisoDeAtalhos).assertCountEquals(0)
+        assertTrue(!existe("perfil-cadastrar-estabelecimento"))
+    }
+
+    @Test
+    fun profissionalComPerfilComCasasForaMantemOsAtalhosDeProfissionalSemAviso() {
+        montar(casasSempreFora(), carregado("profissional"), depois = carregado("profissional"))
+
+        esperarTag(ENTRADA_CONTESTAR_DESPACHO)
+        rule.onAllNodesWithText(avisoDeAtalhos).assertCountEquals(0)
+        assertTrue(!existe("perfil-cadastrar-estabelecimento"))
+        assertTrue(!existe(ENTRADA_TENHO_UM_CONVITE))
+    }
+
+    @Test
+    fun contratanteComCasasForaContinuaSemAtalhosEComAviso() {
+        montar(casasSempreFora(), carregado("contratante"), depois = carregado("contratante"))
+
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(avisoDeAtalhos).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(!existe(ENTRADA_CONTESTAR_DESPACHO))
+        assertTrue(!existe("perfil-cadastrar-estabelecimento"))
+    }
+
+    @Test
+    fun papelDesconhecidoComCasasForaSegueIndisponivel_contaFalhouEPapelEstranho() {
+        // minhaConta também falhou: sem conta no estado, sem atalho de nenhum papel e sem o botão do ponto base.
+        montar(casasSempreFora(), erroDeRede, depois = erroDeRede)
+        rule.waitForIdle()
+        assertTrue(!existe(ENTRADA_CONTESTAR_DESPACHO))
+        assertTrue(rule.onAllNodesWithText(TextosPontoBase.DEFINIR).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun papelDesconhecidoComPerfilCarregadoMostraOAvisoSemAtalhos() {
+        montar(casasSempreFora(), carregado("papel_novo"), depois = carregado("papel_novo"))
+
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(avisoDeAtalhos).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(!existe(ENTRADA_CONTESTAR_DESPACHO))
+    }
+
+    @Test
+    fun profissionalComCasasForaRecuperaNaVoltaDaRedeERefazAsCasas() {
+        val monitor = MonitorDeConectividadeFalso(StatusConectividade.SEM_CONEXAO)
+        val semPerfil = erroDeRede.copy(conta = conta("profissional"), perfilNaoEncontrado = true)
+        val (casas, chamadas) = casasQueVoltam { throw ErroDaApi(CodigoErroAPI.PERFIL_INCOMPATIVEL, "perfil_incompativel", null, "x") }
+        montar(casas, semPerfil, monitor, carregado("profissional"))
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(TextosPontoBase.DEFINIR).fetchSemanticsNodes().isNotEmpty() }
+
+        monitor.definirStatus(StatusConectividade.CONECTADO)
+
+        esperarTag(ENTRADA_CONTESTAR_DESPACHO)
+        assertEquals(2, chamadas())
     }
 
     @Test
