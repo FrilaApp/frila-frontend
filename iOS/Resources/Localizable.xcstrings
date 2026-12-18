@@ -51,12 +51,32 @@
         }
       }
     },
-    "Este documento já está em uso. Procure o suporte.": {
+    "Informe seu CPF. Se você vai cadastrar uma casa, pode informar o CNPJ dela. Se foi convidado para uma casa, use o seu CPF.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este documento já está em uso. Procure o suporte."
+            "value": "Informe seu CPF. Se você vai cadastrar uma casa, pode informar o CNPJ dela. Se foi convidado para uma casa, use o seu CPF."
+          }
+        }
+      }
+    },
+    "Este documento já está em uso. Se acha que é engano, fale com %@.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este documento já está em uso. Se acha que é engano, fale com %@."
+          }
+        }
+      }
+    },
+    "Este documento já está em uso. Se você foi convidado para uma casa, informe o seu CPF pessoal. Se acha que é engano, fale com %@.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este documento já está em uso. Se você foi convidado para uma casa, informe o seu CPF pessoal. Se acha que é engano, fale com %@."
           }
         }
       }
