@@ -63,6 +63,15 @@ class LoginSocialAparenciaTest {
 
     @Test fun releaseComOptInExibeApenasGoogle() {
         montarTela(escuro = false, grande = false, social = true, apple = false)
+        conferirApenasGoogle()
+    }
+
+    @Test fun apenasGoogleNoEscuroComFonteDupla() {
+        montarTela(escuro = true, grande = true, social = true, apple = false)
+        conferirApenasGoogle()
+    }
+
+    private fun conferirApenasGoogle() {
         tela.onNodeWithText("Continuar com o Google").performScrollTo().assertHasClickAction()
         tela.onNodeWithText("Continuar com a Apple").assertDoesNotExist()
         tela.onNodeWithText("Private Relay", substring = true).assertDoesNotExist()

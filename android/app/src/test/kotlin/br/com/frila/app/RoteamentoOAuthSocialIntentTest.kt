@@ -285,6 +285,28 @@ class RoteamentoOAuthSocialIntentTest {
         return servicoAuth
     }
 
+    @Test
+    fun `opt-in de release liga Google sem habilitar Apple no ViewModel do Koin`() {
+        val botoes = botoesSociais(debug = false, optInRelease = true)
+        assertTrue(botoes.mostrarGoogle)
+        assertFalse(botoes.mostrarApple)
+        val aplicacao = koinApplication {
+            modules(moduloFeaturesCom(botoes), module {
+                single { servicoOAuthDeTeste { error("Não deveria chamar a rede") } }
+                single<ArmazenamentoDeSessao> { ArmazenamentoDeSessaoEmMemoria() }
+                single<ArmazenamentoOAuthPendente> { ArmazenamentoOAuthPendenteEmMemoria() }
+            })
+        }
+        try {
+            val vm = aplicacao.koin.get<EntradaComSenhaViewModel>()
+            assertTrue(vm.estado.value.mostrarLoginSocial)
+            assertFalse(vm.estado.value.mostrarApple)
+            assertNull(vm.iniciarEntradaSocial(ProvedorSocial.APPLE) {})
+        } finally {
+            aplicacao.close()
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `a variante real liga o OAuth conforme o BuildConfig e escolhe o callback do ambiente`() = runBlocking {
