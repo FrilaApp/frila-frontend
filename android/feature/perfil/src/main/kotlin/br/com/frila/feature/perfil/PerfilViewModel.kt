@@ -306,7 +306,7 @@ class PerfilViewModel(
 
     private fun mensagemDeErro(erro: ErroDaApi): String = when (erro.codigo) {
         CodigoErroAPI.NAO_AUTENTICADO -> "Sua sessão expirou. Entre de novo."
-        CodigoErroAPI.NAO_ENCONTRADO -> "Não encontramos seu perfil."
+        CodigoErroAPI.NAO_ENCONTRADO -> TextosPontoBase.PERFIL_INCOMPLETO
         CodigoErroAPI.SEM_REDE -> "Sem conexão. Verifique sua internet e tente de novo."
         else -> MENSAGEM_ERRO_CARREGAR
     }

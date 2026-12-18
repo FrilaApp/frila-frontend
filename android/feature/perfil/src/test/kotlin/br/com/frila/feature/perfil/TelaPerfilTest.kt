@@ -566,7 +566,8 @@ class TelaPerfilTest {
             }
             rule.waitForIdle()
 
-            rule.onNodeWithText("Não encontramos seu perfil.").assertIsDisplayed()
+            rule.onNodeWithText("Seu perfil profissional está incompleto. Defina seu ponto base para continuar.").assertIsDisplayed()
+            rule.onAllNodesWithText("Não encontramos seu perfil.").assertCountEquals(0)
             rule.onNodeWithTag("perfil-ponto-base").performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("Definir ponto base").assertIsDisplayed()
             rule.onNodeWithTag("perfil-ponto-base").performClick()
@@ -596,6 +597,8 @@ class TelaPerfilTest {
             rule.waitForIdle()
 
             rule.onAllNodesWithTag("perfil-ponto-base").assertCountEquals(0)
+            rule.onAllNodesWithText("Seu perfil profissional está incompleto. Defina seu ponto base para continuar.").assertCountEquals(0)
+            rule.onNodeWithText("Não foi possível carregar seu perfil. Tente de novo em instantes.").assertIsDisplayed()
         }
     }
 

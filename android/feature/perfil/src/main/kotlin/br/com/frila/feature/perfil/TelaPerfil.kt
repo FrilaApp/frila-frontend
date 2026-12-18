@@ -1299,7 +1299,7 @@ private fun Erro(
         ) {
             if (aoAbrirPontoBase != null) {
                 BotaoPrimario(
-                    texto = "Definir ponto base",
+                    texto = TextosPontoBase.DEFINIR,
                     aoClicar = aoAbrirPontoBase,
                     modifier = Modifier.fillMaxWidth().testTag("perfil-ponto-base"),
                 )
