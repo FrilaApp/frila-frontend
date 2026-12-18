@@ -149,6 +149,25 @@ class ClienteSupabaseTest {
     }
 
     @Test
+    fun `410 contato_descontinuado mapeia para CodigoErroAPI CONTATO_DESCONTINUADO`() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """{"code":"contato_descontinuado","message":"contato_descontinuado"}""",
+                status = HttpStatusCode.Gone,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val cliente = clienteCom(engine)
+        val resposta = cliente.http.get(cliente.urlRpc("contato_do_turno"))
+
+        val erro = runCatching { cliente.corpoOuErro<ContatoDto>(resposta) }
+            .exceptionOrNull() as? ErroDaApi
+
+        assertEquals(CodigoErroAPI.CONTATO_DESCONTINUADO, erro?.codigo)
+        assertEquals("contato_descontinuado", erro?.codigoOriginal)
+    }
+
+    @Test
     fun `422 perfil_incompativel mapeia para CodigoErroAPI PERFIL_INCOMPATIVEL`() = runTest {
         val engine = MockEngine {
             respond(
@@ -278,6 +297,8 @@ class ClienteSupabaseTest {
             .exceptionOrNull() as? ErroDaApi
 
         assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo)
+        assertEquals("sem_rede", erro?.codigoOriginal)
+        assertEquals(false, erro?.foiTempoEsgotado)
     }
 
     @Test
@@ -289,6 +310,8 @@ class ClienteSupabaseTest {
             .exceptionOrNull() as? ErroDaApi
 
         assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo)
+        assertEquals("tempo_esgotado", erro?.codigoOriginal)
+        assertEquals(true, erro?.foiTempoEsgotado)
     }
 
     @Test
@@ -300,6 +323,8 @@ class ClienteSupabaseTest {
             .exceptionOrNull() as? ErroDaApi
 
         assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo)
+        assertEquals("tempo_esgotado", erro?.codigoOriginal)
+        assertEquals(true, erro?.foiTempoEsgotado)
     }
 
     @Test
@@ -311,6 +336,8 @@ class ClienteSupabaseTest {
             .exceptionOrNull() as? ErroDaApi
 
         assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo)
+        assertEquals("sem_rede", erro?.codigoOriginal)
+        assertEquals(false, erro?.foiTempoEsgotado)
     }
 
     @Test

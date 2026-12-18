@@ -61,6 +61,7 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func possuiSessao() async -> Bool { await base.possuiSessao() }
 
     // Conta e perfil
+    func informarDocumento(_ documento: String) async throws -> Conta { try await base.informarDocumento(documento) }
     func minhaConta() async throws -> Conta { try await base.minhaConta() }
     func criarConta(_ cadastro: CadastroConta) async throws -> Conta { try await base.criarConta(cadastro) }
     func criarPerfilProfissional(_ dados: DadosPerfilProfissional) async throws -> PerfilProfissional { try await base.criarPerfilProfissional(dados) }
@@ -128,7 +129,6 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     /// A `ler` da porta tem implementação padrão, que não é despachada pela subclasse: fica aqui para
     /// poder ser sobrescrita. Chama o `meusTurnos` deste objeto, e não o da base.
     func ler() async throws -> LeituraDeTurnos { LeituraDeTurnos(turnos: try await meusTurnos(), origem: .rede) }
-    func contatoDoTurno(id: UUID) async throws -> Contato { try await base.contatoDoTurno(id: id) }
     func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho { try await base.avisarACaminho(turnoID: turnoID) }
     func fazerCheckin(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date) async throws -> ResultadoRegistro {
         try await base.fazerCheckin(turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)

@@ -15,7 +15,7 @@ import { action as criarContaAction, loader as criarContaLoader } from "../app/r
 import { action as definirSenhaAction, loader as definirSenhaLoader } from "../app/rotas/definir-senha";
 import Entrar, { action as entrarAction, loader as entrarLoader } from "../app/rotas/entrar";
 import {
-  deveAutoSubmeterCodigoOtp,
+  erroBloqueiaMesmoCodigo,
   ESPERA_REENVIO_PADRAO_SEGUNDOS,
   formatarContagemReenvio,
   LIMITE_REENVIOS_OTP,
@@ -516,7 +516,7 @@ describe("rotas: definir-senha, logout e trava SSR de precisa_definir_senha", ()
   });
 });
 
-describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo com basename='/app' real", () => {
+describe("Decisão A1: CTA 'Esqueci minha senha' e erro codigo_apenas_demo com basename='/app' real", () => {
   function EntrarRoteada() {
     return createElement(Entrar, {
       loaderData: useLoaderData(),
@@ -559,10 +559,10 @@ describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo 
     );
   }
 
-  it("GET /app/entrar exibe CTA 'Criar ou recuperar senha' apontando para /app/recuperar-senha sem /app/app/", async () => {
+  it("GET /app/entrar exibe CTA 'Esqueci minha senha' apontando para /app/recuperar-senha sem /app/app/", async () => {
     const html = await renderizarViaRoteador(new Request("https://frilabr.com/app/entrar"));
     expect(html).toContain('href="/app/recuperar-senha"');
-    expect(html).toContain("Criar ou recuperar senha");
+    expect(html).toContain("Esqueci minha senha");
     expect(html).toContain('href="/app/criar-conta"');
     expect(html).not.toContain("/app/app/");
   });
@@ -582,7 +582,7 @@ describe("Decisão A1: CTA 'Criar ou recuperar senha' e erro codigo_apenas_demo 
       expect(html).toContain('role="alert"');
       expect(html).toContain("Contas reais entram com senha");
       expect(html).toContain('href="/app/recuperar-senha"');
-      expect(html).toContain("Criar ou recuperar senha");
+      expect(html).toContain("Esqueci minha senha");
       expect(html).not.toContain("/app/app/");
     }
     expect(htmlExistente.replace("existente@frila.test", "x")).toBe(
@@ -603,28 +603,29 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
     expect(podeConfirmarCodigoOtp("654321", false, "123456")).toBe(true);
   });
 
-  it("deveAutoSubmeterCodigoOtp evita submissão duplicada e loop após erro até nova digitação", () => {
+  it("processarConclusaoTentativaOtp bloqueia mesmo código só em erro de código inválido e libera em erro de conexão", () => {
+    expect(erroBloqueiaMesmoCodigo("Código errado ou vencido. Confira ou peça outro.")).toBe(true);
+    expect(erroBloqueiaMesmoCodigo("Não deu para falar com o servidor. Tente de novo em instantes.")).toBe(false);
     expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: null, ultimoSubmetido: null }),
-    ).toBe(true);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: "123456", ultimoSubmetido: null }),
-    ).toBe(false);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: null, ultimoSubmetido: "123456" }),
-    ).toBe(false);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "654321", enviando: false, codigoComErro: "123456", ultimoSubmetido: "123456" }),
-    ).toBe(true);
-    expect(
-      deveAutoSubmeterCodigoOtp({
-        codigo: "654321",
-        enviando: false,
-        emComposicao: true,
-        codigoComErro: null,
-        ultimoSubmetido: null,
+      processarConclusaoTentativaOtp({
+        intencao: "confirmar",
+        codigoAtual: "123456",
+        erro: "Não deu para falar com o servidor. Tente de novo em instantes.",
+        reenviado: false,
+        esperaEfetiva: 60,
+        reenviosRealizados: 0,
       }),
-    ).toBe(false);
+    ).toEqual({ codigoComErro: null });
+    expect(
+      processarConclusaoTentativaOtp({
+        intencao: "confirmar",
+        codigoAtual: "123456",
+        erro: "Código errado ou vencido. Confira ou peça outro.",
+        reenviado: false,
+        esperaEfetiva: 60,
+        reenviosRealizados: 0,
+      }),
+    ).toEqual({ codigoComErro: "123456" });
   });
 
   it("usa fallback conservador 60s quando servidor não informa reenviarEmSegundos e respeita valor real quando informado", () => {
@@ -985,6 +986,13 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
         argumentos("/entrar", { email: "pessoa@frila.test", desafio_id: "des-1", intencao: "reenviar_desafio" }, false),
       ),
     ).toEqual({ passo: "desafio", email: "pessoa@frila.test", desafioId: "des-1", erro: "limite", reenviarEmSegundos: 30 });
+  });
+
+  it("títulos h1.font-titulo têm quebra segura e hifenização para não cortar em 320 px a 200%", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const css = readFileSync(resolve(process.cwd(), "app/app.css"), "utf8");
+    expect(css).toMatch(/h1\.font-titulo\s*\{[^}]*overflow-wrap:\s*break-word;[^}]*hyphens:\s*auto;/s);
   });
 
   it("P3 reenvio: saídas de erro do desafio preservam espera do passo (45s) sem reler configuracao_do_app (60s) e ignoram valor adulterado", async () => {

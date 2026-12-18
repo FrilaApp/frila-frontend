@@ -3,6 +3,8 @@ package br.com.frila.app
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -11,6 +13,8 @@ import androidx.navigation.navArgument
 import br.com.frila.feature.chamadas.casa.AcompanharChamadasViewModel
 import br.com.frila.feature.chamadas.casa.ChamadaDiretaViewModel
 import br.com.frila.feature.chamadas.casa.BuscaDeProfissionaisViewModel
+import br.com.frila.core.designsystem.componentes.FrilaDivisoria
+import br.com.frila.feature.chamadas.casa.EstadoPerfilPublico
 import br.com.frila.feature.chamadas.casa.PerfilPublicoViewModel
 import br.com.frila.feature.chamadas.casa.RascunhoDeVagaDaBusca
 import br.com.frila.feature.chamadas.casa.HorarioDaBusca
@@ -20,6 +24,7 @@ import br.com.frila.feature.chamadas.casa.TelaAcompanharChamadas
 import br.com.frila.feature.chamadas.casa.TelaBuscaDeProfissionais
 import br.com.frila.feature.chamadas.casa.TelaChamadaDireta
 import br.com.frila.feature.chamadas.casa.TelaPerfilPublico
+import br.com.frila.feature.suporte.AcoesDeSeguranca
 import java.time.Instant
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -31,7 +36,8 @@ import org.koin.core.parameter.parametersOf
  * ao carregar.
  */
 internal object RotasChamadaCasa {
-    const val PERFIL_PUBLICO = "chamada/perfil/{estabelecimentoId}/{profissionalId}"
+    /** `comChamar=false` abre o perfil só para ler (os candidatos da vaga, como o iOS); ausente vale `true` (a busca). */
+    const val PERFIL_PUBLICO = "chamada/perfil/{estabelecimentoId}/{profissionalId}?comChamar={comChamar}"
     const val CHAMAR = "chamada/chamar/{estabelecimentoId}/{profissionalId}?regiaoId={regiaoId}"
     const val ACOMPANHAR = "chamada/acompanhar/{vagaId}"
 
@@ -45,8 +51,8 @@ internal object RotasChamadaCasa {
 
     private const val SEM_REGIAO = -1
 
-    fun perfilPublico(estabelecimentoId: String, profissionalId: String) =
-        "chamada/perfil/${Uri.encode(estabelecimentoId)}/${Uri.encode(profissionalId)}"
+    fun perfilPublico(estabelecimentoId: String, profissionalId: String, comChamar: Boolean = true) =
+        "chamada/perfil/${Uri.encode(estabelecimentoId)}/${Uri.encode(profissionalId)}" + (if (comChamar) "" else "?comChamar=false")
 
     /** [regiaoId] é o da busca, quando a chamada nasce dela (0.2.88). */
     fun chamar(estabelecimentoId: String, profissionalId: String, regiaoId: Int? = null) =
@@ -97,16 +103,42 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
         arguments = listOf(
             navArgument("estabelecimentoId") { type = NavType.StringType },
             navArgument("profissionalId") { type = NavType.StringType },
+            navArgument("comChamar") { type = NavType.BoolType; defaultValue = true },
         ),
     ) { entrada ->
         RotaProtegida(guardaBiometrico) {
             val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
             val profissionalId = entrada.arguments?.getString("profissionalId").orEmpty()
+            val comChamar = entrada.arguments?.getBoolean("comChamar", true) ?: true
             val viewModel: PerfilPublicoViewModel = koinViewModel(parameters = { parametersOf(profissionalId) })
+            // CD-RF12: denunciar e bloquear o perfil que a casa está vendo (mesmo componente da chamada recebida do profissional).
+            // Bloqueada a pessoa, "Chamar" deixa de ser oferecido nesta tela. O perfil bloqueado continua visível de propósito neste
+            // PR: esconder, como o iOS faz (`AcoesDeSeguranca.swift:345-359`), usando `BloqueiosDaSessao`, é o item 374.
+            val estado by viewModel.estado.collectAsStateWithLifecycle()
+            val bloqueio = bloqueioDoPerfil((estado as? EstadoPerfilPublico.Carregado)?.perfil, "perfil-publico-$profissionalId")
+            val estadoDoBloqueio = bloqueio?.estado?.collectAsStateWithLifecycle()?.value
             TelaPerfilPublico(
                 viewModel = viewModel,
                 aoVoltar = { navController.popBackStack() },
-                aoChamar = { navController.navigate(RotasChamadaCasa.chamar(estabelecimentoId, it.id)) },
+                aoChamar = if (comChamar) {
+                    { navController.navigate(RotasChamadaCasa.chamar(estabelecimentoId, it.id)) }
+                } else {
+                    null
+                },
+                acoesDeSeguranca = { perfil ->
+                    bloqueio?.let { viewModelDoBloqueio ->
+                        FrilaDivisoria()
+                        AcoesDeSeguranca(
+                            nome = perfil.nome,
+                            viewModel = viewModelDoBloqueio,
+                            aoDenunciar = {
+                                navController.navigate(Rotas.denuncia(tipoDeAlvoDe(perfil), perfil.id, fotoId = perfil.fotoId))
+                            },
+                            tagBase = "perfil-publico",
+                        )
+                    }
+                },
+                bloqueado = estadoDoBloqueio?.bloqueado == true,
             )
         }
     }

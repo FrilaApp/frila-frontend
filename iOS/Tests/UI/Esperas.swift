@@ -17,31 +17,16 @@ func tocar(_ elemento: XCUIElement, timeout: TimeInterval = Espera.aparecer, fil
     elemento.tap()
 }
 
-/// Toca em um botão quando um campo pode estar com o teclado aberto.
+/// Toca uma única vez em um botão quando um campo pode estar com o teclado aberto.
 ///
-/// O escopo de fechamento do teclado (`frilaKeyboardDismissScope`, M21, decisão Q3) consome o primeiro
-/// toque fora do campo focado só para fechar o teclado: o botão não age. Foi o que derrubou 66 testes
-/// de interface depois do #650 (a Entrada não abria a tela do código). Aqui o primeiro toque fecha o
-/// teclado e, se a tela continuou a mesma, o segundo toque aciona o botão, como a pessoa faria.
+/// Regra atual (M21): o toque no botão age já no 1º toque e fecha o teclado sem necessidade de segundo tap.
 func tocarFechandoTeclado(_ elemento: XCUIElement, em app: XCUIApplication, timeout: TimeInterval = Espera.aparecer, file: StaticString = #filePath, line: UInt = #line) {
-    let teclado = app.keyboards.firstMatch
-    let estavaAberto = teclado.exists
     tocar(elemento, timeout: timeout, file: file, line: line)
-    guard estavaAberto else { return }
-    let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
-    guard XCTWaiter.wait(for: [sumiu], timeout: 3) == .completed else { return }
-    // Folga para uma transição de tela iniciada pelo primeiro toque terminar antes de decidir.
-    let saiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: elemento)
-    guard XCTWaiter.wait(for: [saiu], timeout: 1) != .completed else { return }
-    if elemento.isHittable && elemento.isEnabled {
-        elemento.tap()
-    }
 }
 
 extension XCUIElement {
-    /// Garante o foco do teclado antes de digitar. Com o teclado de outro campo aberto, o escopo de
-    /// fechamento (M21, decisão Q3) consome o toque no campo seguinte só para fechar o teclado, e o
-    /// `typeText` falharia com "Neither element nor any descendant has keyboard focus". Toca de novo.
+    /// Garante o foco do teclado antes de digitar. Com a regra atual (03/12), tocar de campo em campo
+    /// move o foco já no 1º toque mantendo o teclado aberto.
     func garantirFocoDoTeclado(file: StaticString = #filePath, line: UInt = #line) {
         guard !esperarFocoDoTeclado(self, timeout: 1) else { return }
         for _ in 0..<2 {
@@ -59,10 +44,44 @@ func fecharTecladoPeloOk(_ app: XCUIApplication) -> Bool {
     let teclado = app.keyboards.firstMatch
     guard teclado.exists else { return true }
     let ok = app.toolbars.buttons.matching(NSPredicate(format: "label ==[c] %@", "ok")).firstMatch
-    guard ok.exists, ok.isHittable else { return false }
-    ok.tap()
-    let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
-    return XCTWaiter.wait(for: [sumiu], timeout: 2) == .completed
+    if ok.exists, ok.isHittable {
+        ok.tap()
+        let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
+        if XCTWaiter.wait(for: [sumiu], timeout: 2) == .completed { return true }
+    }
+    // Em iOS 26 (CI), o "OK" de ToolbarItemGroup(.keyboard) pode existir na barra sem ser exposto
+    // como botão filho em app.toolbars.buttons: toca no canto direito da barra acima do teclado.
+    if app.toolbars.firstMatch.exists {
+        let quadroDoTeclado = teclado.frame
+        let origem = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+        for recuo in [41.0, 30.0, 52.0] where teclado.exists {
+            origem.withOffset(CGVector(dx: quadroDoTeclado.maxX - 46, dy: quadroDoTeclado.minY - recuo)).tap()
+            let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
+            if XCTWaiter.wait(for: [sumiu], timeout: 2) == .completed { return true }
+        }
+    }
+    return !teclado.exists
+}
+
+/// Em AX5, o botão "Entrar" da TelaCodigo fica no conteúdo rolável (não no rodapé fixo).
+/// Em tamanho padrão (sem AX5), o botão está no rodapé fixo e é hittable imediatamente: a função
+/// retorna sem fechar o teclado nem rolar.
+/// Quando não está hittable (AX5), fecha o teclado pelo OK da toolbar, aguarda o layout assentar
+/// e rola até o botão com tentativas suficientes para alcançar y≈1044 numa tela de 874 pt.
+func fecharTecladoERolarAteCodigoEntrar(_ app: XCUIApplication) {
+    let botao = app.buttons["codigo-entrar"]
+    guard botao.waitForExistence(timeout: Espera.aparecer) else { return }
+    if botao.isHittable { return }
+    fecharTecladoPeloOk(app)
+    if botao.isHittable { return }
+    // Folga para o layout assentar após o teclado sumir.
+    let layoutAssentou = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "hittable == true"),
+        object: botao
+    )
+    if XCTWaiter.wait(for: [layoutAssentou], timeout: 1.5) == .completed { return }
+    // O layout ainda não assentou: rola com mais tentativas.
+    trazerParaAJanela(botao, em: app, tentativas: 8)
 }
 
 /// O formulário de publicar vaga (o Estúdio de Criação) na tela. A barra do Estúdio mostra
@@ -228,11 +247,20 @@ func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval 
 
 /// Rola pelo meio da tela até o elemento ficar tocável e acima de um rodapé ancorado (AX5).
 func trazerAcimaDoRodape(_ elemento: XCUIElement, rodape: XCUIElement, em app: XCUIApplication, tentativas: Int = 6) {
+    let janela = app.windows.firstMatch.frame
     for _ in 0..<tentativas {
         let acima = !rodape.exists || elemento.frame.maxY <= rodape.frame.minY
         if elemento.exists && elemento.isHittable && acima { return }
-        let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
-        let fim = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22))
+        // Mantém o ponto inicial do arrasto acima do rodapé (inclusive com teclado virtual aberto).
+        let dyInicio: CGFloat = if rodape.exists && janela.height > 0 {
+            max(0.25, min(0.55, (rodape.frame.minY - 60) / janela.height))
+        } else {
+            0.55
+        }
+        // Rodapé alto (teclado aberto) encurta o arrasto; o fim desce até 0.12 para ainda rolar.
+        let dyFim = min(0.20, max(0.12, dyInicio - 0.25))
+        let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dyInicio))
+        let fim = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dyFim))
         inicio.press(forDuration: 0.05, thenDragTo: fim)
     }
 }

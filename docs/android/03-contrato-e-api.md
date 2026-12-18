@@ -2,7 +2,7 @@
 
 **Status:** Normativo · **Fonte:** `iOS/Contrato/openapi.yaml`, `iOS/Sources/Dominio/ErrosDaAPI.swift`
 
-> **Nota de versão.** A proposta original (`docs/proposta-android.md`) cita o contrato como
+> **Nota de versão.** A proposta original (de 15/10/2026, fora do repositório desde 04/12/2026) cita o contrato como
 > OpenAPI 0.2.43. MEDIDO em `iOS/Contrato/openapi.yaml` (campo `info.version`): a versão atual do
 > contrato é **0.2.45**. Este documento normatiza contra a versão medida, não contra o texto da
 > proposta; o Android deve sempre gerar seus DTOs contra o `openapi.yaml` presente no repositório
@@ -30,8 +30,7 @@ val clienteHttp = HttpClient(OkHttp) {
 }
 ```
 
-Timeouts replicam exatamente os do iOS (15s por requisição, 60s para o conjunto), especificado em
-`docs/proposta-android.md` §2.
+Timeouts replicam exatamente os do iOS (15s por requisição, 60s para o conjunto).
 
 ## 2. Serialização — Kotlinx Serialization
 

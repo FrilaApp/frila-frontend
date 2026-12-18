@@ -180,7 +180,7 @@ Fonte R §3.3. Os IDs permitem ao levantamento de estado apontar a regra sem dec
 | M18 | Mostrar todas as etapas com valor atual/salvo ou “A definir”; toque salva e muda etapa. Reusar camada de seleção. Navegação segmentada é alternativa experimental, não padrão presumido. |
 | M19 | Ao retornar de fluxo que preencheu campos, destacar os alterados em cascata e depois o total; borda/check transitórios e um resumo VoiceOver. Não autoavançar foco. |
 | M20 | Toque fora de controle inline confirma o valor centrado/escolhido e só fecha: não ativa o controle tocado. Não bloquear rolagem; modificador compartilhado. Modal mantém scrim; VoiceOver tem fechamento explícito. |
-| M21 | Toque neutro e drag fecham teclado; toque só fecha, sem ativar outro controle. Campo focado cabe na janela visível com margem; chrome dispensável cede espaço. Medir posição de campo/teclado, não julgar só por aparência. |
+| M21 | Toque em área neutra (sem controle) e drag fecham o teclado; toque em outro campo move o foco mantendo o teclado aberto, e toque em botão/controle age já no 1º toque. Campo focado cabe na janela visível com margem; chrome dispensável cede espaço. Medir posição de campo/teclado, não julgar só por aparência. |
 
 ## 7. Movimento e feedback
 

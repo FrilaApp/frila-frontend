@@ -262,6 +262,8 @@ class AutenticacaoComSenhaNavegacaoTest {
         assertTrue(corposOtp.single().contains("\"create_user\":true"))
 
         rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456")
+        rule.waitForIdle()
+        rule.onNodeWithText("Confirmar código").performClick()
         assertTrue("esperava DEFINIR_SENHA, ficou em ${rotaAtual()}", aguardar { rotaAtual() == Rotas.DEFINIR_SENHA })
 
         rule.onNodeWithText("Nova senha").performTextInput("SenhaNova#2026")
@@ -276,7 +278,7 @@ class AutenticacaoComSenhaNavegacaoTest {
     fun migracaoLegadaOtpOnlyUsaCreateUserFalseDefineSenhaEPreservaContaExistenteNoFeed() {
         montarApp(contaExiste = true)
 
-        rule.onNodeWithText("Esqueci ou ainda não tenho senha").performScrollTo().performClick()
+        rule.onNodeWithText("Esqueci minha senha").performScrollTo().performClick()
         assertTrue(aguardar { rotaAtual() == Rotas.RECUPERAR_SENHA })
 
         rule.onNodeWithText("E-mail").performTextInput("legado@exemplo.test")
@@ -285,6 +287,8 @@ class AutenticacaoComSenhaNavegacaoTest {
         assertTrue(corposOtp.single().contains("\"create_user\":false"))
 
         rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456")
+        rule.waitForIdle()
+        rule.onNodeWithText("Confirmar código").performClick()
         assertTrue(aguardar { rotaAtual() == Rotas.DEFINIR_SENHA })
 
         rule.onNodeWithText("Nova senha").performTextInput("SenhaLegada#2026")
@@ -297,7 +301,7 @@ class AutenticacaoComSenhaNavegacaoTest {
     }
 
     private fun recuperarSenhaDe(email: String) {
-        rule.onNodeWithText("Esqueci ou ainda não tenho senha").performScrollTo().performClick()
+        rule.onNodeWithText("Esqueci minha senha").performScrollTo().performClick()
         assertTrue(aguardar { rotaAtual() == Rotas.RECUPERAR_SENHA })
         rule.onNodeWithText("E-mail").performTextInput(email)
         rule.onNodeWithText("Enviar código").performClick()
@@ -335,6 +339,8 @@ class AutenticacaoComSenhaNavegacaoTest {
         rule.onNodeWithText("Entrar em modo demonstração").performScrollTo().performClick()
         assertTrue("esperava CODIGO, ficou em ${rotaAtual()}", aguardar { rotaAtual() == Rotas.CODIGO })
         rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456")
+        rule.waitForIdle()
+        rule.onNodeWithText("Confirmar código").performClick()
         assertTrue("esperava FEED, ficou em ${rotaAtual()}", aguardar { rotaAtual() == Rotas.FEED })
     }
 
@@ -372,6 +378,8 @@ class AutenticacaoComSenhaNavegacaoTest {
         rule.onNodeWithText("Entrar").performClick()
         assertTrue("esperava CODIGO, ficou em ${rotaAtual()}", aguardar { rotaAtual() == Rotas.CODIGO })
         rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456")
+        rule.waitForIdle()
+        rule.onNodeWithText("Confirmar código").performClick()
         assertTrue("esperava FEED, ficou em ${rotaAtual()}", aguardar { rotaAtual() == Rotas.FEED })
 
         assertTrue(corposDemo.single().contains("\"email\":\"${DemonstracaoContas.EMAIL_CONTRATANTE}\""))
@@ -383,7 +391,7 @@ class AutenticacaoComSenhaNavegacaoTest {
         dispositivo.salvarToken("outra@exemplo.test", "tok-outra-conta")
         montarApp(contaExiste = true)
 
-        rule.onNodeWithText("Esqueci ou ainda não tenho senha").performScrollTo().performClick()
+        rule.onNodeWithText("Esqueci minha senha").performScrollTo().performClick()
         assertTrue(aguardar { rotaAtual() == Rotas.RECUPERAR_SENHA })
 
         rule.onNodeWithText("E-mail").performTextInput("legado@exemplo.test")
@@ -392,6 +400,8 @@ class AutenticacaoComSenhaNavegacaoTest {
 
         rule.onNodeWithText("Lembrar este dispositivo por 30 dias").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456")
+        rule.waitForIdle()
+        rule.onNodeWithText("Confirmar código").performClick()
         assertTrue("esperava DEFINIR_SENHA, ficou em ${rotaAtual()}", aguardar { rotaAtual() == Rotas.DEFINIR_SENHA })
 
         rule.onNodeWithText("Nova senha").performTextInput("SenhaLembrada#2026")

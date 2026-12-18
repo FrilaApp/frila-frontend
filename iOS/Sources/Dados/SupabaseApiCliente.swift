@@ -15,6 +15,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     /// Entrada, demonstração, saída e encerramento por 401 passam por aqui, um de cada vez.
     let filaDeSessao = FilaDeSessao()
     private let armazenamentoDeDispositivo: any ArmazenamentoDeDeviceToken
+    /// A chave documental só vive em memória enquanto o desafio OTP correspondente está aberto.
+    private var documentoPorDesafio: [String: String] = [:]
 
     public convenience init(url: URL, chavePublicavel: String, telemetria: any TelemetryReporter = TelemetryNula()) {
         self.init(url: url, chavePublicavel: chavePublicavel, telemetria: telemetria, sessaoHTTP: Self.sessaoComPrazo())
@@ -84,6 +86,15 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             try await cliente.auth.signInWithOTP(email: email, shouldCreateUser: false)
         } catch is CancellationError {
             throw CancellationError()
+        } catch let authError as AuthError {
+            // Qualquer 4xx exceto 429 (ex.: 422 `otp_disabled`/`signup_disabled`) retorna de forma neutra,
+            // igual à Web e ao Android, para avançar à tela do código sem revelar se a conta existe.
+            if case let .api(_, _, _, resposta) = authError,
+               (400..<500).contains(resposta.statusCode),
+               resposta.statusCode != 429 {
+                return
+            }
+            throw mapear(authError)
         } catch {
             throw mapear(error)
         }
@@ -100,15 +111,23 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func entrarComSenha(email: String, senha: String) async throws -> ResultadoEntradaComSenha {
+        try await entrarComSenha(identificador: email, senha: senha)
+    }
+
+    public func entrarComSenha(identificador: String, senha: String) async throws -> ResultadoEntradaComSenha {
         do {
             return try await filaDeSessao.executar { [self] in
                 try Task.checkCancellation()
-                let deviceToken = armazenamentoDeDispositivo.obter(email: email)
+                let ehEmail = identificador.contains("@")
+                let deviceToken = ehEmail
+                    ? armazenamentoDeDispositivo.obter(email: identificador)
+                    : armazenamentoDeDispositivo.obter(documento: identificador)
                 let resposta: ContratoAPI.AutenticarSenhaRespostaDTO = try await cliente.functions.invoke(
                     "autenticar-senha",
                     options: FunctionInvokeOptions(
                         body: ContratoAPI.AutenticarSenhaRequisicao(
-                            email: email,
+                            email: ehEmail ? identificador : nil,
+                            identificador: ehEmail ? nil : identificador,
                             senha: senha,
                             deviceToken: deviceToken
                         )
@@ -121,14 +140,23 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
                         throw ErroDaApi(codigo: .respostaInvalida)
                     }
                     _ = try await cliente.auth.setSession(accessToken: sessao.accessToken, refreshToken: sessao.refreshToken)
+                    if !ehEmail, let usuarioID = cliente.auth.currentSession?.user.id {
+                        armazenamentoDeDispositivo.associar(documento: identificador, usuarioID: usuarioID)
+                    }
                     return .autenticado(precisaDefinirSenha: resposta.precisaDefinirSenha ?? false)
                 case "desafio_otp":
                     if resposta.descartarDeviceToken == true {
-                        armazenamentoDeDispositivo.remover(email: email)
+                        if ehEmail {
+                            armazenamentoDeDispositivo.remover(email: identificador)
+                        } else {
+                            armazenamentoDeDispositivo.remover(documento: identificador)
+                        }
                     }
                     guard let desafioID = resposta.desafioID, !desafioID.isEmpty else {
                         throw ErroDaApi(codigo: .respostaInvalida)
                     }
+                    documentoPorDesafio.removeAll()
+                    if !ehEmail { documentoPorDesafio[desafioID] = identificador }
                     let expiraEm = resposta.expiraEm.flatMap(ContratoAPI.instante)
                     let reenviarEmSegundos = ConfiguracaoApp.normalizarCooldownOTP(resposta.reenviarEmSegundos)
                     return .desafioOTP(desafioID: desafioID, expiraEm: expiraEm, reenviarEmSegundos: reenviarEmSegundos)
@@ -153,6 +181,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
                 try Task.checkCancellation()
                 let requisicao: ContratoAPI.ConfirmarDispositivoOTPRequisicao
                 let emailExplicito: String?
+                let documentoDoDesafio: String?
                 switch origem {
                 case let .loginDispositivo(desafioID):
                     requisicao = .init(
@@ -163,6 +192,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
                         lembrarDispositivo: lembrarDispositivo
                     )
                     emailExplicito = nil
+                    documentoDoDesafio = documentoPorDesafio[desafioID]
                 case let .cadastro(email):
                     requisicao = .init(
                         tipo: "cadastro",
@@ -172,6 +202,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
                         lembrarDispositivo: lembrarDispositivo
                     )
                     emailExplicito = email
+                    documentoDoDesafio = nil
                 case let .recuperacao(email):
                     requisicao = .init(
                         tipo: "recuperacao",
@@ -181,6 +212,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
                         lembrarDispositivo: lembrarDispositivo
                     )
                     emailExplicito = email
+                    documentoDoDesafio = nil
                 }
                 let resposta: ContratoAPI.ConfirmarDispositivoOTPRespostaDTO = try await cliente.functions.invoke(
                     "confirmar-dispositivo-otp",
@@ -191,9 +223,19 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
                     accessToken: resposta.sessao.accessToken,
                     refreshToken: resposta.sessao.refreshToken
                 )
+                if case let .loginDispositivo(desafioID) = origem { documentoPorDesafio.removeValue(forKey: desafioID) }
                 var dispositivoLembrado = false
                 if lembrarDispositivo, let deviceToken = resposta.deviceToken, !deviceToken.isEmpty {
                     let emailDaConta = emailExplicito ?? cliente.auth.currentSession?.user.email
+                    if let documentoDoDesafio {
+                        do {
+                            try armazenamentoDeDispositivo.salvar(token: deviceToken, documento: documentoDoDesafio)
+                            if let usuarioID = cliente.auth.currentSession?.user.id {
+                                armazenamentoDeDispositivo.associar(documento: documentoDoDesafio, usuarioID: usuarioID)
+                            }
+                            dispositivoLembrado = true
+                        } catch { dispositivoLembrado = false }
+                    }
                     if let emailDaConta, !emailDaConta.isEmpty {
                         try? armazenamentoDeDispositivo.salvar(token: deviceToken, email: emailDaConta)
                         dispositivoLembrado = true
@@ -213,17 +255,22 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
 
     public func reenviarDispositivoOTP(desafioID: String) async throws -> ResultadoReenvioDispositivoOTP {
         do {
+            return try await filaDeSessao.executar { [self] in
             try Task.checkCancellation()
             let resposta: ContratoAPI.ReenviarDispositivoOTPRespostaDTO = try await cliente.functions.invoke(
                 "reenviar-dispositivo-otp",
                 options: FunctionInvokeOptions(body: ContratoAPI.ReenviarDispositivoOTPRequisicao(desafioID: desafioID)),
                 decoder: decodificador
             )
+            if let documento = documentoPorDesafio.removeValue(forKey: desafioID) {
+                documentoPorDesafio[resposta.desafioID] = documento
+            }
             return ResultadoReenvioDispositivoOTP(
                 desafioID: resposta.desafioID,
                 expiraEm: resposta.expiraEm.flatMap(ContratoAPI.instante),
                 reenviarEmSegundos: ConfiguracaoApp.normalizarCooldownOTP(resposta.reenviarEmSegundos)
             )
+            }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -290,6 +337,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     public func revogarDispositivos() async throws -> Int {
         let sessaoUsada = cliente.auth.currentSession?.accessToken
         let emailAtual = cliente.auth.currentSession?.user.email
+        let usuarioID = cliente.auth.currentSession?.user.id
         do {
             let resposta: ContratoAPI.RevogarDispositivosRespostaDTO = try await cliente.functions.invoke(
                 "revogar-dispositivos",
@@ -301,6 +349,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             } else {
                 armazenamentoDeDispositivo.removerTodos()
             }
+            if let usuarioID { armazenamentoDeDispositivo.removerDocumento(usuarioID: usuarioID) }
             return resposta.dispositivosRevogados
         } catch {
             let tipado = mapear(error)
@@ -346,6 +395,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     // MARK: Conta e perfil
+
+    public func informarDocumento(_ documento: String) async throws -> Conta {
+        let dto: ContratoAPI.UsuarioDTO = try await rpc("informar_documento", params: ContratoAPI.InformarDocumento(documento: documento))
+        return try dto.dominio()
+    }
 
     public func minhaConta() async throws -> Conta {
         let usuario: ContratoAPI.UsuarioDTO = try await rpc("minha_conta")
@@ -760,11 +814,6 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
     }
 
-    public func contatoDoTurno(id: UUID) async throws -> Contato {
-        let resposta: ContratoAPI.ContatoDTO = try await rpc("contato_do_turno", params: ContratoAPI.ID("turno_id", id))
-        return resposta.dominio()
-    }
-
     public func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho {
         let resposta: ContratoAPI.ResultadoACaminhoDTO = try await rpc("avisar_a_caminho", params: ContratoAPI.ID("turno_id", turnoID))
         return resposta.dominio()
@@ -997,7 +1046,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     public func sair(tokenFCM: String?) async {
         if let tokenFCM { try? await removerDispositivo(tokenFCM: tokenFCM) }
         // Logout normal encerra apenas a sessão local e preserva o `device_token` de confiança (0.2.112).
-        try? await filaDeSessao.executar { [cliente] in
+        try? await filaDeSessao.executar { [self] in
+            documentoPorDesafio.removeAll()
             try? await cliente.auth.signOut(scope: .local)
         }
     }
@@ -1052,6 +1102,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     /// Chamada só de dentro da fila, que garante que nenhuma entrada termine entre a comparação e o
     /// `signOut`. Uma renovação automática do SDK não passa pela fila (limite conhecido, ver README).
     private func encerrarDentroDaFila(sessaoUsada: String?) async -> ResultadoDoEncerramento {
+        documentoPorDesafio.removeAll()
         guard let sessaoUsada else { return .semSessaoNaChamada }
         guard let atual = cliente.auth.currentSession?.accessToken else { return .jaEncerrada }
         guard atual == sessaoUsada else { return .sessaoTrocada }
@@ -1119,7 +1170,6 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         "candidatos_da_vaga",
         "minhas_vagas",
         "meus_turnos",
-        "contato_do_turno",
         "situacao_da_conta",
         "estado_autenticacao",
         "historico_profissional",

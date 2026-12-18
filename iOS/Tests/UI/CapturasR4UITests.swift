@@ -173,7 +173,7 @@ final class CapturasR4UITests: XCTestCase {
     private func contaDoProfissional(ax5: Bool) {
         let app = iniciar(ax5: ax5)
         abrirContaProfissional(app)
-        XCTAssertTrue(app.staticTexts["perfil-telefone-valor"].waitForExistence(timeout: Espera.aparecer), "o perfil deve carregar")
+        XCTAssertTrue(app.staticTexts["perfil-email-valor"].waitForExistence(timeout: Espera.aparecer), "o perfil deve carregar")
         capturar("conta-profissional-topo", ax5: ax5)
         conferirBotoes(app, tela: "conta do profissional")
         for indice in 1...3 {
@@ -185,15 +185,15 @@ final class CapturasR4UITests: XCTestCase {
     private func edicaoDeContato(ax5: Bool) {
         let app = iniciar(ax5: ax5)
         abrirContaProfissional(app)
-        let valor = app.staticTexts["perfil-telefone-valor"]
-        XCTAssertTrue(valor.waitForExistence(timeout: Espera.aparecer), "o telefone deve aparecer")
+        let valor = app.staticTexts["perfil-email-valor"]
+        XCTAssertTrue(valor.waitForExistence(timeout: Espera.aparecer), "o e-mail deve aparecer")
         let janela = app.windows.firstMatch
         let direita = janela.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: janela.frame.width - 24, dy: valor.frame.midY))
         valor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
             forDuration: 0.7, thenDragTo: direita, withVelocity: XCUIGestureVelocity(rawValue: 80), thenHoldForDuration: 0.6
         )
-        if app.textFields["perfil-telefone-editar"].waitForExistence(timeout: 5) {
+        if app.textFields["perfil-email-editar"].waitForExistence(timeout: 5) {
             capturar("contato-edicao", ax5: ax5)
         } else {
             XCTFail("a edição do contato deveria abrir pelo gesto de segurar e deslizar")

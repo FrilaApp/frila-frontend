@@ -2,6 +2,7 @@
  * Catálogo único de textos da web. Tela nenhuma escreve texto direto no JSX:
  * todo texto visível sai daqui.
  */
+import { documento } from "./documento";
 import { contaDados } from "./conta-dados";
 import { contratante } from "./contratante";
 import { contratanteEscala } from "./contratante-escala";
@@ -23,6 +24,7 @@ import { suspensao } from "./suspensao";
 import { vagaPublica } from "./vaga-publica";
 
 export const textos = {
+  documento,
   marca: "Frila",
   aparencia: {
     titulo: "Aparência",
@@ -81,6 +83,13 @@ export const textos = {
     titulo: "Olá",
     tituloDaAba: "Frila",
   },
+  callbackAndroid: {
+    tituloDaAba: "Retorno ao Frila no celular",
+    titulo: "Continue no Frila no celular",
+    corpo: "Este endereço é o retorno da entrada no aplicativo Frila. A entrada por este retorno não pode ser concluída no navegador.",
+    voltar: "Abra o aplicativo Frila no celular e tente entrar novamente.",
+    entrarNaWeb: "Ir para a entrada na Web",
+  },
   entrar: {
     tituloDaAba: "Entrar no Frila",
     titulo: "Entrar",
@@ -89,7 +98,7 @@ export const textos = {
     rotuloDaSenha: "Senha",
     entrarComSenha: "Entrar",
     entrando: "Entrando…",
-    esqueciSenha: "Criar ou recuperar senha",
+    esqueciSenha: "Esqueci minha senha",
     criarConta: "Criar conta",
     entrarComApple: "Continuar com a Apple",
     entrarComCodigo: "Entrar com código ou demonstração",
@@ -106,7 +115,7 @@ export const textos = {
     trocarEmail: "Usar outro e-mail",
     reenviar: "Mandar outro código",
     voltarAoLogin: "Voltar para o login com senha",
-    entrarComGoogle: "Entrar com o Google",
+    entrarComGoogle: "Continuar com o Google",
     avisoVinculoSocial:
       "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta. Se escolher Ocultar Meu E-mail na Apple (Private Relay), pode criar uma conta separada.",
     termos: "Ao entrar, você concorda com os Termos de Uso e a Política de Privacidade do Frila.",
@@ -118,7 +127,7 @@ export const textos = {
       credenciais_invalidas: "E-mail ou senha incorretos. Confira os dados ou recupere sua senha.",
       conta_demo: "Esta conta usa apenas o modo demonstração.",
       codigo_apenas_demo:
-        "Contas reais entram com senha. Se você entrava por código ou esqueceu a senha, use Criar ou recuperar senha.",
+        "Contas reais entram com senha. Se você entrava por código ou esqueceu a senha, use Esqueci minha senha.",
       codigo_incompleto: "O código tem 6 dígitos.",
       codigo_invalido: "Código errado ou vencido. Confira ou peça outro.",
       desafio_expirado: "O código expirou. Digite sua senha novamente para receber um novo código.",
@@ -166,7 +175,7 @@ export const textos = {
   recuperarSenha: {
     tituloDaAba: "Recuperar senha · Frila",
     titulo: "Recuperar senha",
-    corpo: "Informe seu e-mail cadastrado. Se houver uma conta ativa, enviaremos um código de 6 dígitos para você redefinir sua senha.",
+    corpo: "Informe seu e-mail cadastrado. Se houver uma conta ativa, enviaremos um código de 6 dígitos para você redefinir sua senha. Se você entrava só com código, é por aqui que cria sua senha.",
     rotuloDoEmail: "E-mail",
     pedirCodigo: "Enviar código",
     enviando: "Enviando…",
@@ -251,8 +260,6 @@ export const textos = {
       profissional: "quero pegar turnos e diárias",
     },
     nome: "Nome completo",
-    telefone: "Celular",
-    ajudaDoTelefone: "Com DDD. É o contato no dia do turno.",
     nascimento: "Data de nascimento",
     ajudaDoNascimento: "O Frila é para maiores de 18 anos.",
     aceite: "Li e aceito os Termos de Uso e a Política de Privacidade do Frila.",
@@ -264,7 +271,6 @@ export const textos = {
       perfil: "Escolha como você vai usar o Frila.",
       nomeObrigatorio: "Digite seu nome completo.",
       nomeInvalido: "Esse nome não pode ser usado. Digite seu nome de verdade.",
-      telefone: "Confira o celular: DDD e número, só do Brasil.",
       nascimentoObrigatorio: "Informe sua data de nascimento.",
       nascimentoInvalido: "Confira a data de nascimento.",
       menorDeIdade: "O Frila é só para maiores de 18 anos.",

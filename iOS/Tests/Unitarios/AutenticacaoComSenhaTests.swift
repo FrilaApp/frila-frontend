@@ -3,6 +3,7 @@ import Foundation
 @testable import FrilaDados
 import FrilaDominio
 import Testing
+import UIKit
 
 @Suite("Autenticação com senha")
 struct AutenticacaoComSenhaTests {
@@ -230,16 +231,16 @@ struct AutenticacaoComSenhaTests {
 
     // MARK: - RecuperacaoSenhaViewModel (recovery-only)
 
-    @Test("Recuperação apresenta estado neutro para identidade inexistente/social-only sem avançar nem criar conta")
+    @Test("Recuperação avança para código sem expor mensagem diferente para identidade inexistente/social-only")
     @MainActor
-    func recuperacaoIdentidadeInexistenteMostraEstadoNeutro() async {
+    func recuperacaoIdentidadeInexistenteAvancaParaCodigo() async {
         let api = ApiClienteEmMemoria(cenario: .identidadeInexistenteNaRecuperacao, sessaoAtivaInicial: false)
         let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "naoexiste@exemplo.test")
 
         let resultado = await vm.solicitarRecuperacao()
 
-        #expect(resultado == .estadoNeutro)
-        #expect(vm.mensagemNeutra != nil)
+        #expect(resultado == .avancarParaCodigo(email: "naoexiste@exemplo.test"))
+        #expect(vm.mensagemNeutra == nil)
         #expect(vm.erro == nil)
         #expect(await api.possuiSessao() == false)
         #expect(await api.chamadasASolicitarRecuperacao == 1)
@@ -308,20 +309,31 @@ struct AutenticacaoComSenhaTests {
         #expect(await recuperacaoVM.solicitarRecuperacao() == .avancarParaCodigo(email: "prof@exemplo.test"))
         #expect(roteiro.corposDoOTP.last?["create_user"] as? Bool == false)
 
-        // 3. Reenvio na tela de código em modo .recuperacao também envia create_user: false
+        // 3. Reenvio na tela de código em modo .recuperacao também envia create_user: false e usa cópia neutra
         let codigoVM = CodigoViewModel(api: cliente, email: "prof@exemplo.test", modo: .recuperacao)
         codigoVM.segundosRestantes = 0
         await codigoVM.reenviarCodigo()
         #expect(roteiro.corposDoOTP.count == 3)
         #expect(roteiro.corposDoOTP.last?["create_user"] as? Bool == false)
+        #expect(codigoVM.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
 
-        // 4. Quando GoTrue recusa criação (422 otp_disabled), RecuperacaoSenhaViewModel mostra estado neutro sem avançar
+        // 4. Quando GoTrue recusa criação (422 otp_disabled ou 422 genérico), avança para código com o mesmo comportamento
         roteiro.respostaOTP = .http(422, #"{"error_code":"otp_disabled","msg":"Signups not allowed for otp"}"#)
         let vmInexistente = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "socialonly@exemplo.test")
-        #expect(await vmInexistente.solicitarRecuperacao() == .estadoNeutro)
-        #expect(vmInexistente.mensagemNeutra != nil)
+        #expect(await vmInexistente.solicitarRecuperacao() == .avancarParaCodigo(email: "socialonly@exemplo.test"))
+        #expect(vmInexistente.mensagemNeutra == nil)
         #expect(vmInexistente.erro == nil)
         #expect(cliente.haSessaoGuardada == false)
+
+        roteiro.respostaOTP = .http(422, #"{"error_code":"signup_disabled","msg":"Signups not allowed"}"#)
+        let vm422Generico = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "semconta@exemplo.test")
+        #expect(await vm422Generico.solicitarRecuperacao() == .avancarParaCodigo(email: "semconta@exemplo.test"))
+        #expect(vm422Generico.mensagemNeutra == nil)
+        #expect(vm422Generico.erro == nil)
+
+        codigoVM.segundosRestantes = 0
+        await codigoVM.reenviarCodigo()
+        #expect(codigoVM.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
 
         // 5. 429 no GoTrue não é escondido pelo estado neutro
         roteiro.respostaOTP = .http(429, #"{"error_code":"over_email_send_rate_limit","msg":"Rate limit exceeded"}"#)
@@ -438,6 +450,29 @@ struct AutenticacaoComSenhaTests {
 
         storage.removerTodos()
         #expect(storage.obter(email: "bob@exemplo.test") == nil)
+    }
+
+    @Test("Token de dispositivo por documento usa SHA-256 namespaced e a normalização do servidor")
+    func dispositivoKeychainDocumentoHashEIsolamento() throws {
+        let documento = "12abc34501de35"
+        let mascarado = "12.ABC.345/01DE-35"
+        let chave = try #require(DispositivoNoKeychainDoAparelho.chaveDoDocumento(documento))
+        #expect(DispositivoNoKeychainDoAparelho.chaveDoDocumento(mascarado) == chave)
+        #expect(chave.contains(documento) == false)
+        #expect(chave.contains("12ABC34501DE35") == false)
+        #expect(DispositivoNoKeychainDoAparelho.chaveDoDocumento("12ABC34501DE3\n") == nil)
+        #expect(DispositivoNoKeychainDoAparelho.chaveDaConta(email: documento) != chave)
+
+        let storage = ArmazenamentoDeDeviceTokenEmMemoria()
+        try storage.salvar(token: "token-30d", documento: mascarado)
+        #expect(storage.obter(documento: documento) == "token-30d")
+        let usuarioID = UUID()
+        storage.associar(documento: documento, usuarioID: usuarioID)
+        storage.removerDocumento(usuarioID: usuarioID)
+        #expect(storage.obter(documento: mascarado) == nil)
+        try storage.salvar(token: "token-30d", documento: mascarado)
+        storage.remover(documento: documento)
+        #expect(storage.obter(documento: mascarado) == nil)
     }
 
     @Test("Confiança 30d: desafio OTP, opt-in Keychain, logout normal preserva e revogar-dispositivos limpa")
@@ -602,6 +637,56 @@ struct AutenticacaoComSenhaTests {
         #expect(destino == .destino(.profissional))
         #expect(vmOk.dispositivoLembradoNaConfirmacao == true)
         #expect(armazenamentoDispositivo.obter(email: "prof@exemplo.test") == "tok-vm-30d")
+    }
+
+    @Test("Documento: flag OFF recusa entrada; Unicode não vira ASCII nem segue para OTP/recuperação")
+    @MainActor
+    func documentoFlagEUnicode() async {
+        let api = ApiClienteEmMemoria(cenario: .sucesso)
+        let vm = EntradaComSenhaViewModel(api: api, emailInicial: "52998224725")
+        vm.senha = "SenhaSintetica#2026"
+        #expect(await vm.entrar() == nil)
+        #expect(vm.identificadorParaCodigo == "52998224725")
+        vm.documentoAtivo = true
+        for invalido in ["５２９９８２２４７２５", "12АBC34501DE35", "5299822472\n"] {
+            vm.email = invalido
+            #expect(await vm.entrar() == nil)
+            #expect(vm.identificadorParaCodigo.isEmpty)
+        }
+        #expect(await api.chamadasAEntrarComSenha == 0)
+    }
+
+    @Test("Documento: desafio não carrega documento na rota; erro OTP e reenvio preservam a confiança")
+    @MainActor
+    func documentoDesafioReenvioERevogacao() async throws {
+        let roteiro = RoteiroDeSenha()
+        let storage = ArmazenamentoDeDeviceTokenEmMemoria()
+        let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro, armazenamentoDeDispositivo: storage)
+        roteiro.respostaAutenticarSenha = .http(200, #"{"status":"desafio_otp","desafio_id":"doc-1","descartar_device_token":false}"#)
+        let vm = EntradaComSenhaViewModel(api: cliente, emailInicial: "12.ABC.345/01DE-35", documentoAtivo: true)
+        vm.senha = "SenhaSintetica#2026"
+        #expect(await vm.entrar() == .desafioOTP(email: "", desafioID: "doc-1"))
+        #expect(roteiro.corposAutenticarSenha.last?["email"] == nil)
+        #expect(roteiro.corposAutenticarSenha.last?["identificador"] as? String == "12.ABC.345/01DE-35")
+        roteiro.respostaConfirmarOTP = .http(422, #"{"code":"codigo_invalido","message":"codigo_invalido"}"#)
+        do {
+            _ = try await cliente.confirmarDispositivoOTP(origem: .loginDispositivo(desafioID: "doc-1"), codigo: "000000", lembrarDispositivo: true)
+            Issue.record("Código errado deveria falhar")
+        } catch {}
+        roteiro.respostaReenviarOTP = .http(200, #"{"ok":true,"desafio_id":"doc-2","reenviar_em_segundos":30}"#)
+        _ = try await cliente.reenviarDispositivoOTP(desafioID: "doc-1")
+        roteiro.respostaConfirmarOTP = .http(200, #"{"sessao":\#(RoteiroDeSenha.sessao("token-doc")),"precisa_definir_senha":false,"device_token":"tok-doc"}"#)
+        _ = try await cliente.confirmarDispositivoOTP(origem: .loginDispositivo(desafioID: "doc-2"), codigo: "123456", lembrarDispositivo: true)
+        #expect(storage.obter(documento: "12abc34501de35") == "tok-doc")
+        await cliente.sair(tokenFCM: nil)
+        #expect(storage.obter(documento: "12abc34501de35") == "tok-doc")
+        _ = try await cliente.entrarComSenha(identificador: "12abc34501de35", senha: "SenhaSintetica#2026")
+        #expect(roteiro.corposAutenticarSenha.last?["device_token"] as? String == "tok-doc")
+        roteiro.respostaConfirmarOTP = .http(200, #"{"sessao":\#(RoteiroDeSenha.sessao("token-doc-2")),"precisa_definir_senha":false,"device_token":"tok-doc-2"}"#)
+        _ = try await cliente.confirmarDispositivoOTP(origem: .loginDispositivo(desafioID: "doc-1"), codigo: "123456", lembrarDispositivo: true)
+        roteiro.respostaRevogarDispositivos = .http(200, #"{"ok":true,"dispositivos_revogados":2}"#)
+        _ = try await cliente.revogarDispositivos()
+        #expect(storage.obter(documento: "12abc34501de35") == nil)
     }
 
     private static func criarClienteSupabase(
@@ -1061,5 +1146,39 @@ struct EstadoVisibilidadeDeSenhaTests {
         #expect(coord.evaluateTouch(at: pontoOlhoNova) == .protectedInside)
         // Tocar fora do campo focado e fora do olho continua fechando o teclado.
         #expect(coord.evaluateTouch(at: pontoFora) == .outsideCandidate)
+    }
+
+    @Test("reconhecedor passivo de teclado não consome nem atrasa toques e preserva consumo para âncora inline")
+    @MainActor
+    func reconhecedorPassivoNaoConsomeControlesComTecladoAtivoEMantemConsumoParaRoleta() {
+        let coord = FrilaOutsideTapCoordinator()
+        let escopo = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let grInline = FrilaOutsideTapGestureRecognizer(coordinator: coord, scopeView: escopo)
+        let grPassivo = FrilaPassiveKeyboardTapRecognizer(coordinator: coord, scopeView: escopo)
+        let outroTap = UITapGestureRecognizer()
+
+        coord.setKeyboardVisible(true)
+        coord.setActiveKeyboard(
+            fieldID: "definir-senha-nova",
+            fieldFrame: CGRect(x: 20, y: 240, width: 350, height: 48),
+            onDismiss: {}
+        )
+        #expect(coord.hasActiveKeyboardOnly == true)
+        #expect(coord.hasActiveInlineAnchors == false)
+        #expect(grPassivo.delaysTouchesBegan == false)
+        #expect(grPassivo.delaysTouchesEnded == false)
+        #expect(grPassivo.cancelsTouchesInView == false)
+        #expect(grPassivo.gestureRecognizer(grPassivo, shouldRecognizeSimultaneouslyWith: outroTap) == true)
+        #expect(grPassivo.canPrevent(outroTap) == false)
+        #expect(grPassivo.gestureRecognizer(grPassivo, shouldBeRequiredToFailBy: outroTap) == false)
+
+        coord.clearActiveKeyboard()
+        coord.setKeyboardVisible(false)
+        coord.registerAnchor(id: "roleta", frame: CGRect(x: 20, y: 300, width: 350, height: 200), isOpen: true, onClose: {})
+        #expect(coord.hasActiveInlineAnchors == true)
+        #expect(coord.hasActiveKeyboardOnly == false)
+        #expect(grInline.gestureRecognizer(grInline, shouldRecognizeSimultaneouslyWith: outroTap) == false)
+        #expect(grInline.canPrevent(outroTap) == true)
+        #expect(grInline.gestureRecognizer(grInline, shouldBeRequiredToFailBy: outroTap) == true)
     }
 }

@@ -100,9 +100,9 @@ fun TelaRecuperacaoSenha(
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                TituloDaTela("Definir ou recuperar senha")
+                TituloDaTela("Recuperar senha")
                 Text(
-                    text = "Enviaremos um código de 6 dígitos para confirmar sua conta existente. Depois você define sua senha e passa a entrar com ela.",
+                    text = "Enviaremos um código de 6 dígitos para confirmar sua conta existente. Depois você define sua senha e passa a entrar com ela. Se você entrava só com código, é por aqui que cria sua senha.",
                     style = FrilaTipo.apoio,
                     color = cores.tintaSuave,
                 )

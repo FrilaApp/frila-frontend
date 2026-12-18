@@ -12,6 +12,7 @@ public struct TelaEntradaComSenha: View {
     @State private var senhaFocada: Bool = false
     @State private var senhaVisivel: Bool = false
     @State private var tarefaDeEntrada: Task<Void, Never>?
+    @State private var controleDoCampo = ControleDoCampoEmail()
 
     private enum Campo: Hashable {
         case email
@@ -45,39 +46,53 @@ public struct TelaEntradaComSenha: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
 
-                        Text("Use o e-mail da sua conta e a senha cadastrada.", bundle: bundleApresentacao)
-                            .font(FrilaTipo.apoio)
-                            .foregroundStyle(FrilaCor.textoSecundario)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if viewModel.documentoAtivo {
+                            Text("Use o CPF/CNPJ ou e-mail da sua conta e a senha cadastrada.", bundle: bundleApresentacao)
+                                .font(FrilaTipo.apoio)
+                                .foregroundStyle(FrilaCor.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("Use o e-mail da sua conta e a senha cadastrada.", bundle: bundleApresentacao)
+                                .font(FrilaTipo.apoio)
+                                .foregroundStyle(FrilaCor.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
                         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                            Text("E-mail", bundle: bundleApresentacao)
-                                .font(FrilaTipo.rotuloDeGrupo)
-                                .foregroundStyle(FrilaCor.textoSecundario)
-
-                            TextField(text: $viewModel.email, prompt: Text("nome@exemplo.com", bundle: bundleApresentacao)) {
+                            if viewModel.documentoAtivo {
+                                Text("CPF/CNPJ ou e-mail", bundle: bundleApresentacao)
+                                    .font(FrilaTipo.rotuloDeGrupo)
+                                    .foregroundStyle(FrilaCor.textoSecundario)
+                            } else {
                                 Text("E-mail", bundle: bundleApresentacao)
+                                    .font(FrilaTipo.rotuloDeGrupo)
+                                    .foregroundStyle(FrilaCor.textoSecundario)
                             }
-                            .keyboardType(.emailAddress)
-                            .textContentType(.username)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.next)
-                            .focused($campoFocado, equals: .email)
-                            .onSubmit {
-                                campoFocado = nil
-                                senhaFocada = true
-                            }
-                            .disabled(viewModel.carregando)
-                            .padding(.horizontal, FrilaEspaco.bloco)
-                            .frame(height: FrilaMetrica.alturaDoCampo)
-                            .background(FrilaCor.superficie, in: RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: FrilaRaio.entrada, style: .continuous)
-                                    .strokeBorder(FrilaCor.borda, lineWidth: 1)
+
+                            CampoEmailComDominio(
+                                texto: $viewModel.email,
+                                habilitado: !viewModel.carregando,
+                                aoEnviar: {
+                                    campoFocado = nil
+                                    senhaFocada = true
+                                },
+                                controle: controleDoCampo,
+                                identificadorAcessibilidade: "entrada-senha-email",
+                                textContentType: .username,
+                                returnKeyType: .next,
+                                keyboardType: viewModel.documentoAtivo && !viewModel.entradaEhEmail ? .asciiCapable : .emailAddress,
+                                placeholder: viewModel.documentoAtivo
+                                    ? String(localized: "CPF/CNPJ ou e-mail", bundle: bundleApresentacao)
+                                    : "nome@exemplo.com",
+                                sugestoesDeDominioAtivas: !viewModel.documentoAtivo || viewModel.entradaEhEmail
                             )
+                            .frame(minHeight: FrilaMetrica.alturaDoCampo)
+                            .zIndex(1)
+                            .accessibilityLabel(Text(viewModel.documentoAtivo
+                                ? String(localized: "CPF/CNPJ ou e-mail", bundle: bundleApresentacao)
+                                : String(localized: "E-mail", bundle: bundleApresentacao)))
                             .accessibilityIdentifier("entrada-senha-email")
                         }
 
@@ -109,15 +124,15 @@ public struct TelaEntradaComSenha: View {
 
                         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                             Button {
-                                cancelarEEsair { aoEsqueciSenha(viewModel.email) }
+                                cancelarEEsair { aoEsqueciSenha(viewModel.identificadorParaCodigo) }
                             } label: {
-                                Text("Esqueci ou ainda não tenho senha", bundle: bundleApresentacao)
+                                Text("Esqueci minha senha", bundle: bundleApresentacao)
                             }
                             .buttonStyle(.frilaLink)
                             .accessibilityIdentifier("entrada-senha-esqueci")
 
                             BotaoSecundario(verbatim: String(localized: "Criar conta", bundle: bundleApresentacao)) {
-                                cancelarEEsair { aoCriarConta(viewModel.email) }
+                                cancelarEEsair { aoCriarConta(viewModel.identificadorParaCodigo) }
                             }
                             .disabled(viewModel.carregando)
                             .accessibilityIdentifier("entrada-senha-criar-conta")
@@ -127,13 +142,13 @@ public struct TelaEntradaComSenha: View {
                                     .padding(.vertical, FrilaEspaco.item)
 
                                 // Diretriz 4.8 da App Store: Apple e Google sempre juntos no iOS.
-                                BotaoSecundario(verbatim: String(localized: "Continuar com a Apple", bundle: bundleApresentacao)) {
+                                BotaoAppleOficial {
                                     executarEntradaSocial { await viewModel.entrarComApple() }
                                 }
                                 .disabled(viewModel.carregando)
                                 .accessibilityIdentifier("entrada-social-apple")
 
-                                BotaoSecundario(verbatim: String(localized: "Continuar com o Google", bundle: bundleApresentacao)) {
+                                BotaoGoogleOficial {
                                     executarEntradaSocial { await viewModel.entrarComGoogle() }
                                 }
                                 .disabled(viewModel.carregando)
@@ -190,6 +205,7 @@ public struct TelaEntradaComSenha: View {
     }
 
     private func executarEntrada() {
+        if controleDoCampo.completarAntesDeEnviar?() == true { return }
         guard !viewModel.carregando else { return }
         senhaVisivel = false
         campoFocado = nil

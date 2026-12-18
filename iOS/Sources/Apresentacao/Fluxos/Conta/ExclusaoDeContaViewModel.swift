@@ -137,7 +137,6 @@ public final class ExclusaoDeContaViewModel {
                         posicaoID: posicao.id,
                         vaga: vagaNoPainel.vaga,
                         contraparte: contraparte,
-                        contatoVisivelAte: vagaNoPainel.vaga.periodo.fim,
                         aCaminhoEm: posicao.aCaminhoEm,
                         checkin: nil,
                         checkout: nil,

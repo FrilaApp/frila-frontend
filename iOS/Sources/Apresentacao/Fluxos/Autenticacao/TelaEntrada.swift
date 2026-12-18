@@ -113,6 +113,7 @@ public struct TelaEntrada: View {
             }
         }
         .frilaKeyboardDismissScope()
+        .frilaRegistrarAberturaDeLinkUITest()
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tecladoAberto = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tecladoAberto = false }
         #if DEBUG || FRILA_BETA
@@ -157,7 +158,7 @@ public struct TelaEntrada: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Sem senha e sem SMS: você entra com um código enviado ao seu e-mail.", bundle: bundleApresentacao)
+            Text("Confirmamos seu e-mail com um código de 6 dígitos uma única vez. Depois você cria sua senha para os próximos acessos.", bundle: bundleApresentacao)
                 .font(FrilaTipo.apoio)
                 .foregroundStyle(FrilaCor.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)
@@ -171,7 +172,7 @@ public struct TelaEntrada: View {
                 .foregroundStyle(FrilaCor.textoSecundario)
 
             CampoEmailComDominio(texto: $viewModel.email, habilitado: !viewModel.carregando, aoEnviar: executarEnvio, controle: controleDoCampo)
-                .frame(height: FrilaMetrica.alturaDoCampo)
+                .frame(minHeight: FrilaMetrica.alturaDoCampo)
                 .zIndex(1)
                 .overlay(
                     // O que falta no campo vira o contorno de 2 pt em tinta, como o foco: problema não tem cor.

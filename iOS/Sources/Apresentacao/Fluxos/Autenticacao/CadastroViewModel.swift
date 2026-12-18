@@ -11,17 +11,18 @@ public final class CadastroViewModel {
     private let prazoVerificacaoIdade: Duration
     private var jaEmitiuCadastro = false
     public let email: String
+    public var documentoProfissionalObrigatorio: Bool
+    public var documento: String = ""
 
     public enum CampoCadastro: Hashable, Sendable {
         case nome
-        case telefone
         case nascimento
+        case documento
         case termos
     }
 
     public var perfil: PerfilConta = .profissional
     public var nome: String = ""
-    public var telefone: String = ""
     public var nascimentoTexto: String = ""
     public var aceitouTermos: Bool = false
     public var carregando: Bool = false
@@ -34,7 +35,8 @@ public final class CadastroViewModel {
         relogio: any Relogio = RelogioDoSistema(),
         verificadorDeIdade: any VerificadorDeIdade = VerificadorDeIdadeIndisponivel(),
         telemetria: RegistradorDeTelemetria? = nil,
-        prazoVerificacaoIdade: Duration = .seconds(5)
+        prazoVerificacaoIdade: Duration = .seconds(5),
+        documentoProfissionalObrigatorio: Bool = false
     ) {
         self.api = api
         self.email = email
@@ -42,6 +44,7 @@ public final class CadastroViewModel {
         self.verificadorDeIdade = verificadorDeIdade
         self.telemetria = telemetria ?? RegistradorDeTelemetria(api: api)
         self.prazoVerificacaoIdade = prazoVerificacaoIdade
+        self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
     }
 
     public var ehMenorDeIdade: Bool {
@@ -69,11 +72,31 @@ public final class CadastroViewModel {
         return nil
     }
 
+    public static func formatarCPF(_ texto: String) -> String {
+        let digitos = texto.unicodeScalars.filter { (48...57).contains($0.value) }.prefix(11).map { String($0) }
+        let valor = digitos.joined()
+        var resultado = ""
+        for (indice, digito) in valor.enumerated() {
+            if indice == 3 || indice == 6 { resultado.append(".") }
+            if indice == 9 { resultado.append("-") }
+            resultado.append(digito)
+        }
+        return resultado
+    }
+
     public var formularioPreenchido: Bool {
         let nomeLimpo = nome.trimmingCharacters(in: .whitespacesAndNewlines)
-        let telefoneLimpo = telefone.trimmingCharacters(in: .whitespacesAndNewlines)
         let nascimentoLimpo = nascimentoTexto.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !nomeLimpo.isEmpty && !telefoneLimpo.isEmpty && !nascimentoLimpo.isEmpty && aceitouTermos && !ehMenorDeIdade
+        let cpfObrigatorio = perfil == .profissional && documentoProfissionalObrigatorio
+        return !nomeLimpo.isEmpty && !nascimentoLimpo.isEmpty && aceitouTermos && !ehMenorDeIdade
+            && (!cpfObrigatorio || cpfTemOnzeDigitos)
+    }
+
+    private var cpfTemOnzeDigitos: Bool {
+        let digitos = documento.unicodeScalars.filter { (48...57).contains($0.value) }
+        return digitos.count == 11 && documento.unicodeScalars.allSatisfy {
+            (48...57).contains($0.value) || [32, 45, 46].contains($0.value)
+        }
     }
 
     public func criarConta() async -> DestinoAposEntrada? {
@@ -82,12 +105,6 @@ public final class CadastroViewModel {
         guard nomeLimpo.count >= 2 else {
             campoComErro = .nome
             erro = String(localized: "Informe seu nome completo.", bundle: bundleApresentacao)
-            return nil
-        }
-
-        guard let telefoneE164 = normalizarTelefone(telefone) else {
-            campoComErro = .telefone
-            erro = String(localized: "Informe um telefone válido com DDD.", bundle: bundleApresentacao)
             return nil
         }
 
@@ -107,6 +124,12 @@ public final class CadastroViewModel {
         guard aceitouTermos else {
             campoComErro = .termos
             erro = String(localized: "É necessário aceitar os Termos de uso e a Política de privacidade para continuar.", bundle: bundleApresentacao)
+            return nil
+        }
+
+        if perfil == .profissional, documentoProfissionalObrigatorio, !cpfTemOnzeDigitos {
+            campoComErro = .documento
+            erro = String(localized: "Informe um CPF com 11 dígitos.", bundle: bundleApresentacao)
             return nil
         }
 
@@ -137,12 +160,13 @@ public final class CadastroViewModel {
 
         let cadastro = CadastroConta(
             nome: nomeLimpo,
-            telefone: telefoneE164,
             nascimento: nascimento,
             perfil: perfil,
             // Termos de uso 1.2 e Política de privacidade 1.3, publicados em frilabr.com em 16/11/2026 (contrato 0.2.91).
             versaoTermos: "2026-11-16",
-            sinalIdade: sinalIdade
+            sinalIdade: sinalIdade,
+            documento: perfil == .profissional && documentoProfissionalObrigatorio ? documento : nil,
+            documentoProfissionalObrigatorio: documentoProfissionalObrigatorio
         )
 
         do {
@@ -205,21 +229,6 @@ public final class CadastroViewModel {
         }
     }
 
-    public static func normalizarTelefone(_ texto: String) -> String? {
-        let digitos = texto.filter(\.isNumber)
-        guard digitos.count >= 10 else { return nil }
-
-        if texto.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("+") {
-            return "+\(digitos)"
-        }
-
-        // Se tem 10 ou 11 dígitos no padrão brasileiro, adiciona o código do país +55
-        if digitos.count == 10 || digitos.count == 11 {
-            return "+55\(digitos)"
-        }
-        return "+\(digitos)"
-    }
-
     public static func normalizarDataNascimento(_ texto: String) -> DataCivil? {
         let limpo = texto.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -242,10 +251,6 @@ public final class CadastroViewModel {
         }
 
         return nil
-    }
-
-    public func normalizarTelefone(_ texto: String) -> String? {
-        Self.normalizarTelefone(texto)
     }
 
     public func normalizarDataNascimento(_ texto: String) -> DataCivil? {
@@ -279,52 +284,6 @@ public final class CadastroViewModel {
         }
 
         return resultado
-    }
-
-    public static func formatarTelefone(_ novoTexto: String, textoAnterior: String = "") -> String {
-        var digitosNovos = Array(novoTexto.filter(\.isNumber))
-        let digitosAnteriores = Array(textoAnterior.filter(\.isNumber))
-
-        if digitosNovos.count > 11 && digitosNovos.prefix(2) == ["5", "5"] {
-            digitosNovos = Array(digitosNovos.dropFirst(2))
-        }
-
-        // Se o usuário apagou caractere de formatação (ex: estava em "(61) " e ficou "(61)", ou "(61) 9888-" e ficou "(61) 9888")
-        if digitosNovos.count == digitosAnteriores.count && novoTexto.count < textoAnterior.count && !digitosNovos.isEmpty {
-            digitosNovos.removeLast()
-        }
-
-        let digitos = Array(digitosNovos.prefix(11))
-        if digitos.isEmpty { return "" }
-
-        let count = digitos.count
-        if count == 1 {
-            return "(\(digitos[0])"
-        }
-        if count == 2 {
-            if novoTexto.count >= textoAnterior.count {
-                return "(\(digitos[0])\(digitos[1])) "
-            } else {
-                return "(\(digitos[0])\(digitos[1])"
-            }
-        }
-
-        let ddd = String(digitos[0..<2])
-        if count <= 6 {
-            let resto = String(digitos[2..<count])
-            return "(\(ddd)) \(resto)"
-        }
-        if count <= 10 {
-            let parte1 = String(digitos[2..<6])
-            let parte2 = String(digitos[6..<count])
-            if parte2.isEmpty {
-                return "(\(ddd)) \(parte1)"
-            }
-            return "(\(ddd)) \(parte1)-\(parte2)"
-        }
-        let parte1 = String(digitos[2..<7])
-        let parte2 = String(digitos[7..<11])
-        return "(\(ddd)) \(parte1)-\(parte2)"
     }
 }
 

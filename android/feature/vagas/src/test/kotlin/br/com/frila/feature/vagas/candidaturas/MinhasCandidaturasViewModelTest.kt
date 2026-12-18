@@ -49,12 +49,14 @@ class MinhasCandidaturasViewModelTest {
 
         val lista = carregadas(vm)
         assertEquals(listOf("c2", "c4"), lista.pendentes.map { it.id })
-        assertEquals(listOf("c1", "c3", "c5", "c6"), lista.anteriores.map { it.id })
+        assertEquals(listOf("c3"), lista.confirmadas.map { it.id })
+        assertEquals(listOf("c1", "c5", "c6"), lista.anteriores.map { it.id })
         assertTrue(lista.pendentes.all { it.pendente && it.textoDoEstado == TextosCandidaturas.ESTADO_PENDENTE })
         assertEquals(
-            listOf(TextosCandidaturas.ESTADO_RECUSADA, TextosCandidaturas.ESTADO_ACEITA, TextosCandidaturas.ESTADO_RETIRADA, TextosCandidaturas.ESTADO_EXPIRADA),
+            listOf(TextosCandidaturas.ESTADO_RECUSADA, TextosCandidaturas.ESTADO_RETIRADA, TextosCandidaturas.ESTADO_EXPIRADA),
             lista.anteriores.map { it.textoDoEstado },
         )
+        assertEquals(listOf(TextosCandidaturas.ESTADO_ACEITA), lista.confirmadas.map { it.textoDoEstado })
         val item = lista.pendentes.first()
         assertEquals("vaga-c2", item.vagaId)
         assertEquals("Garçom", item.funcao)
@@ -69,7 +71,7 @@ class MinhasCandidaturasViewModelTest {
 
         vm.carregar()
 
-        val itens = carregadas(vm).let { it.pendentes + it.anteriores }.associateBy { it.id }
+        val itens = carregadas(vm).let { it.pendentes + it.confirmadas + it.anteriores }.associateBy { it.id }
         assertEquals(DestinoDaCandidatura.Turno("t1"), itens.getValue("c1").destino)
         assertEquals(DestinoDaCandidatura.MeusTurnos, itens.getValue("c2").destino)
         assertEquals(DestinoDaCandidatura.Vaga("vaga-c3"), itens.getValue("c3").destino)

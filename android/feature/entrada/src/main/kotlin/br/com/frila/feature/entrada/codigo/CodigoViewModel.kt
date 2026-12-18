@@ -25,6 +25,13 @@ import java.time.Instant
 private const val TAMANHO_CODIGO = 6
 private const val LIMITE_REENVIOS = 3
 
+/**
+ * Mesma ideia do aviso do iOS (`CodigoViewModel.swift:122`), mas o "toque em Colar" de lá é um botão que o Android não tem:
+ * aqui o Colar sai do menu que abre ao tocar e segurar o campo.
+ */
+internal const val AVISO_DE_COLAGEM =
+    "Não encontramos um código no que você copiou. Copie os 6 números do e-mail, toque e segure as caixas do código e escolha Colar."
+
 /** Quanto tempo o código vale depois de enviado: 10 min, igual a `CodigoViewModel.validadeDoCodigo` do iOS. */
 private val VALIDADE_DO_CODIGO: Duration = Duration.ofSeconds(600)
 
@@ -56,6 +63,7 @@ class CodigoViewModel(
     val modo: ModoCodigo = ModoCodigo.ENTRADA,
     desafioIdInicial: String? = null,
     reenviarEmSegundosInicial: Int? = null,
+    private val chaveDocumento: br.com.frila.core.rede.ChaveDispositivoDocumento? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -63,6 +71,15 @@ class CodigoViewModel(
     // Minúsculas e sem espaços, como o iOS: é o mesmo e-mail que a tela de entrada mandou ao pedir o código.
     private val _estado = MutableStateFlow(EstadoCodigo(email = email.trim().lowercase()))
     val estado: StateFlow<EstadoCodigo> = _estado.asStateFlow()
+
+    /**
+     * `true` quando o código desta tela é enviado por e-mail (criação, recuperação ou entrada normal).
+     * Contas de demonstração (`ModoCodigo.DEMO` ou e-mail demo em `ENTRADA`) usam código fixo sem
+     * envio por e-mail e não devem expor `emailOTPCode` ao serviço de preenchimento automático.
+     */
+    val usaCodigoPorEmail: Boolean
+        get() = modo != ModoCodigo.DEMO &&
+            !(modo == ModoCodigo.ENTRADA && DemonstracaoContas.ehContaDeDemonstracao(_estado.value.email, permitirDominioDeTeste))
 
     /** Quando o último código foi pedido (primeiro envio ou reenvio): separa "incorreto" de "expirado". */
     private var codigoPedidoEm: Instant = agora()
@@ -90,9 +107,28 @@ class CodigoViewModel(
     private var verificacao: Job? = null
     private var codigoComErro: String? = null
 
-    /** Devolve a verificação disparada quando o código chega aos 6 dígitos (como o iOS), ou `null`. */
+    /**
+     * Só números, até 6 (ou um dígito além dos 6 já digitados), segue como antes: é digitação. Qualquer outra mudança é colagem: só
+     * entra o código que o [ExtratorDeCodigo] achar (um grupo de exatamente 6 números, regra do iOS); sem ele,
+     * o campo fica como estava e [EstadoCodigo.avisoDeColagem] avisa. O campo repassa o texto sem filtro.
+     */
     fun aoMudarCodigo(novoCodigo: String): Job? {
-        val somenteDigitos = novoCodigo.filter { it.isDigit() }.take(TAMANHO_CODIGO)
+        val atual = _estado.value.codigo
+        val digitando = novoCodigo.all { it.isDigit() } && (novoCodigo.length <= TAMANHO_CODIGO || novoCodigo.length - atual.length <= 1)
+        if (digitando) {
+            definirCodigo(novoCodigo.take(TAMANHO_CODIGO))
+            return null
+        }
+        val extraido = ExtratorDeCodigo.extrair(novoCodigo)
+        if (extraido == null) {
+            _estado.update { it.copy(avisoDeColagem = AVISO_DE_COLAGEM) }
+        } else {
+            definirCodigo(extraido)
+        }
+        return null
+    }
+
+    private fun definirCodigo(somenteDigitos: String) {
         val mudou = somenteDigitos != _estado.value.codigo
         if (mudou) {
             codigoComErro = null
@@ -101,15 +137,10 @@ class CodigoViewModel(
             it.copy(
                 codigo = somenteDigitos,
                 erro = null,
+                avisoDeColagem = null,
                 codigoBloqueadoPorErro = codigoComErro != null && somenteDigitos == codigoComErro,
             )
         }
-        val podeAutoSubmeter =
-            mudou &&
-                somenteDigitos.length == TAMANHO_CODIGO &&
-                !_estado.value.carregando &&
-                somenteDigitos != codigoComErro
-        return if (podeAutoSubmeter) confirmarCodigo() else null
     }
 
     fun confirmarCodigo(): Job? {
@@ -147,7 +178,7 @@ class CodigoViewModel(
                                 }
                                 return@launch
                             }
-                            OrigemConfirmacaoDispositivoOtp.LoginDispositivo(desafioId = desafioId, email = estadoAtual.email)
+                            OrigemConfirmacaoDispositivoOtp.LoginDispositivo(desafioId = desafioId, email = estadoAtual.email, chaveDocumento = chaveDocumento)
                         }
                         ModoCodigo.DEMO -> OrigemConfirmacaoDispositivoOtp.Cadastro(estadoAtual.email)
                     }
@@ -180,8 +211,16 @@ class CodigoViewModel(
                 }
             } catch (erro: CancellationException) {
                 throw erro
+            } catch (_: java.io.IOException) {
+                // Erro de conexão: mantém o botão habilitado para tentar novamente o mesmo código.
+                _estado.update {
+                    it.copy(
+                        carregando = false,
+                        erro = "Não foi possível confirmar o código. Tente de novo em instantes.",
+                        codigoBloqueadoPorErro = false,
+                    )
+                }
             } catch (_: Exception) {
-                // Resposta 200 que não decodifica não é ErroDaApi: sem isto a tela ficava em "Confirmando…".
                 codigoComErro = estadoAtual.codigo
                 _estado.update {
                     it.copy(

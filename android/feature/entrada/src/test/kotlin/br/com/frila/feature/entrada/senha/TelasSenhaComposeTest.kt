@@ -41,6 +41,21 @@ class TelasSenhaComposeTest {
     val rule = createComposeRule()
 
     @Test
+    fun documentoOnMostraCampoMistoMascaraEAvisoFixo() {
+        val armazenamento = ArmazenamentoDeSessaoEmMemoria()
+        val vm = EntradaComSenhaViewModel(servicoSemantica(armazenamento), armazenamento,
+            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default), loginDocumentoAtivo = true)
+        vm.aoMudarEmail("12ABC34501DE35")
+        rule.setContent {
+            FrilaTheme { TelaEntradaComSenha(vm, aoAutenticar = {}, aoCriarConta = {},
+                aoRecuperarSenha = {}, aoEntrarDemonstracao = {}) }
+        }
+        rule.onNodeWithText(br.com.frila.core.rede.DocumentoLogin.ROTULO).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("12.ABC.345/01DE-35").assertIsDisplayed()
+        rule.onNodeWithText(br.com.frila.core.rede.DocumentoLogin.AVISO_EMAIL).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun definirSenhaPreservaMarcaDeSenhaNosDoisCamposDuranteRevelacao() {
         val armazenamento = ArmazenamentoDeSessaoEmMemoria()
         val vm = DefinirSenhaViewModel(servicoSemantica(armazenamento), armazenamento,
@@ -147,7 +162,7 @@ class TelasSenhaComposeTest {
         rule.onNodeWithText("E-mail").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Senha").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Entrar").assertIsDisplayed()
-        rule.onNodeWithText("Esqueci ou ainda não tenho senha").performScrollTo().performClick()
+        rule.onNodeWithText("Esqueci minha senha").performScrollTo().performClick()
         rule.onNodeWithText("Criar conta").performScrollTo().performClick()
         rule.onNodeWithText("Entrar em modo demonstração").performScrollTo().performClick()
 

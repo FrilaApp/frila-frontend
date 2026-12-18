@@ -18,10 +18,12 @@ data class UsuarioDto(
     @SerialName("id") val id: String,
     @SerialName("perfil") val perfil: String,
     @SerialName("nome") val nome: String,
-    @SerialName("telefone") val telefone: String,
+    @SerialName("telefone") val telefone: String? = null,
     @SerialName("email") val email: String,
     @SerialName("nascimento") val nascimento: String,
     @SerialName("estado") val estado: String,
+    @SerialName("falta_documento") val faltaDocumento: Boolean? = null,
+    @SerialName("documento_mascarado") val documentoMascarado: String? = null,
 )
 
 /** Quem é a conta que acabou de entrar (RF01, UC09, UC10). */
@@ -30,6 +32,17 @@ class ServicoConta(private val provedorDeCliente: () -> ClienteSupabase) {
 
     /** Lido a cada chamada: após `GestorClienteKtor.recriar()` o cliente anterior está fechado. */
     private val cliente: ClienteSupabase get() = provedorDeCliente()
+
+    suspend fun informarDocumento(documento: String): UsuarioDto {
+        val resposta = cliente.http.post(cliente.urlRpc("informar_documento")) {
+            contentType(ContentType.Application.Json)
+            setBody(InformarDocumentoDto(documento))
+        }
+        return cliente.corpoOuErro<UsuarioDto>(resposta).also { _versaoDocumento.value++ }
+    }
+
+    private val _versaoDocumento = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val versaoDocumento: kotlinx.coroutines.flow.StateFlow<Int> = _versaoDocumento
 
     /** JSON bruto do titular: o cliente autenticado mapeia erros sem decodificar os dados pessoais. */
     suspend fun exportarMeusDados(): ByteArray {

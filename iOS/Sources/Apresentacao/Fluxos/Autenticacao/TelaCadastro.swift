@@ -11,8 +11,8 @@ public struct TelaCadastro: View {
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @FocusState private var focoNoNome: Bool
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
-    @State private var telefoneEmEdicao = false
     @State private var nascimentoEmEdicao = false
+    @State private var cpfEmEdicao = false
     @Bindable var viewModel: CadastroViewModel
     var aoConcluir: (DestinoAposEntrada) -> Void
 
@@ -55,14 +55,14 @@ public struct TelaCadastro: View {
                 viewModel.erro = nil
             }
         }
-        .onChange(of: viewModel.telefone) { _, _ in
-            if viewModel.campoComErro == .telefone {
+        .onChange(of: viewModel.nascimentoTexto) { _, _ in
+            if viewModel.campoComErro == .nascimento {
                 viewModel.campoComErro = nil
                 viewModel.erro = nil
             }
         }
-        .onChange(of: viewModel.nascimentoTexto) { _, _ in
-            if viewModel.campoComErro == .nascimento {
+        .onChange(of: viewModel.documento) { _, _ in
+            if viewModel.campoComErro == .documento {
                 viewModel.campoComErro = nil
                 viewModel.erro = nil
             }
@@ -74,6 +74,7 @@ public struct TelaCadastro: View {
             }
         }
         .frilaKeyboardDismissScope()
+        .frilaRegistrarAberturaDeLinkUITest()
     }
 
     /// A mensagem do erro e o botão, juntos: ancorados embaixo, ou no fim do conteúdo com texto grande.
@@ -143,7 +144,7 @@ public struct TelaCadastro: View {
 
             // Aviso de perfil fixo na conta (RN25)
             AvisoFrila(
-                "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail. O telefone pode ser o mesmo.",
+                "**O perfil fica fixo nesta conta.** Para usar o outro lado, crie outra conta, com outro e-mail.",
                 tom: .alerta
             )
             .accessibilityIdentifier("cadastro-aviso-fixo")
@@ -170,35 +171,6 @@ public struct TelaCadastro: View {
             .id(CadastroViewModel.CampoCadastro.nome)
 
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                rotuloDoCampo("Telefone com WhatsApp")
-
-                CampoMascara(
-                    texto: $viewModel.telefone,
-                    placeholder: String(localized: "(61) 9 0000-0000", bundle: bundleApresentacao),
-                    rotuloAcessibilidade: String(localized: "Telefone com WhatsApp", bundle: bundleApresentacao),
-                    identificadorAcessibilidade: "cadastro-telefone",
-                    teclado: .phonePad,
-                    tipoConteudo: .telephoneNumber,
-                    emEdicao: $telefoneEmEdicao,
-                    formatar: CadastroViewModel.formatarTelefone
-                )
-                .caixaDoCampoFrila(emFoco: telefoneEmEdicao)
-                .accessibilityLabel(Text("Telefone com WhatsApp", bundle: bundleApresentacao))
-                .frilaFormField(id: "cadastro-telefone", isFocused: telefoneEmEdicao, onDismiss: { telefoneEmEdicao = false })
-                .accessibilityIdentifier("cadastro-telefone")
-
-                if viewModel.campoComErro == .telefone, let erro = viewModel.erro {
-                    textoDeErroDoCampo(erro, identificador: "cadastro-erro-telefone")
-                }
-
-                Text("A outra parte só vê o seu número depois que o turno é confirmado.", bundle: bundleApresentacao)
-                    .font(FrilaTipo.legenda)
-                    .foregroundStyle(FrilaCor.textoSecundario)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .id(CadastroViewModel.CampoCadastro.telefone)
-
-            VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 rotuloDoCampo("Data de nascimento")
 
                 CampoMascara(
@@ -211,7 +183,7 @@ public struct TelaCadastro: View {
                     emEdicao: $nascimentoEmEdicao,
                     formatar: CadastroViewModel.formatarDataNascimento
                 )
-                .caixaDoCampoFrila(emFoco: nascimentoEmEdicao)
+                .caixaDoCampoFrila(emFoco: nascimentoEmEdicao) { nascimentoEmEdicao = true }
                 .accessibilityLabel(Text("Data de nascimento", bundle: bundleApresentacao))
                 .frilaFormField(id: "cadastro-nascimento", isFocused: nascimentoEmEdicao, onDismiss: { nascimentoEmEdicao = false })
                 .accessibilityIdentifier("cadastro-nascimento")
@@ -233,6 +205,31 @@ public struct TelaCadastro: View {
                 }
             }
             .id(CadastroViewModel.CampoCadastro.nascimento)
+
+            if viewModel.perfil == .profissional, viewModel.documentoProfissionalObrigatorio {
+                VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                    rotuloDoCampo("CPF")
+                    CampoMascara(
+                        texto: $viewModel.documento,
+                        placeholder: String(localized: "000.000.000-00", bundle: bundleApresentacao),
+                        rotuloAcessibilidade: String(localized: "CPF", bundle: bundleApresentacao),
+                        identificadorAcessibilidade: "cadastro-documento",
+                        teclado: .numberPad,
+                        tipoConteudo: nil,
+                        emEdicao: $cpfEmEdicao,
+                        formatar: { texto, _ in CadastroViewModel.formatarCPF(texto) }
+                    )
+                    .caixaDoCampoFrila(emFoco: cpfEmEdicao) { cpfEmEdicao = true }
+                    .accessibilityLabel(Text("CPF", bundle: bundleApresentacao))
+                    .frilaFormField(id: "cadastro-documento", isFocused: cpfEmEdicao, onDismiss: { cpfEmEdicao = false })
+                    .accessibilityIdentifier("cadastro-documento")
+
+                    if viewModel.campoComErro == .documento, let erro = viewModel.erro {
+                        textoDeErroDoCampo(erro, identificador: "cadastro-erro-documento")
+                    }
+                }
+                .id(CadastroViewModel.CampoCadastro.documento)
+            }
         }
     }
 

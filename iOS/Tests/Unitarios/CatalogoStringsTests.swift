@@ -308,7 +308,7 @@ struct CatalogoStringsTests {
             "Turnos avulsos no DF, perto de você.",
             "E-mail",
             "voce@exemplo.com",
-            "Sem senha e sem SMS: você entra com um código enviado ao seu e-mail.",
+            "Confirmamos seu e-mail com um código de 6 dígitos uma única vez. Depois você cria sua senha para os próximos acessos.",
             "Enviar código",
             "Ao continuar, você aceita os [Termos de Uso](https://frila.netlify.app/termos) e a [Política de Privacidade](https://frila.netlify.app/privacidade).",
             "Ao continuar, você aceita os [Termos de Uso](https://frilabr.com/termos) e a [Política de Privacidade](https://frilabr.com/privacidade).",

@@ -3,6 +3,7 @@ package br.com.frila.app
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,10 @@ import br.com.frila.core.designsystem.tema.FrilaRaios
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import kotlinx.coroutines.launch
+
+/** Abre o discador com o número já digitado (`ACTION_DIAL`: a pessoa decide ligar; o app não precisa da permissão de chamada). */
+internal fun intentParaLigar(numero: String): Intent =
+    Intent(Intent.ACTION_DIAL, Uri.parse("tel:$numero")).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
 
 /**
  * Abre [intent] em outro app (e-mail, discador, navegador). Devolve `false` quando o aparelho não tem quem o trate
@@ -60,6 +65,12 @@ data class AvisoDeAberturaExterna(val mensagem: String, val paraCopiar: String? 
         val semNavegadorParaEntrar = AvisoDeAberturaExterna(
             "Não encontramos um navegador neste aparelho para entrar com o Google ou a Apple. " +
                 "Ative ou instale um navegador e tente de novo, ou entre com e-mail e senha.",
+        )
+
+        /** Os ajustes de notificação do Frila não abriram (cartão W8MrGF1E): o aviso diz o caminho pelo próprio aparelho. */
+        val semAjustesDeNotificacao = AvisoDeAberturaExterna(
+            "Não conseguimos abrir os ajustes de notificação. Abra as configurações do aparelho, vá em Apps, depois em Frila, " +
+                "e ative as notificações.",
         )
 
         /** Sobrevive à rotação e à morte do processo com o diálogo aberto. */

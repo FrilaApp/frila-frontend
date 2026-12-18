@@ -78,7 +78,7 @@ struct FluxoDoContratanteTests {
     func contaNovaEmMemoria() async throws {
         let api = ApiClienteEmMemoria(cenario: .primeiroAcesso)
         let conta = try Self.conta()
-        _ = try await api.criarConta(CadastroConta(nome: conta.nome, telefone: conta.telefone,
+        _ = try await api.criarConta(CadastroConta(nome: conta.nome,
                                                    nascimento: conta.nascimento, perfil: .contratante,
                                                    versaoTermos: "1"))
         #expect(try await api.meusEstabelecimentos().isEmpty)
@@ -90,7 +90,7 @@ struct FluxoDoContratanteTests {
     @Test("Fluxo do contratante e cadastro de estabelecimento aceitam fila nula")
     func primeiroAcessoComFilaNula() throws {
         let api = ApiClienteEmMemoria(cenario: .primeiroAcesso)
-        let telaCadastro = TelaCadastroEstabelecimento(api: api, fila: nil, responsavelNome: "Responsável", responsavelTelefone: "(61) 98888-7777")
+        let telaCadastro = TelaCadastroEstabelecimento(api: api, fila: nil, responsavelNome: "Responsável")
         _ = telaCadastro
         let fluxo = FluxoDoContratante(api: api, fila: nil, sair: {})
         _ = fluxo

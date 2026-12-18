@@ -77,6 +77,7 @@ public struct EntradaDoCodigo: View {
                         .accessibilityIdentifier("fechar-entrada-do-codigo")
                 }
             }
+            .frilaBarraOkNoTeclado(quando: campoEmFoco) { campoEmFoco = false }
         }
         .presentationCornerRadius(FrilaRaio.folha)
         .presentationDragIndicator(.visible)

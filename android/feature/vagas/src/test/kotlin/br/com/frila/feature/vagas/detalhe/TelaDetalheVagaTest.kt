@@ -2,10 +2,12 @@ package br.com.frila.feature.vagas.detalhe
 
 import android.content.Intent
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -110,7 +112,7 @@ class TelaDetalheVagaTest {
         return DetalheVagaViewModel(
             vaga = vaga,
             servicoVagas = ServicoVagas(cliente),
-            escopo = CoroutineScope(Dispatchers.Default),
+            escopo = CoroutineScope(Dispatchers.Unconfined),
         )
     }
 
@@ -127,7 +129,7 @@ class TelaDetalheVagaTest {
 
         compose.onNodeWithText("Garçom").assertIsDisplayed()
         compose.onNodeWithText("Bar do Zé").assertIsDisplayed()
-        compose.onNodeWithText("Modo urgência: confirmação na hora").assertIsDisplayed()
+        compose.onNodeWithText("Se aceitar, o turno é seu.").assertIsDisplayed()
         // Sem rótulo: o ícone basta na leitura (o local e a região na mesma linha, a distância logo abaixo).
         compose.onNode(hasText("SQN 108, Asa Norte", substring = true)).assertExists()
         compose.onNode(hasText("4,2 km", substring = true)).assertExists()
@@ -135,9 +137,10 @@ class TelaDetalheVagaTest {
         compose.onNode(hasText("160,00", substring = true)).assertExists()
 
         // Benefícios e acessibilidade
-        compose.onNodeWithText("Inclui").assertExists()
-        compose.onNodeWithContentDescription("Refeição: incluído").assertExists()
-        compose.onNodeWithContentDescription("Transporte: não incluído").assertExists()
+        compose.onNodeWithText("O que está incluso").assertExists()
+        compose.onNodeWithText("Refeição: Sim").assertExists()
+        compose.onNodeWithText("Transporte: Não").assertExists()
+        compose.onNodeWithText("Material: Não precisa levar").assertExists()
 
         // Botão de candidatura
         compose.onNodeWithText("Candidatar-se").assertExists().assertIsEnabled().assertHasClickAction()
@@ -154,12 +157,50 @@ class TelaDetalheVagaTest {
             }
         }
 
-        compose.onNodeWithText("Modo seleção: contratante escolhe depois").assertIsDisplayed()
+        compose.onNodeWithText("O estabelecimento escolhe entre os interessados.").assertIsDisplayed()
         compose.onNodeWithText("Candidatar-se").assertExists().assertIsEnabled()
     }
 
     @Test
-    fun `ao candidatar-se em modo urgencia confirma e exibe cartao de contato`() {
+    fun `ao candidatar-se em modo urgencia com contato nulo confirma e nao mostra contato`() {
+        runBlocking {
+            val respostaJson = """
+                {
+                  "estado": "confirmada",
+                  "candidatura_id": "c1",
+                  "posicao_id": "p1",
+                  "turno_id": "t1",
+                  "contato": null
+                }
+            """.trimIndent()
+            val vaga = criarVaga(modo = "urgencia")
+            val viewModel = criarViewModel(vaga, respostaJson = respostaJson)
+
+            compose.setContent {
+                FrilaTheme {
+                    TelaDetalheVaga(viewModel = viewModel)
+                }
+            }
+
+            viewModel.candidatar().join()
+            compose.waitForIdle()
+
+            // Mensagem de sucesso com LiveRegionMode.Polite para TalkBack
+            compose.onNodeWithText("Candidatura confirmada!")
+                .assertExists()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+            // Sem lugar para contato na tela
+            assertEquals(0, compose.onAllNodesWithText("Contato confirmado").fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodesWithText("Telefone", substring = true).fetchSemanticsNodes().size)
+
+            // Botão atualiza texto e fica desabilitado
+            compose.onNodeWithText("Candidatura confirmada").assertExists().assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun `mesmo que o servidor antigo mande contato na resposta confirmada a tela nao mostra contato`() {
         runBlocking {
             val respostaJson = """
                 {
@@ -185,18 +226,10 @@ class TelaDetalheVagaTest {
             viewModel.candidatar().join()
             compose.waitForIdle()
 
-            // Mensagem de sucesso com LiveRegionMode.Polite para TalkBack
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.")
-                .assertExists()
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-
-            // Contato confirmado visível
-            compose.onNodeWithText("Contato confirmado").assertExists()
-            compose.onNodeWithText("Nome: Zé da Silva").assertExists()
-            compose.onNodeWithText("Telefone: 61988887777").assertExists()
-
-            // Botão atualiza texto e fica desabilitado
-            compose.onNodeWithText("Candidatura confirmada").assertExists().assertIsNotEnabled()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
+            assertEquals(0, compose.onAllNodesWithText("Contato confirmado").fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodesWithText("Nome: Zé da Silva").fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodesWithText("Telefone: 61988887777").fetchSemanticsNodes().size)
         }
     }
 
@@ -349,7 +382,7 @@ class TelaDetalheVagaTest {
             assertEquals(1, pedidos)
             assertEquals(concedida, resultado)
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.").assertExists()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
         }
     }
 
@@ -417,7 +450,7 @@ class TelaDetalheVagaTest {
             assertEquals(0, pedidosLauncher)
             assertEquals(false, resultadoRecebido)
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.").assertExists()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
         }
     }
 
@@ -483,7 +516,7 @@ class TelaDetalheVagaTest {
             vm.candidatar().join()
             compose.waitForIdle()
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.").assertExists()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
         }
     }
 
@@ -515,7 +548,7 @@ class TelaDetalheVagaTest {
             compose.waitForIdle()
 
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
-            compose.onNodeWithText("Candidatura confirmada! Confira o contato abaixo.").assertExists()
+            compose.onNodeWithText("Candidatura confirmada!").assertExists()
         }
     }
 
@@ -614,7 +647,7 @@ class TelaDetalheVagaTest {
                     TelaDetalheVaga(
                         viewModel = viewModel,
                         verificarPermissaoNotificacao = { false },
-                        aoNavegarParaConfirmada = { _, _ -> navegacoesConfirmadas++ },
+                        aoNavegarParaConfirmada = { _ -> navegacoesConfirmadas++ },
                     )
                 }
                 if (passo < 0) Unit
@@ -683,7 +716,7 @@ class TelaDetalheVagaTest {
             apiKey = "chave-teste",
             engine = MockEngine { respond(resposta, status, headersOf(HttpHeaders.ContentType, "application/json")) },
         )
-        return DetalheVagaViewModel(vaga = criarVaga(), servicoVagas = ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Default))
+        return DetalheVagaViewModel(vaga = criarVaga(), servicoVagas = ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Unconfined))
     }
 
     @Test
@@ -694,8 +727,8 @@ class TelaDetalheVagaTest {
         // Na hora: o que o feed trouxe.
         compose.onNodeWithText("Bar do Zé").assertIsDisplayed()
         // Depois da leitura: o que a lista não traz.
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Responsável no local", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasText("Responsável no local: Procure a gerente no balcão")).performScrollTo().assertIsDisplayed()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("Quem recebe: Procure a gerente no balcão")).performScrollTo().assertIsDisplayed()
         compose.onNode(hasText("Observações: Chegar 15 minutos antes")).performScrollTo().assertIsDisplayed()
         compose.onNode(hasText("Traje: Camisa preta")).assertExists()
         compose.onNodeWithText("Bar do Zé").assertExists()
@@ -712,7 +745,7 @@ class TelaDetalheVagaTest {
         compose.waitForIdle()
 
         compose.onNodeWithText("Bar do Zé").assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText("Responsável no local", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Não foi possível", substring = true).fetchSemanticsNodes().size)
         compose.onNodeWithText("Candidatar-se").assertExists()
     }
@@ -724,7 +757,7 @@ class TelaDetalheVagaTest {
             vaga = criarVaga(),
             servicoVagas = ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("") })),
             detalhe = vagaDoServidor(participaRateio = participaRateio),
-            escopo = CoroutineScope(Dispatchers.Default),
+            escopo = CoroutineScope(Dispatchers.Unconfined),
         )
         compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = vm) } }
     }
@@ -744,7 +777,7 @@ class TelaDetalheVagaTest {
     @Test
     fun `quando a casa nao disse o rateio, a linha nao aparece`() {
         montarComDetalhe(participaRateio = null)
-        compose.onNode(hasText("Responsável no local", substring = true)).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("Quem recebe", substring = true)).performScrollTo().assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Rateio dos 10%", substring = true).fetchSemanticsNodes().size)
     }
 
@@ -752,6 +785,37 @@ class TelaDetalheVagaTest {
     fun `aberta pela lista, sem o detalhe do servidor, a tela nao inventa o rateio`() {
         compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(criarVaga())) } }
         assertEquals(0, compose.onAllNodesWithText("Rateio dos 10%", substring = true).fetchSemanticsNodes().size)
+    }
+
+    // ---- 3k9E6ojp: tocar no nome da casa abre o perfil público, uma vez só ----
+
+    @Test
+    fun `tocar no nome da casa abre o perfil dela uma vez, mesmo com dois toques`() {
+        val abertos = mutableListOf<String>()
+        val viewModel = criarViewModel(criarVaga())
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModel, aoAbrirPerfilDaCasa = { abertos += it }) } }
+
+        compose.onNodeWithTag(TAG_ABRIR_PERFIL_DA_CASA)
+            .assertHasClickAction()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assert(hasText("Bar do Zé"))
+            .performClick()
+        compose.onNodeWithTag(TAG_ABRIR_PERFIL_DA_CASA).performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf("e1"), abertos)
+    }
+
+    @Test
+    fun `sem o caminho do perfil o nome da casa e so titulo, sem toque`() {
+        val viewModel = criarViewModel(criarVaga())
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModel) } }
+
+        compose.onNodeWithTag(TAG_ABRIR_PERFIL_DA_CASA)
+            .assertHasNoClickAction()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assert(hasText("Bar do Zé"))
     }
 
     // ── A vaga aberta pelo feed que já não está disponível (DLjTVc2e, item 160) ──────────────────────────────────────
@@ -793,7 +857,7 @@ class TelaDetalheVagaTest {
     fun `vaga disponivel (publicada com posicao aberta) nao mostra o aviso e o botao segue`() {
         val json = ClienteSupabase.jsonFrila.encodeToString(br.com.frila.core.rede.VagaDto.serializer(), vagaDoServidor())
         compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe(json)) } }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Responsável no local", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty() }
 
         assertEquals(0, compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().size)
         compose.onNodeWithText("Candidatar-se").assertExists()
@@ -802,7 +866,7 @@ class TelaDetalheVagaTest {
     // ── O selo Aguardando resposta (DLjTVc2e, item 151) ───────────────────────────────────────────────────────────────
 
     private val respostaPendente = """{"estado": "pendente", "candidatura_id": "c1", "posicao_id": null, "turno_id": null, "contato": null}"""
-    private val respostaConfirmada = """{"estado": "confirmada", "candidatura_id": "c1", "posicao_id": "p1", "turno_id": "t1", "contato": {"nome": "Zé", "telefone": "61988887777"}}"""
+    private val respostaConfirmada = """{"estado": "confirmada", "candidatura_id": "c1", "posicao_id": "p1", "turno_id": "t1", "contato": null}"""
 
     private fun candidatarEm(modo: String, resposta: String): DetalheVagaViewModel {
         val viewModel = criarViewModel(criarVaga(modo = modo), respostaJson = resposta)
@@ -814,7 +878,7 @@ class TelaDetalheVagaTest {
     fun `por selecao, antes de candidatar mostra Por selecao e a frase da casa`() {
         candidatarEm("selecao", respostaPendente)
         compose.onNodeWithText("Por seleção").assertIsDisplayed()
-        compose.onNodeWithText("Modo seleção: contratante escolhe depois").assertIsDisplayed()
+        compose.onNodeWithText("O estabelecimento escolhe entre os interessados.").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Aguardando resposta").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Você se candidatou.").fetchSemanticsNodes().size)
     }
@@ -828,7 +892,7 @@ class TelaDetalheVagaTest {
         compose.onNodeWithText("Aguardando resposta").assertIsDisplayed()
         compose.onNodeWithText("Você se candidatou.").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Por seleção").fetchSemanticsNodes().size)
-        assertEquals(0, compose.onAllNodesWithText("Modo seleção: contratante escolhe depois").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("O estabelecimento escolhe entre os interessados.").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -850,7 +914,7 @@ class TelaDetalheVagaTest {
 
         compose.onNodeWithText("Urgência").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Aguardando resposta").fetchSemanticsNodes().size)
-        compose.onNodeWithText("Modo urgência: confirmação na hora").assertIsDisplayed()
+        compose.onNodeWithText("Se aceitar, o turno é seu.").assertIsDisplayed()
     }
 
     @Test
@@ -861,5 +925,75 @@ class TelaDetalheVagaTest {
 
         assertEquals(0, compose.onAllNodesWithText("Aguardando resposta").fetchSemanticsNodes().size)
         compose.onNodeWithText("Por seleção").assertIsDisplayed()
+    }
+
+    // ── O que está incluso (DLjTVc2e, item 153) ───────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `o grupo O que esta incluso mostra refeicao, transporte e material como o iOS`() {
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(criarVaga(incluiRefeicao = true, incluiTransporte = false, exigeMaterial = true))) } }
+
+        compose.onNodeWithText("O que está incluso").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Refeição: Sim").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Transporte: Não").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Material: Precisa levar").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `sem o detalhe do servidor o grupo nao inventa quem recebe nem o rateio`() {
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(criarVaga())) } }
+        assertEquals(0, compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Rateio dos 10%", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `os textos antigos Inclui e Material proprio exigido nao aparecem mais`() {
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(criarVaga())) } }
+        assertEquals(0, compose.onAllNodesWithText("Inclui").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Material próprio exigido", substring = true).fetchSemanticsNodes().size)
+    }
+
+    // ── "por pessoa" e "valor integral" (DLjTVc2e, item 154) ──────────────────────────────────────────────────────────
+
+    private fun conferirOValor(modo: String) {
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(criarVaga(modo = modo))) } }
+        compose.onNodeWithTag("valor-por-pessoa").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("por pessoa").assertIsDisplayed()
+        compose.onNodeWithText("O valor é integral: o Frila não desconta taxa do turno.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `em urgencia o valor vem com por pessoa e o aviso de valor integral`() = conferirOValor("urgencia")
+
+    @Test
+    fun `por selecao o valor vem com por pessoa e o aviso de valor integral`() = conferirOValor("selecao")
+
+    // ── O texto do modo (DLjTVc2e, item 152) ──────────────────────────────────────────────────────────────────────────
+
+    private fun notaDoModo(modo: String): String {
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(criarVaga(modo = modo))) } }
+        return compose.onNodeWithTag("nota-do-modo").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+    }
+
+    @Test
+    fun `em urgencia a frase e a nota sao as do iOS`() {
+        assertEquals(
+            "Se houver uma posição disponível e sua candidatura for válida, o turno é confirmado na hora, sem aprovação do contratante.",
+            notaDoModo("urgencia"),
+        )
+        compose.onNodeWithText("Se aceitar, o turno é seu.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `por selecao a frase e a nota sao as do iOS`() {
+        assertEquals("O estabelecimento escolhe entre os candidatos. Enviar a candidatura não confirma o turno.", notaDoModo("selecao"))
+        compose.onNodeWithText("O estabelecimento escolhe entre os interessados.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `os textos antigos do modo nao aparecem mais`() {
+        notaDoModo("selecao")
+        assertEquals(0, compose.onAllNodesWithText("Modo seleção", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Modo urgência", substring = true).fetchSemanticsNodes().size)
     }
 }

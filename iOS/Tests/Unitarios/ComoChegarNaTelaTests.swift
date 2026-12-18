@@ -22,14 +22,6 @@ private struct RelogioFixo: Relogio {
     let agora: Date
 }
 
-/// Falha o teste se a tela chamar `contato_do_turno`: o contato ficou fora do app.
-private final class ApiSemContato: ApiClienteEncaminhador, @unchecked Sendable {
-    override func contatoDoTurno(id: UUID) async throws -> Contato {
-        Issue.record("contato_do_turno não deve ser chamado")
-        throw ErroDaApi(codigo: .desconhecido)
-    }
-}
-
 /// O "Como chegar" de Meu turno (contato fora do app, Fase 1): o atalho do mapa usa o endereço da
 /// vaga, e nenhuma carga da tela pede o contato.
 @MainActor
@@ -40,7 +32,7 @@ struct ComoChegarNaTelaTests {
     @Test("O atalho do mapa abre o Apple Maps com o endereço do turno na busca")
     func atalhoDoMapa() async throws {
         let turno = try turno(inicio: instante(1), fim: instante(5), local: "CLN 203, Asa Norte")
-        let modelo = MeuTurnoViewModel(turno: turno, api: ApiSemContato(), relogio: RelogioFixo(agora: agora))
+        let modelo = MeuTurnoViewModel(turno: turno, api: ApiClienteEncaminhador(), relogio: RelogioFixo(agora: agora))
 
         let url = try #require(modelo.urlMapas)
         let componentes = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
@@ -52,7 +44,7 @@ struct ComoChegarNaTelaTests {
     @Test("Carregar a tela, com ou sem rede, nunca pede o contato do turno")
     func carregarNaoPedeContato() async throws {
         let turno = try turno(inicio: instante(-6), fim: instante(-2))
-        let modelo = MeuTurnoViewModel(turno: turno, api: ApiSemContato(), relogio: RelogioFixo(agora: agora))
+        let modelo = MeuTurnoViewModel(turno: turno, api: ApiClienteEncaminhador(), relogio: RelogioFixo(agora: agora))
 
         await modelo.carregar()
 

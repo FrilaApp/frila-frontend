@@ -84,7 +84,9 @@ class KoinDemonstracaoSoDebugTest : KoinTest {
         entrada.solicitarCodigo()?.join()
         assertTrue(pedidos.isEmpty(), "debug não solicita OTP para o domínio de teste: $pedidos")
 
-        get<CodigoViewModel> { parametersOf(email) }.aoMudarCodigo("123456")?.join()
+        val codigo = get<CodigoViewModel> { parametersOf(email) }
+        codigo.aoMudarCodigo("123456")
+        codigo.confirmarCodigo()?.join()
         assertEquals(listOf("/functions/v1/entrar-demonstracao"), pedidos)
     }
 
@@ -100,7 +102,8 @@ class KoinDemonstracaoSoDebugTest : KoinTest {
         assertTrue(entrada.estado.value.otpSolicitado)
 
         val codigo = get<CodigoViewModel> { parametersOf(email) }
-        codigo.aoMudarCodigo("123456")?.join()
+        codigo.aoMudarCodigo("123456")
+        codigo.confirmarCodigo()?.join()
         assertEquals(listOf("/auth/v1/otp", "/functions/v1/confirmar-dispositivo-otp"), pedidos)
         assertFalse(pedidos.any { it.contains("entrar-demonstracao") }, "release não chama a demonstração: $pedidos")
     }

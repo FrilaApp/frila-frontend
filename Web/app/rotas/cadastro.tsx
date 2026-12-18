@@ -1,17 +1,18 @@
+import { useState } from "react";
+import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
 import { Form, redirect, useNavigation } from "react-router";
 
 import { type CampoDoCadastro, criarConta, lerMinhaConta, type Perfil } from "../servidor/conta";
-import { apiDoUsuario } from "../servidor/deste-ambiente";
+import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
 import { registrarEvento } from "../servidor/eventos";
 import { exigirSessao } from "../servidor/guarda";
-import { telefoneParaE164 } from "../servidor/telefone";
 import { textos } from "../textos/pt-BR";
-import { VERSAO_DOS_TERMOS } from "../versao";
+import { VERSAO_DA_WEB, VERSAO_DOS_TERMOS } from "../versao";
 import type { Route } from "./+types/cadastro";
 
 type Campo = Exclude<CampoDoCadastro, "termos_versao"> | "aceite";
 type Erros = Partial<Record<Campo, string>> & { geral?: string };
-type Valores = { perfil: string; nome: string; telefone: string; nascimento: string };
+type Valores = { perfil: string; nome: string; nascimento: string };
 type Retorno = { erros: Erros; valores: Valores };
 
 const TERMOS = "https://frilabr.com/termos";
@@ -29,7 +30,7 @@ export async function loader({ context }: Route.LoaderArgs) {
     throw redirect("/");
   }
   // A versão dos termos vai no formulário: o aceite grava a versão que a pessoa viu, não a deste deploy.
-  return { email: sessao.email, indisponivel: conta.estado === "indisponivel", termosVersao: VERSAO_DOS_TERMOS };
+  return { documentoLigado: authDesteAmbiente()?.documentoLigado === true, email: sessao.email, indisponivel: conta.estado === "indisponivel", termosVersao: VERSAO_DOS_TERMOS };
 }
 
 export async function action({ request, context }: Route.ActionArgs): Promise<Retorno> {
@@ -38,31 +39,31 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const valores: Valores = {
     perfil: String(formulario.get("perfil") ?? ""),
     nome: String(formulario.get("nome") ?? "").trim().replace(/\s+/g, " "),
-    telefone: String(formulario.get("telefone") ?? "").trim(),
     nascimento: String(formulario.get("nascimento") ?? ""),
   };
 
   // Aqui só se confere se dá para montar o pedido. A regra (idade, nome aceito, versão dos termos) é do servidor.
   const erros: Erros = {};
+  const documentoLigado = authDesteAmbiente()?.documentoLigado === true;
+  const documento = String(formulario.get("documento") ?? "");
   const perfil = valores.perfil === "profissional" || valores.perfil === "contratante" ? (valores.perfil as Perfil) : null;
-  const telefone = telefoneParaE164(valores.telefone);
+  if (documentoLigado && valores.perfil === "profissional" && !formatoDocumentoValido(documento, true)) erros.documento = textos.documento.erros.documento_invalido;
   if (!perfil) erros.perfil = t.erros.perfil;
   if (valores.nome.length < 2) erros.nome = t.erros.nomeObrigatorio;
-  if (!telefone) erros.telefone = t.erros.telefone;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(valores.nascimento)) erros.nascimento = t.erros.nascimentoObrigatorio;
   if (formulario.get("aceite") !== "sim") erros.aceite = t.erros.aceite;
   // Termos mudaram depois que a página abriu (ou a versão não veio): não grava; a tela volta com os atuais.
   else if (formulario.get("termos_versao") !== VERSAO_DOS_TERMOS) erros.aceite = t.erros.termosMudaramNaTela;
-  if (!perfil || !telefone || Object.keys(erros).length > 0) {
+  if (!perfil || Object.keys(erros).length > 0) {
     return { erros, valores };
   }
 
   const resultado = await criarConta(apiDoUsuario(sessao), {
     perfil,
     nome: valores.nome,
-    telefone,
     nascimento: valores.nascimento,
     termos_versao: VERSAO_DOS_TERMOS,
+    ...(documentoLigado && perfil === "profissional" ? { documento: normalizarDocumento(documento), plataforma: "web" as const, versao_app: VERSAO_DA_WEB } : {}),
   });
   if (resultado.ok || resultado.motivo === "ja_existe") {
     if (resultado.ok) registrarEvento(sessao, "cadastro_concluido");
@@ -71,14 +72,17 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   if (resultado.motivo === "sem_sessao") {
     throw redirect("/entrar");
   }
+  if (resultado.motivo === "documento_ja_em_uso" || resultado.motivo === "documento_invalido") {
+    return { erros: { documento: textos.documento.erros[resultado.motivo] }, valores };
+  }
   if (resultado.motivo === "menor_de_idade") {
     return { erros: { nascimento: t.erros.menorDeIdade }, valores };
   }
   if (resultado.motivo === "campo") {
     const doServidor: Record<CampoDoCadastro, Erros> = {
+      documento: { documento: textos.documento.erros.documento_invalido },
       perfil: { perfil: t.erros.perfil },
       nome: { nome: resultado.tipo === "obrigatorio" ? t.erros.nomeObrigatorio : t.erros.nomeInvalido },
-      telefone: { telefone: t.erros.telefone },
       nascimento: { nascimento: resultado.tipo === "obrigatorio" ? t.erros.nascimentoObrigatorio : t.erros.nascimentoInvalido },
       termos_versao: { geral: t.erros.termosDesatualizados },
     };
@@ -103,7 +107,9 @@ function Aviso({ id, texto }: { id: string; texto?: string }) {
 export default function Cadastro({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
   const erros = actionData?.erros ?? {};
-  const valores = actionData?.valores ?? { perfil: "", nome: "", telefone: "", nascimento: "" };
+  const valores = actionData?.valores ?? { perfil: "", nome: "", nascimento: "" };
+
+  const [perfilEscolhido, escolherPerfil] = useState(valores.perfil);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
@@ -125,7 +131,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
           </p>
           {(["contratante", "profissional"] as const).map((opcao) => (
             <label key={opcao} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
-              <input type="radio" name="perfil" value={opcao} defaultChecked={valores.perfil === opcao} className="size-5" required />
+              <input type="radio" name="perfil" value={opcao} defaultChecked={valores.perfil === opcao} onChange={() => escolherPerfil(opcao)} className="size-5" required />
               <span>
                 <strong>{textos.conta.perfil[opcao]}</strong>: {t.opcoesDoPerfil[opcao]}
               </span>
@@ -133,6 +139,16 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
           ))}
           <Aviso id="erro-perfil" texto={erros.perfil} />
         </fieldset>
+
+        {loaderData.documentoLigado && perfilEscolhido === "profissional" ? (
+          <label className={classeDoRotulo} htmlFor="documento">
+            {textos.documento.cpf}
+            <input id="documento" name="documento" type="text" inputMode="numeric" autoComplete="off" required className={classeDoCampo}
+              onBlur={(evento) => { evento.currentTarget.value = mascararDocumento(evento.currentTarget.value); }} aria-invalid={Boolean(erros.documento)} aria-describedby={erros.documento ? "erro-documento" : undefined} />
+            <Aviso id="erro-documento" texto={erros.documento} />
+            {erros.documento === textos.documento.erros.documento_ja_em_uso ? <a href="mailto:suporte@frilabr.com" className="underline">{textos.documento.suporte}</a> : null}
+          </label>
+        ) : null}
 
         <label className={classeDoRotulo} htmlFor="nome">
           {t.nome}
@@ -148,26 +164,6 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
             className={classeDoCampo}
           />
           <Aviso id="erro-nome" texto={erros.nome} />
-        </label>
-
-        <label className={classeDoRotulo} htmlFor="telefone">
-          {t.telefone}
-          <span id="ajuda-telefone" className="text-sm font-normal text-tinta-suave">
-            {t.ajudaDoTelefone}
-          </span>
-          <input
-            id="telefone"
-            name="telefone"
-            type="tel"
-            autoComplete="tel-national"
-            inputMode="tel"
-            required
-            defaultValue={valores.telefone}
-            aria-invalid={erros.telefone ? true : undefined}
-            aria-describedby={erros.telefone ? "erro-telefone ajuda-telefone" : "ajuda-telefone"}
-            className={classeDoCampo}
-          />
-          <Aviso id="erro-telefone" texto={erros.telefone} />
         </label>
 
         <label className={classeDoRotulo} htmlFor="nascimento">
