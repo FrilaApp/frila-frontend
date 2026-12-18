@@ -74,6 +74,7 @@ public struct TelaCadastro: View {
             }
         }
         .frilaKeyboardDismissScope()
+        .frilaRegistrarAberturaDeLinkUITest()
     }
 
     /// A mensagem do erro e o botão, juntos: ancorados embaixo, ou no fim do conteúdo com texto grande.
@@ -182,7 +183,7 @@ public struct TelaCadastro: View {
                     emEdicao: $nascimentoEmEdicao,
                     formatar: CadastroViewModel.formatarDataNascimento
                 )
-                .caixaDoCampoFrila(emFoco: nascimentoEmEdicao)
+                .caixaDoCampoFrila(emFoco: nascimentoEmEdicao) { nascimentoEmEdicao = true }
                 .accessibilityLabel(Text("Data de nascimento", bundle: bundleApresentacao))
                 .frilaFormField(id: "cadastro-nascimento", isFocused: nascimentoEmEdicao, onDismiss: { nascimentoEmEdicao = false })
                 .accessibilityIdentifier("cadastro-nascimento")
@@ -218,7 +219,7 @@ public struct TelaCadastro: View {
                         emEdicao: $cpfEmEdicao,
                         formatar: { texto, _ in CadastroViewModel.formatarCPF(texto) }
                     )
-                    .caixaDoCampoFrila(emFoco: cpfEmEdicao)
+                    .caixaDoCampoFrila(emFoco: cpfEmEdicao) { cpfEmEdicao = true }
                     .accessibilityLabel(Text("CPF", bundle: bundleApresentacao))
                     .frilaFormField(id: "cadastro-documento", isFocused: cpfEmEdicao, onDismiss: { cpfEmEdicao = false })
                     .accessibilityIdentifier("cadastro-documento")

@@ -113,6 +113,7 @@ public struct TelaEntrada: View {
             }
         }
         .frilaKeyboardDismissScope()
+        .frilaRegistrarAberturaDeLinkUITest()
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tecladoAberto = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tecladoAberto = false }
         #if DEBUG || FRILA_BETA
