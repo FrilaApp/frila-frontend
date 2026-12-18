@@ -150,6 +150,21 @@ describe("APP-01..08: documento nas rotas Web", () => {
     expect((await capturar(() => carregarDocumento(args({}, "/app/conta/documento", true))) as Response).headers.get("Location")).toBe("/");
   });
 
+  it.each([
+    ["contratante", "Informe seu CPF. Se você vai cadastrar uma casa, pode informar o CNPJ dela. Se foi convidado para uma casa, use o seu CPF.", "CPF ou CNPJ",
+      "Este documento já está em uso. Se você foi convidado para uma casa, informe o seu CPF pessoal. Se acha que é engano, fale com suporte@frilabr.com."],
+    ["profissional", "Precisamos do documento da sua conta para continuar. Profissional informa CPF; contratante pode informar CPF ou CNPJ.", "CPF (obrigatório para profissional)",
+      "Este documento já está em uso. Se acha que é engano, fale com suporte@frilabr.com."],
+  ])("texto da tela obrigatória e do 409 para %s", async (perfil, apoio, rotulo, emUso) => {
+    mundo.env.LOGIN_DOCUMENTO = "ligado"; mundo.perfil = perfil;
+    const dados = await carregarDocumento(args({}, "/app/conta/documento", true));
+    const html = await tela(Documento, dados);
+    expect(html).toContain("Informe seu documento"); expect(html).toContain(apoio); expect(html).toContain(rotulo);
+    mundo.documentoStatus = 409; mundo.documentoCode = "documento_ja_em_uso";
+    const conflito = await tela(Documento, dados, await informar(args({ documento: "11144477735" }, "/app/conta/documento", true)));
+    expect(conflito).toContain(emUso); expect(conflito).toContain("mailto:suporte@frilabr.com");
+  });
+
   it("middleware cobra logo após checkout e flag OFF não consulta minha_conta", async () => {
     mundo.env.LOGIN_DOCUMENTO = "ligado";
     const id = "11111111-1111-4111-8111-111111111111";

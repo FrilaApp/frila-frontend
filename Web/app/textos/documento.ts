@@ -6,6 +6,8 @@ export const documento = {
   tituloDaAba: "Informe seu documento · Frila",
   titulo: "Informe seu documento",
   corpo: "Precisamos do documento da sua conta para continuar. Profissional informa CPF; contratante pode informar CPF ou CNPJ.",
+  /** Apoio do contratante (CPF dele, CNPJ da casa que vai cadastrar, ou CPF pessoal se foi convidado). */
+  corpoContratante: "Informe seu CPF. Se você vai cadastrar uma casa, pode informar o CNPJ dela. Se foi convidado para uma casa, use o seu CPF.",
   campo: "CPF ou CNPJ",
   salvar: "Salvar e continuar",
   salvando: "Salvando…",
@@ -13,6 +15,11 @@ export const documento = {
   excluir: "Excluir conta",
   suporte: "Falar com o suporte",
   avisoEmail: "Se mais de uma conta usa este documento, entre com o e-mail",
+  /** 409 `documento_ja_em_uso` na tela obrigatória. O `erros.documento_ja_em_uso` abaixo segue no cadastro. */
+  emUso: {
+    profissional: "Este documento já está em uso. Se acha que é engano, fale com suporte@frilabr.com.",
+    contratante: "Este documento já está em uso. Se você foi convidado para uma casa, informe o seu CPF pessoal. Se acha que é engano, fale com suporte@frilabr.com.",
+  },
   erros: {
     documento_invalido: "Confira o documento informado e tente novamente.",
     documento_ja_em_uso: "Este documento já está em uso. Fale com o suporte para resolver.",

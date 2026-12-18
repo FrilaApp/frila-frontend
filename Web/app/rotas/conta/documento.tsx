@@ -40,10 +40,11 @@ export async function action({ context, request }: Route.ActionArgs) {
 export default function Documento({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
   const erro = actionData?.erro ?? (loaderData.indisponivel ? "indisponivel" : null);
+  const mensagem = erro === "documento_ja_em_uso" ? (loaderData.profissional ? t.emUso.profissional : t.emUso.contratante) : erro ? t.erros[erro] : null;
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      <p>{t.corpo}</p>
+      <p>{loaderData.profissional || loaderData.indisponivel ? t.corpo : t.corpoContratante}</p>
       <Form method="post" className="flex flex-col gap-4" noValidate>
         <label className="flex flex-col gap-2 font-semibold" htmlFor="documento">
           {loaderData.profissional ? t.cpf : t.campo}
@@ -52,7 +53,7 @@ export default function Documento({ loaderData, actionData }: Route.ComponentPro
             onBlur={(evento) => { evento.currentTarget.value = mascararDocumento(evento.currentTarget.value); }}
             className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg" />
         </label>
-        {erro ? <p id="erro-documento" role="alert">{t.erros[erro]}</p> : null}
+        {mensagem ? <p id="erro-documento" role="alert">{mensagem}</p> : null}
         {erro ? <a href="mailto:suporte@frilabr.com" className="min-h-11 font-semibold underline">{t.suporte}</a> : null}
         <button type="submit" disabled={enviando} className="min-h-12 rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60">
           {enviando ? t.salvando : t.salvar}
