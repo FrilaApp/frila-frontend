@@ -58,8 +58,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         valor.typeText("200")
         let confirmo = app.switches["busca-confirmo-total"]
         XCTAssertTrue(confirmo.waitForExistence(timeout: 5))
-        // O centro da linha não aciona o switch: toca no lado dele (como na chamada direta).
-        confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        ligarConfirmo(confirmo)
         let enviar = app.buttons["busca-enviar-chamadas"]
         for _ in 0..<4 where !(enviar.exists && enviar.isHittable) { app.swipeUp() }
         XCTAssertTrue(enviar.waitForExistence(timeout: 5))
@@ -74,7 +73,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     // MARK: B-124
 
     /// Na folha de chamada da busca o valor fora da faixa de referência avisa e não trava o envio.
-    private func avisarValorForaDaFaixaSemTravar(ax5: Bool) throws {
+    private func avisarValorForaDaFaixaSemTravar(ax5: Bool, auditar: Bool = true) throws {
         let app = abrir(cenario + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
         abrirABusca(app)
         buscar(app)
@@ -106,21 +105,35 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         // ficar inteiro acima dele, e cobra isso antes de auditar.
         func limite() -> CGFloat {
             let teclado = app.keyboards.firstMatch
-            return teclado.exists ? teclado.frame.minY : app.windows.firstMatch.frame.maxY
+            // Reserva 60 pt para a barra/pílula "OK" acima do teclado numérico, evitando sobreposição na auditoria de contraste.
+            return teclado.exists ? teclado.frame.minY - 60 : app.windows.firstMatch.frame.maxY
         }
         for _ in 0..<10 where !(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8) {
             let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.45))
             de.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.30)))
         }
         XCTAssertTrue(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8, "o aviso fica inteiro à vista: \(aviso.frame)")
-        salvar(app, "busca-aviso-valor-alto-\(ax5 ? "ax5" : "padrao")")
-        try app.performAccessibilityAudit(for: [.dynamicType, .textClipped, .contrast]) { achado in
-            achado.element?.identifier != "aviso-valor-busca"
+        if auditar {
+            salvar(app, "busca-aviso-valor-alto-\(ax5 ? "ax5" : "padrao")")
+            // As auditorias de Dynamic Type e de texto cortado mexem na folha, que volta a rolar até o campo em foco: juntas,
+            // o contraste era medido com o aviso já meio coberto pelo teclado. Contraste primeiro e sozinho, com o aviso inteiro.
+            let soOAviso: (XCUIAccessibilityAuditIssue) -> Bool = { $0.element?.identifier != "aviso-valor-busca" }
+            try app.performAccessibilityAudit(for: [.contrast], soOAviso)
+            XCTAssertTrue(aviso.frame.minY > 140 && aviso.frame.maxY < limite() - 8, "o contraste foi medido com o aviso inteiro: \(aviso.frame)")
+            try app.performAccessibilityAudit(for: [.dynamicType, .textClipped], soOAviso)
         }
 
         let confirmo = app.switches["busca-confirmo-total"]
         XCTAssertTrue(procurar(confirmo, em: app))
-        confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        // Depois da auditoria a folha ainda pode estar se ajustando: só toca com a chave parada.
+        XCTAssertTrue(esperarParar(confirmo), "a folha assenta antes do toque em Confirmo")
+        ligarConfirmo(confirmo)
+        let tecladoFechou = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: app.keyboards.firstMatch
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [tecladoFechou], timeout: 3), .completed, "tocar em Confirmo deve fechar o teclado no 1º toque")
+        XCTAssertEqual(confirmo.value as? String, "1", "o mesmo toque que fecha o teclado liga Confirmo")
         let enviar = app.buttons["busca-enviar-chamadas"]
         XCTAssertTrue(procurar(enviar, em: app))
         // O `procurar` se contenta com o elemento existir: antes de tocar, o botão tem de estar mesmo tocável.
@@ -144,6 +157,16 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
 
     func testValorForaDaFaixaAvisaSemTravarOEnvio() throws { try avisarValorForaDaFaixaSemTravar(ax5: false) }
     func testValorForaDaFaixaAvisaSemTravarOEnvioEmAX5() throws { try avisarValorForaDaFaixaSemTravar(ax5: true) }
+
+    /// O mesmo fluxo, toque e asserções, sem auditoria antes, como a pessoa usa: o 1º toque com o teclado aberto liga a chave.
+    /// Repete porque a falha que o motivou era intermitente.
+    func testPrimeiroToqueEmConfirmoComOTecladoAbertoLigaAChave() throws {
+        for vez in 1...4 {
+            try XCTContext.runActivity(named: "vez \(vez) de 4") { _ in
+                try avisarValorForaDaFaixaSemTravar(ax5: false, auditar: false)
+            }
+        }
+    }
 
     func testComAChaveDesligadaOBotaoNaoExiste() {
         let app = abrir(cenario + ["-FRILA_CHAMADA_DIRETA_DESLIGADA"])
@@ -194,11 +217,10 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         valor.tap()
         valor.typeText("200")
         let confirmo = app.switches["busca-confirmo-total"]
-        XCTAssertTrue(confirmo.waitForExistence(timeout: 5))
-        // O centro da linha não aciona o switch: toca no lado dele (como na chamada direta).
-        confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertTrue(procurar(confirmo, em: app))
+        ligarConfirmo(confirmo)
         let enviar = app.buttons["busca-enviar-chamadas"]
-        for _ in 0..<4 where !(enviar.exists && enviar.isHittable) { app.swipeUp() }
+        XCTAssertTrue(procurar(enviar, em: app))
         XCTAssertTrue(enviar.waitForExistence(timeout: 5) && enviar.isEnabled, "com valor e total confirmado, o envio libera")
         enviar.tap()
     }
@@ -212,11 +234,41 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         add(anexo)
     }
 
+    /// Toca no lado do switch (o centro da linha não o aciona) com duração de dedo. Um toque de 0 ms não é reconhecido pelo
+    /// `UISwitch` e a chave não muda (reproduzido, medido pelo `touch.timestamp`); a hipótese é que na CI o `tap()` por
+    /// coordenada às vezes chega assim (#1439).
+    private func ligarConfirmo(_ confirmo: XCUIElement) {
+        confirmo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(forDuration: 0.1)
+    }
+
     /// Em AX5 os filtros ocupam a tela e a lista fica abaixo: rola até o elemento aparecer.
+    private func esperarParar(_ elemento: XCUIElement, timeout: TimeInterval = 8) -> Bool {
+        let limite = Date().addingTimeInterval(timeout)
+        var anterior = elemento.frame
+        while Date() < limite {
+            Thread.sleep(forTimeInterval: 0.5)
+            let atual = elemento.frame
+            if atual == anterior { return true }
+            anterior = atual
+        }
+        return false
+    }
+
     private func procurar(_ elemento: XCUIElement, em app: XCUIApplication, paraBaixo: Bool = true) -> Bool {
         for _ in 0..<12 {
-            if elemento.exists && elemento.isHittable { return true }
-            if paraBaixo { app.swipeUp() } else { app.swipeDown() }
+            let teclado = app.keyboards.firstMatch
+            let livreDoTeclado = !paraBaixo || !teclado.exists || elemento.frame.maxY < teclado.frame.minY - 60
+            if elemento.exists && elemento.isHittable && livreDoTeclado { return true }
+            if paraBaixo {
+                if teclado.exists {
+                    let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                    de.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+                } else {
+                    app.swipeUp()
+                }
+            } else {
+                app.swipeDown()
+            }
         }
         return elemento.exists
     }
