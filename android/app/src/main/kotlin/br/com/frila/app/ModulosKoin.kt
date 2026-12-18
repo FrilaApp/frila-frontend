@@ -396,7 +396,14 @@ val moduloLocalizacao = module {
     }
 }
 
-val moduloFeatures = module {
+internal data class BotoesSociais(val mostrarGoogle: Boolean, val mostrarApple: Boolean)
+
+internal fun botoesSociais(debug: Boolean, optInRelease: Boolean) =
+    BotoesSociais(mostrarGoogle = debug || optInRelease, mostrarApple = debug)
+
+val moduloFeatures = moduloFeaturesCom(botoesSociais(BuildConfig.DEBUG, BuildConfig.LOGIN_SOCIAL_RELEASE_ATIVO))
+
+internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     single { PreferenciasAndroid(get()) } onClose { it?.close() }
     single { PreferenciasAparencia(get<PreferenciasAndroid>().dados) }
     single<ArmazenamentoPreferenciasFiltro> {
@@ -413,7 +420,8 @@ val moduloFeatures = module {
             armazenamentoDeSessao = get(),
             aoEntrar = { get<RegistradorDeDispositivo>().registrarEmSegundoPlano() },
             permitirDominioDeTeste = BuildConfig.DEBUG,
-            mostrarLoginSocial = BuildConfig.DEBUG || BuildConfig.LOGIN_SOCIAL_RELEASE_ATIVO,
+            mostrarLoginSocial = botoes.mostrarGoogle,
+            mostrarApple = botoes.mostrarApple,
             loginDocumentoAtivo = BuildConfig.LOGIN_DOCUMENTO_ATIVO,
             armazenamentoOAuthPendente = get(),
             urlCallbackOAuth = SegurancaOAuthSocial.urlCallbackParaAmbiente(usarAppLinks = !BuildConfig.DEBUG),

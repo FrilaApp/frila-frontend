@@ -285,6 +285,28 @@ class RoteamentoOAuthSocialIntentTest {
         return servicoAuth
     }
 
+    @Test
+    fun `opt-in de release liga Google sem habilitar Apple no ViewModel do Koin`() {
+        val botoes = botoesSociais(debug = false, optInRelease = true)
+        assertTrue(botoes.mostrarGoogle)
+        assertFalse(botoes.mostrarApple)
+        val aplicacao = koinApplication {
+            modules(moduloFeaturesCom(botoes), module {
+                single { servicoOAuthDeTeste { error("Não deveria chamar a rede") } }
+                single<ArmazenamentoDeSessao> { ArmazenamentoDeSessaoEmMemoria() }
+                single<ArmazenamentoOAuthPendente> { ArmazenamentoOAuthPendenteEmMemoria() }
+            })
+        }
+        try {
+            val vm = aplicacao.koin.get<EntradaComSenhaViewModel>()
+            assertTrue(vm.estado.value.mostrarLoginSocial)
+            assertFalse(vm.estado.value.mostrarApple)
+            assertNull(vm.iniciarEntradaSocial(ProvedorSocial.APPLE) {})
+        } finally {
+            aplicacao.close()
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `a variante real liga o OAuth conforme o BuildConfig e escolhe o callback do ambiente`() = runBlocking {
@@ -312,6 +334,11 @@ class RoteamentoOAuthSocialIntentTest {
         try {
             val vm = aplicacao.koin.get<EntradaComSenhaViewModel>()
             assertEquals(habilitado, vm.estado.value.mostrarLoginSocial)
+            assertEquals(BuildConfig.DEBUG, vm.estado.value.mostrarApple)
+            if (!BuildConfig.DEBUG) {
+                assertNull(vm.iniciarEntradaSocial(ProvedorSocial.APPLE) {})
+                assertEquals(0, requisicoes.get())
+            }
 
             val appLink = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/auth/callback?code=fixture&tx=fixture"))
             val custom = Intent(Intent.ACTION_VIEW, Uri.parse("frila-auth://auth/callback?code=fixture&tx=fixture"))
