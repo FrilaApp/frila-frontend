@@ -134,6 +134,13 @@ fun TelaPerfil(
     /** Cadastrar estabelecimento (RF02): nulo esconde o atalho, que só existe para contratante que ainda não tem casa. */
     aoCadastrarEstabelecimento: (() -> Unit)? = null,
     /**
+     * As casas da conta não puderam ser consultadas (sem rede, por exemplo): sem os atalhos de um papel nem do outro,
+     * a tela avisa e [aoTentarNovamente] refaz todas as consultas. Texto a revisar pelo Fabrício.
+     */
+    atalhosIndisponiveis: Boolean = false,
+    /** Refaz o perfil e as casas. Sem ele, "Tentar novamente" refaz só o perfil. */
+    aoTentarNovamente: (() -> Unit)? = null,
+    /**
      * Chamada direta, lado do profissional (contrato 0.2.88): nulo esconde o atalho "Preferências de chamadas". O
      * chamador só informa com `recursos.chamada_direta` ligado (RN46) e para quem é profissional.
      */
@@ -248,12 +255,16 @@ fun TelaPerfil(
         viewModel.carregarAvatarSalvo(contexto)
     }
 
+    val tentarNovamente: () -> Unit = aoTentarNovamente ?: { viewModel.carregar() }
     Scaffold(
         modifier = modifier,
         containerColor = FrilaTema.cores.fundo,
     ) { paddingInterno ->
         Column(modifier = Modifier.fillMaxSize().padding(paddingInterno)) {
             CabecalhoDoPerfil(aoAbrirAjuda = aoAbrirAjuda)
+            if (atalhosIndisponiveis && estado.status == StatusPerfil.SUCESSO) {
+                AvisoDeAtalhosIndisponiveis(aoTentarNovamente = tentarNovamente)
+            }
             // A casa não tem perfil profissional: o perfil dela é a conta (`minha_conta`) e os atalhos da casa, como o iOS.
             if (estado.status == StatusPerfil.SUCESSO && estado.ehContratante) {
                 ConteudoDaCasa(
@@ -285,7 +296,7 @@ fun TelaPerfil(
                 StatusPerfil.CARREGANDO -> Carregando(Modifier.weight(1f))
                 StatusPerfil.ERRO -> Erro(
                     mensagem = estado.mensagemErro,
-                    aoTentarNovamente = viewModel::carregar,
+                    aoTentarNovamente = tentarNovamente,
                     aoAbrirPontoBase = aoAbrirPontoBase.takeIf { estado.perfilNaoEncontrado },
                     aoAbrirEquipe = aoAbrirEquipe.takeIf { manterAtalhosDeContratanteNoErro },
                     aoPublicarVaga = aoPublicarVaga.takeIf { manterAtalhosDeContratanteNoErro },
@@ -1252,6 +1263,27 @@ private fun textoIndisponibilidadeBiometrica(disponibilidade: DisponibilidadeBio
     DisponibilidadeBiometrica.HARDWARE_INDISPONIVEL -> "O sensor biométrico está indisponível agora."
     DisponibilidadeBiometrica.NAO_CADASTRADA -> "Cadastre uma biometria ou PIN nas configurações do aparelho para ativar."
     DisponibilidadeBiometrica.INDISPONIVEL, DisponibilidadeBiometrica.DISPONIVEL -> "Desbloqueio rápido indisponível neste aparelho."
+}
+
+/** Texto a revisar pelo Fabrício. Neutro: não diz que a conta é de casa nem de profissional, nem culpa a pessoa. */
+internal const val TEXTO_ATALHOS_INDISPONIVEIS = "Não conseguimos carregar os atalhos da sua conta agora."
+
+@Composable
+private fun AvisoDeAtalhosIndisponiveis(aoTentarNovamente: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.item)
+            .testTag("perfil-atalhos-indisponiveis"),
+        verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
+    ) {
+        Text(
+            text = TEXTO_ATALHOS_INDISPONIVEIS,
+            style = FrilaTipo.apoio,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        BotaoSecundario(texto = "Tentar novamente", aoClicar = aoTentarNovamente, modifier = Modifier.fillMaxWidth())
+    }
 }
 
 @Composable
