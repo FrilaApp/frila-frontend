@@ -66,8 +66,26 @@ class DocumentoPendenteViewModelTest {
             details = null; vm.salvar()!!.join(); assertFalse(vm.estado.value.suspensa); assertFalse(vm.estado.value.concluido)
             assertEquals(DocumentoPendenteViewModel.INDISPONIVEL, vm.estado.value.erro)
             code = "documento_ja_em_uso"; status = HttpStatusCode.Conflict
-            vm.salvar()!!.join(); assertTrue(vm.estado.value.erro!!.contains("suporte@frilabr.com"))
+            vm.salvar()!!.join()
+            assertEquals("Este documento já está em uso. Se acha que é engano, fale com suporte@frilabr.com.", vm.estado.value.erro)
             assertFalse(vm.estado.value.semSessao)
+        } finally { cliente.close() }
+    }
+
+    @Test
+    fun `409 de contratante orienta o cpf pessoal de quem foi convidado`() = runBlocking {
+        val cliente = ClienteSupabase("https://sintetico.test", "chave", engine = MockEngine { req ->
+            if (req.method == HttpMethod.Get) respond(usuario(perfil = "contratante"), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            else respond("""{"code":"documento_ja_em_uso"}""", HttpStatusCode.Conflict, headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        try {
+            val vm = DocumentoPendenteViewModel(ServicoConta(cliente), this); vm.carregar().join()
+            vm.mudarDocumento("11144477735"); vm.salvar()!!.join()
+            assertEquals(
+                "Este documento já está em uso. Se você foi convidado para uma casa, informe o seu CPF pessoal. " +
+                    "Se acha que é engano, fale com suporte@frilabr.com.",
+                vm.estado.value.erro,
+            )
         } finally { cliente.close() }
     }
 }

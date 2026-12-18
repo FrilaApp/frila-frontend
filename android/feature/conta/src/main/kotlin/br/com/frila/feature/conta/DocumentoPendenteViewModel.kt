@@ -82,7 +82,8 @@ class DocumentoPendenteViewModel(
             semSessao = api?.codigo == CodigoErroAPI.NAO_AUTENTICADO,
             semConta = api?.codigo == CodigoErroAPI.NAO_ENCONTRADO,
             erro = when (api?.codigo) {
-                CodigoErroAPI.DOCUMENTO_JA_EM_USO -> "Este documento já está em uso. Fale com suporte@frilabr.com."
+                CodigoErroAPI.DOCUMENTO_JA_EM_USO ->
+                    if (it.profissional == true) EM_USO_PROFISSIONAL else EM_USO_CONTRATANTE
                 CodigoErroAPI.DOCUMENTO_JA_INFORMADO -> "Você já informou um documento. Atualize para continuar."
                 CodigoErroAPI.DOCUMENTO_INVALIDO -> "Confira o documento informado."
                 CodigoErroAPI.PERFIL_INCOMPATIVEL -> "Este perfil não pode informar documento pessoal."
@@ -90,5 +91,15 @@ class DocumentoPendenteViewModel(
             }) }
     }
 
-    companion object { const val INDISPONIVEL = "Não foi possível salvar o documento. Tente de novo em instantes." }
+    companion object {
+        // Mesmo endereço do `EnderecosOficiais` (feature:perfil), que esta feature não enxerga.
+        private const val EMAIL_SUPORTE = "suporte@frilabr.com"
+        const val EM_USO_PROFISSIONAL = "Este documento já está em uso. Se acha que é engano, fale com $EMAIL_SUPORTE."
+        const val EM_USO_CONTRATANTE = "Este documento já está em uso. Se você foi convidado para uma casa, " +
+            "informe o seu CPF pessoal. Se acha que é engano, fale com $EMAIL_SUPORTE."
+        const val APOIO_PROFISSIONAL = "Para continuar usando sua conta, informe seu documento."
+        const val APOIO_CONTRATANTE = "Informe seu CPF. Se você vai cadastrar uma casa, pode informar o CNPJ dela. " +
+            "Se foi convidado para uma casa, use o seu CPF."
+        const val INDISPONIVEL = "Não foi possível salvar o documento. Tente de novo em instantes."
+    }
 }
