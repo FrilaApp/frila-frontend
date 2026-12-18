@@ -87,11 +87,16 @@ data class EstadoPerfil(
     val ehContratante: Boolean
         get() = conta?.perfil == PERFIL_CONTRATANTE
 
+    /** Só `profissional` conta: papel ausente (a conta não chegou) ou desconhecido não é profissional. */
+    val ehProfissional: Boolean
+        get() = conta?.perfil == PERFIL_PROFISSIONAL
+
     companion object {
         const val LIMITE_MAXIMO_BIO = 280
 
         /** Valor de `perfil` em `minha_conta` para a conta de casa (o mesmo que `DestinoDaConta` lê). */
         const val PERFIL_CONTRATANTE = "contratante"
+        const val PERFIL_PROFISSIONAL = "profissional"
 
         val ESPECIALIDADES_PADRAO: List<String> = listOf(
             "Coquetelaria clássica",

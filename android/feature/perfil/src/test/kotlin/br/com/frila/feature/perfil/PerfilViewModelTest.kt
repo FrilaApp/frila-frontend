@@ -217,6 +217,44 @@ class PerfilViewModelTest {
     }
 
     @Test
+    fun `profissional sem perfil (404) fica em ERRO mas o estado guarda a conta lida`() = runBlocking {
+        val viewModel = viewModelComEngine(
+            engine = MockEngine {
+                respond(
+                    content = """{"code":"nao_encontrado","message":"perfil nao encontrado"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            },
+            engineConta = engineDaConta("profissional"),
+        )
+
+        viewModel.carregar().join()
+
+        val estado = viewModel.estado.value
+        assertEquals(StatusPerfil.ERRO, estado.status)
+        assertTrue(estado.perfilNaoEncontrado)
+        assertTrue(estado.ehProfissional)
+        assertFalse(estado.ehContratante)
+    }
+
+    @Test
+    fun `se a minha_conta tambem falha o estado de erro nao tem conta e o papel e desconhecido`() = runBlocking {
+        val viewModel = viewModelComEngine(
+            engine = MockEngine { respond(content = perfilJson, status = HttpStatusCode.OK, headers = headersOf(HttpHeaders.ContentType, "application/json")) },
+            engineConta = MockEngine { respond(content = "{}", status = HttpStatusCode.ServiceUnavailable, headers = headersOf(HttpHeaders.ContentType, "application/json")) },
+        )
+
+        viewModel.carregar().join()
+
+        val estado = viewModel.estado.value
+        assertEquals(StatusPerfil.ERRO, estado.status)
+        assertNull(estado.conta)
+        assertFalse(estado.ehProfissional)
+        assertFalse(estado.ehContratante)
+    }
+
+    @Test
     fun `status comeca CARREGANDO antes da resposta chegar`() {
         val viewModel = viewModelComEngine(MockEngine { respond(content = perfilJson, status = HttpStatusCode.OK) })
 
