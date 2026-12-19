@@ -56,7 +56,10 @@ public final class ChamadaRecebidaViewModel {
         do {
             let info = try await api.detalheChamada(id: chamadaID)
             detalhe = info
-            if info.estado == .encerrada || info.estado == .aceita {
+            if info.estado == .aceita {
+                // Aberta pela lista, a chamada que a própria pessoa aceitou não é uma vaga perdida.
+                mensagemConcorrencia = TextosChamadaDireta.chamadaJaAceitaAviso
+            } else if info.estado == .encerrada {
                 mensagemConcorrencia = TextosChamadaDireta.chamadaEncerradaAviso
             } else if info.estado == .expirada || (info.estado == .aberta && agora() >= info.expiraEm) {
                 mensagemConcorrencia = TextosChamadaDireta.chamadaExpiradaAviso

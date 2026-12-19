@@ -43,7 +43,8 @@ private struct ConteudoDaChamadaRecebida: View {
         if let erro = viewModel.erro { return .erro(erro) }
         if let msg = viewModel.mensagemConcorrencia { return .concorrencia(msg) }
         if let resultado = viewModel.resultado, resultado.chamada.estado == .aceita { return .aceita(resultado) }
-        if let resultado = viewModel.resultado, resultado.chamada.estado == .recusada { return .recusada }
+        // Também a recusada em outro momento, aberta pela lista: sem isso ela voltava com o "Responda até".
+        if viewModel.detalhe?.estado == .recusada { return .recusada }
         if let detalhe = viewModel.detalhe { return .detalhe(detalhe) }
         return .nada
     }

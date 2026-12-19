@@ -17529,6 +17529,86 @@
           }
         }
       }
+    },
+    "Chamadas recebidas": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chamadas recebidas"
+          }
+        }
+      }
+    },
+    "Nenhuma chamada recebida": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma chamada recebida"
+          }
+        }
+      }
+    },
+    "Quando um estabelecimento chamar você direto, a chamada aparece aqui.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando um estabelecimento chamar você direto, a chamada aparece aqui."
+          }
+        }
+      }
+    },
+    "Não foi possível carregar suas chamadas. Tente novamente.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar suas chamadas. Tente novamente."
+          }
+        }
+      }
+    },
+    "Não foi possível atualizar. A lista de chamadas pode estar desatualizada.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível atualizar. A lista de chamadas pode estar desatualizada."
+          }
+        }
+      }
+    },
+    "Carregar mais chamadas": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregar mais chamadas"
+          }
+        }
+      }
+    },
+    "Não foi possível carregar mais chamadas.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar mais chamadas."
+          }
+        }
+      }
+    },
+    "Você já aceitou esta chamada. O turno está em Meus turnos.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você já aceitou esta chamada. O turno está em Meus turnos."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
