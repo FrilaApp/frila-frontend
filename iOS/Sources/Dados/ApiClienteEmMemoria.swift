@@ -4190,7 +4190,11 @@ extension ApiClienteEmMemoria: ExclusaoDeContaPorta {
         await ArmazenamentoCenarioExclusao.compartilhado.definir(cenario, para: self)
     }
 
-    public func excluirConta() async throws -> ExclusaoDeConta {
+    public func temIdentidadeApple() async -> Bool {
+        ProcessInfo.processInfo.arguments.contains("-FRILA_CONTA_COM_APPLE")
+    }
+
+    public func excluirConta(codigoDaApple: String?) async throws -> ExclusaoDeConta {
         let configurado = await ArmazenamentoCenarioExclusao.compartilhado.consumir(para: self)
 
         let argumentos = ProcessInfo.processInfo.arguments

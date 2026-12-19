@@ -177,7 +177,8 @@ struct LimpezaAposExclusaoTests {
     @Test("Cuidado crítico: Chamada direta com porta lançando 401 NÃO limpa cache nem fila")
     func portaCom401NaoLimpaAparelho() async throws {
         struct Porta401: ExclusaoDeContaPorta {
-            func excluirConta() async throws -> ExclusaoDeConta {
+            func temIdentidadeApple() async -> Bool { false }
+            func excluirConta(codigoDaApple: String?) async throws -> ExclusaoDeConta {
                 throw ErroDaApi(codigo: .naoAutenticado)
             }
         }

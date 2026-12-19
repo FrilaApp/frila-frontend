@@ -23,12 +23,30 @@ struct ExclusaoDeContaViewModelTests {
             )
         }
 
-        func excluirConta() async throws -> ExclusaoDeConta {
+        var comIdentidadeApple = false
+        var codigosRecebidos: [String?] = []
+
+        func temIdentidadeApple() async -> Bool { comIdentidadeApple }
+
+        func excluirConta(codigoDaApple: String?) async throws -> ExclusaoDeConta {
+            codigosRecebidos.append(codigoDaApple)
             chamadasExcluir += 1
             switch resultado {
             case let .success(res): return res
             case let .failure(erro): throw erro
             }
+        }
+    }
+
+    private final class DubleApple: ProvedorDeCodigoApple {
+        var resultado: Result<String, Error>
+        var pedidos = 0
+
+        init(_ resultado: Result<String, Error>) { self.resultado = resultado }
+
+        func solicitarCodigo() async throws -> String {
+            pedidos += 1
+            return try resultado.get()
         }
     }
 
@@ -260,6 +278,74 @@ struct ExclusaoDeContaViewModelTests {
         await vm.carregar()
         #expect(!vm.listaTurnosIndisponivel)
         #expect(vm.avisoListaTurnos == nil)
+    }
+
+    // MARK: - Entrar com a Apple (contrato 0.2.125)
+
+    private func excluir(_ porta: DublePortaExclusao, com apple: DubleApple) async -> ExclusaoDeContaViewModel {
+        let vm = ExclusaoDeContaViewModel(porta: porta, apple: apple)
+        vm.confirmouConsequencias = true
+        await vm.confirmarExclusao()
+        return vm
+    }
+
+    @Test("Com Apple: pede o código uma vez e manda na exclusão")
+    func comAppleMandaOCodigo() async {
+        let porta = DublePortaExclusao()
+        porta.comIdentidadeApple = true
+        let apple = DubleApple(.success("codigo-sintetico"))
+
+        let vm = await excluir(porta, com: apple)
+
+        #expect(apple.pedidos == 1)
+        #expect(porta.codigosRecebidos == ["codigo-sintetico"])
+        #expect(vm.exclusaoConcluida)
+    }
+
+    @Test("Sem Apple: nenhuma tela da Apple e nenhum código")
+    func semAppleNaoPede() async {
+        let porta = DublePortaExclusao()
+        let apple = DubleApple(.success("codigo-sintetico"))
+
+        let vm = await excluir(porta, com: apple)
+
+        #expect(apple.pedidos == 0)
+        #expect(porta.codigosRecebidos == [nil])
+        #expect(vm.exclusaoConcluida)
+    }
+
+    @Test("Cancelou, falhou ou veio vazio: a exclusão segue sem o código e sem erro", arguments: [
+        Result<String, ErroEntradaSocial>.failure(.cancelado),
+        .failure(.provedorIndisponivel),
+        .success(""),
+    ])
+    func semCodigoAExclusaoSegue(_ resultado: Result<String, ErroEntradaSocial>) async {
+        let porta = DublePortaExclusao()
+        porta.comIdentidadeApple = true
+        let apple = DubleApple(resultado.mapError { $0 as Error })
+
+        let vm = await excluir(porta, com: apple)
+
+        #expect(apple.pedidos == 1)
+        #expect(porta.codigosRecebidos == [nil])
+        #expect(vm.exclusaoConcluida)
+        #expect(vm.mensagemErro == nil)
+    }
+
+    @Test("Nova tentativa depois de falha na rede pede um código novo")
+    func novaTentativaPedeCodigoNovo() async {
+        let porta = DublePortaExclusao()
+        porta.comIdentidadeApple = true
+        porta.resultado = .failure(ErroDaApi(codigo: .semRede))
+        let apple = DubleApple(.success("primeiro"))
+        let vm = ExclusaoDeContaViewModel(porta: porta, apple: apple)
+        vm.confirmouConsequencias = true
+        await vm.confirmarExclusao()
+
+        apple.resultado = .success("segundo")
+        await vm.confirmarExclusao()
+
+        #expect(porta.codigosRecebidos == ["primeiro", "segundo"])
     }
 }
 

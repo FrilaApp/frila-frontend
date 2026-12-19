@@ -910,7 +910,8 @@ struct AparelhoDePushTests {
     func exclusao() async throws {
         struct Porta: ExclusaoDeContaPorta {
             let erro: ErroDaApi?
-            func excluirConta() async throws -> ExclusaoDeConta {
+            func temIdentidadeApple() async -> Bool { false }
+            func excluirConta(codigoDaApple: String?) async throws -> ExclusaoDeConta {
                 if let erro { throw erro }
                 return ExclusaoDeConta(perfilRemovidoEm: .now, dadosApagadosAte: try DataCivil("2026-10-17"), turnosCancelados: 0)
             }

@@ -549,6 +549,47 @@ struct ContratoDoClienteSupabaseTests {
         #expect(exclusao.turnosCancelados == 2)
     }
 
+    @Test("excluir-conta com o código da Apple manda apple_authorization_code e apple_origem ios")
+    func excluirContaComCodigoDaApple() async throws {
+        let resposta = #"{"perfil_removido_em":"2026-10-04T03:00:00Z","dados_apagados_ate":"2026-11-03","turnos_cancelados":0}"#
+        BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Data(resposta.utf8))])
+        _ = try await cliente().excluirConta(codigoDaApple: "codigo-sintetico")
+
+        #expect(try corpoEnviado(para: "/functions/v1/excluir-conta")
+            == ["confirmar": true, "apple_authorization_code": "codigo-sintetico", "apple_origem": "ios"])
+    }
+
+    @Test("excluir-conta com código vazio manda só confirmar")
+    func excluirContaComCodigoVazio() async throws {
+        let resposta = #"{"perfil_removido_em":"2026-10-04T03:00:00Z","dados_apagados_ate":"2026-11-03","turnos_cancelados":0}"#
+        BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Data(resposta.utf8))])
+        _ = try await cliente().excluirConta(codigoDaApple: "")
+
+        #expect(try corpoEnviado(para: "/functions/v1/excluir-conta") == ["confirmar": true])
+    }
+
+    @Test("A identidade apple é lida da sessão guardada", arguments: [
+        (#""identities":[{"id":"sub","identity_id":"22222222-2222-4222-8222-222222222222","user_id":"11111111-1111-4111-8111-111111111111","provider":"apple","identity_data":{}}],"app_metadata":{}"#, true),
+        (#""app_metadata":{"providers":["email","apple"]}"#, true),
+        (#""identities":[{"id":"sub","identity_id":"22222222-2222-4222-8222-222222222222","user_id":"11111111-1111-4111-8111-111111111111","provider":"google","identity_data":{}}],"app_metadata":{"providers":["email","google"]}"#, false),
+    ])
+    func identidadeAppleDaSessao(_ identidades: String, _ esperado: Bool) async throws {
+        let usuario = #"{"id":"11111111-1111-4111-8111-111111111111","aud":"authenticated","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","user_metadata":{},"# + identidades + "}"
+        BackendDeContrato.preparar(["/auth/v1/user": .init(corpo: Data(usuario.utf8))])
+        let cliente = try cliente()
+        #expect(await cliente.temIdentidadeApple() == false, "sem sessão")
+
+        _ = try await cliente.cliente.auth.setSession(accessToken: Self.tokenSintetico, refreshToken: "refresh-sintetico")
+
+        #expect(await cliente.temIdentidadeApple() == esperado)
+    }
+
+    /// JWT sem assinatura válida, com `exp` em 2100: o SDK só lê o prazo antes de buscar o usuário.
+    private static let tokenSintetico: String = {
+        let parte = { (json: String) in Data(json.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "") }
+        return [parte(#"{"alg":"none"}"#), parte(#"{"sub":"11111111-1111-4111-8111-111111111111","exp":4102444800}"#), "x"].joined(separator: ".")
+    }()
+
     @Test("excluir-conta com dados_apagados_ate fora do formato é resposta inválida, e nada é apagado localmente")
     func excluirContaComDataInvalida() async throws {
         let resposta = #"{"perfil_removido_em":"2026-10-04T03:00:00Z","dados_apagados_ate":"03/11/2026","turnos_cancelados":0}"#

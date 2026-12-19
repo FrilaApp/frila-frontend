@@ -1394,14 +1394,21 @@ final class ArmazenamentoDeSessaoEmMemoria: AuthLocalStorage, @unchecked Sendabl
 // MARK: - Exclusão de Conta (Porta ExclusaoDeContaPorta)
 
 extension SupabaseApiCliente: ExclusaoDeContaPorta {
-    public func excluirConta() async throws -> ExclusaoDeConta {
+    public func temIdentidadeApple() async -> Bool {
+        guard let usuario = cliente.auth.currentSession?.user else { return false }
+        if usuario.identities?.contains(where: { $0.provider == "apple" }) == true { return true }
+        // Sessão guardada sem a lista de identidades: o servidor repete os provedores em `app_metadata`.
+        return usuario.appMetadata["providers"]?.arrayValue?.contains(.string("apple")) == true
+    }
+
+    public func excluirConta(codigoDaApple: String?) async throws -> ExclusaoDeConta {
         let relogio = ContinuousClock()
         let inicio = relogio.now
         let sessaoUsada = cliente.auth.currentSession?.accessToken
         do {
             let resposta: DTOExclusaoDeConta = try await cliente.functions.invoke(
                 "excluir-conta",
-                options: FunctionInvokeOptions(body: RequisicaoExclusaoConta()),
+                options: FunctionInvokeOptions(body: RequisicaoExclusaoConta(codigoDaApple: codigoDaApple)),
                 decoder: decodificador
             )
             return try converter { try resposta.dominio() }
