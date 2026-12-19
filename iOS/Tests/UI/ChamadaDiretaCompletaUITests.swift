@@ -387,6 +387,34 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
                        "a lista fica sabendo que a resposta terminou: \(cartao.label)")
     }
 
+    /// Quem aceita, volta até a Conta e reabre a lista antes de a resposta chegar também a vê mudar quando ela chega.
+    func testReabrirAListaAntesDaRespostaEElaAtualizaQuandoElaTermina() {
+        // Atraso longo: a lista tem de reabrir com o envio ainda em voo, ou o teste não prova nada.
+        let app = abrirContaDoProfissional(cenario: "chamadas-recebidas", extras: ["-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA"])
+        let linha = app.buttons["perfil-chamadas-recebidas"]
+        rolarAte(linha, em: app)
+        linha.tap()
+        let cartao = app.buttons["chamada-recebida-\(chamadaRecebida.uppercased())"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        cartao.tap()
+        let aceitar = app.buttons["aceitar-chamada"]
+        XCTAssertTrue(aceitar.waitForExistence(timeout: 10))
+        aceitar.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Chamadas recebidas"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Meu perfil"].waitForExistence(timeout: 10))
+
+        rolarAte(linha, em: app)
+        linha.tap()
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        XCTAssertTrue(cartao.label.contains("Aguardando resposta"), "a resposta ainda não chegou: \(cartao.label)")
+
+        let aceita = NSPredicate(format: "label CONTAINS %@", "Aceita")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: aceita, object: cartao)], timeout: 30), .completed,
+                       "a lista reaberta fica sabendo que a resposta terminou: \(cartao.label)")
+    }
+
     func testChamadasRecebidasEmAX5() {
         let app = abrirContaDoProfissional(cenario: "chamadas-recebidas", extras: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         let linha = app.buttons["perfil-chamadas-recebidas"]

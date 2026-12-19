@@ -996,7 +996,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             simularFalhaTransitoriaRepublicar: falhaTransitoria,
             // A chave do servidor desligada num cenário que já tem vaga direta (RN46).
             chamadaDiretaDesligada: argumentos.contains("-FRILA_CHAMADA_DIRETA_DESLIGADA"),
-            atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil
+            atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
+                : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil
         )
     }
     #endif

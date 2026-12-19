@@ -303,6 +303,7 @@ public struct TelaMeuPerfilProfissional: View {
     @State private var despachoModel: PorQueReceboVagasViewModel
     @State private var model: MeuPerfilProfissionalViewModel
     @State private var exportarModel: ExportarDadosViewModel
+    private let chamadasRecebidas: ChamadasRecebidasViewModel
     private let api: any ApiCliente
     private let sair: () -> Void
     public let enderecos: EnderecosOficiais
@@ -312,8 +313,10 @@ public struct TelaMeuPerfilProfissional: View {
     @State private var copiaDeContato = CopiaDeContato()
     @State private var edicao = EdicaoDeContato()
 
-    public init(api: any ApiCliente, enderecos: EnderecosOficiais = .padrao, sair: @escaping () -> Void) {
+    public init(api: any ApiCliente, chamadasRecebidas: ChamadasRecebidasViewModel,
+                enderecos: EnderecosOficiais = .padrao, sair: @escaping () -> Void) {
         self.api = api
+        self.chamadasRecebidas = chamadasRecebidas
         self.enderecos = enderecos
         self.sair = sair
         _despachoModel = State(initialValue: PorQueReceboVagasViewModel(api: api))
@@ -388,7 +391,7 @@ public struct TelaMeuPerfilProfissional: View {
         case .apresentacao:
             TelaApresentacaoERegioes(api: api)
         case .chamadasRecebidas:
-            TelaChamadasRecebidas(api: api)
+            TelaChamadasRecebidas(viewModel: chamadasRecebidas, api: api)
         case .preferenciasDeChamada:
             TelaPreferenciasDeChamada(api: api)
         case .aparencia:

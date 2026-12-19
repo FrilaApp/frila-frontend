@@ -178,13 +178,19 @@ public final class ChamadaRecebidaViewModel {
                 mensagemConcorrencia = TextosChamadaDireta.chamadaEncerradaAviso
             }
         } else {
+            // Suspensa, a conta não responde mais: a folha cobriria o aviso.
+            if Self.contaSuspensa(apiErro) { mostrarRecusa = false }
             erro = Self.mensagemDeFalha(apiErro)
         }
     }
 
+    private static func contaSuspensa(_ apiErro: ErroDaApi) -> Bool {
+        apiErro.codigo == .contaSuspensa || apiErro.detalhes == "conta_suspensa"
+    }
+
     private static func mensagemDeFalha(_ apiErro: ErroDaApi) -> String {
         if apiErro.recursoDesligado { return TextosChamadaDireta.desligado }
-        if apiErro.codigo == .contaSuspensa || apiErro.detalhes == "conta_suspensa" { return TextosChamadaDireta.responderContaSuspensa }
+        if contaSuspensa(apiErro) { return TextosChamadaDireta.responderContaSuspensa }
         if apiErro.codigo == .semRede { return TextosChamadaDireta.erro }
         return TextosChamadaDireta.indisponivel
     }

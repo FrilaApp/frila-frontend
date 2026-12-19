@@ -4,13 +4,14 @@ import SwiftUI
 /// "Chamadas recebidas" (CD-RF08). **Tela provisória**, montada com os componentes que já existem, sem desenho do
 /// Fabrício: um cartão por chamada, com o selo do estado em cima; o toque abre o detalhe que o aviso já abria.
 public struct TelaChamadasRecebidas: View {
-    @State private var viewModel: ChamadasRecebidasViewModel
     @State private var aberta: ChamadaAberta?
+    /// Vem de quem monta a Conta: o modelo dura a sessão, não a abertura da tela.
+    private let viewModel: ChamadasRecebidasViewModel
     private let api: any ApiCliente
 
-    public init(api: any ApiCliente) {
+    public init(viewModel: ChamadasRecebidasViewModel, api: any ApiCliente) {
+        self.viewModel = viewModel
         self.api = api
-        _viewModel = State(initialValue: ChamadasRecebidasViewModel(api: api))
     }
 
     public var body: some View {

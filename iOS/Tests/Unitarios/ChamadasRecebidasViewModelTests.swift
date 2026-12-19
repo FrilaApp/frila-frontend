@@ -188,11 +188,13 @@ private final class ServidorDeChamadas: ApiClienteEncaminhador, @unchecked Senda
     private var falha: ErroDaApi?
     private var reter: (@Sendable (Pedido) -> Bool)?
     private var retidas: [(pedido: Pedido, continuacao: CheckedContinuation<Void, Never>)] = []
+    private var pedidos = 0
 
     func publicar(_ novos: [ChamadaResumo]) { trava.withLock { dados += novos } }
     func falhar(_ erro: ErroDaApi?) { trava.withLock { falha = erro } }
     func reterQuando(_ condicao: @escaping @Sendable (Pedido) -> Bool) { trava.withLock { reter = condicao } }
     var quantasRetidas: Int { trava.withLock { retidas.count } }
+    var quantosPedidos: Int { trava.withLock { pedidos } }
 
     /// Entrega as retidas que casam; sem condição, entrega todas e para de reter.
     func liberar(_ condicao: (@Sendable (Pedido) -> Bool)? = nil) {
@@ -208,6 +210,7 @@ private final class ServidorDeChamadas: ApiClienteEncaminhador, @unchecked Senda
     override func paginaDeMinhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> PaginaChamadas {
         let pedido: Pedido = (estado, cursor)
         let (resposta, segurar): (Result<PaginaChamadas, Error>, Bool) = trava.withLock {
+            pedidos += 1
             let segurar = reter?(pedido) ?? false
             if let falha { return (.failure(falha), segurar) }
             let filtrados = dados.filter { estado == nil || $0.estado == estado }.sorted { $0.criadaEm > $1.criadaEm }
@@ -220,6 +223,34 @@ private final class ServidorDeChamadas: ApiClienteEncaminhador, @unchecked Senda
             await withCheckedContinuation { continuacao in trava.withLock { retidas.append((pedido, continuacao)) } }
         }
         return try resposta.get()
+    }
+}
+
+/// O servidor fora do combinado: toda página de um dos filtros aponta para a mesma continuação. Depois de 20 pedidos ele cai, para o teste
+/// terminar mesmo que o app siga o cursor para sempre.
+private final class CursorQueNaoAvanca: ApiClienteEncaminhador, @unchecked Sendable {
+    private let trava = NSLock()
+    private var pedidos = 0
+    private var preso = true
+    private var itens: [ChamadaResumo] = []
+    private let filtroPreso: EstadoChamada?
+
+    init(filtroPreso: EstadoChamada?) {
+        self.filtroPreso = filtroPreso
+        super.init()
+    }
+
+    var quantosPedidos: Int { trava.withLock { pedidos } }
+    func prender(_ valor: Bool) { trava.withLock { preso = valor } }
+    func publicar(_ novos: [ChamadaResumo]) { trava.withLock { itens = novos } }
+
+    override func paginaDeMinhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> PaginaChamadas {
+        try trava.withLock {
+            pedidos += 1
+            if pedidos > 20 { throw ErroDaApi(codigo: .semRede) }
+            return PaginaChamadas(itens: estado == nil ? itens : [],
+                                  proximoCursor: preso && estado == filtroPreso ? "preso" : nil)
+        }
     }
 }
 
@@ -369,5 +400,101 @@ struct ChamadasRecebidasRevisaoTests {
         #expect(vm.detalhe?.estado == .recusada)
         #expect(vm.mensagemConcorrencia == nil)
         #expect(vm.erro == nil)
+    }
+
+    @Test("Cursor das abertas que não avança encerra com erro que dá para tentar de novo, sem pedir para sempre")
+    func cursorRepetidoNasAbertas() async throws {
+        let item = try chamada(1, .recusada, criadaHa: 1)
+        let servidor = CursorQueNaoAvanca(filtroPreso: .aberta)
+        servidor.publicar([item])
+        let vm = ChamadasRecebidasViewModel(api: servidor, agora: { agora })
+
+        await vm.carregar()
+
+        #expect(vm.estado == .erro)
+        #expect(servidor.quantosPedidos == 2)
+        #expect(!vm.lendo)
+
+        servidor.prender(false)
+        await vm.carregar()
+        #expect(vm.chamadas.map(\.id) == [item.id])
+    }
+
+    @Test("Cursor repetido ao carregar mais fica na lista, com nova tentativa")
+    func cursorRepetidoAoCarregarMais() async throws {
+        let item = try chamada(1, .recusada, criadaHa: 1)
+        let servidor = CursorQueNaoAvanca(filtroPreso: nil)
+        servidor.publicar([item])
+        let vm = ChamadasRecebidasViewModel(api: servidor, agora: { agora })
+        await vm.carregar()
+        #expect(vm.temMais)
+
+        await vm.carregarMais()
+
+        #expect(vm.falhouAoCarregarMais)
+        #expect(vm.estado == .conteudo)
+        #expect(vm.chamadas.map(\.id) == [item.id])
+        #expect(!vm.lendo)
+        // Primeira leitura: abertas e uma página. Carregar mais: abertas e duas, até o cursor se repetir.
+        #expect(servidor.quantosPedidos == 5)
+
+        servidor.prender(false)
+        await vm.carregarMais()
+        #expect(!vm.falhouAoCarregarMais)
+        #expect(!vm.temMais)
+    }
+
+    @Test("Leitura cancelada não faz o pedido seguinte", arguments: [EstadoChamada.aberta, .recusada])
+    func canceladaNaoPedeMais(estado: EstadoChamada) async throws {
+        let servidor = ServidorDeChamadas()
+        // Três do mesmo estado dão duas páginas: o pedido seguinte é a página 2 (abertas) ou o resto da lista.
+        servidor.publicar(try (1...3).map { try chamada($0, estado, criadaHa: Double($0)) })
+        let vm = modelo(servidor)
+
+        servidor.reterQuando { _ in true }
+        let leitura = Task { await vm.carregar() }
+        await esperar { servidor.quantasRetidas == 1 }
+        leitura.cancel()
+        servidor.liberar()
+        await leitura.value
+
+        #expect(servidor.quantosPedidos == 1)
+        #expect(vm.chamadas.isEmpty)
+        #expect(!vm.lendo)
+    }
+
+    @Test("Leitura ultrapassada por outra não faz o pedido seguinte")
+    func ultrapassadaNaoPedeMais() async throws {
+        let servidor = ServidorDeChamadas()
+        servidor.publicar([try chamada(1, .recusada, criadaHa: 1)])
+        let vm = modelo(servidor)
+
+        servidor.reterQuando { $0.estado == .aberta }
+        let velha = Task { await vm.carregar() }
+        await esperar { servidor.quantasRetidas == 1 }
+        let nova = Task { await vm.carregar() }
+        await esperar { servidor.quantasRetidas == 2 }
+        servidor.liberar()
+        await velha.value
+        await nova.value
+
+        // As abertas das duas, e o resto só da que vale.
+        #expect(servidor.quantosPedidos == 3)
+        #expect(vm.estado == .conteudo)
+    }
+
+    @Test("Conta suspensa ao recusar fecha a folha, para o aviso aparecer")
+    func suspensaAoRecusar() async throws {
+        let vm = ChamadaRecebidaViewModel(
+            chamadaID: ApiClienteEmMemoria.chamadaRecebidaID,
+            api: ChamadaSuspensaAoResponder(base: ApiClienteEmMemoria(cenario: .chamadasRecebidas))
+        )
+        await vm.carregar()
+        vm.mostrarRecusa = true
+
+        await vm.recusar()
+
+        #expect(!vm.mostrarRecusa)
+        #expect(vm.erro == "Sua conta está suspensa. Enquanto a suspensão durar, não é possível responder a chamadas.")
     }
 }

@@ -6,7 +6,11 @@ import Observation
 ///
 /// Há uma leitura só, que sempre começa do zero: todas as abertas (o servidor pagina por data, e uma aberta antiga
 /// cairia numa página seguinte) e, por baixo, tantas páginas do resto quantas a pessoa abriu. "Carregar mais" é a
-/// mesma leitura com uma página a mais. Nenhum cursor é guardado entre leituras, e vale a última que começou.
+/// mesma leitura com uma página a mais. Nenhum cursor é guardado entre leituras, e vale a última que começou: a
+/// ultrapassada, como a cancelada, não pede mais nada ao servidor.
+///
+/// Há um modelo só por sessão (CD-RF08), e não um por abertura da tela: a resposta que termina depois de a pessoa
+/// sair precisa alcançar a lista que ela reabrir.
 @MainActor @Observable
 public final class ChamadasRecebidasViewModel {
     public enum Estado: Equatable, Sendable {
@@ -67,8 +71,8 @@ public final class ChamadasRecebidasViewModel {
         // Com a lista, ou o vazio, na tela, relê sem apagar.
         if estado != .conteudo && estado != .vazio { estado = .carregando }
         do {
-            let abertas = try await buscarPaginas(.aberta, ate: .max)
-            let resto = try await buscarPaginas(nil, ate: paginasDoResto)
+            let abertas = try await buscarPaginas(.aberta, ate: .max, leitura: esta)
+            let resto = try await buscarPaginas(nil, ate: paginasDoResto, leitura: esta)
             guard esta == ultimaLeitura, !Task.isCancelled else { return }
             // O resto foi lido depois: se a chamada mudou entre os dois pedidos, vale o dele.
             var porID: [UUID: ChamadaResumo] = [:]
@@ -86,16 +90,20 @@ public final class ChamadasRecebidasViewModel {
         }
     }
 
-    private func buscarPaginas(_ filtro: EstadoChamada?, ate limite: Int) async throws
+    private func buscarPaginas(_ filtro: EstadoChamada?, ate limite: Int, leitura: Int) async throws
         -> (itens: [ChamadaResumo], lidas: Int, temMais: Bool) {
         var itens: [ChamadaResumo] = []
         var cursor: String?
+        var cursoresVistos: Set<String> = []
         var lidas = 0
         repeat {
+            guard leitura == ultimaLeitura, !Task.isCancelled else { throw CancellationError() }
             let pagina = try await buscar(filtro, cursor)
             itens += pagina.itens
             cursor = pagina.proximoCursor
             lidas += 1
+            // Cursor que volta não avança: sem isto o laço pediria a mesma página para sempre.
+            if let cursor, !cursoresVistos.insert(cursor).inserted { throw ErroDaApi(codigo: .desconhecido) }
         } while cursor != nil && lidas < limite
         return (itens, lidas, cursor != nil)
     }
