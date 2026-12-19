@@ -1,0 +1,181 @@
+/**
+ * A foto de perfil do próprio profissional (contrato 0.2.54, RN37 e RN46; modelo: FotoDePerfilViewModel do iPhone).
+ * Envio pela v1: solicitar_upload_midia → PUT do JPEG na upload_url → confirmar_upload_midia. Tudo sai do Worker: a
+ * upload_url e o link de leitura carregam token e nunca vão ao navegador nem a log.
+ */
+import type { components } from "../../contrato/tipos.gerado";
+import { BYTES_MAXIMOS, conferirJpeg, type ProblemaDoJpeg } from "../../foto/jpeg";
+import type { AmbienteDoSupabase } from "../ambiente";
+import type { Api } from "../api";
+import { baixarMiniatura, lerAteOLimite, linkDaFuncao } from "../contratante/foto-do-perfil";
+import { type ChavesDoIp, criarApiDoUsuario, type OrigemDaSaida, restDoUsuario } from "../saida-rest";
+
+export type Midia = components["schemas"]["Midia"];
+/** O corpo do formulário é o JPEG mais as bordas do multipart. */
+export const LIMITE_DO_PEDIDO = BYTES_MAXIMOS + 64 * 1024;
+
+export type ClienteDaFoto = {
+  ambiente: AmbienteDoSupabase;
+  api: Api;
+  rest: ReturnType<typeof restDoUsuario>;
+  /** Para o que sai sem o token da sessão: o PUT do envio e a leitura da miniatura. */
+  buscar: typeof fetch;
+};
+
+export function clienteDaFoto(ambiente: AmbienteDoSupabase, sessao: OrigemDaSaida, opcoes: { chaves?: ChavesDoIp; fetch?: typeof fetch } = {}): ClienteDaFoto {
+  const chaves = opcoes.chaves ?? {};
+  const buscar: typeof fetch = opcoes.fetch ?? ((entrada, inicio) => fetch(entrada, inicio));
+  return {
+    ambiente,
+    api: criarApiDoUsuario(ambiente, sessao, { chaves, fetch: buscar }),
+    rest: restDoUsuario(ambiente, sessao, { chaves, fetch: buscar }),
+    buscar,
+  };
+}
+
+/** As fotos do próprio profissional que ainda existem, da mais nova para a mais antiga (as da casa ficam de fora). */
+export function minhasFotos(midias: unknown): Midia[] {
+  if (!Array.isArray(midias)) return [];
+  const quando = (midia: Midia) => Date.parse(midia.enviada_em ?? "") || 0;
+  return (midias as Midia[])
+    .filter((m) => m.tipo === "foto_perfil" && !m.estabelecimento_id && m.estado !== "removida")
+    .reverse()
+    .sort((a, b) => quando(b) - quando(a));
+}
+
+export type RecusaDaFoto = "conta_suspensa" | "sem_sessao" | "indisponivel";
+
+function recusaComum(status: number, detalhes: unknown): RecusaDaFoto {
+  if (status === 401) return "sem_sessao";
+  return status === 403 && detalhes === "conta_suspensa" ? "conta_suspensa" : "indisponivel";
+}
+
+export type FotoAtual = {
+  estado: "ok";
+  /** A mídia mais recente; é o estado dela que a tela explica. */
+  midia: { estado: Midia["estado"]; motivo: Midia["motivo_recusa"] } | null;
+  /** Há uma foto aprovada valendo (pode ser anterior à que está em análise). */
+  publicada: boolean;
+  /** A miniatura da aprovada como `data:`. */
+  foto: string | null;
+};
+export type LeituraDaFoto = FotoAtual | { estado: RecusaDaFoto };
+
+export async function lerFoto(cliente: ClienteDaFoto): Promise<LeituraDaFoto> {
+  try {
+    // Por POST: é só assim que a aprovada vem com o link de leitura (0.2.82), que o openapi-fetch não tipa.
+    const resposta = await cliente.rest("/rpc/minhas_midias", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(5000),
+    });
+    const corpo: unknown = await resposta.json();
+    if (!resposta.ok) return { estado: recusaComum(resposta.status, (corpo as { details?: unknown } | null)?.details) };
+    const fotos = minhasFotos(corpo);
+    const [atual] = fotos;
+    const aprovada = fotos.find((m) => m.estado === "aprovada");
+    return {
+      estado: "ok",
+      midia: atual ? { estado: atual.estado, motivo: atual.motivo_recusa ?? null } : null,
+      publicada: Boolean(aprovada),
+      foto: aprovada?.url ? await baixarMiniatura(cliente.ambiente, aprovada.url, cliente.buscar) : null,
+    };
+  } catch {
+    return { estado: "indisponivel" };
+  }
+}
+
+/** Há alguma foto para remover? Por GET: não cunha link de leitura. Qualquer falha vale "não". */
+export async function temFoto(api: Api | null): Promise<boolean> {
+  if (!api) return false;
+  try {
+    const { data } = await api.GET("/rpc/minhas_midias", { signal: AbortSignal.timeout(5000) });
+    return minhasFotos(data).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export type FalhaNoEnvio = ProblemaDoJpeg | "recusada_pelo_servidor" | "recurso_desligado" | RecusaDaFoto;
+export type Envio = { ok: true } | { ok: false; motivo: FalhaNoEnvio };
+
+function recusaDoEnvio(status: number, erro: { code?: string; details?: unknown } | undefined): FalhaNoEnvio {
+  if (status === 403 && erro?.details === "recurso_desligado") return "recurso_desligado";
+  if (status === 422 && (erro?.code === "midia_invalida" || erro?.code === "evidencia_incompleta")) return "recusada_pelo_servidor";
+  return recusaComum(status, erro?.details);
+}
+
+/** A mídia que ficou sem arquivo sai do caminho. Se isto falhar também, a pessoa ainda pode remover pela tela. */
+async function desfazer(api: Api, midiaId: string): Promise<void> {
+  try {
+    await api.POST("/rpc/remover_midia", { body: { midia_id: midiaId }, signal: AbortSignal.timeout(5000) });
+  } catch {
+    // Nada a fazer: o erro que interessa à pessoa é o do envio.
+  }
+}
+
+export async function enviarFoto(cliente: ClienteDaFoto, jpeg: Uint8Array<ArrayBuffer>): Promise<Envio> {
+  const problema = conferirJpeg(jpeg);
+  if (problema) return { ok: false, motivo: problema };
+  let midiaId: string | null = null;
+  const falhar = async (motivo: FalhaNoEnvio): Promise<Envio> => {
+    if (midiaId) await desfazer(cliente.api, midiaId);
+    return { ok: false, motivo };
+  };
+  try {
+    const pedido = await cliente.api.POST("/rpc/solicitar_upload_midia", {
+      body: { tipo: "foto_perfil", mime: "image/jpeg", bytes: jpeg.length },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!pedido.data) return { ok: false, motivo: recusaDoEnvio(pedido.response.status, pedido.error) };
+    midiaId = pedido.data.midia_id;
+    const destino = linkDaFuncao(cliente.ambiente, pedido.data.upload_url, "enviar-midia");
+    if (!destino) return await falhar("indisponivel");
+    // Sem o token da sessão: quem autoriza é o token da própria URL. Redirecionamento não é seguido.
+    const gravado = await cliente.buscar(destino, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg" },
+      body: jpeg,
+      redirect: "manual",
+      signal: AbortSignal.timeout(20_000),
+    });
+    await gravado.body?.cancel();
+    if (!gravado.ok) return await falhar("indisponivel");
+    const feito = await cliente.api.POST("/rpc/confirmar_upload_midia", { body: { midia_id: midiaId }, signal: AbortSignal.timeout(8000) });
+    if (!feito.data) return await falhar(recusaDoEnvio(feito.response.status, feito.error));
+    return { ok: true };
+  } catch {
+    return await falhar("indisponivel");
+  }
+}
+
+/**
+ * Remove todas as fotos do profissional: a publicada e a que ainda está em análise. "Remover" tira a foto de vista de
+ * verdade, e nenhum identificador vem do navegador. Funciona com o recurso desligado.
+ */
+export async function removerFotos(cliente: ClienteDaFoto): Promise<{ ok: true } | { ok: false; motivo: RecusaDaFoto }> {
+  try {
+    const lidas = await cliente.api.GET("/rpc/minhas_midias", { signal: AbortSignal.timeout(5000) });
+    if (!lidas.data) return { ok: false, motivo: recusaComum(lidas.response.status, lidas.error?.details) };
+    for (const midia of minhasFotos(lidas.data)) {
+      const { data, error, response } = await cliente.api.POST("/rpc/remover_midia", { body: { midia_id: midia.id }, signal: AbortSignal.timeout(8000) });
+      if (!data && response.status !== 404) return { ok: false, motivo: recusaComum(response.status, error?.details) };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, motivo: "indisponivel" };
+  }
+}
+
+/** O formulário com a foto, sem deixar o Worker guardar um corpo maior que o permitido. */
+export async function lerFormularioDaFoto(request: Request): Promise<FormData | "grande" | "ilegivel"> {
+  if (Number(request.headers.get("Content-Length") ?? 0) > LIMITE_DO_PEDIDO) return "grande";
+  try {
+    const corpo = await lerAteOLimite(request, LIMITE_DO_PEDIDO);
+    if (!corpo) return "grande";
+    return await new Response(corpo, { headers: { "Content-Type": request.headers.get("Content-Type") ?? "" } }).formData();
+  } catch {
+    return "ilegivel";
+  }
+}

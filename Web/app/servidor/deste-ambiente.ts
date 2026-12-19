@@ -5,6 +5,7 @@ import { criarAuth } from "./auth";
 import { lerConfiguracaoComVariaveis, lerEsperaOtpDiretoSegundos } from "./configuracao";
 import { criarFuncoesDoUsuario } from "./conta/dados";
 import { fotoDoPerfil } from "./contratante/foto-do-perfil";
+import { clienteDaFoto } from "./profissional/foto";
 import { chavesDoIp, criarApiDoUsuario } from "./saida-rest";
 import type { SessaoAtual } from "./sessao";
 
@@ -38,6 +39,20 @@ export function funcoesDoUsuario(acesso: string) {
 export async function fotoDoProfissional(sessao: SessaoAtual, profissionalId: string): Promise<string | null> {
   const ambiente = ambienteDoSupabase(env);
   return ambiente ? fotoDoPerfil(ambiente, sessao, profissionalId, { chaves: chavesDoIpDesteAmbiente() }) : null;
+}
+
+/**
+ * Enviar e trocar a foto de perfil? Só onde o Worker tem `FOTO_ENVIAR = "ligado"` (dev). No Prod a variável não existe
+ * até a análise das fotos voltar a rodar (foto enviada antes disso ficaria presa). Ver e remover não passam por aqui.
+ */
+export function fotoEnviarLigado(): boolean {
+  return (env as { FOTO_ENVIAR?: string }).FOTO_ENVIAR === "ligado";
+}
+
+/** O que a tela da própria foto de perfil usa para falar com o servidor (`profissional/foto.ts`). */
+export function fotoDesteAmbiente(sessao: SessaoAtual) {
+  const ambiente = ambienteDoSupabase(env);
+  return ambiente ? clienteDaFoto(ambiente, sessao, { chaves: chavesDoIpDesteAmbiente() }) : null;
 }
 
 /** E-mails da conta de demonstração aceitos neste ambiente: vêm do segredo opcional EMAILS_DE_DEMONSTRACAO (sem ele, lista vazia). */

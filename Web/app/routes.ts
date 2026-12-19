@@ -49,6 +49,8 @@ export default [
   route("turnos", "rotas/profissional/turnos.tsx"),
   route("turnos/:turnoId", "rotas/profissional/turno.tsx"),
   route("perfil", "rotas/profissional/perfil.tsx"),
+  // A própria foto de perfil: ver, enviar, trocar e remover (RN37)
+  route("perfil/foto", "rotas/profissional/foto-de-perfil.tsx"),
   route("chamadas", "rotas/profissional/chamadas.tsx"),
   route("chamadas/:chamadaId", "rotas/profissional/chamada.tsx"),
   route("denunciar", "rotas/profissional/denunciar.tsx"),
