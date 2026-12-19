@@ -12,21 +12,21 @@ export const LIMITE_DA_FOTO = 256 * 1024;
 const TIPOS = new Set(["image/jpeg", "image/png", "image/webp"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Só o link da ler-midia do próprio Supabase, em https (nada de outro endereço que o servidor mandasse). */
-function linkDaLerMidia(ambiente: AmbienteDoSupabase, link: unknown): URL | null {
+/** Só o link de uma Edge Function do próprio Supabase, em https (nada de outro endereço que o servidor mandasse). */
+export function linkDaFuncao(ambiente: AmbienteDoSupabase, link: unknown, funcao: "ler-midia" | "enviar-midia"): URL | null {
   if (typeof link !== "string") return null;
   try {
     const url = new URL(link);
     const base = new URL(ambiente.url);
-    return url.protocol === "https:" && url.origin === base.origin && url.pathname === "/functions/v1/ler-midia" ? url : null;
+    return url.protocol === "https:" && url.origin === base.origin && url.pathname === `/functions/v1/${funcao}` ? url : null;
   } catch {
     return null;
   }
 }
 
 /** Lê o corpo até o limite e desiste se passar (sem depender do Content-Length). */
-async function lerAteOLimite(resposta: Response): Promise<Uint8Array | null> {
-  const leitor = resposta.body?.getReader();
+export async function lerAteOLimite(origem: { body: ReadableStream<Uint8Array> | null }, limite: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const leitor = origem.body?.getReader();
   if (!leitor) return null;
   const partes: Uint8Array[] = [];
   let total = 0;
@@ -34,7 +34,7 @@ async function lerAteOLimite(resposta: Response): Promise<Uint8Array | null> {
     const { done, value } = await leitor.read();
     if (done) break;
     total += value.length;
-    if (total > LIMITE_DA_FOTO) {
+    if (total > limite) {
       await leitor.cancel();
       return null;
     }
@@ -55,6 +55,22 @@ function emBase64(bytes: Uint8Array): string {
   return btoa(texto);
 }
 
+/** A miniatura do link da ler-midia como `data:`: o token do link fica no Worker. Fora do esperado, `null`. */
+export async function baixarMiniatura(ambiente: AmbienteDoSupabase, endereco: unknown, buscar: typeof fetch): Promise<string | null> {
+  const link = linkDaFuncao(ambiente, endereco, "ler-midia");
+  if (!link) return null;
+  try {
+    const foto = await buscar(link, { signal: AbortSignal.timeout(5000) });
+    const tipo = (foto.headers.get("Content-Type") ?? "").split(";")[0]?.trim() ?? "";
+    if (!foto.ok || !TIPOS.has(tipo) || Number(foto.headers.get("Content-Length") ?? 0) > LIMITE_DA_FOTO) return null;
+    const bytes = await lerAteOLimite(foto, LIMITE_DA_FOTO);
+    if (!bytes || bytes.length === 0) return null;
+    return `data:${tipo};base64,${emBase64(bytes)}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function fotoDoPerfil(
   ambiente: AmbienteDoSupabase,
   sessao: OrigemDaSaida,
@@ -73,14 +89,7 @@ export async function fotoDoPerfil(
       signal: AbortSignal.timeout(5000),
     });
     if (!perfil.ok) return null;
-    const link = linkDaLerMidia(ambiente, ((await perfil.json()) as { foto_url?: unknown }).foto_url);
-    if (!link) return null;
-    const foto = await buscar(link, { signal: AbortSignal.timeout(5000) });
-    const tipo = (foto.headers.get("Content-Type") ?? "").split(";")[0]?.trim() ?? "";
-    if (!foto.ok || !TIPOS.has(tipo) || Number(foto.headers.get("Content-Length") ?? 0) > LIMITE_DA_FOTO) return null;
-    const bytes = await lerAteOLimite(foto);
-    if (!bytes || bytes.length === 0) return null;
-    return `data:${tipo};base64,${emBase64(bytes)}`;
+    return await baixarMiniatura(ambiente, ((await perfil.json()) as { foto_url?: unknown }).foto_url, buscar);
   } catch {
     return null;
   }
