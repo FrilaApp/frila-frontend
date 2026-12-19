@@ -1638,6 +1638,18 @@ public actor ApiClienteEmMemoria: ApiCliente {
         return membro
     }
 
+    /// Segue `sair_da_equipe` do backend: conta suspensa, depois perfil, depois o vínculo.
+    public func sairDaEquipe(estabelecimentoID: UUID) async throws {
+        try verificarRede()
+        guard let conta else { throw erro("nao_autenticado") }
+        guard conta.estado != .suspensa else { throw erro("sem_permissao", detalhes: "conta_suspensa") }
+        guard conta.perfil == .profissional, let perfil = perfilProfissional else { throw erro("sem_permissao") }
+        guard equipesDeConfianca[estabelecimentoID]?.contains(perfil.id) == true else {
+            throw erro("campo_invalido", detalhes: "estabelecimento_id")
+        }
+        equipesDeConfianca[estabelecimentoID]?.removeAll { $0 == perfil.id }
+    }
+
     private func exigirAdministrador(de estabelecimentoID: UUID) throws {
         try verificarRede()
         guard let conta else { throw erro("nao_autenticado") }

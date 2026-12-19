@@ -17609,6 +17609,96 @@
           }
         }
       }
+    },
+    "Saindo…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saindo…"
+          }
+        }
+      }
+    },
+    "Sair da equipe de %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair da equipe de %@"
+          }
+        }
+      }
+    },
+    "Sair da equipe de %@?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair da equipe de %@?"
+          }
+        }
+      }
+    },
+    "As vagas desta casa deixam de chegar além da sua distância máxima. A casa não é avisada e não há penalidade. Para voltar, ela precisa incluir você de novo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As vagas desta casa deixam de chegar além da sua distância máxima. A casa não é avisada e não há penalidade. Para voltar, ela precisa incluir você de novo."
+          }
+        }
+      }
+    },
+    "Sair da equipe": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair da equipe"
+          }
+        }
+      }
+    },
+    "Você saiu da equipe de confiança.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você saiu da equipe de confiança."
+          }
+        }
+      }
+    },
+    "Você não faz parte da equipe desta casa.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você não faz parte da equipe desta casa."
+          }
+        }
+      }
+    },
+    "Só profissionais saem da equipe de confiança.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só profissionais saem da equipe de confiança."
+          }
+        }
+      }
+    },
+    "Não foi possível sair da equipe. Tente novamente.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível sair da equipe. Tente novamente."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

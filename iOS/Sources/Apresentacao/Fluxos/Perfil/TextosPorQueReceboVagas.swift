@@ -16,6 +16,23 @@ public enum TextosPorQueReceboVagas {
     public static let secaoEquipes = String(localized: "Equipes de confiança", bundle: bundleApresentacao)
     public static let equipesExplicacao = String(localized: "As vagas destes estabelecimentos chegam mesmo além da distância máxima, desde que a função e os horários batam.", bundle: bundleApresentacao)
     public static let semEquipes = String(localized: "Você ainda não faz parte da equipe de confiança de nenhum estabelecimento.", bundle: bundleApresentacao)
+    // Sair da equipe de confiança. Textos provisórios; a redação final é do Fabrício.
+    public static let sair = String(localized: "Sair", bundle: bundleApresentacao)
+    public static let saindo = String(localized: "Saindo…", bundle: bundleApresentacao)
+    public static func sairDaEquipeDe(_ nome: String) -> String {
+        String(localized: "Sair da equipe de \(nome)", bundle: bundleApresentacao)
+    }
+    public static func perguntaDeSaida(_ nome: String) -> String {
+        String(localized: "Sair da equipe de \(nome)?", bundle: bundleApresentacao)
+    }
+    public static let avisoDeSaida = String(localized: "As vagas desta casa deixam de chegar além da sua distância máxima. A casa não é avisada e não há penalidade. Para voltar, ela precisa incluir você de novo.", bundle: bundleApresentacao)
+    public static let confirmarSaida = String(localized: "Sair da equipe", bundle: bundleApresentacao)
+    public static let saiuDaEquipe = String(localized: "Você saiu da equipe de confiança.", bundle: bundleApresentacao)
+    public static let naoEstaNaEquipe = String(localized: "Você não faz parte da equipe desta casa.", bundle: bundleApresentacao)
+    public static let sairContaSuspensa = String(localized: "Sua conta está suspensa. Enquanto a suspensão durar, a equipe não muda.", bundle: bundleApresentacao)
+    public static let sairSoProfissional = String(localized: "Só profissionais saem da equipe de confiança.", bundle: bundleApresentacao)
+    public static let erroAoSair = String(localized: "Não foi possível sair da equipe. Tente novamente.", bundle: bundleApresentacao)
+
     public static let secaoFrequencia = String(localized: "Frequência", bundle: bundleApresentacao)
     public static func frequencia(_ minutos: Int) -> String {
         String(localized: "No máximo uma notificação a cada \(minutos) minutos.", bundle: bundleApresentacao)

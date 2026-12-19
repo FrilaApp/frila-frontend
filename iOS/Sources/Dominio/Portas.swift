@@ -560,6 +560,10 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     func incluirNaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe
     /// Só o administrador. Sem penalidade nem aviso ao profissional (RN16). Idempotente.
     func removerDaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe
+    /// `sair_da_equipe` (0.2.72): o profissional sai por vontade própria, sem penalidade nem aviso à casa. Quem não está
+    /// na equipe recebe `campoInvalido` em `estabelecimento_id`; conta suspensa, `semPermissao` com `conta_suspensa`; quem
+    /// não é profissional, `semPermissao`.
+    func sairDaEquipe(estabelecimentoID: UUID) async throws
 
     // Catálogo e vagas
     func funcoes() async throws -> [Funcao]
@@ -741,6 +745,7 @@ public extension ApiCliente {
     }
     func aceitarConviteDeMembro(token: String) async throws -> MembroAdicionado { throw ErroDaApi(codigo: .respostaInvalida) }
     func removerMembro(estabelecimentoID: UUID, membroID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }
+    func sairDaEquipe(estabelecimentoID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }
     func transferirAdministracao(estabelecimentoID: UUID, novoAdministradorID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }
     func gerarCodigoCheckin(turnoID: UUID) async throws -> CodigoDeCheckin { throw ErroDaApi(codigo: .respostaInvalida) }
     func validarCodigoCheckin(turnoID: UUID, codigo: String, distanciaMetros: Int?) async throws -> ResultadoRegistro {

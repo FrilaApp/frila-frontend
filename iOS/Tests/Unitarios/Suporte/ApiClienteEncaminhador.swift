@@ -98,6 +98,7 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func equipeDeConfianca(estabelecimentoID: UUID) async throws -> [PerfilPublico] { try await base.equipeDeConfianca(estabelecimentoID: estabelecimentoID) }
     func incluirNaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe { try await base.incluirNaEquipe(membro) }
     func removerDaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe { try await base.removerDaEquipe(membro) }
+    func sairDaEquipe(estabelecimentoID: UUID) async throws { try await base.sairDaEquipe(estabelecimentoID: estabelecimentoID) }
 
     // Catálogo e vagas
     func funcoes() async throws -> [Funcao] { try await base.funcoes() }
