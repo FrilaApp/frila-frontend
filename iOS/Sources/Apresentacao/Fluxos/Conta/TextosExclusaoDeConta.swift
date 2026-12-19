@@ -22,5 +22,9 @@ public enum TextosExclusaoDeConta {
     public static let erroAdminUnico = String(localized: "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros.", bundle: bundleApresentacao)
     public static let erroSemRede = String(localized: "A conta não foi excluída por falta de conexão. Verifique sua internet e tente novamente.", bundle: bundleApresentacao)
     public static let erroGenerico = String(localized: "Não foi possível concluir a exclusão da conta. Tente novamente.", bundle: bundleApresentacao)
+    public static let avisoDaApple = String(localized: "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple. Fechar essa janela não cancela a exclusão.", bundle: bundleApresentacao)
+    public static let avisoSessaoMudou = String(localized: "A conta deste aparelho mudou ou a sessão terminou. Nada foi excluído. Entre na conta que quer excluir e tente de novo.", bundle: bundleApresentacao)
+    public static let exclusaoEmAndamento = String(localized: "A exclusão desta conta já está em andamento. Aguarde.", bundle: bundleApresentacao)
+    public static let excluidaComOutraConta = String(localized: "A conta foi excluída. O aparelho já está em outra conta, e nada dela foi apagado.", bundle: bundleApresentacao)
     public static let tentarNovamente = String(localized: "Tentar novamente", bundle: bundleApresentacao)
 }

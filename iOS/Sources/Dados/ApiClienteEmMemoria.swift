@@ -285,6 +285,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     public private(set) var pedidosDeUploadDeMidia: [PedidoDeUploadDeMidia] = []
     private let perfilPublicoDeExemplo: PerfilPublico
     private var sessaoAtiva = false
+    public nonisolated let travaDeExclusao = TravaDeExclusaoDeConta()
     private var conta: Conta?
     /// A última versão dos Termos que a conta aceitou (`Usuario.termos_versao`, 0.2.90). Os cenários começam com os
     /// Termos 1.1 aceitos, menos `buscaComTermosPendentes`.
@@ -4190,11 +4191,15 @@ extension ApiClienteEmMemoria: ExclusaoDeContaPorta {
         await ArmazenamentoCenarioExclusao.compartilhado.definir(cenario, para: self)
     }
 
+    /// Sem olhar `sessaoAtiva`: os testes usam o dublê sem entrar antes.
+    public func contaDaSessao() async -> UUID? { conta?.id }
+
     public func temIdentidadeApple() async -> Bool {
         ProcessInfo.processInfo.arguments.contains("-FRILA_CONTA_COM_APPLE")
     }
 
-    public func excluirConta(codigoDaApple: String?) async throws -> ExclusaoDeConta {
+    public func excluirConta(conta contaConfirmada: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta {
+        guard contaConfirmada == conta?.id else { throw SessaoDaExclusaoMudou() }
         let configurado = await ArmazenamentoCenarioExclusao.compartilhado.consumir(para: self)
 
         let argumentos = ProcessInfo.processInfo.arguments

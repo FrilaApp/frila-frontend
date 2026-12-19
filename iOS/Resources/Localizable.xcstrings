@@ -1210,6 +1210,46 @@
         }
       }
     },
+    "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple. Fechar essa janela não cancela a exclusão.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple. Fechar essa janela não cancela a exclusão."
+          }
+        }
+      }
+    },
+    "A conta deste aparelho mudou ou a sessão terminou. Nada foi excluído. Entre na conta que quer excluir e tente de novo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conta deste aparelho mudou ou a sessão terminou. Nada foi excluído. Entre na conta que quer excluir e tente de novo."
+          }
+        }
+      }
+    },
+    "A exclusão desta conta já está em andamento. Aguarde.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A exclusão desta conta já está em andamento. Aguarde."
+          }
+        }
+      }
+    },
+    "A conta foi excluída. O aparelho já está em outra conta, e nada dela foi apagado.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conta foi excluída. O aparelho já está em outra conta, e nada dela foi apagado."
+          }
+        }
+      }
+    },
     "A lista pode estar incompleta: consultamos os próximos 12 meses dos estabelecimentos. Você pode continuar com a exclusão.": {
       "extractionState": "stale",
       "localizations": {

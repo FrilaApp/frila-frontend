@@ -19,13 +19,13 @@ private final class BackendDeContrato: URLProtocol {
 
     private static let trava = NSLock()
     nonisolated(unsafe) private static var rotas: [String: Resposta] = [:]
-    nonisolated(unsafe) private static var recebidas: [(rota: String, corpo: Data?)] = []
+    nonisolated(unsafe) private static var recebidas: [(rota: String, corpo: Data?, autorizacao: String?)] = []
 
     static func preparar(_ novas: [String: Resposta]) {
         trava.withLock { rotas = novas; recebidas = [] }
     }
 
-    static var requisicoes: [(rota: String, corpo: Data?)] { trava.withLock { recebidas } }
+    static var requisicoes: [(rota: String, corpo: Data?, autorizacao: String?)] { trava.withLock { recebidas } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -34,7 +34,7 @@ private final class BackendDeContrato: URLProtocol {
         guard let url = request.url else { return }
         let corpo = Self.corpo(de: request)
         let resposta = Self.trava.withLock { () -> Resposta? in
-            Self.recebidas.append((url.path, corpo))
+            Self.recebidas.append((url.path, corpo, request.value(forHTTPHeaderField: "Authorization")))
             return Self.rotas[url.path]
         }
         let http = HTTPURLResponse(
@@ -84,6 +84,37 @@ struct ContratoDoClienteSupabaseTests {
             sessaoHTTP: URLSession(configuration: configuracao),
             armazenamentoDaSessao: ArmazenamentoDeSessaoEmMemoria()
         )
+    }
+
+    private static let contaA = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
+    private static let contaB = UUID(uuidString: "99999999-9999-4999-8999-999999999999")!
+
+    /// JWT sem assinatura válida, com `exp` em 2100: o SDK só lê o prazo antes de buscar o usuário.
+    private static func token(de conta: UUID) -> String {
+        let parte = { (json: String) in Data(json.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "") }
+        return [parte(#"{"alg":"none"}"#), parte(#"{"sub":"\#(conta.uuidString.lowercased())","exp":4102444800}"#), "x"].joined(separator: ".")
+    }
+
+    private static func usuario(_ conta: UUID, _ identidades: String = #""app_metadata":{}"#) -> Data {
+        Data((#"{"id":"\#(conta.uuidString.lowercased())","aud":"authenticated","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","user_metadata":{},"# + identidades + "}").utf8)
+    }
+
+    /// Grava a sessão de `conta`. Limpa as rotas: prepare as do teste depois.
+    private func entrar(_ cliente: SupabaseApiCliente, como conta: UUID) async throws {
+        BackendDeContrato.preparar(["/auth/v1/user": .init(corpo: Self.usuario(conta))])
+        _ = try await cliente.cliente.auth.setSession(accessToken: Self.token(de: conta), refreshToken: "refresh-sintetico")
+    }
+
+    private func clienteNaContaA() async throws -> SupabaseApiCliente {
+        let cliente = try cliente()
+        try await entrar(cliente, como: Self.contaA)
+        return cliente
+    }
+
+    private static let respostaDaExclusao = Data(#"{"perfil_removido_em":"2026-10-04T03:00:00Z","dados_apagados_ate":"2026-11-03","turnos_cancelados":0}"#.utf8)
+
+    private var pedidosDeExclusao: [(rota: String, corpo: Data?, autorizacao: String?)] {
+        BackendDeContrato.requisicoes.filter { $0.rota == "/functions/v1/excluir-conta" }
     }
 
     private func rpc(_ nome: String, _ fixture: String, status: Int = 200) throws {
@@ -540,8 +571,9 @@ struct ContratoDoClienteSupabaseTests {
     @Test("excluir-conta manda confirmar=true e lê perfil_removido_em, dados_apagados_ate e turnos_cancelados")
     func excluirConta() async throws {
         let resposta = #"{"perfil_removido_em":"2026-10-04T03:00:00Z","dados_apagados_ate":"2026-11-03","turnos_cancelados":2}"#
+        let cliente = try await clienteNaContaA()
         BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Data(resposta.utf8))])
-        let exclusao = try await cliente().excluirConta()
+        let exclusao = try await cliente.excluirConta()
 
         #expect(try corpoEnviado(para: "/functions/v1/excluir-conta") == ["confirmar": true])
         #expect(exclusao.perfilRemovidoEm == ContratoAPI.instante("2026-10-04T03:00:00Z"))
@@ -552,8 +584,9 @@ struct ContratoDoClienteSupabaseTests {
     @Test("excluir-conta com o código da Apple manda apple_authorization_code e apple_origem ios")
     func excluirContaComCodigoDaApple() async throws {
         let resposta = #"{"perfil_removido_em":"2026-10-04T03:00:00Z","dados_apagados_ate":"2026-11-03","turnos_cancelados":0}"#
+        let cliente = try await clienteNaContaA()
         BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Data(resposta.utf8))])
-        _ = try await cliente().excluirConta(codigoDaApple: "codigo-sintetico")
+        _ = try await cliente.excluirConta(codigoDaApple: "codigo-sintetico")
 
         #expect(try corpoEnviado(para: "/functions/v1/excluir-conta")
             == ["confirmar": true, "apple_authorization_code": "codigo-sintetico", "apple_origem": "ios"])
@@ -562,8 +595,9 @@ struct ContratoDoClienteSupabaseTests {
     @Test("excluir-conta com código vazio manda só confirmar")
     func excluirContaComCodigoVazio() async throws {
         let resposta = #"{"perfil_removido_em":"2026-10-04T03:00:00Z","dados_apagados_ate":"2026-11-03","turnos_cancelados":0}"#
+        let cliente = try await clienteNaContaA()
         BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Data(resposta.utf8))])
-        _ = try await cliente().excluirConta(codigoDaApple: "")
+        _ = try await cliente.excluirConta(codigoDaApple: "")
 
         #expect(try corpoEnviado(para: "/functions/v1/excluir-conta") == ["confirmar": true])
     }
@@ -574,37 +608,88 @@ struct ContratoDoClienteSupabaseTests {
         (#""identities":[{"id":"sub","identity_id":"22222222-2222-4222-8222-222222222222","user_id":"11111111-1111-4111-8111-111111111111","provider":"google","identity_data":{}}],"app_metadata":{"providers":["email","google"]}"#, false),
     ])
     func identidadeAppleDaSessao(_ identidades: String, _ esperado: Bool) async throws {
-        let usuario = #"{"id":"11111111-1111-4111-8111-111111111111","aud":"authenticated","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","user_metadata":{},"# + identidades + "}"
-        BackendDeContrato.preparar(["/auth/v1/user": .init(corpo: Data(usuario.utf8))])
+        BackendDeContrato.preparar(["/auth/v1/user": .init(corpo: Self.usuario(Self.contaA, identidades))])
         let cliente = try cliente()
         #expect(await cliente.temIdentidadeApple() == false, "sem sessão")
 
-        _ = try await cliente.cliente.auth.setSession(accessToken: Self.tokenSintetico, refreshToken: "refresh-sintetico")
+        _ = try await cliente.cliente.auth.setSession(accessToken: Self.token(de: Self.contaA), refreshToken: "refresh-sintetico")
 
         #expect(await cliente.temIdentidadeApple() == esperado)
     }
 
-    /// JWT sem assinatura válida, com `exp` em 2100: o SDK só lê o prazo antes de buscar o usuário.
-    private static let tokenSintetico: String = {
-        let parte = { (json: String) in Data(json.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "") }
-        return [parte(#"{"alg":"none"}"#), parte(#"{"sub":"11111111-1111-4111-8111-111111111111","exp":4102444800}"#), "x"].joined(separator: ".")
-    }()
+    @Test("excluir-conta vai com o token da sessão da conta que confirmou")
+    func excluirContaLevaOTokenDaConta() async throws {
+        let cliente = try await clienteNaContaA()
+        BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Self.respostaDaExclusao)])
+
+        _ = try await cliente.excluirConta(conta: Self.contaA, codigoDaApple: nil)
+
+        #expect(pedidosDeExclusao.map(\.autorizacao) == ["Bearer \(Self.token(de: Self.contaA))"])
+    }
+
+    @Test("O envio preso a um token não o troca pelo da sessão do momento")
+    func envioPresoAoToken() async throws {
+        let cliente = try await clienteNaContaA()
+        try await entrar(cliente, como: Self.contaB)
+        BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Self.respostaDaExclusao)])
+
+        try await cliente.funcoesPresas(ao: Self.token(de: Self.contaA)).invoke("excluir-conta")
+
+        #expect(pedidosDeExclusao.map(\.autorizacao) == ["Bearer \(Self.token(de: Self.contaA))"])
+    }
+
+    @Test("Sessão trocada de A para B: o pedido da A não sai, e a sessão da B fica")
+    func excluirContaComASessaoDeOutraConta() async throws {
+        let cliente = try await clienteNaContaA()
+        try await entrar(cliente, como: Self.contaB)
+        BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Self.respostaDaExclusao)])
+
+        await #expect(throws: SessaoDaExclusaoMudou()) {
+            try await cliente.excluirConta(conta: Self.contaA, codigoDaApple: "codigo-da-conta-a")
+        }
+        #expect(pedidosDeExclusao.isEmpty)
+        #expect(await cliente.contaDaSessao() == Self.contaB)
+    }
+
+    @Test("Sem sessão: excluir-conta nem sai")
+    func excluirContaSemSessao() async throws {
+        let cliente = try cliente()
+        BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Self.respostaDaExclusao)])
+
+        await #expect(throws: SessaoDaExclusaoMudou()) {
+            try await cliente.excluirConta(conta: Self.contaA, codigoDaApple: nil)
+        }
+        #expect(pedidosDeExclusao.isEmpty)
+    }
+
+    @Test("excluir-conta com 401 encerra a sessão com que o pedido saiu")
+    func excluirContaCom401() async throws {
+        let cliente = try await clienteNaContaA()
+        BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 401, corpo: Data("{}".utf8))])
+
+        await #expect(throws: ErroDaApi.self) { try await cliente.excluirConta() }
+
+        #expect(pedidosDeExclusao.count == 1)
+        #expect(await cliente.contaDaSessao() == nil)
+    }
 
     @Test("excluir-conta com dados_apagados_ate fora do formato é resposta inválida, e nada é apagado localmente")
     func excluirContaComDataInvalida() async throws {
         let resposta = #"{"perfil_removido_em":"2026-10-04T03:00:00Z","dados_apagados_ate":"03/11/2026","turnos_cancelados":0}"#
+        let cliente = try await clienteNaContaA()
         BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Data(resposta.utf8))])
         await #expect(throws: ErroDaApi(codigo: .respostaInvalida, detalhes: "dados_apagados_ate")) {
-            try await cliente().excluirConta()
+            try await cliente.excluirConta()
         }
     }
 
     @Test("excluir-conta com 409 administrador_unico chega como erro tipado do contrato")
     func excluirContaComAdministradorUnico() async throws {
         let resposta = #"{"code":"administrador_unico","message":"Você é o único administrador.","details":null,"hint":null}"#
+        let cliente = try await clienteNaContaA()
         BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 409, corpo: Data(resposta.utf8))])
         await #expect(throws: ErroDaApi(codigo: .administradorUnico, codigoOriginal: "administrador_unico")) {
-            try await cliente().excluirConta()
+            try await cliente.excluirConta()
         }
     }
 
