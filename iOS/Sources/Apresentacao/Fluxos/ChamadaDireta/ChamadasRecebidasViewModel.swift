@@ -3,7 +3,10 @@ import FrilaDominio
 import Observation
 
 /// "Chamadas recebidas" do profissional (CD-RF08): o caminho até uma chamada direta para quem perdeu o aviso.
-/// Lê `minhas_chamadas` por cursor; as abertas vêm primeiro e, entre elas e entre as outras, a mais nova antes.
+///
+/// Há uma leitura só, que sempre começa do zero: todas as abertas (o servidor pagina por data, e uma aberta antiga
+/// cairia numa página seguinte) e, por baixo, tantas páginas do resto quantas a pessoa abriu. "Carregar mais" é a
+/// mesma leitura com uma página a mais. Nenhum cursor é guardado entre leituras, e vale a última que começou.
 @MainActor @Observable
 public final class ChamadasRecebidasViewModel {
     public enum Estado: Equatable, Sendable {
@@ -13,6 +16,7 @@ public final class ChamadasRecebidasViewModel {
         case semRede
         /// A chamada direta foi desligada no servidor (`recurso_desligado`): não há o que tentar de novo.
         case desligado
+        case contaSuspensa
         case erro
     }
 
@@ -21,28 +25,23 @@ public final class ChamadasRecebidasViewModel {
 
     public private(set) var estado: Estado = .carregando
     public private(set) var chamadas: [ChamadaResumo] = []
+    public private(set) var temMais = false
+    /// Há uma leitura em voo.
+    public private(set) var lendo = false
     /// A releitura falhou com a lista na tela: o que aparece pode estar velho.
     public private(set) var desatualizada = false
-    public private(set) var carregandoMais = false
     public private(set) var falhouAoCarregarMais = false
-    public var temMais: Bool { proximoCursor != nil }
 
-    private let buscar: @Sendable (String?) async throws -> PaginaChamadas
+    private let buscar: @Sendable (EstadoChamada?, String?) async throws -> PaginaChamadas
     private let agora: @Sendable () -> Date
-    private var proximoCursor: String?
-    private var paginasLidas = 1
-    /// Cada leitura completa abre uma geração: a resposta de uma geração antiga é descartada.
-    private var geracao = 0
+    /// Páginas do resto que estão na tela.
+    private var paginas = 1
+    private var ultimaLeitura = 0
 
-    public init(buscar: @escaping @Sendable (String?) async throws -> PaginaChamadas,
-                agora: @escaping @Sendable () -> Date = Date.init) {
-        self.buscar = buscar
-        self.agora = agora
-    }
-
-    public convenience init(api: any ApiCliente, agora: @escaping @Sendable () -> Date = Date.init) {
+    public init(api: any ApiCliente, agora: @escaping @Sendable () -> Date = Date.init) {
         let porPagina = Self.porPagina
-        self.init(buscar: { try await api.paginaDeMinhasChamadas(estado: nil, cursor: $0, limite: porPagina) }, agora: agora)
+        buscar = { try await api.paginaDeMinhasChamadas(estado: $0, cursor: $1, limite: porPagina) }
+        self.agora = agora
     }
 
     /// A aberta cujo prazo já passou, e que o servidor ainda não expirou, já não pode ser respondida.
@@ -50,70 +49,75 @@ public final class ChamadasRecebidasViewModel {
         chamada.estado == .aberta && agora() >= chamada.expiraEm ? .expirada : chamada.estado
     }
 
-    /// A primeira leitura, a volta de uma resposta e o puxar para atualizar. Com a lista na tela, relê sem
-    /// apagá-la e traz as mesmas páginas já abertas, para quem rolou não perder o lugar.
+    /// A primeira leitura, a volta do detalhe, o fim de uma resposta e o puxar para atualizar.
     public func carregar() async {
-        geracao += 1
-        let minha = geracao
-        let tinhaLista = estado == .conteudo
-        if !tinhaLista { estado = .carregando }
-        carregandoMais = false
-        do {
-            var lidas: [ChamadaResumo] = []
-            var cursor: String?
-            var paginas = 0
-            repeat {
-                let pagina = try await buscar(cursor)
-                lidas += pagina.itens
-                cursor = pagina.proximoCursor
-                paginas += 1
-            } while cursor != nil && paginas < paginasLidas
-            guard minha == geracao else { return }
-            chamadas = ordenar(lidas)
-            proximoCursor = cursor
-            paginasLidas = paginas
-            desatualizada = false
-            falhouAoCarregarMais = false
-            estado = chamadas.isEmpty && cursor == nil ? .vazio : .conteudo
-        } catch {
-            // Cancelada porque a tela saiu não é falha: ao voltar, ela lê de novo.
-            guard minha == geracao, !Task.isCancelled else { return }
-            if (error as? ErroDaApi)?.recursoDesligado == true {
-                chamadas = []
-                estado = .desligado
-            } else if tinhaLista {
-                desatualizada = true
-            } else {
-                estado = (error as? ErroDaApi)?.codigo == .semRede ? .semRede : .erro
-            }
-        }
+        await ler(paginasDoResto: paginas, pedindoMais: false)
     }
 
     public func carregarMais() async {
-        guard estado == .conteudo, !carregandoMais, let cursor = proximoCursor else { return }
-        let minha = geracao
-        carregandoMais = true
-        falhouAoCarregarMais = false
+        guard estado == .conteudo, temMais, !lendo else { return }
+        await ler(paginasDoResto: paginas + 1, pedindoMais: true)
+    }
+
+    private func ler(paginasDoResto: Int, pedindoMais: Bool) async {
+        ultimaLeitura += 1
+        let esta = ultimaLeitura
+        lendo = true
+        defer { if esta == ultimaLeitura { lendo = false } }
+        // Com a lista, ou o vazio, na tela, relê sem apagar.
+        if estado != .conteudo && estado != .vazio { estado = .carregando }
         do {
-            let pagina = try await buscar(cursor)
-            guard minha == geracao else { return }
-            let conhecidas = Set(chamadas.map(\.id))
-            chamadas = ordenar(chamadas + pagina.itens.filter { !conhecidas.contains($0.id) })
-            proximoCursor = pagina.proximoCursor
-            paginasLidas += 1
-            carregandoMais = false
+            let abertas = try await buscarPaginas(.aberta, ate: .max)
+            let resto = try await buscarPaginas(nil, ate: paginasDoResto)
+            guard esta == ultimaLeitura, !Task.isCancelled else { return }
+            // O resto foi lido depois: se a chamada mudou entre os dois pedidos, vale o dele.
+            var porID: [UUID: ChamadaResumo] = [:]
+            for chamada in abertas.itens + resto.itens { porID[chamada.id] = chamada }
+            chamadas = ordenar(Array(porID.values))
+            temMais = resto.temMais
+            paginas = resto.lidas
+            desatualizada = false
+            falhouAoCarregarMais = false
+            estado = chamadas.isEmpty && !temMais ? .vazio : .conteudo
         } catch {
-            guard minha == geracao else { return }
-            carregandoMais = false
-            guard !Task.isCancelled else { return }
-            // O cursor que o servidor não aceita mais (virou o dia, por exemplo): a lista recomeça.
-            if (error as? ErroDaApi)?.codigo == .cursorInvalido {
-                paginasLidas = 1
-                await carregar()
-            } else {
-                falhouAoCarregarMais = true
-            }
+            // Cancelada porque a tela saiu não é falha: ao voltar, ela lê de novo.
+            guard esta == ultimaLeitura, !Task.isCancelled else { return }
+            tratar(error, pedindoMais: pedindoMais)
         }
+    }
+
+    private func buscarPaginas(_ filtro: EstadoChamada?, ate limite: Int) async throws
+        -> (itens: [ChamadaResumo], lidas: Int, temMais: Bool) {
+        var itens: [ChamadaResumo] = []
+        var cursor: String?
+        var lidas = 0
+        repeat {
+            let pagina = try await buscar(filtro, cursor)
+            itens += pagina.itens
+            cursor = pagina.proximoCursor
+            lidas += 1
+        } while cursor != nil && lidas < limite
+        return (itens, lidas, cursor != nil)
+    }
+
+    private func tratar(_ erro: Error, pedindoMais: Bool) {
+        let daApi = erro as? ErroDaApi
+        if daApi?.recursoDesligado == true {
+            esvaziar(.desligado)
+        } else if daApi?.codigo == .contaSuspensa || daApi?.detalhes == "conta_suspensa" {
+            esvaziar(.contaSuspensa)
+        } else if estado == .conteudo {
+            if pedindoMais { falhouAoCarregarMais = true } else { desatualizada = true }
+        } else {
+            estado = daApi?.codigo == .semRede ? .semRede : .erro
+        }
+    }
+
+    private func esvaziar(_ novo: Estado) {
+        chamadas = []
+        temMais = false
+        paginas = 1
+        estado = novo
     }
 
     private func ordenar(_ lista: [ChamadaResumo]) -> [ChamadaResumo] {
@@ -121,7 +125,8 @@ public final class ChamadasRecebidasViewModel {
             let primeiraAberta = estadoExibido($0) == .aberta
             let segundaAberta = estadoExibido($1) == .aberta
             if primeiraAberta != segundaAberta { return primeiraAberta }
-            return $0.criadaEm > $1.criadaEm
+            if $0.criadaEm != $1.criadaEm { return $0.criadaEm > $1.criadaEm }
+            return $0.id.uuidString < $1.id.uuidString
         }
     }
 }

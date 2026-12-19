@@ -366,6 +366,27 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
                        "a recusada não volta pedindo resposta")
     }
 
+    /// Quem aceita e volta antes de a resposta chegar vê a lista mudar quando ela chega.
+    func testVoltarAntesDaRespostaEAListaAtualizaQuandoElaTermina() {
+        let app = abrirContaDoProfissional(cenario: "chamadas-recebidas", extras: ["-FRILA_RESPOSTA_DE_CHAMADA_LENTA"])
+        let linha = app.buttons["perfil-chamadas-recebidas"]
+        rolarAte(linha, em: app)
+        linha.tap()
+        let cartao = app.buttons["chamada-recebida-\(chamadaRecebida.uppercased())"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        cartao.tap()
+        let aceitar = app.buttons["aceitar-chamada"]
+        XCTAssertTrue(aceitar.waitForExistence(timeout: 10))
+        aceitar.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        XCTAssertTrue(cartao.label.contains("Aguardando resposta"), "a resposta ainda não chegou: \(cartao.label)")
+
+        let aceita = NSPredicate(format: "label CONTAINS %@", "Aceita")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: aceita, object: cartao)], timeout: 20), .completed,
+                       "a lista fica sabendo que a resposta terminou: \(cartao.label)")
+    }
+
     func testChamadasRecebidasEmAX5() {
         let app = abrirContaDoProfissional(cenario: "chamadas-recebidas", extras: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         let linha = app.buttons["perfil-chamadas-recebidas"]

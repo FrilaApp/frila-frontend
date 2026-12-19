@@ -29,6 +29,8 @@ public final class PorQueReceboVagasViewModel {
     /// Saiu, ou já não estava na equipe: informação, não erro.
     public private(set) var avisoDaEquipe: String?
     public private(set) var erroDaEquipe: String?
+    /// As casas de que a pessoa saiu, na ordem: uma leitura que começou antes de uma saída ainda as traz.
+    private var saidas: [UUID] = []
 
     private let carregarCriterios: @Sendable () async throws -> CriteriosDeNotificacao
     private let pedirRevisao: @Sendable (String) async throws -> Protocolo
@@ -71,7 +73,7 @@ public final class PorQueReceboVagasViewModel {
         avisoDaEquipe = nil
         erroDaEquipe = nil
         do {
-            aplicar(try await carregarCriterios())
+            try await lerCriterios()
         } catch let erroApi as ErroDaApi {
             switch erroApi.codigo {
             case .semRede: estado = .semRede
@@ -81,6 +83,22 @@ public final class PorQueReceboVagasViewModel {
         } catch {
             estado = .erro
         }
+    }
+
+    /// Lê os critérios e tira deles as casas de que a pessoa saiu enquanto a resposta não chegava.
+    private func lerCriterios() async throws {
+        let saidasAntes = saidas.count
+        let lidos = try await carregarCriterios()
+        aplicar(Self.sem(Set(saidas.dropFirst(saidasAntes)), lidos))
+    }
+
+    private static func sem(_ casas: Set<UUID>, _ criterios: CriteriosDeNotificacao) -> CriteriosDeNotificacao {
+        CriteriosDeNotificacao(
+            funcoes: criterios.funcoes, disponibilidades: criterios.disponibilidades,
+            distanciaMaximaKm: criterios.distanciaMaximaKm,
+            equipesDeConfianca: criterios.equipesDeConfianca.filter { !casas.contains($0.estabelecimentoID) },
+            notificacoesNoMaximoACadaMin: criterios.notificacoesNoMaximoACadaMin, contestacao: criterios.contestacao
+        )
     }
 
     private func aplicar(_ criterios: CriteriosDeNotificacao) {
@@ -108,20 +126,15 @@ public final class PorQueReceboVagasViewModel {
             // Já não estava na equipe: a casa sai da tela e os critérios são relidos, sem apagar o que há.
             tirar(casa.estabelecimentoID)
             avisoDaEquipe = TextosPorQueReceboVagas.naoEstaNaEquipe
-            if let relidos = try? await carregarCriterios() { aplicar(relidos) }
+            try? await lerCriterios()
         } catch {
             erroDaEquipe = Self.mensagemAoSair(error)
         }
     }
 
     private func tirar(_ estabelecimentoID: UUID) {
-        guard let atual = criterios else { return }
-        aplicar(CriteriosDeNotificacao(
-            funcoes: atual.funcoes, disponibilidades: atual.disponibilidades,
-            distanciaMaximaKm: atual.distanciaMaximaKm,
-            equipesDeConfianca: atual.equipesDeConfianca.filter { $0.estabelecimentoID != estabelecimentoID },
-            notificacoesNoMaximoACadaMin: atual.notificacoesNoMaximoACadaMin, contestacao: atual.contestacao
-        ))
+        saidas.append(estabelecimentoID)
+        if let atual = criterios { aplicar(Self.sem([estabelecimentoID], atual)) }
     }
 
     static func mensagemAoSair(_ erro: Error) -> String {

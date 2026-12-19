@@ -37,6 +37,24 @@ private actor Servidor {
     }
 }
 
+/// Segura quem passa enquanto está fechada.
+private actor Porta {
+    private var fechada = false
+    private var esperando: [CheckedContinuation<Void, Never>] = []
+
+    var haAlguem: Bool { !esperando.isEmpty }
+    func fechar() { fechada = true }
+    func abrir() {
+        fechada = false
+        esperando.forEach { $0.resume() }
+        esperando = []
+    }
+    func passar() async {
+        guard fechada else { return }
+        await withCheckedContinuation { esperando.append($0) }
+    }
+}
+
 @MainActor
 private func modelo(_ servidor: Servidor) async -> PorQueReceboVagasViewModel {
     let vm = PorQueReceboVagasViewModel(
@@ -111,6 +129,27 @@ struct SairDaEquipeViewModelTests {
         await vm.sair(da: casa)
         await vm.carregar()
         #expect(vm.avisoDaEquipe == nil)
+    }
+
+    @Test("Reabrir a tela durante a saída não traz de volta a casa removida")
+    func reabrirDuranteASaida() async {
+        let porta = Porta()
+        let antes = criterios([casa, outraCasa])
+        let vm = PorQueReceboVagasViewModel(
+            criterios: { await porta.passar(); return antes },
+            pedirRevisao: { _ in throw ErroDaApi(codigo: .desconhecido) },
+            sairDaEquipe: { _ in }
+        )
+        await vm.carregar()
+        await porta.fechar()
+        let reaberta = Task { await vm.carregar() }
+        while await !porta.haAlguem { await Task.yield() }
+
+        await vm.sair(da: casa)
+        await porta.abrir()
+        await reaberta.value
+
+        #expect(vm.criterios?.equipesDeConfianca == [outraCasa])
     }
 
     @Test("No dublê, a casa some dos critérios e sair de novo é campo_invalido")

@@ -17699,6 +17699,26 @@
           }
         }
       }
+    },
+    "Sua conta está suspensa. Enquanto a suspensão durar, não é possível ver as chamadas.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua conta está suspensa. Enquanto a suspensão durar, não é possível ver as chamadas."
+          }
+        }
+      }
+    },
+    "Sua conta está suspensa. Enquanto a suspensão durar, não é possível responder a chamadas.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua conta está suspensa. Enquanto a suspensão durar, não é possível responder a chamadas."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

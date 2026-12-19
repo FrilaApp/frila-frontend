@@ -107,6 +107,13 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func minhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> [ChamadaResumo] {
         try await base.minhasChamadas(estado: estado, cursor: cursor, limite: limite)
     }
+    func detalheChamada(id: UUID) async throws -> ChamadaDetalhe { try await base.detalheChamada(id: id) }
+    func responderChamada(id: UUID, resposta: RespostaChamada, motivoRecusa: MotivoRecusaChamada?) async throws -> ResultadoChamada {
+        try await base.responderChamada(id: id, resposta: resposta, motivoRecusa: motivoRecusa)
+    }
+    func paginaDeMinhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> PaginaChamadas {
+        try await base.paginaDeMinhasChamadas(estado: estado, cursor: cursor, limite: limite)
+    }
     func publicarAPartirDaChamada(vagaID: UUID, chave: UUID, modo: ModoPreenchimento?) async throws -> VagaPublicada {
         try await base.publicarAPartirDaChamada(vagaID: vagaID, chave: chave, modo: modo)
     }

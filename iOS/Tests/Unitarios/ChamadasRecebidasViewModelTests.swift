@@ -20,37 +20,29 @@ private func chamada(_ n: Int, _ estado: EstadoChamada, criadaHa horas: Double, 
     )
 }
 
-/// Devolve, na ordem, o que o teste enfileirou e guarda os cursores pedidos.
-private actor Servidor {
-    private var respostas: [Result<PaginaChamadas, Error>]
-    private(set) var cursores: [String?] = []
-
-    init(_ respostas: [Result<PaginaChamadas, Error>]) { self.respostas = respostas }
-
-    func pagina(_ cursor: String?) throws -> PaginaChamadas {
-        cursores.append(cursor)
-        guard !respostas.isEmpty else { throw ErroDaApi(codigo: .desconhecido) }
-        return try respostas.removeFirst().get()
-    }
-}
-
-@MainActor
-private func modelo(_ servidor: Servidor) -> ChamadasRecebidasViewModel {
-    ChamadasRecebidasViewModel(buscar: { try await servidor.pagina($0) }, agora: { agora })
-}
-
 @MainActor
 @Suite("Chamadas recebidas: a lista do profissional")
 struct ChamadasRecebidasViewModelTests {
+    private func modelo(_ servidor: ServidorDeChamadas) -> ChamadasRecebidasViewModel {
+        ChamadasRecebidasViewModel(api: servidor, agora: { agora })
+    }
+
+    private func servidor(_ chamadas: [ChamadaResumo]) -> ServidorDeChamadas {
+        let servidor = ServidorDeChamadas()
+        servidor.publicar(chamadas)
+        return servidor
+    }
+
     @Test("Abertas primeiro; as outras da mais nova para a mais antiga; prazo vencido conta como expirada")
     func ordem() async throws {
         let recusada = try chamada(1, .recusada, criadaHa: 1)
         let vencida = try chamada(2, .aberta, criadaHa: 2, expiraEmHoras: -1)
         let aberta = try chamada(3, .aberta, criadaHa: 30)
         let aceita = try chamada(4, .aceita, criadaHa: 3)
-        let vm = modelo(Servidor([.success(PaginaChamadas(itens: [recusada, vencida, aceita, aberta]))]))
+        let vm = modelo(servidor([recusada, vencida, aceita, aberta]))
 
         await vm.carregar()
+        await vm.carregarMais()
 
         #expect(vm.estado == .conteudo)
         #expect(vm.chamadas.map(\.id) == [aberta.id, recusada.id, vencida.id, aceita.id])
@@ -60,7 +52,7 @@ struct ChamadasRecebidasViewModelTests {
 
     @Test("Sem chamada nenhuma, o estado é vazio")
     func vazio() async {
-        let vm = modelo(Servidor([.success(PaginaChamadas(itens: []))]))
+        let vm = modelo(servidor([]))
         await vm.carregar()
         #expect(vm.estado == .vazio)
     }
@@ -68,113 +60,82 @@ struct ChamadasRecebidasViewModelTests {
     @Test("A primeira leitura que falha diz o que houve", arguments: [
         (ErroDaApi(codigo: .semRede), ChamadasRecebidasViewModel.Estado.semRede),
         (ErroDaApi(codigo: .semPermissao, detalhes: "recurso_desligado"), .desligado),
+        (ErroDaApi(codigo: .semPermissao, detalhes: "conta_suspensa"), .contaSuspensa),
+        (ErroDaApi(codigo: .contaSuspensa), .contaSuspensa),
         (ErroDaApi(codigo: .desconhecido), .erro),
     ])
     func falhas(erro: ErroDaApi, esperado: ChamadasRecebidasViewModel.Estado) async {
-        let vm = modelo(Servidor([.failure(erro)]))
+        let falho = servidor([])
+        falho.falhar(erro)
+        let vm = modelo(falho)
         await vm.carregar()
         #expect(vm.estado == esperado)
     }
 
-    @Test("Carregar mais segue o cursor, não repete item e some na última página")
-    func paginas() async throws {
-        let a = try chamada(1, .recusada, criadaHa: 1)
-        let b = try chamada(2, .expirada, criadaHa: 2)
-        let servidor = Servidor([
-            .success(PaginaChamadas(itens: [a], proximoCursor: "p2")),
-            .success(PaginaChamadas(itens: [a, b])),
-        ])
-        let vm = modelo(servidor)
-
-        await vm.carregar()
-        #expect(vm.temMais)
-        await vm.carregarMais()
-
-        #expect(vm.chamadas.map(\.id) == [a.id, b.id])
-        #expect(!vm.temMais)
-        #expect(await servidor.cursores == [nil, "p2"])
-    }
-
     @Test("A releitura traz as páginas já abertas, para quem rolou não perder o lugar")
     func releituraMantemPaginas() async throws {
-        let a = try chamada(1, .aberta, criadaHa: 1)
-        let b = try chamada(2, .expirada, criadaHa: 2)
-        let aceita = try chamada(1, .aceita, criadaHa: 1)
-        let servidor = Servidor([
-            .success(PaginaChamadas(itens: [a], proximoCursor: "p2")),
-            .success(PaginaChamadas(itens: [b])),
-            .success(PaginaChamadas(itens: [aceita], proximoCursor: "p2")),
-            .success(PaginaChamadas(itens: [b])),
-        ])
-        let vm = modelo(servidor)
+        let todas = try (1...5).map { try chamada($0, .recusada, criadaHa: Double($0)) }
+        let vm = modelo(servidor(todas))
         await vm.carregar()
         await vm.carregarMais()
+        #expect(vm.chamadas.count == 4)
 
         await vm.carregar()
 
-        #expect(vm.chamadas.map(\.id) == [aceita.id, b.id])
-        #expect(vm.chamadas.first?.estado == .aceita)
-        #expect(await servidor.cursores == [nil, "p2", nil, "p2"])
+        #expect(vm.chamadas.map(\.id) == todas.prefix(4).map(\.id))
+        #expect(vm.temMais)
     }
 
     @Test("Releitura que falha mantém a lista e avisa que pode estar velha")
     func releituraFalha() async throws {
         let a = try chamada(1, .aberta, criadaHa: 1)
-        let vm = modelo(Servidor([
-            .success(PaginaChamadas(itens: [a])),
-            .failure(ErroDaApi(codigo: .semRede)),
-            .success(PaginaChamadas(itens: [a])),
-        ]))
+        let fonte = servidor([a])
+        let vm = modelo(fonte)
         await vm.carregar()
 
+        fonte.falhar(ErroDaApi(codigo: .semRede))
         await vm.carregar()
         #expect(vm.estado == .conteudo)
         #expect(vm.chamadas.map(\.id) == [a.id])
         #expect(vm.desatualizada)
 
+        fonte.falhar(nil)
         await vm.carregar()
         #expect(!vm.desatualizada)
     }
 
-    @Test("Falha ao carregar mais fica na lista, e a nova tentativa usa o mesmo cursor")
+    @Test("Falha ao carregar mais fica na lista, e a nova tentativa traz a página")
     func carregarMaisFalha() async throws {
-        let a = try chamada(1, .aberta, criadaHa: 1)
-        let b = try chamada(2, .expirada, criadaHa: 2)
-        let servidor = Servidor([
-            .success(PaginaChamadas(itens: [a], proximoCursor: "p2")),
-            .failure(ErroDaApi(codigo: .semRede)),
-            .success(PaginaChamadas(itens: [b])),
-        ])
-        let vm = modelo(servidor)
+        let fonte = servidor(try (1...3).map { try chamada($0, .recusada, criadaHa: Double($0)) })
+        let vm = modelo(fonte)
         await vm.carregar()
 
+        fonte.falhar(ErroDaApi(codigo: .semRede))
         await vm.carregarMais()
         #expect(vm.falhouAoCarregarMais)
-        #expect(!vm.carregandoMais)
-        #expect(vm.chamadas.count == 1)
+        #expect(!vm.lendo)
+        #expect(vm.chamadas.count == 2)
 
+        fonte.falhar(nil)
         await vm.carregarMais()
         #expect(!vm.falhouAoCarregarMais)
-        #expect(vm.chamadas.count == 2)
-        #expect(await servidor.cursores == [nil, "p2", "p2"])
+        #expect(vm.chamadas.count == 3)
+        #expect(!vm.temMais)
     }
 
-    @Test("Cursor que o servidor não aceita mais recomeça a lista")
-    func cursorInvalido() async throws {
-        let a = try chamada(1, .aberta, criadaHa: 1)
-        let servidor = Servidor([
-            .success(PaginaChamadas(itens: [a], proximoCursor: "velho")),
-            .failure(ErroDaApi(codigo: .cursorInvalido)),
-            .success(PaginaChamadas(itens: [a])),
-        ])
-        let vm = modelo(servidor)
-        await vm.carregar()
+    @Test("A resposta que termina avisa quem lista, dando certo ou não", arguments: [true, false])
+    func avisaAoTerminar(semRede: Bool) async throws {
+        let api = ApiClienteEmMemoria(cenario: .chamadasRecebidas)
+        var avisos = 0
+        let detalhe = ChamadaRecebidaViewModel(chamadaID: ApiClienteEmMemoria.chamadaRecebidaID, api: api,
+                                               aoTerminarDeResponder: { avisos += 1 })
+        await detalhe.carregar()
+        if semRede { await api.definirRedeCaida(true) }
 
-        await vm.carregarMais()
+        await detalhe.aceitar()
 
-        #expect(await servidor.cursores == [nil, "velho", nil])
-        #expect(!vm.temMais)
-        #expect(!vm.falhouAoCarregarMais)
+        #expect(avisos == 1)
+        #expect(!detalhe.respondendo)
     }
 
     @Test("Sem aviso nenhum: a pessoa acha a chamada na lista, responde, e a lista volta atualizada")
@@ -214,5 +175,199 @@ struct ChamadasRecebidasViewModelTests {
         let vm = ChamadasRecebidasViewModel(api: api)
         await vm.carregar()
         #expect(vm.estado == .vazio)
+    }
+}
+
+/// `minhas_chamadas` de mentira, como o servidor a descreve: da mais nova para a mais antiga, filtrando por estado,
+/// com cursor pelo último item da página. A resposta é a do instante do pedido, mesmo que a entrega seja retida.
+private final class ServidorDeChamadas: ApiClienteEncaminhador, @unchecked Sendable {
+    typealias Pedido = (estado: EstadoChamada?, cursor: String?)
+    private let trava = NSLock()
+    private let porPagina = 2
+    private var dados: [ChamadaResumo] = []
+    private var falha: ErroDaApi?
+    private var reter: (@Sendable (Pedido) -> Bool)?
+    private var retidas: [(pedido: Pedido, continuacao: CheckedContinuation<Void, Never>)] = []
+
+    func publicar(_ novos: [ChamadaResumo]) { trava.withLock { dados += novos } }
+    func falhar(_ erro: ErroDaApi?) { trava.withLock { falha = erro } }
+    func reterQuando(_ condicao: @escaping @Sendable (Pedido) -> Bool) { trava.withLock { reter = condicao } }
+    var quantasRetidas: Int { trava.withLock { retidas.count } }
+
+    /// Entrega as retidas que casam; sem condição, entrega todas e para de reter.
+    func liberar(_ condicao: (@Sendable (Pedido) -> Bool)? = nil) {
+        let soltas: [CheckedContinuation<Void, Never>] = trava.withLock {
+            if condicao == nil { reter = nil }
+            let casa = retidas.filter { condicao?($0.pedido) ?? true }
+            retidas.removeAll { condicao?($0.pedido) ?? true }
+            return casa.map(\.continuacao)
+        }
+        soltas.forEach { $0.resume() }
+    }
+
+    override func paginaDeMinhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> PaginaChamadas {
+        let pedido: Pedido = (estado, cursor)
+        let (resposta, segurar): (Result<PaginaChamadas, Error>, Bool) = trava.withLock {
+            let segurar = reter?(pedido) ?? false
+            if let falha { return (.failure(falha), segurar) }
+            let filtrados = dados.filter { estado == nil || $0.estado == estado }.sorted { $0.criadaEm > $1.criadaEm }
+            let inicio = cursor.flatMap { id in filtrados.firstIndex { $0.id.uuidString == id }.map { $0 + 1 } } ?? 0
+            let itens = Array(filtrados.dropFirst(inicio).prefix(porPagina))
+            let proximo = inicio + itens.count < filtrados.count ? itens.last?.id.uuidString : nil
+            return (.success(PaginaChamadas(itens: itens, proximoCursor: proximo)), segurar)
+        }
+        if segurar {
+            await withCheckedContinuation { continuacao in trava.withLock { retidas.append((pedido, continuacao)) } }
+        }
+        return try resposta.get()
+    }
+}
+
+private let recusaDeContaSuspensa = ErroDaApi(codigo: .semPermissao, detalhes: "conta_suspensa")
+
+private final class ChamadaSuspensa: ApiClienteEncaminhador, @unchecked Sendable {
+    override func detalheChamada(id: UUID) async throws -> ChamadaDetalhe { throw recusaDeContaSuspensa }
+}
+
+private final class ChamadaSuspensaAoResponder: ApiClienteEncaminhador, @unchecked Sendable {
+    override func responderChamada(id: UUID, resposta: RespostaChamada, motivoRecusa: MotivoRecusaChamada?) async throws -> ResultadoChamada {
+        throw recusaDeContaSuspensa
+    }
+}
+
+@MainActor
+private func esperar(_ condicao: @MainActor () -> Bool) async {
+    for _ in 0..<500 where !condicao() { try? await Task.sleep(for: .milliseconds(5)) }
+}
+
+@MainActor
+@Suite("Chamadas recebidas: achados da revisão do #1461")
+struct ChamadasRecebidasRevisaoTests {
+    private func modelo(_ servidor: ServidorDeChamadas) -> ChamadasRecebidasViewModel {
+        ChamadasRecebidasViewModel(api: servidor, agora: { agora })
+    }
+
+    private func lerTudo(_ vm: ChamadasRecebidasViewModel) async {
+        for _ in 0..<10 where vm.temMais { await vm.carregarMais() }
+    }
+
+    @Test("A aberta antiga, que o servidor manda numa página seguinte, aparece no topo desde a primeira leitura")
+    func abertaAntiga() async throws {
+        let recusadas = try (1...3).map { try chamada($0, .recusada, criadaHa: Double($0)) }
+        let abertas = try (4...6).map { try chamada($0, .aberta, criadaHa: Double($0 + 6)) }
+        let servidor = ServidorDeChamadas()
+        servidor.publicar(recusadas + abertas)
+        let vm = modelo(servidor)
+
+        await vm.carregar()
+        #expect(vm.chamadas.map(\.id) == (abertas + recusadas.prefix(2)).map(\.id))
+
+        await lerTudo(vm)
+        #expect(vm.chamadas.map(\.id) == (abertas + recusadas).map(\.id), "nada se repete nem some")
+    }
+
+    @Test("Carregar mais durante uma atualização não sobrescreve o cursor novo nem faz chamada sumir")
+    func corrida() async throws {
+        let antigas = try (1...3).map { try chamada($0, .recusada, criadaHa: Double($0 + 2)) }
+        let novas = try (4...5).map { try chamada($0, .recusada, criadaHa: Double($0 - 3)) }
+        let servidor = ServidorDeChamadas()
+        servidor.publicar(antigas)
+        let vm = modelo(servidor)
+        await vm.carregar()
+        servidor.publicar(novas)
+
+        servidor.reterQuando { $0.estado == nil }
+        let atualizacao = Task { await vm.carregar() }
+        await esperar { servidor.quantasRetidas == 1 }
+        let mais = Task { await vm.carregarMais() }
+        try await Task.sleep(for: .milliseconds(50))
+        servidor.liberar { $0.cursor == nil }
+        await atualizacao.value
+        servidor.liberar()
+        await mais.value
+
+        await lerTudo(vm)
+        #expect(vm.chamadas.map(\.id) == (novas + antigas).map(\.id))
+    }
+
+    @Test("Chave desligada ao carregar mais: os cartões e o botão saem da tela")
+    func desligadaAoCarregarMais() async throws {
+        let servidor = ServidorDeChamadas()
+        servidor.publicar(try (1...3).map { try chamada($0, .recusada, criadaHa: Double($0)) })
+        let vm = modelo(servidor)
+        await vm.carregar()
+        #expect(vm.temMais)
+
+        servidor.falhar(ErroDaApi(codigo: .semPermissao, detalhes: "recurso_desligado"))
+        await vm.carregarMais()
+
+        #expect(vm.estado == .desligado)
+        #expect(vm.chamadas.isEmpty)
+        #expect(!vm.temMais)
+    }
+
+    @Test("Leitura cancelada que ainda assim volta com sucesso não muda a tela")
+    func canceladaComSucesso() async throws {
+        let primeira = try chamada(1, .recusada, criadaHa: 2)
+        let servidor = ServidorDeChamadas()
+        servidor.publicar([primeira])
+        let vm = modelo(servidor)
+        await vm.carregar()
+        servidor.publicar([try chamada(2, .recusada, criadaHa: 1)])
+
+        servidor.reterQuando { _ in true }
+        let leitura = Task { await vm.carregar() }
+        await esperar { servidor.quantasRetidas == 1 }
+        leitura.cancel()
+        servidor.liberar()
+        await leitura.value
+
+        #expect(vm.chamadas.map(\.id) == [primeira.id])
+    }
+
+    @Test("Conta suspensa no detalhe, ao abrir e ao responder, não diz que o profissional está indisponível")
+    func suspensaNoDetalhe() async throws {
+        let suspensa = ApiClienteEmMemoria(cenario: .contaSuspensa)
+        let aberta = ChamadaRecebidaViewModel(chamadaID: ApiClienteEmMemoria.chamadaRecebidaID, api: ChamadaSuspensa(base: suspensa))
+        await aberta.carregar()
+        #expect(aberta.erro == "Sua conta está suspensa. Enquanto a suspensão durar, não é possível responder a chamadas.")
+
+        let respondendo = ChamadaRecebidaViewModel(
+            chamadaID: ApiClienteEmMemoria.chamadaRecebidaID,
+            api: ChamadaSuspensaAoResponder(base: ApiClienteEmMemoria(cenario: .chamadasRecebidas))
+        )
+        await respondendo.carregar()
+        await respondendo.aceitar()
+        #expect(respondendo.erro == "Sua conta está suspensa. Enquanto a suspensão durar, não é possível responder a chamadas.")
+    }
+
+    @Test("Recusar o que já foi aceito em outro aparelho diz que foi aceita, e fecha a folha")
+    func aceitaEmOutroAparelho() async throws {
+        let api = ApiClienteEmMemoria(cenario: .chamadasRecebidas)
+        let id = ApiClienteEmMemoria.chamadaRecebidaID
+        let vm = ChamadaRecebidaViewModel(chamadaID: id, api: api)
+        await vm.carregar()
+        _ = try await api.responderChamada(id: id, resposta: .aceitar, motivoRecusa: nil)
+        vm.mostrarRecusa = true
+
+        await vm.recusar()
+
+        #expect(vm.mensagemConcorrencia == TextosChamadaDireta.chamadaJaAceitaAviso)
+        #expect(!vm.mostrarRecusa)
+    }
+
+    @Test("Aceitar o que já foi recusado em outro aparelho mostra a recusada, não a vaga preenchida")
+    func recusadaEmOutroAparelho() async throws {
+        let api = ApiClienteEmMemoria(cenario: .chamadasRecebidas)
+        let id = ApiClienteEmMemoria.chamadaRecebidaID
+        let vm = ChamadaRecebidaViewModel(chamadaID: id, api: api)
+        await vm.carregar()
+        _ = try await api.responderChamada(id: id, resposta: .recusar, motivoRecusa: nil)
+
+        await vm.aceitar()
+
+        #expect(vm.detalhe?.estado == .recusada)
+        #expect(vm.mensagemConcorrencia == nil)
+        #expect(vm.erro == nil)
     }
 }

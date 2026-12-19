@@ -29,7 +29,11 @@ public struct TelaChamadasRecebidas: View {
         // Roda também na volta do detalhe: é assim que a resposta dada lá aparece aqui.
         .task { await viewModel.carregar() }
         .navigationDestination(item: $aberta) { chamada in
-            TelaDetalheChamadaRecebida(viewModel: ChamadaRecebidaViewModel(chamadaID: chamada.id, api: api))
+            TelaDetalheChamadaRecebida(viewModel: ChamadaRecebidaViewModel(
+                chamadaID: chamada.id, api: api,
+                // A pessoa pode ter voltado antes de a resposta terminar: a releitura da volta veio velha.
+                aoTerminarDeResponder: { Task { await viewModel.carregar() } }
+            ))
         }
         .accessibilityIdentifier("tela-chamadas-recebidas")
     }
@@ -51,6 +55,9 @@ public struct TelaChamadasRecebidas: View {
         case .desligado:
             AvisoFrila(verbatim: TextosChamadaDireta.desligado, tom: .informativo)
                 .accessibilityIdentifier("chamadas-recebidas-desligado")
+        case .contaSuspensa:
+            AvisoFrila(verbatim: TextosChamadaDireta.recebidasContaSuspensa, tom: .informativo)
+                .accessibilityIdentifier("chamadas-recebidas-conta-suspensa")
         case .conteudo:
             if viewModel.desatualizada {
                 AvisoFrila(verbatim: TextosChamadaDireta.recebidasDesatualizada, tom: .alerta)
@@ -76,7 +83,7 @@ public struct TelaChamadasRecebidas: View {
             BotaoSecundario(verbatim: TextosChamadaDireta.recebidasCarregarMais) {
                 Task { await viewModel.carregarMais() }
             }
-            .disabled(viewModel.carregandoMais)
+            .disabled(viewModel.lendo)
             .accessibilityIdentifier("chamadas-recebidas-carregar-mais")
         }
     }

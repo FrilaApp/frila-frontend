@@ -458,6 +458,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// O `vinculo_id` de cada token (contrato 0.2.30): novo quando o token entra ou troca de dono,
     /// o mesmo no registro repetido pela mesma conta, e fora quando `remover_dispositivo` o tira.
     private var vinculos: [String: UUID] = [:]
+    /// Quanto `responder_chamada` demora, para provar o que a tela faz quando a pessoa volta antes da resposta.
+    private let atrasoDaResposta: Duration?
     /// Eventos de telemetria recebidos pelo servidor simulado (contrato 0.2.41, RN15).
     public private(set) var eventosRegistrados: [RegistroDeEvento] = []
 
@@ -468,8 +470,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
         sessaoAtivaInicial: Bool = false,
         erroSimuladoRepublicarPosicoesRestantes: ErroDaApi? = nil,
         simularFalhaTransitoriaRepublicar: Bool = false,
-        chamadaDiretaDesligada: Bool = false
+        chamadaDiretaDesligada: Bool = false,
+        atrasoDaResposta: Duration? = nil
     ) {
+        self.atrasoDaResposta = atrasoDaResposta
         self.cenario = cenario
         self.relogio = relogio
         if cenario == .buscaComTermosPendentes { termosAceitos = nil }
@@ -991,7 +995,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
             simularFalhaTransitoriaRepublicar: falhaTransitoria,
             // A chave do servidor desligada num cenário que já tem vaga direta (RN46).
-            chamadaDiretaDesligada: argumentos.contains("-FRILA_CHAMADA_DIRETA_DESLIGADA")
+            chamadaDiretaDesligada: argumentos.contains("-FRILA_CHAMADA_DIRETA_DESLIGADA"),
+            atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil
         )
     }
     #endif
@@ -1796,6 +1801,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     }
 
     public func responderChamada(id: UUID, resposta: RespostaChamada, motivoRecusa: MotivoRecusaChamada? = nil) async throws -> ResultadoChamada {
+        if let atrasoDaResposta { try await Task.sleep(for: atrasoDaResposta) }
         try verificarFalhaGeral()
         guard cenario.deChamada || configuracao.recursos.chamadaDireta else {
             throw erro("sem_permissao", detalhes: "recurso_desligado")
@@ -1822,7 +1828,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
         // Se a chamada está em estado final ou concorrência
         if chamadaExistente.estado == .encerrada || chamadaExistente.estado == .aceita || chamadaExistente.estado == .recusada {
-            throw erro("chamada_indisponivel", detalhes: "encerrada")
+            // Como em `responder_chamada`: o `details` é o estado em que a chamada está.
+            throw erro("chamada_indisponivel", detalhes: chamadaExistente.estado.rawValue)
         }
         if chamadaExistente.estado == .cancelada {
             throw erro("chamada_indisponivel", detalhes: "cancelada")
