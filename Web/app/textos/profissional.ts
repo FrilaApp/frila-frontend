@@ -313,6 +313,22 @@ export const profissional = {
     secaoEquipes: "Equipes de confiança",
     equipesExplicacao: "As vagas destes estabelecimentos chegam mesmo além da distância máxima, desde que a função e os horários batam.",
     semEquipes: "Você ainda não faz parte da equipe de confiança de nenhum estabelecimento.",
+    // Sair por conta própria: as mesmas frases do app Android (TextosEquipe), com "{nome}" e "{km}" trocados.
+    saida: {
+      sair: "Sair da equipe",
+      rotuloSair: "Sair da equipe de {nome}",
+      pergunta: "Sair da equipe de {nome}?",
+      efeito: "Você deixa de receber as vagas desta casa além de {km} km. Sem penalidade nem aviso à casa.",
+      confirmar: "Sim, sair",
+      saindo: "Saindo…",
+      saiu: "Você saiu da equipe de confiança.",
+      naoEsta: "Você não faz parte da equipe desta casa.",
+      falhas: {
+        conta_suspensa: "Sua conta está suspensa. Enquanto a suspensão durar, a equipe não muda.",
+        so_profissional: "Só profissionais saem da equipe de confiança.",
+        indisponivel: "Não foi possível concluir esta ação. Tente novamente.",
+      },
+    },
     secaoFrequencia: "Frequência",
     // "{minutos}" é trocado pelo intervalo.
     frequencia: "No máximo uma notificação a cada {minutos} minutos.",

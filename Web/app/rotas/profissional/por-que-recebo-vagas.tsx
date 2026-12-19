@@ -1,7 +1,9 @@
+import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { sairDaEquipe } from "../../servidor/profissional/equipe";
 import { dataCivil, dataDoInstante, protocoloCurto } from "../../servidor/protocolo";
 import {
   descreverJanela,
@@ -22,19 +24,26 @@ export function meta() {
 }
 
 /** Só o que a tela mostra: as frases já montadas e o protocolo curto. O relato nunca passa por aqui. */
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await lerCriteriosDeNotificacao(apiDoUsuario(sessao));
   if (leitura.estado === "sem_sessao") throw redirect("/entrar");
-  if (leitura.estado !== "ok") return { estado: leitura.estado, criterios: null };
+  const saiu = new URL(request.url).searchParams.get("saiu");
+  const aviso = saiu === "1" ? t.saida.saiu : saiu === "ja" ? t.saida.naoEsta : null;
+  if (leitura.estado !== "ok") return { estado: leitura.estado, criterios: null, aviso: null };
   const c = leitura.criterios;
   return {
     estado: "ok" as const,
+    aviso,
     criterios: {
       funcoes: c.funcoes.map((funcao) => funcao.nome),
       horarios: c.disponibilidades.map((janela) => descreverJanela(janela, tc.nomesDosDias, tc)),
       distancia: t.distancia.replace("{km}", formatarKm(c.distancia_maxima_km)),
-      equipes: c.equipes_de_confianca.map((equipe) => equipe.nome),
+      equipes: c.equipes_de_confianca.map((equipe) => ({
+        id: equipe.estabelecimento_id,
+        nome: equipe.nome,
+        efeito: t.saida.efeito.replace("{km}", formatarKm(c.distancia_maxima_km)),
+      })),
       frequencia: t.frequencia.replace("{minutos}", String(c.notificacoes_no_maximo_a_cada_min)),
       contestacao: c.contestacao
         ? { numero: protocoloCurto(c.contestacao.ocorrencia_id), enviadoEm: dataDoInstante(c.contestacao.criada_em), prazo: dataCivil(c.contestacao.prazo_resposta_ate) }
@@ -43,10 +52,21 @@ export async function loader({ context }: Route.LoaderArgs) {
   };
 }
 
-/** Não devolve o relato: depois de enviado (ou no reenvio, 409), a tela relê os critérios e mostra o protocolo. */
+/**
+ * Duas intenções: "sair" (da equipe de uma casa) e o pedido de revisão (o resto).
+ * Na saída, deu certo (ou já não estava na equipe): volta a esta tela, que relê a lista, e recarregar não repete o pedido.
+ * Na revisão, não devolve o relato: depois de enviado (ou no reenvio, 409), a tela relê os critérios e mostra o protocolo.
+ */
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
+  if (formulario.get("intencao") === "sair") {
+    const saida = await sairDaEquipe(apiDoUsuario(sessao), String(formulario.get("estabelecimento_id") ?? ""));
+    if (saida.ok) throw redirect("/por-que-recebo-vagas?saiu=1#criterio-equipes");
+    if (saida.motivo === "nao_esta_na_equipe") throw redirect("/por-que-recebo-vagas?saiu=ja#criterio-equipes");
+    if (saida.motivo === "sem_sessao") throw redirect("/entrar");
+    return { falhaAoSair: saida.motivo };
+  }
   const resultado = await pedirRevisaoDoDespacho(apiDoUsuario(sessao), String(formulario.get("relato") ?? ""));
   if (resultado.ok) return { resultado: "enviado" as const };
   if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
@@ -56,12 +76,38 @@ export async function action({ context, request }: Route.ActionArgs) {
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoCartao = "flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4";
+const classeDoSecundario = "min-h-11 self-start rounded-controle border border-borda px-4 font-semibold disabled:opacity-60";
 const AVISO_DO_ESTADO = {
   sem_perfil: textos.profissional.perfil.semPerfil,
   perfil_incompativel: tv.perfilIncompativel,
   conta_suspensa: tv.contaSuspensa,
   indisponivel: t.erroCarregar,
 } as const;
+
+type Equipe = { id: string; nome: string; efeito: string };
+
+/** `<details>` faz a confirmação sem JavaScript: abrir mostra o que muda, fechar desiste. */
+function CasaDaEquipe({ equipe, saindo }: { equipe: Equipe; saindo: boolean }) {
+  return (
+    <li className="flex flex-col gap-1 border-t border-borda pt-2">
+      <p className="font-semibold">{equipe.nome}</p>
+      <details>
+        <summary aria-label={t.saida.rotuloSair.replace("{nome}", equipe.nome)} className={`${classeDoLink} cursor-pointer`}>
+          {t.saida.sair}
+        </summary>
+        <Form method="post" action="/por-que-recebo-vagas" className="flex flex-col gap-2 pt-2">
+          <input type="hidden" name="intencao" value="sair" />
+          <input type="hidden" name="estabelecimento_id" value={equipe.id} />
+          <p className="font-semibold">{t.saida.pergunta.replace("{nome}", equipe.nome)}</p>
+          <p id={`efeito-${equipe.id}`}>{equipe.efeito}</p>
+          <button type="submit" disabled={saindo} aria-describedby={`efeito-${equipe.id}`} className={classeDoSecundario}>
+            {saindo ? t.saida.saindo : t.saida.confirmar}
+          </button>
+        </Form>
+      </details>
+    </li>
+  );
+}
 
 function Lista({ itens, vazio }: { itens: string[]; vazio: string }) {
   return itens.length === 0 ? (
@@ -77,8 +123,18 @@ function Lista({ itens, vazio }: { itens: string[]; vazio: string }) {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PorQueReceboVagas({ loaderData, actionData }: Route.ComponentProps) {
-  const { estado, criterios } = loaderData;
-  const enviando = useNavigation().state !== "idle";
+  const { estado, criterios, aviso } = loaderData;
+  const navegacao = useNavigation();
+  const enviando = navegacao.state !== "idle";
+  const saindoDe = enviando && navegacao.formData?.get("intencao") === "sair" ? navegacao.formData.get("estabelecimento_id") : null;
+  const resultado = actionData && "resultado" in actionData ? actionData.resultado : undefined;
+  const falhaAoSair = actionData && "falhaAoSair" in actionData ? actionData.falhaAoSair : undefined;
+  // A casa sai da lista e o botão tocado some junto: o foco vai para o aviso do que aconteceu.
+  const avisoDaEquipe = useRef<HTMLParagraphElement>(null);
+  const quantasEquipes = criterios?.equipes.length ?? 0;
+  useEffect(() => {
+    avisoDaEquipe.current?.focus();
+  }, [aviso, quantasEquipes]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -118,8 +174,28 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
             <h2 id="criterio-equipes" className="font-semibold">
               {t.secaoEquipes}
             </h2>
-            <Lista itens={criterios.equipes} vazio={t.semEquipes} />
-            {criterios.equipes.length > 0 ? <p className="text-sm text-tinta-suave">{t.equipesExplicacao}</p> : null}
+            {aviso && !falhaAoSair ? (
+              <p ref={avisoDaEquipe} tabIndex={-1} role="status" className="font-semibold">
+                {aviso}
+              </p>
+            ) : null}
+            {falhaAoSair ? (
+              <p role="alert" className="font-semibold">
+                {t.saida.falhas[falhaAoSair]}
+              </p>
+            ) : null}
+            {criterios.equipes.length === 0 ? (
+              <p>{t.semEquipes}</p>
+            ) : (
+              <>
+                <ul className="flex flex-col gap-3">
+                  {criterios.equipes.map((equipe) => (
+                    <CasaDaEquipe key={equipe.id} equipe={equipe} saindo={saindoDe === equipe.id} />
+                  ))}
+                </ul>
+                <p className="text-sm text-tinta-suave">{t.equipesExplicacao}</p>
+              </>
+            )}
           </section>
           <section className={classeDoCartao} aria-labelledby="criterio-frequencia">
             <h2 id="criterio-frequencia" className="font-semibold">
@@ -131,9 +207,9 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
             <h2 id="contestar" className="font-semibold">
               {t.secaoContestar}
             </h2>
-            {actionData && actionData.resultado !== "enviado" ? (
+            {resultado && resultado !== "enviado" ? (
               <p role="alert" className="font-semibold">
-                {actionData.resultado === "ja_aberta" ? t.jaAberta : t.resultado[actionData.resultado]}
+                {resultado === "ja_aberta" ? t.jaAberta : t.resultado[resultado]}
               </p>
             ) : null}
             {criterios.contestacao ? (
@@ -153,7 +229,8 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
                 <p>{t.jaAberta}</p>
               </>
             ) : (
-              <Form method="post" className="flex flex-col gap-3">
+              <Form method="post" action="/por-que-recebo-vagas" className="flex flex-col gap-3">
+                <input type="hidden" name="intencao" value="revisao" />
                 <p>{t.contestarExplicacao}</p>
                 <label className="flex flex-col gap-2 font-semibold" htmlFor="relato">
                   {t.rotuloDoRelato}
@@ -168,7 +245,7 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
                     rows={5}
                     autoComplete="off"
                     aria-describedby="dica-do-relato"
-                    aria-invalid={actionData?.resultado === "relato_curto" ? true : undefined}
+                    aria-invalid={resultado === "relato_curto" ? true : undefined}
                     className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
                   />
                 </label>

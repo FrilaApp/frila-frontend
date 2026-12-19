@@ -131,11 +131,12 @@ describe("rota por-que-recebo-vagas", () => {
   it("o loader entrega as frases dos critérios da conta, sem contestação", async () => {
     expect(await carregar(argumentos(null))).toEqual({
       estado: "ok",
+      aviso: null,
       criterios: {
         funcoes: ["Garçom"],
         horarios: ["Sexta-feira: 18:00 até 02:00 (dia seguinte)", "Domingo: 09:00 até 17:00"],
         distancia: "Até 15 km do seu ponto base.",
-        equipes: ["Bar do Teste"],
+        equipes: [{ id: "e1", nome: "Bar do Teste", efeito: "Você deixa de receber as vagas desta casa além de 15 km. Sem penalidade nem aviso à casa." }],
         frequencia: "No máximo uma notificação a cada 30 minutos.",
         contestacao: null,
       },
@@ -152,11 +153,11 @@ describe("rota por-que-recebo-vagas", () => {
     api.GET.mockResolvedValue({ response: new Response(null, { status: 401 }) });
     await expect(carregar(argumentos(null))).rejects.toHaveProperty("status", 302);
     api.GET.mockResolvedValue({ response: new Response(null, { status: 404 }) });
-    expect(await carregar(argumentos(null))).toEqual({ estado: "sem_perfil", criterios: null });
+    expect(await carregar(argumentos(null))).toEqual({ estado: "sem_perfil", criterios: null, aviso: null });
     api.GET.mockResolvedValue({ response: new Response(null, { status: 403 }) });
-    expect(await carregar(argumentos(null))).toEqual({ estado: "conta_suspensa", criterios: null });
+    expect(await carregar(argumentos(null))).toEqual({ estado: "conta_suspensa", criterios: null, aviso: null });
     api.GET.mockResolvedValue({ response: new Response(null, { status: 500 }) });
-    expect(await carregar(argumentos(null))).toEqual({ estado: "indisponivel", criterios: null });
+    expect(await carregar(argumentos(null))).toEqual({ estado: "indisponivel", criterios: null, aviso: null });
   });
 
   it("relato curto não chega ao servidor", async () => {
