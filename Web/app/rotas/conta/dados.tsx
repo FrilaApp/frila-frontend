@@ -1,8 +1,16 @@
 import { useEffect, useRef } from "react";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { data, Form, Link, redirect, useNavigation } from "react-router";
 
-import { cookieDaExclusao, lerCookieDaExclusao, urlDaAutorizacao } from "../../servidor/conta/apple";
-import { cabecalhosDaContaExcluida, excluirConta } from "../../servidor/conta/dados";
+import {
+  apagarPedidoDaExclusao,
+  cookieDaExclusao,
+  stateDoPedido,
+  temPedidoDaExclusao,
+  urlDaAutorizacao,
+  valorDoPedido,
+} from "../../servidor/conta/apple";
+import { cabecalhosDaContaExcluida, excluirContaDaSessao } from "../../servidor/conta/dados";
+import { assinar, confere } from "../../servidor/conta/prova";
 import { appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { cookieDoAparelho } from "../../servidor/push";
@@ -21,20 +29,29 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const parametros = new URL(request.url).searchParams;
   const exportar = parametros.get("exportar");
   const servicesId = appleServicesId();
-  // Pedido ainda em aberto: a pessoa foi à Apple e voltou pelo botão do navegador (ou a Apple parou numa tela de erro).
-  const semResposta = servicesId && lerCookieDaExclusao(request)?.usuarioId === sessao.usuarioId ? "falhou" : null;
-  const apple = parametros.get("apple") ?? semResposta;
+  // Pedido em aberto ao chegar aqui (botão Voltar, tela de erro da Apple, outra aba): ele morre agora. O aviso vai no
+  // endereço, e só para quem fez o pedido.
+  if (servicesId && temPedidoDaExclusao(request)) {
+    const daSessao = (await stateDoPedido(request, sessao)) !== null;
+    throw redirect(daSessao ? "/conta?apple=falhou#excluir" : "/conta", { headers: apagarPedidoDaExclusao(request, new Headers()) });
+  }
+  const apple = servicesId ? parametros.get("apple") : null;
   return {
     exportar: exportar === "sem_conta" ? t.exportar.semConta : exportar === "falhou" ? t.exportar.falhou : null,
     // Como terminou a ida à Apple sem excluir (só valores conhecidos).
     voltaDaApple: apple && Object.hasOwn(t.excluir.voltaDaApple, apple) ? (apple as keyof typeof t.excluir.voltaDaApple) : null,
+    // Um envio anterior foi barrado porque a tela era de outra conta ou sessão.
+    sessaoMudou: parametros.get("sessao") === "mudou",
+    // Vai escondida no formulário que exclui: diz para qual conta e sessão esta tela foi montada.
+    tela: await assinar(sessao, "tela"),
     // Só para avisar, antes de confirmar, que a Apple vem no meio. Quem decide é a action.
     comApple: servicesId ? (await authDesteAmbiente()?.temIdentidadeApple(sessao.acesso)) === true : false,
   };
 }
 
 /**
- * Excluir é definitivo: só com a caixa de ciência marcada. Deu certo (202, ou 401 de conta já excluída): a sessão
+ * Excluir é definitivo: só com a caixa de ciência marcada e enviado pela mesma conta e sessão que abriram a tela (outra
+ * aba pode ter trocado de conta). Deu certo (202, ou 401 de conta já excluída): a sessão
  * deixa de valer no servidor, os cookies (da sessão e do aparelho do push) saem e a pessoa vai para a entrada.
  * Quem tem "Entrar com a Apple" passa antes pela Apple (`apple-exclusao`); `apple=pular` exclui sem ela.
  */
@@ -55,25 +72,32 @@ export async function action({ context, request }: Route.ActionArgs) {
     for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
     cabecalhos.append("Set-Cookie", cookieDoDispositivo(null, seguro));
     cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
-    throw redirect("/entrar", { headers: cabecalhos });
+    throw redirect("/entrar", { headers: apagarPedidoDaExclusao(request, cabecalhos) });
   }
 
-  if (formulario.get("ciente") !== "sim") return { falha: "sem_confirmacao" as const };
+  // Um envio novo acaba com o pedido à Apple que estivesse em andamento, mesmo quando não exclui.
+  const falhou = <Motivo extends string>(falha: Motivo) =>
+    temPedidoDaExclusao(request) ? data({ falha }, { headers: apagarPedidoDaExclusao(request, new Headers()) }) : { falha };
+
+  if (formulario.get("ciente") !== "sim") return falhou("sem_confirmacao");
+  if (!(await confere(sessao, String(formulario.get("tela") ?? ""), "tela"))) {
+    throw redirect("/conta?sessao=mudou#excluir", { headers: apagarPedidoDaExclusao(request, new Headers()) });
+  }
 
   const servicesId = appleServicesId();
   if (servicesId && formulario.get("apple") !== "pular") {
     const comApple = await authDesteAmbiente()?.temIdentidadeApple(sessao.acesso);
-    if (comApple === undefined || comApple === null || !sessao.usuarioId) return { falha: "indisponivel" as const };
+    if (comApple === undefined || comApple === null) return falhou("indisponivel");
     if (comApple) {
       const state = crypto.randomUUID();
       throw redirect(urlDaAutorizacao({ servicesId, origem: new URL(request.url).origin, state }), {
-        headers: { "Set-Cookie": cookieDaExclusao({ state, usuarioId: sessao.usuarioId }, seguro) },
+        headers: { "Set-Cookie": cookieDaExclusao(await valorDoPedido(sessao, state), seguro) },
       });
     }
   }
 
-  const exclusao = await excluirConta(funcoesDoUsuario(sessao.acesso));
-  if (!exclusao.ok && exclusao.motivo !== "sem_sessao") return { falha: exclusao.motivo };
+  const exclusao = await excluirContaDaSessao(funcoesDoUsuario(sessao.acesso), authDesteAmbiente(), sessao.acesso);
+  if (!exclusao.ok && exclusao.motivo !== "sem_sessao") return falhou(exclusao.motivo);
   throw redirect("/entrar", { headers: cabecalhosDaContaExcluida(request) });
 }
 
@@ -83,14 +107,15 @@ const classeDoSecundario = "min-h-12 w-full rounded-controle border border-borda
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function MinhaConta({ loaderData, actionData }: Route.ComponentProps) {
   const excluindo = useNavigation().state !== "idle";
-  const { voltaDaApple, comApple } = loaderData;
+  const { voltaDaApple, comApple, sessaoMudou, tela } = loaderData;
   // O administrador único não exclui nem sem a Apple: aí fica só o erro, com o botão de sempre.
   const semApple = Boolean(voltaDaApple) && voltaDaApple !== "administrador_unico";
   const falha = actionData && "falha" in actionData ? actionData.falha : null;
-  const avisoDaApple = useRef<HTMLParagraphElement>(null);
+  const aviso = sessaoMudou ? t.excluir.sessaoMudou : voltaDaApple ? t.excluir.voltaDaApple[voltaDaApple] : null;
+  const paragrafoDoAviso = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    avisoDaApple.current?.focus();
-  }, [voltaDaApple]);
+    paragrafoDoAviso.current?.focus();
+  }, [aviso, tela]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-6 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -133,9 +158,9 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
           <li>{t.excluir.turnos}</li>
           <li>{t.excluir.prazo}</li>
         </ul>
-        {voltaDaApple && !falha ? (
-          <p ref={avisoDaApple} tabIndex={-1} role="alert" className="font-semibold">
-            {t.excluir.voltaDaApple[voltaDaApple]}
+        {aviso && !falha ? (
+          <p ref={paragrafoDoAviso} tabIndex={-1} role="alert" className="font-semibold">
+            {aviso}
           </p>
         ) : null}
         {semApple ? <p>{t.excluir.semApple}</p> : null}
@@ -144,7 +169,9 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
             {t.excluir.erros[falha]}
           </p>
         ) : null}
-        <Form method="post" className="flex flex-col gap-3">
+        {/* A chave desmarca a caixa quando a tela passa a ser de outra conta ou sessão. */}
+        <Form key={tela} method="post" className="flex flex-col gap-3">
+          <input type="hidden" name="tela" value={tela} />
           <label className="flex min-h-12 items-center gap-3">
             <input type="checkbox" name="ciente" value="sim" required className="size-5 shrink-0" />
             <span>{t.excluir.confirmacao}</span>

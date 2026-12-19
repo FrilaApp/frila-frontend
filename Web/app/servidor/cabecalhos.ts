@@ -20,7 +20,7 @@ export function gerarNonce(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-export function politicaDeConteudo(nonce: string): string {
+export function politicaDeConteudo(nonce: string, opcoes: { envioVaiAApple?: boolean } = {}): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}'`,
@@ -32,8 +32,8 @@ export function politicaDeConteudo(nonce: string): string {
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    // A Apple entra por causa do envio que exclui a conta: o navegador aplica `form-action` também ao redirecionamento.
-    "form-action 'self' https://appleid.apple.com",
+    // Só na página da exclusão a Apple entra: o navegador aplica `form-action` também ao redirecionamento do envio.
+    `form-action 'self'${opcoes.envioVaiAApple ? " https://appleid.apple.com" : ""}`,
     "frame-ancestors 'none'",
   ].join("; ");
 }

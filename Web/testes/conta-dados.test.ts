@@ -3,10 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { action as excluir } from "../app/rotas/conta/dados";
 import { action as exportar } from "../app/rotas/conta/meus-dados";
 import { criarFuncoesDoUsuario, excluirConta, exportarMeusDados } from "../app/servidor/conta/dados";
-import { argumentos, ok, recusa, redirecionamento } from "./contratante-apoio";
+import { argumentos, argumentosDaExclusao, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const funcoes = vi.hoisted(() => ({ POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ funcoesDoUsuario: () => funcoes, appleServicesId: () => null }));
+vi.mock("../app/servidor/deste-ambiente", () => ({
+  funcoesDoUsuario: () => funcoes,
+  appleServicesId: () => null,
+  authDesteAmbiente: () => ({ conferir: async () => ({ ok: true }) }),
+}));
 
 const AMBIENTE = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_sintetica" };
 const dados = { gerado_em: "2026-11-17T08:00:00Z", conta: { nome: "Pessoa Sintética" }, turnos: [], avaliacoes_dadas: [], avaliacoes_recebidas: [], dispositivos: [] };
@@ -59,7 +63,7 @@ describe("conta: excluir", () => {
   it("excluída: apaga os cookies da sessão e vai para a entrada", async () => {
     funcoes.POST.mockResolvedValue({ data: { perfil_removido_em: "x", dados_apagados_ate: "2026-12-02", turnos_cancelados: 1 }, response: new Response(null, { status: 202 }) });
     try {
-      await excluir(argumentos("/conta", { ciente: "sim" }));
+      await excluir(await argumentosDaExclusao({ ciente: "sim" }));
       throw new Error("esperava um redirect");
     } catch (resposta) {
       if (!(resposta instanceof Response)) throw resposta;
@@ -73,8 +77,8 @@ describe("conta: excluir", () => {
 
   it("administrador único e servidor fora não excluem", async () => {
     funcoes.POST.mockResolvedValue(recusa(409, "administrador_unico"));
-    expect(await excluir(argumentos("/conta", { ciente: "sim" }))).toEqual({ falha: "administrador_unico" });
+    expect(await excluir(await argumentosDaExclusao({ ciente: "sim" }))).toEqual({ falha: "administrador_unico" });
     funcoes.POST.mockResolvedValue(recusa(500));
-    expect(await excluir(argumentos("/conta", { ciente: "sim" }))).toEqual({ falha: "indisponivel" });
+    expect(await excluir(await argumentosDaExclusao({ ciente: "sim" }))).toEqual({ falha: "indisponivel" });
   });
 });

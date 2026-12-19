@@ -1,17 +1,19 @@
 /**
  * Excluir a conta de quem tem "Entrar com a Apple" (App Review 5.1.1(v)): a ida à Apple depois da confirmação e a volta,
- * que só exclui com o `state` e a mesma conta. Dados sintéticos.
+ * que só exclui com o `state`, a mesma conta, a mesma sessão e dentro do prazo. Todo envio que exclui (com ou sem Apple)
+ * leva a prova da tela em que foi confirmado. Dados sintéticos.
  */
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createStaticHandler, createStaticRouter, RouterContextProvider, StaticRouterProvider } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
+import handleRequest from "../app/entry.server";
 import { loader as voltaDaApple } from "../app/rotas/conta/apple-exclusao";
 import MinhaConta, { action as excluir, loader as naConta } from "../app/rotas/conta/dados";
+import { action as sair } from "../app/rotas/sair";
 import { criarAuth } from "../app/servidor/auth";
-import { politicaDeConteudo } from "../app/servidor/cabecalhos";
 import { destinoDocumentoPendente } from "../app/servidor/pendencia-documento";
 import { textos } from "../app/textos/pt-BR";
 import { recusa } from "./contratante-apoio";
@@ -21,11 +23,13 @@ const mundo = vi.hoisted(() => ({
   temApple: true as boolean | null,
   funcoes: { POST: vi.fn() },
   identidade: vi.fn(),
+  conferir: vi.fn(),
+  revogar: vi.fn(),
 }));
 vi.mock("cloudflare:workers", () => ({ env: { WEB_LIGADA: "1" } }));
 vi.mock("../app/servidor/deste-ambiente", () => ({
   appleServicesId: () => mundo.servicesId,
-  authDesteAmbiente: () => ({ temIdentidadeApple: mundo.identidade }),
+  authDesteAmbiente: () => ({ temIdentidadeApple: mundo.identidade, conferir: mundo.conferir, revogarDispositivos: mundo.revogar, encerrar: async () => ({ ok: true }) }),
   funcoesDoUsuario: () => mundo.funcoes,
 }));
 
@@ -33,10 +37,18 @@ const t = textos.contaDados.excluir;
 const CODIGO = "c0d1g0-sintetico.0.abcd";
 const excluida = () => ({ data: { perfil_removido_em: "x", dados_apagados_ate: "2027-01-02", turnos_cancelados: 0 }, response: new Response(null, { status: 202 }) });
 
-function argumentos(caminho: string, opcoes: { dados?: Record<string, string>; cookie?: string; usuario?: string | null } = {}) {
+/** Token de acesso sintético: o que importa aqui é o dono (`sub`), a sessão (`session_id`) e a emissão. */
+function token(usuario: string, sessao = `sessao-de-${usuario}`, emissao = 1): string {
+  const corpo = btoa(JSON.stringify({ sub: usuario, session_id: sessao, iat: emissao }));
+  return `cabecalho.${corpo}.assinatura-${usuario}-${sessao}-${emissao}`;
+}
+
+type Opcoes = { dados?: Record<string, string>; cookie?: string; usuario?: string | null; sessao?: string; emissao?: number };
+
+function argumentos(caminho: string, opcoes: Opcoes = {}) {
   const context = new RouterContextProvider();
   const usuario = opcoes.usuario === undefined ? "u1" : opcoes.usuario;
-  if (usuario) context.set(contextoDaSessao, { acesso: "sintetico", usuarioId: usuario, email: "pessoa@example.com", visitante: null });
+  if (usuario) context.set(contextoDaSessao, { acesso: token(usuario, opcoes.sessao, opcoes.emissao), usuarioId: usuario, email: "pessoa@example.com", visitante: null });
   const headers = new Headers({ Origin: "https://frilabr.com" });
   if (opcoes.cookie) headers.set("Cookie", opcoes.cookie);
   const request = new Request(`https://frilabr.com/app${caminho}`, {
@@ -59,9 +71,20 @@ async function resposta(promessa: Promise<unknown>): Promise<Response> {
   }
 }
 
+/** A prova que a tela da conta põe no formulário, para quem a abriu. */
+async function provaDaTela(quem: Opcoes = {}): Promise<string> {
+  const dados = (await naConta(argumentos("/conta", { usuario: quem.usuario, sessao: quem.sessao, emissao: quem.emissao }))) as { tela?: string };
+  return dados.tela ?? "";
+}
+
+/** Envia o formulário da tela aberta por `tela`, com a sessão que o navegador tiver em `agora`. */
+async function enviar(campos: Record<string, string>, agora: Opcoes = {}, tela: Opcoes = agora) {
+  return excluir(argumentos("/conta", { ...agora, dados: { ...campos, tela: await provaDaTela(tela) } }));
+}
+
 /** Confirma a exclusão e devolve o que a volta precisa: o `state` e o cookie gravado. */
-async function ida() {
-  const r = await resposta(excluir(argumentos("/conta", { dados: { ciente: "sim" } })));
+async function ida(quem: Opcoes = {}) {
+  const r = await resposta(enviar({ ciente: "sim" }, quem));
   const destino = new URL(r.headers.get("Location") ?? "");
   const linha = r.headers.getSetCookie()[0] ?? "";
   return { r, destino, linha, cookie: linha.split(";")[0] ?? "", state: destino.searchParams.get("state") ?? "" };
@@ -77,6 +100,7 @@ beforeEach(() => {
   mundo.temApple = true;
   mundo.identidade.mockReset().mockImplementation(async () => mundo.temApple);
   mundo.funcoes.POST.mockReset().mockImplementation(async () => excluida());
+  mundo.conferir.mockReset().mockImplementation(async () => ({ ok: true }));
 });
 
 describe("excluir com Apple: a ida", () => {
@@ -91,7 +115,7 @@ describe("excluir com Apple: a ida", () => {
       response_mode: "query",
       state,
     });
-    expect(linha).toBe(`__Host-frila-apple-exclusao=${state}.u1; Path=/; Max-Age=600; HttpOnly; SameSite=Lax; Secure`);
+    expect(linha).toMatch(new RegExp(`^__Host-frila-apple-exclusao=${state}\\.\\d+\\.[0-9a-f]{64}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax; Secure$`));
     expect((await ida()).state).not.toBe(state);
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
@@ -99,18 +123,19 @@ describe("excluir com Apple: a ida", () => {
   it("sem a ciência marcada não vai à Apple", async () => {
     expect(await excluir(argumentos("/conta", { dados: {} }))).toEqual({ falha: "sem_confirmacao" });
     expect(mundo.identidade).not.toHaveBeenCalled();
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 
   it("sem identidade apple, exclui direto e sem os campos da Apple", async () => {
     mundo.temApple = false;
-    const r = await resposta(excluir(argumentos("/conta", { dados: { ciente: "sim" } })));
+    const r = await resposta(enviar({ ciente: "sim" }));
     expect(r.headers.get("Location")).toBe("/entrar");
     expect(mundo.funcoes.POST).toHaveBeenCalledWith("/excluir-conta", expect.objectContaining({ body: { confirmar: true } }));
   });
 
   it("sem o Services ID (Prod hoje), nem pergunta ao Auth", async () => {
     mundo.servicesId = null;
-    const r = await resposta(excluir(argumentos("/conta", { dados: { ciente: "sim" } })));
+    const r = await resposta(enviar({ ciente: "sim" }));
     expect(r.headers.get("Location")).toBe("/entrar");
     expect(mundo.identidade).not.toHaveBeenCalled();
     expect(mundo.funcoes.POST).toHaveBeenCalledWith("/excluir-conta", expect.objectContaining({ body: { confirmar: true } }));
@@ -118,13 +143,15 @@ describe("excluir com Apple: a ida", () => {
 
   it("Auth fora: não dá para saber, então não exclui", async () => {
     mundo.temApple = null;
-    expect(await excluir(argumentos("/conta", { dados: { ciente: "sim" } }))).toEqual({ falha: "indisponivel" });
+    expect(await enviar({ ciente: "sim" })).toEqual({ falha: "indisponivel" });
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 
   it("\"Excluir mesmo assim\" exclui sem a Apple, ainda exigindo a ciência", async () => {
-    expect(await excluir(argumentos("/conta", { dados: { apple: "pular" } }))).toEqual({ falha: "sem_confirmacao" });
-    const r = await resposta(excluir(argumentos("/conta", { dados: { ciente: "sim", apple: "pular" } })));
+    expect(await enviar({ apple: "pular" })).toEqual({ falha: "sem_confirmacao" });
+    const tela = await provaDaTela();
+    mundo.identidade.mockClear();
+    const r = await resposta(excluir(argumentos("/conta", { dados: { ciente: "sim", apple: "pular", tela } })));
     expect(r.headers.get("Location")).toBe("/entrar");
     expect(mundo.identidade).not.toHaveBeenCalled();
     expect(mundo.funcoes.POST).toHaveBeenCalledWith("/excluir-conta", expect.objectContaining({ body: { confirmar: true } }));
@@ -180,11 +207,11 @@ describe("excluir com Apple: a volta", () => {
   it.each([
     ["state errado", `?code=${CODIGO}&state=outro`],
     ["sem state", `?code=${CODIGO}`],
-  ])("%s: não exclui nem apaga o pedido em andamento", async (_caso, consulta) => {
+  ])("%s: não exclui e o pedido morre na volta", async (_caso, consulta) => {
     const { cookie } = await ida();
     const r = await voltar(consulta, { cookie });
     expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
-    expect(r.headers.getSetCookie()).toEqual([]);
+    expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 
@@ -254,19 +281,28 @@ describe("excluir com Apple: a página da conta", () => {
     expect(await naConta(argumentos("/conta"))).toMatchObject({ voltaDaApple: null, comApple: false });
   });
 
-  it("quem aperta Voltar na tela da Apple vê como excluir mesmo assim (só a própria conta)", async () => {
-    const { cookie } = await ida();
-    expect(await naConta(argumentos("/conta", { cookie }))).toMatchObject({ voltaDaApple: "falhou" });
-    expect(await naConta(argumentos("/conta", { cookie, usuario: "u2" }))).toMatchObject({ voltaDaApple: null });
-    expect(await naConta(argumentos("/conta"))).toMatchObject({ voltaDaApple: null });
-    mundo.servicesId = null;
-    expect(await naConta(argumentos("/conta", { cookie }))).toMatchObject({ voltaDaApple: null });
+  it("quem aperta Voltar na tela da Apple vê como excluir mesmo assim, e o pedido morre ali", async () => {
+    const { cookie, state } = await ida();
+    const r = await resposta(naConta(argumentos("/conta", { cookie })));
+    expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
+    expect(await naConta(argumentos("/conta?apple=falhou"))).toMatchObject({ voltaDaApple: "falhou" });
+    // O navegador obedeceu ao Set-Cookie: a Apple que ainda responder não exclui mais nada.
+    expect((await voltar(`?code=${CODIGO}&state=${state}`)).headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 
-  it("excluir mesmo assim depois do Voltar também apaga o pedido em aberto", async () => {
+  it("pedido em aberto de outra conta: apaga sem dizer nada a quem está aqui", async () => {
     const { cookie } = await ida();
-    const r = await resposta(excluir(argumentos("/conta", { dados: { ciente: "sim", apple: "pular" }, cookie })));
-    expect(r.headers.getSetCookie()).toContain(PEDIDO_GASTO);
+    const r = await resposta(naConta(argumentos("/conta", { cookie, usuario: "u2" })));
+    expect(r.headers.get("Location")).toBe("/conta");
+    expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
+  });
+
+  it("sem o Services ID, ?apple=cancelada não muda nada na tela", async () => {
+    mundo.servicesId = null;
+    expect(await naConta(argumentos("/conta?apple=cancelada"))).toEqual(await naConta(argumentos("/conta")));
+    expect(await naConta(argumentos("/conta?apple=cancelada"))).toMatchObject({ voltaDaApple: null, comApple: false });
   });
 
   it("sem Apple: a página é a de sempre", async () => {
@@ -310,8 +346,24 @@ describe("excluir com Apple: o que sustenta o fluxo", () => {
     expect(await com(async () => Promise.reject(new Error("rede"))).temIdentidadeApple("x")).toBeNull();
   });
 
-  it("a CSP deixa o envio sem JavaScript seguir só até a Apple", () => {
-    expect(politicaDeConteudo("n")).toContain("form-action 'self' https://appleid.apple.com;");
+  async function formActionDe(caminho: string, rota: string): Promise<string | undefined> {
+    vi.stubEnv("PROD", true);
+    try {
+      const contexto = { staticHandlerContext: { matches: [{ route: { id: "root" } }, { route: { id: rota } }] } };
+      const pedido = new Request(`https://frilabr.com${caminho}`, { method: "HEAD" });
+      const r = await handleRequest(pedido, 200, new Headers(), contexto as never);
+      return r.headers.get("Content-Security-Policy")?.split("; ").find((diretiva) => diretiva.startsWith("form-action"));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+
+  it("a CSP libera a Apple no form-action só na página da exclusão, e só com o Services ID", async () => {
+    expect(await formActionDe("/app/conta", "rotas/conta/dados")).toBe("form-action 'self' https://appleid.apple.com");
+    expect(await formActionDe("/app/conta/aparencia", "rotas/conta/aparencia")).toBe("form-action 'self'");
+    expect(await formActionDe("/app/entrar", "rotas/entrar")).toBe("form-action 'self'");
+    mundo.servicesId = null;
+    expect(await formActionDe("/app/conta", "rotas/conta/dados")).toBe("form-action 'self'");
   });
 
   it("documento pendente não desvia a volta (o código se perderia)", async () => {
@@ -324,5 +376,186 @@ describe("excluir com Apple: o que sustenta o fluxo", () => {
     const config = JSON.parse(bruto.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
     expect(config.vars.APPLE_SERVICES_ID).toBeTruthy();
     expect(Object.keys(config.env.producao.vars)).not.toContain("APPLE_SERVICES_ID");
+  });
+});
+
+const PARA_RECARREGAR = "/conta?sessao=mudou#excluir";
+
+describe("excluir: a prova da conta e da sessão em que a tela foi montada", () => {
+  const A: Opcoes = { usuario: "u1", sessao: "a1" };
+
+  it.each([
+    ["formulário direto, sem Apple", { ciente: "sim" }, false],
+    ["\"Excluir mesmo assim\"", { ciente: "sim", apple: "pular" }, true],
+    ["botão que vai à Apple", { ciente: "sim" }, true],
+  ])("%s: aberto em A e enviado com B não exclui B; recarrega e avisa", async (_caso, campos, temApple) => {
+    mundo.temApple = temApple;
+    const r = await resposta(enviar(campos, { usuario: "u2", sessao: "b1" }, A));
+    expect(r.headers.get("Location")).toBe(PARA_RECARREGAR);
+    expect(r.headers.getSetCookie()).toEqual([]);
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sem Apple", { ciente: "sim" }],
+    ["\"Excluir mesmo assim\"", { ciente: "sim", apple: "pular" }],
+  ])("%s: tela de antes de sair (A1) não vale depois de entrar de novo (A2)", async (_caso, campos) => {
+    mundo.temApple = false;
+    const r = await resposta(enviar(campos, { usuario: "u1", sessao: "a2" }, A));
+    expect(r.headers.get("Location")).toBe(PARA_RECARREGAR);
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sem prova", ""],
+    ["prova inventada", "0".repeat(64)],
+  ])("%s: não exclui", async (_caso, tela) => {
+    const r = await resposta(excluir(argumentos("/conta", { ...A, dados: { ciente: "sim", apple: "pular", tela } })));
+    expect(r.headers.get("Location")).toBe(PARA_RECARREGAR);
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
+  });
+
+  it("token renovado com a tela aberta: recarrega em vez de excluir, e o envio seguinte vale", async () => {
+    mundo.temApple = false;
+    const renovada = { ...A, emissao: 2 };
+    expect((await resposta(enviar({ ciente: "sim" }, renovada, A))).headers.get("Location")).toBe(PARA_RECARREGAR);
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
+    expect((await resposta(enviar({ ciente: "sim" }, renovada))).headers.get("Location")).toBe("/entrar");
+    expect(mundo.funcoes.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("a tela avisa, pede a confirmação de novo e não mostra o token", async () => {
+    const dados = await naConta(argumentos("/conta?sessao=mudou", A));
+    expect(JSON.stringify(dados)).not.toContain(token("u1", "a1"));
+    const pagina = await tela(dados);
+    expect(pagina).toContain("a conta ou a sessão neste navegador mudou");
+    expect(pagina).toMatch(/<input type="hidden" name="tela" value="[0-9a-f]{64}"/);
+  });
+});
+
+describe("excluir com Apple: o pedido é da sessão e vence", () => {
+  const A1: Opcoes = { usuario: "u1", sessao: "a1" };
+  const volta = (state: string) => `?code=${CODIGO}&state=${state}`;
+
+  afterEach(() => vi.useRealTimers());
+
+  it("A1, sair, A2: o pedido de A1 não exclui A2", async () => {
+    const { state, cookie } = await ida(A1);
+    const r = await voltar(volta(state), { cookie, usuario: "u1", sessao: "a2" });
+    expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
+  });
+
+  it("sair da conta apaga o pedido", async () => {
+    const { cookie } = await ida(A1);
+    const r = await resposta(sair(argumentos("/sair", { ...A1, cookie, dados: {} })));
+    expect(r.headers.getSetCookie()).toContain(PEDIDO_GASTO);
+  });
+
+  it("encerrar os dispositivos apaga o pedido", async () => {
+    const { cookie } = await ida(A1);
+    mundo.revogar.mockResolvedValue({ ok: true });
+    const r = await resposta(excluir(argumentos("/conta", { ...A1, cookie, dados: { intencao: "revogar_dispositivos" } })));
+    expect(r.headers.getSetCookie()).toContain(PEDIDO_GASTO);
+  });
+
+  it("vale 10 minutos, conferidos no servidor", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-19T12:00:00Z"));
+    const noPrazo = await ida(A1);
+    vi.setSystemTime(new Date("2026-12-19T12:09:59Z"));
+    expect((await voltar(volta(noPrazo.state), { ...A1, cookie: noPrazo.cookie })).headers.get("Location")).toBe("/entrar");
+
+    vi.setSystemTime(new Date("2026-12-19T12:00:00Z"));
+    const vencido = await ida(A1);
+    mundo.funcoes.POST.mockClear();
+    vi.setSystemTime(new Date("2026-12-19T12:10:01Z"));
+    const r = await voltar(volta(vencido.state), { ...A1, cookie: vencido.cookie });
+    expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
+  });
+
+  it("validade esticada no cookie quebra a assinatura", async () => {
+    const { state, cookie } = await ida(A1);
+    const esticado = cookie.replace(/\.(\d+)\./, (_tudo, validade: string) => `.${Number(validade) + 3600}.`);
+    expect(esticado).not.toBe(cookie);
+    expect((await voltar(volta(state), { ...A1, cookie: esticado })).headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
+  });
+
+  it("cancelado e depois a volta de sucesso repetida: o navegador já não tem o pedido", async () => {
+    const { state, cookie } = await ida(A1);
+    const cancelado = await voltar(`?error=user_cancelled_authorize&state=${state}`, { ...A1, cookie });
+    expect(cancelado.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
+    expect((await voltar(volta(state), A1)).headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
+  });
+
+  it("falhou e recarregou o endereço da volta: não exclui na segunda", async () => {
+    mundo.funcoes.POST.mockImplementation(async () => recusa(500));
+    const { state, cookie } = await ida(A1);
+    await voltar(volta(state), { ...A1, cookie });
+    expect((await voltar(volta(state), A1)).headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(mundo.funcoes.POST).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * O `excluir-conta` de verdade: com dois pedidos juntos, um apaga a credencial e responde 202; o outro não a acha
+   * mais na Admin API e responde 502. Daí em diante o Auth recusa a sessão.
+   */
+  function servidorComDoisJuntos() {
+    let excluidas = 0;
+    let soltar = () => {};
+    const osDoisChegaram = new Promise<void>((resolver) => (soltar = resolver));
+    let chegadas = 0;
+    mundo.funcoes.POST.mockImplementation(async () => {
+      const primeiro = ++chegadas === 1;
+      if (chegadas === 2) soltar();
+      await osDoisChegaram;
+      if (!primeiro) return recusa(502, "erro_interno");
+      excluidas += 1;
+      return excluida();
+    });
+    mundo.conferir.mockImplementation(async () => (excluidas ? { ok: false, motivo: "recusada" } : { ok: true }));
+    return { excluidas: () => excluidas };
+  }
+
+  it("duas voltas ao mesmo tempo: uma exclusão só, e as duas terminam na entrada", async () => {
+    const { state, cookie } = await ida(A1);
+    const servidor = servidorComDoisJuntos();
+    const duas = await Promise.all([voltar(volta(state), { ...A1, cookie }), voltar(volta(state), { ...A1, cookie })]);
+    expect(servidor.excluidas()).toBe(1);
+    for (const r of duas) {
+      expect(r.status).toBe(302);
+      expect(r.headers.get("Location")).toBe("/entrar");
+      expect(r.headers.getSetCookie()).toContain(PEDIDO_GASTO);
+      expect(r.headers.getSetCookie().some((linha) => linha.startsWith("__Host-frila-acesso=;"))).toBe(true);
+    }
+  });
+
+  it("dois envios diretos ao mesmo tempo: os dois terminam na entrada", async () => {
+    mundo.temApple = false;
+    const prova = await provaDaTela(A1);
+    const servidor = servidorComDoisJuntos();
+    const dados = { ciente: "sim", tela: prova };
+    const duas = await Promise.all([1, 2].map(() => resposta(excluir(argumentos("/conta", { ...A1, dados })))));
+    expect(servidor.excluidas()).toBe(1);
+    expect(duas.map((r) => r.headers.get("Location"))).toEqual(["/entrar", "/entrar"]);
+  });
+
+  it("502 com a sessão ainda viva continua sendo falha", async () => {
+    mundo.funcoes.POST.mockImplementation(async () => recusa(502, "erro_interno"));
+    const { state, cookie } = await ida(A1);
+    const r = await voltar(volta(state), { ...A1, cookie });
+    expect(r.headers.get("Location")).toBe("/conta?apple=indisponivel#excluir");
+  });
+
+  it("a segunda volta, depois de o Auth já recusar a sessão, vai para a entrada", async () => {
+    const { state, cookie } = await ida(A1);
+    const r = await voltar(volta(state), { cookie, usuario: null });
+    expect(r.headers.get("Location")).toBe("/entrar");
+    expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 });

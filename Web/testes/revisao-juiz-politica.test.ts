@@ -13,7 +13,7 @@ import { action as excluir } from "../app/rotas/conta/dados";
 import { action as sair } from "../app/rotas/sair";
 import { criarApi } from "../app/servidor/api";
 import { respostaAntesDoApp } from "../app/servidor/porteiro";
-import { argumentos } from "./contratante-apoio";
+import { argumentosDaExclusao } from "./contratante-apoio";
 
 const simulado = vi.hoisted(() => ({
   removerResponde: 200,
@@ -96,7 +96,7 @@ describe("A4: o Sair não diz que saiu com o aparelho ainda registrado", () => {
 describe("A7: excluir a conta apaga também o cookie do aparelho", () => {
   it("excluída: os cookies da sessão e o frila_aparelho saem", async () => {
     simulado.funcoes.POST.mockResolvedValue({ data: { perfil_removido_em: "x", dados_apagados_ate: "2026-12-02", turnos_cancelados: 0 }, response: new Response(null, { status: 202 }) });
-    const r = await resposta(excluir(argumentos("/conta", { ciente: "sim" })));
+    const r = await resposta(excluir(await argumentosDaExclusao({ ciente: "sim" })));
     expect(r.headers.get("Location")).toBe("/entrar");
     const cookies = r.headers.getSetCookie();
     expect(cookies.some((linha) => linha.startsWith("frila_aparelho=;") && linha.includes("Max-Age=0"))).toBe(true);

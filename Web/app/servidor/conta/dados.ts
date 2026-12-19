@@ -8,8 +8,8 @@ import createClient from "openapi-fetch";
 import type { components, paths } from "../../contrato/tipos.gerado";
 import type { AmbienteDoSupabase } from "../ambiente";
 import { cookieDoAparelho } from "../push";
-import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro, lerCookieDoDispositivo } from "../sessao";
-import { cookieDaExclusao, lerCookieDaExclusao } from "./apple";
+import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro, lerCookieDoDispositivo, type AuthDaSessao } from "../sessao";
+import { apagarPedidoDaExclusao } from "./apple";
 
 export type MeusDados = components["schemas"]["MeusDados"];
 
@@ -58,6 +58,22 @@ export async function excluirConta(funcoes: FuncoesDoUsuario | null, codigoDaApp
   }
 }
 
+/**
+ * Exclui e, sem resposta boa do servidor, pergunta ao Auth se a sessão ainda existe. De dois pedidos juntos (duas voltas
+ * da Apple, dois envios), o segundo recebe 502 porque a credencial já saiu: sem isto, mostraria falha depois de excluída.
+ */
+export async function excluirContaDaSessao(
+  funcoes: FuncoesDoUsuario | null,
+  auth: Pick<AuthDaSessao, "conferir"> | null,
+  acesso: string,
+  codigoDaApple?: string,
+): Promise<Exclusao> {
+  const exclusao = await excluirConta(funcoes, codigoDaApple);
+  if (exclusao.ok || exclusao.motivo !== "indisponivel") return exclusao;
+  const sessao = await auth?.conferir(acesso);
+  return sessao && !sessao.ok && sessao.motivo === "recusada" ? { ok: true } : exclusao;
+}
+
 /** Conta excluída: saem os cookies da sessão, do dispositivo, do push (achado A7 do Juiz) e do pedido à Apple. */
 export function cabecalhosDaContaExcluida(request: Request): Headers {
   const seguro = ehPedidoSeguro(request);
@@ -65,6 +81,5 @@ export function cabecalhosDaContaExcluida(request: Request): Headers {
   for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
   if (lerCookieDoDispositivo(request)) cabecalhos.append("Set-Cookie", cookieDoDispositivo(null, seguro));
   cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
-  if (lerCookieDaExclusao(request)) cabecalhos.append("Set-Cookie", cookieDaExclusao(null, seguro));
-  return cabecalhos;
+  return apagarPedidoDaExclusao(request, cabecalhos);
 }
