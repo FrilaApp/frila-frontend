@@ -32,7 +32,8 @@ export function politicaDeConteudo(nonce: string): string {
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    // A Apple entra por causa do envio que exclui a conta: o navegador aplica `form-action` também ao redirecionamento.
+    "form-action 'self' https://appleid.apple.com",
     "frame-ancestors 'none'",
   ].join("; ");
 }

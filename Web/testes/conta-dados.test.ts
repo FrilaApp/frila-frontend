@@ -6,7 +6,7 @@ import { criarFuncoesDoUsuario, excluirConta, exportarMeusDados } from "../app/s
 import { argumentos, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const funcoes = vi.hoisted(() => ({ POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ funcoesDoUsuario: () => funcoes }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ funcoesDoUsuario: () => funcoes, appleServicesId: () => null }));
 
 const AMBIENTE = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_sintetica" };
 const dados = { gerado_em: "2026-11-17T08:00:00Z", conta: { nome: "Pessoa Sintética" }, turnos: [], avaliacoes_dadas: [], avaliacoes_recebidas: [], dispositivos: [] };

@@ -23,6 +23,7 @@ const simulado = vi.hoisted(() => ({
 vi.mock("../app/servidor/deste-ambiente", () => ({
   authDesteAmbiente: () => ({ encerrar: simulado.encerrar }),
   funcoesDoUsuario: () => simulado.funcoes,
+  appleServicesId: () => null,
   apiDoUsuario: (acesso: string) =>
     criarApi({ url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_sintetica" }, {
       token: acesso,

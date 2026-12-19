@@ -30,6 +30,8 @@ export default [
   route("conta", "rotas/conta/dados.tsx"),
   route("conta/aparencia", "rotas/conta/aparencia.tsx"),
   route("conta/meus-dados", "rotas/conta/meus-dados.ts"),
+  // Volta da Apple na exclusão de quem tem "Entrar com a Apple": o endereço está cadastrado na Apple
+  route("conta/apple-exclusao", "rotas/conta/apple-exclusao.ts"),
   // Relatório dos turnos para baixar (3.17)
   route("conta/relatorio", "rotas/conta/relatorio.tsx"),
   route("conta/relatorio/arquivo", "rotas/conta/relatorio-arquivo.ts"),

@@ -579,6 +579,28 @@ export function criarAuth(
     },
 
     /**
+     * A conta tem "Entrar com a Apple"? Lê `identities` de GET /auth/v1/user, o mesmo que o `excluir-conta` confere.
+     * `null`: não deu para saber.
+     */
+    async temIdentidadeApple(acesso: string): Promise<boolean | null> {
+      try {
+        const resposta = await buscar(`${ambiente.url}/auth/v1/user`, {
+          headers: { apikey: ambiente.chavePublicavel, Authorization: `Bearer ${acesso}` },
+          signal: prazo(),
+        });
+        if (!resposta.ok) {
+          await resposta.body?.cancel();
+          return null;
+        }
+        const usuario = (await resposta.json()) as { identities?: unknown };
+        const identidades = Array.isArray(usuario.identities) ? (usuario.identities as ({ provider?: unknown } | null)[]) : [];
+        return identidades.some((identidade) => identidade?.provider === "apple");
+      } catch {
+        return null;
+      }
+    },
+
+    /**
      * Encerra a sessão no Auth (só esta sessão). `ok` só com a revogação confirmada: 204, ou 401, 403 e 404, que dizem
      * que a sessão já não existe. Falha do Auth (5xx, rede, prazo) não é saída: a sessão seguiria viva no Auth.
      */

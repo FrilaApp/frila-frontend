@@ -31,6 +31,16 @@ export const contaDados = {
     confirmacao: "Estou ciente das consequências e confirmo a exclusão definitiva da minha conta",
     botao: "Excluir minha conta definitivamente",
     excluindo: "Excluindo conta…",
+    passaPelaApple: "Como a sua conta usa o Entrar com a Apple, antes de excluir você confirma na Apple. Assim o Frila pede o fim do acesso à sua Conta Apple.",
+    tentarComApple: "Tentar de novo com a Apple",
+    excluirMesmoAssim: "Excluir mesmo assim",
+    semApple: "Se excluir sem confirmar na Apple, o Frila pode continuar na lista do Entrar com a Apple. Você pode removê-lo nos ajustes da sua Conta Apple.",
+    voltaDaApple: {
+      cancelada: "Você cancelou a confirmação na Apple. Sua conta não foi excluída.",
+      falhou: "A confirmação na Apple não foi concluída. Sua conta não foi excluída.",
+      indisponivel: "Não foi possível concluir a exclusão da conta. Tente novamente.",
+      administrador_unico: "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros.",
+    },
     erros: {
       sem_confirmacao: "Para excluir, marque que está ciente das consequências.",
       administrador_unico: "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros.",
