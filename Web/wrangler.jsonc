@@ -31,7 +31,11 @@
 		// Id da chave do secret IP_VISITANTE_HMAC (^[a-z0-9]{1,16}$): vai no cabeçalho de assinatura do IP do visitante.
 		"IP_VISITANTE_HMAC_ID": "a1",
 		// "ligado" expõe "Continuar com a Apple" na entrada e habilita /entrar/apple só no DEV (ausente em produção).
-		"APPLE_ENTRAR": "ligado"
+		"APPLE_ENTRAR": "ligado",
+		// "ligado" deixa enviar e trocar a foto de perfil. SÓ no dev. Ligar no Prod depende de DUAS coisas: a
+		// solicitar_upload_midia_v2 estar lá e a análise das fotos ter voltado (senão a foto ficaria presa).
+		// Ver e remover não dependem disto (testes/profissional-foto.test.ts confere).
+		"FOTO_ENVIAR": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
 	"secrets": {

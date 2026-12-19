@@ -1,0 +1,272 @@
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { Form, Link, redirect, useNavigation, useSubmit } from "react-router";
+
+import { prepararFoto } from "../../foto/preparar";
+import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
+import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambiente";
+import { exigirSessao } from "../../servidor/guarda";
+import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos } from "../../servidor/profissional/foto";
+import { lerMeuPerfil } from "../../servidor/profissional/perfil";
+import { textos } from "../../textos/pt-BR";
+import type { Route } from "./+types/foto-de-perfil";
+
+const t = textos.profissional.foto;
+const tp = textos.profissional.perfil;
+const tv = textos.profissional.vagas;
+
+export function meta() {
+  return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
+}
+
+/** `foto_de_perfil` ligada para a web na `configuracao_do_app`; `null` quando não deu para ler. */
+async function recursoLigado(cliente: ClienteDaFoto): Promise<boolean | null> {
+  const leitura = await lerConfiguracaoDoApp(cliente.api);
+  return leitura.estado === "ok" ? leitura.configuracao.recursos?.foto_de_perfil === true : null;
+}
+
+const SEM_DADOS = { ligado: false, podeEnviar: false, midia: null, publicada: false, foto: null, aviso: null };
+
+export async function loader({ context, request }: Route.LoaderArgs) {
+  const sessao = exigirSessao(context);
+  const cliente = fotoDesteAmbiente(sessao);
+  if (!cliente) return { estado: "indisponivel" as const, ...SEM_DADOS };
+  const [perfil, ligado, atual] = await Promise.all([lerMeuPerfil(cliente.api), recursoLigado(cliente), lerFoto(cliente)]);
+  if (atual.estado === "sem_sessao") throw redirect("/entrar");
+  if (perfil.estado === "sem_perfil" || perfil.estado === "perfil_incompativel") return { estado: perfil.estado, ...SEM_DADOS };
+  if (atual.estado !== "ok") return { estado: atual.estado, ...SEM_DADOS };
+  const feito = new URL(request.url).searchParams.get("feito");
+  return {
+    estado: "ok" as const,
+    // Sem conseguir ler a configuração, o recurso vale desligado (falha fechada).
+    ligado: ligado === true,
+    podeEnviar: ligado === true && fotoEnviarLigado(),
+    midia: atual.midia,
+    publicada: atual.publicada,
+    foto: atual.foto,
+    aviso: feito === "enviada" ? t.enviada : feito === "removida" ? t.removida : null,
+  };
+}
+
+type Falha = keyof typeof t.falhas;
+
+/**
+ * "remover" vale sempre; "enviar" só com a chave do Worker e o recurso ligado para a web (o servidor do Frila só recusa
+ * quando está desligado em todas as plataformas, então quem confere a plataforma é a web).
+ */
+export async function action({ context, request }: Route.ActionArgs): Promise<{ de: "enviar" | "remover"; falha: Falha }> {
+  const sessao = exigirSessao(context);
+  // Só o envio é multipart (remover é urlencoded): com a chave desligada, a foto é recusada sem o corpo ser lido.
+  if (!fotoEnviarLigado() && request.headers.get("Content-Type")?.toLowerCase().startsWith("multipart/")) {
+    return { de: "enviar", falha: "envio_indisponivel" };
+  }
+  const formulario = await lerFormularioDaFoto(request);
+  if (formulario === "grande") return { de: "enviar", falha: "grande" };
+  if (formulario === "ilegivel") return { de: "enviar", falha: "indisponivel" };
+  const cliente = fotoDesteAmbiente(sessao);
+  const de = formulario.get("intencao") === "remover" ? "remover" : "enviar";
+  if (!cliente) return { de, falha: "indisponivel" };
+
+  if (de === "remover") {
+    const feito = await removerFotos(cliente);
+    if (feito.ok) throw redirect("/perfil/foto?feito=removida");
+    if (feito.motivo === "sem_sessao") throw redirect("/entrar");
+    return { de, falha: feito.motivo };
+  }
+
+  if (formulario.get("intencao") !== "enviar") return { de, falha: "indisponivel" };
+  if (!fotoEnviarLigado()) return { de, falha: "envio_indisponivel" };
+  const ligado = await recursoLigado(cliente);
+  if (ligado === null) return { de, falha: "indisponivel" };
+  if (!ligado) return { de, falha: "recurso_desligado" };
+  const arquivo = formulario.get("foto");
+  if (!(arquivo instanceof Blob) || arquivo.size === 0) return { de, falha: "sem_arquivo" };
+  const feito = await enviarFoto(cliente, new Uint8Array(await arquivo.arrayBuffer()));
+  if (feito.ok) throw redirect("/perfil/foto?feito=enviada");
+  if (feito.motivo === "sem_sessao") throw redirect("/entrar");
+  return { de, falha: feito.motivo };
+}
+
+const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
+const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
+const classeDoSecundario = "min-h-11 self-start rounded-controle border border-borda px-4 font-semibold disabled:opacity-60";
+const classeDoCartao = "flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4";
+const AVISO_DO_ESTADO = {
+  sem_perfil: tp.semPerfil,
+  perfil_incompativel: tv.perfilIncompativel,
+  conta_suspensa: t.falhas.conta_suspensa,
+  indisponivel: t.falhas.indisponivel,
+} as const;
+
+// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
+export default function FotoDePerfil({ loaderData, actionData }: Route.ComponentProps) {
+  const { estado, ligado, podeEnviar, midia, publicada, foto, aviso } = loaderData;
+  const navegacao = useNavigation();
+  const enviar = useSubmit();
+  const formulario = useRef<HTMLFormElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const avisoDoFeito = useRef<HTMLParagraphElement>(null);
+  const emAndamento = useRef(false);
+  // Sem JavaScript o envio não existe: o campo só liga depois que a página ganha vida.
+  const [pronto, setPronto] = useState(false);
+  const [preparando, setPreparando] = useState(false);
+  // `vez` muda a cada recusa: o mesmo erro, de novo, é um aviso novo (lido outra vez) e devolve o foco.
+  const [falhaLocal, setFalhaLocal] = useState<{ falha: "sem_arquivo" | "nao_e_imagem" | "sem_rede"; vez: number } | null>(null);
+  const recusas = useRef(0);
+  // A resposta do servidor que a pessoa já deixou para trás ao escolher outro arquivo.
+  const [dispensada, setDispensada] = useState<typeof actionData>(undefined);
+  const recusar = (falha: "sem_arquivo" | "nao_e_imagem" | "sem_rede") => setFalhaLocal({ falha, vez: ++recusas.current });
+
+  const indo = navegacao.formData?.get("intencao");
+  const ocupado = preparando || navegacao.state !== "idle";
+  const falhaDoServidor = actionData !== dispensada && actionData?.de === "enviar" ? actionData.falha : null;
+  const falhaDoEnvio = ocupado ? null : (falhaLocal?.falha ?? falhaDoServidor);
+  const falhaDaRemocao = !ocupado && actionData?.de === "remover" ? actionData.falha : null;
+  const situacao = !midia ? null : ligado ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
+
+  useEffect(() => setPronto(true), []);
+  useEffect(() => {
+    if (!aviso) return;
+    formulario.current?.reset();
+    avisoDoFeito.current?.focus();
+  }, [aviso, loaderData]);
+  useEffect(() => {
+    if (falhaDoEnvio) campo.current?.focus();
+  }, [falhaDoEnvio, falhaLocal, actionData]);
+
+  /** Converte no aparelho e só então envia ao Worker: o arquivo original nunca sai do navegador. */
+  async function aoEnviar(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (emAndamento.current) return;
+    setFalhaLocal(null);
+    const arquivo = campo.current?.files?.[0];
+    if (!arquivo) return recusar("sem_arquivo");
+    if (!navigator.onLine) return recusar("sem_rede");
+    emAndamento.current = true;
+    setPreparando(true);
+    try {
+      let jpeg: Blob;
+      try {
+        jpeg = await prepararFoto(arquivo);
+      } catch {
+        recusar("nao_e_imagem");
+        return;
+      } finally {
+        setPreparando(false);
+      }
+      const dados = new FormData();
+      dados.set("intencao", "enviar");
+      // Nome fixo: o nome do arquivo no aparelho não interessa a ninguém.
+      dados.set("foto", jpeg, "foto.jpg");
+      await enviar(dados, { method: "post", encType: "multipart/form-data", action: "/perfil/foto" });
+    } finally {
+      emAndamento.current = false;
+    }
+  }
+
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
+      <p className="font-titulo text-xl font-bold">{textos.marca}</p>
+      <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      {estado !== "ok" ? (
+        <>
+          <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
+          {estado === "sem_perfil" ? (
+            <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
+              {textos.profissionalCadastro.abrir}
+            </Link>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {aviso && !actionData ? (
+            <p ref={avisoDoFeito} tabIndex={-1} role="status" className="font-semibold">
+              {aviso}
+            </p>
+          ) : null}
+          <p>{t.explicacao}</p>
+          <section className={classeDoCartao} aria-labelledby="situacao-da-foto">
+            {foto ? (
+              <img src={foto} alt={t.descricaoDaImagem} width={160} height={160} className="size-40 self-center rounded-full border border-borda object-cover" />
+            ) : null}
+            <h2 id="situacao-da-foto" className="font-semibold">
+              {situacao ? situacao.titulo : t.semFoto}
+            </h2>
+            {situacao ? <p>{situacao.texto}</p> : null}
+            {ligado && midia?.estado === "recusada" && midia.motivo ? <p>{t.motivos[midia.motivo]}</p> : null}
+            {foto && publicada && midia?.estado !== "aprovada" ? <p className="text-sm text-tinta-suave">{t.anteriorVale}</p> : null}
+          </section>
+
+          {podeEnviar ? (
+            <Form ref={formulario} method="post" action="/perfil/foto" encType="multipart/form-data" onSubmit={aoEnviar} noValidate className="flex flex-col gap-3">
+              <label className="flex flex-col gap-2 font-semibold" htmlFor="foto">
+                {midia ? t.trocar : t.escolher}
+                <input
+                  ref={campo}
+                  id="foto"
+                  type="file"
+                  accept="image/*"
+                  disabled={!pronto || ocupado}
+                  onChange={() => {
+                    setFalhaLocal(null);
+                    setDispensada(actionData);
+                  }}
+                  aria-invalid={falhaDoEnvio ? true : undefined}
+                  aria-describedby={falhaDoEnvio ? "erro-da-foto" : undefined}
+                  className="min-h-11 w-full rounded-controle border border-borda bg-superficie p-3 text-lg font-normal"
+                />
+              </label>
+              {falhaDoEnvio ? (
+                <p key={falhaLocal?.vez ?? "servidor"} id="erro-da-foto" role="alert" className="font-semibold">
+                  {t.falhas[falhaDoEnvio]}
+                </p>
+              ) : null}
+              <noscript>
+                <p className="font-semibold">{t.semJavaScript}</p>
+              </noscript>
+              <button type="submit" disabled={!pronto || ocupado} className={classeDoBotao}>
+                {preparando ? t.preparando : indo === "enviar" ? t.enviando : t.enviar}
+              </button>
+              <p role="status" className="sr-only">
+                {preparando ? t.preparando : indo === "enviar" ? t.enviando : ""}
+              </p>
+            </Form>
+          ) : (
+            <>
+              {/* Com o recurso desligado e uma foto guardada, o cartão acima já explica. */}
+              {!ligado && !midia ? <p>{t.falhas.recurso_desligado}</p> : null}
+              {ligado ? <p>{t.envioIndisponivel}</p> : null}
+              {falhaDoEnvio ? (
+                <p role="alert" className="font-semibold">
+                  {t.falhas[falhaDoEnvio]}
+                </p>
+              ) : null}
+            </>
+          )}
+
+          {midia ? (
+            <details>
+              <summary className={`${classeDoLink} cursor-pointer`}>{t.remover}</summary>
+              <Form method="post" action="/perfil/foto" className="flex flex-col gap-2 pt-2">
+                <input type="hidden" name="intencao" value="remover" />
+                <p className="font-semibold">{t.perguntaRemover}</p>
+                <p id="efeito-de-remover">{podeEnviar ? `${t.efeitoRemover} ${t.outraDepois}` : t.efeitoRemover}</p>
+                <button type="submit" disabled={ocupado} aria-describedby="efeito-de-remover" className={classeDoSecundario}>
+                  {indo === "remover" ? t.removendo : t.confirmarRemover}
+                </button>
+              </Form>
+            </details>
+          ) : null}
+          {/* Sem JavaScript o <details> volta fechado: o motivo da recusa fica à vista. */}
+          {falhaDaRemocao ? (
+            <p role="alert" className="font-semibold">
+              {t.falhas[falhaDaRemocao]}
+            </p>
+          ) : null}
+        </>
+      )}
+      <Link to="/perfil" className={classeDoLink}>
+        {tp.verPerfil}
+      </Link>
+    </main>
+  );
+}
