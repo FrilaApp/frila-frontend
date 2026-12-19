@@ -68,14 +68,14 @@ const ambiente = { url: BASE_DO_SUPABASE, chavePublicavel: "sb_publishable_teste
 const sessao = { acesso: "token-sintetico-da-sessao", visitante: null };
 const TOKEN_DO_ENVIO = "a".repeat(64);
 const TOKEN_DA_LEITURA = "b".repeat(64);
-const URL_DE_ENVIO = `${BASE_DO_SUPABASE}/functions/v1/enviar-midia?midia_id=m2&token=${TOKEN_DO_ENVIO}`;
+const URL_DE_ENVIO = `${BASE_DO_SUPABASE}/functions/v1/enviar-midia?midia_id=m2`;
 const URL_DE_LEITURA = `${BASE_DO_SUPABASE}/functions/v1/ler-midia?midia_id=m1&token=${TOKEN_DA_LEITURA}`;
 const midia = (id: string, estado: string, extra: object = {}) => ({ id, tipo: "foto_perfil", estado, pode_pedir_nova_analise: false, enviada_em: "2026-12-01T10:00:00Z", ...extra });
 const aprovada = midia("m1", "aprovada", { url: URL_DE_LEITURA });
 const nova = midia("m2", "em_analise", { enviada_em: "2026-12-19T10:00:00Z" });
 const daCasa = midia("c1", "aprovada", { estabelecimento_id: "e1" });
 
-type Pedido = { metodo: string; caminho: string; url: string; autorizacao: string | null; tipo: string | null; corpo: Uint8Array };
+type Pedido = { metodo: string; caminho: string; url: string; autorizacao: string | null; tokenDeEnvio: string | null; tipo: string | null; corpo: Uint8Array };
 const mundo = vi.hoisted(() => ({
   pedidos: [] as Pedido[],
   respostas: {} as Record<string, () => Response>,
@@ -90,7 +90,7 @@ const buscar: typeof fetch = async (entrada, inicio) => {
   const pedido = new Request(entrada, inicio);
   const url = new URL(pedido.url);
   const caminho = url.pathname.replace("/rest/v1/rpc/", "").replace("/functions/v1/", "");
-  mundo.pedidos.push({ metodo: pedido.method, caminho, url: pedido.url, autorizacao: pedido.headers.get("authorization"), tipo: pedido.headers.get("content-type"), corpo: new Uint8Array(await pedido.arrayBuffer()) });
+  mundo.pedidos.push({ metodo: pedido.method, caminho, url: pedido.url, autorizacao: pedido.headers.get("authorization"), tokenDeEnvio: pedido.headers.get("x-upload-token"), tipo: pedido.headers.get("content-type"), corpo: new Uint8Array(await pedido.arrayBuffer()) });
   const resposta = mundo.respostas[caminho];
   if (!resposta) return new Response(null, { status: 500 });
   return resposta();
@@ -105,7 +105,7 @@ beforeEach(() => {
   mundo.respostas = {
     minhas_midias: () => Response.json([daCasa, aprovada]),
     "ler-midia": () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { headers: { "Content-Type": "image/jpeg" } }),
-    solicitar_upload_midia: () => Response.json({ midia_id: "m2", upload_url: URL_DE_ENVIO, expira_em: "2026-12-19T10:15:00Z" }),
+    solicitar_upload_midia_v2: () => Response.json({ midia_id: "m2", upload_url: URL_DE_ENVIO, upload_token: TOKEN_DO_ENVIO, expira_em: "2026-12-19T10:15:00Z" }),
     "enviar-midia": () => Response.json({ ok: true }),
     confirmar_upload_midia: () => Response.json(nova),
     remover_midia: () => Response.json(midia("m1", "removida")),
@@ -118,11 +118,15 @@ describe("enviar a foto (servidor)", () => {
   it("pede a URL, faz o PUT do Worker sem o token da sessão e confirma", async () => {
     const foto = jpeg();
     expect(await enviarFoto(cliente(), foto)).toEqual({ ok: true });
-    expect(chamados()).toEqual(["solicitar_upload_midia", "enviar-midia", "confirmar_upload_midia"]);
-    expect(corpoDe("solicitar_upload_midia")).toEqual({ tipo: "foto_perfil", mime: "image/jpeg", bytes: foto.length });
+    expect(chamados()).toEqual(["solicitar_upload_midia_v2", "enviar-midia", "confirmar_upload_midia"]);
+    expect(corpoDe("solicitar_upload_midia_v2")).toEqual({ tipo: "foto_perfil", mime: "image/jpeg", bytes: foto.length });
     const put = mundo.pedidos[1] as Pedido;
     expect(put.metodo).toBe("PUT");
     expect(put.url).toBe(URL_DE_ENVIO);
+    // v2: o token de envio vai só no cabeçalho; na URL (que o Supabase grava no log) não há token.
+    expect(new URL(put.url).searchParams.has("token")).toBe(false);
+    expect(put.url).not.toContain(TOKEN_DO_ENVIO);
+    expect(put.tokenDeEnvio).toBe(TOKEN_DO_ENVIO);
     expect(put.tipo).toBe("image/jpeg");
     expect(put.autorizacao).toBeNull();
     expect(put.corpo).toEqual(foto);
@@ -142,9 +146,9 @@ describe("enviar a foto (servidor)", () => {
     ["422", recusa(422, "midia_invalida", "tamanho"), "recusada_pelo_servidor"],
     ["rede fora", falhaDeRede, "indisponivel"],
   ])("%s ao pedir a URL: nada é enviado", async (_nome, resposta, motivo) => {
-    mundo.respostas.solicitar_upload_midia = resposta;
+    mundo.respostas.solicitar_upload_midia_v2 = resposta;
     expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo });
-    expect(chamados()).toEqual(["solicitar_upload_midia"]);
+    expect(chamados()).toEqual(["solicitar_upload_midia_v2"]);
   });
 
   it.each([
@@ -160,10 +164,16 @@ describe("enviar a foto (servidor)", () => {
     expect(corpoDe("remover_midia")).toEqual({ midia_id: "m2" });
   });
 
-  it("upload_url de outro endereço não recebe a foto", async () => {
-    mundo.respostas.solicitar_upload_midia = () => Response.json({ midia_id: "m2", upload_url: "https://outro.example/functions/v1/enviar-midia?token=x", expira_em: "2026-12-19T10:15:00Z" });
+  it("upload_url com token na query (formato da v1) não recebe a foto", async () => {
+    mundo.respostas.solicitar_upload_midia_v2 = () => Response.json({ midia_id: "m2", upload_url: `${URL_DE_ENVIO}&token=${TOKEN_DO_ENVIO}`, upload_token: TOKEN_DO_ENVIO, expira_em: "2026-12-19T10:15:00Z" });
     expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo: "indisponivel" });
-    expect(chamados()).toEqual(["solicitar_upload_midia", "remover_midia"]);
+    expect(chamados()).toEqual(["solicitar_upload_midia_v2", "remover_midia"]);
+  });
+
+  it("upload_url de outro endereço não recebe a foto", async () => {
+    mundo.respostas.solicitar_upload_midia_v2 = () => Response.json({ midia_id: "m2", upload_url: "https://outro.example/functions/v1/enviar-midia?token=x", expira_em: "2026-12-19T10:15:00Z" });
+    expect(await enviarFoto(cliente(), jpeg())).toEqual({ ok: false, motivo: "indisponivel" });
+    expect(chamados()).toEqual(["solicitar_upload_midia_v2", "remover_midia"]);
   });
 });
 
@@ -175,6 +185,14 @@ describe("ver e remover (servidor)", () => {
     expect(mundo.pedidos[0]?.metodo).toBe("POST");
     expect(mundo.pedidos[1]?.autorizacao).toBeNull();
     expect(JSON.stringify(leitura)).not.toContain(TOKEN_DA_LEITURA);
+  });
+
+  it("sem enviada_em, como o ambiente real responde hoje, vale a ordem da lista (da mais antiga para a mais nova)", async () => {
+    // `undefined` some no JSON: o campo não chega, como no servidor real.
+    const semData = [aprovada, nova].map((m) => ({ ...m, enviada_em: undefined }));
+    mundo.respostas.minhas_midias = () => Response.json(semData);
+    expect(await lerFoto(cliente())).toMatchObject({ estado: "ok", midia: { estado: "em_analise" }, publicada: true });
+    expect(await html()).toContain(t.estado.em_analise.titulo);
   });
 
   it.each([
@@ -233,7 +251,7 @@ async function resultado(promessa: Promise<unknown>) {
     return (lancada as Response).headers.get("Location");
   }
 }
-const SEGREDOS = [TOKEN_DO_ENVIO, TOKEN_DA_LEITURA, "enviar-midia", "ler-midia", "upload_url", sessao.acesso];
+const SEGREDOS = [TOKEN_DO_ENVIO, TOKEN_DA_LEITURA, "enviar-midia", "ler-midia", "upload_url", "upload_token", sessao.acesso];
 const semSegredo = (texto: string) => {
   for (const segredo of SEGREDOS) expect(texto).not.toContain(segredo);
 };
@@ -281,12 +299,15 @@ describe("rota perfil/foto", () => {
     expect(await enviar(argumentos(formularioComFoto(), { cabecalhos: { "Content-Length": String(BYTES_MAXIMOS * 2) } }))).toEqual({ de: "enviar", falha: "grande" });
     expect(await enviar(argumentos(formularioComFoto(new Uint8Array(BYTES_MAXIMOS + 70_000))))).toEqual({ de: "enviar", falha: "grande" });
     expect(await enviar(argumentos(new URLSearchParams({ intencao: "enviar", foto: "texto" })))).toEqual({ de: "enviar", falha: "sem_arquivo" });
-    expect(chamados()).not.toContain("solicitar_upload_midia");
+    expect(chamados()).not.toContain("solicitar_upload_midia_v2");
   });
 
   it("sem a chave FOTO_ENVIAR: o botão some e a action recusa; ver e remover continuam", async () => {
     mundo.envioLigado = false;
-    expect(await enviar(argumentos(formularioComFoto()))).toEqual({ de: "enviar", falha: "envio_indisponivel" });
+    const comFoto = argumentos(formularioComFoto());
+    expect(await enviar(comFoto)).toEqual({ de: "enviar", falha: "envio_indisponivel" });
+    expect((comFoto as { request: Request }).request.bodyUsed).toBe(false);
+    expect(await enviar(argumentos(new URLSearchParams({ intencao: "enviar" })))).toEqual({ de: "enviar", falha: "envio_indisponivel" });
     expect(mundo.pedidos).toHaveLength(0);
     expect(await carregar(argumentos(null))).toMatchObject({ ligado: true, podeEnviar: false, foto: expect.stringContaining("data:image/jpeg") });
     const tela = await html();
@@ -307,7 +328,7 @@ describe("rota perfil/foto", () => {
   it("recurso desligado para a web: não envia, e remover funciona", async () => {
     mundo.respostas.configuracao_do_app = () => Response.json({ recursos: { foto_de_perfil: false } });
     expect(await enviar(argumentos(formularioComFoto()))).toEqual({ de: "enviar", falha: "recurso_desligado" });
-    expect(chamados()).not.toContain("solicitar_upload_midia");
+    expect(chamados()).not.toContain("solicitar_upload_midia_v2");
     const tela = await html();
     expect(tela).not.toContain('type="file"');
     expect(tela).toContain(t.recursoDesligadoComFoto);

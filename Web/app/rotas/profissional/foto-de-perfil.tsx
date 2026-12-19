@@ -55,6 +55,10 @@ type Falha = keyof typeof t.falhas;
  */
 export async function action({ context, request }: Route.ActionArgs): Promise<{ de: "enviar" | "remover"; falha: Falha }> {
   const sessao = exigirSessao(context);
+  // Só o envio é multipart (remover é urlencoded): com a chave desligada, a foto é recusada sem o corpo ser lido.
+  if (!fotoEnviarLigado() && request.headers.get("Content-Type")?.toLowerCase().startsWith("multipart/")) {
+    return { de: "enviar", falha: "envio_indisponivel" };
+  }
   const formulario = await lerFormularioDaFoto(request);
   if (formulario === "grande") return { de: "enviar", falha: "grande" };
   if (formulario === "ilegivel") return { de: "enviar", falha: "indisponivel" };
@@ -105,11 +109,17 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
   // Sem JavaScript o envio não existe: o campo só liga depois que a página ganha vida.
   const [pronto, setPronto] = useState(false);
   const [preparando, setPreparando] = useState(false);
-  const [falhaLocal, setFalhaLocal] = useState<"sem_arquivo" | "nao_e_imagem" | "sem_rede" | null>(null);
+  // `vez` muda a cada recusa: o mesmo erro, de novo, é um aviso novo (lido outra vez) e devolve o foco.
+  const [falhaLocal, setFalhaLocal] = useState<{ falha: "sem_arquivo" | "nao_e_imagem" | "sem_rede"; vez: number } | null>(null);
+  const recusas = useRef(0);
+  // A resposta do servidor que a pessoa já deixou para trás ao escolher outro arquivo.
+  const [dispensada, setDispensada] = useState<typeof actionData>(undefined);
+  const recusar = (falha: "sem_arquivo" | "nao_e_imagem" | "sem_rede") => setFalhaLocal({ falha, vez: ++recusas.current });
 
   const indo = navegacao.formData?.get("intencao");
   const ocupado = preparando || navegacao.state !== "idle";
-  const falhaDoEnvio = ocupado ? null : (falhaLocal ?? (actionData?.de === "enviar" ? actionData.falha : null));
+  const falhaDoServidor = actionData !== dispensada && actionData?.de === "enviar" ? actionData.falha : null;
+  const falhaDoEnvio = ocupado ? null : (falhaLocal?.falha ?? falhaDoServidor);
   const falhaDaRemocao = !ocupado && actionData?.de === "remover" ? actionData.falha : null;
   const situacao = !midia ? null : ligado ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
 
@@ -121,7 +131,7 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
   }, [aviso, loaderData]);
   useEffect(() => {
     if (falhaDoEnvio) campo.current?.focus();
-  }, [falhaDoEnvio, actionData]);
+  }, [falhaDoEnvio, falhaLocal, actionData]);
 
   /** Converte no aparelho e só então envia ao Worker: o arquivo original nunca sai do navegador. */
   async function aoEnviar(evento: SubmitEvent<HTMLFormElement>) {
@@ -129,8 +139,8 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
     if (emAndamento.current) return;
     setFalhaLocal(null);
     const arquivo = campo.current?.files?.[0];
-    if (!arquivo) return setFalhaLocal("sem_arquivo");
-    if (!navigator.onLine) return setFalhaLocal("sem_rede");
+    if (!arquivo) return recusar("sem_arquivo");
+    if (!navigator.onLine) return recusar("sem_rede");
     emAndamento.current = true;
     setPreparando(true);
     try {
@@ -138,7 +148,7 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
       try {
         jpeg = await prepararFoto(arquivo);
       } catch {
-        setFalhaLocal("nao_e_imagem");
+        recusar("nao_e_imagem");
         return;
       } finally {
         setPreparando(false);
@@ -196,14 +206,17 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
                   type="file"
                   accept="image/*"
                   disabled={!pronto || ocupado}
-                  onChange={() => setFalhaLocal(null)}
+                  onChange={() => {
+                    setFalhaLocal(null);
+                    setDispensada(actionData);
+                  }}
                   aria-invalid={falhaDoEnvio ? true : undefined}
                   aria-describedby={falhaDoEnvio ? "erro-da-foto" : undefined}
                   className="min-h-11 w-full rounded-controle border border-borda bg-superficie p-3 text-lg font-normal"
                 />
               </label>
               {falhaDoEnvio ? (
-                <p id="erro-da-foto" role="alert" className="font-semibold">
+                <p key={falhaLocal?.vez ?? "servidor"} id="erro-da-foto" role="alert" className="font-semibold">
                   {t.falhas[falhaDoEnvio]}
                 </p>
               ) : null}

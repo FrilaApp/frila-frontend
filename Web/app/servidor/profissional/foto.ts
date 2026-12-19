@@ -1,7 +1,8 @@
 /**
  * A foto de perfil do próprio profissional (contrato 0.2.54, RN37 e RN46; modelo: FotoDePerfilViewModel do iPhone).
- * Envio pela v1: solicitar_upload_midia → PUT do JPEG na upload_url → confirmar_upload_midia. Tudo sai do Worker: a
- * upload_url e o link de leitura carregam token e nunca vão ao navegador nem a log.
+ * Envio pela v2: solicitar_upload_midia_v2 → PUT do JPEG na upload_url, com o upload_token no cabeçalho
+ * X-Upload-Token (nunca na URL, que o Supabase grava no log) → confirmar_upload_midia. Tudo sai do Worker: a
+ * upload_url, o upload_token e o link de leitura nunca vão ao navegador nem a log.
  */
 import type { components } from "../../contrato/tipos.gerado";
 import { BYTES_MAXIMOS, conferirJpeg, type ProblemaDoJpeg } from "../../foto/jpeg";
@@ -124,18 +125,19 @@ export async function enviarFoto(cliente: ClienteDaFoto, jpeg: Uint8Array<ArrayB
     return { ok: false, motivo };
   };
   try {
-    const pedido = await cliente.api.POST("/rpc/solicitar_upload_midia", {
+    const pedido = await cliente.api.POST("/rpc/solicitar_upload_midia_v2", {
       body: { tipo: "foto_perfil", mime: "image/jpeg", bytes: jpeg.length },
       signal: AbortSignal.timeout(8000),
     });
     if (!pedido.data) return { ok: false, motivo: recusaDoEnvio(pedido.response.status, pedido.error) };
     midiaId = pedido.data.midia_id;
     const destino = linkDaFuncao(cliente.ambiente, pedido.data.upload_url, "enviar-midia");
-    if (!destino) return await falhar("indisponivel");
-    // Sem o token da sessão: quem autoriza é o token da própria URL. Redirecionamento não é seguido.
+    // URL com token na query é a da v1: não sai, porque o token iria para o log do Supabase.
+    if (!destino || destino.searchParams.has("token")) return await falhar("indisponivel");
+    // Sem o token da sessão: quem autoriza é o token de envio. Redirecionamento não é seguido.
     const gravado = await cliente.buscar(destino, {
       method: "PUT",
-      headers: { "Content-Type": "image/jpeg" },
+      headers: { "Content-Type": "image/jpeg", "X-Upload-Token": pedido.data.upload_token },
       body: jpeg,
       redirect: "manual",
       signal: AbortSignal.timeout(20_000),
