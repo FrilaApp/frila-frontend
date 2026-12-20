@@ -2,6 +2,10 @@ import Foundation
 import FrilaDominio
 import Observation
 
+/// A saída do app depois da exclusão: recebe a conta excluída e não mexe na sessão de outra.
+/// Devolve `false` quando não deu certo e pode ser repetida.
+public typealias SaidaDaContaExcluida = @MainActor @Sendable (_ conta: UUID) async -> Bool
+
 @MainActor @Observable
 public final class ExclusaoDeContaViewModel {
     public private(set) var turnosFuturos: [Turno] = []
@@ -12,8 +16,18 @@ public final class ExclusaoDeContaViewModel {
     public private(set) var excluindo = false
     public private(set) var mensagemErro: String?
     public private(set) var exclusaoConcluida = false
+    /// Quem tem a identidade `apple` é avisado antes de a janela da Apple aparecer.
+    public private(set) var vaiPedirApple = false
 
-    private let executarExclusao: @Sendable () async throws -> ExclusaoDeConta
+    private enum Pedido {
+        /// O caminho do app: preso à conta que confirmou.
+        case porta(any ExclusaoDeContaPorta, apple: any ProvedorDeCodigoApple)
+        /// Ação injetada, sem sessão a que se prender.
+        case direto(@Sendable () async throws -> ExclusaoDeConta)
+        case indisponivel
+    }
+
+    private let pedido: Pedido
     private struct ConsultaTurnos: Sendable {
         let turnos: [Turno]
         let limitada: Bool
@@ -36,7 +50,7 @@ public final class ExclusaoDeContaViewModel {
             consulta = nil
         }
         self.init(
-            executarExclusao: executarExclusao,
+            pedido: .direto(executarExclusao),
             consultarTurnos: consulta,
             relogio: relogio,
             aoConcluir: aoConcluir
@@ -44,12 +58,12 @@ public final class ExclusaoDeContaViewModel {
     }
 
     private init(
-        executarExclusao: @escaping @Sendable () async throws -> ExclusaoDeConta,
+        pedido: Pedido,
         consultarTurnos: (@Sendable () async throws -> ConsultaTurnos)?,
         relogio: any Relogio,
         aoConcluir: @escaping () -> Void
     ) {
-        self.executarExclusao = executarExclusao
+        self.pedido = pedido
         self.consultarTurnos = consultarTurnos
         self.relogio = relogio
         self.aoConcluir = aoConcluir
@@ -57,13 +71,20 @@ public final class ExclusaoDeContaViewModel {
 
     public convenience init(
         porta: any ExclusaoDeContaPorta,
+        apple: (any ProvedorDeCodigoApple)? = nil,
         buscarTurnos: (@Sendable () async throws -> [Turno])? = nil,
         relogio: any Relogio = RelogioDoSistema(),
         aoConcluir: @escaping () -> Void = {}
     ) {
+        let consulta: (@Sendable () async throws -> ConsultaTurnos)?
+        if let buscarTurnos {
+            consulta = { ConsultaTurnos(turnos: try await buscarTurnos(), limitada: false) }
+        } else {
+            consulta = nil
+        }
         self.init(
-            executarExclusao: { try await porta.excluirConta() },
-            buscarTurnos: buscarTurnos,
+            pedido: .porta(porta, apple: apple ?? AutorizacaoAppleDeExclusao()),
+            consultarTurnos: consulta,
             relogio: relogio,
             aoConcluir: aoConcluir
         )
@@ -71,18 +92,18 @@ public final class ExclusaoDeContaViewModel {
 
     public convenience init(
         api: any ApiCliente,
+        apple: (any ProvedorDeCodigoApple)? = nil,
         executarExclusao: (@Sendable () async throws -> ExclusaoDeConta)? = nil,
         buscarTurnos: (@Sendable () async throws -> [Turno])? = nil,
         relogio: any Relogio = RelogioDoSistema(),
         aoConcluir: @escaping () -> Void = {}
     ) {
-        let acao: @Sendable () async throws -> ExclusaoDeConta
-        if let executarExclusao {
-            acao = executarExclusao
+        let pedido: Pedido = if let executarExclusao {
+            .direto(executarExclusao)
         } else if let porta = api as? any ExclusaoDeContaPorta {
-            acao = { try await porta.excluirConta() }
+            .porta(porta, apple: apple ?? AutorizacaoAppleDeExclusao())
         } else {
-            acao = { throw ErroDaApi(codigo: .respostaInvalida) }
+            .indisponivel
         }
         let busca: @Sendable () async throws -> ConsultaTurnos
         if let buscarTurnos {
@@ -97,7 +118,7 @@ public final class ExclusaoDeContaViewModel {
             }
         }
         self.init(
-            executarExclusao: acao,
+            pedido: pedido,
             consultarTurnos: busca,
             relogio: relogio,
             aoConcluir: aoConcluir
@@ -152,7 +173,15 @@ public final class ExclusaoDeContaViewModel {
         return ConsultaTurnos(turnos: turnos, limitada: true)
     }
 
+    /// Relido pela conta de agora: quem entra depois no aparelho não herda o aviso da anterior.
+    public func atualizarAvisoDaApple() async {
+        if case let .porta(porta, _) = pedido {
+            vaiPedirApple = await porta.temIdentidadeApple()
+        }
+    }
+
     public func carregar() async {
+        await atualizarAvisoDaApple()
         guard !carregandoTurnos, let consultarTurnos else { return }
         carregandoTurnos = true
         defer { carregandoTurnos = false }
@@ -170,14 +199,24 @@ public final class ExclusaoDeContaViewModel {
         }
     }
 
-    public func confirmarExclusao() async {
-        guard confirmouConsequencias, !excluindo else { return }
+    /// `saida` é a saída presa à conta excluída. Sem ela, vale `aoConcluir`.
+    public func confirmarExclusao(saindoPor saida: SaidaDaContaExcluida? = nil) async {
+        guard confirmouConsequencias, !excluindo, !exclusaoConcluida else { return }
         excluindo = true
+        defer { excluindo = false }
         mensagemErro = nil
         do {
-            _ = try await executarExclusao()
-            exclusaoConcluida = true
-            aoConcluir()
+            switch pedido {
+            case let .porta(porta, apple):
+                try await excluir(porta: porta, apple: apple, saida: saida)
+            case let .direto(executar):
+                _ = try await executar()
+                concluir()
+            case .indisponivel:
+                throw ErroDaApi(codigo: .respostaInvalida)
+            }
+        } catch is SessaoDaExclusaoMudou {
+            mensagemErro = TextosExclusaoDeConta.avisoSessaoMudou
         } catch let erroApi as ErroDaApi {
             switch erroApi.codigo {
             case .administradorUnico:
@@ -190,6 +229,60 @@ public final class ExclusaoDeContaViewModel {
         } catch {
             mensagemErro = TextosExclusaoDeConta.erroGenerico
         }
-        excluindo = false
+    }
+
+    private func excluir(porta: any ExclusaoDeContaPorta, apple: any ProvedorDeCodigoApple,
+                         saida: SaidaDaContaExcluida?) async throws {
+        // A conta de quem confirmou, lida antes de qualquer espera pela Apple.
+        guard let conta = await porta.contaDaSessao() else { throw SessaoDaExclusaoMudou() }
+        let trava = porta.travaDeExclusao
+        switch trava.reservar(conta) {
+        case .emAndamento:
+            mensagemErro = TextosExclusaoDeConta.exclusaoEmAndamento
+            return
+        case .concluida:
+            // Já foi excluída: só sai se a saída anterior não deu certo.
+            await sair(de: conta, porta: porta, saida: saida)
+            return
+        case .feita:
+            break
+        }
+        // Só solta o que não deu certo: o concluído fica.
+        defer { trava.liberar(conta) }
+
+        // Logo antes do pedido (o código vale cinco minutos e uma vez), e só nesta variável.
+        let codigo = await codigoDaApple(porta: porta, apple: apple)
+        guard await porta.contaDaSessao() == conta else { throw SessaoDaExclusaoMudou() }
+        _ = try await porta.excluirConta(conta: conta, codigoDaApple: codigo)
+        trava.concluir(conta)
+        await sair(de: conta, porta: porta, saida: saida)
+    }
+
+    /// Só quem tem a identidade `apple` vê a tela da Apple. Cancelar, falhar ou vir sem código não é
+    /// erro para a pessoa: a exclusão segue sem ele.
+    private func codigoDaApple(porta: any ExclusaoDeContaPorta, apple: any ProvedorDeCodigoApple) async -> String? {
+        await atualizarAvisoDaApple()
+        guard vaiPedirApple else { return nil }
+        let codigo = try? await apple.solicitarCodigo()
+        return codigo?.isEmpty == false ? codigo : nil
+    }
+
+    /// A limpeza e a saída são da conta excluída. Com outra conta no aparelho, nada dela é apagado.
+    private func sair(de conta: UUID, porta: any ExclusaoDeContaPorta, saida: SaidaDaContaExcluida?) async {
+        if let atual = await porta.contaDaSessao(), atual != conta {
+            exclusaoConcluida = true
+            mensagemErro = TextosExclusaoDeConta.excluidaComOutraConta
+            return
+        }
+        exclusaoConcluida = true
+        let trava = porta.travaDeExclusao
+        guard trava.reservarSaida(conta) else { return }
+        guard let saida else { return aoConcluir() }
+        if await !saida(conta) { trava.liberarSaida(conta) }
+    }
+
+    private func concluir() {
+        exclusaoConcluida = true
+        aoConcluir()
     }
 }

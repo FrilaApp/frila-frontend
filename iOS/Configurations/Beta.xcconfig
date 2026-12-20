@@ -11,3 +11,6 @@ SWIFT_COMPILATION_MODE = wholemodule
 SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FRILA_BETA
 FRILA_BUNDLE_DISPLAY_NAME = Frila Beta
 FRILA_APS_ENVIRONMENT = production
+// Botões "Entrar com a Apple" e Google no app de teste (servidor frila-dev). Só a Beta liga: Shared e
+// Prod seguem NO (ConformidadeReleaseTests reprova).
+FRILA_LOGIN_SOCIAL_RELEASE = YES

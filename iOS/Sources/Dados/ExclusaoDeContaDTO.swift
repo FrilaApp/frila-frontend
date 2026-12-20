@@ -4,9 +4,15 @@ import FrilaDominio
 /// Corpo do pedido de exclusão de conta (contrato: POST /excluir-conta).
 public struct RequisicaoExclusaoConta: Encodable, Sendable {
     public let confirmar: Bool
+    public let apple_authorization_code: String?
+    public let apple_origem: String?
 
-    public init() {
+    /// Sem código (conta sem Apple, cancelada ou com falha), o corpo é só `confirmar`.
+    public init(codigoDaApple: String? = nil) {
         self.confirmar = true
+        let codigo = codigoDaApple.flatMap { $0.isEmpty ? nil : $0 }
+        self.apple_authorization_code = codigo
+        self.apple_origem = codigo == nil ? nil : "ios"
     }
 }
 

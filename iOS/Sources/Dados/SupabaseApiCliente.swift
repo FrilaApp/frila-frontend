@@ -14,6 +14,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     private static let log = Logger(subsystem: "com.frila.org.app", category: "contrato")
     /// Entrada, demonstração, saída e encerramento por 401 passam por aqui, um de cada vez.
     let filaDeSessao = FilaDeSessao()
+    public let travaDeExclusao = TravaDeExclusaoDeConta()
     private let armazenamentoDeDispositivo: any ArmazenamentoDeDeviceToken
     /// A chave documental só vive em memória enquanto o desafio OTP correspondente está aberto.
     private var documentoPorDesafio: [String: String] = [:]
@@ -1402,17 +1403,45 @@ final class ArmazenamentoDeSessaoEmMemoria: AuthLocalStorage, @unchecked Sendabl
 // MARK: - Exclusão de Conta (Porta ExclusaoDeContaPorta)
 
 extension SupabaseApiCliente: ExclusaoDeContaPorta {
-    public func excluirConta() async throws -> ExclusaoDeConta {
+    public func contaDaSessao() async -> UUID? {
+        cliente.auth.currentSession?.user.id
+    }
+
+    public func temIdentidadeApple() async -> Bool {
+        guard let usuario = cliente.auth.currentSession?.user else { return false }
+        if usuario.identities?.contains(where: { $0.provider == "apple" }) == true { return true }
+        // Sessão guardada sem a lista de identidades: o servidor repete os provedores em `app_metadata`.
+        return usuario.appMetadata["providers"]?.arrayValue?.contains(.string("apple")) == true
+    }
+
+    public func encerrarSessao(de conta: UUID) async {
+        // Na mesma fila das entradas: a conferência e a saída não são separadas por um login.
+        try? await filaDeSessao.executar { [self] in
+            guard cliente.auth.currentSession?.user.id == conta else { return }
+            documentoPorDesafio.removeAll()
+            try? await cliente.auth.signOut(scope: .local)
+        }
+    }
+
+    public func excluirConta(conta: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta {
+        // Antes de qualquer renovação: se já é outra conta, ou nenhuma, nada sai.
+        guard let guardada = cliente.auth.currentSession, guardada.user.id == conta else { throw SessaoDaExclusaoMudou() }
         let relogio = ContinuousClock()
         let inicio = relogio.now
-        let sessaoUsada = cliente.auth.currentSession?.accessToken
+        var sessaoUsada = guardada.accessToken
         do {
-            let resposta: DTOExclusaoDeConta = try await cliente.functions.invoke(
+            // `session` renova o token vencido. A conferência se repete na sessão que vai no pedido.
+            let sessao = try await cliente.auth.session
+            guard sessao.user.id == conta else { throw SessaoDaExclusaoMudou() }
+            sessaoUsada = sessao.accessToken
+            let resposta: DTOExclusaoDeConta = try await funcoesPresas(ao: sessaoUsada).invoke(
                 "excluir-conta",
-                options: FunctionInvokeOptions(body: RequisicaoExclusaoConta()),
+                options: FunctionInvokeOptions(body: RequisicaoExclusaoConta(codigoDaApple: codigoDaApple)),
                 decoder: decodificador
             )
             return try converter { try resposta.dominio() }
+        } catch let mudou as SessaoDaExclusaoMudou {
+            throw mudou
         } catch {
             if Self.comprovaSessaoInvalida(error) {
                 _ = await encerrarPorSessaoInvalida(sessaoUsada: sessaoUsada)
@@ -1421,6 +1450,17 @@ extension SupabaseApiCliente: ExclusaoDeContaPorta {
             await telemetria.registrarErroDaApi(codigo: tipado.codigoOriginal, rpc: "excluir-conta", duracao: inicio.duration(to: relogio.now))
             throw tipado
         }
+    }
+
+    /// O `cliente.functions` do SDK troca o `Authorization` pelo da sessão do momento do envio. Este
+    /// manda o token que recebeu, para o pedido de uma conta nunca sair com a sessão de outra.
+    func funcoesPresas(ao token: String) -> FunctionsClient {
+        FunctionsClient(
+            url: urlBase.appendingPathComponent("functions/v1"),
+            headers: ["apikey": chavePublicavel, "Authorization": "Bearer \(token)"],
+            fetch: { [sessaoHTTP] in try await sessaoHTTP.data(for: $0) },
+            decoder: ContratoAPI.decodificador()
+        )
     }
 }
 

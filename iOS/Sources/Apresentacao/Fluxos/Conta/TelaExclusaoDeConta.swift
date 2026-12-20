@@ -1,6 +1,18 @@
 import FrilaDominio
 import SwiftUI
 
+private struct SaidaDaContaExcluidaChave: EnvironmentKey {
+    static let defaultValue: SaidaDaContaExcluida? = nil
+}
+
+extension EnvironmentValues {
+    /// Posta na raiz do app: vale para a exclusão aberta de qualquer tela.
+    public var saidaDaContaExcluida: SaidaDaContaExcluida? {
+        get { self[SaidaDaContaExcluidaChave.self] }
+        set { self[SaidaDaContaExcluidaChave.self] = newValue }
+    }
+}
+
 /// Exclusão de conta (#25): o aviso, o que acontece, os turnos futuros, a confirmação e o botão da exclusão, tudo no
 /// conteúdo rolável, nessa ordem. O Fabrício não desenhou esta tela: extrapolada do sistema (ação de risco sem laranja
 /// e sem vermelho; a consequência vem escrita, e o botão repete a ação).
@@ -8,6 +20,7 @@ public struct TelaExclusaoDeConta: View {
     @State private var viewModel: ExclusaoDeContaViewModel
     @State private var mostrarDialogoConfirmacao = false
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.saidaDaContaExcluida) private var saidaDaContaExcluida
     private let formatador = FormatadorFrila()
 
     public init(viewModel: ExclusaoDeContaViewModel) {
@@ -65,6 +78,14 @@ public struct TelaExclusaoDeConta: View {
                     .foregroundStyle(FrilaCor.texto)
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
+                if viewModel.vaiPedirApple {
+                    Text(verbatim: TextosExclusaoDeConta.avisoDaApple)
+                        .font(FrilaTipo.corpo)
+                        .foregroundStyle(FrilaCor.texto)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("aviso-apple-exclusao-dialogo")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, FrilaEspaco.grupo)
@@ -79,7 +100,7 @@ public struct TelaExclusaoDeConta: View {
 
             Button(role: .destructive) {
                 mostrarDialogoConfirmacao = false
-                Task { await viewModel.confirmarExclusao() }
+                Task { await viewModel.confirmarExclusao(saindoPor: saidaDaContaExcluida) }
             } label: {
                 Text(verbatim: TextosExclusaoDeConta.dialogoConfirmar)
                     .capsulaDestrutiva()
@@ -88,6 +109,7 @@ public struct TelaExclusaoDeConta: View {
             .accessibilityIdentifier("botao-confirmar-exclusao-dialogo")
         }
         .background(FrilaCor.fundo.ignoresSafeArea())
+        .task { await viewModel.atualizarAvisoDaApple() }
         .presentationDetents([.large])
         .presentationCornerRadius(FrilaRaio.folha)
         .presentationDragIndicator(.visible)
@@ -209,7 +231,7 @@ public struct TelaExclusaoDeConta: View {
     /// Ação de risco: sem laranja e sem vermelho, no desenho do botão secundário. Desligado (sem a confirmação ou
     /// enquanto exclui), fica no lugar com o fundo de controle e o rótulo em apoio.
     private var botaoExcluir: some View {
-        let habilitado = viewModel.confirmouConsequencias && !viewModel.excluindo
+        let habilitado = viewModel.confirmouConsequencias && !viewModel.excluindo && !viewModel.exclusaoConcluida
         let forma = FrilaForma.capsulaQueCresce()
         return Button(role: .destructive) {
             mostrarDialogoConfirmacao = true
@@ -226,7 +248,7 @@ public struct TelaExclusaoDeConta: View {
                 .contentShape(forma)
         }
         .buttonStyle(.plain)
-        .disabled(!viewModel.confirmouConsequencias || viewModel.excluindo)
+        .disabled(!habilitado)
         .accessibilityIdentifier("botao-excluir-conta-definitivo")
     }
 }

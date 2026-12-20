@@ -338,6 +338,7 @@ private struct EntradaDoApp: View {
         conteudoComCicloDeVida
             .environment(atualizacao)
             .environment(\.ferramentasDaFoto, Self.ferramentasDaFoto(para: api))
+            .environment(\.saidaDaContaExcluida) { conta in await sairDaContaExcluida(conta) }
             // A atualização automática só relê com uma conta dentro de um dos dois fluxos: na entrada,
             // no cadastro e na conta suspensa nada é pedido. Saída, encerramento e troca de conta
             // passam por `destinoAtual = nil`, e isso zera os intervalos da conta anterior.
@@ -923,18 +924,40 @@ private struct EntradaDoApp: View {
         destinoAtual = nil
         // A saída suspende a entrega do sistema neste aparelho, antes e depois de falar com o
         // servidor, e tira da central o que a conta recebeu, para quem pegar o aparelho depois (RN15).
-        await SaidaDaConta(api: api, armazenamento: armazenamento, aparelho: aparelho, canal: canal,
-                                limparAvaliacoes: {
-                                    UserDefaultsArmazenamentoAvaliacoes().limpar()
-                                    CacheEquipeDeConfianca.compartilhado.limpar()
-                                    CacheDeLeituras.compartilhado.limpar()
-                                }).sair()
+        await saidaDaConta.sair()
         roteador.reiniciarParaOutraConta()
         // A pilha do contratante também volta ao início: sem isso a próxima entrada reabria a vaga
         // que estava aberta na hora de sair (E2E de 21/10).
         roteadorDoContratante.voltarParaAsVagas()
         destinoAtual = nil
         await avaliarSessao()
+    }
+
+    /// A saída depois da exclusão: com outra conta no aparelho, antes ou no meio do caminho, a tela
+    /// e a sessão dela ficam como estão.
+    @MainActor
+    private func sairDaContaExcluida(_ conta: UUID) async -> Bool {
+        guard let porta = api as? any ExclusaoDeContaPorta else { return false }
+        if let atual = await porta.contaDaSessao(), atual != conta { return true }
+        roteadorDePush.semSessao()
+        contaID = nil
+        destinoAtual = nil
+        let saiu = await saidaDaConta.sair(contaExcluida: conta, porta: porta)
+        if let atual = await porta.contaDaSessao(), atual != conta { return true }
+        roteador.reiniciarParaOutraConta()
+        roteadorDoContratante.voltarParaAsVagas()
+        destinoAtual = nil
+        await avaliarSessao()
+        return saiu
+    }
+
+    private var saidaDaConta: SaidaDaConta {
+        SaidaDaConta(api: api, armazenamento: armazenamento, aparelho: aparelho, canal: canal,
+                     limparAvaliacoes: {
+                         UserDefaultsArmazenamentoAvaliacoes().limpar()
+                         CacheEquipeDeConfianca.compartilhado.limpar()
+                         CacheDeLeituras.compartilhado.limpar()
+                     })
     }
 }
 
