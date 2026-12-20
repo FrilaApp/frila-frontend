@@ -15,8 +15,8 @@
 const FOI_A_APPLE = "frila:ida-a-apple";
 /** Depois que o foco volta: dá tempo de a volta da Apple trocar de página, no caso de a pessoa ter confirmado. */
 export const ESPERA_COM_FOCO_DE_VOLTA_MS = 3000;
-/** Sem sinal nenhum: folga para uma rede lenta abrir a Apple. */
-export const ESPERA_SEM_SINAL_MS = 8000;
+/** Sem sinal nenhum: folga para uma rede lenta abrir a Apple (no Chrome e no Firefox ela abre na própria página). */
+export const ESPERA_SEM_SINAL_MS = 20_000;
 
 /** Repassa o resultado do servidor e avisa a tela quando ele manda para fora do site: na conta, só a Apple. */
 export async function avisandoIdaAApple<T>(enviar: () => Promise<T>): Promise<T> {

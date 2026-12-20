@@ -114,11 +114,25 @@ const classeDoSecundario = "min-h-12 w-full rounded-controle border border-borda
 export default function MinhaConta({ loaderData, actionData }: Route.ComponentProps) {
   const enviado = useNavigation().formData;
   const [parado, setParado] = useState<FormData | null>(null);
-  useEffect(() => vigiarIdaAApple(window, document, () => setParado(enviado ?? null)), [enviado]);
+  const [vezesParado, setVezesParado] = useState(0);
+  // A vigia é uma só enquanto a tela existe: refeita a cada envio, perderia uma resposta que chega antes do redesenho.
+  const ultimoEnvio = useRef(enviado);
+  useEffect(() => {
+    ultimoEnvio.current = enviado;
+  }, [enviado]);
+  useEffect(
+    () =>
+      vigiarIdaAApple(window, document, () => {
+        setParado(ultimoEnvio.current ?? null);
+        setVezesParado((vezes) => vezes + 1);
+      }),
+    [],
+  );
   const { excluindo, encerrando, ficouNaPagina } = envioDaConta(enviado, parado);
   const { voltaDaApple, comApple, sessaoMudou, tela } = loaderData;
   // O administrador único não exclui nem sem a Apple: aí fica só o erro, com o botão de sempre.
-  const semApple = ficouNaPagina || (Boolean(voltaDaApple) && voltaDaApple !== "administrador_unico");
+  // Se a página só ficou aqui (janela da Apple fechada), "mesmo assim" espera a segunda vez: na primeira pode ser engano.
+  const semApple = vezesParado >= 2 || (Boolean(voltaDaApple) && voltaDaApple !== "administrador_unico");
   const falha = !ficouNaPagina && actionData && "falha" in actionData ? actionData.falha : null;
   const aviso = ficouNaPagina
     ? t.excluir.janelaDaAppleFechou
@@ -192,9 +206,9 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
             <span>{t.excluir.confirmacao}</span>
           </label>
           {comApple && !semApple ? <p>{t.excluir.passaPelaApple}</p> : null}
-          {!semApple || comApple ? (
+          {!semApple || comApple || ficouNaPagina ? (
             <button type="submit" disabled={excluindo} className={classeDoSecundario}>
-              {excluindo ? t.excluir.excluindo : semApple ? t.excluir.tentarComApple : t.excluir.botao}
+              {excluindo ? t.excluir.excluindo : semApple || ficouNaPagina ? t.excluir.tentarComApple : t.excluir.botao}
             </button>
           ) : null}
           {semApple ? (
