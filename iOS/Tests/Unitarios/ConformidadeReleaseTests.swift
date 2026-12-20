@@ -55,6 +55,28 @@ struct ConformidadeReleaseTests {
         #expect(conteudo.contains("Release-Prod: Configurations/Prod.xcconfig"), "Release-Prod deve usar Prod.xcconfig")
     }
 
+    @Test("Login social em Release: só a Beta liga; Shared, Prod e project.yml não ligam")
+    func loginSocialSoNaBeta() throws {
+        // Todas as atribuições da chave no arquivo, inclusive as condicionais ([sdk=...]).
+        func valores(_ caminho: String) throws -> [String] {
+            let texto = try String(contentsOf: Self.raiz.appending(path: caminho), encoding: .utf8)
+            let atribuicao = /^\s*FRILA_LOGIN_SOCIAL_RELEASE\s*(?:\[[^\]]*\])*\s*=(.*)$/
+            return texto.split(whereSeparator: \.isNewline).compactMap { linha in
+                guard let achado = String(linha).wholeMatch(of: atribuicao) else { return nil }
+                let semComentario = String(achado.output.1).components(separatedBy: "//")[0]
+                return semComentario.trimmingCharacters(in: .whitespaces)
+            }
+        }
+
+        #expect(try valores("Configurations/Shared.xcconfig") == ["NO"])
+        #expect(try valores("Configurations/Prod.xcconfig") == ["NO"], "A loja não pode ligar o login social sem decisão de sócio")
+        #expect(try valores("Configurations/Beta.xcconfig") == ["YES"])
+
+        // Um ajuste no project.yml venceria o xcconfig sem aparecer nas linhas acima.
+        let projeto = try String(contentsOf: Self.raiz.appending(path: "project.yml"), encoding: .utf8)
+        #expect(!projeto.contains("FRILA_LOGIN_SOCIAL_RELEASE"))
+    }
+
     @Test("PrivacyInfo.xcprivacy declara ausência de rastreamento (NSPrivacyTracking = false e domínios vazios)")
     func manifestoDePrivacidadeSemRastreamento() throws {
         let caminho = Self.raiz.appending(path: "Resources/PrivacyInfo.xcprivacy")
