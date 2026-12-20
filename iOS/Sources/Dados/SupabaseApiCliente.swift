@@ -1406,6 +1406,15 @@ extension SupabaseApiCliente: ExclusaoDeContaPorta {
         return usuario.appMetadata["providers"]?.arrayValue?.contains(.string("apple")) == true
     }
 
+    public func encerrarSessao(de conta: UUID) async {
+        // Na mesma fila das entradas: a conferência e a saída não são separadas por um login.
+        try? await filaDeSessao.executar { [self] in
+            guard cliente.auth.currentSession?.user.id == conta else { return }
+            documentoPorDesafio.removeAll()
+            try? await cliente.auth.signOut(scope: .local)
+        }
+    }
+
     public func excluirConta(conta: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta {
         // Antes de qualquer renovação: se já é outra conta, ou nenhuma, nada sai.
         guard let guardada = cliente.auth.currentSession, guardada.user.id == conta else { throw SessaoDaExclusaoMudou() }

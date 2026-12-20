@@ -913,6 +913,7 @@ struct AparelhoDePushTests {
             let travaDeExclusao = TravaDeExclusaoDeConta()
             func contaDaSessao() async -> UUID? { UUID() }
             func temIdentidadeApple() async -> Bool { false }
+            func encerrarSessao(de conta: UUID) async {}
             func excluirConta(conta: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta {
                 if let erro { throw erro }
                 return ExclusaoDeConta(perfilRemovidoEm: .now, dadosApagadosAte: try DataCivil("2026-10-17"), turnosCancelados: 0)

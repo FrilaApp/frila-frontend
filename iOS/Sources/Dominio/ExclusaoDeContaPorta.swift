@@ -19,6 +19,9 @@ public protocol ExclusaoDeContaPorta: Sendable {
     /// revogar o acesso (contrato 0.2.125, App Store 5.1.1(v)). Vale uma vez: só vive na memória e
     /// nunca vai para log. Sem ele, a exclusão é a mesma.
     func excluirConta(conta: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta
+
+    /// Encerra a sessão deste aparelho só se ela ainda for de `conta`. Sessão de outra fica.
+    func encerrarSessao(de conta: UUID) async
 }
 
 extension ExclusaoDeContaPorta {
@@ -41,6 +44,7 @@ public final class TravaDeExclusaoDeConta: @unchecked Sendable {
     private enum Estado { case emAndamento, concluida }
     private let trava = NSLock()
     private var contas: [UUID: Estado] = [:]
+    private var saidas: Set<UUID> = []
 
     public init() {}
 
@@ -55,6 +59,16 @@ public final class TravaDeExclusaoDeConta: @unchecked Sendable {
                 return .feita
             }
         }
+    }
+
+    /// Uma saída por exclusão, entre todas as telas: só quem reserva a chama.
+    public func reservarSaida(_ conta: UUID) -> Bool {
+        trava.withLock { saidas.insert(conta).inserted }
+    }
+
+    /// A saída não deu certo: outra tentativa pode chamá-la.
+    public func liberarSaida(_ conta: UUID) {
+        trava.withLock { _ = saidas.remove(conta) }
     }
 
     /// Estado final: não há volta.

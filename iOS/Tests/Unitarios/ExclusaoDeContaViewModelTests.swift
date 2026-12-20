@@ -32,6 +32,12 @@ struct ExclusaoDeContaViewModelTests {
 
         func contaDaSessao() async -> UUID? { conta }
         func temIdentidadeApple() async -> Bool { comIdentidadeApple }
+        var sessoesEncerradas: [UUID] = []
+        func encerrarSessao(de encerrada: UUID) async {
+            guard conta == encerrada else { return }
+            sessoesEncerradas.append(encerrada)
+            conta = nil
+        }
 
         /// Não confere a sessão de propósito: quem tem de barrar é o view model.
         func excluirConta(conta confirmada: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta {
@@ -475,14 +481,66 @@ struct ExclusaoDeContaViewModelTests {
         #expect(porta.chamadasExcluir == 1)
         #expect(saidas.quantas == 1)
 
-        // A saída não terminou e a pessoa chega a uma tela nova: só a saída é repetida.
+        // A saída não terminou e a pessoa chega a uma tela nova: nada é chamado de novo.
         let nova = tela(porta, apple: apple, saidas: saidas)
         await nova.confirmarExclusao()
 
         #expect(apple.pedidos == 1)
         #expect(porta.chamadasExcluir == 1)
         #expect(nova.exclusaoConcluida)
-        #expect(saidas.quantas == 2)
+        #expect(saidas.quantas == 1)
+    }
+
+    @Test("Saída ainda pendente: o segundo toque, numa tela nova, não chama outra")
+    func segundoToqueComASaidaPendente() async throws {
+        let porta = DublePortaExclusao()
+        let conta = try #require(porta.conta)
+        let apple = DubleApple(.success("x"))
+        let saidas = Saidas()
+        let (comecou, sinal) = AsyncStream<Void>.makeStream()
+        var terminar: CheckedContinuation<Bool, Never>?
+        var chamadas: [UUID] = []
+        let saida: SaidaDaContaExcluida = { conta in
+            chamadas.append(conta)
+            return await withCheckedContinuation {
+                terminar = $0
+                sinal.yield()
+            }
+        }
+        let primeira = tela(porta, apple: apple, saidas: saidas)
+        let emCurso = Task { await primeira.confirmarExclusao(saindoPor: saida) }
+        for await _ in comecou { break }
+
+        let nova = tela(porta, apple: apple, saidas: saidas)
+        await nova.confirmarExclusao(saindoPor: saida)
+
+        #expect(chamadas == [conta])
+        #expect(porta.chamadasExcluir == 1)
+        #expect(nova.exclusaoConcluida)
+
+        terminar?.resume(returning: true)
+        await emCurso.value
+        #expect(chamadas == [conta])
+        #expect(saidas.quantas == 0, "com a saída presa à conta, a saída sem conta não roda")
+    }
+
+    @Test("Saída que falha repete numa tela nova, e a que deu certo não repete")
+    func saidaQueFalhaRepete() async throws {
+        let porta = DublePortaExclusao()
+        let conta = try #require(porta.conta)
+        let apple = DubleApple(.success("x"))
+        var chamadas: [UUID] = []
+        let saida: SaidaDaContaExcluida = { conta in
+            chamadas.append(conta)
+            return chamadas.count > 1
+        }
+
+        for _ in 0..<3 {
+            await tela(porta, apple: apple, saidas: Saidas()).confirmarExclusao(saindoPor: saida)
+        }
+
+        #expect(chamadas == [conta, conta])
+        #expect(porta.chamadasExcluir == 1)
     }
 
     @Test("Falha de verdade solta a trava, também para uma tela nova")
@@ -541,6 +599,21 @@ struct ExclusaoDeContaViewModelTests {
         await vm.carregar()
 
         #expect(vm.vaiPedirApple == temApple)
+    }
+
+    @Test("Aviso da Apple é da conta de agora: A tinha Apple, B confirma sem Apple")
+    func avisoDaAppleDaContaDeAgora() async {
+        let porta = DublePortaExclusao()
+        porta.comIdentidadeApple = true
+        let vm = tela(porta, apple: DubleApple(.success("x")), saidas: Saidas())
+        await vm.carregar()
+        #expect(vm.vaiPedirApple)
+
+        porta.conta = UUID()
+        porta.comIdentidadeApple = false
+        await vm.confirmarExclusao()
+
+        #expect(!vm.vaiPedirApple)
     }
 }
 

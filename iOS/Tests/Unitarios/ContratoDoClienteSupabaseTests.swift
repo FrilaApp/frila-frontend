@@ -651,6 +651,18 @@ struct ContratoDoClienteSupabaseTests {
         #expect(await cliente.contaDaSessao() == Self.contaB)
     }
 
+    @Test("Encerrar a sessão da excluída não mexe na sessão de outra conta")
+    func encerrarSessaoSoDaContaPedida() async throws {
+        let cliente = try await clienteNaContaA()
+        try await entrar(cliente, como: Self.contaB)
+
+        await cliente.encerrarSessao(de: Self.contaA)
+        #expect(await cliente.contaDaSessao() == Self.contaB)
+
+        await cliente.encerrarSessao(de: Self.contaB)
+        #expect(await cliente.contaDaSessao() == nil)
+    }
+
     @Test("Sem sessão: excluir-conta nem sai")
     func excluirContaSemSessao() async throws {
         let cliente = try cliente()

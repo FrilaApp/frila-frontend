@@ -4198,6 +4198,12 @@ extension ApiClienteEmMemoria: ExclusaoDeContaPorta {
         ProcessInfo.processInfo.arguments.contains("-FRILA_CONTA_COM_APPLE")
     }
 
+    public func encerrarSessao(de contaEncerrada: UUID) async {
+        // Depois da exclusão o dublê já não tem a conta.
+        if let atual = conta?.id, atual != contaEncerrada { return }
+        await sair(tokenFCM: nil)
+    }
+
     public func excluirConta(conta contaConfirmada: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta {
         guard contaConfirmada == conta?.id else { throw SessaoDaExclusaoMudou() }
         let configurado = await ArmazenamentoCenarioExclusao.compartilhado.consumir(para: self)
