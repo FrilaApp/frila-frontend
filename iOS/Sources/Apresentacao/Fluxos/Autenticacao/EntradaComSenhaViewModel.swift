@@ -214,38 +214,11 @@ public final class EntradaComSenhaViewModel {
         }
 
         do {
-            let verifier = try SegurancaOAuthSocial.gerarVerifierPKCE()
-            let challenge = SegurancaOAuthSocial.desafioPKCES256(verifier)
-            let txLocal = try SegurancaOAuthSocial.gerarState()
-            var redirectComps = URLComponents(url: SegurancaOAuthSocial.urlCallbackPadrao, resolvingAgainstBaseURL: false)
-            redirectComps?.queryItems = [URLQueryItem(name: "tx", value: txLocal)]
-            let redirectTo = redirectComps?.url ?? SegurancaOAuthSocial.urlCallbackPadrao
-
-            let inicio = try await api.iniciarLoginSocialPKCE(
-                provedor: .google,
-                redirectTo: redirectTo,
-                codeChallenge: challenge
-            )
-            guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-
-            let callbackURL = try await provedorSocial.abrirSessaoWebOAuth(
-                url: inicio.urlAutorizacao,
-                esquemaCallback: SegurancaOAuthSocial.esquemaCallbackPadrao
-            )
-            guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-
-            let codigo = try SegurancaOAuthSocial.extrairCodigoDoCallback(
-                url: callbackURL,
-                esquemaEsperado: SegurancaOAuthSocial.esquemaCallbackPadrao,
-                stateEsperado: txLocal
-            ).get()
-
-            let resultado = try await api.concluirLoginSocialPKCE(
-                provedor: .google,
-                transacaoID: inicio.transacaoID,
-                codigo: codigo,
-                verifier: verifier
-            )
+            let resultado = if let cliente = api.clienteGoogleDireto {
+                try await concluirGoogleDireto(cliente: cliente, tentativa: tentativa)
+            } else {
+                try await concluirGooglePeloSupabase(tentativa: tentativa)
+            }
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
 
             return await resolverDestinoAposSocial(
@@ -264,6 +237,56 @@ public final class EntradaComSenhaViewModel {
             erro = String(localized: "Não foi possível entrar agora. Tente novamente.", bundle: bundleApresentacao)
             return nil
         }
+    }
+
+    /// O app fala direto com o Google; o endereço do Supabase não aparece para a pessoa.
+    private func concluirGoogleDireto(cliente: ClienteGoogleIOS, tentativa: UUID) async throws -> ResultadoEntradaSocial {
+        let transacao = try TransacaoGoogleDireta(cliente: cliente)
+        let volta = try await provedorSocial.abrirSessaoWebOAuth(
+            url: transacao.urlDeAutorizacao,
+            esquemaCallback: cliente.esquemaDeVolta
+        )
+        try conferirTentativa(tentativa)
+        return try await api.entrarComGoogleDireto(codigo: transacao.codigo(daVolta: volta), transacao: transacao)
+    }
+
+    private func concluirGooglePeloSupabase(tentativa: UUID) async throws -> ResultadoEntradaSocial {
+        let verifier = try SegurancaOAuthSocial.gerarVerifierPKCE()
+        let challenge = SegurancaOAuthSocial.desafioPKCES256(verifier)
+        let txLocal = try SegurancaOAuthSocial.gerarState()
+        var redirectComps = URLComponents(url: SegurancaOAuthSocial.urlCallbackPadrao, resolvingAgainstBaseURL: false)
+        redirectComps?.queryItems = [URLQueryItem(name: "tx", value: txLocal)]
+        let redirectTo = redirectComps?.url ?? SegurancaOAuthSocial.urlCallbackPadrao
+
+        let inicio = try await api.iniciarLoginSocialPKCE(
+            provedor: .google,
+            redirectTo: redirectTo,
+            codeChallenge: challenge
+        )
+        try conferirTentativa(tentativa)
+
+        let callbackURL = try await provedorSocial.abrirSessaoWebOAuth(
+            url: inicio.urlAutorizacao,
+            esquemaCallback: SegurancaOAuthSocial.esquemaCallbackPadrao
+        )
+        try conferirTentativa(tentativa)
+
+        let codigo = try SegurancaOAuthSocial.extrairCodigoDoCallback(
+            url: callbackURL,
+            esquemaEsperado: SegurancaOAuthSocial.esquemaCallbackPadrao,
+            stateEsperado: txLocal
+        ).get()
+
+        return try await api.concluirLoginSocialPKCE(
+            provedor: .google,
+            transacaoID: inicio.transacaoID,
+            codigo: codigo,
+            verifier: verifier
+        )
+    }
+
+    private func conferirTentativa(_ tentativa: UUID) throws {
+        guard tentativaAtual == tentativa, !Task.isCancelled else { throw CancellationError() }
     }
 
     private func resolverDestinoAposSocial(

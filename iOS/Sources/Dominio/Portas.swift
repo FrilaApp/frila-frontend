@@ -487,6 +487,10 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
         codigo: String,
         verifier: String
     ) async throws -> ResultadoEntradaSocial
+    /// Cliente do Google deste build. `nil`: a entrada com o Google segue pelo endereço do Supabase.
+    var clienteGoogleDireto: ClienteGoogleIOS? { get }
+    /// Troca o código por `id_token` com o Google, confere e entrega à `autenticar-social`.
+    func entrarComGoogleDireto(codigo: String, transacao: TransacaoGoogleDireta) async throws -> ResultadoEntradaSocial
     /// Se há sessão guardada neste aparelho (válida ou renovável), sem expor e-mail nem token.
     func possuiSessao() async -> Bool
 
@@ -779,6 +783,10 @@ public extension ApiCliente {
         codigo: String,
         verifier: String
     ) async throws -> ResultadoEntradaSocial {
+        throw ErroEntradaSocial.provedorIndisponivel
+    }
+    var clienteGoogleDireto: ClienteGoogleIOS? { nil }
+    func entrarComGoogleDireto(codigo: String, transacao: TransacaoGoogleDireta) async throws -> ResultadoEntradaSocial {
         throw ErroEntradaSocial.provedorIndisponivel
     }
     func atualizarContato(_ alteracao: AlteracaoDeContato) async throws -> Conta {

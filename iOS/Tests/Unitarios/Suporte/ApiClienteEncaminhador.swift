@@ -58,6 +58,10 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     ) async throws -> ResultadoEntradaSocial {
         try await base.concluirLoginSocialPKCE(provedor: provedor, transacaoID: transacaoID, codigo: codigo, verifier: verifier)
     }
+    var clienteGoogleDireto: ClienteGoogleIOS? { base.clienteGoogleDireto }
+    func entrarComGoogleDireto(codigo: String, transacao: TransacaoGoogleDireta) async throws -> ResultadoEntradaSocial {
+        try await base.entrarComGoogleDireto(codigo: codigo, transacao: transacao)
+    }
     func possuiSessao() async -> Bool { await base.possuiSessao() }
 
     // Conta e perfil
