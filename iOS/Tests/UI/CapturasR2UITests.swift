@@ -97,8 +97,13 @@ final class CapturasR2UITests: XCTestCase {
 
     // MARK: Parte 2: detalhe da vaga
 
+    /// A vaga de urgência começa amanhã às 23h30, para o cartão ter data longa e virar o dia. A de seleção fica
+    /// no horário do próprio cenário (72 h à frente): "amanhã às 23h30" fica a menos de 24 h entre 23h30 e a
+    /// meia-noite, e aí o detalhe abre como urgência e a candidatura volta `vaga_encerrada` (RN24).
     private func abrirDetalhe(_ cenario: String, ax5: Bool) -> XCUIApplication {
-        let app = iniciar(cenario, extra: ["-FRILA_VAGA_ID", vagaID, "-FRILA_HORARIO_VAGA", "amanha-23h30"], ax5: ax5)
+        var extra = ["-FRILA_VAGA_ID", vagaID]
+        if cenario != "vaga-em-selecao" { extra += ["-FRILA_HORARIO_VAGA", "amanha-23h30"] }
+        let app = iniciar(cenario, extra: extra, ax5: ax5)
         XCTAssertTrue(elemento("tela-detalhe-vaga", em: app).waitForExistence(timeout: Espera.aparecer), "O detalhe deve abrir")
         XCTAssertTrue(app.buttons["candidatar"].waitForExistence(timeout: Espera.aparecer))
         return app
