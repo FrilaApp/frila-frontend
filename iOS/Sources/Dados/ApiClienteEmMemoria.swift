@@ -12,11 +12,18 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// aberta, que dá para cancelar, e outra com a chamada recusada, que libera "Publicar para
         /// todos" (RN35). Vitrine de Acompanhar chamadas.
         case chamadasEnviadas = "chamadas-enviadas"
+        /// O profissional chamado: liga a chamada direta sem os dados de casa de `deChamada`.
+        var deProfissionalChamado: Bool { self == .chamadaRecebida || self == .chamadasRecebidas || self == .chamadasRecebidasVazio }
         var deChamada: Bool { self == .chamadaDireta || self == .chamadaRecorrente || self == .chamadasEnviadas || deBusca }
         /// Conta de profissional com a chamada direta ligada (Preferências de chamada, CD-RF10) e uma
         /// chamada aberta da casa de exemplo (`chamadaRecebidaID`, CD-RF08). Abre com
         /// `-FRILA_PUSH chamada_recebida -FRILA_PUSH_CHAMADA_ID <chamadaRecebidaID>`.
         case chamadaRecebida = "chamada-recebida"
+        /// O profissional com chamadas em vários estados (a aberta de `chamadaRecebida`, uma aceita, uma recusada e
+        /// uma expirada), para a lista "Chamadas recebidas".
+        case chamadasRecebidas = "chamadas-recebidas"
+        /// O profissional com a chamada direta ligada e nenhuma chamada.
+        case chamadasRecebidasVazio = "chamadas-recebidas-vazio"
         /// Conta de profissional com um turno que terminou sem presença verificada: o check-in manual
         /// não foi confirmado pela casa (aviso `turno_nao_verificado`, 0.2.62). O turno é o
         /// `22000000-…-0001`, o mesmo do turno encerrado.
@@ -451,6 +458,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// O `vinculo_id` de cada token (contrato 0.2.30): novo quando o token entra ou troca de dono,
     /// o mesmo no registro repetido pela mesma conta, e fora quando `remover_dispositivo` o tira.
     private var vinculos: [String: UUID] = [:]
+    /// Quanto `responder_chamada` demora, para provar o que a tela faz quando a pessoa volta antes da resposta.
+    private let atrasoDaResposta: Duration?
     /// Eventos de telemetria recebidos pelo servidor simulado (contrato 0.2.41, RN15).
     public private(set) var eventosRegistrados: [RegistroDeEvento] = []
 
@@ -461,8 +470,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
         sessaoAtivaInicial: Bool = false,
         erroSimuladoRepublicarPosicoesRestantes: ErroDaApi? = nil,
         simularFalhaTransitoriaRepublicar: Bool = false,
-        chamadaDiretaDesligada: Bool = false
+        chamadaDiretaDesligada: Bool = false,
+        atrasoDaResposta: Duration? = nil
     ) {
+        self.atrasoDaResposta = atrasoDaResposta
         self.cenario = cenario
         self.relogio = relogio
         if cenario == .buscaComTermosPendentes { termosAceitos = nil }
@@ -483,7 +494,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 recursos: RecursosDoApp(
                     fotoDePerfil: cenario.fotoDePerfilLigada,
                     // `chamadaDiretaDesligada`: a chave desligada depois que a vaga direta já existe.
-                    chamadaDireta: !chamadaDiretaDesligada && (cenario.deChamada || cenario == .chamadaRecebida),
+                    chamadaDireta: !chamadaDiretaDesligada && (cenario.deChamada || cenario.deProfissionalChamado),
                     perfilRico: perfilRicoHabilitado,
                     checkinPorCodigo: cenario.checkinPorCodigoLigado,
                     buscaProfissionais: !chamadaDiretaDesligada && cenario.deBusca
@@ -870,11 +881,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     expiraEm: relogio.agora.addingTimeInterval(Self.validadeDoCodigoDeCheckin)
                 )
             }
-            if cenario == .chamadaRecebida || cenario == .chamadasEnviadas, let vaga = self.vagas.first {
+            if cenario == .chamadaRecebida || cenario == .chamadasRecebidas || cenario == .chamadasEnviadas, let vaga = self.vagas.first {
                 let agora = relogio.agora
                 let profissionalID = perfilPublicoDeExemplo.id
                 let casaID = vaga.estabelecimento.id
-                if cenario == .chamadaRecebida {
+                if cenario == .chamadaRecebida || cenario == .chamadasRecebidas {
                     let direta = try Self.vagaDireta(de: vaga, id: UUID(uuidString: "c1000000-0000-0000-0000-000000000001")!, inicio: agora.addingTimeInterval(26 * 3600), agora: agora)
                     self.vagas.append(direta)
                     chamadasPorID[Self.chamadaRecebidaID] = Chamada(
@@ -882,6 +893,23 @@ public actor ApiClienteEmMemoria: ApiCliente {
                         recado: "Precisamos de reforço no salão para um evento de sexta.",
                         expiraEm: agora.addingTimeInterval(11 * 3600), criadaEm: agora.addingTimeInterval(-15 * 60)
                     )
+                    if cenario == .chamadasRecebidas {
+                        let outras: [(sufixo: Int, estado: EstadoChamada, horas: TimeInterval)] = [
+                            (4, .aceita, 2), (5, .recusada, 26), (6, .expirada, 50),
+                        ]
+                        for outra in outras {
+                            let vagaDela = try Self.vagaDireta(de: vaga, id: UUID(uuidString: "c1000000-0000-0000-0000-00000000000\(outra.sufixo)")!,
+                                                               inicio: agora.addingTimeInterval((outra.horas + 40) * 3600), agora: agora)
+                            self.vagas.append(vagaDela)
+                            let id = UUID(uuidString: "c2000000-0000-0000-0000-00000000000\(outra.sufixo)")!
+                            chamadasPorID[id] = Chamada(
+                                id: id, vagaID: vagaDela.id, profissionalID: profissionalID, estabelecimentoID: casaID, estado: outra.estado,
+                                expiraEm: agora.addingTimeInterval((11 - outra.horas) * 3600),
+                                respondidaEm: agora.addingTimeInterval(-(outra.horas - 1) * 3600),
+                                criadaEm: agora.addingTimeInterval(-outra.horas * 3600)
+                            )
+                        }
+                    }
                 } else {
                     let aberta = try Self.vagaDireta(de: vaga, id: UUID(uuidString: "c1000000-0000-0000-0000-000000000002")!, inicio: agora.addingTimeInterval(30 * 3600), agora: agora)
                     let recusada = try Self.vagaDireta(de: vaga, id: UUID(uuidString: "c1000000-0000-0000-0000-000000000003")!, inicio: agora.addingTimeInterval(54 * 3600), agora: agora)
@@ -967,7 +995,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
             erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
             simularFalhaTransitoriaRepublicar: falhaTransitoria,
             // A chave do servidor desligada num cenário que já tem vaga direta (RN46).
-            chamadaDiretaDesligada: argumentos.contains("-FRILA_CHAMADA_DIRETA_DESLIGADA")
+            chamadaDiretaDesligada: argumentos.contains("-FRILA_CHAMADA_DIRETA_DESLIGADA"),
+            atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
+                : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil
         )
     }
     #endif
@@ -1614,6 +1644,18 @@ public actor ApiClienteEmMemoria: ApiCliente {
         return membro
     }
 
+    /// Segue `sair_da_equipe` do backend: conta suspensa, depois perfil, depois o vínculo.
+    public func sairDaEquipe(estabelecimentoID: UUID) async throws {
+        try verificarRede()
+        guard let conta else { throw erro("nao_autenticado") }
+        guard conta.estado != .suspensa else { throw erro("sem_permissao", detalhes: "conta_suspensa") }
+        guard conta.perfil == .profissional, let perfil = perfilProfissional else { throw erro("sem_permissao") }
+        guard equipesDeConfianca[estabelecimentoID]?.contains(perfil.id) == true else {
+            throw erro("campo_invalido", detalhes: "estabelecimento_id")
+        }
+        equipesDeConfianca[estabelecimentoID]?.removeAll { $0 == perfil.id }
+    }
+
     private func exigirAdministrador(de estabelecimentoID: UUID) throws {
         try verificarRede()
         guard let conta else { throw erro("nao_autenticado") }
@@ -1760,6 +1802,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
     }
 
     public func responderChamada(id: UUID, resposta: RespostaChamada, motivoRecusa: MotivoRecusaChamada? = nil) async throws -> ResultadoChamada {
+        if let atrasoDaResposta { try await Task.sleep(for: atrasoDaResposta) }
         try verificarFalhaGeral()
         guard cenario.deChamada || configuracao.recursos.chamadaDireta else {
             throw erro("sem_permissao", detalhes: "recurso_desligado")
@@ -1786,7 +1829,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
         // Se a chamada está em estado final ou concorrência
         if chamadaExistente.estado == .encerrada || chamadaExistente.estado == .aceita || chamadaExistente.estado == .recusada {
-            throw erro("chamada_indisponivel", detalhes: "encerrada")
+            // Como em `responder_chamada`: o `details` é o estado em que a chamada está.
+            throw erro("chamada_indisponivel", detalhes: chamadaExistente.estado.rawValue)
         }
         if chamadaExistente.estado == .cancelada {
             throw erro("chamada_indisponivel", detalhes: "cancelada")

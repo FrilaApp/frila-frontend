@@ -173,7 +173,7 @@ struct PerfisDaContaTests {
     @Test("Os dois links de termos e privacidade existem em Meu perfil e apontam para a constante (#54)")
     func linksDeTermosEPrivacidadeEmMeuPerfil() {
         let api = ApiClienteEmMemoria()
-        let tela = TelaMeuPerfilProfissional(api: api, sair: {})
+        let tela = TelaMeuPerfilProfissional(api: api, chamadasRecebidas: ChamadasRecebidasViewModel(api: api), sair: {})
 
         #expect(tela.enderecos == EnderecosOficiais.padrao)
         #expect(tela.enderecos.termosDeUso.absoluteString == "https://frilabr.com/termos")

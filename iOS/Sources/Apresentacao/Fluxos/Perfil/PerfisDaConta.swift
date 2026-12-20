@@ -258,7 +258,7 @@ private struct LinhaDeValorDaConta: View {
 
 /// O destino de cada linha da Conta do profissional que abre outra tela (um por vez, no `navigationDestination(item:)`).
 private enum DestinoDoPerfil: Hashable {
-    case historico, apresentacao, preferenciasDeChamada, aparencia, bloqueios, senha
+    case historico, apresentacao, chamadasRecebidas, preferenciasDeChamada, aparencia, bloqueios, senha
 }
 
 /// O mesmo, na Conta do estabelecimento.
@@ -303,6 +303,7 @@ public struct TelaMeuPerfilProfissional: View {
     @State private var despachoModel: PorQueReceboVagasViewModel
     @State private var model: MeuPerfilProfissionalViewModel
     @State private var exportarModel: ExportarDadosViewModel
+    private let chamadasRecebidas: ChamadasRecebidasViewModel
     private let api: any ApiCliente
     private let sair: () -> Void
     public let enderecos: EnderecosOficiais
@@ -312,8 +313,10 @@ public struct TelaMeuPerfilProfissional: View {
     @State private var copiaDeContato = CopiaDeContato()
     @State private var edicao = EdicaoDeContato()
 
-    public init(api: any ApiCliente, enderecos: EnderecosOficiais = .padrao, sair: @escaping () -> Void) {
+    public init(api: any ApiCliente, chamadasRecebidas: ChamadasRecebidasViewModel,
+                enderecos: EnderecosOficiais = .padrao, sair: @escaping () -> Void) {
         self.api = api
+        self.chamadasRecebidas = chamadasRecebidas
         self.enderecos = enderecos
         self.sair = sair
         _despachoModel = State(initialValue: PorQueReceboVagasViewModel(api: api))
@@ -387,6 +390,8 @@ public struct TelaMeuPerfilProfissional: View {
             TelaHistoricoDeTurnos(api: api)
         case .apresentacao:
             TelaApresentacaoERegioes(api: api)
+        case .chamadasRecebidas:
+            TelaChamadasRecebidas(viewModel: chamadasRecebidas, api: api)
         case .preferenciasDeChamada:
             TelaPreferenciasDeChamada(api: api)
         case .aparencia:
@@ -516,6 +521,8 @@ public struct TelaMeuPerfilProfissional: View {
             }
 
             if model.suportaChamadaDireta {
+                FrilaLinhaDeOpcao(titulo: TextosChamadaDireta.recebidasTitulo, remate: .navega) { destino = .chamadasRecebidas }
+                    .accessibilityIdentifier("perfil-chamadas-recebidas")
                 FrilaLinhaDeOpcao(titulo: TextosChamadaDireta.preferenciasTitulo, remate: .navega) { destino = .preferenciasDeChamada }
                     .accessibilityIdentifier("perfil-preferencias-chamada")
             }

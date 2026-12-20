@@ -310,6 +310,139 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         XCTAssertTrue(app.switches["toggle-receber-chamadas"].waitForExistence(timeout: 10))
     }
 
+    // MARK: Chamadas recebidas
+
+    private func abrirContaDoProfissional(cenario: String, extras: [String] = []) -> XCUIApplication {
+        let app = abrir(["-FRILA_SCENARIO", cenario, "-FRILA_MODO_CLARO", "-FRILA_SEM_ANIMACOES"] + extras)
+        let conta = app.tabBars.buttons["Conta"]
+        XCTAssertTrue(conta.waitForExistence(timeout: 15))
+        conta.tap()
+        XCTAssertTrue(app.navigationBars["Meu perfil"].waitForExistence(timeout: 10))
+        return app
+    }
+
+    private func guardarCaptura(_ nome: String) {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        let captura = XCUIScreen.main.screenshot()
+        let anexo = XCTAttachment(screenshot: captura)
+        anexo.name = nome
+        anexo.lifetime = .keepAlways
+        add(anexo)
+    }
+
+    /// Sem aviso nenhum: a pessoa acha a chamada pela Conta, abre, recusa e volta para a lista atualizada.
+    func testChamadasRecebidasSemAvisoAbreRespondeEAListaAtualiza() {
+        let app = abrirContaDoProfissional(cenario: "chamadas-recebidas")
+        let linha = app.buttons["perfil-chamadas-recebidas"]
+        rolarAte(linha, em: app)
+        XCTAssertTrue(linha.waitForExistence(timeout: 10), "com a chamada direta ligada, a Conta leva às chamadas recebidas")
+        linha.tap()
+
+        let cartao = app.buttons["chamada-recebida-\(chamadaRecebida.uppercased())"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        XCTAssertTrue(cartao.label.contains("Aguardando resposta"), cartao.label)
+        guardarCaptura("chamadas-recebidas-lista")
+        cartao.tap()
+
+        let recusar = app.buttons["recusar-chamada"]
+        XCTAssertTrue(recusar.waitForExistence(timeout: 10), "o toque abre o detalhe que o aviso já abria")
+        recusar.tap()
+        let confirmar = app.buttons["confirmar-recusa-chamada"]
+        XCTAssertTrue(confirmar.waitForExistence(timeout: 5))
+        confirmar.tap()
+        XCTAssertFalse(app.buttons["aceitar-chamada"].waitForExistence(timeout: 3))
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Chamadas recebidas"].waitForExistence(timeout: 10))
+        let recusada = NSPredicate(format: "label CONTAINS %@", "Recusada")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: recusada, object: cartao)], timeout: 10), .completed,
+                       "a lista volta atualizada: \(cartao.label)")
+        guardarCaptura("chamadas-recebidas-depois-de-recusar")
+
+        cartao.tap()
+        XCTAssertTrue(app.buttons["denunciar-chamada"].waitForExistence(timeout: 10), "recusada, dá para denunciar e bloquear")
+        XCTAssertFalse(app.buttons["aceitar-chamada"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Responda até")).firstMatch.exists,
+                       "a recusada não volta pedindo resposta")
+    }
+
+    /// Quem aceita e volta antes de a resposta chegar vê a lista mudar quando ela chega.
+    func testVoltarAntesDaRespostaEAListaAtualizaQuandoElaTermina() {
+        let app = abrirContaDoProfissional(cenario: "chamadas-recebidas", extras: ["-FRILA_RESPOSTA_DE_CHAMADA_LENTA"])
+        let linha = app.buttons["perfil-chamadas-recebidas"]
+        rolarAte(linha, em: app)
+        linha.tap()
+        let cartao = app.buttons["chamada-recebida-\(chamadaRecebida.uppercased())"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        cartao.tap()
+        let aceitar = app.buttons["aceitar-chamada"]
+        XCTAssertTrue(aceitar.waitForExistence(timeout: 10))
+        aceitar.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        XCTAssertTrue(cartao.label.contains("Aguardando resposta"), "a resposta ainda não chegou: \(cartao.label)")
+
+        let aceita = NSPredicate(format: "label CONTAINS %@", "Aceita")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: aceita, object: cartao)], timeout: 20), .completed,
+                       "a lista fica sabendo que a resposta terminou: \(cartao.label)")
+    }
+
+    /// Quem aceita, volta até a Conta e reabre a lista antes de a resposta chegar também a vê mudar quando ela chega.
+    func testReabrirAListaAntesDaRespostaEElaAtualizaQuandoElaTermina() {
+        // Atraso longo: a lista tem de reabrir com o envio ainda em voo, ou o teste não prova nada.
+        let app = abrirContaDoProfissional(cenario: "chamadas-recebidas", extras: ["-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA"])
+        let linha = app.buttons["perfil-chamadas-recebidas"]
+        rolarAte(linha, em: app)
+        linha.tap()
+        let cartao = app.buttons["chamada-recebida-\(chamadaRecebida.uppercased())"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        cartao.tap()
+        let aceitar = app.buttons["aceitar-chamada"]
+        XCTAssertTrue(aceitar.waitForExistence(timeout: 10))
+        aceitar.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Chamadas recebidas"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Meu perfil"].waitForExistence(timeout: 10))
+
+        rolarAte(linha, em: app)
+        linha.tap()
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        XCTAssertTrue(cartao.label.contains("Aguardando resposta"), "a resposta ainda não chegou: \(cartao.label)")
+
+        let aceita = NSPredicate(format: "label CONTAINS %@", "Aceita")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: aceita, object: cartao)], timeout: 30), .completed,
+                       "a lista reaberta fica sabendo que a resposta terminou: \(cartao.label)")
+    }
+
+    func testChamadasRecebidasEmAX5() {
+        let app = abrirContaDoProfissional(cenario: "chamadas-recebidas", extras: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let linha = app.buttons["perfil-chamadas-recebidas"]
+        rolarAte(linha, em: app)
+        linha.tap()
+        let cartao = app.buttons["chamada-recebida-\(chamadaRecebida.uppercased())"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        XCTAssertLessThanOrEqual(cartao.frame.maxX, app.windows.firstMatch.frame.maxX, "o cartão não passa da largura da tela")
+        guardarCaptura("chamadas-recebidas-ax5")
+        app.swipeUp()
+        guardarCaptura("chamadas-recebidas-ax5-rolada")
+    }
+
+    func testChamadasRecebidasVazias() {
+        let app = abrirContaDoProfissional(cenario: "chamadas-recebidas-vazio")
+        let linha = app.buttons["perfil-chamadas-recebidas"]
+        rolarAte(linha, em: app)
+        linha.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["chamadas-recebidas-vazio"].waitForExistence(timeout: 10))
+        guardarCaptura("chamadas-recebidas-vazia")
+    }
+
+    func testChamadasRecebidasNaoAparecemComAChaveDesligada() {
+        let app = abrirContaDoProfissional(cenario: "chamadas-recebidas", extras: ["-FRILA_CHAMADA_DIRETA_DESLIGADA"])
+        XCTAssertTrue(app.buttons["perfil-por-que-recebo"].waitForExistence(timeout: 10), "o perfil carregou")
+        XCTAssertFalse(app.buttons["perfil-chamadas-recebidas"].exists)
+    }
+
     // MARK: V5
 
     /// CD-RF07: "Chamar de novo" vale no turno cumprido. Com o relógio do dublê três dias atrás, o

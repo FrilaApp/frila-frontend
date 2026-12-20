@@ -9,6 +9,8 @@ public struct TelaPorQueReceboVagas: View {
     /// chegar à tela.
     @State private var viewModel: PorQueReceboVagasViewModel
     @FocusState private var focoNoRelato: Bool
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @State private var casaParaSair: EquipeDeConfiancaDoProfissional?
 
     public init(viewModel: PorQueReceboVagasViewModel) {
         _viewModel = State(initialValue: viewModel)
@@ -40,6 +42,21 @@ public struct TelaPorQueReceboVagas: View {
         .navigationTitle(Text(verbatim: TextosPerfilConta.porQueRecebo))
         .navigationBarTitleDisplayMode(.inline)
         .task { await viewModel.carregar() }
+        .alert(
+            Text(verbatim: casaParaSair.map { TextosPorQueReceboVagas.perguntaDeSaida($0.nome) } ?? ""),
+            isPresented: Binding(get: { casaParaSair != nil }, set: { if !$0 { casaParaSair = nil } }),
+            presenting: casaParaSair
+        ) { casa in
+            Button(role: .cancel) {} label: { Text(verbatim: TextosPorQueReceboVagas.cancelar) }
+            Button(role: .destructive) {
+                Task { await viewModel.sair(da: casa) }
+            } label: {
+                Text(verbatim: TextosPorQueReceboVagas.confirmarSaida)
+            }
+            .accessibilityIdentifier("confirmar-saida-da-equipe")
+        } message: { _ in
+            Text(verbatim: TextosPorQueReceboVagas.avisoDeSaida)
+        }
         .accessibilityIdentifier("tela-por-que-recebo")
     }
 
@@ -51,6 +68,8 @@ public struct TelaPorQueReceboVagas: View {
         case .carregando:
             EstadoCarregando()
         case .vazio:
+            // Sair da última equipe pode deixar a tela sem critério nenhum: o que houve continua dito.
+            avisosDaEquipe
             EstadoVazio(verbatim: TextosPorQueReceboVagas.vazioTitulo, mensagem: TextosPorQueReceboVagas.vazioMensagem)
                 .accessibilityIdentifier("criterios-vazio")
         case .semRede:
@@ -81,13 +100,15 @@ public struct TelaPorQueReceboVagas: View {
                 linha(PorQueReceboVagasViewModel.descricaoDistancia(criterios.distanciaMaximaKm))
             }
             cartao(TextosPorQueReceboVagas.secaoEquipes, identificador: "criterios-equipes",
-                   nota: criterios.equipesDeConfianca.isEmpty ? nil : TextosPorQueReceboVagas.equipesExplicacao) {
+                   nota: criterios.equipesDeConfianca.isEmpty ? nil : TextosPorQueReceboVagas.equipesExplicacao,
+                   comAcoes: !criterios.equipesDeConfianca.isEmpty) {
                 if criterios.equipesDeConfianca.isEmpty {
                     linha(TextosPorQueReceboVagas.semEquipes)
                 } else {
-                    ForEach(criterios.equipesDeConfianca) { equipe in linha(equipe.nome) }
+                    ForEach(criterios.equipesDeConfianca) { equipe in linhaDaEquipe(equipe) }
                 }
             }
+            avisosDaEquipe
             cartao(TextosPorQueReceboVagas.secaoFrequencia, identificador: "criterios-frequencia") {
                 linha(TextosPorQueReceboVagas.frequencia(criterios.notificacoesNoMaximoACadaMin))
             }
@@ -95,8 +116,9 @@ public struct TelaPorQueReceboVagas: View {
     }
 
     /// Um critério: o nome em rótulo de grupo, as linhas de leitura num grupo de linhas e, se houver, a nota logo abaixo.
-    /// O bloco inteiro é um elemento só para o leitor de tela, com o identificador do critério.
-    private func cartao(_ titulo: String, identificador: String, nota textoDaNota: String? = nil,
+    /// O bloco inteiro é um elemento só para o leitor de tela, com o identificador do critério; com botão dentro
+    /// (`comAcoes`), os filhos continuam separados, para o botão poder ser tocado.
+    private func cartao(_ titulo: String, identificador: String, nota textoDaNota: String? = nil, comAcoes: Bool = false,
                         @ViewBuilder conteudo: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             FrilaGrupoDeLinhas(verbatim: titulo, linhasComIcone: false) {
@@ -105,8 +127,46 @@ public struct TelaPorQueReceboVagas: View {
             if let textoDaNota { nota(textoDaNota) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: comAcoes ? .contain : .combine)
         .accessibilityIdentifier(identificador)
+    }
+
+    /// Uma casa da equipe de confiança, com "Sair" ao lado; em texto grande, o botão vai para baixo do nome.
+    private func linhaDaEquipe(_ equipe: EquipeDeConfiancaDoProfissional) -> some View {
+        let empilhada = tamanhoDoTexto.isAccessibilitySize
+        let layout = empilhada
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: FrilaEspaco.item))
+        let saindo = viewModel.saindoDa == equipe.estabelecimentoID
+        return layout {
+            Text(verbatim: equipe.nome)
+                .font(FrilaTipo.corpo)
+                .foregroundStyle(FrilaCor.texto)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { casaParaSair = equipe } label: {
+                Text(verbatim: saindo ? TextosPorQueReceboVagas.saindo : TextosPorQueReceboVagas.sair)
+            }
+            .buttonStyle(.frilaAcaoDiscreta)
+            .disabled(viewModel.saindoDa != nil)
+            .accessibilityLabel(Text(verbatim: TextosPorQueReceboVagas.sairDaEquipeDe(equipe.nome)))
+            .accessibilityIdentifier("sair-da-equipe-\(equipe.estabelecimentoID.uuidString)")
+        }
+        .padding(.horizontal, FrilaMedidaDeLinha.margem)
+        .padding(.vertical, empilhada ? FrilaEspaco.item : 0)
+        .frame(maxWidth: .infinity, minHeight: FrilaMetrica.alvo, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var avisosDaEquipe: some View {
+        if let aviso = viewModel.avisoDaEquipe {
+            AvisoFrila(verbatim: aviso, tom: .informativo)
+                .accessibilityIdentifier("aviso-da-equipe")
+        }
+        if let erro = viewModel.erroDaEquipe {
+            AvisoFrila(verbatim: erro, tom: .erro)
+                .accessibilityIdentifier("erro-da-equipe")
+        }
     }
 
     /// Linha de leitura de um grupo: o valor em corpo, com a margem e o alvo mínimo das linhas do sistema.

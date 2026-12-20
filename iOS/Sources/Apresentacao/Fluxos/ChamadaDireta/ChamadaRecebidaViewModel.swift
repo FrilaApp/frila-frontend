@@ -18,11 +18,16 @@ public final class ChamadaRecebidaViewModel {
     let api: any ApiCliente
     private let agora: @Sendable () -> Date
     private let formatador = FormatadorFrila()
+    /// Chamado quando um envio de resposta termina, com ou sem sucesso: quem lista as chamadas precisa reler, mesmo
+    /// que a pessoa já tenha saído do detalhe.
+    private let aoTerminarDeResponder: (@MainActor () -> Void)?
 
-    public init(chamadaID: UUID, api: any ApiCliente, agora: @escaping @Sendable () -> Date = Date.init) {
+    public init(chamadaID: UUID, api: any ApiCliente, agora: @escaping @Sendable () -> Date = Date.init,
+                aoTerminarDeResponder: (@MainActor () -> Void)? = nil) {
         self.chamadaID = chamadaID
         self.api = api
         self.agora = agora
+        self.aoTerminarDeResponder = aoTerminarDeResponder
     }
 
     public var podeResponder: Bool {
@@ -56,7 +61,10 @@ public final class ChamadaRecebidaViewModel {
         do {
             let info = try await api.detalheChamada(id: chamadaID)
             detalhe = info
-            if info.estado == .encerrada || info.estado == .aceita {
+            if info.estado == .aceita {
+                // Aberta pela lista, a chamada que a própria pessoa aceitou não é uma vaga perdida.
+                mensagemConcorrencia = TextosChamadaDireta.chamadaJaAceitaAviso
+            } else if info.estado == .encerrada {
                 mensagemConcorrencia = TextosChamadaDireta.chamadaEncerradaAviso
             } else if info.estado == .expirada || (info.estado == .aberta && agora() >= info.expiraEm) {
                 mensagemConcorrencia = TextosChamadaDireta.chamadaExpiradaAviso
@@ -64,13 +72,7 @@ public final class ChamadaRecebidaViewModel {
                 mensagemConcorrencia = TextosChamadaDireta.chamadaCanceladaAviso
             }
         } catch let apiErro as ErroDaApi {
-            if apiErro.recursoDesligado {
-                erro = TextosChamadaDireta.desligado
-            } else if apiErro.codigo == .semRede {
-                erro = TextosChamadaDireta.erro
-            } else {
-                erro = TextosChamadaDireta.indisponivel
-            }
+            erro = Self.mensagemDeFalha(apiErro)
         } catch {
             erro = TextosChamadaDireta.erro
         }
@@ -84,7 +86,10 @@ public final class ChamadaRecebidaViewModel {
         guard podeResponder else { return }
         respondendo = true
         erro = nil
-        defer { respondendo = false }
+        defer {
+            respondendo = false
+            aoTerminarDeResponder?()
+        }
 
         do {
             let res = try await api.responderChamada(id: chamadaID, resposta: .aceitar, motivoRecusa: nil)
@@ -106,7 +111,7 @@ public final class ChamadaRecebidaViewModel {
                 )
             }
         } catch let apiErro as ErroDaApi {
-            tratarErroAoResponder(apiErro)
+            await tratarErroAoResponder(apiErro)
         } catch {
             erro = TextosChamadaDireta.erro
         }
@@ -120,7 +125,10 @@ public final class ChamadaRecebidaViewModel {
         guard podeResponder else { return }
         respondendo = true
         erro = nil
-        defer { respondendo = false }
+        defer {
+            respondendo = false
+            aoTerminarDeResponder?()
+        }
 
         do {
             let res = try await api.responderChamada(id: chamadaID, resposta: .recusar, motivoRecusa: motivoSelecionado)
@@ -140,27 +148,50 @@ public final class ChamadaRecebidaViewModel {
                 )
             }
         } catch let apiErro as ErroDaApi {
-            tratarErroAoResponder(apiErro)
+            await tratarErroAoResponder(apiErro)
         } catch {
             erro = TextosChamadaDireta.erro
         }
     }
 
-    private func tratarErroAoResponder(_ apiErro: ErroDaApi) {
+    private func tratarErroAoResponder(_ apiErro: ErroDaApi) async {
         if apiErro.codigo == .chamadaIndisponivel || apiErro.codigo == .posicaoJaPreenchida || apiErro.codigo == .vagaEncerrada {
-            if apiErro.detalhes == "expirada" {
+            // A folha de recusa cobriria o que a tela passa a dizer.
+            mostrarRecusa = false
+            // No `409 chamada_indisponivel`, o `details` é o estado em que o servidor achou a chamada: aceita ou
+            // recusada aqui quer dizer que a própria pessoa respondeu em outro aparelho.
+            switch apiErro.detalhes {
+            case "expirada":
                 mensagemConcorrencia = TextosChamadaDireta.chamadaExpiradaAviso
-            } else if apiErro.detalhes == "cancelada" {
+            case "cancelada":
                 mensagemConcorrencia = TextosChamadaDireta.chamadaCanceladaAviso
-            } else {
+            case "aceita":
+                mensagemConcorrencia = TextosChamadaDireta.chamadaJaAceitaAviso
+            case "recusada":
+                // Relida, a tela mostra a recusada, com denunciar e bloquear (CD-RF12).
+                if let atual = try? await api.detalheChamada(id: chamadaID) {
+                    detalhe = atual
+                } else {
+                    mensagemConcorrencia = TextosChamadaDireta.chamadaRecusadaAviso
+                }
+            default:
                 mensagemConcorrencia = TextosChamadaDireta.chamadaEncerradaAviso
             }
-        } else if apiErro.recursoDesligado {
-            erro = TextosChamadaDireta.desligado
-        } else if apiErro.codigo == .semRede {
-            erro = TextosChamadaDireta.erro
         } else {
-            erro = TextosChamadaDireta.indisponivel
+            // Suspensa, a conta não responde mais: a folha cobriria o aviso.
+            if Self.contaSuspensa(apiErro) { mostrarRecusa = false }
+            erro = Self.mensagemDeFalha(apiErro)
         }
+    }
+
+    private static func contaSuspensa(_ apiErro: ErroDaApi) -> Bool {
+        apiErro.codigo == .contaSuspensa || apiErro.detalhes == "conta_suspensa"
+    }
+
+    private static func mensagemDeFalha(_ apiErro: ErroDaApi) -> String {
+        if apiErro.recursoDesligado { return TextosChamadaDireta.desligado }
+        if contaSuspensa(apiErro) { return TextosChamadaDireta.responderContaSuspensa }
+        if apiErro.codigo == .semRede { return TextosChamadaDireta.erro }
+        return TextosChamadaDireta.indisponivel
     }
 }

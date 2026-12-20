@@ -78,6 +78,8 @@ public enum TextosChamadaDireta {
     public static let contaNovaAviso = String(localized: "Este estabelecimento ainda não tem turnos concluídos no Frila.", bundle: bundleApresentacao)
     public static let responderAte = String(localized: "Responda até", bundle: bundleApresentacao)
     public static let chamadaEncerradaAviso = String(localized: "Esta vaga foi preenchida ou encerrada. Nada muda para você e não há nenhuma penalidade.", bundle: bundleApresentacao)
+    public static let responderContaSuspensa = String(localized: "Sua conta está suspensa. Enquanto a suspensão durar, não é possível responder a chamadas.", bundle: bundleApresentacao)
+    public static let chamadaJaAceitaAviso = String(localized: "Você já aceitou esta chamada. O turno está em Meus turnos.", bundle: bundleApresentacao)
     public static let chamadaExpiradaAviso = String(localized: "O prazo para aceitar esta chamada expirou.", bundle: bundleApresentacao)
     public static let chamadaCanceladaAviso = String(localized: "O contratante cancelou esta chamada. Nada muda para você.", bundle: bundleApresentacao)
 
@@ -100,6 +102,17 @@ public enum TextosChamadaDireta {
     public static let statusExpirada = String(localized: "Expirada", bundle: bundleApresentacao)
     public static let statusCancelada = String(localized: "Cancelada", bundle: bundleApresentacao)
     public static let statusEncerrada = String(localized: "Encerrada", bundle: bundleApresentacao)
+
+    // Chamadas recebidas (profissional). Textos provisórios; a redação final é do Fabrício.
+    public static let recebidasTitulo = String(localized: "Chamadas recebidas", bundle: bundleApresentacao)
+    public static let recebidasVazioTitulo = String(localized: "Nenhuma chamada recebida", bundle: bundleApresentacao)
+    public static let recebidasVazioMensagem = String(localized: "Quando um estabelecimento chamar você direto, a chamada aparece aqui.", bundle: bundleApresentacao)
+    public static let recebidasSemRede = String(localized: "Sem conexão. Verifique sua internet e tente novamente.", bundle: bundleApresentacao)
+    public static let recebidasErro = String(localized: "Não foi possível carregar suas chamadas. Tente novamente.", bundle: bundleApresentacao)
+    public static let recebidasContaSuspensa = String(localized: "Sua conta está suspensa. Enquanto a suspensão durar, não é possível ver as chamadas.", bundle: bundleApresentacao)
+    public static let recebidasDesatualizada = String(localized: "Não foi possível atualizar. A lista de chamadas pode estar desatualizada.", bundle: bundleApresentacao)
+    public static let recebidasCarregarMais = String(localized: "Carregar mais chamadas", bundle: bundleApresentacao)
+    public static let recebidasErroAoCarregarMais = String(localized: "Não foi possível carregar mais chamadas.", bundle: bundleApresentacao)
 
     // I5d: Preferências
     public static let preferenciasTitulo = String(localized: "Preferências de chamadas", bundle: bundleApresentacao)

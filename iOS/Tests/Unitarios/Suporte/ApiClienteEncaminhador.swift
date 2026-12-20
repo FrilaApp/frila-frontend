@@ -98,6 +98,7 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func equipeDeConfianca(estabelecimentoID: UUID) async throws -> [PerfilPublico] { try await base.equipeDeConfianca(estabelecimentoID: estabelecimentoID) }
     func incluirNaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe { try await base.incluirNaEquipe(membro) }
     func removerDaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe { try await base.removerDaEquipe(membro) }
+    func sairDaEquipe(estabelecimentoID: UUID) async throws { try await base.sairDaEquipe(estabelecimentoID: estabelecimentoID) }
 
     // Catálogo e vagas
     func funcoes() async throws -> [Funcao] { try await base.funcoes() }
@@ -105,6 +106,13 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func cancelarChamada(id: UUID) async throws -> Chamada { try await base.cancelarChamada(id: id) }
     func minhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> [ChamadaResumo] {
         try await base.minhasChamadas(estado: estado, cursor: cursor, limite: limite)
+    }
+    func detalheChamada(id: UUID) async throws -> ChamadaDetalhe { try await base.detalheChamada(id: id) }
+    func responderChamada(id: UUID, resposta: RespostaChamada, motivoRecusa: MotivoRecusaChamada?) async throws -> ResultadoChamada {
+        try await base.responderChamada(id: id, resposta: resposta, motivoRecusa: motivoRecusa)
+    }
+    func paginaDeMinhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> PaginaChamadas {
+        try await base.paginaDeMinhasChamadas(estado: estado, cursor: cursor, limite: limite)
     }
     func publicarAPartirDaChamada(vagaID: UUID, chave: UUID, modo: ModoPreenchimento?) async throws -> VagaPublicada {
         try await base.publicarAPartirDaChamada(vagaID: vagaID, chave: chave, modo: modo)

@@ -17529,6 +17529,196 @@
           }
         }
       }
+    },
+    "Chamadas recebidas": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chamadas recebidas"
+          }
+        }
+      }
+    },
+    "Nenhuma chamada recebida": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma chamada recebida"
+          }
+        }
+      }
+    },
+    "Quando um estabelecimento chamar você direto, a chamada aparece aqui.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando um estabelecimento chamar você direto, a chamada aparece aqui."
+          }
+        }
+      }
+    },
+    "Não foi possível carregar suas chamadas. Tente novamente.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar suas chamadas. Tente novamente."
+          }
+        }
+      }
+    },
+    "Não foi possível atualizar. A lista de chamadas pode estar desatualizada.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível atualizar. A lista de chamadas pode estar desatualizada."
+          }
+        }
+      }
+    },
+    "Carregar mais chamadas": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregar mais chamadas"
+          }
+        }
+      }
+    },
+    "Não foi possível carregar mais chamadas.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar mais chamadas."
+          }
+        }
+      }
+    },
+    "Você já aceitou esta chamada. O turno está em Meus turnos.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você já aceitou esta chamada. O turno está em Meus turnos."
+          }
+        }
+      }
+    },
+    "Saindo…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saindo…"
+          }
+        }
+      }
+    },
+    "Sair da equipe de %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair da equipe de %@"
+          }
+        }
+      }
+    },
+    "Sair da equipe de %@?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair da equipe de %@?"
+          }
+        }
+      }
+    },
+    "As vagas desta casa deixam de chegar além da sua distância máxima. A casa não é avisada e não há penalidade. Para voltar, ela precisa incluir você de novo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As vagas desta casa deixam de chegar além da sua distância máxima. A casa não é avisada e não há penalidade. Para voltar, ela precisa incluir você de novo."
+          }
+        }
+      }
+    },
+    "Sair da equipe": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair da equipe"
+          }
+        }
+      }
+    },
+    "Você saiu da equipe de confiança.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você saiu da equipe de confiança."
+          }
+        }
+      }
+    },
+    "Você não faz parte da equipe desta casa.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você não faz parte da equipe desta casa."
+          }
+        }
+      }
+    },
+    "Só profissionais saem da equipe de confiança.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só profissionais saem da equipe de confiança."
+          }
+        }
+      }
+    },
+    "Não foi possível sair da equipe. Tente novamente.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível sair da equipe. Tente novamente."
+          }
+        }
+      }
+    },
+    "Sua conta está suspensa. Enquanto a suspensão durar, não é possível ver as chamadas.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua conta está suspensa. Enquanto a suspensão durar, não é possível ver as chamadas."
+          }
+        }
+      }
+    },
+    "Sua conta está suspensa. Enquanto a suspensão durar, não é possível responder a chamadas.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua conta está suspensa. Enquanto a suspensão durar, não é possível responder a chamadas."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

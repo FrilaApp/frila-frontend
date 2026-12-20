@@ -581,6 +581,13 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         return resposta.dominio()
     }
 
+    public func sairDaEquipe(estabelecimentoID: UUID) async throws {
+        // O sucesso é `{}`: não há o que ler.
+        let _: RespostaSemCampos = try await rpc(
+            "sair_da_equipe", params: ContratoAPI.EstabelecimentoParametros(estabelecimentoID: estabelecimentoID)
+        )
+    }
+
     // MARK: Catálogo e vagas
 
     public func funcoes() async throws -> [Funcao] {
@@ -1343,6 +1350,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
 }
 
 private struct SemParametros: Encodable {}
+private struct RespostaSemCampos: Decodable {}
 
 /// Fila FIFO para as mutações de sessão iniciadas pelo app. Um `actor` sozinho não serializa: ele
 /// é reentrante em cada `await`. Aqui cada operação espera a anterior terminar, e a troca de

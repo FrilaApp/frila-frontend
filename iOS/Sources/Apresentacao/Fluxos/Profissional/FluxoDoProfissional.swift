@@ -121,6 +121,8 @@ public struct FluxoDoProfissional<Barra: View>: View {
     @State private var feed: FeedVagasViewModel
     @State private var turnosViewModel: MeusTurnosViewModel
     @State private var candidaturasViewModel: MinhasCandidaturasViewModel
+    /// Uma lista de chamadas recebidas por sessão, para as duas entradas da Conta (a aba e a rota pela lista de vagas).
+    @State private var chamadasRecebidas: ChamadasRecebidasViewModel
     @State private var caminhoTurnos: [Turno] = []
     /// A pilha da aba Candidaturas: a vaga ou turno aberto por ela fica nela, e o voltar cai na lista.
     @State private var caminhoCandidaturas: [DestinoDaAbaCandidaturas] = []
@@ -149,6 +151,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
         _feed = State(initialValue: FeedVagasViewModel(api: api, relogio: relogio))
         _turnosViewModel = State(initialValue: MeusTurnosViewModel(repositorio: repo))
         _candidaturasViewModel = State(initialValue: MinhasCandidaturasViewModel(api: api, repositorioTurnos: repo))
+        _chamadasRecebidas = State(initialValue: ChamadasRecebidasViewModel(api: api))
         self.barra = barra
         self.sair = sair
         #if DEBUG
@@ -175,7 +178,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
                     .navigationDestination(for: RotaDoProfissional.self) { rota in
                         switch rota {
                         case .meuPerfil:
-                            TelaMeuPerfilProfissional(api: api, sair: sair)
+                            TelaMeuPerfilProfissional(api: api, chamadasRecebidas: chamadasRecebidas, sair: sair)
                         case let .ajustarFuncoes(vagaID):
                             TelaPerfilProfissional(api: api, modo: .edicao) {
                                 roteador.abrirVaga(id: vagaID)
@@ -200,7 +203,10 @@ public struct FluxoDoProfissional<Barra: View>: View {
                                 destinoDoMeuTurno($0)
                             }
                         case let .chamadaDoAviso(chamadaID):
-                            TelaDetalheChamadaRecebida(viewModel: ChamadaRecebidaViewModel(chamadaID: chamadaID, api: api))
+                            TelaDetalheChamadaRecebida(viewModel: ChamadaRecebidaViewModel(
+                                chamadaID: chamadaID, api: api,
+                                aoTerminarDeResponder: { Task { await chamadasRecebidas.carregar() } }
+                            ))
                         case let .avaliacao(turnoID):
                             if let contaID {
                                 DestinoDaAvaliacaoDoAviso(turnoID: turnoID, contaID: contaID, api: api,
@@ -266,7 +272,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
             .tag(AbaDoProfissional.candidaturas)
 
             NavigationStack {
-                TelaMeuPerfilProfissional(api: api, sair: sair)
+                TelaMeuPerfilProfissional(api: api, chamadasRecebidas: chamadasRecebidas, sair: sair)
             }
             .tint(FrilaCor.primaria)
             .tabItem {
