@@ -1,6 +1,7 @@
 import { redirect } from "react-router";
 
 import { contextoDaSessao, contextoDoAuth } from "../contexto";
+import { apagarPedidoDaExclusao } from "../servidor/conta/apple";
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
 import { cookieDoAparelho, lerTokenDoAparelho, removerAparelho } from "../servidor/push";
 import { cookiesDeSaida, ehPedidoSeguro } from "../servidor/sessao";
@@ -29,7 +30,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   const cabecalhos = new Headers();
   for (const linha of cookiesDeSaida(ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);
   if (tokenDoAparelho) cabecalhos.append("Set-Cookie", cookieDoAparelho(null, ehPedidoSeguro(request)));
-  throw redirect("/entrar", { headers: cabecalhos });
+  throw redirect("/entrar", { headers: apagarPedidoDaExclusao(request, cabecalhos) });
 }
 
 export function loader() {

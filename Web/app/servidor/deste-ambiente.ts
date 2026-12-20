@@ -65,6 +65,14 @@ export function appleEntrarLigado(): boolean {
   return (env as { APPLE_ENTRAR?: string }).APPLE_ENTRAR === "ligado";
 }
 
+/**
+ * Services ID da Apple: com ele, excluir a conta de quem entra com a Apple passa pela Apple antes (`conta/apple.ts`).
+ * Sem a variável (Prod, até o endereço de volta estar cadastrado na Apple), a exclusão segue direta.
+ */
+export function appleServicesId(): string | null {
+  return (env as { APPLE_SERVICES_ID?: string }).APPLE_SERVICES_ID?.trim() || null;
+}
+
 /** O "Entrar com Google" está ligado neste Worker? Só o ambiente de dev tem `GOOGLE_ENTRAR = "ligado"`; no Prod a variável não existe. */
 export function googleLigadoNesteAmbiente(): boolean {
   return (env as { GOOGLE_ENTRAR?: string }).GOOGLE_ENTRAR === "ligado";

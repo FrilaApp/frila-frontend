@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Frila API
-  version: 0.2.124
+  version: 0.2.125
   summary: Contrato entre o app do Frila, em iOS, Android e web, e o backend no Supabase.
   description: |
     Contrato escrito **antes** do backend (decisão B16, 21/09/2026), para que iOS, Android e web
@@ -121,6 +121,12 @@ info:
 
     ## Estado
 
+    **Versão 0.2.125, de 19/12/2026.** `POST /functions/v1/excluir-conta` ganha dois campos opcionais,
+    `apple_authorization_code` e `apple_origem`, para o servidor revogar os tokens do "Entrar com a
+    Apple" quando a conta é excluída (App Review 5.1.1(v)). Nada quebra: sem os campos, o pedido e a
+    resposta seguem iguais, e nenhuma falha ligada à Apple muda o resultado da exclusão. Este PR muda
+    só o contrato; o backend, o iPhone e a web têm os seus próprios PRs.
+
     **Versão 0.2.124, de 16/12/2026.** Contrato para login por CPF/CNPJ ou e-mail e coleta de documento
     em conta nova ou antiga. As opções B e HMAC abaixo são **opções adotadas, a confirmar pela
     Marika/JP**; a regra de tipos de documento por perfil está confirmada pela Marika. Nenhuma delas
@@ -172,12 +178,15 @@ info:
       ausentes e com `422 campo_invalido` (`details: identificador`) quando `email` e `identificador`
       são enviados juntos. No fluxo por documento, o BE-2 traduz `P0002` (`pepper_ausente`) do HMAC para
       `503 indisponivel`; o login também usa esse 503 se GoTrue retornar 5xx/timeout.
-      Para autenticação por documento, os limites iniciais são 10 tentativas por `(documento_hmac,
-      ip_hash)` a cada 10 minutos e 100 tentativas globais por documento por hora; cada candidata
-      testada também consome o balde do próprio e-mail. Atingir qualquer
-      balde retorna o `429` já usado pelo endpoint, contado igualmente para documento existente e
-      inexistente; o limite global desliga apenas o login por documento. **[HIP: valores iniciais a
-      medir em frila-dev.]**
+      Para autenticação por documento, os limites iniciais são 20 tentativas por IP a cada 10 minutos,
+      compartilhadas com o login por e-mail; 10 por `(documento_hmac, ip_hash)` a cada 10 minutos;
+      10 por conta (`usuario_id`) a cada 10 minutos; e 100 tentativas globais por documento por hora.
+      A ordem é IP, documento/IP e global; bloqueios anteriores não consomem os limites posteriores.
+      O balde de conta é separado do balde de e-mail: o login por documento não consome o balde de
+      e-mail, e uma candidata sem cota é pulada sem gerar `429`, mantendo a resposta neutra `401
+      credenciais_invalidas`. Apenas os limites por IP, documento/IP e global respondem `429
+      limite_excedido`, igualmente para documento existente e inexistente. O limite global desliga
+      apenas o login por documento. **[HIP: valores iniciais a medir em frila-dev.]**
       O teto K=5 permanece **[PENDENTE DO JP]**. Em casa com seis ou mais contas candidatas pelo CNPJ
       (admin + operadores), a ordem é criação ascendente e depois id; os membros mais novos a partir
       do sexto não são testados, entram pelo e-mail e recebem a mesma resposta neutra. O custo
@@ -7308,11 +7317,19 @@ paths:
         existência ou ambiguidade. Nenhuma falha ecoa o identificador, e-mail resolvido ou documento.
         Sem `email` e sem `identificador`, responde `422 campo_obrigatorio` (`details: identificador`);
         ambos juntos respondem `422 campo_invalido` com o mesmo `details`. Se faltar o pepper HMAC no
-        fluxo por documento, responde `503 indisponivel` (falha fechada). Os limites iniciais são 10
-        tentativas por `(documento_hmac, ip_hash)` em 10 minutos, mais consumo do balde de e-mail por
-        candidata, e 100/h por documento globalmente; qualquer estouro retorna `429 limite_excedido`,
-        sem diferença entre documento existente e inexistente. O teto K=5 é provisório e **[PENDENTE DO
-        JP]**. Limites e K estão detalhados na seção Estado e no ADR-004.
+        fluxo por documento, responde `503 indisponivel` (falha fechada). Limites iniciais **[HIP:
+        medir em frila-dev]**: 20 tentativas por IP em 10 minutos, compartilhadas entre login por e-mail
+        e por documento; 10 tentativas por `(documento_hmac, ip_hash)` em 10 minutos; 10 tentativas por
+        conta (`usuario_id`) em 10 minutos no login por documento; e 100/h por documento globalmente.
+        No login por documento, a ordem é IP, `(documento_hmac, ip_hash)` e global; tentativa bloqueada
+        antes da etapa global não consome o limite global. Estourar qualquer desses três limites
+        independentes da existência responde `429 limite_excedido`, sem diferença entre documento
+        existente e inexistente. O limite por conta não gera 429: uma candidata sem cota é pulada e a
+        resposta continua `401 credenciais_invalidas`; o login por documento não consome o balde de
+        e-mail, preservando a entrada por esse caminho. O custo combinado pode chegar a 20 tentativas
+        por conta em 10 minutos somando os dois caminhos **[HIP: medir e revisar com Jurídico/Cauê, se
+        necessário]**. O teto K=5 é provisório e **[PENDENTE DO JP]**. Limites e K estão detalhados na
+        seção Estado e no ADR-004.
 
         0.2.112. Valida e-mail e senha no GoTrue (anti-enumeração: qualquer 4xx de credencial vira
         `401 credenciais_invalidas`). Na chamada Web → Edge, aceita os cabeçalhos assinados do padrão
@@ -7890,6 +7907,26 @@ paths:
         liberar o CPF de `estabelecimento.documento`. O backend atual não limpa esse documento; o BE-2
         precisa definir o mecanismo e, se exigir apagar a casa, fica **[DEC Cauê]**. Roda como Edge
         Function porque apaga a credencial no Supabase Auth.
+
+        **Entrar com a Apple.** A Apple exige que a exclusão de conta revogue os tokens da pessoa
+        ([App Review 5.1.1(v)](https://developer.apple.com/support/offering-account-deletion-in-your-app/),
+        [Revoke tokens](https://developer.apple.com/documentation/signinwithapplerestapi/revoke-tokens)).
+        O Frila não guarda token da Apple: quem tem a identidade `apple` na sessão pede a autorização da
+        Apple de novo na hora de excluir e manda o código em `apple_authorization_code`. O código vale
+        cinco minutos e uma vez só
+        ([Generate and validate tokens](https://developer.apple.com/documentation/signinwithapplerestapi/generate-and-validate-tokens)),
+        por isso é pedido logo antes desta chamada.
+
+        O servidor **só revoga a Apple da própria conta**: ela tem de ter a identidade `apple`, e o `sub`
+        do `id_token` que a Apple devolve na troca do código tem de ser o dessa identidade. Código de
+        outro Apple ID não revoga nada.
+
+        A revogação **nunca impede a exclusão**. Ela roda depois de os dados serem anonimizados e usa só
+        a sobra do orçamento de 12 s do servidor, reservada antes a exclusão, até 3 s. Código ausente, recusado,
+        vencido, malformado ou de outro Apple ID, conta sem identidade `apple`, falta de tempo, Apple
+        fora do ar ou servidor sem a configuração da Apple: a resposta é a mesma do pedido sem os campos,
+        e o cliente não recebe indicação de que a revogação não aconteceu. Se a pessoa cancelar a tela da
+        Apple, o cliente segue com a exclusão sem o código.
       x-requisitos: [RF25, RNF08, UC16]
       requestBody:
         required: true
@@ -7903,6 +7940,36 @@ paths:
                   type: boolean
                   enum: [true]
                   description: Confirmação explícita obrigatória.
+                apple_authorization_code:
+                  type: string
+                  description: |
+                    `authorization_code` de uma autorização nova do "Entrar com a Apple", usado uma vez
+                    para revogar os tokens. Só para quem tem a identidade `apple`. Não é guardado nem
+                    registrado em log.
+                apple_origem:
+                  type: string
+                  enum: [ios, web]
+                  default: ios
+                  description: |
+                    De onde veio o código, porque a Apple exige o mesmo `client_id` que o emitiu: `ios`
+                    é o app nativo (`client_id` = bundle id, sem `redirect_uri`); `web` é o Services ID,
+                    com o `redirect_uri` de exclusão configurado no servidor. Ignorado sem o código.
+            examples:
+              sem_apple:
+                summary: Conta sem "Entrar com a Apple" (e apps antigos)
+                value:
+                  confirmar: true
+              ios:
+                summary: iPhone, conta com "Entrar com a Apple"
+                value:
+                  confirmar: true
+                  apple_authorization_code: codigo-de-exemplo
+              web:
+                summary: Web, conta com "Entrar com a Apple"
+                value:
+                  confirmar: true
+                  apple_authorization_code: codigo-de-exemplo
+                  apple_origem: web
       responses:
         '202':
           description: Exclusão aceita e processada.
