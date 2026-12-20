@@ -300,8 +300,8 @@ describe("o que não entra", () => {
     const navegador = new Navegador();
     const { idToken, corpo } = await navegador.ida();
     expect(destino(await new Navegador().voltar(corpo))).toBe("/app/entrar?erro=google_recusado");
-    for (const forjado of [{ state: "x".repeat(43), id_token: idToken }, { id_token: idToken }, { error: "access_denied" }]) {
-      const resposta = await navegador.voltar(new URLSearchParams(forjado as Record<string, string>).toString());
+    for (const forjado of [`state=${"x".repeat(43)}&id_token=${idToken}`, `id_token=${idToken}`, "error=access_denied"]) {
+      const resposta = await navegador.voltar(forjado);
       expect(destino(resposta)).toBe("/app/entrar?erro=google_recusado");
       expect(resposta.headers.getSetCookie()).toEqual([]);
     }
@@ -419,7 +419,7 @@ describe("só no ambiente de teste", () => {
     const producao = config.env.producao.vars;
     expect(Object.keys(producao).filter((nome) => nome.startsWith("GOOGLE"))).toEqual([]);
 
-    for (const nome of Object.keys(mundo.env)) if (!nome.startsWith("SUPABASE")) delete mundo.env[nome];
+    for (const nome of Object.keys(mundo.env)) if (!nome.startsWith("SUPABASE")) mundo.env[nome] = undefined;
     Object.assign(mundo.env, producao);
     const context = new RouterContextProvider();
     const tela = (await entrarLoader({ request: new Request(`${ORIGEM}/app/entrar`), context } as never)) as { googleLigado: boolean };
