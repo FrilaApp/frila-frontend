@@ -146,6 +146,53 @@ export function criarAuth(
     }
   };
 
+  /** A conclusão é a mesma nos dois fluxos (`pkce` e `id_token`): só muda a prova que vai no corpo. */
+  async function concluirSocial(
+    provedor: "apple" | "google",
+    visitante: string | null | undefined,
+    prova: Record<string, string>,
+  ): Promise<ResultadoTrocaPkce> {
+    try {
+      const headers = await cabecalhosComIp(
+        { ...cabecalhos, "Content-Type": "application/json" },
+        { visitante },
+      );
+      const resposta = await buscar(`${ambiente.url}/functions/v1/autenticar-social`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          provedor,
+          plataforma: "web",
+          ...prova,
+        }),
+        signal: prazo(),
+      });
+      const corpo = (await resposta.json().catch(() => null)) as Record<string, unknown> | null;
+      if (resposta.ok) {
+        if (!ehSessaoValida(corpo?.sessao)) return { ok: false, motivo: "indisponivel" };
+        return {
+          ok: true,
+          sessao: corpo.sessao,
+          precisaDefinirSenha: corpo?.precisa_definir_senha === true,
+        };
+      }
+      if (resposta.status === 429) return { ok: false, motivo: "limite" };
+      const codigoErro = String(corpo?.code ?? corpo?.error_code ?? "").toLowerCase();
+      if (resposta.status === 409 && codigoErro === "conflito_identidade") {
+        return { ok: false, motivo: "conflito_identidade" };
+      }
+      if (resposta.status === 403 || resposta.status >= 500) {
+        return { ok: false, motivo: "indisponivel" };
+      }
+      if (resposta.status >= 400 && resposta.status < 500) {
+        return { ok: false, motivo: `${provedor}_recusado` };
+      }
+      return { ok: false, motivo: "indisponivel" };
+    } catch {
+      return { ok: false, motivo: "indisponivel" };
+    }
+  }
+
   return {
     documentoLigado: opcoes.documentoLigado === true,
     /** Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). */
@@ -666,55 +713,32 @@ export function criarAuth(
      * garantindo verificação da transação server-side, gravação em `privado.sessoes_verificadas` e JWT renovado.
      * Nunca registra código, verifier ou tokens.
      */
-    async concluirLoginSocialPkce(params: {
+    concluirLoginSocialPkce(params: {
       provedor: "apple" | "google";
       transacaoId: string;
       codigo: string;
       codeVerifier: string;
       visitante?: string | null;
     }): Promise<ResultadoTrocaPkce> {
-      try {
-        const headers = await cabecalhosComIp(
-          { ...cabecalhos, "Content-Type": "application/json" },
-          { visitante: params.visitante },
-        );
-        const resposta = await buscar(`${ambiente.url}/functions/v1/autenticar-social`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            provedor: params.provedor,
-            fluxo: "pkce",
-            plataforma: "web",
-            transacao_id: params.transacaoId,
-            codigo: params.codigo,
-            code_verifier: params.codeVerifier,
-          }),
-          signal: prazo(),
-        });
-        const corpo = (await resposta.json().catch(() => null)) as Record<string, unknown> | null;
-        if (resposta.ok) {
-          if (!ehSessaoValida(corpo?.sessao)) return { ok: false, motivo: "indisponivel" };
-          return {
-            ok: true,
-            sessao: corpo.sessao,
-            precisaDefinirSenha: corpo?.precisa_definir_senha === true,
-          };
-        }
-        if (resposta.status === 429) return { ok: false, motivo: "limite" };
-        const codigoErro = String(corpo?.code ?? corpo?.error_code ?? "").toLowerCase();
-        if (resposta.status === 409 && codigoErro === "conflito_identidade") {
-          return { ok: false, motivo: "conflito_identidade" };
-        }
-        if (resposta.status === 403 || resposta.status >= 500) {
-          return { ok: false, motivo: "indisponivel" };
-        }
-        if (resposta.status >= 400 && resposta.status < 500) {
-          return { ok: false, motivo: `${params.provedor}_recusado` };
-        }
-        return { ok: false, motivo: "indisponivel" };
-      } catch {
-        return { ok: false, motivo: "indisponivel" };
-      }
+      return concluirSocial(params.provedor, params.visitante, {
+        fluxo: "pkce",
+        transacao_id: params.transacaoId,
+        codigo: params.codigo,
+        code_verifier: params.codeVerifier,
+      });
+    },
+
+    /**
+     * Conclui login social com o `id_token` que o provedor entregou direto à web (`fluxo: "id_token"`). `nonce` vai no
+     * original: o Supabase faz o SHA-256 e compara com o do token. Nunca registra token nem nonce.
+     */
+    concluirLoginSocialIdToken(params: {
+      provedor: "apple" | "google";
+      idToken: string;
+      nonce: string;
+      visitante?: string | null;
+    }): Promise<ResultadoTrocaPkce> {
+      return concluirSocial(params.provedor, params.visitante, { fluxo: "id_token", id_token: params.idToken, nonce: params.nonce });
     },
 
     /**

@@ -52,6 +52,8 @@ vi.mock("../app/servidor/deste-ambiente", async () => {
     authDesteAmbiente: () => auth,
     emailsDeDemonstracao: () => new Set<string>(),
     googleLigadoNesteAmbiente: () => mundo.googleLigado,
+    // Aqui se prova o caminho pelo Supabase; a entrada direta está em entrar-google-direto.test.ts.
+    googleDiretoClientId: () => null,
     appleEntrarLigado: () => mundo.appleLigado,
     socialEntrarLigado: (provedor: "apple" | "google") =>
       provedor === "google" ? mundo.googleLigado : mundo.appleLigado,

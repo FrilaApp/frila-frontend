@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 
-import { ambienteDoSupabase, listaDeEmailsDeDemonstracao } from "./ambiente";
+import { ambienteDoSupabase, clienteDoGoogleDireto, listaDeEmailsDeDemonstracao } from "./ambiente";
 import { criarAuth } from "./auth";
 import { lerConfiguracaoComVariaveis, lerEsperaOtpDiretoSegundos } from "./configuracao";
 import { criarFuncoesDoUsuario } from "./conta/dados";
@@ -76,6 +76,11 @@ export function appleServicesId(): string | null {
 /** O "Entrar com Google" está ligado neste Worker? Só o ambiente de dev tem `GOOGLE_ENTRAR = "ligado"`; no Prod a variável não existe. */
 export function googleLigadoNesteAmbiente(): boolean {
   return (env as { GOOGLE_ENTRAR?: string }).GOOGLE_ENTRAR === "ligado";
+}
+
+/** O `client_id` do Google quando a entrada direta está ligada neste Worker (`google-direto.ts`); senão `null`. */
+export function googleDiretoClientId(): string | null {
+  return clienteDoGoogleDireto(env);
 }
 
 export function socialEntrarLigado(provedor: "apple" | "google"): boolean {

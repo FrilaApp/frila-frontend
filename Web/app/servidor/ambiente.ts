@@ -46,3 +46,12 @@ export function ehChaveDeServico(chave: string): boolean {
 export function listaDeEmailsDeDemonstracao(bruto: string | undefined): Set<string> {
   return new Set((bruto ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
 }
+
+/**
+ * O `client_id` do Google para a entrada direta (`google-direto.ts`), ou `null` se ela está desligada. Depende das duas
+ * variáveis: `GOOGLE_ENTRAR = "ligado"` e `GOOGLE_DIRETO_CLIENT_ID` com cara de `client_id`. Só o ambiente de teste as tem.
+ */
+export function clienteDoGoogleDireto(variaveis: { GOOGLE_ENTRAR?: string; GOOGLE_DIRETO_CLIENT_ID?: string }): string | null {
+  const clientId = variaveis.GOOGLE_DIRETO_CLIENT_ID?.trim() ?? "";
+  return variaveis.GOOGLE_ENTRAR === "ligado" && /^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId) ? clientId : null;
+}
