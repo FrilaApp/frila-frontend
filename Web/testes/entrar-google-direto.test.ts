@@ -11,7 +11,7 @@ import { loader as entrarLoader } from "../app/rotas/entrar";
 import { loader as idaLoader } from "../app/rotas/entrar-google";
 import { action as voltaAction, loader as voltaLoader } from "../app/rotas/entrar-google-retorno";
 import { clienteDoGoogleDireto } from "../app/servidor/ambiente";
-import { idTokenServe } from "../app/servidor/google-direto";
+import { idTokenServe, iguaisEmTempoConstante } from "../app/servidor/google-direto";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
 import { respostaAntesDoApp } from "../app/servidor/porteiro";
 import textoDoWrangler from "../wrangler.jsonc?raw";
@@ -309,6 +309,14 @@ describe("o que não entra", () => {
     expect(destino(await navegador.voltar(corpo))).toBe("/app");
   });
 
+  it("o state é comparado por inteiro", () => {
+    const state = "s".repeat(43);
+    expect(iguaisEmTempoConstante(state, state)).toBe(true);
+    for (const outro of ["", "s".repeat(42), "s".repeat(44), `${"s".repeat(42)}x`, `x${"s".repeat(42)}`]) {
+      expect(iguaisEmTempoConstante(outro, state), outro).toBe(false);
+    }
+  });
+
   it("corpo acima de 8 KB (mesmo sem Content-Length) ou de outro tipo é recusado sem ler o resto", async () => {
     const navegador = new Navegador();
     const { corpo } = await navegador.ida();
@@ -332,6 +340,68 @@ describe("o que não entra", () => {
     );
     expect(destino(resposta)).toBe("/app/entrar?erro=google_recusado");
     expect(pedacos).toBeLessThan(15);
+    expect(entradas).toEqual([]);
+  });
+});
+
+describe("recibo adulterado entre a volta e a conclusão", () => {
+  /** Faz a ida e a volta, e troca o recibo que o navegador guardou. */
+  async function comReciboTrocado(trocar: (nonce: string, idToken: string) => string | Promise<string>) {
+    const navegador = new Navegador();
+    const { corpo } = await navegador.ida();
+    await navegador.pedir(RETORNO, { corpo });
+    const [nonce = "", ...token] = (navegador.cookies.get(RECIBO)?.valor ?? "").split(".");
+    expect(token).toHaveLength(3);
+    navegador.cookies.set(RECIBO, { valor: await trocar(nonce, token.join(".")), none: false });
+    return navegador;
+  }
+  const trocarConteudo = (idToken: string, mudar: Record<string, unknown>) => {
+    const [cabecalho, conteudo = "", assinatura] = idToken.split(".");
+    const dados = JSON.parse(Buffer.from(conteudo, "base64url").toString()) as Record<string, unknown>;
+    return [cabecalho, b64({ ...dados, ...mudar }), assinatura].join(".");
+  };
+
+  const semServidor: [string, (nonce: string, idToken: string) => string | Promise<string>][] = [
+    ["token de outro pedido", async (nonce) => `${nonce}.${(await new Navegador().ida()).idToken}`],
+    ["token de outro cliente", (nonce, token) => `${nonce}.${trocarConteudo(token, { aud: "outro.apps.googleusercontent.com" })}`],
+    ["nonce de outro pedido", (_nonce, token) => `${"n".repeat(43)}.${token}`],
+    ["nonce fora do formato", (_nonce, token) => `curto.${token}`],
+    ["recibo cortado ao meio", (nonce, token) => `${nonce}.${token}`.slice(0, 120)],
+    ["recibo sem a assinatura", (nonce, token) => `${nonce}.${token.split(".").slice(0, 2).join(".")}`],
+    ["recibo só com o nonce", (nonce) => nonce],
+  ];
+
+  it.each(semServidor)("%s: recusa sem chamar o servidor e sem criar sessão", async (_nome, trocar) => {
+    const navegador = await comReciboTrocado(trocar);
+    expect(destino(await navegador.pedir(RETORNO))).toBe("/app/entrar?erro=google_recusado");
+    expect(entradas).toEqual([]);
+    expect(navegador.cookies.size).toBe(0);
+  });
+
+  // Com `iss`, `aud`, `exp` e `nonce` certos, só a assinatura denuncia a troca, e quem a confere é o Supabase.
+  const soOServidorSabe: typeof semServidor = [
+    ["outra pessoa no token", (nonce, token) => `${nonce}.${trocarConteudo(token, { sub: "google-2", email: "outra@example.com" })}`],
+    ["assinatura cortada", (nonce, token) => `${nonce}.${token.slice(0, -3)}`],
+  ];
+
+  it.each(soOServidorSabe)("%s: o servidor recusa e nenhuma sessão nasce", async (_nome, trocar) => {
+    falha = { status: 401, code: "credenciais_invalidas" };
+    const navegador = await comReciboTrocado(trocar);
+    expect(destino(await navegador.pedir(RETORNO))).toBe("/app/entrar?erro=google_recusado");
+    expect(entradas).toHaveLength(1);
+    expect(navegador.cookies.size).toBe(0);
+  });
+
+  it.each([...semServidor, ...soOServidorSabe])("%s: com a Ana dentro, a sessão dela não muda", async (_nome, trocar) => {
+    const navegador = await comReciboTrocado(trocar);
+    navegador.sessao("ana");
+    const antes = navegador.cookies.get("__Host-frila-acesso")?.valor;
+    const resposta = await navegador.pedir(RETORNO);
+    expect(destino(resposta)).toBe("/app");
+    expect(resposta.headers.getSetCookie().filter((linha) => /frila-(acesso|renovacao)=/.test(linha))).toEqual([]);
+    expect(navegador.cookies.get("__Host-frila-acesso")?.valor).toBe(antes);
+    expect(navegador.quemEstaDentro).toBe("ana");
+    expect(navegador.cookies.has(RECIBO)).toBe(false);
     expect(entradas).toEqual([]);
   });
 });

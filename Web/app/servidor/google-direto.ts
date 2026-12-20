@@ -47,6 +47,14 @@ function valorAleatorio(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/** O tempo não conta em que letra a diferença está. Só o tamanho escapa, e o do `state` é fixo e público. */
+export function iguaisEmTempoConstante(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diferenca = 0;
+  for (let i = 0; i < a.length; i++) diferenca |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diferenca === 0;
+}
+
 export async function resumoDoNonce(nonce: string): Promise<string> {
   const resumo = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nonce));
   return Array.from(new Uint8Array(resumo), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -168,7 +176,7 @@ export async function receberGoogleDireto(clientId: string, request: Request): P
   const transacao = lerTransacao(request);
   if (!transacao) return recusar("google_recusado");
   const envio = await lerEnvio(request);
-  if (!envio || envio.get("state") !== transacao.state) return recusar("google_recusado");
+  if (!envio || !iguaisEmTempoConstante(envio.get("state") ?? "", transacao.state)) return recusar("google_recusado");
 
   const erro = envio.get("error");
   if (erro) return recusar(classificarErroCallbackSocial("google", erro, null, null), [APAGAR_TRANSACAO]);
