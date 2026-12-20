@@ -177,7 +177,7 @@ struct EntradaGoogleDiretaViewModelTests {
         }
         let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
 
-        #expect(await vm.entrarComGoogle() == .destino(.profissional))
+        #expect(await vm.entrarComGoogle() == .cadastro(email: "ana@frila.test"))
         #expect(api.codigos == ["cod-google-1"])
         #expect(!api.passouPeloSupabase)
         #expect(vm.erro == nil)
@@ -207,6 +207,21 @@ struct EntradaGoogleDiretaViewModelTests {
         #expect(vm.erro == nil)
         #expect(!vm.carregando)
         #expect(api.codigos.isEmpty)
+    }
+
+    @Test("Quem saiu da tela com o Google aberto não entra depois: o código que volta não é trocado")
+    func tentativaAbandonada() async {
+        let api = ApiGoogleDireto()
+        var sair: () -> Void = {}
+        let ui = NavegadorDeMentira { url, _ in
+            sair()
+            return try voltaDoGoogle(para: url)
+        }
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
+        sair = { vm.cancelarTentativaAtual() }
+        #expect(await vm.entrarComGoogle() == nil)
+        #expect(api.codigos.isEmpty)
+        #expect(vm.erro == nil)
     }
 
     @Test("Volta com state de outro pedido mostra a mensagem de hoje e não troca o código")
@@ -344,7 +359,8 @@ private final class ApiGoogleDireto: ApiClienteEncaminhador, @unchecked Sendable
     private(set) var passouPeloSupabase = false
 
     init() {
-        super.init(base: ApiClienteEmMemoria(cenario: .sucesso, sessaoAtivaInicial: false))
+        // Primeiro acesso: o destino é o cadastro, que não grava nada no UserDefaults que outras suítes leem.
+        super.init(base: ApiClienteEmMemoria(cenario: .primeiroAcesso, sessaoAtivaInicial: false))
     }
 
     override var suportaLoginSocial: Bool { ligado }
