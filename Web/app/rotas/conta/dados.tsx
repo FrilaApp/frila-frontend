@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { avisandoIdaAApple, envioDaConta, vigiarIdaAApple } from "../../componentes/ida-a-apple";
 import {
   apagarPedidoDaExclusao,
   cookieDaExclusao,
@@ -101,17 +102,31 @@ export async function action({ context, request }: Route.ActionArgs) {
   throw redirect("/entrar", { headers: cabecalhosDaContaExcluida(request) });
 }
 
+/** Só com JavaScript: o envio é o mesmo, e a tela fica sabendo quando o servidor mandou a pessoa à Apple. */
+export function clientAction({ serverAction }: Route.ClientActionArgs) {
+  return avisandoIdaAApple(serverAction);
+}
+
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoSecundario = "min-h-12 w-full rounded-controle border border-borda px-4 text-lg font-semibold disabled:opacity-60";
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function MinhaConta({ loaderData, actionData }: Route.ComponentProps) {
-  const excluindo = useNavigation().state !== "idle";
+  const enviado = useNavigation().formData;
+  const [parado, setParado] = useState<FormData | null>(null);
+  useEffect(() => vigiarIdaAApple(window, document, () => setParado(enviado ?? null)), [enviado]);
+  const { excluindo, encerrando, ficouNaPagina } = envioDaConta(enviado, parado);
   const { voltaDaApple, comApple, sessaoMudou, tela } = loaderData;
   // O administrador único não exclui nem sem a Apple: aí fica só o erro, com o botão de sempre.
-  const semApple = Boolean(voltaDaApple) && voltaDaApple !== "administrador_unico";
-  const falha = actionData && "falha" in actionData ? actionData.falha : null;
-  const aviso = sessaoMudou ? t.excluir.sessaoMudou : voltaDaApple ? t.excluir.voltaDaApple[voltaDaApple] : null;
+  const semApple = ficouNaPagina || (Boolean(voltaDaApple) && voltaDaApple !== "administrador_unico");
+  const falha = !ficouNaPagina && actionData && "falha" in actionData ? actionData.falha : null;
+  const aviso = ficouNaPagina
+    ? t.excluir.janelaDaAppleFechou
+    : sessaoMudou
+      ? t.excluir.sessaoMudou
+      : voltaDaApple
+        ? t.excluir.voltaDaApple[voltaDaApple]
+        : null;
   const paragrafoDoAviso = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     paragrafoDoAviso.current?.focus();
@@ -202,8 +217,8 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
         ) : null}
         <Form method="post">
           <input type="hidden" name="intencao" value="revogar_dispositivos" />
-          <button type="submit" disabled={excluindo} className={classeDoSecundario}>
-            {excluindo ? t.dispositivos.encerrando : t.dispositivos.botao}
+          <button type="submit" disabled={encerrando} className={classeDoSecundario}>
+            {encerrando ? t.dispositivos.encerrando : t.dispositivos.botao}
           </button>
         </Form>
       </section>
