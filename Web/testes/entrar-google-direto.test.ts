@@ -362,7 +362,7 @@ describe("uso único", () => {
 });
 
 describe("a sessão aberta de outra pessoa não é trocada (login CSRF)", () => {
-  it("outro site manda o id_token do atacante ao navegador da Ana: ela continua dentro", async () => {
+  it("outro site manda o id_token do atacante ao navegador da Ana, que não pediu entrada: o state barra", async () => {
     const atacante = await new Navegador().ida();
     const ana = new Navegador();
     ana.sessao("ana");

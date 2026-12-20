@@ -148,6 +148,33 @@ try {
     (estatico?.headers.get("cache-control") ?? "").includes("immutable"),
     String(estatico?.headers.get("cache-control")),
   );
+
+  // Volta direta do Google (variáveis do ambiente de teste): o POST de outro site tem de atravessar o porteiro, o React
+  // Router e a rota até ser recusado pela própria rota (303). 403 seria o porteiro; 400, o React Router; 500, um erro.
+  const state = "s".repeat(43);
+  const voltaDoGoogle = async (caminho, corpo) => {
+    const resposta = await fetch(`${BASE}${caminho}`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        Origin: "https://accounts.google.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: `__Host-frila-google-direto=${state}.${"n".repeat(43)}`,
+      },
+      body: corpo,
+    });
+    return `${resposta.status} ${resposta.headers.get("location") ?? ""} ${/__Host-frila-google-direto=;/.test(resposta.headers.get("set-cookie") ?? "") ? "apagou" : "manteve"}`;
+  };
+  for (const [nome, corpo, esperado] of [
+    ["cancelamento com o state certo volta com a mensagem e encerra", `state=${state}&error=access_denied`, "303 /app/entrar?erro=google_cancelado apagou"],
+    ["state errado é recusado sem apagar a transação", "state=outro&error=access_denied", "303 /app/entrar?erro=google_recusado manteve"],
+    ["corpo acima do limite é recusado", `state=${state}&error=access_denied&x=${"a".repeat(200_000)}`, "303 /app/entrar?erro=google_recusado manteve"],
+  ]) {
+    const veio = await voltaDoGoogle("/app/entrar/google/retorno", corpo);
+    confere(`volta do Google: ${nome}`, veio === esperado, veio);
+  }
+  const outraRota = await voltaDoGoogle("/app/entrar", "email=x");
+  confere("POST de outro site em outra rota continua barrado", outraRota.startsWith("403"), outraRota);
 } catch (erro) {
   confere("teste de fumaça rodou até o fim", false, String(erro));
 } finally {
