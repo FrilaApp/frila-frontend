@@ -4,6 +4,7 @@ export default [
   index("rotas/inicio.tsx"),
   route("entrar", "rotas/entrar.tsx"),
   // Login social (OAuth PKCE via autenticar-social). Só funciona no DEV com APPLE_ENTRAR / GOOGLE_ENTRAR = "ligado".
+  // Com GOOGLE_DIRETO_CLIENT_ID, o Google vai e volta direto, sem o endereço do Supabase (servidor/google-direto.ts).
   route("entrar/apple", "rotas/entrar-apple.ts"),
   route("entrar/apple/retorno", "rotas/entrar-apple-retorno.ts"),
   route("entrar/google", "rotas/entrar-google.ts"),

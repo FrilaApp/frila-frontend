@@ -28,6 +28,11 @@
 		// "ligado" mostra o "Entrar com Google" e liga as rotas /entrar/google. SÓ no dev: no env "producao" a variável
 		// não existe (vars não herdam), e sem ela o botão some e as rotas recusam (testes/entrar-google.test.ts confere).
 		"GOOGLE_ENTRAR": "ligado",
+		// client_id do cliente web do Google no frila-dev (público: aparece no endereço do login; não é o segredo). Com ele a
+		// entrada vai direto ao Google e volta a <endereço do Worker>/app/entrar/google/retorno, sem passar pelo endereço do
+		// Supabase (app/servidor/google-direto.ts). Esse endereço de volta tem de estar no cliente, no Google Cloud. SÓ no dev.
+		// Sem a variável, a entrada volta ao caminho pelo Supabase.
+		"GOOGLE_DIRETO_CLIENT_ID": "949809644766-okcrr7r58u0g41v9bkikqung3570848d.apps.googleusercontent.com",
 		// Id da chave do secret IP_VISITANTE_HMAC (^[a-z0-9]{1,16}$): vai no cabeçalho de assinatura do IP do visitante.
 		"IP_VISITANTE_HMAC_ID": "a1",
 		// "ligado" expõe "Continuar com a Apple" na entrada e habilita /entrar/apple só no DEV (ausente em produção).
