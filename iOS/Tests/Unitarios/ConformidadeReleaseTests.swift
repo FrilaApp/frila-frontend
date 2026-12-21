@@ -1,4 +1,5 @@
 import Foundation
+import FrilaDados
 import Testing
 
 /// Testes de conformidade estática de release e entitlements (Cartões aAQflYu8 e AkupeSBi).
@@ -82,7 +83,10 @@ struct ConformidadeReleaseTests {
     func googleDiretoSoNaBeta() throws {
         let chave = "FRILA_GOOGLE_CLIENT_ID_IOS"
         #expect(try Self.valores(de: chave, em: "Configurations/Shared.xcconfig") == [""])
-        #expect(try Self.valores(de: chave, em: "Configurations/Prod.xcconfig").isEmpty, "A loja não pode ligar a entrada direta sem decisão de sócio")
+        let prod = try Self.valores(de: chave, em: "Configurations/Prod.xcconfig")
+        #expect(prod == [""], "Prod deve declarar explicitamente o cliente vazio")
+        let id = try #require(prod.first)
+        #expect(SupabaseApiCliente.clienteGoogleDireto(infoDictionary: [chave: id]) == nil)
         #expect(try Self.valores(de: chave, em: "Configurations/Beta.xcconfig") == [
             "949809644766-vhebboq8at80j8p2eti0kgslvk2d1ikh.apps.googleusercontent.com",
         ])
