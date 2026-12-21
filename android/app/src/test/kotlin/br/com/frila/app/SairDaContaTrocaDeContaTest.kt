@@ -11,12 +11,15 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -36,11 +39,17 @@ import kotlin.reflect.jvm.isAccessible
  * #789 (risco alto: sessão). Com o grafo de produção: a conta A entra, sai pelo caminho real do app
  * ("Sair" do perfil, exclusão concluída), a conta B entra no mesmo processo. Toda chamada depois da
  * saída usa só o token de B, e o que era da sessão de A (cliente Ktor, corrotinas da sessão) some.
- * Só o motor HTTP é trocado por um [MockEngine], para ler o cabeçalho `Authorization` de cada pedido.
+ * Única exceção: o "Sair" pede ao Auth, em segundo plano, a revogação da própria sessão de A.
+ * Só o motor HTTP é trocado por um [MockEngine], para ler o caminho e o `Authorization` de cada pedido.
  */
 class SairDaContaTrocaDeContaTest : KoinTest {
 
-    private val autorizacoes: MutableList<String?> = Collections.synchronizedList(mutableListOf())
+    private data class Pedido(val metodo: HttpMethod, val caminho: String, val escopo: String?, val autorizacao: String?)
+
+    private val pedidos: MutableList<Pedido> = Collections.synchronizedList(mutableListOf())
+
+    /** O logout sai em segundo plano: pode chegar antes, entre ou depois dos pedidos da conta B. */
+    private val logoutRecebido = CompletableDeferred<Unit>()
 
     private val moduloLocalizacaoFalso = module {
         single<ProvedorDeLocalizacao> { mockk(relaxed = true) }
@@ -55,7 +64,14 @@ class SairDaContaTrocaDeContaTest : KoinTest {
                     apiKey = "chave-anonima-de-teste",
                     armazenamentoDeSessao = get(),
                     engine = MockEngine { pedido ->
-                        autorizacoes += pedido.headers[HttpHeaders.Authorization]
+                        val caminho = pedido.url.encodedPath
+                        pedidos += Pedido(
+                            pedido.method,
+                            caminho,
+                            pedido.url.parameters["scope"],
+                            pedido.headers[HttpHeaders.Authorization],
+                        )
+                        if (caminho == CAMINHO_DO_LOGOUT) logoutRecebido.complete(Unit)
                         respond("{}", HttpStatusCode.OK)
                     },
                 )
@@ -108,7 +124,17 @@ class SairDaContaTrocaDeContaTest : KoinTest {
         chamarApi()
         chamarApi()
 
-        assertEquals(listOf("Bearer access-A", "Bearer access-B", "Bearer access-B"), autorizacoes.toList())
+        withTimeout(5_000) { logoutRecebido.await() }
+        // Tudo que não é o logout conta como pedido à API: nenhum deles pode levar o token de A depois da saída.
+        val (logouts, pedidosDaApi) = pedidos.toList().partition { it.caminho == CAMINHO_DO_LOGOUT }
+        assertEquals(
+            listOf("Bearer access-A", "Bearer access-B", "Bearer access-B"),
+            pedidosDaApi.map { it.autorizacao },
+        )
+        assertEquals(
+            listOf(Pedido(HttpMethod.Post, CAMINHO_DO_LOGOUT, "local", "Bearer access-A")),
+            logouts,
+        )
     }
 
     @Test
@@ -132,6 +158,10 @@ class SairDaContaTrocaDeContaTest : KoinTest {
         assertTrue(clienteDeA.estaFechado, "o cliente Ktor da conta excluída tem de ser fechado")
         sessao.salvarSessao(sessao("B"))
         chamarApi()
-        assertEquals(listOf("Bearer access-A", "Bearer access-B"), autorizacoes.toList())
+        assertEquals(listOf("Bearer access-A", "Bearer access-B"), pedidos.toList().map { it.autorizacao })
+    }
+
+    private companion object {
+        const val CAMINHO_DO_LOGOUT = "/auth/v1/logout"
     }
 }
