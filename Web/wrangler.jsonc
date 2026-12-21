@@ -30,7 +30,7 @@
 		"GOOGLE_ENTRAR": "ligado",
 		// client_id do cliente web do Google no frila-dev (público: aparece no endereço do login; não é o segredo). Com ele a
 		// entrada vai direto ao Google e volta a <endereço do Worker>/app/entrar/google/retorno, sem passar pelo endereço do
-		// Supabase (app/servidor/google-direto.ts). Esse endereço de volta tem de estar no cliente, no Google Cloud. SÓ no dev.
+		// Supabase (app/servidor/google-direto.ts). Esse endereço de volta tem de estar no cliente, no Google Cloud.
 		// Sem a variável, a entrada volta ao caminho pelo Supabase.
 		"GOOGLE_DIRETO_CLIENT_ID": "949809644766-okcrr7r58u0g41v9bkikqung3570848d.apps.googleusercontent.com",
 		// Id da chave do secret IP_VISITANTE_HMAC (^[a-z0-9]{1,16}$): vai no cabeçalho de assinatura do IP do visitante.
@@ -83,6 +83,9 @@
 			},
 			"vars": {
 				"AMBIENTE": "producao",
+				// Cliente Web público de frila-prod. Sem GOOGLE_ENTRAR, o botão e as rotas continuam desligados.
+				// Antes de ativar, autorizar https://frilabr.com/app/entrar/google/retorno no Google Cloud.
+				"GOOGLE_DIRETO_CLIENT_ID": "310549873568-782oujs1ern20evk8hu88lgl9hgnhu96.apps.googleusercontent.com",
 				// Ligada no Prod em 17/11/2026 (pedido 2026-11-17-02). Para desligar: "0" (mostra a página "em breve").
 				"WEB_LIGADA": "1",
 				"VAGA_PUBLICA_NO_INDICE": "0",
