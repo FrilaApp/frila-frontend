@@ -79,17 +79,24 @@ struct ConformidadeReleaseTests {
         #expect(!projeto.contains(chave))
     }
 
-    @Test("Entrada direta com o Google: só a Beta traz o cliente, e nenhum build registra esquema de URL")
-    func googleDiretoSoNaBeta() throws {
+    @Test("Beta e Prod têm clientes Google distintos e a entrada social continua desligada em Prod")
+    func clientesGoogleDistintosComLoginDesligadoEmProd() throws {
         let chave = "FRILA_GOOGLE_CLIENT_ID_IOS"
         #expect(try Self.valores(de: chave, em: "Configurations/Shared.xcconfig") == [""])
+        let beta = try Self.valores(de: chave, em: "Configurations/Beta.xcconfig")
+        #expect(beta == ["949809644766-vhebboq8at80j8p2eti0kgslvk2d1ikh.apps.googleusercontent.com"])
         let prod = try Self.valores(de: chave, em: "Configurations/Prod.xcconfig")
-        #expect(prod == [""], "Prod deve declarar explicitamente o cliente vazio")
+        #expect(prod == ["310549873568-hdgq7mhvg3076irsqtpnns3emmv5elie.apps.googleusercontent.com"])
         let id = try #require(prod.first)
-        #expect(SupabaseApiCliente.clienteGoogleDireto(infoDictionary: [chave: id]) == nil)
-        #expect(try Self.valores(de: chave, em: "Configurations/Beta.xcconfig") == [
-            "949809644766-vhebboq8at80j8p2eti0kgslvk2d1ikh.apps.googleusercontent.com",
-        ])
+        #expect(id != beta.first)
+
+        let chaveSocial = "FRILA_LOGIN_SOCIAL_RELEASE"
+        let valores = try Self.valores(de: chaveSocial, em: "Configurations/Prod.xcconfig")
+        #expect(valores == ["NO"])
+        let info = [chave: id, chaveSocial: try #require(valores.first)]
+        let cliente = try #require(SupabaseApiCliente.clienteGoogleDireto(infoDictionary: info))
+        #expect(cliente.id == id)
+        #expect(!SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: info))
 
         let projeto = try String(contentsOf: Self.raiz.appending(path: "project.yml"), encoding: .utf8)
         #expect(!projeto.contains(chave))
