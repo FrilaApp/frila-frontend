@@ -120,6 +120,78 @@ extension SupabaseApiCliente {
         return try await executarConclusaoSocial(payload: payload, provedorEsperado: provedor)
     }
 
+    /// Só o app de teste traz `FRILA_GOOGLE_CLIENT_ID_IOS` (Beta.xcconfig); sem ela, vale o caminho pelo Supabase.
+    public static func clienteGoogleDireto(
+        infoDictionary: [String: Any] = Bundle.main.infoDictionary ?? [:]
+    ) -> ClienteGoogleIOS? {
+        (infoDictionary["FRILA_GOOGLE_CLIENT_ID_IOS"] as? String).flatMap(ClienteGoogleIOS.init(id:))
+    }
+
+    public var clienteGoogleDireto: ClienteGoogleIOS? {
+        Self.clienteGoogleDireto()
+    }
+
+    /// Entrada direta com o Google: troca o código por `id_token` em `oauth2.googleapis.com` e conclui pelo mesmo fluxo
+    /// `id_token` da Apple. Da resposta do Google só se lê o `id_token`; nada dela é guardado nem vai a log.
+    public func entrarComGoogleDireto(
+        codigo: String,
+        transacao: TransacaoGoogleDireta
+    ) async throws -> ResultadoEntradaSocial {
+        let idToken = try await trocarCodigoComGoogle(codigo: codigo, transacao: transacao)
+        guard transacao.aceita(idToken: idToken) else {
+            throw ErroEntradaSocial.tokenRecusadoNoAparelho
+        }
+        let payload = RequisicaoSocialIdToken(
+            provedor: ProvedorSocial.google.rawValue,
+            fluxo: "id_token",
+            plataforma: "ios",
+            idToken: idToken,
+            nonce: transacao.nonce
+        )
+        return try await executarConclusaoSocial(payload: payload, provedorEsperado: .google)
+    }
+
+    private func trocarCodigoComGoogle(codigo: String, transacao: TransacaoGoogleDireta) async throws -> String {
+        var req = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        req.httpMethod = "POST"
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.httpShouldHandleCookies = false
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        req.httpBody = Self.formulario([
+            ("client_id", transacao.cliente.id),
+            ("code", codigo),
+            ("code_verifier", transacao.verifier),
+            ("grant_type", "authorization_code"),
+            ("redirect_uri", transacao.cliente.urlDeVolta.absoluteString),
+        ])
+        do {
+            let (dados, resposta) = try await sessaoHTTP.data(for: req)
+            // O corpo do erro do Google não é lido: ele pode repetir dados do pedido.
+            guard (resposta as? HTTPURLResponse)?.statusCode == 200 else {
+                throw ErroEntradaSocial.provedorIndisponivel
+            }
+            return try JSONDecoder().decode(RespostaDoTokenGoogle.self, from: dados).idToken
+        } catch let erroSocial as ErroEntradaSocial {
+            throw erroSocial
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let erroDeRede as URLError {
+            if erroDeRede.code == .cancelled { throw CancellationError() }
+            throw ErroEntradaSocial.rede
+        } catch {
+            throw ErroEntradaSocial.provedorIndisponivel
+        }
+    }
+
+    /// Só os caracteres livres da RFC 3986 passam sem escape: em formulário, um `+` solto viraria espaço.
+    private static func formulario(_ campos: [(String, String)]) -> Data {
+        let livres = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let pares = campos.map { nome, valor in
+            "\(nome)=\(valor.addingPercentEncoding(withAllowedCharacters: livres) ?? "")"
+        }
+        return Data(pares.joined(separator: "&").utf8)
+    }
+
     private func executarConclusaoSocial<T: Encodable & Sendable>(
         payload: T,
         provedorEsperado: ProvedorSocial
@@ -241,6 +313,14 @@ private struct RequisicaoSocialIdToken: Encodable, Sendable {
         case provedor, fluxo, plataforma
         case idToken = "id_token"
         case nonce
+    }
+}
+
+private struct RespostaDoTokenGoogle: Decodable {
+    let idToken: String
+
+    enum CodingKeys: String, CodingKey {
+        case idToken = "id_token"
     }
 }
 

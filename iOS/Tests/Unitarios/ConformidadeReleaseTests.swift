@@ -55,26 +55,45 @@ struct ConformidadeReleaseTests {
         #expect(conteudo.contains("Release-Prod: Configurations/Prod.xcconfig"), "Release-Prod deve usar Prod.xcconfig")
     }
 
+    /// Todas as atribuições da chave no arquivo, inclusive as condicionais ([sdk=...]).
+    private static func valores(de chave: String, em caminho: String) throws -> [String] {
+        let texto = try String(contentsOf: raiz.appending(path: caminho), encoding: .utf8)
+        let atribuicao = /^\s*(\w+)\s*(?:\[[^\]]*\])*\s*=(.*)$/
+        return texto.split(whereSeparator: \.isNewline).compactMap { linha in
+            guard let achado = String(linha).wholeMatch(of: atribuicao), achado.output.1 == chave else { return nil }
+            let semComentario = String(achado.output.2).components(separatedBy: "//")[0]
+            return semComentario.trimmingCharacters(in: .whitespaces)
+        }
+    }
+
     @Test("Login social em Release: só a Beta liga; Shared, Prod e project.yml não ligam")
     func loginSocialSoNaBeta() throws {
-        // Todas as atribuições da chave no arquivo, inclusive as condicionais ([sdk=...]).
-        func valores(_ caminho: String) throws -> [String] {
-            let texto = try String(contentsOf: Self.raiz.appending(path: caminho), encoding: .utf8)
-            let atribuicao = /^\s*FRILA_LOGIN_SOCIAL_RELEASE\s*(?:\[[^\]]*\])*\s*=(.*)$/
-            return texto.split(whereSeparator: \.isNewline).compactMap { linha in
-                guard let achado = String(linha).wholeMatch(of: atribuicao) else { return nil }
-                let semComentario = String(achado.output.1).components(separatedBy: "//")[0]
-                return semComentario.trimmingCharacters(in: .whitespaces)
-            }
-        }
-
-        #expect(try valores("Configurations/Shared.xcconfig") == ["NO"])
-        #expect(try valores("Configurations/Prod.xcconfig") == ["NO"], "A loja não pode ligar o login social sem decisão de sócio")
-        #expect(try valores("Configurations/Beta.xcconfig") == ["YES"])
+        let chave = "FRILA_LOGIN_SOCIAL_RELEASE"
+        #expect(try Self.valores(de: chave, em: "Configurations/Shared.xcconfig") == ["NO"])
+        #expect(try Self.valores(de: chave, em: "Configurations/Prod.xcconfig") == ["NO"], "A loja não pode ligar o login social sem decisão de sócio")
+        #expect(try Self.valores(de: chave, em: "Configurations/Beta.xcconfig") == ["YES"])
 
         // Um ajuste no project.yml venceria o xcconfig sem aparecer nas linhas acima.
         let projeto = try String(contentsOf: Self.raiz.appending(path: "project.yml"), encoding: .utf8)
-        #expect(!projeto.contains("FRILA_LOGIN_SOCIAL_RELEASE"))
+        #expect(!projeto.contains(chave))
+    }
+
+    @Test("Entrada direta com o Google: só a Beta traz o cliente, e nenhum build registra esquema de URL")
+    func googleDiretoSoNaBeta() throws {
+        let chave = "FRILA_GOOGLE_CLIENT_ID_IOS"
+        #expect(try Self.valores(de: chave, em: "Configurations/Shared.xcconfig") == [""])
+        #expect(try Self.valores(de: chave, em: "Configurations/Prod.xcconfig").isEmpty, "A loja não pode ligar a entrada direta sem decisão de sócio")
+        #expect(try Self.valores(de: chave, em: "Configurations/Beta.xcconfig") == [
+            "949809644766-vhebboq8at80j8p2eti0kgslvk2d1ikh.apps.googleusercontent.com",
+        ])
+
+        let projeto = try String(contentsOf: Self.raiz.appending(path: "project.yml"), encoding: .utf8)
+        #expect(!projeto.contains(chave))
+
+        let dados = try Data(contentsOf: Self.raiz.appending(path: "Sources/App/Info.plist"))
+        let plist = try #require(try PropertyListSerialization.propertyList(from: dados, format: nil) as? [String: Any])
+        #expect(plist[chave] as? String == "$(FRILA_GOOGLE_CLIENT_ID_IOS)")
+        #expect(plist["CFBundleURLTypes"] == nil)
     }
 
     @Test("PrivacyInfo.xcprivacy declara ausência de rastreamento (NSPrivacyTracking = false e domínios vazios)")
