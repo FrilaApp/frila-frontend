@@ -186,16 +186,39 @@ jobs:
           FRILA_RELEASE_KEY_PASSWORD: ${{ secrets.FRILA_RELEASE_KEY_PASSWORD }}
           FRILA_SUPABASE_PROD_URL: ${{ secrets.FRILA_SUPABASE_PROD_URL }}
           FRILA_SUPABASE_PROD_PUBLISHABLE_KEY: ${{ secrets.FRILA_SUPABASE_PROD_PUBLISHABLE_KEY }}
+          GITHUB_REF: ${{ github.ref }}
         run: |
+          EXIGE_ASSINATURA="false"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            EXIGE_ASSINATURA="true"
+            export FRILA_EXIGE_ASSINATURA_RELEASE="true"
+          fi
           if [ -n "$FRILA_RELEASE_KEYSTORE_BASE64" ]; then
             echo "Keystore de release configurado via segredos. Decodificando..."
-            echo "$FRILA_RELEASE_KEYSTORE_BASE64" | base64 --decode > /tmp/release.keystore
+            umask 077
+            printf '%s' "$FRILA_RELEASE_KEYSTORE_BASE64" | base64 --decode > /tmp/release.keystore
             trap "rm -f /tmp/release.keystore" EXIT
+            if [ ! -s /tmp/release.keystore ]; then
+              echo "::error::FRILA_RELEASE_KEYSTORE_BASE64 decodificou para arquivo vazio."
+              exit 1
+            fi
             export FRILA_RELEASE_KEYSTORE_PATH="/tmp/release.keystore"
+          elif [ "$EXIGE_ASSINATURA" = "true" ]; then
+            echo "::error::Tag de release ($GITHUB_REF) exige FRILA_RELEASE_KEYSTORE_BASE64, FRILA_RELEASE_KEYSTORE_PASSWORD, FRILA_RELEASE_KEY_ALIAS e FRILA_RELEASE_KEY_PASSWORD."
+            exit 1
           else
             echo "Segredos de release ausentes (pendente de configuração por pessoa). Gerando artefato sem assinar."
           fi
           ./gradlew --no-daemon bundleRelease
+          if [ -n "${FRILA_RELEASE_KEYSTORE_PATH:-}" ] || [ "$EXIGE_ASSINATURA" = "true" ]; then
+            AAB="app/build/outputs/bundle/release/app-release.aab"
+            jarsigner -verify "$AAB" >/dev/null
+            if jarsigner -verify -verbose -certs "$AAB" | grep -qi "Android Debug"; then
+              echo "::error::AAB de release assinado com chave de debug (Android Debug)."
+              exit 1
+            fi
+            echo "Assinatura do AAB de release verificada com sucesso."
+          fi
           if [ -f "/tmp/release.keystore" ]; then
             rm -f /tmp/release.keystore
           fi
