@@ -41,6 +41,9 @@ public enum ErroEntradaSocial: Error, Equatable, Sendable {
     case conflitoDeIdentidade
     case provedorIndisponivel
     case callbackInvalido
+    /// Token do Google recusado ainda no aparelho (destinatário, emissor, validade ou nonce). Só para diagnóstico:
+    /// na tela é a mesma mensagem de `callbackInvalido`.
+    case tokenRecusadoNoAparelho
     case limiteExcedido
     case rede
 }

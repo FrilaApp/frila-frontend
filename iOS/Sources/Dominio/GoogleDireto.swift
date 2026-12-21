@@ -87,6 +87,9 @@ public struct TransacaoGoogleDireta: Sendable {
         return codigo
     }
 
+    /// Folga para relógio de aparelho um pouco adiantado. O servidor confere `exp` de novo, no relógio dele.
+    public static let folgaDoRelogio: TimeInterval = 5 * 60
+
     /// O conteúdo do token é mesmo para nós, para este pedido e ainda vale?
     public func aceita(idToken: String, agora: Date = .now) -> Bool {
         let partes = idToken.split(separator: ".", omittingEmptySubsequences: false)
@@ -98,7 +101,7 @@ public struct TransacaoGoogleDireta: Sendable {
         return ["https://accounts.google.com", "accounts.google.com"].contains(conteudo.iss)
             && conteudo.aud == cliente.id
             && (conteudo.azp == nil || conteudo.azp == cliente.id)
-            && conteudo.exp > agora.timeIntervalSince1970
+            && conteudo.exp + Self.folgaDoRelogio > agora.timeIntervalSince1970
             && conteudo.nonce == SegurancaOAuthSocial.sha256Hex(nonce)
     }
 }

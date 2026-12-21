@@ -353,7 +353,7 @@ public final class EntradaComSenhaViewModel {
                 localized: "Sem conexão no momento. Tente novamente em instantes.",
                 bundle: bundleApresentacao
             )
-        case .callbackInvalido, .provedorIndisponivel:
+        case .callbackInvalido, .tokenRecusadoNoAparelho, .provedorIndisponivel:
             erro = String(
                 localized: "Não foi possível concluir a entrada agora. Tente novamente ou use e-mail e senha.",
                 bundle: bundleApresentacao

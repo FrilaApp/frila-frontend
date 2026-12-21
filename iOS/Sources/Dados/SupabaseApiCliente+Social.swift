@@ -139,7 +139,7 @@ extension SupabaseApiCliente {
     ) async throws -> ResultadoEntradaSocial {
         let idToken = try await trocarCodigoComGoogle(codigo: codigo, transacao: transacao)
         guard transacao.aceita(idToken: idToken) else {
-            throw ErroEntradaSocial.callbackInvalido
+            throw ErroEntradaSocial.tokenRecusadoNoAparelho
         }
         let payload = RequisicaoSocialIdToken(
             provedor: ProvedorSocial.google.rawValue,

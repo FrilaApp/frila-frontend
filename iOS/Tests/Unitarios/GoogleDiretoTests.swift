@@ -143,7 +143,8 @@ struct TransacaoGoogleDiretaTests {
             "iss": "https://accounts.google.com.exemplo.test",
             "aud": "999-outro.apps.googleusercontent.com",
             "azp": "999-outro.apps.googleusercontent.com",
-            "exp": Int(agoraDeTeste.timeIntervalSince1970),
+            // Vencido há mais que a folga do relógio.
+            "exp": Int(agoraDeTeste.timeIntervalSince1970 - TransacaoGoogleDireta.folgaDoRelogio),
             // O original, em vez do resumo.
             "nonce": transacao.nonce,
         ]
@@ -152,6 +153,16 @@ struct TransacaoGoogleDiretaTests {
         if campo != "azp" {
             #expect(try !transacao.aceita(idToken: tokenSintetico(transacao, sem: campo), agora: agoraDeTeste))
         }
+    }
+
+    @Test("Relógio do aparelho adiantado até 5 minutos: o token ainda vale; além disso, não")
+    func relogioAdiantado() throws {
+        let transacao = try novaTransacao()
+        // Token emitido agora, com validade de 1 h, num aparelho com o relógio adiantado.
+        let token = try tokenSintetico(transacao)
+        let exp = agoraDeTeste.addingTimeInterval(3600)
+        #expect(transacao.aceita(idToken: token, agora: exp.addingTimeInterval(4 * 60 + 59)))
+        #expect(!transacao.aceita(idToken: token, agora: exp.addingTimeInterval(5 * 60)))
     }
 
     @Test("Token de outra tentativa, ou que nem é token, é recusado")
@@ -236,6 +247,15 @@ struct EntradaGoogleDiretaViewModelTests {
         #expect(api.codigos.isEmpty)
     }
 
+    @Test("Token recusado no aparelho mostra a mesma mensagem de hoje")
+    func tokenRecusadoNaTela() async throws {
+        let api = ApiGoogleDireto()
+        api.falha = .tokenRecusadoNoAparelho
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: NavegadorDeMentira { url, _ in try voltaDoGoogle(para: url) })
+        #expect(await vm.entrarComGoogle() == nil)
+        #expect(vm.erro == "Não foi possível concluir a entrada agora. Tente novamente ou use e-mail e senha.")
+    }
+
     @Test("Com o login social desligado, o cliente no build não mostra nem abre nada")
     func desligado() async {
         let api = ApiGoogleDireto()
@@ -303,7 +323,7 @@ struct EntradaGoogleDiretaRedeTests {
         let transacao = try novaTransacao()
         let alheio = try tokenSintetico(novaTransacao(), agora: .now)
         RedeDeMentira.preparar { _ in (200, #"{"id_token":"\#(alheio)"}"#) }
-        await #expect(throws: ErroEntradaSocial.callbackInvalido) {
+        await #expect(throws: ErroEntradaSocial.tokenRecusadoNoAparelho) {
             try await cliente().entrarComGoogleDireto(codigo: "cod-1234", transacao: transacao)
         }
         #expect(RedeDeMentira.pedidos.map(\.url) == ["https://oauth2.googleapis.com/token"])
@@ -354,6 +374,7 @@ private final class NavegadorDeMentira: ProvedorUIAutenticacaoSocial {
 
 private final class ApiGoogleDireto: ApiClienteEncaminhador, @unchecked Sendable {
     var ligado = true
+    var falha: ErroEntradaSocial?
     private(set) var codigos: [String] = []
     private(set) var transacoes: [TransacaoGoogleDireta] = []
     private(set) var passouPeloSupabase = false
@@ -369,6 +390,7 @@ private final class ApiGoogleDireto: ApiClienteEncaminhador, @unchecked Sendable
     override func entrarComGoogleDireto(codigo: String, transacao: TransacaoGoogleDireta) async throws -> ResultadoEntradaSocial {
         codigos.append(codigo)
         transacoes.append(transacao)
+        if let falha { throw falha }
         return ResultadoEntradaSocial(provedor: .google, email: "ana@frila.test")
     }
 
