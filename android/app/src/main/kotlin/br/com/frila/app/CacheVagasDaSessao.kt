@@ -100,6 +100,11 @@ internal class SessaoComCacheVagas(
     /** C0-8: soma um a cada sessão apagada (token recusado, Sair, exclusão), para a navegação voltar à entrada. */
     val encerramentos: StateFlow<Int> = _encerramentos.asStateFlow()
 
+    /** Captura e apaga a mesma sessão, sem deixar login ou refresh intercalar as duas operações. */
+    fun retirarSessao(): Sessao? = synchronized(cache) {
+        origem.obterSessao()?.also { limparSessao() }
+    }
+
     override fun limparSessao() = synchronized(cache) {
         try {
             try { cache.limpar() } catch (_: FotoDaContaAnteriorNaoSaiuException) { /* a pessoa sai; a gravação da próxima sessão é que barra */ }

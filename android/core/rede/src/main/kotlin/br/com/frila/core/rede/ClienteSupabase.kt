@@ -301,6 +301,13 @@ class ClienteSupabase(
 
     fun urlCompleta(caminho: String): String = "$baseUrl$caminho"
 
+    /** Só a sessão cujo bearer veio do Sair. Sem Auth automático, refresh ou token da próxima conta. */
+    suspend fun encerrarSessaoAtual(tokenDeAcesso: String): HttpStatusCode =
+        httpSemCredenciais.post(urlCompleta("/auth/v1/logout?scope=local")) {
+            header("apikey", apiKey)
+            header(HttpHeaders.Authorization, "Bearer $tokenDeAcesso")
+        }.status
+
     /** Monta a URL de uma RPC do Supabase: `/rest/v1/rpc/<nome>` (POST escreve, GET lê). */
     fun urlRpc(nome: String): String = urlCompleta("/rest/v1/rpc/$nome")
 
