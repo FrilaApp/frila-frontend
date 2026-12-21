@@ -510,14 +510,16 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     }
     /** #789: o "Sair" e a exclusão do perfil passam pelo coordenador, que fecha o cliente Ktor da conta que saiu. */
     viewModel {
+        val coordenadorDeLogout = get<CoordenadorDeLogout>()
         PerfilViewModel(
             get(),
             get(),
-            get<CoordenadorDeLogout>(),
+            coordenadorDeLogout,
             preferenciasNotificacao = get(),
             servicoConta = get(),
             exportarMeusDados = get<ServicoConta>()::exportarMeusDados,
             revogarDispositivos = get<ServicoAutenticacao>()::revogarDispositivos,
+            sairDaConta = coordenadorDeLogout::sairDaConta,
         )
     }
     viewModel { VerificacaoIdentidadeViewModel(get()) }

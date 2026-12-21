@@ -52,6 +52,7 @@ class PerfilViewModel(
     private val servicoConta: ServicoConta? = null,
     val exportarMeusDados: suspend () -> ByteArray = { requireNotNull(servicoConta).exportarMeusDados() },
     private val revogarDispositivos: (suspend () -> Int)? = null,
+    private val sairDaConta: () -> Unit = armazenamentoDeSessao::limparSessao,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -224,9 +225,9 @@ class PerfilViewModel(
         }
     }
 
-    /** RN15: encerra a sessão local. Não chama a rede — logout é só limpar o que ficou no aparelho. */
+    /** RN15: aciona a saída explícita sem esperar a rede. */
     fun aoDeslogar() {
-        armazenamentoDeSessao.limparSessao()
+        sairDaConta()
     }
 
     /**

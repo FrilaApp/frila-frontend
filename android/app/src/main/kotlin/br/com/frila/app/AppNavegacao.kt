@@ -401,8 +401,8 @@ fun rotaInicial(armazenamentoDeSessao: ArmazenamentoDeSessao, biometriaHabilitad
 @Composable
 fun AppNavegacao(
     /**
-     * #789: o padrão é o [CoordenadorDeLogout], porque as saídas desta navegação (conta suspensa, "outra conta"
-     * no desbloqueio) chamam `limparSessao()` aqui, e só o coordenador fecha o cliente Ktor da conta que saiu.
+     * #789: o padrão é o [CoordenadorDeLogout], que fecha o cliente Ktor da conta que saiu e, no Sair
+     * explícito, solicita a revogação no Auth.
      * Grafo sem o coordenador (testes com Koin mínimo) usa o armazenamento; o de produção sempre o tem
      * (`KoinGrafoTest`), e o token em memória já não passa de uma conta a outra pelo próprio `ClienteSupabase`.
      */
@@ -523,6 +523,12 @@ fun AppNavegacao(
         navController.navigate(Rotas.ENTRADA) {
             popUpTo(0) { inclusive = true }
         }
+    }
+
+    fun sairDaConta() {
+        val coordenador = armazenamentoDeSessao as? CoordenadorDeLogout
+        if (coordenador != null) coordenador.sairDaConta() else armazenamentoDeSessao.limparSessao()
+        irParaEntrada()
     }
 
     // RN: o voltar do detalhe da vaga. Aberto por link, sem tela embaixo, leva às vagas em vez de esvaziar a pilha.
@@ -1639,7 +1645,7 @@ fun AppNavegacao(
                             if (destino != null) navController.navigate(destino) { popUpTo(Rotas.DOCUMENTO) { inclusive = true } }
                         }
                         br.com.frila.feature.conta.TelaDocumentoPendente(vm,
-                            aoSair = { armazenamentoDeSessao.limparSessao(); irParaEntrada() },
+                            aoSair = ::sairDaConta,
                             aoExcluir = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) })
                     } else {
                         LaunchedEffect(Unit) {
@@ -1689,10 +1695,7 @@ fun AppNavegacao(
                         }
                         abrirForaDoApp(intent, AvisoDeAberturaExterna.semEmail(email))
                     },
-                    aoSair = {
-                        armazenamentoDeSessao.limparSessao()
-                        irParaEntrada()
-                    },
+                    aoSair = ::sairDaConta,
                 )
             }
 

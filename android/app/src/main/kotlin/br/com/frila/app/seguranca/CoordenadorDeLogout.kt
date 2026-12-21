@@ -1,10 +1,12 @@
 package br.com.frila.app.seguranca
 
 import android.content.Context
+import br.com.frila.app.SessaoComCacheVagas
 import br.com.frila.core.rede.GestorClienteKtor
 import br.com.frila.core.rede.ServicoDispositivo
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.feature.perfil.CompressorDeFotoPerfil
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
@@ -48,7 +50,7 @@ class CoordenadorDeLogout(
     /** Token FCM atual do aparelho; `null` (ou sem provedor) pula a chamada remota, como no iOS. */
     private val provedorDeTokenFcm: (suspend () -> String?)? = null,
     private val tempoMaximoRemocaoMs: Long = TEMPO_MAXIMO_REMOCAO_PADRAO_MS,
-    /** C0-10: onde roda o `remover_dispositivo` do Sair, depois da limpeza local. Sem escopo, o Sair só limpa o aparelho. */
+    /** Escopo de aplicação para as tentativas remotas após a limpeza local. */
     private val escopoDaRemocao: CoroutineScope? = null,
     /** Só o motivo, nunca o token nem a sessão (o app manda ao Log). */
     private val registrarFalha: (String) -> Unit = {},
@@ -80,14 +82,26 @@ class CoordenadorDeLogout(
 
     /**
      * Intercepta a limpeza de sessão delegada para garantir a execução coordenada
-     * de todos os expurgos seguros locais (RN15 / LGPD). É por aqui que passa o Sair do Perfil (e "outra conta" e
-     * conta suspensa): limpa o aparelho na hora, porque a tela navega logo depois, e então pede `remover_dispositivo`
-     * em segundo plano com o token de acesso de quem saiu, guardado antes (C0-10).
+     * de todos os expurgos seguros locais (RN15 / LGPD). Mantém o desligamento do push para as demais
+     * saídas locais. O Sair explícito também pede revogação no Auth, via [sairDaConta].
      */
     override fun limparSessao() {
         val tokenDeAcesso = armazenamentoDeSessao.obterSessao()?.accessToken
         deslogar()
-        if (tokenDeAcesso != null) removerDispositivoEmSegundoPlano(tokenDeAcesso)
+        if (tokenDeAcesso != null) encerrarRemotoEmSegundoPlano(tokenDeAcesso)
+    }
+
+    /**
+     * Limpa o aparelho antes da rede. Pede uma vez o desligamento do push e a revogação desta sessão.
+     * Offline ou falha remota deixam a revogação sem confirmação. Sem fila, refresh ou persistência de credenciais.
+     */
+    fun sairDaConta() {
+        val sessao = when (val armazenamento = armazenamentoDeSessao) {
+            is SessaoComCacheVagas -> armazenamento.retirarSessao()
+            else -> armazenamento.obterSessao()?.takeIf { armazenamento.limparSeRefreshTokenIgual(it.refreshToken) }
+        } ?: return
+        completarSeAindaSemSessao()
+        encerrarRemotoEmSegundoPlano(sessao.accessToken, encerrarNoAuth = true)
     }
 
     /**
@@ -102,28 +116,39 @@ class CoordenadorDeLogout(
         val tokenDeAcesso = armazenamentoDeSessao.obterSessao()?.accessToken
         if (!armazenamentoDeSessao.limparSeRefreshTokenIgual(esperado)) return false
         completarSeAindaSemSessao()
-        if (tokenDeAcesso != null) removerDispositivoEmSegundoPlano(tokenDeAcesso)
+        if (tokenDeAcesso != null) encerrarRemotoEmSegundoPlano(tokenDeAcesso)
         return true
     }
 
-    /** Só uma tentativa, com prazo: falha (rede, API, token do FCM) vira [registrarFalha] e nunca lança. */
-    private fun removerDispositivoEmSegundoPlano(tokenDeAcesso: String) {
+    private fun encerrarRemotoEmSegundoPlano(tokenDeAcesso: String, encerrarNoAuth: Boolean = false) {
         val escopo = escopoDaRemocao ?: return
-        val servico = servicoDispositivo ?: return
-        val provedor = provedorDeTokenFcm ?: return
         escopo.launch {
-            try {
-                withTimeout(tempoMaximoRemocaoMs) {
+            val servico = servicoDispositivo
+            val provedor = provedorDeTokenFcm
+            if (servico != null && provedor != null) {
+                tentarRemoto("remover_dispositivo") {
                     val tokenFcm = provedor()
                     if (!tokenFcm.isNullOrBlank()) servico.removerDispositivo(tokenFcm, tokenDeAcesso)
                 }
-            } catch (_: TimeoutCancellationException) {
-                registrarFalha("remover_dispositivo passou do prazo de ${tempoMaximoRemocaoMs / 1000} s")
-            } catch (cancelado: CancellationException) {
-                throw cancelado
-            } catch (erro: Exception) {
-                registrarFalha("remover_dispositivo falhou: ${erro::class.simpleName}")
             }
+            if (encerrarNoAuth && gestorClienteKtor != null) {
+                tentarRemoto("logout no Auth") {
+                    val status = gestorClienteKtor.clienteAtual.encerrarSessaoAtual(tokenDeAcesso)
+                    if (!status.isSuccess()) registrarFalha("logout no Auth respondeu HTTP ${status.value}")
+                }
+            }
+        }
+    }
+
+    private suspend fun tentarRemoto(operacao: String, executar: suspend () -> Unit) {
+        try {
+            withTimeout(tempoMaximoRemocaoMs) { executar() }
+        } catch (_: TimeoutCancellationException) {
+            registrarFalha("$operacao passou do prazo de ${tempoMaximoRemocaoMs / 1000} s")
+        } catch (cancelado: CancellationException) {
+            throw cancelado
+        } catch (erro: Exception) {
+            registrarFalha("$operacao falhou: ${erro::class.simpleName}")
         }
     }
 
