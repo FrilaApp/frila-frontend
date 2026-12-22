@@ -23,10 +23,14 @@ public enum EstadoDoPagamentoDoProfissional: String, CaseIterable, Sendable {
 /// O Pix que a Casa copia. O código nunca aparece em log, falha de teste ou `dump`.
 public struct PixDoPagamento: Equatable, Sendable {
     public let copiaECola: String
+    /// Quanto faltava quando o servidor respondeu. É o que conta o prazo no aparelho.
+    public let segundosRestantes: Int
+    /// Só para mostrar o horário: comparar com o relógio do aparelho erraria se ele estivesse errado.
     public let expiraEm: Date
 
-    public init(copiaECola: String, expiraEm: Date) {
+    public init(copiaECola: String, segundosRestantes: Int, expiraEm: Date) {
         self.copiaECola = copiaECola
+        self.segundosRestantes = segundosRestantes
         self.expiraEm = expiraEm
     }
 }
@@ -38,10 +42,12 @@ public struct RespostaDoPagamentoDaCasa: Equatable, Sendable {
     public let taxaCentavos: Int?
     public let totalCentavos: Int?
     public let pix: PixDoPagamento?
+    public let valorDevolvidoCentavos: Int?
     public let atualizadoEm: Date?
 
     public init(estado: String?, diariaCentavos: Int?, taxaCentavos: Int?, totalCentavos: Int?,
-                pix: PixDoPagamento? = nil, atualizadoEm: Date?) {
+                pix: PixDoPagamento? = nil, valorDevolvidoCentavos: Int? = nil, atualizadoEm: Date?) {
+        self.valorDevolvidoCentavos = valorDevolvidoCentavos
         self.estado = estado
         self.diariaCentavos = diariaCentavos
         self.taxaCentavos = taxaCentavos
@@ -71,6 +77,8 @@ public struct PagamentoDaCasa: Equatable, Sendable {
     public let total: Dinheiro
     /// Presente em `aguardandoPagamento`, e só nele.
     public let pix: PixDoPagamento?
+    /// O que o servidor informou, sem comparar com o total. Só existe em `devolvido`, e mesmo lá pode faltar.
+    public let valorDevolvido: Dinheiro?
     public let atualizadoEm: Date
 
     /// Nulo quando a resposta não dá para mostrar com segurança: estado desconhecido, campo ausente ou incoerente.
@@ -81,13 +89,15 @@ public struct PagamentoDaCasa: Equatable, Sendable {
               let total = resposta.totalCentavos, total >= diaria, total >= taxa,
               let atualizadoEm = resposta.atualizadoEm,
               (resposta.pix != nil) == (estado == .aguardandoPagamento),
-              resposta.pix.map({ !$0.copiaECola.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) ?? true
+              resposta.pix.map({ $0.segundosRestantes >= 0 && !$0.copiaECola.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) ?? true,
+              resposta.valorDevolvidoCentavos.map({ $0 > 0 }) ?? true
         else { return nil }
         self.estado = estado
         self.diaria = Dinheiro(centavos: diaria)
         self.taxa = Dinheiro(centavos: taxa)
         self.total = Dinheiro(centavos: total)
         self.pix = resposta.pix
+        self.valorDevolvido = estado == .devolvido ? resposta.valorDevolvidoCentavos.map(Dinheiro.init(centavos:)) : nil
         self.atualizadoEm = atualizadoEm
     }
 }
@@ -108,9 +118,10 @@ public struct PagamentoDoProfissional: Equatable, Sendable {
 }
 
 /// De onde as telas leem o pagamento. Hoje só existe a implementação simulada; a real espera o contrato aprovado.
+/// Resposta nula é turno sem pagamento: em quais momentos ele existe é o servidor que decide.
 public protocol FonteDoPagamento: Sendable {
-    func pagamentoDaCasa(turnoID: UUID) async throws -> RespostaDoPagamentoDaCasa
-    func pagamentoDoProfissional(turnoID: UUID) async throws -> RespostaDoPagamentoDoProfissional
+    func pagamentoDaCasa(turnoID: UUID) async throws -> RespostaDoPagamentoDaCasa?
+    func pagamentoDoProfissional(turnoID: UUID) async throws -> RespostaDoPagamentoDoProfissional?
 }
 
 // Valores e Pix ficam fora de qualquer texto gerado: interpolação, `print`, `dump` e mensagem de falha.

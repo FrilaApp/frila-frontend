@@ -248,6 +248,7 @@ struct TelaTurnoDoContratante: View {
     /// O código de chegada (0.2.68): só existe com a chave `checkin_por_codigo` ligada; sem ela, a tela é a de hoje.
     @State private var codigoDaCasa: CodigoDaCasaViewModel?
     @State private var mostrarConfirmacaoDeSaida = false
+    @State private var temPagamento = false
     let viewModel: AcompanhamentoViewModel
     let turnoID: UUID
     let api: (any ApiCliente)?
@@ -269,6 +270,7 @@ struct TelaTurnoDoContratante: View {
     var body: some View {
         conteudoDaTela
             .sheet(isPresented: $mostrarConfirmacaoDeSaida) { confirmacaoDeSaida }
+            .procurandoPagamento(turnoID: turnoID, lado: .casa, tem: $temPagamento)
     }
 
     @ViewBuilder
@@ -365,7 +367,7 @@ struct TelaTurnoDoContratante: View {
 
         grupoDeChegada(turno)
 
-        EntradaDoPagamento(turnoID: turnoID, lado: .casa)
+        if temPagamento { EntradaDoPagamento(turnoID: turnoID, lado: .casa) }
 
         cartaoAvaliacao(turno)
 

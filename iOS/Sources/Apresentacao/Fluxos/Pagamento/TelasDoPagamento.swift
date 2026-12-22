@@ -5,22 +5,24 @@ import UIKit
 /// O pagamento do turno para a Casa: situação, valores que o servidor mandou e o Pix enquanto espera o pagamento.
 struct TelaPagamentoDaCasa: View {
     @State private var viewModel: PagamentoDaCasaViewModel
-    @Environment(\.scenePhase) private var fase
 
     init(turnoID: UUID, fonte: any FonteDoPagamento) {
         _viewModel = State(initialValue: PagamentoDaCasaViewModel(turnoID: turnoID, fonte: fonte) { UIPasteboard.general.string = $0 })
     }
 
     var body: some View {
-        FolhaDoPagamento(leitor: viewModel.leitor, atualizar: viewModel.carregar) { pagamento in
+        FolhaDoPagamento(leitor: viewModel.leitor, atualizar: viewModel.carregar, retomar: viewModel.retomar) { pagamento in
             let situacao = TextosDoPagamento.situacao(pagamento.estado)
             CartaoDaSituacao(selo: situacao.selo, estilo: pagamento.estado.estilo, explicacao: situacao.explicacao)
             FrilaGrupoDeLinhas(linhasComIcone: false) {
                 LinhaDeValor(rotulo: TextosDoPagamento.diaria, valor: pagamento.diaria)
                 LinhaDeValor(rotulo: TextosDoPagamento.taxa, valor: pagamento.taxa)
                 LinhaDeValor(rotulo: TextosDoPagamento.total, valor: pagamento.total, destaque: true)
+                if let devolvido = pagamento.valorDevolvido {
+                    LinhaDeValor(rotulo: TextosDoPagamento.valorDevolvido, valor: devolvido, destaque: true)
+                }
             }
-            if pagamento.pix != nil { blocoDoPix }
+            if let pix = pagamento.pix { blocoDoPix(pix) }
         }
         .task {
             await viewModel.carregar()
@@ -29,13 +31,9 @@ struct TelaPagamentoDaCasa: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-        // Quem paga sai para o app do banco: ao voltar, a tela lê de novo.
-        .onChange(of: fase) { antes, depois in
-            if depois == .active, antes != .active { Task { await viewModel.carregar() } }
-        }
     }
 
-    @ViewBuilder private var blocoDoPix: some View {
+    private func blocoDoPix(_ pix: PixDoPagamento) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             if viewModel.segundosDoPix > 0 {
                 let tempo = Duration.seconds(viewModel.segundosDoPix)
@@ -45,6 +43,10 @@ struct TelaPagamentoDaCasa: View {
                 .font(FrilaTipo.apoio.monospacedDigit())
                 .foregroundStyle(FrilaCor.textoSecundario)
                 .accessibilityIdentifier("validade-do-pix")
+                Text(verbatim: TextosDoPagamento.venceEm(FormatadorFrila().dataEHora(pix.expiraEm)))
+                    .font(FrilaTipo.apoio)
+                    .foregroundStyle(FrilaCor.textoSecundario)
+                    .fixedSize(horizontal: false, vertical: true)
                 if viewModel.copiado {
                     AvisoFrila(verbatim: TextosDoPagamento.pixCopiado, tom: .informativo)
                         .accessibilityIdentifier("pix-copiado")
@@ -69,7 +71,7 @@ struct TelaPagamentoDoProfissional: View {
     }
 
     var body: some View {
-        FolhaDoPagamento(leitor: leitor, atualizar: leitor.carregar) { pagamento in
+        FolhaDoPagamento(leitor: leitor, atualizar: leitor.carregar, retomar: leitor.retomar) { pagamento in
             let situacao = TextosDoPagamento.situacao(pagamento.estado)
             CartaoDaSituacao(selo: situacao.selo, estilo: pagamento.estado.estilo, explicacao: situacao.explicacao)
             FrilaGrupoDeLinhas(linhasComIcone: false) {
@@ -84,8 +86,10 @@ struct TelaPagamentoDoProfissional: View {
 private struct FolhaDoPagamento<Pagamento: Equatable & Sendable, Conteudo: View>: View {
     let leitor: LeitorDoPagamento<Pagamento>
     let atualizar: @MainActor () async -> Void
+    let retomar: @MainActor () async -> Void
     @ViewBuilder let conteudo: (Pagamento) -> Conteudo
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var fase
 
     var body: some View {
         NavigationStack {
@@ -117,6 +121,10 @@ private struct FolhaDoPagamento<Pagamento: Equatable & Sendable, Conteudo: View>
             .background(FrilaCor.fundo)
             // O gesto de puxar cancela a tarefa dele; a leitura roda numa Task própria.
             .refreshable { await Task { await atualizar() }.value }
+            // Quem paga sai para o app do banco: ao voltar, a tela lê de novo.
+            .onChange(of: fase) { antes, depois in
+                if depois == .active, antes != .active { Task { await retomar() } }
+            }
             .accessibilityIdentifier("tela-pagamento")
             .navigationTitle(Text(verbatim: TextosDoPagamento.titulo))
             .navigationBarTitleDisplayMode(.inline)

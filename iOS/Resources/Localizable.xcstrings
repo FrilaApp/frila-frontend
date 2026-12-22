@@ -18099,6 +18099,26 @@
           }
         }
       }
+    },
+    "Vence em %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vence em %@"
+          }
+        }
+      }
+    },
+    "Valor devolvido": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valor devolvido"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

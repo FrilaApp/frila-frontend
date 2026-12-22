@@ -6,12 +6,12 @@ import Testing
 struct PagamentoDoTurnoTests {
     private let agora = Date(timeIntervalSince1970: 1_800_000_000)
     private let codigo = "00020126-pix-sintetico"
-    private var pix: PixDoPagamento { PixDoPagamento(copiaECola: codigo, expiraEm: agora.addingTimeInterval(900)) }
+    private var pix: PixDoPagamento { PixDoPagamento(copiaECola: codigo, segundosRestantes: 900, expiraEm: agora.addingTimeInterval(900)) }
 
     private func casa(_ estado: String?, diaria: Int? = 20_000, taxa: Int? = 2_000, total: Int? = 22_000,
-                      pix: PixDoPagamento? = nil, em: Date? = Date(timeIntervalSince1970: 1)) -> PagamentoDaCasa? {
+                      pix: PixDoPagamento? = nil, devolvido: Int? = nil, em: Date? = Date(timeIntervalSince1970: 1)) -> PagamentoDaCasa? {
         PagamentoDaCasa(.init(estado: estado, diariaCentavos: diaria, taxaCentavos: taxa, totalCentavos: total,
-                              pix: pix, atualizadoEm: em))
+                              pix: pix, valorDevolvidoCentavos: devolvido, atualizadoEm: em))
     }
 
     @Test func cadaEstadoDaCasaETodosOsValoresVemDoServidor() {
@@ -56,9 +56,24 @@ struct PagamentoDoTurnoTests {
 
     @Test func pixSoExisteAguardandoPagamento() {
         #expect(casa("aguardando_pagamento") == nil, "sem Pix não há o que pagar")
-        #expect(casa("aguardando_pagamento", pix: .init(copiaECola: " \n", expiraEm: agora)) == nil)
+        #expect(casa("aguardando_pagamento", pix: .init(copiaECola: " \n", segundosRestantes: 900, expiraEm: agora)) == nil)
         #expect(casa("pago", pix: pix) == nil)
+        #expect(casa("aguardando_pagamento", pix: .init(copiaECola: codigo, segundosRestantes: -1, expiraEm: agora)) == nil)
+        #expect(casa("aguardando_pagamento", pix: .init(copiaECola: codigo, segundosRestantes: 0, expiraEm: agora)) != nil)
         #expect(casa("aguardando_pagamento", pix: pix)?.pix?.copiaECola == codigo)
+    }
+
+    @Test func valorDevolvidoEOQueOServidorInformar() {
+        #expect(casa("devolvido")?.estado == .devolvido, "sem o valor, continua devolvido")
+        #expect(casa("devolvido")?.valorDevolvido == nil)
+        for valor in [1, 20_000, 22_000, 30_000] {
+            #expect(casa("devolvido", devolvido: valor)?.valorDevolvido?.centavos == valor, "sem comparar com o total")
+        }
+        #expect(casa("devolvido", devolvido: 0) == nil)
+        #expect(casa("devolvido", devolvido: -1) == nil)
+        let emAndamento = casa("devolucao_em_andamento", devolvido: 22_000)
+        #expect(emAndamento != nil)
+        #expect(emAndamento?.valorDevolvido == nil, "em andamento ainda não voltou nada")
     }
 
     @Test func pixEValoresNaoAparecemEmTexto() throws {

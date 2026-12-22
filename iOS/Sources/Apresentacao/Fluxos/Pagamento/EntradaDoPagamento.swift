@@ -13,12 +13,50 @@ public extension EnvironmentValues {
     }
 }
 
+enum LadoDoPagamento {
+    case casa, profissional
+
+    /// Se o servidor mandou pagamento para este turno. Com a chave desligada não pergunta; nulo é leitura que falhou.
+    func temPagamento(turnoID: UUID, fonte: (any FonteDoPagamento)?) async -> Bool? {
+        guard let fonte else { return false }
+        do {
+            switch self {
+            case .casa: return try await fonte.pagamentoDaCasa(turnoID: turnoID) != nil
+            case .profissional: return try await fonte.pagamentoDoProfissional(turnoID: turnoID) != nil
+            }
+        } catch {
+            return nil
+        }
+    }
+}
+
+private struct ProcuraDoPagamento: ViewModifier {
+    let turnoID: UUID
+    let lado: LadoDoPagamento
+    @Binding var tem: Bool
+    @Environment(\.fonteDoPagamento) private var fonte
+    @Environment(\.scenePhase) private var fase
+
+    func body(content: Content) -> some View {
+        content.task(id: fase == .active) {
+            guard fase == .active else { return }
+            // Falha não esconde a linha que já estava na tela.
+            if let resposta = await lado.temPagamento(turnoID: turnoID, fonte: fonte) { tem = resposta }
+        }
+    }
+}
+
+extension View {
+    /// Pergunta, ao abrir a tela do turno e ao voltar para ela, se há pagamento para mostrar.
+    func procurandoPagamento(turnoID: UUID, lado: LadoDoPagamento, tem: Binding<Bool>) -> some View {
+        modifier(ProcuraDoPagamento(turnoID: turnoID, lado: lado, tem: tem))
+    }
+}
+
 /// O único caminho para as telas do pagamento. Com a chave desligada não desenha nada, e a tela do turno fica como é.
 struct EntradaDoPagamento: View {
-    enum Lado { case casa, profissional }
-
     let turnoID: UUID
-    let lado: Lado
+    let lado: LadoDoPagamento
     @Environment(\.fonteDoPagamento) private var fonte
     @State private var aberta = false
 

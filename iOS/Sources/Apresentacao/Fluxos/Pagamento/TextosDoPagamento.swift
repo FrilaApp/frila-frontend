@@ -17,6 +17,7 @@ enum TextosDoPagamento {
     static let diaria = String(localized: "Diária", bundle: bundleApresentacao)
     static let taxa = String(localized: "Taxa do Frila", bundle: bundleApresentacao)
     static let total = String(localized: "Total", bundle: bundleApresentacao)
+    static let valorDevolvido = String(localized: "Valor devolvido", bundle: bundleApresentacao)
     static let seuValor = String(localized: "Seu valor", bundle: bundleApresentacao)
 
     static let copiarPix = String(localized: "Copiar código Pix", bundle: bundleApresentacao)
@@ -24,6 +25,10 @@ enum TextosDoPagamento {
     static let pixNoZero = String(localized: "O prazo deste Pix terminou no seu aparelho. Atualize antes de pagar.", bundle: bundleApresentacao)
     static func validade(_ tempo: String) -> String {
         String(format: String(localized: "Vale por mais %@", bundle: bundleApresentacao), tempo)
+    }
+
+    static func venceEm(_ quando: String) -> String {
+        String(format: String(localized: "Vence em %@", bundle: bundleApresentacao), quando)
     }
 
     static func situacao(_ estado: EstadoDoPagamentoDaCasa) -> (selo: String, explicacao: String) {
