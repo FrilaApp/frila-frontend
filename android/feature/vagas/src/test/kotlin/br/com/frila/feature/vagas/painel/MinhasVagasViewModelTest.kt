@@ -481,7 +481,10 @@ class MinhasVagasViewModelTest {
 
         assertEquals(listOf(TurnoDoItem("a", "Ana"), TurnoDoItem("b", null)), vm.itens().single().turnos)
         // Quem não tem botão de turno mostra o pagamento no próprio cartão da vaga, mesmo a cancelada que já teve turno.
-        assertEquals(listOf("c", "d", "e"), vm.itens().single().posicoesSemTurnoNaTela)
+        assertEquals(
+            listOf(PosicaoSemTurno("c"), PosicaoSemTurno("d", "Duda"), PosicaoSemTurno("e", "Eva")),
+            vm.itens().single().posicoesSemTurnoNaTela,
+        )
         assertEquals(1, vm.estado.value.leiturasDaLista)
     }
 

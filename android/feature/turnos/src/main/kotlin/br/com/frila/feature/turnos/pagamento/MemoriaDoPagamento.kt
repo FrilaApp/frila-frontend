@@ -24,7 +24,14 @@ import kotlinx.coroutines.launch
 class MemoriaDoPagamento internal constructor(private val escopo: CoroutineScope, comPagamento: List<String> = emptyList()) {
     /** Chave perguntada para a posição com pagamento; vazio é "não há". */
     private val respostas = mutableStateMapOf<String, String>().apply { comPagamento.chunked(2).forEach { put(it[0], it[1]) } }
+    private val nomes = mutableStateMapOf<String, String>()
     private val pedidos = mutableMapOf<String, Job>()
+
+    internal fun nome(chave: String): String? = nomes[chave]
+
+    internal fun anotarNome(chave: String, nome: String?) {
+        if (nome == null) nomes.remove(chave) else nomes[chave] = nome
+    }
 
     /** Muda quando as respostas deixam de valer: os cartões na tela perguntam de novo. */
     internal var versao by mutableIntStateOf(0)

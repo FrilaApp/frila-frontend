@@ -6,9 +6,14 @@ import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -218,6 +223,98 @@ class TelasDoPagamentoTest {
         rule.onNodeWithText(TextosDoPagamento.PRAZO_DO_PIX_ENCERRADO).assertExists()
         rule.onNodeWithTag("outro-pagamento-em-analise").assertExists()
         assertEquals(0, contar(TextosDoPagamento.COPIAR_PIX))
+    }
+
+    private fun comOutro(estado: String, pixPor: Int? = null) =
+        casa(estado, pixPor = pixPor, devolvido = 10_000).copy(outroPagamentoEmAnalise = true)
+
+    private fun abrirComOutro(estado: String, pixPor: Int? = null) {
+        montar(FonteDeTeste(casa = { comOutro(estado, pixPor) }), LadoDoPagamento.CASA)
+        abrir()
+    }
+
+    @Test
+    fun `outro pagamento com pix a pagar diz que so este pix confirma`() {
+        abrirComOutro("aguardando_pagamento", pixPor = 900)
+        assertEquals(1, contar("Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma."))
+        assertEquals(0, contar("Outro pagamento desta vaga está em análise. Não pague de novo."))
+    }
+
+    @Test
+    fun `outro pagamento em outro estado manda nao pagar de novo`() {
+        abrirComOutro("pago")
+        assertEquals(1, contar("Outro pagamento desta vaga está em análise. Não pague de novo."))
+        assertEquals(0, contar("Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma."))
+        // Todos os outros estados passam pela mesma escolha, mesmo que um Pix sobre no contador.
+        for (estado in EstadoDoPagamentoDaCasa.entries - EstadoDoPagamentoDaCasa.AGUARDANDO_PAGAMENTO) {
+            val atual = PagamentoDaCasa.de(comOutro(estado.codigo).copy(posicaoId = "p1"))!!
+            assertEquals(estado.codigo, "Outro pagamento desta vaga está em análise. Não pague de novo.", TextosDoPagamento.outroEmAnalise(atual, prazoEncerrado = false))
+        }
+    }
+
+    @Test
+    fun `outro pagamento na tolerancia manda nao pagar de novo`() {
+        abrirComOutro("aguardando_pagamento")
+        assertEquals(1, contar("Outro pagamento desta vaga está em análise. Não pague de novo."))
+        assertEquals(0, contar("Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma."))
+    }
+
+    @Test
+    fun `outro pagamento com o prazo zerado no aparelho troca a frase`() {
+        abrirComOutro("aguardando_pagamento", pixPor = 0)
+        assertEquals(1, contar("Outro pagamento desta vaga está em análise. Não pague de novo."))
+        assertEquals(0, contar("Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma."))
+    }
+
+    @Test
+    fun `o prazo que acaba com a tela aberta troca a frase`() {
+        val atual = PagamentoDaCasa.de(comOutro("aguardando_pagamento", pixPor = 10).copy(posicaoId = "p1"))!!
+        var pix by mutableStateOf(EstadoDoPix(segundos = 1))
+        rule.setContent { FrilaTheme { Column { PagamentoDaCasaNaTela(atual, pix) {} } } }
+        assertEquals(1, contar("Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma."))
+        pix = EstadoDoPix(segundos = 0)
+        rule.waitForIdle()
+        assertEquals(1, contar("Outro pagamento desta vaga está em análise. Não pague de novo."))
+        assertEquals(0, contar("Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma."))
+    }
+
+    @Test
+    fun `outro pagamento nao aparece para o profissional em estado nenhum`() {
+        rule.setContent {
+            FrilaTheme {
+                Column {
+                    EstadoDoPagamentoDoProfissional.entries.forEach {
+                        PagamentoDoProfissionalNaTela(PagamentoDoProfissional.de(dele(it.codigo, posicao = "p1"))!!)
+                    }
+                }
+            }
+        }
+        assertEquals(0, contar("Outro pagamento"))
+        assertEquals(0, contar("pagamento anterior"))
+    }
+
+    @Test
+    fun `duas posicoes em estados diferentes, cada linha diz de quem e`() {
+        val respostas = ArrayDeque(
+            listOf(casa("pago").copy(favorecidoNome = "Ana"), casa("em_analise").copy(favorecidoNome = "Bia")),
+        )
+        val fonte = FonteDeTeste(casa = { respostas.removeFirst() })
+        rule.setContent {
+            FrilaTheme {
+                CompositionLocalProvider(LocalFonteDoPagamento provides fonte) {
+                    val memoria = lembrarMemoriaDoPagamento()
+                    Column {
+                        EntradaDoPagamento("p1", LadoDoPagamento.CASA, memoria = memoria, identificar = true)
+                        EntradaDoPagamento("p2", LadoDoPagamento.CASA, memoria = memoria, identificar = true, nomeNaVaga = "Bia da vaga")
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val linhas = rule.onAllNodesWithTag("abrir-pagamento")
+        // O nó é um só por linha: título e nome são lidos juntos pelo leitor de tela.
+        linhas[0].assertTextContains(TextosDoPagamento.TITULO).assertTextContains("Ana")
+        linhas[1].assertTextContains(TextosDoPagamento.TITULO).assertTextContains("Bia da vaga")
     }
 
     @Test

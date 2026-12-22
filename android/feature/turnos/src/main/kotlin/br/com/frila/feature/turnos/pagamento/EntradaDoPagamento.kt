@@ -23,9 +23,9 @@ enum class LadoDoPagamento {
     ;
 
     /** Se o servidor mandou pagamento para esta posição; nulo é leitura que falhou. */
-    internal suspend fun temPagamento(posicaoId: String, fonte: FonteDoPagamento): Boolean? = semFalhar {
+    internal suspend fun temPagamento(posicaoId: String, fonte: FonteDoPagamento, aoLerNome: (String?) -> Unit = {}): Boolean? = semFalhar {
         when (this) {
-            CASA -> fonte.pagamentoDaCasa(posicaoId) != null
+            CASA -> fonte.pagamentoDaCasa(posicaoId).also { aoLerNome(it?.favorecidoNome) } != null
             PROFISSIONAL -> fonte.pagamentoDoProfissional(posicaoId) != null
         }
     }
@@ -53,14 +53,18 @@ fun EntradaDoPagamento(
     lado: LadoDoPagamento,
     modifier: Modifier = Modifier,
     memoria: MemoriaDoPagamento = lembrarMemoriaDoPagamento(),
+    /** Onde há várias linhas, cada uma diz de quem é: o nome que a vaga já mostra ou, na posição aberta, o do pagamento. */
+    identificar: Boolean = false,
+    nomeNaVaga: String? = null,
 ) {
     val fonte = LocalFonteDoPagamento.current ?: return
     LaunchedEffect(posicaoId, fonte, memoria, memoria.versao) {
         memoria.perguntar(posicaoId) {
-            lado.temPagamento(posicaoId, fonte)?.let { if (it) posicaoId else SEM_PAGAMENTO }
+            lado.temPagamento(posicaoId, fonte) { memoria.anotarNome(posicaoId, it) }?.let { if (it) posicaoId else SEM_PAGAMENTO }
         }
     }
-    memoria.posicao(posicaoId)?.let { LinhaDoPagamento(it, lado, fonte, modifier) }
+    val nome = if (identificar) nomeNaVaga ?: memoria.nome(posicaoId) else null
+    memoria.posicao(posicaoId)?.let { LinhaDoPagamento(it, lado, fonte, modifier, nome) }
 }
 
 /** A entrada do profissional na candidatura, antes do turno. Só aparece depois de a cobrança dele existir. */
@@ -79,13 +83,19 @@ fun PagamentoDaCandidatura(
 }
 
 @Composable
-private fun LinhaDoPagamento(posicaoId: String, lado: LadoDoPagamento, fonte: FonteDoPagamento, modifier: Modifier) {
+private fun LinhaDoPagamento(
+    posicaoId: String,
+    lado: LadoDoPagamento,
+    fonte: FonteDoPagamento,
+    modifier: Modifier,
+    nome: String? = null,
+) {
     var aberta by rememberSaveable(posicaoId) { mutableStateOf(false) }
     FrilaGrupoDeLinhas(modifier = modifier) {
         linha {
             FrilaLinhaDeNavegacao(
                 titulo = TextosDoPagamento.TITULO,
-                subtitulo = TextosDoPagamento.SUBTITULO_DA_ENTRADA,
+                subtitulo = nome ?: TextosDoPagamento.SUBTITULO_DA_ENTRADA,
                 aoClicar = { aberta = true },
                 modifier = Modifier.testTag("abrir-pagamento"),
             )

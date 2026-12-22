@@ -43,6 +43,9 @@ enum class ErroMinhasVagas(val mensagem: String, val podeTentarDeNovo: Boolean) 
 data class TurnoDoItem(val posicaoId: String, val nomeProfissional: String?)
 
 /** Uma vaga como a lista a mostra: o painel já lido, classificado e com as contagens feitas. */
+/** Uma posição sem botão de turno, e quem está nela quando o painel diz. */
+data class PosicaoSemTurno(val posicaoId: String, val nomeProfissional: String? = null)
+
 data class ItemMinhaVaga(
     val id: String,
     val funcao: String,
@@ -76,7 +79,7 @@ data class ItemMinhaVaga(
     /** Quantas posições a seleção deixou vazias e dá para republicar em urgência (0.2.41). Zero esconde o atalho. */
     val republicavelEmUrgencia: Int = 0,
     /** Posições que não têm botão de turno: a cobrança nasce antes dele, e o dinheiro de uma cancelada segue visível. */
-    val posicoesSemTurnoNaTela: List<String> = emptyList(),
+    val posicoesSemTurnoNaTela: List<PosicaoSemTurno> = emptyList(),
 )
 
 /**
@@ -368,7 +371,7 @@ class MinhasVagasViewModel(
             posicoesAbertas = posicoes.count { it.estado == POSICAO_ABERTA },
             posicoesSemTurnoNaTela = posicoes
                 .filterNot { it.turnoId != null && (it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA) }
-                .map { it.id },
+                .map { PosicaoSemTurno(it.id, it.profissional?.nome) },
             emAtraso = posicoes.count { it.emAtraso },
             secao = secao,
             recemPublicada = vaga.id == vagaRecemPublicadaId,

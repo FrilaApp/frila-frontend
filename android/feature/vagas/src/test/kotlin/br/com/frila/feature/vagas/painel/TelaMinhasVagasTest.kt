@@ -106,9 +106,9 @@ class TelaMinhasVagasTest {
         rule.setContent {
             FrilaTheme {
                 ConteudoMinhasVagas(
-                    estado = sucesso(item("v1").copy(posicoesSemTurnoNaTela = listOf("p1", "p2"))),
+                    estado = sucesso(item("v1").copy(posicoesSemTurnoNaTela = listOf(PosicaoSemTurno("p1"), PosicaoSemTurno("p2")))),
                     nomeEstabelecimento = null,
-                    acoes = AcoesMinhasVagas(pagamentoDaPosicao = { pedidas += it }),
+                    acoes = AcoesMinhasVagas(pagamentoDaPosicao = { pedidas += it.posicaoId }),
                 )
             }
         }

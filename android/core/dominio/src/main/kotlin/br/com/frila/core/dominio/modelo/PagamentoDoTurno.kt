@@ -51,6 +51,8 @@ data class RespostaDoPagamentoDaCasa(
     /** Há outra cobrança desta posição, paga e em análise. */
     val outroPagamentoEmAnalise: Boolean? = false,
     val atualizadoEm: Instant?,
+    /** Nome de quem recebe, como a Casa o vê: a posição ainda aberta não o traz no painel. */
+    val favorecidoNome: String? = null,
 ) {
     override fun toString() = "RespostaDoPagamentoDaCasa(oculto)"
 }

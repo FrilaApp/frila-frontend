@@ -25,7 +25,9 @@ object TextosDoPagamento {
     const val COPIAR_PIX = "Copiar código Pix"
     const val PIX_COPIADO = "Código Pix copiado. Pague no app do seu banco."
     const val PIX_NO_ZERO = "O prazo deste Pix terminou no seu aparelho. Atualize antes de pagar."
-    const val OUTRO_EM_ANALISE = "Há outro pagamento desta posição em análise."
+    const val OUTRO_EM_ANALISE_COM_PIX =
+        "Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma."
+    const val OUTRO_EM_ANALISE_SEM_PIX = "Outro pagamento desta vaga está em análise. Não pague de novo."
     const val TURNO_NAO_CONFIRMADO = "O turno ainda não está confirmado."
     const val PRAZO_DO_PIX_ENCERRADO = "O prazo deste Pix terminou. Não pague com o código antigo."
     const val DEVOLVIDO_EM_PARTE = "%s voltaram para a Casa."
@@ -34,6 +36,14 @@ object TextosDoPagamento {
     const val VENCE_EM = "Vence em %s"
 
     class Situacao(val selo: String, val explicacao: String)
+
+    /** Só com um Pix que ainda dá para pagar a Casa ouve que é ele que confirma; em qualquer outro caso, não pague de novo. */
+    fun outroEmAnalise(atual: PagamentoDaCasa, prazoEncerrado: Boolean): String =
+        if (atual.estado == EstadoDoPagamentoDaCasa.AGUARDANDO_PAGAMENTO && atual.pix != null && !prazoEncerrado) {
+            OUTRO_EM_ANALISE_COM_PIX
+        } else {
+            OUTRO_EM_ANALISE_SEM_PIX
+        }
 
     /** Com o prazo encerrado (tolerância ou contador no zero), a explicação deixa de mandar copiar. */
     fun situacao(pagamento: PagamentoDaCasa, prazoEncerrado: Boolean): Situacao {

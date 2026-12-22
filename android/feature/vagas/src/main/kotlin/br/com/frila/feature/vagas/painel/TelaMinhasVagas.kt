@@ -82,7 +82,7 @@ data class AcoesMinhasVagas(
      */
     val aoAcompanharChamadas: ((vagaId: String) -> Unit)? = null,
     /** A entrada do pagamento na posição sem botão de turno. Quem monta a navegação a fornece; este módulo não a conhece. */
-    val pagamentoDaPosicao: (@Composable (posicaoId: String) -> Unit)? = null,
+    val pagamentoDaPosicao: (@Composable (PosicaoSemTurno) -> Unit)? = null,
 )
 
 /**
@@ -105,7 +105,7 @@ fun TelaMinhasVagas(
     aoRepublicarVaga: ((ItemMinhaVaga) -> Unit)? = null,
     aoRepublicarPosicoesRestantes: ((ItemMinhaVaga) -> Unit)? = null,
     aoAcompanharChamadas: ((vagaId: String) -> Unit)? = null,
-    pagamentoDaPosicao: (@Composable (posicaoId: String) -> Unit)? = null,
+    pagamentoDaPosicao: (@Composable (PosicaoSemTurno) -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
     LaunchedEffect(viewModel) { viewModel.carregar() }

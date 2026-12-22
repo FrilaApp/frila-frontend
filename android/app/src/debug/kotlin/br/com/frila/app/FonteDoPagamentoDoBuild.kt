@@ -55,6 +55,7 @@ internal class FonteDoPagamentoSimulada(
             },
             outroPagamentoEmAnalise = estado == "pago_com_outro",
             atualizadoEm = instante,
+            favorecidoNome = "Profissional simulado",
         )
     }
 

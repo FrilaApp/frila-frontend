@@ -1917,7 +1917,13 @@ fun AppNavegacao(
                     TelaMinhasVagas(
                         viewModel = viewModel,
                         pagamentoDaPosicao = {
-                            EntradaDoPagamento(posicaoId = it, lado = LadoDoPagamento.CASA, memoria = memoriaDoPagamento)
+                            EntradaDoPagamento(
+                                posicaoId = it.posicaoId,
+                                lado = LadoDoPagamento.CASA,
+                                memoria = memoriaDoPagamento,
+                                identificar = true,
+                                nomeNaVaga = it.nomeProfissional,
+                            )
                         },
                         // Com as abas da casa, Minhas vagas é raiz: sem voltar. Sem elas (aberta pelo Perfil), volta.
                         aoVoltar = if (papelDaRaiz is PapelDaRaiz.Contratante) null else ({ navController.popBackStack() }),

@@ -169,7 +169,11 @@ private fun UltimaLeitura(leitura: EstadoDaLeitura<*>, aoAtualizar: () -> Unit) 
 internal fun PagamentoDaCasaNaTela(pagamento: PagamentoDaCasa, pix: EstadoDoPix, aoCopiar: () -> Unit) {
     CartaoDaSituacao(TextosDoPagamento.situacao(pagamento, prazoEncerrado = pix.segundos == 0), pagamento.estado.estilo)
     if (pagamento.outroPagamentoEmAnalise) {
-        AvisoFrila(TomAviso.ALERTA, TextosDoPagamento.OUTRO_EM_ANALISE, Modifier.testTag("outro-pagamento-em-analise"))
+        AvisoFrila(
+            TomAviso.ALERTA,
+            TextosDoPagamento.outroEmAnalise(pagamento, prazoEncerrado = pix.segundos == 0),
+            Modifier.testTag("outro-pagamento-em-analise"),
+        )
     }
     FrilaGrupoDeLinhas {
         linha { LinhaDeValor(TextosDoPagamento.DIARIA, pagamento.diaria) }
