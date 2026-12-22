@@ -478,6 +478,7 @@ public struct TelaMinhasCandidaturas: View {
     }
 
     private typealias Textos = TextosDaCandidaturaEmSelecao
+    @State private var memoriaDoPagamento = MemoriaDoPagamento()
 
     public var body: some View {
         ScrollView {
@@ -490,7 +491,11 @@ public struct TelaMinhasCandidaturas: View {
         // O nome da raiz continua na barra, pequeno e sem repetir a aba, para o sistema e a voz (D-DS-14).
         .navigationTitle(Text(verbatim: Textos.titulo))
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await viewModel.atualizar() }
+        .refreshable {
+            await viewModel.atualizar()
+            memoriaDoPagamento.esquecer()
+        }
+        .esquecendoPagamento(memoriaDoPagamento, ao: viewModel.candidaturas)
         .task { if viewModel.estado == .ociosa { await viewModel.carregar() } }
         .atualizacaoAutomatica(.minhasCandidaturas, recarregar: viewModel.atualizarEmSilencio)
         .accessibilityIdentifier("tela-minhas-candidaturas")
@@ -555,7 +560,7 @@ public struct TelaMinhasCandidaturas: View {
                     .buttonStyle(EstiloDoCartaoDeVagaDoFeed())
                     .accessibilityIdentifier("candidatura-\(candidatura.id.uuidString)")
                     .accessibilityHint(dicaDeAcessibilidade(para: candidatura))
-                    if candidatura.turnoID == nil { PagamentoDaCandidatura(candidaturaID: candidatura.id) }
+                    if candidatura.turnoID == nil { PagamentoDaCandidatura(candidaturaID: candidatura.id, memoria: memoriaDoPagamento) }
                 }
             }
         }

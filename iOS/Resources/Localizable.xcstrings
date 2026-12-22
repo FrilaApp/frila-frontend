@@ -1,12 +1,22 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
-    "Há outro pagamento desta posição em análise.": {
+    "Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Há outro pagamento desta posição em análise."
+            "value": "Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma."
+          }
+        }
+      }
+    },
+    "Outro pagamento desta vaga está em análise. Não pague de novo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outro pagamento desta vaga está em análise. Não pague de novo."
           }
         }
       }

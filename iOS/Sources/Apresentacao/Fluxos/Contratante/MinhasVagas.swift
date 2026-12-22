@@ -873,6 +873,7 @@ private struct TelaDetalheVagaContratante: View {
     }
     @State private var perfilSelecionado: PerfilPublico?
     @State private var vagaParaRepublicar: VagaNoPainel?
+    @State private var memoriaDoPagamento = MemoriaDoPagamento()
     @State private var republicacaoConcluida = false
     @State private var cancelamento: CancelamentoViewModel?
     /// A chave `chamada_direta` do servidor (RN46), como nas outras entradas da chamada direta.
@@ -980,7 +981,10 @@ private struct TelaDetalheVagaContratante: View {
                             cartaoPosicao(posicao, bloqueado: bloqueado)
                         }
                         // A cobrança nasce antes do turno, e o bloqueio entre as partes não esconde o dinheiro.
-                        if !temBotaoDeTurno(posicao) { PagamentoDaPosicaoSemTurno(posicaoID: posicao.id) }
+                        if !temBotaoDeTurno(posicao) {
+                            PagamentoDaPosicaoSemTurno(posicaoID: posicao.id, nomeNaVaga: posicao.profissional?.nome,
+                                                       ocultarNome: bloqueado, memoria: memoriaDoPagamento)
+                        }
                     }
                 }
 
@@ -1020,6 +1024,7 @@ private struct TelaDetalheVagaContratante: View {
             .padding(.vertical, FrilaEspaco.bloco)
         }
         .background(FrilaCor.fundo.ignoresSafeArea())
+        .esquecendoPagamento(memoriaDoPagamento, ao: vaga)
         .sheet(item: $vagaParaRepublicar) { vaga in
             NavigationStack {
                 TelaRepublicarVaga(

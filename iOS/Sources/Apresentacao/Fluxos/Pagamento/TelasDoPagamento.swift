@@ -15,7 +15,7 @@ struct TelaPagamentoDaCasa: View {
             let situacao = TextosDoPagamento.situacao(pagamento, prazoEncerrado: viewModel.segundosDoPix == 0)
             CartaoDaSituacao(selo: situacao.selo, estilo: pagamento.estado.estilo, explicacao: situacao.explicacao)
             if pagamento.outroPagamentoEmAnalise {
-                AvisoFrila(verbatim: TextosDoPagamento.outroEmAnalise, tom: .alerta)
+                AvisoFrila(verbatim: TextosDoPagamento.outroEmAnalise(pagamento, prazoEncerrado: viewModel.segundosDoPix == 0), tom: .alerta)
                     .accessibilityIdentifier("outro-pagamento-em-analise")
             }
             FrilaGrupoDeLinhas(linhasComIcone: false) {

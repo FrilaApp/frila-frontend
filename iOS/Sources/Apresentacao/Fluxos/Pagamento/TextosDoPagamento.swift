@@ -18,7 +18,12 @@ enum TextosDoPagamento {
     static let taxa = String(localized: "Taxa do Frila", bundle: bundleApresentacao)
     static let total = String(localized: "Total", bundle: bundleApresentacao)
     static let valorDevolvido = String(localized: "Valor devolvido", bundle: bundleApresentacao)
-    static let outroEmAnalise = String(localized: "Há outro pagamento desta posição em análise.", bundle: bundleApresentacao)
+    static let outroEmAnaliseComPix = String(localized: "Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma.", bundle: bundleApresentacao)
+    static let outroEmAnaliseSemPix = String(localized: "Outro pagamento desta vaga está em análise. Não pague de novo.", bundle: bundleApresentacao)
+    /// Só com um Pix que ainda dá para pagar a Casa ouve que é ele que confirma; em qualquer outro caso, não pague de novo.
+    static func outroEmAnalise(_ atual: PagamentoDaCasa, prazoEncerrado: Bool) -> String {
+        atual.estado == .aguardandoPagamento && atual.pix != nil && !prazoEncerrado ? outroEmAnaliseComPix : outroEmAnaliseSemPix
+    }
     static let turnoNaoConfirmado = String(localized: "O turno ainda não está confirmado.", bundle: bundleApresentacao)
     static let prazoDoPixEncerrado = String(localized: "O prazo deste Pix terminou. Não pague com o código antigo.", bundle: bundleApresentacao)
     static let seuValor = String(localized: "Seu valor", bundle: bundleApresentacao)

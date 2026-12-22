@@ -52,11 +52,14 @@ public struct RespostaDoPagamentoDaCasa: Equatable, Sendable {
     public let valorDevolvidoCentavos: Int?
     /// Há outra cobrança desta posição, paga e em análise.
     public let outroPagamentoEmAnalise: Bool?
+    /// Nome de quem recebe, como a Casa o vê: a posição ainda aberta não o traz no painel.
+    public let favorecidoNome: String?
     public let atualizadoEm: Date?
 
     public init(posicaoID: UUID?, estado: String?, diariaCentavos: Int?, taxaCentavos: Int?, totalCentavos: Int?,
                 pix: PixDoPagamento? = nil, valorDevolvidoCentavos: Int? = nil, outroPagamentoEmAnalise: Bool? = false,
-                atualizadoEm: Date?) {
+                favorecidoNome: String? = nil, atualizadoEm: Date?) {
+        self.favorecidoNome = favorecidoNome
         self.posicaoID = posicaoID
         self.outroPagamentoEmAnalise = outroPagamentoEmAnalise
         self.valorDevolvidoCentavos = valorDevolvidoCentavos

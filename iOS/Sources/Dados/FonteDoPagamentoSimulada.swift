@@ -47,7 +47,8 @@ public final class FonteDoPagamentoSimulada: FonteDoPagamento, Sendable {
         }
         return RespostaDoPagamentoDaCasa(posicaoID: posicaoID, estado: estadoLido, diariaCentavos: 20_000, taxaCentavos: 2_000,
                                          totalCentavos: 22_000, pix: pix, valorDevolvidoCentavos: devolvido,
-                                         outroPagamentoEmAnalise: estado == "pago_com_outro", atualizadoEm: agora)
+                                         outroPagamentoEmAnalise: estado == "pago_com_outro",
+                                         favorecidoNome: "Profissional simulado", atualizadoEm: agora)
     }
 
     public func pagamentoDoProfissional(posicaoID: UUID) async throws -> RespostaDoPagamentoDoProfissional? {

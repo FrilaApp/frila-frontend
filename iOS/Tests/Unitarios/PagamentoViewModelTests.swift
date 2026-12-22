@@ -134,6 +134,93 @@ struct PagamentoViewModelTests {
         #expect(fonte.leituras == 1, "só o servidor encerra a tolerância; a tela não fica relendo")
     }
 
+    private func comOutro(_ estado: String, pixAte: Int? = nil) -> RespostaDoPagamentoDaCasa {
+        .init(posicaoID: posicaoID, estado: estado, diariaCentavos: 20_000, taxaCentavos: 2_000, totalCentavos: 22_000,
+              pix: pixAte.map { PixDoPagamento(copiaECola: "pix", segundosRestantes: $0, expiraEm: inicio + TimeInterval($0)) },
+              outroPagamentoEmAnalise: true, atualizadoEm: inicio)
+    }
+
+    private func fraseDoOutro(_ vm: PagamentoDaCasaViewModel) throws -> String {
+        TextosDoPagamento.outroEmAnalise(try #require(vm.leitor.pagamento), prazoEncerrado: vm.segundosDoPix == 0)
+    }
+
+    @Test("Outro pagamento, atual com Pix a pagar: só este Pix confirma")
+    func outroComPix() async throws {
+        fonte.casa = [.success(comOutro("aguardando_pagamento", pixAte: 900))]
+        let vm = modelo()
+        await vm.carregar()
+        #expect(try fraseDoOutro(vm) == "Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma.")
+    }
+
+    @Test("Outro pagamento, atual em qualquer outro estado: não pague de novo")
+    func outroEmOutroEstado() async throws {
+        for estado in EstadoDoPagamentoDaCasa.allCases where estado != .aguardandoPagamento {
+            var resposta = comOutro(estado.rawValue)
+            if estado == .devolvidoEmParte {
+                resposta = .init(posicaoID: posicaoID, estado: estado.rawValue, diariaCentavos: 20_000, taxaCentavos: 2_000,
+                                 totalCentavos: 22_000, valorDevolvidoCentavos: 10_000, outroPagamentoEmAnalise: true,
+                                 atualizadoEm: inicio)
+            }
+            fonte.casa = [.success(resposta)]
+            let vm = modelo()
+            await vm.carregar()
+            #expect(try fraseDoOutro(vm) == "Outro pagamento desta vaga está em análise. Não pague de novo.", "\(estado.rawValue)")
+        }
+    }
+
+    @Test("Outro pagamento, na tolerância sem Pix: não pague de novo")
+    func outroNaTolerancia() async throws {
+        fonte.casa = [.success(comOutro("aguardando_pagamento"))]
+        let vm = modelo()
+        await vm.carregar()
+        #expect(try fraseDoOutro(vm) == "Outro pagamento desta vaga está em análise. Não pague de novo.")
+    }
+
+    @Test("Outro pagamento, o prazo acaba com a tela aberta: a frase troca")
+    func outroQuandoOPrazoAcaba() async throws {
+        fonte.casa = [.success(comOutro("aguardando_pagamento", pixAte: 10)), .failure(semRede)]
+        let vm = modelo()
+        await vm.carregar()
+        #expect(try fraseDoOutro(vm) == "Um pagamento anterior desta vaga está em análise e não confirma o turno. Só este Pix confirma.")
+        relogio.passar(10)
+        await vm.passo()
+        #expect(try fraseDoOutro(vm) == "Outro pagamento desta vaga está em análise. Não pague de novo.")
+    }
+
+    @Test("Outro pagamento: o profissional não vê, em estado nenhum")
+    func outroNaoChegaAoProfissional() throws {
+        for estado in EstadoDoPagamentoDoProfissional.allCases {
+            let texto = TextosDoPagamento.situacao(try #require(PagamentoDoProfissional(doProfissional(estado.rawValue))))
+            #expect(!texto.explicacao.contains("Outro pagamento") && !texto.explicacao.contains("pagamento anterior"), "\(estado.rawValue)")
+        }
+    }
+
+    @Test("Duas posições em estados diferentes: cada linha diz de quem é, e reaparecer não pergunta de novo")
+    func duasPosicoes() async {
+        let (ana, bia) = (UUID(), UUID())
+        func resposta(_ posicao: UUID, _ estado: String, _ nome: String) -> RespostaDoPagamentoDaCasa {
+            .init(posicaoID: posicao, estado: estado, diariaCentavos: 1, taxaCentavos: 0, totalCentavos: 1,
+                  favorecidoNome: nome, atualizadoEm: inicio)
+        }
+        fonte.casa = [.success(resposta(ana, "pago", "Ana")), .success(resposta(bia, "em_analise", "Bia"))]
+        let memoria = MemoriaDoPagamento()
+        for _ in 0 ..< 3 {
+            for posicao in [ana, bia] { await memoria.perguntar(posicao) { try await fonte.linhaDaPosicao(posicao) } }
+        }
+        #expect(fonte.leituras == 2)
+        #expect(memoria.linha(ana)?.nome == "Ana")
+        #expect(memoria.linha(bia)?.nome == "Bia")
+
+        memoria.esquecer()
+        #expect(memoria.linha(ana)?.nome == "Ana", "a linha fica até a nova resposta")
+        fonte.casa = [.failure(semRede), .success(nil)]
+        await memoria.perguntar(ana) { try await fonte.linhaDaPosicao(ana) }
+        #expect(memoria.linha(ana)?.nome == "Ana", "falha não apaga")
+        await memoria.perguntar(bia) { try await fonte.linhaDaPosicao(bia) }
+        #expect(memoria.linha(bia) == nil)
+        #expect(fonte.leituras == 4)
+    }
+
     @Test("Gerando o Pix a tela relê sozinha, no intervalo, até o estado mudar")
     func gerandoPix() async {
         fonte.casa = [.success(casa("gerando_pix", em: 0)), .failure(semRede),
@@ -427,8 +514,11 @@ struct PagamentoViewModelTests {
         #expect(try await simulada.posicaoComPagamento(candidaturaID: id) == id)
         #expect(try await FonteDoPagamentoSimulada(estado: "sem_pagamento").posicaoComPagamento(candidaturaID: id) == nil)
         let limite = CGSize(width: 390, height: 800)
-        #expect(UIHostingController(rootView: PagamentoDaCandidatura(candidaturaID: id)).sizeThatFits(in: limite).height == 0)
-        #expect(UIHostingController(rootView: PagamentoDaPosicaoSemTurno(posicaoID: id)).sizeThatFits(in: limite).height == 0)
+        let memoria = MemoriaDoPagamento()
+        let candidatura = PagamentoDaCandidatura(candidaturaID: id, memoria: memoria)
+        let posicao = PagamentoDaPosicaoSemTurno(posicaoID: id, nomeNaVaga: "Ana", memoria: memoria)
+        #expect(UIHostingController(rootView: candidatura).sizeThatFits(in: limite).height == 0)
+        #expect(UIHostingController(rootView: posicao).sizeThatFits(in: limite).height == 0)
         #expect(fonte.leituras == 0)
     }
 
