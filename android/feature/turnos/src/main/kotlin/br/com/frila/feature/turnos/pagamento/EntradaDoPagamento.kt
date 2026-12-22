@@ -22,52 +22,79 @@ enum class LadoDoPagamento {
     PROFISSIONAL,
     ;
 
-    /** Se o servidor mandou pagamento para este turno; nulo é leitura que falhou. */
-    internal suspend fun temPagamento(turnoId: String, fonte: FonteDoPagamento): Boolean? = try {
+    /** Se o servidor mandou pagamento para esta posição; nulo é leitura que falhou. */
+    internal suspend fun temPagamento(posicaoId: String, fonte: FonteDoPagamento): Boolean? = semFalhar {
         when (this) {
-            CASA -> fonte.pagamentoDaCasa(turnoId) != null
-            PROFISSIONAL -> fonte.pagamentoDoProfissional(turnoId) != null
+            CASA -> fonte.pagamentoDaCasa(posicaoId) != null
+            PROFISSIONAL -> fonte.pagamentoDoProfissional(posicaoId) != null
         }
-    } catch (cancelada: CancellationException) {
-        throw cancelada
-    } catch (_: Exception) {
-        null
     }
 }
 
+private inline fun <T> semFalhar(ler: () -> T): T? = try {
+    ler()
+} catch (cancelada: CancellationException) {
+    throw cancelada
+} catch (_: Exception) {
+    null
+}
+
+/** Na memória, a resposta é a posição com pagamento; vazio é "não há". */
+private const val SEM_PAGAMENTO = ""
+
 /**
- * O único caminho para as telas do pagamento. Com a chave desligada não desenha nem pergunta nada, e a tela do turno fica como é.
+ * O único caminho para as telas do pagamento. Com a chave desligada não desenha nem pergunta nada, e a tela fica como é.
  * Ligada, pergunta ao abrir e ao voltar do segundo plano, e só aparece se o servidor mandar pagamento. Numa lista, a [memoria] é
  * da tela, e não do cartão: rolar não repete a pergunta.
  */
 @Composable
 fun EntradaDoPagamento(
-    turnoId: String,
+    posicaoId: String,
     lado: LadoDoPagamento,
     modifier: Modifier = Modifier,
     memoria: MemoriaDoPagamento = lembrarMemoriaDoPagamento(),
 ) {
     val fonte = LocalFonteDoPagamento.current ?: return
-    var aberta by rememberSaveable(turnoId) { mutableStateOf(false) }
-    LaunchedEffect(turnoId, fonte, memoria, memoria.versao) {
-        memoria.perguntar(turnoId) { lado.temPagamento(turnoId, fonte) }
+    LaunchedEffect(posicaoId, fonte, memoria, memoria.versao) {
+        memoria.perguntar(posicaoId) {
+            lado.temPagamento(posicaoId, fonte)?.let { if (it) posicaoId else SEM_PAGAMENTO }
+        }
     }
-    if (memoria.tem(turnoId)) {
-        FrilaGrupoDeLinhas(modifier = modifier) {
-            linha {
-                FrilaLinhaDeNavegacao(
-                    titulo = TextosDoPagamento.TITULO,
-                    subtitulo = TextosDoPagamento.SUBTITULO_DA_ENTRADA,
-                    aoClicar = { aberta = true },
-                    modifier = Modifier.testTag("abrir-pagamento"),
-                )
-            }
+    memoria.posicao(posicaoId)?.let { LinhaDoPagamento(it, lado, fonte, modifier) }
+}
+
+/** A entrada do profissional na candidatura, antes do turno. Só aparece depois de a cobrança dele existir. */
+@Composable
+fun PagamentoDaCandidatura(
+    candidaturaId: String,
+    modifier: Modifier = Modifier,
+    memoria: MemoriaDoPagamento = lembrarMemoriaDoPagamento(),
+) {
+    val fonte = LocalFonteDoPagamento.current ?: return
+    val chave = "candidatura:$candidaturaId"
+    LaunchedEffect(chave, fonte, memoria, memoria.versao) {
+        memoria.perguntar(chave) { semFalhar { fonte.posicaoComPagamento(candidaturaId) ?: SEM_PAGAMENTO } }
+    }
+    memoria.posicao(chave)?.let { LinhaDoPagamento(it, LadoDoPagamento.PROFISSIONAL, fonte, modifier) }
+}
+
+@Composable
+private fun LinhaDoPagamento(posicaoId: String, lado: LadoDoPagamento, fonte: FonteDoPagamento, modifier: Modifier) {
+    var aberta by rememberSaveable(posicaoId) { mutableStateOf(false) }
+    FrilaGrupoDeLinhas(modifier = modifier) {
+        linha {
+            FrilaLinhaDeNavegacao(
+                titulo = TextosDoPagamento.TITULO,
+                subtitulo = TextosDoPagamento.SUBTITULO_DA_ENTRADA,
+                aoClicar = { aberta = true },
+                modifier = Modifier.testTag("abrir-pagamento"),
+            )
         }
     }
     if (aberta) {
         when (lado) {
-            LadoDoPagamento.CASA -> FolhaDoPagamentoDaCasa(turnoId, fonte, aoFechar = { aberta = false })
-            LadoDoPagamento.PROFISSIONAL -> FolhaDoPagamentoDoProfissional(turnoId, fonte, aoFechar = { aberta = false })
+            LadoDoPagamento.CASA -> FolhaDoPagamentoDaCasa(posicaoId, fonte, aoFechar = { aberta = false })
+            LadoDoPagamento.PROFISSIONAL -> FolhaDoPagamentoDoProfissional(posicaoId, fonte, aoFechar = { aberta = false })
         }
     }
 }

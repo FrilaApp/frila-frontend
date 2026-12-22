@@ -18,30 +18,33 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
- * O que o servidor já respondeu sobre haver pagamento em cada turno, guardado enquanto a tela está aberta: um cartão que sai da
+ * O que o servidor já respondeu sobre haver pagamento em cada posição ou candidatura, guardado enquanto a tela está aberta: um cartão que sai da
  * área visível e volta não pergunta de novo. Usada só na thread principal.
  */
 class MemoriaDoPagamento internal constructor(private val escopo: CoroutineScope, comPagamento: List<String> = emptyList()) {
-    private val respostas = mutableStateMapOf<String, Boolean>().apply { comPagamento.forEach { put(it, true) } }
+    /** Chave perguntada para a posição com pagamento; vazio é "não há". */
+    private val respostas = mutableStateMapOf<String, String>().apply { comPagamento.chunked(2).forEach { put(it[0], it[1]) } }
     private val pedidos = mutableMapOf<String, Job>()
 
     /** Muda quando as respostas deixam de valer: os cartões na tela perguntam de novo. */
     internal var versao by mutableIntStateOf(0)
         private set
 
-    internal val comPagamento: List<String> get() = respostas.filterValues { it }.keys.toList()
+    /** Pares chave e posição, para sobreviver à recriação da tela. */
+    internal val comPagamento: List<String>
+        get() = respostas.filterValues { it.isNotEmpty() }.flatMap { listOf(it.key, it.value) }
 
-    internal fun tem(turnoId: String): Boolean = respostas[turnoId] == true
+    internal fun posicao(chave: String): String? = respostas[chave]?.ifEmpty { null }
 
-    /** Uma pergunta por turno. A falha ([ler] nulo) não é resposta: não muda a linha, e a próxima aparição pergunta de novo. */
-    internal fun perguntar(turnoId: String, ler: suspend () -> Boolean?) {
-        if (turnoId in pedidos) return
+    /** Uma pergunta por chave. A falha ([ler] nulo) não é resposta: não muda a linha, e a próxima aparição pergunta de novo. */
+    internal fun perguntar(chave: String, ler: suspend () -> String?) {
+        if (chave in pedidos) return
         val pedido = escopo.launch(start = CoroutineStart.LAZY) {
             val resposta = ler()
             ensureActive()
-            if (resposta == null) pedidos.remove(turnoId) else respostas[turnoId] = resposta
+            if (resposta == null) pedidos.remove(chave) else respostas[chave] = resposta
         }
-        pedidos[turnoId] = pedido
+        pedidos[chave] = pedido
         pedido.start()
     }
 
@@ -57,7 +60,7 @@ private class UltimaVista(var releitura: Int, var pausou: Boolean = false)
 
 /** Dura o que a tela durar. Esquece quando [releitura] muda (a lista foi relida) e na volta do segundo plano. */
 @Composable
-internal fun lembrarMemoriaDoPagamento(releitura: Int = 0): MemoriaDoPagamento {
+fun lembrarMemoriaDoPagamento(releitura: Int = 0): MemoriaDoPagamento {
     val escopo = rememberCoroutineScope()
     val memoria = rememberSaveable(
         saver = listSaver<MemoriaDoPagamento, String>(save = { it.comPagamento }, restore = { MemoriaDoPagamento(escopo, it) }),

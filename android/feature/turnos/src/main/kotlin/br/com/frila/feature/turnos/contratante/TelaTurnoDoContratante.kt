@@ -234,7 +234,7 @@ private fun CorpoDoTurnoDoContratante(
                 AvisoFrila(tom = if (aviso.erro) TomAviso.ERRO else TomAviso.INFORMATIVO, mensagem = aviso.mensagem)
             }
 
-            EntradaDoPagamento(turnoId = contexto.turnoId, lado = LadoDoPagamento.CASA)
+            contexto.posicaoId?.let { EntradaDoPagamento(posicaoId = it, lado = LadoDoPagamento.CASA) }
 
             depoisDaChegada?.invoke()
 

@@ -1,7 +1,10 @@
 package br.com.frila.feature.turnos.pagamento
 
+import br.com.frila.core.dominio.modelo.Dinheiro
 import br.com.frila.core.dominio.modelo.EstadoDoPagamentoDaCasa
 import br.com.frila.core.dominio.modelo.EstadoDoPagamentoDoProfissional
+import br.com.frila.core.dominio.modelo.PagamentoDaCasa
+import br.com.frila.core.dominio.modelo.PagamentoDoProfissional
 
 /**
  * Os mesmos textos do iOS (`TextosDoPagamento.swift`). Só descrevem o estado que o servidor mandou: prazo, taxa e regra de
@@ -22,13 +25,41 @@ object TextosDoPagamento {
     const val COPIAR_PIX = "Copiar código Pix"
     const val PIX_COPIADO = "Código Pix copiado. Pague no app do seu banco."
     const val PIX_NO_ZERO = "O prazo deste Pix terminou no seu aparelho. Atualize antes de pagar."
+    const val OUTRO_EM_ANALISE = "Há outro pagamento desta posição em análise."
+    const val TURNO_NAO_CONFIRMADO = "O turno ainda não está confirmado."
+    const val PRAZO_DO_PIX_ENCERRADO = "O prazo deste Pix terminou. Não pague com o código antigo."
+    const val DEVOLVIDO_EM_PARTE = "%s voltaram para a Casa."
     const val ULTIMA_LEITURA = "Última leitura: %s"
     const val VALIDADE = "Vale por mais %s"
     const val VENCE_EM = "Vence em %s"
 
     class Situacao(val selo: String, val explicacao: String)
 
-    fun situacao(estado: EstadoDoPagamentoDaCasa) = when (estado) {
+    /** Com o prazo encerrado (tolerância ou contador no zero), a explicação deixa de mandar copiar. */
+    fun situacao(pagamento: PagamentoDaCasa, prazoEncerrado: Boolean): Situacao {
+        val situacao = situacao(pagamento.estado, pagamento.valorDevolvido)
+        return if (pagamento.estado == EstadoDoPagamentoDaCasa.AGUARDANDO_PAGAMENTO && prazoEncerrado) {
+            Situacao(situacao.selo, PRAZO_DO_PIX_ENCERRADO)
+        } else {
+            situacao
+        }
+    }
+
+    fun situacao(estado: EstadoDoPagamentoDaCasa, devolvido: Dinheiro?) = when (estado) {
+        EstadoDoPagamentoDaCasa.GERANDO_PIX -> Situacao("Gerando o Pix", "Isso leva alguns segundos.")
+        EstadoDoPagamentoDaCasa.EM_ANALISE -> Situacao(
+            "Pagamento em análise",
+            "Estamos conferindo este pagamento. Não pague de novo.",
+        )
+        EstadoDoPagamentoDaCasa.DEVOLUCAO_NAO_CONCLUIDA -> Situacao(
+            "Devolução não concluída",
+            "Estamos verificando. Você não precisa pagar nem pedir de novo.",
+        )
+        // A conferência do domínio garante o valor neste estado.
+        EstadoDoPagamentoDaCasa.DEVOLVIDO_EM_PARTE -> Situacao(
+            "Devolvido em parte",
+            DEVOLVIDO_EM_PARTE.format(devolvido?.formatado().orEmpty()),
+        )
         EstadoDoPagamentoDaCasa.AGUARDANDO_PAGAMENTO -> Situacao(
             "Aguardando pagamento",
             "Copie o código Pix e pague no app do seu banco. Depois, volte aqui para ver a confirmação.",
@@ -39,7 +70,7 @@ object TextosDoPagamento {
         )
         EstadoDoPagamentoDaCasa.VENCIDO -> Situacao(
             "Pix vencido",
-            "O prazo deste Pix terminou. Não pague com o código antigo.",
+            PRAZO_DO_PIX_ENCERRADO,
         )
         EstadoDoPagamentoDaCasa.FALHA -> Situacao(
             "Pagamento não concluído",
@@ -55,7 +86,23 @@ object TextosDoPagamento {
         )
     }
 
-    fun situacao(estado: EstadoDoPagamentoDoProfissional) = when (estado) {
+    fun situacao(pagamento: PagamentoDoProfissional): Situacao {
+        val situacao = situacao(pagamento.estado)
+        val somaAviso = !pagamento.turnoConfirmado &&
+            (pagamento.estado == EstadoDoPagamentoDoProfissional.AGUARDANDO_CASA ||
+                pagamento.estado == EstadoDoPagamentoDoProfissional.EM_ANALISE)
+        return if (somaAviso) Situacao(situacao.selo, "${situacao.explicacao} $TURNO_NAO_CONFIRMADO") else situacao
+    }
+
+    private fun situacao(estado: EstadoDoPagamentoDoProfissional) = when (estado) {
+        EstadoDoPagamentoDoProfissional.EM_ANALISE -> Situacao(
+            "Pagamento em análise",
+            "Estamos conferindo o pagamento da Casa.",
+        )
+        EstadoDoPagamentoDoProfissional.DEVOLUCAO_EM_ANDAMENTO -> Situacao(
+            "Devolução em andamento",
+            "O valor está voltando para a Casa.",
+        )
         EstadoDoPagamentoDoProfissional.AGUARDANDO_CASA -> Situacao(
             "Aguardando o estabelecimento",
             "O estabelecimento ainda não concluiu o pagamento.",

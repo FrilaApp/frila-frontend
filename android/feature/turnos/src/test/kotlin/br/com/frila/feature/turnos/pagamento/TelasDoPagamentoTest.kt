@@ -8,7 +8,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,14 +16,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import br.com.frila.core.designsystem.tema.FrilaTheme
+import br.com.frila.core.dominio.modelo.Dinheiro
 import br.com.frila.core.dominio.modelo.EstadoDoPagamentoDaCasa
 import br.com.frila.core.dominio.modelo.EstadoDoPagamentoDoProfissional
 import br.com.frila.core.dominio.modelo.FonteDoPagamento
 import br.com.frila.core.dominio.modelo.PagamentoDaCasa
 import br.com.frila.core.dominio.modelo.PagamentoDoProfissional
-import br.com.frila.core.dominio.modelo.RespostaDoPagamentoDoProfissional
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -110,7 +110,7 @@ class TelasDoPagamentoTest {
     fun `pix no zero bloqueia copiar e nao se apresenta como vencido`() {
         montar(FonteDeTeste(casa = { casa("aguardando_pagamento", pixPor = 0) }), LadoDoPagamento.CASA)
         abrir()
-        rule.onNodeWithText(TextosDoPagamento.COPIAR_PIX).assertIsNotEnabled()
+        assertEquals("no zero não há botão", 0, contar(TextosDoPagamento.COPIAR_PIX))
         assertEquals(1, contar(TextosDoPagamento.PIX_NO_ZERO))
         assertEquals(0, contar("Pix vencido"))
     }
@@ -138,7 +138,7 @@ class TelasDoPagamentoTest {
 
     @Test
     fun `estado desconhecido mostra a mensagem neutra, sem valores`() {
-        montar(FonteDeTeste(casa = { casa("em_analise") }), LadoDoPagamento.CASA)
+        montar(FonteDeTeste(casa = { casa("revisao_manual") }), LadoDoPagamento.CASA)
         abrir()
         rule.onNodeWithTag("pagamento-neutro").assertExists()
         assertEquals(0, contar("R$"))
@@ -146,7 +146,7 @@ class TelasDoPagamentoTest {
 
     @Test
     fun `profissional ve o valor dele e nada do que e da casa`() {
-        val fonte = FonteDeTeste(profissional = { RespostaDoPagamentoDoProfissional("confirmado_retido", 20_000, INICIO) })
+        val fonte = FonteDeTeste(profissional = { dele("confirmado_retido") })
         montar(fonte, LadoDoPagamento.PROFISSIONAL)
         abrir()
         rule.onNodeWithText("Confirmado e retido").assertExists()
@@ -158,10 +158,10 @@ class TelasDoPagamentoTest {
     fun `cada estado tem texto proprio, e so a devolucao concluida mostra o valor devolvido`() {
         val daCasa = EstadoDoPagamentoDaCasa.entries.map { estado ->
             val pix = 900.takeIf { estado == EstadoDoPagamentoDaCasa.AGUARDANDO_PAGAMENTO }
-            PagamentoDaCasa.de(casa(estado.codigo, pixPor = pix, devolvido = 21_000))!!
+            PagamentoDaCasa.de(casa(estado.codigo, pixPor = pix, devolvido = 21_000, posicao = "t1"))!!
         }
         val doProfissional = EstadoDoPagamentoDoProfissional.entries.map {
-            PagamentoDoProfissional.de(RespostaDoPagamentoDoProfissional(it.codigo, 20_000, INICIO))!!
+            PagamentoDoProfissional.de(dele(it.codigo, posicao = "t1"))!!
         }
         rule.setContent {
             FrilaTheme {
@@ -172,11 +172,67 @@ class TelasDoPagamentoTest {
                 }
             }
         }
-        val textos = daCasa.map { TextosDoPagamento.situacao(it.estado) } + doProfissional.map { TextosDoPagamento.situacao(it.estado) }
-        assertEquals(textos.size, textos.map { it.selo }.toSet().size)
+        val textos = daCasa.map { TextosDoPagamento.situacao(it, prazoEncerrado = false) } +
+            doProfissional.map { TextosDoPagamento.situacao(it) }
+        // Os selos repetem entre os lados (em análise, devolução em andamento); dentro de cada lado, não.
+        assertEquals(daCasa.size, textos.take(daCasa.size).map { it.selo }.toSet().size)
+        assertEquals(doProfissional.size, textos.drop(daCasa.size).map { it.selo }.toSet().size)
         assertEquals(textos.size, textos.map { it.explicacao }.toSet().size)
         for (texto in textos) assertEquals(texto.explicacao, 1, contar(texto.explicacao))
         assertEquals(1, contar(TextosDoPagamento.VALOR_DEVOLVIDO))
-        assertEquals(1, contar("210,00"))
+        assertEquals("o devolvido na linha e o em parte na explicação", 2, contar("210,00"))
+    }
+
+    @Test
+    fun `os textos decididos pela CPO aparecem como foram escritos`() {
+        fun daCasa(estado: String) = TextosDoPagamento
+            .situacao(PagamentoDaCasa.de(casa(estado, devolvido = 10_000, posicao = "p1"))!!, prazoEncerrado = false)
+            .let { it.selo to it.explicacao }
+        fun doOutroLado(estado: String, confirmado: Boolean = true) = TextosDoPagamento
+            .situacao(PagamentoDoProfissional.de(dele(estado, confirmado, posicao = "p1"))!!)
+            .let { it.selo to it.explicacao }
+        assertEquals("Gerando o Pix" to "Isso leva alguns segundos.", daCasa("gerando_pix"))
+        assertEquals("Pagamento em análise" to "Estamos conferindo este pagamento. Não pague de novo.", daCasa("em_analise"))
+        assertEquals(
+            "Devolução não concluída" to "Estamos verificando. Você não precisa pagar nem pedir de novo.",
+            daCasa("devolucao_nao_concluida"),
+        )
+        assertEquals("Devolvido em parte", daCasa("devolvido_em_parte").first)
+        assertEquals("${Dinheiro(10_000).formatado()} voltaram para a Casa.", daCasa("devolvido_em_parte").second)
+        assertEquals("Pagamento em análise" to "Estamos conferindo o pagamento da Casa.", doOutroLado("em_analise"))
+        assertEquals(
+            "Estamos conferindo o pagamento da Casa. O turno ainda não está confirmado.",
+            doOutroLado("em_analise", confirmado = false).second,
+        )
+        assertTrue(doOutroLado("aguardando_casa", confirmado = false).second.endsWith(" O turno ainda não está confirmado."))
+        assertFalse(TextosDoPagamento.TURNO_NAO_CONFIRMADO in doOutroLado("aguardando_casa").second)
+        assertFalse(TextosDoPagamento.TURNO_NAO_CONFIRMADO in doOutroLado("cancelado", confirmado = false).second)
+        assertEquals("Devolução em andamento" to "O valor está voltando para a Casa.", doOutroLado("devolucao_em_andamento"))
+    }
+
+    @Test
+    fun `na tolerancia a casa continua aguardando, sem pix e sem mandar copiar, com o aviso do outro pagamento`() {
+        montar(FonteDeTeste(casa = { casa("aguardando_pagamento").copy(outroPagamentoEmAnalise = true) }), LadoDoPagamento.CASA)
+        abrir()
+        rule.onNodeWithText("Aguardando pagamento").assertExists()
+        rule.onNodeWithText(TextosDoPagamento.PRAZO_DO_PIX_ENCERRADO).assertExists()
+        rule.onNodeWithTag("outro-pagamento-em-analise").assertExists()
+        assertEquals(0, contar(TextosDoPagamento.COPIAR_PIX))
+    }
+
+    @Test
+    fun `antes do turno, a candidatura so mostra a linha depois de haver cobranca`() {
+        val fonte = FonteDeTeste(profissional = { dele("aguardando_casa", confirmado = false) })
+        rule.setContent {
+            FrilaTheme { CompositionLocalProvider(LocalFonteDoPagamento provides fonte) { PagamentoDaCandidatura("c1") } }
+        }
+        rule.waitForIdle()
+        assertEquals(0, contar(TextosDoPagamento.TITULO))
+        fonte.candidatura = { "p1" }
+        voltarAoApp()
+        abrir()
+        rule.onNodeWithText("Aguardando o estabelecimento").assertExists()
+        assertEquals(1, contar(TextosDoPagamento.TURNO_NAO_CONFIRMADO))
+        assertEquals(listOf("c1", "c1", "p1"), fonte.pedidos)
     }
 }

@@ -1,7 +1,6 @@
 package br.com.frila.feature.turnos.pagamento
 
 import br.com.frila.core.dominio.modelo.RespostaDoPagamentoDaCasa
-import br.com.frila.core.dominio.modelo.RespostaDoPagamentoDoProfissional
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -129,7 +128,7 @@ class LeitorDoPagamentoTest {
 
     @Test
     fun `resposta que nao da para mostrar fica neutra, mesmo depois de um estado valido`() = runTest {
-        responder(casa("pago"), casa("em_analise", em = 1), casa("pago", em = 2), null)
+        responder(casa("pago"), casa("revisao_manual", em = 1), casa("pago", em = 2), null)
         modelo.carregar()
         assertEquals("pago", estadoLido)
         modelo.carregar()
@@ -171,7 +170,7 @@ class LeitorDoPagamentoTest {
 
     @Test
     fun `resposta mais antiga nunca substitui a mais nova, nem depois de uma que nao se sabe mostrar`() = runTest {
-        responder(casa("pago", em = 10), casa("vencido", em = 9), casa("em_analise", em = 20), casa("pago", em = 15))
+        responder(casa("pago", em = 10), casa("vencido", em = 9), casa("revisao_manual", em = 20), casa("pago", em = 15))
         modelo.carregar()
         hora = hora.plusSeconds(60)
         modelo.carregar()
@@ -227,13 +226,46 @@ class LeitorDoPagamentoTest {
 
     @Test
     fun `profissional le o lado dele`() = runTest {
-        fonte.profissional = { RespostaDoPagamentoDoProfissional("recebido", 20_000, INICIO) }
+        fonte.profissional = { dele("recebido") }
         val leitor = leitorDoProfissional("t1", fonte, { ms }, { hora })
         leitor.carregar()
         assertEquals("recebido", leitor.estado.value.pagamento?.estado?.codigo)
         fonte.profissional = { null }
         leitor.carregar()
         assertNull(leitor.estado.value.pagamento)
+    }
+
+    @Test
+    fun `gerando o pix a tela rele sozinha, no intervalo, ate o estado mudar`() = runTest {
+        responder(casa("gerando_pix"))
+        modelo.carregar()
+        ms += 2_999
+        modelo.passo()
+        assertEquals(1, fonte.leituras)
+        semRede()
+        ms += 1
+        modelo.passo()
+        assertEquals(2, fonte.leituras)
+        assertEquals("gerando_pix", estadoLido)
+        assertTrue(leitura.desatualizado)
+        responder(casa("aguardando_pagamento", em = 6, pixPor = 900))
+        ms += 3_000
+        modelo.passo()
+        assertEquals(900, pix.segundos)
+        ms += 30_000
+        modelo.passo()
+        assertEquals(3, fonte.leituras)
+    }
+
+    @Test
+    fun `resposta de outra posicao nao e mostrada, em nenhum dos lados`() = runTest {
+        responder(casa("pago", posicao = "outra"))
+        modelo.carregar()
+        assertEquals(SituacaoDaLeitura.Neutra, leitura.situacao)
+        fonte.profissional = { dele("recebido", posicao = "outra") }
+        val leitor = leitorDoProfissional("t1", fonte, { ms }, { hora })
+        leitor.carregar()
+        assertEquals(SituacaoDaLeitura.Neutra, leitor.estado.value.situacao)
     }
 
     @Test

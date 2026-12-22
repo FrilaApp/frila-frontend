@@ -58,10 +58,10 @@ import kotlinx.coroutines.launch
 /** O pagamento do turno para a Casa: situação, valores que o servidor mandou e o Pix enquanto espera o pagamento. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FolhaDoPagamentoDaCasa(turnoId: String, fonte: FonteDoPagamento, aoFechar: () -> Unit) {
+internal fun FolhaDoPagamentoDaCasa(posicaoId: String, fonte: FonteDoPagamento, aoFechar: () -> Unit) {
     val areaDeTransferencia = LocalClipboardManager.current
-    val modelo = remember(turnoId, fonte) {
-        ModeloDoPagamentoDaCasa(turnoId, fonte, relogioMs = SystemClock::elapsedRealtime) {
+    val modelo = remember(posicaoId, fonte) {
+        ModeloDoPagamentoDaCasa(posicaoId, fonte, relogioMs = SystemClock::elapsedRealtime) {
             areaDeTransferencia.setClip(ClipEntry(conteudoSensivel(it)))
         }
     }
@@ -89,8 +89,8 @@ internal fun FolhaDoPagamentoDaCasa(turnoId: String, fonte: FonteDoPagamento, ao
 /** O pagamento do turno para o profissional: a situação e o valor dele, e nada do que é da Casa. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FolhaDoPagamentoDoProfissional(turnoId: String, fonte: FonteDoPagamento, aoFechar: () -> Unit) {
-    val leitor = remember(turnoId, fonte) { leitorDoProfissional(turnoId, fonte, relogioMs = SystemClock::elapsedRealtime) }
+internal fun FolhaDoPagamentoDoProfissional(posicaoId: String, fonte: FonteDoPagamento, aoFechar: () -> Unit) {
+    val leitor = remember(posicaoId, fonte) { leitorDoProfissional(posicaoId, fonte, relogioMs = SystemClock::elapsedRealtime) }
     val leitura by leitor.estado.collectAsState()
     LerAoRetomar(leitor, leitor::retomar)
     val escopo = rememberCoroutineScope()
@@ -167,19 +167,23 @@ private fun UltimaLeitura(leitura: EstadoDaLeitura<*>, aoAtualizar: () -> Unit) 
 
 @Composable
 internal fun PagamentoDaCasaNaTela(pagamento: PagamentoDaCasa, pix: EstadoDoPix, aoCopiar: () -> Unit) {
-    CartaoDaSituacao(TextosDoPagamento.situacao(pagamento.estado), pagamento.estado.estilo)
+    CartaoDaSituacao(TextosDoPagamento.situacao(pagamento, prazoEncerrado = pix.segundos == 0), pagamento.estado.estilo)
+    if (pagamento.outroPagamentoEmAnalise) {
+        AvisoFrila(TomAviso.ALERTA, TextosDoPagamento.OUTRO_EM_ANALISE, Modifier.testTag("outro-pagamento-em-analise"))
+    }
     FrilaGrupoDeLinhas {
         linha { LinhaDeValor(TextosDoPagamento.DIARIA, pagamento.diaria) }
         linha { LinhaDeValor(TextosDoPagamento.TAXA, pagamento.taxa) }
         linha { LinhaDeValor(TextosDoPagamento.TOTAL, pagamento.total, destaque = true) }
-        pagamento.valorDevolvido?.let { linha { LinhaDeValor(TextosDoPagamento.VALOR_DEVOLVIDO, it, destaque = true) } }
+        // Na devolução em parte o valor já está na explicação.
+        pagamento.valorDevolvido?.takeIf { pagamento.estado == EstadoDoPagamentoDaCasa.DEVOLVIDO }?.let { linha { LinhaDeValor(TextosDoPagamento.VALOR_DEVOLVIDO, it, destaque = true) } }
     }
     pagamento.pix?.let { BlocoDoPix(it, pix, aoCopiar) }
 }
 
 @Composable
 internal fun PagamentoDoProfissionalNaTela(pagamento: PagamentoDoProfissional) {
-    CartaoDaSituacao(TextosDoPagamento.situacao(pagamento.estado), pagamento.estado.estilo)
+    CartaoDaSituacao(TextosDoPagamento.situacao(pagamento), pagamento.estado.estilo)
     FrilaGrupoDeLinhas {
         linha { LinhaDeValor(TextosDoPagamento.SEU_VALOR, pagamento.valor, destaque = true) }
     }
@@ -195,12 +199,9 @@ private fun BlocoDoPix(pix: PixDoPagamento, estado: EstadoDoPix, aoCopiar: () ->
         } else {
             AvisoFrila(TomAviso.ALERTA, TextosDoPagamento.PIX_NO_ZERO)
         }
-        BotaoPrimario(
-            texto = TextosDoPagamento.COPIAR_PIX,
-            aoClicar = aoCopiar,
-            habilitado = estado.segundos > 0,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (estado.segundos > 0) {
+            BotaoPrimario(texto = TextosDoPagamento.COPIAR_PIX, aoClicar = aoCopiar, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 
@@ -241,16 +242,22 @@ private fun Apoio(texto: String) {
 
 private val EstadoDoPagamentoDaCasa.estilo: EstiloDoSelo
     get() = when (this) {
-        EstadoDoPagamentoDaCasa.AGUARDANDO_PAGAMENTO, EstadoDoPagamentoDaCasa.DEVOLUCAO_EM_ANDAMENTO -> EstiloDoSelo.ANDAMENTO
+        EstadoDoPagamentoDaCasa.GERANDO_PIX, EstadoDoPagamentoDaCasa.AGUARDANDO_PAGAMENTO,
+        EstadoDoPagamentoDaCasa.DEVOLUCAO_EM_ANDAMENTO,
+        -> EstiloDoSelo.ANDAMENTO
         EstadoDoPagamentoDaCasa.PAGO -> EstiloDoSelo.CONFIRMADO
-        EstadoDoPagamentoDaCasa.FALHA -> EstiloDoSelo.CONTORNO
-        EstadoDoPagamentoDaCasa.VENCIDO, EstadoDoPagamentoDaCasa.DEVOLVIDO -> EstiloDoSelo.ENCERRADO
+        EstadoDoPagamentoDaCasa.FALHA, EstadoDoPagamentoDaCasa.EM_ANALISE, EstadoDoPagamentoDaCasa.DEVOLUCAO_NAO_CONCLUIDA,
+        -> EstiloDoSelo.CONTORNO
+        EstadoDoPagamentoDaCasa.VENCIDO, EstadoDoPagamentoDaCasa.DEVOLVIDO, EstadoDoPagamentoDaCasa.DEVOLVIDO_EM_PARTE,
+        -> EstiloDoSelo.ENCERRADO
     }
 
 private val EstadoDoPagamentoDoProfissional.estilo: EstiloDoSelo
     get() = when (this) {
-        EstadoDoPagamentoDoProfissional.AGUARDANDO_CASA -> EstiloDoSelo.CONTORNO
-        EstadoDoPagamentoDoProfissional.CONFIRMADO_RETIDO, EstadoDoPagamentoDoProfissional.A_CAMINHO -> EstiloDoSelo.ANDAMENTO
+        EstadoDoPagamentoDoProfissional.AGUARDANDO_CASA, EstadoDoPagamentoDoProfissional.EM_ANALISE -> EstiloDoSelo.CONTORNO
+        EstadoDoPagamentoDoProfissional.CONFIRMADO_RETIDO, EstadoDoPagamentoDoProfissional.A_CAMINHO,
+        EstadoDoPagamentoDoProfissional.DEVOLUCAO_EM_ANDAMENTO,
+        -> EstiloDoSelo.ANDAMENTO
         EstadoDoPagamentoDoProfissional.RECEBIDO -> EstiloDoSelo.CONFIRMADO
         EstadoDoPagamentoDoProfissional.CANCELADO -> EstiloDoSelo.ENCERRADO
     }

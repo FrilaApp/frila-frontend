@@ -399,7 +399,7 @@ private fun CartaoDoTurno(
             }
             null -> Unit
         }
-        EntradaDoPagamento(turnoId = turno.turnoId, lado = LadoDoPagamento.PROFISSIONAL, memoria = memoriaDoPagamento)
+        EntradaDoPagamento(posicaoId = turno.posicaoId, lado = LadoDoPagamento.PROFISSIONAL, memoria = memoriaDoPagamento)
         // Agendamento pontual (sem polling): espera o `fim` previsto com a tela aberta, esconde o aviso e relê os turnos para o
         // servidor confirmar `pode_avaliar`. O aviso some mesmo se a releitura falhar, para não ficar uma hora que já passou.
         val liberaEm = liberacaoDaAvaliacao(turno, comprovante, relogio())

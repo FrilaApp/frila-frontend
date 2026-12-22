@@ -43,4 +43,16 @@ class FonteDoPagamentoSimuladaTest {
         assertEquals("vencido", casa(curto)?.estado)
         assertThrows(IOException::class.java) { casa(semRede) }
     }
+
+    @Test
+    fun `variacoes do contrato`() {
+        val tolerancia = casa(fonte("prazo_encerrado"))?.let(PagamentoDaCasa::de)
+        assertEquals(EstadoDoPagamentoDaCasa.AGUARDANDO_PAGAMENTO, tolerancia?.estado)
+        assertNull(tolerancia?.pix)
+        assertEquals(true, casa(fonte("pago_com_outro"))?.let(PagamentoDaCasa::de)?.outroPagamentoEmAnalise)
+        val confirmado = runBlocking { fonte("em_analise_confirmado").pagamentoDoProfissional("t1") }
+        assertEquals(true, confirmado?.let(PagamentoDoProfissional::de)?.turnoConfirmado)
+        assertEquals("c1", runBlocking { fonte("aguardando_casa").posicaoComPagamento("c1") })
+        assertNull(runBlocking { fonte("sem_pagamento").posicaoComPagamento("c1") })
+    }
 }

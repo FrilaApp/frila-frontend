@@ -12,7 +12,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.dominio.modelo.FonteDoPagamento
-import br.com.frila.core.dominio.modelo.RespostaDoPagamentoDoProfissional
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.feature.turnos.MeusTurnosViewModel
@@ -50,7 +49,7 @@ class PagamentoNasTelasDoTurnoTest {
 
     private val fonte = FonteDeTeste(
         casa = { casa("pago") },
-        profissional = { RespostaDoPagamentoDoProfissional("recebido", 20_000, INICIO) },
+        profissional = { dele("recebido") },
     )
 
     private fun montar(fonte: FonteDoPagamento?, tela: @Composable () -> Unit) {
@@ -64,7 +63,7 @@ class PagamentoNasTelasDoTurnoTest {
                 contexto = ContextoDoTurnoContratante(
                     turnoId = "t1", funcao = "Garçom", local = "SQN 108", inicio = Instant.parse("2026-11-12T21:00:00Z"),
                     fim = Instant.parse("2026-11-13T03:00:00Z"), profissional = null, aCaminhoEm = null, checkinEm = null,
-                    checkinTipo = null, verificacao = "verificado", emAtraso = false,
+                    checkinTipo = null, verificacao = "verificado", emAtraso = false, posicaoId = "p-t1",
                 ),
             ),
             acoes = AcoesTurnoDoContratante(),
@@ -153,7 +152,7 @@ class PagamentoNasTelasDoTurnoTest {
             for (i in 0..49) irPara(i)
             for (i in 49 downTo 0) irPara(i)
         }
-        assertEquals((1..50).map { "t$it" }.toSet(), fonte.pedidos.toSet())
+        assertEquals((1..50).map { "p-t$it" }.toSet(), fonte.pedidos.toSet())
         assertEquals(50, fonte.leituras)
     }
 
@@ -162,14 +161,14 @@ class PagamentoNasTelasDoTurnoTest {
         val porta = CompletableDeferred<Unit>()
         fonte.profissional = {
             porta.await()
-            RespostaDoPagamentoDoProfissional("recebido", 20_000, INICIO)
+            dele("recebido")
         }
         abrirHistoricoCom50()
         descer()
         irPara(0)
         porta.complete(Unit)
         rule.waitForIdle()
-        assertEquals(1, fonte.pedidos.count { it == "t1" })
+        assertEquals(1, fonte.pedidos.count { it == "p-t1" })
         assertTrue(rule.onAllNodesWithTag("abrir-pagamento").fetchSemanticsNodes().isNotEmpty())
     }
 
@@ -183,24 +182,24 @@ class PagamentoNasTelasDoTurnoTest {
         runBlocking { viewModel.atualizar().join() }
         rule.waitForIdle()
         val novas = fonte.pedidos.drop(antes)
-        assertTrue(novas.toString(), naTela in novas && "t50" !in novas)
+        assertTrue(novas.toString(), naTela in novas && "p-t50" !in novas)
         assertEquals("uma vez cada", novas.distinct(), novas)
         descer()
-        assertEquals(2, fonte.pedidos.count { it == "t50" })
+        assertEquals(2, fonte.pedidos.count { it == "p-t50" })
     }
 
     @Test
     fun `falha nao fica guardada como sem pagamento`() {
         var caiu = true
         fonte.profissional = {
-            if (caiu) throw IOException("sem rede") else RespostaDoPagamentoDoProfissional("recebido", 20_000, INICIO)
+            if (caiu) throw IOException("sem rede") else dele("recebido")
         }
         abrirHistoricoCom50()
         assertEquals(0, rule.onAllNodesWithTag("abrir-pagamento").fetchSemanticsNodes().size)
         caiu = false
         descer()
         irPara(0)
-        assertEquals(2, fonte.pedidos.count { it == "t1" })
+        assertEquals(2, fonte.pedidos.count { it == "p-t1" })
         assertTrue(rule.onAllNodesWithTag("abrir-pagamento").fetchSemanticsNodes().isNotEmpty())
     }
 }

@@ -75,6 +75,8 @@ data class ItemMinhaVaga(
     val podeRepublicar: Boolean = false,
     /** Quantas posições a seleção deixou vazias e dá para republicar em urgência (0.2.41). Zero esconde o atalho. */
     val republicavelEmUrgencia: Int = 0,
+    /** Posições que não têm botão de turno: a cobrança nasce antes dele, e o dinheiro de uma cancelada segue visível. */
+    val posicoesSemTurnoNaTela: List<String> = emptyList(),
 )
 
 /**
@@ -125,6 +127,8 @@ data class EstadoMinhasVagas(
     /** Turnos que o servidor recusou desde a última leitura do painel: sem botão até o painel ser relido (como o iOS). */
     val recusadas: Set<String> = emptySet(),
     val avisoDaPresenca: AvisoDaPresenca? = null,
+    /** Quantas vezes a lista veio do servidor: o que a tela guardou por cartão deixa de valer quando muda. */
+    val leiturasDaLista: Int = 0,
 ) {
     /** O botão "Confirmar presença" só existe para o pendente que o servidor não recusou desde a última leitura. */
     fun podeConfirmar(turnoId: String): Boolean =
@@ -225,6 +229,7 @@ class MinhasVagasViewModel(
             )
         _estado.update {
             it.copy(
+                leiturasDaLista = it.leiturasDaLista + 1,
                 lista = if (itens.isEmpty()) ListaMinhasVagas.Vazio else ListaMinhasVagas.Sucesso(itens),
                 atualizando = false,
                 desatualizada = false,
@@ -361,6 +366,9 @@ class MinhasVagasViewModel(
             totalPosicoes = posicoes.size,
             confirmadas = posicoes.count { it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA },
             posicoesAbertas = posicoes.count { it.estado == POSICAO_ABERTA },
+            posicoesSemTurnoNaTela = posicoes
+                .filterNot { it.turnoId != null && (it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA) }
+                .map { it.id },
             emAtraso = posicoes.count { it.emAtraso },
             secao = secao,
             recemPublicada = vaga.id == vagaRecemPublicadaId,

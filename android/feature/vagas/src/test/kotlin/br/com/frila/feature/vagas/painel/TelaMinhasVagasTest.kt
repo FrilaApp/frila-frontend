@@ -101,6 +101,22 @@ class TelaMinhasVagasTest {
     private fun contar(texto: String) = rule.onAllNodesWithText(texto).fetchSemanticsNodes().size
 
     @Test
+    fun `o cartao da vaga oferece o pagamento em cada posicao sem turno`() {
+        val pedidas = mutableSetOf<String>()
+        rule.setContent {
+            FrilaTheme {
+                ConteudoMinhasVagas(
+                    estado = sucesso(item("v1").copy(posicoesSemTurnoNaTela = listOf("p1", "p2"))),
+                    nomeEstabelecimento = null,
+                    acoes = AcoesMinhasVagas(pagamentoDaPosicao = { pedidas += it }),
+                )
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(setOf("p1", "p2"), pedidas)
+    }
+
+    @Test
     fun `mostra o titulo em cabecalho e o nome do estabelecimento`() {
         montar(sucesso(item("v1")))
 

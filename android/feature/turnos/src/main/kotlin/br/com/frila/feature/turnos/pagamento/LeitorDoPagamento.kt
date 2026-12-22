@@ -1,5 +1,6 @@
 package br.com.frila.feature.turnos.pagamento
 
+import br.com.frila.core.dominio.modelo.EstadoDoPagamentoDaCasa
 import br.com.frila.core.dominio.modelo.FonteDoPagamento
 import br.com.frila.core.dominio.modelo.PagamentoDaCasa
 import br.com.frila.core.dominio.modelo.PagamentoDoProfissional
@@ -113,29 +114,36 @@ class LeitorDoPagamento<P>(
 }
 
 fun leitorDoProfissional(
-    turnoId: String,
+    posicaoId: String,
     fonte: FonteDoPagamento,
     relogioMs: () -> Long,
     agora: () -> Instant = Instant::now,
 ) = LeitorDoPagamento(agora, relogioMs) {
-    val resposta = fonte.pagamentoDoProfissional(turnoId)
-    LeituraDoPagamento(resposta?.let(PagamentoDoProfissional::de), resposta?.atualizadoEm)
+    val resposta = fonte.pagamentoDoProfissional(posicaoId)
+    // Resposta de outra posição não é a desta tela.
+    LeituraDoPagamento(
+        resposta?.let(PagamentoDoProfissional::de)?.takeIf { it.posicaoId == posicaoId },
+        resposta?.atualizadoEm,
+    )
 }
 
 /** Quanto falta para o Pix vencer. No zero, copiar fica bloqueado; "vencido" só o servidor diz. */
 data class EstadoDoPix(val segundos: Int = 0, val copiado: Boolean = false)
 
+/** Enquanto o Pix é gerado, a tela relê sozinha. O intervalo é provisório: o contrato não o fixa. */
+private const val INTERVALO_GERANDO_PIX_MS = 3_000L
+
 /** O lado da Casa: a leitura e o Pix que ela copia. */
 class ModeloDoPagamentoDaCasa(
-    turnoId: String,
+    posicaoId: String,
     fonte: FonteDoPagamento,
     private val relogioMs: () -> Long,
     agora: () -> Instant = Instant::now,
     private val escrever: (String) -> Unit,
 ) {
     val leitor = LeitorDoPagamento(agora, relogioMs) {
-        val resposta = fonte.pagamentoDaCasa(turnoId)
-        LeituraDoPagamento(resposta?.let(PagamentoDaCasa::de), resposta?.atualizadoEm)
+        val resposta = fonte.pagamentoDaCasa(posicaoId)
+        LeituraDoPagamento(resposta?.let(PagamentoDaCasa::de)?.takeIf { it.posicaoId == posicaoId }, resposta?.atualizadoEm)
     }
 
     private val _pix = MutableStateFlow(EstadoDoPix())
@@ -162,6 +170,13 @@ class ModeloDoPagamentoDaCasa(
     /** Chamado a cada segundo. No zero, pede uma leitura nova, uma vez só por vencimento. */
     suspend fun passo() {
         contar()
+        val ultimaDeGerando = leitor.ultimaTentativaMs
+        if (leitor.estado.value.pagamento?.estado == EstadoDoPagamentoDaCasa.GERANDO_PIX && ultimaDeGerando != null &&
+            relogioMs() - ultimaDeGerando >= INTERVALO_GERANDO_PIX_MS
+        ) {
+            carregar()
+            return
+        }
         val venceEm = venceEmMs ?: return
         val ultima = leitor.ultimaTentativaMs ?: return
         if (_pix.value.segundos == 0 && ultima < venceEm) carregar()

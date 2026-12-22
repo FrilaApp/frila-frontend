@@ -16,8 +16,9 @@ internal fun fonteDoPagamentoDoBuild(intent: Intent?): FonteDoPagamento? =
 
 /**
  * Pagamento de mentira, só no debug (paridade com `FonteDoPagamentoSimulada.swift`). [estado]: qualquer um da Casa ou do
- * profissional; `devolvido_com_valor` informa quanto voltou; `sem_pagamento` é turno sem pagamento; `pix_curto` vence em 10 s;
- * `sem_rede` perde a rede 10 s depois de abrir o app; qualquer outro texto vira estado desconhecido.
+ * profissional. Variações: `prazo_encerrado` (tolerância, sem Pix), `devolvido_com_valor`, `pago_com_outro` (outra cobrança em
+ * análise), `em_analise_confirmado`, `sem_pagamento`, `pix_curto` (vence em 10 s), `sem_rede` (perde a rede 10 s depois de abrir
+ * o app); outro texto vira estado desconhecido.
  */
 internal class FonteDoPagamentoSimulada(
     private val estado: String,
@@ -25,34 +26,51 @@ internal class FonteDoPagamentoSimulada(
 ) : FonteDoPagamento {
     private val expiraEm = agora().plusSeconds(if (estado == "pix_curto" || estado == "sem_rede") 10 else 900)
 
-    override suspend fun pagamentoDaCasa(turnoId: String): RespostaDoPagamentoDaCasa? {
+    override suspend fun pagamentoDaCasa(posicaoId: String): RespostaDoPagamentoDaCasa? {
         if (!haPagamento()) return null
         val instante = agora()
         val base = when (estado) {
-            "pix_curto", "sem_rede" -> AGUARDANDO
+            "pix_curto", "sem_rede", "prazo_encerrado" -> AGUARDANDO
             "devolvido_com_valor" -> "devolvido"
+            "pago_com_outro" -> "pago"
+            "em_analise_confirmado" -> "em_analise"
             else -> estado
         }
         val lido = if (base == AGUARDANDO && instante >= expiraEm) "vencido" else base
         return RespostaDoPagamentoDaCasa(
+            posicaoId = posicaoId,
             estado = lido,
             diariaCentavos = 20_000,
             taxaCentavos = 2_000,
             totalCentavos = 22_000,
-            pix = if (lido == AGUARDANDO) {
+            pix = if (lido == AGUARDANDO && estado != "prazo_encerrado") {
                 PixDoPagamento("PIX-SIMULADO-NAO-PAGUE", (expiraEm.epochSecond - instante.epochSecond).toInt(), expiraEm)
             } else {
                 null
             },
-            valorDevolvidoCentavos = if (estado == "devolvido_com_valor") 22_000 else null,
+            valorDevolvidoCentavos = when (estado) {
+                "devolvido_com_valor" -> 22_000
+                "devolvido_em_parte" -> 10_000
+                else -> null
+            },
+            outroPagamentoEmAnalise = estado == "pago_com_outro",
             atualizadoEm = instante,
         )
     }
 
-    override suspend fun pagamentoDoProfissional(turnoId: String): RespostaDoPagamentoDoProfissional? {
+    override suspend fun pagamentoDoProfissional(posicaoId: String): RespostaDoPagamentoDoProfissional? {
         if (!haPagamento()) return null
-        return RespostaDoPagamentoDoProfissional(if (estado == "sem_rede") "confirmado_retido" else estado, 20_000, agora())
+        val lido = when (estado) {
+            "sem_rede" -> "confirmado_retido"
+            "em_analise_confirmado" -> "em_analise"
+            else -> estado
+        }
+        val confirmado = estado != "aguardando_casa" && estado != "em_analise"
+        return RespostaDoPagamentoDoProfissional(posicaoId, lido, 20_000, confirmado, agora())
     }
+
+    /** De mentira: cada candidatura faz o papel da própria posição. */
+    override suspend fun posicaoComPagamento(candidaturaId: String): String? = candidaturaId.takeIf { haPagamento() }
 
     private fun haPagamento(): Boolean {
         if (estado == "sem_rede" && agora() >= expiraEm) throw IOException("sem rede (simulada)")

@@ -15,7 +15,9 @@ internal fun casa(
     pixPor: Int? = null,
     codigo: String = CODIGO_DE_TESTE,
     devolvido: Long? = null,
+    posicao: String = A_PEDIDA,
 ) = RespostaDoPagamentoDaCasa(
+    posicaoId = posicao,
     estado = estado,
     diariaCentavos = 20_000,
     taxaCentavos = 2_000,
@@ -25,21 +27,33 @@ internal fun casa(
     atualizadoEm = em?.let(INICIO::plusSeconds),
 )
 
+/** A resposta leva a posição que foi perguntada. */
+internal const val A_PEDIDA = "*"
+
+internal fun dele(estado: String, confirmado: Boolean = true, posicao: String = A_PEDIDA, em: Long = 0) =
+    RespostaDoPagamentoDoProfissional(posicao, estado, 20_000, confirmado, INICIO.plusSeconds(em))
+
 /** Servidor falso: [casa] e [profissional] respondem a cada leitura; lançar é falha de rede. */
 internal class FonteDeTeste(
     var casa: suspend () -> RespostaDoPagamentoDaCasa? = { null },
     var profissional: suspend () -> RespostaDoPagamentoDoProfissional? = { null },
+    var candidatura: suspend () -> String? = { null },
 ) : FonteDoPagamento {
-    /** Os turnos perguntados, na ordem. */
+    /** As posições e candidaturas perguntadas, na ordem. */
     val pedidos = mutableListOf<String>()
     val leituras get() = pedidos.size
-    override suspend fun pagamentoDaCasa(turnoId: String): RespostaDoPagamentoDaCasa? {
-        pedidos += turnoId
-        return casa()
+    override suspend fun pagamentoDaCasa(posicaoId: String): RespostaDoPagamentoDaCasa? {
+        pedidos += posicaoId
+        return casa()?.let { if (it.posicaoId == A_PEDIDA) it.copy(posicaoId = posicaoId) else it }
     }
 
-    override suspend fun pagamentoDoProfissional(turnoId: String): RespostaDoPagamentoDoProfissional? {
-        pedidos += turnoId
-        return profissional()
+    override suspend fun pagamentoDoProfissional(posicaoId: String): RespostaDoPagamentoDoProfissional? {
+        pedidos += posicaoId
+        return profissional()?.let { if (it.posicaoId == A_PEDIDA) it.copy(posicaoId = posicaoId) else it }
+    }
+
+    override suspend fun posicaoComPagamento(candidaturaId: String): String? {
+        pedidos += candidaturaId
+        return candidatura()
     }
 }
