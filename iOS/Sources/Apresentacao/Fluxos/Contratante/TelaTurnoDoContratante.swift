@@ -365,6 +365,8 @@ struct TelaTurnoDoContratante: View {
 
         grupoDeChegada(turno)
 
+        EntradaDoPagamento(turnoID: turnoID, lado: .casa)
+
         cartaoAvaliacao(turno)
 
         equipeDoProfissional(turno)

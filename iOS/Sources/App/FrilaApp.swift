@@ -468,6 +468,9 @@ private struct EntradaDoApp: View {
                                    habilitada: Self.temFluxo(destinoAtual) || destinoAtual == .funcoesEHorarios, contaID: contaID, presencaVisivel: roteador.aba == .turnos, sair: acaoDeSair,
                                    abrirTurnos: { roteador.abrirMeusTurnos() }))
         .environment(permissaoDePush)
+        #if DEBUG
+        .environment(\.fonteDoPagamento, FonteDoPagamentoSimulada.daExecucao)
+        #endif
         .sheet(isPresented: $permissaoDePush.explicacaoVisivel) {
             TelaExplicacaoDoPush(modelo: permissaoDePush, perfil: destinoAtual == .contratante ? .contratante : .profissional)
         }

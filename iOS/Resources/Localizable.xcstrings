@@ -17759,6 +17759,346 @@
           }
         }
       }
+    },
+    "Pagamento": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagamento"
+          }
+        }
+      }
+    },
+    "Veja a situação do pagamento deste turno": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veja a situação do pagamento deste turno"
+          }
+        }
+      }
+    },
+    "Atualizar": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizar"
+          }
+        }
+      }
+    },
+    "Não foi possível carregar o pagamento. Confira a conexão e tente novamente.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar o pagamento. Confira a conexão e tente novamente."
+          }
+        }
+      }
+    },
+    "Não foi possível mostrar a situação deste pagamento agora. Toque em Atualizar para ver de novo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível mostrar a situação deste pagamento agora. Toque em Atualizar para ver de novo."
+          }
+        }
+      }
+    },
+    "Última leitura: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última leitura: %@"
+          }
+        }
+      }
+    },
+    "Taxa do Frila": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taxa do Frila"
+          }
+        }
+      }
+    },
+    "Total": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        }
+      }
+    },
+    "Seu valor": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu valor"
+          }
+        }
+      }
+    },
+    "Copiar código Pix": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar código Pix"
+          }
+        }
+      }
+    },
+    "Código Pix copiado. Pague no app do seu banco.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código Pix copiado. Pague no app do seu banco."
+          }
+        }
+      }
+    },
+    "O prazo deste Pix terminou no seu aparelho. Atualize antes de pagar.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O prazo deste Pix terminou no seu aparelho. Atualize antes de pagar."
+          }
+        }
+      }
+    },
+    "Aguardando pagamento": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando pagamento"
+          }
+        }
+      }
+    },
+    "Copie o código Pix e pague no app do seu banco. Depois, volte aqui para ver a confirmação.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copie o código Pix e pague no app do seu banco. Depois, volte aqui para ver a confirmação."
+          }
+        }
+      }
+    },
+    "Pagamento confirmado": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagamento confirmado"
+          }
+        }
+      }
+    },
+    "O pagamento deste turno foi confirmado.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O pagamento deste turno foi confirmado."
+          }
+        }
+      }
+    },
+    "Pix vencido": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pix vencido"
+          }
+        }
+      }
+    },
+    "O prazo deste Pix terminou. Não pague com o código antigo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O prazo deste Pix terminou. Não pague com o código antigo."
+          }
+        }
+      }
+    },
+    "Pagamento não concluído": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagamento não concluído"
+          }
+        }
+      }
+    },
+    "Não foi possível concluir este pagamento.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível concluir este pagamento."
+          }
+        }
+      }
+    },
+    "Devolução em andamento": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devolução em andamento"
+          }
+        }
+      }
+    },
+    "A devolução começou e ainda não terminou.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A devolução começou e ainda não terminou."
+          }
+        }
+      }
+    },
+    "Pagamento devolvido": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagamento devolvido"
+          }
+        }
+      }
+    },
+    "A devolução deste pagamento foi concluída.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A devolução deste pagamento foi concluída."
+          }
+        }
+      }
+    },
+    "Aguardando o estabelecimento": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguardando o estabelecimento"
+          }
+        }
+      }
+    },
+    "O estabelecimento ainda não concluiu o pagamento.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O estabelecimento ainda não concluiu o pagamento."
+          }
+        }
+      }
+    },
+    "Confirmado e retido": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmado e retido"
+          }
+        }
+      }
+    },
+    "O estabelecimento pagou. O valor fica retido até ser liberado para você.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O estabelecimento pagou. O valor fica retido até ser liberado para você."
+          }
+        }
+      }
+    },
+    "Pagamento a caminho": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagamento a caminho"
+          }
+        }
+      }
+    },
+    "O valor foi liberado e está a caminho.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O valor foi liberado e está a caminho."
+          }
+        }
+      }
+    },
+    "Pagamento recebido": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagamento recebido"
+          }
+        }
+      }
+    },
+    "O pagamento deste turno foi concluído.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O pagamento deste turno foi concluído."
+          }
+        }
+      }
+    },
+    "Pagamento cancelado": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagamento cancelado"
+          }
+        }
+      }
+    },
+    "Este pagamento foi cancelado.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este pagamento foi cancelado."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

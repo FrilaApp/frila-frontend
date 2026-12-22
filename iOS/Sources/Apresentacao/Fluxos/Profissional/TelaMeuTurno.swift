@@ -64,6 +64,7 @@ public struct TelaMeuTurno: View {
                     }
                     blocoComoChegar
                 }
+                EntradaDoPagamento(turnoID: viewModel.turno.id, lado: .profissional)
                 if viewModel.podeAvaliar {
                     blocoAvaliacao
                 } else if let liberacao = viewModel.liberacaoDaAvaliacao {
