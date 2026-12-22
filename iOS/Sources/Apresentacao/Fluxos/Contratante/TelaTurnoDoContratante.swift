@@ -270,7 +270,7 @@ struct TelaTurnoDoContratante: View {
     var body: some View {
         conteudoDaTela
             .sheet(isPresented: $mostrarConfirmacaoDeSaida) { confirmacaoDeSaida }
-            .procurandoPagamento(turnoID: turnoID, lado: .casa, tem: $temPagamento)
+            .procurandoPagamento(posicaoID: viewModel.turno(turnoID: turnoID)?.posicao.id, lado: .casa, tem: $temPagamento)
     }
 
     @ViewBuilder
@@ -367,7 +367,7 @@ struct TelaTurnoDoContratante: View {
 
         grupoDeChegada(turno)
 
-        if temPagamento { EntradaDoPagamento(turnoID: turnoID, lado: .casa) }
+        if temPagamento { EntradaDoPagamento(posicaoID: turno.posicao.id, lado: .casa) }
 
         cartaoAvaliacao(turno)
 

@@ -18,6 +18,9 @@ enum TextosDoPagamento {
     static let taxa = String(localized: "Taxa do Frila", bundle: bundleApresentacao)
     static let total = String(localized: "Total", bundle: bundleApresentacao)
     static let valorDevolvido = String(localized: "Valor devolvido", bundle: bundleApresentacao)
+    static let outroEmAnalise = String(localized: "Há outro pagamento desta posição em análise.", bundle: bundleApresentacao)
+    static let turnoNaoConfirmado = String(localized: "O turno ainda não está confirmado.", bundle: bundleApresentacao)
+    static let prazoDoPixEncerrado = String(localized: "O prazo deste Pix terminou. Não pague com o código antigo.", bundle: bundleApresentacao)
     static let seuValor = String(localized: "Seu valor", bundle: bundleApresentacao)
 
     static let copiarPix = String(localized: "Copiar código Pix", bundle: bundleApresentacao)
@@ -31,8 +34,28 @@ enum TextosDoPagamento {
         String(format: String(localized: "Vence em %@", bundle: bundleApresentacao), quando)
     }
 
-    static func situacao(_ estado: EstadoDoPagamentoDaCasa) -> (selo: String, explicacao: String) {
+    /// Com o prazo encerrado (tolerância ou contador no zero), a explicação deixa de mandar copiar.
+    static func situacao(_ pagamento: PagamentoDaCasa, prazoEncerrado: Bool) -> (selo: String, explicacao: String) {
+        let (selo, explicacao) = situacao(pagamento.estado, devolvido: pagamento.valorDevolvido)
+        return (selo, pagamento.estado == .aguardandoPagamento && prazoEncerrado ? prazoDoPixEncerrado : explicacao)
+    }
+
+    static func situacao(_ estado: EstadoDoPagamentoDaCasa, devolvido: Dinheiro?) -> (selo: String, explicacao: String) {
         switch estado {
+        case .gerandoPix:
+            (String(localized: "Gerando o Pix", bundle: bundleApresentacao),
+             String(localized: "Isso leva alguns segundos.", bundle: bundleApresentacao))
+        case .emAnalise:
+            (String(localized: "Pagamento em análise", bundle: bundleApresentacao),
+             String(localized: "Estamos conferindo este pagamento. Não pague de novo.", bundle: bundleApresentacao))
+        case .devolucaoNaoConcluida:
+            (String(localized: "Devolução não concluída", bundle: bundleApresentacao),
+             String(localized: "Estamos verificando. Você não precisa pagar nem pedir de novo.", bundle: bundleApresentacao))
+        case .devolvidoEmParte:
+            // A conferência do domínio garante o valor neste estado.
+            (String(localized: "Devolvido em parte", bundle: bundleApresentacao),
+             String(format: String(localized: "%@ voltaram para a Casa.", bundle: bundleApresentacao),
+                    devolvido.map { FormatadorFrila().dinheiro($0) } ?? ""))
         case .aguardandoPagamento:
             (String(localized: "Aguardando pagamento", bundle: bundleApresentacao),
              String(localized: "Copie o código Pix e pague no app do seu banco. Depois, volte aqui para ver a confirmação.", bundle: bundleApresentacao))
@@ -41,7 +64,7 @@ enum TextosDoPagamento {
              String(localized: "O pagamento deste turno foi confirmado.", bundle: bundleApresentacao))
         case .vencido:
             (String(localized: "Pix vencido", bundle: bundleApresentacao),
-             String(localized: "O prazo deste Pix terminou. Não pague com o código antigo.", bundle: bundleApresentacao))
+             prazoDoPixEncerrado)
         case .falha:
             (String(localized: "Pagamento não concluído", bundle: bundleApresentacao),
              String(localized: "Não foi possível concluir este pagamento.", bundle: bundleApresentacao))
@@ -54,8 +77,20 @@ enum TextosDoPagamento {
         }
     }
 
-    static func situacao(_ estado: EstadoDoPagamentoDoProfissional) -> (selo: String, explicacao: String) {
+    static func situacao(_ pagamento: PagamentoDoProfissional) -> (selo: String, explicacao: String) {
+        let (selo, explicacao) = situacao(pagamento.estado)
+        let somaAviso = !pagamento.turnoConfirmado && [.aguardandoCasa, .emAnalise].contains(pagamento.estado)
+        return (selo, somaAviso ? "\(explicacao) \(turnoNaoConfirmado)" : explicacao)
+    }
+
+    private static func situacao(_ estado: EstadoDoPagamentoDoProfissional) -> (selo: String, explicacao: String) {
         switch estado {
+        case .emAnalise:
+            (String(localized: "Pagamento em análise", bundle: bundleApresentacao),
+             String(localized: "Estamos conferindo o pagamento da Casa.", bundle: bundleApresentacao))
+        case .devolucaoEmAndamento:
+            (String(localized: "Devolução em andamento", bundle: bundleApresentacao),
+             String(localized: "O valor está voltando para a Casa.", bundle: bundleApresentacao))
         case .aguardandoCasa:
             (String(localized: "Aguardando o estabelecimento", bundle: bundleApresentacao),
              String(localized: "O estabelecimento ainda não concluiu o pagamento.", bundle: bundleApresentacao))

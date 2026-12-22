@@ -1,6 +1,126 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Há outro pagamento desta posição em análise.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Há outro pagamento desta posição em análise."
+          }
+        }
+      }
+    },
+    "O turno ainda não está confirmado.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O turno ainda não está confirmado."
+          }
+        }
+      }
+    },
+    "Gerando o Pix": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerando o Pix"
+          }
+        }
+      }
+    },
+    "Isso leva alguns segundos.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isso leva alguns segundos."
+          }
+        }
+      }
+    },
+    "Pagamento em análise": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagamento em análise"
+          }
+        }
+      }
+    },
+    "Estamos conferindo este pagamento. Não pague de novo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estamos conferindo este pagamento. Não pague de novo."
+          }
+        }
+      }
+    },
+    "Devolução não concluída": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devolução não concluída"
+          }
+        }
+      }
+    },
+    "Estamos verificando. Você não precisa pagar nem pedir de novo.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estamos verificando. Você não precisa pagar nem pedir de novo."
+          }
+        }
+      }
+    },
+    "Devolvido em parte": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devolvido em parte"
+          }
+        }
+      }
+    },
+    "%@ voltaram para a Casa.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ voltaram para a Casa."
+          }
+        }
+      }
+    },
+    "Estamos conferindo o pagamento da Casa.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estamos conferindo o pagamento da Casa."
+          }
+        }
+      }
+    },
+    "O valor está voltando para a Casa.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O valor está voltando para a Casa."
+          }
+        }
+      }
+    },
     "Documento inválido. Confira o CPF ou CNPJ informado.": {
       "localizations": {
         "pt-BR": {

@@ -979,6 +979,8 @@ private struct TelaDetalheVagaContratante: View {
                         } else {
                             cartaoPosicao(posicao, bloqueado: bloqueado)
                         }
+                        // A cobrança nasce antes do turno, e o bloqueio entre as partes não esconde o dinheiro.
+                        if !temBotaoDeTurno(posicao) { PagamentoDaPosicaoSemTurno(posicaoID: posicao.id) }
                     }
                 }
 
@@ -1046,6 +1048,11 @@ private struct TelaDetalheVagaContratante: View {
             Task { await acompanhamento?.carregarRecusasDaFila() }
         }
         .accessibilityIdentifier("detalhe-vaga-contratante")
+    }
+
+    /// Sem o botão do turno (sem turno, ou cancelada), o pagamento aparece na própria posição.
+    private func temBotaoDeTurno(_ posicao: PosicaoNoPainel) -> Bool {
+        posicao.turnoID != nil && (posicao.estado == .confirmada || posicao.estado == .cumprida)
     }
 
     @ViewBuilder private func cartaoPosicao(_ posicao: PosicaoNoPainel, bloqueado: Bool = false) -> some View {

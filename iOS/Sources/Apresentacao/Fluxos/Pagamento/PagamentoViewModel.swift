@@ -86,10 +86,12 @@ public final class LeitorDoPagamento<Pagamento: Equatable & Sendable> {
 }
 
 public extension LeitorDoPagamento where Pagamento == PagamentoDoProfissional {
-    convenience init(turnoID: UUID, fonte: any FonteDoPagamento, agora: @escaping @MainActor () -> Date = { Date() }) {
+    convenience init(posicaoID: UUID, fonte: any FonteDoPagamento, agora: @escaping @MainActor () -> Date = { Date() }) {
         self.init(agora: agora) {
-            let resposta = try await fonte.pagamentoDoProfissional(turnoID: turnoID)
-            return (resposta.flatMap(PagamentoDoProfissional.init), resposta?.atualizadoEm)
+            let resposta = try await fonte.pagamentoDoProfissional(posicaoID: posicaoID)
+            // Resposta de outra posição não é a desta tela.
+            let pagamento = resposta.flatMap(PagamentoDoProfissional.init)
+            return (pagamento?.posicaoID == posicaoID ? pagamento : nil, resposta?.atualizadoEm)
         }
     }
 }
@@ -97,6 +99,8 @@ public extension LeitorDoPagamento where Pagamento == PagamentoDoProfissional {
 /// O lado da Casa: a leitura e o Pix que ela copia.
 @MainActor @Observable
 public final class PagamentoDaCasaViewModel {
+    /// Enquanto o Pix é gerado, a tela relê sozinha. O intervalo é provisório: o contrato não o fixa.
+    static let intervaloGerandoPix = Duration.seconds(3)
     public let leitor: LeitorDoPagamento<PagamentoDaCasa>
     /// Quanto falta para o Pix vencer. No zero, copiar fica bloqueado; `vencido` só o servidor diz.
     public private(set) var segundosDoPix = 0
@@ -104,14 +108,15 @@ public final class PagamentoDaCasaViewModel {
     private let relogio: @MainActor () -> ContinuousClock.Instant
     private let escrever: @MainActor (String) -> Void
 
-    public init(turnoID: UUID, fonte: any FonteDoPagamento, agora: @escaping @MainActor () -> Date = { Date() },
+    public init(posicaoID: UUID, fonte: any FonteDoPagamento, agora: @escaping @MainActor () -> Date = { Date() },
                 relogio: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
                 escrever: @escaping @MainActor (String) -> Void) {
         self.relogio = relogio
         self.escrever = escrever
         leitor = LeitorDoPagamento(agora: agora, relogio: relogio) {
-            let resposta = try await fonte.pagamentoDaCasa(turnoID: turnoID)
-            return (resposta.flatMap(PagamentoDaCasa.init), resposta?.atualizadoEm)
+            let resposta = try await fonte.pagamentoDaCasa(posicaoID: posicaoID)
+            let pagamento = resposta.flatMap(PagamentoDaCasa.init)
+            return (pagamento?.posicaoID == posicaoID ? pagamento : nil, resposta?.atualizadoEm)
         }
     }
 
@@ -131,6 +136,11 @@ public final class PagamentoDaCasaViewModel {
     /// Chamado a cada segundo. No zero, pede uma leitura nova, uma vez só por vencimento.
     public func passo() async {
         contar()
+        if leitor.pagamento?.estado == .gerandoPix, let ultima = leitor.ultimaTentativaEm,
+           ultima.duration(to: relogio()) >= Self.intervaloGerandoPix {
+            await carregar()
+            return
+        }
         guard let venceEm, segundosDoPix == 0, let ultima = leitor.ultimaTentativaEm, ultima < venceEm else { return }
         await carregar()
     }

@@ -6,19 +6,24 @@ import UIKit
 struct TelaPagamentoDaCasa: View {
     @State private var viewModel: PagamentoDaCasaViewModel
 
-    init(turnoID: UUID, fonte: any FonteDoPagamento) {
-        _viewModel = State(initialValue: PagamentoDaCasaViewModel(turnoID: turnoID, fonte: fonte) { UIPasteboard.general.string = $0 })
+    init(posicaoID: UUID, fonte: any FonteDoPagamento) {
+        _viewModel = State(initialValue: PagamentoDaCasaViewModel(posicaoID: posicaoID, fonte: fonte) { UIPasteboard.general.string = $0 })
     }
 
     var body: some View {
         FolhaDoPagamento(leitor: viewModel.leitor, atualizar: viewModel.carregar, retomar: viewModel.retomar) { pagamento in
-            let situacao = TextosDoPagamento.situacao(pagamento.estado)
+            let situacao = TextosDoPagamento.situacao(pagamento, prazoEncerrado: viewModel.segundosDoPix == 0)
             CartaoDaSituacao(selo: situacao.selo, estilo: pagamento.estado.estilo, explicacao: situacao.explicacao)
+            if pagamento.outroPagamentoEmAnalise {
+                AvisoFrila(verbatim: TextosDoPagamento.outroEmAnalise, tom: .alerta)
+                    .accessibilityIdentifier("outro-pagamento-em-analise")
+            }
             FrilaGrupoDeLinhas(linhasComIcone: false) {
                 LinhaDeValor(rotulo: TextosDoPagamento.diaria, valor: pagamento.diaria)
                 LinhaDeValor(rotulo: TextosDoPagamento.taxa, valor: pagamento.taxa)
                 LinhaDeValor(rotulo: TextosDoPagamento.total, valor: pagamento.total, destaque: true)
-                if let devolvido = pagamento.valorDevolvido {
+                // Na devolução em parte o valor já está na explicação.
+                if pagamento.estado == .devolvido, let devolvido = pagamento.valorDevolvido {
                     LinhaDeValor(rotulo: TextosDoPagamento.valorDevolvido, valor: devolvido, destaque: true)
                 }
             }
@@ -55,9 +60,10 @@ struct TelaPagamentoDaCasa: View {
                 AvisoFrila(verbatim: TextosDoPagamento.pixNoZero, tom: .alerta)
                     .accessibilityIdentifier("pix-no-zero")
             }
-            BotaoPrimario(verbatim: TextosDoPagamento.copiarPix) { viewModel.copiarPix() }
-                .disabled(viewModel.segundosDoPix == 0)
-                .accessibilityIdentifier("copiar-pix")
+            if viewModel.segundosDoPix > 0 {
+                BotaoPrimario(verbatim: TextosDoPagamento.copiarPix) { viewModel.copiarPix() }
+                    .accessibilityIdentifier("copiar-pix")
+            }
         }
     }
 }
@@ -66,13 +72,13 @@ struct TelaPagamentoDaCasa: View {
 struct TelaPagamentoDoProfissional: View {
     @State private var leitor: LeitorDoPagamento<PagamentoDoProfissional>
 
-    init(turnoID: UUID, fonte: any FonteDoPagamento) {
-        _leitor = State(initialValue: LeitorDoPagamento(turnoID: turnoID, fonte: fonte))
+    init(posicaoID: UUID, fonte: any FonteDoPagamento) {
+        _leitor = State(initialValue: LeitorDoPagamento(posicaoID: posicaoID, fonte: fonte))
     }
 
     var body: some View {
         FolhaDoPagamento(leitor: leitor, atualizar: leitor.carregar, retomar: leitor.retomar) { pagamento in
-            let situacao = TextosDoPagamento.situacao(pagamento.estado)
+            let situacao = TextosDoPagamento.situacao(pagamento)
             CartaoDaSituacao(selo: situacao.selo, estilo: pagamento.estado.estilo, explicacao: situacao.explicacao)
             FrilaGrupoDeLinhas(linhasComIcone: false) {
                 LinhaDeValor(rotulo: TextosDoPagamento.seuValor, valor: pagamento.valor, destaque: true)
@@ -219,10 +225,10 @@ private struct LinhaDeValor: View {
 private extension EstadoDoPagamentoDaCasa {
     var estilo: SeloDeStatus.Estilo {
         switch self {
-        case .aguardandoPagamento, .devolucaoEmAndamento: .andamento
+        case .gerandoPix, .aguardandoPagamento, .devolucaoEmAndamento: .andamento
         case .pago: .destaque
-        case .falha: .contorno
-        case .vencido, .devolvido: .encerrado
+        case .falha, .emAnalise, .devolucaoNaoConcluida: .contorno
+        case .vencido, .devolvido, .devolvidoEmParte: .encerrado
         }
     }
 }
@@ -230,8 +236,8 @@ private extension EstadoDoPagamentoDaCasa {
 private extension EstadoDoPagamentoDoProfissional {
     var estilo: SeloDeStatus.Estilo {
         switch self {
-        case .aguardandoCasa: .contorno
-        case .confirmadoRetido, .aCaminho: .andamento
+        case .aguardandoCasa, .emAnalise: .contorno
+        case .confirmadoRetido, .aCaminho, .devolucaoEmAndamento: .andamento
         case .recebido: .destaque
         case .cancelado: .encerrado
         }

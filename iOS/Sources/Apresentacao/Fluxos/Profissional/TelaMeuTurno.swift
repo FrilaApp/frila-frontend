@@ -65,7 +65,7 @@ public struct TelaMeuTurno: View {
                     }
                     blocoComoChegar
                 }
-                if temPagamento { EntradaDoPagamento(turnoID: viewModel.turno.id, lado: .profissional) }
+                if temPagamento { EntradaDoPagamento(posicaoID: viewModel.turno.posicaoID, lado: .profissional) }
                 if viewModel.podeAvaliar {
                     blocoAvaliacao
                 } else if let liberacao = viewModel.liberacaoDaAvaliacao {
@@ -85,7 +85,7 @@ public struct TelaMeuTurno: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await medirAbertura(.meuTurno, carregar: viewModel.carregar, pronto: detalheNaTela) }
         .task { await viewModel.aguardarLiberacaoDaAvaliacao() }
-        .procurandoPagamento(turnoID: viewModel.turno.id, lado: .profissional, tem: $temPagamento)
+        .procurandoPagamento(posicaoID: viewModel.turno.posicaoID, lado: .profissional, tem: $temPagamento)
         .onReceive(NotificationCenter.default.publisher(for: .filaDeAcoesAtualizada)) { _ in
             Task { await viewModel.carregarRecusasDaFila() }
         }

@@ -555,6 +555,7 @@ public struct TelaMinhasCandidaturas: View {
                     .buttonStyle(EstiloDoCartaoDeVagaDoFeed())
                     .accessibilityIdentifier("candidatura-\(candidatura.id.uuidString)")
                     .accessibilityHint(dicaDeAcessibilidade(para: candidatura))
+                    if candidatura.turnoID == nil { PagamentoDaCandidatura(candidaturaID: candidatura.id) }
                 }
             }
         }

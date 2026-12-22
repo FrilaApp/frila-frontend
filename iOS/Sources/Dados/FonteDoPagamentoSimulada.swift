@@ -5,8 +5,9 @@ import FrilaDominio
 /// Pagamento de mentira para testes e build de desenvolvimento. O arquivo inteiro fica fora do Release, e o
 /// `Scripts/conferir-release.sh` reprova o bundle que o contiver. Sem o argumento, não há fonte e a tela não existe.
 ///
-/// `-FRILA_PAGAMENTO <estado>`: qualquer estado da Casa ou do profissional; `devolvido_com_valor` informa quanto voltou; `sem_pagamento` é turno sem pagamento;
-/// `pix_curto` vence em 10 s; `sem_rede` perde a rede 10 s depois de abrir o app; qualquer outro texto vira estado desconhecido.
+/// `-FRILA_PAGAMENTO <estado>`: qualquer estado da Casa ou do profissional. Variações: `prazo_encerrado` (tolerância, sem Pix),
+/// `devolvido_com_valor`, `pago_com_outro` (outra cobrança em análise), `em_analise_confirmado`, `sem_pagamento`,
+/// `pix_curto` (vence em 10 s), `sem_rede` (perde a rede 10 s depois de abrir o app); outro texto vira estado desconhecido.
 public final class FonteDoPagamentoSimulada: FonteDoPagamento, Sendable {
     /// Uma só por execução: o vencimento do Pix não pode recomeçar a cada vez que a tela é montada.
     public static let daExecucao = pelosArgumentos()
@@ -24,24 +25,46 @@ public final class FonteDoPagamentoSimulada: FonteDoPagamento, Sendable {
         return FonteDoPagamentoSimulada(estado: argumentos[indice + 1])
     }
 
-    public func pagamentoDaCasa(turnoID: UUID) async throws -> RespostaDoPagamentoDaCasa? {
+    public func pagamentoDaCasa(posicaoID: UUID) async throws -> RespostaDoPagamentoDaCasa? {
         guard try haPagamento() else { return nil }
         let agora = Date()
-        let comValorDevolvido = estado == "devolvido_com_valor"
-        var estadoLido = ["pix_curto", "sem_rede"].contains(estado) ? "aguardando_pagamento" : comValorDevolvido ? "devolvido" : estado
+        var estadoLido = switch estado {
+        case "pix_curto", "sem_rede", "prazo_encerrado": "aguardando_pagamento"
+        case "devolvido_com_valor": "devolvido"
+        case "pago_com_outro": "pago"
+        case "em_analise_confirmado": "em_analise"
+        default: estado
+        }
         if estadoLido == "aguardando_pagamento", agora >= expiraEm { estadoLido = "vencido" }
-        let pix = estadoLido == "aguardando_pagamento" ? PixDoPagamento(
+        let comPix = estadoLido == "aguardando_pagamento" && estado != "prazo_encerrado"
+        let pix = comPix ? PixDoPagamento(
             copiaECola: "PIX-SIMULADO-NAO-PAGUE", segundosRestantes: Int(expiraEm.timeIntervalSince(agora).rounded(.up)), expiraEm: expiraEm
         ) : nil
-        return RespostaDoPagamentoDaCasa(estado: estadoLido, diariaCentavos: 20_000, taxaCentavos: 2_000,
-                                         totalCentavos: 22_000, pix: pix,
-                                         valorDevolvidoCentavos: comValorDevolvido ? 22_000 : nil, atualizadoEm: agora)
+        let devolvido: Int? = switch estado {
+        case "devolvido_com_valor": 22_000
+        case "devolvido_em_parte": 10_000
+        default: nil
+        }
+        return RespostaDoPagamentoDaCasa(posicaoID: posicaoID, estado: estadoLido, diariaCentavos: 20_000, taxaCentavos: 2_000,
+                                         totalCentavos: 22_000, pix: pix, valorDevolvidoCentavos: devolvido,
+                                         outroPagamentoEmAnalise: estado == "pago_com_outro", atualizadoEm: agora)
     }
 
-    public func pagamentoDoProfissional(turnoID: UUID) async throws -> RespostaDoPagamentoDoProfissional? {
+    public func pagamentoDoProfissional(posicaoID: UUID) async throws -> RespostaDoPagamentoDoProfissional? {
         guard try haPagamento() else { return nil }
-        return RespostaDoPagamentoDoProfissional(estado: estado == "sem_rede" ? "confirmado_retido" : estado,
-                                                 valorCentavos: 20_000, atualizadoEm: Date())
+        let estadoLido = switch estado {
+        case "sem_rede": "confirmado_retido"
+        case "em_analise_confirmado": "em_analise"
+        default: estado
+        }
+        return RespostaDoPagamentoDoProfissional(posicaoID: posicaoID, estado: estadoLido, valorCentavos: 20_000,
+                                                 turnoConfirmado: !["aguardando_casa", "em_analise"].contains(estado),
+                                                 atualizadoEm: Date())
+    }
+
+    /// De mentira: cada candidatura faz o papel da própria posição.
+    public func posicaoComPagamento(candidaturaID: UUID) async throws -> UUID? {
+        try haPagamento() ? candidaturaID : nil
     }
 
     private func haPagamento() throws -> Bool {
