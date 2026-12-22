@@ -1,5 +1,6 @@
 package br.com.frila.feature.turnos.pagamento
 
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import br.com.frila.core.dominio.modelo.PagamentoDoProfissional
 import br.com.frila.core.dominio.modelo.RespostaDoPagamentoDoProfissional
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,6 +95,8 @@ class TelasDoPagamentoTest {
         rule.waitForIdle()
         val area = rule.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         assertEquals(CODIGO_DE_TESTE, area.primaryClip?.getItemAt(0)?.text.toString())
+        assertEquals("android.content.extra.IS_SENSITIVE", ClipDescription.EXTRA_IS_SENSITIVE)
+        assertTrue(area.primaryClip!!.description.extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
         assertEquals(1, contar(TextosDoPagamento.PIX_COPIADO))
         assertEquals("o código não aparece na tela", 0, contar(CODIGO_DE_TESTE))
 

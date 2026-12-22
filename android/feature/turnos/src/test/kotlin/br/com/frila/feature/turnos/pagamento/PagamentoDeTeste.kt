@@ -30,14 +30,16 @@ internal class FonteDeTeste(
     var casa: suspend () -> RespostaDoPagamentoDaCasa? = { null },
     var profissional: suspend () -> RespostaDoPagamentoDoProfissional? = { null },
 ) : FonteDoPagamento {
-    var leituras = 0
+    /** Os turnos perguntados, na ordem. */
+    val pedidos = mutableListOf<String>()
+    val leituras get() = pedidos.size
     override suspend fun pagamentoDaCasa(turnoId: String): RespostaDoPagamentoDaCasa? {
-        leituras++
+        pedidos += turnoId
         return casa()
     }
 
     override suspend fun pagamentoDoProfissional(turnoId: String): RespostaDoPagamentoDoProfissional? {
-        leituras++
+        pedidos += turnoId
         return profissional()
     }
 }

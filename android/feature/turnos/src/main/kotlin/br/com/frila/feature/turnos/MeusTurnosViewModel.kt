@@ -118,6 +118,7 @@ class MeusTurnosViewModel(
                         status = if (turnos.isEmpty()) StatusMeusTurnos.VAZIO else StatusMeusTurnos.SUCESSO,
                         agendados = agendados,
                         historicoCompleto = historicoCompleto,
+                        leiturasDaLista = it.leiturasDaLista + 1,
                         paginaHistorico = 1,
                     )
                 }
@@ -201,6 +202,7 @@ class MeusTurnosViewModel(
                     status = if (turnos.isEmpty()) StatusMeusTurnos.VAZIO else StatusMeusTurnos.SUCESSO,
                     agendados = agendados,
                     historicoCompleto = historicoCompleto,
+                    leiturasDaLista = it.leiturasDaLista + 1,
                 )
             }
             completarQuemRecebe(agendados)
@@ -245,6 +247,7 @@ class MeusTurnosViewModel(
                         status = if (turnos.isEmpty()) StatusMeusTurnos.VAZIO else StatusMeusTurnos.SUCESSO,
                         agendados = agendados,
                         historicoCompleto = historicoCompleto,
+                        leiturasDaLista = it.leiturasDaLista + 1,
                         paginaHistorico = 1,
                         mensagemErro = null,
                     )

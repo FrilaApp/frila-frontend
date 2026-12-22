@@ -113,6 +113,8 @@ data class EstadoMeusTurnos(
     val avisandoACaminho: String? = null,
     /** L2-1: a recusa do último "Estou a caminho", já em texto do Frila, com o turno a que se refere. */
     val erroACaminho: ErroDoACaminho? = null,
+    /** Quantas vezes a lista veio do servidor: o que a tela guardou por turno deixa de valer quando muda. */
+    val leiturasDaLista: Int = 0,
 ) {
     /** Fatia do histórico já liberada para a UI (RF16: paginação progressiva de 10 em 10). */
     val historicoPaginado: List<ItemTurno>

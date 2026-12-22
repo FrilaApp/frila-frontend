@@ -1,5 +1,7 @@
 package br.com.frila.feature.turnos.pagamento
 
+import android.content.ClipData
+import android.os.PersistableBundle
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,10 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
@@ -60,7 +62,7 @@ internal fun FolhaDoPagamentoDaCasa(turnoId: String, fonte: FonteDoPagamento, ao
     val areaDeTransferencia = LocalClipboardManager.current
     val modelo = remember(turnoId, fonte) {
         ModeloDoPagamentoDaCasa(turnoId, fonte, relogioMs = SystemClock::elapsedRealtime) {
-            areaDeTransferencia.setText(AnnotatedString(it))
+            areaDeTransferencia.setClip(ClipEntry(conteudoSensivel(it)))
         }
     }
     val leitura by modelo.leitor.estado.collectAsState()
@@ -95,6 +97,14 @@ internal fun FolhaDoPagamentoDoProfissional(turnoId: String, fonte: FonteDoPagam
     FrilaBottomSheet(onDismissRequest = aoFechar, titulo = TextosDoPagamento.TITULO) {
         ConteudoDoPagamento(leitura, aoAtualizar = { escopo.launch { leitor.carregar() } }) { PagamentoDoProfissionalNaTela(it) }
     }
+}
+
+/** `ClipDescription.EXTRA_IS_SENSITIVE`, que só tem nome a partir do Android 13; antes dele vale o mesmo texto. */
+internal const val MARCA_DE_CONTEUDO_SENSIVEL = "android.content.extra.IS_SENSITIVE"
+
+/** O Pix copiado leva a marca que tira o código da prévia do sistema. Colar no app do banco continua igual. */
+private fun conteudoSensivel(codigo: String): ClipData = ClipData.newPlainText("Pix", codigo).apply {
+    description.extras = PersistableBundle().apply { putBoolean(MARCA_DE_CONTEUDO_SENSIVEL, true) }
 }
 
 /** Lê ao abrir e a cada volta à tela: quem paga sai para o app do banco. A leitura em voo não é cancelada pela saída. */
