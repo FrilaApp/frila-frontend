@@ -480,17 +480,24 @@ describe("só no ambiente de teste", () => {
     }
   });
 
-  it("com as variáveis de produção do wrangler.jsonc: botão escondido, ida 404 e volta recusada", async () => {
+  function carregarProducao() {
     const config = JSON.parse(textoDoWrangler.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "")) as {
       vars: Record<string, string>;
       env: { producao: { vars: Record<string, string> } };
     };
     expect(clienteDoGoogleDireto(config.vars)).toBe(config.vars.GOOGLE_DIRETO_CLIENT_ID);
     const producao = config.env.producao.vars;
-    expect(Object.keys(producao).filter((nome) => nome.startsWith("GOOGLE"))).toEqual([]);
+    expect(Object.keys(producao).filter((nome) => nome.startsWith("GOOGLE"))).toEqual(["GOOGLE_DIRETO_CLIENT_ID"]);
+    expect(producao.GOOGLE_DIRETO_CLIENT_ID).not.toBe(config.vars.GOOGLE_DIRETO_CLIENT_ID);
 
     for (const nome of Object.keys(mundo.env)) if (!nome.startsWith("SUPABASE")) mundo.env[nome] = undefined;
     Object.assign(mundo.env, producao);
+    return producao;
+  }
+
+  it("com as variáveis de produção do wrangler.jsonc: botão escondido, ida 404 e volta recusada", async () => {
+    carregarProducao();
+    expect(clienteDoGoogleDireto(mundo.env)).toBeNull();
     const context = new RouterContextProvider();
     const tela = (await entrarLoader({ request: new Request(`${ORIGEM}/app/entrar`), context } as never)) as { googleLigado: boolean };
     expect(tela.googleLigado).toBe(false);
@@ -503,6 +510,16 @@ describe("só no ambiente de teste", () => {
     }
     // Mesmo um envio que passe pelo porteiro (mesma origem) não encontra a rota.
     expect((await navegador.pedir(RETORNO, { corpo: "state=x&id_token=a.b.c", origem: ORIGEM })).status).toBe(404);
+    expect(entradas).toEqual([]);
+  });
+
+  it("com o cliente de produção e GOOGLE_ENTRAR simulado, vai direto ao Google e volta ao domínio do Frila", async () => {
+    const producao = carregarProducao();
+    mundo.env.GOOGLE_ENTRAR = "ligado";
+    const { google } = await new Navegador().ida();
+    expect(google.origin + google.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+    expect(google.searchParams.get("client_id")).toBe(producao.GOOGLE_DIRETO_CLIENT_ID);
+    expect(google.searchParams.get("redirect_uri")).toBe("https://frilabr.com/app/entrar/google/retorno");
     expect(entradas).toEqual([]);
   });
 
