@@ -215,11 +215,20 @@ func substituirTexto(_ campo: XCUIElement, por texto: String, file: StaticString
 }
 
 /// Aguarda até que o elemento obtenha foco do teclado (`hasKeyboardFocus`).
+///
+/// Consulta o foco já na entrada e uma última vez quando o prazo vence. `XCTNSPredicateExpectation` só faz a
+/// 1ª consulta cerca de 1 s depois: com prazo curto e executor lento, a resposta chegava depois do prazo e o
+/// campo focado (teclado aberto no vídeo) era dado como sem foco (iOS noturna de 21/12, fatia 4).
 @discardableResult
 func esperarFocoDoTeclado(_ elemento: XCUIElement, timeout: TimeInterval = Espera.aparecer) -> Bool {
-    let predicado = NSPredicate(format: "hasKeyboardFocus == true")
-    let espera = XCTNSPredicateExpectation(predicate: predicado, object: elemento)
-    return XCTWaiter.wait(for: [espera], timeout: timeout) == .completed
+    let comFoco = NSPredicate(format: "hasKeyboardFocus == true")
+    func temFoco() -> Bool { elemento.exists && comFoco.evaluate(with: elemento) }
+    let limite = Date().addingTimeInterval(timeout)
+    while Date() < limite {
+        if temFoco() { return true }
+        RunLoop.current.run(until: min(limite, Date().addingTimeInterval(0.2)))
+    }
+    return temFoco()
 }
 
 /// Aguarda até que o estado de habilitação (`isEnabled`) do elemento seja o esperado.
