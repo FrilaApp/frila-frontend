@@ -71,6 +71,8 @@ import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.localizacao.abrirConfiguracoesComFallback
 import br.com.frila.core.localizacao.criarIntentConfiguracoesApp
 import br.com.frila.core.localizacao.criarIntentConfiguracoesGps
+import br.com.frila.feature.turnos.pagamento.EntradaDoPagamento
+import br.com.frila.feature.turnos.pagamento.LadoDoPagamento
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -390,6 +392,7 @@ private fun CartaoDoTurno(
             }
             null -> Unit
         }
+        EntradaDoPagamento(turnoId = turno.turnoId, lado = LadoDoPagamento.PROFISSIONAL)
         // Agendamento pontual (sem polling): espera o `fim` previsto com a tela aberta, esconde o aviso e relê os turnos para o
         // servidor confirmar `pode_avaliar`. O aviso some mesmo se a releitura falhar, para não ficar uma hora que já passou.
         val liberaEm = liberacaoDaAvaliacao(turno, comprovante, relogio())
