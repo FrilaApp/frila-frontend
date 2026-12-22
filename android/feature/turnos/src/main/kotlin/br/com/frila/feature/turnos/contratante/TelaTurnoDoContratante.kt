@@ -54,6 +54,8 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.feature.turnos.pagamento.EntradaDoPagamento
+import br.com.frila.feature.turnos.pagamento.LadoDoPagamento
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -231,6 +233,8 @@ private fun CorpoDoTurnoDoContratante(
             estado.avisoDaReabertura?.let { aviso ->
                 AvisoFrila(tom = if (aviso.erro) TomAviso.ERRO else TomAviso.INFORMATIVO, mensagem = aviso.mensagem)
             }
+
+            contexto.posicaoId?.let { EntradaDoPagamento(posicaoId = it, lado = LadoDoPagamento.CASA) }
 
             depoisDaChegada?.invoke()
 

@@ -53,6 +53,14 @@ class TelasCandidaturasTest {
         EstadoMinhasCandidaturas(ListaDeCandidaturas.Carregadas(itens.filter { it.pendente }, itens.filter { it.confirmada }, itens.filterNot { it.pendente || it.confirmada }))
 
     @Test
+    fun `o pagamento so e oferecido na candidatura sem turno`() {
+        val pedidas = mutableSetOf<String>()
+        lista(carregadas(pendente.copy(semTurno = true), aceita), AcoesMinhasCandidaturas(pagamento = { pedidas += it }))
+        rule.waitForIdle()
+        assertEquals(setOf("c1"), pedidas)
+    }
+
+    @Test
     fun `a lista mostra as que aguardam resposta antes das confirmadas, cada secao em cabecalho, e cada cartao com o essencial`() {
         lista(carregadas(pendente, aceita))
 

@@ -71,6 +71,10 @@ import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.localizacao.abrirConfiguracoesComFallback
 import br.com.frila.core.localizacao.criarIntentConfiguracoesApp
 import br.com.frila.core.localizacao.criarIntentConfiguracoesGps
+import br.com.frila.feature.turnos.pagamento.EntradaDoPagamento
+import br.com.frila.feature.turnos.pagamento.LadoDoPagamento
+import br.com.frila.feature.turnos.pagamento.MemoriaDoPagamento
+import br.com.frila.feature.turnos.pagamento.lembrarMemoriaDoPagamento
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -107,6 +111,7 @@ fun TelaMeusTurnos(
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val memoriaDoPagamento = lembrarMemoriaDoPagamento(releitura = estado.leiturasDaLista)
     var comprovanteParaExibir by remember { mutableStateOf<ComprovanteCheckin?>(null) }
 
     LaunchedEffect(estado.mensagemFeedback) {
@@ -186,6 +191,7 @@ fun TelaMeusTurnos(
                         erroACaminho = estado.erroACaminho,
                         aoLiberarAvaliacao = { viewModel.atualizarSemPiscar() },
                         esperar = esperar,
+                        memoriaDoPagamento = memoriaDoPagamento,
                     )
                 }
             }
@@ -229,6 +235,7 @@ private fun ListaDeTurnos(
     erroACaminho: ErroDoACaminho? = null,
     aoLiberarAvaliacao: () -> Unit = {},
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
+    memoriaDoPagamento: MemoriaDoPagamento,
 ) {
     if (itens.isEmpty()) {
         Vazio(historico = abaHistorico)
@@ -280,6 +287,7 @@ private fun ListaDeTurnos(
                 erroACaminho = erroACaminho,
                 aoLiberarAvaliacao = aoLiberarAvaliacao,
                 esperar = esperar,
+                memoriaDoPagamento = memoriaDoPagamento,
             )
         }
         if (abaHistorico && carregandoMaisHistorico) {
@@ -342,6 +350,7 @@ private fun CartaoDoTurno(
     erroACaminho: ErroDoACaminho?,
     aoLiberarAvaliacao: () -> Unit = {},
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
+    memoriaDoPagamento: MemoriaDoPagamento,
 ) {
     val confirmado = turno.estado == ESTADO_CHECKIN_DISPONIVEL
     val contagem = if (confirmado) lembrarContagem(turno, relogio) else null
@@ -390,6 +399,7 @@ private fun CartaoDoTurno(
             }
             null -> Unit
         }
+        EntradaDoPagamento(posicaoId = turno.posicaoId, lado = LadoDoPagamento.PROFISSIONAL, memoria = memoriaDoPagamento)
         // Agendamento pontual (sem polling): espera o `fim` previsto com a tela aberta, esconde o aviso e relê os turnos para o
         // servidor confirmar `pode_avaliar`. O aviso some mesmo se a releitura falhar, para não ficar uma hora que já passou.
         val liberaEm = liberacaoDaAvaliacao(turno, comprovante, relogio())

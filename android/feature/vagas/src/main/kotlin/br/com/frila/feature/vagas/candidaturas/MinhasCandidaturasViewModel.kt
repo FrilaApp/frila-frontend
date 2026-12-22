@@ -54,6 +54,8 @@ data class ItemCandidatura(
     val turnoCancelado: Boolean = false,
     /** Aceita e com o turno de pé: fica na seção "Confirmadas", e não entre as anteriores (`confirmadas` do iOS). */
     val confirmada: Boolean = false,
+    /** Ainda não virou turno: o pagamento, se houver, aparece na própria candidatura. */
+    val semTurno: Boolean = false,
 )
 
 sealed interface ListaDeCandidaturas {
@@ -73,6 +75,8 @@ data class EstadoMinhasCandidaturas(
     val atualizando: Boolean = false,
     /** A última releitura falhou com candidaturas na tela: o que aparece pode estar velho. */
     val desatualizada: Boolean = false,
+    /** Quantas vezes a lista veio do servidor: o que a tela guardou por cartão deixa de valer quando muda. */
+    val leiturasDaLista: Int = 0,
 )
 
 /**
@@ -170,6 +174,7 @@ class MinhasCandidaturasViewModel(
         val (pendentes, resto) = itens.partition { it.pendente }
         val (confirmadas, anteriores) = resto.partition { it.confirmada }
         _estado.value = EstadoMinhasCandidaturas(
+            leiturasDaLista = _estado.value.leiturasDaLista + 1,
             lista = if (itens.isEmpty()) ListaDeCandidaturas.Vazia else ListaDeCandidaturas.Carregadas(pendentes, confirmadas, anteriores),
         )
     }
@@ -201,6 +206,7 @@ class MinhasCandidaturasViewModel(
         val turno = turnoId
         val turnoCancelado = aceita && turno != null && estadosDosTurnos[turno] == ESTADO_TURNO_CANCELADO
         return ItemCandidatura(
+            semTurno = turnoId == null,
             id = id,
             vagaId = vaga.id,
             funcao = vaga.funcao,

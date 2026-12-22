@@ -73,6 +73,8 @@ class MinhasCandidaturasViewModelTest {
 
         val itens = carregadas(vm).let { it.pendentes + it.confirmadas + it.anteriores }.associateBy { it.id }
         assertEquals(DestinoDaCandidatura.Turno("t1"), itens.getValue("c1").destino)
+        assertEquals(mapOf("c1" to false, "c2" to true, "c3" to true), itens.mapValues { it.value.semTurno })
+        assertEquals(1, vm.estado.value.leiturasDaLista)
         assertEquals(DestinoDaCandidatura.MeusTurnos, itens.getValue("c2").destino)
         assertEquals(DestinoDaCandidatura.Vaga("vaga-c3"), itens.getValue("c3").destino)
         assertEquals(TextosCandidaturas.ABRE_O_TURNO, itens.getValue("c1").destino.dica)

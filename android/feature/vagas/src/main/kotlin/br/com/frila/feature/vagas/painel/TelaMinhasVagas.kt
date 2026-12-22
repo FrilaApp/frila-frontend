@@ -81,6 +81,8 @@ data class AcoesMinhasVagas(
      * navegação só a passa com a funcionalidade de chamada direta ligada (a chave `chamada_direta`).
      */
     val aoAcompanharChamadas: ((vagaId: String) -> Unit)? = null,
+    /** A entrada do pagamento na posição sem botão de turno. Quem monta a navegação a fornece; este módulo não a conhece. */
+    val pagamentoDaPosicao: (@Composable (PosicaoSemTurno) -> Unit)? = null,
 )
 
 /**
@@ -103,6 +105,7 @@ fun TelaMinhasVagas(
     aoRepublicarVaga: ((ItemMinhaVaga) -> Unit)? = null,
     aoRepublicarPosicoesRestantes: ((ItemMinhaVaga) -> Unit)? = null,
     aoAcompanharChamadas: ((vagaId: String) -> Unit)? = null,
+    pagamentoDaPosicao: (@Composable (PosicaoSemTurno) -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
     LaunchedEffect(viewModel) { viewModel.carregar() }
@@ -122,6 +125,7 @@ fun TelaMinhasVagas(
             aoRepublicarVaga = aoRepublicarVaga,
             aoAcompanharChamadas = aoAcompanharChamadas,
             aoRepublicarPosicoesRestantes = aoRepublicarPosicoesRestantes,
+            pagamentoDaPosicao = pagamentoDaPosicao,
         ),
         modifier = modifier,
     )
@@ -382,6 +386,7 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas) {
                     }
                 }
             }
+            item.posicoesSemTurnoNaTela.forEach { acoes.pagamentoDaPosicao?.invoke(it) }
             AcoesDaVaga(item, acoes)
         }
     }

@@ -66,6 +66,8 @@ data class AcoesMinhasCandidaturas(
     val aoAbrir: (DestinoDaCandidatura) -> Unit = {},
     val aoVoltar: (() -> Unit)? = {},
     val aoRetirar: ((ItemCandidatura) -> Unit)? = null,
+    /** A entrada do pagamento na candidatura sem turno. Quem monta a navegação a fornece; este módulo não a conhece. */
+    val pagamento: (@Composable (candidaturaId: String) -> Unit)? = null,
 )
 
 /** Liga o [MinhasCandidaturasViewModel] ao [ConteudoMinhasCandidaturas] e carrega ao abrir. */
@@ -76,6 +78,7 @@ fun TelaMinhasCandidaturas(
     aoAbrir: (DestinoDaCandidatura) -> Unit,
     modifier: Modifier = Modifier,
     aoRetirar: ((ItemCandidatura) -> Unit)? = null,
+    pagamento: (@Composable (candidaturaId: String) -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
     LaunchedEffect(viewModel) { viewModel.carregar() }
@@ -87,6 +90,7 @@ fun TelaMinhasCandidaturas(
             aoAbrir = aoAbrir,
             aoVoltar = aoVoltar,
             aoRetirar = aoRetirar,
+            pagamento = pagamento,
         ),
         modifier = modifier,
     )
@@ -192,6 +196,7 @@ private fun CartaoDaCandidatura(item: ItemCandidatura, acoes: AcoesMinhasCandida
                     color = FrilaTema.cores.tinta,
                 )
             }
+            if (item.semTurno) acoes.pagamento?.invoke(item.id)
             acoes.aoRetirar?.takeIf { item.pendente }?.let { aoRetirar ->
                 AcaoDiscreta(
                     texto = TextosCandidaturas.RETIRAR,

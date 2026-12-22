@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import br.com.frila.core.rede.SegurancaOAuthSocial
 import br.com.frila.core.notificacoes.CaixaDoAvisoDoToque
 import br.com.frila.core.notificacoes.RegistradorDeDispositivo
 import androidx.lifecycle.lifecycleScope
+import br.com.frila.feature.turnos.pagamento.LocalFonteDoPagamento
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -75,6 +77,7 @@ class MainActivity : FragmentActivity() {
         val tempoCongelado = PoliticaDaAbertura.tempoCongelado(intent, BuildConfig.DEBUG)
         val aberturaCobrindo = AtomicBoolean(tocarAbertura)
         if (tocarAbertura) aquecerAberturaAnimada()
+        val fonteDoPagamento = fonteDoPagamentoDoBuild(intent)
         val preferenciasAparencia = GlobalContext.getOrNull()?.getOrNull<PreferenciasAparencia>()
         val avisosDoToque = CaixaDoAvisoDoToque.link.map(::avisoDoLink).stateIn(lifecycleScope, SharingStarted.Eagerly, null)
         setContent {
@@ -134,24 +137,26 @@ class MainActivity : FragmentActivity() {
                         pacote = packageName,
                         contexto = this@MainActivity,
                     ) {
-                        AppNavegacao(
-                            perfilRicoHabilitado = estadoConfig.perfilRico,
-                            fotoDePerfilHabilitada = estadoConfig.fotoDePerfil,
-                            chamadaDiretaHabilitada = estadoConfig.chamadaDireta,
-                            buscaProfissionaisHabilitada = estadoConfig.buscaProfissionais,
-                            checkinPorCodigoHabilitado = estadoConfig.checkinPorCodigo,
-                            reenviarOtpEmSegundos = estadoConfig.reenviarOtpEmSegundos,
-                            callbackOAuthSocial = callbackOAuthSocial,
-                            aoConsumirCallbackOAuthSocial = { callbackOAuthSocial.value = null },
-                            aoAbrirLoginSocial = { url -> abrirNavegadorLoginSocial(this@MainActivity, url) },
-                            // O toque num push chega pela entrada não exportada, nunca pelo Intent desta activity.
-                            avisoDoToque = avisosDoToque,
-                            aoConsumirAvisoDoToque = CaixaDoAvisoDoToque::consumir,
-                            aoPronto = {
-                                MedidorDeColdStart.marcarInterfacePronta(this@MainActivity)
-                                registrarAbertura("interface do app pronta", inicioDaActivity, aberturaCobrindo.get())
-                            },
-                        )
+                        CompositionLocalProvider(LocalFonteDoPagamento provides fonteDoPagamento) {
+                            AppNavegacao(
+                                perfilRicoHabilitado = estadoConfig.perfilRico,
+                                fotoDePerfilHabilitada = estadoConfig.fotoDePerfil,
+                                chamadaDiretaHabilitada = estadoConfig.chamadaDireta,
+                                buscaProfissionaisHabilitada = estadoConfig.buscaProfissionais,
+                                checkinPorCodigoHabilitado = estadoConfig.checkinPorCodigo,
+                                reenviarOtpEmSegundos = estadoConfig.reenviarOtpEmSegundos,
+                                callbackOAuthSocial = callbackOAuthSocial,
+                                aoConsumirCallbackOAuthSocial = { callbackOAuthSocial.value = null },
+                                aoAbrirLoginSocial = { url -> abrirNavegadorLoginSocial(this@MainActivity, url) },
+                                // O toque num push chega pela entrada não exportada, nunca pelo Intent desta activity.
+                                avisoDoToque = avisosDoToque,
+                                aoConsumirAvisoDoToque = CaixaDoAvisoDoToque::consumir,
+                                aoPronto = {
+                                    MedidorDeColdStart.marcarInterfacePronta(this@MainActivity)
+                                    registrarAbertura("interface do app pronta", inicioDaActivity, aberturaCobrindo.get())
+                                },
+                            )
+                        }
                     }
                 }
             }

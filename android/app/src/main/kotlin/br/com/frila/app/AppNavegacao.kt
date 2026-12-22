@@ -114,6 +114,11 @@ import br.com.frila.feature.vagas.painel.MinhasVagasViewModel
 import br.com.frila.feature.vagas.painel.RepublicarPosicoesRestantesViewModel
 import br.com.frila.feature.vagas.painel.RepublicarVagaViewModel
 import br.com.frila.feature.vagas.painel.TelaCancelarVaga
+import br.com.frila.feature.turnos.pagamento.EntradaDoPagamento
+import br.com.frila.feature.turnos.pagamento.LadoDoPagamento
+import br.com.frila.feature.turnos.pagamento.PagamentoDaCandidatura
+import br.com.frila.feature.turnos.pagamento.lembrarMemoriaDoPagamento
+import androidx.compose.runtime.collectAsState
 import br.com.frila.feature.vagas.painel.TelaMinhasVagas
 import br.com.frila.feature.vagas.painel.TelaRepublicarPosicoesRestantes
 import br.com.frila.feature.vagas.painel.TelaRepublicarVaga
@@ -1907,8 +1912,19 @@ fun AppNavegacao(
                     }
                     // L2-3: "Republicar posições em urgência" é uma confirmação na própria lista; cancelar e republicar são telas.
                     var restantesDe by remember { mutableStateOf<ItemMinhaVaga?>(null) }
+                    val leituras = viewModel.estado.collectAsState().value.leiturasDaLista
+                    val memoriaDoPagamento = lembrarMemoriaDoPagamento(releitura = leituras)
                     TelaMinhasVagas(
                         viewModel = viewModel,
+                        pagamentoDaPosicao = {
+                            EntradaDoPagamento(
+                                posicaoId = it.posicaoId,
+                                lado = LadoDoPagamento.CASA,
+                                memoria = memoriaDoPagamento,
+                                identificar = true,
+                                nomeNaVaga = it.nomeProfissional,
+                            )
+                        },
                         // Com as abas da casa, Minhas vagas é raiz: sem voltar. Sem elas (aberta pelo Perfil), volta.
                         aoVoltar = if (papelDaRaiz is PapelDaRaiz.Contratante) null else ({ navController.popBackStack() }),
                         aoCancelarVaga = { item -> navController.navigate(Rotas.cancelarVaga(item.id, item.inicio)) },
@@ -1982,8 +1998,11 @@ fun AppNavegacao(
                         AtualizacaoAutomaticaDaLista(ListaAtualizavel.MINHAS_CANDIDATURAS, atualizacao) { viewModel.atualizarEmSilencio().join() }
                     }
                     var retirando by remember { mutableStateOf<ItemCandidatura?>(null) }
+                    val leituras = viewModel.estado.collectAsState().value.leiturasDaLista
+                    val memoriaDoPagamento = lembrarMemoriaDoPagamento(releitura = leituras)
                     TelaMinhasCandidaturas(
                         viewModel = viewModel,
+                        pagamento = { PagamentoDaCandidatura(candidaturaId = it, memoria = memoriaDoPagamento) },
                         // Raiz com aba: sem voltar e sem título de página.
                         aoVoltar = null,
                         aoAbrir = { destino ->
