@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -263,24 +264,53 @@ private fun FileiraDeChips(conteudo: androidx.compose.foundation.lazy.LazyListSc
 @Composable
 private fun CabecalhoDaLista(estado: EstadoFeed) {
     val cores = FrilaTema.cores
-    Row(
+    val mostrarContagem = estado.status == StatusFeed.SUCESSO && estado.vagas.isNotEmpty()
+    Layout(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = FrilaEspacamento.grupo, end = FrilaEspacamento.grupo, top = FrilaEspacamento.bloco),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (estado.emCache) "Vagas salvas" else "Vagas abertas",
-            style = FrilaTipo.apoio,
-            color = cores.tintaSuave,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        if (estado.status == StatusFeed.SUCESSO && estado.vagas.isNotEmpty()) {
+        content = {
             Text(
-                text = textoDaContagem(estado.vagas.size, estado.haMaisPaginas),
+                text = if (estado.emCache) "Vagas salvas" else "Vagas abertas",
                 style = FrilaTipo.apoio,
                 color = cores.tintaSuave,
             )
+            if (mostrarContagem) {
+                Text(
+                    text = textoDaContagem(estado.vagas.size, estado.haMaisPaginas),
+                    style = FrilaTipo.apoio,
+                    color = cores.tintaSuave,
+                )
+            }
+        },
+    ) { mensuraveis, restricoes ->
+        val soltas = restricoes.copy(minWidth = 0)
+        val titulo = mensuraveis[0].measure(soltas)
+        val contagemMensuravel = mensuraveis.getOrNull(1)
+        val contagem = contagemMensuravel?.measure(soltas)
+        val espacoHorizontal = FrilaEspacamento.item.roundToPx()
+        val espacoVertical = FrilaEspacamento.junto.roundToPx()
+        val cabeNaMesmaLinha = contagem != null &&
+            mensuraveis[0].maxIntrinsicWidth(Int.MAX_VALUE) +
+            espacoHorizontal +
+            contagemMensuravel.maxIntrinsicWidth(Int.MAX_VALUE) <= restricoes.maxWidth
+
+        if (contagem == null) {
+            layout(restricoes.maxWidth, titulo.height) {
+                titulo.placeRelative(0, 0)
+            }
+        } else if (cabeNaMesmaLinha) {
+            val altura = maxOf(titulo.height, contagem.height)
+            layout(restricoes.maxWidth, altura) {
+                titulo.placeRelative(0, (altura - titulo.height) / 2)
+                contagem.placeRelative(restricoes.maxWidth - contagem.width, (altura - contagem.height) / 2)
+            }
+        } else {
+            val altura = titulo.height + espacoVertical + contagem.height
+            layout(restricoes.maxWidth, altura) {
+                titulo.placeRelative(0, 0)
+                contagem.placeRelative(0, titulo.height + espacoVertical)
+            }
         }
     }
 }
