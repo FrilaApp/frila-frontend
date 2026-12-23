@@ -35,12 +35,14 @@ class FrilaApplication : Application(), KoinComponent {
     override fun onCreate() {
         super.onCreate()
         MedidorDeColdStart.iniciar()
-        limparRelatoriosDeFalhaPendentes()
 
         startKoin {
             androidContext(this@FrilaApplication)
             modules(todosOsModulos)
         }
+        // Roda depois do startKoin: força setCrashlyticsCollectionEnabled(false) e apaga pendentes quando a chave
+        // ou o consentimento está desligado, inclusive para quem aceitou em um build anterior.
+        limparRelatoriosDeFalhaPendentes()
 
         GerenciadorDeCanais.criarCanais(this)
         registrarIntegridade()
