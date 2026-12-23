@@ -438,6 +438,103 @@ final class ExclusaoDeContaUITests: XCTestCase {
         add(anexo)
     }
 
+    func testQuemParaNoCadastroConsegueExcluirAContaEVoltaParaAEntrada() {
+        let app = abrirCadastroDeConta()
+
+        // Fica depois do aceite dos Termos, abaixo da dobra: o rodapé ancorado cobre o fim da tela.
+        app.swipeUp()
+        anexarCaptura("CadastroComExcluirConta", de: app)
+        app.buttons["cadastro-excluir-conta"].tap()
+
+        excluirEVoltarParaAEntrada(app)
+    }
+
+    func testQuemParaNaCriacaoDoPerfilConsegueExcluirAContaPelaSaida() {
+        let app = abrirCadastroDeConta()
+
+        let nome = app.textFields["cadastro-nome"]
+        nome.tap()
+        nome.digitarEEsperar("Profissional que desistiu")
+        fecharTecladoSeVisivel(app: app)
+        let nascimento = app.textFields["cadastro-nascimento"]
+        if !nascimento.isHittable {
+            app.swipeUp()
+        }
+        nascimento.tap()
+        nascimento.digitarEEsperar("15/05/1995", esperado: "15/05/1995")
+        fecharTecladoSeVisivel(app: app)
+        app.swipeUp()
+        tocarFechandoTeclado(app.buttons["cadastro-termos"], em: app)
+        tocarFechandoTeclado(app.buttons["cadastro-continuar"], em: app)
+
+        let sair = app.buttons["criacao-perfil-sair"]
+        XCTAssertTrue(sair.waitForExistence(timeout: 15), "deve abrir a criação do perfil profissional")
+        sair.tap()
+        let excluir = app.buttons["cadastro-excluir-conta"]
+        XCTAssertTrue(excluir.waitForExistence(timeout: Espera.aparecer))
+        anexarCaptura("SaidaDaCriacaoDoPerfil", de: app)
+        excluir.tap()
+
+        excluirEVoltarParaAEntrada(app)
+    }
+
+    /// Entra com um e-mail sem cadastro e para na tela em que a conta é criada.
+    private func abrirCadastroDeConta() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ENTRADA", "-FRILA_SCENARIO", "primeiro-acesso"]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+
+        abrirCriarContaPelaEntrada(app)
+        let email = app.textFields["entrada-email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        email.digitarEEsperar("desistiu@frila.app")
+        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
+        let codigo = app.textFields["Código de acesso"]
+        XCTAssertTrue(codigo.waitForExistence(timeout: 10))
+        codigo.tap()
+        codigo.typeText("123456")
+        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
+            app.buttons["codigo-entrar"].tap()
+        }
+        definirSenhaObrigatoria(app)
+        XCTAssertTrue(app.textFields["cadastro-nome"].waitForExistence(timeout: 10))
+        return app
+    }
+
+    private func excluirEVoltarParaAEntrada(_ app: XCUIApplication) {
+        let toggle = app.switches["toggle-confirmar-consequencias"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: Espera.aparecer))
+        toggle.tap()
+        let definitivo = app.buttons["botao-excluir-conta-definitivo"]
+        let habilitado = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: definitivo)
+        XCTAssertEqual(XCTWaiter.wait(for: [habilitado], timeout: Espera.aparecer), .completed)
+        if !definitivo.isHittable {
+            app.swipeUp()
+        }
+        definitivo.tap()
+        confirmarExclusaoNoDialogo(no: app)
+
+        XCTAssertTrue(app.textFields["entrada-senha-email"].waitForExistence(timeout: 15))
+    }
+
+    private func fecharTecladoSeVisivel(app: XCUIApplication) {
+        if fecharTecladoPeloOk(app) { return }
+        if app.keyboards.element.exists {
+            let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+            let fim = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            inicio.press(forDuration: 0.05, thenDragTo: fim)
+        }
+    }
+
+    private func anexarCaptura(_ nome: String, de app: XCUIApplication) {
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = nome
+        captura.lifetime = .keepAlways
+        add(captura)
+    }
+
     private func confirmarExclusaoNoDialogo(no app: XCUIApplication) {
         let botaoConfirmar = app.buttons.matching(identifier: "botao-confirmar-exclusao-dialogo").firstMatch
         XCTAssertTrue(botaoConfirmar.waitForExistence(timeout: Espera.aparecer), "Diálogo de confirmação deve aparecer")

@@ -973,10 +973,12 @@ private struct ContaNaTela: Equatable {
 private struct CriacaoDoPerfilProfissional: View {
     @State private var mostrarConfirmacaoDeSaida = false
     @State private var viewModel: PerfilProfissionalViewModel
+    private let api: any ApiCliente
     let sair: () -> Void
     let aoConcluir: () -> Void
 
     init(api: any ApiCliente, sair: @escaping () -> Void, aoConcluir: @escaping () -> Void) {
+        self.api = api
         self.sair = sair
         self.aoConcluir = aoConcluir
         #if DEBUG
@@ -1051,6 +1053,7 @@ private struct CriacaoDoPerfilProfissional: View {
                 .foregroundStyle(FrilaCor.sobrePrimaria)
                 .background(FrilaCor.perigo, in: Capsule())
                 .accessibilityIdentifier("botao-confirmar-saida-dialogo")
+                ExclusaoDeContaNoCadastro(api: api)
             }
             .padding(FrilaEspaco.medio)
             .background(FrilaCor.fundo)
