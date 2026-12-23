@@ -57,6 +57,11 @@ val loginDocumentoAtivo: Boolean = (
     project.findProperty("frila.loginDocumento") as? String ?: System.getenv("FRILA_LOGIN_DOCUMENTO")
 )?.trim()?.equals("true", ignoreCase = true) == true
 
+// Coleta de relatórios de falha (Crashlytics + tela de consentimento) desligada por padrão até a Política 1.8.
+val crashlyticsAtivo: Boolean = (
+    project.findProperty("frila.crashlyticsAtivo") as? String ?: System.getenv("FRILA_CRASHLYTICS_ATIVO")
+)?.trim()?.equals("true", ignoreCase = true) == true
+
 // Opt-in exclusivo do Google em Release (distinta de flag remota; OFF por padrão).
 val loginSocialReleaseAtivo: Boolean = (
     project.findProperty("frila.loginSocialRelease") as? String
@@ -230,6 +235,7 @@ android {
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseProdChave))
             buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", loginSocialReleaseAtivo.toString())
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
         }
         debug {
             isMinifyEnabled = false
@@ -237,6 +243,7 @@ android {
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseDevChave))
             buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", "false")
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
         }
     }
 

@@ -251,8 +251,13 @@ val moduloRede = module {
     }
     single<GerenciadorConsentimentoCrashlytics> {
         getOrNull<Context>()?.let { contexto ->
-            GerenciadorConsentimentoCrashlyticsReal(contexto, firebase = get())
+            GerenciadorConsentimentoCrashlyticsReal(
+                contexto = contexto,
+                firebase = get(),
+                recursoHabilitado = BuildConfig.CRASHLYTICS_ATIVO,
+            )
         } ?: object : GerenciadorConsentimentoCrashlytics {
+            override val recursoHabilitado: Boolean = false
             override fun coletaAtiva(): Boolean = false
             override fun precisaPerguntar(): Boolean = false
             override fun definirConsentimento(concedido: Boolean) {}
@@ -261,7 +266,7 @@ val moduloRede = module {
     single {
         val consentimento = getOrNull<GerenciadorConsentimentoCrashlytics>()
         TelemetriaDeFalhas(
-            leitorColetaLigada = { consentimento?.coletaAtiva() ?: false },
+            leitorColetaLigada = { BuildConfig.CRASHLYTICS_ATIVO && (consentimento?.coletaAtiva() == true) },
             destino = getOrNull<DestinoDeFalhas>() ?: DestinoCrashlytics(),
         )
     }
