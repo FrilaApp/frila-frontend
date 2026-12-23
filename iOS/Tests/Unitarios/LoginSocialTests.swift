@@ -233,6 +233,71 @@ struct LoginSocialTests {
         #expect(vm.nomeSugerido(para: email) == "Ana")
     }
 
+    @Test("Sem e-mail dos dois lados, o nome da Apple não é sugerido")
+    @MainActor
+    func nomeDaAppleSemEmailNaoESugerido() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: nil))
+        let ui = ProvedorSocialDublê()
+        ui.resultadoApple = .success(CredencialAppleNativa(idToken: "id-token-apple-sintetico", email: nil, nome: "Ana"))
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: "") == nil)
+        #expect(vm.nomeSugerido(para: "  ") == nil)
+        #expect(vm.nomeSugerido(para: "ana@exemplo.com") == nil)
+    }
+
+    @Test("Com e-mail guardado, pedir o nome sem e-mail não devolve nada")
+    @MainActor
+    func nomeDaApplePedidoSemEmail() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: "ana@exemplo.com"))
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ProvedorSocialDublê())
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: "") == nil)
+        #expect(vm.nomeSugerido(para: "ana@exemplo.com") == "Ana")
+    }
+
+    @Test("Maiúsculas e minúsculas no e-mail não separam a mesma conta")
+    @MainActor
+    func nomeDaAppleIgnoraACaixaDoEmail() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: "Ana@Exemplo.com"))
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ProvedorSocialDublê())
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: "ana@exemplo.com") == "Ana")
+        #expect(vm.nomeSugerido(para: "ANA@EXEMPLO.COM") == "Ana")
+    }
+
+    @Test("Outra conta, logo depois, não recebe o nome da anterior", arguments: ["bia@exemplo.com", nil])
+    @MainActor
+    func nomeDaAppleNaoPassaParaAContaSeguinte(emailSeguinte: String?) async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: "ana@exemplo.com"))
+        let ui = ProvedorSocialDublê()
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
+        _ = await vm.entrarComApple()
+        #expect(vm.nomeSugerido(para: "ana@exemplo.com") == "Ana")
+
+        // A segunda conta já autorizou o app antes: a Apple não manda o nome dela.
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: emailSeguinte))
+        ui.resultadoApple = .success(CredencialAppleNativa(idToken: "id-token-apple-sintetico", email: nil, nome: nil))
+        let destino = await vm.entrarComApple()
+
+        guard case let .cadastro(email) = destino else {
+            Issue.record("a segunda conta deveria ir ao cadastro: \(String(describing: destino))")
+            return
+        }
+        #expect(vm.nomeSugerido(para: email) == nil)
+        #expect(CadastroViewModel(api: api, email: email, nomeSugerido: vm.nomeSugerido(para: email)).nome.isEmpty)
+    }
+
     @Test("Sem nome da Apple, o cadastro abre com o campo vazio")
     @MainActor
     func semNomeDaAppleOCampoAbreVazio() async {

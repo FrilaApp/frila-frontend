@@ -20,8 +20,15 @@ public final class EntradaComSenhaViewModel {
     /// por aqui: a pessoa vê, pode mudar e manda no próprio cadastro.
     private var nomeDaApple: (email: String, nome: String)?
 
+    /// Só para a mesma conta. Sem e-mail não há como saber de quem é o nome: não sugere.
     public func nomeSugerido(para email: String) -> String? {
-        nomeDaApple.flatMap { $0.email == email ? $0.nome : nil }
+        let procurado = Self.normalizar(email)
+        guard !procurado.isEmpty, let nomeDaApple, Self.normalizar(nomeDaApple.email) == procurado else { return nil }
+        return nomeDaApple.nome
+    }
+
+    private static func normalizar(_ email: String) -> String {
+        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     public init(
@@ -42,7 +49,7 @@ public final class EntradaComSenhaViewModel {
     }
 
     public var emailNormalizado: String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        Self.normalizar(email)
     }
 
     public var emailValido: Bool {
