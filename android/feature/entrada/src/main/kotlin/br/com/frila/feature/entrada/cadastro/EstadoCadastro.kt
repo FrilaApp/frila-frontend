@@ -38,6 +38,7 @@ data class EstadoCadastro(
     val loginDocumentoAtivo: Boolean = false,
     val nome: String = "",
     val cpf: String = "",
+    val nascimentoDigitos: String = "",
     val nascimento: DataCivil? = null,
     val aceitouTermos: Boolean = false,
     val erro: String? = null,
