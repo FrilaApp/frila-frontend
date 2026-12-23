@@ -418,4 +418,42 @@ class CadastroViewModelTest {
             assertEquals(esperado, viewModel.estado.value.erro, campo)
         }
     }
+
+    @Test
+    fun `aoMudarNascimentoTexto aceita somente 8 digitos validos em dd mm aaaa e rejeita formatos invalidos`() {
+        val hojeFixo = DataCivil.de(2026, 12, 22)
+        val viewModel = CadastroViewModel(hoje = { hojeFixo })
+
+        // Ignora letras e símbolos, mantendo só dígitos (máximo 8).
+        viewModel.aoMudarNascimentoTexto("10/05/1990abc99")
+        assertEquals("10051990", viewModel.estado.value.nascimentoDigitos)
+        assertEquals(DataCivil.de(1990, 5, 10), viewModel.estado.value.nascimento)
+        assertEquals(null, viewModel.estado.value.erro)
+
+        // Apagar parte da data limpa o nascimento (não deixa a data antiga presa).
+        viewModel.aoMudarNascimentoTexto("1005199")
+        assertEquals("1005199", viewModel.estado.value.nascimentoDigitos)
+        assertEquals(null, viewModel.estado.value.nascimento)
+
+        // Data inexistente no calendário (31/02/1990) é recusada com erro claro.
+        viewModel.aoMudarNascimentoTexto("31021990")
+        assertEquals(null, viewModel.estado.value.nascimento)
+        assertEquals(MENSAGEM_NASCIMENTO_OBRIGATORIO, viewModel.estado.value.erro)
+
+        // Formato ISO (1990-05-10 -> dígitos 19900510 -> mês 90) também é recusado.
+        viewModel.aoMudarNascimentoTexto("1990-05-10")
+        assertEquals(null, viewModel.estado.value.nascimento)
+        assertEquals(MENSAGEM_NASCIMENTO_OBRIGATORIO, viewModel.estado.value.erro)
+
+        // Ano fora do intervalo plausível (< 1900) é recusado.
+        viewModel.aoMudarNascimentoTexto("10050090")
+        assertEquals(null, viewModel.estado.value.nascimento)
+        assertEquals(MENSAGEM_NASCIMENTO_OBRIGATORIO, viewModel.estado.value.erro)
+
+        // Menor de idade digitado via texto bloqueia com RN20.
+        viewModel.aoMudarNascimentoTexto("23122008")
+        assertEquals(DataCivil.de(2008, 12, 23), viewModel.estado.value.nascimento)
+        assertFalse(viewModel.estado.value.nascimentoValido)
+        assertEquals(MENSAGEM_MENOR_DE_IDADE, viewModel.estado.value.erro)
+    }
 }
