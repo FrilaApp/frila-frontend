@@ -1,6 +1,6 @@
 # Frila
 
-Aplicativos do Frila: iPhone (Swift), Android (Kotlin) e web (TypeScript). Tem o código das três versões que contratantes e profissionais usam, com os testes e a publicação de cada uma.
+Aplicativos do Frila: iPhone (Swift), Android (Kotlin) e web (TypeScript). Tem o código e os testes das três versões, para contratantes e profissionais. A do Android ainda não está em loja.
 
 No Frila, vagas por turno ou diária ligam bares, restaurantes e eventos do Distrito Federal a profissionais autônomos.
 
@@ -42,7 +42,7 @@ Mais detalhes em [iOS/README.md](iOS/README.md).
 
 ### Android
 
-Precisa do JDK 17 (indicado em `JAVA_HOME`) e do Android SDK (em `ANDROID_HOME`).
+Precisa do JDK 17 (indicado em `JAVA_HOME`) e do Android SDK (em `ANDROID_HOME`) com a plataforma 35.
 
 ```sh
 cd android
