@@ -16,6 +16,14 @@ public final class EntradaComSenhaViewModel {
     /// o estado nem entregue um destino obsoleto para uma tentativa posterior.
     private var tentativaAtual: UUID?
 
+    /// O nome que a Apple entregou nesta entrada, só em memória, para preencher o cadastro. Não vai ao servidor
+    /// por aqui: a pessoa vê, pode mudar e manda no próprio cadastro.
+    private var nomeDaApple: (email: String, nome: String)?
+
+    public func nomeSugerido(para email: String) -> String? {
+        nomeDaApple.flatMap { $0.email == email ? $0.nome : nil }
+    }
+
     public init(
         api: any ApiCliente,
         emailInicial: String = "",
@@ -182,6 +190,10 @@ public final class EntradaComSenhaViewModel {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
 
             let emailResolvido = resultado.email ?? credencial.email ?? ""
+            // A Apple só manda o nome na primeira autorização: uma nova tentativa sem ele não apaga o recebido.
+            if let nome = credencial.nome {
+                nomeDaApple = (emailResolvido, nome)
+            }
             return await resolverDestinoAposSocial(
                 email: emailResolvido,
                 precisaDefinirSenha: resultado.precisaDefinirSenha,

@@ -212,6 +212,41 @@ struct LoginSocialTests {
         #expect(vm.erro == nil)
     }
 
+    @Test("O nome que a Apple entrega preenche o cadastro da mesma conta, sem refazer o pedido")
+    @MainActor
+    func nomeDaApplePreencheOCadastro() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        let email = "abc@privaterelay.appleid.com"
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: email))
+        let ui = ProvedorSocialDublê()
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: email) == "Ana")
+        #expect(vm.nomeSugerido(para: "outra@exemplo.com") == nil, "o nome não passa para outra conta")
+        #expect(CadastroViewModel(api: api, email: email, nomeSugerido: vm.nomeSugerido(para: email)).nome == "Ana")
+
+        // Na segunda autorização a Apple não manda o nome: o recebido continua.
+        ui.resultadoApple = .success(CredencialAppleNativa(idToken: "id-token-apple-sintetico", email: nil, nome: nil))
+        _ = await vm.entrarComApple()
+        #expect(vm.nomeSugerido(para: email) == "Ana")
+    }
+
+    @Test("Sem nome da Apple, o cadastro abre com o campo vazio")
+    @MainActor
+    func semNomeDaAppleOCampoAbreVazio() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        let ui = ProvedorSocialDublê()
+        ui.resultadoApple = .success(CredencialAppleNativa(idToken: "id-token-apple-sintetico", email: "a@b.com", nome: nil))
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: "a@b.com") == nil)
+        #expect(CadastroViewModel(api: api, email: "a@b.com").nome.isEmpty)
+    }
+
     @Test("Google usa iniciar_pkce + pkce via autenticar-social com correlação tx")
     @MainActor
     func entrarComGooglePKCESucesso() async {

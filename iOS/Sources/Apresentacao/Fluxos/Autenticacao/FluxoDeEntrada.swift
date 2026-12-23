@@ -246,7 +246,8 @@ public struct FluxoDeEntrada: View {
                 email: email,
                 relogio: relogio,
                 verificadorDeIdade: verificadorDeIdade,
-                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio
+                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio,
+                nomeSugerido: entradaComSenhaVM?.nomeSugerido(para: email)
             )
             rotaAtual = .cadastro(email: email)
         case let .destino(destinoFinal):
