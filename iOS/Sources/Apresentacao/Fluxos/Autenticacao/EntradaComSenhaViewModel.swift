@@ -368,7 +368,7 @@ public final class EntradaComSenhaViewModel {
     private func tratarErroDeEntrada(_ erroApi: ErroDaApi, avisoDocumento: Bool = false) {
         let texto: String
         if erroApi.codigo == .naoAutenticado {
-            texto = String(localized: "E-mail ou senha incorretos. Confira os dados ou entre com código.", bundle: bundleApresentacao)
+            texto = String(localized: "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\".", bundle: bundleApresentacao)
         } else {
             texto = MensagemDoErroAPI.texto(erroApi)
         }
