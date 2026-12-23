@@ -1,7 +1,11 @@
 package br.com.frila.feature.vagas.feed
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.SemanticsMatcher
@@ -30,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -371,6 +376,59 @@ class TelaFeedVagasTest {
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "selecionado"))
             compose.onNodeWithText("Menor distância")
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "não selecionado"))
+        }
+    }
+
+    @Test
+    fun `contagem vai para a linha de baixo quando nao cabe ao lado de Vagas abertas`() {
+        runBlocking {
+            val viewModel = criarViewModel(
+                "[${vagaJson(id = "a", funcao = "Garçom")}, ${vagaJson(id = "b", funcao = "Bartender")}, ${vagaJson(id = "c", funcao = "Cozinheiro")}]",
+            )
+            viewModel.carregar().join()
+
+            compose.setContent {
+                FrilaTheme {
+                    // Sob a métrica sintética do Robolectric (~1 dp/caractere), 100.dp força o overflow horizontal.
+                    Box(modifier = Modifier.width(100.dp)) {
+                        TelaFeedVagas(viewModel = viewModel, aoAbrirDetalhe = {})
+                    }
+                }
+            }
+            compose.waitForIdle()
+
+            val titulo = compose.onNodeWithText("Vagas abertas").getUnclippedBoundsInRoot()
+            val contagem = compose.onNodeWithText("3 vagas, pela distância do seu ponto base.").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Contagem deveria descer para a linha de baixo (titulo=$titulo, contagem=$contagem)",
+                contagem.top >= titulo.bottom,
+            )
+        }
+    }
+
+    @Test
+    fun `contagem fica ao lado com espacamento quando cabe na mesma linha`() {
+        runBlocking {
+            val viewModel = criarViewModel("[${vagaJson(id = "a", funcao = "Garçom")}]")
+            viewModel.carregar().join()
+
+            compose.setContent {
+                FrilaTheme {
+                    Box(modifier = Modifier.width(800.dp)) {
+                        TelaFeedVagas(viewModel = viewModel, aoAbrirDetalhe = {})
+                    }
+                }
+            }
+            compose.waitForIdle()
+
+            val titulo = compose.onNodeWithText("Vagas abertas").getUnclippedBoundsInRoot()
+            val contagem = compose.onNodeWithText("1 vaga, pela distância do seu ponto base.").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Contagem deveria ficar à direita sem colar (titulo.right=${titulo.right}, contagem.left=${contagem.left})",
+                contagem.left > titulo.right,
+            )
         }
     }
 }
