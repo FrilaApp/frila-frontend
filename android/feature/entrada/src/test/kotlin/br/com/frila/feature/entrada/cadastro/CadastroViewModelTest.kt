@@ -456,4 +456,31 @@ class CadastroViewModelTest {
         assertFalse(viewModel.estado.value.nascimentoValido)
         assertEquals(MENSAGEM_MENOR_DE_IDADE, viewModel.estado.value.erro)
     }
+
+    @Test
+    fun `nascimentoValido usa o relogio injetado e nao depende da data real do sistema`() {
+        // 15/06/2000 já é maior de idade no relógio real, mas era menor em 14/06/2018.
+        val vmPassado = CadastroViewModel(hoje = { DataCivil.de(2018, 6, 14) })
+        vmPassado.aoMudarNascimento(DataCivil.de(2000, 6, 15))
+        assertFalse(vmPassado.estado.value.nascimentoValido)
+        assertEquals(MENSAGEM_MENOR_DE_IDADE, vmPassado.estado.value.erro)
+
+        vmPassado.aoMudarNascimentoTexto("15062000")
+        assertFalse(vmPassado.estado.value.nascimentoValido)
+        assertEquals(MENSAGEM_MENOR_DE_IDADE, vmPassado.estado.value.erro)
+
+        // Apagar parte do texto limpa a data e restaura nascimentoValido para true.
+        vmPassado.aoMudarNascimentoTexto("1506200")
+        assertTrue(vmPassado.estado.value.nascimentoValido)
+
+        // 15/06/2020 é menor de idade no relógio real, mas completa 18 anos em 15/06/2038.
+        val vmFuturo = CadastroViewModel(hoje = { DataCivil.de(2038, 6, 15) })
+        vmFuturo.aoMudarNascimento(DataCivil.de(2020, 6, 15))
+        assertTrue(vmFuturo.estado.value.nascimentoValido)
+        assertEquals(null, vmFuturo.estado.value.erro)
+
+        vmFuturo.aoMudarNascimentoTexto("15062020")
+        assertTrue(vmFuturo.estado.value.nascimentoValido)
+        assertEquals(null, vmFuturo.estado.value.erro)
+    }
 }

@@ -83,6 +83,7 @@ class CadastroViewModel(
             it.copy(
                 nascimentoDigitos = digitos,
                 nascimento = novaData,
+                nascimentoValido = maiorDeIdade,
                 erro = if (maiorDeIdade) null else MENSAGEM_MENOR_DE_IDADE,
             )
         }
@@ -99,6 +100,7 @@ class CadastroViewModel(
                 it.copy(
                     nascimentoDigitos = digitos,
                     nascimento = null,
+                    nascimentoValido = true,
                     erro = null,
                 )
             }
@@ -120,6 +122,7 @@ class CadastroViewModel(
                 it.copy(
                     nascimentoDigitos = digitos,
                     nascimento = null,
+                    nascimentoValido = true,
                     erro = MENSAGEM_NASCIMENTO_OBRIGATORIO,
                 )
             }
@@ -131,6 +134,7 @@ class CadastroViewModel(
             it.copy(
                 nascimentoDigitos = digitos,
                 nascimento = data,
+                nascimentoValido = maiorDeIdade,
                 erro = if (maiorDeIdade) null else MENSAGEM_MENOR_DE_IDADE,
             )
         }
@@ -157,7 +161,7 @@ class CadastroViewModel(
 
         if (!ValidadorMaioridade.ehMaiorDeIdade(nascimento, hoje())) {
             // RN20: bloqueio inegociável
-            _estado.update { it.copy(erro = MENSAGEM_MENOR_DE_IDADE, concluido = false) }
+            _estado.update { it.copy(nascimentoValido = false, erro = MENSAGEM_MENOR_DE_IDADE, concluido = false) }
             return null
         }
 
