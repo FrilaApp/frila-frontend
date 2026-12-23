@@ -56,8 +56,17 @@ class RepositorioTurnos(
         synchronized(bloqueio) {
             if (invalidado) return@synchronized null
             val cache = memoria ?: lerDisco() ?: return@synchronized null
-            memoria = cache.filter { it.aindaValidoNoCacheEm(agora()) }
-            ResultadoTurnos(memoria!!, emCache = true)
+            val validos = cache.filter { it.aindaValidoNoCacheEm(agora()) }
+            if (validos.size < cache.size) {
+                if (validos.isEmpty()) {
+                    memoria = null
+                    apagarDiscoSilencioso()
+                    return@synchronized null
+                }
+                gravarDisco(validos)
+            }
+            memoria = validos
+            ResultadoTurnos(validos, emCache = true)
         }
     }
 
@@ -86,6 +95,10 @@ class RepositorioTurnos(
     private fun lerDisco(): List<TurnoDto>? = try {
         arquivoCache?.let { Json.decodeFromString<List<TurnoDto>>(it.readText()) }
     } catch (_: IOException) { null } catch (_: SerializationException) { null }
+
+    private fun apagarDiscoSilencioso() {
+        runCatching { arquivoCache?.let { if (it.exists()) it.delete() } }
+    }
 
     private fun gravarDisco(turnos: List<TurnoDto>) {
         val arquivo = arquivoCache ?: return

@@ -63,16 +63,45 @@ class RepositorioTurnosTest {
     }
 
     @Test
-    fun `expira 24h apos o fim do turno`() = runTest {
+    fun `expira 24h apos o fim, apaga vencidos do arquivo sem rede e preserva turno valido`() = runTest {
         val fimRecente = agoraBase.minusSeconds(23 * 3600 + 59 * 60) // 23h59 após fim -> válido
         val fimExpirado = agoraBase.minusSeconds(24 * 3600)          // exatamente 24h após fim -> expirado
         val valido = turno("t-valido", fimRecente)
         val expirado = turno("t-expirado", fimExpirado)
 
         RepositorioTurnos(arquivo, agora = { agoraBase }) { listOf(valido, expirado) }.listar()
+        assertTrue(arquivo.readText().contains("t-expirado"))
 
         val offline = RepositorioTurnos(arquivo, agora = { agoraBase }) { throw erro() }.listar()
         assertEquals(ResultadoTurnos(listOf(valido), emCache = true), offline)
+
+        // (a) O vencido foi apagado do arquivo mesmo sem rede, e o turno válido permaneceu intacto.
+        assertTrue(arquivo.isFile)
+        val conteudoAtualizado = arquivo.readText()
+        assertFalse(conteudoAtualizado.contains("t-expirado"), "turno vencido deve sair do arquivo ao ler o cache")
+        assertTrue(conteudoAtualizado.contains("t-valido"), "turno válido deve ser preservado no arquivo")
+    }
+
+    @Test
+    fun `quando todos os turnos venceram apaga o arquivo e trata como sem cache`() = runTest {
+        val expirado1 = turno("t-exp-1", agoraBase.minusSeconds(24 * 3600))
+        val expirado2 = turno("t-exp-2", agoraBase.minusSeconds(48 * 3600))
+
+        RepositorioTurnos(arquivo, agora = { agoraBase }) { listOf(expirado1, expirado2) }.listar()
+        assertTrue(arquivo.isFile)
+
+        // (b) Sem rede e com todos vencidos, obterCache() devolve null, apaga o arquivo e listar() propaga SEM_REDE.
+        val erroOriginal = erro(CodigoErroAPI.SEM_REDE)
+        val repoOffline = RepositorioTurnos(arquivo, agora = { agoraBase }) { throw erroOriginal }
+        val recebido = try {
+            repoOffline.listar()
+            null
+        } catch (e: ErroDaApi) {
+            e
+        }
+        assertSame(erroOriginal, recebido)
+        assertFalse(arquivo.exists(), "quando todos venceram, o arquivo de cache deve ser apagado")
+        assertNull(repoOffline.obterCache())
     }
 
     @Test
