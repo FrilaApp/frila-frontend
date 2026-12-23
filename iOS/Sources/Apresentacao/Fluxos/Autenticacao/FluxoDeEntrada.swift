@@ -210,6 +210,11 @@ public struct FluxoDeEntrada: View {
                 if let cadastroVM {
                     TelaCadastro(
                         viewModel: cadastroVM,
+                        apiDaExclusao: api,
+                        aoExcluirConta: {
+                            rotaAtual = .senha(email: "")
+                            self.cadastroVM = nil
+                        },
                         aoConcluir: { destino in
                             aoConcluir(destino)
                         }
