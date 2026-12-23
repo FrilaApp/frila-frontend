@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
+import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.BotaoVerNoMapa
@@ -60,6 +61,7 @@ import br.com.frila.core.designsystem.componentes.FrilaSkeleton
 import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import br.com.frila.core.designsystem.componentes.LinkFrila
 import br.com.frila.core.designsystem.componentes.TituloDaTela
+import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.componentes.linkDoMapa
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaRaios
@@ -161,6 +163,17 @@ fun TelaMeusTurnos(
                         selecionado = estado.abaSelecionada == AbaDeTurnos.HISTORICO,
                         aoClicar = { viewModel.aoSelecionarAba(AbaDeTurnos.HISTORICO) },
                         escolhaUnica = true,
+                    )
+                }
+
+                if (estado.emCache && (estado.status == StatusMeusTurnos.SUCESSO || estado.status == StatusMeusTurnos.VAZIO)) {
+                    AvisoFrila(
+                        tom = TomAviso.INFORMATIVO,
+                        mensagem = AVISO_CACHE_MEUS_TURNOS,
+                        modifier = Modifier
+                            .padding(horizontal = FrilaEspacamento.grupo)
+                            .padding(bottom = FrilaEspacamento.item)
+                            .testTag("aviso-cache-turnos"),
                     )
                 }
 
