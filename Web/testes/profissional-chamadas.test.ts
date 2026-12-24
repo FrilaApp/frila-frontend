@@ -121,6 +121,20 @@ describe("tela da chamada", () => {
     expect(tela).toMatch(/<select aria-describedby="quem-le-o-motivo"/);
   });
 
+  it("antes de aceitar, a tela diz que o pagamento é direto com a casa; respondida, não repete", async () => {
+    const tela = (estado: string) => {
+      const chamada = { funcao: "Garçom", valor: "R$ 150,00", casa: "Casa Sintética", casaId: "c", periodo: "hoje", local: null, regiao: "Plano Piloto", distancia: null, inclusos: [], recado: null, estado, respondaAte: "18:00", turnoId: null };
+      const roteador = createMemoryRouter([{ path: "/", element: createElement(DetalheDaChamada as never, { loaderData: { estado: "ok", chamada } } as never) }]);
+      return renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+    };
+    // Texto exato, o mesmo dos apps: não muda sozinho.
+    const frase = "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.";
+    const aberta = tela("aberta");
+    expect(aberta.split(frase)).toHaveLength(2);
+    expect(aberta.indexOf(frase)).toBeLessThan(aberta.indexOf('value="aceitar"'));
+    expect(tela("recusada")).not.toContain(frase);
+  });
+
   it("chamada alheia ou inexistente: o envio responde 404, como a leitura (ninguém distingue as duas)", async () => {
     api.POST.mockResolvedValue({ error: { code: "nao_encontrado" }, response: new Response(null, { status: 404 }) });
     for (const resposta of ["aceitar", "recusar"]) {
