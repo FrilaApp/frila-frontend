@@ -48,7 +48,7 @@ function valorDa(linha: ProfissionalDaCasa, coluna: Exclude<ColunaQueOrdena, "no
     case "chamaria":
       return linha.chamaria ? Number(linha.chamaria.resposta) : null;
     case "proximos":
-      return linha.proximos?.total ?? 0;
+      return (linha.proximos?.total ?? 0) + (linha.emAndamento ? 1 : 0);
     case "equipe":
       return linha.naEquipe === null ? null : Number(linha.naEquipe);
   }
