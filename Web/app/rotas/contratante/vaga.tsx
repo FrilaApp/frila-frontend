@@ -2,7 +2,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { lerAndamentos, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { aindaPodePublicar, lerAndamentos, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { detalheDaVaga, lerPainel, podeCancelarVaga } from "../../servidor/contratante/painel";
 import { ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
 import { cancelarVaga, chaveDaCopia, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
@@ -48,6 +48,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     casaId: casa.id,
     vaga,
     andamento: (await lerAndamentos(api, [vaga]))[vaga.id] ?? null,
+    podePublicar: vaga.soPorChamada && aindaPodePublicar(vaga.fimEm, agora),
     candidatos: candidatos?.estado === "ok" ? candidatosParaATela(candidatos.candidatos) : null,
     candidatosIndisponiveis: comCandidatos && candidatos?.estado !== "ok",
     escolhido: endereco.searchParams.get("escolhido") === "1",
@@ -159,17 +160,19 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
             {fraseDaChamada(loaderData.andamento)}
           </h2>
           <p>{tp.porChamada.explicacao}</p>
-          <Form method="post" className="flex flex-col gap-3">
-            <input type="hidden" name="intencao" value="publicar" />
-            <input type="hidden" name="casa" value={casaId} />
-            <input type="hidden" name="chave" value={(actionData?.onde === "publicar" && actionData.chave) || loaderData.chaves.publicar} />
-            <p id="efeito-publicar" className="text-sm text-tinta-suave">
-              {tc.efeitoDoPublicar}
-            </p>
-            <button type="submit" disabled={enviando} aria-describedby="efeito-publicar" className={classeDoBotaoLaranja}>
-              {enviandoEste(navegacao, "publicar") ? tc.publicando : tc.publicar}
-            </button>
-          </Form>
+          {loaderData.podePublicar ? (
+            <Form method="post" className="flex flex-col gap-3">
+              <input type="hidden" name="intencao" value="publicar" />
+              <input type="hidden" name="casa" value={casaId} />
+              <input type="hidden" name="chave" value={(actionData?.onde === "publicar" && actionData.chave) || loaderData.chaves.publicar} />
+              <p id="efeito-publicar" className="text-sm text-tinta-suave">
+                {tc.efeitoDoPublicar}
+              </p>
+              <button type="submit" disabled={enviando} aria-describedby="efeito-publicar" className={classeDoBotaoLaranja}>
+                {enviandoEste(navegacao, "publicar") ? tc.publicando : tc.publicar}
+              </button>
+            </Form>
+          ) : null}
           <Erro actionData={actionData} onde="publicar" />
           <Link to={`/casa/chamadas?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
             {tc.abrir}
