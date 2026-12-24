@@ -69,6 +69,7 @@ export const contratanteBusca = {
       dia: "Informe o dia, o início e o término do trabalho.",
       valor: "Informe o valor total em reais, como 150 ou 150,50.",
       responsavel_local: "Para enviar, informe o responsável no local.",
+      responsavel: "Em Responsável no local, escreva só o nome, sem telefone, e-mail, link, @ ou Pix.",
       recado: "O recado deve ter até 300 caracteres, sem contato nem termos que não podem ser publicados.",
       total: "Para enviar, confirme que este é o valor total.",
       ja_aberta: "Você já tem uma chamada aberta para este profissional.",

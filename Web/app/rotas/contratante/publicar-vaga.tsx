@@ -17,7 +17,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-vaga";
-import { avisoDoValor } from "./comum";
+import { avisoDoValor, textoDoCampoRecusado } from "./comum";
 
 const t = textos.contratante.publicar;
 type Erros = Partial<Record<CampoDaVaga, string>> & { geral?: string };
@@ -79,7 +79,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     case "sem_sessao":
       throw redirect("/entrar");
     case "campo":
-      return volta({ [resultado.campo]: t.erros[resultado.campo] });
+      return volta({ [resultado.campo]: textoDoCampoRecusado(resultado.campo, resultado.tipo) });
     case "horario_invalido":
       return volta({ dia: t.erros.horarioInvalido });
     case "selecao_sem_antecedencia":
