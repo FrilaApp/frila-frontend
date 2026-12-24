@@ -1,5 +1,5 @@
 /**
- * D15: a senha foi gravada, mas a pessoa voltava à mesma tela e, ao tocar de novo, lia "Escolha uma senha diferente da
+ * P01: a senha foi gravada, mas a pessoa voltava à mesma tela e, ao tocar de novo, lia "Escolha uma senha diferente da
  * atual". Aqui o porteiro da sessão e a action rodam de verdade; só o Auth e a conta são de mentira. Dados sintéticos.
  */
 import { RouterContextProvider } from "react-router";

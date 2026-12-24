@@ -1,5 +1,5 @@
 /**
- * A sessão depois que a senha foi gravada (D15). O token velho segue dizendo "falta definir a senha" até ser renovado, e
+ * A sessão depois que a senha foi gravada (P01). O token velho segue dizendo "falta definir a senha" até ser renovado, e
  * o porteiro devolve quem o usa à mesma tela. A função `definir-senha` costuma mandar a sessão nova; quando não manda,
  * ou quando a resposta dela se perdeu e a pessoa enviou de novo, é aqui que a web renova.
  */
