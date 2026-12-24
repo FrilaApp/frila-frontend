@@ -7,6 +7,7 @@ import "./navegadores.css";
 import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
 import { comecarNoNavegador } from "./pwa/navegador";
+import "./letra-grande.css";
 import { lerAparencia } from "./servidor/aparencia";
 import { middlewareDeSessao } from "./servidor/middleware-de-sessao";
 import { textos } from "./textos/pt-BR";

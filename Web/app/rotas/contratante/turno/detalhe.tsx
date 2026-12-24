@@ -158,8 +158,9 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
               <p>{t.codigo.explicacao}</p>
               {codigo ? (
                 <>
+                  {/* 3rem, ou menos quando não cabe: 82 px são as margens da tela e do cartão, e os 6 números pedem até 5,8 letras. */}
                   <p
-                    className="font-titulo text-5xl font-bold tracking-[0.3em]"
+                    className="font-titulo text-[min(3rem,calc((100vw-82px)/5.8))] leading-none font-bold tracking-[0.3em]"
                     aria-label={t.codigo.porExtenso.replace("{digitos}", codigo.codigo.split("").join(" "))}
                   >
                     {codigo.codigo}
