@@ -6,6 +6,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ApplicationProvider
+import br.com.frila.core.notificacoes.CaixaDoAvisoDoToque
+import br.com.frila.core.notificacoes.EntradaDoAvisoActivity
+import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.MonitorDeConectividade
 import br.com.frila.core.rede.MonitorDeConectividadeFalso
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
@@ -59,6 +63,10 @@ class LinkComAppAbertoTest {
         cargasDoTurno.set(0)
         logado = true
         conta = DestinoDaConta.Profissional
+        semRede = false
+        perguntasAoServidor.set(0)
+        CaixaDoAvisoDoToque.consumir()
+        guardado.limpar()
     }
 
     @After
@@ -77,6 +85,17 @@ class LinkComAppAbertoTest {
         rule.runOnUiThread { cena!!.newIntent(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
     }
 
+    /** O caminho do toque num push: a entrada não exportada guarda o aviso, e o app aberto o lê da caixa. */
+    private fun tocarAviso() {
+        rule.runOnUiThread {
+            Robolectric.buildActivity(
+                EntradaDoAvisoActivity::class.java,
+                Intent(contexto, EntradaDoAvisoActivity::class.java)
+                    .setData(Uri.parse("frila://aviso?tipo=confirmacao&turno_id=$TURNO")),
+            ).create()
+        }
+    }
+
     private fun abriuOsTurnos(prazoMs: Long = 6_000): Boolean =
         try {
             rule.waitUntil(prazoMs) { cargasDoTurno.get() > 0 }
@@ -92,6 +111,47 @@ class LinkComAppAbertoTest {
         chegarLink("frila://meus_turnos")
 
         assertEquals("o link não navegou", true, abriuOsTurnos())
+    }
+
+    /** Quem já entrou neste aparelho e abre sem rede: vale o destino guardado, e o app entra nele sem confirmação. */
+    private fun entrarSemRede() {
+        guardado.salvar(DestinoDaConta.Profissional)
+        semRede = true
+        abrirPeloIcone()
+    }
+
+    // O app entra sem o servidor: o papel é o local e ninguém o confirmou. O link segue assim mesmo, como o app fechado.
+    @Test
+    fun `sem resposta do servidor o link segue com o papel local, sem perguntar`() {
+        entrarSemRede()
+        val antesDoLink = perguntasAoServidor.get()
+
+        chegarLink("frila://meus_turnos")
+
+        assertEquals("o link não navegou", true, abriuOsTurnos())
+        assertEquals("o link perguntou ao servidor", antesDoLink, perguntasAoServidor.get())
+    }
+
+    // No mesmo estado, o toque num aviso continua exigindo a confirmação: pergunta, não tem resposta e não abre.
+    @Test
+    fun `sem resposta do servidor o toque em aviso pergunta e nao abre`() {
+        entrarSemRede()
+        val antesDoToque = perguntasAoServidor.get()
+
+        tocarAviso()
+        rule.waitUntil(6_000) { CaixaDoAvisoDoToque.link.value == null }
+
+        assertEquals("o aviso abriu sem confirmação", false, abriuOsTurnos(prazoMs = 3_000))
+        assertEquals("o aviso não perguntou ao servidor", antesDoToque + 1, perguntasAoServidor.get())
+    }
+
+    @Test
+    fun `controle - com resposta do servidor o toque em aviso abre`() {
+        abrirPeloIcone()
+
+        tocarAviso()
+
+        assertEquals("o aviso não abriu", true, abriuOsTurnos())
     }
 
     @Test
@@ -123,7 +183,11 @@ class LinkComAppAbertoTest {
     }
 
     companion object {
+        private const val TURNO = "60000000-0000-0000-0000-000000000001"
         private val cargasDoTurno = AtomicInteger(0)
+        private val perguntasAoServidor = AtomicInteger(0)
+        private var semRede = false
+        private val guardado = DestinoGuardadoEmMemoria()
         private var logado = true
         private var conta: DestinoDaConta = DestinoDaConta.Profissional
 
@@ -153,8 +217,12 @@ class LinkComAppAbertoTest {
                         single<MonitorDeConectividade> { MonitorDeConectividadeFalso() }
                         single {
                             AvaliadorDeDestino(
-                                descobrir = { conta },
-                                guardado = DestinoGuardadoEmMemoria(),
+                                descobrir = {
+                                    perguntasAoServidor.incrementAndGet()
+                                    if (semRede) throw ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", null, "x")
+                                    conta
+                                },
+                                guardado = guardado,
                                 sessaoGuardada = { logado },
                             )
                         }
