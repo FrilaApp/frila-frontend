@@ -118,6 +118,28 @@
         }
       }
     },
+    "Publicar para todos?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publicar para todos?"
+          }
+        }
+      }
+    },
+    "A vaga vai para todos os profissionais, e as chamadas abertas se encerram.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A vaga vai para todos os profissionais, e as chamadas abertas se encerram."
+          }
+        }
+      }
+    },
     "Quem aceitou a chamada saiu do turno": {
       "extractionState": "manual",
       "localizations": {

@@ -90,7 +90,10 @@ public enum TextosChamadaDireta {
     public static let confirmarCancelamento = String(localized: "Deseja cancelar esta chamada? O profissional não poderá mais aceitá-la.", bundle: bundleApresentacao)
     public static let publicarParaTodos = String(localized: "Publicar para todos", bundle: bundleApresentacao)
     public static let chamarOutraPessoa = String(localized: "Chamar outra pessoa", bundle: bundleApresentacao)
-    /// A vaga de chamada direta sem ninguém (D30): o fato, e que ninguém mais a vê. As frases são as da web.
+    public static let confirmarPublicacaoTitulo = String(localized: "Publicar para todos?", bundle: bundleApresentacao)
+    public static let confirmarPublicacaoMensagem = String(localized: "A vaga vai para todos os profissionais, e as chamadas abertas se encerram.", bundle: bundleApresentacao)
+    /// A vaga de chamada direta sem ninguém (D30): o fato, e que ninguém mais a vê. Aqui só se fala da saída de quem
+    /// aceitou; a web diz "A pessoa saiu do turno." e dá a causa também quando foi a casa ou o atraso.
     public static let quemAceitouSaiu = String(localized: "Quem aceitou a chamada saiu do turno", bundle: bundleApresentacao)
     public static let ninguemConfirmado = String(localized: "Ninguém confirmado", bundle: bundleApresentacao)
     public static let soQuemFoiChamadoVe = String(localized: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.", bundle: bundleApresentacao)

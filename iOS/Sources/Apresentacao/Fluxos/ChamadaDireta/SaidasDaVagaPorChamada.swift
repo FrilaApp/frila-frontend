@@ -24,12 +24,13 @@ struct BotoesDaVagaPorChamada: View {
     let viewModel: AcompanharChamadasViewModel
     let api: (any ApiCliente)?
     @State private var chamandoOutra = false
+    @State private var confirmandoPublicacao = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             if viewModel.podePublicarParaTodos {
                 BotaoPrimario(verbatim: TextosChamadaDireta.publicarParaTodos, carregando: viewModel.acaoEmVoo) {
-                    Task { await viewModel.publicarParaTodos() }
+                    confirmandoPublicacao = true
                 }
                 .accessibilityIdentifier("publicar-para-todos-chamada")
             }
@@ -38,6 +39,11 @@ struct BotoesDaVagaPorChamada: View {
                     .accessibilityIdentifier("chamar-outra-pessoa")
             }
         }
+        // Publicar avisa profissionais de verdade e não tem volta além de cancelar a vaga: um toque só não basta.
+        .alert(Text(verbatim: TextosChamadaDireta.confirmarPublicacaoTitulo), isPresented: $confirmandoPublicacao) {
+            Button(role: .cancel) {} label: { Text("Voltar", bundle: bundleApresentacao) }
+            Button { Task { await viewModel.publicarParaTodos() } } label: { Text(verbatim: TextosChamadaDireta.publicarParaTodos) }
+        } message: { Text(verbatim: TextosChamadaDireta.confirmarPublicacaoMensagem) }
         .sheet(isPresented: $chamandoOutra) {
             if let api, let vaga = viewModel.vaga, let estabelecimentoID = viewModel.estabelecimentoID {
                 NavigationStack {
