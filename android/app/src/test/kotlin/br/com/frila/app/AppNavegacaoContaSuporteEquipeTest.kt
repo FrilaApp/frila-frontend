@@ -316,8 +316,14 @@ class AppNavegacaoContaSuporteEquipeTest {
         rule.runOnIdle {
             assertEquals(1, exclusoes)
             verify(exactly = 1) { sessao.limparSessao() }
-            assertEquals(Rotas.ENTRADA, rotaAtual())
+            assertEquals(Rotas.CONTA_EXCLUIDA, rotaAtual())
             assertNull("a exclusão não deixa tela autenticada para voltar", nav.previousBackStackEntry)
+        }
+        rule.onNodeWithText(TextosExclusaoDeConta.concluidaResumo(0)).assertExists()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONCLUIDA_VOLTAR).performClick()
+        rule.runOnIdle {
+            assertEquals(Rotas.ENTRADA, rotaAtual())
+            assertNull(nav.previousBackStackEntry)
         }
     }
 

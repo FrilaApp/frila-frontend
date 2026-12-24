@@ -55,14 +55,14 @@ class TelasContaTest {
     }
 
     @Test
-    fun exclusaoTemTituloComoCabecalhoEExplicaOPrazoDe15DiasDaLgpd() {
+    fun exclusaoTemTituloComoCabecalhoEExplicaOQueSaiEQuando() {
         montarExclusao()
 
         rule.onNodeWithText(TextosExclusaoDeConta.TITULO)
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_PRAZO, substring = true).assertIsDisplayed()
-        rule.onNodeWithText("15 dias", substring = true).assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_ANONIMIZACAO, substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_PRAZO, substring = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("30 dias", substring = true).assertDoesNotExist()
     }
 
@@ -148,7 +148,8 @@ class TelasContaTest {
 
         rule.onNodeWithText(TextosExclusaoDeConta.CONCLUIDA_TITULO).assertIsDisplayed()
         rule.onNodeWithText("Turnos cancelados: 2", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("2026-11-25", substring = true).assertIsDisplayed()
+        // A data do servidor não aparece: nem tudo sai nela.
+        rule.onNodeWithText("2026-11-25", substring = true).assertDoesNotExist()
         rule.onNodeWithText(TextosExclusaoDeConta.BOTAO_EXCLUIR).assertDoesNotExist()
     }
 
@@ -329,7 +330,7 @@ class TelasContaTest {
 
         rule.onNodeWithText(TextosExclusaoDeConta.TITULO_TURNOS_FUTUROS).assertDoesNotExist()
         rule.onNodeWithText(TextosExclusaoDeConta.SEM_TURNOS_FUTUROS).assertDoesNotExist()
-        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_TURNOS, substring = true).assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_TURNOS, substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test
