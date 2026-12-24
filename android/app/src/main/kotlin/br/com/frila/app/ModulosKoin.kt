@@ -138,6 +138,7 @@ import br.com.frila.feature.suporte.DenunciaViewModel
 import br.com.frila.feature.turnos.AvaliacaoViewModel
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
 import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
+import br.com.frila.feature.turnos.contratante.LidoDoTurnoDaCasa
 import br.com.frila.feature.turnos.CheckinViewModel
 import br.com.frila.feature.turnos.MedidorDeDistancia
 import br.com.frila.feature.turnos.MeusTurnosViewModel
@@ -717,7 +718,10 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             reabrir = turnos::reabrirPorAtraso,
             cancelar = turnos::cancelarPosicao,
             // O painel da casa não traz a avaliação: ela vem de `meus_turnos` da casa (`Turno.avaliacao`, contrato 0.2.31).
-            lerAvaliacaoDaCasa = { turnoId, casa -> turnos.listarMeusTurnosDaCasa(casa).firstOrNull { it.id == turnoId }?.avaliacao?.resposta },
+            lerTurnoDaCasa = { turnoId, casa ->
+                turnos.listarMeusTurnosDaCasa(casa).firstOrNull { it.id == turnoId }
+                    ?.let { LidoDoTurnoDaCasa(avaliacao = it.avaliacao?.resposta, saiu = it.checkoutEm != null) }
+            },
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,

@@ -374,13 +374,16 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 </Link>
                 .
               </p>
+              <p id="sem-dado-de-saude" className="font-semibold">
+                {t.semDadoDeSaude}
+              </p>
               <textarea
                 id="motivo"
                 name="motivo"
                 required
                 minLength={3}
                 rows={3}
-                aria-describedby="regra-da-desistencia quem-le-o-motivo"
+                aria-describedby="regra-da-desistencia quem-le-o-motivo sem-dado-de-saude"
                 className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
               />
               <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>

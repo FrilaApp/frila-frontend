@@ -32,6 +32,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal const val CANCELAMENTO_NA_FILA = TextosDoCancelamento.NA_FILA_SEM_CONEXAO
+internal const val CANCELAMENTO_PRESENCA_CONFIRMADA =
+    "Este turno não pode mais ser cancelado, porque a sua presença já foi confirmada ou a sua saída já foi registrada. " +
+        "Se houve um problema, volte e toque em \"Pedir ajuda com o turno\"."
 internal const val CANCELAMENTO_RECUSADO = "O cancelamento não foi aceito. Atualize a tela e tente de novo."
 
 private val ESTADOS_AGENDADOS = setOf("confirmada")
@@ -85,11 +88,13 @@ class MeusTurnosViewModel(
             _estado.update { e ->
                 val c = e.cancelamento ?: return@update e
                 val pendente = fila.pendentes().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.alvoId == c.turno.posicaoId && it.contaId == conta }
-                val recusada = fila.recusadas().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.turnoId == c.turno.turnoId && it.contaId == conta }
+                val recusa = fila.recusadas().lastOrNull { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.turnoId == c.turno.turnoId && it.contaId == conta }
+                val recusada = recusa != null
+                val motivo = if (recusa?.presencaConfirmada == true) CANCELAMENTO_PRESENCA_CONFIRMADA else CANCELAMENTO_RECUSADO
                 when {
                     pendente -> e.copy(cancelamento = c.copy(naFila = true, enviando = false, mensagemErro = CANCELAMENTO_NA_FILA))
-                    recusada && c.naFila -> e.copy(cancelamento = EstadoCancelamentoTurno(c.turno, c.contaComoFalta, mensagemErro = CANCELAMENTO_RECUSADO))
-                    recusada -> e.copy(cancelamento = c.copy(mensagemErro = CANCELAMENTO_RECUSADO))
+                    recusada && c.naFila -> e.copy(cancelamento = EstadoCancelamentoTurno(c.turno, c.contaComoFalta, mensagemErro = motivo))
+                    recusada -> e.copy(cancelamento = c.copy(mensagemErro = motivo))
                     c.naFila -> e.copy(cancelamento = null, mensagemFeedback = "Cancelamento enviado.")
                     else -> e
                 }
@@ -366,6 +371,8 @@ class MeusTurnosViewModel(
                         ),
                     )
                 }
+                // O turno mudou no servidor: relê para o cartão atrás do aviso não oferecer o cancelamento de novo.
+                if (erro.codigo == CodigoErroAPI.POSICAO_NAO_CANCELAVEL) atualizarSemPiscar().join()
             } catch (erro: CancellationException) {
                 throw erro
             } catch (_: Exception) {
@@ -432,7 +439,11 @@ class MeusTurnosViewModel(
 
     private fun mensagemDeErroCancelamento(erro: ErroDaApi): String = when (erro.codigo) {
         CodigoErroAPI.POSICAO_NAO_CANCELAVEL ->
-            "Este turno não pode mais ser cancelado. Atualize a tela para ver como ele está."
+            if (erro.detalhes == "presenca_confirmada") {
+                CANCELAMENTO_PRESENCA_CONFIRMADA
+            } else {
+                "Este turno não pode mais ser cancelado. Volte para ver como ele está."
+            }
         CodigoErroAPI.CAMPO_INVALIDO, CodigoErroAPI.CAMPO_OBRIGATORIO ->
             "O motivo não foi aceito. Revise o texto e tente novamente."
         CodigoErroAPI.SEM_REDE -> "Sem conexão. O cancelamento não foi enviado."
