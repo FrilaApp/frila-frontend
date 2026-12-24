@@ -230,6 +230,13 @@ class EntradaPorPapelTest {
                             )
                         }
                         viewModel { FeedVagasViewModel(ServicoVagas(cliente)) }
+                        viewModel { (vagaId: String) ->
+                            br.com.frila.feature.vagas.detalhe.AberturaDeVagaViewModel(
+                                vagaId,
+                                buscarDetalhe = { error("o teste de navegação não lê a vaga") },
+                                escopo = CoroutineScope(Dispatchers.Unconfined),
+                            )
+                        }
                         viewModel { br.com.frila.feature.turnos.MeusTurnosViewModel(br.com.frila.core.rede.ServicoTurnos { cliente }) }
                         viewModel { (id: String, nome: String?, recente: String?) ->
                             MinhasVagasViewModel(
