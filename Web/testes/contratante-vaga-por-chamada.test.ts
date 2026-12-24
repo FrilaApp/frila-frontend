@@ -1,0 +1,108 @@
+/**
+ * D15: a vaga que nasce de uma chamada aparecia em "Abertas", como uma vaga anunciada, e a casa esperava por gente que
+ * não a vê. Aqui o painel e o detalhe dizem que ela é só por chamada, o que houve, e deixam publicar para todos.
+ */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createRoutesStub } from "react-router";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import Painel, { loader as carregarPainel } from "../app/rotas/contratante/painel";
+import VagaDaCasa, { action as agirNaVaga, loader as carregarVaga } from "../app/rotas/contratante/vaga";
+import { textos } from "../app/textos/pt-BR";
+import { argumentos, CASA, CHAVE, ok, recusa, redirecionamento } from "./contratante-apoio";
+
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
+
+const DIRETA = "b027f000-0000-4000-8000-0000000000d1";
+const ANUNCIADA = "b027f000-0000-4000-8000-0000000000d2";
+const EXPLICACAO = textos.contratante.painel.porChamada.explicacao;
+const vaga = (id: string, origem?: string, estado = "publicada") => ({
+  vaga: { id, origem, funcao: "garçom", local: "Rua Sintética, 1", regiao_administrativa: "Plano Piloto", inicio_em: "2099-11-21T21:00:00Z", fim_em: "2099-11-22T01:00:00Z", valor_centavos: 15000 },
+  modo: "urgencia",
+  estado,
+  oculta: false,
+  alerta_vaga_vazia: false,
+  candidatos_pendentes: 0,
+  posicoes: [{ id: "p", estado: "aberta", profissional: null, turno_id: null, verificacao: null, em_atraso: false, a_caminho_em: null }],
+});
+const chamada = (estado: string, nome = "Ana Sintética", vaga_id = DIRETA) => ({ id: crypto.randomUUID(), vaga_id, estado, outra_parte: { nome } });
+
+function servidor(vagas: unknown[], chamadas: unknown) {
+  const respostas: Record<string, unknown> = {
+    "/rpc/meus_estabelecimentos": ok([{ id: CASA, nome: "Bar Sintético", papel: "administrador" }]),
+    "/rpc/painel_estabelecimento": ok({ estabelecimento_id: CASA, vagas, checkins_pendentes: [] }),
+    "/rpc/minhas_chamadas": chamadas,
+  };
+  api.GET.mockImplementation(async (caminho: string) => respostas[caminho] ?? recusa(500));
+}
+const lista = (...itens: unknown[]) => ok({ itens, proximo_cursor: null });
+const daVaga = (dados?: Record<string, string>) => ({ ...(argumentos(`/painel/vagas/${DIRETA}?casa=${CASA}`, dados) as object), params: { vagaId: DIRETA } }) as never;
+
+/** O texto da tela, com o que o loader leu. */
+async function tela(qual: "painel" | "vaga", actionData?: unknown) {
+  const loaderData = qual === "painel" ? await carregarPainel(argumentos("/painel")) : await carregarVaga(daVaga());
+  const Stub = createRoutesStub([{ path: "/", Component: () => createElement((qual === "painel" ? Painel : VagaDaCasa) as never, { loaderData, actionData } as never) }]);
+  return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] }));
+}
+const titulos = (html: string) => [...html.matchAll(/<h2[^>]*>(.*?)<\/h2>/g)].map((m) => String(m[1]).replace(/<!-- -->/g, ""));
+
+beforeEach(() => {
+  api.GET.mockReset();
+  api.POST.mockReset();
+});
+
+it("no painel, a vaga por chamada sai de 'Abertas' e diz que a pessoa recusou", async () => {
+  servidor([vaga(DIRETA, "chamada_direta"), vaga(ANUNCIADA, "publicacao")], lista(chamada("recusada"), chamada("aceita", "Outra Pessoa", ANUNCIADA)));
+  const html = await tela("painel");
+  expect(titulos(html)).toEqual(["Abertas (1)", "Só por chamada (1)"]);
+  expect(html).toContain("Chamada direta");
+  expect(html).toContain("Ana Sintética recusou a chamada.");
+  expect(html).not.toContain("Outra Pessoa");
+});
+
+it.each([
+  [[chamada("aberta"), chamada("aberta", "Bia Sintética"), chamada("recusada", "Caio Sintético")], "Esperando a resposta de Ana Sintética e Bia Sintética."],
+  [[chamada("expirada"), chamada("recusada", "Bia Sintética")], "Ana Sintética não respondeu a tempo."],
+  [[chamada("cancelada")], "A chamada para Ana Sintética foi cancelada."],
+  // Aceitou e depois excluiu a conta; ou a chamada já ficou para trás na lista.
+  [[chamada("aceita")], "Ninguém confirmado."],
+  [[], "Ninguém confirmado."],
+])("na vaga, diz em que pé está a chamada e oferece publicar para todos (%#)", async (chamadas, frase) => {
+  servidor([vaga(DIRETA, "chamada_direta")], lista(...chamadas));
+  const html = await tela("vaga");
+  expect(titulos(html)[0]).toBe(frase);
+  expect(html).toContain(EXPLICACAO);
+  expect(html).toContain("Publicar para todos</button>");
+  expect(html).toContain(`/casa/chamadas?casa=${CASA}`);
+  expect(html).not.toContain("Aberta · Urgência");
+});
+
+it("sem conseguir ler as chamadas, o painel e a vaga abrem do mesmo jeito", async () => {
+  servidor([vaga(DIRETA, "chamada_direta")], recusa(403, "sem_permissao", "recurso_desligado"));
+  expect(await tela("painel")).toContain("Ninguém confirmado.");
+  expect(await tela("vaga")).toContain(EXPLICACAO);
+});
+
+it("vaga anunciada, vaga sem origem e vaga por chamada já completa ficam como eram, sem consultar as chamadas", async () => {
+  servidor([vaga(ANUNCIADA, "publicacao"), vaga("v3"), vaga(DIRETA, "chamada_direta", "preenchida")], lista());
+  expect(titulos(await tela("painel"))).toEqual(["Abertas (2)", "Completas (1)"]);
+  const html = await tela("vaga");
+  expect(html).toContain("Completa · Urgência");
+  expect(html).not.toContain(EXPLICACAO);
+  expect(api.GET.mock.calls.some(([caminho]) => caminho === "/rpc/minhas_chamadas")).toBe(false);
+});
+
+it("publicar para todos leva a vaga da chamada; a recusa volta com a mesma chave", async () => {
+  api.POST.mockResolvedValueOnce(ok({ id: ANUNCIADA }));
+  expect(await redirecionamento(agirNaVaga(daVaga({ intencao: "publicar", casa: CASA, chave: CHAVE })))).toBe(`/painel?casa=${CASA}&publicada=1`);
+  expect(api.POST.mock.calls[0]).toMatchObject(["/rpc/publicar_a_partir_da_chamada", { body: { vaga_id: DIRETA, chave: CHAVE } }]);
+  api.POST.mockResolvedValueOnce(recusa(409, "vaga_encerrada"));
+  const resposta = await agirNaVaga(daVaga({ intencao: "publicar", casa: CASA, chave: CHAVE }));
+  expect(resposta).toEqual({ erro: textos.contratanteChamadas.erros.vaga_encerrada, onde: "publicar", chave: CHAVE });
+  servidor([vaga(DIRETA, "chamada_direta")], lista(chamada("recusada")));
+  const html = await tela("vaga", resposta);
+  expect(html).toContain(textos.contratanteChamadas.erros.vaga_encerrada);
+  expect(html).toContain(`name="chave" value="${CHAVE}"`);
+});
