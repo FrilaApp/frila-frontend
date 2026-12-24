@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { PRIVACIDADE, SUPORTE, TERMOS } from "../../paginas-publicas";
 import { textos } from "../../textos/pt-BR";
 
 const r = textos.publico.rodape;
@@ -19,13 +20,13 @@ export function RodapePublico({ linkDaAppStore }: { linkDaAppStore: string | nul
         <Link to="/perguntas" className={classeDoLink}>
           {r.perguntas}
         </Link>
-        <a href="https://frilabr.com/suporte" className={classeDoLink}>
+        <a href={SUPORTE} className={classeDoLink}>
           {r.suporte}
         </a>
-        <a href="https://frilabr.com/termos" className={classeDoLink}>
+        <a href={TERMOS} className={classeDoLink}>
           {r.termos}
         </a>
-        <a href="https://frilabr.com/privacidade" className={classeDoLink}>
+        <a href={PRIVACIDADE} className={classeDoLink}>
           {r.privacidade}
         </a>
         {linkDaAppStore ? (
