@@ -23,6 +23,7 @@ import { textos } from "../textos/pt-BR";
 export type TextosDaModeracao = {
   titulo: string;
   emergencia: string;
+  violenciaContraAMulher: string;
   ligar190: string;
   ligar180: string;
   motivo: string;
@@ -167,6 +168,7 @@ export function TelaDeDenuncia({
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <section className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4">
         <p className="font-semibold">{t.emergencia}</p>
+        <p className="font-semibold">{t.violenciaContraAMulher}</p>
         <p className="flex flex-wrap gap-4">
           <a href="tel:190" className={classeDoLink}>
             {t.ligar190}
