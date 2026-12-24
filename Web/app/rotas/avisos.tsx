@@ -178,7 +178,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
           </p>
           <p>
             <button type="button" disabled={ocupado} onClick={desligar} className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg font-bold">
-              {fazendo === "desligar" ? t.desligando : falha === "falhouDesligar" || falha === "demorouDesligar" ? t.tentarDeNovo : t.desligar}
+              {fazendo === "desligar" ? t.desligando : t.desligar}
             </button>
           </p>
         </>

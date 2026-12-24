@@ -46,8 +46,11 @@ export const pwa = {
     negado: "Os avisos do Frila estão bloqueados neste navegador. Para ligar, libere as notificações do Frila nos ajustes do navegador ou do aparelho e volte aqui.",
     falhou: "Não deu para ligar os avisos agora. Tente de novo em instantes.",
     demorou: "Não deu para ligar os avisos a tempo. Tente de novo. Se não resolver, confira a internet ou tente mais tarde.",
-    falhouDesligar: "Não deu para desligar os avisos agora. Tente de novo em instantes.",
-    demorouDesligar: "Não deu para desligar os avisos a tempo. Tente de novo. Se não resolver, confira a internet ou tente mais tarde.",
+    // Não perder: os avisos ainda podem chegar (no prazo, o servidor pode ou não ter desligado), e a saída pelos ajustes.
+    falhouDesligar:
+      "Não deu para desligar os avisos, e eles ainda podem chegar. Tente de novo em instantes. Se não resolver, bloqueie as notificações do Frila nos ajustes do navegador ou do aparelho.",
+    demorouDesligar:
+      "Não deu para confirmar que os avisos foram desligados, e eles ainda podem chegar. Tente de novo. Se não resolver, bloqueie as notificações do Frila nos ajustes do navegador ou do aparelho.",
     tentarDeNovo: "Tentar de novo",
     // Todo push da web v1 mostra só este texto (decisão do O2, 17/11): o conteúdo aparece ao abrir o Frila com a sessão.
     // TEXTO PROVISÓRIO: o mesmo neutro do iOS (VinculoDoPush.swift); o final é do Fabrício.

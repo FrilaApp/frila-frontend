@@ -203,7 +203,11 @@ it("com os avisos já ligados, a renovação que não responde não segura o bot
   expect(tela.avisos()).toEqual([]);
 });
 
-const DEMOROU_A_DESLIGAR = "Não deu para desligar os avisos a tempo. Tente de novo. Se não resolver, confira a internet ou tente mais tarde.";
+// Frases finais do Design, inteiras: dizem que os avisos ainda podem chegar e dão uma saída que não depende do Frila.
+const DEMOROU_A_DESLIGAR = "Não deu para confirmar que os avisos foram desligados, e eles ainda podem chegar. Tente de novo. Se não resolver, bloqueie as notificações do Frila nos ajustes do navegador ou do aparelho.";
+const FALHOU_AO_DESLIGAR = "Não deu para desligar os avisos, e eles ainda podem chegar. Tente de novo em instantes. Se não resolver, bloqueie as notificações do Frila nos ajustes do navegador ou do aparelho.";
+/** Depois da falha, o botão guarda o nome: "Tentar de novo", embaixo de "Os avisos estão ligados", não diz tentar o quê. */
+const DESLIGAR = { nome: "Desligar avisos neste aparelho", apagado: false };
 
 it("desligar vale com o Firebase calado: o servidor é avisado na hora, sem esperar por ele", async () => {
   firebase.tirarToken.mockImplementation(nunca);
@@ -247,7 +251,7 @@ it("o servidor não confirma o desligar: aos 20 segundos diz o que houve, e tent
   expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
   expect(tela.avisos()).toEqual([]);
   await tela.passar(100);
-  expect(tela.botao()).toEqual({ nome: "Tentar de novo", apagado: false });
+  expect(tela.botao()).toEqual(DESLIGAR);
   expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
   responder = async () => ({ ok: true });
   await tela.tocar();
@@ -265,7 +269,7 @@ it("o servidor confirma o desligar depois do prazo: desligado, sem a frase; se r
     await tela.passar(20_000);
     await act(async () => chegar({ ok }));
     expect(tela.avisos()).toEqual(ok ? [] : [DEMOROU_A_DESLIGAR]);
-    expect(tela.botao()).toEqual({ nome: ok ? "Ligar avisos" : "Tentar de novo", apagado: false });
+    expect(tela.botao()).toEqual(ok ? { nome: "Ligar avisos", apagado: false } : DESLIGAR);
     desmontar();
   }
 });
@@ -275,8 +279,8 @@ it("o servidor recusa o desligar: a tela diz, e não fala em ligar", async () =>
   const tela = await montar({ registrado: true });
   responder = async () => ({ ok: false });
   await tela.tocar();
-  expect(tela.avisos()).toEqual(["Não deu para desligar os avisos agora. Tente de novo em instantes."]);
-  expect(tela.botao()).toEqual({ nome: "Tentar de novo", apagado: false });
+  expect(tela.avisos()).toEqual([FALHOU_AO_DESLIGAR]);
+  expect(tela.botao()).toEqual(DESLIGAR);
 });
 
 it("o Firebase recusa apagar o token: desligar vale do mesmo jeito", async () => {
