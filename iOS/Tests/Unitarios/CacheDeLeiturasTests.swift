@@ -101,6 +101,21 @@ struct CacheDeLeiturasTests {
         #expect(await pedidos.total == 2)
     }
 
+    /// O detalhe aberto antes da confirmação traz o ponto aproximado (casa com CPF); o do turno, o exato.
+    @Test("O turno não aproveita o detalhe que a pessoa abriu antes de ser confirmada")
+    func turnoNaoUsaODetalheDeAntes() async throws {
+        let vaga = try await umaVaga()
+        let pedidos = Pedidos()
+        let cache = CacheDeLeituras()
+        let buscar: @Sendable () async throws -> Vaga = { await pedidos.contar(); return vaga }
+
+        _ = try await cache.detalheAtual(id: vaga.id, buscar: buscar)
+        _ = try await cache.detalhe(id: vaga.id, buscar: buscar)
+        #expect(await pedidos.total == 2, "o turno relê a vaga, agora já confirmada")
+        _ = try await cache.detalhe(id: vaga.id, buscar: buscar)
+        #expect(await pedidos.total == 2, "e o Meu turno e a presença seguem num pedido só")
+    }
+
     @Test("Limpar esquece detalhes e listas")
     func limpar() async throws {
         let cache = CacheDeLeituras()
