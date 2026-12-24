@@ -249,6 +249,30 @@ KT
 esperar_aprovacao --contrato "$CONTRATO_OFICIAL" --android-dir "$TMPDIR_TESTE/android"
 rm -f "$EXTRA_FILE"
 
+# Comentário com cara de fim de classe não tira DTO nenhum da conferência
+total() { python3 "$SCRIPT" --contrato "$CONTRATO_OFICIAL" --android-dir "$1" | sed -n 's/.*(\([0-9]*\) DTOs verificados).*/\1/p'; }
+ANTES="$(total "$TMPDIR_TESTE/android")"
+python3 -c "
+with open('$DTOS_FILE', 'r', encoding='utf-8') as f:
+    c = f.read()
+alvo = 'data class TurnoDto(\n'
+assert c.count(alvo) == 1
+c = c.replace(alvo, alvo + '    /** Campo novo (0.2.68): data class NaoExiste( */\n    // outro (0.2.69):\n')
+with open('$DTOS_FILE', 'w', encoding='utf-8') as f:
+    f.write(c)
+"
+esperar_aprovacao --contrato "$CONTRATO_OFICIAL" --android-dir "$TMPDIR_TESTE/android"
+[[ -n "$ANTES" && "$(total "$TMPDIR_TESTE/android")" == "$ANTES" ]] || {
+  echo "FALHA: um comentário mudou quantos DTOs o portão confere" >&2
+  exit 1
+}
+cp "$ANDROID_DIR/core/rede/src/main/kotlin/br/com/frila/core/rede/Dtos.kt" "$DTOS_FILE"
+
+# Classe que o conferidor não consegue ler até o fim reprova, em vez de sumir da conta
+printf '\n@Serializable\ndata class PelaMetadeDto(\n    @SerialName("id") val id: String,\n' >> "$DTOS_FILE"
+esperar_reprovacao "classe que não dá para ler" "DTO 'PelaMetadeDto' está em Dtos.kt, mas o conferidor não conseguiu ler a classe" --contrato "$CONTRATO_OFICIAL" --android-dir "$TMPDIR_TESTE/android"
+cp "$ANDROID_DIR/core/rede/src/main/kotlin/br/com/frila/core/rede/Dtos.kt" "$DTOS_FILE"
+
 # 4. Mutação 3: contrato alterado sem regravar a soma
 mkdir -p "$TMPDIR_TESTE/contrato"
 cp "$CONTRATO_OFICIAL" "$TMPDIR_TESTE/contrato/openapi.yaml"

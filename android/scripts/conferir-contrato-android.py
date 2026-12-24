@@ -86,10 +86,25 @@ def achatar(schema: dict, schemas: dict) -> dict:
     return {"properties": propriedades, "required": obrigatorios}
 
 
+def sem_comentarios(texto: str) -> str:
+    """Tira `/* */` e `//` do Kotlin, sem mexer no que está entre aspas: um "):" num comentário parecia o fim de uma classe."""
+    return re.sub(
+        r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*',
+        lambda achado: achado.group(0) if achado.group(0).startswith('"') else " ",
+        texto,
+        flags=re.DOTALL,
+    )
+
+
+def classes_declaradas(texto: str) -> set[str]:
+    """Os nomes de todas as `data class` do texto, pela declaração, sem depender de onde cada uma termina."""
+    return set(re.findall(r"\bdata\s+class\s+([A-Za-z0-9_]+)\s*\(", sem_comentarios(texto)))
+
+
 def extrair_dtos_kotlin(arquivo: pathlib.Path) -> dict[str, set[str]]:
     if not arquivo.is_file():
         return {}
-    texto = arquivo.read_text(encoding="utf-8")
+    texto = sem_comentarios(arquivo.read_text(encoding="utf-8"))
     dtos: dict[str, set[str]] = {}
 
     padrao = re.compile(
@@ -116,14 +131,18 @@ def extrair_dtos_kotlin(arquivo: pathlib.Path) -> dict[str, set[str]]:
 
 
 def extrair_dtos_de_todos(pasta: pathlib.Path) -> tuple[dict[str, set[str]], list[str], list[str]]:
-    """Lê todos os `Dtos*.kt` da pasta. Devolve (DTOs, nomes dos arquivos lidos, erros de classe repetida)."""
+    """Lê todos os `Dtos*.kt` da pasta. Devolve (DTOs, nomes dos arquivos lidos, erros de classe repetida ou não lida)."""
     dtos: dict[str, set[str]] = {}
     origem: dict[str, str] = {}
     arquivos: list[str] = []
     erros: list[str] = []
     for arquivo in sorted(pasta.glob("Dtos*.kt")):
         arquivos.append(arquivo.name)
-        for nome, props in extrair_dtos_kotlin(arquivo).items():
+        lidos = extrair_dtos_kotlin(arquivo)
+        # Classe declarada e não lida sairia da conferência em silêncio, com o portão verde.
+        for nome in sorted(classes_declaradas(arquivo.read_text(encoding="utf-8")) - lidos.keys()):
+            erros.append(f"DTO '{nome}' está em {arquivo.name}, mas o conferidor não conseguiu ler a classe")
+        for nome, props in lidos.items():
             if nome in dtos:
                 erros.append(f"DTO '{nome}' declarado em mais de um arquivo: {origem[nome]} e {arquivo.name}")
                 continue
