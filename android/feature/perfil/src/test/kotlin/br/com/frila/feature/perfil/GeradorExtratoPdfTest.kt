@@ -46,13 +46,13 @@ class GeradorExtratoPdfTest {
     )
 
     @Test
-    fun `nomeArquivo segue o padrao extrato_frila com timestamp e extensao pdf`() {
+    fun `nomeArquivo segue o padrao relatorio_dos_turnos com timestamp e extensao pdf`() {
         val instante = Instant.parse("2026-11-01T21:00:00Z")
 
         val nome = GeradorExtratoPdf.nomeArquivo(instante)
 
-        assertEquals("extrato_frila_${instante.epochSecond}.pdf", nome)
-        assertTrue(nome.startsWith("extrato_frila_"))
+        assertEquals("relatorio_dos_turnos_${instante.epochSecond}.pdf", nome)
+        assertTrue(nome.startsWith("relatorio_dos_turnos_"))
         assertTrue(nome.endsWith(".pdf"))
     }
 
@@ -109,8 +109,7 @@ class GeradorExtratoPdfTest {
 
     @Test
     fun `quebrarEmLinhas nao gera nenhuma linha acima do limite de caracteres (achado Shisui)`() {
-        val aviso = "Valores combinados diretamente com os estabelecimentos parceiros. O Frila não realiza " +
-            "intermediação, retenção ou custódia de valores financeiros (RN09)."
+        val aviso = TextosRelatorioDosTurnos.AVISO_DO_RODAPE
 
         val linhas = GeradorExtratoPdf.quebrarEmLinhas(aviso, maxCaracteres = 90)
 
@@ -120,8 +119,7 @@ class GeradorExtratoPdfTest {
 
     @Test
     fun `quebrarEmLinhas preserva todas as palavras do texto original`() {
-        val aviso = "Valores combinados diretamente com os estabelecimentos parceiros. O Frila não realiza " +
-            "intermediação, retenção ou custódia de valores financeiros (RN09)."
+        val aviso = TextosRelatorioDosTurnos.AVISO_DO_RODAPE
 
         val linhas = GeradorExtratoPdf.quebrarEmLinhas(aviso, maxCaracteres = 90)
 
