@@ -219,7 +219,7 @@ public struct TelaDetalheVaga<Acao: View>: View {
         if viewModel.api != nil { segurancaDaCasa }
     }
 
-    /// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício. Denunciar e Bloquear moram no perfil da casa; esta linha diz
+    /// TELA PROVISÓRIA: falta o desenho final. Denunciar e Bloquear moram no perfil da casa; esta linha diz
     /// que eles existem, porque o nome da casa no topo não avisa que leva até lá.
     private var segurancaDaCasa: some View {
         FrilaGrupoDeLinhas(linhasComIcone: false) {
