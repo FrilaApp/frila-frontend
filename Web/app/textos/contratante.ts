@@ -33,14 +33,16 @@ export const contratante = {
       recusada: "{nomes} recusou a chamada.",
       expirada: "{nomes} não respondeu a tempo.",
       cancelada: "A chamada para {nomes} foi cancelada.",
-      // Quem aceitou e depois saiu, pela causa que o servidor informa.
+      // Quem aceitou e depois saiu, pela causa que o servidor informa. O nome fica na lista de lugares.
+      // "A pessoa saiu do turno" e `chameOuPublique` são os mesmos do aviso que o celular da casa recebe.
       saiu: {
-        profissional: "{nome} desistiu do turno.",
-        estabelecimento: "A casa cancelou o turno de {nome}.",
-        reabertura_por_atraso: "{nome} não chegou, e a casa reabriu a vaga.",
-        no_show_sem_checkin: "{nome} não registrou a chegada.",
-        outro: "Quem estava confirmado não vai mais a este turno.",
+        profissional: "A pessoa saiu do turno.",
+        estabelecimento: "A casa tirou a pessoa deste turno.",
+        reabertura_por_atraso: "A pessoa não chegou, e a casa reabriu a vaga.",
+        no_show_sem_checkin: "A pessoa não registrou a chegada.",
+        outro: "A pessoa saiu do turno.",
       },
+      chameOuPublique: "Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.",
       semNinguem: "Ninguém confirmado.",
       explicacao: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.",
     },
@@ -157,7 +159,7 @@ export const contratante = {
     cancelarTitulo: "Cancelar a vaga",
     cancelarAjuda: "Os lugares abertos e os confirmados são cancelados, e quem estava confirmado é avisado. Ninguém leva falta.",
     // O profissional não lê este texto: o contrato não o devolve ("sem texto livre, para os dois lados").
-    motivo: "Motivo (fica no registro da casa)",
+    motivo: "Motivo do cancelamento",
     cancelar: "Cancelar a vaga",
     cancelando: "Cancelando…",
     cancelada: "Vaga cancelada. Quem estava confirmado foi avisado.",

@@ -139,25 +139,25 @@ it("a menos de 1 hora do fim, o servidor recusaria: sem o botão, e o resto cont
 });
 
 /** D30: quem aceitou a chamada saiu, e o lugar reabriu numa vaga que ninguém mais vê. */
-const saiu = (causa: string, nome = "Ana Sintética", cancelada_em = "2099-11-10T12:00:00Z") => {
+const saiu = (causa: string) => {
   const base = vaga(DIRETA, "chamada_direta");
-  const cancelado = { ...base.posicoes[0], id: "c", estado: "cancelada", profissional: { nome }, turno_id: CHAVE, cancelamento: { causa, falta: false, motivo: "Texto livre", cancelada_em } };
+  const cancelado = { ...base.posicoes[0], id: "c", estado: "cancelada", profissional: { nome: "Ana Sintética" }, turno_id: CHAVE, cancelamento: { causa, falta: false, motivo: "Texto livre", cancelada_em: "2099-11-10T12:00:00Z" } };
   return { ...base, posicoes: [cancelado, ...base.posicoes] };
 };
 const enviadaEm = (estado: string, criada_em: string, nome = "Bia Sintética") => ({ ...chamada(estado, nome), criada_em });
 
 it.each([
-  ["profissional", "Ana Sintética", "Ana Sintética desistiu do turno."],
-  ["estabelecimento", "Ana Sintética", "A casa cancelou o turno de Ana Sintética."],
-  ["reabertura_por_atraso", "Ana Sintética", "Ana Sintética não chegou, e a casa reabriu a vaga."],
-  ["no_show_sem_checkin", "Ana Sintética", "Ana Sintética não registrou a chegada."],
-  ["outro", "Ana Sintética", "Quem estava confirmado não vai mais a este turno."],
-  ["profissional", "Conta encerrada", "Quem estava confirmado não vai mais a este turno."],
-])("quem aceitou saiu (%s, %s): o painel e a vaga dizem isso, com as duas saídas", async (causa, nome, frase) => {
-  servidor([saiu(causa, nome)], lista(chamada("aceita")));
+  ["profissional", "A pessoa saiu do turno."],
+  ["outro", "A pessoa saiu do turno."],
+  ["estabelecimento", "A casa tirou a pessoa deste turno."],
+  ["reabertura_por_atraso", "A pessoa não chegou, e a casa reabriu a vaga."],
+  ["no_show_sem_checkin", "A pessoa não registrou a chegada."],
+])("quem aceitou saiu (%s): o painel e a vaga dizem isso, com as duas saídas", async (causa, frase) => {
+  servidor([saiu(causa)], lista(chamada("aceita")));
   expect(await tela("painel")).toContain(frase);
   const html = await tela("vaga");
   expect(titulos(html)[0]).toBe(frase);
+  expect(html).toContain("Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.");
   expect(html).toContain("Publicar para todos</button>");
   expect(html).toContain(`href="/casa/busca?casa=${CASA}&amp;vaga=${DIRETA}"`);
 });
@@ -169,7 +169,7 @@ it("vale o que houve por último: a chamada aberta, ou a respondida depois da sa
   };
   expect(await frase(enviadaEm("aberta", "2099-11-11T12:00:00Z"), chamada("aceita"))).toBe("Esperando a resposta de Bia Sintética.");
   expect(await frase(enviadaEm("recusada", "2099-11-11T12:00:00Z"), chamada("aceita"))).toBe("Bia Sintética recusou a chamada.");
-  expect(await frase(enviadaEm("recusada", "2099-11-09T12:00:00Z"), chamada("aceita"))).toBe("Ana Sintética desistiu do turno.");
+  expect(await frase(enviadaEm("recusada", "2099-11-09T12:00:00Z"), chamada("aceita"))).toBe("A pessoa saiu do turno.");
 });
 
 it("a menos de 2 horas do início o servidor recusa chamada nova: sem o link, e ainda dá para publicar", async () => {
@@ -179,6 +179,8 @@ it("a menos de 2 horas do início o servidor recusa chamada nova: sem o link, e 
     servidor([{ ...base, vaga: { ...base.vaga, inicio_em: instante(faltam), fim_em: instante(faltam + 240) } }], lista());
     const html = await tela("vaga");
     expect(html.includes("/casa/busca"), `${faltam} min`).toBe(tem);
+    // Sem poder chamar, a tela não manda chamar.
+    expect(html.includes("Chame outra pessoa"), `${faltam} min`).toBe(tem);
     expect(html).toContain("Publicar para todos</button>");
   }
 });

@@ -19,6 +19,8 @@ Documento oficial de referência técnica, arquitetura e passo a passo operacion
 
 Este documento foi elaborado para ser lido e executado de forma autônoma tanto por **desenvolvedor humano (Fabrício)** quanto por **agente de IA**. Ele contém todas as definições arquiteturais, restrições técnicas, convenções de código e passos de verificação necessários para que a implementação do design ocorra sem necessidade de reuniões de alinhamento ou pedidos de esclarecimento externos.
 
+**Antes de redesenhar uma tela**, leia "O que não pode sumir das telas": `design/o-que-nao-pode-sumir-das-telas.md`, no `frila-docs` (repositório do time).
+
 ### 1.1 O que você PODE mexer
 - **Exclusivamente na camada de Apresentação:** `iOS/Sources/Apresentacao/` (views SwiftUI, componentes, modificadores, estilos de botões, view models `@Observable` de apresentação e tokens em `DesignTokens.swift`).
 - **Recursos visuais e catálogo de strings:** `iOS/Resources/DesignSystem.xcassets` (cores dos temas claro e escuro), `iOS/Resources/Fonts/` (fontes autorizadas) e `iOS/Resources/Localizable.xcstrings` (textos localizados em português do Brasil).

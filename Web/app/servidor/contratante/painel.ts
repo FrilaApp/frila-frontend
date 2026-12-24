@@ -68,11 +68,11 @@ export type VagaNaTela = {
 };
 
 /** `em`: quando saiu, para comparar com as chamadas enviadas depois. */
-export type SaidaDaVaga = { nome: string; causa: components["schemas"]["CausaDoCancelamento"]; em: string };
+export type SaidaDaVaga = { causa: components["schemas"]["CausaDoCancelamento"]; em: string };
 
 function ultimaSaida(posicoes: VagaNoPainel["posicoes"]): SaidaDaVaga | null {
   const saidas = posicoes.flatMap(({ profissional, cancelamento }) =>
-    profissional && cancelamento ? [{ nome: profissional.nome, causa: cancelamento.causa, em: cancelamento.cancelada_em }] : [],
+    profissional && cancelamento ? [{ causa: cancelamento.causa, em: cancelamento.cancelada_em }] : [],
   );
   return saidas.sort((a, b) => Date.parse(b.em) - Date.parse(a.em))[0] ?? null;
 }

@@ -10,7 +10,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
-import { enviandoEste, fraseDaChamada, preencher, rotuloDosRestantes } from "./comum";
+import { enviandoEste, fraseDaChamada, preencher, rotuloDosRestantes, saiuPorUltimo } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
@@ -160,7 +160,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           <h2 id="titulo-chamada" className="font-titulo text-xl font-bold">
             {fraseDaChamada(loaderData.andamento, vaga.saida)}
           </h2>
-          <p>{tp.porChamada.explicacao}</p>
+          <p>{loaderData.podeChamar && loaderData.podePublicar && saiuPorUltimo(loaderData.andamento, vaga.saida) ? tp.porChamada.chameOuPublique : tp.porChamada.explicacao}</p>
           {loaderData.podePublicar ? (
             <Form method="post" className="flex flex-col gap-3">
               <input type="hidden" name="intencao" value="publicar" />
@@ -198,7 +198,8 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
       {vaga.estado === "cancelada" ? null : (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
           <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
-            {t.posicoes} · {preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}
+            {t.posicoes}
+            {vaga.posicoes === 0 ? null : ` · ${preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}`}
           </h2>
           <ul className="flex flex-col gap-2">
             {vaga.lista.map((posicao) => (
