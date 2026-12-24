@@ -100,6 +100,16 @@ class TelaCancelarVagaTest {
     }
 
     @Test
+    fun `a casa le Nao escreva dados de saude logo acima do campo livre, e nao o aviso de quem desiste`() {
+        cancelar(EstadoCancelarVaga(aviso = "x"))
+
+        val aviso = rule.onNodeWithText("Não escreva dados de saúde.").assertIsDisplayed()
+        val campo = rule.onNodeWithText(TextosCancelarVaga.DETALHES_OPCIONAIS).assertIsDisplayed()
+        assertTrue(aviso.getUnclippedBoundsInRoot().bottom <= campo.getUnclippedBoundsInRoot().top)
+        assertEquals(0, rule.onAllNodesWithText("A casa vê o motivo", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun `com motivo o Confirmar liga, o motivo fica marcado e a recusa aparece em texto`() {
         var confirmou = 0
         cancelar(

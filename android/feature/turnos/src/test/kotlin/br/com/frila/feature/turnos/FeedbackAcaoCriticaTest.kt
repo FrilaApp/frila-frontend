@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import br.com.frila.core.designsystem.tema.FrilaTheme
+import br.com.frila.core.dominio.modelo.MotivoCancelamento
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -69,19 +70,21 @@ class FeedbackAcaoCriticaTest {
     }
 
     @Test fun `confirmar cancelamento chama fake e preserva progresso visual`() {
-        val estado = mutableStateOf(EstadoCancelamentoTurno(turno, contaComoFalta = false))
+        val estado = mutableStateOf(EstadoCancelamentoTurno(turno, contaComoFalta = false, motivoSelecionado = MotivoCancelamento.IMPREVISTO_PESSOAL))
         var confirmacoes = 0
         compose.setContent {
             Settings.System.putInt(LocalContext.current.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
             CompositionLocalProvider(LocalHapticFeedback provides feedback) {
                 FrilaTheme {
-                    DialogoCancelamentoTurno(
+                    TelaCancelarTurno(
                         estado = estado.value,
                         aoConfirmar = {
                             confirmacoes++
                             estado.value = estado.value.copy(enviando = true)
                         },
                         aoVoltar = {},
+                        aoSelecionarMotivo = {},
+                        aoAtualizarDetalhes = {},
                     )
                 }
             }
@@ -103,10 +106,12 @@ class FeedbackAcaoCriticaTest {
             desativar = { Settings.System.putInt(resolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 0) }
             CompositionLocalProvider(LocalHapticFeedback provides feedback) {
                 FrilaTheme {
-                    DialogoCancelamentoTurno(
-                        estado = EstadoCancelamentoTurno(turno, contaComoFalta = false),
+                    TelaCancelarTurno(
+                        estado = EstadoCancelamentoTurno(turno, contaComoFalta = false, motivoSelecionado = MotivoCancelamento.IMPREVISTO_PESSOAL),
                         aoConfirmar = { confirmacoes++ },
                         aoVoltar = {},
+                        aoSelecionarMotivo = {},
+                        aoAtualizarDetalhes = {},
                     )
                 }
             }
@@ -128,10 +133,12 @@ class FeedbackAcaoCriticaTest {
             Settings.System.putInt(LocalContext.current.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
             CompositionLocalProvider(LocalHapticFeedback provides semHaptico) {
                 FrilaTheme {
-                    DialogoCancelamentoTurno(
-                        estado = EstadoCancelamentoTurno(turno, contaComoFalta = false),
+                    TelaCancelarTurno(
+                        estado = EstadoCancelamentoTurno(turno, contaComoFalta = false, motivoSelecionado = MotivoCancelamento.IMPREVISTO_PESSOAL),
                         aoConfirmar = { confirmacoes++ },
                         aoVoltar = {},
+                        aoSelecionarMotivo = {},
+                        aoAtualizarDetalhes = {},
                     )
                 }
             }
@@ -146,10 +153,12 @@ class FeedbackAcaoCriticaTest {
             Settings.System.putInt(LocalContext.current.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
             CompositionLocalProvider(LocalHapticFeedback provides feedback) {
                 FrilaTheme {
-                    DialogoCancelamentoTurno(
-                        estado = EstadoCancelamentoTurno(turno, contaComoFalta = false, enviando = true),
+                    TelaCancelarTurno(
+                        estado = EstadoCancelamentoTurno(turno, contaComoFalta = false, motivoSelecionado = MotivoCancelamento.IMPREVISTO_PESSOAL, enviando = true),
                         aoConfirmar = { confirmacoes++ },
                         aoVoltar = {},
+                        aoSelecionarMotivo = {},
+                        aoAtualizarDetalhes = {},
                     )
                 }
             }

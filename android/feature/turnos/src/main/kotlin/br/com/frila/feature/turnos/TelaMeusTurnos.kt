@@ -16,12 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
@@ -43,7 +42,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -60,7 +58,6 @@ import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.FrilaSkeleton
 import br.com.frila.core.designsystem.componentes.IndicadorCarregando
-import br.com.frila.core.designsystem.componentes.LinkFrila
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.componentes.linkDoMapa
@@ -69,7 +66,6 @@ import br.com.frila.core.designsystem.tema.FrilaRaios
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
-import br.com.frila.core.dominio.modelo.MotivoCancelamento
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.dominio.regra.foiRemovido
 import br.com.frila.core.localizacao.abrirConfiguracoesComFallback
@@ -118,6 +114,35 @@ fun TelaMeusTurnos(
             snackbar.showSnackbar(it)
             viewModel.consumirFeedback()
         }
+    }
+
+    // Fica aqui, e não na lista, para quem voltar do cancelamento achar o turno onde o deixou.
+    val posicaoDaLista = rememberLazyListState()
+    estado.cancelamento?.let { cancelamento ->
+        val casaId = cancelamento.turno.contraparteId
+        TelaCancelarTurno(
+            estado = cancelamento,
+            aoSelecionarMotivo = viewModel::selecionarMotivo,
+            aoAtualizarDetalhes = viewModel::atualizarDetalhes,
+            aoConfirmar = { viewModel.confirmarCancelamento() },
+            aoVoltar = viewModel::fecharCancelamento,
+            aoDenunciar = if (casaId != null && aoDenunciarEstabelecimento != null) {
+                {
+                    viewModel.fecharCancelamento()
+                    aoDenunciarEstabelecimento(casaId, cancelamento.turno.turnoId)
+                }
+            } else {
+                null
+            },
+            aoPedirAjuda = aoPedirSuporte?.let { abrir ->
+                {
+                    viewModel.fecharCancelamento()
+                    abrir(cancelamento.turno.turnoId)
+                }
+            },
+            modifier = modifier,
+        )
+        return
     }
 
     Scaffold(
@@ -187,6 +212,7 @@ fun TelaMeusTurnos(
                     StatusMeusTurnos.VAZIO -> Vazio(historico = estado.abaSelecionada == AbaDeTurnos.HISTORICO)
                     StatusMeusTurnos.SUCESSO -> ListaDeTurnos(
                         itens = estado.itensDaAbaAtual,
+                        listState = posicaoDaLista,
                         criarCheckinViewModel = criarCheckinViewModel,
                         aoAbrirAvaliacao = aoAbrirAvaliacao,
                         aoCancelar = viewModel::abrirCancelamento,
@@ -211,16 +237,6 @@ fun TelaMeusTurnos(
         }
     }
 
-    estado.cancelamento?.let { cancelamento ->
-        DialogoCancelamentoTurno(
-            estado = cancelamento,
-            aoSelecionarMotivo = viewModel::selecionarMotivo,
-            aoAtualizarDetalhes = viewModel::atualizarDetalhes,
-            aoConfirmar = { viewModel.confirmarCancelamento() },
-            aoVoltar = viewModel::fecharCancelamento,
-        )
-    }
-
     comprovanteParaExibir?.let { comprovante ->
         DialogoComprovanteCheckin(
             comprovante = comprovante,
@@ -232,6 +248,7 @@ fun TelaMeusTurnos(
 @Composable
 private fun ListaDeTurnos(
     itens: List<ItemTurno>,
+    listState: LazyListState,
     criarCheckinViewModel: @Composable (turno: ItemTurno) -> CheckinViewModel,
     aoAbrirAvaliacao: (turnoId: String) -> Unit,
     aoCancelar: (ItemTurno) -> Unit,
@@ -255,8 +272,6 @@ private fun ListaDeTurnos(
         Vazio(historico = abaHistorico)
         return
     }
-
-    val listState = rememberLazyListState()
 
     // RF16: gatilho de rolagem infinita — quando faltam 2 itens para o fim da lista do
     // histórico, pede a próxima fatia. derivedStateOf evita recompor a cada frame de scroll.
@@ -508,74 +523,6 @@ fun BlocoContagemRegressiva(
             color = cores.tinta,
         )
     }
-}
-
-/**
- * Diálogo RN12: modal de confirmação de cancelamento com a regra de antecedência.
- *
- * Apresenta o efeito do cancelamento segundo a regra RN12 (se antecedência < 24h,
- * conta como falta e alerta sobre impacto na reputação; se >= 24h, sem falta).
- *
- * O campo de motivo NÃO entra na interface, conforme contrato do Android (decisão
- * de produto de 02/10/2026, com contradição registrada como decisão pendente do Cauê).
- *
- * Desenho: a consequência vem escrita em tinta (problema não tem cor) e o botão de confirmar é secundário, não
- * laranja: cancelar um turno não é o caminho que o produto quer incentivar.
- */
-@Composable
-fun DialogoCancelamentoTurno(
-    estado: EstadoCancelamentoTurno,
-    aoConfirmar: () -> Unit,
-    aoVoltar: () -> Unit,
-    aoSelecionarMotivo: ((MotivoCancelamento) -> Unit)? = null,
-    aoAtualizarDetalhes: ((String) -> Unit)? = null,
-) {
-    val emitirFeedback = lembrarFeedbackAcaoCritica()
-    val cores = FrilaTema.cores
-    AlertDialog(
-        onDismissRequest = { if (!estado.enviando) aoVoltar() },
-        title = {
-            Text("Cancelar turno", modifier = Modifier.semantics { heading() })
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
-            ) {
-                if (!estado.semVolta) Text(
-                    text = if (estado.contaComoFalta) {
-                        "Faltam menos de 24 horas. Este cancelamento conta como falta na sua taxa de comparecimento."
-                    } else {
-                        "Este cancelamento não afeta sua taxa de comparecimento."
-                    },
-                    style = if (estado.contaComoFalta) FrilaTipo.rotuloSecundario else FrilaTipo.corpo,
-                    color = cores.tinta,
-                )
-                estado.mensagemErro?.let { mensagem ->
-                    Text(
-                        text = mensagem,
-                        style = FrilaTipo.corpo,
-                        color = cores.tinta,
-                        modifier = Modifier.semantics { error(mensagem) },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            if (!estado.semVolta) BotaoSecundario(
-                texto = if (estado.enviando) "Cancelando…" else "Confirmar cancelamento",
-                aoClicar = { emitirFeedback(); aoConfirmar() },
-                habilitado = estado.podeConfirmar,
-            )
-        },
-        dismissButton = {
-            LinkFrila(
-                texto = "Voltar",
-                aoClicar = aoVoltar,
-                habilitado = !estado.enviando,
-            )
-        },
-    )
 }
 
 /**

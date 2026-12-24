@@ -353,7 +353,7 @@ class CapturasR5Test {
     }
 
     @Test
-    @Config(sdk = [34], qualifiers = "w411dp-h914dp-xxhdpi", fontScale = 2f)
+    @Config(sdk = [34], qualifiers = "w411dp-h2000dp-xhdpi", fontScale = 2f)
     fun `cancelar vaga com fonte do sistema em 200 por cento`() {
         montarCancelar(EstadoCancelarVaga(aviso = avisoDoCancelamento, motivo = MotivoDeCancelamentoDaVaga.OUTRO))
         compose.capturar("cancelar-05-fonte-200-claro")

@@ -439,10 +439,13 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
           <Form method="post" className="flex flex-col gap-3">
             <input type="hidden" name="intencao" value="cancelar" />
             <input type="hidden" name="casa" value={casaId} />
-            <label className="flex flex-col gap-2 font-semibold">
+            <label className="font-semibold" htmlFor="motivo">
               {ta.motivo}
-              <input name="motivo" type="text" required minLength={3} defaultValue={actionData?.motivo ?? ""} className={classeDoCampo} />
             </label>
+            <p id="sem-dado-de-saude" className="font-semibold">
+              {ta.semDadoDeSaude}
+            </p>
+            <input id="motivo" name="motivo" type="text" required minLength={3} defaultValue={actionData?.motivo ?? ""} aria-describedby="sem-dado-de-saude" className={classeDoCampo} />
             <button type="submit" disabled={enviando} className={classeDoBotaoDeBorda}>
               {enviandoEste(navegacao, "cancelar") ? ta.cancelando : ta.cancelar}
             </button>

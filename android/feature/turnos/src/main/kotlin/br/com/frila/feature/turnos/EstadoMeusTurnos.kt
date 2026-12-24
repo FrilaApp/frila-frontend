@@ -80,15 +80,10 @@ data class EstadoCancelamentoTurno(
     /** O servidor recusou porque a presença já foi confirmada: não há o que confirmar, nem falta a avisar. */
     val semVolta: Boolean = false,
 ) {
-    val motivoCompleto: String?
-        get() {
-            val motivo = motivoSelecionado ?: return null
-            if (!motivo.exigeDetalhes) return motivo.descricao
-            return detalhes.trim().takeIf { it.length >= 3 }
-        }
+    val motivoCompleto: String? get() = motivoSelecionado?.textoParaOServidor(detalhes)
 
-    val podeConfirmar: Boolean
-        get() = !enviando && !naFila && !semVolta && (motivoSelecionado?.exigeDetalhes != true || motivoCompleto != null)
+    /** Sem motivo não se desiste: é ele que a casa lê. */
+    val podeConfirmar: Boolean get() = !enviando && !naFila && !semVolta && motivoCompleto != null
 }
 
 /** RF16: tamanho de cada fatia da paginação progressiva do histórico. */
