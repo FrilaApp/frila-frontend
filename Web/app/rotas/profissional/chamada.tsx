@@ -123,6 +123,7 @@ export default function DetalheDaChamada({ loaderData, actionData }: Route.Compo
             <>
               <p>{t.respondaAte.replace("{hora}", chamada.respondaAte)}</p>
               {chamada.local ? null : <p className="text-sm text-tinta-suave">{t.enderecoDepois}</p>}
+              <p>{t.pagamentoDireto}</p>
               <Form method="post">
                 <input type="hidden" name="resposta" value="aceitar" />
                 <button type="submit" disabled={enviando} className={classeDoBotao}>

@@ -334,6 +334,8 @@ export const profissional = {
     situacao: "Situação",
     distancia: { ate_5_km: "Até 5 km do seu ponto base", de_5_a_15_km: "De 5 a 15 km do seu ponto base", mais_de_15_km: "Mais de 15 km do seu ponto base" },
     enderecoDepois: "O endereço aparece quando você aceita.",
+    // Texto exato, o mesmo dos apps (Termos, seção 6): não reescreva só aqui.
+    pagamentoDireto: "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.",
     aceitar: "Aceitar o turno",
     recusar: "Recusar",
     motivo: "Por que você vai recusar? (opcional)",
