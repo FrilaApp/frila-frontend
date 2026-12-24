@@ -768,7 +768,7 @@ struct FrilaJobFormValorSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício. Nas letras de acessibilidade as linhas viram coluna, e o
+    // TELA PROVISÓRIA: falta o desenho final. Nas letras de acessibilidade as linhas viram coluna, e o
     // texto dentro de controle de altura fixa para de crescer antes de cortar.
     private var letraGrande: Bool { dynamicTypeSize.isAccessibilitySize }
 
