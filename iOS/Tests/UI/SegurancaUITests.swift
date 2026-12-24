@@ -3,9 +3,9 @@ import XCTest
 @MainActor
 final class SegurancaUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
-    private func abrirVaga() -> XCUIApplication {
+    private func abrirVaga(_ extras: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-FRILA_SCENARIO", "success", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        app.launchArguments = ["-FRILA_SCENARIO", "success", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"] + extras
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()
         let vaga = app.buttons["vaga-40000000-0000-0000-0000-000000000001"]
@@ -115,6 +115,69 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["aviso-risco-imediato-confirmacao"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["atalho-emergencia-190"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["atalho-emergencia-180"].exists)
+    }
+
+    /// Com qualquer motivo, o 190 e o 180 estão à vista ao abrir a folha, antes do botão de enviar e sem rolar.
+    func testDenunciaMostra190E180ComQualquerMotivo() {
+        let app = abrirVaga()
+        abrirPerfil(app)
+        trazerParaATela(app.buttons["denunciar"], em: app)
+        app.buttons["denunciar"].tap()
+        let enviar = app.buttons["enviar-denuncia"]
+        XCTAssertTrue(enviar.waitForExistence(timeout: Espera.aparecer))
+        let frases = [
+            ("aviso-risco-imediato", "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)"),
+            ("aviso-violencia-contra-a-mulher", "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora."),
+        ]
+        func conferir(_ quando: String) {
+            var anterior: CGFloat = 0
+            for (id, texto) in frases {
+                let frase = app.staticTexts[id]
+                XCTAssertTrue(frase.exists && frase.isHittable, "\(quando): \(id) à vista")
+                guard frase.exists else { return }
+                XCTAssertEqual(frase.label, texto)
+                XCTAssertGreaterThanOrEqual(frase.frame.minY, anterior, "\(quando): na ordem")
+                XCTAssertLessThanOrEqual(frase.frame.maxY, enviar.frame.minY, "\(quando): inteira, acima do botão")
+                anterior = frase.frame.maxY
+            }
+        }
+        conferir("ao abrir")
+        capturar("denuncia-190-e-180", em: app)
+        for motivo in ["Discriminação", "Risco à segurança", "Outro", "Assédio"] {
+            let opcao = app.buttons[motivo]
+            for _ in 0..<4 where !(opcao.isHittable && opcao.frame.maxY <= enviar.frame.minY) { app.swipeUp(velocity: .slow) }
+            opcao.tap()
+            XCTAssertTrue(opcao.isSelected)
+            for _ in 0..<4 where !app.staticTexts[frases[0].0].isHittable { app.swipeDown(velocity: .slow) }
+            conferir(motivo)
+        }
+    }
+
+    /// Com a letra máxima dá para ler as duas frases inteiras rolando, e nada passa da largura da tela.
+    func testDenunciaMostra190E180ComALetraMaxima() {
+        let app = abrirVaga(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        abrirPerfil(app)
+        trazerParaATela(app.buttons["denunciar"], em: app)
+        app.buttons["denunciar"].tap()
+        XCTAssertTrue(app.buttons["enviar-denuncia"].waitForExistence(timeout: Espera.aparecer))
+        let janela = app.windows.firstMatch.frame
+        for (n, id) in ["aviso-risco-imediato", "aviso-violencia-contra-a-mulher"].enumerated() {
+            let frase = app.staticTexts[id]
+            XCTAssertTrue(frase.exists, id)
+            XCTAssertGreaterThanOrEqual(frase.frame.minX, janela.minX)
+            XCTAssertLessThanOrEqual(frase.frame.maxX, janela.maxX)
+            capturar("denuncia-190-e-180-ax5-\(n)-comeco", em: app)
+            for _ in 0..<12 where frase.frame.maxY > app.buttons["enviar-denuncia"].frame.minY { app.swipeUp(velocity: .slow) }
+            XCTAssertLessThanOrEqual(frase.frame.maxY, app.buttons["enviar-denuncia"].frame.minY, "o fim da frase aparece")
+            capturar("denuncia-190-e-180-ax5-\(n)-fim", em: app)
+        }
+    }
+
+    private func capturar(_ nome: String, em app: XCUIApplication) {
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = nome
+        captura.lifetime = .keepAlways
+        add(captura)
     }
 
     func testBloqueioNoPerfilRemoveVagaSemReiniciar() {
