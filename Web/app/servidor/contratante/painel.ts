@@ -61,6 +61,8 @@ export type VagaNaTela = {
   candidatosPendentes: number;
   posicoes: number;
   ocupadas: number;
+  /** Nasceu de uma chamada e ninguém foi confirmado: o servidor não a mostra a mais ninguém. Ausente, a origem é a publicação. */
+  soPorChamada: boolean;
 };
 
 /** O que a tela do painel mostra de cada vaga, na ordem do início. */
@@ -78,14 +80,17 @@ export function vagasParaATela(painel: Painel): VagaNaTela[] {
       candidatosPendentes: item.candidatos_pendentes,
       posicoes: item.posicoes.filter((posicao) => posicao.estado !== "cancelada").length,
       ocupadas: item.posicoes.filter((posicao) => posicao.estado === "confirmada" || posicao.estado === "cumprida").length,
+      soPorChamada: item.vaga.origem === "chamada_direta" && item.estado === "publicada",
     }));
 }
 
-const ORDEM_DAS_SITUACOES = ["publicada", "preenchida", "encerrada", "cancelada"] as const;
+const ORDEM_DAS_SITUACOES = ["publicada", "por_chamada", "preenchida", "encerrada", "cancelada"] as const;
+export type Situacao = (typeof ORDEM_DAS_SITUACOES)[number];
+export const situacaoDa = (vaga: VagaNaTela): Situacao => (vaga.soPorChamada ? "por_chamada" : vaga.estado);
 
-/** A lista por situação: abertas primeiro, depois completas, encerradas e canceladas; grupo vazio não aparece. */
-export function porSituacao(vagas: VagaNaTela[]): Array<{ situacao: VagaNaTela["estado"]; vagas: VagaNaTela[] }> {
-  return ORDEM_DAS_SITUACOES.map((situacao) => ({ situacao, vagas: vagas.filter((vaga) => vaga.estado === situacao) })).filter(
+/** A lista por situação: abertas primeiro, depois as só por chamada, completas, encerradas e canceladas; grupo vazio não aparece. */
+export function porSituacao<V extends VagaNaTela>(vagas: V[]): Array<{ situacao: Situacao; vagas: V[] }> {
+  return ORDEM_DAS_SITUACOES.map((situacao) => ({ situacao, vagas: vagas.filter((vaga) => situacaoDa(vaga) === situacao) })).filter(
     (grupo) => grupo.vagas.length > 0,
   );
 }
