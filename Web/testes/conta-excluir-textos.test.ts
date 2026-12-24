@@ -28,6 +28,7 @@ function minhaConta() {
   roteador.dispose();
   return html;
 }
+const EM_OUTRA_ABA = /<a [^>]*target="_blank"[^>]*>/g;
 /** Os links da página: rótulo e destino. */
 const links = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map(([, destino, rotulo]) => `${rotulo} -> ${destino}`);
 
@@ -37,10 +38,25 @@ it("dentro da conta há caminho para o suporte, os Termos e a Política", () => 
   expect(links(secao)).toEqual(["Suporte -> https://frilabr.com/suporte", "Termos de Uso -> https://frilabr.com/termos", "Política de Privacidade -> https://frilabr.com/privacidade"]);
 });
 
+/** Texto fechado: não muda sozinho. Escrito aqui por inteiro, para o teste não comparar a tela com ela mesma. */
+const O_QUE_SAI_E_O_QUE_FICA =
+  'Seu acesso e seu e-mail são apagados na hora, e seu nome vira "Conta encerrada". Depois de 15 dias, na rotina diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns registros ficam: veja a seção 6 da Política de Privacidade.';
+
 it("a frase que manda ver a Política leva até ela, sem mudar uma letra do texto", () => {
   const item = /<li>((?:(?!<\/li>).)*Política de Privacidade.*?)<\/li>/.exec(minhaConta())?.[1] ?? "";
   expect(links(item)).toEqual(["Política de Privacidade -> https://frilabr.com/privacidade"]);
-  expect(item.replace(/<[^>]+>/g, "").replaceAll("&quot;", '"')).toBe(t.anonimizacao);
+  expect(item.replace(/<[^>]+>/g, "").replaceAll("&quot;", '"')).toBe(O_QUE_SAI_E_O_QUE_FICA);
+});
+
+it("todo link que abre em outra aba diz isso no nome acessível, começando pelo que está escrito", () => {
+  const html = minhaConta();
+  const foraDaAba = html.match(EM_OUTRA_ABA) ?? [];
+  expect(foraDaAba.map((link) => /aria-label="([^"]*)"/.exec(link)?.[1])).toEqual([
+    "Suporte (abre em outra aba)",
+    "Termos de Uso (abre em outra aba)",
+    "Política de Privacidade (abre em outra aba)",
+    "Política de Privacidade (abre em outra aba)",
+  ]);
 });
 
 it("o único administrador lê o que fazer, igual no envio direto e na volta da Apple", () => {

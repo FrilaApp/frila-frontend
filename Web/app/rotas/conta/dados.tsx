@@ -10,6 +10,7 @@ import {
   urlDaAutorizacao,
   valorDoPedido,
 } from "../../servidor/conta/apple";
+import { PRIVACIDADE, SUPORTE, TERMOS } from "../../paginas-publicas";
 import { cabecalhosDaContaExcluida, excluirContaDaSessao } from "../../servidor/conta/dados";
 import { assinar, confere } from "../../servidor/conta/prova";
 import { appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../servidor/deste-ambiente";
@@ -20,10 +21,9 @@ import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/dados";
 
 const t = textos.contaDados;
-const PRIVACIDADE = "https://frilabr.com/privacidade";
 const DOCUMENTOS = [
-  { rotulo: textos.publico.rodape.suporte, endereco: "https://frilabr.com/suporte" },
-  { rotulo: textos.publico.rodape.termos, endereco: "https://frilabr.com/termos" },
+  { rotulo: textos.publico.rodape.suporte, endereco: SUPORTE },
+  { rotulo: textos.publico.rodape.termos, endereco: TERMOS },
   { rotulo: textos.publico.rodape.privacidade, endereco: PRIVACIDADE },
 ];
 
@@ -123,7 +123,7 @@ function ComLinkDaPolitica({ texto }: { texto: string }) {
   return depois.length === 0 ? texto : (
     <>
       {antes}
-      <a href={PRIVACIDADE} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-4">
+      <a href={PRIVACIDADE} target="_blank" rel="noreferrer" aria-label={`${nome} (${t.abreEmOutraAba})`} className="font-semibold underline underline-offset-4">
         {nome}
       </a>
       {depois.join(nome)}
@@ -202,7 +202,7 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
           {t.ajuda}
         </h2>
         {DOCUMENTOS.map(({ rotulo, endereco }) => (
-          <a key={endereco} href={endereco} target="_blank" rel="noreferrer" className={`${classeDoLink} self-start`}>
+          <a key={endereco} href={endereco} target="_blank" rel="noreferrer" aria-label={`${rotulo} (${t.abreEmOutraAba})`} className={`${classeDoLink} self-start`}>
             {rotulo}
           </a>
         ))}

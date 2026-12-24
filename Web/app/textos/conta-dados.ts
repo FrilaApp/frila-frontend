@@ -19,6 +19,8 @@ export const contaDados = {
     },
   },
   ajuda: "Ajuda e documentos",
+  // Vai só no nome acessível, depois do texto do link.
+  abreEmOutraAba: "abre em outra aba",
   exportar: {
     titulo: "Exportar meus dados",
     corpo: "Baixe um arquivo com os dados que você deu ao Frila e o que o Frila registrou sobre você. As avaliações recebidas vêm sem o autor.",
