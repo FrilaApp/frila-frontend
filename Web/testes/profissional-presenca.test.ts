@@ -206,9 +206,9 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
       api.POST.mockResolvedValueOnce(ok({ ...registro("pendente"), codigo_exigido: true, ...mudancas }));
       return agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m: "5000" }));
     };
-    expect(await chegar({})).toEqual({ presenca: "chegada_sem_codigo" });
-    expect(await chegar({ codigo_disponivel: false })).toEqual({ presenca: "chegada_sem_codigo" });
-    expect(await chegar({ codigo_disponivel: true })).toEqual({ presenca: "chegada" });
+    expect(await chegar({})).toEqual({ presenca: "chegada_sem_codigo", deNovo: true });
+    expect(await chegar({ codigo_disponivel: false })).toEqual({ presenca: "chegada_sem_codigo", deNovo: true });
+    expect(await chegar({ codigo_disponivel: true })).toEqual({ presenca: "chegada", deNovo: true });
     const aviso = textos.profissional.turno.presenca.chegada_sem_codigo;
     expect(aviso).toContain(textos.profissional.turno.chegarDeNovo);
     expect(aviso).not.toMatch(/digite/i);

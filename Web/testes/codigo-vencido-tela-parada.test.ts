@@ -103,13 +103,17 @@ it.each(["sem_localizacao", "fora_do_raio", "codigo_invalido"] as const)("%s dua
   expect(aviso()).not.toBe(primeiro);
 });
 
-/** O texto de cada elemento que recebeu o foco, na ordem. */
-function focados() {
-  const textosFocados: string[] = [];
+/** Os elementos que receberam o foco e os que a tela trouxe à vista, na ordem. */
+function espiar() {
+  const focados: No[] = [];
+  const trazidos: No[] = [];
   vi.spyOn(No.prototype, "focus").mockImplementation(function (this: No) {
-    textosFocados.push(this.textContent);
+    focados.push(this);
   });
-  return textosFocados;
+  vi.spyOn(No.prototype, "scrollIntoView").mockImplementation(function (this: No) {
+    trazidos.push(this);
+  });
+  return { focados, trazidos };
 }
 
 it.each([
@@ -120,22 +124,28 @@ it.each([
   [{ resultado: "motivo_curto" }, t.resultado.motivo_curto],
   [{ resultado: "desistiu_com_falta" }, t.resultado.desistiu_com_falta],
   [{ avaliacao: "indisponivel" }, t.avaliacao.indisponivel],
+  // O botão "Registrar a chegada de novo" some com a resposta, e o campo do código está acima dele.
+  [{ presenca: "chegada", deNovo: true }, t.presenca.chegada],
 ])("%o: o aviso fica no topo, e a tela leva a pessoa até ele a cada resposta", async (resposta, aviso) => {
-  const foco = focados();
+  const { focados, trazidos } = espiar();
   const tela = await montar();
   await tela.responder({ ...resposta });
-  expect(foco).toEqual([aviso]);
   await tela.passar(1000);
-  expect(foco).toHaveLength(1);
+  expect(focados.map((no) => no.textContent)).toEqual([aviso]);
   await tela.responder({ ...resposta });
-  expect(foco).toEqual([aviso, aviso]);
+  expect(focados.map((no) => no.textContent)).toEqual([aviso, aviso]);
+  // Sem o `tabindex`, um parágrafo não recebe foco; com o mesmo elemento, o leitor de tela fica mudo na segunda vez.
+  expect(focados.map((no) => no.getAttribute("tabindex"))).toEqual(["-1", "-1"]);
+  expect(focados[1]).not.toBe(focados[0]);
+  expect(trazidos).toEqual(focados);
 });
 
 it("quando o resultado já aparece onde a pessoa tocou, a tela não a tira de lá", async () => {
-  const foco = focados();
+  const { focados, trazidos } = espiar();
   const tela = await montar();
   for (const resposta of [{ presenca: "chegada" }, { presenca: "verificada" }, { presenca: "saida" }, { avaliacao: "registrada" }]) await tela.responder(resposta);
-  expect(foco).toEqual([]);
+  expect(focados).toEqual([]);
+  expect(trazidos).toEqual([]);
 });
 
 it("o campo do código segura o sétimo número", async () => {
