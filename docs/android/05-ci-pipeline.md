@@ -159,7 +159,7 @@ O job de testes roda código de PR e por isso **não recebe** a keystore: o `bun
 Roda só em **disparo manual na `main`**, depois dos testes. Tag não assina. Assina, confere com `jarsigner` e guarda o artefato `frila-android-release-aab` por 2 dias. **Não publica nada**: o envio à Play é feito à mão. O repositório é público, então o artefato é baixável por quem estiver logado no GitHub (leva o certificado e os valores de cliente do app, nunca a chave privada).
 
 ### O que protege a chave, e o que não protege
-O GitHub executa o workflow do commit que disparou a execução. Quem tem acesso de escrita pode editar `android.yml` em outra branch ou tag e tirar qualquer `if` ou conferência. **Só a regra do Environment segura isso**, porque vive nas configurações do repositório: sem a branch `main` na origem, o job não recebe os segredos. Um Environment citado e inexistente é criado pelo GitHub **sem proteção nenhuma**.
+O GitHub executa o workflow do commit que disparou a execução. Quem tem acesso de escrita pode editar `android.yml` em outra branch ou tag e tirar qualquer `if` ou conferência. **Só a regra do Environment segura isso**, porque vive nas configurações do repositório: execução que não parte da branch `main` não recebe os segredos. Um Environment citado e inexistente é criado pelo GitHub **sem proteção nenhuma**.
 
 O workflow ainda falha fechado em dois esquecimentos: Environment sem revisor obrigatório ou aceitando algo além da branch `main` (`scripts/conferir-environment-release.sh`), e `FRILA_RELEASE_*` gravado como segredo do repositório ou da organização.
 
