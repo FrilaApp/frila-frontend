@@ -289,7 +289,10 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         // Espera a opção no menu do seletor, sem perguntar isHittable a cada botão enquanto ele abre: no dublê todos
         // oferecem Garçom (o selecionado), e "Bartender" só existe no menu.
         let outroServico = app.collectionViews.buttons["Bartender"]
-        XCTAssertTrue(outroServico.waitForExistence(timeout: 10), "o seletor de serviço lista o catálogo")
+        // Em ordem alfabética e na letra máxima, ele fica abaixo do que o menu mostra de uma vez.
+        XCTAssertTrue(app.collectionViews.buttons.firstMatch.waitForExistence(timeout: 10), "o seletor de serviço abre")
+        for _ in 0..<6 where !(outroServico.exists && outroServico.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(outroServico.exists, "o seletor de serviço lista o catálogo")
         outroServico.tap()
         buscar(app)
         let vazia = app.descendants(matching: .any)["busca-vazia"]
