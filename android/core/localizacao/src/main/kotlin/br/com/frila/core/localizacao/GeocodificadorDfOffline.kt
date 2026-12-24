@@ -15,6 +15,11 @@ object GeocodificadorDfOffline {
         val numero: Int,
         val nome: String,
         val centroide: Coordenada,
+        /**
+         * Região nova, ainda sem centro próprio: [centroide] é o da região de onde ela saiu, o mesmo que o servidor usa. Serve
+         * para a pessoa escolhê-la como ponto base, e não para dizer em que região um ponto cai.
+         */
+        val centroDaRegiaoDeOrigem: Boolean = false,
     )
 
     /** Polo urbano ou bairro representativo mapeado dentro de uma Região Administrativa. */
@@ -24,7 +29,7 @@ object GeocodificadorDfOffline {
         val centroide: Coordenada,
     )
 
-    /** As 35 Regiões Administrativas oficiais do Distrito Federal (fonte oficial GDF / SEGOV). */
+    /** As 37 Regiões Administrativas oficiais do Distrito Federal (fonte oficial GDF / SEGOV; as duas últimas são de 2026). */
     val REGIOES_ADMINISTRATIVAS: List<RegiaoAdministrativa> = listOf(
         RegiaoAdministrativa(1, "Plano Piloto", Coordenada(-15.793889, -47.882778)),
         RegiaoAdministrativa(2, "Gama", Coordenada(-16.016667, -48.066667)),
@@ -61,6 +66,8 @@ object GeocodificadorDfOffline {
         RegiaoAdministrativa(33, "Arniqueira", Coordenada(-15.866667, -48.016667)),
         RegiaoAdministrativa(34, "Arapoanga", Coordenada(-15.630000, -47.690000)),
         RegiaoAdministrativa(35, "Água Quente", Coordenada(-16.000000, -48.166667)),
+        RegiaoAdministrativa(36, "26 de Setembro", Coordenada(-15.801599, -48.030065), centroDaRegiaoDeOrigem = true),
+        RegiaoAdministrativa(37, "Ponte Alta", Coordenada(-16.007747, -48.068407), centroDaRegiaoDeOrigem = true),
     )
 
     /** Polos urbanos e bairros de alta densidade no DF para granularidade amigável. */
@@ -141,7 +148,7 @@ object GeocodificadorDfOffline {
             return poloProximo.regiaoAdministrativa
         }
 
-        val maisProxima = REGIOES_ADMINISTRATIVAS.minByOrNull { it.centroide.distanciaKmAte(coordenada) } ?: return null
+        val maisProxima = REGIOES_ADMINISTRATIVAS.filterNot { it.centroDaRegiaoDeOrigem }.minByOrNull { it.centroide.distanciaKmAte(coordenada) } ?: return null
         val distancia = maisProxima.centroide.distanciaKmAte(coordenada)
         return if (distancia <= raioMaximoKm) maisProxima.nome else null
     }

@@ -160,7 +160,7 @@ class KoinGrafoPerfilETurnosTest : KoinTest {
         val provedor = get<ProvedorDeLocalizacao>()
         val vm = get<PontoBaseViewModel>()
         vm.carregar().join()
-        assertEquals(35, vm.estado.value.opcoes.size)
+        assertEquals(37, vm.estado.value.opcoes.size)
         vm.escolher(vm.estado.value.opcoes.first { it.nome == "Taguatinga" })
         vm.salvar().join()
 
