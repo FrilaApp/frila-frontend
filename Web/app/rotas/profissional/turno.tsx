@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -142,14 +143,24 @@ const AVISO_DO_ESTADO = {
   indisponivel: tv.indisponivel,
 } as const;
 
+/** Por quanto tempo a chegada libera o código da casa (contrato, `fazer_checkin`: 900 segundos). */
+const CHEGADA_LIBERA_O_CODIGO_MS = 900_000;
+
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function DetalheDoTurno({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, turno } = loaderData;
   const enviando = useNavigation().state !== "idle";
   const presenca = actionData && "presenca" in actionData ? actionData.presenca : undefined;
+  // Com a tela parada além do prazo, a casa já não consegue gerar o código, e quem espera na porta precisa do botão.
+  const [vencida, setVencida] = useState<typeof actionData>();
+  useEffect(() => {
+    if (presenca !== "chegada") return;
+    const espera = setTimeout(() => setVencida(actionData), CHEGADA_LIBERA_O_CODIGO_MS);
+    return () => clearTimeout(espera);
+  }, [actionData, presenca]);
   // Ou o servidor acabou de dizer que a casa já pode gerar o código, ou o código está bloqueado por tentativas, e aí só
   // esperar ou a casa confirmar.
-  const chegarDeNovoNaoResolve = presenca === "chegada" || presenca === "codigo_bloqueado";
+  const chegarDeNovoNaoResolve = (presenca === "chegada" && vencida !== actionData) || presenca === "codigo_bloqueado";
   // O erro do código fica junto do campo, que no celular está quase uma tela abaixo do topo.
   const erroDoCodigo = turno?.precisaDoCodigo && (presenca === "codigo_invalido" || presenca === "codigo_bloqueado") ? t.presenca[presenca] : null;
   return (
