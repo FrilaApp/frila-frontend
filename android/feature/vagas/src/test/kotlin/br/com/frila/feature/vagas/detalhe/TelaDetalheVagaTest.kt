@@ -31,6 +31,7 @@ import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.rede.ReputacaoDto
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaAbertaDto
+import br.com.frila.core.rede.VagaDto
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -1054,5 +1055,45 @@ class TelaDetalheVagaTest {
             compose.onNodeWithText("Ver no mapa").assertExists()
             compose.onNode(hasText("SQN 108, Asa Norte\n4,2 km de distância")).assertExists()
         }
+    }
+
+    /** A lista [daLista] foi lida antes, e o detalhe [doServidor] depois: a tela só pode falar do endereço pela leitura mais nova. */
+    private fun montarListaEDetalhe(daLista: VagaAbertaDto, doServidor: VagaDto) {
+        val vm = DetalheVagaViewModel(
+            vaga = daLista,
+            servicoVagas = ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("") })),
+            detalhe = doServidor,
+            escopo = CoroutineScope(Dispatchers.Main),
+        )
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = vm) } }
+    }
+
+    private val fraseDoServidor = "Endereço após a confirmação"
+
+    @Test
+    fun `lista de antes da confirmacao e detalhe liberado mostram o endereco, a distancia e o mapa do detalhe`() {
+        montarListaEDetalhe(
+            daLista = criarVaga(estabelecimentoNome = "Bar do Zé").copy(local = fraseDoServidor, distanciaKm = 5.0, enderecoLiberado = false),
+            doServidor = vagaDoServidor().copy(local = "SQN 210 Bloco C", regiaoAdministrativa = "Asa Norte", distanciaKm = 2.3, enderecoLiberado = true),
+        )
+
+        compose.onNode(hasText("SQN 210 Bloco C, Asa Norte\n2,3 km de distância")).performScrollTo().assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText(fraseDoServidor, substring = true).fetchSemanticsNodes().size)
+        compose.onNodeWithTag(TextosVerNoMapa.TAG).performScrollTo().performClick()
+        compose.waitForIdle()
+        val aberto = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals("geo:0,0?q=Bar%20do%20Z%C3%A9%2C%20SQN%20210%20Bloco%20C", aberto.dataString)
+    }
+
+    @Test
+    fun `lista com o endereco e detalhe que ja nao o libera mostram a frase do servidor, sem mapa`() {
+        montarListaEDetalhe(
+            daLista = criarVaga(),
+            doServidor = vagaDoServidor().copy(local = fraseDoServidor, regiaoAdministrativa = "Asa Norte", distanciaKm = 5.0, enderecoLiberado = false),
+        )
+
+        compose.onNode(hasText("$fraseDoServidor · Asa Norte\naté 5 km do centro da região")).performScrollTo().assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("SQN 108", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Ver no mapa").fetchSemanticsNodes().size)
     }
 }
