@@ -47,6 +47,12 @@ function lerDistanciaAte(destino: Ponto): Promise<number | null> {
 }
 
 /**
+ * Mais longe que `limiteM`, nada sai: a tela mostra o `aviso` ("{metros}" vira a distância). Com `assimMesmo`, a pessoa
+ * pode enviar a leitura que acabou de ver.
+ */
+export type LongeDoLocal = { limiteM: number; aviso: string; assimMesmo?: string };
+
+/**
  * Formulário de presença: no envio, mede a distância e preenche `distancia_m`. Um envio por vez: enquanto lê ou envia,
  * os botões ficam inertes e outro toque é ignorado (o envio nativo é sempre barrado). A distância é sempre a da
  * leitura deste toque: o campo é zerado antes de ler, então nada de metros de uma leitura anterior.
@@ -54,12 +60,19 @@ function lerDistanciaAte(destino: Ponto): Promise<number | null> {
 export function FormularioDePresenca({
   destino,
   textoLendo,
+  longe,
   children,
   ...props
-}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string }) {
+}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; longe?: LongeDoLocal }) {
   const enviar = useSubmit();
   const campo = useRef<HTMLInputElement>(null);
-  const [ocupado, setOcupado] = useState(false);
+  // `true`: lendo ou enviando. Número: a leitura deu tantos metros, longe demais, e nada saiu.
+  const [leitura, setLeitura] = useState<boolean | number>(false);
+  const ocupado = leitura === true;
+  const mandar = async (formulario: HTMLFormElement | null, metros: number | null) => {
+    if (campo.current) campo.current.value = metros === null ? "" : String(metros);
+    await enviar(formulario);
+  };
   return (
     <Form
       method="post"
@@ -70,17 +83,36 @@ export function FormularioDePresenca({
         if (ocupado) return;
         const formulario = evento.currentTarget;
         if (campo.current) campo.current.value = "";
-        setOcupado(true);
+        setLeitura(true);
+        let depois: boolean | number = false;
         void lerDistanciaAte(destino)
           .then(async (metros) => {
-            if (campo.current) campo.current.value = metros === null ? "" : String(metros);
-            await enviar(formulario);
+            if (longe && metros !== null && metros > longe.limiteM) depois = metros;
+            else await mandar(formulario, metros);
           })
-          .finally(() => setOcupado(false));
+          .finally(() => setLeitura(depois));
       }}
     >
       <input ref={campo} type="hidden" name="distancia_m" defaultValue="" />
       {ocupado ? <p role="status">{textoLendo}</p> : null}
+      {/* Antes do botão que a pessoa tocou, para não cair abaixo da dobra. */}
+      {longe && typeof leitura === "number" ? (
+        <div role="alert" className="flex flex-col gap-3 font-semibold">
+          <p>{longe.aviso.replace("{metros}", leitura.toLocaleString("pt-BR"))}</p>
+          {longe.assimMesmo ? (
+            <button
+              type="button"
+              className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold"
+              onClick={(evento) => {
+                setLeitura(true);
+                void mandar(evento.currentTarget.form, leitura).finally(() => setLeitura(false));
+              }}
+            >
+              {longe.assimMesmo}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <div inert={ocupado} className="contents">
         {children}
       </div>

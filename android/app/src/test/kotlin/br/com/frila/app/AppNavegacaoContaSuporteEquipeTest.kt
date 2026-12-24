@@ -357,6 +357,7 @@ class AppNavegacaoContaSuporteEquipeTest {
 
         rule.onNodeWithText(TextosSuporte.ASSOCIADA_AO_TURNO).performScrollTo().assertExists()
         rule.onNodeWithText(TextosSuporte.ASSOCIADA_A_CHAMADA).performScrollTo().assertExists()
+        rule.onNodeWithText(TextosSuporte.nome(br.com.frila.core.dominio.modelo.MotivoDenuncia.ASSEDIO)).performScrollTo().performClick()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Relato com mais de dez caracteres.")
         rule.onNodeWithText(TextosSuporte.ENVIAR).performClick()
 
@@ -376,6 +377,7 @@ class AppNavegacaoContaSuporteEquipeTest {
 
         rule.onNodeWithText(TextosSuporte.ASSOCIADA_AO_TURNO).assertDoesNotExist()
         rule.onNodeWithText(TextosSuporte.ASSOCIADA_A_CHAMADA).assertDoesNotExist()
+        rule.onNodeWithText(TextosSuporte.nome(br.com.frila.core.dominio.modelo.MotivoDenuncia.ASSEDIO)).performScrollTo().performClick()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Relato com mais de dez caracteres.")
         rule.onNodeWithText(TextosSuporte.ENVIAR).performClick()
 
@@ -391,6 +393,7 @@ class AppNavegacaoContaSuporteEquipeTest {
         montar(inicio = Rotas.denuncia(TipoDeAlvo.PROFISSIONAL, "prof-1", fotoId = "foto-7"))
 
         rule.onNodeWithTag("denuncia-sobre-a-foto").performScrollTo().performClick()
+        rule.onNodeWithText(TextosSuporte.nome(br.com.frila.core.dominio.modelo.MotivoDenuncia.ASSEDIO)).performScrollTo().performClick()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Relato com mais de dez caracteres.")
         rule.onNodeWithText(TextosSuporte.ENVIAR).performClick()
 

@@ -40,6 +40,19 @@ final class FrilaSearchBarUITests: XCTestCase {
 
     // MARK: - Busca de funções
 
+    /// Controle da espera usada por `digitar`: sem toque o campo não tem foco, e ela tem de dizer isso; com um
+    /// único toque, tem de reconhecer o foco. Se a espera passar a aprovar qualquer campo, este teste cai.
+    func testEsperaDeFocoDistingueCampoSemFocoDeCampoTocado() {
+        let app = abrirCriacaoDePerfil()
+        abrirListaDeFuncoes(app)
+        let campo = app.textFields["campo-busca-funcao"]
+
+        XCTAssertFalse(esperarFocoDoTeclado(campo, timeout: 2), "Sem toque, o campo não pode constar com foco.")
+
+        tocar(campo)
+        XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 2), "Um único toque deve dar o foco.")
+    }
+
     func testBuscaDeFuncaoFechaOTecladoAoTocarFora() {
         let app = abrirCriacaoDePerfil()
         abrirListaDeFuncoes(app)

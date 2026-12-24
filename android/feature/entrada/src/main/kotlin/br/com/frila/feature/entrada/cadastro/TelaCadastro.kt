@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,23 +33,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.frila.core.designsystem.componentes.AcaoDiscreta
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.CampoDeTexto
+import br.com.frila.core.designsystem.componentes.DialogoConfirmarSaida
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeOpcao
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
+import br.com.frila.core.designsystem.componentes.TextosConfirmarSaida
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.mascara.CpfVisualTransformation
+import br.com.frila.core.designsystem.mascara.DataNascimentoVisualTransformation
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
-import br.com.frila.core.dominio.modelo.DataCivil
 import br.com.frila.feature.entrada.fraseComLinksLegais
 
 /**
@@ -63,8 +66,15 @@ fun TelaCadastro(
     /** Recebe o perfil com que a conta foi criada: quem chama decide o destino (profissional ou casa). */
     aoConcluir: (PerfilDaConta) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * As saídas de quem para no meio do cadastro: a conta já nasceu na entrada, e a aba Conta ainda não existe para ela.
+     * [aoExcluirConta] abre a tela de exclusão (que confirma); [aoSair] só roda depois da confirmação. Nulas: sem a ação.
+     */
+    aoExcluirConta: (() -> Unit)? = null,
+    aoSair: (() -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
+    var confirmarSair by rememberSaveable { mutableStateOf(false) }
     val cores = FrilaTema.cores
     val erroNome = estado.erro?.takeIf { it == MENSAGEM_NOME_OBRIGATORIO }
     val erroCpf = estado.erro?.takeIf { it == "Informe seu CPF." || it == MENSAGEM_CPF_INVALIDO }
@@ -146,8 +156,8 @@ fun TelaCadastro(
             }
 
             CampoDeNascimento(
-                nascimento = estado.nascimento,
-                aoMudar = viewModel::aoMudarNascimento,
+                digitos = estado.nascimentoDigitos,
+                aoMudar = viewModel::aoMudarNascimentoTexto,
                 mensagemErro = erroNascimento,
             )
 
@@ -195,7 +205,37 @@ fun TelaCadastro(
                     color = cores.tintaSuave,
                 )
             }
+
+            // TELA PROVISÓRIA: a posição e o desenho das duas saídas são do Fabrício.
+            if (aoExcluirConta != null || aoSair != null) {
+                Column {
+                    aoExcluirConta?.let {
+                        AcaoDiscreta(
+                            texto = TextosConfirmarSaida.EXCLUIR_CONTA,
+                            aoClicar = it,
+                            modifier = Modifier.testTag(TextosConfirmarSaida.TAG_EXCLUIR_CONTA),
+                        )
+                    }
+                    if (aoSair != null) {
+                        AcaoDiscreta(
+                            texto = TextosConfirmarSaida.SAIR,
+                            aoClicar = { confirmarSair = true },
+                            modifier = Modifier.testTag("cadastro-sair"),
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    if (confirmarSair && aoSair != null) {
+        DialogoConfirmarSaida(
+            aoCancelar = { confirmarSair = false },
+            aoConfirmar = {
+                confirmarSair = false
+                aoSair()
+            },
+        )
     }
 }
 
@@ -239,36 +279,18 @@ private fun Modifier.anunciandoOErro(erro: String?): Modifier = semantics {
 
 @Composable
 private fun CampoDeNascimento(
-    nascimento: DataCivil?,
-    aoMudar: (DataCivil) -> Unit,
+    digitos: String,
+    aoMudar: (String) -> Unit,
     mensagemErro: String?,
 ) {
-    var texto by remember {
-        mutableStateOf(
-            nascimento?.let { "%02d/%02d/%04d".format(it.data.dayOfMonth, it.data.monthValue, it.data.year) } ?: "",
-        )
-    }
-
     CampoDeTexto(
-        valor = texto,
-        aoMudar = { novoTexto ->
-            texto = novoTexto
-            parseDataBr(novoTexto)?.let(aoMudar)
-        },
+        valor = digitos,
+        aoMudar = aoMudar,
         rotulo = "Data de nascimento (dd/mm/aaaa)",
         dica = "dd/mm/aaaa",
         erro = mensagemErro,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        visualTransformation = VisualTransformation.None,
+        visualTransformation = remember { DataNascimentoVisualTransformation() },
         modifier = Modifier.anunciandoOErro(mensagemErro),
     )
-}
-
-private fun parseDataBr(texto: String): DataCivil? {
-    val partes = texto.split("/")
-    if (partes.size != 3) return null
-    val dia = partes[0].toIntOrNull() ?: return null
-    val mes = partes[1].toIntOrNull() ?: return null
-    val ano = partes[2].toIntOrNull() ?: return null
-    return runCatching { DataCivil.de(ano, mes, dia) }.getOrNull()
 }

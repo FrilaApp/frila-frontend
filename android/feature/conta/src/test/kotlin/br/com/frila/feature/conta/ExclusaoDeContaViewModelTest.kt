@@ -4,6 +4,8 @@ import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ExclusaoDeContaDto
 import br.com.frila.core.rede.ServicoPerfil
+import br.com.frila.core.rede.SessaoDaExclusaoMudou
+import br.com.frila.core.rede.SituacaoDaConta
 import java.io.IOException
 import java.time.Instant
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -149,7 +151,137 @@ class ExclusaoDeContaViewModelTest {
         vm.confirmarExclusao().join()
 
         assertFalse(vm.estado.value.excluindo)
-        assertEquals(TextosExclusaoDeConta.ERRO_GENERICO, vm.estado.value.mensagemErro)
+        // O servidor aceitou e a resposta veio ilegível: sem conferência, não dá para dizer que falhou.
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, vm.estado.value.mensagemErro)
+    }
+
+    private class Conferencia(val situacao: SituacaoDaConta) {
+        var vezes = 0
+        val esperas = mutableListOf<Long>()
+        var concluiu = 0
+    }
+
+    /** Pede a exclusão, que falha com [falha] [demorou] segundos depois, e o Auth responde a situação de [c]. */
+    private suspend fun falharEConferir(falha: Exception, c: Conferencia, demorou: Long = 0): EstadoExclusaoDeConta {
+        var agora = Instant.parse("2026-12-24T12:00:00Z")
+        val vm = ExclusaoDeContaViewModel(
+            excluir = { agora = agora.plusSeconds(demorou); throw falha },
+            aoConcluir = { c.concluiu++ },
+            relogio = { agora },
+            conferirConta = { c.vezes++; c.situacao },
+            esperar = { c.esperas += it },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.alterarConfirmacao(true)
+        vm.confirmarExclusao().join()
+        return vm.estado.value
+    }
+
+    private val prazoVencido get() = erro(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO)
+    private val conexaoCaiu get() = erro(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_CONEXAO_INTERROMPIDA)
+
+    @Test
+    fun `sem resposta e com a conta apagada, a exclusao concluiu (E4)`() = runBlocking {
+        listOf(prazoVencido, conexaoCaiu, IllegalStateException("corpo ilegível"), erro(CodigoErroAPI.DESCONHECIDO)).forEach { falha ->
+            val c = Conferencia(SituacaoDaConta.APAGADA)
+            val estado = falharEConferir(falha, c)
+            assertTrue(estado.concluida, "$falha")
+            assertNull(estado.resultado)
+            assertNull(estado.mensagemErro)
+            assertEquals(1, c.concluiu)
+        }
+    }
+
+    @Test
+    fun `sem resposta, espera o servidor terminar antes de conferir (E4)`() = runBlocking {
+        val caiuCedo = Conferencia(SituacaoDaConta.ATIVA)
+        assertEquals(TextosExclusaoDeConta.ERRO_GENERICO, falharEConferir(conexaoCaiu, caiuCedo, demorou = 3).mensagemErro)
+        assertEquals(listOf(10_500L), caiuCedo.esperas)
+
+        val prazo = Conferencia(SituacaoDaConta.ATIVA)
+        falharEConferir(prazoVencido, prazo, demorou = 15)
+        assertEquals(emptyList<Long>(), prazo.esperas)
+        assertEquals(1, prazo.vezes)
+        assertEquals(0, prazo.concluiu)
+    }
+
+    @Test
+    fun `sem resposta e sem conseguir conferir, a tela nao diz que falhou nem que excluiu (E4)`() = runBlocking {
+        val c = Conferencia(SituacaoDaConta.DESCONHECIDA)
+        val estado = falharEConferir(prazoVencido, c, demorou = 15)
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, estado.mensagemErro)
+        assertFalse(estado.concluida)
+        assertTrue(estado.podeExcluir)
+        assertEquals(0, c.concluiu)
+    }
+
+    @Test
+    fun `401 so vira conta excluida se o Auth confirmar, e sessao vencida continua sessao vencida (E5)`() = runBlocking {
+        val apagada = Conferencia(SituacaoDaConta.APAGADA)
+        assertTrue(falharEConferir(erro(CodigoErroAPI.NAO_AUTENTICADO), apagada).concluida)
+        assertEquals(1, apagada.concluiu)
+
+        val vencida = Conferencia(SituacaoDaConta.DESCONHECIDA)
+        val estado = falharEConferir(erro(CodigoErroAPI.NAO_AUTENTICADO), vencida)
+        assertEquals(TextosExclusaoDeConta.ERRO_SESSAO, estado.mensagemErro)
+        assertFalse(estado.concluida)
+        assertEquals(0, vencida.concluiu)
+    }
+
+    @Test
+    fun `depois de um pedido sem confirmacao, sessao que caiu confere de novo antes de dizer que nada foi excluido`() = runBlocking {
+        val esperado = mapOf(
+            SituacaoDaConta.APAGADA to null,
+            SituacaoDaConta.ATIVA to TextosExclusaoDeConta.SESSAO_MUDOU,
+            SituacaoDaConta.DESCONHECIDA to TextosExclusaoDeConta.NAO_CONFIRMADA,
+        )
+        esperado.forEach { (naSegundaVez, mensagem) ->
+            var toques = 0
+            var situacao = SituacaoDaConta.DESCONHECIDA
+            val vm = ExclusaoDeContaViewModel(
+                // O 401 derruba a sessão do aparelho: o segundo toque já não tem com que pedir.
+                excluir = { if (toques++ == 0) throw erro(CodigoErroAPI.NAO_AUTENTICADO) else throw SessaoDaExclusaoMudou() },
+                conferirConta = { situacao },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+            )
+            vm.alterarConfirmacao(true)
+            vm.confirmarExclusao().join()
+            assertEquals(TextosExclusaoDeConta.ERRO_SESSAO, vm.estado.value.mensagemErro)
+
+            situacao = naSegundaVez
+            vm.confirmarExclusao().join()
+
+            assertEquals(mensagem, vm.estado.value.mensagemErro, naSegundaVez.name)
+            assertEquals(naSegundaVez == SituacaoDaConta.APAGADA, vm.estado.value.concluida, naSegundaVez.name)
+        }
+    }
+
+    @Test
+    fun `depois de um pedido sem confirmacao, ficar sem internet nao vira conta nao excluida`() = runBlocking {
+        val falhas = ArrayDeque(listOf(prazoVencido, erro(CodigoErroAPI.SEM_REDE), erro(CodigoErroAPI.ADMINISTRADOR_UNICO), erro(CodigoErroAPI.SEM_REDE)))
+        val vm = ExclusaoDeContaViewModel(
+            excluir = { throw falhas.removeFirst() },
+            conferirConta = { SituacaoDaConta.DESCONHECIDA },
+            esperar = { },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.alterarConfirmacao(true)
+        suspend fun tocar(): String? { vm.confirmarExclusao().join(); return vm.estado.value.mensagemErro }
+
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocar())
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocar(), "sem internet, com a dúvida do pedido anterior")
+        assertEquals(TextosExclusaoDeConta.ERRO_ADMIN_UNICO, tocar(), "o servidor respondeu: a conta existe")
+        assertEquals(TextosExclusaoDeConta.ERRO_SEM_REDE, tocar(), "a dúvida acabou")
+    }
+
+    @Test
+    fun `recusa clara e pedido que nem saiu nao esperam nem conferem`() = runBlocking {
+        listOf(erro(CodigoErroAPI.ADMINISTRADOR_UNICO), erro(CodigoErroAPI.SEM_REDE)).forEach { falha ->
+            val c = Conferencia(SituacaoDaConta.APAGADA)
+            assertFalse(falharEConferir(falha, c).concluida)
+            assertEquals(0, c.vezes)
+            assertEquals(emptyList<Long>(), c.esperas)
+        }
     }
 
     @Test
@@ -158,6 +290,7 @@ class ExclusaoDeContaViewModelTest {
             ClienteSupabase(
                 baseUrl = "https://frila.supabase.co",
                 apiKey = "chave-teste",
+                provedorDeToken = { "cabecalho.${java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"sub\":\"conta-a\"}".toByteArray())}.assinatura-sintetica" },
                 engine = MockEngine {
                     respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json"))
                 },
@@ -168,13 +301,13 @@ class ExclusaoDeContaViewModelTest {
             HttpStatusCode.Accepted,
             """{"perfil_removido_em":"2026-11-10T12:00:00Z","dados_apagados_ate":"2026-11-25","turnos_cancelados":0}""",
         )
-        val vmOk = viewModel(excluir = { ok.excluirConta() })
+        val vmOk = viewModel(excluir = { ok.excluirConta("conta-a") })
         vmOk.alterarConfirmacao(true)
         vmOk.confirmarExclusao().join()
         assertEquals("2026-11-25", vmOk.estado.value.resultado?.dadosApagadosAte)
 
         val conflito = servico(HttpStatusCode.Conflict, """{"code":"administrador_unico","message":"transfira"}""")
-        val vmErro = viewModel(excluir = { conflito.excluirConta() })
+        val vmErro = viewModel(excluir = { conflito.excluirConta("conta-a") })
         vmErro.alterarConfirmacao(true)
         vmErro.confirmarExclusao().join()
         assertEquals(TextosExclusaoDeConta.ERRO_ADMIN_UNICO, vmErro.estado.value.mensagemErro)
@@ -311,5 +444,63 @@ class ExclusaoDeContaViewModelTest {
 
         assertEquals(TurnosFuturosDaExclusao.NaoConsultados, vm.estado.value.turnosFuturos)
     }
-}
 
+    // ---- a exclusão presa à conta que confirmou ----
+
+    @Test
+    fun `conta trocada antes do envio avisa que nada foi excluido e nao conclui`() = runBlocking {
+        var concluiu = 0
+        val vm = viewModel(aoConcluir = { concluiu++ }, excluir = { throw SessaoDaExclusaoMudou() })
+        vm.alterarConfirmacao(true)
+
+        vm.confirmarExclusao().join()
+
+        assertEquals(TextosExclusaoDeConta.SESSAO_MUDOU, vm.estado.value.mensagemErro)
+        assertNull(vm.estado.value.resultado)
+        assertFalse(vm.estado.value.excluindo)
+        assertEquals(0, concluiu)
+    }
+
+    @Test
+    fun `excluida com outra conta ja no aparelho, a tela sabe que a sessao nao e a dela`() = runBlocking {
+        val vm = ExclusaoDeContaViewModel(
+            excluir = { sucesso },
+            outraContaNoAparelho = { true },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.alterarConfirmacao(true)
+
+        vm.confirmarExclusao().join()
+
+        assertNotNull(vm.estado.value.resultado)
+        assertTrue(vm.estado.value.outraContaNoAparelho)
+    }
+
+    @Test
+    fun `falha ao limpar o aparelho depois do aceite nao vira falha da exclusao`() = runBlocking {
+        val vm = viewModel(aoConcluir = { throw IOException("cache preso") })
+        vm.alterarConfirmacao(true)
+
+        vm.confirmarExclusao().join()
+
+        assertNotNull(vm.estado.value.resultado)
+        assertNull(vm.estado.value.mensagemErro)
+    }
+
+    @Test
+    fun `sem internet, a mensagem e de conexao, a conta continua e da para tentar de novo`() = runBlocking {
+        var concluiu = 0
+        var semRede = true
+        val vm = viewModel(aoConcluir = { concluiu++ }, excluir = { if (semRede) throw erro(CodigoErroAPI.SEM_REDE) else sucesso })
+        vm.alterarConfirmacao(true)
+
+        vm.confirmarExclusao().join()
+
+        assertEquals("A conta não foi excluída por falta de conexão. Verifique sua internet e tente novamente.", vm.estado.value.mensagemErro)
+        assertEquals(0, concluiu)
+        assertTrue(vm.estado.value.podeExcluir)
+        semRede = false
+        vm.confirmarExclusao().join()
+        assertEquals(1, concluiu)
+    }
+}

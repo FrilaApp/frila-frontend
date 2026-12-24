@@ -35,6 +35,13 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   if (perfil.estado === "sem_perfil" || perfil.estado === "perfil_incompativel") return { estado: perfil.estado, ...SEM_DADOS };
   if (atual.estado !== "ok") return { estado: atual.estado, ...SEM_DADOS };
   const feito = new URL(request.url).searchParams.get("feito");
+  const emAnalise = atual.midia?.estado === "em_analise" || atual.midia?.estado === "enviando";
+  const aviso =
+    feito === "enviada" && emAnalise
+      ? t.enviada
+      : feito === "removida" && atual.midia === null
+      ? t.removida
+      : null;
   return {
     estado: "ok" as const,
     // Sem conseguir ler a configuração, o recurso vale desligado (falha fechada).
@@ -43,7 +50,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     midia: atual.midia,
     publicada: atual.publicada,
     foto: atual.foto,
-    aviso: feito === "enviada" ? t.enviada : feito === "removida" ? t.removida : null,
+    aviso,
   };
 }
 
@@ -197,7 +204,7 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
           </section>
 
           {podeEnviar ? (
-            <Form ref={formulario} method="post" action="/perfil/foto" encType="multipart/form-data" onSubmit={aoEnviar} noValidate className="flex flex-col gap-3">
+            <Form ref={formulario} method="post" action="/perfil/foto" encType="multipart/form-data" onSubmit={aoEnviar} noValidate data-avisa-sem-internet className="flex flex-col gap-3">
               <label className="flex flex-col gap-2 font-semibold" htmlFor="foto">
                 {midia ? t.trocar : t.escolher}
                 <input

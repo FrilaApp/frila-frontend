@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useFocoNoErro } from "../componentes/foco-no-erro";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
-import { Form, redirect, useNavigation } from "react-router";
+import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { type CampoDoCadastro, criarConta, lerMinhaConta, type Perfil } from "../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
@@ -109,6 +110,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
   const erros = actionData?.erros ?? {};
   const valores = actionData?.valores ?? { perfil: "", nome: "", nascimento: "" };
 
+  const formulario = useFocoNoErro(actionData);
   const [perfilEscolhido, escolherPerfil] = useState(valores.perfil);
 
   return (
@@ -120,7 +122,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
       </p>
       {loaderData.indisponivel ? <p role="status">{t.contaIndisponivel}</p> : null}
 
-      <Form method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="termos_versao" value={loaderData.termosVersao} />
         <Aviso id="erro-geral" texto={erros.geral} />
 
@@ -222,6 +224,10 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
           {t.sairEUsarOutroEmail}
         </button>
       </Form>
+      {/* Quem para aqui também precisa poder excluir a conta, que já existe desde a entrada. */}
+      <Link to="/conta#excluir" className="min-h-11 font-semibold underline underline-offset-4">
+        {t.excluirConta}
+      </Link>
     </main>
   );
 }

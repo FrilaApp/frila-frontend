@@ -319,7 +319,10 @@ class TelasDoProfissionalTest {
         rule.onNodeWithText("Plano Piloto • De 5 a 15 km").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Traga avental").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosChamadaProfissional.REFEICAO_INCLUSA).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(TextosChamadaProfissional.AVISO_SEGURANCA).performScrollTo().assertIsDisplayed()
+        // O texto por extenso, e não a constante: o Frila não processa pagamento (Termos, seção 6), e a tela não pode prometer isso.
+        rule.onNodeWithText(
+            "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.",
+        ).performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("responder-ate").performScrollTo()
         rule.onNodeWithText("${TextosChamadaProfissional.RESPONDER_ATE} 09:00").assertExists()
     }

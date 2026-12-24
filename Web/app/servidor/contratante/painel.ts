@@ -61,7 +61,23 @@ export type VagaNaTela = {
   candidatosPendentes: number;
   posicoes: number;
   ocupadas: number;
+  /** Nasceu de uma chamada e ninguém foi confirmado: o servidor não a mostra a mais ninguém. Ausente, a origem é a publicação. */
+  soPorChamada: boolean;
+  inicioEm: string;
+  fimEm: string;
+  /** Na vaga só por chamada: a última pessoa que aceitou e depois deixou o lugar. */
+  saida: SaidaDaVaga | null;
 };
+
+/** `em`: quando saiu, para comparar com as chamadas enviadas depois. */
+export type SaidaDaVaga = { causa: components["schemas"]["CausaDoCancelamento"]; em: string };
+
+function ultimaSaida(posicoes: VagaNoPainel["posicoes"]): SaidaDaVaga | null {
+  const saidas = posicoes.flatMap(({ profissional, cancelamento }) =>
+    profissional && cancelamento ? [{ causa: cancelamento.causa, em: cancelamento.cancelada_em }] : [],
+  );
+  return saidas.sort((a, b) => Date.parse(b.em) - Date.parse(a.em))[0] ?? null;
+}
 
 /** O que a tela do painel mostra de cada vaga, na ordem do início. */
 export function vagasParaATela(painel: Painel): VagaNaTela[] {
@@ -78,14 +94,20 @@ export function vagasParaATela(painel: Painel): VagaNaTela[] {
       candidatosPendentes: item.candidatos_pendentes,
       posicoes: item.posicoes.filter((posicao) => posicao.estado !== "cancelada").length,
       ocupadas: item.posicoes.filter((posicao) => posicao.estado === "confirmada" || posicao.estado === "cumprida").length,
+      soPorChamada: item.vaga.origem === "chamada_direta" && item.estado === "publicada",
+      inicioEm: item.vaga.inicio_em,
+      fimEm: item.vaga.fim_em,
+      saida: item.vaga.origem === "chamada_direta" && item.estado === "publicada" ? ultimaSaida(item.posicoes) : null,
     }));
 }
 
-const ORDEM_DAS_SITUACOES = ["publicada", "preenchida", "encerrada", "cancelada"] as const;
+const ORDEM_DAS_SITUACOES = ["publicada", "por_chamada", "preenchida", "encerrada", "cancelada"] as const;
+export type Situacao = (typeof ORDEM_DAS_SITUACOES)[number];
+export const situacaoDa = (vaga: VagaNaTela): Situacao => (vaga.soPorChamada ? "por_chamada" : vaga.estado);
 
-/** A lista por situação: abertas primeiro, depois completas, encerradas e canceladas; grupo vazio não aparece. */
-export function porSituacao(vagas: VagaNaTela[]): Array<{ situacao: VagaNaTela["estado"]; vagas: VagaNaTela[] }> {
-  return ORDEM_DAS_SITUACOES.map((situacao) => ({ situacao, vagas: vagas.filter((vaga) => vaga.estado === situacao) })).filter(
+/** A lista por situação: abertas primeiro, depois as só por chamada, completas, encerradas e canceladas; grupo vazio não aparece. */
+export function porSituacao<V extends VagaNaTela>(vagas: V[]): Array<{ situacao: Situacao; vagas: V[] }> {
+  return ORDEM_DAS_SITUACOES.map((situacao) => ({ situacao, vagas: vagas.filter((vaga) => situacaoDa(vaga) === situacao) })).filter(
     (grupo) => grupo.vagas.length > 0,
   );
 }
@@ -94,6 +116,8 @@ export type PosicaoNaTela = {
   id: string;
   estado: VagaNoPainel["posicoes"][number]["estado"];
   profissional: string | null;
+  /** O turno de quem ocupa (ou ocupou) o lugar: é a tela dele que mostra o código e confirma a presença. */
+  turnoId: string | null;
   verificacao: VagaNoPainel["posicoes"][number]["verificacao"];
   emAtraso: boolean;
   aCaminho: boolean;
@@ -104,7 +128,6 @@ export type DetalheDaVaga = VagaNaTela & {
   regiao: string;
   modo: VagaNoPainel["modo"];
   lista: PosicaoNaTela[];
-  inicioEm: string;
   /** Quantos lugares o "republicar em urgência" publicaria agora (calculado pelo servidor); 0 = o botão não aparece. */
   republicavelEmUrgencia: number;
 };
@@ -127,12 +150,13 @@ export function detalheDaVaga(painel: Painel, vagaId: string): DetalheDaVaga | n
     local: item.vaga.local,
     regiao: item.vaga.regiao_administrativa,
     modo: item.modo,
-    inicioEm: item.vaga.inicio_em,
     republicavelEmUrgencia: item.republicavel_em_urgencia ?? 0,
-    lista: item.posicoes.map((posicao) => ({
+    // Lugar cancelado que ninguém ocupou não diz nada à casa, e não entra na conta de "1 de 2".
+    lista: item.posicoes.filter((posicao) => posicao.estado !== "cancelada" || posicao.profissional).map((posicao) => ({
       id: posicao.id,
       estado: posicao.estado,
       profissional: posicao.profissional?.nome ?? null,
+      turnoId: posicao.turno_id,
       verificacao: posicao.verificacao,
       emAtraso: posicao.em_atraso,
       aCaminho: posicao.a_caminho_em != null,

@@ -219,8 +219,9 @@ class TelaPerfilTest {
         }
     }
 
+    /** T48: marcar uma especialidade na Conta não gravava nada. Quem as escolhe é Editar serviços, em Preferências de chamadas. */
     @Test
-    fun filterChipsDeEspecialidadesPossuemAlvoMinimoEStateDescription() {
+    fun aContaNaoOfereceEspecialidadesQueNaoSaoGravadas() {
         runBlocking {
             val viewModel = criarViewModel()
             viewModel.carregar().join()
@@ -230,21 +231,9 @@ class TelaPerfilTest {
                     TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
-            rule.waitForIdle()
 
-            val chip = rule.onNodeWithText("Coquetelaria clássica")
-            chip.performScrollTo().assertIsDisplayed()
-
-            chip.assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
-
-            // Inicialmente não selecionada via stateDescription
-            chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "não selecionada"))
-
-            // Ao clicar, transiciona para selecionada
-            chip.performClick()
-            rule.waitForIdle()
-
-            chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "selecionada"))
+            rule.onNodeWithText("Funções cadastradas").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Especialidades").assertDoesNotExist()
         }
     }
 
@@ -359,7 +348,7 @@ class TelaPerfilTest {
             rule.onAllNodesWithText("Preferências de chamadas").assertCountEquals(0)
             // Nada do perfil profissional na casa.
             rule.onAllNodesWithText("Reputação").assertCountEquals(0)
-            rule.onAllNodesWithText("Remunerações acordadas").assertCountEquals(0)
+            rule.onAllNodesWithText("Valores combinados").assertCountEquals(0)
 
             rule.onNodeWithText("Sair da conta").performScrollTo().performClick()
             rule.onNodeWithTag(TextosConfirmarSaida.TAG_SAIR).performClick()
@@ -385,7 +374,7 @@ class TelaPerfilTest {
             rule.waitForIdle()
 
             rule.onNodeWithText("Reputação").assertIsDisplayed()
-            rule.onNodeWithText("Remunerações acordadas").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Valores combinados").performScrollTo().assertIsDisplayed()
             rule.onAllNodesWithText("Tentar novamente").assertCountEquals(0)
         }
     }
@@ -620,15 +609,15 @@ class TelaPerfilTest {
             }
             rule.waitForIdle()
 
-            rule.onNodeWithText("Remunerações acordadas").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Valores combinados").performScrollTo().assertIsDisplayed()
                 .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-            rule.onNodeWithText("Valores combinados diretamente com os estabelecimentos (RN09)")
+            rule.onNodeWithText("Combinados e pagos direto entre você e a casa.")
                 .performScrollTo().assertIsDisplayed()
-            rule.onNodeWithText("Concluído: ${Dinheiro(128_000L).formatado()} (1 turnos cumpridos)")
+            rule.onNodeWithText("Turnos cumpridos: ${Dinheiro(128_000L).formatado()} (1 turno)")
                 .performScrollTo().assertIsDisplayed()
-            rule.onNodeWithText("Pendente: ${Dinheiro(32_000L).formatado()} (1 turnos agendados)")
+            rule.onNodeWithText("Turnos agendados: ${Dinheiro(32_000L).formatado()} (1 turno)")
                 .performScrollTo().assertIsDisplayed()
-            rule.onNodeWithText("Total acumulado: ${Dinheiro(160_000L).formatado()}")
+            rule.onNodeWithText("Soma dos valores combinados: ${Dinheiro(160_000L).formatado()}")
                 .performScrollTo().assertIsDisplayed()
         }
     }
@@ -646,9 +635,9 @@ class TelaPerfilTest {
             }
             rule.waitForIdle()
 
-            rule.onNodeWithText("Remunerações acordadas").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Valores combinados").performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("Nenhum turno realizado ou agendado ainda").performScrollTo().assertIsDisplayed()
-            assertTrue(rule.onAllNodesWithText("Exportar extrato em PDF").fetchSemanticsNodes().isEmpty())
+            assertTrue(rule.onAllNodesWithText("Exportar o relatório dos turnos").fetchSemanticsNodes().isEmpty())
         }
     }
 
@@ -666,7 +655,7 @@ class TelaPerfilTest {
             }
             rule.waitForIdle()
 
-            rule.onNodeWithText("Exportar extrato em PDF")
+            rule.onNodeWithText("Exportar o relatório dos turnos")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
@@ -700,8 +689,8 @@ class TelaPerfilTest {
             rule.onNodeWithText("Sair da conta").performScrollTo().assertIsDisplayed()
             rule.onAllNodesWithTag("toggle-biometria").assertCountEquals(0)
             rule.onAllNodesWithText("Desbloqueio rápido por biometria").assertCountEquals(0)
-            rule.onAllNodesWithText("Remunerações acordadas").assertCountEquals(0)
-            rule.onAllNodesWithText("Exportar extrato em PDF").assertCountEquals(0)
+            rule.onAllNodesWithText("Valores combinados").assertCountEquals(0)
+            rule.onAllNodesWithText("Exportar o relatório dos turnos").assertCountEquals(0)
         }
     }
 
@@ -1152,6 +1141,7 @@ class TelaPerfilTest {
             val sairTodos = rule.onNodeWithTag("perfil-sair-todos-dispositivos").getUnclippedBoundsInRoot()
             assertTrue(excluir.top >= sairTodos.bottom)
             assertTrue(legenda.top >= excluir.bottom)
+            assertEquals("a legenda começa onde o botão começa (T53)", excluir.left, legenda.left)
         }
     }
 

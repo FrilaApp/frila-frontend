@@ -2,6 +2,8 @@ import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
+import { apagarCookieDeExcluida, lerExcluida } from "../servidor/conta/aviso-de-excluida";
+import type { SessaoAcabou } from "../servidor/guarda";
 import {
   appleEntrarLigado,
   authDesteAmbiente,
@@ -48,17 +50,23 @@ export function loader({ request, context }: Route.LoaderArgs) {
   if (context.get(contextoDaSessao)) {
     throw redirect("/");
   }
+  const acabou = new URL(request.url).searchParams.get("sessao");
   const erroParam = new URL(request.url).searchParams.get("erro");
   const erroUrl: Erro | undefined =
     erroParam && Object.prototype.hasOwnProperty.call(textos.entrar.erros, erroParam)
       ? (erroParam as Erro)
       : undefined;
-  return {
+  const excluida = lerExcluida(request);
+  const dados = {
     ...(authDesteAmbiente()?.documentoLigado === true ? { documentoLigado: true as const } : {}),
     appleLigado: appleEntrarLigado(),
     googleLigado: googleLigadoNesteAmbiente(),
     erroUrl,
+    ...(acabou && Object.hasOwn(textos.entrar.sessaoAcabou, acabou) ? { sessaoAcabou: acabou as SessaoAcabou } : {}),
   };
+  if (excluida === null) return dados;
+  // Uma vez só: quem entrar e sair com outra conta neste navegador não pode ler isto.
+  return data({ ...dados, excluida }, { headers: { "Set-Cookie": apagarCookieDeExcluida(request) } });
 }
 
 function lerEsperaDoFormulario(formulario: FormData): number | undefined {
@@ -265,6 +273,19 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
       {estado.passo === "email" ? (
         <Form method="post" className="flex flex-col gap-4" noValidate>
           <h1 className="font-titulo text-3xl font-bold">{textos.entrar.titulo}</h1>
+          {loaderData && "excluida" in loaderData && !actionData ? (
+            <div role="status" className="flex flex-col gap-1">
+              <p className="font-semibold">{textos.entrar.contaExcluida.titulo}</p>
+              <p>
+                {loaderData.excluida > 0 ? `${textos.entrar.contaExcluida.turnos.replace("{n}", String(loaderData.excluida))} ` : ""}
+                {textos.entrar.contaExcluida.corpo}
+              </p>
+            </div>
+          ) : loaderData?.sessaoAcabou && !actionData ? (
+            <p role="status" className="font-semibold">
+              {textos.entrar.sessaoAcabou[loaderData.sessaoAcabou]}
+            </p>
+          ) : null}
           <p className="text-tinta-suave">{documentoLigado ? textos.documento.loginCorpo : textos.entrar.corpo}</p>
           <label className="flex flex-col gap-2 font-semibold" htmlFor="email">
             {documentoLigado ? textos.documento.identificador : textos.entrar.rotuloDoEmail}
@@ -425,15 +446,15 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
       )}
 
       <footer className="text-sm text-tinta-suave">
-        {textos.entrar.termos}{" "}
+        {textos.entrar.termosComeco}{" "}
         <a href={TERMOS} target="_blank" rel="noopener noreferrer" className={classeDoLink}>
           {textos.entrar.linkDosTermos}
         </a>{" "}
         e a{" "}
         <a href={PRIVACIDADE} target="_blank" rel="noopener noreferrer" className={classeDoLink}>
           {textos.entrar.linkDaPrivacidade}
-        </a>
-        .
+        </a>{" "}
+        {textos.entrar.termosFim}
       </footer>
     </main>
   );

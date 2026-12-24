@@ -34,6 +34,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   return {
     estado: "ok" as const,
     volta,
+    denunciar: `/casa/denunciar?alvo=${params.profissionalId}&volta=${encodeURIComponent(`/casa/profissionais/${params.profissionalId}?volta=${encodeURIComponent(volta)}`)}`,
     perfil: {
       nome: p.nome,
       foto,
@@ -42,7 +43,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
       turnosRealizados: preencher(t.turnosRealizados, { n: r.turnos_realizados }),
       comparecimento:
         r.taxa_comparecimento != null && r.turnos_considerados > 0
-          ? preencher(t.comparecimento, { porcento: Math.round(r.taxa_comparecimento * 100), n: r.turnos_considerados })
+          ? preencher(r.turnos_considerados === 1 ? t.comparecimentoUm : t.comparecimento, { porcento: Math.round(r.taxa_comparecimento * 100), n: r.turnos_considerados })
           : null,
       apresentacao: p.apresentacao ?? null,
       experiencia: p.experiencia_faixa ? t.faixas[p.experiencia_faixa] : null,
@@ -105,6 +106,9 @@ export default function PerfilDoProfissional({ loaderData }: Route.ComponentProp
             ) : null}
           </dl>
           <p className="text-sm text-tinta-suave">{t.semContato}</p>
+          <Link to={loaderData.denunciar} className={classeDoLink}>
+            {textos.contratanteModeracao.link}
+          </Link>
         </>
       )}
       <Link to={volta} className={classeDoLink}>

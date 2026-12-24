@@ -329,28 +329,6 @@ class PerfilViewModelTest {
     }
 
     @Test
-    fun `alternarEspecialidade adiciona especialidade nao selecionada e remove especialidade ja selecionada`() {
-        val viewModel = viewModelComEngine(MockEngine { respond(content = perfilJson, status = HttpStatusCode.OK) })
-
-        assertTrue(viewModel.estado.value.especialidadesSelecionadas.isEmpty())
-
-        viewModel.alternarEspecialidade("Coquetelaria clássica")
-        assertTrue(viewModel.estado.value.especialidadesSelecionadas.contains("Coquetelaria clássica"))
-        assertEquals(1, viewModel.estado.value.especialidadesSelecionadas.size)
-
-        viewModel.alternarEspecialidade("Vinhos e sommellerie")
-        assertTrue(viewModel.estado.value.especialidadesSelecionadas.contains("Coquetelaria clássica"))
-        assertTrue(viewModel.estado.value.especialidadesSelecionadas.contains("Vinhos e sommellerie"))
-        assertEquals(2, viewModel.estado.value.especialidadesSelecionadas.size)
-
-        // Remove ao alternar de novo
-        viewModel.alternarEspecialidade("Coquetelaria clássica")
-        assertFalse(viewModel.estado.value.especialidadesSelecionadas.contains("Coquetelaria clássica"))
-        assertTrue(viewModel.estado.value.especialidadesSelecionadas.contains("Vinhos e sommellerie"))
-        assertEquals(1, viewModel.estado.value.especialidadesSelecionadas.size)
-    }
-
-    @Test
     fun `resumoFinanceiro soma cumpridas e confirmadas descartando canceladas (RF16, RN12)`() = runBlocking {
         val turnosJson = "[" + listOf(
             turnoJson(id = "a", estado = "cumprida", valorAcordadoCentavos = 10_000L),

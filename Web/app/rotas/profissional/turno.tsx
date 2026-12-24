@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -6,15 +7,19 @@ import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { avaliarACasa } from "../../servidor/profissional/avaliacao";
 import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from "../../servidor/profissional/presenca";
-import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
+import { avisarACaminho, cancelamentoDoTurno, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
+import { digitoSobrando, normalizarCodigoOtp } from "../passo-codigo-otp";
 import type { Route } from "./+types/turno";
 import { FormularioDePresenca } from "./localizacao";
 
 const t = textos.profissional.turno;
 const tt = textos.profissional.turnos;
 const tv = textos.profissional.vagas;
+
+/** A resposta desta tela é só uma mensagem: se a rede cai no envio seguinte, a antiga não volta (ver sem-internet.tsx). */
+export const handle = { respostaSoMensagem: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -28,6 +33,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const turno = leitura.turnos.find((item) => item.id === params.turnoId);
   if (!turno) return data({ estado: "nao_encontrado" as const, turno: null }, { status: 404 });
   const confirmado = turno.estado === "confirmada";
+  const comecou = Date.now() >= Date.parse(turno.vaga.inicio_em);
+  const faltaSair = turno.checkin_em !== null && turno.checkout_em === null && turno.estado !== "cancelada";
   return {
     estado: "ok" as const,
     turno: {
@@ -40,6 +47,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       local: `${turno.vaga.local} · ${turno.vaga.regiao_administrativa}`,
       valor: formatarValor(turno.valor_acordado_centavos),
       estado: turno.estado ?? null,
+      cancelamento: cancelamentoDoTurno(turno),
       aCaminho: turno.a_caminho_em !== null,
       presenca: turno.checkin_em !== null,
       // Os botões seguem o estado do turno; a janela e a regra da falta são do servidor.
@@ -49,8 +57,12 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       ponto: turno.vaga.ponto ?? null,
       podeChegar: confirmado && turno.checkin_em === null,
       precisaDoCodigo: confirmado && turno.checkin_em !== null && turno.verificacao === "pendente",
+      // Até o fim previsto, como no app do iPhone: depois dele o servidor recusa o toque.
+      podeChegarDeNovo: confirmado && turno.checkin_em !== null && turno.checkout_em === null && turno.verificacao === "pendente" && Date.now() <= Date.parse(turno.vaga.fim_em),
       verificado: turno.verificacao === "verificado",
-      podeEncerrar: turno.checkin_em !== null && turno.checkout_em === null && turno.estado !== "cancelada",
+      // A saída só vale do início em diante: antes dele, um toque encerrava o turno sem a pessoa ter trabalhado.
+      podeEncerrar: faltaSair && comecou,
+      encerraDepois: faltaSair && !comecou,
       saiu: turno.checkout_em !== null,
       podeAvaliar: turno.pode_avaliar,
       // Ausente não é o mesmo que nulo (contrato): só mostra a resposta quando ela veio.
@@ -78,12 +90,15 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (intencao === "chegar" || intencao === "validar" || intencao === "encerrar") {
     const turnoId = String(formulario.get("turno_id") ?? "");
     const distancia = distanciaDoFormulario(formulario.get("distancia_m"));
+    // O toque de novo sem posição não sai: o servidor trocaria a distância da chegada boa por nenhuma, e a casa
+    // voltaria a não conseguir gerar o código.
+    if (intencao === "chegar" && formulario.get("de_novo") === "sim" && distancia === null) return { presenca: "sem_localizacao" as const };
     if (intencao === "chegar") registrarEvento(sessao, "checkin_tentado", { turno_id: turnoId });
     const resultado =
       intencao === "chegar"
         ? await marcarChegada(api, turnoId, distancia)
         : intencao === "validar"
-          ? await validarCodigo(api, turnoId, String(formulario.get("codigo") ?? "").trim(), distancia)
+          ? await validarCodigo(api, turnoId, normalizarCodigoOtp(String(formulario.get("codigo") ?? "")), distancia)
           : await marcarSaida(api, turnoId, distancia);
     if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
     // Como no app: a presença conta como concluída quando fica verificada; a saída, quando o servidor a grava.
@@ -94,7 +109,9 @@ export async function action({ context, request }: Route.ActionArgs) {
         ? ("saida" as const)
         : resultado.verificado
           ? ("verificada" as const)
-          : ("chegada" as const)
+          : resultado.semCodigo
+            ? ("chegada_sem_codigo" as const)
+            : ("chegada" as const)
       : resultado.motivo === "sem_sessao"
         ? ("indisponivel" as const)
         : resultado.motivo;
@@ -112,6 +129,11 @@ export async function action({ context, request }: Route.ActionArgs) {
   return { resultado };
 }
 
+/** Os limites do contrato (`fazer_checkin`), como nos apps: até 200 m a chegada vale pela distância; o código pede 50 m. */
+const CHEGADA_LONGE = { limiteM: 200, aviso: t.chegadaLonge, assimMesmo: t.chegadaAssimMesmo };
+// De longe, o toque de novo trocaria a distância da chegada boa por uma que não libera o código da casa.
+const NOVA_CHEGADA_LONGE = { limiteM: 50, aviso: t.novaChegadaLonge };
+
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold disabled:opacity-60";
@@ -121,10 +143,26 @@ const AVISO_DO_ESTADO = {
   indisponivel: tv.indisponivel,
 } as const;
 
+/** Por quanto tempo a chegada libera o código da casa (contrato, `fazer_checkin`: 900 segundos). */
+const CHEGADA_LIBERA_O_CODIGO_MS = 900_000;
+
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function DetalheDoTurno({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, turno } = loaderData;
   const enviando = useNavigation().state !== "idle";
+  const presenca = actionData && "presenca" in actionData ? actionData.presenca : undefined;
+  // Com a tela parada além do prazo, a casa já não consegue gerar o código, e quem espera na porta precisa do botão.
+  const [vencida, setVencida] = useState<typeof actionData>();
+  useEffect(() => {
+    if (presenca !== "chegada") return;
+    const espera = setTimeout(() => setVencida(actionData), CHEGADA_LIBERA_O_CODIGO_MS);
+    return () => clearTimeout(espera);
+  }, [actionData, presenca]);
+  // Ou o servidor acabou de dizer que a casa já pode gerar o código, ou o código está bloqueado por tentativas, e aí só
+  // esperar ou a casa confirmar.
+  const chegarDeNovoNaoResolve = (presenca === "chegada" && vencida !== actionData) || presenca === "codigo_bloqueado";
+  // O erro do código fica junto do campo, que no celular está quase uma tela abaixo do topo.
+  const erroDoCodigo = turno?.precisaDoCodigo && (presenca === "codigo_invalido" || presenca === "codigo_bloqueado") ? t.presenca[presenca] : null;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -138,9 +176,9 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold">{turno.funcao}</h1>
-          {actionData && "presenca" in actionData && actionData.presenca ? (
+          {erroDoCodigo ? null : presenca ? (
             <p role="status" className="font-semibold">
-              {t.presenca[actionData.presenca]}
+              {t.presenca[presenca]}
             </p>
           ) : actionData && "avaliacao" in actionData && actionData.avaliacao ? (
             <p role="status" className="font-semibold">
@@ -164,18 +202,18 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               <>
                 <dt className="font-semibold">{t.situacao}</dt>
                 <dd>
-                  {tt.estado[turno.estado]}
+                  {turno.cancelamento ? `${tt.cancelamento[turno.cancelamento.causa]}. ${turno.cancelamento.falta ? tt.contouFalta : tt.naoContouFalta}` : tt.estado[turno.estado]}
                   {turno.presenca ? ` · ${tt.presencaRegistrada}` : turno.aCaminho ? ` · ${tt.aCaminhoDesde}` : ""}
                 </dd>
               </>
             ) : null}
           </dl>
-          {turno.podeChegar || turno.precisaDoCodigo || turno.podeEncerrar ? (
+          {turno.podeChegar || turno.precisaDoCodigo || turno.podeEncerrar || turno.encerraDepois ? (
             <section className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
               <h2 className="font-semibold">{t.presencaTitulo}</h2>
-              <p className="text-sm text-tinta-suave">{t.sobreALocalizacao}</p>
+              {turno.podeChegar || turno.precisaDoCodigo || turno.podeEncerrar ? <p className="text-sm text-tinta-suave">{t.sobreALocalizacao}</p> : null}
               {turno.podeChegar ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao}>
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} longe={CHEGADA_LONGE} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
                   <input type="hidden" name="turno_id" value={turno.id} />
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
@@ -197,28 +235,65 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                       name="codigo"
                       inputMode="numeric"
                       autoComplete="one-time-code"
-                      pattern="[0-9]{6}"
-                      maxLength={6}
+                      // Sem maxLength: ele corta o texto colado ("123 456") antes da limpeza, e o código perdia um número.
+                      pattern="\D*([0-9]\D*){6}"
+                      onBeforeInput={(evento) => {
+                        if (digitoSobrando(evento.currentTarget, evento.data)) evento.preventDefault();
+                      }}
+                      onInput={(evento) => {
+                        const limpo = normalizarCodigoOtp(evento.currentTarget.value);
+                        // Gravar o mesmo valor levaria o cursor para o fim no meio de um acerto.
+                        if (limpo !== evento.currentTarget.value) evento.currentTarget.value = limpo;
+                      }}
                       required
-                      aria-describedby="ajuda-do-codigo"
-                      className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-2xl tracking-widest"
+                      aria-invalid={erroDoCodigo ? true : undefined}
+                      aria-describedby={erroDoCodigo ? "erro-do-codigo ajuda-do-codigo" : "ajuda-do-codigo"}
+                      className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-[min(1.5rem,calc((100vw-116px)/5))] leading-[2rem] tracking-widest"
                     />
                   </label>
+                  {erroDoCodigo ? (
+                    <p id="erro-do-codigo" role="alert" className="font-semibold">
+                      {erroDoCodigo}
+                    </p>
+                  ) : null}
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
                     {enviando ? t.enviando : t.confirmarPresenca}
                   </button>
                   <p className="text-sm">{t.semCodigo}</p>
                 </FormularioDePresenca>
               ) : null}
-              {turno.verificado ? <p>{t.presencaConfirmada}</p> : null}
-              {turno.podeEncerrar ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao}>
-                  <input type="hidden" name="intencao" value="encerrar" />
+              {/* A chegada tocada longe ou há muito tempo não libera o código da casa. O servidor aceita o toque de novo
+                  e refaz a leitura da distância, sem mudar a hora da primeira chegada (como o app do iPhone). */}
+              {turno.podeChegarDeNovo && !chegarDeNovoNaoResolve ? (
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} longe={NOVA_CHEGADA_LONGE} className="flex flex-col gap-3">
+                  <input type="hidden" name="intencao" value="chegar" />
+                  <input type="hidden" name="de_novo" value="sim" />
                   <input type="hidden" name="turno_id" value={turno.id} />
-                  <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>
-                    {enviando ? t.enviando : t.encerrar}
+                  <p id="ajuda-da-nova-chegada" className="text-sm">
+                    {t.ajudaDaNovaChegada}
+                  </p>
+                  <button type="submit" disabled={enviando} aria-describedby="ajuda-da-nova-chegada" className={classeDoBotaoSecundario}>
+                    {enviando ? t.enviando : t.chegarDeNovo}
                   </button>
                 </FormularioDePresenca>
+              ) : null}
+              {turno.verificado ? <p>{t.presencaConfirmada}</p> : null}
+              {turno.encerraDepois ? <p className="text-sm">{t.encerrarDepois}</p> : null}
+              {/* `<details>` pede a confirmação também sem JavaScript: abrir mostra o que acontece, fechar desiste. */}
+              {turno.podeEncerrar ? (
+                <details>
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-center rounded-controle border border-borda bg-superficie px-6 text-lg font-bold [&::-webkit-details-marker]:hidden">
+                    {t.encerrar}
+                  </summary>
+                  <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} className="flex flex-col gap-3 pt-3">
+                    <input type="hidden" name="intencao" value="encerrar" />
+                    <input type="hidden" name="turno_id" value={turno.id} />
+                    <p id="regra-do-encerrar">{t.regraDoEncerrar}</p>
+                    <button type="submit" disabled={enviando} aria-describedby="regra-do-encerrar" className={classeDoBotaoSecundario}>
+                      {enviando ? t.enviando : t.encerrarAgora}
+                    </button>
+                  </FormularioDePresenca>
+                </details>
               ) : null}
             </section>
           ) : null}
@@ -238,30 +313,38 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
             <Form method="post">
               <input type="hidden" name="intencao" value="a_caminho" />
               <input type="hidden" name="turno_id" value={turno.id} />
-              <button type="submit" disabled={enviando} className={classeDoBotao}>
+              {/* Uma ação principal por tela: com "Cheguei" à vista, este fica de borda, como no iPhone. */}
+              <button type="submit" disabled={enviando} className={turno.podeChegar ? classeDoBotaoSecundario : classeDoBotao}>
                 {enviando ? t.enviando : t.aCaminho}
               </button>
             </Form>
           ) : null}
           {turno.podeDesistir ? (
-            <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
+            <Form id="desistir" method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
               <h2 className="font-semibold">{t.desistirTitulo}</h2>
               <p id="regra-da-desistencia">{t.regraDaDesistencia}</p>
               <input type="hidden" name="intencao" value="desistir" />
               <input type="hidden" name="posicao_id" value={turno.posicaoId} />
-              <label className="flex flex-col gap-2 font-semibold" htmlFor="motivo">
+              <label className="font-semibold" htmlFor="motivo">
                 {t.motivo}
-                <span className="text-sm font-normal text-tinta-suave">{t.ajudaDoMotivo}</span>
-                <textarea
-                  id="motivo"
-                  name="motivo"
-                  required
-                  minLength={3}
-                  rows={3}
-                  aria-describedby="regra-da-desistencia"
-                  className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
-                />
               </label>
+              {/* Fora do rótulo por causa do link: dentro dele, tocar no texto levaria ao campo. */}
+              <p id="quem-le-o-motivo">
+                {t.quemLeOMotivo}{" "}
+                <Link to={`/denunciar?alvo=${turno.casaId}&turno=${turno.id}`} className="font-semibold underline underline-offset-4">
+                  {t.denunciar}
+                </Link>
+                .
+              </p>
+              <textarea
+                id="motivo"
+                name="motivo"
+                required
+                minLength={3}
+                rows={3}
+                aria-describedby="regra-da-desistencia quem-le-o-motivo"
+                className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
+              />
               <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>
                 {enviando ? t.enviando : t.desistir}
               </button>

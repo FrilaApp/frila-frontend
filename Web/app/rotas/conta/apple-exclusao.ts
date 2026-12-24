@@ -40,6 +40,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (!ehCodigoDaApple(codigo)) return voltar("falhou");
 
   const exclusao = await excluirContaDaSessao(funcoesDoUsuario(sessao.acesso), authDesteAmbiente(), sessao.acesso, codigo);
-  if (!exclusao.ok && exclusao.motivo !== "sem_sessao") return voltar(exclusao.motivo);
-  return ir("/entrar", cabecalhosDaContaExcluida(request));
+  if (!exclusao.ok) return voltar(exclusao.motivo);
+  return ir("/entrar", cabecalhosDaContaExcluida(request, exclusao.turnosCancelados));
 }

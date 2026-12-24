@@ -120,7 +120,7 @@ extension SupabaseApiCliente {
         return try await executarConclusaoSocial(payload: payload, provedorEsperado: provedor)
     }
 
-    /// Só o app de teste traz `FRILA_GOOGLE_CLIENT_ID_IOS` (Beta.xcconfig); sem ela, vale o caminho pelo Supabase.
+    /// Beta e Prod têm clientes Google próprios. Em Release, só `FRILA_LOGIN_SOCIAL_RELEASE` habilita a entrada social.
     public static func clienteGoogleDireto(
         infoDictionary: [String: Any] = Bundle.main.infoDictionary ?? [:]
     ) -> ClienteGoogleIOS? {

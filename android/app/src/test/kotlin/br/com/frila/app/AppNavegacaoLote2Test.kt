@@ -234,6 +234,7 @@ class AppNavegacaoLote2Test {
                             aberturas += vagaId
                             AberturaDeVagaViewModel(vagaId, buscarDetalhe = { detalheDoServidor() }, escopo = escopo)
                         }
+                        bloqueioDeAlvoDeTeste()
                         viewModel { params ->
                             val vaga = params.get<VagaAbertaDto>()
                             val detalhe = params.getOrNull<VagaDto>()

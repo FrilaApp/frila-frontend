@@ -70,15 +70,16 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 3.15 | Avaliar depois do turno | `avaliar` (resposta única) | | 2C |
 | 3.16 | Vários membros no mesmo estabelecimento | `convidar_membro`, `aceitar_convite_membro`, `remover_membro`, `transferir_administracao`, `meus_estabelecimentos` | | 5 |
 | 3.17 | Relatório dos turnos para baixar | `exportar-turnos` | | 5 |
-| 3.18 | Denunciar e bloquear | `denunciar`, `bloquear`, `listar_bloqueios`, `desbloquear` | | 2C |
+| 3.18 | Denunciar e bloquear | `denunciar`, `bloquear`, `listar_bloqueios`, `desbloquear` | o aviso do turno confirmado e o cancelamento de um profissional só (`cancelar_posicao`, na tela do turno) ficam atrás da chave `AVISO_BLOQUEIO_COM_TURNO` (só no dev) | 2C |
 | 3.19 | Mapa com quem está a caminho | `avisar_a_caminho` (sem posição ao vivo) | decisão de produto e contrato | D |
+| 3.20 | Ver numa lista só quem já trabalhou na casa | `meus_turnos`, `equipe_de_confianca`, `listar_bloqueios` (a web soma) | atrás da chave `PROFISSIONAIS_DA_CASA` (só no dev) | 2C |
 
 ## 4. Profissional
 
 | # | Recurso | Frila hoje | Falta | Fase |
 |---|---|---|---|---|
 | 4.1 | Vagas abertas perto, com filtros | `vagas_abertas`, `regiao_administrativa` | | 2P |
-| 4.2 | Detalhe da vaga, com o endereço completo só para quem foi aceito | `detalhe_vaga`, `contato_do_turno` | | 2P |
+| 4.2 | Detalhe da vaga, com o endereço completo antes de se candidatar (na chamada direta, só depois de aceitar; no link público, só a região) | `detalhe_vaga`, `contato_do_turno` | | 2P |
 | 4.3 | Candidatar-se com um toque e retirar a candidatura | `candidatar`, `retirar_candidatura`, `minhas_candidaturas` | | 2P |
 | 4.4 | Receber chamada direta e responder | `minhas_chamadas`, `detalhe_chamada`, `responder_chamada`, `definir_preferencia_chamadas` | | 2P |
 | 4.5 | Agenda: meus turnos | `meus_turnos` | | 2P |

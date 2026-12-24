@@ -11,8 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,7 +80,6 @@ import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CampoDeTexto
 import br.com.frila.core.designsystem.componentes.CartaoFrila
-import br.com.frila.core.designsystem.componentes.ChipFrila
 import br.com.frila.core.designsystem.componentes.EstiloDoSelo
 import br.com.frila.core.designsystem.componentes.FrilaDivisoria
 import br.com.frila.core.designsystem.componentes.IndicadorCarregando
@@ -104,7 +101,7 @@ import kotlin.math.roundToInt
 
 /**
  * Perfil do profissional (RF02/RF03/RF16/RF25/RN15/RNF08, UC09/UC16):
- * - RF02: Bio profissional limitada a 280 caracteres com contador e especialidades em FlowRow com ChipFrila.
+ * - RF02: Bio profissional limitada a 280 caracteres com contador.
  * - Reputação sempre com denominador (RN08), nunca uma média sem contexto (RN07).
  * - Logout e exclusão de conta locais primeiro (RN15) — a sessão só é limpa depois da confirmação
  *   (logout) ou do sucesso da Edge Function (exclusão), nunca antes.
@@ -180,7 +177,7 @@ fun TelaPerfil(
      * biometria: desligado, o interruptor não aparece. Desligar a entrada, sem apagar o código.
      */
     recursoBiometriaHabilitado: Boolean = false,
-    /** C0-11: o iOS não tem "Remunerações acordadas" com extrato em PDF; desligado, o bloco não aparece. */
+    /** C0-11: o iOS não tem este bloco de valores combinados com o relatório em PDF; desligado, o bloco não aparece. */
     recursoRemuneracoesHabilitado: Boolean = false,
     /**
      * Injetáveis para teste (RN15) — sem sensor físico/emulador não há como simular o hardware
@@ -336,23 +333,20 @@ fun TelaPerfil(
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "application/pdf"
                                 putExtra(Intent.EXTRA_STREAM, uri)
-                                putExtra(Intent.EXTRA_SUBJECT, "Extrato de Remunerações Frila")
+                                putExtra(Intent.EXTRA_SUBJECT, TextosRelatorioDosTurnos.ASSUNTO)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            contexto.startActivity(Intent.createChooser(intent, "Compartilhar extrato em PDF"))
+                            contexto.startActivity(Intent.createChooser(intent, TextosRelatorioDosTurnos.COMPARTILHAR))
                         }
                     },
                     bio = estado.bio,
                     bioEmEdicao = estado.bioEmEdicao,
                     estaEditandoBio = estado.estaEditandoBio,
                     caracteresRestantesBio = estado.caracteresRestantesBio,
-                    especialidadesDisponiveis = estado.especialidadesDisponiveis,
-                    especialidadesSelecionadas = estado.especialidadesSelecionadas,
                     aoIniciarEdicaoBio = viewModel::iniciarEdicaoBio,
                     aoAtualizarBioEmEdicao = viewModel::atualizarBioEmEdicao,
                     aoSalvarBio = viewModel::salvarBio,
                     aoCancelarEdicaoBio = viewModel::cancelarEdicaoBio,
-                    aoAlternarEspecialidade = viewModel::alternarEspecialidade,
                     aoDeslogar = {
                         viewModel.aoDeslogar()
                         aoDeslogar()
@@ -451,13 +445,10 @@ private fun ConteudoDoPerfil(
     bioEmEdicao: String,
     estaEditandoBio: Boolean,
     caracteresRestantesBio: Int,
-    especialidadesDisponiveis: List<String>,
-    especialidadesSelecionadas: Set<String>,
     aoIniciarEdicaoBio: () -> Unit,
     aoAtualizarBioEmEdicao: (String) -> Unit,
     aoSalvarBio: () -> Unit,
     aoCancelarEdicaoBio: () -> Unit,
-    aoAlternarEspecialidade: (String) -> Unit,
     aoDeslogar: () -> Unit,
     aoAbrirExclusao: () -> Unit,
     biometriaAtivada: Boolean,
@@ -525,11 +516,6 @@ private fun ConteudoDoPerfil(
             aoAtualizarBio = aoAtualizarBioEmEdicao,
             aoSalvar = aoSalvarBio,
             aoCancelar = aoCancelarEdicaoBio,
-        )
-        BlocoDeEspecialidades(
-            especialidades = especialidadesDisponiveis,
-            selecionadas = especialidadesSelecionadas,
-            aoAlternar = aoAlternarEspecialidade,
         )
         BlocoDeFuncoes(funcoes)
         BlocoDeNotificacoes(
@@ -895,11 +881,11 @@ private fun formatarTaxa(taxa: Double?): String =
 @Composable
 private fun BlocoDeRemuneracoes(resumo: ResumoFinanceiroPerfil?, aoExportarExtrato: () -> Unit) {
     val cores = FrilaTema.cores
-    SecaoDoPerfil("Remunerações acordadas") {
+    SecaoDoPerfil(TextosRelatorioDosTurnos.BLOCO_TITULO) {
         CartaoFrila(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 Text(
-                    text = "Valores combinados diretamente com os estabelecimentos (RN09)",
+                    text = TextosRelatorioDosTurnos.BLOCO_EXPLICACAO,
                     style = FrilaTipo.apoio,
                     color = cores.tintaSuave,
                 )
@@ -907,22 +893,22 @@ private fun BlocoDeRemuneracoes(resumo: ResumoFinanceiroPerfil?, aoExportarExtra
                     Text(text = "Nenhum turno realizado ou agendado ainda", style = FrilaTipo.corpo, color = cores.tinta)
                 } else {
                     Text(
-                        text = "Concluído: ${resumo.totalConcluidoFormatado} (${resumo.turnosCumpridosQtd} turnos cumpridos)",
+                        text = TextosRelatorioDosTurnos.cumpridos(resumo.totalConcluidoFormatado, resumo.turnosCumpridosQtd),
                         style = FrilaTipo.corpo,
                         color = cores.tinta,
                     )
                     Text(
-                        text = "Pendente: ${resumo.totalPendenteFormatado} (${resumo.turnosAgendadosQtd} turnos agendados)",
+                        text = TextosRelatorioDosTurnos.agendados(resumo.totalPendenteFormatado, resumo.turnosAgendadosQtd),
                         style = FrilaTipo.corpo,
                         color = cores.tinta,
                     )
                     Text(
-                        text = "Total acumulado: ${resumo.totalGeralFormatado}",
+                        text = TextosRelatorioDosTurnos.soma(resumo.totalGeralFormatado),
                         style = FrilaTipo.corpo,
                         color = cores.tinta,
                     )
                     BotaoSecundario(
-                        texto = "Exportar extrato em PDF",
+                        texto = TextosRelatorioDosTurnos.EXPORTAR,
                         aoClicar = aoExportarExtrato,
                         modifier = Modifier.padding(top = FrilaEspacamento.item),
                     )
@@ -983,39 +969,6 @@ private fun BlocoDeBioProfissional(
                     text = bio.ifBlank { "Nenhuma biografia cadastrada ainda. Apresente sua trajetória aos estabelecimentos." },
                     style = FrilaTipo.corpo,
                     color = if (bio.isBlank()) cores.tintaSuave else cores.tinta,
-                )
-            }
-        }
-    }
-}
-
-/** RF02: seleção de especialidades em chips (seleção múltipla), com a escolha dita ao leitor de tela. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BlocoDeEspecialidades(
-    especialidades: List<String>,
-    selecionadas: Set<String>,
-    aoAlternar: (String) -> Unit,
-) {
-    SecaoDoPerfil("Especialidades") {
-        Text(
-            text = "Destaque suas habilidades para estabelecimentos parceiros:",
-            style = FrilaTipo.apoio,
-            color = FrilaTema.cores.tintaSuave,
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
-        ) {
-            especialidades.forEach { especialidade ->
-                val selecionada = selecionadas.contains(especialidade)
-                ChipFrila(
-                    texto = especialidade,
-                    selecionado = selecionada,
-                    aoClicar = { aoAlternar(especialidade) },
-                    modifier = Modifier.semantics {
-                        stateDescription = if (selecionada) "selecionada" else "não selecionada"
-                    },
                 )
             }
         }
@@ -1105,7 +1058,7 @@ private fun AcoesDeEncerrarConta(
             text = LEGENDA_EXCLUIR_CONTA,
             style = FrilaTipo.apoio,
             color = FrilaTema.cores.tintaSuave,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.item).testTag("perfil-excluir-conta-legenda"),
+            modifier = Modifier.fillMaxWidth().testTag("perfil-excluir-conta-legenda"),
         )
     }
 
@@ -1344,7 +1297,7 @@ private fun Erro(
                     }
                 }
             }
-            itemExportarDados()
+            FrilaGrupoDeLinhas { linha { itemExportarDados() } }
             // Sair e excluir não dependem do perfil: sem estes dois, uma conta em erro (casa sem rede, por exemplo) ficava presa.
             AcoesDeEncerrarConta(aoDeslogar = aoDeslogar, aoAbrirExclusao = aoAbrirExclusao, sairDeTodos = sairDeTodos)
         }

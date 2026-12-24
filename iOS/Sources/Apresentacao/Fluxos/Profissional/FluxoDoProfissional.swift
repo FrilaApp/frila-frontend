@@ -56,6 +56,12 @@ public final class RoteadorDoProfissional {
         aba = .turnos
     }
 
+    /// O turno que a chamada aceita acabou de criar. Só há o id: a tela o procura entre os turnos da conta.
+    public func abrirTurno(id: UUID) {
+        aba = .vagas
+        caminho = [.turnoDoAviso(turnoID: id)]
+    }
+
     public func abrirAvaliacao(turnoID: UUID) {
         // A rota de avaliação pertence ao NavigationStack que usa `caminho`.
         aba = .vagas
@@ -284,6 +290,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
         // seu conteúdo (`.tint(FrilaCor.primaria)` acima), para link e controle nativo não virarem texto laranja.
         .tint(FrilaCor.acao)
         .environment(feed.bloqueios)
+        .environment(\.abrirTurnoAceito) { [roteador] in roteador.abrirTurno(id: $0) }
         .task { await descobrirContaDeDemonstracao() }
         .onChange(of: feed.bloqueios.alvos) {
             // O servidor também retirou vagas: reinicia os offsets para não pular itens.

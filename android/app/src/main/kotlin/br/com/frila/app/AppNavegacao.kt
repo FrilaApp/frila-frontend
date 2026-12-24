@@ -242,6 +242,9 @@ object Rotas {
     const val CONTESTAR_DESPACHO = "contestar_despacho"
     const val CONSENTIMENTO_FALHAS = "consentimento_falhas"
 
+    /** "Funções e horários" como raiz, para o profissional que ainda não tem perfil (iOS: `CriacaoDoPerfilProfissional`). */
+    const val CRIAR_PERFIL = "criar_perfil"
+
     // Paridade iOS - Lote A (#6, #7, #8, #9, #10, #27)
     const val TURNO_CONFIRMADO = "turno_confirmado/{vagaId}"
     const val CONFLITO_HORARIO = "conflito_horario/{vagaId}"
@@ -475,6 +478,7 @@ fun AppNavegacao(
     /** Política opcional de espera (segundos) para fluxos GoTrue direto, vinda de `configuracao_do_app.reenviar_otp_em_segundos`. */
     reenviarOtpEmSegundos: Int? = null,
     gerenciadorConsentimento: GerenciadorConsentimentoCrashlytics = getKoin().getOrNull() ?: object : GerenciadorConsentimentoCrashlytics {
+        override val recursoHabilitado: Boolean = false
         override fun coletaAtiva(): Boolean = false
         override fun precisaPerguntar(): Boolean = false
         override fun definirConsentimento(concedido: Boolean) {}
@@ -827,16 +831,20 @@ fun AppNavegacao(
                         popUpTo(Rotas.CONSENTIMENTO_FALHAS) { inclusive = true }
                     }
                 }
-                TelaConsentimentoCrashlytics(
-                    aoPermitir = {
-                        gerenciadorConsentimento.definirConsentimento(true)
-                        continuar()
-                    },
-                    aoRecusar = {
-                        gerenciadorConsentimento.definirConsentimento(false)
-                        continuar()
-                    },
-                )
+                if (!gerenciadorConsentimento.recursoHabilitado) {
+                    LaunchedEffect(Unit) { continuar() }
+                } else {
+                    TelaConsentimentoCrashlytics(
+                        aoPermitir = {
+                            gerenciadorConsentimento.definirConsentimento(true)
+                            continuar()
+                        },
+                        aoRecusar = {
+                            gerenciadorConsentimento.definirConsentimento(false)
+                            continuar()
+                        },
+                    )
+                }
             }
 
             composable(Rotas.ABERTURA) {
@@ -887,8 +895,9 @@ fun AppNavegacao(
                     aoConcluir = { perfil ->
                         when (perfil) {
                             PerfilDaConta.PROFISSIONAL -> {
-                                destinoGuardado?.salvar(DestinoDaConta.Profissional)
-                                navController.navigate(Rotas.FEED) {
+                                // A conta nova ainda não tem perfil: funções, ponto base e horários vêm antes das vagas (#1434).
+                                destinoGuardado?.salvar(DestinoDaConta.FuncoesEHorarios)
+                                navController.navigate(Rotas.CRIAR_PERFIL) {
                                     popUpTo(Rotas.CADASTRO) { inclusive = true }
                                 }
                             }
@@ -903,7 +912,32 @@ fun AppNavegacao(
                             }
                         }
                     },
+                    aoExcluirConta = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) },
+                    aoSair = ::sairDaConta,
                 )
+            }
+
+            composable(Rotas.CRIAR_PERFIL) {
+                RotaProtegida(guardaBiometrico) {
+                    val koinDaCriacao = getKoin()
+                    val destinoGuardado = remember(koinDaCriacao) { koinDaCriacao.getOrNull<DestinoGuardado>() }
+                    val viewModel: FuncoesEHorariosViewModel = koinViewModel()
+                    TelaFuncoesEHorarios(
+                        viewModel = viewModel,
+                        aoVoltar = null,
+                        aoSalvo = {
+                            destinoGuardado?.salvar(DestinoDaConta.Profissional)
+                            papelDaRaiz = PapelDaRaiz.Profissional
+                            // O servidor acabou de aceitar o perfil de profissional desta conta.
+                            papelConfirmadoNoServidor = true
+                            navController.navigate(Rotas.FEED) {
+                                popUpTo(Rotas.CRIAR_PERFIL) { inclusive = true }
+                            }
+                        },
+                        aoSair = ::sairDaConta,
+                        aoExcluirConta = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) },
+                    )
+                }
             }
 
             composable(Rotas.FEED) {
@@ -950,7 +984,13 @@ fun AppNavegacao(
                     val estadoFeed = feedAnterior?.estado?.collectAsStateWithLifecycle()?.value
                     val vaga: VagaAbertaDto? = estadoFeed?.let { feedAnterior.encontrarVagaPorId(vagaId) }
 
-                    if (vaga != null) {
+                    if (vaga != null && bloqueadosDaSessao.bloqueia(vaga.estabelecimento)) {
+                        // A casa foi bloqueada com a vaga da lista aberta: a mesma troca do detalhe aberto pelo id, logo abaixo.
+                        TelaVagaIndisponivel(
+                            motivo = MotivoIndisponibilidadeVaga.NAO_ENCONTRADA,
+                            aoVoltarParaFeed = { navController.navigate(Rotas.FEED) { popUpTo(Rotas.FEED) { inclusive = true } } },
+                        )
+                    } else if (vaga != null) {
                         val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(vaga) })
                         Column {
                             if (estadoFeed.emCache) Text(
@@ -979,6 +1019,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                acoesDeSeguranca = { SegurancaDaCasa(vaga.estabelecimento, "vaga-$vagaId", navController) },
                             )
                         }
                     } else {
@@ -1033,6 +1074,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                acoesDeSeguranca = { SegurancaDaCasa(detalhe.estabelecimento, "vaga-$vagaId", navController) },
                             )
                             }
                         }
@@ -1048,7 +1090,11 @@ fun AppNavegacao(
                     val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
                     val viewModel: PerfilPublicoViewModel = koinViewModel(parameters = { parametersOf(estabelecimentoId) })
                     // O profissional só lê o perfil da casa: sem "Chamar", que é da casa chamando um profissional.
-                    TelaPerfilPublico(viewModel = viewModel, aoVoltar = { navController.popBackStack() })
+                    TelaPerfilPublico(
+                        viewModel = viewModel,
+                        aoVoltar = { navController.popBackStack() },
+                        acoesDeSeguranca = { perfil -> SegurancaDaCasa(perfil, "perfil-da-casa", navController) },
+                    )
                 }
             }
 
@@ -1488,10 +1534,14 @@ fun AppNavegacao(
                         verificacaoIdentidade = estadoSelo?.verificacao,
                         podeSolicitarSelo = estadoSelo?.podeSolicitar == true,
                         aoAbrirSelo = { navController.navigate(Rotas.SELO_CONFIANCA) },
-                        relatoriosDeFalhasAtivados = relatoriosDeFalhasAtivados,
-                        aoAlternarRelatoriosDeFalhas = { ligado ->
-                            gerenciadorConsentimento.definirConsentimento(ligado)
-                            relatoriosDeFalhasAtivados = gerenciadorConsentimento.coletaAtiva()
+                        relatoriosDeFalhasAtivados = if (gerenciadorConsentimento.recursoHabilitado) relatoriosDeFalhasAtivados else false,
+                        aoAlternarRelatoriosDeFalhas = if (gerenciadorConsentimento.recursoHabilitado) {
+                            { ligado ->
+                                gerenciadorConsentimento.definirConsentimento(ligado)
+                                relatoriosDeFalhasAtivados = gerenciadorConsentimento.coletaAtiva()
+                            }
+                        } else {
+                            null
                         },
                         aoDeslogar = { irParaEntrada() },
                         aoAbrirAjuda = { navController.navigate(Rotas.AJUDA) },
@@ -1661,9 +1711,10 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: ExclusaoDeContaViewModel = koinViewModel()
                     val estado by viewModel.estado.collectAsStateWithLifecycle()
-                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada como o logout faz.
-                    LaunchedEffect(estado.resultado) {
-                        if (estado.resultado != null) irParaEntrada()
+                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada como o logout faz. Se outra conta entrou com o
+                    // pedido no ar, a sessão é dela e ninguém é levado à entrada: a tela só avisa.
+                    LaunchedEffect(estado.concluida) {
+                        if (estado.concluida && !estado.outraContaNoAparelho) irParaEntrada()
                     }
                     TelaExclusaoDeConta(
                         viewModel = viewModel,
@@ -1696,6 +1747,7 @@ fun AppNavegacao(
                         abrirForaDoApp(intent, AvisoDeAberturaExterna.semEmail(email))
                     },
                     aoSair = ::sairDaConta,
+                    aoExcluirConta = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) },
                 )
             }
 

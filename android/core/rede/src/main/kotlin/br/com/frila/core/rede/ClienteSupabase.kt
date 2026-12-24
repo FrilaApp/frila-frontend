@@ -24,6 +24,8 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.plugin
+import io.ktor.client.request.HttpSendPipeline
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -36,8 +38,11 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.util.AttributeKey
 import java.io.Closeable
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.SerializationException
@@ -58,7 +63,13 @@ class ErroDaApi(
      */
     val foiTempoEsgotado: Boolean get() = codigo == CodigoErroAPI.SEM_REDE && codigoOriginal == CODIGO_TEMPO_ESGOTADO
 
+    /** Sem resposta, mas o pedido pode ter chegado: o prazo venceu ou a conexão caiu no meio. Quem não chegou a conectar não entra. */
+    val podeTerChegado: Boolean get() = foiTempoEsgotado || (codigo == CodigoErroAPI.SEM_REDE && codigoOriginal == CODIGO_CONEXAO_INTERROMPIDA)
+
     companion object {
+        /** O `codigoOriginal` de um `SEM_REDE` em que a conexão caiu depois de aberta, antes de a resposta chegar. */
+        const val CODIGO_CONEXAO_INTERROMPIDA = "conexao_interrompida"
+
         /** O `codigoOriginal` de um `SEM_REDE` por tempo esgotado da requisição ou do socket (a conexão não falhou antes de enviar). */
         const val CODIGO_TEMPO_ESGOTADO = "tempo_esgotado"
     }
@@ -78,6 +89,21 @@ class ErroDaApi(
         }
     }
 }
+
+/**
+ * A conta que confirmou a exclusão não é mais a do aparelho, ou a sessão acabou: nada foi mandado (paridade com o
+ * `SessaoDaExclusaoMudou` do iOS, `ExclusaoDeContaPorta.swift`).
+ */
+class SessaoDaExclusaoMudou : Exception("a sessão do aparelho não é mais a da conta que confirmou a exclusão")
+
+/**
+ * A conta (o `sub` do token) a que um pedido está preso. Quem a põe no pedido garante que ele só sai com o token dessa conta:
+ * a conferência é feita em cada envio, sobre o `Authorization` que vai mesmo para a rede.
+ */
+internal val CONTA_DO_PEDIDO = AttributeKey<String>("ContaDoPedido")
+
+/** O que o Auth diz de uma conta. Token vencido ou sessão encerrada não provam que ela foi apagada: ficam em [DESCONHECIDA]. */
+enum class SituacaoDaConta { ATIVA, APAGADA, DESCONHECIDA }
 
 /** Fornece o token de acesso atual para cada requisição (nulo quando não há sessão). */
 fun interface ProvedorDeToken {
@@ -199,6 +225,19 @@ class ClienteSupabase(
                 }
             }
             install(Logging) { level = LogLevel.INFO }
+            // Entre a pessoa confirmar e o pedido sair, outra conta pode entrar no aparelho. O token só é escolhido no envio, então
+            // é aqui, com o cabeçalho já pronto e em cada envio (o reenvio depois de um 401 também passa), que a conta é conferida.
+            install(
+                createClientPlugin("PedidoPresoAConta") {
+                    client.sendPipeline.intercept(HttpSendPipeline.Before) {
+                        val esperada = context.attributes.getOrNull(CONTA_DO_PEDIDO) ?: return@intercept
+                        val enviados = context.headers.getAll(HttpHeaders.Authorization).orEmpty()
+                        if (enviados.isEmpty() || enviados.any { contaDoToken(it.removePrefix("Bearer ")) != esperada }) {
+                            throw SessaoDaExclusaoMudou()
+                        }
+                    }
+                },
+            )
         }
         install(HttpTimeout) {
             connectTimeoutMillis = TIMEOUT_CONEXAO_MS
@@ -235,10 +274,11 @@ class ClienteSupabase(
                         codigo = CodigoErroAPI.SEM_REDE,
                         // Timeout da requisição ou do socket: a requisição já saiu, e o servidor pode ter feito o que se pediu. Falha ao conectar
                         // (ConnectTimeout, host, sem rota) nunca chegou lá: segue "sem_rede".
-                        codigoOriginal = if (causa is HttpRequestTimeoutException || causa is SocketTimeoutException) {
-                            ErroDaApi.CODIGO_TEMPO_ESGOTADO
-                        } else {
-                            "sem_rede"
+                        // A conexão que caiu depois de aberta também pode ter entregado o pedido.
+                        codigoOriginal = when (causa) {
+                            is HttpRequestTimeoutException, is SocketTimeoutException -> ErroDaApi.CODIGO_TEMPO_ESGOTADO
+                            is ConnectTimeoutException, is ConnectException, is NoRouteToHostException, is UnknownHostException -> "sem_rede"
+                            else -> ErroDaApi.CODIGO_CONEXAO_INTERROMPIDA
                         },
                         detalhes = null,
                         mensagemCrua = causa.message ?: "Falha de conectividade",
@@ -307,6 +347,26 @@ class ClienteSupabase(
             header("apikey", apiKey)
             header(HttpHeaders.Authorization, "Bearer $tokenDeAcesso")
         }.status
+
+    /**
+     * Pergunta ao Auth (`GET /auth/v1/user`) o que houve com a conta dona de [tokenDeAcesso]. Sem Auth automático: a conferência não
+     * renova nem encerra a sessão guardada. Nunca lança por falha de rede ou de resposta: sem certeza, [SituacaoDaConta.DESCONHECIDA].
+     */
+    suspend fun conferirConta(tokenDeAcesso: String): SituacaoDaConta = try {
+        val resposta = httpSemCredenciais.get(urlCompleta("/auth/v1/user")) {
+            header("apikey", apiKey)
+            header(HttpHeaders.Authorization, "Bearer $tokenDeAcesso")
+        }
+        when {
+            resposta.status.isSuccess() -> SituacaoDaConta.ATIVA
+            erroDaResposta(resposta).codigoOriginal == "user_not_found" -> SituacaoDaConta.APAGADA
+            else -> SituacaoDaConta.DESCONHECIDA
+        }
+    } catch (erro: CancellationException) {
+        throw erro
+    } catch (_: Exception) {
+        SituacaoDaConta.DESCONHECIDA
+    }
 
     /** Monta a URL de uma RPC do Supabase: `/rest/v1/rpc/<nome>` (POST escreve, GET lê). */
     fun urlRpc(nome: String): String = urlCompleta("/rest/v1/rpc/$nome")

@@ -36,6 +36,8 @@ import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.FilaDeTelemetria
 import br.com.frila.core.rede.RegistradorDeTelemetria
 import br.com.frila.core.rede.ServicoTelemetria
+import br.com.frila.core.rede.SessaoDaExclusaoMudou
+import br.com.frila.core.rede.SituacaoDaConta
 import br.com.frila.core.rede.contaDaSessaoParaTelemetria
 import kotlinx.coroutines.cancel
 import br.com.frila.core.rede.ClienteSupabase
@@ -251,8 +253,13 @@ val moduloRede = module {
     }
     single<GerenciadorConsentimentoCrashlytics> {
         getOrNull<Context>()?.let { contexto ->
-            GerenciadorConsentimentoCrashlyticsReal(contexto, firebase = get())
+            GerenciadorConsentimentoCrashlyticsReal(
+                contexto = contexto,
+                firebase = get(),
+                recursoHabilitado = BuildConfig.CRASHLYTICS_ATIVO,
+            )
         } ?: object : GerenciadorConsentimentoCrashlytics {
+            override val recursoHabilitado: Boolean = false
             override fun coletaAtiva(): Boolean = false
             override fun precisaPerguntar(): Boolean = false
             override fun definirConsentimento(concedido: Boolean) {}
@@ -261,7 +268,7 @@ val moduloRede = module {
     single {
         val consentimento = getOrNull<GerenciadorConsentimentoCrashlytics>()
         TelemetriaDeFalhas(
-            leitorColetaLigada = { consentimento?.coletaAtiva() ?: false },
+            leitorColetaLigada = { BuildConfig.CRASHLYTICS_ATIVO && (consentimento?.coletaAtiva() == true) },
             destino = getOrNull<DestinoDeFalhas>() ?: DestinoCrashlytics(),
         )
     }
@@ -311,6 +318,11 @@ val moduloRede = module {
     }
     single { ServicoDispositivo { get<GestorClienteKtor>().clienteAtual } }
     single { ServicoTurnos { get<GestorClienteKtor>().clienteAtual } }
+    factory {
+        val servico = get<ServicoTurnos>()
+        val armazenamento = get<ArmazenamentoDeSessao>()
+        get<CacheVagasDaSessao>().criarTurnos(armazenamento) { servico.listarMeusTurnos() }
+    }
     /**
      * A6.1: fila das ações sem rede (limpa com o cache da sessão) e o reenvio, com um envio por tipo. Enfileiram: o
      * check-in e o check-out (A6.2); as fatias seguintes (avaliação, cancelamentos, publicação) enfileiram o seu tipo.
@@ -483,6 +495,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         MeusTurnosViewModel(get(), filaDeAcoes = get(), quemRecebeDasVagas = get(),
+            repositorioTurnos = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             // Não há evento de telemetria para isto (o conjunto é fechado pelo contrato): só o log, com o id do turno e nada mais.
@@ -527,6 +540,8 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     /**
      * Exclusão de conta (RF25, UC16): só depois do sucesso do servidor a sessão local é limpa; uma
      * recusa (`409 administrador_unico`) deixa a conta de pé e a sessão valendo.
+     *
+     * A conta é a da sessão com que a tela foi aberta: o pedido só sai com o token dela e a limpeza só apaga a sessão dela.
      */
     viewModel {
         val servicoPerfil = get<ServicoPerfil>()
@@ -535,9 +550,20 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         val servicoMembros = get<ServicoMembros>()
         val servicoVagas = get<ServicoVagas>()
         val coordenadorDeLogout = get<CoordenadorDeLogout>()
+        val contaAtual = { contaDaSessaoParaTelemetria(coordenadorDeLogout.obterSessao()) }
+        val conta = contaAtual()
+        // O 401 de uma conta já excluída apaga a sessão guardada antes de a conferência rodar: o token do envio fica para ela.
+        var tokenDoEnvio: String? = null
+        val tokenDaConta = { coordenadorDeLogout.obterSessao()?.takeIf { conta != null && contaDaSessaoParaTelemetria(it) == conta }?.accessToken }
         ExclusaoDeContaViewModel(
-            excluir = { servicoPerfil.excluirConta() },
-            aoConcluir = { coordenadorDeLogout.limparSessao() },
+            excluir = {
+                // Sem sessão não apaga o token do pedido anterior: é com ele que a conferência ainda pode ser feita.
+                tokenDaConta()?.let { tokenDoEnvio = it }
+                servicoPerfil.excluirConta(conta ?: throw SessaoDaExclusaoMudou())
+            },
+            conferirConta = { (tokenDaConta() ?: tokenDoEnvio)?.let { servicoPerfil.conferirConta(it) } ?: SituacaoDaConta.DESCONHECIDA },
+            aoConcluir = { conta?.let(coordenadorDeLogout::encerrarContaExcluida) },
+            outraContaNoAparelho = { contaAtual().let { it != null && it != conta } },
             // Só lê, para a tela listar os turnos futuros que a exclusão cancela: do profissional, ou das casas do contratante.
             consultarTurnos = { consultarTurnosDaConta(servicoConta, servicoTurnos, servicoMembros, servicoVagas) },
             escopoDoPedido = get(named(ESCOPO_DA_EXCLUSAO)),
@@ -790,6 +816,8 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             carregarFuncoes = get<ServicoVagas>()::listarFuncoes,
             criarPerfil = perfil::criarPerfilProfissional,
             atualizarPerfil = perfil::atualizarPerfilProfissional,
+            // Sem perfil, a tela o cria já com o ponto base, como o iOS (#1434).
+            opcoesDePontoBase = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS.map { OpcaoDePontoBase(it.nome, it.centroide) },
         )
     }
     /**

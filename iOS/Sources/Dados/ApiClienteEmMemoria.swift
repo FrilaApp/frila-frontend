@@ -4236,7 +4236,10 @@ extension ApiClienteEmMemoria: ExclusaoDeContaPorta {
     }
 
     /// Sem olhar `sessaoAtiva`: os testes usam o dublê sem entrar antes.
-    public func contaDaSessao() async -> UUID? { conta?.id }
+    /// Como no servidor, quem entrou e ainda não se cadastrou tem identidade de sessão.
+    public func contaDaSessao() async -> UUID? { conta?.id ?? (sessaoAtiva ? Self.sessaoSemCadastro : nil) }
+
+    private static let sessaoSemCadastro = UUID(uuidString: "00000000-0000-0000-0000-0000000000aa")!
 
     public func temIdentidadeApple() async -> Bool {
         ProcessInfo.processInfo.arguments.contains("-FRILA_CONTA_COM_APPLE")
@@ -4249,7 +4252,7 @@ extension ApiClienteEmMemoria: ExclusaoDeContaPorta {
     }
 
     public func excluirConta(conta contaConfirmada: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta {
-        guard contaConfirmada == conta?.id else { throw SessaoDaExclusaoMudou() }
+        guard contaConfirmada == (await contaDaSessao()) else { throw SessaoDaExclusaoMudou() }
         let configurado = await ArmazenamentoCenarioExclusao.compartilhado.consumir(para: self)
 
         let argumentos = ProcessInfo.processInfo.arguments

@@ -1,4 +1,6 @@
-import { faixaDeAvisoDoValor, valorEmCentavos } from "../../servidor/contratante/publicar-vaga";
+import type { VagaPorChamada } from "../../servidor/contratante/chamadas";
+import { type CampoDaVaga, faixaDeAvisoDoValor, type ProblemaDoCampo, valorEmCentavos } from "../../servidor/contratante/publicar-vaga";
+import type { SaidaDaVaga } from "../../servidor/contratante/painel";
 import { textos } from "../../textos/pt-BR";
 
 /** Aviso não bloqueante para o campo de valor digitado (B-124). */
@@ -7,6 +9,12 @@ export function avisoDoValor(bruto: string): string | undefined {
   if (faixa === "baixo") return textos.contratante.publicar.avisos.valorBaixo;
   if (faixa === "alto") return textos.contratante.publicar.avisos.valorAlto;
   return undefined;
+}
+
+/** O texto do campo que faltou ou que o servidor recusou. O nome com telefone não é falta: a pessoa precisa saber o que tirar. */
+export function textoDoCampoRecusado(campo: CampoDaVaga, problema: ProblemaDoCampo): string {
+  const { erros } = textos.contratante.publicar;
+  return campo === "responsavel_local" && problema === "invalido" ? erros.responsavelRecusado : erros[campo];
 }
 
 /** Troca `{chave}` pelos valores: o catálogo guarda só texto, a tela põe os números. */
@@ -21,6 +29,21 @@ export function enviandoEste(navegacao: { formData?: FormData }, intencao: strin
   const enviado = navegacao.formData;
   if (!enviado || enviado.get("intencao") !== intencao) return false;
   return candidatura === undefined || enviado.get("candidatura_id") === candidatura;
+}
+
+/** O que houve por último: a espera por uma resposta, quem aceitou e saiu, ou a chamada enviada depois dessa saída. */
+export function fraseDaChamada(vaga: VagaPorChamada | null, saida: SaidaDaVaga | null): string {
+  const t = textos.contratante.painel.porChamada;
+  const andamento = vaga?.andamento;
+  if (saida && (!andamento || (andamento.situacao !== "aberta" && Date.parse(andamento.enviadaEm) < Date.parse(saida.em)))) return t.saiu[saida.causa];
+  return andamento ? preencher(t[andamento.situacao], { nomes: new Intl.ListFormat("pt-BR").format(andamento.nomes) }) : t.semNinguem;
+}
+
+/** Sem ninguém vendo a vaga, diz isso e só manda fazer o que o servidor ainda aceita. `null`: há chamada aberta, ou não deu para saber. */
+export function oQueFazerSemNinguem(vaga: VagaPorChamada | null): string | null {
+  const t = textos.contratante.painel.porChamada;
+  if (!vaga?.ninguemVe) return null;
+  return !vaga.podePublicar ? t.ninguemVe : vaga.podeChamar ? t.chameOuPublique : t.publique;
 }
 
 /** "Republicar 1 lugar" no singular, "Republicar 2 lugares" no plural: cada forma é uma frase do catálogo. */

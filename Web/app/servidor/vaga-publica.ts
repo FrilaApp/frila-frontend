@@ -1,6 +1,6 @@
 /**
  * A vaga pelo link, sem login (vaga_publica): só os campos publicáveis. A web chama SEM o token de quem entrou,
- * só com a chave publicável. Endereço exato e contato nunca saem por aqui (decisão do Cauê): só para quem foi aceito.
+ * só com a chave publicável. Endereço exato e contato nunca saem por aqui (decisão do Cauê).
  */
 import type { components } from "../contrato/tipos.gerado";
 import type { Api } from "./api";

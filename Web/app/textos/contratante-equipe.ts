@@ -7,7 +7,7 @@ export const contratanteEquipe = {
   vazioTitulo: "Ninguém na equipe ainda",
   vazioMensagem: "Inclua um profissional a partir de um turno que ele já cumpriu aqui.",
   remover: "Remover da equipe",
-  efeitoRemocao: "{nome} deixa de receber as vagas desta casa além de 15 km. Sem penalidade nem aviso.",
+  efeitoRemocao: "Se você remover, {nome} deixa de receber as vagas desta casa além de 15 km. Sem penalidade nem aviso.",
   removendo: "Removendo…",
   removido: "Removido da equipe.",
   incluir: "Incluir na equipe",

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import {
@@ -16,7 +17,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-vaga";
-import { avisoDoValor } from "./comum";
+import { avisoDoValor, textoDoCampoRecusado } from "./comum";
 
 const t = textos.contratante.publicar;
 type Erros = Partial<Record<CampoDaVaga, string>> & { geral?: string };
@@ -78,7 +79,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     case "sem_sessao":
       throw redirect("/entrar");
     case "campo":
-      return volta({ [resultado.campo]: t.erros[resultado.campo] });
+      return volta({ [resultado.campo]: textoDoCampoRecusado(resultado.campo, resultado.tipo) });
     case "horario_invalido":
       return volta({ dia: t.erros.horarioInvalido });
     case "selecao_sem_antecedencia":
@@ -122,6 +123,7 @@ const VAZIO: ValoresDaVaga = {
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PublicarVaga({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
+  const formulario = useFocoNoErro(actionData);
   const erros = actionData?.erros ?? {};
   const valores = actionData?.valores ?? VAZIO;
   const { casa, grupos } = loaderData;
@@ -143,7 +145,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <Form method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
         <Aviso id="erro-geral" texto={erros.geral} />
@@ -256,7 +258,10 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
 
         <label className={classeDoRotulo}>
           {t.observacoes}
-          <textarea name="observacoes" rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(erros, "observacoes")} />
+          <span id="ajuda-observacoes" className="text-sm font-normal text-tinta-suave">
+            {t.ajudaDasObservacoes}
+          </span>
+          <textarea name="observacoes" rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(erros, "observacoes", "ajuda-observacoes")} />
           <Aviso id="erro-observacoes" texto={erros.observacoes} />
         </label>
 

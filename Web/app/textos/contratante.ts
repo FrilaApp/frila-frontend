@@ -15,6 +15,7 @@ export const contratante = {
     oculta: "Oculta pela Equipe Frila",
     situacao: {
       publicada: "Abertas",
+      por_chamada: "Só por chamada",
       preenchida: "Completas",
       encerrada: "Encerradas",
       cancelada: "Canceladas",
@@ -24,6 +25,29 @@ export const contratante = {
       preenchida: "Completa",
       encerrada: "Encerrada",
       cancelada: "Cancelada",
+    },
+    // Vaga que nasceu de "Chamar": só quem foi chamado a vê.
+    porChamada: {
+      rotulo: "Chamada direta",
+      aberta: "Esperando a resposta de {nomes}.",
+      recusada: "{nomes} recusou a chamada.",
+      expirada: "{nomes} não respondeu a tempo.",
+      cancelada: "A chamada para {nomes} foi cancelada.",
+      // Quem aceitou e depois saiu, pela causa que o servidor informa. O nome fica na lista de lugares.
+      // "A pessoa saiu do turno" e `chameOuPublique` são os mesmos do aviso que o celular da casa recebe.
+      saiu: {
+        profissional: "A pessoa saiu do turno.",
+        estabelecimento: "A casa tirou a pessoa deste turno.",
+        reabertura_por_atraso: "A pessoa não chegou, e a casa reabriu a vaga.",
+        no_show_sem_checkin: "A pessoa não registrou a chegada.",
+        outro: "A pessoa saiu do turno.",
+      },
+      chameOuPublique: "Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.",
+      // A menos de 2 horas do início o servidor não aceita chamada nova; perto do fim, nem publicar.
+      publique: "Ninguém está vendo esta vaga. Publique para todos: já não dá tempo de chamar outra pessoa.",
+      ninguemVe: "Ninguém está vendo esta vaga, e já não dá tempo de chamar nem de publicar.",
+      semNinguem: "Ninguém confirmado.",
+      explicacao: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.",
     },
     semCasa: "Sua conta ainda não tem uma casa cadastrada. Cadastre a casa para publicar vagas.",
     perfilProfissional: "Esta área é de quem contrata. A sua conta é de profissional.",
@@ -62,6 +86,7 @@ export const contratante = {
     exigeMaterialProprio: "O profissional leva o próprio material",
     traje: "Traje (opcional)",
     observacoes: "Observações (opcional)",
+    ajudaDasObservacoes: "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.",
     publicar: "Publicar",
     publicando: "Publicando…",
     funcoesIndisponiveis: "Não deu para carregar as funções agora. Recarregue a página.",
@@ -74,6 +99,8 @@ export const contratante = {
       posicoes: "Informe de 1 a 200 pessoas.",
       modo: "Escolha como preencher a vaga.",
       responsavel_local: "Diga quem recebe o profissional no local.",
+      // O servidor não publica contato: a casa e o profissional se falam pelo Frila.
+      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @, Pix nem termos que não podem ser publicados.",
       traje: "Este texto não pode ser publicado. Reescreva o traje.",
       observacoes: "Este texto não pode ser publicado. Reescreva as observações.",
       horarioInvalido: "O turno precisa ser no futuro, e o fim depois do início.",
@@ -115,6 +142,7 @@ export const contratante = {
     semHistorico: "Sem histórico",
     turnosRealizados: "Turnos realizados: {n}",
     comparecimento: "Compareceu a {porcento}% de {n} turnos",
+    comparecimentoUm: "Compareceu a {porcento}% de 1 turno",
     chegouEm: "Candidatou-se em {quando}",
     escolher: "Escolher",
     escolhendo: "Escolhendo…",
@@ -134,7 +162,8 @@ export const contratante = {
   acoes: {
     cancelarTitulo: "Cancelar a vaga",
     cancelarAjuda: "Os lugares abertos e os confirmados são cancelados, e quem estava confirmado é avisado. Ninguém leva falta.",
-    motivo: "Motivo (quem estava confirmado vê)",
+    // O profissional não lê este texto: o contrato não o devolve ("sem texto livre, para os dois lados").
+    motivo: "Motivo do cancelamento",
     cancelar: "Cancelar a vaga",
     cancelando: "Cancelando…",
     cancelada: "Vaga cancelada. Quem estava confirmado foi avisado.",

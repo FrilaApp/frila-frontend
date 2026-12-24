@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -263,24 +266,53 @@ private fun FileiraDeChips(conteudo: androidx.compose.foundation.lazy.LazyListSc
 @Composable
 private fun CabecalhoDaLista(estado: EstadoFeed) {
     val cores = FrilaTema.cores
-    Row(
+    val mostrarContagem = estado.status == StatusFeed.SUCESSO && estado.vagas.isNotEmpty()
+    Layout(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = FrilaEspacamento.grupo, end = FrilaEspacamento.grupo, top = FrilaEspacamento.bloco),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (estado.emCache) "Vagas salvas" else "Vagas abertas",
-            style = FrilaTipo.apoio,
-            color = cores.tintaSuave,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        if (estado.status == StatusFeed.SUCESSO && estado.vagas.isNotEmpty()) {
+        content = {
             Text(
-                text = textoDaContagem(estado.vagas.size, estado.haMaisPaginas),
+                text = if (estado.emCache) "Vagas salvas" else "Vagas abertas",
                 style = FrilaTipo.apoio,
                 color = cores.tintaSuave,
             )
+            if (mostrarContagem) {
+                Text(
+                    text = textoDaContagem(estado.vagas.size, estado.haMaisPaginas),
+                    style = FrilaTipo.apoio,
+                    color = cores.tintaSuave,
+                )
+            }
+        },
+    ) { mensuraveis, restricoes ->
+        val soltas = restricoes.copy(minWidth = 0)
+        val titulo = mensuraveis[0].measure(soltas)
+        val contagemMensuravel = mensuraveis.getOrNull(1)
+        val contagem = contagemMensuravel?.measure(soltas)
+        val espacoHorizontal = FrilaEspacamento.item.roundToPx()
+        val espacoVertical = FrilaEspacamento.junto.roundToPx()
+        val cabeNaMesmaLinha = contagem != null &&
+            mensuraveis[0].maxIntrinsicWidth(Int.MAX_VALUE) +
+            espacoHorizontal +
+            contagemMensuravel.maxIntrinsicWidth(Int.MAX_VALUE) <= restricoes.maxWidth
+
+        if (contagem == null) {
+            layout(restricoes.maxWidth, titulo.height) {
+                titulo.placeRelative(0, 0)
+            }
+        } else if (cabeNaMesmaLinha) {
+            val altura = maxOf(titulo.height, contagem.height)
+            layout(restricoes.maxWidth, altura) {
+                titulo.placeRelative(0, (altura - titulo.height) / 2)
+                contagem.placeRelative(restricoes.maxWidth - contagem.width, (altura - contagem.height) / 2)
+            }
+        } else {
+            val altura = titulo.height + espacoVertical + contagem.height
+            layout(restricoes.maxWidth, altura) {
+                titulo.placeRelative(0, 0)
+                contagem.placeRelative(0, titulo.height + espacoVertical)
+            }
         }
     }
 }
@@ -330,6 +362,19 @@ internal const val TEXTO_CARREGANDO_MAIS = "Carregando mais vagas"
 internal const val TAG_CARREGAR_MAIS = "feed-carregar-mais"
 internal const val TAG_CARREGANDO_MAIS = "feed-carregando-mais"
 
+/** A faixa escolhida em tinta e o resto da barra em borda: com as cores padrão do Material, a barra ficava inteira preta (T49). */
+@Composable
+internal fun coresDaFaixaDeValor(): SliderColors {
+    val cores = FrilaTema.cores
+    return SliderDefaults.colors(
+        thumbColor = cores.tinta,
+        activeTrackColor = cores.tinta,
+        activeTickColor = cores.borda,
+        inactiveTrackColor = cores.borda,
+        inactiveTickColor = cores.tintaSuave,
+    )
+}
+
 /** Folha dos filtros adicionais do RF05/RF10/RN01. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -359,7 +404,7 @@ fun FiltrosAvancadosVagas(
             // RF05/RN01: RangeSlider para faixa de remuneração líquida por hora
             val minFormatado = faixaRemuneracaoHora.minima.roundToInt()
             val maxFormatado = faixaRemuneracaoHora.maxima.roundToInt()
-            RotuloDeGrupo(texto = "Remuneração por hora (líquida)")
+            RotuloDeGrupo(texto = "Valor por hora")
             Text(
                 text = "R$ $minFormatado/h a R$ $maxFormatado/h",
                 style = FrilaTipo.apoio,
@@ -372,14 +417,15 @@ fun FiltrosAvancadosVagas(
                 },
                 valueRange = FaixaRemuneracaoHora.LIMITE_MINIMO..FaixaRemuneracaoHora.LIMITE_MAXIMO,
                 steps = 25,
+                colors = coresDaFaixaDeValor(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
-                        contentDescription = "Faixa de remuneração de R$ $minFormatado por hora até R$ $maxFormatado por hora"
+                        contentDescription = "Faixa de valor de R$ $minFormatado por hora até R$ $maxFormatado por hora"
                     },
             )
 
-            RotuloDeGrupo(texto = "Remuneração mínima", modifier = Modifier.padding(top = FrilaEspacamento.item))
+            RotuloDeGrupo(texto = "Valor mínimo", modifier = Modifier.padding(top = FrilaEspacamento.item))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 FiltroRemuneracao.entries.forEach { filtro ->
                     val selecionado = filtroRemuneracao == filtro

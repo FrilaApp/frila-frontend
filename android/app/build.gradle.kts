@@ -28,10 +28,21 @@ val releaseKeystorePath: String? = System.getenv("FRILA_RELEASE_KEYSTORE_PATH")
 val releaseKeystorePassword: String? = System.getenv("FRILA_RELEASE_KEYSTORE_PASSWORD")
 val releaseKeyAlias: String? = System.getenv("FRILA_RELEASE_KEY_ALIAS")
 val releaseKeyPassword: String? = System.getenv("FRILA_RELEASE_KEY_PASSWORD")
-val temKeystoreDeRelease: Boolean = !releaseKeystorePath.isNullOrBlank() &&
-    !releaseKeystorePassword.isNullOrBlank() &&
-    !releaseKeyAlias.isNullOrBlank() &&
-    !releaseKeyPassword.isNullOrBlank()
+val variaveisAssinaturaRelease: Map<String, String?> = linkedMapOf(
+    "FRILA_RELEASE_KEYSTORE_PATH" to releaseKeystorePath,
+    "FRILA_RELEASE_KEYSTORE_PASSWORD" to releaseKeystorePassword,
+    "FRILA_RELEASE_KEY_ALIAS" to releaseKeyAlias,
+    "FRILA_RELEASE_KEY_PASSWORD" to releaseKeyPassword,
+)
+val variaveisAssinaturaFaltando: List<String> =
+    variaveisAssinaturaRelease.filterValues { it.isNullOrBlank() }.keys.toList()
+val assinaturaReleaseParcial: Boolean =
+    variaveisAssinaturaFaltando.isNotEmpty() && variaveisAssinaturaFaltando.size < variaveisAssinaturaRelease.size
+val exigeAssinaturaRelease: Boolean = (
+    project.findProperty("frila.exigeAssinaturaRelease") as? String
+        ?: System.getenv("FRILA_EXIGE_ASSINATURA_RELEASE")
+)?.trim()?.equals("true", ignoreCase = true) == true
+val temKeystoreDeRelease: Boolean = variaveisAssinaturaFaltando.isEmpty()
 
 // Smoke test no emulador na CI (Cartão 7ekYEzOl): para poder instalar e executar o APK de release
 // minificado no emulador Linux da CI sem expor keystore oficial de produção, permitimos assinar com debug
@@ -44,6 +55,11 @@ val assinarReleaseComDebugParaSmoke: Boolean = (
 // Login por documento só em build explicitamente habilitado; OFF por padrão.
 val loginDocumentoAtivo: Boolean = (
     project.findProperty("frila.loginDocumento") as? String ?: System.getenv("FRILA_LOGIN_DOCUMENTO")
+)?.trim()?.equals("true", ignoreCase = true) == true
+
+// Coleta de relatórios de falha (Crashlytics + tela de consentimento) desligada por padrão até a Política 1.8.
+val crashlyticsAtivo: Boolean = (
+    project.findProperty("frila.crashlyticsAtivo") as? String ?: System.getenv("FRILA_CRASHLYTICS_ATIVO")
 )?.trim()?.equals("true", ignoreCase = true) == true
 
 // Opt-in exclusivo do Google em Release (distinta de flag remota; OFF por padrão).
@@ -128,10 +144,33 @@ val conferirSupabaseDoRelease = tasks.register("conferirSupabaseDoRelease") {
         }
     }
 }
+val conferirAssinaturaDoRelease = tasks.register("conferirAssinaturaDoRelease") {
+    description = "Impede AAB/APK de release silenciosamente sem assinatura quando há configuração parcial ou assinatura obrigatória."
+    val parcial = assinaturaReleaseParcial
+    val exige = exigeAssinaturaRelease
+    val faltando = variaveisAssinaturaFaltando
+    val caminhoKeystore = releaseKeystorePath?.trim().orEmpty()
+    val temKeystore = temKeystoreDeRelease
+    doLast {
+        if (parcial || (exige && !temKeystore)) {
+            val motivo = if (parcial) "configuração parcial de assinatura" else "FRILA_EXIGE_ASSINATURA_RELEASE=true"
+            throw GradleException(
+                "Assinatura de release incompleta ($motivo). Faltam: ${faltando.joinToString(", ")}.",
+            )
+        }
+        if (temKeystore && !file(caminhoKeystore).isFile) {
+            throw GradleException(
+                "Assinatura de release inválida: arquivo apontado por FRILA_RELEASE_KEYSTORE_PATH não encontrado.",
+            )
+        }
+    }
+}
 tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(conferirSupabaseDoDebug) }
 // Inclui os tipos de release do plugin de baseline profile (nonMinifiedRelease, benchmarkRelease).
 tasks.matching { it.name.startsWith("pre") && it.name.endsWith("ReleaseBuild") }
     .configureEach { dependsOn(conferirSupabaseDoRelease) }
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }
+    .configureEach { dependsOn(conferirAssinaturaDoRelease) }
 
 android {
     namespace = "br.com.frila.app"
@@ -196,6 +235,7 @@ android {
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseProdChave))
             buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", loginSocialReleaseAtivo.toString())
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
         }
         debug {
             isMinifyEnabled = false
@@ -203,6 +243,7 @@ android {
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseDevChave))
             buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", "false")
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
         }
     }
 

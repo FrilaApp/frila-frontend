@@ -3,6 +3,7 @@ package br.com.frila.app.falhas
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import br.com.frila.app.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -169,5 +170,113 @@ class ConsentimentoCrashlyticsTest {
         assertTrue(consentimento.coletaAtiva())
         consentimento.definirConsentimento(false)
         assertFalse(consentimento.coletaAtiva())
+    }
+
+    @Test
+    fun `chave CRASHLYTICS_ATIVO sai desligada por padrao no build`() {
+        assertFalse("CRASHLYTICS_ATIVO deve ser false por padrão", BuildConfig.CRASHLYTICS_ATIVO)
+    }
+
+    @Test
+    fun `chave desligada em instalacao nova nunca pergunta, nao liga coleta e limpa pendentes na abertura`() {
+        val firebase = FirebaseEspiao()
+        val consentimento = GerenciadorConsentimentoCrashlyticsReal(
+            contexto = contexto,
+            firebase = firebase,
+            versaoTexto = "1.8",
+            recursoHabilitado = false,
+        )
+
+        assertFalse(consentimento.recursoHabilitado)
+        assertFalse(consentimento.coletaAtiva())
+        assertFalse(consentimento.precisaPerguntar())
+
+        assertTrue(RelatorioDeFalhas.iniciarSeConfigurado(consentimento.coletaAtiva(), firebase))
+        assertEquals(
+            listOf("definirColetaAtiva:false", "apagarRelatoriosPendentes"),
+            firebase.operacoes,
+        )
+
+        firebase.operacoes.clear()
+        consentimento.definirConsentimento(true)
+        assertFalse("Com a chave desligada, definirConsentimento(true) não pode ligar a coleta", consentimento.coletaAtiva())
+        assertEquals(
+            listOf("definirColetaAtiva:false", "apagarRelatoriosPendentes"),
+            firebase.operacoes,
+        )
+
+        var enviou = false
+        val telemetria = TelemetriaDeFalhas(
+            leitorColetaLigada = { consentimento.coletaAtiva() },
+            destino = object : DestinoDeFalhas {
+                override fun gravar(codigo: String, rpc: String, duracaoNs: Long) { enviou = true }
+            },
+        )
+        telemetria.registrarErroDaApi("erro_interno", "minha_conta", 10L)
+        assertFalse(enviou)
+    }
+
+    @Test
+    fun `chave desligada para quem ja tinha aceitado antes forca false no SDK e apaga pendentes na abertura`() {
+        val prefs = contexto.getSharedPreferences(GerenciadorConsentimentoCrashlytics.ARQUIVO_PREFERENCIAS, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean(GerenciadorConsentimentoCrashlytics.CHAVE_CONSENTIMENTO, true)
+            .putString(GerenciadorConsentimentoCrashlytics.CHAVE_VERSAO_TEXTO, "1.8")
+            .putString(GerenciadorConsentimentoCrashlytics.CHAVE_DATA_HORA, "2026-12-20T12:00:00Z")
+            .commit()
+
+        val firebase = FirebaseEspiao()
+        val consentimento = GerenciadorConsentimentoCrashlyticsReal(
+            contexto = contexto,
+            firebase = firebase,
+            versaoTexto = "1.8",
+            recursoHabilitado = false,
+        )
+
+        assertFalse("Mesmo com aceite gravado no aparelho, coletaAtiva deve ser false", consentimento.coletaAtiva())
+        assertFalse("Mesmo com aceite gravado, não deve abrir a tela", consentimento.precisaPerguntar())
+
+        assertTrue(RelatorioDeFalhas.iniciarSeConfigurado(consentimento.coletaAtiva(), firebase))
+        assertEquals(
+            listOf("definirColetaAtiva:false", "apagarRelatoriosPendentes"),
+            firebase.operacoes,
+        )
+
+        var enviou = false
+        val telemetria = TelemetriaDeFalhas(
+            leitorColetaLigada = { consentimento.coletaAtiva() },
+            destino = object : DestinoDeFalhas {
+                override fun gravar(codigo: String, rpc: String, duracaoNs: Long) { enviou = true }
+            },
+        )
+        telemetria.registrarErroDaApi("erro_interno", "meus_turnos", 42L)
+        assertFalse(enviou)
+    }
+
+    @Test
+    fun `chave desligada para quem ja tinha recusado ou com troca de versao nunca abre tela e forca false`() {
+        val prefs = contexto.getSharedPreferences(GerenciadorConsentimentoCrashlytics.ARQUIVO_PREFERENCIAS, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean(GerenciadorConsentimentoCrashlytics.CHAVE_CONSENTIMENTO, false)
+            .putString(GerenciadorConsentimentoCrashlytics.CHAVE_VERSAO_TEXTO, "1.7")
+            .putString(GerenciadorConsentimentoCrashlytics.CHAVE_DATA_HORA, "2026-11-17T10:00:00Z")
+            .commit()
+
+        val firebase = FirebaseEspiao()
+        val consentimento = GerenciadorConsentimentoCrashlyticsReal(
+            contexto = contexto,
+            firebase = firebase,
+            versaoTexto = "1.8",
+            recursoHabilitado = false,
+        )
+
+        assertFalse(consentimento.coletaAtiva())
+        assertFalse("Troca de versão do texto com chave desligada não pode abrir a tela", consentimento.precisaPerguntar())
+
+        assertTrue(RelatorioDeFalhas.iniciarSeConfigurado(consentimento.coletaAtiva(), firebase))
+        assertEquals(
+            listOf("definirColetaAtiva:false", "apagarRelatoriosPendentes"),
+            firebase.operacoes,
+        )
     }
 }

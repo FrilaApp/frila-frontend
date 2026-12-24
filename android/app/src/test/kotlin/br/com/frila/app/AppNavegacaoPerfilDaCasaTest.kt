@@ -83,6 +83,7 @@ class AppNavegacaoPerfilDaCasaTest {
                         viewModel { (vagaId: String) ->
                             AberturaDeVagaViewModel(vagaId, buscarDetalhe = { vagaDoServidor(vagaId) }, escopo = escopo)
                         }
+                        bloqueioDeAlvoDeTeste()
                         viewModel { params -> DetalheVagaViewModel(params.get(), servico, detalhe = params.getOrNull(), escopo = escopo) }
                         viewModel { (id: String) ->
                             PerfilPublicoViewModel(id = id, buscar = { perfisPedidos += it; casaDeTeste(it) }, escopo = escopo)

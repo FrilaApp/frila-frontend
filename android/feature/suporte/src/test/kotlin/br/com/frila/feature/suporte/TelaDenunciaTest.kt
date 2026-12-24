@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -128,7 +129,7 @@ class TelaDenunciaTest {
     }
 
     @Test
-    fun motivosSaoUmGrupoDeRadioComAssedioSelecionadoEAlvoMinimo() {
+    fun motivosSaoUmGrupoDeRadioSemNenhumMarcadoEComAlvoMinimo() {
         montar()
 
         MotivoDenuncia.entries.forEach { motivo ->
@@ -136,16 +137,18 @@ class TelaDenunciaTest {
                 .performScrollTo()
                 .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertIsNotSelected()
         }
-        rule.onNodeWithText(TextosSuporte.nome(MotivoDenuncia.ASSEDIO)).assertIsSelected()
+        rule.onNodeWithText("Escolha um motivo para continuar.").assertIsDisplayed()
 
         rule.onNodeWithText(TextosSuporte.nome(MotivoDenuncia.DISCRIMINACAO)).performClick()
 
         rule.onNodeWithText(TextosSuporte.nome(MotivoDenuncia.DISCRIMINACAO)).assertIsSelected()
+        rule.onNodeWithText("Escolha um motivo para continuar.").assertDoesNotExist()
     }
 
     @Test
-    fun enviarSoHabilitaComRelatoDeDezCaracteresOuMais() {
+    fun enviarSoHabilitaComMotivoERelatoDeDezCaracteresOuMais() {
         val c = montar()
 
         rule.onNodeWithText(TextosSuporte.ENVIAR).assertIsNotEnabled()
@@ -155,6 +158,8 @@ class TelaDenunciaTest {
         rule.onNodeWithText(TextosSuporte.ENVIAR).assertIsNotEnabled()
 
         rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)).performTextInput("0")
+        rule.onNodeWithText(TextosSuporte.ENVIAR).assertIsNotEnabled()
+        rule.onNodeWithText(TextosSuporte.nome(MotivoDenuncia.OUTRO)).performScrollTo().performClick()
         rule.onNodeWithText(TextosSuporte.RELATO_VALIDO).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosSuporte.ENVIAR).assertIsEnabled().performClick()
 
@@ -179,14 +184,14 @@ class TelaDenunciaTest {
 
     @Test
     fun enviandoDesabilitaOBotaoEMostraProgresso() {
-        montar(EstadoDenuncia(relato = "relato bem comprido", enviando = true))
+        montar(EstadoDenuncia(motivo = MotivoDenuncia.ASSEDIO, relato = "relato bem comprido", enviando = true))
 
         rule.onNodeWithText(TextosSuporte.ENVIANDO).assertIsNotEnabled()
     }
 
     @Test
     fun erroDeEnvioApareceEOBotaoContinuaDisponivelParaNovaTentativa() {
-        montar(EstadoDenuncia(relato = "relato bem comprido", erroDenuncia = TextosSuporte.ERRO_SEM_REDE))
+        montar(EstadoDenuncia(motivo = MotivoDenuncia.ASSEDIO, relato = "relato bem comprido", erroDenuncia = TextosSuporte.ERRO_SEM_REDE))
 
         rule.onNodeWithText(TextosSuporte.ERRO_SEM_REDE).assertIsDisplayed()
         rule.onNodeWithText(TextosSuporte.ENVIAR).assertIsEnabled()

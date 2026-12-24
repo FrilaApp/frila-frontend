@@ -2,7 +2,6 @@ package br.com.frila.feature.entrada.cadastro
 
 import br.com.frila.core.dominio.modelo.DataCivil
 import br.com.frila.core.dominio.regra.ValidadorCpf
-import br.com.frila.core.dominio.regra.ValidadorMaioridade
 
 /** Mensagem fixa de recusa por idade (RN20) — nunca varia por locale ou texto solto na tela. */
 const val MENSAGEM_MENOR_DE_IDADE = "O Frila é exclusivo para maiores de 18 anos."
@@ -38,7 +37,10 @@ data class EstadoCadastro(
     val loginDocumentoAtivo: Boolean = false,
     val nome: String = "",
     val cpf: String = "",
+    val nascimentoDigitos: String = "",
     val nascimento: DataCivil? = null,
+    /** `false` só quando há data de nascimento preenchida e ela indica menor de idade (RN20). */
+    val nascimentoValido: Boolean = true,
     val aceitouTermos: Boolean = false,
     val erro: String? = null,
     val concluido: Boolean = false,
@@ -47,10 +49,6 @@ data class EstadoCadastro(
 ) {
     val exigeCpf: Boolean
         get() = !loginDocumentoAtivo || perfil == PerfilDaConta.PROFISSIONAL
-
-    /** `false` só quando há data de nascimento preenchida e ela indica menor de idade (RN20). */
-    val nascimentoValido: Boolean
-        get() = nascimento?.let { ValidadorMaioridade.ehMaiorDeIdade(it) } ?: true
 
     /** `false` quando CPF com 11 dígitos possui dígitos verificadores inválidos. */
     val cpfValido: Boolean

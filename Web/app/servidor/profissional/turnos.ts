@@ -75,3 +75,11 @@ export async function desistirDoTurno(api: Api | null, posicaoId: string, motivo
     return { ok: false, motivo: "indisponivel" };
   }
 }
+
+/**
+ * Por que o turno caiu e se contou como falta, para a pessoa que ia trabalhar. Só com o que o servidor disse: sem
+ * `cancelamento` (servidor antigo), a tela fica com "Cancelado". O motivo escrito pela casa não vem para este lado.
+ */
+export function cancelamentoDoTurno(turno: Turno): { causa: NonNullable<Turno["cancelamento"]>["causa"]; falta: boolean } | null {
+  return turno.estado === "cancelada" && turno.cancelamento ? { causa: turno.cancelamento.causa, falta: turno.cancelamento.falta } : null;
+}

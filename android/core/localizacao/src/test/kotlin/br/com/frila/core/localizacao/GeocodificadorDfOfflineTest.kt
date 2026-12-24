@@ -12,11 +12,20 @@ import org.junit.jupiter.params.provider.CsvSource
 class GeocodificadorDfOfflineTest {
 
     @Test
-    fun `todas as 35 RAs oficiais do DF estao cadastradas com numeros e nomes unicos`() {
+    fun `todas as 37 RAs oficiais do DF estao cadastradas com numeros e nomes unicos`() {
         val regioes = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS
-        assertEquals(35, regioes.size)
-        assertEquals(35, regioes.map { it.numero }.distinct().size)
-        assertEquals(35, regioes.map { it.nome }.distinct().size)
+        assertEquals(37, regioes.size)
+        assertEquals((1..37).toList(), regioes.map { it.numero })
+        assertEquals(37, regioes.map { it.nome }.distinct().size)
+        assertEquals(listOf("26 de Setembro", "Ponte Alta"), regioes.takeLast(2).map { it.nome })
+    }
+
+    @Test
+    fun `as duas regioes novas nao mudam em que regiao um ponto cai`() {
+        // O centro delas é o da região de origem: perto dele, ou longe dos polos, o ponto continua na região que já valia.
+        assertEquals("Gama", GeocodificadorDfOffline.resolverRegiaoAdministrativa(Coordenada(-16.007747, -48.068407)))
+        assertEquals("Vicente Pires", GeocodificadorDfOffline.resolverRegiaoAdministrativa(Coordenada(-15.801599, -48.030065)))
+        assertEquals("Recanto das Emas", GeocodificadorDfOffline.resolverRegiaoAdministrativa(Coordenada(-15.960000, -48.090000)))
     }
 
     @ParameterizedTest

@@ -14,6 +14,8 @@ import br.com.frila.core.rede.EventoDeTelemetria
 import java.io.IOException
 import java.time.Instant
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.RepositorioTurnos
+import br.com.frila.core.rede.ResultadoTurnos
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.TurnoDto
 import java.time.Clock
@@ -54,6 +56,8 @@ class MeusTurnosViewModel(
     private val registrarLinhaDescartada: (turnoId: String) -> Unit = {},
     /** O responsável do local de cada vaga agendada, lido por `detalhe_vaga` e guardado na sessão. Sem ele, nada é lido. */
     private val quemRecebeDasVagas: QuemRecebeDasVagas? = null,
+    /** T-008: cache offline de turnos por conta (só sem rede, expira 24 h após o fim, apaga ao sair/trocar). */
+    private val repositorioTurnos: RepositorioTurnos? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -62,7 +66,12 @@ class MeusTurnosViewModel(
     val estado: StateFlow<EstadoMeusTurnos> = _estado.asStateFlow()
 
     private var contaObservada = contaAtual()
-    init { filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { reconciliarComAFila() } } } }
+    init {
+        repositorioTurnos?.observarInvalidacao {
+            _estado.update { EstadoMeusTurnos(status = StatusMeusTurnos.VAZIO) }
+        }
+        filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { reconciliarComAFila() } } }
+    }
 
     private fun reconciliarComAFila() {
         val fila = filaDeAcoes ?: return
@@ -105,11 +114,15 @@ class MeusTurnosViewModel(
         } catch (_: IOException) { false }
     }
 
+    private suspend fun lerTurnos(): ResultadoTurnos =
+        repositorioTurnos?.listar() ?: ResultadoTurnos(servicoTurnos.listarMeusTurnos(), emCache = false)
+
     fun carregar(): Job {
         _estado.update { it.copy(status = StatusMeusTurnos.CARREGANDO, mensagemErro = null) }
         return escopoDeTrabalho.launch {
             try {
-                val turnos = servicoTurnos.listarMeusTurnos()
+                val resultado = lerTurnos()
+                val turnos = resultado.turnos
                 val agendados = agendadosDe(turnos)
                 val historicoCompleto = itensDe(turnos, ESTADOS_HISTORICO)
 
@@ -119,9 +132,12 @@ class MeusTurnosViewModel(
                         agendados = agendados,
                         historicoCompleto = historicoCompleto,
                         paginaHistorico = 1,
+                        emCache = resultado.emCache,
                     )
                 }
-                completarQuemRecebe(agendados) // depois de a lista aparecer: o detalhe não atrasa a tela
+                if (!resultado.emCache) {
+                    completarQuemRecebe(agendados) // depois de a lista aparecer: o detalhe não atrasa a tela
+                }
             } catch (erro: ErroDaApi) {
                 _estado.update { it.copy(status = StatusMeusTurnos.ERRO, mensagemErro = mensagemDeErro(erro)) }
             } catch (erro: CancellationException) {
@@ -191,7 +207,8 @@ class MeusTurnosViewModel(
     fun atualizarSemPiscar(): Job = escopoDeTrabalho.launch {
         if (!comListaNaTela()) return@launch
         try {
-            val turnos = servicoTurnos.listarMeusTurnos()
+            val resultado = lerTurnos()
+            val turnos = resultado.turnos
             val agendados = agendadosDe(turnos)
             val historicoCompleto = itensDe(turnos, ESTADOS_HISTORICO)
             _estado.update {
@@ -201,9 +218,12 @@ class MeusTurnosViewModel(
                     status = if (turnos.isEmpty()) StatusMeusTurnos.VAZIO else StatusMeusTurnos.SUCESSO,
                     agendados = agendados,
                     historicoCompleto = historicoCompleto,
+                    emCache = resultado.emCache,
                 )
             }
-            completarQuemRecebe(agendados)
+            if (!resultado.emCache) {
+                completarQuemRecebe(agendados)
+            }
         } catch (erro: CancellationException) {
             throw erro
         } catch (_: Exception) {
@@ -236,7 +256,8 @@ class MeusTurnosViewModel(
         _estado.update { it.copy(atualizando = true, mensagemErro = null) }
         return escopoDeTrabalho.launch {
             try {
-                val turnos = servicoTurnos.listarMeusTurnos()
+                val resultado = lerTurnos()
+                val turnos = resultado.turnos
                 val agendados = agendadosDe(turnos)
                 val historicoCompleto = itensDe(turnos, ESTADOS_HISTORICO)
 
@@ -246,10 +267,13 @@ class MeusTurnosViewModel(
                         agendados = agendados,
                         historicoCompleto = historicoCompleto,
                         paginaHistorico = 1,
+                        emCache = resultado.emCache,
                         mensagemErro = null,
                     )
                 }
-                completarQuemRecebe(agendados)
+                if (!resultado.emCache) {
+                    completarQuemRecebe(agendados)
+                }
             } catch (erro: ErroDaApi) {
                 _estado.update { it.copy(mensagemErro = mensagemDeErro(erro)) }
             } catch (erro: CancellationException) {

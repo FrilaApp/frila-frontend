@@ -16,14 +16,16 @@ export const contratanteChamadas = {
   motivo: "Motivo: {motivo}",
   motivos: { agenda: "Conflito de agenda", distancia: "Distância", valor: "Valor", tipo_de_servico: "Tipo de serviço", outro: "Outro" },
   cancelar: "Cancelar chamada",
-  efeitoDoCancelar: "O profissional não poderá mais aceitá-la.",
+  efeitoDoCancelar: "Se você cancelar, o profissional não poderá mais aceitar esta chamada.",
   cancelando: "Cancelando…",
   cancelada: "Chamada cancelada com sucesso.",
   publicar: "Publicar para todos",
-  efeitoDoPublicar: "Vira uma vaga aberta para todos, com os mesmos termos; as chamadas abertas deste trabalho se encerram.",
+  efeitoDoPublicar: "Se você publicar, vira uma vaga aberta para todos, com os mesmos termos, e as chamadas abertas deste trabalho se encerram.",
   publicando: "Publicando…",
   publicada: "Vaga aberta para todos os profissionais da região.",
   chamarOutra: "Chamar outra pessoa",
+  // Nome do link para o leitor de tela: há um por vaga.
+  chamarOutraPara: "Chamar outra pessoa para {vaga}",
   verMais: "Ver mais chamadas",
   voltar: "Voltar ao painel",
   erros: {

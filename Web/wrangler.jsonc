@@ -30,7 +30,7 @@
 		"GOOGLE_ENTRAR": "ligado",
 		// client_id do cliente web do Google no frila-dev (público: aparece no endereço do login; não é o segredo). Com ele a
 		// entrada vai direto ao Google e volta a <endereço do Worker>/app/entrar/google/retorno, sem passar pelo endereço do
-		// Supabase (app/servidor/google-direto.ts). Esse endereço de volta tem de estar no cliente, no Google Cloud. SÓ no dev.
+		// Supabase (app/servidor/google-direto.ts). Esse endereço de volta tem de estar no cliente, no Google Cloud.
 		// Sem a variável, a entrada volta ao caminho pelo Supabase.
 		"GOOGLE_DIRETO_CLIENT_ID": "949809644766-okcrr7r58u0g41v9bkikqung3570848d.apps.googleusercontent.com",
 		// Id da chave do secret IP_VISITANTE_HMAC (^[a-z0-9]{1,16}$): vai no cabeçalho de assinatura do IP do visitante.
@@ -44,7 +44,14 @@
 		// "ligado" deixa enviar e trocar a foto de perfil. SÓ no dev. Ligar no Prod depende de DUAS coisas: a
 		// solicitar_upload_midia_v2 estar lá e a análise das fotos ter voltado (senão a foto ficaria presa).
 		// Ver e remover não dependem disto (testes/profissional-foto.test.ts confere).
-		"FOTO_ENVIAR": "ligado"
+		"FOTO_ENVIAR": "ligado",
+		// "ligado" mostra a tela "Profissionais" da casa e o link no painel. SÓ no dev: no env "producao" a variável não
+		// existe, o link some e o endereço volta ao painel (testes/contratante-profissionais.test.ts confere).
+		"PROFISSIONAIS_DA_CASA": "ligado",
+		// "ligado" avisa, antes de bloquear, que o turno confirmado continua valendo. SÓ no dev: o servidor do Prod ainda não
+		// segue essa regra (depois do bloqueio, a casa não gera o código). Ausente no env "producao"
+		// (testes/bloquear-com-turno.test.ts confere).
+		"AVISO_BLOQUEIO_COM_TURNO": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
 	"secrets": {
@@ -83,6 +90,12 @@
 			},
 			"vars": {
 				"AMBIENTE": "producao",
+				// Cliente Web público de frila-prod. Sem GOOGLE_ENTRAR, o botão e as rotas continuam desligados.
+				// Antes de ativar, autorizar https://frilabr.com/app/entrar/google/retorno no Google Cloud.
+				"GOOGLE_DIRETO_CLIENT_ID": "310549873568-782oujs1ern20evk8hu88lgl9hgnhu96.apps.googleusercontent.com",
+				// Services ID da Apple (público). Só faz a exclusão de conta passar pela Apple antes; não mostra botão.
+				// Publicar só DEPOIS de https://frilabr.com/app/conta/apple-exclusao estar no Services ID.
+				"APPLE_SERVICES_ID": "com.frila.org.app.web",
 				// Ligada no Prod em 17/11/2026 (pedido 2026-11-17-02). Para desligar: "0" (mostra a página "em breve").
 				"WEB_LIGADA": "1",
 				"VAGA_PUBLICA_NO_INDICE": "0",
