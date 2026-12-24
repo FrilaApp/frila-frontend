@@ -61,18 +61,23 @@ internal fun intentDeEnvioDosDados(uri: Uri): Intent = Intent(Intent.ACTION_SEND
 @Composable
 internal fun ConteudoItemExportarDados(estado: EstadoExportarDados, aoExportar: () -> Unit) {
     val cores = FrilaTema.cores
+    val habilitado = !estado.carregando && estado.arquivo == null
     Column(Modifier.fillMaxWidth()) {
         // A mesma margem e os mesmos estilos da `FrilaLinhaDeNavegacao`, sem a seta: aqui o toque gera o arquivo, não abre tela (T53).
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = !estado.carregando && estado.arquivo == null, role = Role.Button, onClick = aoExportar)
+                .clickable(enabled = habilitado, role = Role.Button, onClick = aoExportar)
                 .heightIn(min = FrilaMetricas.alvoMinimo)
                 .padding(horizontal = FrilaEspacamento.bloco, vertical = FrilaEspacamento.item)
                 .testTag("perfil-exportar-dados"),
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.fio),
         ) {
-            Text(stringResource(R.string.exportar_dados_titulo), style = FrilaTipo.rotuloSecundario, color = cores.tinta)
+            Text(
+                text = stringResource(R.string.exportar_dados_titulo),
+                style = FrilaTipo.rotuloSecundario,
+                color = if (habilitado) cores.tinta else cores.tintaSuave,
+            )
             Text(stringResource(R.string.exportar_dados_explicacao), style = FrilaTipo.apoio, color = cores.tintaSuave)
         }
         if (estado.carregando) AvisoDoItem(stringResource(R.string.historico_turnos_gerando), LiveRegionMode.Polite)

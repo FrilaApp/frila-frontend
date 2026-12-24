@@ -209,4 +209,18 @@ class TelaFuncoesEHorariosTest {
         rule.onNodeWithTag("criacao-perfil-sair").performClick()
         rule.onNodeWithTag(TextosConfirmarSaida.TAG_EXCLUIR_CONTA).assertIsDisplayed()
     }
+
+    /** T55: com as animações do aparelho desligadas o anel fica parado e quase some; a tela parecia vazia. */
+    @Test
+    fun `com as animacoes desligadas, o carregando aparece escrito`() {
+        val resolver = org.robolectric.RuntimeEnvironment.getApplication().contentResolver
+        android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            montar(estado = EstadoFuncoesEHorarios(carregando = true))
+
+            rule.onNodeWithText("Carregando…").assertIsDisplayed()
+        } finally {
+            android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
 }
