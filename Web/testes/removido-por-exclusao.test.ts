@@ -79,3 +79,11 @@ it("nome retirado pela moderação: a vaga diz isso em palavras, e o endereço c
   expect(tela).toContain("Nome removido pela moderação");
   expect(tela).toContain("Rua Sintética, 1");
 });
+
+it.each(TELAS)("%s: endereço apagado no fim do prazo de guarda também sai em palavras", async (nome, tela, loader, params) => {
+  servidor("Expurgado (LGPD)", "Expurgado (LGPD)", null);
+  const pagina = await abrir(tela, loader, params);
+  expect(pagina).not.toContain("Expurgado");
+  expect(pagina).toContain("Endereço removido pelo fim do prazo de guarda");
+  if (nome === "vaga") expect(pagina).toContain("Nome removido pelo fim do prazo de guarda");
+});

@@ -64,7 +64,7 @@ export type VagaNaTela = {
   valor: string;
   estado: VagaNoPainel["estado"];
   rotulo: RotuloDaVaga;
-  /** Aberta no servidor, mas nenhum profissional consegue mais o lugar vazio. */
+  /** Aberta ou preenchida no servidor, mas nenhum profissional consegue mais o lugar vazio. */
   naoOferecida: boolean;
   /** Quantos lugares o servidor ainda oferece; `null` se ele não diz. */
   emOferta: number | null;
@@ -128,7 +128,9 @@ export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[]
       const soPorChamada = item.vaga.origem === "chamada_direta" && item.estado === "publicada";
       const ocupadas = item.posicoes.filter((posicao) => posicao.estado === "confirmada" || posicao.estado === "cumprida").length;
       const emOferta = lugaresEmOferta(item);
-      const naoOferecida = item.estado === "publicada" && !soPorChamada && (emOferta === null ? !aindaOferecida(item, agora) : emOferta === 0);
+      // Encerrado o turno de quem não veio, sem reabrir o lugar, o servidor deixa a vaga sem ninguém como preenchida até o fim.
+      const semNinguem = item.estado === "preenchida" && ocupadas === 0 && agora.getTime() >= Date.parse(item.vaga.inicio_em);
+      const naoOferecida = semNinguem || (item.estado === "publicada" && !soPorChamada && (emOferta === null ? !aindaOferecida(item, agora) : emOferta === 0));
       return {
         id: item.vaga.id,
         funcao: item.vaga.funcao,
