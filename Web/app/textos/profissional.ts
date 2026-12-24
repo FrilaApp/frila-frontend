@@ -75,6 +75,10 @@ export const profissional = {
       recusada: "A casa escolheu outra pessoa.",
       retirada: "Você retirou a candidatura.",
       expirada: "A vaga fechou antes de a casa escolher.",
+      cancelada_pela_casa: "A casa cancelou este turno. Você não precisa ir.",
+      cancelada_por_voce: "Você desistiu deste turno.",
+      cancelada: "Este turno foi cancelado. Você não precisa ir.",
+      aceita_sem_conferir: "Você foi escolhido, mas não deu para conferir agora se o turno continua de pé. Veja em Meus turnos antes de ir.",
     },
   },
   candidaturas: {
@@ -87,6 +91,10 @@ export const profissional = {
       recusada: "Não escolhido",
       retirada: "Retirada",
       expirada: "Expirada",
+      cancelada_pela_casa: "Cancelado pela casa",
+      cancelada_por_voce: "Você desistiu",
+      cancelada: "Turno cancelado",
+      aceita_sem_conferir: "Escolhido. Confira em Meus turnos",
     },
     verVagas: "Ver vagas",
   },
@@ -341,6 +349,8 @@ export const profissional = {
     // Texto 'busca-1' (decisão da Bússola, 17/11/2026): o mesmo do iOS, palavra por palavra. Mudou? Vira 'busca-2'.
     aceitoChamadas: "Aceito chamadas diretas",
     aceitoChamadasExplicacao: "Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.",
+    // À parte da frase acima, que tem versão. Muda quando os avisos do navegador passarem a contar para a busca.
+    semAparelho: "Por enquanto, só aparece na busca quem usa o app do Frila no iPhone, com as notificações ligadas. Usando só a web, você ainda não aparece.",
     // Os rótulos abaixo são os do iOS (TextosChamadaDireta.swift).
     deQuemJaTrabalhou: "Receber de quem já trabalhou comigo",
     deQuemJaTrabalhouSubtitulo: "Permite que contratantes onde você já realizou turnos te chamem diretamente.",

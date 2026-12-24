@@ -141,7 +141,8 @@ class SairDaContaTrocaDeContaTest : KoinTest {
     fun `exclusao de conta concluida limpa o cliente da conta que saiu`() = runBlocking {
         iniciar()
         val sessao = get<ArmazenamentoDeSessao>()
-        sessao.salvarSessao(sessao("A"))
+        // A limpeza só apaga a sessão da conta excluída, reconhecida pelo `sub` do token.
+        sessao.salvarSessao(sessao("A").copy(accessToken = tokenSinteticoDe("conta-a")))
         chamarApi()
         val clienteDeA = get<GestorClienteKtor>().clienteAtual
 
@@ -158,7 +159,7 @@ class SairDaContaTrocaDeContaTest : KoinTest {
         assertTrue(clienteDeA.estaFechado, "o cliente Ktor da conta excluída tem de ser fechado")
         sessao.salvarSessao(sessao("B"))
         chamarApi()
-        assertEquals(listOf("Bearer access-A", "Bearer access-B"), pedidos.toList().map { it.autorizacao })
+        assertEquals(listOf("Bearer ${tokenSinteticoDe("conta-a")}", "Bearer access-B"), pedidos.toList().map { it.autorizacao })
     }
 
     private companion object {

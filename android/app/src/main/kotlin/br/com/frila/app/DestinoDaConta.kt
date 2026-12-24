@@ -26,8 +26,11 @@ sealed interface DestinoDaConta {
     /** Sem conta no servidor (`minha_conta` 404): única entrada de cadastro inicial no Android. */
     data object Cadastro : DestinoDaConta
 
-    /** Profissional já cadastrado (com perfil, ou ainda sem ponto base: o feed exibe "Falta o seu ponto base"). */
+    /** Profissional com perfil. */
     data object Profissional : DestinoDaConta
+
+    /** Profissional com conta e ainda sem perfil (`meu_perfil_profissional` 404): cria o perfil antes das vagas (#1434). */
+    data object FuncoesEHorarios : DestinoDaConta
 
     /** Contratante: Minhas vagas da primeira casa, ou o cadastro do estabelecimento se ainda não tem casa. */
     data class Contratante(val casa: CasaDoContratante?) : DestinoDaConta
@@ -43,6 +46,7 @@ sealed interface DestinoDaConta {
 fun DestinoDaConta.rota(): String = when (this) {
     DestinoDaConta.Cadastro -> Rotas.CADASTRO
     DestinoDaConta.Profissional -> Rotas.FEED
+    DestinoDaConta.FuncoesEHorarios -> Rotas.CRIAR_PERFIL
     is DestinoDaConta.Contratante ->
         casa?.let { Rotas.minhasVagas(it.id, it.nome) } ?: Rotas.CADASTRO_ESTABELECIMENTO
     DestinoDaConta.ContaSuspensa -> Rotas.contaSuspensa()
@@ -52,7 +56,7 @@ fun DestinoDaConta.rota(): String = when (this) {
 /**
  * `minha_conta` → `404` é cadastro; com a conta, `situacao_da_conta` (L2-5, como o iOS): suspensa vai para [DestinoDaConta.ContaSuspensa].
  * Perfil `contratante` → primeira casa de `meus_estabelecimentos`;
- * perfil `profissional` → `meu_perfil_profissional` (`200` ou `404` sem ponto base vão para o feed, onde o aviso orienta a definir o ponto base). Erro de rede ou do
+ * perfil `profissional` → `meu_perfil_profissional` (`200` vai para o feed; `404`, para a criação do perfil). Erro de rede ou do
  * servidor sobe para quem chamou ([AvaliadorDeDestino] decide o que fazer).
  */
 suspend fun avaliarDestinoDaConta(
@@ -87,7 +91,7 @@ suspend fun avaliarDestinoDaConta(
             buscarPerfilProfissional()
             DestinoDaConta.Profissional
         } catch (erro: ErroDaApi) {
-            if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO) DestinoDaConta.Profissional else throw erro
+            if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO) DestinoDaConta.FuncoesEHorarios else throw erro
         }
         else -> throw IllegalStateException("Perfil de conta desconhecido: ${conta.perfil}")
     }
@@ -216,6 +220,7 @@ internal class DestinoGuardadoEmArquivo(
         fun codificar(destino: DestinoDaConta): String = when (destino) {
             DestinoDaConta.Cadastro -> "cadastro"
             DestinoDaConta.Profissional -> "profissional"
+            DestinoDaConta.FuncoesEHorarios -> "funcoes_e_horarios"
             DestinoDaConta.ContaSuspensa -> "conta_suspensa" // nunca é gravado (o avaliador não o guarda); `decodificar` o ignora
             DestinoDaConta.DefinirSenhaObrigatoria -> "definir_senha" // nunca é gravado; `decodificar` o ignora
             is DestinoDaConta.Contratante -> destino.casa
@@ -227,6 +232,7 @@ internal class DestinoGuardadoEmArquivo(
             val linhas = texto.split("\n", limit = 3)
             return when (linhas[0]) {
                 "profissional" -> DestinoDaConta.Profissional
+                "funcoes_e_horarios" -> DestinoDaConta.FuncoesEHorarios
                 "contratante" ->
                     if (linhas.size == 3) DestinoDaConta.Contratante(CasaDoContratante(linhas[1], linhas[2]))
                     else DestinoDaConta.Contratante(null)

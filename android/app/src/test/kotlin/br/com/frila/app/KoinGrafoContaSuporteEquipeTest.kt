@@ -66,6 +66,7 @@ class KoinGrafoContaSuporteEquipeTest : KoinTest {
     }
 
     private fun clienteCom(rede: Rede) = clienteSupabaseDeTeste(
+        provedorDeToken = { get<ArmazenamentoDeSessao>().obterSessao()?.accessToken },
         baseUrl = "https://frila.supabase.co",
         apiKey = "chave-teste",
         engine = MockEngine { request ->
@@ -131,7 +132,7 @@ class KoinGrafoContaSuporteEquipeTest : KoinTest {
         }
         iniciar(ok)
         val sessao = get<ArmazenamentoDeSessao>()
-        sessao.salvarSessao(Sessao("a", "r", "bearer", 3600))
+        sessao.salvarSessao(Sessao(tokenSinteticoDe("conta-a"), "r", "bearer", 3600))
         val viewModel = get<ExclusaoDeContaViewModel>()
         viewModel.alterarConfirmacao(true)
 
@@ -145,7 +146,7 @@ class KoinGrafoContaSuporteEquipeTest : KoinTest {
         val recusa = Rede { respond("""{"code":"administrador_unico","message":"transfira"}""", HttpStatusCode.Conflict, json) }
         iniciar(recusa)
         val sessaoViva = get<ArmazenamentoDeSessao>()
-        sessaoViva.salvarSessao(Sessao("a", "r", "bearer", 3600))
+        sessaoViva.salvarSessao(Sessao(tokenSinteticoDe("conta-a"), "r", "bearer", 3600))
         val viewModelRecusado = get<ExclusaoDeContaViewModel>()
         viewModelRecusado.alterarConfirmacao(true)
 
@@ -277,7 +278,7 @@ class KoinGrafoContaSuporteEquipeTest : KoinTest {
         }
         iniciar(rede)
         val sessao = get<ArmazenamentoDeSessao>()
-        sessao.salvarSessao(Sessao("a", "r", "bearer", 3600))
+        sessao.salvarSessao(Sessao(tokenSinteticoDe("conta-a"), "r", "bearer", 3600))
         val viewModel = get<ExclusaoDeContaViewModel>()
 
         viewModel.carregarTurnos().join()

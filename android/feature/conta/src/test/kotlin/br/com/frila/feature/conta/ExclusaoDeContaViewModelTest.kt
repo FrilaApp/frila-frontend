@@ -1,5 +1,6 @@
 package br.com.frila.feature.conta
 
+import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ExclusaoDeContaDto
@@ -158,6 +159,7 @@ class ExclusaoDeContaViewModelTest {
             ClienteSupabase(
                 baseUrl = "https://frila.supabase.co",
                 apiKey = "chave-teste",
+                provedorDeToken = { "cabecalho.${java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"sub\":\"conta-a\"}".toByteArray())}.assinatura-sintetica" },
                 engine = MockEngine {
                     respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json"))
                 },
@@ -168,13 +170,13 @@ class ExclusaoDeContaViewModelTest {
             HttpStatusCode.Accepted,
             """{"perfil_removido_em":"2026-11-10T12:00:00Z","dados_apagados_ate":"2026-11-25","turnos_cancelados":0}""",
         )
-        val vmOk = viewModel(excluir = { ok.excluirConta() })
+        val vmOk = viewModel(excluir = { ok.excluirConta("conta-a") })
         vmOk.alterarConfirmacao(true)
         vmOk.confirmarExclusao().join()
         assertEquals("2026-11-25", vmOk.estado.value.resultado?.dadosApagadosAte)
 
         val conflito = servico(HttpStatusCode.Conflict, """{"code":"administrador_unico","message":"transfira"}""")
-        val vmErro = viewModel(excluir = { conflito.excluirConta() })
+        val vmErro = viewModel(excluir = { conflito.excluirConta("conta-a") })
         vmErro.alterarConfirmacao(true)
         vmErro.confirmarExclusao().join()
         assertEquals(TextosExclusaoDeConta.ERRO_ADMIN_UNICO, vmErro.estado.value.mensagemErro)
@@ -311,5 +313,63 @@ class ExclusaoDeContaViewModelTest {
 
         assertEquals(TurnosFuturosDaExclusao.NaoConsultados, vm.estado.value.turnosFuturos)
     }
-}
 
+    // ---- a exclusão presa à conta que confirmou ----
+
+    @Test
+    fun `conta trocada antes do envio avisa que nada foi excluido e nao conclui`() = runBlocking {
+        var concluiu = 0
+        val vm = viewModel(aoConcluir = { concluiu++ }, excluir = { throw SessaoDaExclusaoMudou() })
+        vm.alterarConfirmacao(true)
+
+        vm.confirmarExclusao().join()
+
+        assertEquals(TextosExclusaoDeConta.SESSAO_MUDOU, vm.estado.value.mensagemErro)
+        assertNull(vm.estado.value.resultado)
+        assertFalse(vm.estado.value.excluindo)
+        assertEquals(0, concluiu)
+    }
+
+    @Test
+    fun `excluida com outra conta ja no aparelho, a tela sabe que a sessao nao e a dela`() = runBlocking {
+        val vm = ExclusaoDeContaViewModel(
+            excluir = { sucesso },
+            outraContaNoAparelho = { true },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.alterarConfirmacao(true)
+
+        vm.confirmarExclusao().join()
+
+        assertNotNull(vm.estado.value.resultado)
+        assertTrue(vm.estado.value.outraContaNoAparelho)
+    }
+
+    @Test
+    fun `falha ao limpar o aparelho depois do aceite nao vira falha da exclusao`() = runBlocking {
+        val vm = viewModel(aoConcluir = { throw IOException("cache preso") })
+        vm.alterarConfirmacao(true)
+
+        vm.confirmarExclusao().join()
+
+        assertNotNull(vm.estado.value.resultado)
+        assertNull(vm.estado.value.mensagemErro)
+    }
+
+    @Test
+    fun `sem internet, a mensagem e de conexao, a conta continua e da para tentar de novo`() = runBlocking {
+        var concluiu = 0
+        var semRede = true
+        val vm = viewModel(aoConcluir = { concluiu++ }, excluir = { if (semRede) throw erro(CodigoErroAPI.SEM_REDE) else sucesso })
+        vm.alterarConfirmacao(true)
+
+        vm.confirmarExclusao().join()
+
+        assertEquals("A conta não foi excluída por falta de conexão. Verifique sua internet e tente novamente.", vm.estado.value.mensagemErro)
+        assertEquals(0, concluiu)
+        assertTrue(vm.estado.value.podeExcluir)
+        semRede = false
+        vm.confirmarExclusao().join()
+        assertEquals(1, concluiu)
+    }
+}

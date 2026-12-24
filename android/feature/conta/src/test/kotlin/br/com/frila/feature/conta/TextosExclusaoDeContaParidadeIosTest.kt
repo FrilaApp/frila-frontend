@@ -62,4 +62,14 @@ class TextosExclusaoDeContaParidadeIosTest {
         // iOS TextosExclusaoDeConta.swift:24
         assertEquals("Não foi possível concluir a exclusão da conta. Tente novamente.", TextosExclusaoDeConta.ERRO_GENERICO)
     }
+
+    @Test
+    fun `os avisos da conta trocada e a acao da conta suspensa sao os do iOS`() {
+        // iOS TextosExclusaoDeConta.swift, avisoSessaoMudou
+        assertEquals("A conta deste aparelho mudou ou a sessão terminou. Nada foi excluído. Entre na conta que quer excluir e tente de novo.", TextosExclusaoDeConta.SESSAO_MUDOU)
+        // iOS TextosExclusaoDeConta.swift, excluidaComOutraConta
+        assertEquals("A conta foi excluída. O aparelho já está em outra conta, e nada dela foi apagado.", TextosExclusaoDeConta.EXCLUIDA_COM_OUTRA_CONTA)
+        // iOS TextosContaSuspensa.swift, excluir
+        assertEquals("Excluir conta", TextosContaSuspensa.BOTAO_EXCLUIR)
+    }
 }
