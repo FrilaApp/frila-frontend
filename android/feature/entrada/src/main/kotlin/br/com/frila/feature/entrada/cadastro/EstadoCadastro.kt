@@ -5,6 +5,7 @@ import br.com.frila.core.dominio.regra.ValidadorCpf
 
 /** Mensagem fixa de recusa por idade (RN20) — nunca varia por locale ou texto solto na tela. */
 const val MENSAGEM_MENOR_DE_IDADE = "O Frila é exclusivo para maiores de 18 anos."
+const val MENSAGEM_CPF_OBRIGATORIO = "Informe seu CPF."
 const val MENSAGEM_CPF_INVALIDO = "Informe um CPF válido."
 // Paridade com iOS/Sources/Apresentacao/Fluxos/Autenticacao/CadastroViewModel.swift:84,96,109.
 const val MENSAGEM_NOME_OBRIGATORIO = "Informe seu nome completo."
@@ -54,4 +55,14 @@ data class EstadoCadastro(
     val cpfValido: Boolean
         get() = !exigeCpf || cpf.length < 11 || ValidadorCpf.ehValido(cpf)
 
+    /** O que impede concluir fica escrito no campo enquanto durar: mexer em outro campo limpa só o [erro] da última ação. */
+    val erroDoCpf: String?
+        get() = if (cpfValido) erro?.takeIf { it == MENSAGEM_CPF_OBRIGATORIO || it == MENSAGEM_CPF_INVALIDO } else MENSAGEM_CPF_INVALIDO
+
+    val erroDoNascimento: String?
+        get() = when {
+            !nascimentoValido -> MENSAGEM_MENOR_DE_IDADE
+            nascimento == null && nascimentoDigitos.length == 8 -> MENSAGEM_NASCIMENTO_OBRIGATORIO
+            else -> erro?.takeIf { it == MENSAGEM_NASCIMENTO_OBRIGATORIO || it == MENSAGEM_MENOR_DE_IDADE }
+        }
 }
