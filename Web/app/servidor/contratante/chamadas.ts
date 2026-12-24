@@ -66,6 +66,17 @@ export async function lerAbertas(api: Api | null): Promise<{ itens: ChamadaResum
   return leitura.estado === "ok" ? { itens: leitura.itens.filter((chamada) => chamada.estado === "aberta"), completa: !leitura.proximoCursor } : null;
 }
 
+/**
+ * As abertas mais o que a lista geral trouxe, sem repetir. Com a leitura das abertas inteira, só vale a aberta que está
+ * nela: a da lista geral pode ter sido respondida entre as duas leituras. Incompleta (mais de 20 abertas na conta) ou
+ * perdida, uma aberta pode vir só na lista geral.
+ */
+export function juntarChamadas(abertas: { itens: ChamadaResumo[]; completa: boolean } | null, geral: ChamadaResumo[]): ChamadaResumo[] {
+  if (!abertas) return geral;
+  const jaVeio = new Set(abertas.itens.map((chamada) => chamada.id));
+  return [...abertas.itens, ...geral.filter((chamada) => !jaVeio.has(chamada.id) && !(abertas.completa && chamada.estado === "aberta"))];
+}
+
 /** Só consulta se houver alguma vaga por chamada; se a leitura falhar, a tela segue sem o detalhe. */
 export async function lerVagasPorChamada(
   api: Api | null,
@@ -88,7 +99,7 @@ export async function lerVagasPorChamada(
     if (leuTudo || porChamada.every(achou)) break;
   }
   const abertas = await lendoAbertas;
-  const todas = abertas ? [...abertas.itens, ...chamadas.filter((chamada) => chamada.estado !== "aberta")] : chamadas;
+  const todas = juntarChamadas(abertas, chamadas);
   return Object.fromEntries(
     porChamada.map((vaga) => {
       const andamento = andamentoDaChamada(todas, vaga.id);
