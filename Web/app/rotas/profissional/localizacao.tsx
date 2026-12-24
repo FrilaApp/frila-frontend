@@ -67,24 +67,25 @@ function lerDistanciaAte(destino: Ponto): Promise<number | SemPosicao> {
 }
 
 /**
- * Para a chegada: sem posição confiável, ou mais longe que `limiteM`, nada sai, e a tela mostra o aviso ("{metros}" vira
- * a distância). Com `semLocalizacao` (o texto do botão), a pessoa pode registrar assim mesmo, sem distância nenhuma.
+ * Para a chegada e a saída: sem posição confiável nada sai, e a tela mostra o aviso. Com `longe`, também não sai de mais
+ * longe que o limite ("{metros}" vira a distância). Com `semLocalizacao` (o texto do botão), a pessoa pode registrar assim
+ * mesmo, sem distância nenhuma.
  */
-export type SoDePerto = { limiteM: number; avisos: Record<SemPosicao | "longe", string>; semLocalizacao?: string };
+export type ExigePosicao = { avisos: Record<SemPosicao, string>; longe?: { limiteM: number; aviso: string }; semLocalizacao?: string };
 
 /**
  * Formulário de presença: no envio, mede a distância e preenche `distancia_m`. Um envio por vez: enquanto lê ou envia,
  * os botões ficam inertes e outro toque é ignorado (o envio nativo é sempre barrado). A distância é sempre a da
- * leitura deste toque: o campo é zerado antes de ler, então nada de metros de uma leitura anterior. Sem `soDePerto`
- * (código e saída), a falta de posição vai como campo vazio, e o servidor decide.
+ * leitura deste toque: o campo é zerado antes de ler, então nada de metros de uma leitura anterior. Sem `exigePosicao`
+ * (o código da casa), a falta de posição vai como campo vazio, e o servidor decide.
  */
 export function FormularioDePresenca({
   destino,
   textoLendo,
-  soDePerto,
+  exigePosicao,
   children,
   ...props
-}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; soDePerto?: SoDePerto }) {
+}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; exigePosicao?: ExigePosicao }) {
   const enviar = useSubmit();
   const campo = useRef<HTMLInputElement>(null);
   // `true`: lendo ou enviando. Número (longe, em metros) ou motivo: nada saiu, e a tela diz por quê.
@@ -99,7 +100,7 @@ export function FormularioDePresenca({
       method="post"
       {...props}
       onSubmit={(evento) => {
-        if (!destino && !soDePerto) return;
+        if (!destino && !exigePosicao) return;
         evento.preventDefault();
         if (ocupado) return;
         if (!destino) {
@@ -113,7 +114,7 @@ export function FormularioDePresenca({
         void lerDistanciaAte(destino)
           .then(async (resultado) => {
             const metros = typeof resultado === "number" ? resultado : null;
-            if (soDePerto && (metros === null || metros > soDePerto.limiteM)) depois = resultado;
+            if (exigePosicao && (metros === null || metros > (exigePosicao.longe?.limiteM ?? Infinity))) depois = resultado;
             else await mandar(formulario, metros);
           })
           .finally(() => setLeitura(depois));
@@ -122,10 +123,10 @@ export function FormularioDePresenca({
       <input ref={campo} type="hidden" name="distancia_m" defaultValue="" />
       {ocupado ? <p role="status">{textoLendo}</p> : null}
       {/* Antes do botão que a pessoa tocou, para não cair abaixo da dobra. */}
-      {soDePerto && typeof leitura !== "boolean" ? (
+      {exigePosicao && typeof leitura !== "boolean" ? (
         <div role="alert" className="flex flex-col gap-3 font-semibold">
-          <p>{typeof leitura === "number" ? soDePerto.avisos.longe.replace("{metros}", leitura.toLocaleString("pt-BR")) : soDePerto.avisos[leitura]}</p>
-          {soDePerto.semLocalizacao ? (
+          <p>{typeof leitura === "number" ? exigePosicao.longe?.aviso.replace("{metros}", leitura.toLocaleString("pt-BR")) : exigePosicao.avisos[leitura]}</p>
+          {exigePosicao.semLocalizacao ? (
             <button
               type="button"
               className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold"
@@ -135,7 +136,7 @@ export function FormularioDePresenca({
                 void mandar(evento.currentTarget.form, null).finally(() => setLeitura(false));
               }}
             >
-              {soDePerto.semLocalizacao}
+              {exigePosicao.semLocalizacao}
             </button>
           ) : null}
         </div>
