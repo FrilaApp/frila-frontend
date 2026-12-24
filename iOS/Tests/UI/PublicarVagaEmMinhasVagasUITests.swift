@@ -265,6 +265,46 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
         XCTAssertEqual(leitura(), antes, "rolar pelo centro não muda o início nem o término")
     }
 
+    /// Etapa "Valor" com a letra do sistema no máximo: tudo dentro da largura da tela, e a vaga sai com o valor escolhido.
+    /// O caso que pesa é o iPhone SE; em tela maior o teste também vale.
+    func testEtapaValorComALetraMaximaCabeNaTelaEPublica() {
+        let app = abrir(["-FRILA_CADASTRO_UI_TEST", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(app.descendants(matching: .any)["minhas-vagas"].waitForExistence(timeout: 15))
+        XCTAssertTrue(vagas(app).firstMatch.waitForExistence(timeout: 10))
+        let antes = vagas(app).count
+        tocar(app.buttons["publicar-vaga-entrada"])
+        XCTAssertTrue(esperarFormularioDePublicarVaga(app))
+
+        let responsavel = app.textFields["responsavel-local-campo"]
+        rolarAte(responsavel, em: app)
+        substituirTexto(responsavel, por: "Marina")
+        fecharTeclado(app)
+
+        rolarAte(app.buttons["preset-valor-100"], em: app)
+        salvarCaptura("etapa-valor-letra-maxima-topo")
+        ajustarValorPorTurno(app, para: 160)
+        let mais = app.buttons["posicoes-vaga-mais"]
+        rolarAte(mais, em: app)
+        salvarCaptura("etapa-valor-letra-maxima-meio")
+
+        let janela = app.windows.firstMatch.frame
+        let total = app.descendants(matching: .any).matching(identifier: "total-vaga-calculado").firstMatch
+        let doValor = [100, 120, 140, 160, 200].map { app.buttons["preset-valor-\($0)"] }
+        for elemento in doValor + [app.sliders["valor-vaga-campo"], app.buttons["posicoes-vaga-menos"], mais, total] {
+            XCTAssertTrue(elemento.exists, "\(elemento)")
+            XCTAssertGreaterThanOrEqual(elemento.frame.minX, janela.minX, "\(elemento.label) sai pela esquerda")
+            XCTAssertLessThanOrEqual(elemento.frame.maxX, janela.maxX, "\(elemento.label) sai pela direita")
+        }
+        rolarAte(total, em: app)
+        salvarCaptura("etapa-valor-letra-maxima-fim")
+
+        tocar(app.buttons["publicar-vaga-botao"])
+        concluirCelebracao(app)
+        XCTAssertTrue(app.descendants(matching: .any)["minhas-vagas"].waitForExistence(timeout: 10))
+        expectation(for: NSPredicate(format: "count == %d", antes + 1), evaluatedWith: vagas(app))
+        waitForExpectations(timeout: 10)
+    }
+
     func testCapturaPublicarVagaFimAcompanhaInicioPadrao() {
         let app = abrir(["-FRILA_CADASTRO_UI_TEST", "-FRILA_PUBLICAR_INICIO_EM_HORAS", "30"])
 
