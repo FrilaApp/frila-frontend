@@ -132,7 +132,9 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
                 <p>
                   {vaga.dia} · {vaga.horario} · {vaga.valor}
                 </p>
-                <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(andamentos[vaga.id]) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
+                {vaga.estado === "cancelada" ? null : (
+                  <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(andamentos[vaga.id]) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
+                )}
                 {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
                 {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
                 {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}
