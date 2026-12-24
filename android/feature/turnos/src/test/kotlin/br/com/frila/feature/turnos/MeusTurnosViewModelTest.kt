@@ -359,7 +359,12 @@ class MeusTurnosViewModelTest {
         viewModel.confirmarCancelamento()!!.join()
 
         val mensagem = viewModel.estado.value.cancelamento!!.mensagemErro!!
-        assertTrue(mensagem.startsWith("Este turno não pode mais ser cancelado, porque a sua presença já foi confirmada"), mensagem)
+        assertEquals(
+            "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. " +
+                "Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.\n\n" +
+                "Se houve um problema, toque em \"Pedir ajuda com o turno\".",
+            mensagem,
+        )
         assertEquals(2, leituras)
     }
 

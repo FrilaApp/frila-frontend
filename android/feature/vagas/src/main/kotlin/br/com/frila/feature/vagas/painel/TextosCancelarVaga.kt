@@ -27,6 +27,9 @@ object TextosCancelarVaga {
     const val SEM_REDE = "Sem conexão. O cancelamento não foi enviado; tente de novo quando a internet voltar."
     const val FALHA_GENERICA = "Não foi possível cancelar. Tente de novo."
     const val VAGA_JA_FECHADA = "Esta vaga já foi cancelada ou encerrada."
+    /** Texto do Jurídico, caractere por caractere. */
+    const val PRESENCA_CONFIRMADA =
+        "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada."
     const val MOTIVO_RECUSADO = "O motivo tem termos que o Frila não aceita. Reescreva com outras palavras e confirme de novo."
     const val SESSAO_EXPIRADA = "Sua sessão expirou. Entre novamente para continuar."
     const val CONTA_NAO_PODE = "Sua conta não pode realizar esta ação."
