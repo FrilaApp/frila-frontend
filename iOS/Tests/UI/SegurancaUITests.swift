@@ -73,10 +73,20 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["perfil-publico-estabelecimento"].waitForExistence(timeout: Espera.aparecer))
     }
 
-    func testDetalheNaoTemDenunciarNemBloquear() {
+    /// Antes do aceite, a vaga diz onde denunciar e bloquear a casa: a linha no fim abre o perfil, onde os dois ficam.
+    func testDetalheLevaADenunciarEBloquearACasa() {
         let app = abrirVaga()
-        XCTAssertFalse(app.buttons["denunciar"].exists)
-        XCTAssertFalse(app.buttons["bloquear"].exists)
+        let linha = app.buttons["denunciar-ou-bloquear-a-casa"]
+        trazerParaATela(linha, em: app)
+        XCTAssertEqual(linha.label, "Denunciar ou bloquear a casa")
+        XCTAssertAlvoMinimo(linha.frame.height)
+        linha.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["perfil-publico-estabelecimento"].waitForExistence(timeout: Espera.aparecer))
+        for acao in ["denunciar", "bloquear"] {
+            let botao = app.buttons[acao]
+            trazerParaATela(botao, em: app)
+            XCTAssertTrue(botao.isEnabled)
+        }
     }
 
     func testDenunciaNoPerfilMostraEmergenciaProtocoloEPrazo() {
