@@ -40,6 +40,7 @@ object TextosExclusaoDeConta {
     const val DIALOGO_CONFIRMAR = "Sim, excluir minha conta"
     const val CANCELAR = "Cancelar"
     const val CONCLUIDA_TITULO = "Conta excluída"
+    const val CONCLUIDA_VOLTAR = "Voltar para a entrada"
     const val ERRO_ADMIN_UNICO =
         "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou " +
             "retire os outros membros e tente de novo. Se não conseguir, escreva para suporte@frilabr.com."
