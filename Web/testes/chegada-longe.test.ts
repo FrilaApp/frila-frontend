@@ -24,6 +24,7 @@ const PRIMEIRA: ExigePosicao = { avisos, longe: { limiteM: 200, aviso: aviseQueE
 const DE_NOVO: ExigePosicao = { avisos, longe: { limiteM: 50, aviso: aviseQueEstaLonge } };
 const SAIDA: ExigePosicao = { avisos, semLocalizacao: "Registrar saída sem localização" };
 const formulario = { nome: "o formulário" };
+const botao = { nome: "o botão de registrar sem localização" };
 
 type Elemento = ReactElement<{ children?: ReactNode; role?: string; onClick?: (evento: unknown) => void; onSubmit?: (evento: unknown) => void }>;
 const montar = (exigePosicao?: ExigePosicao, destino: typeof CASA | null = CASA) => FormularioDePresenca({ destino, textoLendo: "Lendo", textoCancelar: "Cancelar", exigePosicao }) as Elemento;
@@ -83,9 +84,13 @@ it("a mais de 200 m nada sai: a tela diz a distância, e quem escolhe registrar 
   expect(tela.campo.current.value).toBe("");
   expect(aviso(PRIMEIRA)).toContain("Você está a 5.700 m.");
 
-  botaoSemLocalizacao(PRIMEIRA)?.props.onClick?.({ currentTarget: { form: formulario } });
+  const preventDefault = vi.fn();
+  botaoSemLocalizacao(PRIMEIRA)?.props.onClick?.({ currentTarget: botao, preventDefault });
+  // É um botão de envio: sem barrar o clique, o formulário sairia também pelo caminho que lê a localização.
+  expect(preventDefault).toHaveBeenCalledOnce();
   await respirar();
-  expect(tela.enviar).toHaveBeenCalledExactlyOnceWith(formulario);
+  // O botão vai junto: é o valor dele que diz ao servidor que a pessoa escolheu.
+  expect(tela.enviar).toHaveBeenCalledExactlyOnceWith(botao);
   expect(tela.campo.current.value).toBe("");
   expect(aviso(PRIMEIRA)).toBe("");
 });
@@ -173,7 +178,9 @@ it("saída: de longe sai no mesmo toque, com a distância; sem posição, pergun
   await tocar(SAIDA);
   expect(tela.enviar).toHaveBeenCalledOnce();
   expect(aviso(SAIDA)).toContain("sem permissão");
-  botaoSemLocalizacao(SAIDA)?.props.onClick?.({ currentTarget: { form: formulario } });
+  const preventDefault = vi.fn();
+  botaoSemLocalizacao(SAIDA)?.props.onClick?.({ currentTarget: botao, preventDefault });
+  expect(preventDefault).toHaveBeenCalledOnce();
   await respirar();
   expect(tela.enviar).toHaveBeenCalledTimes(2);
   expect(tela.campo.current.value).toBe("");
@@ -192,11 +199,14 @@ it("o código da casa sai no mesmo toque, e a leitura ruim vai como sem posiçã
 
 it("cancelar a espera: para de ler, nada sai, e o foco volta ao botão do envio", async () => {
   const foco = vi.fn();
+  const focoErrado = vi.fn();
+  // O formulário com os dois botões de envio, o "sem localização" (com `name`) primeiro, como na página.
+  const querySelector = (seletor: string) => [{ name: "sem_localizacao", focus: focoErrado }, { name: "", focus: foco }].find(({ name }) => !(name && seletor.includes(":not([name])")));
   for (const exigePosicao of [PRIMEIRA, DE_NOVO, SAIDA, undefined]) {
     navegador({ metros: 3000, erro: 2500 }, { metros: 30, erro: 15 });
     expect(cancelar(exigePosicao)).toBeUndefined();
     await tocar(exigePosicao);
-    cancelar(exigePosicao)?.props.onClick?.({ currentTarget: { form: { querySelector: () => ({ focus: foco }) } } });
+    cancelar(exigePosicao)?.props.onClick?.({ currentTarget: { form: { querySelector } } });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(aviso(exigePosicao)).toBe("");
     expect(texto(montar(exigePosicao))).not.toContain("Lendo");
@@ -204,6 +214,7 @@ it("cancelar a espera: para de ler, nada sai, e o foco volta ao botão do envio"
   expect(tela.enviar).not.toHaveBeenCalled();
   expect(pararDeLer).toHaveBeenCalledTimes(4);
   expect(foco).toHaveBeenCalledTimes(4);
+  expect(focoErrado).not.toHaveBeenCalled();
 });
 
 it("com a leitura pronta e o envio a caminho, não há mais o que cancelar", async () => {

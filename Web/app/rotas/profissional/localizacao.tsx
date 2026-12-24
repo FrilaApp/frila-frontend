@@ -1,7 +1,7 @@
 /**
  * Presença com a distância medida no navegador, SÓ no toque (nunca em segundo plano, nunca na lista de vagas).
  * Vai ao servidor só a distância em metros até o local da vaga, nunca a coordenada (minimização da LGPD).
- * Sem JavaScript o campo vai vazio, e o servidor decide. Com ele, a chegada sem posição só sai se a pessoa escolher.
+ * Sem JavaScript o campo vai vazio. Com ele ou sem ele, a chegada e a saída sem posição só saem se a pessoa escolher.
  */
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -83,7 +83,8 @@ export type ExigePosicao = { avisos: Record<SemPosicao, string>; longe?: { limit
  * leitura deste toque: o campo é zerado antes de ler, então nada de metros de uma leitura anterior. Sem `exigePosicao`
  * (o código da casa), a falta de posição vai como campo vazio, e o servidor decide. Enquanto lê, dá para cancelar; quem
  * sai da tela no meio não registra nada sem ver. `focoNaRecusa`: a resposta que recusou o envio e o `id` do campo que
- * recebe o foco.
+ * recebe o foco. `voltouSemPosicao`: sem JavaScript, ou com o toque antes de a página carregar, a pergunta vem do
+ * servidor, já na página.
  */
 export function FormularioDePresenca({
   destino,
@@ -91,14 +92,15 @@ export function FormularioDePresenca({
   textoCancelar,
   exigePosicao,
   focoNaRecusa,
+  voltouSemPosicao = false,
   children,
   ...props
-}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; textoCancelar: string; exigePosicao?: ExigePosicao; focoNaRecusa?: { resposta: unknown; campo: string } }) {
+}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; textoCancelar: string; exigePosicao?: ExigePosicao; focoNaRecusa?: { resposta: unknown; campo: string }; voltouSemPosicao?: boolean }) {
   const enviar = useSubmit();
   const campo = useRef<HTMLInputElement>(null);
   const emCurso = useRef<AbortController>(undefined);
   // `true`: lendo. Número (longe, em metros) ou motivo: nada saiu, e a tela diz por quê.
-  const [leitura, setLeitura] = useState<boolean | "enviando" | number | SemPosicao>(false);
+  const [leitura, setLeitura] = useState<boolean | "enviando" | number | SemPosicao>(voltouSemPosicao ? "sem_sinal" : false);
   const ocupado = leitura === true || leitura === "enviando";
   // Um link tocado, com a tela nova ainda carregando. Com `formData` é outro formulário desta tela, e a leitura segue.
   const navegacao = useNavigation();
@@ -118,10 +120,10 @@ export function FormularioDePresenca({
     const alvo = document.getElementById(idDoCampo);
     if (alvo) focarNoMeioDaTela(alvo);
   }, [recusa, idDoCampo, ocupado]);
-  const mandar = async (formulario: HTMLFormElement | null, metros: number | null) => {
+  const mandar = async (quemEnvia: HTMLFormElement | HTMLButtonElement, metros: number | null) => {
     setLeitura("enviando");
     if (campo.current) campo.current.value = metros === null ? "" : String(metros);
-    await enviar(formulario);
+    await enviar(quemEnvia);
   };
   return (
     <Form
@@ -155,15 +157,20 @@ export function FormularioDePresenca({
       {leitura === true ? <p role="status">{textoLendo}</p> : null}
       {/* Antes do botão que a pessoa tocou, para não cair abaixo da dobra. */}
       {exigePosicao && typeof leitura !== "boolean" && leitura !== "enviando" ? (
-        <div role="alert" className="flex flex-col gap-3 font-semibold">
+        // O foco automático é do navegador, ao abrir a página: leva ao aviso quem voltou do servidor.
+        <div role="alert" tabIndex={voltouSemPosicao ? -1 : undefined} autoFocus={voltouSemPosicao} className="flex flex-col gap-3 font-semibold">
           <p>{typeof leitura === "number" ? exigePosicao.longe?.aviso.replace("{metros}", leitura.toLocaleString("pt-BR")) : exigePosicao.avisos[leitura]}</p>
           {exigePosicao.semLocalizacao ? (
             <button
-              type="button"
+              type="submit"
+              name="sem_localizacao"
+              value="sim"
               className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold"
               onClick={(evento) => {
+                // Não passa pela leitura, que é a do envio comum.
+                evento.preventDefault();
                 // Sem a distância que a tela mostrou: ela é de uma leitura que pode já não valer, ou que errou.
-                void mandar(evento.currentTarget.form, null).finally(() => setLeitura(false));
+                void mandar(evento.currentTarget, null).finally(() => setLeitura(false));
               }}
             >
               {exigePosicao.semLocalizacao}
@@ -184,7 +191,7 @@ export function FormularioDePresenca({
             emCurso.current?.abort();
             // Este botão some: o foco volta ao do envio, que só o aceita depois de a tela destravar.
             flushSync(() => setLeitura(false));
-            formulario?.querySelector<HTMLButtonElement>("button[type=submit]")?.focus();
+            formulario?.querySelector<HTMLButtonElement>("button[type=submit]:not([name])")?.focus();
           }}
         >
           {textoCancelar}
