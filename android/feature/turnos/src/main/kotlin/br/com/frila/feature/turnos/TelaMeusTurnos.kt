@@ -764,7 +764,9 @@ private fun SecaoDeCheckin(
                 }
                 // L1-4: com a confirmação por código ligada (fiação no L1-7), o profissional digita o código da casa.
                 CampoDoCodigo(turno)
-                if (LocalCriarValidacaoDoCodigo.current != null && viewModel.podeRegistrarChegadaDeNovo(turno.fim)) {
+                // Quem já fez o check-out (ou o tem na fila) não chega de novo, como na web (#1535).
+                val saiu = turno.checkoutEm != null || estado.checkout == StatusCheckout.FEITO || estado.checkout == StatusCheckout.NA_FILA
+                if (LocalCriarValidacaoDoCodigo.current != null && !saiu && viewModel.podeRegistrarChegadaDeNovo(turno.fim)) {
                     NovaChegada(estado) { emitirFeedback(); viewModel.registrarChegadaDeNovo() }
                 }
             }

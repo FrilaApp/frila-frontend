@@ -73,7 +73,7 @@ it.each([
   servidor([vaga(DIRETA, "chamada_direta")], lista(...chamadas));
   const html = await tela("vaga");
   expect(titulos(html)[0]).toBe(frase);
-  expect(html).toContain(EXPLICACAO);
+  expect(html).toContain(frase.startsWith("Esperando") ? EXPLICACAO : "Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.");
   expect(html).toContain("Publicar para todos</button>");
   expect(html).toContain(`/casa/chamadas?casa=${CASA}`);
   expect(html).not.toContain("Aberta · Urgência");
@@ -136,4 +136,65 @@ it("a menos de 1 hora do fim, o servidor recusaria: sem o botão, e o resto cont
     expect(html).toContain("Ana Sintética recusou a chamada.");
     expect(html).toContain(`/casa/chamadas?casa=${CASA}`);
   }
+});
+
+/** D30: quem aceitou a chamada saiu, e o lugar reabriu numa vaga que ninguém mais vê. */
+const saiu = (causa: string) => {
+  const base = vaga(DIRETA, "chamada_direta");
+  const cancelado = { ...base.posicoes[0], id: "c", estado: "cancelada", profissional: { nome: "Ana Sintética" }, turno_id: CHAVE, cancelamento: { causa, falta: false, motivo: "Texto livre", cancelada_em: "2099-11-10T12:00:00Z" } };
+  return { ...base, posicoes: [cancelado, ...base.posicoes] };
+};
+const enviadaEm = (estado: string, criada_em: string, nome = "Bia Sintética") => ({ ...chamada(estado, nome), criada_em });
+
+it.each([
+  ["profissional", "A pessoa saiu do turno."],
+  ["outro", "A pessoa saiu do turno."],
+  ["estabelecimento", "A casa tirou a pessoa deste turno."],
+  ["reabertura_por_atraso", "A pessoa não chegou, e a casa reabriu a vaga."],
+  ["no_show_sem_checkin", "A pessoa não registrou a chegada."],
+])("quem aceitou saiu (%s): o painel e a vaga dizem isso, com as duas saídas", async (causa, frase) => {
+  servidor([saiu(causa)], lista(chamada("aceita")));
+  expect(await tela("painel")).toContain(frase);
+  const html = await tela("vaga");
+  expect(titulos(html)[0]).toBe(frase);
+  expect(html).toContain("Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.");
+  expect(html).toContain("Publicar para todos</button>");
+  expect(html).toContain(`href="/casa/busca?casa=${CASA}&amp;vaga=${DIRETA}"`);
+});
+
+it("vale o que houve por último: a chamada aberta, ou a respondida depois da saída, passa na frente", async () => {
+  const frase = async (...chamadas: unknown[]) => {
+    servidor([saiu("profissional")], lista(...chamadas));
+    return titulos(await tela("vaga"))[0];
+  };
+  expect(await frase(enviadaEm("aberta", "2099-11-11T12:00:00Z"), chamada("aceita"))).toBe("Esperando a resposta de Bia Sintética.");
+  expect(await frase(enviadaEm("recusada", "2099-11-11T12:00:00Z"), chamada("aceita"))).toBe("Bia Sintética recusou a chamada.");
+  expect(await frase(enviadaEm("recusada", "2099-11-09T12:00:00Z"), chamada("aceita"))).toBe("A pessoa saiu do turno.");
+});
+
+it("sem conseguir ler as chamadas, conta quem saiu mas não afirma que ninguém vê a vaga", async () => {
+  servidor([saiu("profissional")], recusa(500));
+  for (const qual of ["painel", "vaga"] as const) {
+    const html = await tela(qual);
+    expect(html).toContain("A pessoa saiu do turno.");
+    expect(html).not.toContain("Ninguém está vendo");
+  }
+});
+
+it.each([
+  [121, 240, "Chame outra pessoa ou publique para todos.", true, true],
+  [119, 240, "Publique para todos: já não dá tempo de chamar outra pessoa.", false, true],
+  [-200, 240, "já não dá tempo de chamar nem de publicar.", false, false],
+  // Turno de 45 minutos que ainda não começou: o servidor aceita publicar.
+  [10, 45, "Publique para todos: já não dá tempo de chamar outra pessoa.", false, true],
+])("a %i min do início: a vaga e o painel só mandam fazer o que o servidor aceita", async (faltam, dura, frase, chama, publica) => {
+  const base = saiu("profissional");
+  const instante = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+  servidor([{ ...base, vaga: { ...base.vaga, inicio_em: instante(faltam), fim_em: instante(faltam + dura) } }], lista());
+  expect(await tela("painel")).toContain(frase);
+  const html = await tela("vaga");
+  expect(html).toContain(frase);
+  expect(html).not.toContain(EXPLICACAO);
+  expect(html.includes("/casa/busca")).toBe(chama);
+  expect(html.includes("Publicar para todos</button>")).toBe(publica);
 });
