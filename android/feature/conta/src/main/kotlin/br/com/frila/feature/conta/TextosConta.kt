@@ -39,6 +39,9 @@ object TextosExclusaoDeConta {
     const val ERRO_SEM_REDE =
         "A conta não foi excluída por falta de conexão. Verifique sua internet e tente novamente."
     const val ERRO_SESSAO = "Sua sessão expirou. Entre de novo."
+    const val SESSAO_MUDOU =
+        "A conta deste aparelho mudou ou a sessão terminou. Nada foi excluído. Entre na conta que quer excluir e tente de novo."
+    const val EXCLUIDA_COM_OUTRA_CONTA = "A conta foi excluída. O aparelho já está em outra conta, e nada dela foi apagado."
     const val ERRO_GENERICO = "Não foi possível concluir a exclusão da conta. Tente novamente."
 
     fun concluidaResumo(turnosCancelados: Int, dadosApagadosAte: String): String =
@@ -55,6 +58,7 @@ object TextosContaSuspensa {
     const val SECAO_SUPORTE = "Precisa de ajuda?"
     const val PRAZO_SUPORTE = "A Equipe Frila responde por e-mail em até 5 dias úteis."
     const val BOTAO_SUPORTE = "Falar com o suporte"
+    const val BOTAO_EXCLUIR = "Excluir conta"
     const val BOTAO_SAIR = "Sair da conta"
 
     // Contestação da suspensão (paridade com `TextosContaSuspensa.swift`)

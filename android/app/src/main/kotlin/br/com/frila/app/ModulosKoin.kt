@@ -36,6 +36,7 @@ import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.FilaDeTelemetria
 import br.com.frila.core.rede.RegistradorDeTelemetria
 import br.com.frila.core.rede.ServicoTelemetria
+import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.contaDaSessaoParaTelemetria
 import kotlinx.coroutines.cancel
 import br.com.frila.core.rede.ClienteSupabase
@@ -538,6 +539,8 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     /**
      * Exclusão de conta (RF25, UC16): só depois do sucesso do servidor a sessão local é limpa; uma
      * recusa (`409 administrador_unico`) deixa a conta de pé e a sessão valendo.
+     *
+     * A conta é a da sessão com que a tela foi aberta: o pedido só sai com o token dela e a limpeza só apaga a sessão dela.
      */
     viewModel {
         val servicoPerfil = get<ServicoPerfil>()
@@ -546,9 +549,12 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         val servicoMembros = get<ServicoMembros>()
         val servicoVagas = get<ServicoVagas>()
         val coordenadorDeLogout = get<CoordenadorDeLogout>()
+        val contaAtual = { contaDaSessaoParaTelemetria(coordenadorDeLogout.obterSessao()) }
+        val conta = contaAtual()
         ExclusaoDeContaViewModel(
-            excluir = { servicoPerfil.excluirConta() },
-            aoConcluir = { coordenadorDeLogout.limparSessao() },
+            excluir = { servicoPerfil.excluirConta(conta ?: throw SessaoDaExclusaoMudou()) },
+            aoConcluir = { conta?.let(coordenadorDeLogout::encerrarContaExcluida) },
+            outraContaNoAparelho = { contaAtual().let { it != null && it != conta } },
             // Só lê, para a tela listar os turnos futuros que a exclusão cancela: do profissional, ou das casas do contratante.
             consultarTurnos = { consultarTurnosDaConta(servicoConta, servicoTurnos, servicoMembros, servicoVagas) },
             escopoDoPedido = get(named(ESCOPO_DA_EXCLUSAO)),
@@ -801,6 +807,8 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             carregarFuncoes = get<ServicoVagas>()::listarFuncoes,
             criarPerfil = perfil::criarPerfilProfissional,
             atualizarPerfil = perfil::atualizarPerfilProfissional,
+            // Sem perfil, a tela o cria já com o ponto base, como o iOS (#1434).
+            opcoesDePontoBase = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS.map { OpcaoDePontoBase(it.nome, it.centroide) },
         )
     }
     /**

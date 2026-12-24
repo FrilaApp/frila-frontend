@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ExclusaoDeContaDto
+import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,8 @@ data class EstadoExclusaoDeConta(
     val excluindo: Boolean = false,
     val mensagemErro: String? = null,
     val resultado: ExclusaoDeContaDto? = null,
+    /** A conta foi excluída, mas o aparelho já está em outra: a tela avisa e ninguém é tirado da sessão nova. */
+    val outraContaNoAparelho: Boolean = false,
     /** Os turnos futuros que a exclusão cancelaria (só do profissional; a casa vem em outro PR). Não condiciona [podeExcluir]. */
     val turnosFuturos: TurnosFuturosDaExclusao = TurnosFuturosDaExclusao.NaoConsultados,
 ) {
@@ -33,7 +36,7 @@ data class EstadoExclusaoDeConta(
  * não coleta um.
  *
  * [excluir] é a chamada de rede (`ServicoPerfil.excluirConta`). [aoConcluir] roda uma vez, só
- * depois do sucesso, e é onde o chamador limpa a sessão local e navega para fora: nunca antes,
+ * depois do sucesso, e é onde o chamador limpa a sessão local (só a da conta excluída): nunca antes,
  * porque uma recusa (ex.: `409 administrador_unico`) deixa a conta de pé e a sessão precisa
  * continuar valendo.
  *
@@ -42,6 +45,8 @@ data class EstadoExclusaoDeConta(
 class ExclusaoDeContaViewModel(
     private val excluir: suspend () -> ExclusaoDeContaDto,
     private val aoConcluir: () -> Unit = {},
+    /** Lido depois do [aoConcluir]: há no aparelho a sessão de outra conta, que entrou com o pedido no ar. */
+    private val outraContaNoAparelho: () -> Boolean = { false },
     /** Os turnos da conta (do profissional, ou das casas do contratante). `null`: a tela não consulta e mostra só o texto geral. */
     private val consultarTurnos: (suspend () -> ConsultaDeTurnosDaExclusao)? = null,
     private val relogio: () -> Instant = Instant::now,
@@ -117,10 +122,16 @@ class ExclusaoDeContaViewModel(
         val pedido = escopoDoPedido.launch {
             try {
                 val resultado = excluir()
-                _estado.update { it.copy(excluindo = false, resultado = resultado) }
-                aoConcluir()
+                // A conta já não existe: uma falha ao limpar o aparelho não pode virar "não foi possível excluir".
+                val outraConta = runCatching {
+                    aoConcluir()
+                    outraContaNoAparelho()
+                }.getOrDefault(false)
+                _estado.update { it.copy(excluindo = false, resultado = resultado, outraContaNoAparelho = outraConta) }
             } catch (erro: CancellationException) {
                 throw erro
+            } catch (_: SessaoDaExclusaoMudou) {
+                _estado.update { it.copy(excluindo = false, mensagemErro = TextosExclusaoDeConta.SESSAO_MUDOU) }
             } catch (erro: ErroDaApi) {
                 _estado.update { it.copy(excluindo = false, mensagemErro = mensagemDeErro(erro)) }
             } catch (_: Exception) {

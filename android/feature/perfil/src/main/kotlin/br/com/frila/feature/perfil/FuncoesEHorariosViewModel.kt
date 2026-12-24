@@ -31,13 +31,20 @@ data class EstadoFuncoesEHorarios(
     val diaSelecionado: Int = 1, // 1 = Segunda-feira
     val semPerfil: Boolean = false,
     val pontoBaseExistente: CoordenadaDto? = null,
+    /** As regiões que a criação do perfil oferece como ponto base. Vazia: esta tela não escolhe o ponto base. */
+    val opcoesDePontoBase: List<OpcaoDePontoBase> = emptyList(),
+    val pontoBaseEscolhido: OpcaoDePontoBase? = null,
 ) {
+    /** Sem perfil, a tela cria um: funções, ponto base e horários de uma vez, como o modo `criacao` do iOS. */
+    val criandoPerfil: Boolean
+        get() = semPerfil && opcoesDePontoBase.isNotEmpty()
+
     /**
-     * Sem perfil profissional cadastrado e sem ponto base salvo, o salvar não pode criar
+     * Sem perfil profissional cadastrado, sem ponto base salvo e sem como escolher um aqui, o salvar não pode criar
      * perfil com coordenadas fictícias. A pessoa deve definir o ponto base antes.
      */
     val precisaDefinirPontoBase: Boolean
-        get() = semPerfil && pontoBaseExistente == null
+        get() = semPerfil && pontoBaseExistente == null && !criandoPerfil
 }
 
 /**
@@ -50,12 +57,13 @@ class FuncoesEHorariosViewModel(
     private val carregarFuncoes: suspend () -> List<FuncaoDto>,
     private val criarPerfil: suspend (DadosDoPerfilProfissionalDto) -> PerfilProfissionalDto,
     private val atualizarPerfil: suspend (AlteracaoDoPerfilProfissionalDto) -> PerfilProfissionalDto,
+    private val opcoesDePontoBase: List<OpcaoDePontoBase> = emptyList(),
     escopo: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(EstadoFuncoesEHorarios())
+    private val _estado = MutableStateFlow(EstadoFuncoesEHorarios(opcoesDePontoBase = opcoesDePontoBase))
     val estado: StateFlow<EstadoFuncoesEHorarios> = _estado.asStateFlow()
 
     fun carregar(): Job {
@@ -78,7 +86,7 @@ class FuncoesEHorariosViewModel(
                             disponibilidades = emptyList(),
                             semPerfil = true,
                             pontoBaseExistente = null,
-                            erro = TextosFuncoesEHorarios.ERRO_SEM_PONTO_BASE,
+                            erro = if (opcoesDePontoBase.isEmpty()) TextosFuncoesEHorarios.ERRO_SEM_PONTO_BASE else null,
                         )
                     }
                 } else {
@@ -110,6 +118,8 @@ class FuncoesEHorariosViewModel(
             it.copy(funcoesSelecionadas = novas, erro = if (it.precisaDefinirPontoBase) TextosFuncoesEHorarios.ERRO_SEM_PONTO_BASE else null)
         }
     }
+
+    fun escolherPontoBase(opcao: OpcaoDePontoBase) = _estado.update { it.copy(pontoBaseEscolhido = opcao, erro = null) }
 
     fun selecionarDia(dia: Int) {
         if (dia in 0..6) {
@@ -171,7 +181,7 @@ class FuncoesEHorariosViewModel(
     fun salvar(): Job {
         val atual = _estado.value
         if (atual.salvando) return escopoDeTrabalho.launch {}
-        if (atual.semPerfil && atual.pontoBaseExistente == null) {
+        if (atual.precisaDefinirPontoBase) {
             _estado.update { it.copy(erro = TextosFuncoesEHorarios.ERRO_SEM_PONTO_BASE) }
             return escopoDeTrabalho.launch {}
         }
@@ -179,15 +189,20 @@ class FuncoesEHorariosViewModel(
             _estado.update { it.copy(erro = TextosFuncoesEHorarios.ERRO_SEM_FUNCAO) }
             return escopoDeTrabalho.launch {}
         }
+        val pontoBaseDaCriacao = atual.pontoBaseExistente
+            ?: atual.pontoBaseEscolhido?.coordenada?.let { CoordenadaDto(it.latitude, it.longitude) }
+        if (atual.semPerfil && pontoBaseDaCriacao == null) {
+            _estado.update { it.copy(erro = TextosFuncoesEHorarios.ERRO_INFORME_PONTO_BASE) }
+            return escopoDeTrabalho.launch {}
+        }
         _estado.update { it.copy(salvando = true, erro = null) }
         return escopoDeTrabalho.launch {
             try {
                 if (atual.semPerfil) {
-                    val pontoBase = checkNotNull(atual.pontoBaseExistente)
-                    criarPerfil(
+                    criarOuManter(
                         DadosDoPerfilProfissionalDto(
                             funcoes = atual.funcoesSelecionadas.toList(),
-                            pontoBase = pontoBase,
+                            pontoBase = checkNotNull(pontoBaseDaCriacao),
                             disponibilidades = atual.disponibilidades,
                         ),
                     )
@@ -207,6 +222,15 @@ class FuncoesEHorariosViewModel(
             } catch (e: Exception) {
                 _estado.update { it.copy(salvando = false, erro = TextosFuncoesEHorarios.ERRO_SALVAR) }
             }
+        }
+    }
+
+    /** O `409 perfil_ja_existe` é o envio anterior, que gravou e só perdeu a resposta: vale o perfil gravado, como no iOS. */
+    private suspend fun criarOuManter(dados: DadosDoPerfilProfissionalDto) {
+        try {
+            criarPerfil(dados)
+        } catch (erro: ErroDaApi) {
+            if (erro.codigo != CodigoErroAPI.PERFIL_JA_EXISTE) throw erro
         }
     }
 

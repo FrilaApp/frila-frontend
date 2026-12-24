@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -31,8 +32,8 @@ import br.com.frila.core.designsystem.tema.FrilaTipo
 
 /**
  * Bloqueio de conta suspensa (RN13, `403 sem_permissao` com `details: conta_suspensa`; paridade
- * com `TelaContaSuspensa.swift`). Não há navegação para fora da tela além de falar com o suporte
- * ou sair da conta: a conta suspensa não usa o app.
+ * com `TelaContaSuspensa.swift`). Não há navegação para fora da tela além de falar com o suporte,
+ * excluir a conta ou sair dela: a conta suspensa não usa o app.
  *
  * Tela de leitura com uma ação (a contestação, no [contestacao]): título, o aviso, o motivo e a data em
  * um cartão e, no fim, o suporte e o "Sair da conta" como ações discretas, uma por linha. Sem desenho do
@@ -52,6 +53,8 @@ fun TelaContaSuspensa(
     motivo: String? = null,
     desde: String? = null,
     contestacao: (@Composable () -> Unit)? = null,
+    /** "Excluir conta", antes do "Sair da conta", como no iOS. Quem chama abre a tela de exclusão. Nulo: sem a ação. */
+    aoExcluirConta: (() -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
     var confirmarSair by remember { mutableStateOf(false) }
@@ -112,6 +115,13 @@ fun TelaContaSuspensa(
                     texto = TextosContaSuspensa.BOTAO_SUPORTE,
                     aoClicar = { aoContatarSuporte(emailSuporte) },
                 )
+                aoExcluirConta?.let { excluir ->
+                    AcaoDiscreta(
+                        texto = TextosContaSuspensa.BOTAO_EXCLUIR,
+                        aoClicar = excluir,
+                        modifier = Modifier.testTag("conta-suspensa-excluir-conta"),
+                    )
+                }
                 AcaoDiscreta(texto = TextosContaSuspensa.BOTAO_SAIR, aoClicar = { confirmarSair = true })
             }
         }

@@ -128,10 +128,14 @@ fun ConteudoExclusaoDeConta(
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 Text(
-                    text = TextosExclusaoDeConta.concluidaResumo(
-                        turnosCancelados = resultado.turnosCancelados,
-                        dadosApagadosAte = resultado.dadosApagadosAte,
-                    ),
+                    text = if (estado.outraContaNoAparelho) {
+                        TextosExclusaoDeConta.EXCLUIDA_COM_OUTRA_CONTA
+                    } else {
+                        TextosExclusaoDeConta.concluidaResumo(
+                            turnosCancelados = resultado.turnosCancelados,
+                            dadosApagadosAte = resultado.dadosApagadosAte,
+                        )
+                    },
                     style = FrilaTipo.corpo,
                     color = cores.tinta,
                 )
