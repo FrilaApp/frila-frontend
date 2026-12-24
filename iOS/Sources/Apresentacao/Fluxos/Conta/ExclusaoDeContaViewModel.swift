@@ -247,6 +247,11 @@ public final class ExclusaoDeContaViewModel {
                          saida: SaidaDaContaExcluida?, semApple: Bool) async throws {
         // A conta de quem confirmou, lida antes de qualquer espera pela Apple.
         guard let conta = await porta.contaDaSessao() else { throw SessaoDaExclusaoMudou() }
+        // "Excluir mesmo assim" foi oferecido a outra conta: não cai no caminho normal, que excluiria esta num toque.
+        if semApple, let oferecida = contaComFalhaDaApple, oferecida != conta {
+            contaComFalhaDaApple = nil
+            throw SessaoDaExclusaoMudou()
+        }
         let trava = porta.travaDeExclusao
         switch trava.reservar(conta) {
         case .emAndamento:
