@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
@@ -34,6 +35,8 @@ import java.time.Instant
  * que é o caso da chave `checkin_por_codigo` desligada e de enquanto a fiação (L1-7) não existe.
  */
 val LocalCriarValidacaoDoCodigo = staticCompositionLocalOf<(@Composable (turno: ItemTurno) -> ValidacaoDoCodigoViewModel)?> { null }
+
+private const val PASSO_DA_ESPERA_MS = 30_000L
 
 /** Como o iOS (`podeFazerCheckout`: `checkin != .naoFeito`): o check-in já feito, ou guardado na fila, libera o check-out. */
 internal fun checkinFeitoOuNaFila(turno: ItemTurno, estado: EstadoCheckin): Boolean =
@@ -59,11 +62,17 @@ internal fun SecaoDeCheckout(
     val checkinFeito = checkinFeitoOuNaFila(turno, estado)
     var comecou by remember(turno.inicio) { mutableStateOf(!relogio().isBefore(turno.inicio)) }
     LaunchedEffect(turno.inicio) {
-        // Relê o relógio depois de cada espera: ela pode voltar antes da hora se o relógio do aparelho mudar.
+        // Em passos curtos, relendo o relógio: a espera não conta o tempo com o aparelho dormindo, e uma só, até o início,
+        // deixaria o botão escondido depois da hora.
         while (relogio().isBefore(turno.inicio)) {
-            esperar(Duration.between(relogio(), turno.inicio).toMillis().coerceAtLeast(1))
+            esperar(Duration.between(relogio(), turno.inicio).toMillis().coerceIn(1, PASSO_DA_ESPERA_MS))
         }
         comecou = true
+    }
+    // Quem bloqueou o celular e voltou depois do início vê o botão na hora, sem esperar o passo terminar.
+    LifecycleResumeEffect(turno.inicio) {
+        if (!relogio().isBefore(turno.inicio)) comecou = true
+        onPauseOrDispose { }
     }
     var confirmando by rememberSaveable(turno.turnoId) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {

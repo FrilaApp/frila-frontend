@@ -200,7 +200,12 @@ class CheckinViewModel(
 
     private fun mensagemDeErroDoCheckout(erro: Exception): String = when ((erro as? ErroDaApi)?.codigo) {
         CodigoErroAPI.CHECKIN_PENDENTE -> TextosCheckoutECodigo.CHECKOUT_SEM_CHECKIN
-        CodigoErroAPI.FORA_DA_JANELA -> TextosCheckoutECodigo.CHECKOUT_FORA_DA_JANELA
+        CodigoErroAPI.FORA_DA_JANELA ->
+            if ((erro as ErroDaApi).detalhes == "antes_do_inicio") {
+                TextosCheckoutECodigo.CHECKOUT_ANTES_DO_INICIO
+            } else {
+                TextosCheckoutECodigo.CHECKOUT_FORA_DA_JANELA
+            }
         CodigoErroAPI.REGISTRO_NO_FUTURO -> TextosCheckoutECodigo.CHECKOUT_HORARIO_ERRADO
         CodigoErroAPI.NAO_ENCONTRADO -> TextosCheckoutECodigo.CHECKOUT_NAO_ENCONTRADO
         CodigoErroAPI.SEM_REDE -> TextosCheckoutECodigo.CHECKOUT_SEM_REDE

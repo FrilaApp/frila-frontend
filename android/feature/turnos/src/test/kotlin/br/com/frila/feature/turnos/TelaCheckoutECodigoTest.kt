@@ -19,6 +19,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
@@ -111,6 +115,7 @@ class TelaCheckoutECodigoTest {
         validacao: ValidacaoDoCodigoViewModel? = null,
         relogio: () -> Instant = { agora },
         esperar: suspend (Long) -> Unit = { kotlinx.coroutines.awaitCancellation() },
+        dono: LifecycleOwner? = null,
     ): Rede {
         val meusTurnos = MeusTurnosViewModel(
             servicoTurnos = ServicoTurnos(
@@ -125,7 +130,10 @@ class TelaCheckoutECodigoTest {
         val criador: (@Composable (turno: ItemTurno) -> ValidacaoDoCodigoViewModel)? = validacao?.let { vm -> { _ -> vm } }
         compose.setContent {
             FrilaTheme {
-                CompositionLocalProvider(LocalCriarValidacaoDoCodigo provides criador) {
+                CompositionLocalProvider(
+                    LocalCriarValidacaoDoCodigo provides criador,
+                    LocalLifecycleOwner provides (dono ?: LocalLifecycleOwner.current),
+                ) {
                     TelaMeusTurnos(
                         viewModel = meusTurnos,
                         criarCheckinViewModel = { item ->
@@ -193,10 +201,29 @@ class TelaCheckoutECodigoTest {
         )
 
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
-        assertEquals(listOf(30 * 60 * 1000L), pedidas)
+        assertEquals("a espera vai em passos curtos", listOf(30_000L), pedidas)
 
         hora = Instant.parse("2026-11-01T21:00:00Z")
         chegouAHora.complete(Unit)
+
+        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.BOTAO_CHECKOUT) > 0 }
+    }
+
+    /** O celular dormiu com a tela aberta: a espera ficou parada e só a volta à tela diz que a hora passou. */
+    @Test
+    fun `quem volta a tela depois do inicio ve o check-out mesmo com a espera parada`() {
+        val dono = object : LifecycleOwner {
+            val registro = LifecycleRegistry.createUnsafe(this)
+            override val lifecycle: Lifecycle get() = registro
+        }
+        compose.runOnUiThread { dono.registro.currentState = Lifecycle.State.RESUMED }
+        var hora = antesDoInicio
+        montar(turnoJson(checkinEm = "2026-11-01T20:20:00Z"), antesDoInicio, relogio = { hora }, dono = dono)
+        assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+
+        compose.runOnUiThread { dono.registro.currentState = Lifecycle.State.CREATED }
+        hora = Instant.parse("2026-11-01T21:05:00Z")
+        compose.runOnUiThread { dono.registro.currentState = Lifecycle.State.RESUMED }
 
         compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.BOTAO_CHECKOUT) > 0 }
     }

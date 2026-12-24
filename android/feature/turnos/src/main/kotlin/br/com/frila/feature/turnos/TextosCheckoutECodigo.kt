@@ -26,6 +26,8 @@ object TextosCheckoutECodigo {
     const val BOTAO_CHECKOUT_TENTAR_DE_NOVO = "Tentar o check-out de novo"
     const val CHECKOUT_ERRO_PADRAO = "Não foi possível registrar o check-out. Tente de novo."
     const val CHECKOUT_FORA_DA_JANELA = "Fora do horário permitido para o check-out deste turno."
+    /** `fora_da_janela` com `antes_do_inicio` (a mesma ideia da web, `saida_antes_do_inicio`). */
+    const val CHECKOUT_ANTES_DO_INICIO = "O turno ainda não começou. Você pode fazer o check-out a partir do horário de início."
     const val CHECKOUT_SEM_CHECKIN = "Faça o check-in antes do check-out."
     const val CHECKOUT_HORARIO_ERRADO = "O horário do aparelho está incorreto. Ajuste e tente de novo."
     const val CHECKOUT_SEM_REDE = "Sem conexão. Verifique sua internet e tente de novo."
