@@ -34,6 +34,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   return {
     estado: "ok" as const,
     volta,
+    denunciar: `/casa/denunciar?alvo=${params.profissionalId}&volta=${encodeURIComponent(`/casa/profissionais/${params.profissionalId}?volta=${encodeURIComponent(volta)}`)}`,
     perfil: {
       nome: p.nome,
       foto,
@@ -105,6 +106,9 @@ export default function PerfilDoProfissional({ loaderData }: Route.ComponentProp
             ) : null}
           </dl>
           <p className="text-sm text-tinta-suave">{t.semContato}</p>
+          <Link to={loaderData.denunciar} className={classeDoLink}>
+            {textos.contratanteModeracao.link}
+          </Link>
         </>
       )}
       <Link to={volta} className={classeDoLink}>
