@@ -17,6 +17,7 @@ Também existem `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-re
 **Simulador:** no máximo **2 ligados** por máquina, e um `xcodebuild test` por simulador de cada vez. Desligue ao terminar.
 
 ## Branch, PR e CI
+- **Nada é escrito em pedra.** Regra, função, documento e decisão mudam conforme a necessidade de hoje. Não use uma decisão antiga para travar o trabalho: diga o que mudou, proponha o novo caminho e atualize o documento. Quem muda a regra é um sócio; até lá, vale a atual.
 - Base e destino: **`main`**, protegida (só entra por PR). Branch nova sempre de `origin/main` (`git fetch` antes). Antes de começar, `gh pr list`: se um PR aberto toca os mesmos arquivos, combine ou espere.
 - PR pequeno, um assunto (~300 linhas no máximo; acima de ~1000, divida). Abra como rascunho até o gate local ficar verde. O corpo diz o porquê, como testou (comando e saída), o risco e o que não foi feito. Se uma IA ajudou, diga qual.
 - Commit em português, no imperativo e específico; o trailer `Co-Authored-By: <IA> <noreply@…>` é bem-vindo.
