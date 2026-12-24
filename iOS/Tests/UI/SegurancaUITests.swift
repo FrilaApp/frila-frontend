@@ -3,9 +3,9 @@ import XCTest
 @MainActor
 final class SegurancaUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
-    private func abrirVaga() -> XCUIApplication {
+    private func abrirVaga(_ extras: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-FRILA_SCENARIO", "success", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        app.launchArguments = ["-FRILA_SCENARIO", "success", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"] + extras
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()
         let vaga = app.buttons["vaga-40000000-0000-0000-0000-000000000001"]
@@ -77,6 +77,35 @@ final class SegurancaUITests: XCTestCase {
         let app = abrirVaga()
         XCTAssertFalse(app.buttons["denunciar"].exists)
         XCTAssertFalse(app.buttons["bloquear"].exists)
+    }
+
+    /// Com a letra máxima e o teclado aberto, o aviso de que falta o motivo não pode cobrir o campo do relato.
+    func testRelatoSegueAVistaAoDigitarComALetraMaxima() {
+        let app = abrirVaga(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        abrirPerfil(app)
+        let denunciar = app.buttons["denunciar"]
+        trazerParaATela(denunciar, em: app, tentativas: 20)
+        denunciar.tap()
+        let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
+        trazerParaATela(relato, em: app, tentativas: 20)
+        relato.tap()
+        relato.typeText("Relato de teste com mais de dez letras.")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "denuncia-digitando-ax5"
+        captura.lifetime = .keepAlways
+        add(captura)
+        let enviar = app.buttons["enviar-denuncia"]
+        let falta = app.descendants(matching: .any)["falta-o-motivo-da-denuncia"].firstMatch
+        // O rodapé começa no aviso, se ele estiver acima do botão, ou no próprio botão.
+        let topoDoRodape = falta.exists && falta.frame.maxY <= enviar.frame.minY ? min(falta.frame.minY, enviar.frame.minY) : enviar.frame.minY
+        let aVista = min(relato.frame.maxY, topoDoRodape) - max(relato.frame.minY, app.navigationBars["Denunciar"].frame.maxY)
+        XCTAssertGreaterThanOrEqual(aVista, 44, "ao menos uma linha do relato fica à vista; relato \(relato.frame), rodapé em \(topoDoRodape)")
+        let recolher = app.buttons["recolher-teclado"]
+        if recolher.exists { recolher.tap() }
+        for _ in 0..<8 where !falta.isHittable { app.swipeUp() }
+        XCTAssertTrue(falta.isHittable, "e o aviso segue ao alcance")
+        XCTAssertFalse(enviar.isEnabled)
     }
 
     func testDenunciaNoPerfilMostraEmergenciaProtocoloEPrazo() {
