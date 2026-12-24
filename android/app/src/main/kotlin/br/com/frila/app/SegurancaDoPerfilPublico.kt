@@ -1,9 +1,12 @@
 package br.com.frila.app
 
 import androidx.compose.runtime.Composable
+import androidx.navigation.NavHostController
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.PerfilPublicoDto
+import br.com.frila.feature.suporte.AcoesDeSeguranca
 import br.com.frila.feature.suporte.BloqueioDeAlvoViewModel
+import br.com.frila.feature.suporte.TextosSuporte
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -21,3 +24,19 @@ internal fun tipoDeAlvoDe(perfil: PerfilPublicoDto): TipoDeAlvo =
 @Composable
 internal fun bloqueioDoPerfil(perfil: PerfilPublicoDto?, chave: String): BloqueioDeAlvoViewModel? =
     perfil?.let { koinViewModel(key = "$chave-${it.id}", parameters = { parametersOf(tipoDeAlvoDe(it), it.id) }) }
+
+/**
+ * Denunciar e bloquear a casa antes de ter turno com ela: no detalhe da vaga e no perfil que o nome da casa abre (D06). A
+ * denúncia vai sem turno nem chamada, como na web.
+ */
+@Composable
+internal fun SegurancaDaCasa(casa: PerfilPublicoDto, chave: String, navController: NavHostController) {
+    val bloqueio = bloqueioDoPerfil(casa, chave) ?: return
+    AcoesDeSeguranca(
+        nome = casa.nome,
+        viewModel = bloqueio,
+        aoDenunciar = { navController.navigate(Rotas.denuncia(tipoDeAlvoDe(casa), casa.id, fotoId = casa.fotoId)) },
+        rotuloBloqueado = TextosSuporte.BLOQUEOU_ESTABELECIMENTO,
+        tagBase = "casa",
+    )
+}

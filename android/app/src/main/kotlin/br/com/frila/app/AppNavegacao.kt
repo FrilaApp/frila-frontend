@@ -984,7 +984,13 @@ fun AppNavegacao(
                     val estadoFeed = feedAnterior?.estado?.collectAsStateWithLifecycle()?.value
                     val vaga: VagaAbertaDto? = estadoFeed?.let { feedAnterior.encontrarVagaPorId(vagaId) }
 
-                    if (vaga != null) {
+                    if (vaga != null && bloqueadosDaSessao.bloqueia(vaga.estabelecimento)) {
+                        // A casa foi bloqueada com a vaga da lista aberta: a mesma troca do detalhe aberto pelo id, logo abaixo.
+                        TelaVagaIndisponivel(
+                            motivo = MotivoIndisponibilidadeVaga.NAO_ENCONTRADA,
+                            aoVoltarParaFeed = { navController.navigate(Rotas.FEED) { popUpTo(Rotas.FEED) { inclusive = true } } },
+                        )
+                    } else if (vaga != null) {
                         val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(vaga) })
                         Column {
                             if (estadoFeed.emCache) Text(
@@ -1013,6 +1019,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                acoesDeSeguranca = { SegurancaDaCasa(vaga.estabelecimento, "vaga-$vagaId", navController) },
                             )
                         }
                     } else {
@@ -1067,6 +1074,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                acoesDeSeguranca = { SegurancaDaCasa(detalhe.estabelecimento, "vaga-$vagaId", navController) },
                             )
                             }
                         }
@@ -1082,7 +1090,11 @@ fun AppNavegacao(
                     val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
                     val viewModel: PerfilPublicoViewModel = koinViewModel(parameters = { parametersOf(estabelecimentoId) })
                     // O profissional só lê o perfil da casa: sem "Chamar", que é da casa chamando um profissional.
-                    TelaPerfilPublico(viewModel = viewModel, aoVoltar = { navController.popBackStack() })
+                    TelaPerfilPublico(
+                        viewModel = viewModel,
+                        aoVoltar = { navController.popBackStack() },
+                        acoesDeSeguranca = { perfil -> SegurancaDaCasa(perfil, "perfil-da-casa", navController) },
+                    )
                 }
             }
 
