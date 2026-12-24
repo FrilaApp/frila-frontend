@@ -96,6 +96,9 @@ const val TAMANHO_PAGINA_HISTORICO = 10
 const val AVISO_CACHE_MEUS_TURNOS = "Modo offline: exibindo dados salvos anteriormente."
 
 /** Estado da tela de meus turnos: listas já separadas por aba, prontas para a `LazyColumn`. */
+/** [semVolta]: a presença já foi confirmada, então o cartão também não oferece cancelar de novo. */
+data class RecusaDeCancelarTurno(val mensagem: String, val semVolta: Boolean)
+
 data class EstadoMeusTurnos(
     val status: StatusMeusTurnos = StatusMeusTurnos.CARREGANDO,
     val abaSelecionada: AbaDeTurnos = AbaDeTurnos.AGENDADOS,
@@ -118,6 +121,8 @@ data class EstadoMeusTurnos(
     val avisandoACaminho: String? = null,
     /** L2-1: a recusa do último "Estou a caminho", já em texto do Frila, com o turno a que se refere. */
     val erroACaminho: ErroDoACaminho? = null,
+    /** Cancelamentos que esperaram a internet e o servidor recusou, por `turnoId`: o cartão do turno mostra o aviso até a pessoa dispensar. */
+    val recusasDeCancelar: Map<String, RecusaDeCancelarTurno> = emptyMap(),
 ) {
     /** Fatia do histórico já liberada para a UI (RF16: paginação progressiva de 10 em 10). */
     val historicoPaginado: List<ItemTurno>

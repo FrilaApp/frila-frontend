@@ -40,7 +40,7 @@ class CancelarVagaViewModelTest {
     fun `o aviso diz quanto falta em horas inteiras para baixo e o efeito de cancelar a vaga inteira`() {
         assertEquals("Faltam 23 h para o início. ${TextosCancelarVaga.EFEITO}", avisoDoCancelamento(agora.plusSeconds(23 * 3600 + 1800), agora))
         assertEquals("Faltam menos de 1 h para o início. ${TextosCancelarVaga.EFEITO}", avisoDoCancelamento(agora.plusSeconds(1800), agora))
-        assertEquals("O turno já começou. ${TextosCancelarVaga.EFEITO_COMECADA}", avisoDoCancelamento(agora, agora))
+        assertEquals(TextosCancelarVaga.VAGA_JA_FECHADA, avisoDoCancelamento(agora, agora))
         assertEquals(TextosCancelarVaga.EFEITO, avisoDoCancelamento(null, agora))
         assertEquals("Faltam 5 h para o início. ${TextosCancelarVaga.EFEITO}", viewModel().estado.value.aviso)
     }
@@ -132,6 +132,34 @@ class CancelarVagaViewModelTest {
         }
     }
 
+    @Test
+    fun `com a vaga ja comecada nao ha o que confirmar, e o aviso diz por que`() {
+        val vm = viewModel(inicio = agora)
+        vm.escolherMotivo(MotivoDeCancelamentoDaVaga.PREENCHIDA_FORA)
+
+        assertEquals("Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.", vm.estado.value.aviso)
+        assertTrue(vm.estado.value.jaComecou)
+        assertFalse(vm.estado.value.podeConfirmar)
+        assertNull(vm.confirmar())
+        assertTrue(pedidos.isEmpty())
+    }
+
+    @Test
+    fun `a vaga que comeca com a tela aberta nao envia o cancelamento`() {
+        var hora = agora
+        val vm = CancelarVagaViewModel(
+            vagaId = "v1", inicioDaVaga = agora.plusSeconds(60), cancelar = { _, _ -> error("não cancela") }, relogio = { hora },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.escolherMotivo(MotivoDeCancelamentoDaVaga.PREENCHIDA_FORA)
+        assertTrue(vm.estado.value.podeConfirmar)
+
+        hora = agora.plusSeconds(60)
+
+        assertNull(vm.confirmar())
+        assertTrue(vm.estado.value.jaComecou)
+        assertEquals(TextosCancelarVaga.VAGA_JA_FECHADA, vm.estado.value.aviso)
+    }
 
     @Test
     fun `cancelamento da vaga recusado na fila diz que alguem ja teve a presenca confirmada`() {
@@ -140,7 +168,7 @@ class CancelarVagaViewModelTest {
             val escopo = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
             try {
                 val vm = CancelarVagaViewModel(
-                    vagaId = "v1", inicioDaVaga = agora, cancelar = { _, _ -> error("não cancela") }, relogio = { agora },
+                    vagaId = "v1", inicioDaVaga = agora.plusSeconds(3600), cancelar = { _, _ -> error("não cancela") }, relogio = { agora },
                     escopo = escopo, filaDeAcoes = fila, contaAtual = { "conta" },
                 )
                 val acao = AcaoPendente(TipoAcaoPendente.CANCELAMENTO_VAGA, "conta", agora.toString(), alvoId = "v1", motivo = "Imprevisto")

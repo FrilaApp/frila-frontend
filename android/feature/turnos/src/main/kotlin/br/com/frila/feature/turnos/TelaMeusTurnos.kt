@@ -201,6 +201,8 @@ fun TelaMeusTurnos(
                         avisandoACaminho = estado.avisandoACaminho,
                         erroACaminho = estado.erroACaminho,
                         aoLiberarAvaliacao = { viewModel.atualizarSemPiscar() },
+                        recusasDeCancelar = estado.recusasDeCancelar,
+                        aoDispensarRecusa = viewModel::dispensarRecusaDeCancelar,
                         esperar = esperar,
                     )
                 }
@@ -244,6 +246,8 @@ private fun ListaDeTurnos(
     avisandoACaminho: String? = null,
     erroACaminho: ErroDoACaminho? = null,
     aoLiberarAvaliacao: () -> Unit = {},
+    recusasDeCancelar: Map<String, RecusaDeCancelarTurno> = emptyMap(),
+    aoDispensarRecusa: (turnoId: String) -> Unit = {},
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
 ) {
     if (itens.isEmpty()) {
@@ -295,6 +299,8 @@ private fun ListaDeTurnos(
                 avisandoACaminho = avisandoACaminho,
                 erroACaminho = erroACaminho,
                 aoLiberarAvaliacao = aoLiberarAvaliacao,
+                recusaDeCancelar = recusasDeCancelar[turno.turnoId],
+                aoDispensarRecusa = { aoDispensarRecusa(turno.turnoId) },
                 esperar = esperar,
             )
         }
@@ -357,6 +363,8 @@ private fun CartaoDoTurno(
     avisandoACaminho: String?,
     erroACaminho: ErroDoACaminho?,
     aoLiberarAvaliacao: () -> Unit = {},
+    recusaDeCancelar: RecusaDeCancelarTurno? = null,
+    aoDispensarRecusa: () -> Unit = {},
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
 ) {
     val confirmado = turno.estado == ESTADO_CHECKIN_DISPONIVEL
@@ -374,6 +382,15 @@ private fun CartaoDoTurno(
         estadoCheckin?.status == StatusCheckin.MANUAL_PENDENTE
 
     CartaoDeStatusDoTurno(turno = turno, selo = seloDoTurno(turno, comprovante)) {
+        // O pedido de cancelar esperou a internet e foi recusado depois: a folha pode já estar fechada, então o aviso fica no cartão.
+        recusaDeCancelar?.let {
+            AvisoFrila(
+                tom = TomAviso.ERRO,
+                mensagem = it.mensagem,
+                modifier = Modifier.testTag("recusa-de-cancelar-${turno.turnoId}"),
+                aoDispensar = aoDispensarRecusa,
+            )
+        }
         // O ponto só vem no turno confirmado ou verificado (contrato, `VagaResumo.ponto`): é ele que libera o atalho.
         val ponto = turno.pontoDaVaga
         val local = turno.local
@@ -424,7 +441,7 @@ private fun CartaoDoTurno(
         // viraria falta de quem foi.
         val chegou = turno.comprovante != null || turno.checkoutEm != null ||
             (estadoCheckin != null && (checkinFeitoOuNaFila(turno, estadoCheckin) || estadoCheckin.status == StatusCheckin.REGISTRANDO))
-        val podeCancelar = !chegou &&
+        val podeCancelar = !chegou && recusaDeCancelar?.semVolta != true &&
             (contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta)
         val casaId = turno.contraparteId
         val podeDenunciar = aoDenunciarEstabelecimento != null && casaId != null

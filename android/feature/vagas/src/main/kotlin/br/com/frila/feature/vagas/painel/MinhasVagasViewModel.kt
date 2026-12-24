@@ -4,9 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.instanteDoServidor
+import br.com.frila.core.rede.AcaoRecusada
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.PainelDto
 import br.com.frila.core.rede.ResultadoRegistroDto
+import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaNoPainelDto
 import java.time.Duration
 import java.time.Instant
@@ -112,6 +115,9 @@ sealed interface ListaMinhasVagas {
     data class Erro(val erro: ErroMinhasVagas) : ListaMinhasVagas
 }
 
+/** [semVolta]: a vaga não pode mais ser cancelada, então o cartão também não oferece cancelar de novo. */
+data class RecusaDeCancelarVaga(val mensagem: String, val semVolta: Boolean)
+
 data class EstadoMinhasVagas(
     val lista: ListaMinhasVagas = ListaMinhasVagas.Carregando,
     /** Releitura com a lista já na tela (puxar para atualizar). */
@@ -125,6 +131,8 @@ data class EstadoMinhasVagas(
     /** Turnos que o servidor recusou desde a última leitura do painel: sem botão até o painel ser relido (como o iOS). */
     val recusadas: Set<String> = emptySet(),
     val avisoDaPresenca: AvisoDaPresenca? = null,
+    /** Cancelamentos da vaga inteira que esperaram a internet e o servidor recusou, por id da vaga: o cartão mostra o aviso até a casa dispensar. */
+    val recusasDeCancelar: Map<String, RecusaDeCancelarVaga> = emptyMap(),
 ) {
     /** O botão "Confirmar presença" só existe para o pendente que o servidor não recusou desde a última leitura. */
     fun podeConfirmar(turnoId: String): Boolean =
@@ -154,6 +162,9 @@ class MinhasVagasViewModel(
     private val relogio: () -> Instant = Instant::now,
     private val zona: ZoneId = FUSO_DO_PAINEL,
     escopo: CoroutineScope? = null,
+    /** A fila das ações sem internet, de onde vem a recusa do cancelamento da vaga. Nula: a lista não mostra recusa. */
+    private val filaDeAcoes: FilaDeAcoes? = null,
+    private val contaAtual: () -> String? = { null },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -162,6 +173,34 @@ class MinhasVagasViewModel(
     val estado: StateFlow<EstadoMinhasVagas> = _estado.asStateFlow()
 
     private var leitura: Job? = null
+
+    init {
+        filaDeAcoes?.let { fila -> escopoDeTrabalho.launch { fila.versao.collect { lerRecusasDeCancelar(fila) } } }
+    }
+
+    private fun recusasDaConta(fila: FilaDeAcoes): List<AcaoRecusada> {
+        val conta = contaAtual() ?: return emptyList()
+        return fila.recusadas().filter { it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.contaId == conta }
+    }
+
+    private fun lerRecusasDeCancelar(fila: FilaDeAcoes) {
+        val recusas = recusasDaConta(fila).mapNotNull { r ->
+            r.vagaId?.let {
+                it to RecusaDeCancelarVaga(
+                    mensagem = textoDaRecusaDeCancelarVaga(r),
+                    semVolta = r.presencaConfirmada || r.codigo == CodigoErroAPI.VAGA_ENCERRADA,
+                )
+            }
+        }.toMap()
+        _estado.update { it.copy(recusasDeCancelar = recusas) }
+    }
+
+    /** Fecha o aviso da recusa no cartão da vaga. A ação não volta aos reenvios. */
+    fun dispensarRecusaDeCancelar(vagaId: String) {
+        val fila = filaDeAcoes ?: return
+        // A memória muda antes do disco: se a gravação falhar, o aviso some do mesmo jeito.
+        runCatching { recusasDaConta(fila).filter { it.vagaId == vagaId }.forEach { fila.reconhecerRecusa(it.id) } }
+    }
 
     /** Primeira leitura e "Tentar de novo". Sem efeito se já há uma leitura em voo. */
     fun carregar(): Job = iniciarLeitura()
