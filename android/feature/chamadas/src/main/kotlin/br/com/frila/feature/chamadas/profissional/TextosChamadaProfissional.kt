@@ -145,7 +145,9 @@ object TextosChamadaProfissional {
     const val NENHUM_BENEFICIO = "Nenhum benefício adicional especificado."
     const val CONTA_NOVA_BADGE = "Conta nova"
     const val CONTA_NOVA_AVISO = "Este estabelecimento ainda não tem turnos concluídos no Frila."
-    const val AVISO_SEGURANCA = "Nenhum pagamento é feito por fora. O valor combinado é o valor pago no aplicativo."
+    /** Igual ao iPhone. O pagamento é entre as partes (Termos, seção 6): o Frila não o processa. */
+    const val AVISO_SEGURANCA =
+        "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor."
     const val ACEITAR_CHAMADA = "Aceitar chamada"
     const val RECUSAR_CHAMADA = "Recusar chamada"
     const val CHAMADA_RECUSADA = "Chamada recusada. Nenhuma penalidade foi aplicada."
