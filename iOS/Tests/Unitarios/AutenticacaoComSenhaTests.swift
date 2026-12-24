@@ -331,26 +331,33 @@ struct AutenticacaoComSenhaTests {
         // A biblioteca repete sozinha o pedido que recebe 5xx, 1 s depois: a espera cobre a repetição, para a resposta
         // chegar antes da conferência. Um cliente por caso, todos ao mesmo tempo.
         let tempo = Duration.seconds(4)
-        let casos: [(status: Int, corpo: String, aviso: CodigoErroAPI?)] = [
-            (200, "{}", nil),
-            (422, #"{"code":422,"error_code":"otp_disabled","msg":"x"}"#, nil),
-            (429, #"{"code":429,"error_code":"over_email_send_rate_limit","msg":"x"}"#, nil),
-            (429, #"{"code":"over_email_send_rate_limit","message":"x"}"#, nil),
-            (500, #"{"code":500,"error_code":"unexpected_failure","msg":"x"}"#, nil),
-            (500, #"{"code":"unexpected_failure","message":"x"}"#, nil),
-            (503, "<html>fora do ar</html>", .desconhecido),
-            (503, #"{"message":"no Route matched"}"#, .desconhecido),
-            (503, #"{"code":503,"msg":"x"}"#, .desconhecido),
-            (503, "", .desconhecido),
-            (429, #"{"code":429,"error_code":"over_request_rate_limit","msg":"x"}"#, .limiteExcedido),
-            (429, #"{"code":"over_request_rate_limit","message":"x"}"#, .limiteExcedido),
-            (429, "{}", .limiteExcedido),
+        let nova = "2024-01-01"
+        let casos: [(status: Int, corpo: String, versao: String?, aviso: CodigoErroAPI?)] = [
+            (200, "{}", nil, nil),
+            // O serviço de contas, no formato que o SDK pede e no antigo.
+            (422, #"{"code":"otp_disabled","message":"x"}"#, nova, nil),
+            (422, #"{"code":422,"error_code":"otp_disabled","msg":"x"}"#, nil, nil),
+            (429, #"{"code":"over_email_send_rate_limit","message":"x"}"#, nova, nil),
+            (429, #"{"code":429,"error_code":"over_email_send_rate_limit","msg":"x"}"#, nil, nil),
+            (500, #"{"code":"unexpected_failure","message":"x"}"#, nova, nil),
+            (500, #"{"code":500,"error_code":"unexpected_failure","msg":"x"}"#, nil, nil),
+            (429, #"{"code":"over_request_rate_limit","message":"x"}"#, nova, .limiteExcedido),
+            (429, #"{"code":429,"error_code":"over_request_rate_limit","msg":"x"}"#, nil, .limiteExcedido),
+            // Outra camada, ou o serviço fora do ar.
+            (503, "<html>fora do ar</html>", nil, .desconhecido),
+            (503, #"{"message":"no Route matched"}"#, nil, .desconhecido),
+            (503, #"{"code":503,"msg":"x"}"#, nil, .desconhecido),
+            (503, #"{"code":"BOOT_ERROR","message":"x"}"#, nil, .desconhecido),
+            (503, "", nil, .desconhecido),
+            (429, #"{"code":"muitos_pedidos","message":"x"}"#, nil, .limiteExcedido),
+            (429, #"{"code":429}"#, nil, .limiteExcedido),
+            (429, "{}", nil, .limiteExcedido),
         ]
         await withTaskGroup(of: Void.self) { grupo in
             for caso in casos {
                 grupo.addTask { @MainActor in
                     let roteiro = RoteiroDeSenha()
-                    roteiro.respostaOTP = .http(caso.status, caso.corpo)
+                    roteiro.respostaOTP = .http(caso.status, caso.corpo, versao: caso.versao)
                     let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
                     if let aviso = caso.aviso {
                         await conferirAviso(cliente, ErroDaApi(codigo: aviso), tempo: tempo)
@@ -967,7 +974,8 @@ private final class ApiSenhaLentaControlada: ApiClienteEncaminhador, @unchecked 
 
 private final class RoteiroDeSenha: @unchecked Sendable {
     enum Resposta: Sendable {
-        case http(Int, String)
+        /// `versao`: o cabeçalho que o Auth repete quando o SDK pede a versão nova da API.
+        case http(Int, String, versao: String? = nil)
     }
 
     private let trava = NSLock()
@@ -1193,12 +1201,12 @@ private final class StubDeAuthSenha: URLProtocol {
 
     static func responder(_ protocolo: URLProtocol, com resposta: RoteiroDeSenha.Resposta) {
         switch resposta {
-        case let .http(status, corpo):
+        case let .http(status, corpo, versao):
             let http = HTTPURLResponse(
                 url: protocolo.request.url!,
                 statusCode: status,
                 httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"]
+                headerFields: ["Content-Type": "application/json"].merging(versao.map { ["X-Supabase-Api-Version": $0] } ?? [:]) { $1 }
             )!
             protocolo.client?.urlProtocol(protocolo, didReceive: http, cacheStoragePolicy: .notAllowed)
             protocolo.client?.urlProtocol(protocolo, didLoad: Data(corpo.utf8))

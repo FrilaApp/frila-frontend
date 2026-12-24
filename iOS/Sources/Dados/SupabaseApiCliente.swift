@@ -91,7 +91,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             // A resposta é a mesma para qualquer e-mail: a recusa do serviço de contas não sobe. Sobem o limite geral de
             // pedidos e a barreira ou o servidor fora do ar. Nada deste pedido vai para a telemetria.
             if case let .api(_, _, dados, resposta) = authError {
-                let codigo = Self.codigoDoServicoDeContas(dados)
+                let codigo = Self.codigoDoServicoDeContas(dados, resposta)
                 switch resposta.statusCode {
                 case 429: if let codigo, codigo != "over_request_rate_limit" { return }
                 case 400..<500: return
@@ -104,11 +104,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         }
     }
 
-    /// O código do erro que o próprio Auth escreveu: em `error_code` ou, na versão nova da API (a que o SDK pede), em `code`
-    /// como texto. A barreira e o servidor fora do ar não o mandam.
-    private static func codigoDoServicoDeContas(_ dados: Data) -> String? {
-        let corpo = try? JSONSerialization.jsonObject(with: dados) as? [String: Any]
-        return corpo?["error_code"] as? String ?? corpo?["code"] as? String
+    /// O código do erro que o próprio Auth escreveu. O SDK pede a versão nova da API: o Auth a repete no cabeçalho da
+    /// resposta e põe o código em `code`. Sem o cabeçalho, só `error_code` é dele: um `code` ali é de outra camada.
+    private static func codigoDoServicoDeContas(_ dados: Data, _ resposta: HTTPURLResponse) -> String? {
+        let campo = resposta.value(forHTTPHeaderField: "X-Supabase-Api-Version") == nil ? "error_code" : "code"
+        return (try? JSONSerialization.jsonObject(with: dados) as? [String: Any])?[campo] as? String
     }
 
     public func verificarCodigo(email: String, codigo: String) async throws {
