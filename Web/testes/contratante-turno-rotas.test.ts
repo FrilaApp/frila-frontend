@@ -271,6 +271,13 @@ describe("cancelar só este profissional", () => {
     expect(api.POST).toHaveBeenCalledExactlyOnceWith("/rpc/cancelar_posicao", expect.objectContaining({ body: { posicao_id: POSICAO_ID, motivo: "Mudou a escala" } }));
   });
 
+  it("com a chave desligada, o envio feito à mão não cancela nada", async () => {
+    chave.ligada = false;
+    api.POST.mockResolvedValue(resposta(200, { falta: false }));
+    expect(await cancelar("Mudou a escala")).toEqual({ cancelamento: "indisponivel" });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
   it.each([
     [422, { code: "campo_invalido", details: "motivo" }, "motivo_recusado"],
     [409, { code: "posicao_nao_cancelavel" }, "nao_cancelavel"],

@@ -48,6 +48,8 @@ export type TextosDaModeracao = {
   maisTurnos: string;
   comoCancelar: string;
   verTurno: string;
+  talvezHajaTurno: string;
+  verTurnos: string;
 };
 
 /**
@@ -55,6 +57,9 @@ export type TextosDaModeracao = {
  * `daPraCancelar`: ainda não começou nem tem chegada registrada; depois disso a web não deixa cancelar nem desistir.
  */
 export type TurnoMarcado = { periodo: string; inicioEm: string; daPraCancelar: boolean; endereco: string; casa?: string };
+/** `completa: false`: alguma leitura falhou ou demorou, e pode haver turno que não está na lista. */
+export type LeituraDosMarcados = { turnos: TurnoMarcado[]; completa: boolean };
+export const SEM_AVISO: LeituraDosMarcados = { turnos: [], completa: true };
 type Turno = components["schemas"]["Turno"];
 
 /** Os turnos de pé com o alvo, do mais próximo ao mais distante. Só quem está bloqueando lê o aviso: a outra parte não fica sabendo do bloqueio. */
@@ -74,9 +79,9 @@ const TURNOS_NO_AVISO = 3;
 
 const ESPERA_PELO_AVISO_MS = 2000;
 
-/** A tela traz os telefones de emergência: o aviso do turno que demora fica de fora, e ela abre. */
-export function semAtrasar(turnos: Promise<TurnoMarcado[]>): Promise<TurnoMarcado[]> {
-  return Promise.race([turnos, new Promise<TurnoMarcado[]>((seguir) => setTimeout(() => seguir([]), ESPERA_PELO_AVISO_MS))]);
+/** A tela traz os telefones de emergência: se os turnos demoram, ela abre com o aviso geral no lugar da lista. */
+export function semAtrasar(leitura: Promise<LeituraDosMarcados>): Promise<LeituraDosMarcados> {
+  return Promise.race([leitura, new Promise<LeituraDosMarcados>((seguir) => setTimeout(() => seguir({ turnos: [], completa: false }), ESPERA_PELO_AVISO_MS))]);
 }
 
 /** O alvo vem do endereço (o `id` público que a vaga, o turno ou o perfil mostrou). A chave é uma por formulário. */
@@ -122,7 +127,7 @@ export async function agirNaDenuncia(api: Api | null, formulario: FormData, alvo
   return { protocolo, bloqueada: bloquear, erro: null, chave, bloqueioPendente: false };
 }
 
-type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { turnosMarcados: TurnoMarcado[] };
+type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { marcados: LeituraDosMarcados };
 type RespostaDaDenuncia = Awaited<ReturnType<typeof agirNaDenuncia>>;
 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
@@ -135,23 +140,27 @@ export function TelaDeDenuncia({
   resposta,
   t,
   bloqueadosEm,
+  turnosEm,
   voltarPara,
 }: {
   dados: DadosDaDenuncia;
   resposta: RespostaDaDenuncia | undefined;
   t: TextosDaModeracao;
   bloqueadosEm: string;
+  turnosEm: string;
   voltarPara: string;
 }) {
-  const { alvo, turno, turnosMarcados } = dados;
+  const { alvo, turno, marcados } = dados;
   // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
   const chave = resposta?.chave || dados.chave;
   const enviando = useNavigation().state !== "idle";
   const concluiu = resposta && !resposta.erro;
   const soFaltaBloquear = Boolean(resposta?.erro && resposta.bloqueioPendente);
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
-  const avisados = !concluiu || resposta.bloqueada ? turnosMarcados.slice(0, TURNOS_NO_AVISO) : [];
-  const descricao = avisados.length > 0 ? "aviso-do-turno" : undefined;
+  const { turnos, completa } = !concluiu || resposta.bloqueada ? marcados : SEM_AVISO;
+  const avisados = turnos.slice(0, TURNOS_NO_AVISO);
+  const temAviso = avisados.length > 0 || (!completa && alvo !== null);
+  const descricao = temAviso ? "aviso-do-turno" : undefined;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -173,19 +182,27 @@ export function TelaDeDenuncia({
           {t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}
         </p>
       ) : null}
-      {avisados.length > 0 ? (
+      {temAviso ? (
         <section className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
           <div id="aviso-do-turno" className="flex flex-col gap-2">
             {avisados.map((marcado) => (
               <div key={marcado.endereco} className="flex flex-col">
                 <p>{(marcado.daPraCancelar ? t.turnoMarcado : t.turnoEmAndamento).replace("{periodo}", marcado.periodo).replace("{casa}", marcado.casa ?? "")}</p>
                 <Link to={marcado.endereco} className={classeDoLink}>
-                  {t.verTurno}
+                  {t.verTurno.replace("{periodo}", marcado.periodo)}
                 </Link>
               </div>
             ))}
+            {completa ? null : (
+              <div className="flex flex-col">
+                <p>{t.talvezHajaTurno}</p>
+                <Link to={turnosEm} className={classeDoLink}>
+                  {t.verTurnos}
+                </Link>
+              </div>
+            )}
           </div>
-          {turnosMarcados.length > avisados.length ? <p>{t.maisTurnos.replace("{n}", String(turnosMarcados.length - avisados.length))}</p> : null}
+          {turnos.length > avisados.length ? <p>{t.maisTurnos.replace("{n}", String(turnos.length - avisados.length))}</p> : null}
           {avisados.some((marcado) => marcado.daPraCancelar) ? <p>{t.comoCancelar}</p> : null}
         </section>
       ) : null}

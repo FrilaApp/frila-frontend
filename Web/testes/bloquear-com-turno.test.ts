@@ -88,18 +88,28 @@ describe("o profissional bloqueia a casa", () => {
     expect(aviso(await doProfissional({ ...resposta, protocolo: "6F1C2A4E", bloqueada: false }))).toBeNull();
   });
 
-  it("sem conseguir ler os turnos, ou com o servidor lento, a tela abre sem o aviso", async () => {
+  it("sem conseguir ler os turnos, ou com o servidor lento, a tela abre e diz o que vale se houver turno", async () => {
     turnos.meus = recusa(500);
-    expect(await doProfissional()).toContain(tp.ligar190);
+    const comErro = await doProfissional();
+    expect(comErro).toContain(tp.ligar190);
+    expect(aviso(comErro)).toContain(tp.talvezHajaTurno);
+    expect(comErro).toMatch(/href="\/turnos"/);
     vi.useFakeTimers();
     try {
       turnos.meus = new Promise(() => {});
       const aberta = doProfissional();
       await vi.advanceTimersByTimeAsync(2000);
-      expect(await aberta).toContain(tp.ligar190);
+      expect(aviso(await aberta)).toContain(tp.talvezHajaTurno);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("cada link diz de qual turno é", async () => {
+    turnos.meus = ok([turno("um", 30), turno("dois", 60), turno("tres", 90)]);
+    const links = [...(await doProfissional()).matchAll(/<a[^>]*href="\/turnos\/[^>]*>(.*?)<\/a>/g)].map((achado) => achado[1]);
+    expect(links).toHaveLength(3);
+    expect(new Set(links).size).toBe(3);
   });
 });
 
@@ -115,6 +125,14 @@ describe("a casa bloqueia o profissional", () => {
       expect(html).toContain(`href="/casa/turnos/no-bar?casa=${CASA}#cancelar"`);
       expect(html).toContain(tc.comoCancelar);
     }
+  });
+
+  it("uma casa não respondeu: mostra o turno da outra e avisa que pode haver mais", async () => {
+    turnos[CASA] = recusa(500);
+    turnos[OUTRA_CASA] = ok([turno("no-buffet", 20)]);
+    const html = await daCasa();
+    expect(aviso(html)).toContain("na casa Buffet");
+    expect(aviso(html)).toContain(tc.talvezHajaTurno);
   });
 
   it("turno em andamento: leva ao turno, sem mandar cancelar", async () => {

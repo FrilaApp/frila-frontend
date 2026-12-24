@@ -37,5 +37,8 @@ export const contratanteModeracao = {
   maisTurnos: "Outros turnos confirmados depois desses: {n}.",
   comoCancelar:
     "Se não quer um turno que ainda não começou, cancele só este profissional na tela do turno, antes ou depois de bloquear. Os outros confirmados da vaga não mudam.",
-  verTurno: "Ver o turno",
+  verTurno: "Ver o turno de {periodo}",
+  // Quando não deu para ler os turnos a tempo.
+  talvezHajaTurno: "Se houver turno confirmado com esta pessoa, ele continua valendo. Veja nos seus turnos.",
+  verTurnos: "Ver os turnos",
 } as const;

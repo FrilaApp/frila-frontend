@@ -87,6 +87,8 @@ export async function action({ context, request }: Route.ActionArgs) {
       : { resultado: gerado.motivo };
   }
   if (intencao === "cancelar") {
+    // Esconder o botão não basta: sem a chave, o envio feito à mão também não cancela.
+    if (!avisoDoBloqueioLigado()) return { cancelamento: "indisponivel" as const };
     // A mesma operação do profissional que desiste: o servidor sabe quem chama, e cancelamento da casa não conta falta.
     const cancelamento = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), String(formulario.get("motivo") ?? ""));
     const resultado = cancelamento.ok ? ("cancelado" as const) : cancelamento.motivo;

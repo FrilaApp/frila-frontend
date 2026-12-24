@@ -367,7 +367,10 @@ export const profissional = {
     maisTurnos: "Outros turnos confirmados depois desses: {n}.",
     comoCancelar:
       "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com.",
-    verTurno: "Ver o turno",
+    verTurno: "Ver o turno de {periodo}",
+    // Quando não deu para ler os turnos a tempo.
+    talvezHajaTurno: "Se houver turno confirmado com esta casa, ele continua valendo. Veja nos seus turnos.",
+    verTurnos: "Ver os turnos",
   },
   preferencias: {
     tituloDaAba: "Preferências de chamadas · Frila",
