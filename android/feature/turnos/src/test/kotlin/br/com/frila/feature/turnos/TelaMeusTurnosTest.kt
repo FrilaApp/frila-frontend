@@ -501,13 +501,14 @@ class TelaMeusTurnosTest {
             }
 
             val pedido: (aoResponder: (Boolean) -> Unit) -> Unit = { responder -> responder(false) }
+            val checkin = criarCheckin("t1", provedorDeLocalizacao = provedor, engine = engine)
 
             compose.setContent {
                 CompositionLocalProvider(LocalPedidoDePermissaoDeLocalizacao provides pedido) {
                     FrilaTheme {
                         TelaMeusTurnos(
                             viewModel = viewModel,
-                            criarCheckinViewModel = { turno -> remember(turno.turnoId) { criarCheckin(turno.turnoId, provedorDeLocalizacao = provedor, engine = engine) } },
+                            criarCheckinViewModel = { checkin },
                             relogio = { Instant.parse("2026-11-01T20:45:00Z") },
                         )
                     }
@@ -518,6 +519,8 @@ class TelaMeusTurnosTest {
             compose.waitForIdle()
 
             compose.onNodeWithText("Continuar manual").performClick()
+            // O check-in vai à rede em outra thread: a tela parada não quer dizer que ele terminou.
+            compose.waitUntil(5_000) { compose.waitForIdle(); checkin.estado.value.status == StatusCheckin.MANUAL_PENDENTE }
             compose.waitForIdle()
 
             compose.onNodeWithText("Check-in manual, aguardando confirmação do contratante").assertIsDisplayed()
