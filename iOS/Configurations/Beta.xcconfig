@@ -8,7 +8,7 @@ SWIFT_COMPILATION_MODE = wholemodule
 // FRILA_BETA compila o selo "BETA · servidor de teste" e o modo de design (painel de variantes). O modo
 // de design nasce desligado e só liga por ação deliberada em tempo de execução (Docs/ModoDesign.md).
 // Nada disso entra no Prod (Scripts/conferir-release.sh reprova).
-SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FRILA_BETA
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FRILA_BETA PARAR_DE_PROCURAR
 FRILA_BUNDLE_DISPLAY_NAME = Frila Beta
 FRILA_APS_ENVIRONMENT = production
 // Botões "Entrar com a Apple" e Google no app de teste (servidor frila-dev). Só a Beta liga: Shared e

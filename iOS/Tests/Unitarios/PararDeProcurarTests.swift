@@ -99,6 +99,27 @@ private final class RelogioDeTeste: Relogio, @unchecked Sendable {
         #expect(cena.vaga?.buscaEncerrada == false)
     }
 
+    @Test("Com a chave desligada, como na versão da loja, a tela não oferece nem chama parar, mesmo com o número do servidor")
+    func chaveDesligada() async throws {
+        #expect(AcompanhamentoViewModel.pararLigadoNestaVersao, "a versão de teste vem ligada")
+        let cena = try await montar()
+        let painel = try #require(cena.tela.painel)
+        let api = cena.api
+        let agora = Self.agora
+        let loja = AcompanhamentoViewModel(
+            buscarPainel: { painel }, confirmar: { try await api.confirmarCheckinManual(turnoID: $0) },
+            reabrir: { try await api.reabrirPorAtraso(posicaoID: $0) }, pararBusca: { try await api.pararDeProcurar(vagaID: $0) },
+            agora: { agora }, pararLigado: false
+        )
+        await loja.carregar()
+        let vaga = try #require(loja.vaga(id: cena.vagaID))
+        #expect(vaga.podePararDeProcurar)
+        #expect(!loja.podePararDeProcurar(vaga))
+        #expect(await loja.pararDeProcurar(cena.vagaID) == nil)
+        await cena.tela.carregar()
+        #expect(cena.vaga?.buscaEncerrada == false)
+    }
+
     @Test("Depois do início, o lugar vazio comum não está em oferta: sem botão, e a tela não promete a lista")
     func depoisDoInicio() async throws {
         let cena = try await montar()

@@ -146,8 +146,10 @@ public final class AcompanhamentoViewModel {
         api: (any ApiCliente)? = nil,
         contaID: UUID? = nil,
         armazenamentoAvaliacoes: any ArmazenamentoAvaliacoes = UserDefaultsArmazenamentoAvaliacoes(),
-        aoMudar: @escaping @MainActor () async -> Void = {}
+        aoMudar: @escaping @MainActor () async -> Void = {},
+        pararLigado: Bool = AcompanhamentoViewModel.pararLigadoNestaVersao
     ) {
+        self.pararLigado = pararLigado
         self.buscarPainel = buscarPainel
         self.confirmar = confirmar
         self.reabrir = reabrir
@@ -411,11 +413,24 @@ public final class AcompanhamentoViewModel {
 
     // MARK: Parar de procurar (0.2.138)
 
+    /// A chave de compilação `PARAR_DE_PROCURAR` (Configurations/*.xcconfig): sem ela, a versão não oferece a ação, mesmo
+    /// que o servidor já mande `posicoes_abertas`. O que outra pessoa da casa parou pela web continua aparecendo.
+    public nonisolated static var pararLigadoNestaVersao: Bool {
+        #if PARAR_DE_PROCURAR
+        true
+        #else
+        false
+        #endif
+    }
+
+    private let pararLigado: Bool
     public private(set) var parandoDeProcurar: Set<UUID> = []
+
+    public func podePararDeProcurar(_ vaga: VagaNoPainel) -> Bool { pararLigado && vaga.podePararDeProcurar }
 
     /// Fecha os lugares vazios da vaga, sem volta. Devolve o que deu errado, para a tela dizer junto do botão.
     public func pararDeProcurar(_ vagaID: UUID) async -> ErroDaApi? {
-        guard vaga(id: vagaID)?.podePararDeProcurar == true, parandoDeProcurar.insert(vagaID).inserted else { return nil }
+        guard let vaga = vaga(id: vagaID), podePararDeProcurar(vaga), parandoDeProcurar.insert(vagaID).inserted else { return nil }
         defer { parandoDeProcurar.remove(vagaID) }
         do {
             let busca = try await pararBusca(vagaID)

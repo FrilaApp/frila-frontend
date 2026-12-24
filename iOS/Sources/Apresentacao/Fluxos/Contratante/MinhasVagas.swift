@@ -1127,7 +1127,7 @@ private struct TelaDetalheVagaContratante: View {
         .accessibilityIdentifier("detalhe-vaga-contratante")
     }
 
-    private var podeParar: Bool { acompanhamento != nil && vaga.podePararDeProcurar }
+    private var podeParar: Bool { acompanhamento?.podePararDeProcurar(vaga) == true }
 
     /// O botão, só com lugar ainda em oferta; depois de parar, no mesmo lugar, o que aconteceu.
     @ViewBuilder private var pararDeProcurar: some View {
