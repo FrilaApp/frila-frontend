@@ -30,7 +30,7 @@ const recusa = (status: number, code: string, details: string | null = null) => 
 
 describe("presença (servidor)", () => {
   it("chegada: manda só turno, distância e a hora do servidor; nada de sinais nem coordenada", async () => {
-    const { api, pedidos } = apiQueResponde(() => Response.json({ ...registro("pendente"), codigo_exigido: true }));
+    const { api, pedidos } = apiQueResponde(() => Response.json({ ...registro("pendente"), codigo_exigido: true, codigo_disponivel: true }));
     const antes = Date.now();
     expect(await marcarChegada(api, TURNO_ID, 30)).toEqual({ ok: true, verificado: false });
     const corpo = (await pedidos[0]?.json()) as Record<string, unknown>;
@@ -156,6 +156,36 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
     expect(deNovo).toContain(textos.profissional.turno.chegarDeNovo);
     expect(deNovo).toContain('name="distancia_m"');
     expect(deNovo).toContain(`name="turno_id" value="${TURNO_ID}"`);
+  });
+
+  it("depois do fim do turno o botão some: o servidor recusaria por fora do horário", async () => {
+    expect(await tela({ vaga: { ...turno.vaga, inicio_em: instante(-5), fim_em: instante(-0.1) } })).toEqual([]);
+  });
+
+  it("de novo sem localização: não vai ao servidor, para não apagar a chegada boa, e diz por quê", async () => {
+    const [deNovo] = await tela();
+    expect(deNovo).toContain('name="de_novo" value="sim"');
+    for (const distancia_m of ["", "abc"]) {
+      expect(await agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m }))).toEqual({ presenca: "sem_localizacao" });
+    }
+    expect(api.POST).not.toHaveBeenCalled();
+    // A primeira chegada segue indo sem distância: ela registra a hora, e a casa pode confirmar à mão.
+    api.POST.mockResolvedValueOnce(ok({ ...registro("pendente"), codigo_exigido: true }));
+    await agirNoTurno(argumentos({ intencao: "chegar", turno_id: TURNO_ID, distancia_m: "" }));
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("chegada que não libera o código (longe): não manda digitar o código; perto, manda", async () => {
+    const chegar = async (mudancas: Record<string, unknown>) => {
+      api.POST.mockResolvedValueOnce(ok({ ...registro("pendente"), codigo_exigido: true, ...mudancas }));
+      return agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m: "5000" }));
+    };
+    expect(await chegar({})).toEqual({ presenca: "chegada_sem_codigo" });
+    expect(await chegar({ codigo_disponivel: false })).toEqual({ presenca: "chegada_sem_codigo" });
+    expect(await chegar({ codigo_disponivel: true })).toEqual({ presenca: "chegada" });
+    const aviso = textos.profissional.turno.presenca.chegada_sem_codigo;
+    expect(aviso).toContain(textos.profissional.turno.chegarDeNovo);
+    expect(aviso).not.toMatch(/digite/i);
   });
 
   it("antes da chegada há um Cheguei só; com a presença confirmada, nenhum", async () => {

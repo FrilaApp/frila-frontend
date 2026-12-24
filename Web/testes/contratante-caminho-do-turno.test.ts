@@ -92,6 +92,7 @@ it("o painel leva aos turnos da casa, e os turnos voltam ao painel", async () =>
 it("na vaga, o nome do confirmado leva ao turno dele; lugar vazio não vira link", async () => {
   const html = (await abrir(`/painel/vagas/${VAGA}?casa=${CASA}`)) ?? "";
   expect(html).toMatch(new RegExp(`<a [^>]*href="/casa/turnos/${TURNO}\\?casa=${CASA}"[^>]*>Ana Sintética</a>`));
+  expect(html).toMatch(/<a class="[^"]*min-h-11[^"]*"[^>]*>Ana Sintética<|<a [^>]*class="[^"]*min-h-11[^"]*"[^>]*>Ana Sintética</);
   expect(linksDe(html).filter((link) => link.startsWith("/casa/turnos/"))).toHaveLength(1);
   expect(html).toContain(`<strong>${textos.contratante.vaga.vazia}</strong>`);
 });
