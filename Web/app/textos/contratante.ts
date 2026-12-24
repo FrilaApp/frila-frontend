@@ -12,6 +12,8 @@ export const contratante = {
     posicoes: "{ocupadas} de {total} confirmados",
     candidatos: "Candidatos esperando: {n}",
     alertaVagaVazia: "Começa em breve e ainda tem lugar vazio",
+    // Sem a causa: o lugar comum sai no início do turno, e o reaberto por atraso, 1 hora antes do fim. A mesma do Android.
+    naoOferecida: "Esta vaga não está mais sendo oferecida.",
     oculta: "Oculta pela Equipe Frila",
     situacao: {
       publicada: "Abertas",
