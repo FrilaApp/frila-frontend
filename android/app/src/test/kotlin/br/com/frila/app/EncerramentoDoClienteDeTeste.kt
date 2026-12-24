@@ -2,6 +2,7 @@ package br.com.frila.app
 
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ProvedorDeToken
+import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import io.ktor.client.engine.HttpClientEngine
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Job
@@ -31,8 +32,12 @@ internal fun clienteSupabaseDeTeste(
     apiKey: String,
     engine: HttpClientEngine? = null,
     provedorDeToken: ProvedorDeToken = ProvedorDeToken { null },
-): ClienteSupabase =
-    ClienteSupabase(baseUrl = baseUrl, apiKey = apiKey, engine = engine, provedorDeToken = provedorDeToken).also { clientesDoTeste += it }
+    armazenamentoDeSessao: ArmazenamentoDeSessao? = null,
+    aoRecusarSessao: () -> Unit = {},
+): ClienteSupabase = ClienteSupabase(
+    baseUrl = baseUrl, apiKey = apiKey, engine = engine, provedorDeToken = provedorDeToken,
+    armazenamentoDeSessao = armazenamentoDeSessao, aoRecusarSessao = aoRecusarSessao,
+).also { clientesDoTeste += it }
 
 /** Fecha e espera todos os clientes criados por [clienteSupabaseDeTeste] desde a última chamada. */
 internal fun encerrarOsClientesDoTeste() {

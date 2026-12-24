@@ -78,7 +78,7 @@ fun TelaExclusaoDeConta(
 /**
  * Exclusão de conta em tela cheia (RF25/UC16, paridade com `TelaExclusaoDeConta.swift`): o que
  * acontece, a caixa de confirmação e um diálogo final antes do pedido. O botão só habilita depois
- * da caixa marcada. Prazo de até 15 dias para as cópias de backup (contrato `ExclusaoDeConta`).
+ * da caixa marcada.
  *
  * Tela de leitura com uma ação de risco: sem laranja. "Excluir minha conta definitivamente" é uma ação
  * discreta no fim da tela, e o diálogo nativo escreve a consequência antes de qualquer pedido. Sem desenho
@@ -131,10 +131,7 @@ fun ConteudoExclusaoDeConta(
                     text = when {
                         estado.outraContaNoAparelho -> TextosExclusaoDeConta.EXCLUIDA_COM_OUTRA_CONTA
                         resultado == null -> TextosExclusaoDeConta.CONCLUIDA_SEM_RESUMO
-                        else -> TextosExclusaoDeConta.concluidaResumo(
-                            turnosCancelados = resultado.turnosCancelados,
-                            dadosApagadosAte = resultado.dadosApagadosAte,
-                        )
+                        else -> TextosExclusaoDeConta.concluidaResumo(resultado.turnosCancelados)
                     },
                     style = FrilaTipo.corpo,
                     color = cores.tinta,

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -128,6 +129,11 @@ export async function action({ context, request }: Route.ActionArgs) {
   return { resultado };
 }
 
+/** Os limites do contrato (`fazer_checkin`), como nos apps: até 200 m a chegada vale pela distância; o código pede 50 m. */
+const CHEGADA_LONGE = { limiteM: 200, aviso: t.chegadaLonge, assimMesmo: t.chegadaAssimMesmo };
+// De longe, o toque de novo trocaria a distância da chegada boa por uma que não libera o código da casa.
+const NOVA_CHEGADA_LONGE = { limiteM: 50, aviso: t.novaChegadaLonge };
+
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold disabled:opacity-60";
@@ -137,14 +143,24 @@ const AVISO_DO_ESTADO = {
   indisponivel: tv.indisponivel,
 } as const;
 
+/** Por quanto tempo a chegada libera o código da casa (contrato, `fazer_checkin`: 900 segundos). */
+const CHEGADA_LIBERA_O_CODIGO_MS = 900_000;
+
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function DetalheDoTurno({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, turno } = loaderData;
   const enviando = useNavigation().state !== "idle";
   const presenca = actionData && "presenca" in actionData ? actionData.presenca : undefined;
+  // Com a tela parada além do prazo, a casa já não consegue gerar o código, e quem espera na porta precisa do botão.
+  const [vencida, setVencida] = useState<typeof actionData>();
+  useEffect(() => {
+    if (presenca !== "chegada") return;
+    const espera = setTimeout(() => setVencida(actionData), CHEGADA_LIBERA_O_CODIGO_MS);
+    return () => clearTimeout(espera);
+  }, [actionData, presenca]);
   // Ou o servidor acabou de dizer que a casa já pode gerar o código, ou o código está bloqueado por tentativas, e aí só
   // esperar ou a casa confirmar.
-  const chegarDeNovoNaoResolve = presenca === "chegada" || presenca === "codigo_bloqueado";
+  const chegarDeNovoNaoResolve = (presenca === "chegada" && vencida !== actionData) || presenca === "codigo_bloqueado";
   // O erro do código fica junto do campo, que no celular está quase uma tela abaixo do topo.
   const erroDoCodigo = turno?.precisaDoCodigo && (presenca === "codigo_invalido" || presenca === "codigo_bloqueado") ? t.presenca[presenca] : null;
   return (
@@ -197,7 +213,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               <h2 className="font-semibold">{t.presencaTitulo}</h2>
               {turno.podeChegar || turno.precisaDoCodigo || turno.podeEncerrar ? <p className="text-sm text-tinta-suave">{t.sobreALocalizacao}</p> : null}
               {turno.podeChegar ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao}>
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} longe={CHEGADA_LONGE} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
                   <input type="hidden" name="turno_id" value={turno.id} />
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
@@ -249,7 +265,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               {/* A chegada tocada longe ou há muito tempo não libera o código da casa. O servidor aceita o toque de novo
                   e refaz a leitura da distância, sem mudar a hora da primeira chegada (como o app do iPhone). */}
               {turno.podeChegarDeNovo && !chegarDeNovoNaoResolve ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} className="flex flex-col gap-3">
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} longe={NOVA_CHEGADA_LONGE} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
                   <input type="hidden" name="de_novo" value="sim" />
                   <input type="hidden" name="turno_id" value={turno.id} />

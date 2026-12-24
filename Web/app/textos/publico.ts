@@ -193,9 +193,9 @@ export const publico = {
 
     dadosPergunta: "Como o Frila cuida dos meus dados?",
     dadosResposta: "Tudo está na Política de Privacidade do Frila.",
-    // Condição: exclusão de conta na web (paridade 2.11). Sem ela, esconda esta frase.
     dadosExclusao:
-      "Você pode excluir a sua conta pelo Frila: os seus dados pessoais são anonimizados e os turnos futuros, cancelados.",
+      "Você pode excluir a sua conta pelo Frila. Parte dos seus dados sai na hora, parte sai depois de 15 dias e parte fica guardada. Veja o que acontece com os dados e com os turnos em {link}.",
+    dadosExclusaoLink: "frilabr.com/excluir-conta",
 
     suportePergunta: "Como falo com o Frila?",
     suporteResposta: "Pelo suporte, dentro do Frila, ou pelo e-mail suporte@frilabr.com.",
@@ -209,7 +209,6 @@ export const publico = {
     suporte: "Suporte",
     termos: "Termos de Uso",
     privacidade: "Política de Privacidade",
-    // Condição: só quando frilabr.com/comunidade estiver publicada.
     comunidade: "Regras da Comunidade",
     appStore: "Baixar na App Store",
     entrar: "Entrar",

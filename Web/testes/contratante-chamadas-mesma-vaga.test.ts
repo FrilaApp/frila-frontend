@@ -1,0 +1,68 @@
+/** Em Chamadas enviadas, "Chamar outra pessoa" leva à MESMA vaga; a busca comum criaria uma segunda. Dados sintéticos. */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import Chamadas, { loader } from "../app/rotas/contratante/chamadas";
+import { textos } from "../app/textos/pt-BR";
+import { argumentos, CASA, ok, recusa } from "./contratante-apoio";
+
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+
+const daqui = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
+const chamada = (vaga_id: string, estado: string, inicio = 30) => ({
+  id: crypto.randomUUID(), vaga_id, profissional_id: "p", estabelecimento_id: CASA, estado, recado: null, motivo_recusa: null, expira_em: daqui(5), respondida_em: null, criada_em: daqui(-1),
+  funcao: { id: "f", nome: "Garçom", categoria: "Salão" }, inicio_em: daqui(inicio), fim_em: daqui(inicio + 5), valor_centavos: 18000, outra_parte: { id: "p", tipo: "profissional", nome: "Maria S.", reputacao: {} },
+});
+const vaga = (id: string, estado = "publicada", inicio = 30) => ({
+  vaga: { id, origem: "chamada_direta", funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: daqui(inicio), fim_em: daqui(inicio + 5), valor_centavos: 18000 },
+  modo: "urgencia", estado, oculta: false, alerta_vaga_vazia: false, candidatos_pendentes: 0, posicoes: [],
+});
+
+/** Para quais vagas a tela oferece chamar outra pessoa. */
+async function links(chamadas: unknown[], painel: unknown) {
+  const respostas: Record<string, unknown> = {
+    "/rpc/meus_estabelecimentos": ok([{ id: CASA, nome: "Bar", papel: "operador" }]),
+    "/rpc/minhas_chamadas": ok({ itens: chamadas, proximo_cursor: null }),
+    "/rpc/painel_estabelecimento": painel,
+  };
+  api.GET.mockImplementation(async (caminho: string) => respostas[caminho] ?? recusa(500));
+  const loaderData = await loader(argumentos(`/casa/chamadas?casa=${CASA}`));
+  const roteador = createMemoryRouter([{ path: "/", element: createElement(Chamadas as never, { loaderData } as never) }]);
+  const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+  roteador.dispose();
+  return { html, vagas: [...html.matchAll(/\/casa\/busca\?casa=[^"&]*&amp;vaga=([^"]*)"/g)].map((achado) => achado[1]) };
+}
+const doPainel = (...vagas: unknown[]) => ok({ estabelecimento_id: CASA, vagas, checkins_pendentes: [] });
+beforeEach(() => api.GET.mockReset());
+
+it("oferece para a vaga que segue sem ninguém, inclusive depois que quem aceitou saiu, uma vez por vaga", async () => {
+  const { vagas } = await links(
+    [chamada("saiu", "aceita"), chamada("recusou", "recusada"), chamada("recusou", "expirada"), chamada("esperando", "aberta")],
+    doPainel(vaga("saiu"), vaga("recusou"), vaga("esperando")),
+  );
+  expect(vagas).toEqual(["saiu", "recusou", "esperando"]);
+});
+
+it("não oferece para vaga preenchida, encerrada, fora do painel ou a menos de 2 horas do início", async () => {
+  const { vagas } = await links(
+    [chamada("cheia", "recusada"), chamada("fim", "encerrada"), chamada("sumiu", "expirada"), chamada("perto", "recusada", 1)],
+    doPainel(vaga("cheia", "preenchida"), vaga("fim", "encerrada"), vaga("perto", "publicada", 1)),
+  );
+  expect(vagas).toEqual([]);
+});
+
+it("sem conseguir ler o painel, vale o estado da chamada, e a lista abre do mesmo jeito", async () => {
+  const { vagas, html } = await links([chamada("recusou", "recusada"), chamada("aceitou", "aceita"), chamada("acabou", "encerrada"), chamada("perto", "recusada", 1)], recusa(500));
+  expect(vagas).toEqual(["recusou"]);
+  expect(html.match(/Maria S\./g)).toHaveLength(4);
+});
+
+it("cada link diz de qual vaga é, e o do rodapé, que cria vaga nova, não se chama 'outra pessoa'", async () => {
+  const { html } = await links([chamada("a", "recusada", 30), chamada("b", "recusada", 60)], doPainel(vaga("a"), vaga("b", "publicada", 60)));
+  const nomes = [...html.matchAll(/aria-label="(Chamar outra pessoa[^"]*)"/g)].map((achado) => achado[1]);
+  expect(new Set(nomes).size).toBe(2);
+  expect(html).toMatch(new RegExp(`href="/casa/busca\\?casa=${CASA}"[^>]*>${textos.contratanteBusca.abrir}</a>`));
+});

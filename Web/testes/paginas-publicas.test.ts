@@ -34,22 +34,28 @@ describe("condições de exibição do marketing", () => {
     expect(ligado.chamadaDireta).toBe(true);
   });
 
-  it("sem os recursos: nada de chamada direta, equipe, exclusão de conta nem Regras da Comunidade", () => {
+  it("sem os recursos: nada de chamada direta nem equipe", () => {
     const tudo = telas(desligado);
-    for (const escondido of [p.comoFuncionaCasa.passo6Titulo, p.comoFuncionaCasa.passo6CorpoChamada, p.comoFuncionaCasa.passo6CorpoEquipe, p.comoFuncionaProfissional.passo6Titulo, p.perguntas.chamadaDiretaPergunta, p.perguntas.dadosExclusao, p.rodape.comunidade]) {
+    for (const escondido of [p.comoFuncionaCasa.passo6Titulo, p.comoFuncionaCasa.passo6CorpoChamada, p.comoFuncionaCasa.passo6CorpoEquipe, p.comoFuncionaProfissional.passo6Titulo, p.perguntas.chamadaDiretaPergunta]) {
       expect(tudo, escondido).not.toContain(escondido);
     }
     expect(tudo).toContain(p.perguntas.dadosResposta);
     expect(tudo).toContain(p.comoFuncionaCasa.passo5Titulo);
   });
 
-  it("com a chamada direta ligada: o passo 6 e a pergunta aparecem; equipe e exclusão seguem escondidas", () => {
+  it("com a chamada direta ligada: o passo 6 e a pergunta aparecem; a equipe segue escondida", () => {
     const tudo = telas(ligado);
     expect(tudo).toContain(p.comoFuncionaCasa.passo6CorpoChamada);
     expect(tudo).toContain(p.comoFuncionaProfissional.passo6Corpo);
     expect(tudo).toContain(p.perguntas.chamadaDiretaPergunta);
     expect(tudo).not.toContain(p.comoFuncionaCasa.passo6CorpoEquipe);
-    expect(tudo).not.toContain(p.perguntas.dadosExclusao);
+  });
+
+  it("a resposta sobre os dados leva à página da exclusão; as Regras da Comunidade seguem fora", () => {
+    const tudo = telas(desligado);
+    expect(tudo).toMatch(/com os turnos em <a href="https:\/\/frilabr\.com\/excluir-conta"[^>]*>frilabr\.com\/excluir-conta<\/a>\./);
+    expect(tudo).not.toContain(p.rodape.comunidade);
+    expect(tudo).not.toMatch(/anonimizad|\{link\}/);
   });
 
   it("App Store: só com link da apple vindo da configuração; nunca link inventado", () => {

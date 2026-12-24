@@ -115,7 +115,7 @@ fun ConteudoEditarServicos(
             }
             if (!tela.carregando && !tela.carregou) {
                 ErroDeCargaChamada(
-                    mensagem = tela.erro ?: TextosChamadaProfissional.ERRO,
+                    mensagem = tela.erro ?: TextosChamadaProfissional.SERVICOS_ERRO_AO_CARREGAR,
                     aoTentarNovamente = aoTentarNovamente,
                 )
             }
