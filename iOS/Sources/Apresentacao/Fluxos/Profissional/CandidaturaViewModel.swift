@@ -110,11 +110,12 @@ public final class CandidaturaViewModel {
     public var enviando: Bool { estado == .enviando }
 
     /// Na vaga de urgência não segura o botão: é só para quem já está confirmado não ver "Aceitar turno" de novo.
+    /// Confere de novo a cada volta à tela: a pessoa pode ter cancelado o turno em outra aba. Sem resposta, vale o que já se sabia.
     public func conferirTurno() async {
-        guard let meusTurnos, turnoConfirmado == nil else { return }
-        let turnos = try? await PrazoDaAbertura.esperar(PrazoDaAbertura.padrao) { try await meusTurnos() }
-        guard estado == .ocioso else { return }
-        turnoConfirmado = turnos?.first { $0.vaga.id == vaga.id && !$0.cancelado }?.id
+        guard let meusTurnos else { return }
+        let lidos = try? await PrazoDaAbertura.esperar(PrazoDaAbertura.padrao) { try await meusTurnos() }
+        guard estado == .ocioso, let lidos else { return }
+        turnoConfirmado = lidos.first { $0.vaga.id == vaga.id && !$0.cancelado }?.id
     }
 
     /// Só a vaga de seleção tem candidatura pendente. Se a leitura falha, o botão volta: candidatar-se
