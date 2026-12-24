@@ -133,7 +133,10 @@ export default function DetalheDaChamada({ loaderData, actionData }: Route.Compo
                 <input type="hidden" name="resposta" value="recusar" />
                 <label className="flex flex-col gap-2 font-semibold" htmlFor="motivo_recusa">
                   {t.motivo}
-                  <select id="motivo_recusa" name="motivo_recusa" defaultValue="" className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg">
+                  <span id="quem-le-o-motivo" className="text-sm font-normal text-tinta-suave">
+                    {t.quemLeOMotivo}
+                  </span>
+                  <select aria-describedby="quem-le-o-motivo" id="motivo_recusa" name="motivo_recusa" defaultValue="" className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg">
                     <option value="">{t.semMotivo}</option>
                     {MOTIVOS_DA_RECUSA.map((motivo) => (
                       <option key={motivo} value={motivo}>

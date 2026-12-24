@@ -310,6 +310,7 @@ export const profissional = {
     aceitar: "Aceitar o turno",
     recusar: "Recusar",
     motivo: "Por que você vai recusar? (opcional)",
+    quemLeOMotivo: "A casa vê o motivo que você escolher.",
     semMotivo: "Prefiro não dizer",
     motivos: { agenda: "Agenda", distancia: "Distância", valor: "Valor", tipo_de_servico: "Tipo de serviço", outro: "Outro" },
     enviando: "Enviando…",

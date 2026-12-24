@@ -24,9 +24,9 @@ class ServicoPerfil(private val provedorDeCliente: () -> ClienteSupabase) {
     /**
      * `POST /functions/v1/excluir-conta`. Edge Function que anonimiza os dados em `usuario`,
      * cancela turnos futuros sem gerar falta e apaga a credencial no Supabase Auth
-     * (RF25/RN15/UC16). Idempotente: reenviar em conta já anonimizada devolve 202 de novo com
-     * `turnos_cancelados: 0`. Erros: `409 administrador_unico` (precisa transferir a
-     * administração do estabelecimento antes), `401 nao_autenticado`.
+     * (RF25/RN15/UC16). Os dados e a credencial saem juntos, em até 12 s (frila-backend #775): erro do servidor quer
+     * dizer conta intacta, e repetir depois de excluída dá `401 nao_autenticado`. Sem resposta, só [conferirConta] diz
+     * o que houve. Erros: `409 administrador_unico` (precisa transferir a administração do estabelecimento antes).
      *
      * O pedido só sai com o token de [conta] (o `sub`, ver [contaDaSessaoParaTelemetria]). Se a sessão do aparelho já é de
      * outra conta, ou acabou, lança [SessaoDaExclusaoMudou] sem mandar nada.
@@ -39,6 +39,9 @@ class ServicoPerfil(private val provedorDeCliente: () -> ClienteSupabase) {
         }
         return cliente.corpoOuErro(resposta)
     }
+
+    /** A conta dona de [tokenDeAcesso] ainda existe? Ver [ClienteSupabase.conferirConta]. */
+    suspend fun conferirConta(tokenDeAcesso: String): SituacaoDaConta = cliente.conferirConta(tokenDeAcesso)
 
     /**
      * `POST /rest/v1/rpc/criar_perfil_profissional`.

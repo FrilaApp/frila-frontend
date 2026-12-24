@@ -1,6 +1,7 @@
 /** Textos da página da conta (2.11): exportar os próprios dados e excluir a conta. As frases seguem as do app. */
 /** Vale para o envio direto e para a volta da Apple. */
 const NAO_CONFIRMADA = "Não deu para confirmar se a sua conta foi excluída. Espere um minuto e tente de novo: se ela já tiver sido excluída, você volta para a tela de entrada.";
+const ADMINISTRADOR_UNICO = "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou retire os outros membros e tente de novo. Se não conseguir, escreva para suporte@frilabr.com.";
 
 export const contaDados = {
   tituloDaAba: "Minha conta · Frila",
@@ -28,9 +29,10 @@ export const contaDados = {
     titulo: "Excluir conta",
     aviso: "Atenção: a exclusão da sua conta é permanente e não poderá ser desfeita.",
     oQueAcontece: "O que acontece ao excluir sua conta:",
-    anonimizacao: "Seus dados pessoais cadastrados serão anonimizados definitivamente.",
-    turnos: "Os turnos futuros do profissional são cancelados sem falta. Para contratantes, o cancelamento ocorre quando a conta é o único membro do estabelecimento. Turnos em andamento seguem até o fim.",
-    prazo: "O prazo para a exclusão completa das cópias de backup é de até 15 dias.",
+    anonimizacao:
+      'Seu acesso e seu e-mail são apagados na hora, e seu nome vira "Conta encerrada". Depois de 15 dias, na rotina diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns registros ficam: veja a seção 6 da Política de Privacidade.',
+    turnos: "Os turnos futuros do profissional são cancelados sem contar como falta. Para contratantes, o cancelamento ocorre quando a conta é o único membro do estabelecimento. Turnos em andamento seguem até o fim.",
+    prazo: "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas.",
     confirmacao: "Estou ciente das consequências e confirmo a exclusão definitiva da minha conta",
     botao: "Excluir minha conta definitivamente",
     excluindo: "Excluindo conta…",
@@ -45,11 +47,11 @@ export const contaDados = {
       falhou: "A confirmação na Apple não foi concluída. Sua conta não foi excluída.",
       indisponivel: "Não foi possível concluir a exclusão da conta. Tente novamente.",
       nao_confirmada: NAO_CONFIRMADA,
-      administrador_unico: "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros.",
+      administrador_unico: ADMINISTRADOR_UNICO,
     },
     erros: {
       sem_confirmacao: "Para excluir, marque que está ciente das consequências.",
-      administrador_unico: "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros.",
+      administrador_unico: ADMINISTRADOR_UNICO,
       indisponivel: "Não foi possível concluir a exclusão da conta. Tente novamente.",
       nao_confirmada: NAO_CONFIRMADA,
     },
