@@ -210,6 +210,20 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                   <p className="text-sm">{t.semCodigo}</p>
                 </FormularioDePresenca>
               ) : null}
+              {/* A chegada tocada longe ou há muito tempo não libera o código da casa. O servidor aceita o toque de novo
+                  e refaz a leitura da distância, sem mudar a hora da primeira chegada (como o app do iPhone). */}
+              {turno.precisaDoCodigo ? (
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} className="flex flex-col gap-3">
+                  <input type="hidden" name="intencao" value="chegar" />
+                  <input type="hidden" name="turno_id" value={turno.id} />
+                  <p id="ajuda-da-nova-chegada" className="text-sm">
+                    {t.ajudaDaNovaChegada}
+                  </p>
+                  <button type="submit" disabled={enviando} aria-describedby="ajuda-da-nova-chegada" className={classeDoBotaoSecundario}>
+                    {enviando ? t.enviando : t.chegarDeNovo}
+                  </button>
+                </FormularioDePresenca>
+              ) : null}
               {turno.verificado ? <p>{t.presencaConfirmada}</p> : null}
               {turno.podeEncerrar ? (
                 <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao}>

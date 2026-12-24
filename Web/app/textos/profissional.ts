@@ -137,6 +137,8 @@ export const profissional = {
     ajudaDoCodigo: "Os 6 números que a casa mostra na tela de presença.",
     confirmarPresenca: "Confirmar presença",
     semCodigo: "Sem localização ou sem o código? Peça à casa para confirmar a sua presença.",
+    ajudaDaNovaChegada: "Tocou em Cheguei longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código.",
+    chegarDeNovo: "Registrar a chegada de novo",
     encerrar: "Encerrar o turno",
     presencaConfirmada: "Presença confirmada.",
     saidaRegistrada: "Saída registrada.",

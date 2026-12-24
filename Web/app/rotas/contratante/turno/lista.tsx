@@ -76,6 +76,9 @@ export default function TurnosDaCasa({ loaderData }: Route.ComponentProps) {
           {t.lista.trocarDeCasa} {outra.nome}
         </Link>
       ))}
+      <Link to={casa ? `/painel?casa=${casa.id}` : "/painel"} className={classeDoLink}>
+        {t.lista.voltar}
+      </Link>
     </main>
   );
 }
