@@ -74,7 +74,7 @@ data class AvisoDeAberturaExterna(val mensagem: String, val paraCopiar: String? 
         )
 
         /** O toque num aviso com o app aberto sem o servidor, e ele seguiu sem responder. */
-        val semRespostaAoAviso = AvisoDeAberturaExterna("Não deu para abrir agora. Abra pelo app.")
+        val semRespostaAoAviso = AvisoDeAberturaExterna("Não deu para abrir agora. Tente de novo pela lista.")
 
         /** Sobrevive à rotação e à morte do processo com o diálogo aberto. */
         val Salvador: Saver<AvisoDeAberturaExterna?, Any> = Saver(

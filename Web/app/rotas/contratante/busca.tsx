@@ -35,7 +35,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/busca";
-import { avisoDoValor, enviandoEste, preencher } from "./comum";
+import { avisoDoValor, enderecoDaVaga, enviandoEste, preencher } from "./comum";
 
 const t = textos.contratanteBusca;
 const tc = t.chamada;
@@ -68,6 +68,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       aceitaChamada
         ? {
             id: vaga.id,
+            inicioEm: vaga.inicioEm,
             resumo: [vaga.funcao, vaga.dia, vaga.horario, vaga.valor].join(" · "),
             filtros: { funcao_id: funcaoDaVaga?.id ?? "", regiao_id: "", dia: diaEHoraDoFormulario(vaga.inicioEm).dia, inicio: diaEHoraDoFormulario(vaga.inicioEm).hora, fim: diaEHoraDoFormulario(vaga.fimEm).hora },
           }
@@ -523,7 +524,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
           {lista.cartoes.length === 0 ? (
             <>
               <p role="status">{t.nenhumEncontrado}</p>
-              <Link to={vaga ? `/painel/vagas/${vaga.id}?casa=${casa.id}` : `/painel/publicar?casa=${casa.id}`} className={classeDoLink}>
+              <Link to={vaga ? enderecoDaVaga(casa.id, vaga) : `/painel/publicar?casa=${casa.id}`} className={classeDoLink}>
                 {t.publicarParaTodos}
               </Link>
             </>

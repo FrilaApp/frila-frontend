@@ -54,6 +54,13 @@ it("abre com o serviço e o horário da vaga, e diz para qual vaga é a chamada"
   expect(html).toContain('value="01:00"');
 });
 
+it("ninguém encontrado: o caminho de volta para a vaga leva a hora dela, para a tela ler só essa vaga", async () => {
+  servidor();
+  api.POST.mockImplementation(async () => ok({ itens: [], proximo_cursor: null }));
+  const lista = await action(argumentos(ENDERECO, { casa: CASA, funcao_id: GARCOM, regiao_id: "", dia: "", inicio: "", fim: "", intencao: "buscar", vaga: VAGA }));
+  expect(await tela(lista)).toMatch(new RegExp(`<a[^>]*href="/painel/vagas/${VAGA}\\?casa=${CASA}&amp;inicio=2099-11-21T23%3A00%3A00Z"[^>]*>Publicar vaga para todos</a>`));
+});
+
 it("busca, mostra só o recado, e a chamada vai pelo vaga_id, sem os campos do trabalho", async () => {
   servidor();
   const filtros = { casa: CASA, funcao_id: GARCOM, regiao_id: "", dia: "", inicio: "", fim: "" };

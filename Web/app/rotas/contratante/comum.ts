@@ -60,3 +60,31 @@ export function oQueFazerSemNinguem(vaga: VagaPorChamada | null): string | null 
 /** "Republicar 1 lugar" no singular, "Republicar 2 lugares" no plural: cada forma é uma frase do catálogo. */
 export const rotuloDosRestantes = (n: number) =>
   n === 1 ? textos.contratante.acoes.restantesUm : preencher(textos.contratante.acoes.restantes, { n });
+
+/**
+ * `null` para o que não é data: o texto do endereço nunca volta como veio. Sem milissegundos: o "voltar" do perfil não aceita
+ * ponto. Só do ano 2000 ao 2999: fora disso não há vaga, e no fim do calendário do JavaScript nem dá para somar 1 segundo.
+ */
+export function instanteDoEndereco(texto: string | null): string | null {
+  const instante = new Date(texto ?? "");
+  if (Number.isNaN(instante.getTime())) return null;
+  const iso = instante.toISOString().replace(/\.\d+Z$/, "Z");
+  return /^2\d{3}-/.test(iso) ? iso : null;
+}
+
+/** O detalhe da vaga, com a hora em que ela começa: é o que deixa a tela ler só esta vaga, e não o painel inteiro. */
+export function enderecoDaVaga(casaId: string, { id, inicioEm }: { id: string; inicioEm: string | null }): string {
+  const inicio = instanteDoEndereco(inicioEm);
+  return `/painel/vagas/${id}?casa=${casaId}${inicio ? `&inicio=${encodeURIComponent(inicio)}` : ""}`;
+}
+
+/** Os grupos abertos no painel, vindos do endereço: o nome da situação, ou ele com `-mais` para o "Ver mais". O resto não volta. */
+export function dobrasDoEndereco(texto: string | null): string[] {
+  return [...new Set((texto ?? "").split(",").filter((dobra) => /^[a-z_]{1,20}(-mais)?$/.test(dobra)))].slice(0, 12);
+}
+
+/** O pedaço do endereço que guarda os grupos abertos, para a página da vaga devolver o painel como estava. Nada aberto: vazio. */
+export function comDobras(dobras: Iterable<string>): string {
+  const abertas = dobrasDoEndereco([...dobras].sort().join(","));
+  return abertas.length > 0 ? `&abertas=${encodeURIComponent(abertas.join(","))}` : "";
+}
