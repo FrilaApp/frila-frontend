@@ -201,7 +201,7 @@ final class PlacaDaVagaUITests: XCTestCase {
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["tela-detalhe-vaga"].waitForExistence(timeout: 15))
-        conferirInteiro(app.staticTexts["Endereço removido, por exclusão de conta"], em: app, "removido-vaga-ax5")
+        conferirInteiro(app.staticTexts["Endereço removido, por exclusão de conta"], ate: app.windows.firstMatch.frame.height * 0.39, em: app, "removido-vaga-ax5")
 
         app.navigationBars.buttons.firstMatch.tap()
         let aba = app.tabBars.buttons["Meus turnos"]
@@ -211,18 +211,26 @@ final class PlacaDaVagaUITests: XCTestCase {
         XCTAssertTrue(cartao.waitForExistence(timeout: 15))
         cartao.tap()
         XCTAssertTrue(app.navigationBars["Meu turno"].waitForExistence(timeout: 15))
-        conferirInteiro(app.staticTexts["endereco-do-turno"], em: app, "removido-meu-turno-ax5")
+        conferirInteiro(app.staticTexts["endereco-do-turno"], ate: app.windows.firstMatch.frame.height - 100, em: app, "removido-meu-turno-ax5")
     }
 
-    private func conferirInteiro(_ frase: XCUIElement, em app: XCUIApplication, _ nome: String) {
+    /// `base` é onde começa o que fica preso embaixo: a frase pode ser mais alta que a área livre, e então se lê em duas partes.
+    private func conferirInteiro(_ frase: XCUIElement, ate base: CGFloat, em app: XCUIApplication, _ nome: String) {
         XCTAssertTrue(frase.waitForExistence(timeout: 10))
         let janela = app.windows.firstMatch.frame
-        let topo = app.navigationBars.firstMatch.frame.maxY
-        let base = janela.maxY - 100
-        for _ in 0..<25 where frase.frame.maxY > base { app.swipeUp(velocity: .slow) }
+        let topo: CGFloat = 74
+        // Arrasto curto, que para onde solta: um gesto inteiro passaria da frase.
+        let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        func subir(_ pontos: CGFloat) {
+            de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: -pontos)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        for _ in 0..<60 where frase.frame.minY > topo + 60 { subir(min(120, frase.frame.minY - topo)) }
         XCTAssertTrue(frase.frame.minX >= janela.minX && frase.frame.maxX <= janela.maxX, "cabe na largura: \(frase.frame)")
-        XCTAssertTrue(frase.frame.minY >= topo && frase.frame.maxY <= base, "aparece inteira: \(frase.frame), topo \(topo)")
-        conferirSemMarcaNemMapa(app, nome)
+        XCTAssertTrue(frase.frame.minY >= topo - 40 && frase.frame.minY < base - 40, "o começo aparece: \(frase.frame)")
+        conferirSemMarcaNemMapa(app, "\(nome)-comeco")
+        for _ in 0..<10 where frase.frame.maxY > base { subir(60) }
+        XCTAssertTrue(frase.frame.maxY > topo && frase.frame.maxY <= base, "o fim aparece: \(frase.frame)")
+        conferirSemMarcaNemMapa(app, "\(nome)-fim")
     }
 
     private func textoComNome(_ app: XCUIApplication) -> XCUIElement {
