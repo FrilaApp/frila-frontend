@@ -445,6 +445,7 @@ struct ExclusaoDeContaViewModelTests {
         let apple = DubleApple(.failure(ErroEntradaSocial.cancelado))
         let saidas = Saidas()
         let vm = await cancelar(porta, apple: apple, saidas: saidas)
+        #expect(porta.chamadasExcluir == 0)
 
         await vm.confirmarExclusao(semApple: true)
         await vm.confirmarExclusao(semApple: true)
@@ -521,17 +522,21 @@ struct ExclusaoDeContaViewModelTests {
         #expect(porta.codigosRecebidos == ["primeiro", "segundo"])
     }
 
-    @Test("Excluir mesmo assim não vale para outra conta")
-    func excluirMesmoAssimDeOutraConta() async {
+    @Test("Excluir mesmo assim com outra conta no aparelho não exclui nada e avisa", arguments: [true, false])
+    func excluirMesmoAssimDeOutraConta(outraTemApple: Bool) async {
         let porta = DublePortaExclusao()
         let apple = DubleApple(.failure(ErroEntradaSocial.provedorIndisponivel))
         let vm = await semExcluir(porta, apple: apple)
 
         porta.conta = UUID()
+        porta.comIdentidadeApple = outraTemApple
         await vm.confirmarExclusao(semApple: true)
 
-        #expect(apple.pedidos == 2)
-        #expect(porta.codigosRecebidos.isEmpty)
+        #expect(apple.pedidos == 1)
+        #expect(porta.chamadasExcluir == 0)
+        #expect(!vm.exclusaoConcluida)
+        #expect(vm.mensagemErro == TextosExclusaoDeConta.avisoSessaoMudou)
+        #expect(!vm.podeExcluirSemApple, "a escolha era da outra conta")
     }
 
     @Test("Nova tentativa depois de falha na rede pede um código novo")
