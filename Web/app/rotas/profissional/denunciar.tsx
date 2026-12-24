@@ -15,7 +15,7 @@ export function meta() {
 /** Sem conseguir ler os turnos, a denúncia abre do mesmo jeito, só sem o aviso. */
 async function turnosNaCasa(api: Api | null, alvo: string): Promise<TurnoMarcado[]> {
   const leitura = await listarMeusTurnos(api);
-  return leitura.estado === "ok" ? turnosDePeCom(leitura.turnos, alvo, (turno) => `/turnos/${turno.id}`) : [];
+  return leitura.estado === "ok" ? turnosDePeCom(leitura.turnos, alvo, (turno, daPraCancelar) => `/turnos/${turno.id}${daPraCancelar ? "#desistir" : ""}`) : [];
 }
 
 /** O profissional denuncia ou bloqueia a casa (o `id` público que a vaga ou o turno mostrou). */

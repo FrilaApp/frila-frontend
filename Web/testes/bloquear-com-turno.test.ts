@@ -48,8 +48,8 @@ describe("o profissional bloqueia a casa", () => {
     const html = await doProfissional();
     expect(aviso(html)).toContain(comeco(tp.turnoMarcado));
     expect(html).toContain(tp.comoCancelar);
-    expect(tp.comoCancelar).toMatch(/menos de 24 horas.*falta/);
-    expect(html).toContain('href="/turnos/proximo"');
+    expect(tp.comoCancelar).toMatch(/antes ou depois de bloquear.*menos de 24 horas.*falta.*revisão da falta em suporte@frilabr\.com/);
+    expect(html).toContain('href="/turnos/proximo#desistir"');
     expect(html.match(/<(input|button) [^>]*aria-describedby="aviso-do-turno"/g)?.map((campo) => campo.slice(1, 6))).toEqual(["input", "butto"]);
   });
 
@@ -58,7 +58,7 @@ describe("o profissional bloqueia a casa", () => {
     const html = await doProfissional();
     expect(aviso(html)).toContain(comeco(tp.turnoEmAndamento));
     expect(aviso(html)).toContain(comeco(tp.turnoMarcado));
-    for (const id of ["agora", "marcado"]) expect(html).toContain(`href="/turnos/${id}"`);
+    for (const destino of ["agora", "marcado#desistir"]) expect(html).toContain(`href="/turnos/${destino}"`);
     expect(html).toContain(tp.comoCancelar);
     expect(html).not.toContain(comeco(tp.maisTurnos));
     turnos.meus = ok([1, 2, 3, 4, 5].map((n) => turno(`t${n}`, n * 30)));
@@ -104,31 +104,25 @@ describe("o profissional bloqueia a casa", () => {
 });
 
 describe("a casa bloqueia o profissional", () => {
-  it("o bloqueio vale para todas as casas: acha o turno na outra, diz qual é e leva à vaga, onde se cancela", async () => {
-    turnos[CASA] = ok([turno("no-bar", 40)]);
+  it("o bloqueio vale para todas as casas: acha o turno na outra, diz qual é e leva a cancelar só esta pessoa", async () => {
+    turnos[CASA] = ok([turno("no-bar", 24 * 20)]);
     turnos[OUTRA_CASA] = ok([turno("no-buffet", 20)]);
     for (const resto of [`&casa=${CASA}`, ""]) {
       const html = await daCasa(resto);
       // O mais próximo primeiro, seja de que casa for.
       expect(aviso(html)).toMatch(/na casa Buffet.*na casa Bar:/s);
-      expect(html).toContain(`href="/painel/vagas/vaga-de-no-buffet?casa=${OUTRA_CASA}"`);
+      expect(html).toContain(`href="/casa/turnos/no-buffet?casa=${OUTRA_CASA}#cancelar"`);
+      expect(html).toContain(`href="/casa/turnos/no-bar?casa=${CASA}#cancelar"`);
       expect(html).toContain(tc.comoCancelar);
     }
-    expect(tc.comoCancelar).toMatch(/todos os lugares.*outras pessoas/);
   });
 
-  it("turno em andamento, ou além das duas semanas do painel: leva ao turno", async () => {
+  it("turno em andamento: leva ao turno, sem mandar cancelar", async () => {
     turnos[CASA] = ok([turno("agora", -1)]);
     const agora = await daCasa();
     expect(aviso(agora)).toContain(comeco(tc.turnoEmAndamento));
     expect(agora).not.toContain(tc.comoCancelar);
     expect(agora).toContain(`href="/casa/turnos/agora?casa=${CASA}"`);
-    turnos[CASA] = ok([turno("longe", 24 * 20)]);
-    const longe = await daCasa();
-    expect(aviso(longe)).toContain(comeco(tc.turnoMarcado));
-    expect(longe).toContain(`href="/casa/turnos/longe?casa=${CASA}"`);
-    // O painel ainda não alcança a vaga: "cancele por aqui" não levaria a lugar nenhum.
-    expect(longe).not.toContain(tc.comoCancelar);
   });
 });
 

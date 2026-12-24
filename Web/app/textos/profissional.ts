@@ -362,7 +362,8 @@ export const profissional = {
     turnoMarcado: "Você tem um turno confirmado com esta casa: {periodo}. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.",
     turnoEmAndamento: "O seu turno com esta casa já está em andamento: {periodo}. Ele continua normalmente, mesmo com o bloqueio.",
     maisTurnos: "Outros turnos confirmados depois desses: {n}.",
-    comoCancelar: "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno. Com menos de 24 horas do início, conta como falta.",
+    comoCancelar:
+      "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com.",
     verTurno: "Ver o turno",
   },
   preferencias: {

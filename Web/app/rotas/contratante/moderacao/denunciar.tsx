@@ -1,5 +1,4 @@
 import type { Api } from "../../../servidor/api";
-import { DIAS_DEPOIS } from "../../../servidor/contratante/painel";
 import { caminhoDeVolta } from "../../../servidor/contratante/perfil-profissional";
 import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
@@ -15,23 +14,17 @@ export function meta() {
 }
 
 /**
- * O bloqueio vale para todas as casas de quem bloqueia: procura o turno em todas, e não só na do endereço. Antes de
- * começar, o link leva à vaga, que é onde a web cancela; o painel só alcança as próximas duas semanas. Sem conseguir
+ * O bloqueio vale para todas as casas de quem bloqueia: procura o turno em todas, e não só na do endereço. Sem conseguir
  * ler, a tela abre sem o aviso.
  */
 async function turnosNasCasas(api: Api | null, alvo: string): Promise<TurnoMarcado[]> {
   const leitura = await listarMinhasCasas(api);
   if (leitura.estado !== "ok") return [];
-  const alcanceDoPainel = Date.now() + DIAS_DEPOIS * 86_400_000;
   const porCasa = await Promise.all(
     leitura.casas.map(async (casa) => {
       const turnos = await listarTurnosDaCasa(api, casa.id);
       if (turnos.estado !== "ok") return [];
-      const noPainel = (inicio: string) => Date.parse(inicio) < alcanceDoPainel;
-      const achados = turnosDePeCom(turnos.turnos, alvo, ({ id, vaga }, daPraCancelar) =>
-        daPraCancelar && noPainel(vaga.inicio_em) ? `/painel/vagas/${vaga.id}?casa=${casa.id}` : `/casa/turnos/${id}?casa=${casa.id}`,
-      );
-      return achados.map((achado) => ({ ...achado, casa: casa.nome, semCaminho: !noPainel(achado.inicioEm) }));
+      return turnosDePeCom(turnos.turnos, alvo, ({ id }, daPraCancelar) => `/casa/turnos/${id}?casa=${casa.id}${daPraCancelar ? "#cancelar" : ""}`).map((achado) => ({ ...achado, casa: casa.nome }));
     }),
   );
   return porCasa.flat().sort((a, b) => a.inicioEm.localeCompare(b.inicioEm));

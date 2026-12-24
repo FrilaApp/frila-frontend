@@ -53,9 +53,8 @@ export type TextosDaModeracao = {
 /**
  * Um turno confirmado com quem vai ser bloqueado. O bloqueio vale dali em diante e não mexe nele (decisão de 24/12/2026).
  * `daPraCancelar`: ainda não começou nem tem chegada registrada; depois disso a web não deixa cancelar nem desistir.
- * `semCaminho`: dá para cancelar, mas a web ainda não alcança a vaga.
  */
-export type TurnoMarcado = { periodo: string; inicioEm: string; daPraCancelar: boolean; endereco: string; casa?: string; semCaminho?: boolean };
+export type TurnoMarcado = { periodo: string; inicioEm: string; daPraCancelar: boolean; endereco: string; casa?: string };
 type Turno = components["schemas"]["Turno"];
 
 /** Os turnos de pé com o alvo, do mais próximo ao mais distante. Só quem está bloqueando lê o aviso: a outra parte não fica sabendo do bloqueio. */
@@ -187,7 +186,7 @@ export function TelaDeDenuncia({
             ))}
           </div>
           {turnosMarcados.length > avisados.length ? <p>{t.maisTurnos.replace("{n}", String(turnosMarcados.length - avisados.length))}</p> : null}
-          {avisados.some((marcado) => marcado.daPraCancelar && !marcado.semCaminho) ? <p>{t.comoCancelar}</p> : null}
+          {avisados.some((marcado) => marcado.daPraCancelar) ? <p>{t.comoCancelar}</p> : null}
         </section>
       ) : null}
       {soFaltaBloquear && alvo ? (

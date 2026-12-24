@@ -73,6 +73,23 @@ export const contratanteTurno = {
       botao: "Encerrar o turno",
     },
   },
+  // Tira uma pessoa só (`cancelar_posicao`); a tela da vaga cancela todos os lugares.
+  cancelar: {
+    titulo: "Cancelar só este profissional",
+    explicacao: "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. O lugar volta a ficar aberto para outra pessoa, e os outros confirmados da vaga não mudam.",
+    motivo: "Motivo do cancelamento",
+    ajudaDoMotivo: "O profissional não lê este texto. Pelo menos 3 letras.",
+    botao: "Cancelar este profissional",
+    resultado: {
+      cancelado: "Turno cancelado. O profissional foi avisado, e não conta como falta.",
+      motivo_curto: "Escreva o motivo com pelo menos 3 letras.",
+      motivo_recusado: "Este motivo não pode ser gravado. Reescreva com outras palavras.",
+      nao_cancelavel: "Este turno não pode mais ser cancelado.",
+      nao_encontrada: "Não encontramos este turno.",
+      sem_permissao: "Você não faz mais parte desta casa.",
+      indisponivel: "Não deu para cancelar agora. Tente de novo em instantes.",
+    },
+  },
   resultado: {
     confirmada: "Presença confirmada.",
     reaberta: "Vaga reaberta. A falta foi registrada, e a posição voltou a ser oferecida.",

@@ -36,6 +36,6 @@ export const contratanteModeracao = {
   turnoEmAndamento: "O turno deste profissional na casa {casa} já está em andamento: {periodo}. Ele continua normalmente, mesmo com o bloqueio.",
   maisTurnos: "Outros turnos confirmados depois desses: {n}.",
   comoCancelar:
-    "Se não quer um turno que ainda não começou, abra o trabalho e cancele a vaga. Isso cancela todos os lugares dela, também os de outras pessoas. Para tirar só este profissional, use o app do Frila no iPhone.",
-  verTurno: "Ver esse trabalho",
+    "Se não quer um turno que ainda não começou, cancele só este profissional na tela do turno, antes ou depois de bloquear. Os outros confirmados da vaga não mudam.",
+  verTurno: "Ver o turno",
 } as const;
