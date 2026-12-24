@@ -1614,9 +1614,14 @@ fun AppNavegacao(
                         } else {
                             null
                         },
-                        // Preferências de chamada são do profissional (como `suportaChamadaDireta` no iOS): quem tem
-                        // casa, ou pode cadastrar uma, é contratante e não vê o atalho. Só `Desconhecidas` (conta de
-                        // profissional recebe `perfil_incompativel` da lista de casas) o mostra.
+                        // Chamadas recebidas e preferências de chamada são do profissional (como `suportaChamadaDireta` no iOS): quem tem
+                        // casa, ou pode cadastrar uma, é contratante e não vê os atalhos. Só `Desconhecidas` (conta de
+                        // profissional recebe `perfil_incompativel` da lista de casas) os mostra.
+                        aoAbrirChamadasRecebidas = if (chamadaDiretaHabilitada && casas == CasasDaConta.Desconhecidas) {
+                            { navController.navigate(RotasChamadaProfissional.RECEBIDAS) }
+                        } else {
+                            null
+                        },
                         aoAbrirChamadasDiretas = if (chamadaDiretaHabilitada && casas == CasasDaConta.Desconhecidas) {
                             { navController.navigate(RotasChamadaProfissional.PREFERENCIAS) }
                         } else {

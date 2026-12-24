@@ -47,15 +47,7 @@ data class EstadoAcompanharChamadas(
         get() = chamadas.isNotEmpty() && !temChamadaAceita && vagaPublicadaId == null && !acaoEmVoo && !vagaEncerrada &&
             chamadas.all { it.estado in ESTADOS_SEM_ACEITE }
 
-    fun rotuloDoEstado(estado: String): String = when (estado) {
-        "aberta" -> TextosChamadaCasa.STATUS_ABERTA
-        "aceita" -> TextosChamadaCasa.STATUS_ACEITA
-        "recusada" -> TextosChamadaCasa.STATUS_RECUSADA
-        "expirada" -> TextosChamadaCasa.STATUS_EXPIRADA
-        "cancelada" -> TextosChamadaCasa.STATUS_CANCELADA
-        "encerrada" -> TextosChamadaCasa.STATUS_ENCERRADA
-        else -> estado
-    }
+    fun rotuloDoEstado(estado: String): String = rotuloDoEstadoDaChamada(estado)
 
     companion object {
         const val ESTADO_ABERTA = "aberta"
@@ -84,6 +76,17 @@ fun textoDoMotivoDeRecusa(motivo: String): String = when (motivo) {
     "valor" -> TextosChamadaCasa.MOTIVO_VALOR
     "tipo_de_servico" -> TextosChamadaCasa.MOTIVO_TIPO_DE_SERVICO
     else -> TextosChamadaCasa.MOTIVO_OUTRO
+}
+
+/** O rótulo do estado da chamada, o mesmo na lista da casa e na do profissional. */
+internal fun rotuloDoEstadoDaChamada(estado: String): String = when (estado) {
+    "aberta" -> TextosChamadaCasa.STATUS_ABERTA
+    "aceita" -> TextosChamadaCasa.STATUS_ACEITA
+    "recusada" -> TextosChamadaCasa.STATUS_RECUSADA
+    "expirada" -> TextosChamadaCasa.STATUS_EXPIRADA
+    "cancelada" -> TextosChamadaCasa.STATUS_CANCELADA
+    "encerrada" -> TextosChamadaCasa.STATUS_ENCERRADA
+    else -> estado
 }
 
 /**
