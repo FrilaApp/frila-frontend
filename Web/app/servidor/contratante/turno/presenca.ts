@@ -69,13 +69,16 @@ export async function confirmarPresenca(api: Api | null, turnoId: string): Promi
   }
 }
 
-/** Depois de 15 minutos do início sem check-in. Marca a falta; perto do fim, a vaga não volta a ser oferecida. */
-export async function reabrirPorAtraso(api: Api | null, posicaoId: string): Promise<{ ok: true; reaberta: boolean } | Recusa> {
+/**
+ * Depois de 15 minutos sem check-in. O servidor diz se contou como falta (quem aceitou em cima da hora não leva falta,
+ * Regra 4) e se a vaga reabriu (na última hora do turno, não).
+ */
+export async function reabrirPorAtraso(api: Api | null, posicaoId: string): Promise<{ ok: true; reaberta: boolean; falta: boolean } | Recusa> {
   if (!UUID.test(posicaoId)) return { ok: false, motivo: "nao_encontrado" };
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
     const { data, error, response } = await api.POST("/rpc/reabrir_por_atraso", { body: { posicao_id: posicaoId }, signal: prazo(8000) });
-    if (data) return { ok: true, reaberta: data.reaberta };
+    if (data) return { ok: true, reaberta: data.reaberta, falta: data.falta };
     return { ok: false, motivo: motivoDa(response.status, error?.code, "situacao_mudou") };
   } catch {
     return { ok: false, motivo: "indisponivel" };

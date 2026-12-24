@@ -1,3 +1,4 @@
+import type { AndamentoDaChamada } from "../../servidor/contratante/chamadas";
 import { faixaDeAvisoDoValor, valorEmCentavos } from "../../servidor/contratante/publicar-vaga";
 import { textos } from "../../textos/pt-BR";
 
@@ -21,6 +22,12 @@ export function enviandoEste(navegacao: { formData?: FormData }, intencao: strin
   const enviado = navegacao.formData;
   if (!enviado || enviado.get("intencao") !== intencao) return false;
   return candidatura === undefined || enviado.get("candidatura_id") === candidatura;
+}
+
+/** O que houve com a chamada da vaga que só existe para quem foi chamado. */
+export function fraseDaChamada(andamento: AndamentoDaChamada | undefined): string {
+  const t = textos.contratante.painel.porChamada;
+  return andamento ? preencher(t[andamento.situacao], { nomes: new Intl.ListFormat("pt-BR").format(andamento.nomes) }) : t.semNinguem;
 }
 
 /** "Republicar 1 lugar" no singular, "Republicar 2 lugares" no plural: cada forma é uma frase do catálogo. */

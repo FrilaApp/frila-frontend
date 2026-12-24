@@ -53,18 +53,35 @@ export const contratanteTurno = {
   },
   atraso: {
     aviso: "Passaram 15 minutos do início e não há check-in. Você pode esperar ou reabrir a vaga.",
+    avisoDesdeOAceite: "Passaram 15 minutos do aceite e não há check-in. Você pode esperar ou reabrir a vaga.",
     pergunta: "Reabrir a vaga?",
     regra: "Conta como falta para {nome}, e a vaga volta a ser oferecida a outros profissionais.",
     // Vaga direta (origem chamada_direta): o servidor não a oferece de novo. Provisório, até o texto do Fabrício.
     regra_direta:
       "Conta como falta para {nome}. A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa ou publicar para todos.",
+    regra_sem_falta: "{nome} aceitou em cima da hora, então não conta como falta. A vaga volta a ser oferecida a outros profissionais.",
+    regra_direta_sem_falta:
+      "{nome} aceitou em cima da hora, então não conta como falta. A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa ou publicar para todos.",
     reabrir: "Reabrir vaga",
+    // Na última hora do turno, o servidor encerra sem reabrir.
+    encerrar: {
+      aviso: "Passaram 15 minutos do início e não há check-in. Você pode esperar ou encerrar o turno.",
+      avisoDesdeOAceite: "Passaram 15 minutos do aceite e não há check-in. Você pode esperar ou encerrar o turno.",
+      pergunta: "Encerrar o turno?",
+      regra: "Conta como falta para {nome}. Resta menos de 1 hora de turno, então a vaga não reabre.",
+      regra_sem_falta: "{nome} aceitou em cima da hora, então não conta como falta. Resta menos de 1 hora de turno, então a vaga não reabre.",
+      botao: "Encerrar o turno",
+    },
   },
   resultado: {
     confirmada: "Presença confirmada.",
     reaberta: "Vaga reaberta. A falta foi registrada, e a posição voltou a ser oferecida.",
     reaberta_direta: "Vaga reaberta. A falta foi registrada, e a posição ficou aberta só para você chamar outra pessoa ou publicar para todos.",
     falta_sem_reabertura: "Falta registrada. Falta menos de 1 hora para o fim do turno, e a vaga não foi reaberta.",
+    sem_falta_reaberta: "Vaga reaberta, e a posição voltou a ser oferecida. Não conta como falta para o profissional.",
+    sem_falta_reaberta_direta:
+      "Vaga reaberta, e a posição ficou aberta só para você chamar outra pessoa ou publicar para todos. Não conta como falta para o profissional.",
+    sem_falta_sem_reabertura: "Turno encerrado. Não conta como falta para o profissional. Resta menos de 1 hora de turno, e a vaga não foi reaberta.",
     sem_codigo: "O check-in foi feito longe do local ou há mais de 15 min. Confirme a presença pelo botão abaixo.",
     aguardando_chegada: "O profissional ainda não registrou a chegada.",
     ja_confirmada: "A presença já está confirmada.",
