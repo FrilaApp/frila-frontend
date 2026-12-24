@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.navOptions
+import androidx.navigation.NavDeepLinkRequest
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -147,9 +149,7 @@ import br.com.frila.feature.perfil.TelaFotoDePerfilConectada
 import br.com.frila.feature.perfil.TelaAjudaPerfil
 import br.com.frila.feature.perfil.TelaLicencas
 import br.com.frila.feature.perfil.TelaPerfil
-import br.com.frila.feature.perfil.TelaVerificacaoDocumento
 import br.com.frila.feature.perfil.TextosHistoricoDeTurnos
-import br.com.frila.feature.perfil.VerificacaoIdentidadeViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
 import br.com.frila.feature.suporte.DenunciaViewModel
 import br.com.frila.feature.suporte.TelaBloqueios
@@ -206,7 +206,6 @@ object Rotas {
     const val HISTORICO_TURNOS = "perfil_historico_turnos"
     const val POR_QUE_RECEBO_VAGAS = "por_que_recebo_vagas"
     const val FOTO_DE_PERFIL = "perfil_foto"
-    const val SELO_CONFIANCA = "selo_confianca"
     const val OCORRENCIA = "ocorrencia/{turnoId}"
     const val DESBLOQUEIO = "desbloqueio"
     const val APARENCIA = "aparencia"
@@ -427,12 +426,6 @@ fun AppNavegacao(
     navController: NavHostController = rememberNavController(),
     aoPronto: (() -> Unit)? = null,
     /**
-     * Trava do selo de confiança (RN14): desligada por padrão até a moderação e os termos serem
-     * validados pelos sócios. Desligada, a rota [Rotas.SELO_CONFIANCA] nem existe no grafo e o
-     * perfil não consulta o estado do selo.
-     */
-    recursoSeloHabilitado: Boolean = false,
-    /**
      * Chave `chamada_direta` (`configuracao_do_app`): desligada, "Chamar de novo" nem aparece na equipe de
      * confiança. Ligada, a equipe leva à folha de chamar do lado da casa.
      */
@@ -456,6 +449,9 @@ fun AppNavegacao(
     /** O toque num push (`frila://aviso`), pendente até a navegação escolher a tela pelo papel ([rotaDoAviso]). */
     avisoDoToque: StateFlow<AvisoDoToque?>? = null,
     aoConsumirAvisoDoToque: () -> Unit = {},
+    /** O `frila://` de fora que chegou com o app aberto, pendente até a navegação decidir ([podeSeguirLinkComAppAberto]). */
+    linkComAppAberto: StateFlow<Uri?>? = null,
+    aoConsumirLinkComAppAberto: () -> Unit = {},
     /**
      * Quem é membro de um estabelecimento ganha no perfil os atalhos da equipe de confiança e da
      * publicação de vaga; contratante sem casa ganha o do cadastro. Nulo (grafo sem o serviço) esconde
@@ -591,6 +587,20 @@ fun AppNavegacao(
         }
         // Por cima do que está aberto: um formulário a meio fica embaixo, e "voltar" o devolve.
         navController.navigate(rota) { launchSingleTop = true }
+    }
+
+    val linkPendente = linkComAppAberto?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(linkPendente, papelDaRaiz, padraoAtual) {
+        val link = linkPendente ?: return@LaunchedEffect
+        // A abertura ainda está decidindo quem é a conta: o link espera.
+        if (padraoAtual == null || padraoAtual == Rotas.ABERTURA) return@LaunchedEffect
+        aoConsumirLinkComAppAberto()
+        if (!podeSeguirLinkComAppAberto(papelDaRaiz, padraoAtual) || !navController.graph.hasDeepLink(link)) return@LaunchedEffect
+        // Por cima do que está aberto, como o toque num aviso: "voltar" devolve a tela de antes.
+        navController.navigate(
+            NavDeepLinkRequest.Builder.fromUri(link).build(),
+            navOptions { launchSingleTop = true },
+        )
     }
 
     // O app abriu sem o servidor (sem rede, rede lenta) ou por um link, e ninguém confirmou o papel desde então: pergunta uma vez por
@@ -1501,11 +1511,6 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: PerfilViewModel = koinViewModel()
                     LaunchedEffect(viewModel) { viewModel.carregar() }
-                    val viewModelSelo: VerificacaoIdentidadeViewModel? =
-                        if (recursoSeloHabilitado) koinViewModel() else null
-                    val estadoSelo = viewModelSelo?.estado?.collectAsStateWithLifecycle()?.value
-                    // Ao voltar do fluxo do selo a rota entra de novo em composição e relê o estado.
-                    LaunchedEffect(viewModelSelo) { viewModelSelo?.carregar() }
                     var casasConsultadas by remember { mutableStateOf<CasasDaConta>(CasasDaConta.Desconhecidas) }
                     // Refaz a consulta das casas sem esperar a rota ser recriada (Tentar novamente, retomada e volta da rede).
                     var tentativaDasCasas by remember { mutableIntStateOf(0) }
@@ -1584,10 +1589,6 @@ fun AppNavegacao(
                         manterAtalhosDeContratanteNoErro = primeiraCasa != null,
                         atalhosIndisponiveis = casas == CasasDaConta.Indisponivel,
                         aoTentarNovamente = recarregarPerfilECasas,
-                        recursoSeloHabilitado = recursoSeloHabilitado,
-                        verificacaoIdentidade = estadoSelo?.verificacao,
-                        podeSolicitarSelo = estadoSelo?.podeSolicitar == true,
-                        aoAbrirSelo = { navController.navigate(Rotas.SELO_CONFIANCA) },
                         relatoriosDeFalhasAtivados = if (gerenciadorConsentimento.recursoHabilitado) relatoriosDeFalhasAtivados else false,
                         aoAlternarRelatoriosDeFalhas = if (gerenciadorConsentimento.recursoHabilitado) {
                             { ligado ->
@@ -2275,18 +2276,6 @@ fun AppNavegacao(
                             null
                         },
                     )
-                }
-            }
-
-            if (recursoSeloHabilitado) {
-                composable(Rotas.SELO_CONFIANCA) {
-                    RotaProtegida(guardaBiometrico) {
-                        val viewModel: VerificacaoIdentidadeViewModel = koinViewModel()
-                        TelaVerificacaoDocumento(
-                            viewModel = viewModel,
-                            aoVoltar = { navController.popBackStack() },
-                        )
-                    }
                 }
             }
 

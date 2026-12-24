@@ -16,6 +16,7 @@ import {
   type MotivoDaDenuncia,
   type TipoDeAlvo,
 } from "../servidor/profissional/moderacao";
+import { entrarEVoltar } from "../servidor/volta-para-bloquear";
 import { textos } from "../textos/pt-BR";
 
 /**
@@ -90,12 +91,15 @@ export function semAtrasar(leitura: Promise<LeituraDosMarcados>): Promise<Leitur
   return Promise.race([leitura, new Promise<LeituraDosMarcados>((seguir) => setTimeout(() => seguir({ turnos: [], completa: false }), ESPERA_PELO_AVISO_MS))]);
 }
 
-/** O alvo vem do endereço (o `id` público que a vaga, o turno ou o perfil mostrou). A chave é uma por formulário. */
+/**
+ * O alvo vem do endereço (o `id` público que a vaga, o turno ou o perfil mostrou). A chave é uma por formulário.
+ * `soBloquear`: a denúncia já foi, e a pessoa volta da entrada só para bloquear.
+ */
 export function carregarDenuncia(request: Request) {
   const url = new URL(request.url);
   const alvo = url.searchParams.get("alvo") ?? "";
   const turno = url.searchParams.get("turno") ?? "";
-  return { alvo: ehUuid(alvo) ? alvo : null, turno: ehUuid(turno) ? turno : null, chave: crypto.randomUUID() };
+  return { alvo: ehUuid(alvo) ? alvo : null, turno: ehUuid(turno) ? turno : null, chave: crypto.randomUUID(), soBloquear: url.searchParams.get("so") === "bloquear" };
 }
 
 export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo: TipoDeAlvo) {
@@ -158,6 +162,7 @@ export function TelaDeDenuncia({
   bloqueadosEm,
   turnosEm,
   voltarPara,
+  bloquearEm,
 }: {
   dados: DadosDaDenuncia;
   resposta: RespostaDaDenuncia | undefined;
@@ -165,6 +170,8 @@ export function TelaDeDenuncia({
   bloqueadosEm: string;
   turnosEm: string;
   voltarPara: string;
+  /** Para onde a entrada devolve quem denunciou e ficou sem sessão antes do bloqueio. */
+  bloquearEm: string | null;
 }) {
   const { alvo, turno, marcados } = dados;
   // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
@@ -190,6 +197,16 @@ export function TelaDeDenuncia({
   useEffect(() => {
     if (resposta?.erro && aviso.current) focarNoMeioDaTela(aviso.current);
   }, [resposta]);
+  const formularioDeBloqueio = (
+    <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
+      <p>{t.sobreBloquear}</p>
+      <input type="hidden" name="alvo" value={alvo ?? ""} />
+      <input type="hidden" name="intencao" value="bloquear" />
+      <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
+        {enviando ? t.enviando : dados.soBloquear ? t.bloquearDepois : t.soBloquear}
+      </button>
+    </Form>
+  );
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -239,7 +256,7 @@ export function TelaDeDenuncia({
         </section>
       ) : null}
       {falhaDoBloqueio === "sem_sessao" ? (
-        <Link to="/entrar" className={classeDoLink}>
+        <Link to={entrarEVoltar(bloquearEm)} className={classeDoLink}>
           {textos.entrar.titulo}
         </Link>
       ) : null}
@@ -250,7 +267,7 @@ export function TelaDeDenuncia({
           <input type="hidden" name="protocolo" value={resposta?.protocolo ?? ""} />
           <input type="hidden" name="intencao" value="bloquear" />
           <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
-            {enviando ? t.enviando : falhaDoBloqueio ? t.bloquearDepois : t.soBloquear}
+            {enviando ? t.enviando : falhaDoBloqueio || dados.soBloquear ? t.bloquearDepois : t.soBloquear}
           </button>
         </Form>
       ) : concluiu ? (
@@ -260,6 +277,8 @@ export function TelaDeDenuncia({
         </div>
       ) : !alvo ? (
         <p role="alert">{t.alvoInvalido}</p>
+      ) : dados.soBloquear ? (
+        formularioDeBloqueio
       ) : (
         <>
           <Form method="post" className="flex flex-col gap-4">
@@ -298,14 +317,7 @@ export function TelaDeDenuncia({
               {enviando ? t.enviando : t.enviar}
             </button>
           </Form>
-          <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
-            <p>{t.sobreBloquear}</p>
-            <input type="hidden" name="alvo" value={alvo} />
-            <input type="hidden" name="intencao" value="bloquear" />
-            <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
-              {enviando ? t.enviando : t.soBloquear}
-            </button>
-          </Form>
+          {formularioDeBloqueio}
         </>
       )}
       <Link to={bloqueadosEm} className={classeDoLink}>

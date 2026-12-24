@@ -54,8 +54,6 @@ import br.com.frila.core.rede.RegistroDeErroDaApi
 import br.com.frila.core.rede.ServicoMidia
 import br.com.frila.core.rede.ServicoPerfil
 import br.com.frila.core.rede.ServicoTurnos
-import br.com.frila.core.rede.ServicoVerificacaoIdentidade
-import br.com.frila.core.rede.RepositorioVerificacaoIdentidade
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.RepositorioVagas
 import br.com.frila.core.rede.MarcasDaConta
@@ -132,7 +130,6 @@ import br.com.frila.feature.perfil.FluxoDaFotoDePerfil
 import br.com.frila.feature.perfil.FotoDePerfilViewModel
 import br.com.frila.feature.perfil.PerfilViewModel
 import br.com.frila.feature.perfil.PreparadorDeJpegDoAparelho
-import br.com.frila.feature.perfil.VerificacaoIdentidadeViewModel
 import br.com.frila.feature.suporte.BloqueioDeAlvoViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
 import br.com.frila.feature.suporte.DenunciaViewModel
@@ -363,8 +360,6 @@ val moduloRede = module {
     single { ServicoPerfil { get<GestorClienteKtor>().clienteAtual } }
     /** Foto de perfil (contrato 0.2.54): pedir o envio, PUT na URL assinada, confirmar, remover e listar. */
     single { ServicoMidia { get<GestorClienteKtor>().clienteAtual } }
-    single { ServicoVerificacaoIdentidade { get<GestorClienteKtor>().clienteAtual } }
-    single { RepositorioVerificacaoIdentidade(get()) }
     /** Denúncia, bloqueio e equipe de confiança (RF26/RF18); membros do estabelecimento (RF21). */
     single { ServicoConfianca { get<GestorClienteKtor>().clienteAtual } }
     single { ServicoMembros { get<GestorClienteKtor>().clienteAtual } }
@@ -542,7 +537,6 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             sairDaConta = coordenadorDeLogout::sairDaConta,
         )
     }
-    viewModel { VerificacaoIdentidadeViewModel(get()) }
     viewModel { (turnoId: String) -> OcorrenciaTurnoViewModel(turnoId, get()) }
     /**
      * Exclusão de conta (RF25, UC16): só depois do sucesso do servidor a sessão local é limpa; uma
