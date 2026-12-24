@@ -371,6 +371,8 @@ export const profissional = {
     titulo: "Denunciar ou bloquear a casa",
     // Os mesmos textos do app (iOS, TextosDaSeguranca.swift).
     emergencia: "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)",
+    // Texto exato, sempre à vista antes do envio: não mude sem pedir.
+    violenciaContraAMulher: "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora.",
     ligar190: "Ligar 190 — Polícia Militar",
     ligar180: "Ligar 180 — Central de Atendimento à Mulher",
     motivo: "O que aconteceu?",
