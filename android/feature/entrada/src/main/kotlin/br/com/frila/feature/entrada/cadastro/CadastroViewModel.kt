@@ -172,7 +172,7 @@ class CadastroViewModel(
 
         val exigirCpf = atual.exigeCpf
         if (exigirCpf && atual.cpf.isBlank()) {
-            _estado.update { it.copy(erro = "Informe seu CPF.") }
+            _estado.update { it.copy(erro = MENSAGEM_CPF_OBRIGATORIO) }
             return null
         }
 
