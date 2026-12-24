@@ -156,6 +156,10 @@ export const profissional = {
     sobreALocalizacao: "Neste toque, a web lê a sua localização para medir a distância até o local. Vai só a distância, nunca a sua posição.",
     lendoLocalizacao: "Lendo a sua localização…",
     cheguei: "Cheguei",
+    chegadaLonge:
+      "O GPS indica que você está a cerca de {metros} m do endereço da vaga, e a chegada não foi enviada. Quando chegar, toque em Cheguei de novo. Se já está no local, registre assim mesmo: ela fica pendente até a casa confirmar.",
+    chegadaAssimMesmo: "Registrar assim mesmo",
+    novaChegadaLonge: "Você está a cerca de {metros} m do local. Chegue mais perto e tente de novo: a chegada não foi enviada.",
     codigo: "Código da casa",
     ajudaDoCodigo: "Os 6 números que a casa mostra na tela de presença.",
     confirmarPresenca: "Confirmar presença",
