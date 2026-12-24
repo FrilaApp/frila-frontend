@@ -51,7 +51,7 @@ describe("a rede cai com o envio no ar", () => {
   type Passo = () => unknown;
 
   /** Uma página que mostra o próprio `actionData`, como a busca, o passo do código e o código do turno. */
-  async function abrir({ action, loader = () => "lista", outra = cai }: { action: Passo; loader?: Passo; outra?: Passo }) {
+  async function abrir({ action, loader = () => "lista", outra = cai, handle }: { action: Passo; loader?: Passo; outra?: Passo; handle?: object }) {
     const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/perfil", () => {});
     vi.stubGlobal("window", janela);
     vi.stubGlobal("document", documento);
@@ -78,7 +78,7 @@ describe("a rede cai com o envio no ar", () => {
           errorElement: createElement("p", null, "ERRO"),
           element: createElement(Fragment, null, createElement(AvisoSemInternet), createElement(Outlet)),
           children: [
-            { path: "perfil", loader: buscou as never, action: action as never, element: createElement(Formulario) },
+            { path: "perfil", handle, loader: buscou as never, action: action as never, element: createElement(Formulario) },
             { path: "equipe", action: outra as never, element: "OUTRA PÁGINA" },
           ],
         },
@@ -128,6 +128,15 @@ describe("a rede cai com o envio no ar", () => {
     await tela.enviar();
     expect(tela.texto()).toBe(`${t.rede_caiu}lista idle codigo`);
     expect(tela.montagens()).toEqual(["inicio", "codigo"]);
+  });
+
+  it("onde a resposta é só uma mensagem, a do envio anterior não volta ao lado do aviso", async () => {
+    const tela = await abrir({ action: respondeEDepoisCai(), handle: { respostaSoMensagem: true } });
+    await tela.enviar();
+    expect(tela.texto()).toBe("lista idle codigo");
+    await tela.enviar();
+    expect(tela.texto()).toBe(`${t.rede_caiu}lista idle inicio`);
+    for (const rota of ["vaga", "turno", "chamada"]) expect(readFileSync(new URL(`../app/rotas/profissional/${rota}.tsx`, import.meta.url), "utf8"), rota).toContain("export const handle = { respostaSoMensagem: true };");
   });
 
   it("o envio para outra página que cai deixa a pessoa onde estava, com o resultado que já havia", async () => {

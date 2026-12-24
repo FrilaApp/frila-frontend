@@ -64,7 +64,11 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
   avisar("rede_caiu");
   // Envio por fetcher: não é navegação, e a tela trata a falta de resposta.
   if (navigation.state !== "submitting") return semResposta(rota, undefined);
-  if (mesmaPagina) return semResposta(rota, actionData?.[rota]);
+  if (mesmaPagina) {
+    // Onde a resposta é só uma mensagem ("Candidatura enviada"), a do envio anterior confundiria ao lado do aviso.
+    const { handle } = roteador.state.matches.find((match) => match.route.id === rota)?.route ?? {};
+    return semResposta(rota, (handle as { respostaSoMensagem?: boolean } | undefined)?.respostaSoMensagem ? undefined : actionData?.[rota]);
+  }
 
   // O envio era para outra página (sair, pôr na equipe): volta para a atual, sem buscar nada, com o que ela já tinha.
   const [dona] = Object.keys(actionData ?? {});

@@ -77,6 +77,19 @@ function recusaDaRepublicacao(status: number, error: Erro): MotivoDaRepublicacao
   return "indisponivel";
 }
 
+/**
+ * A chave da cópia sai da chave da página mais o dia e o horário: os mesmos dados dão sempre a mesma chave, e o reenvio
+ * devolve a cópia já gravada; outro horário dá outra chave, e a cópia antiga não volta no lugar da nova. Nada precisa
+ * voltar para a página, então a rede pode cair em qualquer ponto.
+ */
+export async function chaveDaCopia(chaveDaPagina: string, dia: string, inicio: string, fim: string): Promise<string> {
+  const resumo = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode([chaveDaPagina.toLowerCase(), dia, inicio, fim].join("|"))));
+  // UUID versão 8: 128 bits do resumo, com a versão e a variante nos lugares do formato.
+  const bytes = Array.from(resumo.slice(0, 16), (byte, i) => (i === 6 ? (byte & 0x0f) | 0x80 : i === 8 ? (byte & 0x3f) | 0x80 : byte));
+  const hex = bytes.map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 /** Repete a vaga com outro dia e horário (RF05): o servidor copia todo o resto da origem. */
 export async function republicarVaga(
   api: Api | null,
