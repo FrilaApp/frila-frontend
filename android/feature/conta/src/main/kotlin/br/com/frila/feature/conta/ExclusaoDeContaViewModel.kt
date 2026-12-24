@@ -45,7 +45,7 @@ data class EstadoExclusaoDeConta(
 class ExclusaoDeContaViewModel(
     private val excluir: suspend () -> ExclusaoDeContaDto,
     private val aoConcluir: () -> Unit = {},
-    /** Lido depois do [aoConcluir]: há no aparelho a sessão de outra conta, que entrou com o pedido no ar. */
+    /** Lido quando o servidor aceita: há no aparelho a sessão de outra conta, que entrou com o pedido no ar. */
     private val outraContaNoAparelho: () -> Boolean = { false },
     /** Os turnos da conta (do profissional, ou das casas do contratante). `null`: a tela não consulta e mostra só o texto geral. */
     private val consultarTurnos: (suspend () -> ConsultaDeTurnosDaExclusao)? = null,
@@ -122,12 +122,10 @@ class ExclusaoDeContaViewModel(
         val pedido = escopoDoPedido.launch {
             try {
                 val resultado = excluir()
-                // A conta já não existe: uma falha ao limpar o aparelho não pode virar "não foi possível excluir".
-                val outraConta = runCatching {
-                    aoConcluir()
-                    outraContaNoAparelho()
-                }.getOrDefault(false)
+                val outraConta = outraContaNoAparelho()
                 _estado.update { it.copy(excluindo = false, resultado = resultado, outraContaNoAparelho = outraConta) }
+                // A conta já não existe: uma falha ao limpar o aparelho não pode virar "não foi possível excluir".
+                runCatching { aoConcluir() }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (_: SessaoDaExclusaoMudou) {
