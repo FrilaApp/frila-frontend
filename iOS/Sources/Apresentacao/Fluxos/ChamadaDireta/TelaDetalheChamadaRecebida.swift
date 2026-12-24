@@ -314,13 +314,20 @@ private struct ConteudoDaChamadaRecebida: View {
     private var sheetRecusa: some View {
         NavigationStack {
             ScrollView {
-                FrilaGrupoDeLinhas(verbatim: TextosChamadaDireta.motivoRecusaTitulo, linhasComIcone: false) {
-                    opcaoDeMotivo(String(localized: "Nenhum motivo específico", bundle: bundleApresentacao), motivo: nil)
-                    opcaoDeMotivo(TextosChamadaDireta.motivoAgenda, motivo: .agenda)
-                    opcaoDeMotivo(TextosChamadaDireta.motivoDistancia, motivo: .distancia)
-                    opcaoDeMotivo(TextosChamadaDireta.motivoValor, motivo: .valor)
-                    opcaoDeMotivo(TextosChamadaDireta.motivoTipoDeServico, motivo: .tipoDeServico)
-                    opcaoDeMotivo(TextosChamadaDireta.motivoOutro, motivo: .outro)
+                VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
+                    Text(verbatim: TextosChamadaDireta.aCasaVeOMotivo)
+                        .font(FrilaTipo.corpo)
+                        .foregroundStyle(FrilaCor.texto)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("aviso-a-casa-ve-o-motivo")
+                    FrilaGrupoDeLinhas(verbatim: TextosChamadaDireta.motivoRecusaTitulo, linhasComIcone: false) {
+                        opcaoDeMotivo(String(localized: "Nenhum motivo específico", bundle: bundleApresentacao), motivo: nil)
+                        opcaoDeMotivo(TextosChamadaDireta.motivoAgenda, motivo: .agenda)
+                        opcaoDeMotivo(TextosChamadaDireta.motivoDistancia, motivo: .distancia)
+                        opcaoDeMotivo(TextosChamadaDireta.motivoValor, motivo: .valor)
+                        opcaoDeMotivo(TextosChamadaDireta.motivoTipoDeServico, motivo: .tipoDeServico)
+                        opcaoDeMotivo(TextosChamadaDireta.motivoOutro, motivo: .outro)
+                    }
                 }
                 .padding(.horizontal, FrilaEspaco.grupo)
                 .padding(.top, FrilaEspaco.bloco)

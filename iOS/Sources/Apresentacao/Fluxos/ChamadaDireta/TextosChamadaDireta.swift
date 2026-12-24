@@ -53,6 +53,8 @@ public enum TextosChamadaDireta {
     public static let recusarSemMotivo = String(localized: "Recusar sem informar motivo", bundle: bundleApresentacao)
     public static let chamadaRecusadaAviso = String(localized: "Chamada recusada. Nenhuma penalidade foi aplicada.", bundle: bundleApresentacao)
     public static let motivoRecusaTitulo = String(localized: "Motivo da recusa (opcional)", bundle: bundleApresentacao)
+    /// Quem recusa lê isto antes de escolher (a mesma frase da web).
+    public static let aCasaVeOMotivo = String(localized: "A casa vê o motivo que você escolher.", bundle: bundleApresentacao)
     public static let motivoRotulo = String(localized: "Motivo", bundle: bundleApresentacao)
     public static let motivoAgenda = String(localized: "Conflito de agenda", bundle: bundleApresentacao)
     public static let motivoDistancia = String(localized: "Distância ou transporte", bundle: bundleApresentacao)

@@ -69,6 +69,14 @@ private final class ChamadaEspiada: @unchecked Sendable {
         return (viewModel, chamada)
     }
 
+    // MARK: Quem lê o motivo
+
+    @Test func soQuemDesisteDoTurnoEAvisadoDeQueACasaLeOMotivo() throws {
+        #expect(try modelo(inicioEm: 48).0.avisoDeQuemLe
+            == "A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só \"motivo pessoal\" e conte o caso em Denunciar.")
+        #expect(try modelo(lado: .contratante, inicioEm: 48).0.avisoDeQuemLe == nil)
+    }
+
     // MARK: Aviso pela antecedência (critério 1)
 
     @Test func profissionalAMenosDe24HorasAvisaQueContaComoFalta() throws {

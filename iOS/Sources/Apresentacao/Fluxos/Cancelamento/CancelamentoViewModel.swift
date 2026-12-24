@@ -180,6 +180,9 @@ public final class CancelamentoViewModel: Identifiable {
         return !turnoJaComecou
     }
 
+    /// Quem desiste do turno precisa saber, antes de escrever, que a casa lê o motivo.
+    public var avisoDeQuemLe: String? { lado == .profissional ? TextosDoCancelamento.aCasaLeOMotivo : nil }
+
     /// O aviso que a folha mostra antes do toque: muda com a antecedência e com o lado.
     public var aviso: String {
         TextosDoCancelamento.aviso(lado: lado, alvo: alvo, antecedencia: antecedencia, contaComoFalta: contaComoFalta, origem: origem)

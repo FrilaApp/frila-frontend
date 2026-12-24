@@ -8,6 +8,8 @@ enum TextosDoCancelamento {
     static let tituloVaga = String(localized: "Cancelar vaga", bundle: bundleApresentacao)
     static let motivoTitulo = String(localized: "Qual é o motivo?", bundle: bundleApresentacao)
     static let motivoObrigatorio = String(localized: "Escolha um motivo para continuar.", bundle: bundleApresentacao)
+    /// Texto do jurídico, palavra por palavra.
+    static let aCasaLeOMotivo = String(localized: "A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só \"motivo pessoal\" e conte o caso em Denunciar.", bundle: bundleApresentacao)
     static let detalhesTitulo = String(localized: "Quer explicar melhor? (opcional)", bundle: bundleApresentacao)
     static let detalhesObrigatorios = String(localized: "Descreva o motivo (pelo menos 3 caracteres)", bundle: bundleApresentacao)
     static let placeholderDetalhes = String(localized: "Descreva o motivo do cancelamento", bundle: bundleApresentacao)

@@ -83,6 +83,14 @@ public struct FolhaDeCancelamento: View {
                     .font(FrilaTipo.rotuloDeGrupo)
                     .foregroundStyle(FrilaCor.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
+                if let aviso = viewModel.avisoDeQuemLe {
+                    // Antes do campo, para ser lido antes de escrever e não ficar atrás do teclado.
+                    Text(verbatim: aviso)
+                        .font(FrilaTipo.apoio)
+                        .foregroundStyle(FrilaCor.texto)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("aviso-a-casa-le-o-motivo")
+                }
                 TextField(text: $viewModel.detalhes, prompt: prompt, axis: .vertical) {
                     Text(verbatim: rotulo)
                 }
