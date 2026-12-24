@@ -156,9 +156,24 @@ A esteira Android (`.github/workflows/android.yml`) gera o APK de depuração (`
 O job de testes roda código de PR e por isso **não recebe** a keystore: o `bundleRelease` dele só prova que o release compila, e o AAB não sai da CI.
 
 ### O AAB assinado: job `aab-assinado`
-Roda só em **tag `v*`** ou em **disparo manual na `main`**, depois dos testes. Assina, confere com `jarsigner` e guarda o artefato `frila-android-release-aab` por 2 dias. **Não publica nada**: o envio à Play é feito à mão. O repositório é público, então o artefato é baixável por quem estiver logado no GitHub (leva o certificado e os valores de cliente do app, nunca a chave privada).
+Roda só em **disparo manual na `main`**, depois dos testes. Tag não assina. Assina, confere com `jarsigner` e guarda o artefato `frila-android-release-aab` por 2 dias. **Não publica nada**: o envio à Play é feito à mão. O repositório é público, então o artefato é baixável por quem estiver logado no GitHub (leva o certificado e os valores de cliente do app, nunca a chave privada).
 
-### O que uma pessoa precisa gravar (uma vez)
+### O que protege a chave, e o que não protege
+O GitHub executa o workflow do commit que disparou a execução. Quem tem acesso de escrita pode editar `android.yml` em outra branch ou tag e tirar qualquer `if` ou conferência. **Só a regra do Environment segura isso**, porque vive nas configurações do repositório: sem a branch `main` na origem, o job não recebe os segredos. Um Environment citado e inexistente é criado pelo GitHub **sem proteção nenhuma**.
+
+O workflow ainda falha fechado em dois esquecimentos: Environment sem revisor obrigatório ou aceitando algo além da branch `main` (`scripts/conferir-environment-release.sh`), e `FRILA_RELEASE_*` gravado como segredo do repositório ou da organização.
+
+### Passo 1: proteger o Environment, ANTES de gravar qualquer segredo
+No GitHub, **Settings → Environments → New environment**, nome exato `android-release`:
+
+1. **Required reviewers**: marque e inclua pelo menos um sócio. Se houver dois, marque também **Prevent self-review**.
+2. **Allow administrators to bypass configured protection rules**: desmarque.
+3. **Deployment branches and tags**: *Selected branches and tags*, com **uma única regra: a branch `main`**. Nenhuma tag, nenhum curinga.
+4. Salve e confira a tela. Só então siga.
+
+A `main` exige PR, mas não exige aprovação: o revisor do Environment é o segundo par de olhos sobre o que vai assinar.
+
+### Passo 2: criar ou localizar a chave
 Nenhum agente cria, lê ou manipula a chave e as senhas. No computador de quem guarda a chave:
 
 1. **Antes de criar chave nova, veja no Play Console** (Teste e lançamento → Integridade do app → Assinatura de apps) se já existe uma **chave de upload** registrada. Se existir, use aquela; chave diferente é recusada no envio.
@@ -167,15 +182,18 @@ Nenhum agente cria, lê ou manipula a chave e as senhas. No computador de quem g
    keytool -genkeypair -v -keystore frila-upload.jks -alias frila-upload -keyalg RSA -keysize 4096 -validity 10000
    ```
    Guarde o arquivo e as senhas no cofre dos sócios, fora do repositório.
-3. No GitHub: **Settings → Environments → New environment → `android-release`**. Marque **Required reviewers** (você) e, em **Deployment branches and tags**, escolha *Selected branches and tags* com a branch `main` e a tag `v*`.
-4. Dentro desse Environment (**Environment secrets**, não os do repositório):
-   - `FRILA_RELEASE_KEYSTORE_BASE64`: a saída de `base64 -i frila-upload.jks`
-   - `FRILA_RELEASE_KEYSTORE_PASSWORD`: senha do arquivo
-   - `FRILA_RELEASE_KEY_ALIAS`: `frila-upload` (ou o alias da chave existente)
-   - `FRILA_RELEASE_KEY_PASSWORD`: senha da chave
-5. Os segredos do Supabase PROD e do `google-services.json` já estão no repositório.
 
-**Para gerar:** Actions → Android → *Run workflow* na `main` (ou criar uma tag `v*`), aprovar o Environment e baixar o artefato. Suba `versionCode` antes de cada envio à Play.
+### Passo 3: gravar os segredos
+Dentro do Environment `android-release` (**Environment secrets**, nunca **Repository secrets**):
+
+- `FRILA_RELEASE_KEYSTORE_BASE64`: a saída de `base64 -i frila-upload.jks`
+- `FRILA_RELEASE_KEYSTORE_PASSWORD`: senha do arquivo
+- `FRILA_RELEASE_KEY_ALIAS`: `frila-upload` (ou o alias da chave existente)
+- `FRILA_RELEASE_KEY_PASSWORD`: senha da chave
+
+Os segredos do Supabase PROD e do `google-services.json` já estão no repositório.
+
+**Para gerar:** Actions → Android → *Run workflow* na `main`, aprovar o Environment e baixar o artefato. Suba `versionCode` antes de cada envio à Play.
 
 ## 8. Injeção de Configuração do Firebase por Ambiente (Cartão llLCfQ7J)
 

@@ -54,6 +54,18 @@ jobs:
       - name: Configurar Gradle e cache
         uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
+      # A chave de upload só pode existir no Environment `android-release`. Este job não usa Environment: se ela aparecer
+      # aqui, foi gravada como segredo do repositório ou da organização, ao alcance de qualquer workflow. Só o booleano
+      # entra no passo, nunca o valor.
+      - name: Recusar chave de upload fora do Environment
+        env:
+          CHAVE_FORA: ${{ secrets.FRILA_RELEASE_KEYSTORE_BASE64 != '' || secrets.FRILA_RELEASE_KEYSTORE_PASSWORD != '' || secrets.FRILA_RELEASE_KEY_ALIAS != '' || secrets.FRILA_RELEASE_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$CHAVE_FORA" = "true" ]; then
+            echo "::error::FRILA_RELEASE_* gravado no repositório ou na organização. Apague e grave só no Environment android-release."
+            exit 1
+          fi
+
       - name: Validar gradlew
         run: test -x ./gradlew
 
@@ -62,6 +74,7 @@ jobs:
           scripts/teste-contrato-android-confere.sh
           python3 scripts/conferir-contrato-android.py
           scripts/teste-injetar-google-services.sh
+          scripts/teste-conferir-environment-release.sh
           scripts/teste-smoke-apk-release.sh
 
       - name: Restaurar cache do Robolectric (android-all)
@@ -266,17 +279,21 @@ jobs:
 
 
   # O AAB assinado com a chave de upload, para alguém enviar à Play à mão. Nada aqui publica.
-  # Só em tag v* ou em disparo manual na main. Os segredos ficam no Environment `android-release`, que deve aceitar
-  # só a main e as tags v* e pedir aprovação: a condição `if` daqui não basta, porque um PR pode editar este arquivo.
+  # Só em disparo manual na main; tag não assina, porque a tag roda o workflow do commit marcado, que pode ser qualquer um.
+  # A barreira de verdade é o Environment `android-release` (só a branch main e revisor obrigatório): o `if` daqui não
+  # segura quem edita este arquivo em outra branch.
   aab-assinado:
     name: "AAB de release assinado (sem publicar)"
     needs: [testes-e-build, ui-tests-instrumentados]
     if: >-
       github.repository == 'FrilaApp/frila-frontend' &&
-      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: android-release
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         shell: bash
@@ -286,6 +303,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Conferir a proteção do Environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/conferir-environment-release.sh android-release
 
       - name: Configurar JDK 17 (Temurin)
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
