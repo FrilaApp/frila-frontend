@@ -48,3 +48,9 @@ it("a vaga encerrada em que todos caíram mostra quem caiu, sem dizer '0 de 0 co
   for (const tela of [vaga, painel]) expect(tela).not.toMatch(/0 de 0|confirmados/);
   expect(vaga).toMatch(/Ana.*Cancelado/);
 });
+
+it("sem lugar nenhum para mostrar, o título 'Lugares' também some", async () => {
+  const { vaga } = await telas("encerrada", [lugar("cancelada")]);
+  expect(vaga).toContain("Encerrada");
+  expect(vaga).not.toContain('id="titulo-lugares"');
+});

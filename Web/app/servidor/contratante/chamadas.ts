@@ -45,6 +45,9 @@ export const aindaPodePublicar = (inicioEm: string, fimEm: string, agora: Date):
 /** O servidor só aceita chamar com o início a 2 horas ou mais; o profissional pode pedir mais que isso. */
 export const aindaPodeChamar = (inicioEm: string, agora: Date): boolean => agora.getTime() <= Date.parse(inicioEm) - 7_200_000;
 
+/** Quantas chamadas podem esperar resposta ao mesmo tempo numa vaga (contrato, `chamar_profissional`): a seguinte é recusada. */
+export const CHAMADAS_ABERTAS_POR_VAGA = 3;
+
 /** O que a tela precisa saber de uma vaga por chamada. */
 export type VagaPorChamada = {
   andamento: AndamentoDaChamada;
@@ -78,7 +81,8 @@ export async function lerVagasPorChamada(
     porChamada.map((vaga) => {
       const andamento = andamentoDaChamada(chamadas, vaga.id);
       const ninguemVe = (leuTudo || achou(vaga)) && andamento?.situacao !== "aberta";
-      return [vaga.id, { andamento, ninguemVe, podeChamar: aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.inicioEm, vaga.fimEm, agora) }];
+      const cheia = andamento?.situacao === "aberta" && andamento.nomes.length >= CHAMADAS_ABERTAS_POR_VAGA;
+      return [vaga.id, { andamento, ninguemVe, podeChamar: !cheia && aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.inicioEm, vaga.fimEm, agora) }];
     }),
   );
 }

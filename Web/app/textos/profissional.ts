@@ -239,7 +239,7 @@ export const profissional = {
     semPerfil: "O seu perfil de profissional ainda não foi criado. Crie o perfil para continuar.",
     resultado: {
       salvo: "Perfil salvo.",
-      campo_recusado: "Esse texto não pode ser publicado. Tire telefone, e-mail, link, @ ou Pix e tente de novo.",
+      campo_recusado: "Esse texto não pode ser publicado. Tire telefone, e-mail, link, @, Pix e termos que não podem ser publicados, e tente de novo.",
       longo_demais: "Texto longo demais. Encurte e tente de novo.",
       recurso_desligado: "Esta parte do perfil ainda não está disponível.",
       indisponivel: "Não deu para salvar agora. Tente de novo em instantes.",

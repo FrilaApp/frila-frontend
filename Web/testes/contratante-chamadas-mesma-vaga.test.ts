@@ -66,3 +66,11 @@ it("cada link diz de qual vaga é, e o do rodapé, que cria vaga nova, não se c
   expect(new Set(nomes).size).toBe(2);
   expect(html).toMatch(new RegExp(`href="/casa/busca\\?casa=${CASA}"[^>]*>${textos.contratanteBusca.abrir}</a>`));
 });
+
+it("com 3 chamadas abertas na mesma vaga o servidor recusa a quarta: sem o link", async () => {
+  const abertas = (n: number) => Array.from({ length: n }, () => chamada("v", "aberta"));
+  expect((await links(abertas(2), doPainel(vaga("v")))).vagas).toEqual(["v"]);
+  expect((await links(abertas(3), doPainel(vaga("v")))).vagas).toEqual([]);
+  // Uma recusada abre espaço de novo.
+  expect((await links([chamada("v", "recusada"), ...abertas(2)], doPainel(vaga("v")))).vagas).toEqual(["v"]);
+});
