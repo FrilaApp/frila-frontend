@@ -10,7 +10,7 @@ struct SemValorGarantidoTests {
         .deletingLastPathComponent() // Tests
         .deletingLastPathComponent() // iOS
 
-    @Test("Telas e catálogos não trazem Garantido, Garantida nem Garantia", arguments: ["Sources/Apresentacao", "Resources"])
+    @Test("Telas e catálogos não trazem garantido, garantia, garantimos, assegurado nem protegido", arguments: ["Sources/Apresentacao", "Resources"])
     func semGarantia(pasta: String) throws {
         let arquivos = try #require(FileManager.default.enumerator(at: Self.raiz.appending(path: pasta), includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }
@@ -18,7 +18,7 @@ struct SemValorGarantidoTests {
         try #require(!arquivos.isEmpty, "a pasta \(pasta) precisa existir")
 
         // Só o que está entre aspas: comentário não aparece para ninguém.
-        let texto = /"[^"\n]*garanti(?:d[oa]s?|as?)\b[^"\n]*"/.ignoresCase()
+        let texto = /"[^"\n]*(?:garanti(?:d[oa]s?|as?|mos)|assegurad[oa]s?|protegid[oa]s?)\b[^"\n]*"/.ignoresCase()
         for arquivo in arquivos {
             let conteudo = try String(contentsOf: arquivo, encoding: .utf8)
             let achados = conteudo.matches(of: texto).map { String($0.output) }
