@@ -10,7 +10,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, GARCOM, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, valorParaCompararLigado: () => false }));
 
 const t = textos.contratante.publicar.erros;
 const cadastro = {

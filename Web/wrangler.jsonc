@@ -54,7 +54,10 @@
 		"AVISO_BLOQUEIO_COM_TURNO": "ligado",
 		// "ligado" mostra "Parar de procurar" na vaga da casa e esconde "Cancelar a vaga" com alguém de presença confirmada.
 		// Ligada também no env "producao" (testes/contratante-parar-de-procurar.test.ts confere).
-		"PARAR_DE_PROCURAR": "ligado"
+		"PARAR_DE_PROCURAR": "ligado",
+		// "ligado" deixa aparecer o texto "Para comparar" ao publicar vaga e escala, se o recurso `valor_sugerido` também
+		// estiver ligado no servidor. SÓ no dev. Ausente no env "producao" (testes/valor-para-comparar.test.ts confere).
+		"VALOR_PARA_COMPARAR": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
 	"secrets": {

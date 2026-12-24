@@ -2,6 +2,7 @@ package br.com.frila.core.dominio.regra
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DadoRemovidoTest {
@@ -17,8 +18,18 @@ class DadoRemovidoTest {
     }
 
     @Test
+    fun `o fim do prazo de guarda tem frase propria, e o mapa nao e oferecido`() {
+        val prazo = "Expurgado (LGPD)"
+        assertEquals("Endereço removido pelo fim do prazo de guarda", enderecoNaTela(prazo))
+        assertEquals("Endereço removido pelo fim do prazo de guarda · Gama", enderecoComRegiao(prazo, "Gama"))
+        assertEquals("Nome removido pelo fim do prazo de guarda", nomeNaTela(prazo))
+        assertTrue(foiRemovido(prazo))
+        assertNull(semMarca(prazo))
+    }
+
+    @Test
     fun `so a marca inteira conta, e o resto passa como veio`() {
-        for (texto in listOf("SQN 108", "Bar [removido por exclusão de conta]", "[Removido por exclusão de conta]", "removido por exclusão de conta", "")) {
+        for (texto in listOf("SQN 108", "Bar [removido por exclusão de conta]", "[Removido por exclusão de conta]", "removido por exclusão de conta", "Expurgado", "Bar Expurgado (LGPD)", "")) {
             assertEquals(texto, enderecoNaTela(texto))
             assertEquals(texto, nomeNaTela(texto))
             assertEquals(texto, semMarca(texto))
