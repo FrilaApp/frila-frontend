@@ -151,13 +151,9 @@ class ServicoAutenticacao(
         if (codigo == LIMITE_GERAL_DO_AUTH || antesDoAuth) throw cliente.erroDaResposta(resposta)
     }
 
-    /**
-     * O código do Auth, ou `null` se quem respondeu não foi ele. Vem em `error_code`, com `code` numérico; com o cabeçalho
-     * `X-Supabase-Api-Version`, que este cliente não manda, viria em `code`.
-     */
+    /** O `error_code` do Auth, ou `null` se quem respondeu não foi ele. Sem o cabeçalho de versão da API, o código só vem ali. */
     private suspend fun codigoDoAuth(resposta: HttpResponse): String? = try {
-        val corpo = resposta.body<ErroPostgrestDto>()
-        corpo.errorCode ?: corpo.code?.takeIf { it.toIntOrNull() == null }
+        resposta.body<ErroPostgrestDto>().errorCode
     } catch (cancelamento: CancellationException) {
         throw cancelamento
     } catch (_: Exception) {

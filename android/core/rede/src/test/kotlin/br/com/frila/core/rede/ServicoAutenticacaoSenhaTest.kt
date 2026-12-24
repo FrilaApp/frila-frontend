@@ -71,15 +71,15 @@ class ServicoAutenticacaoSenhaTest {
             val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine))
             return (runCatching { servico.solicitarOtpRecuperacao("pessoa@exemplo.test") }.exceptionOrNull() as ErroDaApi?)?.codigo
         }
-        // O código do Auth nos dois formatos: `error_code`, e `code` textual (cabeçalho de versão da API).
-        listOf<(String) -> String>({ """{"code":500,"error_code":"$it","msg":"x"}""" }, { """{"code":"$it","message":"x"}""" }).forEach { corpo ->
+        // `code` numérico ou ausente ao lado do `error_code` não muda a leitura.
+        listOf<(String) -> String>({ """{"code":500,"error_code":"$it","msg":"x"}""" }, { """{"error_code":"$it"}""" }).forEach { corpo ->
             assertEquals(null, sobe(500, corpo("unexpected_failure")))
             assertEquals(null, sobe(422, corpo("otp_disabled")))
             assertEquals(null, sobe(429, corpo("over_email_send_rate_limit")))
             assertEquals(null, sobe(429, corpo("over_sms_send_rate_limit")))
             assertEquals(CodigoErroAPI.LIMITE_EXCEDIDO, sobe(429, corpo("over_request_rate_limit")))
         }
-        listOf("", "{}", """{"message":"upstream"}""", """{"code":500,"msg":"x"}""", "<html></html>").forEach { corpo ->
+        listOf("", "{}", """{"message":"upstream"}""", """{"code":500,"msg":"x"}""", """{"code":"algum_texto"}""", "<html></html>").forEach { corpo ->
             assertEquals(CodigoErroAPI.DESCONHECIDO, sobe(500, corpo), corpo)
             assertEquals(CodigoErroAPI.LIMITE_EXCEDIDO, sobe(429, corpo), corpo)
             assertEquals(null, sobe(400, corpo), corpo)

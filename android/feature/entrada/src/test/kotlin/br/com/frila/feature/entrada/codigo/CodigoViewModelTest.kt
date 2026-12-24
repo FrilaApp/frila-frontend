@@ -303,25 +303,25 @@ class CodigoViewModelTest {
     }
 
     @Test
-    fun `na recuperacao o reenvio com conta, sem conta e sem OTP mostra exatamente o mesmo estado`() {
-        val comConta = reenviarNaRecuperacao(HttpStatusCode.OK, "{}")
+    fun `na recuperacao o reenvio mostra sempre o mesmo estado`() {
+        val primeiro = reenviarNaRecuperacao(HttpStatusCode.OK, "{}")
         val otpDesligado = reenviarNaRecuperacao(
             HttpStatusCode.UnprocessableEntity,
             """{"code":422,"error_code":"otp_disabled","msg":"Signups not allowed for otp"}""",
         )
-        val semConta = reenviarNaRecuperacao(
+        val terceiro = reenviarNaRecuperacao(
             HttpStatusCode.NotFound,
             """{"code":404,"error_code":"user_not_found","msg":"User not found"}""",
         )
 
-        assertEquals("Se houver uma conta com este e-mail, enviamos um novo código.", comConta.estado.mensagemReenvio)
-        assertTrue(comConta.estado.reenviado)
-        assertNull(comConta.estado.erro)
-        assertEquals("", comConta.estado.codigo)
-        assertEquals(1, comConta.estado.reenviosFeitos)
-        assertEquals(60L, comConta.segundosParaReenviar)
-        assertEquals(comConta, otpDesligado)
-        assertEquals(comConta, semConta)
+        assertEquals("Se houver uma conta com este e-mail, enviamos um novo código.", primeiro.estado.mensagemReenvio)
+        assertTrue(primeiro.estado.reenviado)
+        assertNull(primeiro.estado.erro)
+        assertEquals("", primeiro.estado.codigo)
+        assertEquals(1, primeiro.estado.reenviosFeitos)
+        assertEquals(60L, primeiro.segundosParaReenviar)
+        assertEquals(primeiro, otpDesligado)
+        assertEquals(primeiro, terceiro)
     }
 
     @Test
