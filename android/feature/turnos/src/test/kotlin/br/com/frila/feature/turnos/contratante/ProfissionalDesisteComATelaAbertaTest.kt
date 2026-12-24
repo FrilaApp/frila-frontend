@@ -79,7 +79,7 @@ class ProfissionalDesisteComATelaAbertaTest {
         rule.runOnIdle { vm.atualizarContexto(cancelada("profissional")) }
 
         assertEquals("a folha devia ter fechado", 0, contar("Confirmar cancelamento"))
-        rule.onNodeWithText("O profissional desistiu deste turno. Você não precisa cancelar.").assertIsDisplayed()
+        rule.onNodeWithText("O profissional cancelou este turno. Você não precisa cancelar.").assertIsDisplayed()
         rule.onNodeWithText("Cancelado pelo profissional.").assertIsDisplayed()
         assertEquals(0, envios)
     }
@@ -92,7 +92,7 @@ class ProfissionalDesisteComATelaAbertaTest {
         abrirAFolha()
         rule.onNodeWithText("Confirmar cancelamento").performClick()
 
-        rule.onNodeWithText("O profissional desistiu deste turno. Você não precisa cancelar.").assertIsDisplayed()
+        rule.onNodeWithText("O profissional cancelou este turno. Você não precisa cancelar.").assertIsDisplayed()
         assertEquals(0, contar("Não foi possível cancelar a posição. Atualize a tela e tente de novo."))
         assertEquals(0, contar("Cancelar posição"))
     }
@@ -108,7 +108,7 @@ class ProfissionalDesisteComATelaAbertaTest {
             rule.onNodeWithText(texto).assertIsDisplayed()
         }
         for (texto in listOf("Presença não verificada", "Presença", "Aguardando o profissional chegar.",
-            "O profissional desistiu deste turno. Você não precisa cancelar.")) {
+            "O profissional cancelou este turno. Você não precisa cancelar.")) {
             assertEquals(texto, 0, contar(texto))
         }
     }
@@ -148,7 +148,7 @@ class ProfissionalDesisteComATelaAbertaTest {
         assertNull(vm.confirmarCancelamento("Imprevisto"))
 
         assertFalse(vm.estado.value.pedindoCancelamento)
-        assertEquals("Não dá mais para cancelar esta posição.", vm.estado.value.avisoDoCancelamento)
+        assertEquals("Esta posição não pode mais ser cancelada.", vm.estado.value.avisoDoCancelamento)
     }
 
     @Test

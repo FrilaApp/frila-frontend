@@ -43,8 +43,8 @@ object TextosTurnoDoContratante {
     const val MOTIVO_DO_CANCELAMENTO = "Motivo: %s"
     const val CANCELADA_EM = "Cancelada em %s."
     /** O profissional desistiu enquanto a casa cancelava: a folha fecha e a tela diz isto. */
-    const val PROFISSIONAL_DESISTIU = "O profissional desistiu deste turno. Você não precisa cancelar."
-    const val NAO_CANCELA_MAIS = "Não dá mais para cancelar esta posição."
+    const val PROFISSIONAL_DESISTIU = "O profissional cancelou este turno. Você não precisa cancelar."
+    const val NAO_CANCELA_MAIS = "Esta posição não pode mais ser cancelada."
 
     /** Causa que o app não conhece fica só com [POSICAO_CANCELADA]. */
     fun causaDoCancelamento(causa: String): String? = when (causa) {
