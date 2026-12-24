@@ -224,6 +224,7 @@ export const textos = {
       senhas_diferentes: "As senhas não conferem. Digite a mesma senha nos dois campos.",
       senha_fraca: "Escolha uma senha mais forte, combinando letras e números.",
       senha_igual: "Esta já é a sua senha. Se você acabou de salvar, deu certo. Para trocar, escolha outra.",
+      igual_e_pendente: "Esta já é a sua senha atual. Escolha uma diferente para continuar.",
       gravada_sem_resposta: "Sua senha foi gravada, mas não deu para continuar agora. Toque em Salvar senha de novo em instantes.",
       reautenticacao_necessaria: "Por segurança, confirme sua identidade recuperando a senha por e-mail antes de alterá-la.",
       conta_demo: "Contas de demonstração não usam senha.",

@@ -112,7 +112,8 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Es
     if (depois.estado === "pendente" && jaGravada) {
       const cabecalhos = new Headers();
       for (const linha of cookiesDaSessao(depois.sessao, seguro)) cabecalhos.append("Set-Cookie", linha);
-      return data({ erro: "senha_igual", origem }, { headers: cabecalhos });
+      // O servidor ainda pede a senha: "deu certo" seria falso, e só uma senha diferente tira a pessoa daqui.
+      return data({ erro: "igual_e_pendente", origem }, { headers: cabecalhos });
     }
     sessaoNova = depois.sessao;
   }
