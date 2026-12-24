@@ -2,6 +2,7 @@ import type { Api } from "../../servidor/api";
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
+import { enderecoDeBloquear } from "../../servidor/volta-para-bloquear";
 import { textos } from "../../textos/pt-BR";
 import { agirNaDenuncia, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../moderacao";
 import type { Route } from "./+types/denunciar";
@@ -32,5 +33,6 @@ export async function action({ context, request }: Route.ActionArgs) {
 }
 
 export default function Denunciar({ loaderData, actionData }: Route.ComponentProps) {
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={t} bloqueadosEm="/bloqueados" turnosEm="/turnos" voltarPara="/" />;
+  const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/denunciar", loaderData.alvo) : null;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={t} bloqueadosEm="/bloqueados" turnosEm="/turnos" voltarPara="/" bloquearEm={bloquearEm} />;
 }
