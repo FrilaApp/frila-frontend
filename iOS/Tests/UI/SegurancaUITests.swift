@@ -80,6 +80,10 @@ final class SegurancaUITests: XCTestCase {
         trazerParaATela(linha, em: app)
         XCTAssertEqual(linha.label, "Denunciar ou bloquear a casa")
         XCTAssertAlvoMinimo(linha.frame.height)
+        let captura = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        captura.name = "detalhe-denunciar-ou-bloquear"
+        captura.lifetime = .keepAlways
+        add(captura)
         linha.tap()
         XCTAssertTrue(app.descendants(matching: .any)["perfil-publico-estabelecimento"].waitForExistence(timeout: Espera.aparecer))
         for acao in ["denunciar", "bloquear"] {
