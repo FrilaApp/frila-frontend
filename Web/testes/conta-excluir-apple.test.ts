@@ -370,12 +370,13 @@ describe("excluir com Apple: o que sustenta o fluxo", () => {
     expect(await destinoDocumentoPendente(null, "/app/conta/apple-exclusao")).toBeNull();
   });
 
-  it("só o DEV tem o Services ID: em produção, a exclusão segue direta", async () => {
+  it("DEV e produção têm o Services ID; em produção isso não mostra botão de entrada", async () => {
     const { readFileSync } = await import("node:fs");
     const bruto = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
     const config = JSON.parse(bruto.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
     expect(config.vars.APPLE_SERVICES_ID).toBeTruthy();
-    expect(Object.keys(config.env.producao.vars)).not.toContain("APPLE_SERVICES_ID");
+    expect(config.env.producao.vars.APPLE_SERVICES_ID).toBe("com.frila.org.app.web");
+    expect(Object.keys(config.env.producao.vars)).not.toContain("APPLE_ENTRAR");
   });
 });
 
