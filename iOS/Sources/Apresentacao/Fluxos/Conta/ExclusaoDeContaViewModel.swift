@@ -18,11 +18,13 @@ public final class ExclusaoDeContaViewModel {
     public private(set) var exclusaoConcluida = false
     /// Quem tem a identidade `apple` é avisado antes de a janela da Apple aparecer.
     public private(set) var vaiPedirApple = false
-    /// Para esta conta a Apple falhou e a tela oferece "Excluir mesmo assim".
+    /// Para esta conta a Apple não deu o código e a tela oferece "Excluir mesmo assim".
     private var contaComFalhaDaApple: UUID?
     public var podeExcluirSemApple: Bool { contaComFalhaDaApple != nil && !exclusaoConcluida }
 
-    private struct AppleFalhou: Error {}
+    private struct AppleFalhou: Error {
+        let janelaFechada: Bool
+    }
 
     private enum Pedido {
         /// O caminho do app: preso à conta que confirmou.
@@ -205,7 +207,7 @@ public final class ExclusaoDeContaViewModel {
     }
 
     /// `saida` é a saída presa à conta excluída. Sem ela, vale `aoConcluir`. `semApple` é a escolha de
-    /// "Excluir mesmo assim", que só vale para a conta em que a Apple falhou.
+    /// "Excluir mesmo assim", que só vale para a conta em que a Apple não deu o código.
     public func confirmarExclusao(saindoPor saida: SaidaDaContaExcluida? = nil, semApple: Bool = false) async {
         guard confirmouConsequencias, !excluindo, !exclusaoConcluida else { return }
         excluindo = true
@@ -221,8 +223,10 @@ public final class ExclusaoDeContaViewModel {
             case .indisponivel:
                 throw ErroDaApi(codigo: .respostaInvalida)
             }
-        } catch is AppleFalhou {
-            mensagemErro = TextosExclusaoDeConta.erroDaApple
+        } catch let falha as AppleFalhou {
+            mensagemErro = falha.janelaFechada
+                ? TextosExclusaoDeConta.janelaDaAppleFechada
+                : TextosExclusaoDeConta.erroDaApple
         } catch is SessaoDaExclusaoMudou {
             mensagemErro = TextosExclusaoDeConta.avisoSessaoMudou
         } catch let erroApi as ErroDaApi {
@@ -269,21 +273,23 @@ public final class ExclusaoDeContaViewModel {
         await sair(de: conta, porta: porta, saida: saida)
     }
 
-    /// Só quem tem a identidade `apple` vê a tela da Apple. Só quem a fecha segue direto sem o código. Falha
-    /// que a pessoa não escolheu (erro, prazo, código vazio) não manda a exclusão: a tela avisa, deixa tentar
-    /// de novo e oferece excluir mesmo assim, porque a Apple nunca impede a exclusão.
+    /// Só quem tem a identidade `apple` vê a tela da Apple. Sem o código, nada é enviado: nem erro, prazo ou
+    /// código vazio, nem janela fechada (o sistema também a fecha quando a pessoa sai do app, e a exclusão não
+    /// tem volta). A tela avisa, deixa tentar de novo e oferece excluir mesmo assim, porque a Apple nunca
+    /// impede a exclusão.
     private func codigoDaApple(de conta: UUID, porta: any ExclusaoDeContaPorta,
                                apple: any ProvedorDeCodigoApple) async throws -> String? {
         await atualizarAvisoDaApple()
         guard vaiPedirApple else { return nil }
+        var janelaFechada = false
         do {
             let codigo = try await apple.solicitarCodigo()
             if !codigo.isEmpty { return codigo }
         } catch ErroEntradaSocial.cancelado {
-            return nil
+            janelaFechada = true
         } catch {}
         contaComFalhaDaApple = conta
-        throw AppleFalhou()
+        throw AppleFalhou(janelaFechada: janelaFechada)
     }
 
     /// A limpeza e a saída são da conta excluída. Com outra conta no aparelho, nada dela é apagado.

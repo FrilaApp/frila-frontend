@@ -363,20 +363,6 @@ struct ExclusaoDeContaViewModelTests {
         #expect(vm.exclusaoConcluida)
     }
 
-    @Test("Cancelou na Apple: a exclusão segue sem o código e sem erro")
-    func canceladoAExclusaoSegue() async {
-        let porta = DublePortaExclusao()
-        porta.comIdentidadeApple = true
-        let apple = DubleApple(.failure(ErroEntradaSocial.cancelado))
-
-        let vm = await excluir(porta, com: apple)
-
-        #expect(apple.pedidos == 1)
-        #expect(porta.codigosRecebidos == [nil])
-        #expect(vm.exclusaoConcluida)
-        #expect(vm.mensagemErro == nil)
-    }
-
     private func semExcluir(_ porta: DublePortaExclusao, apple: any ProvedorDeCodigoApple) async -> ExclusaoDeContaViewModel {
         porta.comIdentidadeApple = true
         let vm = ExclusaoDeContaViewModel(porta: porta, apple: apple)
@@ -387,6 +373,78 @@ struct ExclusaoDeContaViewModelTests {
         #expect(vm.mensagemErro == TextosExclusaoDeConta.erroDaApple)
         #expect(vm.podeExcluirSemApple)
         return vm
+    }
+
+    private func cancelar(_ porta: DublePortaExclusao, apple: DubleApple, saidas: Saidas) async -> ExclusaoDeContaViewModel {
+        porta.comIdentidadeApple = true
+        let vm = tela(porta, apple: apple, saidas: saidas)
+        await vm.confirmarExclusao()
+        return vm
+    }
+
+    @Test("Fechou a janela da Apple: nenhum pedido de exclusão sai e o aviso aparece")
+    func janelaFechadaNaoExclui() async {
+        let porta = DublePortaExclusao()
+        let apple = DubleApple(.failure(ErroEntradaSocial.cancelado))
+        let saidas = Saidas()
+
+        let vm = await cancelar(porta, apple: apple, saidas: saidas)
+
+        #expect(apple.pedidos == 1)
+        #expect(porta.chamadasExcluir == 0)
+        #expect(!vm.exclusaoConcluida)
+        #expect(saidas.quantas == 0)
+        #expect(vm.mensagemErro == TextosExclusaoDeConta.janelaDaAppleFechada)
+        #expect(vm.podeExcluirSemApple)
+    }
+
+    @Test("O 1001 da janela real também não manda a exclusão")
+    func erro1001NaoExclui() async {
+        let porta = DublePortaExclusao()
+        porta.comIdentidadeApple = true
+        let apple = AutorizacaoAppleDeExclusao { controller, delegate in
+            delegate.authorizationController(controller: controller, didCompleteWithError: ASAuthorizationError(.canceled))
+        }
+        let vm = tela(porta, apple: apple, saidas: Saidas())
+
+        await vm.confirmarExclusao()
+
+        #expect(porta.chamadasExcluir == 0)
+        #expect(vm.mensagemErro == TextosExclusaoDeConta.janelaDaAppleFechada)
+        #expect(vm.podeExcluirSemApple)
+    }
+
+    @Test("Fechou a janela e tentou de novo: sai com o código")
+    func janelaFechadaETentouDeNovo() async {
+        let porta = DublePortaExclusao()
+        let apple = DubleApple(.failure(ErroEntradaSocial.cancelado))
+        let saidas = Saidas()
+        let vm = await cancelar(porta, apple: apple, saidas: saidas)
+
+        apple.resultado = .success("codigo-sintetico")
+        await vm.confirmarExclusao()
+
+        #expect(apple.pedidos == 2)
+        #expect(porta.codigosRecebidos == ["codigo-sintetico"])
+        #expect(vm.exclusaoConcluida)
+        #expect(saidas.quantas == 1)
+        #expect(vm.mensagemErro == nil)
+    }
+
+    @Test("Fechou a janela e tocou Excluir mesmo assim: sai sem o código, uma vez só")
+    func janelaFechadaEExcluiuMesmoAssim() async {
+        let porta = DublePortaExclusao()
+        let apple = DubleApple(.failure(ErroEntradaSocial.cancelado))
+        let saidas = Saidas()
+        let vm = await cancelar(porta, apple: apple, saidas: saidas)
+
+        await vm.confirmarExclusao(semApple: true)
+        await vm.confirmarExclusao(semApple: true)
+
+        #expect(apple.pedidos == 1)
+        #expect(porta.codigosRecebidos == [nil])
+        #expect(vm.exclusaoConcluida)
+        #expect(saidas.quantas == 1)
     }
 
     @Test("Prazo da Apple estourado não manda a exclusão")

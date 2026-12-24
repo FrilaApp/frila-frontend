@@ -1210,12 +1210,22 @@
         }
       }
     },
-    "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple. Fechar essa janela não cancela a exclusão.": {
+    "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple. Fechar essa janela não cancela a exclusão."
+            "value": "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple."
+          }
+        }
+      }
+    },
+    "A janela da Apple foi fechada e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple, ou exclua mesmo assim.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A janela da Apple foi fechada e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple, ou exclua mesmo assim."
           }
         }
       }
