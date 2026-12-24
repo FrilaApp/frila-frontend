@@ -88,8 +88,8 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         } catch is CancellationError {
             throw CancellationError()
         } catch let authError as AuthError {
-            // Qualquer 4xx exceto 429 (ex.: 422 `otp_disabled`/`signup_disabled`) retorna de forma neutra,
-            // igual à Web e ao Android, para avançar à tela do código sem revelar se a conta existe.
+            // A resposta é a mesma para qualquer e-mail: só o 429 sobe, e a tela mostra apenas o limite geral. Nada deste
+            // pedido vai para a telemetria.
             if case let .api(_, _, _, resposta) = authError,
                (400..<500).contains(resposta.statusCode),
                resposta.statusCode != 429 {
