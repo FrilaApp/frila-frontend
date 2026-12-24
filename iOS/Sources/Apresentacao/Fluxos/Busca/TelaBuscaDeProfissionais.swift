@@ -181,6 +181,8 @@ public struct TelaBuscaDeProfissionais: View {
                 }
                 .caixaDoCampoFrila()
             }
+            // Perto do rodapé o menu abre para cima, e o sistema inverteria a ordem alfabética.
+            .menuOrder(.fixed)
             .accessibilityLabel(Text(verbatim: nome))
             .accessibilityValue(Text(verbatim: escolhido))
             .accessibilityIdentifier(id)
