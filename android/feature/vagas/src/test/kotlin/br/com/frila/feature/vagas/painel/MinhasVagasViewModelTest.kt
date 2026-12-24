@@ -365,6 +365,28 @@ class MinhasVagasViewModelTest {
     }
 
     @Test
+    fun `nas encerradas a que terminou por ultimo vem primeiro, e as canceladas de dias futuros ficam no fim`() = runBlocking {
+        val vm = viewModelCom(
+            redeCom(
+                painel(
+                    vaga("semana-passada", inicio = "2026-11-03T18:00:00Z", fim = "2026-11-03T21:00:00Z", estado = "encerrada"),
+                    vaga("cancelada-depois", inicio = "2026-11-20T18:00:00Z", fim = "2026-11-20T21:00:00Z", estado = "cancelada"),
+                    vaga("cancelada-amanha", inicio = "2026-11-11T18:00:00Z", fim = "2026-11-11T21:00:00Z", estado = "cancelada"),
+                    vaga("agora-ha-pouco", inicio = "2026-11-10T10:00:00Z", fim = "2026-11-10T14:30:00Z", estado = "preenchida"),
+                    vaga("ontem", inicio = "2026-11-09T18:00:00Z", fim = "2026-11-09T21:00:00Z", estado = "preenchida"),
+                ),
+            ),
+        )
+
+        vm.carregar().join()
+
+        assertEquals(
+            listOf("agora-ha-pouco", "ontem", "semana-passada", "cancelada-amanha", "cancelada-depois"),
+            (vm.estado.value.lista as ListaMinhasVagas.Sucesso).daSecao(SecaoMinhasVagas.ENCERRADAS).map { it.id },
+        )
+    }
+
+    @Test
     fun `conta confirmadas, cumpridas, abertas e atrasos por vaga`() = runBlocking {
         val vm = viewModelCom(
             redeCom(

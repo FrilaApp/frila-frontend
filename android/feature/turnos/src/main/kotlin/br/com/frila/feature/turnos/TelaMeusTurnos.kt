@@ -513,7 +513,7 @@ fun BlocoContagemRegressiva(
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto),
     ) {
         Text(
-            text = "Janela de check-in (RN06)",
+            text = "O check-in abre 1 hora antes do início do turno.",
             style = FrilaTipo.apoio,
             color = cores.tintaSuave,
         )

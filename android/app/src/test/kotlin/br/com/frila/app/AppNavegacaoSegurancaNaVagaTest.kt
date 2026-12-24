@@ -155,7 +155,7 @@ class AppNavegacaoSegurancaNaVagaTest {
 
     private fun verificarQueAVagaSaiu() {
         rule.waitUntil(5_000) {
-            rule.onAllNodesWithText(TextosVagaIndisponivel.NAO_ENCONTRADA_MENSAGEM).fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodesWithText(TextosVagaIndisponivel.CASA_BLOQUEADA_MENSAGEM).fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(0, rule.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
