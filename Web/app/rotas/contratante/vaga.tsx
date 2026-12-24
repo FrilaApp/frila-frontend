@@ -2,6 +2,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
+import { lerAndamentos, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { detalheDaVaga, lerPainel, podeCancelarVaga } from "../../servidor/contratante/painel";
 import { ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
 import { cancelarVaga, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
@@ -9,11 +10,12 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
-import { enviandoEste, preencher, rotuloDosRestantes } from "./comum";
+import { enviandoEste, fraseDaChamada, preencher, rotuloDosRestantes } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
 const ta = textos.contratante.acoes;
+const tc = textos.contratanteChamadas;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -45,6 +47,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     estado: "ok",
     casaId: casa.id,
     vaga,
+    andamento: (await lerAndamentos(api, [vaga]))[vaga.id] ?? null,
     candidatos: candidatos?.estado === "ok" ? candidatosParaATela(candidatos.candidatos) : null,
     candidatosIndisponiveis: comCandidatos && candidatos?.estado !== "ok",
     escolhido: endereco.searchParams.get("escolhido") === "1",
@@ -53,11 +56,11 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     cancelada: endereco.searchParams.get("cancelada") === "1",
     podeCancelar: podeCancelarVaga(vaga, agora),
     // Uma chave por formulário de republicação: o reenvio devolve a mesma vaga nova.
-    chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID() },
+    chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID(), publicar: crypto.randomUUID() },
   } as const;
 }
 
-type Onde = "escolher" | "cancelar" | "repetir" | "restantes";
+type Onde = "escolher" | "cancelar" | "repetir" | "restantes" | "publicar";
 // `campos` é o dia e o horário que a `chave` levou ao servidor: se a casa mudar um deles depois de um "indisponível",
 // a chave antiga já pode ter gravado a vaga com o horário velho, e reenviá-la devolveria aquela cópia.
 type Retorno = { erro: string; onde: Onde; chave?: string; campos?: string; motivo?: string };
@@ -81,6 +84,14 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
     if (cancelamento.ok) throw redirect(`${aqui}&cancelada=1`);
     if (cancelamento.motivo === "sem_sessao") throw redirect("/entrar");
     return { erro: ta.erros[cancelamento.motivo], onde: "cancelar", motivo };
+  }
+
+  if (intencao === "publicar") {
+    // Repetir devolve a mesma vaga nova: o servidor a reconhece pela vaga da chamada.
+    const publicacao = await publicarParaTodos(api, vaga, chave);
+    if (publicacao.ok) throw redirect(`/painel?casa=${casaId}&publicada=1`);
+    if (publicacao.motivo === "sem_sessao") throw redirect("/entrar");
+    return { erro: tc.erros[publicacao.motivo], onde: "publicar", chave };
   }
 
   if (intencao === "repetir" || intencao === "restantes") {
@@ -141,12 +152,35 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           {vaga.dia} · {vaga.horario} · {vaga.valor}
         </p>
         <p className="text-tinta-suave">
-          {tp.estado[vaga.estado]} · {t.modo[vaga.modo]} · {t.onde}: {vaga.local}, {vaga.regiao}
+          {vaga.soPorChamada ? tp.porChamada.rotulo : `${tp.estado[vaga.estado]} · ${t.modo[vaga.modo]}`} · {t.onde}: {vaga.local}, {vaga.regiao}
         </p>
         {vaga.oculta ? <p className="font-semibold">{tp.oculta}</p> : null}
         {vaga.alertaVagaVazia ? <p className="font-semibold">{tp.alertaVagaVazia}</p> : null}
       </header>
 
+      {vaga.soPorChamada ? (
+        <section className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4" aria-labelledby="titulo-chamada">
+          <h2 id="titulo-chamada" className="font-titulo text-xl font-bold">
+            {fraseDaChamada(loaderData.andamento)}
+          </h2>
+          <p>{tp.porChamada.explicacao}</p>
+          <Form method="post" className="flex flex-col gap-3">
+            <input type="hidden" name="intencao" value="publicar" />
+            <input type="hidden" name="casa" value={casaId} />
+            <input type="hidden" name="chave" value={(actionData?.onde === "publicar" && actionData.chave) || loaderData.chaves.publicar} />
+            <p id="efeito-publicar" className="text-sm text-tinta-suave">
+              {tc.efeitoDoPublicar}
+            </p>
+            <button type="submit" disabled={enviando} aria-describedby="efeito-publicar" className={classeDoBotaoLaranja}>
+              {enviandoEste(navegacao, "publicar") ? tc.publicando : tc.publicar}
+            </button>
+          </Form>
+          <Erro actionData={actionData} onde="publicar" />
+          <Link to={`/casa/chamadas?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+            {tc.abrir}
+          </Link>
+        </section>
+      ) : null}
       {loaderData.escolhido ? <p role="status" className="font-semibold">{t.escolhido}</p> : null}
       {loaderData.escolhido && loaderData.turnoEscolhido ? (
         <Link to={`/casa/turnos/${loaderData.turnoEscolhido}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
