@@ -51,7 +51,7 @@ export function fotoEnviarLigado(): boolean {
 
 /**
  * A tela "Profissionais" da casa (/casa/profissionais) e o link no painel? Só onde o Worker tem
- * `PROFISSIONAIS_DA_CASA = "ligado"` (dev). No Prod a variável não existe até a tela ser conferida.
+ * `PROFISSIONAIS_DA_CASA = "ligado"` (dev e Prod).
  */
 export function profissionaisDaCasaLigado(): boolean {
   return (env as { PROFISSIONAIS_DA_CASA?: string }).PROFISSIONAIS_DA_CASA === "ligado";
