@@ -130,11 +130,11 @@ export function criarAuth(
         await resposta.body?.cancel();
         return { ok: true, enviado: true };
       }
-      // Só sobe como falha o que vale para qualquer e-mail. O resto pode depender de a conta existir, e fica neutro.
       const corpo = (await resposta.json().catch(() => null)) as { error_code?: unknown } | null;
-      if (corpo?.error_code === "over_request_rate_limit") return { ok: false, motivo: "limite" };
-      // Sem código do Auth no corpo, quem respondeu foi o caminho até ele.
-      if (resposta.status >= 500 && corpo?.error_code === undefined) return { ok: false, motivo: "indisponivel" };
+      // Sem código do Auth no corpo, quem respondeu foi uma barreira antes dele.
+      const antesDoAuth = corpo?.error_code === undefined;
+      if (corpo?.error_code === "over_request_rate_limit" || (antesDoAuth && resposta.status === 429)) return { ok: false, motivo: "limite" };
+      if (antesDoAuth && resposta.status >= 500) return { ok: false, motivo: "indisponivel" };
       return { ok: true, enviado: false };
     } catch {
       return { ok: false, motivo: "indisponivel" };
@@ -216,7 +216,7 @@ export function criarAuth(
      * Solicitação de OTP exclusiva para recuperação/migração de conta existente (create_user: false).
      * Nunca cria usuário novo no Supabase Auth.
      * Retorna { ok: true, enviado: true } se a conta existe e o código foi enviado.
-     * Retorna { ok: true, enviado: false } em toda recusa que pode depender da conta (resposta neutra anti-enumeração).
+     * Retorna { ok: true, enviado: false } nas demais recusas (resposta neutra).
      */
     pedirCodigoRecuperacao,
 

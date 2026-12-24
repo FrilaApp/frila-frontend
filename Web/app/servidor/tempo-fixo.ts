@@ -1,9 +1,9 @@
-/** Responde sempre no mesmo instante, para o tempo de espera não dizer nada sobre o que o servidor encontrou. */
+/** Quanto a tela espera antes de seguir. O envio que passar disso termina em segundo plano. */
 export const TEMPO_DA_RESPOSTA_MS = 1500;
 
 /**
- * O resultado, se ele chegou até o instante fixo; senão, `null`, e o trabalho termina em segundo plano (`waitUntil`), sem
- * ser cortado pela resposta. Quem chega antes também espera.
+ * Resposta em prazo fixo: devolve o resultado que chegou até ele, ou `null`. O trabalho segue em segundo plano
+ * (`waitUntil`) e não é cortado pela resposta.
  */
 export async function emTempoFixo<T>(trabalho: Promise<T>, ms = TEMPO_DA_RESPOSTA_MS): Promise<T | null> {
   let pronto: T | null = null;

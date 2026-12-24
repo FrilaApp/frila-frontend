@@ -1,4 +1,4 @@
-/** Recuperar senha responde igual para qualquer e-mail: o mesmo passo, a mesma frase e o mesmo tempo. Dados sintéticos. */
+/** Recuperar senha dá uma resposta só, qualquer que seja o e-mail. Dados sintéticos. */
 import { RouterContextProvider } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -15,16 +15,16 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
 
 type Caso = { status: number; corpo?: object; demora: number };
 const erro = (status: number, error_code: string, msg: string, demora: number): Caso => ({ status, corpo: { code: status, error_code, msg }, demora });
-const SEM_CONTA = erro(422, "otp_disabled", "Signups not allowed for otp", 120);
-const COM_CONTA: Record<string, Caso> = {
-  "código enviado": { status: 200, corpo: {}, demora: 900 },
-  "envio demorado": { status: 200, corpo: {}, demora: 6000 },
-  "código pedido há menos de 1 minuto": erro(429, "over_email_send_rate_limit", "For security purposes, you can only request this after 53 seconds.", 80),
-  "limite geral de e-mails": erro(429, "over_email_send_rate_limit", "email rate limit exceeded", 300),
-  "falha ao mandar o e-mail": erro(500, "unexpected_failure", "Error sending magic link email", 1400),
+const REFERENCIA = erro(422, "otp_disabled", "Signups not allowed for otp", 120);
+const CASOS: Record<string, Caso> = {
+  "caso A": { status: 200, corpo: {}, demora: 900 },
+  "caso B": { status: 200, corpo: {}, demora: 6000 },
+  "caso C": erro(429, "over_email_send_rate_limit", "For security purposes, you can only request this after 53 seconds.", 80),
+  "caso D": erro(429, "over_email_send_rate_limit", "email rate limit exceeded", 300),
+  "caso E": erro(500, "unexpected_failure", "Error sending magic link email", 1400),
 };
 
-/** A resposta e quanto ela demorou, com o Auth respondendo como no caso. */
+/** A resposta da tela, com o Auth respondendo como no caso. */
 async function pedir(caso: Caso | "rede fora", reenvio = false) {
   let terminou = false;
   mundo.auth = criarAuth(
@@ -56,10 +56,10 @@ beforeEach(() => {
 });
 afterEach(() => void vi.useRealTimers());
 
-it.each(Object.entries(COM_CONTA))("com conta, %s: igual a um e-mail sem conta, ao pedir e ao reenviar", async (_caso, comConta) => {
+it.each(Object.entries(CASOS))("%s: a mesma resposta, ao pedir e ao reenviar", async (_nome, caso) => {
   for (const reenvio of [false, true]) {
-    const a = await pedir(SEM_CONTA, reenvio);
-    const b = await pedir(comConta, reenvio);
+    const a = await pedir(REFERENCIA, reenvio);
+    const b = await pedir(caso, reenvio);
     expect(b.passo).toEqual(a.passo);
     expect(b.demorou).toBe(a.demorou);
     expect(a.passo).toMatchObject({ passo: "codigo" });
@@ -77,9 +77,11 @@ it("a resposta não espera o envio, e o envio não é cortado por ela", async ()
 it.each([
   ["rede fora", "rede fora" as const, "indisponivel"],
   ["servidor fora", { status: 503, demora: 50 }, "indisponivel"],
+  ["limite sem código do Auth", { status: 429, demora: 50 }, "limite"],
+  ["limite com corpo que não é do Auth", { status: 429, corpo: { message: "Too many requests" }, demora: 50 }, "limite"],
   ["muitos pedidos do mesmo endereço de rede", erro(429, "over_request_rate_limit", "Request rate limit reached", 50), "limite"],
 ])("%s: vale para qualquer e-mail, então a tela diz", async (_caso, caso, motivo) => {
   const { passo, demorou } = await pedir(caso);
   expect(passo).toEqual({ passo: "email", email: "ana@frila.test", erro: motivo });
-  expect(demorou).toBe((await pedir(SEM_CONTA)).demorou);
+  expect(demorou).toBe((await pedir(REFERENCIA)).demorou);
 });

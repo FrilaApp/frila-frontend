@@ -65,7 +65,7 @@ export async function action({ request }: Route.ActionArgs): Promise<Passo> {
         ? passoCodigo({ erro: pedido.motivo })
         : comTentativa({ passo: "email", email, erro: pedido.motivo });
     }
-    // Anti-enumeração: existente, inexistente e social-only produzem exatamente o mesmo passo/estado/UI, no mesmo tempo.
+    // Anti-enumeração: existente, inexistente e social-only produzem exatamente o mesmo passo/estado/UI.
     return passoCodigo(ehReenvio ? { reenviado: true } : {});
   }
 
