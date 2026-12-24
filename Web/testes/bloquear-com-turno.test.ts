@@ -145,3 +145,8 @@ describe("a chave AVISO_BLOQUEIO_COM_TURNO", () => {
     for (const { turnoMarcado, turnoEmAndamento, comoCancelar } of [tp, tc]) expect([turnoMarcado, turnoEmAndamento, comoCancelar].join(" ")).not.toMatch(/código|chegada/);
   });
 });
+
+/** Com o bloqueio, o servidor responde 404 à outra parte. "Não está disponível para você" contaria o que houve. */
+it("nenhuma recusa sugere à outra parte que o motivo é pessoal", () => {
+  expect(JSON.stringify(textos)).not.toMatch(/disponível para você/);
+});

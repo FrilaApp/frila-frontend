@@ -162,6 +162,22 @@ describe("telas do profissional (loaders)", () => {
     expect(JSON.stringify(dados)).not.toContain("token-sintetico");
   });
 
+  it("vaga que o servidor não mostra mais, mas com turno meu nela: abre o turno, o confirmado antes do cancelado", async () => {
+    const turno = (id: string, estado: string, vaga = VAGA_ID) => ({ id, estado, vaga: { id: vaga } });
+    let turnos = [turno("cancelado", "cancelada"), turno("valendo", "confirmada"), turno("outro", "confirmada", "outra-vaga")];
+    api.GET.mockImplementation(async (rota: string) =>
+      rota === "/rpc/meus_turnos"
+        ? { data: turnos, response: new Response(null, { status: 200 }) }
+        : { error: { code: "nao_encontrado" }, response: new Response(null, { status: 404 }) },
+    );
+    const destino = () => carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID })).then(() => "ficou", (resposta: Response) => resposta.headers.get("Location"));
+    expect(await destino()).toBe("/turnos/valendo");
+    turnos = turnos.slice(0, 1);
+    expect(await destino()).toBe("/turnos/cancelado");
+    turnos = [turno("outro", "confirmada", "outra-vaga")];
+    expect(await destino()).toBe("ficou");
+  });
+
   it("vaga inexistente responde 404", async () => {
     api.GET.mockResolvedValue({ error: { code: "nao_encontrado" }, response: new Response(null, { status: 404 }) });
     const resposta = (await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID }))) as {

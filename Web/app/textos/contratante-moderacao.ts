@@ -22,7 +22,7 @@ export const contratanteModeracao = {
   alvoInvalido: "Não deu para saber qual profissional denunciar. Volte e abra pelo turno.",
   resultado: {
     relato_curto: "Conte com pelo menos 10 letras o que aconteceu.",
-    nao_encontrado: "Este profissional não está mais disponível para você.",
+    nao_encontrado: "Este profissional não está mais disponível.",
     conta_suspensa: "Sua conta está suspensa. Por enquanto, não dá para fazer isso.",
     indisponivel: "Não deu para enviar agora. Tente de novo em instantes.",
   },

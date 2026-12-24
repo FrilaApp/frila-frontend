@@ -5,6 +5,7 @@ import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
 import { candidatar, listarMinhasCandidaturas, retirarCandidatura, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
 import { formatarDistancia, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { aceitaCandidatura, lerVaga } from "../../servidor/profissional/vagas";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
@@ -25,6 +26,12 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const api = apiDoUsuario(sessao);
   const [leitura, minhas] = await Promise.all([lerVaga(api, params.vagaId), listarMinhasCandidaturas(api)]);
   if (leitura.estado === "nao_encontrada") {
+    // O servidor pode deixar de mostrar a vaga a quem tem turno nela, e "não encontrada" faria a pessoa achar que o turno
+    // caiu. O turno dela diz a situação de verdade.
+    const meus = await listarMeusTurnos(api);
+    const nesta = meus.estado === "ok" ? meus.turnos.filter((turno) => turno.vaga.id === params.vagaId) : [];
+    const turno = nesta.find(({ estado }) => estado === "confirmada") ?? nesta[0];
+    if (turno) throw redirect(`/turnos/${turno.id}`);
     return data({ estado: "nao_encontrada" as const, vaga: null, candidatura: null }, { status: 404 });
   }
   if (leitura.estado !== "ok") {
