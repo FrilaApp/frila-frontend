@@ -49,6 +49,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       ponto: turno.vaga.ponto ?? null,
       podeChegar: confirmado && turno.checkin_em === null,
       precisaDoCodigo: confirmado && turno.checkin_em !== null && turno.verificacao === "pendente",
+      // Até o fim previsto, como no app do iPhone: depois dele o servidor recusa o toque.
+      podeChegarDeNovo: confirmado && turno.checkin_em !== null && turno.verificacao === "pendente" && Date.now() <= Date.parse(turno.vaga.fim_em),
       verificado: turno.verificacao === "verificado",
       podeEncerrar: turno.checkin_em !== null && turno.checkout_em === null && turno.estado !== "cancelada",
       saiu: turno.checkout_em !== null,
@@ -78,6 +80,9 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (intencao === "chegar" || intencao === "validar" || intencao === "encerrar") {
     const turnoId = String(formulario.get("turno_id") ?? "");
     const distancia = distanciaDoFormulario(formulario.get("distancia_m"));
+    // O toque de novo sem posição não sai: o servidor trocaria a distância da chegada boa por nenhuma, e a casa
+    // voltaria a não conseguir gerar o código.
+    if (intencao === "chegar" && formulario.get("de_novo") === "sim" && distancia === null) return { presenca: "sem_localizacao" as const };
     if (intencao === "chegar") registrarEvento(sessao, "checkin_tentado", { turno_id: turnoId });
     const resultado =
       intencao === "chegar"
@@ -94,7 +99,9 @@ export async function action({ context, request }: Route.ActionArgs) {
         ? ("saida" as const)
         : resultado.verificado
           ? ("verificada" as const)
-          : ("chegada" as const)
+          : resultado.semCodigo
+            ? ("chegada_sem_codigo" as const)
+            : ("chegada" as const)
       : resultado.motivo === "sem_sessao"
         ? ("indisponivel" as const)
         : resultado.motivo;
@@ -212,9 +219,10 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               ) : null}
               {/* A chegada tocada longe ou há muito tempo não libera o código da casa. O servidor aceita o toque de novo
                   e refaz a leitura da distância, sem mudar a hora da primeira chegada (como o app do iPhone). */}
-              {turno.precisaDoCodigo ? (
+              {turno.podeChegarDeNovo ? (
                 <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
+                  <input type="hidden" name="de_novo" value="sim" />
                   <input type="hidden" name="turno_id" value={turno.id} />
                   <p id="ajuda-da-nova-chegada" className="text-sm">
                     {t.ajudaDaNovaChegada}
