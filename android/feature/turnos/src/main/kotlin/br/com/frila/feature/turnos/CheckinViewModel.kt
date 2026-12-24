@@ -270,6 +270,8 @@ class CheckinViewModel(
         }
     }
 
+    fun codigoDaCasaLiberado(): Boolean = _estado.value.codigoLiberado(instanteAtual())
+
     /** O servidor recusa a chegada recebida depois do fim previsto. Sem o fim, ele decide. */
     fun podeRegistrarChegadaDeNovo(fim: Instant?): Boolean = fim == null || !instanteAtual().isAfter(fim)
 
@@ -312,6 +314,7 @@ class CheckinViewModel(
     private suspend fun enviarNovaChegada(distanciaMetros: Int, toque: Instant) {
         val resultado = servicoTurnos.fazerCheckin(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
         val tipo = mapearTipoVerificacaoCheckin(verificacao = resultado.verificacao, checkinTipo = resultado.tipo)
+        val liberado = resultado.codigoDisponivel == true
         // O servidor mantém a hora da primeira chegada: é a que vale no comprovante.
         val hora = runCatching { instanteDoServidor(resultado.registradoEm) }.getOrDefault(toque)
         _estado.update {
@@ -319,7 +322,11 @@ class CheckinViewModel(
                 status = statusDoCheckin(tipo),
                 comprovante = GeradorComprovanteCheckin.gerar(turnoId, hora, tipo),
                 registrandoDeNovo = false,
-                avisoDaNovaChegada = AvisoDaNovaChegada(TextosCheckin.NOVA_CHEGADA_REGISTRADA, ehErro = false),
+                codigoLiberadoEm = instanteAtual().takeIf { liberado },
+                avisoDaNovaChegada = AvisoDaNovaChegada(
+                    if (resultado.codigoExigido == true && !liberado) TextosCheckin.NOVA_CHEGADA_SEM_CODIGO else TextosCheckin.NOVA_CHEGADA_REGISTRADA,
+                    ehErro = false,
+                ),
             )
         }
     }
@@ -380,7 +387,12 @@ class CheckinViewModel(
             tipoVerificacao = tipoVerificacao,
         )
 
-        _estado.update { it.copy(status = statusDoCheckin(tipoVerificacao), comprovante = comprovante, checkinNaFila = null) }
+        _estado.update {
+            it.copy(
+                status = statusDoCheckin(tipoVerificacao), comprovante = comprovante, checkinNaFila = null,
+                codigoLiberadoEm = instanteAtual().takeIf { resultado.codigoDisponivel == true },
+            )
+        }
     }
 
     private fun statusDoCheckin(tipoVerificacao: TipoVerificacaoCheckin): StatusCheckin = when (tipoVerificacao) {
@@ -432,7 +444,13 @@ class CheckinViewModel(
         val entrada = pendentes.firstOrNull { it.tipo == TipoAcaoPendente.CHECKIN }
         val saida = pendentes.firstOrNull { it.tipo == TipoAcaoPendente.CHECKOUT }
         val recusouEntrada = recusadas.any { it.tipo == TipoAcaoPendente.CHECKIN }
-        val recusouSaida = recusadas.any { it.tipo == TipoAcaoPendente.CHECKOUT }
+        val saidaRecusada = recusadas.lastOrNull { it.tipo == TipoAcaoPendente.CHECKOUT }
+        val recusouSaida = saidaRecusada != null
+        val avisoDaSaida = if (saidaRecusada?.antesDoInicio == true) {
+            TextosDaFilaDePresenca.CHECKOUT_RECUSADO_ANTES_DO_INICIO
+        } else {
+            TextosDaFilaDePresenca.CHECKOUT_RECUSADO
+        }
         var entradaEnviadaEm: Instant? = null
         var saidaEnviada = false
         _estado.update { e ->
@@ -457,13 +475,13 @@ class CheckinViewModel(
                 saida != null && livreSaida ->
                     novo = novo.copy(checkout = StatusCheckout.NA_FILA, checkoutNaFila = saida.registroNaFila(), mensagemErroCheckout = null, avisoCheckout = null)
                 saida == null && e.checkout == StatusCheckout.NA_FILA && recusouSaida ->
-                    novo = novo.copy(checkout = StatusCheckout.OCIOSO, checkoutNaFila = null, avisoCheckout = TextosDaFilaDePresenca.CHECKOUT_RECUSADO)
+                    novo = novo.copy(checkout = StatusCheckout.OCIOSO, checkoutNaFila = null, avisoCheckout = avisoDaSaida)
                 saida == null && e.checkout == StatusCheckout.NA_FILA -> {
                     saidaEnviada = true
                     novo = novo.copy(checkout = StatusCheckout.FEITO, checkoutNaFila = null)
                 }
                 saida == null && recusouSaida && e.checkout == StatusCheckout.OCIOSO && e.avisoCheckout == null ->
-                    novo = novo.copy(avisoCheckout = TextosDaFilaDePresenca.CHECKOUT_RECUSADO)
+                    novo = novo.copy(avisoCheckout = avisoDaSaida)
             }
             novo
         }

@@ -320,6 +320,10 @@ data class ResultadoRegistroDto(
     @SerialName("verificacao") val verificacao: String,
     @SerialName("registrado_em") val registradoEm: String,
     @SerialName("distancia_m") val distanciaM: Int? = null,
+    /** Só em `fazer_checkin` (0.2.68): `true` com a chave `checkin_por_codigo` ligada, em que o toque nunca verifica sozinho. */
+    @SerialName("codigo_exigido") val codigoExigido: Boolean? = null,
+    /** Só em `fazer_checkin` (0.2.68): `true` quando a casa já pode gerar o código; senão vem `false` ou ausente. */
+    @SerialName("codigo_disponivel") val codigoDisponivel: Boolean? = null,
 )
 
 /** Coordenada geográfica de rede (schema `Coordenada`, MEDIDO em `iOS/Contrato/openapi.yaml:3825`). */

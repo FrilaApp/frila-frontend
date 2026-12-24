@@ -192,6 +192,16 @@ class SincronizadorDeAcoesTest {
         assertTrue(fila.pendentes().isEmpty())
     }
 
+    @Test fun `checkout recusado por antes do inicio guarda o motivo, e o outro fora_da_janela nao`() = runTest {
+        listOf("antes_do_inicio" to true, "depois_do_fim" to false, null to false).forEach { (detalhes, esperado) ->
+            fila.limpar()
+            fila.enfileirar(acao(TipoAcaoPendente.CHECKOUT))
+            falha = { ErroDaApi(CodigoErroAPI.FORA_DA_JANELA, "fora_da_janela", detalhes, "Erro sintético") }
+            comConferencia { false }.sincronizar()
+            assertEquals(esperado, fila.recusadas().single().antesDoInicio, "$detalhes")
+        }
+    }
+
     @Test fun `conferencia sem rede deixa o checkout na fila e para a passada, nunca o da como enviado`() = runTest {
         val checkout = acao(TipoAcaoPendente.CHECKOUT); val depois = acao(TipoAcaoPendente.AVALIACAO)
         fila.enfileirar(checkout); fila.enfileirar(depois)
