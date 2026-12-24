@@ -48,12 +48,14 @@ Dois arquivos de regra, declarados no `AndroidManifest.xml` com `android:allowBa
         <exclude domain="sharedpref" path="sessao_segura.xml"/>
         <exclude domain="sharedpref" path="dispositivo_confiavel_seguro.xml"/>
         <exclude domain="sharedpref" path="oauth_pendente_seguro.xml"/>
+        <exclude domain="file" path="foto_de_perfil"/>
         <exclude domain="database"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="sessao_segura.xml"/>
         <exclude domain="sharedpref" path="dispositivo_confiavel_seguro.xml"/>
         <exclude domain="sharedpref" path="oauth_pendente_seguro.xml"/>
+        <exclude domain="file" path="foto_de_perfil"/>
         <exclude domain="database"/>
     </device-transfer>
 </data-extraction-rules>
@@ -65,6 +67,7 @@ Dois arquivos de regra, declarados no `AndroidManifest.xml` com `android:allowBa
     <exclude domain="sharedpref" path="sessao_segura.xml"/>
     <exclude domain="sharedpref" path="dispositivo_confiavel_seguro.xml"/>
     <exclude domain="sharedpref" path="oauth_pendente_seguro.xml"/>
+    <exclude domain="file" path="foto_de_perfil"/>
     <exclude domain="database"/>
 </full-backup-content>
 ```
