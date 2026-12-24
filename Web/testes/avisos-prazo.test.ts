@@ -1,12 +1,11 @@
 /** A tela de avisos montada de verdade, com o Firebase ou o servidor sem responder: ligar e desligar têm fim, e dá para tentar de novo. Dados sintéticos. */
 import { act, createElement } from "react";
-import { createMemoryRouter, RouterProvider, useLoaderData } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider, useLoaderData } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import Avisos from "../app/rotas/avisos";
 import { criarJanela, type No } from "./dom-minimo";
 
-const firebase = vi.hoisted(() => ({ tirarToken: vi.fn<() => Promise<string>>(), apagarToken: vi.fn<() => Promise<void>>() }));
+const firebase = vi.hoisted(() => ({ tirarToken: vi.fn<() => Promise<string>>(), apagarToken: vi.fn<() => Promise<boolean>>() }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("../app/pwa/token-do-push", () => firebase);
 vi.mock("../app/pwa/navegador", () => ({ usePlataforma: () => "outro" }));
@@ -19,10 +18,15 @@ const enviados: string[] = [];
 let responder: () => Promise<unknown> = async () => ({ ok: true });
 let desmontar = () => {};
 
-beforeEach(() => {
+let Avisos: unknown;
+
+beforeEach(async () => {
+  // A tela guarda, fora do componente, o que ainda está a caminho: cada teste começa com a página recém-aberta.
+  vi.resetModules();
+  Avisos = (await import("../app/rotas/avisos")).default;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   firebase.tirarToken.mockReset();
-  firebase.apagarToken.mockReset().mockResolvedValue(undefined);
+  firebase.apagarToken.mockReset().mockResolvedValue(true);
   enviados.length = 0;
   responder = async () => ({ ok: true });
 });
@@ -44,13 +48,16 @@ async function montar({ registrado = false, permissao = "granted" as Notificatio
   const action = async ({ request }: { request: Request }) => {
     const formulario = await request.formData();
     const desligar = formulario.get("intencao") === "desligar";
-    enviados.push(desligar ? "desligar" : String(formulario.get("token_fcm")));
+    enviados.push(desligar ? (formulario.get("token_apagado") === "sim" ? "desligar com o token apagado" : "desligar") : String(formulario.get("token_fcm")));
     const resposta = await responder();
     if ((resposta as { ok: boolean }).ok) noServidor = !desligar;
     return resposta;
   };
   const Tela = () => createElement(Avisos as never, { loaderData: useLoaderData() } as never);
-  const roteador = createMemoryRouter([{ path: "/", Component: Tela, loader, action, HydrateFallback: () => null }]);
+  const roteador = createMemoryRouter(
+    [{ path: "/", Component: Outlet, HydrateFallback: () => null, children: [{ index: true, Component: () => "Início" }, { path: "avisos", Component: Tela, loader, action }] }],
+    { initialEntries: ["/avisos"] },
+  );
   const raiz = createRoot(corpo as never);
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
   desmontar = () => {
@@ -65,6 +72,8 @@ async function montar({ registrado = false, permissao = "granted" as Notificatio
   };
   return {
     texto: () => corpo.textContent,
+    ir: (caminho: string) => act(async () => roteador.navigate(caminho)),
+    noServidor: () => noServidor,
     botao: () => ({ nome: botao().textContent, apagado: botao().hasAttribute("disabled") || botao().disabled === true }),
     avisos,
     tocar: () =>
@@ -170,6 +179,17 @@ it("tentar de novo e o primeiro envio dá certo: ligou, e a segunda tentativa ac
   await tela.passar(60_000);
   expect(tela.avisos()).toEqual([]);
   expect(enviados).toEqual(["primeiro"]);
+});
+
+it("tentar de novo não manda um segundo registro com o primeiro ainda no servidor", async () => {
+  const { tela, chegar } = await primeiroEnvioPendente();
+  firebase.tirarToken.mockResolvedValue("segundo");
+  await tela.tocar();
+  expect(enviados).toEqual(["primeiro"]);
+  responder = async () => ({ ok: true });
+  await chegar({ ok: false });
+  expect(enviados).toEqual(["primeiro", "segundo"]);
+  expect(tela.botao()).toEqual({ nome: "Desligar avisos neste aparelho", apagado: false });
 });
 
 it("o tempo que a pessoa leva para responder à permissão não conta no prazo", async () => {
@@ -290,4 +310,155 @@ it("o Firebase recusa apagar o token: desligar vale do mesmo jeito", async () =>
   await tela.tocar();
   expect(enviados).toEqual(["desligar"]);
   expect(tela.avisos()).toEqual([]);
+});
+
+/** Uma resposta que o teste solta quando quer. */
+function depois<T>() {
+  let soltar: (valor: T) => void = () => {};
+  const promessa = new Promise<T>((ok) => (soltar = ok));
+  return { promessa, soltar: (valor: T) => act(async () => soltar(valor)) };
+}
+const DESLIGADOS = "Os avisos estão desligados neste aparelho.";
+
+it("a renovação de uma visita que já acabou não registra o aparelho de novo depois do desligar", async () => {
+  const daPrimeira = depois<string>();
+  firebase.tirarToken.mockReturnValueOnce(daPrimeira.promessa).mockImplementation(nunca);
+  const tela = await montar({ registrado: true });
+  await tela.ir("/");
+  await tela.ir("/avisos");
+  await tela.tocar();
+  expect(tela.texto()).toContain(DESLIGADOS);
+  await daPrimeira.soltar("token-orfao");
+  expect(enviados).toEqual(["desligar"]);
+  expect(tela.texto()).toContain(DESLIGADOS);
+});
+
+/** Com os avisos ligados, a renovação já saiu para o servidor, que ainda não respondeu. */
+async function renovacaoNoServidor() {
+  const registro = depois<{ ok: boolean }>();
+  firebase.tirarToken.mockResolvedValueOnce("renovado").mockImplementation(nunca);
+  responder = () => {
+    responder = async () => ({ ok: true });
+    return registro.promessa;
+  };
+  const tela = await montar({ registrado: true });
+  expect(enviados).toEqual(["renovado"]);
+  return { tela, registro };
+}
+
+it("desligar com a renovação ainda no servidor: a remoção só sai depois dela, e o aparelho termina fora", async () => {
+  for (const ok of [true, false]) {
+    enviados.length = 0;
+    const { tela, registro } = await renovacaoNoServidor();
+    await tela.passar(20_000);
+    await tela.tocar();
+    expect(enviados).toEqual(["renovado"]);
+    expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
+    await registro.soltar({ ok });
+    expect(enviados).toEqual(["renovado", "desligar"]);
+    expect(tela.texto()).toContain(DESLIGADOS);
+    expect(tela.avisos()).toEqual([]);
+    expect(tela.noServidor()).toBe(false);
+    desmontar();
+  }
+});
+
+it("a renovação não responde: o desligar também tem fim, tentar de novo não manda dois, e a remoção sai quando ela responder", async () => {
+  const { tela, registro } = await renovacaoNoServidor();
+  await tela.passar(20_000);
+  await tela.tocar();
+  await tela.passar(20_000);
+  expect(tela.botao()).toEqual(DESLIGAR);
+  expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
+  await tela.tocar();
+  await tela.passar(20_000);
+  expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
+  await registro.soltar({ ok: true });
+  expect(enviados).toEqual(["renovado", "desligar"]);
+  expect(tela.texto()).toContain(DESLIGADOS);
+  expect(tela.avisos()).toEqual([]);
+});
+
+it("a renovação ainda no servidor é de outra visita: o desligar também espera por ela", async () => {
+  const { tela, registro } = await renovacaoNoServidor();
+  await tela.ir("/");
+  await tela.ir("/avisos");
+  await tela.tocar();
+  expect(enviados).toEqual(["renovado"]);
+  await registro.soltar({ ok: true });
+  expect(enviados).toEqual(["renovado", "desligar"]);
+  expect(tela.texto()).toContain(DESLIGADOS);
+  expect(tela.noServidor()).toBe(false);
+});
+
+it("sair da tela com o desligar esperando a renovação: a remoção vai do mesmo jeito", async () => {
+  const { tela, registro } = await renovacaoNoServidor();
+  await tela.passar(20_000);
+  await tela.tocar();
+  await tela.ir("/");
+  await registro.soltar({ ok: true });
+  expect(enviados).toEqual(["renovado", "desligar"]);
+  expect(tela.noServidor()).toBe(false);
+});
+
+it("reabrir a tela com o desligar a caminho: a visita nova não renova por cima dele", async () => {
+  firebase.tirarToken.mockImplementationOnce(nunca).mockResolvedValue("token-da-segunda");
+  const tela = await montar({ registrado: true });
+  const remocao = depois<{ ok: boolean }>();
+  responder = () => remocao.promessa;
+  await tela.tocar();
+  await tela.ir("/");
+  await tela.ir("/avisos");
+  await remocao.soltar({ ok: true });
+  expect(enviados).toEqual(["desligar"]);
+  expect(tela.texto()).toContain(DESLIGADOS);
+});
+
+/** O aparelho está registrado na conta que usou este navegador antes: o servidor não acha o que remover nesta. */
+async function registroDeOutraConta() {
+  firebase.tirarToken.mockImplementation(nunca);
+  const tela = await montar({ registrado: true });
+  let vez = 0;
+  responder = async () => (vez++ === 0 ? { ok: false, motivo: "sem_vinculo" } : { ok: true });
+  return tela;
+}
+
+it("o registro é de outra conta e o Firebase apaga o token: aí sim, desligado", async () => {
+  const apagar = depois<boolean>();
+  firebase.apagarToken.mockReturnValue(apagar.promessa);
+  const tela = await registroDeOutraConta();
+  await tela.tocar();
+  expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
+  await apagar.soltar(true);
+  expect(enviados).toEqual(["desligar", "desligar com o token apagado"]);
+  expect(tela.texto()).toContain(DESLIGADOS);
+  expect(tela.avisos()).toEqual([]);
+});
+
+it("o registro é de outra conta e o Firebase não apaga, recusa ou se cala: a tela não diz que desligou", async () => {
+  for (const apagar of [async () => false, () => Promise.reject(new Error("fora do ar")), nunca]) {
+    enviados.length = 0;
+    firebase.apagarToken.mockImplementation(apagar);
+    const tela = await registroDeOutraConta();
+    await tela.tocar();
+    if (apagar === nunca) await tela.passar(20_000);
+    expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
+    expect(tela.botao()).toEqual(DESLIGAR);
+    expect(enviados).toEqual(["desligar"]);
+    desmontar();
+  }
+});
+
+it("ligar logo depois de desligar espera o Firebase acabar de apagar: o token novo não nasce para ser apagado", async () => {
+  const apagar = depois<boolean>();
+  firebase.tirarToken.mockImplementationOnce(nunca).mockResolvedValue("token-novo");
+  firebase.apagarToken.mockReturnValue(apagar.promessa);
+  const tela = await montar({ registrado: true });
+  await tela.tocar();
+  await tela.tocar();
+  expect(tela.botao()).toEqual({ nome: "Ligando…", apagado: true });
+  expect(firebase.tirarToken).toHaveBeenCalledTimes(1);
+  await apagar.soltar(true);
+  expect(enviados).toEqual(["desligar", "token-novo"]);
+  expect(tela.texto()).toContain("Os avisos estão ligados neste aparelho.");
 });

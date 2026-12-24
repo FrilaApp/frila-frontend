@@ -16,6 +16,17 @@ const t = textos.pwa.avisos;
 /** Do toque (ou da permissão dada) até o servidor confirmar. Sem isto, com o Firebase calado, "Ligando…" não acabava. */
 const PRAZO_MS = 20_000;
 
+// Só no navegador, e fora do componente: o que já saiu continua a caminho quando a pessoa sai da tela, e a visita seguinte precisa saber.
+/** O registro que o servidor ainda não respondeu. A remoção espera por ele: se chegasse antes, o aparelho ficaria registrado. */
+let registroPendente: Promise<unknown> = Promise.resolve();
+/** O Firebase apagando o token. Ligar espera por ele: senão, o token novo nasceria para ser apagado. */
+let apagando: Promise<unknown> = Promise.resolve();
+/** Quantos "desligar" estão a caminho: enquanto houver um, nada renova. */
+let desligando = 0;
+
+/** Com o endereço: a remoção pode sair depois de a pessoa ir para outra tela. */
+const ENVIO = { method: "post", action: "/avisos" } as const;
+
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
@@ -34,7 +45,10 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (formulario.get("intencao") === "desligar") {
     const guardado = lerTokenDoAparelho(request);
     // Sem a confirmação, o servidor seguiria mandando: o cookie fica, e a pessoa tenta de novo (como no Sair).
-    if (guardado && !(await removerAparelho(apiDoUsuario(sessao), guardado))) return { ok: false as const };
+    const remocao = guardado ? await removerAparelho(apiDoUsuario(sessao), guardado) : "removido";
+    if (remocao === null) return { ok: false as const };
+    // O aparelho pode estar na conta anterior deste navegador, que esta não alcança: só com o token apagado no Firebase.
+    if (remocao === "sem_vinculo" && formulario.get("token_apagado") !== "sim") return { ok: false as const, motivo: "sem_vinculo" as const };
     return data({ ok: true as const }, { headers: { "Set-Cookie": cookieDoAparelho(null, seguro) } });
   }
   if (!tokenValido(token)) return { ok: false as const };
@@ -60,7 +74,17 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   const tentativa = useRef(0);
   const enviada = useRef<number | null>(null);
   const prazo = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(prazo.current), []);
+  // O último "desligar" pedido, e se o Firebase apagou o token dele.
+  const pedidoDeDesligar = useRef(0);
+  const apagou = useRef<Promise<boolean>>(Promise.resolve(false));
+  // Ao sair da tela, o token que ainda não chegou é descartado: chegaria depois de um "desligar" da visita seguinte.
+  useEffect(
+    () => () => {
+      tentativa.current++;
+      clearTimeout(prazo.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!plataforma) return;
@@ -72,11 +96,15 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
 
   useEffect(() => {
     if (fetcher.state !== "idle" || enviada.current === null) return;
-    const velha = enviada.current !== tentativa.current;
+    const esta = enviada.current;
+    const velha = esta !== tentativa.current;
     enviada.current = null;
+    // Quem respondeu foi o registro que o desligar esperava: a vez agora é da remoção.
+    if (velha && fazendo === "desligar") return;
     // A recusa de uma tentativa que já acabou não mexe na nova nem no prazo dela. A confirmação vale sempre: o servidor
     // ligou (ou desligou) de verdade, e não há mais o que tentar.
     if (velha && !fetcher.data?.ok) return;
+    if (fetcher.data && "motivo" in fetcher.data) return void conferirNoFirebase(esta);
     tentativa.current++;
     clearTimeout(prazo.current);
     setFazendo(null);
@@ -88,6 +116,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     if (!config) return;
     renovou.current = true;
     const renovando = estado === "ligado";
+    if (renovando && desligando > 0) return;
     const esta = ++tentativa.current;
     clearTimeout(prazo.current);
     setFalha(null);
@@ -107,11 +136,13 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
         if (!renovando) setFalha("demorou");
       }, PRAZO_MS);
       const { tirarToken } = await import("../pwa/token-do-push");
+      await Promise.all([apagando, registroPendente]);
+      if (esta !== tentativa.current) return;
       const token = await tirarToken(config);
       if (esta !== tentativa.current) return;
       enviada.current = esta;
       if (renovando) setFazendo("renovar");
-      fetcher.submit({ intencao: "ligar", token_fcm: token }, { method: "post" });
+      registroPendente = fetcher.submit({ intencao: "ligar", token_fcm: token }, ENVIO).catch(() => {});
     } catch {
       if (esta !== tentativa.current) return;
       clearTimeout(prazo.current);
@@ -123,7 +154,8 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   function desligar() {
     if (!config) return;
     // Uma renovação que ainda espera o Firebase não pode ligar de novo depois.
-    enviada.current = ++tentativa.current;
+    const esta = ++tentativa.current;
+    pedidoDeDesligar.current = esta;
     clearTimeout(prazo.current);
     setFalha(null);
     setFazendo("desligar");
@@ -132,9 +164,34 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       setFazendo(null);
       setFalha("demorouDesligar");
     }, PRAZO_MS);
-    // Quem para de mandar é o servidor, pelo cookie deste navegador. O Firebase é avisado junto, e ninguém espera por ele.
-    fetcher.submit({ intencao: "desligar" }, { method: "post" });
-    import("../pwa/token-do-push").then(({ apagarToken }) => apagarToken(config)).catch(() => {});
+    // Quem para de mandar é o servidor, pelo cookie deste navegador. O Firebase é avisado junto, e a remoção não espera por ele.
+    void mandarRemover(esta, {});
+    apagou.current = import("../pwa/token-do-push").then(({ apagarToken }) => apagarToken(config)).catch(() => false);
+    apagando = Promise.all([apagando, apagou.current]);
+  }
+
+  /** Vale mesmo depois do prazo ou de a pessoa sair da tela: ela pediu para parar. Só um pedido novo toma o lugar deste. */
+  async function mandarRemover(esta: number, mais: { token_apagado?: "sim" }) {
+    desligando++;
+    try {
+      await registroPendente;
+      if (esta !== pedidoDeDesligar.current) return;
+      enviada.current = esta;
+      await fetcher.submit({ intencao: "desligar", ...mais }, ENVIO);
+    } finally {
+      desligando--;
+    }
+  }
+
+  /** O servidor não achou este aparelho na conta: só está desligado se o Firebase apagou o token. O prazo continua correndo. */
+  async function conferirNoFirebase(esta: number) {
+    const morreu = await apagou.current;
+    if (esta !== tentativa.current) return;
+    if (morreu) return mandarRemover(esta, { token_apagado: "sim" });
+    tentativa.current++;
+    clearTimeout(prazo.current);
+    setFazendo(null);
+    setFalha("demorouDesligar");
   }
 
   // Com os avisos já ligados, renova o registro ao abrir a tela (o token do FCM pode mudar com o tempo).
