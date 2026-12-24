@@ -8,6 +8,7 @@ export const contratantePerfil = {
   semHistorico: "Sem histórico",
   turnosRealizados: "Turnos realizados: {n}",
   comparecimento: "Compareceu a {porcento}% de {n} turnos",
+  comparecimentoUm: "Compareceu a {porcento}% de 1 turno",
   sobreMim: "Sobre mim",
   experiencia: "Tempo de experiência",
   ondeTrabalhei: "Onde já trabalhei",

@@ -126,6 +126,7 @@ export const contratante = {
     semHistorico: "Sem histórico",
     turnosRealizados: "Turnos realizados: {n}",
     comparecimento: "Compareceu a {porcento}% de {n} turnos",
+    comparecimentoUm: "Compareceu a {porcento}% de 1 turno",
     chegouEm: "Candidatou-se em {quando}",
     escolher: "Escolher",
     escolhendo: "Escolhendo…",
