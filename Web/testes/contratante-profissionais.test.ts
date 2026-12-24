@@ -154,6 +154,12 @@ describe("profissionais da casa: as contas de cada pessoa", () => {
     expect(somarOs(de("confirmada", "2026-12-24T10:00:00Z", "verificado", { checkout_em: "2026-12-24T11:30:00Z" }))).toMatchObject({ cumpridos: 1, emAndamento: null });
   });
 
+  it("presença verificada e turno cancelado depois: conta como cumprido, como no perfil, e a pessoa aparece", () => {
+    const cancelado = (verificacao: string) => ({ ...turno(FABI, "cancelada", "2026-12-20T22:00:00Z"), verificacao }) as TurnoDaCasa;
+    expect(somarPorProfissional([cancelado("verificado")], null, null, AGORA)[0]).toMatchObject({ cumpridos: 1, aguardando: 0, semPresenca: 0, faltas: 0, ultimo: { dia: "20/12/2026" } });
+    for (const verificacao of ["pendente", "nao_verificado"]) expect(somarPorProfissional([cancelado(verificacao)], null, null, AGORA)).toEqual([]);
+  });
+
   it("a página mostra os turnos sem confirmação embaixo dos cumpridos", async () => {
     servidor({ "/rpc/meus_turnos": ok([{ ...turno(ANA, "cumprida", "2026-12-23T22:00:00Z"), verificacao: "pendente" }, { ...turno(ANA, "cumprida", "2026-12-10T22:00:00Z"), verificacao: "nao_verificado" }]) });
     const pagina = await tela();
@@ -161,7 +167,18 @@ describe("profissionais da casa: as contas de cada pessoa", () => {
     expect(pagina).toContain(t.semPresenca.replace("{n}", "1"));
   });
 
-  it("histórico que estoura o prazo: diz que é grande e não oferece tentar de novo", async () => {
+  it("turnos e o resto estouram o prazo juntos: o servidor é que está lento, e dá para tentar de novo", async () => {
+    api.GET.mockImplementation((async (rota: string) => {
+      if (rota !== "/rpc/meus_estabelecimentos") throw new DOMException("prazo", "TimeoutError");
+      return ok(casas);
+    }) as never);
+    const pagina = await tela();
+    expect(pagina).toContain(t.erros.indisponivel);
+    expect(pagina).toContain(t.tentarDeNovo);
+    expect(pagina).not.toContain(t.erros.demorou);
+  });
+
+  it("histórico que estoura o prazo sozinho: diz que é grande e não oferece tentar de novo", async () => {
     const semTempo = async (rota: string) => {
       if (rota === "/rpc/meus_turnos") throw new DOMException("prazo", "TimeoutError");
       return rota === "/rpc/meus_estabelecimentos" ? ok(casas) : ok([]);
@@ -173,11 +190,24 @@ describe("profissionais da casa: as contas de cada pessoa", () => {
     expect(pagina).not.toContain(t.vazioTitulo);
   });
 
+  it("na página, em andamento só com a chegada registrada", async () => {
+    const agora = turno(ANA, "confirmada", new Date(Date.now() - 3_600_000).toISOString());
+    const comeco = (texto: string) => texto.split("{periodo}")[0] ?? "";
+    servidor({ "/rpc/meus_turnos": ok([agora]) });
+    const semChegada = await tela();
+    expect(semChegada).toContain(comeco(t.semChegada));
+    expect(semChegada).not.toContain(comeco(t.emAndamento));
+    servidor({ "/rpc/meus_turnos": ok([{ ...agora, checkin_em: new Date().toISOString() }]) });
+    expect(await tela()).toContain(comeco(t.emAndamento));
+  });
+
   it("turno em andamento aparece como em andamento, e não como próximo; o que já acabou, em nenhum", () => {
     const somarUm = (inicio: string, mudancas: Partial<TurnoDaCasa> = {}) => somarPorProfissional([{ ...turno(ANA, "confirmada", inicio), ...mudancas }], new Set(), new Set(), AGORA)[0];
     // AGORA é 12h UTC e o turno dura 5 horas.
-    expect(somarUm("2026-12-24T10:00:00Z")).toMatchObject({ emAndamento: expect.stringContaining("07:00"), proximos: null });
-    expect(somarUm("2026-12-24T12:00:00Z")).toMatchObject({ emAndamento: expect.any(String), proximos: null });
+    const chegou = { checkin_em: "2026-12-24T09:50:00Z" };
+    expect(somarUm("2026-12-24T10:00:00Z", chegou)).toMatchObject({ emAndamento: { periodo: expect.stringContaining("07:00"), chegou: true }, proximos: null });
+    // Começou e ninguém registrou a chegada: a tela não afirma que a pessoa está trabalhando.
+    expect(somarUm("2026-12-24T12:00:00Z")).toMatchObject({ emAndamento: { chegou: false }, proximos: null });
     expect(somarUm("2026-12-24T13:00:00Z")).toMatchObject({ emAndamento: null, proximos: { total: 1 } });
     expect(somarUm("2026-12-24T07:00:00Z")).toMatchObject({ emAndamento: null, proximos: null });
     // Quem já registrou a saída não está mais no turno.

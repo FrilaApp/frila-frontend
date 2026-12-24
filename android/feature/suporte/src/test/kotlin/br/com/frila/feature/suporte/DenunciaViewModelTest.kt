@@ -57,6 +57,7 @@ class DenunciaViewModelTest {
         turnoId: String? = null,
         chamadaId: String? = null,
         fotoId: String? = null,
+        motivo: MotivoDenuncia? = MotivoDenuncia.ASSEDIO,
         bloquear: suspend (String, String) -> BloqueioDto = { _, _ -> bloqueio },
         denunciar: suspend (DenunciarDto) -> ProtocoloDto = { protocolo },
     ) = DenunciaViewModel(
@@ -69,7 +70,7 @@ class DenunciaViewModelTest {
         fotoId = fotoId,
         gerarChave = { "chave-${++fabrica.contador}" },
         escopo = CoroutineScope(Dispatchers.Unconfined),
-    )
+    ).also { vm -> motivo?.let(vm::escolherMotivo) }
 
     @Test
     fun `relato com menos de 10 caracteres nao sai e mostra o minimo`() = runBlocking {
@@ -362,6 +363,7 @@ class DenunciaViewModelTest {
             chamadaId = "33333333-3333-3333-3333-333333333333",
             escopo = CoroutineScope(Dispatchers.Unconfined),
         )
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
         vm.editarRelato(relatoOk)
 
         vm.enviarDenuncia().join()
@@ -388,6 +390,7 @@ class DenunciaViewModelTest {
                 headersOf(HttpHeaders.ContentType, "application/json"),
             )
         })
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
         vm.editarRelato(relatoOk)
 
         vm.enviarDenuncia().join()
@@ -459,6 +462,7 @@ class DenunciaViewModelTest {
                 headersOf(HttpHeaders.ContentType, "application/json"),
             )
         })
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
         vm.editarRelato(relatoOk)
 
         vm.enviarDenuncia().join()
@@ -470,5 +474,24 @@ class DenunciaViewModelTest {
 
         assertNotNull(vm.estado.value.protocolo)
         assertEquals(listOf("chave-1", "chave-1"), chaves)
+    }
+
+    @Test
+    fun `abre sem motivo marcado e nada sai ate a pessoa escolher`() = runBlocking {
+        val fabrica = Fabrica()
+        val vm = viewModel(fabrica, motivo = null)
+        assertEquals(null, vm.estado.value.motivo)
+        vm.editarRelato(relatoOk)
+        assertFalse(vm.estado.value.podeEnviar)
+
+        vm.enviarDenuncia().join()
+        assertEquals("Escolha um motivo para continuar.", vm.estado.value.erroDenuncia)
+        assertTrue(fabrica.corpos.isEmpty())
+
+        vm.escolherMotivo(MotivoDenuncia.DISCRIMINACAO)
+        assertEquals(null, vm.estado.value.erroDenuncia)
+        assertTrue(vm.estado.value.podeEnviar)
+        vm.enviarDenuncia().join()
+        assertEquals(MotivoDenuncia.DISCRIMINACAO.chave, fabrica.corpos.single().motivo)
     }
 }

@@ -204,6 +204,16 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     expect(await html({ ...chegou, verificacao: "verificado" }, { presenca: "codigo_invalido" })).toContain(textos.profissional.turno.presenca.codigo_invalido);
   });
 
+  it("desistir: antes do campo, diz que a casa lê o motivo e leva a Denunciar com esta casa e este turno", async () => {
+    const tela = await html({});
+    const ajuda = /<p id="quem-le-o-motivo">(.*?)<\/p>/.exec(tela)?.[1] ?? "";
+    expect(ajuda.replace(/<!-- -->|<[^>]+>/g, "").replaceAll("&quot;", '"')).toBe('A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só "motivo pessoal" e conte o caso em Denunciar.');
+    expect(ajuda).toContain(`href="/denunciar?alvo=e1&amp;turno=${TURNO_ID}"`);
+    expect(tela.indexOf("quem-le-o-motivo")).toBeLessThan(tela.indexOf("<textarea"));
+    expect(/<textarea[^>]*>/.exec(tela)?.[0]).toMatch(/aria-describedby="[^"]*quem-le-o-motivo/);
+    expect(/<label[^>]*for="motivo"[^>]*>(.*?)<\/label>/.exec(tela)?.[1]).toBe(textos.profissional.turno.motivo);
+  });
+
   it("com 'Cheguei' na tela, só ele é laranja", async () => {
     const { cheguei, aCaminho } = textos.profissional.turno;
     const tela = await html({});

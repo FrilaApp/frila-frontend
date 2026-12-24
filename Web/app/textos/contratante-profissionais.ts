@@ -42,6 +42,7 @@ export const contratanteProfissionais = {
   simEmVarios: "Sim em {positivas} de {total} respostas",
   semProximos: "Nenhum",
   emAndamento: "Em andamento: {periodo}",
+  semChegada: "Começou, sem chegada registrada: {periodo}",
   umProximo: "1 confirmado: {periodo}",
   variosProximos: "{n} confirmados, o primeiro {periodo}",
   naEquipe: "Na equipe",

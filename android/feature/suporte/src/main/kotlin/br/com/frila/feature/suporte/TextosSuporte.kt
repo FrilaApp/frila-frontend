@@ -16,6 +16,8 @@ object TextosSuporte {
     const val SECAO_MOTIVO = "Motivo da denúncia"
     const val SECAO_RELATO = "Relato"
     const val RELATO_DICA = "Mínimo de 10 caracteres."
+    /** Igual ao de cancelar turno (iOS: `TextosDoCancelamento.motivoObrigatorio`). */
+    const val MOTIVO_OBRIGATORIO = "Escolha um motivo para continuar."
     const val RELATO_MINIMO = "O relato deve conter pelo menos 10 caracteres."
     const val RELATO_VALIDO = "Mínimo de caracteres atendido"
     const val ASSOCIADA_AO_TURNO = "Esta denúncia será associada ao turno."

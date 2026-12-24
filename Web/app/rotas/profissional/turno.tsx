@@ -309,19 +309,26 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               <p id="regra-da-desistencia">{t.regraDaDesistencia}</p>
               <input type="hidden" name="intencao" value="desistir" />
               <input type="hidden" name="posicao_id" value={turno.posicaoId} />
-              <label className="flex flex-col gap-2 font-semibold" htmlFor="motivo">
+              <label className="font-semibold" htmlFor="motivo">
                 {t.motivo}
-                <span className="text-sm font-normal text-tinta-suave">{t.ajudaDoMotivo}</span>
-                <textarea
-                  id="motivo"
-                  name="motivo"
-                  required
-                  minLength={3}
-                  rows={3}
-                  aria-describedby="regra-da-desistencia"
-                  className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
-                />
               </label>
+              {/* Fora do rótulo por causa do link: dentro dele, tocar no texto levaria ao campo. */}
+              <p id="quem-le-o-motivo">
+                {t.quemLeOMotivo}{" "}
+                <Link to={`/denunciar?alvo=${turno.casaId}&turno=${turno.id}`} className="font-semibold underline underline-offset-4">
+                  {t.denunciar}
+                </Link>
+                .
+              </p>
+              <textarea
+                id="motivo"
+                name="motivo"
+                required
+                minLength={3}
+                rows={3}
+                aria-describedby="regra-da-desistencia quem-le-o-motivo"
+                className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
+              />
               <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>
                 {enviando ? t.enviando : t.desistir}
               </button>

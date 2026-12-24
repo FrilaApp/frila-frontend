@@ -180,7 +180,7 @@ fun TelaPerfil(
      * biometria: desligado, o interruptor não aparece. Desligar a entrada, sem apagar o código.
      */
     recursoBiometriaHabilitado: Boolean = false,
-    /** C0-11: o iOS não tem "Remunerações acordadas" com extrato em PDF; desligado, o bloco não aparece. */
+    /** C0-11: o iOS não tem este bloco de valores combinados com o relatório em PDF; desligado, o bloco não aparece. */
     recursoRemuneracoesHabilitado: Boolean = false,
     /**
      * Injetáveis para teste (RN15) — sem sensor físico/emulador não há como simular o hardware
@@ -336,10 +336,10 @@ fun TelaPerfil(
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "application/pdf"
                                 putExtra(Intent.EXTRA_STREAM, uri)
-                                putExtra(Intent.EXTRA_SUBJECT, "Extrato de Remunerações Frila")
+                                putExtra(Intent.EXTRA_SUBJECT, TextosRelatorioDosTurnos.ASSUNTO)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            contexto.startActivity(Intent.createChooser(intent, "Compartilhar extrato em PDF"))
+                            contexto.startActivity(Intent.createChooser(intent, TextosRelatorioDosTurnos.COMPARTILHAR))
                         }
                     },
                     bio = estado.bio,
@@ -895,11 +895,11 @@ private fun formatarTaxa(taxa: Double?): String =
 @Composable
 private fun BlocoDeRemuneracoes(resumo: ResumoFinanceiroPerfil?, aoExportarExtrato: () -> Unit) {
     val cores = FrilaTema.cores
-    SecaoDoPerfil("Remunerações acordadas") {
+    SecaoDoPerfil(TextosRelatorioDosTurnos.BLOCO_TITULO) {
         CartaoFrila(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 Text(
-                    text = "Valores combinados diretamente com os estabelecimentos (RN09)",
+                    text = TextosRelatorioDosTurnos.BLOCO_EXPLICACAO,
                     style = FrilaTipo.apoio,
                     color = cores.tintaSuave,
                 )
@@ -907,22 +907,22 @@ private fun BlocoDeRemuneracoes(resumo: ResumoFinanceiroPerfil?, aoExportarExtra
                     Text(text = "Nenhum turno realizado ou agendado ainda", style = FrilaTipo.corpo, color = cores.tinta)
                 } else {
                     Text(
-                        text = "Concluído: ${resumo.totalConcluidoFormatado} (${resumo.turnosCumpridosQtd} turnos cumpridos)",
+                        text = TextosRelatorioDosTurnos.cumpridos(resumo.totalConcluidoFormatado, resumo.turnosCumpridosQtd),
                         style = FrilaTipo.corpo,
                         color = cores.tinta,
                     )
                     Text(
-                        text = "Pendente: ${resumo.totalPendenteFormatado} (${resumo.turnosAgendadosQtd} turnos agendados)",
+                        text = TextosRelatorioDosTurnos.agendados(resumo.totalPendenteFormatado, resumo.turnosAgendadosQtd),
                         style = FrilaTipo.corpo,
                         color = cores.tinta,
                     )
                     Text(
-                        text = "Total acumulado: ${resumo.totalGeralFormatado}",
+                        text = TextosRelatorioDosTurnos.soma(resumo.totalGeralFormatado),
                         style = FrilaTipo.corpo,
                         color = cores.tinta,
                     )
                     BotaoSecundario(
-                        texto = "Exportar extrato em PDF",
+                        texto = TextosRelatorioDosTurnos.EXPORTAR,
                         aoClicar = aoExportarExtrato,
                         modifier = Modifier.padding(top = FrilaEspacamento.item),
                     )
