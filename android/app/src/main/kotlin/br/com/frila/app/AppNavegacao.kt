@@ -2154,8 +2154,8 @@ fun AppNavegacao(
                 }
             }
 
-            // O toque num push da casa: o turno é achado pelo `turno_id` no painel da casa em uso. Fora dele (aviso de outra
-            // casa), a entrada dá lugar a Minhas vagas, e o que estava embaixo fica.
+            // O toque num push da casa: o turno é achado pelo `turno_id` no painel da casa em uso e, fora dele, no das outras casas da
+            // conta (D50). A casa em uso não muda, e o que estava embaixo fica. Turno que nenhuma casa tem dá lugar a Minhas vagas.
             composable(
                 route = Rotas.TURNO_DO_CONTRATANTE_AVISO,
                 arguments = listOf(
@@ -2164,12 +2164,16 @@ fun AppNavegacao(
                 ),
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
-                    val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
+                    val casaEmUso = entrada.arguments?.getString("estabelecimentoId").orEmpty()
+                    val turnoDoAviso = entrada.arguments?.getString("turnoId").orEmpty()
+                    var estabelecimentoId by rememberSaveable { mutableStateOf(casaEmUso) }
+                    var nomeDaOutraCasa by rememberSaveable { mutableStateOf<String?>(null) }
                     RotaTurnoDoContratante(
                         estabelecimentoId = estabelecimentoId,
                         vagaId = "",
                         posicaoId = "",
-                        turnoId = entrada.arguments?.getString("turnoId").orEmpty(),
+                        turnoId = turnoDoAviso,
+                        nomeDaOutraCasa = nomeDaOutraCasa,
                         buscarPainel = servicoVagas?.let { servico -> servico::painelEstabelecimento },
                         aoVoltar = { navController.popBackStack() },
                         checkinPorCodigoHabilitado = checkinPorCodigoHabilitado,
@@ -2181,10 +2185,23 @@ fun AppNavegacao(
                             navController.navigate(Rotas.avaliacaoDoContratante(turnoId, estabelecimentoId))
                         },
                         aoNaoEncontrar = {
-                            val minhasVagas = (papelDaRaiz as? PapelDaRaiz.Contratante)?.rotaDeMinhasVagas ?: Rotas.minhasVagas(estabelecimentoId)
-                            navController.navigate(minhasVagas) {
-                                popUpTo(Rotas.TURNO_DO_CONTRATANTE_AVISO) { inclusive = true }
-                                launchSingleTop = true
+                            val buscarPainel = servicoVagas?.let { servico -> servico::painelEstabelecimento }
+                            when (val casa = acharCasaDoTurno(servicoMembros, buscarPainel, turnoDoAviso, menos = estabelecimentoId)) {
+                                is CasaDoTurnoDoAviso.Achada -> {
+                                    nomeDaOutraCasa = casa.nome.takeIf { casa.id != casaEmUso }
+                                    estabelecimentoId = casa.id
+                                    null
+                                }
+                                CasaDoTurnoDoAviso.SemResposta ->
+                                    EstadoDoTurnoDaRota.Falha(TextosTurnoDoContratanteDaRota.FALHA, podeTentarDeNovo = true)
+                                CasaDoTurnoDoAviso.Nenhuma -> {
+                                    val minhasVagas = (papelDaRaiz as? PapelDaRaiz.Contratante)?.rotaDeMinhasVagas ?: Rotas.minhasVagas(casaEmUso)
+                                    navController.navigate(minhasVagas) {
+                                        popUpTo(Rotas.TURNO_DO_CONTRATANTE_AVISO) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                    null
+                                }
                             }
                         },
                     )
