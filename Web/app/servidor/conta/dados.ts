@@ -10,7 +10,7 @@ import type { AmbienteDoSupabase } from "../ambiente";
 import { cookieDoAparelho } from "../push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro, lerCookieDoDispositivo, type AuthDaSessao } from "../sessao";
 import { apagarPedidoDaExclusao } from "./apple";
-import { cookieDeExcluida } from "./aviso-de-excluida";
+import { cookiesDeExcluida } from "./aviso-de-excluida";
 
 export type MeusDados = components["schemas"]["MeusDados"];
 
@@ -97,6 +97,6 @@ export function cabecalhosDaContaExcluida(request: Request, turnosCancelados = 0
   for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
   if (lerCookieDoDispositivo(request)) cabecalhos.append("Set-Cookie", cookieDoDispositivo(null, seguro));
   cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
-  cabecalhos.append("Set-Cookie", cookieDeExcluida(request, turnosCancelados));
+  for (const linha of cookiesDeExcluida(request, turnosCancelados)) cabecalhos.append("Set-Cookie", linha);
   return apagarPedidoDaExclusao(request, cabecalhos);
 }
