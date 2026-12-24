@@ -191,5 +191,7 @@ it("todo aviso diz que nada foi enviado e dá a saída de quem já está no loca
     expect(frase).toContain("peça à casa para confirmar a sua presença");
   }
   for (const frase of Object.values(saidaNaoEnviada)) expect(frase).toMatch(/a saída não foi enviada.*registrar a saída sem localização/);
+  // Depois do fim do turno o servidor pode não mandar mais o endereço: recarregar não o traz de volta.
+  expect(saidaNaoEnviada.sem_endereco).not.toMatch(/recarregue|tente de novo/i);
   expect(registrarSemLocalizacao).toBe("Registrar sem localização");
 });
