@@ -88,6 +88,9 @@
 				// Botão "Continuar com o Google". Publicar só com o ok do Cauê, a Política 1.8 no ar e o Auth do Prod pronto
 				// (frila-backend, docs/RoteiroLoginAppleGoogle.md). A Apple segue desligada.
 				"GOOGLE_ENTRAR": "ligado",
+				// Services ID da Apple (público). Só faz a exclusão de conta passar pela Apple antes; não mostra botão.
+				// Publicar só DEPOIS de https://frilabr.com/app/conta/apple-exclusao estar no Services ID.
+				"APPLE_SERVICES_ID": "com.frila.org.app.web",
 				// Ligada no Prod em 17/11/2026 (pedido 2026-11-17-02). Para desligar: "0" (mostra a página "em breve").
 				"WEB_LIGADA": "1",
 				"VAGA_PUBLICA_NO_INDICE": "0",
