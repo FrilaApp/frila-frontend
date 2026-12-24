@@ -249,3 +249,24 @@ it("mais de 20 abertas na conta: a que só veio na lista geral continua valendo,
   expect(titulos(cheia)[0]).toBe("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
   expect(cheia).not.toContain("/casa/busca");
 });
+
+it("chamada respondida entre as duas leituras: a lista geral ainda diz aberta, e vale a leitura das abertas, que veio inteira", async () => {
+  const [ana, bia, caio] = ["Ana Sintética", "Bia Sintética", "Caio Sintético"].map((nome) => chamada("aberta", nome));
+  const abrir = async (dasAbertas: unknown[] | null, proximo: string | null) => {
+    servidor([vaga(DIRETA, "chamada_direta")], null);
+    const resto = api.GET.getMockImplementation();
+    api.GET.mockImplementation(async (caminho: string, opcoes: { params: { query: { estado?: string } } }) =>
+      caminho !== "/rpc/minhas_chamadas" ? resto?.(caminho) : opcoes.params.query.estado !== "aberta" ? lista(ana, bia, caio) : dasAbertas ? ok({ itens: dasAbertas, proximo_cursor: proximo }) : recusa(500),
+    );
+    return tela("vaga");
+  };
+  const umaRespondeu = await abrir([ana, bia], null);
+  expect(titulos(umaRespondeu)[0]).toBe("Esperando a resposta de Ana Sintética e Bia Sintética.");
+  expect(umaRespondeu).toContain("/casa/busca");
+  expect(await abrir([], null)).not.toContain("Esperando a resposta");
+  // Leitura das abertas incompleta ou perdida: a lista geral continua valendo.
+  for (const cheia of [await abrir([ana, bia], "tem-mais"), await abrir(null, null)]) {
+    expect(titulos(cheia)[0]).toBe("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
+    expect(cheia).not.toContain("/casa/busca");
+  }
+});

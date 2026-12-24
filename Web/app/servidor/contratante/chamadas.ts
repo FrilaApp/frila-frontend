@@ -67,12 +67,14 @@ export async function lerAbertas(api: Api | null): Promise<{ itens: ChamadaResum
 }
 
 /**
- * As abertas mais o que a lista geral trouxe, sem repetir. Com mais de 20 abertas na conta, uma antiga pode vir só na
- * lista geral.
+ * As abertas mais o que a lista geral trouxe, sem repetir. Com a leitura das abertas inteira, só vale a aberta que está
+ * nela: a da lista geral pode ter sido respondida entre as duas leituras. Incompleta (mais de 20 abertas na conta) ou
+ * perdida, uma aberta pode vir só na lista geral.
  */
-export function juntarChamadas(abertas: ChamadaResumo[], geral: ChamadaResumo[]): ChamadaResumo[] {
-  const jaVeio = new Set(abertas.map((chamada) => chamada.id));
-  return [...abertas, ...geral.filter((chamada) => !jaVeio.has(chamada.id))];
+export function juntarChamadas(abertas: { itens: ChamadaResumo[]; completa: boolean } | null, geral: ChamadaResumo[]): ChamadaResumo[] {
+  if (!abertas) return geral;
+  const jaVeio = new Set(abertas.itens.map((chamada) => chamada.id));
+  return [...abertas.itens, ...geral.filter((chamada) => !jaVeio.has(chamada.id) && !(abertas.completa && chamada.estado === "aberta"))];
 }
 
 /** Só consulta se houver alguma vaga por chamada; se a leitura falhar, a tela segue sem o detalhe. */
@@ -97,7 +99,7 @@ export async function lerVagasPorChamada(
     if (leuTudo || porChamada.every(achou)) break;
   }
   const abertas = await lendoAbertas;
-  const todas = juntarChamadas(abertas?.itens ?? [], chamadas);
+  const todas = juntarChamadas(abertas, chamadas);
   return Object.fromEntries(
     porChamada.map((vaga) => {
       const andamento = andamentoDaChamada(todas, vaga.id);

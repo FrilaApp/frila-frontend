@@ -39,7 +39,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   // busca confere a vaga de novo antes de deixar chamar.
   const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
   const jaOferecidas = new Set<string>();
-  const conhecidas = juntarChamadas(abertas?.itens ?? [], chamadas.itens);
+  const conhecidas = juntarChamadas(abertas, chamadas.itens);
   const cheia = (vagaId: string) => conhecidas.filter((chamada) => chamada.vaga_id === vagaId && chamada.estado === "aberta").length >= CHAMADAS_ABERTAS_POR_VAGA;
   const podeChamarOutra = ({ vaga_id, estado, inicio_em }: (typeof chamadas.itens)[number]) => {
     const pode = !jaOferecidas.has(vaga_id) && !cheia(vaga_id) && aindaPodeChamar(inicio_em, agora) && (semNinguem ? semNinguem.has(vaga_id) : PODE_PUBLICAR.has(estado));
