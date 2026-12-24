@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { action, loader } from "../app/rotas/contratante/vaga";
 import { podeCancelarVaga } from "../app/servidor/contratante/painel";
+import { chaveDaCopia } from "../app/servidor/contratante/vagas";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, ok, recusa, redirecionamento } from "./contratante-apoio";
 
@@ -94,7 +95,7 @@ describe("vaga da casa: repetir em outro dia", () => {
     const destino = await redirecionamento(enviar({ intencao: "repetir", chave: CHAVE, dia: "2026-12-05", inicio: "18:00", fim: "23:00" }));
     expect(destino).toBe(`/painel?casa=${CASA}&publicada=1`);
     expect(api.POST).toHaveBeenCalledWith("/rpc/republicar_vaga", expect.objectContaining({
-      body: { vaga_id: VAGA, inicio_em: "2026-12-05T21:00:00.000Z", fim_em: "2026-12-06T02:00:00.000Z", chave: CHAVE },
+      body: { vaga_id: VAGA, inicio_em: "2026-12-05T21:00:00.000Z", fim_em: "2026-12-06T02:00:00.000Z", chave: await chaveDaCopia(CHAVE, "2026-12-05", "18:00", "23:00") },
     }));
   });
 
@@ -106,7 +107,7 @@ describe("vaga da casa: repetir em outro dia", () => {
       api.POST.mockResolvedValue(resposta);
       return enviar({ intencao: "repetir", chave: CHAVE, dia: "2026-12-05", inicio: "18:00", fim: "23:00" });
     };
-    expect(await com(recusa(422, "horario_invalido"))).toEqual({ erro: ta.erros.horario_invalido, onde: "repetir", chave: CHAVE, campos: "2026-12-05|18:00|23:00" });
+    expect(await com(recusa(422, "horario_invalido"))).toEqual({ erro: ta.erros.horario_invalido, onde: "repetir", chave: CHAVE });
     expect((await com(recusa(422, "selecao_sem_antecedencia"))).erro).toBe(ta.erros.selecao_sem_antecedencia);
     expect((await com(recusa(422, "vaga_oculta"))).erro).toBe(ta.erros.vaga_oculta);
     expect((await com(recusa(422, "campo_invalido", "observacoes"))).erro).toBe(ta.erros.texto_recusado);
@@ -146,31 +147,30 @@ describe("vaga da casa: campo_invalido na cópia diz qual dado foi recusado", ()
 
 describe("vaga da casa: a chave acompanha o horário enviado", () => {
   const horario = { dia: "2026-12-05", inicio: "18:00", fim: "23:00" };
-  const repetir = (dados: Record<string, string>) => enviar({ intencao: "repetir", chave: CHAVE, ...dados });
-
-  it("depois de um indisponível, o mesmo horário reenvia a mesma chave", async () => {
+  /** Envia e devolve a chave que chegou ao servidor. A página manda sempre a mesma: a que ela tinha antes de a rede cair. */
+  async function chaveEnviada(mudanca: Partial<typeof horario> = {}, chave = CHAVE) {
+    api.POST.mockClear();
     api.POST.mockResolvedValue(recusa(500));
-    const primeira = await repetir(horario);
-    expect(primeira).toMatchObject({ onde: "repetir", chave: CHAVE, campos: "2026-12-05|18:00|23:00" });
-    await repetir({ ...horario, campos_da_chave: String((primeira as { campos: string }).campos) });
-    expect(api.POST.mock.calls.map(([, pedido]) => pedido.body.chave)).toEqual([CHAVE, CHAVE]);
+    expect(await enviar({ intencao: "repetir", chave, ...horario, ...mudanca })).toEqual({ erro: ta.erros.indisponivel, onde: "repetir", chave });
+    return api.POST.mock.calls[0]?.[1].body.chave as string;
+  }
+
+  it("o mesmo horário leva sempre a mesma chave, mesmo que nenhuma resposta tenha chegado", async () => {
+    const primeira = await chaveEnviada();
+    expect(primeira).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(await chaveEnviada()).toBe(primeira);
+    // Mudou o horário, a rede caiu, e a pessoa enviou de novo: antes nascia uma chave por envio, e uma cópia por chave.
+    const mudada = await chaveEnviada({ inicio: "19:00" });
+    expect(await chaveEnviada({ inicio: "19:00" })).toBe(mudada);
   });
 
-  it("dia, início ou fim diferentes do que a chave levou ganham chave nova (a cópia antiga não volta no lugar)", async () => {
-    api.POST.mockResolvedValue(recusa(500));
-    const campos = "2026-12-05|18:00|23:00";
-    for (const mudanca of [{ dia: "2026-12-06" }, { inicio: "19:00" }, { fim: "22:00" }]) {
-      api.POST.mockClear();
-      const retorno = await repetir({ ...horario, ...mudanca, campos_da_chave: campos });
-      const enviada = api.POST.mock.calls[0]?.[1].body.chave;
-      expect(enviada).not.toBe(CHAVE);
-      expect(retorno).toMatchObject({ onde: "repetir", chave: enviada });
-    }
+  it("dia, início, fim ou página diferentes ganham chave própria (a cópia antiga não volta no lugar)", async () => {
+    const chaves = [await chaveEnviada(), await chaveEnviada({ dia: "2026-12-06" }), await chaveEnviada({ inicio: "19:00" }), await chaveEnviada({ fim: "22:00" }), await chaveEnviada({}, crypto.randomUUID())];
+    expect(new Set(chaves).size).toBe(5);
   });
 
   it("a recusa por horário inválido não gasta a chave", async () => {
-    const retorno = await repetir({ ...horario, dia: "", campos_da_chave: "2026-12-05|18:00|23:00" });
-    expect(retorno).toMatchObject({ erro: ta.erros.dia, onde: "repetir", chave: CHAVE });
+    expect(await enviar({ intencao: "repetir", chave: CHAVE, ...horario, dia: "" })).toMatchObject({ erro: ta.erros.dia, onde: "repetir", chave: CHAVE });
     expect(api.POST).not.toHaveBeenCalled();
   });
 });
