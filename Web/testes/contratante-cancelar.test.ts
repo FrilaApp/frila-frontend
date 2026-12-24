@@ -6,7 +6,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
 
 const ta = textos.contratante.acoes;
 const VAGA = "de829c0f-b442-445b-95d7-0fb70df2e22e";

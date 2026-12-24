@@ -5,7 +5,7 @@ import { janelaDoPainel, vagasParaATela, type Painel } from "../app/servidor/con
 import { argumentos, CASA, ok, OUTRA_CASA, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
 
 const casas = [
   { id: CASA, nome: "Bar Sintético", papel: "administrador" },
