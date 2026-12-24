@@ -1220,22 +1220,22 @@
         }
       }
     },
-    "A janela da Apple foi fechada e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple, ou exclua mesmo assim.": {
+    "A janela da Apple foi fechada e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A janela da Apple foi fechada e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple, ou exclua mesmo assim."
+            "value": "A janela da Apple foi fechada e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple."
           }
         }
       }
     },
-    "A Apple não confirmou o pedido, e a conta ainda não foi excluída. Tente de novo ou exclua mesmo assim; nesse caso, o Frila pode continuar na lista da sua conta Apple.": {
+    "A Apple não confirmou o pedido e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A Apple não confirmou o pedido, e a conta ainda não foi excluída. Tente de novo ou exclua mesmo assim; nesse caso, o Frila pode continuar na lista da sua conta Apple."
+            "value": "A Apple não confirmou o pedido e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple."
           }
         }
       }

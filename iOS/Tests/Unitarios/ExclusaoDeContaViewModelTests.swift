@@ -382,6 +382,14 @@ struct ExclusaoDeContaViewModelTests {
         return vm
     }
 
+    @Test("Os dois avisos da Apple dizem que a conta não foi excluída, que o Frila pode continuar na lista e como tirar")
+    func textosDosAvisosDaApple() {
+        let resto = " Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple."
+        #expect(TextosExclusaoDeConta.janelaDaAppleFechada == "A janela da Apple foi fechada e a sua conta não foi excluída." + resto)
+        #expect(TextosExclusaoDeConta.erroDaApple == "A Apple não confirmou o pedido e a sua conta não foi excluída." + resto)
+        #expect(!TextosExclusaoDeConta.avisoDaApple.contains("não cancela"))
+    }
+
     @Test("Fechou a janela da Apple: nenhum pedido de exclusão sai e o aviso aparece")
     func janelaFechadaNaoExclui() async {
         let porta = DublePortaExclusao()
