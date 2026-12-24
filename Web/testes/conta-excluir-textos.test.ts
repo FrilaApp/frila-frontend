@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it, vi } from "vitest";
 
-import MinhaConta from "../app/rotas/conta/dados";
 import PublicarEscala from "../app/rotas/contratante/publicar-escala";
 import PublicarVaga from "../app/rotas/contratante/publicar-vaga";
 import { textos } from "../app/textos/pt-BR";
@@ -24,13 +23,6 @@ it("diz o que sai, o que fica e o prazo de cada cópia", () => {
 it("o único administrador lê o que fazer, igual no envio direto e na volta da Apple", () => {
   expect(t.erros.administrador_unico).toMatch(/Torne outra pessoa administradora ou retire os outros membros.*suporte@frilabr\.com/);
   expect(t.voltaDaApple.administrador_unico).toBe(t.erros.administrador_unico);
-});
-
-it("a tela da conta leva aos Termos, à Política (citada acima) e às Regras da Comunidade", () => {
-  const roteador = createMemoryRouter([{ path: "/", element: createElement(MinhaConta as never, { loaderData: { exportar: null } } as never) }]);
-  const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
-  roteador.dispose();
-  for (const pagina of ["termos", "privacidade", "comunidade"]) expect(html).toContain(`href="https://frilabr.com/${pagina}"`);
 });
 
 it.each([

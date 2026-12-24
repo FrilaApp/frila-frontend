@@ -51,10 +51,10 @@ describe("condições de exibição do marketing", () => {
     expect(tudo).not.toContain(p.comoFuncionaCasa.passo6CorpoEquipe);
   });
 
-  it("a resposta sobre os dados leva à página da exclusão, e o rodapé, às Regras da Comunidade", () => {
+  it("a resposta sobre os dados leva à página da exclusão; as Regras da Comunidade seguem fora", () => {
     const tudo = telas(desligado);
     expect(tudo).toMatch(/com os turnos em <a href="https:\/\/frilabr\.com\/excluir-conta"[^>]*>frilabr\.com\/excluir-conta<\/a>\./);
-    expect(tudo).toMatch(/<a href="https:\/\/frilabr\.com\/comunidade"[^>]*>Regras da Comunidade<\/a>/);
+    expect(tudo).not.toContain(p.rodape.comunidade);
     expect(tudo).not.toMatch(/anonimizad|\{link\}/);
   });
 

@@ -8,7 +8,6 @@ export const contaDados = {
   titulo: "Minha conta",
   abrir: "Minha conta: meus dados e exclusão",
   voltar: "Voltar ao início",
-  documentos: "Termos, privacidade e regras",
   dispositivos: {
     titulo: "Dispositivos conectados",
     corpo: "Encerre todas as sessões ativas e revogue os dispositivos lembrados por 30 dias em todos os aparelhos.",

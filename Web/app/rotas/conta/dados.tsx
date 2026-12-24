@@ -107,12 +107,6 @@ export function clientAction({ serverAction }: Route.ClientActionArgs) {
   return avisandoIdaAApple(serverAction);
 }
 
-const DOCUMENTOS = [
-  ["termos", textos.entrar.linkDosTermos],
-  ["privacidade", textos.entrar.linkDaPrivacidade],
-  ["comunidade", textos.publico.rodape.comunidade],
-] as const;
-
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoSecundario = "min-h-12 w-full rounded-controle border border-borda px-4 text-lg font-semibold disabled:opacity-60";
 
@@ -242,14 +236,6 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
           </button>
         </Form>
       </section>
-
-      <nav aria-label={t.documentos} className="flex flex-wrap gap-x-5">
-        {DOCUMENTOS.map(([endereco, nome]) => (
-          <a key={endereco} href={`https://frilabr.com/${endereco}`} target="_blank" rel="noreferrer" className={classeDoLink}>
-            {nome}
-          </a>
-        ))}
-      </nav>
 
       {/* O mesmo Sair do início: se falhar, o /sair leva a /?sair=falhou, que mostra o aviso e oferece tentar de novo. */}
       <Form method="post" action="/sair">
