@@ -1,7 +1,7 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { lerPainel, vagasParaATela } from "../../servidor/contratante/painel";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -39,7 +39,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   // busca confere a vaga de novo antes de deixar chamar.
   const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
   const jaOferecidas = new Set<string>();
-  const cheia = (vagaId: string) => (abertas ?? chamadas).itens.filter((chamada) => chamada.vaga_id === vagaId && chamada.estado === "aberta").length >= CHAMADAS_ABERTAS_POR_VAGA;
+  const conhecidas = juntarChamadas(abertas?.itens ?? [], chamadas.itens);
+  const cheia = (vagaId: string) => conhecidas.filter((chamada) => chamada.vaga_id === vagaId && chamada.estado === "aberta").length >= CHAMADAS_ABERTAS_POR_VAGA;
   const podeChamarOutra = ({ vaga_id, estado, inicio_em }: (typeof chamadas.itens)[number]) => {
     const pode = !jaOferecidas.has(vaga_id) && !cheia(vaga_id) && aindaPodeChamar(inicio_em, agora) && (semNinguem ? semNinguem.has(vaga_id) : PODE_PUBLICAR.has(estado));
     if (pode) jaOferecidas.add(vaga_id);

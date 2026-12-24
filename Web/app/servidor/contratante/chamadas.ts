@@ -66,6 +66,15 @@ export async function lerAbertas(api: Api | null): Promise<{ itens: ChamadaResum
   return leitura.estado === "ok" ? { itens: leitura.itens.filter((chamada) => chamada.estado === "aberta"), completa: !leitura.proximoCursor } : null;
 }
 
+/**
+ * As abertas mais o que a lista geral trouxe, sem repetir. Com mais de 20 abertas na conta, uma antiga pode vir só na
+ * lista geral.
+ */
+export function juntarChamadas(abertas: ChamadaResumo[], geral: ChamadaResumo[]): ChamadaResumo[] {
+  const jaVeio = new Set(abertas.map((chamada) => chamada.id));
+  return [...abertas, ...geral.filter((chamada) => !jaVeio.has(chamada.id))];
+}
+
 /** Só consulta se houver alguma vaga por chamada; se a leitura falhar, a tela segue sem o detalhe. */
 export async function lerVagasPorChamada(
   api: Api | null,
@@ -88,7 +97,7 @@ export async function lerVagasPorChamada(
     if (leuTudo || porChamada.every(achou)) break;
   }
   const abertas = await lendoAbertas;
-  const todas = abertas ? [...abertas.itens, ...chamadas.filter((chamada) => chamada.estado !== "aberta")] : chamadas;
+  const todas = juntarChamadas(abertas?.itens ?? [], chamadas);
   return Object.fromEntries(
     porChamada.map((vaga) => {
       const andamento = andamentoDaChamada(todas, vaga.id);
