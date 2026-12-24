@@ -12,6 +12,8 @@ scripts/gerar-dev-vars.sh   # uma vez: cria o .dev.vars (ignorado pelo git) com 
 node scripts/prova-da-entrada.mjs <endereço> <arquivo do e-mail> <arquivo do código>   # entrada de ponta a ponta no dev
 ```
 
+**Conferido em 24/12/2026:** `npm ci`, `npm run conferir`, `npm run dev` e `scripts/gerar-dev-vars.sh` rodaram com saída 0. **Não conferidos nesse dia:** `node scripts/prova-da-entrada.mjs` (parou no passo do código: a conta de demonstração precisa estar na lista `EMAILS_DE_DEMONSTRACAO` do Worker), `scripts/contrato-traz.sh` (regrava o espelho do contrato) e `npm install --save-exact` (acrescenta dependência).
+
 ## Regras que o agente erra sem ler
 - **React Router v8:** tudo vem de `react-router`. `react-router-dom` e `@remix-run/*` não existem mais (o lint barra).
   Não use `json()` nem `defer()`: o loader devolve o objeto direto. A documentação da versão instalada está em

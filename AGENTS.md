@@ -14,6 +14,8 @@ Scripts/auditoria-de-acessibilidade.sh   # tela nova ou alterada: tamanho padrã
 ```
 Também existem `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-release.sh` e `conferir-contrato-ios.py`; a CI roda todos. Não rode a suíte inteira local. Android: `docs/android/README.md`. Web: `Web/AGENTS.md`.
 
+**Conferido em 24/12/2026:** `gerar-projeto.sh`, `conferir-textos.sh`, `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-contrato-ios.py` e `contrato-em-dia.sh` rodaram com saída 0. **Não conferidos nesse dia:** `xcodebuild build-for-testing`, `xcodebuild test-without-building` e `conferir-release.sh` (a CI os roda em PR que toca `iOS/**`), `auditoria-de-acessibilidade.sh` (pede simulador e tela alterada) e `enviar-testflight.sh` (envia versão ao TestFlight).
+
 **Simulador:** no máximo **2 ligados** por máquina, e um `xcodebuild test` por simulador de cada vez. Desligue ao terminar.
 
 ## Branch, PR e CI
