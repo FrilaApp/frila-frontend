@@ -444,42 +444,6 @@ data class ItemBloqueioDto(
 )
 
 /**
- * Resposta de `/rpc/minha_identidade_status` e de `/rpc/confirmar_envio_verificacao` (schema
- * `StatusVerificacao`, RN14, contrato 0.2.50). `motivo` e `prazo_envio_ate` são nulos sem exigência
- * aberta; o cliente não decide nada a partir do prazo (VP-72).
- */
-@Serializable
-data class StatusVerificacaoDto(
-    @SerialName("status_verificacao") val statusVerificacao: String,
-    @SerialName("motivo") val motivo: String? = null,
-    @SerialName("prazo_envio_ate") val prazoEnvioAte: String? = null,
-    @SerialName("identidade_verificada") val identidadeVerificada: Boolean,
-)
-
-/** Corpo de `POST /rest/v1/rpc/solicitar_upload_verificacao` (RN14): `rg` ou `cnh`. */
-@Serializable
-data class SolicitarUploadVerificacaoDto(
-    @SerialName("documento_tipo") val documentoTipo: String,
-)
-
-/** Uma URL assinada de upload, por parte do documento (`frente`, `verso` ou `selfie`). */
-@Serializable
-data class ParteUploadDto(
-    @SerialName("parte") val parte: String,
-    @SerialName("url") val url: String,
-)
-
-/**
- * Resposta de `/rpc/solicitar_upload_verificacao` (schema `UploadVerificacao`, RN14): URLs
- * assinadas válidas por 2 horas (`expira_em`). A URL é opaca para o cliente (VP-71).
- */
-@Serializable
-data class UploadVerificacaoDto(
-    @SerialName("expira_em") val expiraEm: String,
-    @SerialName("partes") val partes: List<ParteUploadDto>,
-)
-
-/**
  * Corpo de `POST /rest/v1/rpc/denunciar` (RF26, UC17). `chamada_id` é opcional desde o contrato
  * 0.2.71 (CD-S13): associa a denúncia à chamada direta, que precisa existir e envolver o
  * denunciante e o alvo (`422 campo_invalido`, `details: chamada_id`). Sem chamada, o campo NÃO
