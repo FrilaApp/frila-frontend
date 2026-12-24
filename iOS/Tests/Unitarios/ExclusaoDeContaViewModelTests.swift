@@ -232,7 +232,7 @@ struct ExclusaoDeContaViewModelTests {
         #expect(vm.mensagemErro == nil)
     }
 
-    @Test("Lista futura exclui passado, turno em andamento e início atual")
+    @Test("Lista futura exclui passado, turno em andamento, início atual e turno já cancelado")
     func listagemDeTurnosFuturos() async throws {
         let agora = Date(timeIntervalSince1970: 1_700_000_000)
         let relogio = RelogioFixo(agora: agora)
@@ -242,11 +242,14 @@ struct ExclusaoDeContaViewModelTests {
         let turnoIniciandoAgora = criarTurnoDeTeste(inicioEmHoras: 0)
         let turnoFuturo1 = criarTurnoDeTeste(inicioEmHoras: 2, duracaoHoras: 4)  // Fim depois de agora
         let turnoFuturo2 = criarTurnoDeTeste(inicioEmHoras: 24, duracaoHoras: 6) // Mais no futuro
+        let base = criarTurnoDeTeste(inicioEmHoras: 12)
+        let cancelado = Turno(id: base.id, posicaoID: base.posicaoID, vaga: base.vaga, contraparte: base.contraparte,
+                              verificacao: .pendente, valorAcordado: base.valorAcordado, podeAvaliar: false, estado: .cancelada)
 
         let porta = DublePortaExclusao()
         let vm = ExclusaoDeContaViewModel(
             executarExclusao: { try await porta.excluirConta() },
-            buscarTurnos: { [turnoPassado, turnoEmAndamento, turnoIniciandoAgora, turnoFuturo2, turnoFuturo1] },
+            buscarTurnos: { [turnoPassado, turnoEmAndamento, turnoIniciandoAgora, cancelado, turnoFuturo2, turnoFuturo1] },
             relogio: relogio
         )
 
@@ -402,6 +405,28 @@ struct ExclusaoDeContaViewModelTests {
         await vm.confirmarExclusao()
         #expect(vm.exclusaoConcluida)
         #expect(vm.turnosCancelados != nil)
+    }
+
+    @Test("Excluída com a resposta perdida conclui e sai; sem conseguir conferir, a tela não afirma nada")
+    func respostaPerdida() async {
+        let porta = DublePortaExclusao()
+        let saidas = Saidas()
+        porta.resultado = .failure(ContaJaExcluida())
+        let excluida = tela(porta, apple: DubleApple(.success("x")), saidas: saidas)
+        await excluida.confirmarExclusao()
+        #expect(excluida.exclusaoConcluida)
+        #expect(excluida.mensagemErro == nil)
+        #expect(excluida.turnosCancelados == nil)
+        #expect(saidas.quantas == 1)
+
+        let outra = DublePortaExclusao()
+        outra.resultado = .failure(ExclusaoNaoConfirmada())
+        let semResposta = tela(outra, apple: DubleApple(.success("x")), saidas: Saidas())
+        await semResposta.confirmarExclusao()
+        #expect(!semResposta.exclusaoConcluida)
+        #expect(semResposta.mensagemErro == TextosExclusaoDeConta.naoConfirmada)
+        await semResposta.confirmarExclusao()
+        #expect(outra.chamadasExcluir == 2, "dá para tentar de novo")
     }
 
     @Test("Os dois avisos da Apple dizem que a conta não foi excluída, que o Frila pode continuar na lista e como tirar")
