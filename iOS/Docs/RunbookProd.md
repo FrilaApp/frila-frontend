@@ -255,18 +255,18 @@ O cartão #76 pede "alerta de teste chega ao time por e-mail". Opções a avalia
 
 ## 8. Checklist antes de liberar para produção
 
-- [ ] Migrações do `frila-dev` aplicadas no `frila-prod` (a probe `saude` respondeu `HTTP/2 200` em 28/10 via `curl -s -i "$FRILA_SUPABASE_PROD_URL/functions/v1/saude"`, mas a aplicação efetiva de migrações e tabelas em produção é **não verificado** — depende de Matheus/Cauê).
-- [ ] Auth configurado no frila-prod (templates e redirect URLs; SMTP configurado em 20/10 com Resend, mas entrega real de OTP em produção é **não verificado** — depende de Cauê).
-- [ ] Edge Functions do FCM com `service_role` e service account como segredos (funções implementadas no repositório; envio de push em produção é **não verificado** — depende de Cauê com aparelho físico).
-- [ ] `pg_cron` ativo para o despacho (agendamento no banco de produção é **não verificado** — depende de Cauê/Matheus no painel SQL do Supabase).
-- [ ] Catálogo e duas contas de revisão criados em produção (scripts implementados no repositório, mas execução em dev/prod é **não verificado** — depende de Cauê/Matheus).
+- [ ] Migrações do `frila-dev` aplicadas no `frila-prod` (a probe `saude` respondeu `HTTP/2 200` em 28/10 via `curl -s -i "$FRILA_SUPABASE_PROD_URL/functions/v1/saude"`, mas a aplicação efetiva de migrações e tabelas em produção é **não verificado** — depende de um sócio com acesso).
+- [ ] Auth configurado no frila-prod (templates e redirect URLs; SMTP configurado em 20/10 com Resend, mas entrega real de OTP em produção é **não verificado** — depende de um sócio com acesso).
+- [ ] Edge Functions do FCM com `service_role` e service account como segredos (funções implementadas no repositório; envio de push em produção é **não verificado** — depende de um sócio com acesso com aparelho físico).
+- [ ] `pg_cron` ativo para o despacho (agendamento no banco de produção é **não verificado** — depende de um sócio com acesso no painel SQL do Supabase).
+- [ ] Catálogo e duas contas de revisão criados em produção (scripts implementados no repositório, mas execução em dev/prod é **não verificado** — depende de um sócio com acesso).
 - [x] `testflight.yml`: `ESQUEMA_DA_TAG` apontando para `Frila-Prod`.
 - [x] Assinatura manual na CI sem `-allowProvisioningUpdates`: perfis App Store em segredos Base64 e certificado permanente `Apple Distribution` (SHA256 `38e2bde028a40fd58ba637773890076dc42f7b2d50bde0f4499ff08cec5e9f28`) protegido contra revogação indevida.
 - [x] Build Prod compilado e enviado ao TestFlight (comprovado por disparo manual no run 40632099918 em 28/10/2026: `Frila-Prod 0.5.3` enviado com sucesso ao App Store Connect; a execução do `conferir-release.sh` é invocada por `enviar-testflight.sh:202` antes do envio e o passo terminou em sucesso, embora o log da CI não imprima a conferência de forma destacada).
-- [ ] Ensaio de falha no Crashlytics do frila-prod: falha aparece simbolizada (não verificado — depende de ensaio no TestFlight por Cauê).
-- [ ] Push de teste enviado pelo console FCM do frila-prod: notificação chega ao aparelho (não verificado — depende de aparelho físico com Cauê).
-- [ ] Código de entrada por e-mail chega na caixa de entrada (Gmail, iCloud, Outlook) (não verificado — depende de Cauê).
-- [ ] Alerta de teste configurado e chegando ao time por e-mail (não verificado — depende de Cauê).
+- [ ] Ensaio de falha no Crashlytics do frila-prod: falha aparece simbolizada (não verificado — depende de ensaio no TestFlight por um sócio).
+- [ ] Push de teste enviado pelo console FCM do frila-prod: notificação chega ao aparelho (não verificado — depende de aparelho físico).
+- [ ] Código de entrada por e-mail chega na caixa de entrada (Gmail, iCloud, Outlook) (não verificado — depende de um sócio com acesso).
+- [ ] Alerta de teste configurado e chegando ao time por e-mail (não verificado — depende de um sócio com acesso).
 
 ---
 

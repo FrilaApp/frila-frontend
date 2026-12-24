@@ -30,7 +30,7 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 1.8 | Aviso para sair do navegador embutido de rede social | — | | 4 |
 | 1.9 | Instalar na tela de início (PWA), com guia no iPhone | — | | 4 |
 | 1.10 | Casca mínima sem internet (abre e avisa que está sem conexão) | — | | 4 |
-| 1.11 | Passeio guiado na primeira vez | — | esperando a tela (Fabrício) e os textos (CMO) | 5 |
+| 1.11 | Passeio guiado na primeira vez | — | esperando a tela e os textos | 5 |
 
 ## 2. Acesso e conta
 
