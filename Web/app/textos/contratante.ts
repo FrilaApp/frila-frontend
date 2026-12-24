@@ -15,6 +15,11 @@ export const contratante = {
     checkinsPendentes: "Presenças esperando a sua confirmação: {n}",
     posicoes: "{ocupadas} de {total} confirmados",
     candidatos: "Candidatos esperando: {n}",
+    atrasados: "Profissionais atrasados: {n}",
+    republicar: "Lugares para republicar: {n}",
+    // Só no "Ver mais" e no grupo recolhido: no cartão, a frase é `alertaVagaVazia` ou a da chamada.
+    vazias: "Vagas começando com lugar vazio: {n}",
+    semNinguemVendo: "Vagas que ninguém está vendo: {n}",
     alertaVagaVazia: "Começa em breve e ainda tem lugar vazio",
     // Sem a causa: o lugar comum sai no início do turno, e o reaberto por atraso, 1 hora antes do fim. A mesma do Android.
     naoOferecida: "Esta vaga não está mais sendo oferecida.",

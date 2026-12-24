@@ -73,6 +73,12 @@ export type VagaNaTela = {
   oculta: boolean;
   alertaVagaVazia: boolean;
   candidatosPendentes: number;
+  /** Chegadas que esperam a confirmação da casa. */
+  presencasPendentes: number;
+  /** Passaram 15 minutos do início sem check-in: a casa espera, reabre ou encerra. */
+  atrasados: number;
+  /** Quantos lugares o "republicar em urgência" publicaria agora (calculado pelo servidor); 0 = o botão não aparece. */
+  republicavelEmUrgencia: number;
   posicoes: number;
   ocupadas: number;
   /** Nasceu de uma chamada e ninguém foi confirmado: o servidor não a mostra a mais ninguém. Ausente, a origem é a publicação. */
@@ -122,6 +128,7 @@ function rotuloDa({ estado, vaga }: VagaNoPainel, naoOferecida: boolean, ocupada
 
 /** O que a tela do painel mostra de cada vaga, na ordem do início. */
 export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[] {
+  const esperam = new Set(painel.checkins_pendentes);
   return [...painel.vagas]
     .sort((a, b) => a.vaga.inicio_em.localeCompare(b.vaga.inicio_em))
     .map((item) => {
@@ -144,6 +151,9 @@ export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[]
         oculta: item.oculta,
         alertaVagaVazia: item.alerta_vaga_vazia && !naoOferecida && !buscaEncerrou(item),
         candidatosPendentes: item.candidatos_pendentes,
+        presencasPendentes: item.posicoes.filter((posicao) => posicao.turno_id && esperam.has(posicao.turno_id)).length,
+        atrasados: item.posicoes.filter((posicao) => posicao.em_atraso).length,
+        republicavelEmUrgencia: item.republicavel_em_urgencia ?? 0,
         posicoes: item.posicoes.filter((posicao) => posicao.estado !== "cancelada").length,
         ocupadas,
         soPorChamada,
@@ -181,8 +191,6 @@ export type DetalheDaVaga = VagaNaTela & {
   regiao: string;
   modo: VagaNoPainel["modo"];
   lista: PosicaoNaTela[];
-  /** Quantos lugares o "republicar em urgência" publicaria agora (calculado pelo servidor); 0 = o botão não aparece. */
-  republicavelEmUrgencia: number;
 };
 
 /** Cancelar a vaga inteira só faz sentido antes do turno começar, como no iOS: depois disso o servidor responde 409. */
@@ -215,7 +223,6 @@ export function detalheDaVaga(painel: Painel, vagaId: string, agora = new Date()
     local: enderecoNaTela(item.vaga.local),
     regiao: item.vaga.regiao_administrativa,
     modo: item.modo,
-    republicavelEmUrgencia: item.republicavel_em_urgencia ?? 0,
     // Lugar cancelado que ninguém ocupou não diz nada à casa, e não entra na conta de "1 de 2".
     lista: item.posicoes.filter((posicao) => posicao.estado !== "cancelada" || posicao.profissional).map((posicao) => ({
       id: posicao.id,

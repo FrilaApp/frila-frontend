@@ -60,3 +60,14 @@ export function oQueFazerSemNinguem(vaga: VagaPorChamada | null): string | null 
 /** "Republicar 1 lugar" no singular, "Republicar 2 lugares" no plural: cada forma é uma frase do catálogo. */
 export const rotuloDosRestantes = (n: number) =>
   n === 1 ? textos.contratante.acoes.restantesUm : preencher(textos.contratante.acoes.restantes, { n });
+
+/** Os grupos abertos no painel, vindos do endereço: o nome da situação, ou ele com `-mais` para o "Ver mais". O resto não volta. */
+export function dobrasDoEndereco(texto: string | null): string[] {
+  return [...new Set((texto ?? "").split(",").filter((dobra) => /^[a-z_]{1,20}(-mais)?$/.test(dobra)))].slice(0, 12);
+}
+
+/** O pedaço do endereço que guarda os grupos abertos, para a página da vaga devolver o painel como estava. Nada aberto: vazio. */
+export function comDobras(dobras: Iterable<string>): string {
+  const abertas = dobrasDoEndereco([...dobras].sort().join(","));
+  return abertas.length > 0 ? `&abertas=${encodeURIComponent(abertas.join(","))}` : "";
+}
