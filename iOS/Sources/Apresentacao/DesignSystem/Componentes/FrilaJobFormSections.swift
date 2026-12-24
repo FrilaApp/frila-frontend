@@ -750,7 +750,10 @@ struct FrilaJobFormYesNoRow: View {
             height: FrilaGeometry.buttonHeightStandard
         )
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-        .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : Self.controlWidth)
+        .frame(
+            minWidth: dynamicTypeSize.isAccessibilitySize ? nil : Self.controlWidth,
+            maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : Self.controlWidth
+        )
     }
 }
 
