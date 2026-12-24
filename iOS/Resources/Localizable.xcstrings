@@ -7974,13 +7974,13 @@
         }
       }
     },
-    "Nenhum pagamento é feito por fora. O valor combinado é o valor pago no aplicativo.": {
+    "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.": {
       "extractionState": "manual",
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nenhum pagamento é feito por fora. O valor combinado é o valor pago no aplicativo."
+            "value": "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor."
           }
         }
       }
