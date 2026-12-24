@@ -52,9 +52,9 @@ fun TelaContaSuspensa(
     modifier: Modifier = Modifier,
     motivo: String? = null,
     desde: String? = null,
-    contestacao: (@Composable () -> Unit)? = null,
     /** "Excluir conta", antes do "Sair da conta", como no iOS. Quem chama abre a tela de exclusão. Nulo: sem a ação. */
     aoExcluirConta: (() -> Unit)? = null,
+    contestacao: (@Composable () -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
     var confirmarSair by remember { mutableStateOf(false) }

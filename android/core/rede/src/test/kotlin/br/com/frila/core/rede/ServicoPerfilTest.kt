@@ -859,12 +859,16 @@ class ServicoPerfilTest {
     @Test
     fun `excluirConta com a rede caida diz SEM_REDE e nao repete o pedido sozinho`() = runTest {
         val sessao = ArmazenamentoDeSessaoEmMemoria().also { it.salvarSessao(sessaoDe("conta-a")) }
-        val engine = MockEngine { throw java.io.IOException("conexão caiu") }
+        var pedidos = 0
+        val engine = MockEngine {
+            pedidos++
+            throw java.io.IOException("conexão caiu")
+        }
 
         val excecao = runCatching { ServicoPerfil(clienteDe(sessao, engine)).excluirConta("conta-a") }.exceptionOrNull()
 
         assertEquals(CodigoErroAPI.SEM_REDE, (excecao as? ErroDaApi)?.codigo)
-        assertEquals(1, engine.requestHistory.size)
+        assertEquals(1, pedidos)
         assertTrue(sessao.estaAutenticado(), "a conta continua no aparelho")
     }
 }
