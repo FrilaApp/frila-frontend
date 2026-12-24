@@ -650,7 +650,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     id: turnoID, posicaoID: posicaoID, vaga: vaga.resumo,
                     contraparte: perfilPublicoDeExemplo,
                     verificacao: cenario == .turnoNaoVerificadoContratante ? .naoVerificado
-                        : (cenario == .painelContratante || (cenario == .equipeDeConfiancaComMembro || cenario.deChamada) || cenario == .checkinConfirmado || ehCicloContratante || cenario == .servidorAntigo) ? .verificado : .pendente,
+                        : ((cenario == .painelContratante && !Self.presencaPendente) || (cenario == .equipeDeConfiancaComMembro || cenario.deChamada) || cenario == .checkinConfirmado || ehCicloContratante || cenario == .servidorAntigo) ? .verificado : .pendente,
                     valorAcordado: vaga.valor, podeAvaliar: false
                 )
                 if cenario == .posicaoCanceladaComMotivo {
@@ -2928,7 +2928,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     /// Segue `cancelar_posicao` do backend (`20260926060100_exigir_conta_ativa_escrita.sql` e
     /// `privado.cancelar_uma_posicao`): motivo com menos de 3 caracteres é `422 campo_obrigatorio`;
-    /// posição que não existe, `404`; aberta, cumprida ou com check-in, `409 posicao_nao_cancelavel`.
+    /// posição que não existe, `404`; aberta, cumprida ou com check-in, `409 posicao_nao_cancelavel`, com
+    /// `presenca_confirmada` quando a presença foi confirmada ou a saída foi registrada (0.2.136).
     /// Antes do início a vaga ganha uma posição nova; depois, sem check-in, o turno fica descoberto.
     /// Repetir pelo mesmo autor devolve o resultado
     /// original, sem repetir efeitos (0.2.35). Quem cancela é
@@ -2948,6 +2949,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         let agora = relogio.agora
         let turno = turnos[indice]
         let inicio = turno.vaga.periodo.inicio
+        if recusarPelaPresenca || presencaImpedeCancelar(turno) { throw erro("posicao_nao_cancelavel", detalhes: "presenca_confirmada") }
         guard turno.estado != .cumprida, checkins[turno.id] == nil, turno.checkin == nil else {
             throw erro("posicao_nao_cancelavel")
         }
@@ -2962,7 +2964,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
     }
 
     /// Segue `cancelar_vaga` do backend (`20260925020000_cancelamentos.sql`): vaga que não existe
-    /// ou de outra casa é `404`; iniciada, encerrada ou cancelada por outro autor é `409 vaga_encerrada`.
+    /// ou de outra casa é `404`; iniciada, encerrada ou cancelada por outro autor é `409 vaga_encerrada`; com alguém presente
+    /// é `409 posicao_nao_cancelavel` com `presenca_confirmada` (0.2.137).
     /// Repetir pelo mesmo autor devolve o resultado original, sem efeitos novos (0.2.35). As posições
     /// confirmadas caem sem falta e sem reabertura, e as abertas, junto. O `422 perfil_incompativel`
     /// da conta de profissional não é modelado: o dublê não cobra RN25 fora dos cadastros.
@@ -2975,6 +2978,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if let original = vagasCanceladas[id], original.autor == conta?.id { return original.resultado }
         guard vaga.estado != .cancelada, vaga.estado != .encerrada,
               vaga.periodo.inicio > relogio.agora else { throw erro("vaga_encerrada") }
+        if recusarPelaPresenca || turnos.contains(where: { $0.vaga.id == id && presencaImpedeCancelar($0) }) {
+            throw erro("posicao_nao_cancelavel", detalhes: "presenca_confirmada")
+        }
         var confirmadas = 0
         while let turno = turnos.firstIndex(where: { $0.vaga.id == id }) {
             _ = cancelarTurno(em: turno, falta: false, reabrir: false, causa: .estabelecimento, motivo: motivo)
@@ -2991,6 +2997,17 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if let autor = conta?.id { vagasCanceladas[id] = (autor, resultado) }
         return resultado
     }
+
+    /// Para os testes de cancelar: no `painel-contratante` a presença vem verificada antes do início, e assim não se cancela.
+    private static var presencaPendente: Bool { ProcessInfo.processInfo.arguments.contains("-FRILA_PRESENCA_PENDENTE") }
+
+    private func presencaImpedeCancelar(_ turno: Turno) -> Bool {
+        turno.estado != .cumprida
+            && (turno.verificacao == .verificado || checkins[turno.id]?.verificacao == .verificado || checkouts[turno.id] != nil || turno.checkout != nil)
+    }
+
+    /// Teste de tela da recusa com a tela velha: a presença foi confirmada sem que ela soubesse.
+    private var recusarPelaPresenca: Bool { ProcessInfo.processInfo.arguments.contains("-FRILA_PRESENCA_SEM_A_TELA_SABER") }
 
     // MARK: Confiança e direitos
 

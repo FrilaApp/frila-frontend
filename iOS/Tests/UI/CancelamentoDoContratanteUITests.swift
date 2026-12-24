@@ -8,13 +8,26 @@ final class CancelamentoDoContratanteUITests: XCTestCase {
     private let posicaoID = "82000000-0000-0000-0000-000000000002"
     private let vagaID = "40000000-0000-0000-0000-000000000001"
 
-    private func abrir() -> XCUIApplication {
+    private func abrir(_ extras: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-FRILA_SCENARIO", "painel-contratante", "-FRILA_CACHE_VAZIO_UI_TEST"]
+        app.launchArguments = ["-FRILA_SCENARIO", "painel-contratante", "-FRILA_PRESENCA_PENDENTE", "-FRILA_CACHE_VAZIO_UI_TEST"] + extras
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["minhas-vagas"].waitForExistence(timeout: Espera.aparecer))
         return app
+    }
+
+    private func tocarRolando(_ elemento: XCUIElement, em app: XCUIApplication) {
+        XCTAssertTrue(elemento.waitForExistence(timeout: Espera.aparecer))
+        for _ in 0..<10 where !elemento.isHittable { app.swipeUp(velocity: .slow) }
+        tocar(elemento)
+    }
+
+    private func salvarCaptura(_ screenshot: XCUIScreenshot, nome: String) {
+        let anexo = XCTAttachment(screenshot: screenshot)
+        anexo.name = nome
+        anexo.lifetime = .keepAlways
+        add(anexo)
     }
 
     private func escolherMotivoEConfirmar(_ app: XCUIApplication, motivo: String) {
@@ -108,6 +121,32 @@ final class CancelamentoDoContratanteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Encerradas"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Próximas"].exists)
         XCTAssertTrue(app.buttons["republicar-vaga-\(vagaID)"].waitForExistence(timeout: Espera.aparecer))
+    }
+
+    /// A presença foi confirmada sem a tela saber: cada recusa diz o motivo; a do turno também diz onde pedir ajuda.
+    func testComAPresencaConfirmadaARecusaDizPorQue() {
+        let app = abrir(["-FRILA_PRESENCA_SEM_A_TELA_SABER"])
+        tocar(app.buttons["vaga-contratante-\(vagaID)"])
+        XCTAssertTrue(app.descendants(matching: .any)["detalhe-vaga-contratante"].waitForExistence(timeout: Espera.aparecer))
+
+        tocarRolando(app.buttons["cancelar-posicao-\(posicaoID)"], em: app)
+        escolherMotivoEConfirmar(app, motivo: "movimentoMenor")
+        let recusa = app.descendants(matching: .any)["recusa-do-cancelamento"].firstMatch
+        XCTAssertTrue(recusa.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(recusa.label.contains("Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Em caso de perigo, ligue 190."), recusa.label)
+        XCTAssertEqual(app.staticTexts["ajuda-na-recusa"].label, "Se houve um problema, toque em \"Ajuda no turno\".")
+        salvarCaptura(app.screenshot(), nome: "recusa-cancelar-casa-turno.png")
+        tocar(app.buttons["botao-ajuda-na-recusa"])
+        XCTAssertTrue(app.descendants(matching: .any)["folha-suporte-turno"].waitForExistence(timeout: Espera.aparecer))
+        tocar(app.buttons["botao-fechar-suporte"])
+        tocar(app.buttons["fechar-cancelamento"])
+
+        tocarRolando(app.buttons["cancelar-vaga-\(vagaID)"], em: app)
+        escolherMotivoEConfirmar(app, motivo: "mudancaDePlanos")
+        XCTAssertTrue(recusa.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(recusa.label.contains("Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada."), recusa.label)
+        XCTAssertFalse(app.buttons["confirmar-cancelamento"].exists)
+        salvarCaptura(app.screenshot(), nome: "recusa-cancelar-casa-vaga.png")
     }
 
     func testVoltarNaFolhaNaoCancelaNada() {

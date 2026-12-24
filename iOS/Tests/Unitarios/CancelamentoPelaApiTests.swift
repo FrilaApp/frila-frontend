@@ -193,18 +193,20 @@ struct CancelamentoPelaApiTests {
         let turno = try #require(try await api.meusTurnos().first)
         _ = try await api.fazerCheckin(turnoID: turno.id, distanciaMetros: distancia, registradoEm: agora)
         let antes = try await api.meusTurnos()
-        #expect(try #require(antes.first).checkin != nil)
-        await #expect(throws: ErroDaApi(codigo: .posicaoNaoCancelavel)) {
+        let presente = try #require(antes.first)
+        #expect(presente.checkin != nil)
+        // Confirmada a presença, o servidor diz o motivo (0.2.136).
+        await #expect(throws: ErroDaApi(codigo: .posicaoNaoCancelavel, detalhes: presente.verificacao == .verificado ? "presenca_confirmada" : nil)) {
             try await api.cancelarPosicao(id: turno.posicaoID, motivo: "Imprevisto pessoal")
         }
         #expect(try await api.meusTurnos() == antes)
     }
 
-    @Test("Turno cumprido continua respondendo 409")
+    @Test("Turno feito, com a presença confirmada, continua respondendo 409")
     func turnoCumprido() async throws {
         let api = ApiClienteEmMemoria(cenario: .turnoEncerradoVerificado, relogio: RelogioFixo(agora: agora))
         let turno = try #require(try await api.meusTurnos().first)
-        await #expect(throws: ErroDaApi(codigo: .posicaoNaoCancelavel)) {
+        await #expect(throws: ErroDaApi(codigo: .posicaoNaoCancelavel, detalhes: "presenca_confirmada")) {
             try await api.cancelarPosicao(id: turno.posicaoID, motivo: "Imprevisto pessoal")
         }
     }

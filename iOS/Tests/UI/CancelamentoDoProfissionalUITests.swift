@@ -127,6 +127,52 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["denunciar"].waitForExistence(timeout: Espera.aparecer))
     }
 
+    /// A presença foi confirmada sem a tela saber: a recusa diz o motivo, que ninguém é obrigado a ficar, e onde pedir ajuda.
+    func testComAPresencaConfirmadaARecusaDizPorQueEOfereceAjuda() {
+        let app = abrirTurno(cenario: "turno-confirmado-perto", extras: ["-FRILA_PRESENCA_SEM_A_TELA_SABER"])
+        _ = abrirFolha(app)
+        tocar(app.buttons["motivo-imprevistoPessoal"])
+        tocar(app.buttons["confirmar-cancelamento"])
+
+        let recusa = app.descendants(matching: .any)["recusa-do-cancelamento"].firstMatch
+        XCTAssertTrue(recusa.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(recusa.label.contains("Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190."), recusa.label)
+        XCTAssertEqual(app.staticTexts["ajuda-na-recusa"].label, "Se houve um problema, toque em \"Ajuda no turno\".")
+        XCTAssertFalse(app.buttons["confirmar-cancelamento"].exists, "tentar de novo não muda a resposta")
+        salvarCaptura(app.screenshot(), nome: "recusa-cancelar-profissional.png")
+
+        let ajuda = app.buttons["botao-ajuda-na-recusa"]
+        XCTAssertEqual(ajuda.label, "Ajuda no turno")
+        tocar(ajuda)
+        XCTAssertTrue(app.descendants(matching: .any)["folha-suporte-turno"].waitForExistence(timeout: Espera.aparecer))
+        tocar(app.buttons["botao-fechar-suporte"])
+        tocar(app.buttons["fechar-cancelamento"])
+        XCTAssertEqual(app.staticTexts["estado-do-turno"].label, "Turno confirmado")
+    }
+
+    /// Com a letra máxima, a recusa inteira, a ajuda e o "Fechar" se alcançam rolando.
+    func testARecusaSeLeInteiraComALetraMaxima() {
+        let app = abrirTurno(cenario: "turno-confirmado-perto", extras: [
+            "-FRILA_PRESENCA_SEM_A_TELA_SABER", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
+        ])
+        _ = abrirFolha(app)
+        tocarRolando(app.buttons["motivo-imprevistoPessoal"], em: app)
+        tocarRolando(app.buttons["confirmar-cancelamento"], em: app)
+        let recusa = app.descendants(matching: .any)["recusa-do-cancelamento"].firstMatch
+        XCTAssertTrue(recusa.waitForExistence(timeout: Espera.aparecer))
+        let janela = app.windows.firstMatch.frame
+        XCTAssertTrue(recusa.frame.minX >= janela.minX && recusa.frame.maxX <= janela.maxX, "\(recusa.frame)")
+        salvarCaptura(app.screenshot(), nome: "recusa-cancelar-ax5-comeco.png")
+        for _ in 0..<12 where recusa.frame.maxY > janela.maxY - 20 { app.swipeUp(velocity: .slow) }
+        XCTAssertLessThanOrEqual(recusa.frame.maxY, janela.maxY, "o fim da frase aparece")
+        salvarCaptura(app.screenshot(), nome: "recusa-cancelar-ax5-fim.png")
+        rolar(ate: app.buttons["botao-ajuda-na-recusa"], em: app)
+        XCTAssertTrue(app.buttons["botao-ajuda-na-recusa"].isHittable)
+        rolar(ate: app.buttons["fechar-cancelamento"], em: app)
+        tocar(app.buttons["fechar-cancelamento"])
+        XCTAssertTrue(app.navigationBars["Meu turno"].waitForExistence(timeout: Espera.aparecer))
+    }
+
     func testVoltarFechaAFolhaSemCancelar() {
         let app = abrirTurno(cenario: "turno-confirmado-longe")
         _ = abrirFolha(app)

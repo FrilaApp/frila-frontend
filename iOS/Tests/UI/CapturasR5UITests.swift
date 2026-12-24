@@ -126,7 +126,7 @@ final class CapturasR5UITests: XCTestCase {
     }
 
     private func cancelarVaga(ax5: Bool) {
-        let app = iniciar(["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "painel-contratante", "-FRILA_CAPTURA", "vaga-aberta"], ax5: ax5)
+        let app = iniciar(["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "painel-contratante", "-FRILA_PRESENCA_PENDENTE", "-FRILA_CAPTURA", "vaga-aberta"], ax5: ax5)
         XCTAssertTrue(app.descendants(matching: .any)["detalhe-vaga-contratante"].waitForExistence(timeout: 15))
         let cancelar = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'cancelar-vaga-'")).firstMatch
         XCTAssertTrue(cancelar.waitForExistence(timeout: Espera.aparecer))
