@@ -13,6 +13,8 @@ import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-ap
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chave = vi.hoisted(() => ({ ligada: true }));
+const ambiente = vi.hoisted(() => ({}) as { PARAR_DE_PROCURAR?: string });
+vi.mock("cloudflare:workers", () => ({ env: ambiente }));
 vi.mock("../app/servidor/eventos", () => ({ registrarEvento: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false, avisoDoBloqueioLigado: () => true, pararDeProcurarLigado: () => chave.ligada }));
 
@@ -21,7 +23,7 @@ const TURNO = "b027f000-0000-4000-8000-0000000000e1";
 const POSICAO = "b027f000-0000-4000-8000-0000000000f1";
 const PAROU = "A casa parou de procurar gente para esta vaga.";
 const PRESENCA = "Alguém já está com a presença confirmada. A vaga não pode mais ser cancelada.";
-const COMECOU = "Esta vaga já começou ou já acabou e não pode mais ser cancelada.";
+const COMECOU = "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.";
 const PODE_PARAR = "Você pode parar de procurar gente para os lugares vazios.";
 const daqui = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
 const lugar = (estado: string, nome?: string, verificacao: string | null = null) => ({ id: crypto.randomUUID(), estado, profissional: nome ? { nome } : null, turno_id: nome ? TURNO : null, verificacao, em_atraso: false, a_caminho_em: null, cancelamento: null });
@@ -85,6 +87,17 @@ describe("o envio", () => {
     expect(await redirecionamento(enviar({ intencao: "parar" }))).toBe(`/painel/vagas/${VAGA}?casa=${CASA}`);
     expect(api.POST.mock.calls[0]?.[0]).toBe("/rpc/parar_de_procurar");
     expect(api.POST.mock.calls[0]?.[1].body).toEqual({ vaga_id: VAGA });
+  });
+
+  it("repetido (toque duplo, ou outra pessoa da casa parou antes): segue igual, sem erro, e a tela diz uma vez só", async () => {
+    const parou = daqui(-0.5);
+    // O servidor devolve 200 com a hora da primeira vez.
+    api.POST.mockImplementation(async () => ok({ vaga_id: VAGA, estado: "preenchida", busca_encerrada_em: parou }));
+    for (let vez = 0; vez < 2; vez++) expect(await redirecionamento(enviar({ intencao: "parar" }))).toBe(`/painel/vagas/${VAGA}?casa=${CASA}`);
+    expect(api.POST).toHaveBeenCalledTimes(2);
+    const tela = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana"), lugar("cancelada")], estado: "preenchida", parou });
+    expect(tela.split(PAROU)).toHaveLength(2);
+    expect(tela).not.toMatch(BOTAO);
   });
 
   it.each([
@@ -190,6 +203,17 @@ describe("a chave PARAR_DE_PROCURAR", () => {
     expect(await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado")], estado: "preenchida" })).toContain(CANCELAR);
     expect(await enviar({ intencao: "parar" })).toMatchObject({ onde: "parar" });
     expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("a leitura da chave: só 'ligado' liga; ausente, como em producao, é desligada", async () => {
+    const { pararDeProcurarLigado } = await vi.importActual<typeof import("../app/servidor/deste-ambiente")>("../app/servidor/deste-ambiente");
+    expect(ambiente).not.toHaveProperty("PARAR_DE_PROCURAR");
+    expect(pararDeProcurarLigado()).toBe(false);
+    for (const [valor, liga] of [["ligado", true], ["", false], ["1", false], ["desligado", false]] as const) {
+      ambiente.PARAR_DE_PROCURAR = valor;
+      expect(pararDeProcurarLigado(), valor).toBe(liga);
+    }
+    delete ambiente.PARAR_DE_PROCURAR;
   });
 
   it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {

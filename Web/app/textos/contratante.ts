@@ -194,7 +194,7 @@ export const contratante = {
       motivo_curto: "Escreva o motivo, com pelo menos 3 letras.",
       motivo_recusado: "Este motivo não pode ser publicado. Reescreva.",
       presenca_confirmada: "Alguém já está com a presença confirmada. A vaga não pode mais ser cancelada.",
-      vaga_encerrada: "Esta vaga já começou ou já acabou e não pode mais ser cancelada.",
+      vaga_encerrada: "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.",
       ja_acabou: "Esta vaga já acabou.",
       perfil_incompativel: "Esta área é de quem contrata. A sua conta é de profissional.",
       nao_encontrada: "Esta vaga não existe mais.",
