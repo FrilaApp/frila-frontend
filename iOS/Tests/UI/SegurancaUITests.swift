@@ -106,6 +106,7 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertTrue(aviso.label.contains("180 (Central de Atendimento à Mulher)"))
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         trazerParaATela(relato, em: app)
+        rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
         relato.tap()
         relato.typeText("Relato de risco ocorrido no estabelecimento.")
         trazerParaATela(enviar, em: app)
@@ -274,6 +275,7 @@ final class SegurancaUITests: XCTestCase {
 
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         trazerParaATela(relato, em: app)
+        rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
         relato.tap()
         let recolherTeclado = app.buttons["recolher-teclado"]
         if recolherTeclado.waitForExistence(timeout: 2) {
@@ -344,6 +346,7 @@ final class SegurancaUITests: XCTestCase {
 
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         trazerParaATela(relato, em: app)
+        rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
         relato.tap()
         let recolherTeclado = app.buttons["recolher-teclado"]
         if recolherTeclado.waitForExistence(timeout: 2) {

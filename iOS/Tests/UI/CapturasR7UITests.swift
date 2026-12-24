@@ -197,6 +197,7 @@ final class CapturasR7UITests: XCTestCase {
 
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         rolarAteVer(relato, em: app)
+        rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
         relato.tap()
         relato.typeText("Relato de risco ocorrido no estabelecimento.")
         tocarFechandoTeclado(enviar, em: app)
