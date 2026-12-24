@@ -58,6 +58,12 @@ private final class ApiDoCandidato: ApiClienteEncaminhador, @unchecked Sendable 
     }
 }
 
+private actor RespostasEmFila {
+    private var fila: [Result<[Turno], ErroDaApi>]
+    init(_ fila: [Result<[Turno], ErroDaApi>]) { self.fila = fila }
+    func proxima() throws -> [Turno] { try fila.removeFirst().get() }
+}
+
 /// A conta de profissional de um cenário do dublê, com a vaga de seleção dele.
 @MainActor
 private struct Cena {
@@ -549,6 +555,31 @@ struct CandidaturaEmSelecaoTests {
             await outra.conferirCandidatura()
             #expect(outra.turnoConfirmado == nil)
         }
+    }
+
+    @Test("Cancelado o turno em outra aba, a volta ao detalhe deixa de dizer que a pessoa está confirmada")
+    func voltaAoDetalheConfereDeNovo() async throws {
+        let api = ApiClienteEmMemoria(cenario: .turnoConfirmadoLonge)
+        let turno = try #require(try await api.meusTurnos().first)
+        let vaga = try await api.detalheDaVaga(id: turno.vaga.id)
+        let vm = CandidaturaViewModel(vaga: vaga, candidatar: { try await api.candidatar(vagaID: $0) }, meusTurnos: { try await api.meusTurnos() })
+        await vm.conferirCandidatura()
+        #expect(vm.turnoConfirmado == turno.id)
+        _ = try await api.cancelarPosicao(id: turno.posicaoID, motivo: "Imprevisto pessoal")
+        await vm.conferirCandidatura()
+        #expect(vm.turnoConfirmado == nil)
+    }
+
+    @Test("Sem internet na volta, o detalhe mantém o que já sabia")
+    func voltaSemInternetMantemOConfirmado() async throws {
+        let api = ApiClienteEmMemoria(cenario: .turnoConfirmadoLonge)
+        let turno = try #require(try await api.meusTurnos().first)
+        let vaga = try await api.detalheDaVaga(id: turno.vaga.id)
+        let respostas = RespostasEmFila([.success([turno]), .failure(ErroDaApi(codigo: .semRede))])
+        let vm = CandidaturaViewModel(vaga: vaga, candidatar: { try await api.candidatar(vagaID: $0) }, meusTurnos: { try await respostas.proxima() })
+        await vm.conferirCandidatura()
+        await vm.conferirCandidatura()
+        #expect(vm.turnoConfirmado == turno.id)
     }
 
     @Test("A candidatura recusada ou expirada vem antes do turno: um turno antigo da conta na mesma vaga não toma o lugar da explicação", arguments: [
