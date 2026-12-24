@@ -1,11 +1,14 @@
-import { RouterContextProvider } from "react-router";
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
 import { distanciaEmMetros } from "../app/rotas/profissional/localizacao";
-import { action as agirNoTurno } from "../app/rotas/profissional/turno";
+import DetalheDoTurno, { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/profissional/turno";
 import { criarApi } from "../app/servidor/api";
 import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from "../app/servidor/profissional/presenca";
+import { textos } from "../app/textos/pt-BR";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const TURNO_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
@@ -27,7 +30,7 @@ const recusa = (status: number, code: string, details: string | null = null) => 
 
 describe("presença (servidor)", () => {
   it("chegada: manda só turno, distância e a hora do servidor; nada de sinais nem coordenada", async () => {
-    const { api, pedidos } = apiQueResponde(() => Response.json({ ...registro("pendente"), codigo_exigido: true }));
+    const { api, pedidos } = apiQueResponde(() => Response.json({ ...registro("pendente"), codigo_exigido: true, codigo_disponivel: true }));
     const antes = Date.now();
     expect(await marcarChegada(api, TURNO_ID, 30)).toEqual({ ok: true, verificado: false });
     const corpo = (await pedidos[0]?.json()) as Record<string, unknown>;
@@ -128,5 +131,67 @@ describe("tela do turno: presença", () => {
     expect(await agirNoTurno(argumentos({ intencao: "validar", turno_id: TURNO_ID, codigo: "482913", distancia_m: "80" }))).toEqual({
       presenca: "fora_do_raio",
     });
+  });
+});
+
+describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => {
+  const instante = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
+  const turno = {
+    id: TURNO_ID, posicao_id: "p", valor_acordado_centavos: 15000, estado: "confirmada", pode_avaliar: false, a_caminho_em: null, checkin_em: instante(0), checkout_em: null, verificacao: "pendente",
+    vaga: { funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: instante(0.5), fim_em: instante(5), ponto: { latitude: -15.79, longitude: -47.88 } },
+    contraparte: { id: "c", nome: "Casa Sintética" },
+  };
+  async function tela(mudancas: Record<string, unknown> = {}) {
+    api.GET.mockResolvedValue(ok([{ ...turno, ...mudancas }]));
+    const loaderData = await carregarTurno(argumentos({}));
+    const roteador = createMemoryRouter([{ path: "/", element: createElement(DetalheDoTurno as unknown as ComponentType<never>, { loaderData } as never) }]);
+    const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+    roteador.dispose();
+    return html.split("</form>").filter((formulario) => formulario.includes('name="intencao" value="chegar"'));
+  }
+
+  it("com o código pendente, a chegada pode ser registrada de novo, com nova leitura da distância", async () => {
+    const [deNovo, ...outros] = await tela();
+    expect(outros).toEqual([]);
+    expect(deNovo).toContain(textos.profissional.turno.chegarDeNovo);
+    expect(deNovo).toContain('name="distancia_m"');
+    expect(deNovo).toContain(`name="turno_id" value="${TURNO_ID}"`);
+  });
+
+  it("depois do fim do turno o botão some: o servidor recusaria por fora do horário", async () => {
+    expect(await tela({ vaga: { ...turno.vaga, inicio_em: instante(-5), fim_em: instante(-0.1) } })).toEqual([]);
+  });
+
+  it("de novo sem localização: não vai ao servidor, para não apagar a chegada boa, e diz por quê", async () => {
+    const [deNovo] = await tela();
+    expect(deNovo).toContain('name="de_novo" value="sim"');
+    for (const distancia_m of ["", "abc"]) {
+      expect(await agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m }))).toEqual({ presenca: "sem_localizacao" });
+    }
+    expect(api.POST).not.toHaveBeenCalled();
+    // A primeira chegada segue indo sem distância: ela registra a hora, e a casa pode confirmar à mão.
+    api.POST.mockResolvedValueOnce(ok({ ...registro("pendente"), codigo_exigido: true }));
+    await agirNoTurno(argumentos({ intencao: "chegar", turno_id: TURNO_ID, distancia_m: "" }));
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("chegada que não libera o código (longe): não manda digitar o código; perto, manda", async () => {
+    const chegar = async (mudancas: Record<string, unknown>) => {
+      api.POST.mockResolvedValueOnce(ok({ ...registro("pendente"), codigo_exigido: true, ...mudancas }));
+      return agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m: "5000" }));
+    };
+    expect(await chegar({})).toEqual({ presenca: "chegada_sem_codigo" });
+    expect(await chegar({ codigo_disponivel: false })).toEqual({ presenca: "chegada_sem_codigo" });
+    expect(await chegar({ codigo_disponivel: true })).toEqual({ presenca: "chegada" });
+    const aviso = textos.profissional.turno.presenca.chegada_sem_codigo;
+    expect(aviso).toContain(textos.profissional.turno.chegarDeNovo);
+    expect(aviso).not.toMatch(/digite/i);
+  });
+
+  it("antes da chegada há um Cheguei só; com a presença confirmada, nenhum", async () => {
+    const antes = await tela({ checkin_em: null });
+    expect(antes).toHaveLength(1);
+    expect(antes[0]).not.toContain(textos.profissional.turno.chegarDeNovo);
+    expect(await tela({ verificacao: "verificado" })).toEqual([]);
   });
 });

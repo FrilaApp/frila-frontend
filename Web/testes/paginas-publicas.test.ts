@@ -59,3 +59,63 @@ describe("condições de exibição do marketing", () => {
     expect(html(createElement(InicioPublico, { condicoes: comLink }))).toContain('href="https://apps.apple.com/br/app/frila/id1"');
   });
 });
+
+describe("as páginas públicas só prometem o que o Frila faz", () => {
+  const tudo = telas(ligado);
+
+  it("endereço: os textos não dizem quando ele aparece; a vaga mostra a região", () => {
+    expect(p.comoFuncionaProfissional.passo3Corpo).toBe("Cada vaga mostra a casa, a função, a região, a data, o horário e o valor do turno.");
+    expect(tudo).not.toMatch(/depois que o turno é confirmado/i);
+    expect(tudo).not.toMatch(/endereço completo antes de se candidatar/i);
+    expect(tudo).not.toMatch(/endereço aparece/i);
+  });
+
+  it("entrada: e-mail e senha, com código em aparelho não lembrado; nunca sem senha", () => {
+    expect(tudo).not.toMatch(/sem senha/i);
+    expect(p.perguntas.entrarResposta).toMatch(/e-mail e senha.*aparelho que o Frila ainda não lembra.*código de 6 dígitos/);
+    for (const passo1 of [p.comoFuncionaCasa.passo1Corpo, p.comoFuncionaProfissional.passo1Corpo]) expect(passo1).toMatch(/e-mail e senha/);
+  });
+
+  it("funções: só as que estão no catálogo do servidor (não há caixa)", () => {
+    expect(tudo).not.toMatch(/\bcaixa\b/i);
+  });
+
+  it("sem prioridade da equipe, sem presença por localização e sem promessa de pagamento", () => {
+    expect(JSON.stringify(p)).not.toMatch(/prioridade|geolocaliz|aproximação|garant|pagamento/i);
+  });
+
+  it("aviso de vaga: função, 15 km e horário; a lista mostra todas as vagas abertas", () => {
+    expect(p.perguntas.vagaResposta).toMatch(/função.*15 km.*horário.*lista/s);
+  });
+
+  it("localização: também é lida no cadastro da casa", () => {
+    expect(p.perguntas.localizacaoResposta).toMatch(/presença ou a saída.*cadastro da casa/);
+  });
+
+  it("denúncia: pelos detalhes do turno (a web não tem denúncia no perfil)", () => {
+    expect(p.perguntas.problemaResposta).not.toMatch(/perfil/);
+    expect(tudo).not.toMatch(/nos detalhes do turno ou no perfil/i);
+  });
+
+  it("imprevisto: reabrir a vaga depois de 15 minutos, faltando mais de 1 hora para o fim", () => {
+    expect(p.comoFuncionaCasa.imprevistoCorpo).toMatch(/15 minutos.*mais de 1 hora para o fim/);
+    expect(tudo).not.toMatch(/Se alguém faltar ou atrasar, você libera o lugar/i);
+  });
+
+  it("seleção: só para turnos que começam daqui a mais de 24 horas", () => {
+    for (const texto of [p.comoFuncionaCasa.passo3Corpo, p.perguntas.modosResposta]) expect(texto).toMatch(/mais de 24 horas/);
+  });
+
+  it("ponto base não é chamado de endereço", () => {
+    expect(p.comoFuncionaProfissional.passo2Corpo).toMatch(/ponto base/);
+    expect(tudo).not.toMatch(/o endereço de onde/i);
+  });
+
+  it("chamada direta: não vem só das casas onde a pessoa já trabalhou", () => {
+    expect(tudo).not.toMatch(/Receba chamadas das casas onde você já trabalhou/i);
+  });
+
+  it("avaliação: só com a presença confirmada", () => {
+    expect(p.perguntas.avaliacaoResposta).toMatch(/presença confirmada/);
+  });
+});

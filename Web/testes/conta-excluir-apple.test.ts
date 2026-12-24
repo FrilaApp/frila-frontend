@@ -244,7 +244,10 @@ describe("excluir com Apple: a volta", () => {
   ])("%s: não apaga a sessão e diz o motivo", async (_caso, falha, motivo) => {
     mundo.funcoes.POST.mockImplementation(falha);
     const { state, cookie } = await ida();
-    const r = await voltar(`?code=${CODIGO}&state=${state}`, { cookie });
+    // Sem resposta, a web espera o servidor acabar (12 s) antes de conferir a conta: aqui essa espera passa na hora.
+    const relogio = setTimeout;
+    const espera = vi.spyOn(globalThis, "setTimeout").mockImplementation(((seguir: () => void, ms = 0) => relogio(seguir, ms > 5000 ? 0 : ms)) as typeof setTimeout);
+    const r = await voltar(`?code=${CODIGO}&state=${state}`, { cookie }).finally(() => espera.mockRestore());
     expect(r.headers.get("Location")).toBe(`/conta?apple=${motivo}#excluir`);
     expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
   });

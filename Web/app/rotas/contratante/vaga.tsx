@@ -48,6 +48,8 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     candidatos: candidatos?.estado === "ok" ? candidatosParaATela(candidatos.candidatos) : null,
     candidatosIndisponiveis: comCandidatos && candidatos?.estado !== "ok",
     escolhido: endereco.searchParams.get("escolhido") === "1",
+    // Só vira link se for um turno desta vaga: o endereço pode ter sido escrito à mão.
+    turnoEscolhido: vaga.lista.find((posicao) => posicao.turnoId !== null && posicao.turnoId === endereco.searchParams.get("turno"))?.turnoId ?? null,
     cancelada: endereco.searchParams.get("cancelada") === "1",
     podeCancelar: podeCancelarVaga(vaga, agora),
     // Uma chave por formulário de republicação: o reenvio devolve a mesma vaga nova.
@@ -104,7 +106,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   const candidatura = campo("candidatura_id");
   if (!ehUuid(candidatura)) return { erro: t.erros.formularioVelho, onde: "escolher" };
   const escolha = await escolherCandidato(api, candidatura);
-  if (escolha.ok) throw redirect(`${aqui}&escolhido=1`);
+  if (escolha.ok) throw redirect(`${aqui}&escolhido=1${ehUuid(escolha.turnoId) ? `&turno=${escolha.turnoId}` : ""}`);
   if (escolha.motivo === "sem_sessao") throw redirect("/entrar");
   return { erro: t.erros[escolha.motivo], onde: "escolher" };
 }
@@ -146,6 +148,11 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
       </header>
 
       {loaderData.escolhido ? <p role="status" className="font-semibold">{t.escolhido}</p> : null}
+      {loaderData.escolhido && loaderData.turnoEscolhido ? (
+        <Link to={`/casa/turnos/${loaderData.turnoEscolhido}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+          {textos.contratanteTurno.turno.titulo}
+        </Link>
+      ) : null}
       {loaderData.cancelada ? <p role="status" className="font-semibold">{ta.cancelada}</p> : null}
       {actionData?.onde === "escolher" ? <p role="alert" className="font-semibold">{actionData.erro}</p> : null}
 
@@ -157,7 +164,13 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           {vaga.lista.map((posicao) => (
             <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
               <p className="flex flex-wrap justify-between gap-2">
-                <strong>{posicao.profissional ?? t.vazia}</strong>
+                {posicao.profissional && posicao.turnoId ? (
+                  <Link to={`/casa/turnos/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
+                    {posicao.profissional}
+                  </Link>
+                ) : (
+                  <strong>{posicao.profissional ?? t.vazia}</strong>
+                )}
                 <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
               </p>
               {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}

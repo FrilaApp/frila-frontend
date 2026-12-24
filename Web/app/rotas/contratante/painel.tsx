@@ -2,7 +2,7 @@ import { Link, redirect } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerPainel, porSituacao, vagasParaATela } from "../../servidor/contratante/painel";
-import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/painel";
@@ -36,6 +36,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     grupos: porSituacao(vagasParaATela(painel.painel)),
     checkinsPendentes: painel.painel.checkins_pendentes.length,
     publicada: endereco.searchParams.get("publicada") === "1",
+    profissionaisLigado: profissionaisDaCasaLigado(),
   } as const;
 }
 
@@ -86,12 +87,20 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
       <Link to={`/painel/publicar?casa=${casa.id}`} className={classeDoBotao}>
         {t.publicar}
       </Link>
+      <Link to={`/casa/turnos?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+        {textos.contratanteTurno.lista.titulo}
+      </Link>
       <Link to={`/painel/escala?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
         {textos.contratanteEscala.abrir}
       </Link>
       <Link to={`/casa/busca?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
         {textos.contratanteBusca.abrir}
       </Link>
+      {loaderData.profissionaisLigado ? (
+        <Link to={`/casa/profissionais?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+          {textos.contratanteProfissionais.abrir}
+        </Link>
+      ) : null}
       <Link to={`/casa/membros?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
         {textos.contratanteMembros.abrir}
       </Link>

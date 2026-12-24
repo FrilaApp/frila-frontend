@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import {
@@ -122,6 +123,7 @@ const VAZIO: ValoresDaVaga = {
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PublicarVaga({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
+  const formulario = useFocoNoErro(actionData);
   const erros = actionData?.erros ?? {};
   const valores = actionData?.valores ?? VAZIO;
   const { casa, grupos } = loaderData;
@@ -143,7 +145,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <Form method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
         <Aviso id="erro-geral" texto={erros.geral} />

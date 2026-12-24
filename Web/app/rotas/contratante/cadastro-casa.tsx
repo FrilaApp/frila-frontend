@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerRegioes } from "../../servidor/contratante/busca";
 import { type CampoDaCasa, cadastrarCasa, lerFormularioDaCasa, lerPonto, TIPOS, type ValoresDaCasa, valoresDoFormulario } from "../../servidor/contratante/cadastro-casa";
 import { lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -73,6 +74,7 @@ const sobre = (erros: Erros, campo: CampoDaCasa, ajuda?: string) => ({
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function CadastroDaCasa({ loaderData, actionData }: Route.ComponentProps) {
   const salvando = useNavigation().state !== "idle";
+  const formulario = useFocoNoErro(actionData);
   const erros: Erros = actionData?.erros ?? {};
   const valores = actionData?.valores ?? VAZIO;
   // Depois de uma recusa, o ponto lido no toque volta ao formulário (é o mesmo, não uma leitura nova).
@@ -98,7 +100,7 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {loaderData.regioes.length === 0 ? <p role="status">{t.erros.regioes}</p> : null}
 
-      <Form method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         <Aviso id="erro-geral" texto={erros.geral} />
 
         <label className={classeDoRotulo}>
