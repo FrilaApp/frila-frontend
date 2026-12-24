@@ -257,6 +257,24 @@ class ExclusaoDeContaViewModelTest {
     }
 
     @Test
+    fun `depois de um pedido sem confirmacao, ficar sem internet nao vira conta nao excluida`() = runBlocking {
+        val falhas = ArrayDeque(listOf(prazoVencido, erro(CodigoErroAPI.SEM_REDE), erro(CodigoErroAPI.ADMINISTRADOR_UNICO), erro(CodigoErroAPI.SEM_REDE)))
+        val vm = ExclusaoDeContaViewModel(
+            excluir = { throw falhas.removeFirst() },
+            conferirConta = { SituacaoDaConta.DESCONHECIDA },
+            esperar = { },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.alterarConfirmacao(true)
+        suspend fun tocar(): String? { vm.confirmarExclusao().join(); return vm.estado.value.mensagemErro }
+
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocar())
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocar(), "sem internet, com a dúvida do pedido anterior")
+        assertEquals(TextosExclusaoDeConta.ERRO_ADMIN_UNICO, tocar(), "o servidor respondeu: a conta existe")
+        assertEquals(TextosExclusaoDeConta.ERRO_SEM_REDE, tocar(), "a dúvida acabou")
+    }
+
+    @Test
     fun `recusa clara e pedido que nem saiu nao esperam nem conferem`() = runBlocking {
         listOf(erro(CodigoErroAPI.ADMINISTRADOR_UNICO), erro(CodigoErroAPI.SEM_REDE)).forEach { falha ->
             val c = Conferencia(SituacaoDaConta.APAGADA)

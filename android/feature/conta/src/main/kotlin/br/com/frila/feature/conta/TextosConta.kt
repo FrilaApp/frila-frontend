@@ -2,7 +2,7 @@ package br.com.frila.feature.conta
 
 /** Textos normativos em português brasileiro (paridade com `TextosExclusaoDeConta.swift` e `TextosContaSuspensa.swift`). */
 object TextosExclusaoDeConta {
-    // O que é apagado, o que fica e os prazos são frases exatas do Jurídico (24/12/2026): não mude sem ele.
+    // Texto exato aprovado pelo Jurídico (pedidos 18 e 19).
     const val TITULO = "Excluir conta"
     const val ROTULO_VOLTAR = "Voltar"
     const val AVISO = "Atenção: a exclusão da sua conta é permanente e não poderá ser desfeita."
