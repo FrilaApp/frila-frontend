@@ -97,7 +97,7 @@ O portão `conferir-datas-fixas.sh` recusa literais ISO e componentes de data co
 
 Em builds Debug, o catálogo traz a seção **Validação do cliente**, que entra por código de seis dígitos (`/otp` do contrato). Ela serve só para conferir o cliente da API; a entrada do app é outra:
 
-- **E-mail e senha** (`/autenticar-senha`): é a tela em que o `FluxoDeEntrada` abre. O código de seis dígitos no e-mail continua existindo para confirmar um aparelho novo (`/confirmar-dispositivo-otp`) e para recuperar a senha.
+- **E-mail e senha** (`/autenticar-senha`): é a tela em que o `FluxoDeEntrada` abre. O código de seis dígitos no e-mail continua existindo para criar a conta, para confirmar um aparelho novo (`/confirmar-dispositivo-otp`) e para recuperar a senha.
 - **Apple e Google** (`/autenticar-social`): estão no código e desligados no `Frila-Prod` (`FRILA_LOGIN_SOCIAL_RELEASE = NO` em `Configurations/Prod.xcconfig`). Entre os builds de Release, só o `Frila-Beta` liga os botões; em Debug, só com a variável de ambiente `FRILA_LOGIN_SOCIAL_DEV=1`.
 - **Esquema de URL:** o `Info.plist` do app não registra nenhum. O retorno do Google é capturado pelo `ASWebAuthenticationSession`.
 

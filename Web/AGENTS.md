@@ -42,4 +42,4 @@ node scripts/prova-da-entrada.mjs <endereço> <arquivo do e-mail> <arquivo do c�
 - **Custo zero:** plano grátis da Cloudflare. Página pública pronta de antemão, servidor mínimo, nada de serviço pago.
 - **Dependência nova:** versão exata (`npm install --save-exact`), citada no PR. Não crie `.npmrc` (a guarda de segredos barra). Endereço e chave do Supabase não entram no repositório
   (`.dev.vars` local, variáveis do Worker no painel).
-- **Chave `WEB_LIGADA`:** fora de `"1"`, só a página "em breve" existe. Em produção ela está em `"1"` (`wrangler.jsonc`), e a web está no ar desde novembro de 2026. Publicar, voltar atrás ou desligar: `docs/publicacao.md`.
+- **Chave `WEB_LIGADA`:** fora de `"1"`, só a página "em breve" existe. Em produção ela está em `"1"` (`wrangler.jsonc`), e a web está no ar desde novembro de 2026. Mudar a chave em produção é publicar, e publicar só com ordem (`docs/publicacao.md`).

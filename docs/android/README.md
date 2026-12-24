@@ -6,7 +6,7 @@ O app Android do Frila fica em [`android/`](../../android) (Kotlin e Jetpack Com
 
 - **Fora de loja.** O app compila e roda em emulador ou aparelho, e ainda não foi publicado em nenhuma loja.
 - **Versão no código:** 1.2.0 (`versionName` em `android/app/build.gradle.kts`).
-- **Sistema:** Android 9 (API 28) ou mais novo (`minSdk = 28`); compila contra a plataforma 35 (`compileSdk` e `targetSdk`).
+- **Sistema:** Android 9 (API 28) ou mais novo (`minSdk = 28`); compila contra a plataforma 35 (`compileSdk = 35`), que também é o alvo de comportamento (`targetSdk = 35`).
 - **Ferramentas:** JDK 17, Kotlin 2.0.20 e o Gradle do wrapper (`./gradlew`).
 - **Módulos** (`android/settings.gradle.kts`): `app/` monta o app; `core/` tem a base comum (`designsystem`, `dominio`, `localizacao`, `notificacoes`, `preferencias`, `rede`, `seguranca`); `feature/` tem as telas (`chamadas`, `conta`, `entrada`, `equipe`, `estabelecimento`, `perfil`, `suporte`, `turnos`, `vagas`); `baselineprofile/` gera o perfil de base (Baseline Profile).
 - **Contrato:** `android/contrato/openapi.yaml` é o espelho do contrato da API, com a soma em `openapi.yaml.sha256`. Não se edita à mão.
@@ -20,8 +20,10 @@ python3 scripts/conferir-contrato-android.py   # confere os DTOs contra o contra
 ./gradlew assembleDebug                        # gera app/build/outputs/apk/debug/app-debug.apk
 ./gradlew installDebug                         # instala no emulador ou aparelho ligado
 ./gradlew testDebugUnitTest                    # testes unitários de todos os módulos
-./gradlew :app:testReleaseUnitTest             # testes do app na variante release
+./gradlew :app:testReleaseUnitTest             # testes do app na variante release (exige as duas variáveis abaixo)
 ```
+
+O teste de release só roda com `FRILA_SUPABASE_PROD_URL` e `FRILA_SUPABASE_PROD_PUBLISHABLE_KEY` definidas (trava em `android/app/build.gradle.kts`). A CI passa um par de mentira, com endereço `.invalid`, e nunca o par real.
 
 O que foi rodado e o que não foi:
 
@@ -35,7 +37,7 @@ Sem o endereço e a chave do servidor de desenvolvimento, o app compila e abre, 
 
 ## Documentos
 
-Os documentos 01 a 05 e o do dispositivo de referência são a especificação escrita antes do código. Valem como registro das decisões de arquitetura; os números de cartão, os prazos e os status que aparecem dentro deles são da época e **não foram conferidos** nesta revisão.
+Os documentos 01 a 05 e o do dispositivo de referência nasceram como a especificação do começo do projeto, e alguns foram atualizados depois: o 02 descreve o design system que está no código. Os números de cartão, os prazos e os status que aparecem dentro deles são da época e **não foram conferidos** nesta revisão.
 
 | Documento | Cobre |
 |---|---|
@@ -48,6 +50,23 @@ Os documentos 01 a 05 e o do dispositivo de referência são a especificação e
 | [06 — Anotações de TalkBack](06-anotacoes-talkback-telas.md) | Leitura de tela em Entrada, Cadastro e lista de vagas |
 | [Mapa de paridade com o iOS](PARIDADE-IOS.md) | Tela por tela, o que o Android tem do iPhone (auditoria de 19/11/2026) |
 | [Diagnóstico do `testReleaseUnitTest`](diagnostico-test-release-unit-test.md) | Por que esse teste falhava em módulos Compose (01/11/2026) |
+
+## Épicos da especificação inicial
+
+Outros arquivos ainda citam estes nomes: `06-dispositivo-referencia.md` e comentários em `android/`. A lista fica só para a referência não se perder. Não é plano nem status.
+
+| Épico | O que cobria |
+|---|---|
+| E1 | Base do projeto e módulos |
+| E2 | Domínio, contrato e sessão |
+| E3 | Entrada e cadastro |
+| E4 | Lista de vagas e detalhe |
+| E5 | Push (FCM) e segundo plano |
+| E6 | Homologação e desempenho, com prova em aparelho real |
+
+## Requisito não funcional de referência (RNF04)
+
+Perfil mínimo de homologação: Android 9.0 (API 28), 2 GB de RAM, tela 720p, sem consumo excessivo de memória nem perda de quadros na rolagem. É o alvo da prova de desempenho do Épico E6. Como medir em emulador: [06 — Dispositivo de Referência](06-dispositivo-referencia.md).
 
 ## Decisões de base que valem no código
 
@@ -72,7 +91,7 @@ ciclo de vida apropriado e somente dados não sensíveis; a sessão continua no 
   `files/datastore/filtros.preferences_pb`. As leituras e escritas do feed são suspensas, e a restauração
   tem prazo de 2 segundos.
 - **Notificações.** Continuam em `SharedPreferences` (`preferencias_notificacoes`), fora desta migração.
-- **Sessão.** Continua criptografada no armazenamento seguro (`:core:seguranca`) e não faz parte desta migração.
+- **Sessão.** Continua criptografada (`EncryptedSharedPreferences`, em `ArmazenamentoDeSessaoKeystore`, no `:app`) e não faz parte desta migração.
 
 Prova local (JDK 17), **não conferida** nesta revisão:
 `cd android && ./gradlew :core:preferencias:testDebugUnitTest :feature:vagas:testDebugUnitTest :app:testDebugUnitTest`.
