@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
@@ -18,11 +18,13 @@ import {
   valoresDaEscala,
 } from "../../servidor/contratante/escala";
 import { type CampoDaVaga, ehUuid, type ProblemaDoCampo, type ValoresDaVaga } from "../../servidor/contratante/publicar-vaga";
-import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { lerValoresParaComparar } from "../../servidor/contratante/valores-para-comparar";
+import { apiDoUsuario, valorParaCompararLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-escala";
 import { avisoDoValor, enviandoEste, preencher, textoDoCampoRecusado } from "./comum";
+import { ParaComparar, useTurnoEscolhido } from "./para-comparar";
 
 const t = textos.contratanteEscala;
 const tv = textos.contratante.publicar;
@@ -46,7 +48,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, new URL(request.url).searchParams.get("casa")) : null;
   if (!casa) throw redirect("/painel");
 
-  const [cadastro, funcoes] = await Promise.all([lerCadastroDaCasa(api, casa.id), lerFuncoes(api)]);
+  const [cadastro, funcoes, paraComparar] = await Promise.all([lerCadastroDaCasa(api, casa.id), lerFuncoes(api), lerValoresParaComparar(api, valorParaCompararLigado())]);
   if (cadastro.estado === "sem_sessao") throw redirect("/entrar");
   if (cadastro.estado !== "ok") throw redirect(`/painel?casa=${casa.id}`);
 
@@ -54,6 +56,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     casa: { id: casa.id, nome: casa.nome, endereco: cadastro.casa.endereco, regiao: cadastro.casa.regiao_administrativa },
     grupos: funcoes.estado === "ok" ? porCategoria(funcoes.funcoes) : [],
     funcoesIndisponiveis: funcoes.estado !== "ok",
+    // Sem tabela, a página é a mesma de sempre, sem nem o campo vazio.
+    ...(paraComparar.length > 0 ? { paraComparar } : {}),
     // Uma chave para a escala inteira: reenviar devolve a mesma escala, sem publicar de novo.
     chave: crypto.randomUUID(),
   };
@@ -163,6 +167,7 @@ const sobre = (id: string, erro?: string, ajuda?: string) => ({
 });
 
 type Grupos = Route.ComponentProps["loaderData"]["grupos"];
+type Tabela = Route.ComponentProps["loaderData"]["paraComparar"];
 
 function Ajuda({ id, texto }: { id: string; texto: string }) {
   return (
@@ -172,7 +177,7 @@ function Ajuda({ id, texto }: { id: string; texto: string }) {
   );
 }
 
-function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga; erros: ErrosDoItem; grupos: Grupos; podeRemover: boolean }) {
+function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga; erros: ErrosDoItem; grupos: Grupos; paraComparar: Tabela; podeRemover: boolean }) {
   const { i, total, valores, erros, grupos } = props;
   const nome = (campo: string) => nomeDoCampo(i, campo);
   const id = (campo: string) => `v${i}-${campo}`;
@@ -180,8 +185,10 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
   const ajuda = (campo: string) => `ajuda-${id(campo)}`;
   const [valorDigitado, setValorDigitado] = useState(valores.valor);
   const avisoValor = avisoDoValor(valorDigitado);
+  const vaga = useRef<HTMLFieldSetElement>(null);
+  const { turno, aoMudar } = useTurnoEscolhido(vaga, valores, nome(""));
   return (
-    <fieldset className="flex flex-col gap-4 rounded-cartao border border-borda p-4">
+    <fieldset ref={vaga} onChange={aoMudar} className="flex flex-col gap-4 rounded-cartao border border-borda p-4">
       <legend className="px-1 font-titulo text-xl font-bold">{preencher(t.vaga, { n: i + 1, total })}</legend>
 
       <label className={classeDoRotulo} htmlFor={id("funcao_id")}>
@@ -242,6 +249,7 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
         ) : null}
         <Aviso id={`erro-${id("valor")}`} texto={erros.valor} />
       </label>
+      <ParaComparar tabela={props.paraComparar} turno={turno} />
 
       <label className={classeDoRotulo}>
         {tv.posicoes}
@@ -379,7 +387,7 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
         {loaderData.funcoesIndisponiveis ? <p role="status">{tv.funcoesIndisponiveis}</p> : null}
 
         {valores.itens.map((item, i) => (
-          <ItemDaEscala key={i} i={i} total={total} valores={item} erros={erros.itens[i] ?? {}} grupos={grupos} podeRemover={total > 1} />
+          <ItemDaEscala key={i} i={i} total={total} valores={item} erros={erros.itens[i] ?? {}} grupos={grupos} paraComparar={loaderData.paraComparar} podeRemover={total > 1} />
         ))}
 
         {total < MAXIMO_DE_VAGAS ? (

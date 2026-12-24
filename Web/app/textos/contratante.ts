@@ -93,6 +93,18 @@ export const contratante = {
       valorBaixo: "Valor muito baixo.",
       valorAlto: "Valor muito alto, confira.",
     },
+    // Texto fechado, o mesmo dos apps, caractere por caractere: não mude só aqui. O título vem do servidor.
+    paraComparar: {
+      valores: "{dentro} no próprio estabelecimento ou {fora} fora dele, por até {limite} horas, antes dos descontos.",
+      paragrafo: "A tabela é da convenção coletiva 2026/2028 e vale para empregados. Não é piso nem preço para autônomo. Você e o profissional combinam o valor.",
+      turnoLongo: "Seu turno tem {duracao}. A tabela vale para até {limite}.",
+      hora: "{n} hora",
+      horas: "{n} horas",
+      minuto: "{n} minuto",
+      minutos: "{n} minutos",
+      e: " e ",
+      verAFonte: "Ver a fonte",
+    },
     posicoes: "Quantas pessoas",
     modo: "Como preencher",
     modos: {

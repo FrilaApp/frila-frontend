@@ -67,6 +67,14 @@ export function pararDeProcurarLigado(): boolean {
   return (env as { PARAR_DE_PROCURAR?: string }).PARAR_DE_PROCURAR === "ligado";
 }
 
+/**
+ * O texto "Para comparar" ao publicar (contrato 0.2.142)? Só com `VALOR_PARA_COMPARAR = "ligado"` (dev), e ainda depende do
+ * recurso `valor_sugerido` do servidor.
+ */
+export function valorParaCompararLigado(): boolean {
+  return (env as { VALOR_PARA_COMPARAR?: string }).VALOR_PARA_COMPARAR === "ligado";
+}
+
 /** O que a tela da própria foto de perfil usa para falar com o servidor (`profissional/foto.ts`). */
 export function fotoDesteAmbiente(sessao: SessaoAtual) {
   const ambiente = ambienteDoSupabase(env);
