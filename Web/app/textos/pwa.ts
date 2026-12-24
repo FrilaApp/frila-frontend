@@ -36,6 +36,7 @@ export const pwa = {
     ligar: "Ligar avisos",
     ligando: "Ligando…",
     desligar: "Desligar avisos neste aparelho",
+    desligando: "Desligando…",
     ligados: "Os avisos estão ligados neste aparelho.",
     desligados: "Os avisos estão desligados neste aparelho.",
     semConfig: "Os avisos pelo navegador ainda não estão disponíveis.",
@@ -44,8 +45,10 @@ export const pwa = {
     instalarPrimeiro: "Instalar na tela de início",
     negado: "Os avisos do Frila estão bloqueados neste navegador. Para ligar, libere as notificações do Frila nos ajustes do navegador ou do aparelho e volte aqui.",
     falhou: "Não deu para ligar os avisos agora. Tente de novo em instantes.",
-    // Repete o nome do botão `tentarDeNovo`: se um mudar, o outro muda.
+    // Os dois `demorou` repetem o nome do botão `tentarDeNovo`: se um mudar, o outro muda.
     demorou: 'Está demorando para ligar os avisos. Confira a internet e toque em "Tentar de novo".',
+    falhouDesligar: "Não deu para desligar os avisos agora. Tente de novo em instantes.",
+    demorouDesligar: 'Está demorando para desligar os avisos. Confira a internet e toque em "Tentar de novo".',
     tentarDeNovo: "Tentar de novo",
     // Todo push da web v1 mostra só este texto (decisão do O2, 17/11): o conteúdo aparece ao abrir o Frila com a sessão.
     // TEXTO PROVISÓRIO: o mesmo neutro do iOS (VinculoDoPush.swift); o final é do Fabrício.

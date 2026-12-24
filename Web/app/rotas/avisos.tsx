@@ -13,8 +13,8 @@ import type { Route } from "./+types/avisos";
 
 const t = textos.pwa.avisos;
 
-/** Do toque (ou da permissão dada) até o aparelho registrado. Sem isto, com o Firebase calado, "Ligando…" não acabava. */
-const PRAZO_PARA_LIGAR_MS = 20_000;
+/** Do toque (ou da permissão dada) até o servidor confirmar. Sem isto, com o Firebase calado, "Ligando…" não acabava. */
+const PRAZO_MS = 20_000;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -33,7 +33,8 @@ export async function action({ context, request }: Route.ActionArgs) {
   const seguro = ehPedidoSeguro(request);
   if (formulario.get("intencao") === "desligar") {
     const guardado = lerTokenDoAparelho(request);
-    if (guardado) await removerAparelho(apiDoUsuario(sessao), guardado);
+    // Sem a confirmação, o servidor seguiria mandando: o cookie fica, e a pessoa tenta de novo (como no Sair).
+    if (guardado && !(await removerAparelho(apiDoUsuario(sessao), guardado))) return { ok: false as const };
     return data({ ok: true as const }, { headers: { "Set-Cookie": cookieDoAparelho(null, seguro) } });
   }
   if (!tokenValido(token)) return { ok: false as const };
@@ -50,8 +51,9 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   const plataforma = usePlataforma();
   const fetcher = useFetcher<typeof action>();
   const [estado, setEstado] = useState<EstadoDosAvisos | null>(null);
-  const [falha, setFalha] = useState<"falhou" | "demorou" | null>(null);
-  const [ocupado, setOcupado] = useState(false);
+  const [falha, setFalha] = useState<"falhou" | "demorou" | "falhouDesligar" | "demorouDesligar" | null>(null);
+  const [fazendo, setFazendo] = useState<"ligar" | "renovar" | "desligar" | null>(null);
+  const ocupado = fazendo !== null;
   // Só renova uma vez por visita.
   const renovou = useRef(false);
   const enviou = useRef(false);
@@ -76,9 +78,9 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     if (!enviou.current) return;
     enviou.current = false;
     clearTimeout(prazo.current);
-    setOcupado(false);
+    setFazendo(null);
     // Sem resposta: a rede caiu no meio do envio.
-    setFalha(fetcher.data?.ok ? null : "falhou");
+    setFalha(fetcher.data?.ok ? null : fazendo === "desligar" ? "falhouDesligar" : "falhou");
   }, [fetcher.state, fetcher.data]);
 
   async function registrar() {
@@ -88,44 +90,51 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     const esta = ++tentativa.current;
     clearTimeout(prazo.current);
     setFalha(null);
-    setOcupado(true);
+    // A renovação espera o Firebase calada: não pode segurar o botão de desligar.
+    if (!renovando) setFazendo("ligar");
     try {
       // O pedido de permissão tem de sair do toque (o iPhone recusa fora dele).
       if (Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") {
-        setOcupado(false);
+        setFazendo(null);
         setEstado(Notification.permission === "denied" ? "negado" : "desligado");
         return;
       }
       prazo.current = setTimeout(() => {
         tentativa.current++;
-        setOcupado(false);
+        setFazendo(null);
         // Na renovação, os avisos já estão ligados: não há o que tentar de novo.
         if (!renovando) setFalha("demorou");
-      }, PRAZO_PARA_LIGAR_MS);
+      }, PRAZO_MS);
       const { tirarToken } = await import("../pwa/token-do-push");
       const token = await tirarToken(config);
       if (esta !== tentativa.current) return;
       // Aqui, e não só ao ver o envio andando: uma resposta muito rápida pularia essa etapa, e o prazo ficaria correndo.
       enviou.current = true;
+      if (renovando) setFazendo("renovar");
       fetcher.submit({ intencao: "ligar", token_fcm: token }, { method: "post" });
     } catch {
       if (esta !== tentativa.current) return;
       clearTimeout(prazo.current);
-      setOcupado(false);
+      setFazendo(null);
       setFalha("falhou");
     }
   }
 
-  async function desligar() {
+  function desligar() {
     if (!config) return;
-    setOcupado(true);
-    try {
-      const { apagarToken } = await import("../pwa/token-do-push");
-      await apagarToken(config);
-    } catch {
-      // O registro no servidor sai de qualquer jeito (pelo cookie deste navegador).
-    }
+    // Uma renovação que ainda espera o Firebase não pode ligar de novo depois.
+    tentativa.current++;
+    clearTimeout(prazo.current);
+    setFalha(null);
+    setFazendo("desligar");
+    prazo.current = setTimeout(() => {
+      setFazendo(null);
+      setFalha("demorouDesligar");
+    }, PRAZO_MS);
+    enviou.current = true;
+    // Quem para de mandar é o servidor, pelo cookie deste navegador. O Firebase é avisado junto, e ninguém espera por ele.
     fetcher.submit({ intencao: "desligar" }, { method: "post" });
+    import("../pwa/token-do-push").then(({ apagarToken }) => apagarToken(config)).catch(() => {});
   }
 
   // Com os avisos já ligados, renova o registro ao abrir a tela (o token do FCM pode mudar com o tempo).
@@ -168,8 +177,8 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
             {t.ligados}
           </p>
           <p>
-            <button type="button" disabled={ocupado} onClick={() => void desligar()} className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg font-bold">
-              {t.desligar}
+            <button type="button" disabled={ocupado} onClick={desligar} className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg font-bold">
+              {fazendo === "desligar" ? t.desligando : falha === "falhouDesligar" || falha === "demorouDesligar" ? t.tentarDeNovo : t.desligar}
             </button>
           </p>
         </>

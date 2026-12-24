@@ -139,6 +139,22 @@ describe("registrar o aparelho web", () => {
   });
 });
 
+describe("desligar com o servidor fora do ar", () => {
+  it("não diz que desligou, e guarda o registro deste navegador para tentar de novo", async () => {
+    simulado.responder = () => Response.json({ code: "x" }, { status: 503 });
+    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
+    const { dados, cabecalhos } = await resultado(avisos({ request: envio("avisos", { intencao: "desligar" }, cookie), context: contexto() } as never));
+    expect(dados).toEqual({ ok: false });
+    expect(cabecalhos.getSetCookie()).toEqual([]);
+  });
+
+  it("sem registro neste navegador, já está desligado", async () => {
+    const { dados } = await resultado(avisos({ request: envio("avisos", { intencao: "desligar" }), context: contexto() } as never));
+    expect(dados).toEqual({ ok: true });
+    expect(simulado.pedidos).toHaveLength(0);
+  });
+});
+
 describe("sair tira o aparelho web da conta (RN15)", () => {
   it("com avisos ligados: remover_dispositivo antes de encerrar, e o cookie do aparelho some", async () => {
     const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
