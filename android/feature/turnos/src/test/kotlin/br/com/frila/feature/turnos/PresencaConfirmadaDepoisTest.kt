@@ -14,6 +14,8 @@ import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.MarcasDaConta
+import br.com.frila.core.rede.enviarCheckinDaFila
 import br.com.frila.core.rede.ResultadoRegistroDto
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.TipoAcaoPendente
@@ -80,9 +82,11 @@ class PresencaConfirmadaDepoisTest {
     )
     private val lista = MeusTurnosViewModel(servicoTurnos = servico, escopo = CoroutineScope(Dispatchers.Default))
 
+    private val marcas = MarcasDaConta(null)
+
     private fun checkin(fila: FilaDeAcoes? = null) = CheckinViewModel(
         turnoId = "t1", coordenadaDaVaga = casa, servicoTurnos = servico, provedorDeLocalizacao = noLocal, instanteAtual = { agora },
-        escopo = CoroutineScope(Dispatchers.Default), filaDeAcoes = fila, contaAtual = { "conta-a" },
+        escopo = CoroutineScope(Dispatchers.Default), filaDeAcoes = fila, contaAtual = { "conta-a" }, marcas = marcas,
     )
 
     private fun checkinFeitoAqui() = checkin().also {
@@ -153,5 +157,31 @@ class PresencaConfirmadaDepoisTest {
 
         compose.onNodeWithText(TextosDaFilaDePresenca.CHECKOUT_RECUSADO_ANTES_DO_INICIO).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `app reaberto com o codigo ja liberado nao volta a oferecer a chegada de novo`() {
+        checkinFeitoAqui()
+        montar(checkin())
+
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO).performScrollTo().assertIsDisplayed()
+        assertEquals(0, contar(TextosCheckin.BOTAO_NOVA_CHEGADA))
+    }
+
+    @Test
+    fun `check-in enviado pela fila tambem guarda o codigo liberado`() {
+        val fila = FilaDeAcoes(null)
+        val entrada = AcaoPendente(TipoAcaoPendente.CHECKIN, "conta-a", "2026-11-01T21:05:00Z", turnoId = "t1", distanciaMetros = 20)
+        fila.enfileirar(entrada)
+        val checkin = checkin(fila)
+        assertEquals(StatusCheckin.NA_FILA, checkin.estado.value.status)
+        montar(checkin)
+
+        runBlocking { enviarCheckinDaFila(servico, marcas, entrada) { agora } }
+        fila.remover(entrada.id)
+
+        compose.waitUntil(5_000) { checkin.estado.value.status == StatusCheckin.MANUAL_PENDENTE }
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO).performScrollTo().assertIsDisplayed()
+        assertEquals(0, contar(TextosCheckin.BOTAO_NOVA_CHEGADA))
     }
 }

@@ -55,7 +55,9 @@ class FilaDeAcoesDaSessaoTest {
 
     @Test fun `logout limpa a fila e apaga o arquivo`() {
         val (cache, armazenamento) = montar()
+        cache.marcas.exclusaoSemConfirmacao = true
         armazenamento.limparSessao()
+        assertFalse(cache.marcas.exclusaoSemConfirmacao)
         assertTrue(cache.filaDeAcoes.pendentes().isEmpty())
         assertFalse(File(raiz, "acoes").exists())
     }

@@ -2,6 +2,7 @@ package br.com.frila.app
 
 import android.util.Log
 import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.RepositorioVagas
 import br.com.frila.core.rede.TurnoDto
@@ -39,6 +40,9 @@ internal class CacheVagasDaSessao(
     /** A fila de ações sem rede (A6) é da conta que saiu: sai junto com o cache, em logout, troca e expiração. */
     val filaDeAcoes = FilaDeAcoes(raiz?.resolve("acoes/fila.json"))
 
+    /** O código liberado de cada turno e a exclusão sem confirmação: também são da conta, e saem com ela. */
+    val marcas = MarcasDaConta(raiz?.resolve("acoes/marcas.json"))
+
     @Synchronized fun criar(
         armazenamento: ArmazenamentoDeSessao,
         pagina: (suspend (deslocamento: Int) -> List<VagaAbertaDto>)? = null,
@@ -75,6 +79,7 @@ internal class CacheVagasDaSessao(
             if (it.exists() && !it.deleteRecursively()) falha = IOException("Não foi possível apagar o cache de turnos")
         }
         try { filaDeAcoes.limpar() } catch (erro: IOException) { falha = erro }
+        try { marcas.limpar() } catch (erro: IOException) { falha = erro }
         raiz?.resolve("acoes")?.let {
             if (it.exists() && !it.deleteRecursively()) falha = IOException("Não foi possível apagar a fila de ações")
         }

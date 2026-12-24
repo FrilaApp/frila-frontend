@@ -58,7 +58,9 @@ import br.com.frila.core.rede.ServicoVerificacaoIdentidade
 import br.com.frila.core.rede.RepositorioVerificacaoIdentidade
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.RepositorioVagas
+import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.core.rede.SincronizadorDeAcoes
+import br.com.frila.core.rede.enviarCheckinDaFila
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.core.rede.VagaDto
@@ -328,17 +330,19 @@ val moduloRede = module {
      * check-in e o check-out (A6.2); as fatias seguintes (avaliação, cancelamentos, publicação) enfileiram o seu tipo.
      */
     single { get<CacheVagasDaSessao>().filaDeAcoes }
+    single { get<CacheVagasDaSessao>().marcas }
     /** O reenvio da fila vive o app todo (o logout cancela só o escopo da sessão): reenvia a cada vez que a rede volta. */
     single(named("escopoDaFilaDeAcoes")) { CoroutineScope(SupervisorJob() + Dispatchers.IO) } onClose { it?.cancel() }
     single {
         val turnos = get<ServicoTurnos>()
         val vagas = get<ServicoVagas>()
         val conta = get<ServicoConta>()
+        val marcas = get<MarcasDaConta>()
         SincronizadorDeAcoes(
             fila = get(),
             contaAtual = { conta.minhaConta().id },
             envios = mapOf(
-                TipoAcaoPendente.CHECKIN to { a -> turnos.fazerCheckin(checkNotNull(a.turnoId), a.distanciaMetros, a.instanteDoToque); Unit },
+                TipoAcaoPendente.CHECKIN to { a -> enviarCheckinDaFila(turnos, marcas, a) },
                 TipoAcaoPendente.CHECKOUT to { a -> turnos.fazerCheckout(checkNotNull(a.turnoId), a.distanciaMetros, a.instanteDoToque); Unit },
                 TipoAcaoPendente.AVALIACAO to { a -> turnos.avaliarTurno(checkNotNull(a.turnoId), checkNotNull(a.resposta)); Unit },
                 TipoAcaoPendente.PUBLICACAO_VAGA to { a -> vagas.publicarVaga(checkNotNull(a.publicacao)); Unit },
@@ -511,6 +515,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
             pedirReenvio = { escopoDaFila.launch { sincronizador.sincronizar() } },
+            marcas = get(),
         )
     }
     viewModel {
@@ -568,6 +573,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             consultarTurnos = { consultarTurnosDaConta(servicoConta, servicoTurnos, servicoMembros, servicoVagas) },
             escopoDoPedido = get(named(ESCOPO_DA_EXCLUSAO)),
             emVoo = get(),
+            marcas = get(),
         )
     }
     viewModel { (alvoTipo: TipoDeAlvo, alvoId: String, turnoId: String?, chamadaId: String?, fotoId: String?) ->
