@@ -83,7 +83,7 @@ const noPainel = { vaga: resumo, modo: "urgencia", estado: "publicada", oculta: 
 const inteira = { ...resumo, modo: "urgencia", estado: "publicada", posicoes_abertas: 1, inclusos: {}, estabelecimento: { id: CASA, nome: "Bar", reputacao: {} } };
 
 /** O servidor, para uma conta. `casas`: as da conta; `dona`: a que tem o turno e a vaga; `null` é de outra conta. */
-function servidor(papel: Papel, { casas = [CASA], dona = CASA as string | null, falha = [] as string[] } = {}) {
+function servidor(papel: Papel, { casas = [CASA], dona = CASA as string | null, falha = [] as string[], turnosDaCasa = [umTurno] as Array<typeof umTurno>, daVagaNoPainel = noPainel } = {}) {
   api.GET.mockImplementation(async (rota: string, pedido?: { params?: { query?: Record<string, string> } }) => {
     const casa = pedido?.params?.query?.estabelecimento_id;
     if (falha.includes(rota) || (casa && falha.includes(casa))) return recusa(503);
@@ -91,8 +91,14 @@ function servidor(papel: Papel, { casas = [CASA], dona = CASA as string | null, 
     switch (rota) {
       case "/rpc/minha_conta": return ok({ nome: "Fulano", perfil: papel, estado: "ativa" });
       case "/rpc/meus_estabelecimentos": return papel === "contratante" ? ok(casas.map((id) => ({ id, nome: "Bar", papel: "administrador" }))) : recusa(422, "perfil_incompativel");
-      case "/rpc/meus_turnos": return ok(meu ? [umTurno] : []);
-      case "/rpc/painel_estabelecimento": return ok({ estabelecimento_id: casa, vagas: meu ? [noPainel] : [], checkins_pendentes: [] });
+      case "/rpc/meus_turnos": return ok(meu ? turnosDaCasa : []);
+      case "/rpc/painel_estabelecimento": {
+        // Como o servidor: só as vagas que tocam o período pedido.
+        const { de = "", ate = "" } = pedido?.params?.query ?? {};
+        const { inicio_em, fim_em } = daVagaNoPainel.vaga;
+        const noPeriodo = Date.parse(inicio_em) < Date.parse(ate) && Date.parse(fim_em) > Date.parse(de);
+        return ok({ estabelecimento_id: casa, vagas: meu && noPeriodo ? [daVagaNoPainel] : [], checkins_pendentes: [] });
+      }
       case "/rpc/detalhe_vaga": return papel === "contratante" ? recusa(422, "perfil_incompativel") : meu ? ok(inteira) : recusa(404, "nao_encontrado");
       case "/rpc/detalhe_chamada": return meu ? ok(umaChamada) : recusa(404, "nao_encontrado");
       case "/rpc/minhas_candidaturas": return ok([]);
@@ -169,6 +175,50 @@ describe("casa com mais de um estabelecimento", () => {
     servidor("contratante", { casas: [OUTRA_CASA, CASA], falha: [CASA] });
     expect(await telaDo({ tipo: "confirmacao", ...doTurno })).toBe(C_TURNO);
     expect(await abrir(C_TURNO)).toBe("indisponivel");
+  });
+});
+
+describe("aviso de uma vaga que já saiu do painel da casa (acabou há mais de 12 horas)", () => {
+  const LISTA = `/casa/turnos${naCasa}`;
+  const AVISOS_DA_VAGA = ["lembrete_fim_turno", "lembrete_30min_fim_turno", "cancelamento", "selecao_encerrada", "vaga_vazia", "chamada_expirada"];
+  /** A vaga acabou há `horas`; cada turno diz se a chegada espera a confirmação da casa (a pessoa já registrou a saída). */
+  function acabouHa(horas: number, esperam: boolean[], extra: object = {}) {
+    const fim = Date.now() - horas * 3_600_000;
+    const vagaAntiga = { ...resumo, inicio_em: new Date(fim - 5 * 3_600_000).toISOString(), fim_em: new Date(fim).toISOString() };
+    const turnosDaCasa = esperam.map((espera, i) => ({ ...umTurno, id: i === 0 ? TURNO : `${POSICAO.slice(0, -1)}${i + 1}`, vaga: vagaAntiga, checkin_em: espera ? vagaAntiga.inicio_em : null, checkout_em: espera ? vagaAntiga.fim_em : null, verificacao: espera ? "pendente" : "nao_verificado" }) as unknown as typeof umTurno);
+    servidor("contratante", { turnosDaCasa, daVagaNoPainel: { ...noPainel, vaga: vagaAntiga }, ...extra });
+  }
+
+  it("uma chegada a confirmar, 13 horas depois: abre o turno dela, com o botão de confirmar", async () => {
+    for (const tipo of AVISOS_DA_VAGA) {
+      acabouHa(13, [true, false]);
+      expect(await telaDo({ tipo, ...daVaga }), tipo).toBe(C_TURNO);
+    }
+    const dados = (await turnoDaCasa({ ...(argumentos(C_TURNO) as object), params: { turnoId: TURNO } } as never)) as { turno: { podeConfirmar: boolean } };
+    expect(dados.turno.podeConfirmar).toBe(true);
+  });
+
+  it("mais de uma chegada a confirmar, ou nenhuma: abre os turnos da casa", async () => {
+    acabouHa(13, [true, true]);
+    expect(await telaDo({ tipo: "lembrete_fim_turno", ...daVaga })).toBe(LISTA);
+    acabouHa(13, [false]);
+    expect(await telaDo({ tipo: "cancelamento", ...daVaga })).toBe(LISTA);
+  });
+
+  it("com mais de uma casa, vai à dona da vaga; 11 horas depois, a vaga ainda está no painel", async () => {
+    acabouHa(13, [true], { casas: [OUTRA_CASA, CASA] });
+    expect(await telaDo({ tipo: "lembrete_fim_turno", ...daVaga })).toBe(C_TURNO);
+    acabouHa(11, [true]);
+    expect(await telaDo({ tipo: "lembrete_fim_turno", ...daVaga })).toBe(C_VAGA);
+  });
+
+  it("vaga de outra conta, ou que nunca teve ninguém: início; turnos sem resposta: a lista, que explica", async () => {
+    acabouHa(13, [true], { dona: null });
+    expect(await telaDo({ tipo: "lembrete_fim_turno", ...daVaga })).toBe("/");
+    acabouHa(13, []);
+    expect(await telaDo({ tipo: "selecao_encerrada", ...daVaga })).toBe("/");
+    acabouHa(13, [true], { falha: ["/rpc/meus_turnos"] });
+    expect(await telaDo({ tipo: "lembrete_fim_turno", ...daVaga })).toBe(LISTA);
   });
 });
 

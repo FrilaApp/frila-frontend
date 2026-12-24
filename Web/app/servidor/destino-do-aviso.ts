@@ -115,7 +115,25 @@ async function telaDaCasa(api: Api | null, { tipo, vaga, turno }: Aviso): Promis
     const leitura = await lerPainel(api, id, agora);
     return leitura.estado === "ok" ? leitura.painel.vagas.some((item) => item.vaga.id === vaga) : null;
   });
-  return casa && `/painel/vagas/${vaga}?casa=${casa}`;
+  return casa ? `/painel/vagas/${vaga}?casa=${casa}` : telaDaVagaAntiga(api, casas.casas, vaga);
+}
+
+/**
+ * A vaga sai do painel 12 horas depois do fim, e a casa tem 24 para confirmar uma chegada. Os turnos dela continuam: se só
+ * falta confirmar um, abre esse, onde está o botão; senão, a lista. Ninguém trabalhou nela, ou é de outra conta: `null`.
+ */
+async function telaDaVagaAntiga(api: Api | null, casas: CasaDaConta[], vaga: string | null): Promise<string | null> {
+  const respostas = await Promise.all(
+    casas.map(async ({ id }) => {
+      const leitura = await listarTurnosDaCasa(api, id);
+      return { id, turnos: leitura.estado === "ok" ? leitura.turnos.filter((item) => item.vaga.id === vaga) : null };
+    }),
+  );
+  const dona = respostas.find(({ turnos }) => turnos !== null && turnos.length > 0) ?? respostas.find(({ turnos }) => turnos === null);
+  if (!dona) return null;
+  // A mesma regra do botão "Confirmar presença" do turno. Ter registrado a saída não muda nada.
+  const [unico, outro] = (dona.turnos ?? []).filter(({ estado, checkin_em, verificacao }) => estado !== "cancelada" && checkin_em !== null && verificacao === "pendente");
+  return unico && !outro ? `/casa/turnos/${unico.id}?casa=${dona.id}` : `/casa/turnos?casa=${dona.id}`;
 }
 
 /** A conta pode cuidar de várias casas, e o aviso não diz qual. Nenhuma tem: a primeira que não respondeu (`null`), se houver. */
