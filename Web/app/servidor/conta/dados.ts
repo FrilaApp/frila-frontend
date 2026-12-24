@@ -10,6 +10,7 @@ import type { AmbienteDoSupabase } from "../ambiente";
 import { cookieDoAparelho } from "../push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro, lerCookieDoDispositivo, type AuthDaSessao } from "../sessao";
 import { apagarPedidoDaExclusao } from "./apple";
+import { cookieDeExcluida } from "./aviso-de-excluida";
 
 export type MeusDados = components["schemas"]["MeusDados"];
 
@@ -39,7 +40,7 @@ export async function exportarMeusDados(funcoes: FuncoesDoUsuario | null): Promi
 }
 
 /** `nao_confirmada`: a resposta se perdeu e a conferência também falhou. A conta pode ter sido excluída. */
-export type Exclusao = { ok: true } | { ok: false; motivo: "administrador_unico" | "indisponivel" | "nao_confirmada" };
+export type Exclusao = { ok: true; turnosCancelados?: number } | { ok: false; motivo: "administrador_unico" | "indisponivel" | "nao_confirmada" };
 
 /** O servidor termina em até 12 s (10 s de prazo e 2 s para o COMMIT, frila-backend #775); o resto é a ida pela rede. */
 const FIM_DA_EXCLUSAO_NO_SERVIDOR_MS = 13_500;
@@ -54,7 +55,8 @@ export async function excluirConta(funcoes: FuncoesDoUsuario | null, codigoDaApp
   try {
     const apple = codigoDaApple ? { apple_authorization_code: codigoDaApple, apple_origem: "web" as const } : {};
     const { data, error, response } = await funcoes.POST("/excluir-conta", { body: { confirmar: true, ...apple }, signal: AbortSignal.timeout(15000) });
-    if (data || response.status === 202) return { ok: true };
+    // O reenvio de uma exclusão já feita responde 0: aí o número não diz nada, e a tela não o mostra.
+    if (data || response.status === 202) return { ok: true, ...(data?.turnos_cancelados ? { turnosCancelados: data.turnos_cancelados } : {}) };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 409 && error?.code === "administrador_unico") return { ok: false, motivo: "administrador_unico" };
     return { ok: false, motivo: "indisponivel" };
@@ -88,12 +90,13 @@ export async function excluirContaDaSessao(
   return { ok: false, motivo: exclusao.motivo !== "indisponivel" && !sessao?.ok ? "nao_confirmada" : "indisponivel" };
 }
 
-/** Conta excluída: saem os cookies da sessão, do dispositivo, do push (achado A7 do Juiz) e do pedido à Apple. */
-export function cabecalhosDaContaExcluida(request: Request): Headers {
+/** Conta excluída: saem os cookies da sessão, do dispositivo, do push (achado A7 do Juiz) e do pedido à Apple, e a entrada fica sabendo. */
+export function cabecalhosDaContaExcluida(request: Request, turnosCancelados = 0): Headers {
   const seguro = ehPedidoSeguro(request);
   const cabecalhos = new Headers();
   for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
   if (lerCookieDoDispositivo(request)) cabecalhos.append("Set-Cookie", cookieDoDispositivo(null, seguro));
   cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
+  cabecalhos.append("Set-Cookie", cookieDeExcluida(request, turnosCancelados));
   return apagarPedidoDaExclusao(request, cabecalhos);
 }
