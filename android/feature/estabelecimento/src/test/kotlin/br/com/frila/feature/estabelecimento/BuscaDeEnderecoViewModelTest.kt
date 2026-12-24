@@ -87,6 +87,7 @@ class BuscaDeEnderecoViewModelTest {
     @Test
     fun `escolher limpa os erros dos campos que preencheu`() = runBlocking {
         val vm = viewModel(BuscadorFalso())
+        vm.informarPontoNaMao()
         vm.cadastrar().join() // tudo vazio: erros de campo
         assertTrue(vm.estado.value.errosDeCampo.keys.containsAll(listOf(CampoCadastro.ENDERECO, CampoCadastro.LATITUDE, CampoCadastro.LONGITUDE)))
 
@@ -189,5 +190,33 @@ class BuscaDeEnderecoViewModelTest {
         primeira.join()
         segunda.join()
         assertEquals(1, buscador.consultas.size)
+    }
+
+    @Test
+    fun `com busca, a recusa do ponto pelo servidor manda escolher outro endereco`() = runBlocking {
+        val vm = CadastroEstabelecimentoViewModel(
+            cadastrar = { throw br.com.frila.core.rede.ErroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.CAMPO_INVALIDO, "campo_invalido", "ponto", "x") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+            buscador = BuscadorFalso(),
+        )
+        vm.editarNome("Bar da Lia")
+        vm.editarDocumento("12345678000199")
+        vm.escolherEndereco(asaSul)
+
+        vm.cadastrar().join()
+
+        assertEquals(mapOf(CampoCadastro.ENDERECO to TextosCadastroEstabelecimento.ENDERECO_ESCOLHER_NA_BUSCA), vm.estado.value.errosDeCampo)
+        assertEquals(ErroGlobalCadastro.CONFIRA_CAMPOS, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `digitar a coordenada tira o endereco do ponto`() {
+        val vm = viewModel(BuscadorFalso())
+        vm.escolherEndereco(asaSul)
+        assertEquals(asaSul.texto, vm.estado.value.enderecoDoPonto)
+
+        vm.editarLatitude("-15,9")
+
+        assertEquals(null, vm.estado.value.enderecoDoPonto)
     }
 }

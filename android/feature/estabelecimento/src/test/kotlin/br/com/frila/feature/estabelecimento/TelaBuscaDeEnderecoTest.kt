@@ -140,11 +140,30 @@ class TelaBuscaDeEnderecoTest {
     }
 
     @Test
-    fun comServicoOsCamposManuaisContinuamNaTela() {
-        montar(comBusca())
+    fun comBuscaATelaPedeParaEscolherOEnderecoESoMostraACoordenadaAQuemNaoOAcha() {
+        val vm = CadastroEstabelecimentoViewModel(
+            cadastrar = { error("sem ponto não cadastra") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+            buscador = object : BuscadorDeEndereco {
+                override val disponivel = true
+                override suspend fun buscar(consulta: String) = emptyList<EnderecoEncontrado>()
+            },
+        )
+        vm.editarEndereco("SCS Quadra 1 Bloco A")
+        rule.setContent { FrilaTheme { TelaCadastroEstabelecimento(viewModel = vm, aoConcluir = {}, aoVoltar = {}) } }
+        rule.onNodeWithText(TextosCadastroEstabelecimento.LATITUDE).assertDoesNotExist()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.PONTO_NAO_MARCADO).assertExists()
 
+        rule.onNodeWithText(TextosCadastroEstabelecimento.CADASTRAR).performClick()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECO_ESCOLHER_NA_BUSCA).assertExists()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.LATITUDE).assertDoesNotExist()
+
+        rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECO_FORA_DA_BUSCA).performScrollTo()
+            .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).performClick()
         rule.onNodeWithText(TextosCadastroEstabelecimento.LATITUDE).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosCadastroEstabelecimento.LONGITUDE).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECO_ESCOLHER_NA_BUSCA).assertDoesNotExist()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECO_FORA_DA_BUSCA).assertDoesNotExist()
     }
 
     @Test
@@ -167,6 +186,8 @@ class TelaBuscaDeEnderecoTest {
         assertEquals("-15.815", vm.estado.value.latitude)
         assertEquals("-47.915", vm.estado.value.longitude)
         assertEquals("Plano Piloto", vm.estado.value.regiaoAdministrativa)
+        rule.onNodeWithText("Ponto marcado em: CLS 408, Asa Sul, Brasília").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.LATITUDE).assertDoesNotExist()
         rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECOS_ENCONTRADOS).assertDoesNotExist()
     }
 }
