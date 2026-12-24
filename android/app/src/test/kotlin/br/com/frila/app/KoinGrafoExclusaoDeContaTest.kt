@@ -1,5 +1,6 @@
 package br.com.frila.app
 
+import br.com.frila.feature.conta.TextosExclusaoDeConta
 import androidx.lifecycle.viewModelScope
 import br.com.frila.app.seguranca.CoordenadorDeLogout
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
@@ -55,6 +56,7 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
     private val pedidoChegou = CompletableDeferred<Unit>()
     private val liberarOServidor = CompletableDeferred<Unit>()
+    @Volatile private var redeCaida = false
     private val pedidosDeExclusao = java.util.concurrent.atomic.AtomicInteger(0)
 
     @BeforeEach
@@ -63,10 +65,13 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
         val cliente = clienteSupabaseDeTeste(
             baseUrl = "https://frila.supabase.co",
             apiKey = "chave-teste",
+            // A exclusão só sai com o token da conta que confirmou: o cliente lê a sessão do grafo, como o de produção.
+            provedorDeToken = { get<ArmazenamentoDeSessao>().obterSessao()?.accessToken },
             engine = MockEngine { request ->
                 if (request.url.encodedPath.endsWith("excluir-conta")) {
                     pedidosDeExclusao.incrementAndGet()
                     pedidoChegou.complete(Unit)
+                    if (redeCaida) throw java.io.IOException("conexão caiu")
                     liberarOServidor.await()
                     respond(
                         """{"perfil_removido_em":"2026-11-10T12:00:00Z","dados_apagados_ate":"2026-11-25","turnos_cancelados":2}""",
@@ -167,5 +172,67 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
         liberarOServidor.complete(Unit)
         esperar("o fim do pedido") { primeira.estado.value.resultado != null }
         assertEquals(1, pedidosDeExclusao.get())
+    }
+
+    // ───── conta trocada no meio, exclusão dupla e rede caindo ─────
+
+    private fun contaNoAparelho() = br.com.frila.core.rede.contaDaSessaoParaTelemetria(get<ArmazenamentoDeSessao>().obterSessao())
+
+    @Test
+    fun `tela aberta em A e confirmada com B no aparelho nao exclui ninguem`() = runBlocking {
+        val sessao = get<ArmazenamentoDeSessao>()
+        sessao.salvarSessao(sessaoDe("conta-a"))
+        val vm = get<ExclusaoDeContaViewModel>()
+        vm.alterarConfirmacao(true)
+        sessao.salvarSessao(sessaoDe("conta-b"))
+
+        vm.confirmarExclusao().join()
+
+        assertEquals(0, pedidosDeExclusao.get())
+        assertEquals(TextosExclusaoDeConta.SESSAO_MUDOU, vm.estado.value.mensagemErro)
+        assertEquals("conta-b", contaNoAparelho())
+    }
+
+    @Test
+    fun `B que entra com o pedido de A no ar continua no aparelho depois da exclusao de A`() = runBlocking {
+        val vm = pedirAExclusao()
+        withTimeout(5_000) { pedidoChegou.await() }
+        get<ArmazenamentoDeSessao>().salvarSessao(sessaoDe("conta-b").copy(refreshToken = "renovacao-b"))
+
+        liberarOServidor.complete(Unit)
+
+        esperar("o fim do pedido") { vm.estado.value.resultado != null }
+        assertTrue(vm.estado.value.outraContaNoAparelho)
+        assertEquals("conta-b", contaNoAparelho())
+    }
+
+    @Test
+    fun `dois toques seguidos mandam um pedido so`() = runBlocking {
+        val vm = pedirAExclusao()
+        vm.confirmarExclusao()
+        withTimeout(5_000) { pedidoChegou.await() }
+        vm.confirmarExclusao()
+        liberarOServidor.complete(Unit)
+
+        esperar("o fim do pedido") { vm.estado.value.resultado != null }
+        vm.confirmarExclusao().join()
+        assertEquals(1, pedidosDeExclusao.get())
+    }
+
+    @Test
+    fun `a rede que cai no pedido deixa a conta no aparelho e permite tentar de novo`() = runBlocking {
+        redeCaida = true
+        val vm = pedirAExclusao()
+
+        esperar("a falha de conexão") { vm.estado.value.mensagemErro != null }
+
+        assertEquals(TextosExclusaoDeConta.ERRO_SEM_REDE, vm.estado.value.mensagemErro)
+        assertEquals("conta-a", contaNoAparelho())
+        esperar("poder tentar de novo") { vm.estado.value.podeExcluir }
+        redeCaida = false
+        liberarOServidor.complete(Unit)
+        vm.confirmarExclusao().join()
+        assertNotNull(vm.estado.value.resultado)
+        assertEquals(null, contaNoAparelho())
     }
 }

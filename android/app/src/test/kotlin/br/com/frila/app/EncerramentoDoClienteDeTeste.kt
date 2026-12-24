@@ -1,6 +1,7 @@
 package br.com.frila.app
 
 import br.com.frila.core.rede.ClienteSupabase
+import br.com.frila.core.rede.ProvedorDeToken
 import io.ktor.client.engine.HttpClientEngine
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Job
@@ -25,8 +26,13 @@ private val clientesDoTeste = CopyOnWriteArrayList<ClienteSupabase>()
  * trocam o Main: cada uma o usa no lugar do construtor e chama [encerrarOsClientesDoTeste] no `@AfterEach`, antes do
  * `stopKoin()`/`resetMain()`.
  */
-internal fun clienteSupabaseDeTeste(baseUrl: String, apiKey: String, engine: HttpClientEngine? = null): ClienteSupabase =
-    ClienteSupabase(baseUrl = baseUrl, apiKey = apiKey, engine = engine).also { clientesDoTeste += it }
+internal fun clienteSupabaseDeTeste(
+    baseUrl: String,
+    apiKey: String,
+    engine: HttpClientEngine? = null,
+    provedorDeToken: ProvedorDeToken = ProvedorDeToken { null },
+): ClienteSupabase =
+    ClienteSupabase(baseUrl = baseUrl, apiKey = apiKey, engine = engine, provedorDeToken = provedorDeToken).also { clientesDoTeste += it }
 
 /** Fecha e espera todos os clientes criados por [clienteSupabaseDeTeste] desde a última chamada. */
 internal fun encerrarOsClientesDoTeste() {
