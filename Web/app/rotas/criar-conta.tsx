@@ -58,6 +58,8 @@ export async function action({ request }: Route.ActionArgs): Promise<Passo> {
 
   if (intencao === "pedir") {
     const pedido = await auth.pedirCodigo(email, { criarUsuario: true });
+    // O navegador mandou o pedido duas vezes (ou a pessoa voltou e pediu de novo): o código já está a caminho.
+    if (!pedido.ok && pedido.jaEnviado !== undefined && !ehReenvio) return passoCodigo({ reenviarEmSegundos: pedido.jaEnviado });
     if (!pedido.ok) {
       return ehReenvio
         ? passoCodigo({ erro: pedido.motivo })
