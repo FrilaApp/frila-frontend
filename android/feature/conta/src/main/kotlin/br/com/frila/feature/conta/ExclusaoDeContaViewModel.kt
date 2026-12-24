@@ -185,7 +185,11 @@ class ExclusaoDeContaViewModel(
         // Recusa clara, ou pedido que nem saiu do aparelho: a conta está de pé, não há o que conferir.
         val contaIntacta = erro?.codigo == CodigoErroAPI.ADMINISTRADOR_UNICO || (erro?.codigo == CodigoErroAPI.SEM_REDE && !semResposta)
         if (erro != null && contaIntacta) {
-            _estado.update { it.copy(excluindo = false, mensagemErro = mensagemDeErro(erro)) }
+            // O servidor respondeu por esta conta: ela existe, e a dúvida de um pedido anterior acabou.
+            if (erro.codigo == CodigoErroAPI.ADMINISTRADOR_UNICO) pedidoSemConfirmacao = false
+            // Este pedido não saiu, mas o anterior pode ter excluído a conta: "não foi excluída" não dá para afirmar.
+            val mensagem = if (pedidoSemConfirmacao) TextosExclusaoDeConta.NAO_CONFIRMADA else mensagemDeErro(erro)
+            _estado.update { it.copy(excluindo = false, mensagemErro = mensagem) }
             return
         }
         if (erro?.podeTerChegado == true) {
