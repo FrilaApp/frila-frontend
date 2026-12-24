@@ -18,9 +18,9 @@ public enum TextosExclusaoDeConta {
     public static let dialogoTitulo = String(localized: "Excluir conta definitivamente?", bundle: bundleApresentacao)
     public static let dialogoMensagem = String(localized: "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas antes desta confirmação.", bundle: bundleApresentacao)
     public static let dialogoConfirmar = String(localized: "Sim, excluir minha conta", bundle: bundleApresentacao)
-    /// Na entrada, depois de excluir. Texto do jurídico; o número só entra quando o servidor o mandou.
+    /// Na entrada, depois de excluir. Texto do jurídico; os turnos só entram quando houve algum.
     public static func contaExcluida(turnosCancelados: Int?) -> String {
-        let turnos = turnosCancelados.map { String(localized: "Turnos cancelados: \($0).", bundle: bundleApresentacao) }
+        let turnos = turnosCancelados.flatMap { $0 > 0 ? String(localized: "Turnos cancelados: \($0).", bundle: bundleApresentacao) : nil }
         return [String(localized: "Sua conta foi excluída.", bundle: bundleApresentacao), turnos,
                 String(localized: "Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.", bundle: bundleApresentacao)]
             .compactMap { $0 }.joined(separator: " ")

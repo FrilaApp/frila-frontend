@@ -391,11 +391,13 @@ struct ExclusaoDeContaViewModelTests {
         #expect(TextosExclusaoDeConta.erroAdminUnico == "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou retire os outros membros e tente de novo. Se não conseguir, escreva para suporte@frilabr.com.")
     }
 
-    @Test("A entrada diz que a conta foi excluída, com o número de turnos só quando o servidor o mandou")
+    @Test("A entrada diz que a conta foi excluída, com os turnos só quando houve algum")
     func textoDeContaExcluida() async {
         let resto = "Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade."
         #expect(TextosExclusaoDeConta.contaExcluida(turnosCancelados: 2) == "Sua conta foi excluída. Turnos cancelados: 2. " + resto)
-        #expect(TextosExclusaoDeConta.contaExcluida(turnosCancelados: nil) == "Sua conta foi excluída. " + resto)
+        for semTurnos in [nil, 0] {
+            #expect(TextosExclusaoDeConta.contaExcluida(turnosCancelados: semTurnos) == "Sua conta foi excluída. " + resto)
+        }
 
         let vm = tela(DublePortaExclusao(), apple: DubleApple(.success("x")), saidas: Saidas())
         #expect(vm.turnosCancelados == nil)
