@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.navOptions
+import androidx.navigation.NavDeepLinkRequest
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -448,6 +450,9 @@ fun AppNavegacao(
     /** O toque num push (`frila://aviso`), pendente até a navegação escolher a tela pelo papel ([rotaDoAviso]). */
     avisoDoToque: StateFlow<AvisoDoToque?>? = null,
     aoConsumirAvisoDoToque: () -> Unit = {},
+    /** O `frila://` de fora que chegou com o app aberto, pendente até a navegação decidir ([podeSeguirLinkComAppAberto]). */
+    linkComAppAberto: StateFlow<Uri?>? = null,
+    aoConsumirLinkComAppAberto: () -> Unit = {},
     /**
      * Quem é membro de um estabelecimento ganha no perfil os atalhos da equipe de confiança e da
      * publicação de vaga; contratante sem casa ganha o do cadastro. Nulo (grafo sem o serviço) esconde
@@ -580,6 +585,20 @@ fun AppNavegacao(
         }
         // Por cima do que está aberto: um formulário a meio fica embaixo, e "voltar" o devolve.
         navController.navigate(rota) { launchSingleTop = true }
+    }
+
+    val linkPendente = linkComAppAberto?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(linkPendente, papelDaRaiz, padraoAtual) {
+        val link = linkPendente ?: return@LaunchedEffect
+        // A abertura ainda está decidindo quem é a conta: o link espera.
+        if (padraoAtual == null || padraoAtual == Rotas.ABERTURA) return@LaunchedEffect
+        aoConsumirLinkComAppAberto()
+        if (!podeSeguirLinkComAppAberto(papelDaRaiz, padraoAtual) || !navController.graph.hasDeepLink(link)) return@LaunchedEffect
+        // Por cima do que está aberto, como o toque num aviso: "voltar" devolve a tela de antes.
+        navController.navigate(
+            NavDeepLinkRequest.Builder.fromUri(link).build(),
+            navOptions { launchSingleTop = true },
+        )
     }
 
     // N3 e N16: confere ao abrir (link frila:// sem sessão, pilha restaurada) e a cada sessão apagada. O cliente de

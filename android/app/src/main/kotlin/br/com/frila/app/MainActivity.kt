@@ -53,11 +53,17 @@ internal fun abrirNavegadorLoginSocial(contexto: Context, url: String): Boolean 
 /** `FragmentActivity` (não `ComponentActivity`) porque `BiometricPrompt` exige um host com `FragmentManager` (RN15). */
 class MainActivity : FragmentActivity() {
     private val callbackOAuthSocial = MutableStateFlow<String?>(null)
+    private val linkComAppAberto = MutableStateFlow<Uri?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extrairCallbackOAuthSocialDoIntent(intent)?.let { callbackOAuthSocial.value = it }
+        val callback = extrairCallbackOAuthSocialDoIntent(intent)
+        if (callback != null) {
+            callbackOAuthSocial.value = callback
+        } else if (intent.action == Intent.ACTION_VIEW) {
+            intent.data?.takeIf { it.scheme == "frila" }?.let { linkComAppAberto.value = it }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -147,6 +153,8 @@ class MainActivity : FragmentActivity() {
                             // O toque num push chega pela entrada não exportada, nunca pelo Intent desta activity.
                             avisoDoToque = avisosDoToque,
                             aoConsumirAvisoDoToque = CaixaDoAvisoDoToque::consumir,
+                            linkComAppAberto = linkComAppAberto,
+                            aoConsumirLinkComAppAberto = { linkComAppAberto.value = null },
                             aoPronto = {
                                 MedidorDeColdStart.marcarInterfacePronta(this@MainActivity)
                                 registrarAbertura("interface do app pronta", inicioDaActivity, aberturaCobrindo.get())
