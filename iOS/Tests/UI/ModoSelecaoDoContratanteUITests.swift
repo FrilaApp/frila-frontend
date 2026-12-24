@@ -59,6 +59,25 @@ final class ModoSelecaoDoContratanteUITests: XCTestCase {
         }
     }
 
+    /// A vaga segue aberta e a lista esvazia porque a casa confirmou quem havia: houve candidato.
+    func testDepoisDeConfirmarOUltimoCandidatoNaoDizQueNinguemSeCandidatou() {
+        let app = abrirVaga(cenario: "selecao-ultimo-candidato")
+
+        let escolher = app.buttons["escolher-candidato-\(ana)"]
+        XCTAssertTrue(escolher.waitForExistence(timeout: 10))
+        rolarAte(escolher, em: app)
+        escolher.tap()
+        let pergunta = app.alerts["Confirmar a escolha?"]
+        XCTAssertTrue(pergunta.waitForExistence(timeout: 5))
+        pergunta.buttons["confirmar-escolha-botao"].firstMatch.tap()
+
+        let resultado = app.descendants(matching: .any)["resultado-da-escolha"]
+        XCTAssertTrue(resultado.waitForExistence(timeout: 10))
+        XCTAssertEqual(resultado.label, "Você confirmou Ana Cunha.")
+        XCTAssertTrue(app.buttons["atualizar-candidatos"].waitForExistence(timeout: 10), "a lista segue à mão")
+        XCTAssertFalse(app.descendants(matching: .any)["candidatos-vazio"].exists, "houve candidato: a tela não diz o contrário")
+    }
+
     // MARK: Critério 1
 
     func testEscolherUmCandidatoConfirmaSoEleELiberaOsOutros() {

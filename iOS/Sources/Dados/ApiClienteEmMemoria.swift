@@ -121,6 +121,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Como `selecaoComCandidatos`, com o segundo candidato (Bruno) na equipe de confiança da
         /// casa: `da_equipe` vem `true` só para ele, e a ordem continua a de chegada (0.2.38, D7).
         case selecaoComCandidatoDaEquipe = "selecao-com-candidato-da-equipe"
+        /// Vaga de seleção de duas posições com um candidato só: confirmá-lo esvazia a lista com a vaga ainda aberta.
+        case selecaoUltimoCandidato = "selecao-ultimo-candidato"
         /// Como `selecaoComCandidatos`, com a foto aprovada do segundo candidato (Bruno) no perfil
         /// público: `foto_id` é o que `denunciar.midia_id` recebe (0.2.54, CD-RF12).
         case denunciaDeFoto = "denuncia-de-foto"
@@ -225,7 +227,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Os cenários do modo seleção em que a conta é de quem contrata.
         var selecaoDoContratante: Bool {
             self == .selecaoComCandidatos || self == .escolhaPerdeCorrida || self == .selecaoEncerradaSemEscolha
-                || self == .selecaoComCandidatoDaEquipe || self == .denunciaDeFoto
+                || self == .selecaoComCandidatoDaEquipe || self == .denunciaDeFoto || self == .selecaoUltimoCandidato
         }
 
         /// Os cenários do modo seleção em que a conta é de profissional e já tem candidatura na vaga,
@@ -623,6 +625,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 case .turnoConfirmadoLonge, .cancelarSemRede: 48 * 60 * 60 + 30 * 60
                 case .aCaminho: 1 * 60 * 60
                 // A vaga de seleção exige mais de 24 h (RN24); a que fechou sozinha já está dentro delas.
+                case .selecaoUltimoCandidato: 72 * 60 * 60
                 case .selecaoEncerradaSemEscolha, .candidaturaExpirada: 20 * 60 * 60
                 case .selecaoComCandidatos, .escolhaPerdeCorrida, .selecaoComCandidatoDaEquipe, .denunciaDeFoto, .vagaEmSelecao, .candidaturaPendente,
                      .retirarSemRede, .candidaturaEscolhida, .candidaturaRecusada: 72 * 60 * 60
@@ -700,13 +703,14 @@ public actor ApiClienteEmMemoria: ApiCliente {
             }
             if cenario.daSelecao, let vaga = self.vagas.first {
                 // Uma posição só: a escolha de um candidato enche a vaga e libera os outros.
-                let selecao = Self.copia(vaga, posicoes: 1, posicoesAbertas: 1, modo: .selecao)
+                let posicoes = cenario == .selecaoUltimoCandidato ? 2 : 1
+                let selecao = Self.copia(vaga, posicoes: posicoes, posicoesAbertas: posicoes, modo: .selecao)
                 self.vagas[0] = selecao
                 let agora = relogio.agora
                 if cenario.selecaoDoContratante {
                     // Por ordem de chegada, como `candidatos_da_vaga` os devolve. Os valores saem para
                     // variáveis locais: o `init` do ator não pode deixar o `self` entrar no fechamento.
-                    let exemplos = candidatosDeExemplo
+                    let exemplos = cenario == .selecaoUltimoCandidato ? Array(candidatosDeExemplo.prefix(1)) : candidatosDeExemplo
                     let estado: EstadoCandidatura = cenario == .selecaoEncerradaSemEscolha ? .expirada : .pendente
                     let comFoto = cenario == .denunciaDeFoto
                     candidaturas = exemplos.enumerated().map { indice, candidato in
