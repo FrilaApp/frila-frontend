@@ -57,6 +57,7 @@ import br.com.frila.feature.vagas.publicacao.CampoDeSelecao
 import br.com.frila.feature.vagas.publicacao.FUSO_DA_VAGA
 import br.com.frila.feature.vagas.publicacao.ModoDaVaga
 import br.com.frila.feature.vagas.publicacao.SeletorDeInstante
+import br.com.frila.feature.vagas.publicacao.AvisoDasObservacoes
 import br.com.frila.feature.vagas.publicacao.TextosPublicarVaga
 import br.com.frila.feature.vagas.publicacao.avisoValorDiaria
 import br.com.frila.feature.vagas.publicacao.formatarDataEHora
@@ -474,6 +475,7 @@ private fun CartaoDaVaga(
                     erro = erros[CampoDoItem.TRAJE],
                     habilitado = estado.podeEditar,
                 )
+                AvisoDasObservacoes()
                 CampoDeTexto(
                     valor = item.observacoes,
                     aoMudar = { acoes.aoEditarObservacoes(id, it) },

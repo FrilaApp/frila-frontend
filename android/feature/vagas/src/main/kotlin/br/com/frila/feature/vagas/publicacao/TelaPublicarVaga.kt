@@ -469,6 +469,7 @@ fun ConteudoPublicarVaga(
                         }
                     }
                 }
+                AvisoDasObservacoes()
                 CampoDeTexto(
                     valor = estado.observacoes,
                     aoMudar = acoes.aoEditarObservacoes,
@@ -523,4 +524,10 @@ private fun totalDaVaga(reais: String): AnnotatedString {
         append(frase)
         if (frase.endsWith(reais)) addStyle(apoio, 0, frase.length - reais.length)
     }
+}
+
+/** Quem lê as observações, acima do campo: o texto de apoio do campo some quando há erro, e este aviso não pode sumir. */
+@Composable
+internal fun AvisoDasObservacoes() {
+    Text(text = TextosPublicarVaga.OBSERVACOES_AVISO, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
 }
