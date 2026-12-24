@@ -219,9 +219,12 @@ class TelaPerfilTest {
         }
     }
 
-    /** T48: marcar uma especialidade na Conta não gravava nada. Quem as escolhe é Editar serviços, em Preferências de chamadas. */
+    /**
+     * T48: marcar uma especialidade ou salvar a biografia na Conta não gravava nada. As especialidades ficam em Editar serviços, e o
+     * texto da pessoa é o "Sobre mim", em Apresentação e regiões.
+     */
     @Test
-    fun aContaNaoOfereceEspecialidadesQueNaoSaoGravadas() {
+    fun aContaNaoOfereceEspecialidadesNemBiografiaQueNaoSaoGravadas() {
         runBlocking {
             val viewModel = criarViewModel()
             viewModel.carregar().join()
@@ -234,6 +237,7 @@ class TelaPerfilTest {
 
             rule.onNodeWithText("Funções cadastradas").performScrollTo().assertIsDisplayed()
             rule.onNodeWithText("Especialidades").assertDoesNotExist()
+            rule.onNodeWithText("Biografia profissional").assertDoesNotExist()
         }
     }
 
