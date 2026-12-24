@@ -1026,4 +1026,33 @@ class TelaDetalheVagaTest {
         assertEquals(0, compose.onAllNodesWithText("Modo seleção", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Modo urgência", substring = true).fetchSemanticsNodes().size)
     }
+
+    // ── O endereço que só vem depois da confirmação (0.2.131) ─────────────────────────────────────────────────────────
+
+    @Test
+    fun `sem o endereco liberado nao ha mapa, e a distancia diz que vai ate o centro da regiao`() {
+        val vaga = criarVaga().copy(local = "Endereço após a confirmação", distanciaKm = 5.0, enderecoLiberado = false)
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(vaga)) } }
+
+        compose.onNode(hasText("Endereço após a confirmação · Asa Norte\naté 5 km do centro da região")).performScrollTo().assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Ver no mapa").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("de distância", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `com o endereco liberado, ou o campo ausente, o mapa e a distancia seguem como antes`() {
+        val liberado = androidx.compose.runtime.mutableStateOf<Boolean?>(true)
+        compose.setContent {
+            androidx.compose.runtime.key(liberado.value) {
+                FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(criarVaga().copy(enderecoLiberado = liberado.value))) }
+            }
+        }
+        for (valor in listOf(true, null)) {
+            compose.runOnIdle { liberado.value = valor }
+            compose.waitForIdle()
+
+            compose.onNodeWithText("Ver no mapa").assertExists()
+            compose.onNode(hasText("SQN 108, Asa Norte\n4,2 km de distância")).assertExists()
+        }
+    }
 }

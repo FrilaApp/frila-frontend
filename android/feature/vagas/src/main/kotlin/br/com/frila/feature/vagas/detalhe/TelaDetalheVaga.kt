@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextAlign
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.dominio.regra.enderecoComRegiao
+import br.com.frila.feature.vagas.feed.distanciaDaVaga
 import br.com.frila.core.dominio.regra.foiRemovido
 import br.com.frila.core.dominio.regra.nomeNaTela
 import br.com.frila.core.dominio.regra.semMarca
@@ -304,16 +305,14 @@ fun TelaDetalheVaga(
                         valor = dataPorExtenso(inicio.toLocalDate()) + "\ndas ${FORMATO_HORA.format(inicio)} às ${FORMATO_HORA.format(fim)}",
                         qualificador = "(${duracaoCurta(duracao)} de turno)",
                     )
+                    val distancia = distanciaDaVaga(vaga.distanciaKm, estado.enderecoLiberado).takeIf { estado.mostraDistancia }
+                    val endereco = enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa, estado.enderecoLiberado)
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Place,
-                        valor = if (estado.mostraDistancia) {
-                            enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa) + "\n${"%.1f km".format(PT_BR, vaga.distanciaKm)}"
-                        } else {
-                            enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa)
-                        },
-                        qualificador = if (estado.mostraDistancia) "de distância" else null,
+                        valor = if (distancia == null) endereco else "$endereco\n${distancia.valor}",
+                        qualificador = distancia?.medida,
                     )
-                    if (!foiRemovido(vaga.local)) BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${vaga.local}"))
+                    if (estado.enderecoLiberado && !foiRemovido(vaga.local)) BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${vaga.local}"))
                     semMarca(estado.detalhe?.traje)?.takeIf { it.isNotBlank() }?.let { traje ->
                         FrilaLinhaDeDado(icone = IconeCamisa, valor = "${TextosAberturaDeVaga.TRAJE}: $traje")
                     }

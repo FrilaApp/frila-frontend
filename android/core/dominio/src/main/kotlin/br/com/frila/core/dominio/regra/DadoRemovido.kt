@@ -30,9 +30,12 @@ fun enderecoNaTela(local: String): String = when (local.trim()) {
     else -> local
 }
 
-/** "SQN 108, Asa Norte"; removido o endereço, a região segue depois de um ponto, porque a frase já tem vírgula. */
-fun enderecoComRegiao(local: String, regiao: String): String =
-    if (foiRemovido(local)) "${enderecoNaTela(local)} · $regiao" else "$local, $regiao"
+/**
+ * "SQN 108, Asa Norte". Com o endereço removido, ou ainda não liberado (o servidor manda uma frase no lugar), a região segue depois de um
+ * ponto: não é a continuação de um endereço.
+ */
+fun enderecoComRegiao(local: String, regiao: String, liberado: Boolean = true): String =
+    if (foiRemovido(local) || !liberado) "${enderecoNaTela(local)} · $regiao" else "$local, $regiao"
 
 fun nomeNaTela(nome: String): String = when (nome.trim()) {
     MARCA -> TextosDadoRemovido.NOME

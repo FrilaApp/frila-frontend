@@ -37,4 +37,10 @@ class DadoRemovidoTest {
         assertEquals("SQN 108, Asa Norte", enderecoComRegiao("SQN 108", "Asa Norte"))
         assertNull(semMarca(null))
     }
+
+    @Test
+    fun `endereco ainda nao liberado mostra a frase do servidor, e a regiao depois do ponto`() {
+        assertEquals("Endereço após a confirmação · Asa Norte", enderecoComRegiao("Endereço após a confirmação", "Asa Norte", liberado = false))
+        assertEquals("Endereço removido, por exclusão de conta · Gama", enderecoComRegiao(marca, "Gama", liberado = false))
+    }
 }

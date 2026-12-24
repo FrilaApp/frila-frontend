@@ -165,4 +165,5 @@ fun VagaDto.paraVagaAberta(): VagaAbertaDto = VagaAbertaDto(
     posicoesAbertas = posicoesAbertas,
     inclusos = inclusos,
     modo = modo,
+    enderecoLiberado = enderecoLiberado,
 )

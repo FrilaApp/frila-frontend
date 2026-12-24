@@ -490,7 +490,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     single {
         QuemRecebeDasVagas { vagaId ->
             val vaga = get<ServicoVagas>().detalheVaga(vagaId)
-            QuemRecebeDasVagas.DetalheDoLocal(vaga.responsavelLocal, vaga.observacoes)
+            QuemRecebeDasVagas.DetalheDoLocal(vaga.responsavelLocal, vaga.observacoes, vaga.local.takeIf { vaga.enderecoLiberado != false })
         }
     }
     viewModel {

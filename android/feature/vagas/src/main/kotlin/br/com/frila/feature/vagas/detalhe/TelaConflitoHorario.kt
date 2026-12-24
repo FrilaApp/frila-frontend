@@ -105,7 +105,7 @@ fun TelaConflitoHorario(
                     }
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Place,
-                        valor = enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa),
+                        valor = enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa, vaga.enderecoLiberado != false),
                     )
                     Text(
                         text = Dinheiro(vaga.valorCentavos).formatado(),

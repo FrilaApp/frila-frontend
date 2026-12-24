@@ -30,6 +30,10 @@ data class EstadoDetalheVaga(
     val mostraDistancia: Boolean
         get() = detalhe == null || detalhe.distanciaKm != null
 
+    /** `false`: o servidor pôs um texto no lugar do endereço, então não há mapa nem rota, e a distância vai até o centro da região. */
+    val enderecoLiberado: Boolean
+        get() = (detalhe?.enderecoLiberado ?: vaga.enderecoLiberado) != false
+
     /** Modo urgência (RN19): primeiro elegível confirma na hora. Modo seleção: fica pendente. */
     val ehModoUrgencia: Boolean
         get() = vaga.modo == "urgencia"
