@@ -3,6 +3,7 @@ package br.com.frila.app
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
@@ -93,13 +94,16 @@ internal object RotasChamadaCasa {
 internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
     navController: NavHostController,
     guardaBiometrico: GuardaBiometrico,
-    /** Chave `busca_profissionais` (RN46): desligada, as rotas da busca nem existem no grafo. */
+    /**
+     * Chave `busca_profissionais` (RN46): desligada, nada leva às rotas da busca, e quem chegar a elas volta. As rotas ficam sempre no
+     * grafo: a chave pode chegar com o app em uso, e um grafo com outras rotas recomeçaria a navegação e perderia a tela aberta.
+     */
     buscaProfissionaisHabilitada: Boolean = false,
     servicoMembros: ServicoMembros? = null,
     /** Abre o link fora do app e, se nenhum app o tratar, mostra o aviso com o endereço (ver [abrirExterno]). */
     abrirForaDoApp: (Intent, AvisoDeAberturaExterna) -> Unit,
 ) {
-    if (buscaProfissionaisHabilitada) rotasDaBuscaDeProfissionais(navController, guardaBiometrico, servicoMembros, abrirForaDoApp)
+    rotasDaBuscaDeProfissionais(navController, guardaBiometrico, buscaProfissionaisHabilitada, servicoMembros, abrirForaDoApp)
     composable(
         route = RotasChamadaCasa.PERFIL_PUBLICO,
         arguments = listOf(
@@ -188,6 +192,7 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
 private fun NavGraphBuilder.rotasDaBuscaDeProfissionais(
     navController: NavHostController,
     guardaBiometrico: GuardaBiometrico,
+    habilitada: Boolean,
     servicoMembros: ServicoMembros?,
     abrirForaDoApp: (Intent, AvisoDeAberturaExterna) -> Unit,
 ) {
@@ -195,6 +200,10 @@ private fun NavGraphBuilder.rotasDaBuscaDeProfissionais(
         route = RotasChamadaCasa.BUSCA,
         arguments = listOf(navArgument("estabelecimentoId") { type = NavType.StringType }),
     ) { entrada ->
+        if (!habilitada) {
+            LaunchedEffect(Unit) { navController.popBackStack() }
+            return@composable
+        }
         RotaProtegida(guardaBiometrico) {
             val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
             val viewModel: BuscaDeProfissionaisViewModel = koinViewModel(parameters = { parametersOf(estabelecimentoId) })
@@ -228,6 +237,10 @@ private fun NavGraphBuilder.rotasDaBuscaDeProfissionais(
             navArgument("funcaoId") { type = NavType.StringType },
         ) + RotasChamadaCasa.argumentoDeHorario,
     ) { entrada ->
+        if (!habilitada) {
+            LaunchedEffect(Unit) { navController.popBackStack() }
+            return@composable
+        }
         RotaProtegida(guardaBiometrico) {
             val funcaoId = entrada.arguments?.getString("funcaoId").orEmpty()
             val horario = RotasChamadaCasa.horarioDaRota(

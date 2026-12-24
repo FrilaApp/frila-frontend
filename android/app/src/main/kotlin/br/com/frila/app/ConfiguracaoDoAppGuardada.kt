@@ -29,6 +29,12 @@ const val TEMPO_MAXIMO_CONFIGURACAO_MS = 10_000L
  */
 const val TEMPO_MAXIMO_ABERTURA_MS = 2_000L
 
+/**
+ * Quanto esperar antes de cada nova tentativa quando o servidor não respondeu na abertura: cada vez mais, e só estas. Sem elas, quem
+ * instalava o app com o servidor lento ficava com todas as chaves desligadas até fechar e abrir de novo.
+ */
+internal val ESPERAS_DA_CONFIGURACAO_MS = listOf(15_000L, 60_000L, 180_000L, 600_000L)
+
 /** Guarda a última configuração pública recebida, por plataforma e versão do app. */
 interface CacheDeConfiguracaoDoApp {
     fun ler(plataforma: String, versaoApp: String?): ConfiguracaoDoAppDto?
@@ -163,6 +169,13 @@ suspend fun obterConfiguracaoDoApp(
 /**
  * Coordena a abertura sem espera (#795): aplica a guardada na hora (ou libera após [TEMPO_MAXIMO_ABERTURA_MS]) e aplica a
  * resposta do servidor quando chegar, sobrescrevendo versão mínima, mensagem e chaves de recurso.
+ *
+ * Se o servidor não respondeu, tenta de novo depois de cada espera de [ESPERAS_DA_CONFIGURACAO_MS] e para na primeira resposta ou no
+ * fim da lista. Enquanto não há resposta, vale o que já valia: a guardada ou tudo desligado. Quem decide o que cada versão do app pode
+ * ligar é o servidor, pela `versao_app` que vai em toda tentativa ([consultarConfiguracaoDoApp]).
+ *
+ * [aoTerminarAbertura]: a primeira tentativa acabou, com ou sem resposta. [esperarAppNaTela] segura cada nova tentativa enquanto o app
+ * está em segundo plano.
  */
 internal suspend fun carregarConfiguracaoNaAbertura(
     cache: CacheDeConfiguracaoDoApp,
@@ -170,8 +183,12 @@ internal suspend fun carregarConfiguracaoNaAbertura(
     aoAplicar: (EstadoDaConfiguracaoDoApp) -> Unit,
     aoLiberarAbertura: () -> Unit,
     dispatcherIo: CoroutineDispatcher = Dispatchers.IO,
+    aoTerminarAbertura: () -> Unit = {},
+    esperarAppNaTela: suspend () -> Unit = {},
     consulta: suspend () -> ConfiguracaoDoAppDto,
 ) = coroutineScope {
+    var respondeu = false
+    val perguntar: suspend () -> ConfiguracaoDoAppDto = { consulta().also { respondeu = true } }
     val abertura = launch {
         val guardada = lerConfiguracaoGuardada(cache, versaoApp, dispatcherIo = dispatcherIo)
         if (guardada != null) aoAplicar(guardada.paraEstado()) else delay(TEMPO_MAXIMO_ABERTURA_MS)
@@ -182,7 +199,7 @@ internal suspend fun carregarConfiguracaoNaAbertura(
             cache = cache,
             versaoApp = versaoApp,
             dispatcherIo = dispatcherIo,
-            consulta = consulta,
+            consulta = perguntar,
         )
         abertura.cancel() // a resposta chegou: a guardada não pode mais sobrescrevê-la
         if (configuracao != null) aoAplicar(configuracao.paraEstado())
@@ -193,5 +210,13 @@ internal suspend fun carregarConfiguracaoNaAbertura(
     } finally {
         abertura.cancel()
         aoLiberarAbertura()
+        aoTerminarAbertura()
+    }
+    for (espera in ESPERAS_DA_CONFIGURACAO_MS) {
+        if (respondeu) break
+        delay(espera)
+        esperarAppNaTela()
+        val configuracao = obterConfiguracaoDoApp(cache, versaoApp, dispatcherIo = dispatcherIo, consulta = perguntar)
+        if (respondeu && configuracao != null) aoAplicar(configuracao.paraEstado())
     }
 }

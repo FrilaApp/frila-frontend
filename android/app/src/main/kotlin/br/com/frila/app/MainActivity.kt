@@ -21,7 +21,9 @@ import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.SegurancaOAuthSocial
 import br.com.frila.core.notificacoes.CaixaDoAvisoDoToque
 import br.com.frila.core.notificacoes.RegistradorDeDispositivo
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -98,16 +100,16 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(cliente) {
                     if (cliente != null) {
                         val cache = CacheDeConfiguracaoDoAppPreferencias(applicationContext)
-                        try {
-                            carregarConfiguracaoNaAbertura(
-                                cache = cache,
-                                versaoApp = BuildConfig.VERSION_NAME,
-                                aoAplicar = { estadoConfig = it },
-                                aoLiberarAbertura = { verificando = false },
-                            ) { consultarConfiguracaoDoApp(cliente) }
-                        } finally {
-                            registrarAbertura("configuração do app resolvida", inicioDaActivity, aberturaCobrindo.get())
-                        }
+                        carregarConfiguracaoNaAbertura(
+                            cache = cache,
+                            versaoApp = BuildConfig.VERSION_NAME,
+                            aoAplicar = { estadoConfig = it },
+                            aoLiberarAbertura = { verificando = false },
+                            aoTerminarAbertura = {
+                                registrarAbertura("configuração do app resolvida", inicioDaActivity, aberturaCobrindo.get())
+                            },
+                            esperarAppNaTela = { lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) } },
+                        ) { consultarConfiguracaoDoApp(cliente) }
                     } else {
                         verificando = false
                     }
