@@ -117,6 +117,9 @@ describe("chamar da busca", () => {
     expect(await com(recusa(403, "sem_permissao", "termos_pendentes"))).toEqual({ tipo: "falha", motivo: "termos_pendentes" });
     expect(await com(recusa(404, "nao_encontrado"))).toEqual({ tipo: "falha", motivo: "nao_encontrado" });
     expect(await com(recusa(422, "campo_invalido", "recado"))).toEqual({ tipo: "falha", motivo: "recado" });
+    // Antes: "Este profissional não está disponível para esta chamada", por causa de um telefone no nome.
+    expect(await com(recusa(422, "campo_invalido", "responsavel_local"))).toEqual({ tipo: "falha", motivo: "responsavel" });
+    expect(tc.erros.responsavel).toMatch(/telefone/);
     expect(await com(recusa(503, "XX000"))).toEqual({ tipo: "falha", motivo: "incerto" });
     expect(tc.erros.incerto).toContain("Chamar de novo");
     servidor(recusa(401));
