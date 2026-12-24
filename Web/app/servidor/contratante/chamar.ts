@@ -78,6 +78,7 @@ export type FalhaDaChamada =
   | "nao_encontrado"
   | "vaga_encerrada"
   | "recado"
+  | "responsavel"
   | "horario"
   | "valor"
   | "sem_sessao"
@@ -112,6 +113,7 @@ export async function chamarProfissional(api: Api | null, corpo: Corpo): Promise
       if (codigo === "limite_de_chamadas") return { ok: false, motivo: "limite" };
       if (codigo === "campo_invalido" || codigo === "campo_obrigatorio") {
         if (detalhe === "recado") return { ok: false, motivo: "recado" };
+        if (detalhe === "responsavel_local") return { ok: false, motivo: "responsavel" };
         if (detalhe === "inicio_em" || detalhe === "fim_em") return { ok: false, motivo: "horario" };
         if (detalhe === "valor_centavos") return { ok: false, motivo: "valor" };
       }

@@ -65,6 +65,25 @@ export class No extends EventTarget {
     return this.atributos.get(nome) ?? null;
   }
   focus() {}
+  /** O que o React lê de um `<select>`. */
+  get options(): No[] {
+    return this.todos("OPTION");
+  }
+  /** Só `[atributo="valor"]`, com `:not(#id)` opcional: o primeiro na ordem da página. */
+  querySelector(seletor: string): No | null {
+    // Um seletor de atributo ou uma lista deles: como no navegador, vence quem vier primeiro na página.
+    const partes = seletor.split(/,\s*/).map((parte) => {
+      const [, atributo = "", valor, fora] = /^\[([\w-]+)="([^"]*)"\](?::not\(#([\w-]+)\))?$/.exec(parte) ?? [];
+      if (!atributo) throw new Error(`seletor que o DOM mínimo não conhece: ${parte}`);
+      return { atributo, valor, fora };
+    });
+    for (const filho of this.childNodes) {
+      if (partes.some(({ atributo, valor, fora }) => filho.getAttribute(atributo) === valor && (!fora || filho.getAttribute("id") !== fora))) return filho;
+      const dentro = filho.querySelector(seletor);
+      if (dentro) return dentro;
+    }
+    return null;
+  }
   todos(nome: string): No[] {
     return this.childNodes.flatMap((filho) => [...(filho.nodeName === nome ? [filho] : []), ...filho.todos(nome)]);
   }

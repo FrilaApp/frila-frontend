@@ -10,6 +10,9 @@ import type { Route } from "./+types/chamada";
 const t = textos.profissional.chamadas;
 const tv = textos.profissional.vaga;
 
+/** A resposta desta tela é só uma mensagem: se a rede cai no envio seguinte, a antiga não volta (ver sem-internet.tsx). */
+export const handle = { respostaSoMensagem: true };
+
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }

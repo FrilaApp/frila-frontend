@@ -1,10 +1,12 @@
 # Frila iOS
 
-Fundação nativa em Swift 6.3, SwiftUI e SwiftData, com alvo mínimo iOS 17 e build pelo SDK do iOS 26. A CI fixa o Xcode 26.6 (build 17F113).
+Fundação nativa em Swift 6 (`SWIFT_VERSION` 6.0 no `project.yml`), SwiftUI e SwiftData, com alvo mínimo iOS 17 e build pelo SDK do iOS 26. A CI fixa o Xcode 26.6.
+
+> **Conferido em 24/12/2026:** os passos e a tabela de esquemas de "Abrir e rodar", o trecho "Buildar no simulador sem conta paga" e o que este arquivo diz sobre a entrada. Em "Testes e validação", os cinco scripts foram rodados, todos com saída 0 (o `contrato-em-dia.sh` sem acesso ao `frila-docs`, caso em que só confere a integridade do espelho); os três `xcodebuild` **não foram rodados** nesta máquina, e são os que a CI roda. Os outros comandos deste arquivo (entre eles os de segredos do Supabase, Firebase, leitura do log no simulador, validação manual do cliente da API e licenças) **não foram conferidos**. As seções de cada fluxo, mais abaixo, registram a entrega na época em que foi feita: os comandos, os números de contrato e os cartões citados nelas **não foram conferidos** de novo.
 
 ## Abrir e rodar
 
-1. Instale o XcodeGen 2.45.3 (`brew install xcodegen`; a CI usa essa versão fixada).
+1. Instale o XcodeGen (`brew install xcodegen`). A CI fixa a 2.45.3; o Homebrew instala a versão mais nova, e a 2.49.1 também gera o projeto.
 2. Rode `Scripts/gerar-projeto.sh` nesta pasta toda vez que clonar ou der `git pull` (ou trocar de branch): ele gera o `Frila.xcodeproj` via XcodeGen a partir de `project.yml` e restaura o `Package.resolved` versionado dentro do projeto. O `Frila.xcodeproj` não é versionado no Git para evitar conflitos constantes de merge no `project.pbxproj`.
 3. Abra `Frila.xcodeproj` e use `Frila-Local` no simulador. Esse esquema usa `ApiClienteEmMemoria` de forma explícita e não precisa de backend, Supabase nem Firebase.
 4. Para `Frila-Dev` e `Frila-Prod`, gere `Configurations/Secrets.xcconfig` (seção abaixo) e injete os plists do Firebase.
@@ -26,8 +28,10 @@ Para compilar e rodar no simulador sem uma conta de desenvolvedor Apple paga (ou
 cd iOS && ./Scripts/gerar-projeto.sh && xcodebuild build -project Frila.xcodeproj -scheme Frila-Local -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
 ```
 
-Por que o esquema `Frila` falha sem conta paga:
-1. O app declara capacidades restritas em `Sources/App/Frila.entitlements`: `aps-environment`, App Group `group.com.frila.org.app` e Declared Age Range (`com.apple.developer.declared-age-range`).
+O comando acima não foi rodado de novo: a prova é a do PR #1491 (`BUILD SUCCEEDED` num clone limpo, com o Xcode 27.3).
+
+Por que o build para aparelho falha sem conta paga (`Frila` é o alvo do app, não um esquema; os esquemas são os quatro da tabela):
+1. O app declara capacidades restritas em `Sources/App/Frila.entitlements`: `aps-environment`, Sign in with Apple (`com.apple.developer.applesignin`), App Group `group.com.frila.org.app` e Declared Age Range (`com.apple.developer.declared-age-range`).
 2. Essas capacidades exigem que o App ID e o App Group estejam previamente registrados no Apple Developer Program.
 3. Sem vínculo a uma conta paga associada ao `DEVELOPMENT_TEAM` do `project.yml`, o Xcode recusa a assinatura automática para dispositivo físico; no simulador com `Frila-Local` e `CODE_SIGNING_ALLOWED=NO`, as restrições não são validadas pelo Apple Developer Program (o App Group opera localmente no simulador e o aps-environment não bloqueia o build) e o app roda normalmente.
 
@@ -91,7 +95,11 @@ O portão `conferir-datas-fixas.sh` recusa literais ISO e componentes de data co
 
 ### Validação manual do cliente da API (#53)
 
-Em builds Debug, o catálogo traz a seção **Validação do cliente**. A entrada é só por código de seis dígitos, como o contrato define em `/otp`: o modelo de e-mail do Supabase leva `{{ .Token }}`, sem link. O app não registra esquema de URL nem trata retorno de autenticação.
+Em builds Debug, o catálogo traz a seção **Validação do cliente**, que entra por código de seis dígitos (`/otp` do contrato). Ela serve só para conferir o cliente da API; a entrada do app é outra:
+
+- **E-mail e senha** (`/autenticar-senha`): é a tela em que o `FluxoDeEntrada` abre. O código de seis dígitos no e-mail continua existindo para criar a conta, para confirmar um aparelho novo (`/confirmar-dispositivo-otp`) e para recuperar a senha.
+- **Apple e Google** (`/autenticar-social`): estão no código e desligados no `Frila-Prod` (`FRILA_LOGIN_SOCIAL_RELEASE = NO` em `Configurations/Prod.xcconfig`). Entre os builds de Release, só o `Frila-Beta` liga os botões; em Debug, só com a variável de ambiente `FRILA_LOGIN_SOCIAL_DEV=1`.
+- **Esquema de URL:** o `Info.plist` do app não registra nenhum. O retorno do Google é capturado pelo `ASWebAuthenticationSession`.
 
 - **Sessão.** Ao abrir, a seção diz "Sessão ativa neste aparelho." ou "Nenhuma sessão neste aparelho.", sem mostrar e-mail nem token. A sessão fica no Keychain, que é o armazenamento padrão do supabase-swift no iOS, e é renovada pelo SDK.
 - **Conflito.** O botão **Simular vaga preenchida** só aparece quando a API é o dublê em memória (`ApiClienteEmMemoria`), porque ele chama `candidatar`. Contra um Supabase de verdade ele não aparece e não cria dado. Para conferir: `Frila-Local` com `-FRILA_SCENARIO vaga-preenchida`; a mensagem esperada é "Esta vaga acabou de ser preenchida. Escolha outra oportunidade.".
@@ -106,7 +114,7 @@ Roteiro do critério 1 com o Supabase local, sem o limite de e-mails do projeto 
 4. Com a rede ligada, feche o app (`xcrun simctl terminate booted com.frila.org.app`) e abra de novo (`xcrun simctl launch booted com.frila.org.app`). Sem rede e com o token de acesso vencido, a renovação falha e a seção mostra "Nenhuma sessão" mesmo com a sessão guardada. A seção deve continuar mostrando "Sessão ativa neste aparelho.". Isso prova que a sessão sobreviveu ao fechamento.
 5. Rode `Scripts/auditar-logs-sensiveis.sh`.
 
-No `frila-dev` hospedado o roteiro ainda não funciona. O Supabase só deixa trocar o modelo de e-mail de projeto gratuito depois de configurado um SMTP próprio (cartão #200). Até lá, o e-mail do frila-dev leva o link padrão, e não o código que o app pede. Sem SMTP, o limite também é de cerca de 2 e-mails por hora. Depois do SMTP, o modelo a aplicar é o `codigo-de-entrada.html` do frila-backend.
+**Não conferido em 24/12/2026** (o parágrafo é da época do roteiro e pode já não valer): no `frila-dev` hospedado o roteiro ainda não funciona. O Supabase só deixa trocar o modelo de e-mail de projeto gratuito depois de configurado um SMTP próprio (cartão #200). Até lá, o e-mail do frila-dev leva o link padrão, e não o código que o app pede. Sem SMTP, o limite também é de cerca de 2 e-mails por hora. Depois do SMTP, o modelo a aplicar é o `codigo-de-entrada.html` do frila-backend.
 
 **Sessão encerrada por 401 (contrato 0.2.18).** Quando uma chamada volta com prova de que a sessão não vale mais, o `SupabaseApiCliente` encerra a sessão local e a tela recebe o erro original. O 401 prova autenticação inválida, não o motivo: pode ser conta encerrada (a 0.2.18), token vencido ou token recusado.
 - **O que conta como prova:** o código original `nao_autenticado` ou `PGRST301` numa RPC, ou o status 401 de uma Edge Function.
@@ -127,9 +135,9 @@ Limites conhecidos, que este código não cobre:
 
 As telas de `Sources/Apresentacao/Fluxos/Profissional/` são **baixa fidelidade descartável**: não são design final e substituem por ora a alta fidelidade do profissional (#15) e os padrões de estado (#172). Os textos ficam todos em `TextosDoProfissional.swift`, marcados como **provisórios** até existir o guia de voz (#186).
 
-- **Entrada.** O esquema Local (dublê) abre direto na lista "Vagas no DF". No Dev e no Prod, a lista abre só se já houver sessão guardada; sem sessão fica a tela de antes, porque a entrada por código é de outro cartão. Quando a sessão é encerrada (401 ou saída), a entrada reavalia.
-- **Limite da entrada.** `possuiSessao()` pode precisar da rede para renovar a sessão; offline, com sessão guardada, o app cai na tela de antes até a próxima abertura.
-- **Depois de entrar pela validação (Debug).** No Dev sem sessão, quem entra pela seção "Validação do cliente" do catálogo continua no catálogo: o observador de sessão só avisa encerramento. A entrada confere a sessão de novo quando o app volta a ficar ativo (depois de ir para segundo plano) ou na próxima abertura, e aí abre a lista. A entrada por código de verdade é de outro cartão. Sem teste automatizado: a transição Dev + validação + segundo plano não roda no dublê e foi conferida por leitura.
+- **Entrada.** O esquema Local (dublê) abre direto na lista "Vagas no DF". No Dev e no Prod, a lista abre só se já houver sessão guardada; sem sessão, o app abre a tela de entrada (`FluxoDeEntrada`, e-mail e senha). Quando a sessão é encerrada (401 ou saída), a entrada reavalia.
+- **Limite da entrada.** `possuiSessao()` pode precisar da rede para renovar a sessão; offline, com sessão guardada, o app cai na tela de entrada. A sessão é conferida de novo quando o app volta a ficar ativo ou na próxima abertura.
+- **Depois de entrar pela validação (Debug).** No Dev sem sessão, quem entra pela seção "Validação do cliente" do catálogo continua no catálogo: o observador de sessão só avisa encerramento. A entrada confere a sessão de novo quando o app volta a ficar ativo (depois de ir para segundo plano) ou na próxima abertura, e aí abre a lista. Sem teste automatizado: a transição Dev + validação + segundo plano não roda no dublê e foi conferida por leitura.
 - **Catálogo.** Em Debug, o catálogo de componentes abre pelo botão "Catálogo" da barra, ou direto com `-FRILA_ABRIR_CATALOGO` (usado pelos UI tests do catálogo).
 - **Lista (#104).** Pede `vagas_abertas` sem coordenada, e o servidor usa o ponto base do perfil. A ordem é a do servidor. Os filtros são função, data e distância; a data vai como o dia de São Paulo (`DataCivil.deSaoPaulo`), qualquer que seja o fuso do aparelho. A lista pagina de 30 em 30 e aceita puxar para atualizar.
 - **Estados da lista.** Carregando, vazia, erro, sem conexão e "sem ponto de referência" (`422 campo_obrigatorio/latitude`). Sem conexão é o `ErroDaApi.semRede`, que cobre os códigos de rede indisponível (`timedOut`, `networkConnectionLost`, etc., em `codigosDeRedeIndisponivel`).

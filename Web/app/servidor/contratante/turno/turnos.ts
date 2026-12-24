@@ -28,27 +28,57 @@ export async function listarMinhasCasas(api: Api | null): Promise<LeituraDasCasa
   }
 }
 
-export type LeituraDosTurnosDaCasa = { estado: "ok"; turnos: TurnoDaCasa[] } | { estado: "sem_permissao" | "indisponivel" };
+/** `demorou`: o prazo venceu. É o sinal de histórico grande demais: repetir na hora tende a dar no mesmo. */
+export type LeituraDosTurnosDaCasa = { estado: "ok"; turnos: TurnoDaCasa[] } | { estado: "sem_permissao" | "indisponivel"; demorou?: true };
 
 /** Hoje e os próximos primeiro (ordem do servidor). Quem não é membro da casa recebe 403. */
-export async function listarTurnosDaCasa(api: Api | null, casaId: string): Promise<LeituraDosTurnosDaCasa> {
+export async function listarTurnosDaCasa(api: Api | null, casaId: string, prazoMs = 5000): Promise<LeituraDosTurnosDaCasa> {
   if (!UUID.test(casaId)) return { estado: "sem_permissao" };
   if (!api) return { estado: "indisponivel" };
   try {
     const { data, response } = await api.GET("/rpc/meus_turnos", {
       params: { query: { estabelecimento_id: casaId } },
-      signal: prazo(5000),
+      signal: prazo(prazoMs),
     });
     if (data) return { estado: "ok", turnos: data };
     return { estado: response.status === 403 ? "sem_permissao" : "indisponivel" };
-  } catch {
-    return { estado: "indisponivel" };
+  } catch (erro) {
+    return { estado: "indisponivel", ...((erro as Error | null)?.name === "TimeoutError" ? { demorou: true as const } : {}) };
   }
 }
 
 /** A casa da tela: a do endereço (?casa=), se for da conta; senão a primeira (a lista vem por nome). */
 export function casaDaTela(casas: CasaDaConta[], pedida: string | null): CasaDaConta | null {
   return casas.find((casa) => casa.id === pedida) ?? casas[0] ?? null;
+}
+
+/** Começou, não acabou e a pessoa não saiu. Só o turno de pé: cancelado ou já cumprido não está em andamento. */
+export function emAndamento(turno: TurnoDaCasa, agora: Date): boolean {
+  const [inicio, fim] = [Date.parse(turno.vaga.inicio_em), Date.parse(turno.vaga.fim_em)];
+  return turno.estado === "confirmada" && !turno.checkout_em && inicio <= agora.getTime() && agora.getTime() < fim;
+}
+
+/** Já acabou: passou do fim ou a pessoa saiu. O agendador do servidor leva uns minutos para trocar o estado. */
+export const acabou = (turno: TurnoDaCasa, agora: Date): boolean =>
+  turno.estado === "cumprida" || (turno.estado === "confirmada" && (Boolean(turno.checkout_em) || Date.parse(turno.vaga.fim_em) <= agora.getTime()));
+
+const QUINZE_MIN = 15 * 60_000;
+
+/**
+ * A reabertura por atraso, pelas regras do servidor (contrato 0.2.107): abre 15 minutos depois do início ou do aceite, o
+ * que vier por último; quem aceitou a 15 minutos do início, ou depois, não leva falta; na última hora, a vaga não reabre.
+ * Sem `confirmado_em`, vale a regra comum. É para a tela avisar antes; quem decide é o servidor.
+ */
+export function reaberturaPorAtraso(turno: TurnoDaCasa, agora: Date): { pode: boolean; desdeOAceite: boolean; semFalta: boolean; reabre: boolean } {
+  const inicio = Date.parse(turno.vaga.inicio_em);
+  const aceite = turno.confirmado_em ? Date.parse(turno.confirmado_em) : null;
+  const desdeOAceite = aceite !== null && aceite > inicio;
+  return {
+    pode: turno.estado === "confirmada" && turno.checkin_em === null && agora.getTime() >= (desdeOAceite ? aceite : inicio) + QUINZE_MIN,
+    desdeOAceite,
+    semFalta: aceite !== null && aceite >= inicio - QUINZE_MIN,
+    reabre: agora.getTime() < Date.parse(turno.vaga.fim_em) - 4 * QUINZE_MIN,
+  };
 }
 
 /** Em que pé está a chegada, pelo que o turno diz; quem decide a verificação é o servidor. */

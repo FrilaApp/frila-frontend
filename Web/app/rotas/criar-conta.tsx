@@ -171,15 +171,15 @@ export default function CriarConta({ actionData }: Route.ComponentProps) {
       )}
 
       <footer className="text-sm text-tinta-suave">
-        {textos.criarConta.termos}{" "}
+        {textos.criarConta.termosComeco}{" "}
         <a href={TERMOS} target="_blank" rel="noopener noreferrer" className={classeDoLink}>
           {textos.criarConta.linkDosTermos}
         </a>{" "}
         e a{" "}
         <a href={PRIVACIDADE} target="_blank" rel="noopener noreferrer" className={classeDoLink}>
           {textos.criarConta.linkDaPrivacidade}
-        </a>
-        .
+        </a>{" "}
+        {textos.criarConta.termosFim}
       </footer>
     </main>
   );

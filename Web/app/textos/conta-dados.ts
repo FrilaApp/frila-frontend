@@ -1,4 +1,7 @@
 /** Textos da página da conta (2.11): exportar os próprios dados e excluir a conta. As frases seguem as do app. */
+/** Vale para o envio direto e para a volta da Apple. */
+const NAO_CONFIRMADA = "Não deu para confirmar se a sua conta foi excluída. Espere um minuto e tente de novo: se ela já tiver sido excluída, você volta para a tela de entrada.";
+
 export const contaDados = {
   tituloDaAba: "Minha conta · Frila",
   titulo: "Minha conta",
@@ -41,12 +44,14 @@ export const contaDados = {
       cancelada: "Você cancelou a confirmação na Apple. Sua conta não foi excluída.",
       falhou: "A confirmação na Apple não foi concluída. Sua conta não foi excluída.",
       indisponivel: "Não foi possível concluir a exclusão da conta. Tente novamente.",
+      nao_confirmada: NAO_CONFIRMADA,
       administrador_unico: "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros.",
     },
     erros: {
       sem_confirmacao: "Para excluir, marque que está ciente das consequências.",
       administrador_unico: "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros.",
       indisponivel: "Não foi possível concluir a exclusão da conta. Tente novamente.",
+      nao_confirmada: NAO_CONFIRMADA,
     },
   },
 } as const;

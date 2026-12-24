@@ -11,6 +11,7 @@ import {
   lerFiltros,
   lerRegioes,
 } from "../../servidor/contratante/busca";
+import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import {
@@ -375,6 +376,9 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
   const erroDoCampo = (nome: CampoDaBusca) => (campo === nome ? t.erros[nome] : undefined);
   const invalido = (nome: CampoDaBusca) => (campo === nome ? { "aria-invalid": true, "aria-describedby": `erro-${nome}` } : {});
   const lista = actionData?.estado === "ok" ? actionData : null;
+  const formularioDaBusca = useFocoNoErro(actionData);
+  // Só os erros dos termos puxam o foco: o aviso de um cartão já aparece embaixo do botão que a pessoa tocou.
+  const formularioDaChamada = useFocoNoErro(lista && Object.keys(lista.errosDosTermos).length > 0 ? lista : null);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -389,7 +393,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       </Link>
       {loaderData.catalogoIndisponivel ? <p role="status">{t.erros.catalogo}</p> : null}
 
-      <Form method="post" className="flex flex-col gap-4" noValidate>
+      <Form ref={formularioDaBusca} method="post" className="flex flex-col gap-4" noValidate>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="intencao" value="buscar" />
         <label className={classeDoRotulo}>
@@ -474,7 +478,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
             </>
           ) : (
             // Um formulário com os termos e um botão por profissional. A lista volta no campo `cartoes`.
-            <Form method="post" className="flex flex-col gap-4" noValidate>
+            <Form ref={formularioDaChamada} method="post" className="flex flex-col gap-4" noValidate>
               <input type="hidden" name="casa" value={casa.id} />
               <FiltrosEscondidos filtros={lista.filtros} />
               <input type="hidden" name="cartoes" value={JSON.stringify(lista.cartoes)} />
@@ -506,6 +510,9 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                         </button>
                       ) : null}
                       <SituacaoDoCartao cartao={cartao} enviando={ocupado} />
+                      <Link to={`/casa/denunciar?alvo=${cartao.id}&casa=${casa.id}&volta=${encodeURIComponent(`/casa/busca?casa=${casa.id}`)}`} className={classeDoLink}>
+                        {textos.contratanteModeracao.link}
+                      </Link>
                     </li>
                   );
                 })}

@@ -51,6 +51,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   const [ocupado, setOcupado] = useState(false);
   // Só renova uma vez por visita.
   const renovou = useRef(false);
+  const enviou = useRef(false);
 
   useEffect(() => {
     if (!plataforma) return;
@@ -61,9 +62,15 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   }, [plataforma, config, registrado]);
 
   useEffect(() => {
-    if (fetcher.state !== "idle" || !fetcher.data) return;
+    if (fetcher.state !== "idle") {
+      enviou.current = true;
+      return;
+    }
+    if (!enviou.current) return;
+    enviou.current = false;
     setOcupado(false);
-    if (!fetcher.data.ok) setFalhou(true);
+    // Sem resposta: a rede caiu no meio do envio.
+    if (!fetcher.data?.ok) setFalhou(true);
   }, [fetcher.state, fetcher.data]);
 
   async function registrar() {

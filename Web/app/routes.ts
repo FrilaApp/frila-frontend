@@ -76,6 +76,8 @@ export default [
   // Dia do turno da casa (C4 e C5): bloco próprio, fora do prefixo do painel e das vagas
   route("casa/turnos", "rotas/contratante/turno/lista.tsx"),
   route("casa/turnos/:turnoId", "rotas/contratante/turno/detalhe.tsx"),
+  // Quem já trabalhou na casa, uma linha por pessoa. Só com PROFISSIONAIS_DA_CASA = "ligado"; sem ela, volta ao painel.
+  route("casa/profissionais", "rotas/contratante/profissionais.tsx"),
   route("casa/profissionais/:profissionalId", "rotas/contratante/profissional.tsx"),
   route("casa/denunciar", "rotas/contratante/moderacao/denunciar.tsx"),
   route("casa/bloqueados", "rotas/contratante/moderacao/bloqueados.tsx"),

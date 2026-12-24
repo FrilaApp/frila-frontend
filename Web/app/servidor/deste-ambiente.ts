@@ -49,6 +49,14 @@ export function fotoEnviarLigado(): boolean {
   return (env as { FOTO_ENVIAR?: string }).FOTO_ENVIAR === "ligado";
 }
 
+/**
+ * A tela "Profissionais" da casa (/casa/profissionais) e o link no painel? Só onde o Worker tem
+ * `PROFISSIONAIS_DA_CASA = "ligado"` (dev). No Prod a variável não existe até a tela ser conferida.
+ */
+export function profissionaisDaCasaLigado(): boolean {
+  return (env as { PROFISSIONAIS_DA_CASA?: string }).PROFISSIONAIS_DA_CASA === "ligado";
+}
+
 /** O que a tela da própria foto de perfil usa para falar com o servidor (`profissional/foto.ts`). */
 export function fotoDesteAmbiente(sessao: SessaoAtual) {
   const ambiente = ambienteDoSupabase(env);

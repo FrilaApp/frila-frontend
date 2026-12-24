@@ -68,7 +68,7 @@ describe("confirmação manual", () => {
 describe("reabrir por atraso", () => {
   it("reabre pela posição e diz se a vaga voltou a ser oferecida", async () => {
     const { api, pedidos } = apiQueResponde(() => Response.json({ posicao_id: POSICAO_ID, falta: true, reaberta: false, nova_posicao_id: null }));
-    expect(await reabrirPorAtraso(api, POSICAO_ID)).toEqual({ ok: true, reaberta: false });
+    expect(await reabrirPorAtraso(api, POSICAO_ID)).toEqual({ ok: true, reaberta: false, falta: true });
     expect(await pedidos[0]?.json()).toEqual({ posicao_id: POSICAO_ID });
     expect(await reabrirPorAtraso(apiQueResponde(recusa(422, "reabertura_antes_da_tolerancia")).api, POSICAO_ID)).toEqual({
       ok: false,

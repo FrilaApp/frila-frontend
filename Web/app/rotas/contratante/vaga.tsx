@@ -2,18 +2,20 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
+import { aindaPodePublicar, lerAndamentos, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { detalheDaVaga, lerPainel, podeCancelarVaga } from "../../servidor/contratante/painel";
 import { ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
-import { cancelarVaga, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
+import { cancelarVaga, chaveDaCopia, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
-import { enviandoEste, preencher, rotuloDosRestantes } from "./comum";
+import { enviandoEste, fraseDaChamada, preencher, rotuloDosRestantes } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
 const ta = textos.contratante.acoes;
+const tc = textos.contratanteChamadas;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -45,20 +47,22 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     estado: "ok",
     casaId: casa.id,
     vaga,
+    andamento: (await lerAndamentos(api, [vaga]))[vaga.id] ?? null,
+    podePublicar: vaga.soPorChamada && aindaPodePublicar(vaga.fimEm, agora),
     candidatos: candidatos?.estado === "ok" ? candidatosParaATela(candidatos.candidatos) : null,
     candidatosIndisponiveis: comCandidatos && candidatos?.estado !== "ok",
     escolhido: endereco.searchParams.get("escolhido") === "1",
+    // Só vira link se for um turno desta vaga: o endereço pode ter sido escrito à mão.
+    turnoEscolhido: vaga.lista.find((posicao) => posicao.turnoId !== null && posicao.turnoId === endereco.searchParams.get("turno"))?.turnoId ?? null,
     cancelada: endereco.searchParams.get("cancelada") === "1",
     podeCancelar: podeCancelarVaga(vaga, agora),
     // Uma chave por formulário de republicação: o reenvio devolve a mesma vaga nova.
-    chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID() },
+    chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID(), publicar: crypto.randomUUID() },
   } as const;
 }
 
-type Onde = "escolher" | "cancelar" | "repetir" | "restantes";
-// `campos` é o dia e o horário que a `chave` levou ao servidor: se a casa mudar um deles depois de um "indisponível",
-// a chave antiga já pode ter gravado a vaga com o horário velho, e reenviá-la devolveria aquela cópia.
-type Retorno = { erro: string; onde: Onde; chave?: string; campos?: string; motivo?: string };
+type Onde = "escolher" | "cancelar" | "repetir" | "restantes" | "publicar";
+type Retorno = { erro: string; onde: Onde; chave?: string; motivo?: string };
 
 export async function action({ request, params, context }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
@@ -81,17 +85,22 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
     return { erro: ta.erros[cancelamento.motivo], onde: "cancelar", motivo };
   }
 
+  if (intencao === "publicar") {
+    // Repetir devolve a mesma vaga nova: o servidor a reconhece pela vaga da chamada.
+    const publicacao = await publicarParaTodos(api, vaga, chave);
+    if (publicacao.ok) throw redirect(`/painel?casa=${casaId}&publicada=1`);
+    if (publicacao.motivo === "sem_sessao") throw redirect("/entrar");
+    return { erro: tc.erros[publicacao.motivo], onde: "publicar", chave };
+  }
+
   if (intencao === "repetir" || intencao === "restantes") {
     if (!ehUuid(chave)) return { erro: ta.erros.formularioVelho, onde: intencao };
     let resultado;
     if (intencao === "repetir") {
-      const campos = [campo("dia"), campo("inicio"), campo("fim")].join("|");
-      const anteriores = campo("campos_da_chave");
-      const horario = horarioEmUtc(campo("dia"), campo("inicio"), campo("fim"));
-      if (!horario) return { erro: ta.erros.dia, onde: "repetir", chave, campos: anteriores || undefined };
-      const chaveDoEnvio = anteriores && anteriores !== campos ? crypto.randomUUID() : chave;
-      resultado = await republicarVaga(api, { vaga_id: vaga, ...horario, chave: chaveDoEnvio });
-      if (!resultado.ok && resultado.motivo !== "sem_sessao") return { erro: ta.erros[resultado.motivo], onde: "repetir", chave: chaveDoEnvio, campos };
+      const quando = [campo("dia"), campo("inicio"), campo("fim")] as const;
+      const horario = horarioEmUtc(...quando);
+      if (!horario) return { erro: ta.erros.dia, onde: "repetir", chave };
+      resultado = await republicarVaga(api, { vaga_id: vaga, ...horario, chave: await chaveDaCopia(chave, ...quando) });
     } else {
       resultado = await republicarRestantes(api, vaga, chave);
     }
@@ -104,7 +113,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   const candidatura = campo("candidatura_id");
   if (!ehUuid(candidatura)) return { erro: t.erros.formularioVelho, onde: "escolher" };
   const escolha = await escolherCandidato(api, candidatura);
-  if (escolha.ok) throw redirect(`${aqui}&escolhido=1`);
+  if (escolha.ok) throw redirect(`${aqui}&escolhido=1${ehUuid(escolha.turnoId) ? `&turno=${escolha.turnoId}` : ""}`);
   if (escolha.motivo === "sem_sessao") throw redirect("/entrar");
   return { erro: t.erros[escolha.motivo], onde: "escolher" };
 }
@@ -139,34 +148,73 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           {vaga.dia} · {vaga.horario} · {vaga.valor}
         </p>
         <p className="text-tinta-suave">
-          {tp.estado[vaga.estado]} · {t.modo[vaga.modo]} · {t.onde}: {vaga.local}, {vaga.regiao}
+          {vaga.soPorChamada ? tp.porChamada.rotulo : `${tp.estado[vaga.estado]} · ${t.modo[vaga.modo]}`} · {t.onde}: {vaga.local}, {vaga.regiao}
         </p>
         {vaga.oculta ? <p className="font-semibold">{tp.oculta}</p> : null}
         {vaga.alertaVagaVazia ? <p className="font-semibold">{tp.alertaVagaVazia}</p> : null}
       </header>
 
+      {vaga.soPorChamada ? (
+        <section className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4" aria-labelledby="titulo-chamada">
+          <h2 id="titulo-chamada" className="font-titulo text-xl font-bold">
+            {fraseDaChamada(loaderData.andamento)}
+          </h2>
+          <p>{tp.porChamada.explicacao}</p>
+          {loaderData.podePublicar ? (
+            <Form method="post" className="flex flex-col gap-3">
+              <input type="hidden" name="intencao" value="publicar" />
+              <input type="hidden" name="casa" value={casaId} />
+              <input type="hidden" name="chave" value={(actionData?.onde === "publicar" && actionData.chave) || loaderData.chaves.publicar} />
+              <p id="efeito-publicar" className="text-sm text-tinta-suave">
+                {tc.efeitoDoPublicar}
+              </p>
+              <button type="submit" disabled={enviando} aria-describedby="efeito-publicar" className={classeDoBotaoLaranja}>
+                {enviandoEste(navegacao, "publicar") ? tc.publicando : tc.publicar}
+              </button>
+            </Form>
+          ) : null}
+          <Erro actionData={actionData} onde="publicar" />
+          <Link to={`/casa/chamadas?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+            {tc.abrir}
+          </Link>
+        </section>
+      ) : null}
       {loaderData.escolhido ? <p role="status" className="font-semibold">{t.escolhido}</p> : null}
+      {loaderData.escolhido && loaderData.turnoEscolhido ? (
+        <Link to={`/casa/turnos/${loaderData.turnoEscolhido}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+          {textos.contratanteTurno.turno.titulo}
+        </Link>
+      ) : null}
       {loaderData.cancelada ? <p role="status" className="font-semibold">{ta.cancelada}</p> : null}
       {actionData?.onde === "escolher" ? <p role="alert" className="font-semibold">{actionData.erro}</p> : null}
 
-      <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
-        <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
-          {t.posicoes} · {preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}
-        </h2>
-        <ul className="flex flex-col gap-2">
-          {vaga.lista.map((posicao) => (
-            <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
-              <p className="flex flex-wrap justify-between gap-2">
-                <strong>{posicao.profissional ?? t.vazia}</strong>
-                <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
-              </p>
-              {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
-              {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
-              {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {/* Vaga cancelada não tem lugar valendo: seria "0 de 0 confirmados". Quem estava nela segue em Turnos da casa. */}
+      {vaga.estado === "cancelada" ? null : (
+        <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
+          <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
+            {t.posicoes} · {preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {vaga.lista.map((posicao) => (
+              <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
+                <p className="flex flex-wrap justify-between gap-2">
+                  {posicao.profissional && posicao.turnoId ? (
+                    <Link to={`/casa/turnos/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
+                      {posicao.profissional}
+                    </Link>
+                  ) : (
+                    <strong>{posicao.profissional ?? t.vazia}</strong>
+                  )}
+                  <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
+                </p>
+                {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
+                {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
+                {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {candidatos || loaderData.candidatosIndisponiveis ? (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-candidatos">
@@ -192,7 +240,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
                 <p className="text-tinta-suave">
                   {preencher(t.turnosRealizados, { n: candidato.turnosRealizados })}
                   {candidato.comparecimento
-                    ? ` · ${preencher(t.comparecimento, { porcento: candidato.comparecimento.porcento, n: candidato.comparecimento.considerados })}`
+                    ? ` · ${preencher(candidato.comparecimento.considerados === 1 ? t.comparecimentoUm : t.comparecimento, { porcento: candidato.comparecimento.porcento, n: candidato.comparecimento.considerados })}`
                     : null}
                 </p>
                 <p className="text-sm text-tinta-suave">{preencher(t.chegouEm, { quando: candidato.chegouEm })}</p>
@@ -261,7 +309,6 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
           <input type="hidden" name="intencao" value="repetir" />
           <input type="hidden" name="casa" value={casaId} />
           <input type="hidden" name="chave" value={chaveDe("repetir")} />
-          {actionData?.onde === "repetir" && actionData.campos ? <input type="hidden" name="campos_da_chave" value={actionData.campos} /> : null}
           <label className="flex flex-col gap-2 font-semibold">
             {textos.contratante.publicar.dia}
             <input name="dia" type="date" required className={classeDoCampo} />

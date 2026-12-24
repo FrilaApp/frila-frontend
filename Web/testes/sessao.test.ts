@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { cookieDoAparelho } from "~/servidor/push";
 import {
+  cookieDoDispositivo,
   cookiesDaSessao,
   cookiesDeSaida,
   lerCookiesDaSessao,
@@ -115,6 +117,13 @@ describe("sessão de um pedido", () => {
       cookies: cookiesDeSaida(true),
       auth: "recusou",
     });
+  });
+
+  it("conta excluída: saem também os cookies do aparelho lembrado e dos avisos, que a sessão encerrada mantém", async () => {
+    const auth = authQue({ conferir: { ok: false, motivo: "recusada", contaApagada: true } });
+    const { cookies } = await resolverSessao(pedido(`__Host-frila-acesso=${acessoQueVenceEm(600)}`), auth, AGORA);
+    expect(cookies).toEqual([...cookiesDeSaida(true), cookieDoDispositivo(null, true), cookieDoAparelho(null, true)]);
+    for (const cookie of cookies) expect(cookie).toContain("Max-Age=0");
   });
 
   it("token perto de vencer: renova uma vez (sem conferir) e regrava os cookies", async () => {

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
-import { listarMeusTurnos } from "../../servidor/profissional/turnos";
+import { cancelamentoDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/turnos";
 
@@ -27,6 +27,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       periodo: formatarPeriodo(turno.vaga.inicio_em, turno.vaga.fim_em),
       valor: formatarValor(turno.valor_acordado_centavos),
       estado: turno.estado ?? null,
+      cancelamento: cancelamentoDoTurno(turno),
       aCaminho: turno.a_caminho_em !== null,
       presenca: turno.checkin_em !== null,
     })),
@@ -57,7 +58,8 @@ export default function Turnos({ loaderData }: Route.ComponentProps) {
               </span>
               <span>{turno.periodo}</span>
               <span className="text-tinta-suave">{turno.casa}</span>
-              {turno.estado ? <span className="font-semibold">{t.estado[turno.estado]}</span> : null}
+              {turno.estado ? <span className="font-semibold">{turno.cancelamento ? t.cancelamento[turno.cancelamento.causa] : t.estado[turno.estado]}</span> : null}
+              {turno.cancelamento ? <span>{turno.cancelamento.falta ? t.contouFalta : t.naoContouFalta}</span> : null}
               {turno.presenca ? <span>{t.presencaRegistrada}</span> : turno.aCaminho ? <span>{t.aCaminhoDesde}</span> : null}
             </Link>
           </li>

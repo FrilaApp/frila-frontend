@@ -389,7 +389,7 @@ fun FiltrosAvancadosVagas(
             // RF05/RN01: RangeSlider para faixa de remuneração líquida por hora
             val minFormatado = faixaRemuneracaoHora.minima.roundToInt()
             val maxFormatado = faixaRemuneracaoHora.maxima.roundToInt()
-            RotuloDeGrupo(texto = "Remuneração por hora (líquida)")
+            RotuloDeGrupo(texto = "Valor por hora")
             Text(
                 text = "R$ $minFormatado/h a R$ $maxFormatado/h",
                 style = FrilaTipo.apoio,
@@ -405,11 +405,11 @@ fun FiltrosAvancadosVagas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
-                        contentDescription = "Faixa de remuneração de R$ $minFormatado por hora até R$ $maxFormatado por hora"
+                        contentDescription = "Faixa de valor de R$ $minFormatado por hora até R$ $maxFormatado por hora"
                     },
             )
 
-            RotuloDeGrupo(texto = "Remuneração mínima", modifier = Modifier.padding(top = FrilaEspacamento.item))
+            RotuloDeGrupo(texto = "Valor mínimo", modifier = Modifier.padding(top = FrilaEspacamento.item))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 FiltroRemuneracao.entries.forEach { filtro ->
                     val selecionado = filtroRemuneracao == filtro

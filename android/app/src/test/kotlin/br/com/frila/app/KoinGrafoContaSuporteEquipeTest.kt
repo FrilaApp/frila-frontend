@@ -171,6 +171,7 @@ class KoinGrafoContaSuporteEquipeTest : KoinTest {
         }
         iniciar(rede)
         val viewModel = get<DenunciaViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, "e1", "turno-1", "chamada-1", null) }
+        viewModel.escolherMotivo(br.com.frila.core.dominio.modelo.MotivoDenuncia.ASSEDIO)
         viewModel.editarRelato("Relato com mais de dez caracteres.")
 
         viewModel.enviarDenuncia().join()

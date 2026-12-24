@@ -1,10 +1,15 @@
-import { RouterContextProvider } from "react-router";
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createRoutesStub, RouterContextProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/profissional/turno";
+import DetalheDoTurno, { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/profissional/turno";
+import MeusTurnos, { loader as carregarTurnos } from "../app/rotas/profissional/turnos";
 import { criarApi } from "../app/servidor/api";
 import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../app/servidor/profissional/turnos";
+import { textos } from "../app/textos/pt-BR";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const TURNO_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
@@ -134,4 +139,99 @@ describe("tela do turno", () => {
     expect(await agirNoTurno(argumentos({ intencao: "desistir", posicao_id: POSICAO_ID, motivo: "imprevisto" }))).toEqual({ resultado: "desistiu" });
     expect(api.POST.mock.calls[1]?.[0]).toBe("/rpc/cancelar_posicao");
   });
+});
+
+describe("turno cancelado: quem cancelou e se contou como falta", () => {
+  /** O texto da tela, com o que o loader leu do servidor. */
+  async function ler(Tela: unknown, carregar: (a: never) => unknown, mudancas: object) {
+    api.GET.mockResolvedValue(ok([{ ...turno, ...mudancas }]));
+    const loaderData = await carregar(argumentos(null));
+    const Stub = createRoutesStub([{ path: "/", Component: () => createElement(Tela as never, { loaderData } as never) }]);
+    return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] })).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  }
+  const nasDuas = async (mudancas: object) => [await ler(DetalheDoTurno, carregarTurno, mudancas), await ler(MeusTurnos, carregarTurnos, mudancas)] as const;
+  const cancelado = (causa: string, falta: boolean) => ({ estado: "cancelada", cancelamento: { causa, falta, cancelada_em: "2026-11-16T10:00:00Z" } });
+
+  it.each([
+    ["estabelecimento", false, "Cancelado pela casa"],
+    ["profissional", true, "Você desistiu"],
+    ["profissional", false, "Você desistiu"],
+    ["reabertura_por_atraso", true, "Cancelado pela casa por atraso"],
+    ["reabertura_por_atraso", false, "Cancelado pela casa por atraso"],
+    ["no_show_sem_checkin", true, "Turno encerrado sem check-in"],
+    ["outro", false, "Turno cancelado"],
+  ])("%s, falta %s", async (causa, falta, frase) => {
+    const [detalhe, lista] = await nasDuas(cancelado(causa, falta));
+    const contou = falta ? "Contou como falta." : "Não contou como falta.";
+    expect(detalhe).toContain(`|${frase}. ${contou}|`);
+    expect(lista).toContain(`|${frase}|${contou}|`);
+  });
+
+  it("sem o dado do servidor diz só 'Cancelado'; turno de pé não fala em falta", async () => {
+    for (const tela of await nasDuas({ estado: "cancelada" })) {
+      expect(tela).toContain("|Cancelado|");
+      expect(tela).not.toContain("ontou como falta");
+    }
+    for (const tela of await nasDuas({ cancelamento: null })) {
+      expect(tela).toContain("|Confirmado|");
+      expect(tela).not.toContain("ontou como falta");
+    }
+  });
+});
+
+describe("tela do turno: o aviso do código e a ação principal", () => {
+  async function html(mudancas: object, actionData?: object) {
+    api.GET.mockResolvedValue(ok([{ ...turno, ...mudancas }]));
+    const loaderData = await carregarTurno(argumentos(null));
+    const Stub = createRoutesStub([{ path: "/", Component: () => createElement(DetalheDoTurno as never, { loaderData, actionData } as never) }]);
+    return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] }));
+  }
+  const chegou = { checkin_em: "2026-11-17T06:31:00Z" };
+  const botao = (tela: string, texto: string) => new RegExp(`<button[^>]*class="([^"]*)"[^>]*>${texto}</button>`).exec(tela)?.[1] ?? "";
+
+  it.each(["codigo_invalido", "codigo_bloqueado"] as const)("%s: o aviso fica entre o campo e o botão, ligado ao campo, e não no topo", async (presenca) => {
+    const tela = await html(chegou, { presenca });
+    const aviso = textos.profissional.turno.presenca[presenca];
+    expect(tela.split(aviso)).toHaveLength(2);
+    expect(/<input[^>]*id="codigo"[^>]*>/.exec(tela)?.[0]).toMatch(/aria-invalid="true".*aria-describedby="erro-do-codigo ajuda-do-codigo"/);
+    expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*>${aviso}</p><button`));
+  });
+
+  it("os outros avisos continuam no topo; sem o campo do código na tela, o erro dele também", async () => {
+    const tela = await html(chegou, { presenca: "chegada" });
+    expect(tela.indexOf(textos.profissional.turno.presenca.chegada)).toBeLessThan(tela.indexOf("<dl"));
+    expect(tela).not.toContain("aria-invalid");
+    expect(await html({ ...chegou, verificacao: "verificado" }, { presenca: "codigo_invalido" })).toContain(textos.profissional.turno.presenca.codigo_invalido);
+  });
+
+  it("desistir: antes do campo, diz que a casa lê o motivo e leva a Denunciar com esta casa e este turno", async () => {
+    const tela = await html({});
+    const ajuda = /<p id="quem-le-o-motivo">(.*?)<\/p>/.exec(tela)?.[1] ?? "";
+    expect(ajuda.replace(/<!-- -->|<[^>]+>/g, "").replaceAll("&quot;", '"')).toBe('A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só "motivo pessoal" e conte o caso em Denunciar.');
+    expect(ajuda).toContain(`href="/denunciar?alvo=e1&amp;turno=${TURNO_ID}"`);
+    expect(tela.indexOf("quem-le-o-motivo")).toBeLessThan(tela.indexOf("<textarea"));
+    expect(/<textarea[^>]*>/.exec(tela)?.[0]).toMatch(/aria-describedby="[^"]*quem-le-o-motivo/);
+    expect(/<label[^>]*for="motivo"[^>]*>(.*?)<\/label>/.exec(tela)?.[1]).toBe(textos.profissional.turno.motivo);
+  });
+
+  it("com 'Cheguei' na tela, só ele é laranja", async () => {
+    const { cheguei, aCaminho } = textos.profissional.turno;
+    const tela = await html({});
+    expect(botao(tela, cheguei)).toContain("bg-acao");
+    expect(botao(tela, aCaminho)).not.toContain("bg-acao");
+  });
+});
+
+it("o botão laranja desligado fica neutro e legível, no claro e no escuro", () => {
+  const ler = (arquivo: string) => readFileSync(new URL(`../app/${arquivo}`, import.meta.url), "utf8");
+  expect(ler("root.tsx")).toContain('import "./botao-desligado.css"');
+  const [claro, app, css] = [ler("marca/tokens.css"), ler("app.css"), ler("botao-desligado.css")];
+  const escuro = /html\[data-aparencia="escuro"\] \{([^}]*)\}/.exec(app)?.[1] ?? "";
+  const cor = (nome: string, onde: string) => new RegExp(`--cor-${nome}:\\s*(#[0-9a-f]{6})`, "i").exec(onde)?.[1] ?? "";
+  const luz = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((soma, c, i) => soma + c * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0);
+  const contraste = (a: string, b: string) => (Math.max(luz(a), luz(b)) + 0.05) / (Math.min(luz(a), luz(b)) + 0.05);
+  expect(css).toMatch(/^button\.bg-acao:disabled \{[^}]*--cor-borda[^}]*--cor-tinta-suave[^}]*opacity: 1/m);
+  expect(css).toMatch(/escuro"\] button\.bg-acao:disabled \{[^}]*color: var\(--cor-tinta\)/);
+  expect(contraste(cor("borda", claro), cor("tinta-suave", claro))).toBeGreaterThan(4.5);
+  expect(contraste(cor("borda", escuro), cor("tinta", escuro))).toBeGreaterThan(4.5);
 });

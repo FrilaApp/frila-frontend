@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFocoNoErro } from "../componentes/foco-no-erro";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
@@ -109,6 +110,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
   const erros = actionData?.erros ?? {};
   const valores = actionData?.valores ?? { perfil: "", nome: "", nascimento: "" };
 
+  const formulario = useFocoNoErro(actionData);
   const [perfilEscolhido, escolherPerfil] = useState(valores.perfil);
 
   return (
@@ -120,7 +122,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
       </p>
       {loaderData.indisponivel ? <p role="status">{t.contaIndisponivel}</p> : null}
 
-      <Form method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="termos_versao" value={loaderData.termosVersao} />
         <Aviso id="erro-geral" texto={erros.geral} />
 

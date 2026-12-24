@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { casaDaTela, chegadaDo, listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
+import { casaDaTela, chegadaDo, emAndamento, listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
 import { apiDoUsuario } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { formatarPeriodo } from "../../../servidor/profissional/formato";
@@ -37,6 +37,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
       profissional: turno.contraparte.nome,
       periodo: formatarPeriodo(turno.vaga.inicio_em, turno.vaga.fim_em),
       estado: turno.estado ?? null,
+      emAndamento: emAndamento(turno, new Date()),
       chegada: chegadaDo(turno),
     })),
   };
@@ -65,7 +66,7 @@ export default function TurnosDaCasa({ loaderData }: Route.ComponentProps) {
                 {turno.funcao} · {turno.profissional}
               </span>
               <span>{turno.periodo}</span>
-              {turno.estado ? <span className="font-semibold">{t.estado[turno.estado]}</span> : null}
+              {turno.estado ? <span className="font-semibold">{turno.emAndamento ? t.lista.emAndamento : t.estado[turno.estado]}</span> : null}
               <span className="text-tinta-suave">{t.chegada[turno.chegada]}</span>
             </Link>
           </li>
@@ -76,6 +77,9 @@ export default function TurnosDaCasa({ loaderData }: Route.ComponentProps) {
           {t.lista.trocarDeCasa} {outra.nome}
         </Link>
       ))}
+      <Link to={casa ? `/painel?casa=${casa.id}` : "/painel"} className={classeDoLink}>
+        {t.lista.voltar}
+      </Link>
     </main>
   );
 }

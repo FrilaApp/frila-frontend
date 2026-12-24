@@ -1,0 +1,39 @@
+/*
+ * Letra grande (a pessoa aumenta a letra no navegador até 200%). Com a letra no tamanho normal, nada aqui muda a tela.
+ */
+
+/* As margens param de crescer junto com a letra: em 390 px elas tomavam o lugar do texto, que saía do botão. */
+:root {
+  --spacing: min(0.25rem, 4px);
+}
+
+/* A caixa de marcar e a bolinha continuam crescendo: usam a mesma medida das margens (size-5). */
+input:is([type="checkbox"], [type="radio"]) {
+  width: 1.25rem;
+  height: 1.25rem;
+  /* Ao lado de um texto comprido, encolhia: na mesma lista, cada bolinha ficava de um tamanho. */
+  flex-shrink: 0;
+}
+
+/* Sem isto o navegador não deixa o bloco ficar mais estreito que o conteúdo, e a página rola de lado. */
+fieldset {
+  min-width: 0;
+}
+
+/* Palavra que não cabe na linha quebra, em vez de sair do botão ou do cartão. */
+main {
+  overflow-wrap: anywhere;
+}
+
+/* Na tabela, não: com `anywhere` a coluna aceita ficar mais estreita que o título, e "Faltas" virava "Falta / s". */
+main table {
+  overflow-wrap: break-word;
+}
+
+/* Só com a letra aumentada (o `em` daqui é o tamanho escolhido no navegador): parte na sílaba, com hífen, em vez de
+   deixar uma letra sozinha na linha de baixo. */
+@media (max-width: 19em) {
+  main {
+    hyphens: auto;
+  }
+}

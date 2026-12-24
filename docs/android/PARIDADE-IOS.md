@@ -131,6 +131,21 @@ A verificação de identidade (envio de RG/CNH e selfie, o selo "Identidade Veri
 - **Cancelar o acesso na Apple ao excluir a conta:** fora do Android por enquanto.
 - **Turno em tela cheia (13) e detalhe da vaga da casa (23):** parciais aceitas em 20/11/2026.
 
+### Em revisão em 24/12/2026 (a tabela acima ainda não conta com eles)
+
+- **#1540:** longe do local, o Android diz a distância e deixa tentar de novo ou seguir com o check-in manual; com o check-in pendente, registra a chegada de novo. Da F5 sobra avisar antes de registrar a saída sem localização, e perguntar antes do check-in manual quando o GPS não responde.
+- **#1543:** o profissional denuncia e bloqueia a casa pelo detalhe da vaga e pelo perfil dela (parte da F7).
+- **#1526:** check-out só depois do início do turno, com confirmação.
+- **#1545:** a exclusão confere se a conta ainda existe antes de dizer que falhou.
+
+### A fazer depois do servidor
+
+- **Bloqueio com turno confirmado (regra de 24/12/2026):** o bloqueio não mexe no turno já confirmado. A tela de bloquear avisa que o turno continua e mostra como cancelar.
+
+### Nome do arquivo do relatório
+
+Pelo Histórico, o PDF se chama `frila-turnos-<de>_<até>.pdf`. O nome `relatorio_dos_turnos` só vale para o bloco de valores do perfil, que está desligado.
+
 ### Não conferido
 
 O valor das chaves no servidor (com elas desligadas, parte das telas não aparece em nenhum dos dois), o formulário de publicar vaga campo a campo e a comparação lado a lado em aparelho.
