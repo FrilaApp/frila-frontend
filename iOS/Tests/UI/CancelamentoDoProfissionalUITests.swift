@@ -244,7 +244,9 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
 
     /// Num iPhone SE, o fim da lista e o campo ficam atrás dos botões presos embaixo: rola até o elemento ficar livre.
     private func rolar(ate elemento: XCUIElement, em app: XCUIApplication) {
-        for _ in 0..<8 where !elemento.isHittable { app.swipeUp(velocity: .slow) }
+        let rodape = app.buttons["confirmar-cancelamento"]
+        func livre() -> Bool { elemento.isHittable && (!rodape.exists || elemento.frame.maxY <= rodape.frame.minY) }
+        for _ in 0..<8 where !livre() { app.swipeUp(velocity: .slow) }
     }
 
     private func tocarRolando(_ elemento: XCUIElement, em app: XCUIApplication) {
