@@ -1,5 +1,6 @@
 package br.com.frila.core.rede
 
+import br.com.frila.core.dominio.regra.motivoSemDadoDeSaude
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -444,42 +445,6 @@ data class ItemBloqueioDto(
 )
 
 /**
- * Resposta de `/rpc/minha_identidade_status` e de `/rpc/confirmar_envio_verificacao` (schema
- * `StatusVerificacao`, RN14, contrato 0.2.50). `motivo` e `prazo_envio_ate` são nulos sem exigência
- * aberta; o cliente não decide nada a partir do prazo (VP-72).
- */
-@Serializable
-data class StatusVerificacaoDto(
-    @SerialName("status_verificacao") val statusVerificacao: String,
-    @SerialName("motivo") val motivo: String? = null,
-    @SerialName("prazo_envio_ate") val prazoEnvioAte: String? = null,
-    @SerialName("identidade_verificada") val identidadeVerificada: Boolean,
-)
-
-/** Corpo de `POST /rest/v1/rpc/solicitar_upload_verificacao` (RN14): `rg` ou `cnh`. */
-@Serializable
-data class SolicitarUploadVerificacaoDto(
-    @SerialName("documento_tipo") val documentoTipo: String,
-)
-
-/** Uma URL assinada de upload, por parte do documento (`frente`, `verso` ou `selfie`). */
-@Serializable
-data class ParteUploadDto(
-    @SerialName("parte") val parte: String,
-    @SerialName("url") val url: String,
-)
-
-/**
- * Resposta de `/rpc/solicitar_upload_verificacao` (schema `UploadVerificacao`, RN14): URLs
- * assinadas válidas por 2 horas (`expira_em`). A URL é opaca para o cliente (VP-71).
- */
-@Serializable
-data class UploadVerificacaoDto(
-    @SerialName("expira_em") val expiraEm: String,
-    @SerialName("partes") val partes: List<ParteUploadDto>,
-)
-
-/**
  * Corpo de `POST /rest/v1/rpc/denunciar` (RF26, UC17). `chamada_id` é opcional desde o contrato
  * 0.2.71 (CD-S13): associa a denúncia à chamada direta, que precisa existir e envolver o
  * denunciante e o alvo (`422 campo_invalido`, `details: chamada_id`). Sem chamada, o campo NÃO
@@ -853,14 +818,22 @@ data class PosicaoNoPainelDto(
     @SerialName("cancelamento") val cancelamento: CancelamentoDaPosicaoDto? = null,
 )
 
-/** Por que uma posição que tinha profissional foi cancelada (schema `CancelamentoDaPosicao`, RN12). */
+/**
+ * Por que uma posição que tinha profissional foi cancelada (schema `CancelamentoDaPosicao`, RN12). O [motivo] é o que a casa lê e nunca traz
+ * o antigo "Problema de saúde": a troca é feita aqui, ao nascer, para o que vem do servidor, o que estiver guardado e o que se copia. É `var`
+ * só por isso; ninguém mais o muda.
+ */
 @Serializable
 data class CancelamentoDaPosicaoDto(
     @SerialName("causa") val causa: String,
     @SerialName("falta") val falta: Boolean,
-    @SerialName("motivo") val motivo: String? = null,
+    @SerialName("motivo") var motivo: String? = null,
     @SerialName("cancelada_em") val canceladaEm: String,
-)
+) {
+    init {
+        motivo = motivoSemDadoDeSaude(motivo)
+    }
+}
 
 /** Corpo de `POST /rest/v1/rpc/confirmar_checkin_manual` (RF13/RN22): o turno cujo check-in manual a casa confirma. */
 @Serializable

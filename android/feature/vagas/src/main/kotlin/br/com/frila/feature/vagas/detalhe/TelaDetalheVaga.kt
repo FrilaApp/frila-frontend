@@ -407,9 +407,10 @@ private fun dataPorExtenso(data: java.time.LocalDate): String =
     FORMATO_DATA_POR_EXTENSO.format(data).replaceFirstChar { it.titlecase(PT_BR) }
 
 /** "6 h" ou "6 h 30 min". */
-private fun duracaoCurta(duracao: Duration): String {
+internal fun duracaoCurta(duracao: Duration): String {
     val horas = duracao.toHours()
-    val minutos = duracao.toMinutesPart()
+    // Não usar `Duration.toMinutesPart()`: só existe na API 31, e o app roda desde a 28.
+    val minutos = (duracao.toMinutes() % 60).toInt()
     return if (minutos == 0) "$horas h" else "$horas h $minutos min"
 }
 

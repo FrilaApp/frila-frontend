@@ -1,3 +1,5 @@
+import { semDadoDeSaude } from "./sem-dado-de-saude";
+
 /**
  * Textos do dia do turno do lado da casa (lista dos turnos, código de chegada, confirmação manual, atraso e falta, avaliação).
  * As frases seguem as do app (TextosDoAcompanhamento e TextosDoCheckinPorCodigoCasa).
@@ -87,6 +89,7 @@ export const contratanteTurno = {
     explicacaoIncerta: "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. Não deu para conferir agora se o lugar volta a ficar aberto. Os outros confirmados da vaga não mudam.",
     motivo: "Motivo do cancelamento",
     ajudaDoMotivo: "O profissional não lê este texto. Pelo menos 3 letras.",
+    semDadoDeSaude,
     botao: "Cancelar este profissional",
     resultado: {
       cancelado: "Turno cancelado. O profissional foi avisado, e não conta como falta.",

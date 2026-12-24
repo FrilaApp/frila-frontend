@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, redirect } from "react-router";
+import { Link, redirect, useLocation } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada } from "../../servidor/contratante/chamadas";
@@ -102,6 +102,8 @@ function Dobra({ nome, grupo, fechado, aberto, sinais, dobras, children }: { nom
 /** As vagas por situação. O que está aberto fica no endereço (nada no aparelho), e volta com a pessoa da página da vaga. */
 function Grupos({ grupos, casaId, porChamada, abertasNoEndereco }: { grupos: Array<{ situacao: Situacao; vagas: VagaNaTela[] }>; casaId: string; porChamada: PorChamada; abertasNoEndereco: string[] }) {
   const [abertas, setAbertas] = useState<ReadonlySet<string>>(() => new Set(abertasNoEndereco));
+  // Muda a cada navegação, também para este mesmo painel: um link sem `abertas` troca o endereço com os grupos ainda abertos.
+  const { key: navegacao } = useLocation();
   const aoAlternar = (dobra: string, aberta: boolean) =>
     setAbertas((antes) => {
       if (antes.has(dobra) === aberta) return antes;
@@ -118,7 +120,7 @@ function Grupos({ grupos, casaId, porChamada, abertasNoEndereco }: { grupos: Arr
     else endereco.searchParams.delete("abertas");
     // Sem navegar: abrir um grupo não pode ler o painel de novo. O "voltar" do navegador relê este endereço.
     window.history.replaceState(window.history.state, "", endereco);
-  }, [abertas]);
+  }, [abertas, navegacao]);
   const dobras = { abertas, aoAlternar };
   return grupos.map(({ situacao, vagas }) => {
     const titulo = t.situacao[situacao];

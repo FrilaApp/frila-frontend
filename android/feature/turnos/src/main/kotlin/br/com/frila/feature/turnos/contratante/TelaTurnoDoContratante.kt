@@ -40,6 +40,7 @@ import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeOpcao
 import br.com.frila.core.dominio.modelo.MotivoDeCancelamentoDaCasa
+import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.EstiloDoSelo
 import br.com.frila.core.designsystem.componentes.FrilaBarraDeTopo
@@ -301,7 +302,7 @@ private fun CorpoDoTurnoDoContratante(
                     Text(if (estado.cancelando) "Cancelando…" else "Cancelar posição")
                 }
             }
-            if (!estado.pedindoCancelamento) estado.avisoDoCancelamento?.let { Text(it) }
+            if (!estado.pedindoCancelamento && estado.presenca != PresencaDoTurno.CANCELADA) estado.avisoDoCancelamento?.let { Text(it) }
 
             // Ações de risco no fim da tela, uma por linha.
             val reabrirVisivel = estado.presenca == PresencaDoTurno.EM_ATRASO &&
@@ -387,7 +388,7 @@ private fun CorpoDoTurnoDoContratante(
 }
 
 /** O selo e a etapa do cartão de status, pelo que o painel sabe da chegada. */
-private data class EtapaDoTurno(val selo: String, val estilo: EstiloDoSelo, val atual: Int)
+private data class EtapaDoTurno(val selo: String, val estilo: EstiloDoSelo, /** `null`: sem linha de etapas (posição cancelada). */ val atual: Int?)
 
 private fun etapaDe(presenca: PresencaDoTurno): EtapaDoTurno = when (presenca) {
     PresencaDoTurno.AGUARDANDO, PresencaDoTurno.EM_ATRASO ->
@@ -397,6 +398,7 @@ private fun etapaDe(presenca: PresencaDoTurno): EtapaDoTurno = when (presenca) {
         EtapaDoTurno(TextosTurnoDoContratante.SELO_PRESENCA_MARCADA, EstiloDoSelo.ANDAMENTO, 2)
     PresencaDoTurno.VERIFICADA -> EtapaDoTurno(TextosTurnoDoContratante.VERIFICADA, EstiloDoSelo.ANDAMENTO, 2)
     PresencaDoTurno.NAO_VERIFICADA -> EtapaDoTurno(TextosTurnoDoContratante.NAO_VERIFICADA, EstiloDoSelo.CONTORNO, 2)
+    PresencaDoTurno.CANCELADA -> EtapaDoTurno(TextosTurnoDoContratante.SELO_CANCELADA, EstiloDoSelo.ENCERRADO, null)
 }
 
 /** Cartão de status do turno: selo, função, horário, local e a linha de etapas (como T4 e T8 do profissional). */
@@ -412,8 +414,8 @@ private fun CartaoDeStatus(estado: EstadoTurnoDoContratante) {
                 horario(contexto.inicio, contexto.fim)?.let { Text(text = it, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) }
                 Text(text = contexto.local, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
             }
-            Spacer(Modifier.height(FrilaEspacamento.item))
-            LinhaDeEtapas(
+            if (etapa.atual != null) Spacer(Modifier.height(FrilaEspacamento.item))
+            if (etapa.atual != null) LinhaDeEtapas(
                 etapas = listOf(
                     TextosTurnoDoContratante.ETAPA_CONFIRMADO,
                     TextosTurnoDoContratante.ETAPA_A_CAMINHO,
@@ -426,11 +428,34 @@ private fun CartaoDeStatus(estado: EstadoTurnoDoContratante) {
     }
 }
 
+/** No lugar de "Chegada" quando a posição foi cancelada: quem cancelou, se contou falta, o motivo e quando (como o iOS). */
+@Composable
+private fun Cancelamento(estado: EstadoTurnoDoContratante) {
+    val cancelamento = estado.contexto.cancelamento
+    Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+        RotuloDeGrupo(TextosTurnoDoContratante.CANCELAMENTO)
+        estado.avisoDoCancelamento?.let { AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = it) }
+        CorpoDaChegada(TextosTurnoDoContratante.POSICAO_CANCELADA)
+        if (cancelamento != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
+                TextosTurnoDoContratante.causaDoCancelamento(cancelamento.causa)?.let { CorpoDaChegada(it) }
+                listOfNotNull(
+                    if (cancelamento.falta) TextosTurnoDoContratante.CONTOU_FALTA else TextosTurnoDoContratante.NAO_CONTOU_FALTA,
+                    cancelamento.motivo?.takeIf { it.isNotBlank() }?.let { TextosTurnoDoContratante.MOTIVO_DO_CANCELAMENTO.format(it) },
+                    runCatching { instanteDoServidor(cancelamento.canceladaEm) }.getOrNull()
+                        ?.let { TextosTurnoDoContratante.CANCELADA_EM.format(it.atZone(FUSO).format(FORMATO_DATA_E_HORA)) },
+                ).forEach { Text(text = it, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave) }
+            }
+        }
+    }
+}
+
 /** O bloco "Chegada". Presença verificada ou não verificada já está dita no selo do cartão de status. */
 @Composable
 private fun Chegada(estado: EstadoTurnoDoContratante, cartaoDoCodigo: (@Composable () -> Unit)?) {
     val contexto = estado.contexto
     val nome = contexto.profissional?.nome ?: ""
+    if (estado.presenca == PresencaDoTurno.CANCELADA) return Cancelamento(estado)
     if (estado.presenca == PresencaDoTurno.VERIFICADA || estado.presenca == PresencaDoTurno.NAO_VERIFICADA) return
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         RotuloDeGrupo(TextosTurnoDoContratante.CHEGADA)
@@ -447,7 +472,7 @@ private fun Chegada(estado: EstadoTurnoDoContratante, cartaoDoCodigo: (@Composab
                 )
                 cartaoDoCodigo?.invoke()
             }
-            PresencaDoTurno.VERIFICADA, PresencaDoTurno.NAO_VERIFICADA -> Unit
+            PresencaDoTurno.VERIFICADA, PresencaDoTurno.NAO_VERIFICADA, PresencaDoTurno.CANCELADA -> Unit
         }
     }
 }
@@ -460,6 +485,7 @@ private fun CorpoDaChegada(texto: String) {
 private val FUSO = ZoneId.of("America/Sao_Paulo")
 private val FORMATO_HORA = DateTimeFormatter.ofPattern("HH:mm")
 private val FORMATO_DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+private val FORMATO_DATA_E_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy, HH:mm")
 
 private fun hora(instante: Instant): String = instante.atZone(FUSO).format(FORMATO_HORA)
 

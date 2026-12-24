@@ -3,6 +3,7 @@ import { caminhoDeVolta } from "../../../servidor/contratante/perfil-profissiona
 import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
+import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
 import { textos } from "../../../textos/pt-BR";
 import { agirNaDenuncia, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../../moderacao";
 import type { Route } from "./+types/denunciar";
@@ -48,5 +49,6 @@ export async function action({ context, request }: Route.ActionArgs) {
 export default function DenunciarProfissional({ loaderData, actionData }: Route.ComponentProps) {
   const { volta } = loaderData;
   const casa = loaderData.casa ? `?casa=${loaderData.casa}` : "";
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...t, voltar: textos.contratantePerfil.voltar } : t} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} />;
+  const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/casa/denunciar", loaderData.alvo, loaderData.casa) : null;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...t, voltar: textos.contratantePerfil.voltar } : t} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} />;
 }
