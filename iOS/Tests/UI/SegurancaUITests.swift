@@ -174,6 +174,38 @@ final class SegurancaUITests: XCTestCase {
         }
     }
 
+    /// Com o teclado aberto dá para escrever vendo o que se escreve, e o envio segue ao alcance, acima do teclado.
+    private func conferirRelatoComOTecladoAberto(ax5: Bool) {
+        let app = abrirVaga(ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
+        abrirPerfil(app)
+        trazerParaATela(app.buttons["denunciar"], em: app, tentativas: 20)
+        app.buttons["denunciar"].tap()
+        let enviar = app.buttons["enviar-denuncia"]
+        let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
+        // O campo pode ser mais alto que a área livre: basta o começo dele acima do botão para tocar.
+        for _ in 0..<20 where !(relato.isHittable && relato.frame.minY + 60 <= enviar.frame.minY) { app.swipeUp(velocity: .slow) }
+        esperarEstabilizacaoDeFrame(relato)
+        relato.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 30)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Espera.aparecer), "o teclado abre")
+        relato.typeText("Relato de teste com mais de dez letras.")
+        esperarEstabilizacaoDeFrame(relato)
+        capturar("denuncia-relato-teclado\(ax5 ? "-ax5" : "")", em: app)
+
+        let teclado = app.keyboards.firstMatch.frame, topo = app.navigationBars["Denunciar"].frame.maxY
+        let aVista = min(relato.frame.maxY, enviar.frame.minY) - max(relato.frame.minY, topo)
+        let medida = "à vista \(aVista) pt; relato \(relato.frame), botão \(enviar.frame), teclado \(teclado), topo \(topo)"
+        print("MEDIDA ax5=\(ax5): \(medida)")
+        XCTAssertGreaterThanOrEqual(aVista, ax5 ? 64 : 44, "ao menos uma linha inteira do relato: \(medida)")
+        XCTAssertTrue(enviar.isEnabled && enviar.isHittable, "o envio fica ao alcance: \(medida)")
+        XCTAssertLessThanOrEqual(enviar.frame.maxY, teclado.minY, "e acima do teclado: \(medida)")
+        enviar.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer), "o toque envia")
+    }
+
+    func testRelatoEEnvioComOTecladoAberto() { conferirRelatoComOTecladoAberto(ax5: false) }
+    func testRelatoEEnvioComOTecladoAbertoEALetraMaxima() { conferirRelatoComOTecladoAberto(ax5: true) }
+
     private func capturar(_ nome: String, em app: XCUIApplication) {
         let captura = XCTAttachment(screenshot: app.screenshot())
         captura.name = nome
