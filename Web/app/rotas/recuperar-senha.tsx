@@ -3,6 +3,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 import { contextoDaSessao } from "../contexto";
 import { authDesteAmbiente, emailsDeDemonstracao, lerEsperaOtpDiretoDesteAmbiente } from "../servidor/deste-ambiente";
 import { cookieDoDispositivo, cookiesDaSessao, ehPedidoSeguro, visitanteDoPedido } from "../servidor/sessao";
+import { emTempoFixo } from "../servidor/tempo-fixo";
 import { textos } from "../textos/pt-BR";
 import { PassoCodigoOtp } from "./passo-codigo-otp";
 import type { Route } from "./+types/recuperar-senha";
@@ -58,13 +59,13 @@ export async function action({ request }: Route.ActionArgs): Promise<Passo> {
   }
 
   if (intencao === "pedir") {
-    const pedido = await auth.pedirCodigoRecuperacao(email);
-    if (!pedido.ok) {
+    const pedido = await emTempoFixo(auth.pedirCodigoRecuperacao(email));
+    if (pedido && !pedido.ok) {
       return ehReenvio
         ? passoCodigo({ erro: pedido.motivo })
         : comTentativa({ passo: "email", email, erro: pedido.motivo });
     }
-    // Anti-enumeração: existente, inexistente e social-only produzem exatamente o mesmo passo/estado/UI.
+    // Anti-enumeração: existente, inexistente e social-only produzem exatamente o mesmo passo/estado/UI, no mesmo tempo.
     return passoCodigo(ehReenvio ? { reenviado: true } : {});
   }
 
