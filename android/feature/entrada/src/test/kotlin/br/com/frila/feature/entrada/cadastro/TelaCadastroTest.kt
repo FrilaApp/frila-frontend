@@ -329,7 +329,7 @@ class TelaCadastroTest {
 
     @Test
     fun oQueDesligaOBotaoSegueEscritoNoCampoDepoisDeMexerNosOutros() {
-        val viewModel = CadastroViewModel(hoje = { DataCivil.de(2026, 11, 16) })
+        val viewModel = CadastroViewModel(loginDocumentoAtivo = true, hoje = { DataCivil.de(2026, 11, 16) })
         rule.setContent { FrilaTheme { TelaCadastro(viewModel = viewModel, aoConcluir = {}) } }
         fun mexerNosOutros() = rule.runOnIdle {
             viewModel.aoMudarNome("Pessoa Sintética")
