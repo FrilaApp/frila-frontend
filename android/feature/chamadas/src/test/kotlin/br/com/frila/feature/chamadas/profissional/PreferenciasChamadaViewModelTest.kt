@@ -290,7 +290,7 @@ class PreferenciasChamadaViewModelTest {
             Triple(HttpStatusCode.Forbidden, Fixtures.erro("sem_permissao", "conta_suspensa"), TextosChamadaProfissional.CONTA_SUSPENSA),
             Triple(HttpStatusCode.UnprocessableEntity, Fixtures.erro("perfil_incompativel"), TextosChamadaProfissional.SO_PROFISSIONAL),
             Triple(HttpStatusCode.UnprocessableEntity, Fixtures.erro("campo_invalido", "pausado_ate"), TextosChamadaProfissional.DATA_DA_PAUSA_INVALIDA),
-            Triple(HttpStatusCode.UnprocessableEntity, Fixtures.erro("campo_obrigatorio", "versao_texto_busca"), TextosChamadaProfissional.ERRO),
+            Triple(HttpStatusCode.UnprocessableEntity, Fixtures.erro("campo_obrigatorio", "versao_texto_busca"), TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_SALVAR),
         )
         for ((status, corpo, esperado) in casos) {
             val rede = rede()
@@ -315,7 +315,7 @@ class PreferenciasChamadaViewModelTest {
         vm.carregar().join()
         vm.alternarAceitaChamadas(true)
         vm.salvar().join()
-        assertEquals(TextosChamadaProfissional.ERRO, vm.estado.value.erro)
+        assertEquals(TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_SALVAR, vm.estado.value.erro)
         assertFalse(vm.estado.value.salvando)
 
         val corrompida = rede()
@@ -324,7 +324,7 @@ class PreferenciasChamadaViewModelTest {
         vm2.carregar().join()
         vm2.alternarAceitaChamadas(true)
         vm2.salvar().join()
-        assertEquals(TextosChamadaProfissional.ERRO, vm2.estado.value.erro)
+        assertEquals(TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_SALVAR, vm2.estado.value.erro)
         assertFalse(vm2.estado.value.salvando)
     }
 
@@ -417,5 +417,17 @@ class PreferenciasChamadaViewModelTest {
         assertEquals(setOf("aceita_de_quem_ja_trabalhou"), corpo.keys)
         assertEquals("false", corpo["aceita_de_quem_ja_trabalhou"]!!.jsonPrimitive.content)
         assertFalse(vm.estado.value.aceitaDeQuemJaTrabalhou)
+    }
+
+    @Test
+    fun `falha ao abrir diz o que nao carregou, e nao fala em chamada (T54)`() = runBlocking {
+        val rede = rede()
+        rede.recusa("/rpc/meu_perfil_detalhado", HttpStatusCode.BadGateway, "<html>502</html>")
+        val vm = viewModelCom(rede)
+
+        vm.carregar().join()
+
+        assertEquals(TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_CARREGAR, vm.estado.value.erro)
+        assertFalse(vm.estado.value.carregou)
     }
 }

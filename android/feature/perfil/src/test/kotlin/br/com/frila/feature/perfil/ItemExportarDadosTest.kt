@@ -70,4 +70,20 @@ class ItemExportarDadosTest {
             assertEquals(EstadoExportarDados(), vm.estado.value)
         }
     }
+
+    @Test
+    fun `titulo e explicacao tem a margem das outras linhas do cartao (T53)`() {
+        compose.setContent {
+            br.com.frila.core.designsystem.tema.FrilaTheme {
+                androidx.compose.foundation.layout.Column {
+                    br.com.frila.core.designsystem.componentes.FrilaLinhaDeNavegacao("Ajuda", {})
+                    ConteudoItemExportarDados(EstadoExportarDados()) {}
+                }
+            }
+        }
+        fun esquerda(texto: String) =
+            compose.onNodeWithText(texto, substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+        assertEquals(esquerda("Ajuda"), esquerda("Exportar meus dados"))
+        assertEquals(esquerda("Ajuda"), esquerda("Gera um arquivo"))
+    }
 }

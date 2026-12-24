@@ -38,8 +38,9 @@ export function andamentoDaChamada(chamadas: ChamadaResumo[], vagaId: string): A
 /** A lista vem de 20 em 20, com as chamadas de todas as casas da conta: numa conta movimentada, a da vaga fica para trás. */
 const PAGINAS_DE_CHAMADAS = 3;
 
-/** O servidor aceita converter a vaga até 1 hora antes do fim; depois disso, o toque só daria erro. */
-export const aindaPodePublicar = (fimEm: string, agora: Date): boolean => agora.getTime() < Date.parse(fimEm) - 3_600_000;
+/** O servidor aceita converter a vaga antes do início e, com o turno andando, até 1 hora antes do fim; depois, o toque só daria erro. */
+export const aindaPodePublicar = (inicioEm: string, fimEm: string, agora: Date): boolean =>
+  agora.getTime() < Math.max(Date.parse(inicioEm), Date.parse(fimEm) - 3_600_000);
 
 /** O servidor só aceita chamar com o início a 2 horas ou mais; o profissional pode pedir mais que isso. */
 export const aindaPodeChamar = (inicioEm: string, agora: Date): boolean => agora.getTime() <= Date.parse(inicioEm) - 7_200_000;
@@ -77,7 +78,7 @@ export async function lerVagasPorChamada(
     porChamada.map((vaga) => {
       const andamento = andamentoDaChamada(chamadas, vaga.id);
       const ninguemVe = (leuTudo || achou(vaga)) && andamento?.situacao !== "aberta";
-      return [vaga.id, { andamento, ninguemVe, podeChamar: aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.fimEm, agora) }];
+      return [vaga.id, { andamento, ninguemVe, podeChamar: aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.inicioEm, vaga.fimEm, agora) }];
     }),
   );
 }

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/perguntas";
 import { carregarCondicoes } from "./carregar";
@@ -14,7 +16,8 @@ export const loader = carregarCondicoes;
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Perguntas({ loaderData }: Route.ComponentProps) {
   const c = loaderData;
-  const itens: Array<[string, string]> = [
+  const [antesDoLink, depoisDoLink] = t.dadosExclusao.split("{link}");
+  const itens: Array<[string, ReactNode]> = [
     [t.oQueEPergunta, t.oQueEResposta],
     [t.ondePergunta, t.ondeResposta],
     [t.quemPergunta, t.quemResposta],
@@ -30,8 +33,16 @@ export default function Perguntas({ loaderData }: Route.ComponentProps) {
     ...(c.chamadaDireta ? ([[t.chamadaDiretaPergunta, t.chamadaDiretaResposta]] as Array<[string, string]>) : []),
     [t.problemaPergunta, t.problemaResposta],
     [t.suspensaoPergunta, t.suspensaoResposta],
-    // A frase da exclusão de conta só entra quando a web tiver a exclusão (paridade 2.11).
-    [t.dadosPergunta, c.exclusaoNaWeb ? `${t.dadosResposta} ${t.dadosExclusao}` : t.dadosResposta],
+    [
+      t.dadosPergunta,
+      <>
+        {t.dadosResposta} {antesDoLink}
+        <a href="https://frilabr.com/excluir-conta" className="underline underline-offset-4">
+          {t.dadosExclusaoLink}
+        </a>
+        {depoisDoLink}
+      </>,
+    ],
     [t.suportePergunta, t.suporteResposta],
   ];
   return (
