@@ -74,7 +74,8 @@ export const contratanteBusca = {
       responsavel: "Em Responsável no local, escreva só o nome, sem telefone, e-mail, link, @ ou Pix.",
       recado: "O recado deve ter até 300 caracteres, sem contato nem termos que não podem ser publicados.",
       total: "Para enviar, confirme que este é o valor total.",
-      ja_aberta: "Você já tem uma chamada aberta para este profissional.",
+      // O servidor responde igual nos dois casos, e quem saiu da vaga não é chamado de novo para ela.
+      ja_aberta: "Este profissional já foi chamado para esta vaga ou tem uma chamada sua em aberto. Escolha outra pessoa.",
       recorrencia: "Falta confirmar o aviso da chamada recorrente.",
       indisponivel_para_chamada: "Este profissional não está disponível para esta chamada.",
       antecedencia: "Para enviar, o início precisa ser daqui a 2 horas ou mais (ou a antecedência que o profissional pede).",
