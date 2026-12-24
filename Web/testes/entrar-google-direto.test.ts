@@ -487,7 +487,7 @@ describe("só no ambiente de teste", () => {
     };
     expect(clienteDoGoogleDireto(config.vars)).toBe(config.vars.GOOGLE_DIRETO_CLIENT_ID);
     const producao = config.env.producao.vars;
-    expect(Object.keys(producao).filter((nome) => nome.startsWith("GOOGLE"))).toEqual(["GOOGLE_DIRETO_CLIENT_ID"]);
+    expect(Object.keys(producao).filter((nome) => nome.startsWith("GOOGLE"))).toEqual(["GOOGLE_DIRETO_CLIENT_ID", "GOOGLE_ENTRAR"]);
     expect(producao.GOOGLE_DIRETO_CLIENT_ID).not.toBe(config.vars.GOOGLE_DIRETO_CLIENT_ID);
 
     for (const nome of Object.keys(mundo.env)) if (!nome.startsWith("SUPABASE")) mundo.env[nome] = undefined;
@@ -495,8 +495,22 @@ describe("só no ambiente de teste", () => {
     return producao;
   }
 
-  it("com as variáveis de produção do wrangler.jsonc: botão escondido, ida 404 e volta recusada", async () => {
+  it("com as variáveis de produção do wrangler.jsonc, o botão aparece e vai direto ao Google, voltando ao domínio do Frila", async () => {
+    const producao = carregarProducao();
+    expect(clienteDoGoogleDireto(mundo.env)).toBe(producao.GOOGLE_DIRETO_CLIENT_ID);
+    const context = new RouterContextProvider();
+    const tela = (await entrarLoader({ request: new Request(`${ORIGEM}/app/entrar`), context } as never)) as { googleLigado: boolean };
+    expect(tela.googleLigado).toBe(true);
+    const { google } = await new Navegador().ida();
+    expect(google.origin + google.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+    expect(google.searchParams.get("client_id")).toBe(producao.GOOGLE_DIRETO_CLIENT_ID);
+    expect(google.searchParams.get("redirect_uri")).toBe("https://frilabr.com/app/entrar/google/retorno");
+    expect(entradas).toEqual([]);
+  });
+
+  it("sem GOOGLE_ENTRAR, como para desligar: botão escondido, ida 404 e volta recusada", async () => {
     carregarProducao();
+    mundo.env.GOOGLE_ENTRAR = undefined;
     expect(clienteDoGoogleDireto(mundo.env)).toBeNull();
     const context = new RouterContextProvider();
     const tela = (await entrarLoader({ request: new Request(`${ORIGEM}/app/entrar`), context } as never)) as { googleLigado: boolean };
@@ -510,16 +524,6 @@ describe("só no ambiente de teste", () => {
     }
     // Mesmo um envio que passe pelo porteiro (mesma origem) não encontra a rota.
     expect((await navegador.pedir(RETORNO, { corpo: "state=x&id_token=a.b.c", origem: ORIGEM })).status).toBe(404);
-    expect(entradas).toEqual([]);
-  });
-
-  it("com o cliente de produção e GOOGLE_ENTRAR simulado, vai direto ao Google e volta ao domínio do Frila", async () => {
-    const producao = carregarProducao();
-    mundo.env.GOOGLE_ENTRAR = "ligado";
-    const { google } = await new Navegador().ida();
-    expect(google.origin + google.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
-    expect(google.searchParams.get("client_id")).toBe(producao.GOOGLE_DIRETO_CLIENT_ID);
-    expect(google.searchParams.get("redirect_uri")).toBe("https://frilabr.com/app/entrar/google/retorno");
     expect(entradas).toEqual([]);
   });
 

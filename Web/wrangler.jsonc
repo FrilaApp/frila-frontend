@@ -83,9 +83,11 @@
 			},
 			"vars": {
 				"AMBIENTE": "producao",
-				// Cliente Web público de frila-prod. Sem GOOGLE_ENTRAR, o botão e as rotas continuam desligados.
-				// Antes de ativar, autorizar https://frilabr.com/app/entrar/google/retorno no Google Cloud.
+				// Cliente Web público de frila-prod. https://frilabr.com/app/entrar/google/retorno autorizado no Google Cloud.
 				"GOOGLE_DIRETO_CLIENT_ID": "310549873568-782oujs1ern20evk8hu88lgl9hgnhu96.apps.googleusercontent.com",
+				// Botão "Continuar com o Google". Publicar só com o ok do Cauê, a Política 1.8 no ar e o Auth do Prod pronto
+				// (frila-backend, docs/RoteiroLoginAppleGoogle.md). A Apple segue desligada.
+				"GOOGLE_ENTRAR": "ligado",
 				// Ligada no Prod em 17/11/2026 (pedido 2026-11-17-02). Para desligar: "0" (mostra a página "em breve").
 				"WEB_LIGADA": "1",
 				"VAGA_PUBLICA_NO_INDICE": "0",
