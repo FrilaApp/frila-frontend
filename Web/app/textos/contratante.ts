@@ -86,6 +86,7 @@ export const contratante = {
     exigeMaterialProprio: "O profissional leva o próprio material",
     traje: "Traje (opcional)",
     observacoes: "Observações (opcional)",
+    ajudaDasObservacoes: "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.",
     publicar: "Publicar",
     publicando: "Publicando…",
     funcoesIndisponiveis: "Não deu para carregar as funções agora. Recarregue a página.",
@@ -99,7 +100,7 @@ export const contratante = {
       modo: "Escolha como preencher a vaga.",
       responsavel_local: "Diga quem recebe o profissional no local.",
       // O servidor não publica contato: a casa e o profissional se falam pelo Frila.
-      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @ ou Pix.",
+      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @, Pix nem termos que não podem ser publicados.",
       traje: "Este texto não pode ser publicado. Reescreva o traje.",
       observacoes: "Este texto não pode ser publicado. Reescreva as observações.",
       horarioInvalido: "O turno precisa ser no futuro, e o fim depois do início.",

@@ -557,7 +557,8 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         val tokenDaConta = { coordenadorDeLogout.obterSessao()?.takeIf { conta != null && contaDaSessaoParaTelemetria(it) == conta }?.accessToken }
         ExclusaoDeContaViewModel(
             excluir = {
-                tokenDoEnvio = tokenDaConta()
+                // Sem sessão não apaga o token do pedido anterior: é com ele que a conferência ainda pode ser feita.
+                tokenDaConta()?.let { tokenDoEnvio = it }
                 servicoPerfil.excluirConta(conta ?: throw SessaoDaExclusaoMudou())
             },
             conferirConta = { (tokenDaConta() ?: tokenDoEnvio)?.let { servicoPerfil.conferirConta(it) } ?: SituacaoDaConta.DESCONHECIDA },

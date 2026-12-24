@@ -59,16 +59,19 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
     private val liberarOServidor = CompletableDeferred<Unit>()
     @Volatile private var redeCaida = false
     @Volatile private var contaJaExcluida = false
+    @Volatile private var conferenciaFora = false
+    private val renovacoesRecusadas = java.util.concurrent.atomic.AtomicInteger(0)
     private val pedidosDeExclusao = java.util.concurrent.atomic.AtomicInteger(0)
 
     @BeforeEach
     fun antes() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        val cliente = clienteSupabaseDeTeste(
+        // Só nasce com o grafo de pé: lê, renova e derruba a sessão do grafo, como o cliente de produção.
+        val cliente by lazy { clienteSupabaseDeTeste(
             baseUrl = "https://frila.supabase.co",
             apiKey = "chave-teste",
-            // A exclusão só sai com o token da conta que confirmou: o cliente lê a sessão do grafo, como o de produção.
-            provedorDeToken = { get<ArmazenamentoDeSessao>().obterSessao()?.accessToken },
+            armazenamentoDeSessao = get(),
+            aoRecusarSessao = { get<CoordenadorDeLogout>().encerrarAposRecusa() },
             engine = MockEngine { request ->
                 if (request.url.encodedPath.endsWith("excluir-conta")) {
                     pedidosDeExclusao.incrementAndGet()
@@ -81,13 +84,18 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
                         HttpStatusCode.OK,
                         json,
                     )
+                } else if (contaJaExcluida && request.url.encodedPath == "/auth/v1/token") {
+                    renovacoesRecusadas.incrementAndGet()
+                    respond("""{"code":400,"error_code":"refresh_token_not_found","msg":"x"}""", HttpStatusCode.BadRequest, json)
+                } else if (conferenciaFora && request.url.encodedPath == "/auth/v1/user") {
+                    respond("<html>", HttpStatusCode.InternalServerError, json)
                 } else if (contaJaExcluida && request.url.encodedPath == "/auth/v1/user") {
                     respond("""{"code":403,"error_code":"user_not_found","msg":"x"}""", HttpStatusCode.Forbidden, json)
                 } else {
                     respond("{}", HttpStatusCode.OK, json)
                 }
             },
-        )
+        ) }
         startKoin {
             modules(
                 listOf(moduloSeguranca, moduloRede, moduloNotificacoes, moduloLocalizacaoDoGrafoDaExclusao, moduloFeatures) +
@@ -239,8 +247,29 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
 
         esperar("a conclusão") { vm.estado.value.concluida }
 
+        assertEquals(1, renovacoesRecusadas.get(), "o Auth recusa a renovação e derruba a sessão antes da conferência")
         assertEquals(null, vm.estado.value.mensagemErro)
         esperar("a sessao local ser limpa") { contaNoAparelho() == null }
+    }
+
+    @Test
+    fun `401 derruba a sessao e a conferencia falha - o novo toque confere com o token do primeiro pedido`() = runBlocking {
+        contaJaExcluida = true
+        conferenciaFora = true
+        val vm = pedirAExclusao()
+        esperar("a sessão expirada") { vm.estado.value.mensagemErro == TextosExclusaoDeConta.ERRO_SESSAO }
+        assertEquals(null, contaNoAparelho())
+        esperar("poder tentar de novo") { vm.estado.value.podeExcluir }
+
+        vm.confirmarExclusao().join()
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, vm.estado.value.mensagemErro)
+        esperar("poder tentar de novo") { vm.estado.value.podeExcluir }
+
+        conferenciaFora = false
+        vm.confirmarExclusao().join()
+        assertTrue(vm.estado.value.concluida)
+        assertEquals(null, vm.estado.value.mensagemErro)
+        assertEquals(1, pedidosDeExclusao.get(), "sem sessão, nenhum outro pedido de exclusão sai")
     }
 
     @Test
