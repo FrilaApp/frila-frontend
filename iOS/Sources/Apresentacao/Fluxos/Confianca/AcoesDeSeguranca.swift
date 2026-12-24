@@ -1,5 +1,6 @@
 import FrilaDominio
 import SwiftUI
+import UIKit
 
 /// Ações de segurança (#39): denunciar e bloquear, com a folha de denúncia.
 /// Desenho do sistema do Fabrício (extrapolado: a tela não está no protótipo). São ações de risco: abrem com a ação
@@ -75,13 +76,16 @@ struct AcoesDeSeguranca: View {
 }
 
 /// Denúncia: o 190 e o 180 no topo, o motivo em lista com visto (escolha única), o relato em campo de várias linhas e,
-/// depois do envio, o protocolo e o prazo. O botão primário fica ancorado embaixo, com o erro logo acima.
+/// depois do envio, o protocolo e o prazo. O botão primário fica ancorado embaixo, com o erro logo acima; enquanto se
+/// escreve e na letra de acessibilidade, vai para o fim da rolagem.
 public struct FolhaDeDenuncia: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Bindable var model: SegurancaViewModel
     @AccessibilityFocusState private var protocoloEmFoco: Bool
     @FocusState private var focoNoRelato: Bool
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
 
     public init(model: SegurancaViewModel) {
         self.model = model
@@ -89,38 +93,36 @@ public struct FolhaDeDenuncia: View {
 
     public var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                    if let protocolo = model.protocolo {
-                        confirmacao(protocolo)
-                    } else {
-                        formulario
+            ScrollViewReader { rolagem in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                        if let protocolo = model.protocolo {
+                            confirmacao(protocolo)
+                        } else {
+                            formulario
+                        }
+                        if !rodapePreso {
+                            VStack(spacing: FrilaEspaco.item) { rodape }
+                                // Folga para o "Ok" do teclado, que flutua sobre o fim da folha.
+                                .padding(.bottom, focoNoRelato ? FrilaMetrica.alvo : 0)
+                                .id(Alvo.fim)
+                        }
                     }
+                    .padding(.horizontal, FrilaEspaco.grupo)
+                    .padding(.top, FrilaEspaco.bloco)
+                    .padding(.bottom, FrilaEspaco.grupo)
+                    .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, FrilaEspaco.grupo)
-                .padding(.top, FrilaEspaco.bloco)
-                .padding(.bottom, FrilaEspaco.grupo)
-                .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(FrilaCor.fundo.ignoresSafeArea())
-            .rodapeAncorado {
-                if model.protocolo == nil {
-                    if let erro = model.erroDenuncia {
-                        MensagemJuntoAoBotao(verbatim: erro)
-                            .accessibilityIdentifier("erro-denuncia")
-                    }
-                    BotaoPrimario(verbatim: TextosDaSeguranca.enviar, carregando: model.enviando) {
-                        Task { await model.denunciar() }
-                    }
-                    .disabled(!model.relatoValido || model.enviando)
-                    .accessibilityIdentifier("enviar-denuncia")
-                } else {
-                    BotaoPrimario(verbatim: TextosDaSeguranca.concluir) {
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("concluir-denuncia")
+                .scrollDismissesKeyboard(.interactively)
+                .background(FrilaCor.fundo.ignoresSafeArea())
+                .rodapeAncoradoSe(rodapePreso) { rodape }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    if focoNoRelato { mostrarOndeSeEscreve(rolagem) }
+                }
+                // Só ao escrever no fim do texto: corrigir uma palavra no meio não tira a pessoa de lá.
+                .onChange(of: model.relato) { antes, depois in
+                    if focoNoRelato, depois.hasPrefix(antes) { mostrarOndeSeEscreve(rolagem) }
                 }
             }
             .navigationTitle(TextosDaSeguranca.denunciar)
@@ -158,6 +160,38 @@ public struct FolhaDeDenuncia: View {
             .onAppear { if model.protocolo != nil { protocoloEmFoco = true } }
         }
         .frilaKeyboardDismissScope()
+    }
+
+    /// Escrevendo, ou com a letra de acessibilidade, o botão preso embaixo cobriria o relato: vai para o fim da rolagem.
+    private var rodapePreso: Bool { !focoNoRelato && !tamanhoDoTexto.isAccessibilitySize }
+
+    private enum Alvo: Hashable { case ultimaLinha, fim }
+
+    /// Deixa acima do teclado a linha em que se escreve e, na letra comum, também o botão.
+    private func mostrarOndeSeEscreve(_ rolagem: ScrollViewProxy) {
+        withAnimation(FrilaMovimento.animacao(FrilaMotion.disclosureExpand, reduzir: reduzirMovimento)) {
+            rolagem.scrollTo(tamanhoDoTexto.isAccessibilitySize ? Alvo.ultimaLinha : Alvo.fim, anchor: .bottom)
+        }
+    }
+
+    @ViewBuilder
+    private var rodape: some View {
+        if model.protocolo == nil {
+            if let erro = model.erroDenuncia {
+                MensagemJuntoAoBotao(verbatim: erro)
+                    .accessibilityIdentifier("erro-denuncia")
+            }
+            BotaoPrimario(verbatim: TextosDaSeguranca.enviar, carregando: model.enviando) {
+                Task { await model.denunciar() }
+            }
+            .disabled(!model.relatoValido || model.enviando)
+            .accessibilityIdentifier("enviar-denuncia")
+        } else {
+            BotaoPrimario(verbatim: TextosDaSeguranca.concluir) {
+                dismiss()
+            }
+            .accessibilityIdentifier("concluir-denuncia")
+        }
     }
 
     // MARK: - Formulário
@@ -209,7 +243,9 @@ public struct FolhaDeDenuncia: View {
                 .accessibilityAddTraits(.isHeader)
 
             TextField(TextosDaSeguranca.relato, text: $model.relato, axis: .vertical)
-                .lineLimit(4...10)
+                // Cresce com o texto e não rola por dentro: arrastar sobre ele rola a folha, até o botão.
+                .lineLimit((tamanhoDoTexto.isAccessibilitySize ? 2 : 4)...)
+                .scrollDisabled(true)
                 .textFieldStyle(.plain)
                 .font(FrilaTipo.corpo)
                 .foregroundStyle(FrilaCor.texto)
@@ -220,6 +256,15 @@ public struct FolhaDeDenuncia: View {
                 .accessibilityIdentifier("relato-denuncia")
                 .accessibilityHint(Text(verbatim: model.relatoValido ? TextosDaSeguranca.relatoValidoAcessibilidade : "\(contagem)/10"))
                 .frilaFormField(id: "denuncia-relato", isFocused: focoNoRelato, onDismiss: { focoNoRelato = false })
+                // Logo abaixo do campo, do tamanho do "Ok" que flutua sobre o teclado: rolar até aqui mostra a última linha.
+                .overlay(alignment: .bottom) {
+                    Color.clear
+                        .frame(height: FrilaMetrica.alvo + FrilaEspaco.bloco)
+                        .alignmentGuide(.bottom) { $0[.top] }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .id(Alvo.ultimaLinha)
+                }
 
             HStack(alignment: .firstTextBaseline) {
                 Text(verbatim: TextosDaSeguranca.relatoMinimo)
