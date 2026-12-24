@@ -74,8 +74,8 @@ struct AcoesDeSeguranca: View {
     }
 }
 
-/// Denúncia: o motivo em lista com visto (escolha única), o relato em campo de várias linhas, os atalhos de emergência
-/// e, depois do envio, o protocolo e o prazo. O botão primário fica ancorado embaixo, com o erro logo acima.
+/// Denúncia: o 190 e o 180 no topo, o motivo em lista com visto (escolha única), o relato em campo de várias linhas e,
+/// depois do envio, o protocolo e o prazo. O botão primário fica ancorado embaixo, com o erro logo acima.
 public struct FolhaDeDenuncia: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -164,6 +164,9 @@ public struct FolhaDeDenuncia: View {
 
     @ViewBuilder
     private var formulario: some View {
+        // Sempre no topo, com qualquer motivo: a pessoa vê o 190 e o 180 antes de enviar.
+        emergencia(naConfirmacao: false)
+
         // Escolha única: lista com visto em tinta, no lugar do seletor de navegação.
         FrilaGrupoDeLinhas(verbatim: TextosDaSeguranca.motivo, linhasComIcone: false) {
             ForEach(MotivoDenuncia.allCases, id: \.self) { motivo in
@@ -195,10 +198,6 @@ public struct FolhaDeDenuncia: View {
         }
 
         relato
-
-        if model.motivo == .riscoSeguranca {
-            emergencia(naConfirmacao: false)
-        }
     }
 
     private var relato: some View {
@@ -291,11 +290,16 @@ public struct FolhaDeDenuncia: View {
 
     // MARK: - Emergência
 
-    /// O aviso de risco imediato e os dois atalhos de ligação, em botão secundário (sem vermelho). O aviso é de bloco,
+    /// O aviso de risco imediato, o do 180 e os dois atalhos de ligação, em botão secundário (sem vermelho). O aviso é de bloco,
     /// neutro; o toque abre a ligação do sistema. Na confirmação do envio o mesmo aviso aparece com o outro identificador.
     private func emergencia(naConfirmacao: Bool) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             avisoDeRiscoImediato(naConfirmacao: naConfirmacao)
+            Text(verbatim: TextosDaSeguranca.violenciaContraAMulher)
+                .font(FrilaTipo.corpo)
+                .foregroundStyle(FrilaCor.texto)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("aviso-violencia-contra-a-mulher")
             atalhoDeEmergencia(TextosDaSeguranca.policia, numero: "190")
             atalhoDeEmergencia(TextosDaSeguranca.mulher, numero: "180")
         }

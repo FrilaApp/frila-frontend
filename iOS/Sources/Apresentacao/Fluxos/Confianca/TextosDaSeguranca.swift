@@ -25,6 +25,8 @@ enum TextosDaSeguranca {
     static let relatoMinimo = String(localized: "O relato deve conter pelo menos 10 caracteres.", bundle: bundleApresentacao)
     static let enviar = String(localized: "Enviar denúncia", bundle: bundleApresentacao)
     static let emergencia = String(localized: "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)", bundle: bundleApresentacao)
+    /// Texto do jurídico, palavra por palavra.
+    static let violenciaContraAMulher = String(localized: "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora.", bundle: bundleApresentacao)
     static let policia = String(localized: "Ligar 190 — Polícia Militar", bundle: bundleApresentacao)
     static let mulher = String(localized: "Ligar 180 — Central de Atendimento à Mulher", bundle: bundleApresentacao)
     static let enviada = String(localized: "Denúncia enviada", bundle: bundleApresentacao)

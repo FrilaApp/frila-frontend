@@ -5024,6 +5024,17 @@
         }
       }
     },
+    "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora."
+          }
+        }
+      }
+    },
     "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)": {
       "extractionState": "stale",
       "localizations": {
