@@ -166,7 +166,11 @@ fun ConteudoCadastroEstabelecimento(
                 valor = estado.endereco,
                 aoMudar = aoEditarEndereco,
                 rotulo = TextosCadastroEstabelecimento.ENDERECO,
-                apoio = TextosCadastroEstabelecimento.ENDERECO_AJUDA,
+                apoio = if (estado.enderecoDoPonto == null) {
+                    TextosCadastroEstabelecimento.ENDERECO_AJUDA
+                } else {
+                    TextosCadastroEstabelecimento.ENDERECO_COMPLEMENTO_AJUDA
+                },
                 erro = estado.errosDeCampo[CampoCadastro.ENDERECO],
                 habilitado = estado.podeEditar,
             )

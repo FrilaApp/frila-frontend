@@ -189,5 +189,12 @@ class TelaBuscaDeEnderecoTest {
         rule.onNodeWithText("Ponto marcado em: CLS 408, Asa Sul, Brasília").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosCadastroEstabelecimento.LATITUDE).assertDoesNotExist()
         rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECOS_ENCONTRADOS).assertDoesNotExist()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECO_FORA_DA_BUSCA).assertDoesNotExist()
+
+        // Reescrever o endereço desmarca o ponto e devolve o atalho de quem não o acha na busca.
+        rule.runOnIdle { vm.editarEndereco("CLN 100") }
+        rule.onNodeWithText("Ponto marcado em: CLS 408, Asa Sul, Brasília").assertDoesNotExist()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.PONTO_NAO_MARCADO).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECO_FORA_DA_BUSCA).performScrollTo().assertIsDisplayed()
     }
 }

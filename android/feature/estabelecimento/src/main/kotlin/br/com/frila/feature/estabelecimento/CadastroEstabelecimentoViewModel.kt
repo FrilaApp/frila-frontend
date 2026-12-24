@@ -102,11 +102,19 @@ class CadastroEstabelecimentoViewModel(
 
     fun escolherTipo(tipo: TipoEstabelecimento) = editar(null) { copy(tipo = tipo) }
 
-    /** Mudar o texto joga fora a busca em andamento e os resultados: eles eram de outro texto. */
+    /**
+     * Mudar o texto joga fora a busca em andamento e os resultados: eles eram de outro texto. O ponto e a região que vieram da busca também
+     * saem, porque é o ponto que mede a distância e o check-in; só ficam quando a pessoa acrescentou o complemento ([soGanhouComplemento]).
+     */
     fun editarEndereco(endereco: String) {
         buscaEmAndamento?.cancel()
         editar(CampoCadastro.ENDERECO) {
-            copy(endereco = endereco, buscando = false, resultadosDaBusca = emptyList(), buscaSemResultado = false, erroDaBusca = false)
+            val novo = copy(endereco = endereco, buscando = false, resultadosDaBusca = emptyList(), buscaSemResultado = false, erroDaBusca = false)
+            if (enderecoDoPonto == null || soGanhouComplemento(endereco, enderecoDoPonto)) {
+                novo
+            } else {
+                novo.copy(enderecoDoPonto = null, latitude = "", longitude = "", regiaoAdministrativa = "")
+            }
         }
     }
 
@@ -275,5 +283,16 @@ class CadastroEstabelecimentoViewModel(
 /** Aceita "-15,78" e "-15.78"; `null` se não for um número finito. */
 internal fun lerGrau(texto: String): Double? =
     texto.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+
+/**
+ * O texto é o endereço [escolhido] na busca, inteiro, e o que veio a mais está no fim, separado por vírgula ou espaço ("…, loja 12"). A
+ * busca do aparelho não conhece loja nem sala, por isso o complemento é escrito à mão. Qualquer outra mudança, até um algarismo colado
+ * ("Quadra 1" virando "Quadra 10"), é outro endereço.
+ */
+internal fun soGanhouComplemento(texto: String, escolhido: String): Boolean {
+    if (!texto.startsWith(escolhido)) return false
+    val sobra = texto.substring(escolhido.length)
+    return sobra.isEmpty() || sobra.first() == ',' || sobra.first() == ' '
+}
 
 private const val MAXIMO_DE_RESULTADOS = 5

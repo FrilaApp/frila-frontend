@@ -210,6 +210,66 @@ class BuscaDeEnderecoViewModelTest {
     }
 
     @Test
+    fun `reescrever o endereco escolhido tira o ponto e a regiao, e sem busca nova nao cadastra`() = runBlocking {
+        val enviados = mutableListOf<br.com.frila.core.rede.NovoEstabelecimentoDto>()
+        for (outro in listOf("CLN 100, Asa Norte", "CLS 408, Asa Su", "CLS 408, Asa Sul, Brasília2", "")) {
+            val vm = CadastroEstabelecimentoViewModel(
+                cadastrar = { enviados += it; error("não deveria chegar ao servidor") },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+                buscador = BuscadorFalso(resposta = { emptyList() }),
+            )
+            vm.editarNome("Bar da Lia")
+            vm.editarDocumento("12345678000199")
+            vm.escolherEndereco(asaSul)
+
+            vm.editarEndereco(outro)
+            vm.buscarEndereco().join() // busca e não acha: o ponto antigo não pode voltar
+
+            val e = vm.estado.value
+            assertEquals(listOf(null, "", "", ""), listOf(e.enderecoDoPonto, e.latitude, e.longitude, e.regiaoAdministrativa), outro)
+            vm.cadastrar().join()
+            assertTrue(CampoCadastro.ENDERECO in vm.estado.value.errosDeCampo, outro)
+        }
+        assertTrue(enviados.isEmpty())
+    }
+
+    @Test
+    fun `acrescentar o complemento no fim mantem o ponto da busca e vai no endereco enviado`() = runBlocking {
+        val enviados = mutableListOf<br.com.frila.core.rede.NovoEstabelecimentoDto>()
+        val vm = CadastroEstabelecimentoViewModel(
+            cadastrar = { enviados += it; error("basta o corpo") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+            buscador = BuscadorFalso(),
+        )
+        vm.editarNome("Bar da Lia")
+        vm.editarDocumento("12345678000199")
+        vm.escolherEndereco(asaSul)
+
+        // Como a pessoa digita: cada tecla é uma edição.
+        val comLoja = asaSul.texto + ", loja 12"
+        for (fim in asaSul.texto.length..comLoja.length) vm.editarEndereco(comLoja.take(fim))
+        vm.cadastrar().join()
+
+        assertEquals(comLoja, enviados.single().endereco)
+        assertEquals(asaSul.latitude, enviados.single().ponto.latitude)
+        assertEquals("Plano Piloto", enviados.single().regiaoAdministrativa)
+        assertEquals(asaSul.texto, vm.estado.value.enderecoDoPonto)
+    }
+
+    @Test
+    fun `a coordenada digitada a mao continua valendo quando o texto muda`() {
+        val vm = viewModel(BuscadorFalso())
+        vm.informarPontoNaMao()
+        vm.editarLatitude("-15,9")
+        vm.editarLongitude("-47,9")
+
+        vm.editarEndereco("Chácara 3, sem número")
+
+        assertEquals("-15,9", vm.estado.value.latitude)
+        assertEquals("-47,9", vm.estado.value.longitude)
+    }
+
+    @Test
     fun `digitar a coordenada tira o endereco do ponto`() {
         val vm = viewModel(BuscadorFalso())
         vm.escolherEndereco(asaSul)
