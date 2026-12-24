@@ -6,28 +6,34 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ExclusaoDeContaDto
 import br.com.frila.core.rede.SessaoDaExclusaoMudou
+import br.com.frila.core.rede.SituacaoDaConta
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Estado da tela de exclusão de conta. `resultado` só existe depois de o servidor aceitar o pedido. */
+/** Estado da tela de exclusão de conta. `resultado` só existe com a resposta do servidor; [concluida] diz se a conta foi excluída. */
 data class EstadoExclusaoDeConta(
     val confirmouConsequencias: Boolean = false,
     val excluindo: Boolean = false,
     val mensagemErro: String? = null,
     val resultado: ExclusaoDeContaDto? = null,
+    /** A resposta se perdeu, e o Auth confirmou que a conta não existe mais: excluída, sem o resumo do servidor. */
+    val excluidaSemResumo: Boolean = false,
     /** A conta foi excluída, mas o aparelho já está em outra: a tela avisa e ninguém é tirado da sessão nova. */
     val outraContaNoAparelho: Boolean = false,
     /** Os turnos futuros que a exclusão cancelaria (só do profissional; a casa vem em outro PR). Não condiciona [podeExcluir]. */
     val turnosFuturos: TurnosFuturosDaExclusao = TurnosFuturosDaExclusao.NaoConsultados,
 ) {
-    val podeExcluir: Boolean get() = confirmouConsequencias && !excluindo && resultado == null
+    val concluida: Boolean get() = resultado != null || excluidaSemResumo
+    val podeExcluir: Boolean get() = confirmouConsequencias && !excluindo && !concluida
 }
 
 /**
@@ -39,6 +45,9 @@ data class EstadoExclusaoDeConta(
  * depois do sucesso, e é onde o chamador limpa a sessão local (só a da conta excluída): nunca antes,
  * porque uma recusa (ex.: `409 administrador_unico`) deixa a conta de pé e a sessão precisa
  * continuar valendo.
+ *
+ * Falha não quer dizer conta de pé: a exclusão pode ter acontecido com a resposta perdida, ou por um pedido anterior (repetir
+ * dá 401). Antes de dizer que falhou, a tela pergunta a [conferirConta].
  *
  * `escopo`: mesma razão do `PerfilViewModel` (teste injeta um escopo próprio).
  */
@@ -59,6 +68,9 @@ class ExclusaoDeContaViewModel(
     escopoDoPedido: CoroutineScope? = null,
     /** Wx0DhfEh: o pedido em voo, compartilhado entre as telas (o Koin entrega um só). Sem ele, cada ViewModel tem o seu. */
     private val emVoo: ExclusaoEmVoo = ExclusaoEmVoo(),
+    /** A conta do pedido ainda existe? Não lança: sem certeza, `DESCONHECIDA`. */
+    private val conferirConta: suspend () -> SituacaoDaConta = { SituacaoDaConta.DESCONHECIDA },
+    private val esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -106,7 +118,7 @@ class ExclusaoDeContaViewModel(
     }
 
     fun alterarConfirmacao(confirmou: Boolean) {
-        _estado.update { if (it.excluindo || it.resultado != null) it else it.copy(confirmouConsequencias = confirmou) }
+        _estado.update { if (it.excluindo || it.concluida) it else it.copy(confirmouConsequencias = confirmou) }
     }
 
     /**
@@ -120,22 +132,19 @@ class ExclusaoDeContaViewModel(
         _estado.update { it.copy(excluindo = true, mensagemErro = null) }
         // No escopo do pedido, e não no do ViewModel: com o pedido no ar, sair da tela não pode cancelá-lo (F4owLsLH).
         val pedido = escopoDoPedido.launch {
+            val inicio = relogio()
             try {
-                val resultado = excluir()
-                val outraConta = outraContaNoAparelho()
-                _estado.update { it.copy(excluindo = false, resultado = resultado, outraContaNoAparelho = outraConta) }
-                // A conta já não existe: uma falha ao limpar o aparelho não pode virar "não foi possível excluir".
-                runCatching { aoConcluir() }
+                concluir(excluir())
             } catch (erro: CancellationException) {
                 throw erro
             } catch (_: SessaoDaExclusaoMudou) {
                 _estado.update { it.copy(excluindo = false, mensagemErro = TextosExclusaoDeConta.SESSAO_MUDOU) }
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(excluindo = false, mensagemErro = mensagemDeErro(erro)) }
+                conferirDepoisDaFalha(erro, inicio)
             } catch (_: Exception) {
-                // Corpo não-JSON de gateway ou campo ausente escapam do ErroDaApi; sem isto a tela
+                // Resposta de sucesso com corpo ilegível ou campo ausente escapa do ErroDaApi; sem isto a tela
                 // ficaria em "Excluindo…" para sempre. A mensagem nunca carrega o corpo cru (RN15).
-                _estado.update { it.copy(excluindo = false, mensagemErro = TextosExclusaoDeConta.ERRO_GENERICO) }
+                conferirDepoisDaFalha(erro = null, inicio)
             }
         }
         // A trava solta quando o job acaba, de qualquer jeito: sucesso, recusa, exceção, cancelado no meio ou antes de começar. Sem isto, um
@@ -144,10 +153,49 @@ class ExclusaoDeContaViewModel(
         return pedido
     }
 
+    /** [resultado] nulo: excluída, mas a resposta se perdeu. */
+    private fun concluir(resultado: ExclusaoDeContaDto?) {
+        val outraConta = outraContaNoAparelho()
+        _estado.update {
+            it.copy(excluindo = false, resultado = resultado, excluidaSemResumo = resultado == null, outraContaNoAparelho = outraConta)
+        }
+        // A conta já não existe: uma falha ao limpar o aparelho não pode virar "não foi possível excluir".
+        runCatching { aoConcluir() }
+    }
+
+    /** [erro] nulo: o servidor aceitou, mas a resposta veio ilegível. */
+    private suspend fun conferirDepoisDaFalha(erro: ErroDaApi?, inicio: Instant) {
+        val semResposta = erro == null || erro.podeTerChegado
+        // Recusa clara, ou pedido que nem saiu do aparelho: a conta está de pé, não há o que conferir.
+        val contaIntacta = erro?.codigo == CodigoErroAPI.ADMINISTRADOR_UNICO || (erro?.codigo == CodigoErroAPI.SEM_REDE && !semResposta)
+        if (erro != null && contaIntacta) {
+            _estado.update { it.copy(excluindo = false, mensagemErro = mensagemDeErro(erro)) }
+            return
+        }
+        if (erro?.podeTerChegado == true) {
+            // Conferir cedo demais diria "não foi excluída" no meio da exclusão: espera o servidor terminar.
+            val falta = FIM_DA_EXCLUSAO_NO_SERVIDOR.minus(Duration.between(inicio, relogio())).toMillis()
+            if (falta > 0) esperar(falta.coerceAtMost(FIM_DA_EXCLUSAO_NO_SERVIDOR.toMillis()))
+        }
+        val situacao = conferirConta()
+        if (situacao == SituacaoDaConta.APAGADA) return concluir(resultado = null)
+        val mensagem = when {
+            semResposta && situacao == SituacaoDaConta.DESCONHECIDA -> TextosExclusaoDeConta.NAO_CONFIRMADA
+            erro == null || semResposta -> TextosExclusaoDeConta.ERRO_GENERICO
+            else -> mensagemDeErro(erro)
+        }
+        _estado.update { it.copy(excluindo = false, mensagemErro = mensagem) }
+    }
+
     private fun mensagemDeErro(erro: ErroDaApi): String = when (erro.codigo) {
         CodigoErroAPI.ADMINISTRADOR_UNICO -> TextosExclusaoDeConta.ERRO_ADMIN_UNICO
         CodigoErroAPI.SEM_REDE -> TextosExclusaoDeConta.ERRO_SEM_REDE
         CodigoErroAPI.NAO_AUTENTICADO -> TextosExclusaoDeConta.ERRO_SESSAO
         else -> TextosExclusaoDeConta.ERRO_GENERICO
+    }
+
+    private companion object {
+        /** O servidor termina em até 12 s: 10 s de prazo e 2 s de folga para gravar (frila-backend #775). */
+        val FIM_DA_EXCLUSAO_NO_SERVIDOR: Duration = Duration.ofSeconds(12)
     }
 }

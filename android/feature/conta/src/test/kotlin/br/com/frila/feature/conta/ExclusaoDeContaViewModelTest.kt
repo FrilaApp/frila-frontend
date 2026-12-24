@@ -5,6 +5,7 @@ import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ExclusaoDeContaDto
 import br.com.frila.core.rede.ServicoPerfil
+import br.com.frila.core.rede.SituacaoDaConta
 import java.io.IOException
 import java.time.Instant
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -150,7 +151,91 @@ class ExclusaoDeContaViewModelTest {
         vm.confirmarExclusao().join()
 
         assertFalse(vm.estado.value.excluindo)
-        assertEquals(TextosExclusaoDeConta.ERRO_GENERICO, vm.estado.value.mensagemErro)
+        // O servidor aceitou e a resposta veio ilegível: sem conferência, não dá para dizer que falhou.
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, vm.estado.value.mensagemErro)
+    }
+
+    private class Conferencia(val situacao: SituacaoDaConta) {
+        var vezes = 0
+        val esperas = mutableListOf<Long>()
+        var concluiu = 0
+    }
+
+    /** Pede a exclusão, que falha com [falha] [demorou] segundos depois, e o Auth responde a situação de [c]. */
+    private suspend fun falharEConferir(falha: Exception, c: Conferencia, demorou: Long = 0): EstadoExclusaoDeConta {
+        var agora = Instant.parse("2026-12-24T12:00:00Z")
+        val vm = ExclusaoDeContaViewModel(
+            excluir = { agora = agora.plusSeconds(demorou); throw falha },
+            aoConcluir = { c.concluiu++ },
+            relogio = { agora },
+            conferirConta = { c.vezes++; c.situacao },
+            esperar = { c.esperas += it },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.alterarConfirmacao(true)
+        vm.confirmarExclusao().join()
+        return vm.estado.value
+    }
+
+    private val prazoVencido get() = erro(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO)
+    private val conexaoCaiu get() = erro(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_CONEXAO_INTERROMPIDA)
+
+    @Test
+    fun `sem resposta e com a conta apagada, a exclusao concluiu (E4)`() = runBlocking {
+        listOf(prazoVencido, conexaoCaiu, IllegalStateException("corpo ilegível"), erro(CodigoErroAPI.DESCONHECIDO)).forEach { falha ->
+            val c = Conferencia(SituacaoDaConta.APAGADA)
+            val estado = falharEConferir(falha, c)
+            assertTrue(estado.concluida, "$falha")
+            assertNull(estado.resultado)
+            assertNull(estado.mensagemErro)
+            assertEquals(1, c.concluiu)
+        }
+    }
+
+    @Test
+    fun `sem resposta, espera o servidor terminar antes de conferir (E4)`() = runBlocking {
+        val caiuCedo = Conferencia(SituacaoDaConta.ATIVA)
+        assertEquals(TextosExclusaoDeConta.ERRO_GENERICO, falharEConferir(conexaoCaiu, caiuCedo, demorou = 3).mensagemErro)
+        assertEquals(listOf(9_000L), caiuCedo.esperas)
+
+        val prazo = Conferencia(SituacaoDaConta.ATIVA)
+        falharEConferir(prazoVencido, prazo, demorou = 15)
+        assertEquals(emptyList<Long>(), prazo.esperas)
+        assertEquals(1, prazo.vezes)
+        assertEquals(0, prazo.concluiu)
+    }
+
+    @Test
+    fun `sem resposta e sem conseguir conferir, a tela nao diz que falhou nem que excluiu (E4)`() = runBlocking {
+        val c = Conferencia(SituacaoDaConta.DESCONHECIDA)
+        val estado = falharEConferir(prazoVencido, c, demorou = 15)
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, estado.mensagemErro)
+        assertFalse(estado.concluida)
+        assertTrue(estado.podeExcluir)
+        assertEquals(0, c.concluiu)
+    }
+
+    @Test
+    fun `401 so vira conta excluida se o Auth confirmar, e sessao vencida continua sessao vencida (E5)`() = runBlocking {
+        val apagada = Conferencia(SituacaoDaConta.APAGADA)
+        assertTrue(falharEConferir(erro(CodigoErroAPI.NAO_AUTENTICADO), apagada).concluida)
+        assertEquals(1, apagada.concluiu)
+
+        val vencida = Conferencia(SituacaoDaConta.DESCONHECIDA)
+        val estado = falharEConferir(erro(CodigoErroAPI.NAO_AUTENTICADO), vencida)
+        assertEquals(TextosExclusaoDeConta.ERRO_SESSAO, estado.mensagemErro)
+        assertFalse(estado.concluida)
+        assertEquals(0, vencida.concluiu)
+    }
+
+    @Test
+    fun `recusa clara e pedido que nem saiu nao esperam nem conferem`() = runBlocking {
+        listOf(erro(CodigoErroAPI.ADMINISTRADOR_UNICO), erro(CodigoErroAPI.SEM_REDE)).forEach { falha ->
+            val c = Conferencia(SituacaoDaConta.APAGADA)
+            assertFalse(falharEConferir(falha, c).concluida)
+            assertEquals(0, c.vezes)
+            assertEquals(emptyList<Long>(), c.esperas)
+        }
     }
 
     @Test

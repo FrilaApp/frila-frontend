@@ -122,16 +122,16 @@ fun ConteudoExclusaoDeConta(
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
             val resultado = estado.resultado
-            if (resultado != null) {
+            if (estado.concluida) {
                 TituloDaTela(
                     texto = TextosExclusaoDeConta.CONCLUIDA_TITULO,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 Text(
-                    text = if (estado.outraContaNoAparelho) {
-                        TextosExclusaoDeConta.EXCLUIDA_COM_OUTRA_CONTA
-                    } else {
-                        TextosExclusaoDeConta.concluidaResumo(
+                    text = when {
+                        estado.outraContaNoAparelho -> TextosExclusaoDeConta.EXCLUIDA_COM_OUTRA_CONTA
+                        resultado == null -> TextosExclusaoDeConta.CONCLUIDA_SEM_RESUMO
+                        else -> TextosExclusaoDeConta.concluidaResumo(
                             turnosCancelados = resultado.turnosCancelados,
                             dadosApagadosAte = resultado.dadosApagadosAte,
                         )
