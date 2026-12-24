@@ -98,7 +98,7 @@ export async function action({ context, request }: Route.ActionArgs) {
   }
 
   const exclusao = await excluirContaDaSessao(funcoesDoUsuario(sessao.acesso), authDesteAmbiente(), sessao.acesso);
-  if (!exclusao.ok && exclusao.motivo !== "sem_sessao") return falhou(exclusao.motivo);
+  if (!exclusao.ok) return falhou(exclusao.motivo);
   throw redirect("/entrar", { headers: cabecalhosDaContaExcluida(request) });
 }
 

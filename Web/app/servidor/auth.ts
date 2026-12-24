@@ -615,11 +615,16 @@ export function criarAuth(
           headers: { apikey: ambiente.chavePublicavel, Authorization: `Bearer ${acesso}` },
           signal: prazo(),
         });
-        await resposta.body?.cancel();
-        if (resposta.ok) return { ok: true };
         // 401 e 403 (token ruim, sessão encerrada) e 404 (usuário apagado): não há sessão. O resto é falha do Auth.
         const recusada = resposta.status === 401 || resposta.status === 403 || resposta.status === 404;
-        return { ok: false, motivo: recusada ? "recusada" : "indisponivel" };
+        if (!recusada) {
+          await resposta.body?.cancel();
+          return resposta.ok ? { ok: true } : { ok: false, motivo: "indisponivel" };
+        }
+        // O Auth separa a sessão encerrada (`session_not_found`) da conta que não existe mais (`user_not_found`).
+        const corpo = (await resposta.json().catch(() => null)) as { error_code?: unknown; code?: unknown } | null;
+        const contaApagada = corpo?.error_code === "user_not_found" || corpo?.code === "user_not_found";
+        return contaApagada ? { ok: false, motivo: "recusada", contaApagada } : { ok: false, motivo: "recusada" };
       } catch {
         return { ok: false, motivo: "indisponivel" };
       }
