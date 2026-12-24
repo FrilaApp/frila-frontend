@@ -1344,6 +1344,7 @@ final class PerfilUITests: XCTestCase {
 
         XCTAssertTrue(linkTermos.waitForExistence(timeout: Espera.aparecer), "perfil-termos deve existir na tela de ajuda")
         XCTAssertTrue(linkPrivacidade.waitForExistence(timeout: Espera.aparecer), "perfil-privacidade deve existir na tela de ajuda")
+        XCTAssertTrue(app.descendants(matching: .any)["perfil-comunidade"].exists, "as Regras da Comunidade ficam junto de Termos e Política")
         XCTAssertTrue(linkTermos.isHittable)
         XCTAssertTrue(linkPrivacidade.isHittable)
         XCTAssertTrue(app.links["perfil-termos"].exists || linkTermos.elementType == .link || linkTermos.elementType == .button, "deve ser um link")
@@ -1385,6 +1386,7 @@ final class PerfilUITests: XCTestCase {
 
         XCTAssertTrue(linkTermos.waitForExistence(timeout: Espera.aparecer), "perfil-termos deve existir na tela de ajuda")
         XCTAssertTrue(linkPrivacidade.waitForExistence(timeout: Espera.aparecer), "perfil-privacidade deve existir na tela de ajuda")
+        XCTAssertTrue(app.descendants(matching: .any)["perfil-comunidade"].exists, "as Regras da Comunidade ficam junto de Termos e Política")
         XCTAssertTrue(linkTermos.isHittable)
         XCTAssertTrue(linkPrivacidade.isHittable)
         XCTAssertTrue(app.links["perfil-termos"].exists || linkTermos.elementType == .link || linkTermos.elementType == .button, "deve ser um link")

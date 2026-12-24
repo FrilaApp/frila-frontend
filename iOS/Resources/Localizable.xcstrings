@@ -41,6 +41,17 @@
         }
       }
     },
+    "Regras da Comunidade": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regras da Comunidade"
+          }
+        }
+      }
+    },
     "Salvar documento": {
       "localizations": {
         "pt-BR": {
