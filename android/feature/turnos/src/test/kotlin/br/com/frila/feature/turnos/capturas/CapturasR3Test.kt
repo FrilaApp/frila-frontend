@@ -14,6 +14,7 @@ import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.dominio.modelo.MotivoOcorrencia
 import br.com.frila.core.rede.ProtocoloDto
+import br.com.frila.core.dominio.modelo.MotivoCancelamento
 import br.com.frila.feature.turnos.AvaliacaoViewModel
 import br.com.frila.feature.turnos.EstadoAvaliacao
 import br.com.frila.feature.turnos.EstadoOcorrencia
@@ -24,7 +25,7 @@ import br.com.frila.feature.turnos.TelaAvaliacao
 import br.com.frila.feature.turnos.TelaOcorrencia
 import br.com.frila.feature.turnos.TelaTurnoNaoEncontrado
 import br.com.frila.feature.turnos.CheckinViewModel
-import br.com.frila.feature.turnos.DialogoCancelamentoTurno
+import br.com.frila.feature.turnos.TelaCancelarTurno
 import br.com.frila.feature.turnos.DialogoDefensivoLocalizacao
 import br.com.frila.feature.turnos.EstadoCancelamentoTurno
 import br.com.frila.feature.turnos.EstadoCheckin
@@ -301,18 +302,40 @@ class CapturasR3Test {
     }
 
     @Test
-    fun `16 dialogo de cancelamento`() {
+    fun `16 cancelar turno`() {
         val turno = turno()
         compose.setContent {
             FrilaTheme(temaEscuro = false) {
-                DialogoCancelamentoTurno(
-                    estado = EstadoCancelamentoTurno(turno, contaComoFalta = true),
+                TelaCancelarTurno(
+                    estado = EstadoCancelamentoTurno(turno, contaComoFalta = true, motivoSelecionado = MotivoCancelamento.IMPREVISTO_PESSOAL),
                     aoConfirmar = {},
                     aoVoltar = {},
+                    aoSelecionarMotivo = {},
+                    aoAtualizarDetalhes = {},
+                    aoDenunciar = {},
                 )
             }
         }
-        compose.capturar("r3-16-dialogo-cancelamento", daJanela = true)
+        compose.capturar("r3-16-cancelar-turno")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h2400dp-xhdpi", fontScale = 2f)
+    fun `16b cancelar turno com fonte em 200 por cento`() {
+        val turno = turno()
+        compose.setContent {
+            FrilaTheme(temaEscuro = false) {
+                TelaCancelarTurno(
+                    estado = EstadoCancelamentoTurno(turno, contaComoFalta = true, motivoSelecionado = MotivoCancelamento.IMPREVISTO_PESSOAL),
+                    aoConfirmar = {},
+                    aoVoltar = {},
+                    aoSelecionarMotivo = {},
+                    aoAtualizarDetalhes = {},
+                    aoDenunciar = {},
+                )
+            }
+        }
+        compose.capturar("r3-16b-cancelar-turno-fonte-200")
     }
 
     @Test
