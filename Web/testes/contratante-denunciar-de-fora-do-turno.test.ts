@@ -11,7 +11,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, fotoDoProfissional: async () => null }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false, fotoDoProfissional: async () => null }));
 
 const PESSOA = "5d1c2b3a-4e5f-4a6b-8c7d-000000000001";
 const { link, voltar } = textos.contratanteModeracao;
@@ -42,8 +42,7 @@ it("pelo cartão da busca", async () => {
 });
 
 it("pelo perfil, e o voltar devolve ao perfil com o caminho de antes", async () => {
-  const perfil = ok({ id: PESSOA, tipo: "profissional", nome: "Ana Sintética", reputacao: { total: 0, turnos_realizados: 0, turnos_considerados: 0, taxa_comparecimento: null } });
-  api.GET.mockImplementation(async (rota: string) => (rota === "/rpc/perfil_publico" ? perfil : ok([])));
+  api.GET.mockResolvedValue(ok({ id: PESSOA, tipo: "profissional", nome: "Ana Sintética", reputacao: { total: 0, turnos_realizados: 0, turnos_considerados: 0, taxa_comparecimento: null } }));
   const equipe = `/casa/equipe?casa=${CASA}`;
   const pedido = { ...(argumentos(`/casa/profissionais/${PESSOA}?volta=${encodeURIComponent(equipe)}`) as object), params: { profissionalId: PESSOA } };
   const denuncia = await abrirDenuncia(destino(html(Perfil, { loaderData: await carregarPerfil(pedido as never) }), link));
@@ -52,7 +51,6 @@ it("pelo perfil, e o voltar devolve ao perfil com o caminho de antes", async () 
 });
 
 it("pelo turno segue como era; endereço de volta de fora não vira link", async () => {
-  api.GET.mockResolvedValue(ok([]));
   expect(destino((await abrirDenuncia(`/casa/denunciar?alvo=${PESSOA}&casa=${CASA}`)).pagina, voltar)).toBe(`/casa/turnos?casa=${CASA}`);
   expect((await abrirDenuncia(`/casa/denunciar?alvo=${PESSOA}&volta=${encodeURIComponent("https://exemplo.com")}`)).pagina).not.toContain("exemplo.com");
 });

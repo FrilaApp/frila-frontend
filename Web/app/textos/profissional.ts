@@ -359,8 +359,9 @@ export const profissional = {
     desbloquear: "Desbloquear",
     desbloqueada: "Casa desbloqueada.",
     voltar: "Voltar ao início",
-    turnoMarcado:
-      "Você tem um turno confirmado com esta casa: {periodo}. Bloquear não cancela esse turno, e a casa pode não conseguir confirmar a sua chegada. Se você não vai, desista do turno antes de bloquear.",
+    turnoMarcado: "Você tem um turno confirmado com esta casa: {periodo}. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.",
+    turnoEmAndamento: "O seu turno com esta casa já está em andamento: {periodo}. Ele continua normalmente, mesmo com o bloqueio.",
+    comoCancelar: "Se você não quer fazer esse turno, desista dele na tela do turno. Com menos de 24 horas do início, conta como falta.",
     verTurno: "Ver o turno",
   },
   preferencias: {

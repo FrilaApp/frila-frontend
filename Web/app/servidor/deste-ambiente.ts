@@ -57,6 +57,11 @@ export function profissionaisDaCasaLigado(): boolean {
   return (env as { PROFISSIONAIS_DA_CASA?: string }).PROFISSIONAIS_DA_CASA === "ligado";
 }
 
+/** O aviso do turno confirmado antes de bloquear? Só com `AVISO_BLOQUEIO_COM_TURNO = "ligado"` (dev), até o Prod seguir a regra. */
+export function avisoDoBloqueioLigado(): boolean {
+  return (env as { AVISO_BLOQUEIO_COM_TURNO?: string }).AVISO_BLOQUEIO_COM_TURNO === "ligado";
+}
+
 /** O que a tela da própria foto de perfil usa para falar com o servidor (`profissional/foto.ts`). */
 export function fotoDesteAmbiente(sessao: SessaoAtual) {
   const ambiente = ambienteDoSupabase(env);

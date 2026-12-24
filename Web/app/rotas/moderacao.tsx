@@ -44,21 +44,28 @@ export type TextosDaModeracao = {
   desbloqueada: string;
   voltar: string;
   turnoMarcado: string;
+  turnoEmAndamento: string;
+  comoCancelar: string;
   verTurno: string;
 };
 
-/** O turno confirmado com quem vai ser bloqueado, que o bloqueio não cancela. */
-export type TurnoMarcado = { periodo: string; endereco: string } | null;
-
 /**
- * O próximo turno de pé com o alvo. O servidor o mantém depois do bloqueio, e aí as duas partes deixam de se achar no
- * Frila com o trabalho ainda marcado. Só quem está bloqueando lê isto: a outra parte não fica sabendo do bloqueio.
+ * O turno confirmado com quem vai ser bloqueado. O bloqueio vale dali em diante e não mexe nele (decisão de 24/12/2026).
+ * `daPraCancelar`: ainda não começou nem tem chegada registrada; depois disso a web não deixa cancelar nem desistir.
+ * `semCaminho`: dá para cancelar, mas a web ainda não alcança a vaga.
  */
-export function turnoDePeCom(turnos: components["schemas"]["Turno"][], alvo: string, endereco: (turnoId: string) => string, agora = new Date()): TurnoMarcado {
+export type TurnoMarcado = { periodo: string; inicioEm: string; daPraCancelar: boolean; endereco: string; casa?: string; semCaminho?: boolean } | null;
+type Turno = components["schemas"]["Turno"];
+
+/** O próximo turno de pé com o alvo. Só quem está bloqueando lê o aviso: a outra parte não fica sabendo do bloqueio. */
+export function turnoDePeCom(turnos: Turno[], alvo: string, endereco: (turno: Turno, daPraCancelar: boolean) => string, agora = new Date()): TurnoMarcado {
   const [proximo] = turnos
-    .filter((turno) => turno.estado === "confirmada" && turno.contraparte.id === alvo && Date.parse(turno.vaga.fim_em) > agora.getTime())
+    .filter((turno) => turno.estado === "confirmada" && turno.contraparte.id === alvo && turno.checkout_em === null && Date.parse(turno.vaga.fim_em) > agora.getTime())
     .sort((a, b) => a.vaga.inicio_em.localeCompare(b.vaga.inicio_em));
-  return proximo ? { periodo: formatarPeriodo(proximo.vaga.inicio_em, proximo.vaga.fim_em), endereco: endereco(proximo.id) } : null;
+  if (!proximo) return null;
+  const { inicio_em, fim_em } = proximo.vaga;
+  const daPraCancelar = proximo.checkin_em === null && Date.parse(inicio_em) > agora.getTime();
+  return { periodo: formatarPeriodo(inicio_em, fim_em), inicioEm: inicio_em, daPraCancelar, endereco: endereco(proximo, daPraCancelar) };
 }
 
 const ESPERA_PELO_AVISO_MS = 2000;
@@ -164,7 +171,10 @@ export function TelaDeDenuncia({
       ) : null}
       {avisarDoTurno ? (
         <section className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
-          <p id="aviso-do-turno">{t.turnoMarcado.replace("{periodo}", avisarDoTurno.periodo)}</p>
+          <p id="aviso-do-turno">
+            {(avisarDoTurno.daPraCancelar ? t.turnoMarcado : t.turnoEmAndamento).replace("{periodo}", avisarDoTurno.periodo).replace("{casa}", avisarDoTurno.casa ?? "")}
+          </p>
+          {avisarDoTurno.daPraCancelar && !avisarDoTurno.semCaminho ? <p>{t.comoCancelar}</p> : null}
           <Link to={avisarDoTurno.endereco} className={classeDoLink}>
             {t.verTurno}
           </Link>

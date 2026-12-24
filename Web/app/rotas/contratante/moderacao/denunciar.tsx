@@ -1,7 +1,8 @@
 import type { Api } from "../../../servidor/api";
+import { DIAS_DEPOIS } from "../../../servidor/contratante/painel";
 import { caminhoDeVolta } from "../../../servidor/contratante/perfil-profissional";
 import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
-import { apiDoUsuario } from "../../../servidor/deste-ambiente";
+import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { textos } from "../../../textos/pt-BR";
 import { agirNaDenuncia, carregarDenuncia, semAtrasar, TelaDeDenuncia, turnoDePeCom, type TurnoMarcado } from "../../moderacao";
@@ -13,17 +14,27 @@ export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
-/** Pelo perfil, o endereço não diz a casa: procura nas primeiras da conta. Sem conseguir ler, a tela abre sem o aviso. */
-async function turnoNasCasas(api: Api | null, alvo: string, casa: string | null): Promise<TurnoMarcado> {
-  const casas = casa ? null : await listarMinhasCasas(api);
-  const ids = casa ? [casa] : casas?.estado === "ok" ? casas.casas.slice(0, 3).map(({ id }) => id) : [];
+/**
+ * O bloqueio vale para todas as casas de quem bloqueia: procura o turno em todas, e não só na do endereço. Antes de
+ * começar, o link leva à vaga, que é onde a web cancela; o painel só alcança as próximas duas semanas. Sem conseguir
+ * ler, a tela abre sem o aviso.
+ */
+async function turnoNasCasas(api: Api | null, alvo: string): Promise<TurnoMarcado> {
+  const leitura = await listarMinhasCasas(api);
+  if (leitura.estado !== "ok") return null;
+  const alcanceDoPainel = Date.now() + DIAS_DEPOIS * 86_400_000;
   const achados = await Promise.all(
-    ids.map(async (id) => {
-      const leitura = await listarTurnosDaCasa(api, id);
-      return leitura.estado === "ok" ? turnoDePeCom(leitura.turnos, alvo, (turnoId) => `/casa/turnos/${turnoId}?casa=${id}`) : null;
+    leitura.casas.map(async (casa) => {
+      const turnos = await listarTurnosDaCasa(api, casa.id);
+      if (turnos.estado !== "ok") return null;
+      const noPainel = (inicio: string) => Date.parse(inicio) < alcanceDoPainel;
+      const achado = turnoDePeCom(turnos.turnos, alvo, ({ id, vaga }, daPraCancelar) =>
+        daPraCancelar && noPainel(vaga.inicio_em) ? `/painel/vagas/${vaga.id}?casa=${casa.id}` : `/casa/turnos/${id}?casa=${casa.id}`,
+      );
+      return achado && { ...achado, casa: casa.nome, semCaminho: !noPainel(achado.inicioEm) };
     }),
   );
-  return achados.find((achado) => achado !== null) ?? null;
+  return achados.filter((achado) => achado !== null).sort((a, b) => a.inicioEm.localeCompare(b.inicioEm))[0] ?? null;
 }
 
 /** A casa denuncia ou bloqueia o profissional, pelo turno (3.18), pela busca ou pelo perfil. O bloqueio vale para toda a casa. */
@@ -33,7 +44,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const casa = parametros.get("casa") ?? "";
   const volta = parametros.get("volta");
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
-  return { ...dados, turnoMarcado: dados.alvo ? await semAtrasar(turnoNasCasas(api, dados.alvo, dados.casa)) : null };
+  return { ...dados, turnoMarcado: dados.alvo && avisoDoBloqueioLigado() ? await semAtrasar(turnoNasCasas(api, dados.alvo)) : null };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {

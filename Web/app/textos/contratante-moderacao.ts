@@ -32,7 +32,9 @@ export const contratanteModeracao = {
   desbloquear: "Desbloquear",
   desbloqueada: "Profissional desbloqueado.",
   voltar: "Voltar aos turnos da casa",
-  turnoMarcado:
-    "Este profissional tem um turno confirmado com a casa: {periodo}. Bloquear não cancela esse turno, e a casa pode não conseguir gerar o código de chegada. Se não quer mais contar com essa pessoa, cancele a vaga antes de bloquear.",
-  verTurno: "Ver o turno",
+  turnoMarcado: "Este profissional tem um turno confirmado na casa {casa}: {periodo}. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.",
+  turnoEmAndamento: "O turno deste profissional na casa {casa} já está em andamento: {periodo}. Ele continua normalmente, mesmo com o bloqueio.",
+  comoCancelar:
+    "Se não quer esse turno, cancele a vaga por aqui. Isso cancela todos os lugares dela, também os de outras pessoas. Para tirar só este profissional, use o app do Frila no iPhone.",
+  verTurno: "Ver esse trabalho",
 } as const;

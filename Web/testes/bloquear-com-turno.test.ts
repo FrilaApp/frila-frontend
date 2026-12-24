@@ -1,4 +1,5 @@
-/** D20: quem bloqueia com um turno confirmado lê que ele continua de pé, antes de bloquear. Dados sintéticos. */
+/** D20: o bloqueio não mexe no turno já confirmado, e quem bloqueia lê isso antes. Dados sintéticos. */
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -10,13 +11,17 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+const chave = vi.hoisted(() => ({ ligada: true }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => chave.ligada }));
 
 const ALVO = "5d1c2b3a-4e5f-4a6b-8c7d-000000000001";
 const horas = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
-const turno = (id: string, inicio: number, mudancas: object = {}) => ({ id, estado: "confirmada", contraparte: { id: ALVO, nome: "Outra Parte" }, vaga: { inicio_em: horas(inicio), fim_em: horas(inicio + 4) }, ...mudancas });
+const turno = (id: string, inicio: number, mudancas: object = {}) => ({
+  id, estado: "confirmada", checkin_em: null, checkout_em: null, contraparte: { id: ALVO, nome: "Outra Parte" }, vaga: { id: `vaga-de-${id}`, inicio_em: horas(inicio), fim_em: horas(inicio + 4) }, ...mudancas,
+});
 let turnos: Record<string, unknown>;
 beforeEach(() => {
+  chave.ligada = true;
   turnos = {};
   api.GET.mockReset().mockImplementation(async (rota: string, opcoes?: { params?: { query?: { estabelecimento_id?: string } } }) =>
     rota === "/rpc/meus_estabelecimentos" ? ok([{ id: CASA, nome: "Bar" }, { id: OUTRA_CASA, nome: "Buffet" }]) : (turnos[opcoes?.params?.query?.estabelecimento_id ?? "meus"] ?? ok([])),
@@ -31,40 +36,53 @@ async function tela(lado: "casa" | "profissional", endereco: string, actionData?
   return html;
 }
 const doProfissional = (actionData?: object) => tela("profissional", `/denunciar?alvo=${ALVO}`, actionData);
-const [antes, antesDaCasa] = [textos.profissional.moderacao.turnoMarcado, textos.contratanteModeracao.turnoMarcado].map((texto) => texto.split("{periodo}")[0] ?? "");
+const daCasa = (resto = `&casa=${CASA}`) => tela("casa", `/casa/denunciar?alvo=${ALVO}${resto}`);
+const [tp, tc] = [textos.profissional.moderacao, textos.contratanteModeracao];
+/** O que o aviso diz, sem as marcações. */
+const aviso = (html: string) => /<p id="aviso-do-turno">(.*?)<\/p>/s.exec(html)?.[1] ?? null;
+const comeco = (texto: string) => texto.split("{")[0] ?? "";
 
 describe("o profissional bloqueia a casa", () => {
-  it("lê o próximo turno confirmado com ela, com o link, e os dois jeitos de bloquear apontam para o aviso", async () => {
+  it("lê que o próximo turno com ela continua valendo, onde desistir e quando conta falta", async () => {
     turnos.meus = ok([turno("depois", 50), turno("proximo", 20), turno("outra", 1, { contraparte: { id: CASA, nome: "Outra casa" } })]);
     const html = await doProfissional();
-    expect(html).toContain(antes);
+    expect(aviso(html)).toContain(comeco(tp.turnoMarcado));
+    expect(html).toContain(tp.comoCancelar);
+    expect(tp.comoCancelar).toMatch(/menos de 24 horas.*falta/);
     expect(html).toContain('href="/turnos/proximo"');
     expect(html.match(/<(input|button) [^>]*aria-describedby="aviso-do-turno"/g)?.map((campo) => campo.slice(1, 6))).toEqual(["input", "butto"]);
   });
 
-  it("turno cancelado, cumprido, que já acabou ou com outra casa não avisa", async () => {
-    turnos.meus = ok([turno("a", 5, { estado: "cancelada" }), turno("b", 5, { estado: "cumprida" }), turno("c", -5), turno("d", 5, { contraparte: { id: CASA, nome: "Outra" } })]);
+  it.each([["já começou", -1, {}], ["já tem a chegada registrada", 0.5, { checkin_em: horas(-0.1) }]])("turno que %s: diz que continua, sem mandar desistir, porque não dá mais", async (_caso, inicio, mudancas) => {
+    turnos.meus = ok([turno("agora", inicio, mudancas)]);
     const html = await doProfissional();
-    expect(html).not.toContain("aviso-do-turno");
-    expect(html).toContain(textos.profissional.moderacao.soBloquear);
+    expect(aviso(html)).toContain(comeco(tp.turnoEmAndamento));
+    expect(html).not.toContain(tp.comoCancelar);
+  });
+
+  it("turno cancelado, cumprido, de que já saiu, que acabou ou com outra casa não avisa", async () => {
+    turnos.meus = ok([turno("a", 5, { estado: "cancelada" }), turno("b", 5, { estado: "cumprida" }), turno("c", -5), turno("d", 5, { contraparte: { id: CASA, nome: "Outra" } }), turno("e", -1, { checkin_em: horas(-1), checkout_em: horas(0) })]);
+    const html = await doProfissional();
+    expect(aviso(html)).toBeNull();
+    expect(html).toContain(tp.soBloquear);
   });
 
   it("depois de bloquear o aviso continua; depois de só denunciar, não", async () => {
     turnos.meus = ok([turno("proximo", 20)]);
     const resposta = { protocolo: null, erro: null, chave: "k", bloqueioPendente: false };
-    expect(await doProfissional({ ...resposta, bloqueada: true })).toContain(antes);
-    expect(await doProfissional({ ...resposta, protocolo: "6F1C2A4E", bloqueada: false })).not.toContain(antes);
+    expect(aviso(await doProfissional({ ...resposta, bloqueada: true }))).not.toBeNull();
+    expect(aviso(await doProfissional({ ...resposta, protocolo: "6F1C2A4E", bloqueada: false }))).toBeNull();
   });
 
   it("sem conseguir ler os turnos, ou com o servidor lento, a tela abre sem o aviso", async () => {
     turnos.meus = recusa(500);
-    expect(await doProfissional()).toContain(textos.profissional.moderacao.ligar190);
+    expect(await doProfissional()).toContain(tp.ligar190);
     vi.useFakeTimers();
     try {
       turnos.meus = new Promise(() => {});
       const aberta = doProfissional();
       await vi.advanceTimersByTimeAsync(2000);
-      expect(await aberta).toContain(textos.profissional.moderacao.ligar190);
+      expect(await aberta).toContain(tp.ligar190);
     } finally {
       vi.useRealTimers();
     }
@@ -72,12 +90,49 @@ describe("o profissional bloqueia a casa", () => {
 });
 
 describe("a casa bloqueia o profissional", () => {
-  it("com a casa no endereço, lê só os turnos dela; pelo perfil, acha nas casas da conta", async () => {
+  it("o bloqueio vale para todas as casas: acha o turno na outra, diz qual é e leva à vaga, onde se cancela", async () => {
+    turnos[CASA] = ok([turno("no-bar", 40)]);
     turnos[OUTRA_CASA] = ok([turno("no-buffet", 20)]);
-    expect(await tela("casa", `/casa/denunciar?alvo=${ALVO}&casa=${CASA}`)).not.toContain(antesDaCasa);
-    expect(api.GET.mock.calls.map(([rota]) => rota)).toEqual(["/rpc/meus_turnos"]);
-    const html = await tela("casa", `/casa/denunciar?alvo=${ALVO}`);
-    expect(html).toContain(antesDaCasa);
-    expect(html).toContain(`href="/casa/turnos/no-buffet?casa=${OUTRA_CASA}"`);
+    for (const resto of [`&casa=${CASA}`, ""]) {
+      const html = await daCasa(resto);
+      expect(aviso(html)).toContain("na casa Buffet");
+      expect(html).toContain(`href="/painel/vagas/vaga-de-no-buffet?casa=${OUTRA_CASA}"`);
+      expect(html).toContain(tc.comoCancelar);
+    }
+    expect(tc.comoCancelar).toMatch(/todos os lugares.*outras pessoas/);
+  });
+
+  it("turno em andamento, ou além das duas semanas do painel: leva ao turno", async () => {
+    turnos[CASA] = ok([turno("agora", -1)]);
+    const agora = await daCasa();
+    expect(aviso(agora)).toContain(comeco(tc.turnoEmAndamento));
+    expect(agora).not.toContain(tc.comoCancelar);
+    expect(agora).toContain(`href="/casa/turnos/agora?casa=${CASA}"`);
+    turnos[CASA] = ok([turno("longe", 24 * 20)]);
+    const longe = await daCasa();
+    expect(aviso(longe)).toContain(comeco(tc.turnoMarcado));
+    expect(longe).toContain(`href="/casa/turnos/longe?casa=${CASA}"`);
+    // O painel ainda não alcança a vaga: "cancele por aqui" não levaria a lugar nenhum.
+    expect(longe).not.toContain(tc.comoCancelar);
+  });
+});
+
+describe("a chave AVISO_BLOQUEIO_COM_TURNO", () => {
+  it("desligada: nenhum aviso e nenhuma leitura a mais, dos dois lados", async () => {
+    chave.ligada = false;
+    turnos.meus = turnos[CASA] = ok([turno("proximo", 20)]);
+    for (const html of [await doProfissional(), await daCasa()]) expect(aviso(html)).toBeNull();
+    expect(api.GET).not.toHaveBeenCalled();
+  });
+
+  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
+    const semComentarios = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
+    const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
+    expect(config.vars.AVISO_BLOQUEIO_COM_TURNO).toBe("ligado");
+    expect(config.env.producao.vars).not.toHaveProperty("AVISO_BLOQUEIO_COM_TURNO");
+  });
+
+  it("os textos não prometem nada sobre o código de chegada", () => {
+    for (const { turnoMarcado, turnoEmAndamento, comoCancelar } of [tp, tc]) expect([turnoMarcado, turnoEmAndamento, comoCancelar].join(" ")).not.toMatch(/código|chegada/);
   });
 });
