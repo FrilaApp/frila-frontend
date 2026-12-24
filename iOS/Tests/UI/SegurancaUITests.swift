@@ -109,8 +109,8 @@ final class SegurancaUITests: XCTestCase {
         rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
         relato.tap()
         relato.typeText("Relato de risco ocorrido no estabelecimento.")
-        trazerParaATela(enviar, em: app)
-        tocarFechandoTeclado(enviar, em: app)
+        app.buttons["recolher-teclado"].tap()
+        tocar(enviar)
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(app.descendants(matching: .any)["prazo-denuncia"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["aviso-risco-imediato-confirmacao"].exists)
@@ -168,8 +168,8 @@ final class SegurancaUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(frase.frame.minX, janela.minX)
             XCTAssertLessThanOrEqual(frase.frame.maxX, janela.maxX)
             capturar("denuncia-190-e-180-ax5-\(n)-comeco", em: app)
-            for _ in 0..<12 where frase.frame.maxY > app.buttons["enviar-denuncia"].frame.minY { app.swipeUp(velocity: .slow) }
-            XCTAssertLessThanOrEqual(frase.frame.maxY, app.buttons["enviar-denuncia"].frame.minY, "o fim da frase aparece")
+            for _ in 0..<12 where frase.frame.maxY > janela.maxY - 20 { app.swipeUp(velocity: .slow) }
+            XCTAssertLessThanOrEqual(frase.frame.maxY, janela.maxY, "o fim da frase aparece")
             capturar("denuncia-190-e-180-ax5-\(n)-fim", em: app)
         }
     }
@@ -183,24 +183,65 @@ final class SegurancaUITests: XCTestCase {
         let enviar = app.buttons["enviar-denuncia"]
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
-        // O campo pode ser mais alto que a área livre: basta o começo dele acima do botão para tocar.
-        for _ in 0..<20 where !(relato.isHittable && relato.frame.minY + 60 <= enviar.frame.minY) { app.swipeUp(velocity: .slow) }
-        esperarEstabilizacaoDeFrame(relato)
+        // O campo pode ser mais alto que a área livre: basta o começo dele livre para tocar.
+        for _ in 0..<20 where !(relato.isHittable && relato.frame.minY + 60 <= (ax5 ? app.windows.firstMatch.frame.maxY : enviar.frame.minY)) {
+            app.swipeUp(velocity: .slow)
+        }
         relato.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 30)).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Espera.aparecer), "o teclado abre")
+        let teclado = app.keyboards.firstMatch
+        XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado abre")
         relato.typeText("Relato de teste com mais de dez letras.")
-        esperarEstabilizacaoDeFrame(relato)
-        capturar("denuncia-relato-teclado\(ax5 ? "-ax5" : "")", em: app)
-
-        let teclado = app.keyboards.firstMatch.frame, topo = app.navigationBars["Denunciar"].frame.maxY
-        let aVista = min(relato.frame.maxY, enviar.frame.minY) - max(relato.frame.minY, topo)
-        let medida = "à vista \(aVista) pt; relato \(relato.frame), botão \(enviar.frame), teclado \(teclado), topo \(topo)"
+        esperarParar(relato)
+        let nome = "denuncia-relato-teclado\(ax5 ? "-ax5" : "")"
+        capturar(nome, em: app)
+        let topo = app.navigationBars["Denunciar"].frame.maxY
+        let medida = "relato \(relato.frame), teclado \(teclado.frame), topo \(topo)"
         print("MEDIDA ax5=\(ax5): \(medida)")
-        XCTAssertGreaterThanOrEqual(aVista, ax5 ? 64 : 44, "ao menos uma linha inteira do relato: \(medida)")
-        XCTAssertTrue(enviar.isEnabled && enviar.isHittable, "o envio fica ao alcance: \(medida)")
-        XCTAssertLessThanOrEqual(enviar.frame.maxY, teclado.minY, "e acima do teclado: \(medida)")
+        // O quadro do campo vem cortado pelo teclado: a contagem, logo abaixo dele, prova que a última linha está livre.
+        // Os 44 pt são da barra de sugestões, que fica acima das teclas.
+        let contagem = app.staticTexts["contador-relato-denuncia"]
+        XCTAssertTrue(contagem.frame.minY >= relato.frame.maxY && contagem.frame.minY <= teclado.frame.minY - 44, "a linha em que se escreve aparece: contagem \(contagem.frame), \(medida)")
+        XCTAssertGreaterThanOrEqual(relato.frame.maxY - max(relato.frame.minY, topo), ax5 ? 64 : 44, "com ao menos uma linha inteira: \(medida)")
+        XCTAssertFalse(enviar.exists && enviar.frame.intersects(relato.frame), "o botão não cobre o relato: \(medida)")
+
+        // Sem fechar o teclado dá para chegar ao botão e enviar.
+        trazerAcimaDoRodape(enviar, rodape: teclado, em: app, tentativas: 15)
+        esperarParar(enviar)
+        capturar("\(nome)-botao", em: app)
+        XCTAssertTrue(teclado.exists, "o teclado segue aberto")
+        XCTAssertTrue(enviar.isEnabled && enviar.isHittable && enviar.frame.maxY <= teclado.frame.minY, "o envio fica ao alcance: \(enviar.frame)")
         enviar.tap()
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer), "o toque envia")
+    }
+
+    /// Dois quadros iguais seguidos: a rolagem parou, e o toque não vai só freá-la.
+    private func esperarParar(_ elemento: XCUIElement) {
+        var anterior = CGRect.null
+        for _ in 0..<20 where elemento.frame != anterior {
+            anterior = elemento.frame
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+    }
+
+    /// Fechado o teclado, o botão volta a ficar preso embaixo, e o envio funciona dali.
+    func testFecharOTecladoPrendeOEnvioEmbaixo() {
+        let app = abrirVaga()
+        abrirPerfil(app)
+        trazerParaATela(app.buttons["denunciar"], em: app)
+        app.buttons["denunciar"].tap()
+        let enviar = app.buttons["enviar-denuncia"]
+        XCTAssertTrue(enviar.waitForExistence(timeout: Espera.aparecer))
+        let preso = enviar.frame
+        let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
+        rolarAcimaDoRodape(relato, rodape: enviar, em: app)
+        relato.tap()
+        relato.typeText("Relato de teste com mais de dez letras.")
+        app.buttons["recolher-teclado"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: Espera.aparecer))
+        esperarParar(enviar)
+        XCTAssertEqual(enviar.frame.minY, preso.minY, accuracy: 1, "o botão volta ao lugar")
+        enviar.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
     }
 
     func testRelatoEEnvioComOTecladoAberto() { conferirRelatoComOTecladoAberto(ax5: false) }
@@ -314,8 +355,8 @@ final class SegurancaUITests: XCTestCase {
             XCTAssertTrue(recolherTeclado.isHittable)
         }
         relato.typeText("Relato de incidente durante o turno.")
-        XCTAssertTrue(enviar.isHittable)
-        tocarFechandoTeclado(enviar, em: app)
+        app.buttons["recolher-teclado"].tap()
+        tocar(enviar)
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(app.descendants(matching: .any)["prazo-denuncia"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["aviso-risco-imediato-confirmacao"].exists)
@@ -385,8 +426,8 @@ final class SegurancaUITests: XCTestCase {
             XCTAssertTrue(recolherTeclado.isHittable)
         }
         relato.typeText("Relato de conduta durante o atendimento.")
-        XCTAssertTrue(enviar.isHittable)
-        tocarFechandoTeclado(enviar, em: app)
+        app.buttons["recolher-teclado"].tap()
+        tocar(enviar)
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(app.descendants(matching: .any)["prazo-denuncia"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["aviso-risco-imediato-confirmacao"].exists)
