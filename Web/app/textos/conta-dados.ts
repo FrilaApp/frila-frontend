@@ -18,6 +18,9 @@ export const contaDados = {
       indisponivel: "Não foi possível encerrar os dispositivos agora. Tente de novo em instantes.",
     },
   },
+  ajuda: "Ajuda e documentos",
+  // Vai só no nome acessível, depois do texto do link.
+  abreEmOutraAba: "abre em outra aba",
   exportar: {
     titulo: "Exportar meus dados",
     corpo: "Baixe um arquivo com os dados que você deu ao Frila e o que o Frila registrou sobre você. As avaliações recebidas vêm sem o autor.",

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useFocoNoErro } from "../componentes/foco-no-erro";
+import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
@@ -16,8 +17,6 @@ type Erros = Partial<Record<Campo, string>> & { geral?: string };
 type Valores = { perfil: string; nome: string; nascimento: string };
 type Retorno = { erros: Erros; valores: Valores };
 
-const TERMOS = "https://frilabr.com/termos";
-const PRIVACIDADE = "https://frilabr.com/privacidade";
 const t = textos.cadastro;
 
 export function meta() {

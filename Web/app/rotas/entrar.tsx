@@ -2,6 +2,7 @@ import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
+import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { apagarCookiesDeExcluida, lerExcluida } from "../servidor/conta/aviso-de-excluida";
 import type { SessaoAcabou } from "../servidor/guarda";
 import {
@@ -39,8 +40,6 @@ type Passo = (
     }) & { porDocumento?: boolean };
 
 const FORMATO_DO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TERMOS = "https://frilabr.com/termos";
-const PRIVACIDADE = "https://frilabr.com/privacidade";
 
 export function meta() {
   return [{ title: textos.entrar.tituloDaAba }, { name: "robots", content: "noindex" }];
