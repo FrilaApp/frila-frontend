@@ -23,6 +23,7 @@ public struct TelaExclusaoDeConta: View {
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @Environment(\.saidaDaContaExcluida) private var saidaDaContaExcluida
+    @Environment(AvisoDeContaExcluida.self) private var avisoDaEntrada: AvisoDeContaExcluida?
     private let formatador = FormatadorFrila()
 
     public init(viewModel: ExclusaoDeContaViewModel) {
@@ -136,10 +137,21 @@ public struct TelaExclusaoDeConta: View {
         .presentationDragIndicator(.visible)
     }
 
+    /// A saída do app, deixando na entrada o aviso de que a conta foi excluída.
+    private var saidaComAviso: SaidaDaContaExcluida? {
+        guard let saidaDaContaExcluida else { return nil }
+        return { [viewModel, avisoDaEntrada] conta in
+            avisoDaEntrada?.texto = TextosExclusaoDeConta.contaExcluida(turnosCancelados: viewModel.turnosCancelados)
+            let saiu = await saidaDaContaExcluida(conta)
+            if !saiu { avisoDaEntrada?.texto = nil }
+            return saiu
+        }
+    }
+
     private func excluirSeConfirmou() {
         guard confirmouNoDialogo else { return }
         confirmouNoDialogo = false
-        Task { await viewModel.confirmarExclusao(saindoPor: saidaDaContaExcluida) }
+        Task { await viewModel.confirmarExclusao(saindoPor: saidaComAviso) }
     }
 
     /// Em texto grande a palavra mais longa do título não cabe na linha e quebrava no meio, sem hífen. O hífen
@@ -255,7 +267,7 @@ public struct TelaExclusaoDeConta: View {
             botaoExcluir
             if viewModel.podeExcluirSemApple {
                 BotaoSecundario(verbatim: TextosExclusaoDeConta.excluirMesmoAssim) {
-                    Task { await viewModel.confirmarExclusao(saindoPor: saidaDaContaExcluida, semApple: true) }
+                    Task { await viewModel.confirmarExclusao(saindoPor: saidaComAviso, semApple: true) }
                 }
                 .disabled(!viewModel.confirmouConsequencias || viewModel.excluindo)
                 .accessibilityIdentifier("botao-excluir-mesmo-assim")

@@ -16,6 +16,8 @@ public final class ExclusaoDeContaViewModel {
     public private(set) var excluindo = false
     public private(set) var mensagemErro: String?
     public private(set) var exclusaoConcluida = false
+    /// O que o servidor cancelou ao excluir; `nil` quando a resposta não veio nesta tela.
+    public private(set) var turnosCancelados: Int?
     /// Quem tem a identidade `apple` é avisado antes de a janela da Apple aparecer.
     public private(set) var vaiPedirApple = false
     /// Para esta conta a Apple não deu o código e a tela oferece "Excluir mesmo assim".
@@ -218,7 +220,7 @@ public final class ExclusaoDeContaViewModel {
             case let .porta(porta, apple):
                 try await excluir(porta: porta, apple: apple, saida: saida, semApple: semApple)
             case let .direto(executar):
-                _ = try await executar()
+                turnosCancelados = try await executar().turnosCancelados
                 concluir()
             case .indisponivel:
                 throw ErroDaApi(codigo: .respostaInvalida)
@@ -273,7 +275,7 @@ public final class ExclusaoDeContaViewModel {
         contaComFalhaDaApple = nil
         let codigo = escolheuSemApple ? nil : try await codigoDaApple(de: conta, porta: porta, apple: apple)
         guard await porta.contaDaSessao() == conta else { throw SessaoDaExclusaoMudou() }
-        _ = try await porta.excluirConta(conta: conta, codigoDaApple: codigo)
+        turnosCancelados = try await porta.excluirConta(conta: conta, codigoDaApple: codigo).turnosCancelados
         trava.concluir(conta)
         await sair(de: conta, porta: porta, saida: saida)
     }

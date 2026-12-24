@@ -391,6 +391,19 @@ struct ExclusaoDeContaViewModelTests {
         #expect(TextosExclusaoDeConta.erroAdminUnico == "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou retire os outros membros e tente de novo. Se não conseguir, escreva para suporte@frilabr.com.")
     }
 
+    @Test("A entrada diz que a conta foi excluída, com o número de turnos só quando o servidor o mandou")
+    func textoDeContaExcluida() async {
+        let resto = "Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade."
+        #expect(TextosExclusaoDeConta.contaExcluida(turnosCancelados: 2) == "Sua conta foi excluída. Turnos cancelados: 2. " + resto)
+        #expect(TextosExclusaoDeConta.contaExcluida(turnosCancelados: nil) == "Sua conta foi excluída. " + resto)
+
+        let vm = tela(DublePortaExclusao(), apple: DubleApple(.success("x")), saidas: Saidas())
+        #expect(vm.turnosCancelados == nil)
+        await vm.confirmarExclusao()
+        #expect(vm.exclusaoConcluida)
+        #expect(vm.turnosCancelados != nil)
+    }
+
     @Test("Os dois avisos da Apple dizem que a conta não foi excluída, que o Frila pode continuar na lista e como tirar")
     func textosDosAvisosDaApple() {
         let resto = " Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple."
