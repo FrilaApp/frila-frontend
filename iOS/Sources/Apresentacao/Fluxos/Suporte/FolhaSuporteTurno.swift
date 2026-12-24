@@ -231,6 +231,7 @@ public struct FolhaSuporteTurno: View {
             .accessibilityHint(Text(verbatim: TextosDoSuporte.dicaCopiarDados))
 
             Text(verbatim: String(format: TextosDoSuporte.emailSuporteRotulo, viewModel.emailDestino))
+                .semHifenNoEndereco()
                 .font(FrilaTipo.apoio)
                 .foregroundStyle(FrilaCor.textoSecundario)
                 .textSelection(.enabled)

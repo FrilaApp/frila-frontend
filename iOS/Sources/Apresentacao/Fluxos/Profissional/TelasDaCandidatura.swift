@@ -179,6 +179,7 @@ public struct TelaResultadoDaCandidatura: View {
     private let voltarParaLista: () -> Void
     private let sair: () -> Void
     private let ajustarFuncoes: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @State private var contestacaoModel: ContaSuspensaViewModel?
 
     /// `api` e `verCandidaturas` servem à candidatura pendente da vaga de seleção (#10): a retirada
@@ -198,7 +199,13 @@ public struct TelaResultadoDaCandidatura: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: FrilaEspaco.grupo) { conteudo }
+            VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                conteudo
+                // Na letra de acessibilidade, os botões presos embaixo cobriam o motivo: vão para o fim da rolagem.
+                if tamanhoDoTexto.isAccessibilitySize {
+                    VStack(spacing: FrilaEspaco.item) { rodape }
+                }
+            }
                 .padding(.horizontal, FrilaEspaco.grupo)
                 .padding(.top, FrilaEspaco.item)
                 .padding(.bottom, FrilaEspaco.grupo)
@@ -218,7 +225,7 @@ public struct TelaResultadoDaCandidatura: View {
                 .accessibilityIdentifier("voltar-para-lista-navegacao")
             }
         }
-        .rodapeAncorado { rodape }
+        .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { rodape }
         .onAppear { AccessibilityNotification.Announcement(titulo).post() }
         .sheet(item: $contestacaoModel) { contestacaoModel in
             if let api {

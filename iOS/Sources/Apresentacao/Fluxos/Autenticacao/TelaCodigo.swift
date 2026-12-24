@@ -167,6 +167,7 @@ public struct TelaCodigo: View {
 
                 if viewModel.email.contains("@") {
                     Text(String(format: String(localized: "Enviamos um código de 6 dígitos para %@ para confirmar este dispositivo.", bundle: bundleApresentacao), viewModel.email))
+                        .semHifenNoEndereco()
                         .font(FrilaTipo.apoio)
                         .foregroundStyle(FrilaCor.textoSecundario)
                         .fixedSize(horizontal: false, vertical: true)
@@ -184,6 +185,7 @@ public struct TelaCodigo: View {
                     .accessibilityAddTraits(.isHeader)
 
                 Text(String(format: String(localized: "Se houver uma conta com este e-mail, enviamos um código de 6 dígitos para %@.", bundle: bundleApresentacao), viewModel.email))
+                    .semHifenNoEndereco()
                     .font(FrilaTipo.apoio)
                     .foregroundStyle(FrilaCor.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
@@ -195,6 +197,7 @@ public struct TelaCodigo: View {
                     .accessibilityAddTraits(.isHeader)
 
                 Text(String(format: String(localized: "Digite o código de 6 dígitos enviado para %@.", bundle: bundleApresentacao), viewModel.email))
+                    .semHifenNoEndereco()
                     .font(FrilaTipo.apoio)
                     .foregroundStyle(FrilaCor.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)

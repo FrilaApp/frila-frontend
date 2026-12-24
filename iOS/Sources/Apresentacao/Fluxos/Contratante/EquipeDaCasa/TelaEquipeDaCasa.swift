@@ -234,6 +234,7 @@ public struct TelaEquipeDaCasa: View {
     private func cartaoDoConvite(_ convite: ConviteGerado) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
             Text(verbatim: String(format: TextosDaEquipeDaCasa.convitePara, convite.email))
+                .semHifenNoEndereco()
                 .font(FrilaTipo.tituloDoCartao)
                 .foregroundStyle(FrilaCor.texto)
                 .fixedSize(horizontal: false, vertical: true)

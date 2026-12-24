@@ -937,6 +937,7 @@ public struct TelaAjudaPerfil: View {
             }
 
             Text(verbatim: enderecos.emailSuporte)
+                .semHifenNoEndereco()
                 .font(FrilaTipo.apoio)
                 .foregroundStyle(FrilaCor.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)

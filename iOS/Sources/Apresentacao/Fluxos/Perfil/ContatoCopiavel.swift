@@ -470,6 +470,7 @@ struct ContatoCopiavel: View {
                     .foregroundStyle(FrilaCor.texto)
             } else {
                 TextoRolante(texto: valorExibido, identificador: "\(id)-valor", quebraLinha: true)
+                    .semHifenNoEndereco()
                     .foregroundStyle(FrilaCor.texto)
             }
         }
