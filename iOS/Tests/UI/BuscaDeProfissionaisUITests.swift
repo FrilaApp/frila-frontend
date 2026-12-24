@@ -297,6 +297,26 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         salvar(app, "busca-vazia-\(sufixo)")
     }
 
+    /// O campo Serviço tem cara de botão inteiro: abre com o toque no lado direito, longe da palavra, e a lista vem em
+    /// ordem alfabética.
+    func testCampoServicoAbreEmQualquerPontoComAListaEmOrdem() {
+        let app = abrir(cenario)
+        abrirABusca(app)
+        let servico = app.buttons["busca-servico"]
+        XCTAssertTrue(procurar(servico, em: app, paraBaixo: false), "o filtro de serviço aparece")
+        let janela = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(servico.frame.width, janela.width * 0.8, "o campo inteiro é o botão")
+        servico.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+
+        let opcoes = app.collectionViews.buttons
+        XCTAssertTrue(opcoes["Bartender"].waitForExistence(timeout: 10), "o toque na direita abre a lista")
+        let nomes = opcoes.allElementsBoundByIndex.map(\.label).filter { $0 != "Escolha um serviço" }
+        XCTAssertGreaterThan(nomes.count, 2)
+        XCTAssertEqual(nomes, nomes.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        opcoes["Bartender"].tap()
+        XCTAssertEqual(servico.value as? String, "Bartender")
+    }
+
     func testCapturaPadrao() { capturar(ax5: false) }
     func testCapturaAX5() { capturar(ax5: true) }
 
