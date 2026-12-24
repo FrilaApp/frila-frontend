@@ -20,7 +20,7 @@ class TextosExclusaoDeContaParidadeIosTest {
         // iOS TextosExclusaoDeConta.swift:7
         assertEquals("Seu acesso e seu e-mail são apagados na hora, e seu nome vira \"Conta encerrada\". Depois de 15 dias, na rotina diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns registros ficam: veja a seção 6 da Política de Privacidade.", TextosExclusaoDeConta.CONSEQUENCIA_ANONIMIZACAO)
         // iOS TextosExclusaoDeConta.swift:8
-        assertEquals("Os turnos futuros do profissional são cancelados sem contar como falta. Para contratantes, o cancelamento ocorre quando a conta é o único membro do estabelecimento. Turnos em andamento seguem até o fim.", TextosExclusaoDeConta.CONSEQUENCIA_TURNOS)
+        assertEquals("Os turnos futuros do profissional são cancelados, sem contar como falta. Para quem contrata, as vagas abertas e os turnos futuros são cancelados quando a conta é a única com acesso ao estabelecimento. Turnos em andamento seguem até o fim.", TextosExclusaoDeConta.CONSEQUENCIA_TURNOS)
         // iOS TextosExclusaoDeConta.swift:9
         assertEquals("As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas.", TextosExclusaoDeConta.CONSEQUENCIA_PRAZO)
     }
@@ -50,7 +50,7 @@ class TextosExclusaoDeContaParidadeIosTest {
         // iOS TextosExclusaoDeConta.swift:18
         assertEquals("Excluir conta definitivamente?", TextosExclusaoDeConta.DIALOGO_TITULO)
         // iOS TextosExclusaoDeConta.swift:19
-        assertEquals("Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas acima.", TextosExclusaoDeConta.DIALOGO_MENSAGEM)
+        assertEquals("Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas antes desta confirmação.", TextosExclusaoDeConta.DIALOGO_MENSAGEM)
         // iOS TextosExclusaoDeConta.swift:20
         assertEquals("Sim, excluir minha conta", TextosExclusaoDeConta.DIALOGO_CONFIRMAR)
         // iOS TextosExclusaoDeConta.swift:21

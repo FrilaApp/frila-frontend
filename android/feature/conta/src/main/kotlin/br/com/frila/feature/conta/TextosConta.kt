@@ -12,8 +12,9 @@ object TextosExclusaoDeConta {
             "diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns " +
             "registros ficam: veja a seção 6 da Política de Privacidade."
     const val CONSEQUENCIA_TURNOS =
-        "Os turnos futuros do profissional são cancelados sem contar como falta. Para contratantes, o cancelamento " +
-            "ocorre quando a conta é o único membro do estabelecimento. Turnos em andamento seguem até o fim."
+        "Os turnos futuros do profissional são cancelados, sem contar como falta. Para quem contrata, as vagas " +
+            "abertas e os turnos futuros são cancelados quando a conta é a única com acesso ao estabelecimento. Turnos em " +
+            "andamento seguem até o fim."
     const val TITULO_TURNOS_FUTUROS = "Turnos futuros vinculados à conta"
     const val CARREGANDO_TURNOS = "Verificando turnos futuros…"
 
@@ -34,8 +35,8 @@ object TextosExclusaoDeConta {
     const val EXCLUINDO = "Excluindo conta…"
     const val DIALOGO_TITULO = "Excluir conta definitivamente?"
     const val DIALOGO_MENSAGEM =
-        "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas " +
-            "acima."
+        "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições " +
+            "informadas antes desta confirmação."
     const val DIALOGO_CONFIRMAR = "Sim, excluir minha conta"
     const val CANCELAR = "Cancelar"
     const val CONCLUIDA_TITULO = "Conta excluída"
