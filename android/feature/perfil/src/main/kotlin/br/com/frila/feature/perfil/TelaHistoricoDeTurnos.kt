@@ -70,10 +70,10 @@ fun TelaHistoricoDeTurnos(
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Histórico de Turnos Frila")
+            putExtra(Intent.EXTRA_SUBJECT, TextosRelatorioDosTurnos.ASSUNTO)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        contexto.startActivity(Intent.createChooser(intent, "Compartilhar histórico de turnos"))
+        contexto.startActivity(Intent.createChooser(intent, TextosRelatorioDosTurnos.COMPARTILHAR))
         viewModel.limparArquivoParaCompartilhar()
     }
 

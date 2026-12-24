@@ -134,9 +134,9 @@ class FiltrosAvancadosVagasTest {
             }
         }
 
-        compose.onNodeWithText("Remuneração por hora (líquida)").assertIsDisplayed()
+        compose.onNodeWithText("Valor por hora").assertIsDisplayed()
         compose.onNodeWithText("R$ 25/h a R$ 100/h").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Faixa de remuneração de R$ 25 por hora até R$ 100 por hora")
+        compose.onNodeWithContentDescription("Faixa de valor de R$ 25 por hora até R$ 100 por hora")
             .assertIsDisplayed()
     }
 }
