@@ -38,6 +38,7 @@ enum TextosDoCancelamento {
     // Provisórios, até o texto final do Fabrício.
     static let profissionalReabreDireta = String(localized: "O estabelecimento será avisado e poderá chamar outra pessoa.", bundle: bundleApresentacao)
     static let contratanteReabreDireta = String(localized: "A posição volta a ficar aberta, mas não é oferecida a outros profissionais: você pode chamar outra pessoa ou publicar para todos. Quem estava confirmado será avisado.", bundle: bundleApresentacao)
+    static let contratanteBuscaEncerrada = String(localized: "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. A casa parou de procurar gente, então o lugar não reabre. Os outros confirmados da vaga não mudam.", bundle: bundleApresentacao)
     static let vagaInteira = String(localized: "Todas as posições serão canceladas, e os profissionais confirmados serão avisados. Não conta como falta para ninguém.", bundle: bundleApresentacao)
     static let vagaInteiraComecada = String(localized: "Todas as posições serão canceladas, sem reabertura, e os profissionais confirmados serão avisados. Não conta como falta para ninguém.", bundle: bundleApresentacao)
 
@@ -48,6 +49,7 @@ enum TextosDoCancelamento {
     static let turnoCanceladoReabertoDireta = String(localized: "Turno cancelado. O estabelecimento foi avisado.", bundle: bundleApresentacao)
     static let posicaoCanceladaReabertaDireta = String(localized: "Posição cancelada. Ela continua aberta só para você chamar outra pessoa ou publicar para todos.", bundle: bundleApresentacao)
     static let posicaoCanceladaDescoberta = String(localized: "Posição cancelada. O turno ficou descoberto: depois do início não há reabertura.", bundle: bundleApresentacao)
+    static let posicaoCanceladaBuscaEncerrada = String(localized: "Posição cancelada. A casa parou de procurar gente, e o lugar não reabriu.", bundle: bundleApresentacao)
     static let vagaCancelada = String(localized: "Vaga cancelada. Os profissionais confirmados foram avisados.", bundle: bundleApresentacao)
     static let naFila = String(localized: "Sem conexão. O cancelamento será enviado quando a internet voltar.", bundle: bundleApresentacao)
     static let semRedeSemFila = String(localized: "Sem conexão. O cancelamento não foi enviado; tente de novo quando a internet voltar.", bundle: bundleApresentacao)
@@ -94,7 +96,8 @@ enum TextosDoCancelamento {
     }
 
     /// `origem` ausente vale `publicacao` (contrato 0.2.55): só a vaga direta troca a promessa de nova oferta.
-    static func aviso(lado: LadoDoCancelamento, alvo: AlvoDoCancelamento, antecedencia: TimeInterval, contaComoFalta: Bool, origem: OrigemVaga? = nil) -> String {
+    static func aviso(lado: LadoDoCancelamento, alvo: AlvoDoCancelamento, antecedencia: TimeInterval, contaComoFalta: Bool, origem: OrigemVaga? = nil,
+                      buscaEncerrada: Bool = false) -> String {
         let comecou = antecedencia <= 0
         let direta = origem == .chamadaDireta
         let quando = comecou ? turnoJaComecou : String(format: faltamParaOInicio, tempoAteOInicio(antecedencia))
@@ -102,6 +105,8 @@ enum TextosDoCancelamento {
         switch (lado, alvo) {
         case (.profissional, _):
             efeito = [contaComoFalta ? profissionalComFalta : profissionalSemFalta, comecou ? profissionalNaoReabre : (direta ? profissionalReabreDireta : profissionalReabre)]
+        case (.contratante, .posicao) where buscaEncerrada:
+            efeito = [contratanteBuscaEncerrada]
         case (.contratante, .posicao):
             efeito = [comecou ? contratanteNaoReabre : (direta ? contratanteReabreDireta : contratanteReabre), contratanteSemFalta]
         case (.contratante, .vaga):
@@ -110,13 +115,14 @@ enum TextosDoCancelamento {
         return ([quando] + efeito).joined(separator: " ")
     }
 
-    static func desfecho(_ desfecho: DesfechoDoCancelamento, lado: LadoDoCancelamento, origem: OrigemVaga? = nil) -> String {
+    static func desfecho(_ desfecho: DesfechoDoCancelamento, lado: LadoDoCancelamento, origem: OrigemVaga? = nil,
+                         buscaEncerrada: Bool = false) -> String {
         let direta = origem == .chamadaDireta
         return switch desfecho {
         case let .posicao(resultado):
             switch lado {
             case .profissional: resultado.reaberta ? (direta ? turnoCanceladoReabertoDireta : turnoCanceladoReaberto) : turnoCanceladoDescoberto
-            case .contratante: resultado.reaberta ? (direta ? posicaoCanceladaReabertaDireta : posicaoCanceladaReaberta) : posicaoCanceladaDescoberta
+            case .contratante: resultado.reaberta ? (direta ? posicaoCanceladaReabertaDireta : posicaoCanceladaReaberta) : (buscaEncerrada ? posicaoCanceladaBuscaEncerrada : posicaoCanceladaDescoberta)
             }
         case .vaga: vagaCancelada
         case .naFila: naFila

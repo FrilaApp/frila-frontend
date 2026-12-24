@@ -668,6 +668,9 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     /// Só o contratante: cancela as posições abertas e as confirmadas, sem falta para ninguém.
     /// Reenvio pelo mesmo autor devolve o resultado original; `vagaEncerrada` indica recusa (0.2.35).
     func cancelarVaga(id: UUID, motivo: String) async throws -> VagaCancelada
+    /// Só o contratante (0.2.138): fecha os lugares vazios, sem volta, e quem aceitou continua. Repetir devolve a hora da
+    /// primeira vez; `vagaEncerrada` diz que a vaga já acabou ou foi cancelada.
+    func pararDeProcurar(vagaID: UUID) async throws -> BuscaEncerrada
 
     // Confiança e direitos
     /// Abre chamado de suporte a partir de um turno (contrato 0.2.40, UC14, RF23, RN15). Devolve o protocolo

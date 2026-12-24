@@ -45,6 +45,8 @@ enum TextosMinhasVagas {
     static let posicoesConfirmadasSingular = String(localized: "1 de %d posições confirmada", bundle: bundleMinhasVagas)
     static let posicoesConfirmadasPlural = String(localized: "%d de %d posições confirmadas", bundle: bundleMinhasVagas)
     static let abertasContinuamNaLista = String(localized: "As posições abertas continuam na lista até o início do turno.", bundle: bundleMinhasVagas)
+    static let lugaresForaDeOferta = String(localized: "Os lugares vazios não estão mais sendo oferecidos.", bundle: bundleMinhasVagas)
+    static let lugarFechado = String(localized: "Lugar fechado", bundle: bundleMinhasVagas)
     static let vagaPreenchida = String(localized: "Vaga preenchida", bundle: bundleMinhasVagas)
     static let todasPosicoesConfirmadas = String(localized: "Todas as posições foram confirmadas.", bundle: bundleMinhasVagas)
     static let encerradaNinguemAceitou = String(localized: "Encerrada, ninguém aceitou", bundle: bundleMinhasVagas)
@@ -778,6 +780,10 @@ extension TextosMinhasVagas {
         if vaga.estado == .cancelada {
             return (TextosMinhasVagas.vagaCancelada, TextosMinhasVagas.vagaCanceladaCorpo)
         }
+        if vaga.buscaEncerrada {
+            let titulo = vaga.estado == .encerrada || confirmadas == 0 ? TextosMinhasVagas.vagaEncerrada : TextosMinhasVagas.vagaPreenchida
+            return (titulo, TextosDoAcompanhamento.parou)
+        }
         // D30: a vaga de chamada direta não está em lista nenhuma; só quem a casa chama a vê.
         if vaga.soPorChamada {
             let titulo = if esperandoResposta {
@@ -802,13 +808,17 @@ extension TextosMinhasVagas {
         if confirmadas == total && total > 0 {
             return (TextosMinhasVagas.vagaPreenchida, TextosMinhasVagas.todasPosicoesConfirmadas)
         }
+        // O número do servidor (0.2.138), e não o relógio da tela, diz se o lugar vazio ainda está em oferta.
+        let foraDeOferta = vaga.posicoesEmOferta == 0 ? TextosMinhasVagas.lugaresForaDeOferta : nil
         if confirmadas == 0 {
-            return (TextosMinhasVagas.abertaNinguemAceitou, TextosMinhasVagas.continuaNaLista)
+            return (foraDeOferta == nil ? TextosMinhasVagas.abertaNinguemAceitou : TextosChamadaDireta.ninguemConfirmado,
+                    foraDeOferta ?? TextosMinhasVagas.continuaNaLista)
         }
+        let corpo = foraDeOferta ?? TextosMinhasVagas.abertasContinuamNaLista
         if confirmadas == 1 {
-            return (String(format: TextosMinhasVagas.posicoesConfirmadasSingular, total), TextosMinhasVagas.abertasContinuamNaLista)
+            return (String(format: TextosMinhasVagas.posicoesConfirmadasSingular, total), corpo)
         }
-        return (String(format: TextosMinhasVagas.posicoesConfirmadasPlural, confirmadas, total), TextosMinhasVagas.abertasContinuamNaLista)
+        return (String(format: TextosMinhasVagas.posicoesConfirmadasPlural, confirmadas, total), corpo)
     }
 }
 
@@ -893,6 +903,10 @@ private struct TelaDetalheVagaContratante: View {
     @State private var vagaParaRepublicar: VagaNoPainel?
     @State private var republicacaoConcluida = false
     @State private var cancelamento: CancelamentoViewModel?
+    @State private var confirmandoParar = false
+    /// A recusa do cancelamento ofereceu parar: a pergunta abre quando a folha termina de fechar.
+    @State private var pararAoFecharAFolha = false
+    @State private var falhaAoParar: String?
     /// A chave `chamada_direta` do servidor (RN46), como nas outras entradas da chamada direta.
     @State private var chamadaHabilitada = false
     /// As chamadas da vaga que só existe para quem foi chamado; `nil` nas outras.
@@ -1042,6 +1056,8 @@ private struct TelaDetalheVagaContratante: View {
                         idAcessibilidade: "republicar-urgencia-detalhe-vaga-\(vaga.vaga.id)"
                     )
 
+                    pararDeProcurar
+
                     if let acompanhamento, acompanhamento.podeCancelarVaga(vaga) {
                         Button(role: .destructive) {
                             cancelamento = acompanhamento.criarCancelamento(da: vaga)
@@ -1072,12 +1088,19 @@ private struct TelaDetalheVagaContratante: View {
                 )
             }
         }
-        .sheet(item: $cancelamento) { folha in
+        .sheet(item: $cancelamento, onDismiss: {
+            guard pararAoFecharAFolha else { return }
+            pararAoFecharAFolha = false
+            confirmandoParar = true
+        }) { folha in
             FolhaDeCancelamento(viewModel: folha, ajuda: {
                 vaga.posicoes.first { $0.id == folha.alvo.id }.map {
                     SuporteTurnoViewModel(dados: ContextoSuporteTurno(turnoAcompanhado: TurnoAcompanhado(vaga: vaga.vaga, posicao: $0)), api: api)
                 }
-            }) { cancelamento = nil }
+            }, pararDeProcurar: folha.alvo.id == vaga.vaga.id && podeParar ? {
+                pararAoFecharAFolha = true
+                cancelamento = nil
+            } : nil) { cancelamento = nil }
         }
         .navigationTitle(Text(verbatim: TextosMinhasVagas.detalheTitulo))
         .navigationBarTitleDisplayMode(.inline)
@@ -1088,7 +1111,45 @@ private struct TelaDetalheVagaContratante: View {
         .onReceive(NotificationCenter.default.publisher(for: .filaDeAcoesAtualizada)) { _ in
             Task { await acompanhamento?.carregarRecusasDaFila() }
         }
+        .alert(Text(verbatim: TextosDoAcompanhamento.pararPergunta), isPresented: $confirmandoParar) {
+            Button(role: .destructive) {
+                Task {
+                    let erro = await acompanhamento?.pararDeProcurar(vaga.vaga.id)
+                    falhaAoParar = erro.map(TextosDoAcompanhamento.falhaAoParar)
+                }
+            } label: {
+                Text(verbatim: TextosDoAcompanhamento.pararAgora)
+            }
+            Button(role: .cancel) {} label: { Text(verbatim: TextosDoCancelamento.voltar) }
+        } message: {
+            Text(verbatim: TextosDoAcompanhamento.pararEfeito)
+        }
         .accessibilityIdentifier("detalhe-vaga-contratante")
+    }
+
+    private var podeParar: Bool { acompanhamento != nil && vaga.podePararDeProcurar }
+
+    /// O botão, só com lugar ainda em oferta; depois de parar, no mesmo lugar, o que aconteceu.
+    @ViewBuilder private var pararDeProcurar: some View {
+        if vaga.buscaEncerrada, vaga.estado != .cancelada {
+            Text(verbatim: TextosDoAcompanhamento.parou)
+                .font(FrilaTipo.corpo)
+                .foregroundStyle(FrilaCor.texto)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("busca-encerrada-\(vaga.vaga.id)")
+        }
+        if let falhaAoParar {
+            MensagemJuntoAoBotao(verbatim: falhaAoParar)
+                .accessibilityIdentifier("falha-ao-parar-de-procurar")
+        }
+        if podeParar {
+            BotaoSecundario(verbatim: TextosDoAcompanhamento.parar) {
+                falhaAoParar = nil
+                confirmandoParar = true
+            }
+            .disabled(acompanhamento?.parandoDeProcurar.contains(vaga.vaga.id) == true)
+            .accessibilityIdentifier("parar-de-procurar-\(vaga.vaga.id)")
+        }
     }
 
     @ViewBuilder private func cartaoPosicao(_ posicao: PosicaoNoPainel, bloqueado: Bool = false) -> some View {
@@ -1148,6 +1209,10 @@ private struct TelaDetalheVagaContratante: View {
                     .buttonStyle(EstiloDoBotaoFrila(papel: .secundario))
                     .accessibilityIdentifier("acompanhar-turno-\(turnoID)")
                 }
+            } else if posicao.estado == .cancelada, vaga.buscaEncerrada {
+                Text(verbatim: TextosMinhasVagas.lugarFechado)
+                    .font(FrilaTipo.nome)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if posicao.estado == .cancelada, vaga.modo == .selecao {
                 // A seleção fechou 24 h antes do início com esta posição ainda aberta (RN24), ou a
                 // casa cancelou a vaga: o texto diz qual das duas.

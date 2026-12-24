@@ -901,6 +901,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         return resposta.dominio()
     }
 
+    public func pararDeProcurar(vagaID: UUID) async throws -> BuscaEncerrada {
+        let resposta: ContratoAPI.BuscaEncerradaDTO = try await rpc("parar_de_procurar", params: ContratoAPI.PararDeProcurar(vagaID: vagaID))
+        return resposta.dominio()
+    }
+
     // MARK: Confiança e direitos
 
     public func abrirSuporte(turnoID: UUID, categoria: CategoriaSuporte, chave: UUID) async throws -> Protocolo {

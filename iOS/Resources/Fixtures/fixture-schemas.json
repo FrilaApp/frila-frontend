@@ -138,6 +138,9 @@
   "requisicao-cancelar-posicao.json": {
     "schema": "#/paths/~1rpc~1cancelar_posicao/post/requestBody/content/application~1json/schema"
   },
+  "requisicao-parar-de-procurar.json": {
+    "schema": "#/paths/~1rpc~1parar_de_procurar/post/requestBody/content/application~1json/schema"
+  },
   "requisicao-cancelar-vaga.json": {
     "schema": "#/paths/~1rpc~1cancelar_vaga/post/requestBody/content/application~1json/schema"
   },
@@ -253,6 +256,9 @@
   },
   "usuario.json": {
     "schema": "#/components/schemas/Usuario"
+  },
+  "busca-encerrada.json": {
+    "schema": "#/paths/~1rpc~1parar_de_procurar/post/responses/200/content/application~1json/schema"
   },
   "vaga-cancelada.json": {
     "schema": "#/paths/~1rpc~1cancelar_vaga/post/responses/200/content/application~1json/schema"

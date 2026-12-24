@@ -206,6 +206,7 @@ private final class BackendDaSprint2: URLProtocol {
         "reabrir_por_atraso": "resultado-reabertura",
         "cancelar_posicao": "resultado-cancelamento",
         "cancelar_vaga": "vaga-cancelada",
+        "parar_de_procurar": "busca-encerrada",
         "denunciar": "protocolo",
         "bloquear": "bloqueio",
         "situacao_da_conta": "situacao-da-conta-suspensa",
@@ -329,6 +330,13 @@ struct SupabaseDaSprint2Tests {
         let resultado = try await cliente(BackendDaSprint2.self).cancelarVaga(id: IDs.vaga, motivo: Esperado.motivoDaVaga)
         #expect(resultado == Esperado.vagaCancelada)
         #expect(try BackendDaSprint2.recebido(em: "cancelar_vaga") == ContratoTests.fixture("requisicao-cancelar-vaga"))
+    }
+
+    @Test("parar_de_procurar manda só a vaga e lê a hora em que a busca parou (0.2.138)")
+    func pararDeProcurar() async throws {
+        let resultado = try await cliente(BackendDaSprint2.self).pararDeProcurar(vagaID: IDs.vaga)
+        #expect(resultado == BuscaEncerrada(vagaID: IDs.vaga, estado: .preenchida, encerradaEm: try Date("2026-07-11T15:00:00Z", strategy: .iso8601)))
+        #expect(try BackendDaSprint2.recebido(em: "parar_de_procurar") == ContratoTests.fixture("requisicao-parar-de-procurar"))
     }
 
     @Test("denunciar manda o alvo, o turno, o motivo, o relato e a chave, e lê o protocolo (#39)")

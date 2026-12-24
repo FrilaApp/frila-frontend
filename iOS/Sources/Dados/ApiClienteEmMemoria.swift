@@ -414,6 +414,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// candidatura ou a escolha ocupa um deles: como no backend, a posição confirmada é uma que o
     /// painel já mostrava como aberta, e o id não muda de uma leitura para a outra.
     private var posicoesAbertasDoPainel: [UUID: [UUID]] = [:]
+    /// Quando a casa parou de procurar gente para a vaga (0.2.138).
+    private var buscasEncerradas: [UUID: Date] = [:]
     /// O que `reabrir_por_atraso` devolveu por posição: reenviar devolve o mesmo.
     private var reaberturasPorAtraso: [UUID: ResultadoCancelamento] = [:]
     /// Quando o contratante confirmou o check-in manual (contrato 0.2.31).
@@ -1617,7 +1619,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
                         $0.vagaID == vaga.id && $0.estado == .pendente && bloqueios[Alvo($0.profissional)] == nil
                     },
                     posicoes: confirmadas + canceladas + fechadas + abertas,
-                    republicavelEmUrgencia: republicavel
+                    republicavelEmUrgencia: republicavel,
+                    posicoesEmOferta: cenario == .servidorAntigo ? nil : posicoesEmOferta(vaga, em: agora),
+                    buscaEncerradaEm: buscasEncerradas[vaga.id]
                 )
             },
             // Check-in manual que ninguém da casa confirmou ainda, do mais antigo para o mais novo.
@@ -3001,6 +3005,39 @@ public actor ApiClienteEmMemoria: ApiCliente {
     /// Para os testes de cancelar: no `painel-contratante` a presença vem verificada antes do início, e assim não se cancela.
     private static var presencaPendente: Bool { ProcessInfo.processInfo.arguments.contains("-FRILA_PRESENCA_PENDENTE") }
 
+    /// Segue `parar_de_procurar` do backend (0.2.138): fecha os lugares vazios, as candidaturas pendentes e as chamadas
+    /// abertas, sem mexer em quem aceitou. Repetir devolve a hora da primeira vez; cancelada, encerrada ou terminada sem a
+    /// busca encerrada antes é `409 vaga_encerrada`.
+    public func pararDeProcurar(vagaID: UUID) async throws -> BuscaEncerrada {
+        try verificarFalhaGeral()
+        guard let indice = vagas.firstIndex(where: { $0.id == vagaID }),
+              estabelecimentos.contains(where: { $0.id == vagas[indice].estabelecimento.id }) else { throw erro("nao_encontrado") }
+        let vaga = vagas[indice]
+        if let em = buscasEncerradas[vagaID] { return BuscaEncerrada(vagaID: vagaID, estado: vaga.estado, encerradaEm: em) }
+        let agora = relogio.agora
+        guard vaga.estado != .cancelada, vaga.estado != .encerrada, vaga.periodo.fim > agora else { throw erro("vaga_encerrada") }
+        posicoesFechadas[vagaID, default: []] += idsDasPosicoesAbertas(vaga)
+        posicoesReabertas[vagaID] = nil
+        posicoesEmUrgencia[vagaID] = nil
+        posicoesAbertasDoPainel[vagaID] = nil
+        expirarPendentes(da: vagaID)
+        for (id, chamada) in chamadasPorID where chamada.vagaID == vagaID && chamada.estado == .aberta {
+            _ = try await cancelarChamada(id: id)
+        }
+        let estado: EstadoVaga = turnos.contains { $0.vaga.id == vagaID } ? .preenchida : .encerrada
+        vagas[indice] = Self.copia(vaga, posicoesAbertas: 0, estado: estado)
+        buscasEncerradas[vagaID] = agora
+        return BuscaEncerrada(vagaID: vagaID, estado: estado, encerradaEm: agora)
+    }
+
+    /// O lugar comum vale até o início; o reaberto por atraso, até 1 hora antes do fim.
+    private func posicoesEmOferta(_ vaga: Vaga, em agora: Date) -> Int {
+        guard vaga.estado == .publicada else { return 0 }
+        if agora < vaga.periodo.inicio { return vaga.posicoesAbertas }
+        guard agora < vaga.periodo.fim.addingTimeInterval(-60 * 60) else { return 0 }
+        return idsDasPosicoesAbertas(vaga).count { posicoesReabertasPorAtraso.contains($0) }
+    }
+
     private func presencaImpedeCancelar(_ turno: Turno) -> Bool {
         turno.estado != .cumprida
             && (turno.verificacao == .verificado || checkins[turno.id]?.verificacao == .verificado || checkouts[turno.id] != nil || turno.checkout != nil)
@@ -3659,7 +3696,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
             cancelamento: CancelamentoDoTurno(causa: causa, falta: falta, canceladaEm: relogio.agora)
         ))
         var nova: UUID?
-        if reabrir, let daVaga = vagas.firstIndex(where: { $0.id == turno.vaga.id }) {
+        if reabrir, buscasEncerradas[turno.vaga.id] == nil, let daVaga = vagas.firstIndex(where: { $0.id == turno.vaga.id }) {
             let vaga = vagas[daVaga]
             let id = UUID()
             nova = id

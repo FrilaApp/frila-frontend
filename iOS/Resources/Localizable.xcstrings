@@ -1,6 +1,215 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. A casa parou de procurar gente, então o lugar não reabre. Os outros confirmados da vaga não mudam.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. A casa parou de procurar gente, então o lugar não reabre. Os outros confirmados da vaga não mudam."
+          }
+        }
+      }
+    },
+    "Posição cancelada. A casa parou de procurar gente, e o lugar não reabriu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posição cancelada. A casa parou de procurar gente, e o lugar não reabriu."
+          }
+        }
+      }
+    },
+    "Os lugares vazios não estão mais sendo oferecidos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os lugares vazios não estão mais sendo oferecidos."
+          }
+        }
+      }
+    },
+    "Lugar fechado": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lugar fechado"
+          }
+        }
+      }
+    },
+    "Passaram 15 minutos do início e não há check-in. Você pode esperar ou registrar a falta.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passaram 15 minutos do início e não há check-in. Você pode esperar ou registrar a falta."
+          }
+        }
+      }
+    },
+    "Registrar falta": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrar falta"
+          }
+        }
+      }
+    },
+    "Registrar a falta?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrar a falta?"
+          }
+        }
+      }
+    },
+    "Conta como falta para %@. A casa parou de procurar gente, então o lugar não reabre.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conta como falta para %@. A casa parou de procurar gente, então o lugar não reabre."
+          }
+        }
+      }
+    },
+    "Parar de procurar": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar de procurar"
+          }
+        }
+      }
+    },
+    "Parar de procurar?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar de procurar?"
+          }
+        }
+      }
+    },
+    "Os lugares vazios fecham e não abrem de novo. Quem já aceitou continua.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os lugares vazios fecham e não abrem de novo. Quem já aceitou continua."
+          }
+        }
+      }
+    },
+    "Sim, parar de procurar": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sim, parar de procurar"
+          }
+        }
+      }
+    },
+    "A casa parou de procurar gente para esta vaga.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A casa parou de procurar gente para esta vaga."
+          }
+        }
+      }
+    },
+    "Você pode parar de procurar gente para os lugares vazios.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você pode parar de procurar gente para os lugares vazios."
+          }
+        }
+      }
+    },
+    "Esta vaga já acabou.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta vaga já acabou."
+          }
+        }
+      }
+    },
+    "Falta registrada. A casa parou de procurar gente, e o lugar não reabriu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta registrada. A casa parou de procurar gente, e o lugar não reabriu."
+          }
+        }
+      }
+    },
+    "Turno encerrado. Não conta como falta para o profissional. A casa parou de procurar gente, e o lugar não reabriu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turno encerrado. Não conta como falta para o profissional. A casa parou de procurar gente, e o lugar não reabriu."
+          }
+        }
+      }
+    },
+    "Falta registrada. O lugar não reabriu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta registrada. O lugar não reabriu."
+          }
+        }
+      }
+    },
+    "Turno encerrado. Não conta como falta para o profissional. O lugar não reabriu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turno encerrado. Não conta como falta para o profissional. O lugar não reabriu."
+          }
+        }
+      }
+    },
     "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.": {
       "extractionState": "manual",
       "localizations": {

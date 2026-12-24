@@ -149,6 +149,47 @@ final class CancelamentoDoContratanteUITests: XCTestCase {
         salvarCaptura(app.screenshot(), nome: "recusa-cancelar-casa-vaga.png")
     }
 
+    /// Parar de procurar (0.2.138): a pergunta diz que não tem volta; depois, a tela diz o que aconteceu e o botão some.
+    func testPararDeProcurarFechaOsLugaresVazios() {
+        let app = abrir()
+        tocar(app.buttons["vaga-contratante-\(vagaID)"])
+        XCTAssertTrue(app.descendants(matching: .any)["detalhe-vaga-contratante"].waitForExistence(timeout: Espera.aparecer))
+        let parar = app.buttons["parar-de-procurar-\(vagaID)"]
+        for _ in 0..<10 where !parar.isHittable { app.swipeUp(velocity: .slow) }
+        salvarCaptura(app.screenshot(), nome: "parar-de-procurar-botao.png")
+        tocar(parar)
+        let pergunta = app.alerts["Parar de procurar?"]
+        XCTAssertTrue(pergunta.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(pergunta.staticTexts["Os lugares vazios fecham e não abrem de novo. Quem já aceitou continua."].exists)
+        salvarCaptura(app.screenshot(), nome: "parar-de-procurar-pergunta.png")
+        pergunta.buttons["Voltar"].tap()
+        XCTAssertTrue(parar.waitForExistence(timeout: Espera.aparecer), "voltar não muda nada")
+
+        tocar(parar)
+        app.alerts.buttons["Sim, parar de procurar"].tap()
+        let parou = app.staticTexts["busca-encerrada-\(vagaID)"]
+        XCTAssertTrue(parou.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertEqual(parou.label, "A casa parou de procurar gente para esta vaga.")
+        XCTAssertFalse(parar.exists)
+        XCTAssertTrue(app.buttons["cancelar-posicao-\(posicaoID)"].exists, "quem aceitou continua")
+        salvarCaptura(app.screenshot(), nome: "parar-de-procurar-depois.png")
+    }
+
+    /// A recusa de cancelar a vaga não é beco sem saída: oferece parar de procurar ali mesmo.
+    func testARecusaDeCancelarAVagaOferecePararDeProcurar() {
+        let app = abrir(["-FRILA_PRESENCA_SEM_A_TELA_SABER"])
+        tocar(app.buttons["vaga-contratante-\(vagaID)"])
+        tocarRolando(app.buttons["cancelar-vaga-\(vagaID)"], em: app)
+        escolherMotivoEConfirmar(app, motivo: "mudancaDePlanos")
+        XCTAssertTrue(app.descendants(matching: .any)["recusa-do-cancelamento"].firstMatch.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertEqual(app.staticTexts["pode-parar-na-recusa"].label, "Você pode parar de procurar gente para os lugares vazios.")
+        salvarCaptura(app.screenshot(), nome: "recusa-com-parar-de-procurar.png")
+        tocar(app.buttons["parar-de-procurar-na-recusa"])
+        XCTAssertTrue(app.alerts["Parar de procurar?"].waitForExistence(timeout: Espera.aparecer))
+        app.alerts.buttons["Sim, parar de procurar"].tap()
+        XCTAssertTrue(app.staticTexts["busca-encerrada-\(vagaID)"].waitForExistence(timeout: Espera.aparecer))
+    }
+
     func testVoltarNaFolhaNaoCancelaNada() {
         let app = abrir()
         tocar(app.buttons["vaga-contratante-\(vagaID)"])

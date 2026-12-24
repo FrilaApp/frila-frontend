@@ -12,6 +12,18 @@ enum TextosDoAcompanhamento {
     static let verificada = String(localized: "Presença verificada.", bundle: bundleApresentacao)
     static let naoVerificada = String(localized: "Presença não verificada.", bundle: bundleApresentacao)
     static let emAtraso = String(localized: "Passaram 15 minutos do início e não há check-in. Você pode esperar ou reabrir a vaga.", bundle: bundleApresentacao)
+    static let emAtrasoBuscaEncerrada = String(localized: "Passaram 15 minutos do início e não há check-in. Você pode esperar ou registrar a falta.", bundle: bundleApresentacao)
+    static let registrarFalta = String(localized: "Registrar falta", bundle: bundleApresentacao)
+    static let registrarFaltaPergunta = String(localized: "Registrar a falta?", bundle: bundleApresentacao)
+    static let registrarFaltaAviso = String(localized: "Conta como falta para %@. A casa parou de procurar gente, então o lugar não reabre.", bundle: bundleApresentacao)
+    // Parar de procurar (0.2.138)
+    static let parar = String(localized: "Parar de procurar", bundle: bundleApresentacao)
+    static let pararPergunta = String(localized: "Parar de procurar?", bundle: bundleApresentacao)
+    static let pararEfeito = String(localized: "Os lugares vazios fecham e não abrem de novo. Quem já aceitou continua.", bundle: bundleApresentacao)
+    static let pararAgora = String(localized: "Sim, parar de procurar", bundle: bundleApresentacao)
+    static let parou = String(localized: "A casa parou de procurar gente para esta vaga.", bundle: bundleApresentacao)
+    static let podeParar = String(localized: "Você pode parar de procurar gente para os lugares vazios.", bundle: bundleApresentacao)
+    static let vagaJaAcabou = String(localized: "Esta vaga já acabou.", bundle: bundleApresentacao)
     static let reabrirVaga = String(localized: "Reabrir vaga", bundle: bundleApresentacao)
     static let reabrirPergunta = String(localized: "Reabrir a vaga?", bundle: bundleApresentacao)
     static let reabrirAviso = String(localized: "Conta como falta para %@, e a vaga volta a ser oferecida a outros profissionais.", bundle: bundleApresentacao)
@@ -22,6 +34,10 @@ enum TextosDoAcompanhamento {
     static let presencaConfirmada = String(localized: "Presença confirmada.", bundle: bundleApresentacao)
     static let vagaReaberta = String(localized: "Vaga reaberta. A falta foi registrada, e a posição voltou a ser oferecida.", bundle: bundleApresentacao)
     static let vagaReabertaDireta = String(localized: "Vaga reaberta. A falta foi registrada, e a posição ficou aberta só para você chamar outra pessoa ou publicar para todos.", bundle: bundleApresentacao)
+    static let faltaBuscaEncerrada = String(localized: "Falta registrada. A casa parou de procurar gente, e o lugar não reabriu.", bundle: bundleApresentacao)
+    static let semFaltaBuscaEncerrada = String(localized: "Turno encerrado. Não conta como falta para o profissional. A casa parou de procurar gente, e o lugar não reabriu.", bundle: bundleApresentacao)
+    static let faltaLugarNaoReabriu = String(localized: "Falta registrada. O lugar não reabriu.", bundle: bundleApresentacao)
+    static let semFaltaLugarNaoReabriu = String(localized: "Turno encerrado. Não conta como falta para o profissional. O lugar não reabriu.", bundle: bundleApresentacao)
     static let faltaSemReabertura = String(localized: "Falta registrada. Falta menos de 1 hora para o fim do turno, e a vaga não foi reaberta.", bundle: bundleApresentacao)
     static let antesDaTolerancia = String(localized: "Ainda não passaram 15 minutos do início do turno.", bundle: bundleApresentacao)
     static let situacaoMudou = String(localized: "A situação deste turno mudou. Atualizamos a tela.", bundle: bundleApresentacao)
@@ -93,13 +109,25 @@ enum TextosDoAcompanhamento {
         case .presencaConfirmada: presencaConfirmada
         case .vagaReaberta: direta ? vagaReabertaDireta : vagaReaberta
         case .faltaSemReabertura: faltaSemReabertura
+        case let .lugarNaoReabriu(falta, buscaEncerrada):
+            switch (falta, buscaEncerrada) {
+            case (true, true): faltaBuscaEncerrada
+            case (false, true): semFaltaBuscaEncerrada
+            case (true, false): faltaLugarNaoReabriu
+            case (false, false): semFaltaLugarNaoReabriu
+            }
         case let .posicaoCancelada(reaberta):
             reaberta
                 ? (direta ? TextosDoCancelamento.posicaoCanceladaReabertaDireta : TextosDoCancelamento.posicaoCanceladaReaberta)
                 : TextosDoCancelamento.posicaoCanceladaDescoberta
+        case .posicaoCanceladaSemBusca: TextosDoCancelamento.posicaoCanceladaBuscaEncerrada
         case .vagaCancelada: TextosDoCancelamento.vagaCancelada
         case .cancelamentoNaFila: TextosDoCancelamento.naFila
         }
+    }
+
+    static func falhaAoParar(_ erro: ErroDaApi) -> String {
+        erro.codigo == .vagaEncerrada ? vagaJaAcabou : MensagemDoErroAPI.texto(erro)
     }
 
     /// Só diz "Atualizamos a tela" quando a releitura depois da recusa deu certo.
@@ -112,9 +140,9 @@ enum TextosDoAcompanhamento {
     }
 
     /// A pergunta antes de reabrir por atraso (D06). `nil` quando o alerta já está saindo.
-    static func avisoDeReabertura(_ turno: TurnoAcompanhado?) -> String {
+    static func avisoDeReabertura(_ turno: TurnoAcompanhado?, buscaEncerrada: Bool = false) -> String {
         String(
-            format: turno?.vaga.origem == .chamadaDireta ? reabrirAvisoDireta : reabrirAviso,
+            format: buscaEncerrada ? registrarFaltaAviso : turno?.vaga.origem == .chamadaDireta ? reabrirAvisoDireta : reabrirAviso,
             turno.map(nome) ?? profissional
         )
     }
@@ -444,11 +472,11 @@ struct TelaTurnoDoContratante: View {
                 }
             }
         case .emAtraso:
-            Text(verbatim: TextosDoAcompanhamento.emAtraso)
+            Text(verbatim: viewModel.buscaEncerrada(turno) ? TextosDoAcompanhamento.emAtrasoBuscaEncerrada : TextosDoAcompanhamento.emAtraso)
                 .font(FrilaTipo.corpo)
                 .foregroundStyle(FrilaCor.texto)
             if viewModel.podeReabrir(turno) {
-                BotaoSecundario(verbatim: TextosDoAcompanhamento.reabrirVaga) { viewModel.pedirReabertura(turno) }
+                BotaoSecundario(verbatim: viewModel.buscaEncerrada(turno) ? TextosDoAcompanhamento.registrarFalta : TextosDoAcompanhamento.reabrirVaga) { viewModel.pedirReabertura(turno) }
                     .disabled(viewModel.emAndamento.contains(turno.id))
                     .accessibilityIdentifier("reabrir-vaga-\(turno.id)")
                     .padding(.top, FrilaEspaco.item)
@@ -750,14 +778,15 @@ struct ConfirmacaoDeReabertura: ViewModifier {
 
     func body(content: Content) -> some View {
         let turno = viewModel.reaberturaEmConfirmacao
+        let semVolta = turno.map(viewModel.buscaEncerrada) ?? false
         content.alert(
-            Text(verbatim: TextosDoAcompanhamento.reabrirPergunta),
+            Text(verbatim: semVolta ? TextosDoAcompanhamento.registrarFaltaPergunta : TextosDoAcompanhamento.reabrirPergunta),
             isPresented: Binding(get: { viewModel.reaberturaEmConfirmacao != nil }, set: { if !$0 { viewModel.desistirDaReabertura() } })
         ) {
             Button(role: .destructive) {
                 viewModel.confirmarReabertura()
             } label: {
-                Text(verbatim: TextosDoAcompanhamento.reabrirVaga)
+                Text(verbatim: semVolta ? TextosDoAcompanhamento.registrarFalta : TextosDoAcompanhamento.reabrirVaga)
             }
             Button(role: .cancel) {
                 viewModel.desistirDaReabertura()
@@ -765,7 +794,7 @@ struct ConfirmacaoDeReabertura: ViewModifier {
                 Text(verbatim: TextosDoAcompanhamento.esperar)
             }
         } message: {
-            Text(verbatim: TextosDoAcompanhamento.avisoDeReabertura(turno))
+            Text(verbatim: TextosDoAcompanhamento.avisoDeReabertura(turno, buscaEncerrada: semVolta))
         }
     }
 }
@@ -808,7 +837,7 @@ struct PendenciasDoContratante: View {
                 ForEach(atrasos) { turno in
                     cartao(turno, detalhe: TextosDoAcompanhamento.semCheckin) {
                         if viewModel.podeReabrir(turno) {
-                            BotaoSecundario(verbatim: TextosDoAcompanhamento.reabrirVaga) { viewModel.pedirReabertura(turno) }
+                            BotaoSecundario(verbatim: viewModel.buscaEncerrada(turno) ? TextosDoAcompanhamento.registrarFalta : TextosDoAcompanhamento.reabrirVaga) { viewModel.pedirReabertura(turno) }
                                 .disabled(viewModel.emAndamento.contains(turno.id))
                                 .accessibilityIdentifier("reabrir-vaga-\(turno.id)")
                         }

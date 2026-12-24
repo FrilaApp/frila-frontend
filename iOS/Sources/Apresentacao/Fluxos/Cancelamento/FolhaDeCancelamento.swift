@@ -8,13 +8,19 @@ import SwiftUI
 public struct FolhaDeCancelamento: View {
     @Bindable private var viewModel: CancelamentoViewModel
     private let ajuda: (() -> SuporteTurnoViewModel?)?
+    private let pararDeProcurar: (() -> Void)?
     private let fechar: () -> Void
     @State private var suporte: SuporteTurnoViewModel?
     @FocusState private var focoNosDetalhes: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// `ajuda` cria o pedido de ajuda deste turno, que a recusa oferece.
-    public init(viewModel: CancelamentoViewModel, ajuda: (() -> SuporteTurnoViewModel?)? = nil, fechar: @escaping () -> Void) {
+    /// `ajuda` cria o pedido de ajuda deste turno, que a recusa oferece. `pararDeProcurar` só vem quando a vaga recusada
+    /// ainda tem lugar em oferta.
+    public init(
+        viewModel: CancelamentoViewModel, ajuda: (() -> SuporteTurnoViewModel?)? = nil, pararDeProcurar: (() -> Void)? = nil,
+        fechar: @escaping () -> Void
+    ) {
+        self.pararDeProcurar = pararDeProcurar
         self.viewModel = viewModel
         self.ajuda = ajuda
         self.fechar = fechar
@@ -175,10 +181,20 @@ public struct FolhaDeCancelamento: View {
                     .accessibilityIdentifier("botao-ajuda-na-recusa")
             }
         }
+        if let pararDeProcurar {
+            Text(verbatim: TextosDoAcompanhamento.podeParar)
+                .font(FrilaTipo.corpo)
+                .foregroundStyle(FrilaCor.texto)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("pode-parar-na-recusa")
+            BotaoSecundario(verbatim: TextosDoAcompanhamento.parar, acao: pararDeProcurar)
+                .accessibilityIdentifier("parar-de-procurar-na-recusa")
+        }
     }
 
     @ViewBuilder private func desfechoView(_ desfecho: DesfechoDoCancelamento) -> some View {
-        AvisoFrila(verbatim: TextosDoCancelamento.desfecho(desfecho, lado: viewModel.lado, origem: viewModel.origem), tom: .informativo)
+        AvisoFrila(verbatim: TextosDoCancelamento.desfecho(desfecho, lado: viewModel.lado, origem: viewModel.origem,
+                                                          buscaEncerrada: viewModel.buscaEncerrada), tom: .informativo)
             .accessibilityIdentifier("desfecho-do-cancelamento")
         if case let .posicao(resultado) = desfecho, viewModel.lado == .profissional {
             Text(verbatim: resultado.falta ? TextosDoProfissional.Turnos.cancelamentoComFalta : TextosDoProfissional.Turnos.cancelamentoSemFalta)

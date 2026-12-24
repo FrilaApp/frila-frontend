@@ -494,6 +494,7 @@ def conferir_dtos(
     DTOS_LEGITIMOS_RPC_E_NESTED = {
         "FiltroVagasDTO",            # Parâmetros de busca em /rpc/vagas_abertas
         "VagaCanceladaDTO",          # Resposta de /rpc/cancelar_vaga
+        "BuscaEncerradaDTO",         # Resposta de /rpc/parar_de_procurar
         "RemocaoDTO",                # Resposta de /rpc/remover_dispositivo
         "RegistrarEventoRespostaDTO",# Resposta de /rpc/registrar_evento
         "UploadMidiaDTO",            # Resposta de /rpc/solicitar_upload_midia (0.2.54)
@@ -543,6 +544,14 @@ def conferir_dtos(
             "onde_trabalhei": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
             "regioes": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
             "servicos": "Pendente de exibição no PR I3 (cartão de candidato e perfil público expandido)",
+        },
+        "Vaga": {
+            "distancia_faixa": "Faixa de distância da casa sem CNPJ; pendente de adoção no cliente iOS.",
+            "endereco_liberado": "Diz se o endereço já pode aparecer; pendente de adoção no cliente iOS.",
+        },
+        "VagaNaLista": {
+            "distancia_faixa": "Faixa de distância da casa sem CNPJ; pendente de adoção no cliente iOS.",
+            "endereco_liberado": "Diz se o endereço já pode aparecer; pendente de adoção no cliente iOS.",
         },
         "VagaResumo": {
             "ponto": (

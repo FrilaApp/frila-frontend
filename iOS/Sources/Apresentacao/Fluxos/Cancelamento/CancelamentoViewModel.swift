@@ -89,6 +89,8 @@ public final class CancelamentoViewModel: Identifiable {
     public let periodo: Periodo
     /// De onde a vaga veio: a direta não volta a ser oferecida, e os textos dizem isso. Ausente vale `publicacao`.
     public let origem: OrigemVaga?
+    /// A casa parou de procurar gente para a vaga: o lugar não reabre (0.2.138).
+    public let buscaEncerrada: Bool
     public var motivo: MotivoDeCancelamento?
     public var detalhes: String = ""
     public private(set) var estado: EstadoDoCancelamento = .pronto
@@ -115,10 +117,12 @@ public final class CancelamentoViewModel: Identifiable {
         aoConcluir: @escaping @MainActor (DesfechoDoCancelamento) -> Void = { _ in },
         telemetria: RegistradorDeTelemetria? = nil,
         origem: OrigemVaga? = nil,
+        buscaEncerrada: Bool = false,
         aoRecusar: @escaping @MainActor () -> Void = {}
     ) {
         self.aoRecusar = aoRecusar
         self.origem = origem
+        self.buscaEncerrada = buscaEncerrada
         self.lado = lado
         self.alvo = alvo
         self.periodo = periodo
@@ -188,7 +192,7 @@ public final class CancelamentoViewModel: Identifiable {
     /// Antes do início, a vaga ganha uma posição nova; depois dele, o turno fica descoberto.
     public var vaiReabrir: Bool {
         if case .vaga = alvo { return false }
-        return !turnoJaComecou
+        return !turnoJaComecou && !buscaEncerrada
     }
 
     /// Quem desiste do turno precisa saber, antes de escolher, que a casa vê o motivo e o que for escrito.
@@ -196,7 +200,8 @@ public final class CancelamentoViewModel: Identifiable {
 
     /// O aviso que a folha mostra antes do toque: muda com a antecedência e com o lado.
     public var aviso: String {
-        TextosDoCancelamento.aviso(lado: lado, alvo: alvo, antecedencia: antecedencia, contaComoFalta: contaComoFalta, origem: origem)
+        TextosDoCancelamento.aviso(lado: lado, alvo: alvo, antecedencia: antecedencia, contaComoFalta: contaComoFalta, origem: origem,
+                                     buscaEncerrada: buscaEncerrada)
     }
 
     // MARK: Motivo

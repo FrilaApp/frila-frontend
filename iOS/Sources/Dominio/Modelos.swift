@@ -1208,6 +1208,19 @@ public struct VagaCancelada: Codable, Hashable, Sendable {
     }
 }
 
+/// Resposta de `parar_de_procurar` (0.2.138): os lugares vazios fecharam, e quem aceitou continua.
+public struct BuscaEncerrada: Hashable, Sendable {
+    public let vagaID: UUID
+    public let estado: EstadoVaga
+    public let encerradaEm: Date
+
+    public init(vagaID: UUID, estado: EstadoVaga, encerradaEm: Date) {
+        self.vagaID = vagaID
+        self.estado = estado
+        self.encerradaEm = encerradaEm
+    }
+}
+
 public enum CausaDoCancelamento: String, Codable, CaseIterable, Hashable, Sendable {
     case profissional
     case estabelecimento
@@ -1302,11 +1315,19 @@ public struct VagaNoPainel: Codable, Hashable, Sendable {
     /// 0.2.41: Quantas posições republicar_posicoes_restantes republicaria agora, ou nulo quando a
     /// vaga não é republicável por esse caminho. O botão só aparece quando for > 0.
     public let republicavelEmUrgencia: Int?
+    /// 0.2.138, `posicoes_abertas`: quantos lugares ainda estão em oferta agora, pela conta do servidor. Ausente no
+    /// servidor anterior, que também não tem `parar_de_procurar`.
+    public let posicoesEmOferta: Int?
+    /// 0.2.138: quando a casa parou de procurar gente. Preenchido, nenhum lugar reabre.
+    public let buscaEncerradaEm: Date?
 
     public init(
         vaga: VagaResumo, modo: ModoPreenchimento, estado: EstadoVaga, oculta: Bool = false, alertaVagaVazia: Bool,
-        candidatosPendentes: Int, posicoes: [PosicaoNoPainel], republicavelEmUrgencia: Int? = nil
+        candidatosPendentes: Int, posicoes: [PosicaoNoPainel], republicavelEmUrgencia: Int? = nil,
+        posicoesEmOferta: Int? = nil, buscaEncerradaEm: Date? = nil
     ) {
+        self.posicoesEmOferta = posicoesEmOferta
+        self.buscaEncerradaEm = buscaEncerradaEm
         self.vaga = vaga
         self.modo = modo
         self.estado = estado
@@ -1324,6 +1345,11 @@ extension VagaNoPainel {
         guard let republicavelEmUrgencia else { return false }
         return republicavelEmUrgencia > 0
     }
+
+    public var buscaEncerrada: Bool { buscaEncerradaEm != nil }
+
+    /// Só com lugar ainda em oferta, pela conta do servidor e não pelo relógio da tela (0.2.138).
+    public var podePararDeProcurar: Bool { !buscaEncerrada && (posicoesEmOferta ?? 0) > 0 }
 
     /// Quantas posições ainda esperam alguém.
     public var posicoesAbertas: Int { posicoes.count { $0.estado == .aberta } }

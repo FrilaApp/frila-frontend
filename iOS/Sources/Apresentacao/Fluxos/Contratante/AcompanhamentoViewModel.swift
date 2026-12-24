@@ -35,8 +35,12 @@ public enum ResultadoDoAcompanhamento: Equatable, Sendable {
     case vagaReaberta
     /// A menos de 1 hora do fim a falta é registrada, mas não há reabertura.
     case faltaSemReabertura
+    /// O servidor marcou a saída e o lugar não reabriu: a casa parou de procurar, ou a tela estava velha (0.2.138).
+    case lugarNaoReabriu(falta: Bool, buscaEncerrada: Bool)
     /// A casa cancelou a posição com motivo (#20): antes do início ela é reaberta; depois, não.
     case posicaoCancelada(reaberta: Bool)
+    /// O mesmo, com a busca encerrada: o lugar não reabre, nem antes do início.
+    case posicaoCanceladaSemBusca
     /// A casa cancelou a vaga inteira, sem falta para ninguém.
     case vagaCancelada
     /// Sem rede, o cancelamento ficou na fila e será enviado quando a internet voltar.
@@ -82,6 +86,7 @@ public final class AcompanhamentoViewModel {
     private let reabrir: @Sendable (UUID) async throws -> ResultadoCancelamento
     private let cancelarPosicao: @Sendable (UUID, String) async throws -> ResultadoCancelamento
     private let cancelarVaga: @Sendable (UUID, String) async throws -> VagaCancelada
+    private let pararBusca: @Sendable (UUID) async throws -> BuscaEncerrada
     private let agora: @Sendable () -> Date
     private let fila: (any FilaDeAcoes)?
     private let armazenamentoAvaliacoes: any ArmazenamentoAvaliacoes
@@ -119,6 +124,7 @@ public final class AcompanhamentoViewModel {
             reabrir: { try await api.reabrirPorAtraso(posicaoID: $0) },
             cancelarPosicao: { try await api.cancelarPosicao(id: $0, motivo: $1) },
             cancelarVaga: { try await api.cancelarVaga(id: $0, motivo: $1) },
+            pararBusca: { try await api.pararDeProcurar(vagaID: $0) },
             agora: agora,
             fila: fila,
             api: api,
@@ -134,6 +140,7 @@ public final class AcompanhamentoViewModel {
         reabrir: @escaping @Sendable (UUID) async throws -> ResultadoCancelamento,
         cancelarPosicao: @escaping @Sendable (UUID, String) async throws -> ResultadoCancelamento = { _, _ in throw ErroDaApi(codigo: .desconhecido) },
         cancelarVaga: @escaping @Sendable (UUID, String) async throws -> VagaCancelada = { _, _ in throw ErroDaApi(codigo: .desconhecido) },
+        pararBusca: @escaping @Sendable (UUID) async throws -> BuscaEncerrada = { _ in throw ErroDaApi(codigo: .desconhecido) },
         agora: @escaping @Sendable () -> Date = Date.init,
         fila: (any FilaDeAcoes)? = nil,
         api: (any ApiCliente)? = nil,
@@ -146,6 +153,7 @@ public final class AcompanhamentoViewModel {
         self.reabrir = reabrir
         self.cancelarPosicao = cancelarPosicao
         self.cancelarVaga = cancelarVaga
+        self.pararBusca = pararBusca
         self.agora = agora
         self.fila = fila
         self.api = api
@@ -375,9 +383,11 @@ public final class AcompanhamentoViewModel {
             let cancelamento = try await reabrir(turno.posicao.id)
             geracao += 1
             aplicar(cancelamento)
-            registrar(cancelamento.reaberta ? .vagaReaberta : .faltaSemReabertura, vaga: turno.vaga.id, posicao: turno.posicao.id)
-            // A leitura nova só confirma o que a tela já mostra; se falhar, o estado aplicado vale.
+            registrar(resultadoDaSaida(cancelamento, turno), vaga: turno.vaga.id, posicao: turno.posicao.id)
+            // A leitura nova só confirma o que a tela já mostra; se falhar, o estado aplicado vale. Se ela contar que outra
+            // pessoa da casa parou a busca, o aviso diz isso.
             await lerPainel(registrandoFalha: false)
+            registrar(resultadoDaSaida(cancelamento, turno), vaga: turno.vaga.id, posicao: turno.posicao.id)
             await aoMudar()
         } catch let erro as ErroDaApi where erro.codigo == .reaberturaAntesDaTolerancia {
             await relerDepoisDaRecusa(de: turno, falha: .antesDaTolerancia)
@@ -385,6 +395,42 @@ public final class AcompanhamentoViewModel {
             await relerDepoisDaRecusa(de: turno, falha: .situacaoMudou)
         } catch {
             falha = .api(error as? ErroDaApi ?? ErroDaApi(codigo: .desconhecido))
+        }
+    }
+
+    /// O que o servidor fez, e não o que a tela previa.
+    private func resultadoDaSaida(_ saida: ResultadoCancelamento, _ turno: TurnoAcompanhado) -> ResultadoDoAcompanhamento {
+        if saida.reaberta { return .vagaReaberta }
+        if buscaEncerrada(turno) { return .lugarNaoReabriu(falta: saida.falta, buscaEncerrada: true) }
+        let faltaMenosDeUmaHora = turno.vaga.periodo.fim.timeIntervalSince(agora()) <= 60 * 60
+        return saida.falta && faltaMenosDeUmaHora ? .faltaSemReabertura : .lugarNaoReabriu(falta: saida.falta, buscaEncerrada: false)
+    }
+
+    /// A casa parou de procurar gente para a vaga deste turno: o lugar não reabre.
+    public func buscaEncerrada(_ turno: TurnoAcompanhado) -> Bool { vaga(id: turno.vaga.id)?.buscaEncerrada == true }
+
+    // MARK: Parar de procurar (0.2.138)
+
+    public private(set) var parandoDeProcurar: Set<UUID> = []
+
+    /// Fecha os lugares vazios da vaga, sem volta. Devolve o que deu errado, para a tela dizer junto do botão.
+    public func pararDeProcurar(_ vagaID: UUID) async -> ErroDaApi? {
+        guard vaga(id: vagaID)?.podePararDeProcurar == true, parandoDeProcurar.insert(vagaID).inserted else { return nil }
+        defer { parandoDeProcurar.remove(vagaID) }
+        do {
+            let busca = try await pararBusca(vagaID)
+            geracao += 1
+            aplicar(busca)
+            await lerPainel(registrandoFalha: false)
+            await aoMudar()
+            return nil
+        } catch {
+            let erro = error as? ErroDaApi ?? ErroDaApi(codigo: .desconhecido)
+            if erro.codigo == .vagaEncerrada {
+                geracao += 1
+                await lerPainel(registrandoFalha: false)
+            }
+            return erro
         }
     }
 
@@ -416,7 +462,7 @@ public final class AcompanhamentoViewModel {
             relogio: RelogioDaFuncao(funcao: agora), fila: fila,
             executar: { .posicao(try await chamada(posicaoID, $0)) },
             aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: posicaoID, vagaID: turno.vaga.id) },
-            origem: turno.vaga.origem, aoRecusar: relerDepoisDaRecusaDoCancelamento
+            origem: turno.vaga.origem, buscaEncerrada: buscaEncerrada(turno), aoRecusar: relerDepoisDaRecusaDoCancelamento
         )
     }
 
@@ -445,7 +491,8 @@ public final class AcompanhamentoViewModel {
         case let .posicao(cancelamento):
             geracao += 1
             aplicar(cancelamento)
-            registrar(.posicaoCancelada(reaberta: cancelamento.reaberta), vaga: vagaID, posicao: alvoID)
+            let semBusca = !cancelamento.reaberta && vaga(id: vagaID)?.buscaEncerrada == true
+            registrar(semBusca ? .posicaoCanceladaSemBusca : .posicaoCancelada(reaberta: cancelamento.reaberta), vaga: vagaID, posicao: alvoID)
         case .vaga:
             geracao += 1
             aplicarCancelamentoDaVaga(vagaID)
@@ -623,11 +670,30 @@ public final class AcompanhamentoViewModel {
         )
     }
 
+    /// Como `parar_de_procurar` deixa o painel: os lugares vazios fechados, e quem aceitou, no lugar.
+    private func aplicar(_ busca: BuscaEncerrada) {
+        guard let atual = painel else { return }
+        painel = Painel(
+            estabelecimentoID: atual.estabelecimentoID,
+            vagas: atual.vagas.map { vaga in
+                guard vaga.vaga.id == busca.vagaID else { return vaga }
+                return VagaNoPainel(
+                    vaga: vaga.vaga, modo: vaga.modo, estado: busca.estado, oculta: vaga.oculta, alertaVagaVazia: false,
+                    candidatosPendentes: 0,
+                    posicoes: vaga.posicoes.map { $0.estado == .aberta ? Self.copia($0, estado: .cancelada) : $0 },
+                    posicoesEmOferta: 0, buscaEncerradaEm: busca.encerradaEm
+                )
+            },
+            checkinsPendentes: atual.checkinsPendentes
+        )
+    }
+
     private static func copia(_ vaga: VagaNoPainel, posicoes: [PosicaoNoPainel], estado: EstadoVaga? = nil) -> VagaNoPainel {
         VagaNoPainel(
             vaga: vaga.vaga, modo: vaga.modo, estado: estado ?? vaga.estado, oculta: vaga.oculta,
             alertaVagaVazia: estado == .cancelada ? false : vaga.alertaVagaVazia,
-            candidatosPendentes: estado == .cancelada ? 0 : vaga.candidatosPendentes, posicoes: posicoes
+            candidatosPendentes: estado == .cancelada ? 0 : vaga.candidatosPendentes, posicoes: posicoes,
+            posicoesEmOferta: estado == .cancelada ? 0 : vaga.posicoesEmOferta, buscaEncerradaEm: vaga.buscaEncerradaEm
         )
     }
 

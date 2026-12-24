@@ -172,6 +172,8 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func cancelarPosicao(id: UUID, motivo: String) async throws -> ResultadoCancelamento { try await base.cancelarPosicao(id: id, motivo: motivo) }
     func cancelarVaga(id: UUID, motivo: String) async throws -> VagaCancelada { try await base.cancelarVaga(id: id, motivo: motivo) }
 
+    func pararDeProcurar(vagaID: UUID) async throws -> BuscaEncerrada { try await base.pararDeProcurar(vagaID: vagaID) }
+
     // Confiança e direitos
     func abrirSuporte(turnoID: UUID, categoria: CategoriaSuporte, chave: UUID) async throws -> Protocolo {
         try await base.abrirSuporte(turnoID: turnoID, categoria: categoria, chave: chave)
