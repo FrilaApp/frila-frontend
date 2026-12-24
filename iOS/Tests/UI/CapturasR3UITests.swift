@@ -278,7 +278,7 @@ final class CapturasR3UITests: XCTestCase {
         tocar(cancelar)
         XCTAssertTrue(app.descendants(matching: .any)["folha-de-cancelamento"].firstMatch.waitForExistence(timeout: Espera.aparecer))
         capturar("r3-cancelamento-vazio-\(sufixo(ax5))")
-        tocar(app.buttons["motivo-saude"])
+        tocar(app.buttons["motivo-imprevistoPessoal"])
         capturar("r3-cancelamento-motivo-\(sufixo(ax5))")
         let confirmar = app.buttons["confirmar-cancelamento"]
         tocar(confirmar)

@@ -71,9 +71,9 @@ private final class ChamadaEspiada: @unchecked Sendable {
 
     // MARK: Quem lê o motivo
 
-    @Test func soQuemDesisteDoTurnoEAvisadoDeQueACasaLeOMotivo() throws {
+    @Test func soQuemDesisteDoTurnoEAvisadoDeQueACasaVeOMotivo() throws {
         #expect(try modelo(inicioEm: 48).0.avisoDeQuemLe
-            == "A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só \"motivo pessoal\" e conte o caso em Denunciar.")
+            == "A casa vê o motivo que você escolher e o que você escrever. Se for assédio, ameaça ou medo, escolha \"Imprevisto pessoal\", não escreva detalhes e conte o caso em Denunciar.")
         #expect(try modelo(lado: .contratante, inicioEm: 48).0.avisoDeQuemLe == nil)
     }
 
@@ -212,13 +212,13 @@ private final class ChamadaEspiada: @unchecked Sendable {
 
     @Test func motivoEscolhidoVaiComoTextoEDetalheOpcionalDepoisDeDoisPontos() async throws {
         let (viewModel, chamada) = try modelo(inicioEm: 30)
-        viewModel.motivo = .saude
+        viewModel.motivo = .imprevistoPessoal
         #expect(viewModel.podeConfirmar)
-        #expect(viewModel.motivoCompleto == "Problema de saúde")
-        viewModel.detalhes = "  Febre desde ontem  "
-        #expect(viewModel.motivoCompleto == "Problema de saúde: Febre desde ontem")
+        #expect(viewModel.motivoCompleto == "Imprevisto pessoal")
+        viewModel.detalhes = "  Viagem de última hora  "
+        #expect(viewModel.motivoCompleto == "Imprevisto pessoal: Viagem de última hora")
         await viewModel.confirmar()
-        #expect(chamada.motivos == ["Problema de saúde: Febre desde ontem"])
+        #expect(chamada.motivos == ["Imprevisto pessoal: Viagem de última hora"])
     }
 
     @Test func outroMotivoExigeDetalheDePeloMenosTresCaracteres() throws {
@@ -236,6 +236,7 @@ private final class ChamadaEspiada: @unchecked Sendable {
         let (profissional, _) = try modelo(inicioEm: 30)
         let (contratante, _) = try modelo(lado: .contratante, inicioEm: 30)
         #expect(profissional.motivos.last == .outro)
+        #expect(profissional.motivos.map(\.rawValue) == ["imprevistoPessoal", "deslocamento", "outroCompromisso", "outro"])
         #expect(contratante.motivos.last == .outro)
         #expect(Set(profissional.motivos).intersection(contratante.motivos) == [.outro])
     }
@@ -265,7 +266,7 @@ private final class ChamadaEspiada: @unchecked Sendable {
 
     @Test func posicaoNaoCancelavelEVagaEncerradaTemMensagemPropria() async throws {
         let (posicao, _) = try modelo(inicioEm: 30, resposta: .failure(ErroDaApi(codigo: .posicaoNaoCancelavel)))
-        posicao.motivo = .saude
+        posicao.motivo = .imprevistoPessoal
         await posicao.confirmar()
         #expect(posicao.estado == .falha(TextosDoCancelamento.posicaoNaoCancelavel))
         // A falha não trava a folha: dá para tentar de novo.
@@ -280,7 +281,7 @@ private final class ChamadaEspiada: @unchecked Sendable {
     @Test func motivoRecusadoPeloFiltroPedeParaReescrever() async throws {
         let recusa = ErroDaApi(codigo: .campoInvalido, detalhes: "motivo")
         let (posicao, _) = try modelo(inicioEm: 30, resposta: .failure(recusa))
-        posicao.motivo = .saude
+        posicao.motivo = .imprevistoPessoal
         await posicao.confirmar()
         #expect(posicao.estado == .falha(TextosDoCancelamento.motivoRecusado))
         #expect(posicao.podeConfirmar)
@@ -333,7 +334,7 @@ private final class ChamadaEspiada: @unchecked Sendable {
 
     @Test func semRedeESemFilaAvisaQueNaoFoiEnviado() async throws {
         let (viewModel, _) = try modelo(inicioEm: 30, resposta: .failure(ErroDaApi(codigo: .semRede)))
-        viewModel.motivo = .saude
+        viewModel.motivo = .imprevistoPessoal
         await viewModel.confirmar()
         #expect(viewModel.estado == .falha(TextosDoCancelamento.semRedeSemFila))
     }
@@ -342,7 +343,7 @@ private final class ChamadaEspiada: @unchecked Sendable {
         let fila = FilaDeAcoesMemoria()
         await fila.fazerFalhar()
         let (viewModel, _) = try modelo(inicioEm: 30, fila: fila, resposta: .failure(ErroDaApi(codigo: .semRede)))
-        viewModel.motivo = .saude
+        viewModel.motivo = .imprevistoPessoal
         await viewModel.confirmar()
         #expect(viewModel.estado == .falha(TextosDoCancelamento.falhaAoGuardar))
     }
