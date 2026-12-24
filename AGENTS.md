@@ -26,6 +26,7 @@ Também existem `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-re
 - Pergunte antes de: dependência nova (pacote, SDK, action de CI), mudar o contrato da API, mexer em CI, em arquivo gerado ou em segredo, apagar arquivo ou branch que não é seu.
 - Peça uma revisão independente (outra pessoa, ou um agente em contexto limpo que não escreveu o código); revisão é conselho, não trava.
 - Quem mescla é o dono do PR. Agente não aprova nem mescla por conta própria. Mudança de risco (dinheiro, dado pessoal, autenticação e sessão, RLS, migração, segredos, push, check-in): peça a outro sócio que leia o diff inteiro.
+- **Cartão do Trello.** Siga o [manual](https://github.com/FrilaApp/frila-docs/blob/main/operacao/trello-e-slack.md). Revisão só recebe cartão sem nada por fazer: critérios de aceite cumpridos, faltando apenas outra pessoa conferir. Feito, só com todos os itens marcados e a prova no cartão. Entrega parcial fica em Fazendo, com a lista do que falta. Se falta resposta, decisão ou acesso de alguém, vai para Depende de algo.
 
 ## Regras que o agente erra sem ler
 - **Textos só pelo catálogo.** `Resources/Localizable.xcstrings` é um arquivo único: acrescente só entradas novas, sem renomear nem apagar as existentes. Se o Xcode reescrever o arquivo inteiro, não commite.
