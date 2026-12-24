@@ -177,6 +177,16 @@ class CheckoutViewModelTest {
     }
 
     @Test
+    fun `check-out recusado por ser antes do inicio diz que o turno ainda nao comecou`() = runBlocking {
+        val recusa = """{"code":"fora_da_janela","message":"x","details":"antes_do_inicio"}"""
+        val vm = viewModel(Rede { HttpStatusCode.UnprocessableEntity to recusa }, provedor())
+
+        vm.fazerCheckout().join()
+
+        assertEquals(TextosCheckoutECodigo.CHECKOUT_ANTES_DO_INICIO, vm.estado.value.mensagemErroCheckout)
+    }
+
+    @Test
     fun `resposta que nao e JSON vira erro generico, sem derrubar nem prender o botao`() = runBlocking {
         val vm = viewModel(Rede { HttpStatusCode.OK to "<html>gateway</html>" }, provedor())
 
