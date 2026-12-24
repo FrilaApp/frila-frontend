@@ -517,6 +517,20 @@ struct AvaliacaoLiberaNoHorarioDoProfissionalTests {
         #expect(vm.liberacaoDaAvaliacao == nil)
     }
 
+    @Test("Turno já terminado da conta de demonstração mostra a avaliação, como em qualquer conta; antes do fim, não")
+    func contaDeDemonstracao() throws {
+        let relogio = RelogioSimulado(agora.addingTimeInterval(2 * 3_600)), api = ApiClienteEmMemoria()
+        let turno = try turno(servidorLibera: true)
+        let presenca = PresencaDoTurnoViewModel(
+            turno: turno, api: api, localizacao: LeitorDeLocalizacaoSimulado(resultado: .failure(.permissaoNegada)), relogio: relogio, isentoDaJanela: true
+        )
+        let vm = MeuTurnoViewModel(turno: turno, api: api, contaID: UUID(), armazenamentoAvaliacoes: ArmazenamentoAvaliacoesEmMemoria(),
+                                   relogio: relogio, presenca: presenca)
+        #expect(vm.podeAvaliar)
+        relogio.agora = agora
+        #expect(!vm.podeAvaliar)
+    }
+
     @Test("Um segundo antes do fim ainda espera")
     func umSegundoAntes() throws {
         let fim = agora.addingTimeInterval(2 * 3_600)
