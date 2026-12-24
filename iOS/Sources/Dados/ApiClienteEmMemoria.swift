@@ -936,7 +936,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     #if DEBUG
     /// Só em Debug (#96): o Release não lê argumentos de lançamento.
-    public static func pelosArgumentos(_ argumentos: [String] = ProcessInfo.processInfo.arguments) -> ApiClienteEmMemoria {
+    public static func pelosArgumentos(_ argumentos: [String] = ProcessInfo.processInfo.arguments, agora: Date = Date()) -> ApiClienteEmMemoria {
         var erroRepublicar: ErroDaApi?
         if let indiceErro = argumentos.firstIndex(of: "-FRILA_REPUBLICAR_RECUSA"), argumentos.indices.contains(indiceErro + 1) {
             erroRepublicar = ErroDaApi(
@@ -952,11 +952,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
             || argumentos.contains("-FRILA_SEM_SESSAO")
 
         var vagasPersonalizadas: [Vaga]? = nil
+        var relogio: any Relogio = RelogioDoSistema()
         if let indiceHorario = argumentos.firstIndex(of: "-FRILA_HORARIO_VAGA"), argumentos.indices.contains(indiceHorario + 1) {
             let tipo = argumentos[indiceHorario + 1]
             var cal = Calendar(identifier: .gregorian)
             cal.timeZone = TimeZone(identifier: "America/Sao_Paulo") ?? .current
-            let agora = Date()
             if let vagaBase = try? FixturesDoContrato.carregar("vaga", como: ContratoAPI.VagaDTO.self).dominio() {
                 let inicio: Date?
                 if tipo == "amanha-23h30" {
@@ -964,6 +964,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     inicio = cal.date(bySettingHour: 23, minute: 30, second: 0, of: amanha)
                 } else if tipo == "hoje-18h" {
                     inicio = cal.date(bySettingHour: 18, minute: 0, second: 0, of: agora)
+                    // O dublê fica no meio-dia de hoje: depois das 18h, a vaga já teria começado e o detalhe não abriria.
+                    relogio = RelogioFixo(agora: cal.date(bySettingHour: 12, minute: 0, second: 0, of: agora) ?? agora)
                 } else {
                     inicio = nil
                 }
@@ -976,6 +978,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         guard let indice = argumentos.firstIndex(of: "-FRILA_SCENARIO"), argumentos.indices.contains(indice + 1),
               let cenario = Cenario(rawValue: argumentos[indice + 1]) else {
             return ApiClienteEmMemoria(
+                relogio: relogio,
                 vagas: vagasPersonalizadas,
                 sessaoAtivaInicial: !semSessaoArgumento,
                 erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
@@ -991,6 +994,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         }
         return ApiClienteEmMemoria(
             cenario: cenario,
+            relogio: relogio,
             vagas: vagasPersonalizadas,
             sessaoAtivaInicial: sessaoAtiva,
             erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
