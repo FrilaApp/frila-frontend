@@ -201,7 +201,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                       maxLength={6}
                       required
                       aria-describedby="ajuda-do-codigo"
-                      className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-2xl tracking-widest"
+                      className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-[min(1.5rem,calc((100vw-116px)/5))] leading-[calc(2/1.5)] tracking-widest"
                     />
                   </label>
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
