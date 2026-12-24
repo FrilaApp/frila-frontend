@@ -98,7 +98,15 @@ export async function listarMinhasCandidaturas(api: Api | null): Promise<Leitura
   }
 }
 
-export type SituacaoDaCandidatura = Candidatura["estado"] | "cancelada_pela_casa" | "cancelada_por_voce" | "cancelada" | "aceita_sem_conferir";
+const SITUACAO_DA_CAUSA = {
+  estabelecimento: "cancelada_pela_casa",
+  profissional: "cancelada_por_voce",
+  reabertura_por_atraso: "cancelada_por_atraso",
+  no_show_sem_checkin: "cancelada_sem_checkin",
+  outro: "cancelada",
+} as const;
+
+export type SituacaoDaCandidatura = Candidatura["estado"] | (typeof SITUACAO_DA_CAUSA)[keyof typeof SITUACAO_DA_CAUSA] | "aceita_sem_conferir";
 
 /**
  * Em que pé está cada candidatura. A `aceita` não muda quando o turno é cancelado (contrato, `Candidatura.turno_id`):
@@ -115,7 +123,7 @@ export async function situacoesDasCandidaturas(api: Api | null, candidaturas: Ca
       if (!turno?.estado) return [c.id, "aceita_sem_conferir"];
       if (turno.estado !== "cancelada") return [c.id, "aceita"];
       const causa = turno.cancelamento?.causa;
-      return [c.id, causa === "estabelecimento" ? "cancelada_pela_casa" : causa === "profissional" ? "cancelada_por_voce" : "cancelada"];
+      return [c.id, causa ? SITUACAO_DA_CAUSA[causa] : "cancelada"];
     }),
   );
 }
