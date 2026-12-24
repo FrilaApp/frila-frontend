@@ -2,6 +2,9 @@ package br.com.frila.feature.perfil
 
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -1244,6 +1247,28 @@ class TelaPerfilTest {
 
             rule.onAllNodesWithTag("perfil-apresentacao").assertCountEquals(0)
             rule.onAllNodesWithTag("perfil-foto").assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun atalhoDasChamadasRecebidasSoApareceQuandoOChamadorInformaOCallback() {
+        runBlocking {
+            val vm = criarViewModel()
+            vm.carregar().join()
+            var aberta = 0
+            var abrir by mutableStateOf<(() -> Unit)?>(null)
+
+            rule.setContent {
+                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirChamadasRecebidas = abrir, aoAbrirExclusaoDeConta = {}) }
+            }
+            rule.waitForIdle()
+            rule.onAllNodesWithText("Chamadas recebidas").assertCountEquals(0)
+
+            abrir = { aberta++ }
+            rule.waitForIdle()
+            rule.onNodeWithText("Chamadas recebidas").performScrollTo().performClick()
+            rule.waitForIdle()
+            assertEquals(1, aberta)
         }
     }
 

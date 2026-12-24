@@ -3,17 +3,24 @@ export const contratante = {
   painel: {
     tituloDaAba: "Painel da casa · Frila",
     titulo: "Painel",
-    subtitulo: "O que acontece hoje e nas próximas duas semanas.",
+    subtitulo: "O que acontece hoje e nos próximos dias.",
     publicar: "Publicar vaga",
     trocarDeCasa: "Outras casas",
     publicada: "Vaga publicada. Os profissionais são avisados em até 30 segundos.",
-    vazio: "Nenhuma vaga neste período. Publique uma para começar.",
+    vazio: "Nenhuma vaga por aqui. Publique uma para começar.",
     checkinsPendentes: "Presenças esperando a sua confirmação: {n}",
     posicoes: "{ocupadas} de {total} confirmados",
     candidatos: "Candidatos esperando: {n}",
     alertaVagaVazia: "Começa em breve e ainda tem lugar vazio",
+    // Sem a causa: o lugar comum sai no início do turno, e o reaberto por atraso, 1 hora antes do fim. A mesma do Android.
+    naoOferecida: "Esta vaga não está mais sendo oferecida.",
+    // Com gente no turno, quem saiu de oferta foi o lugar, e não a vaga.
+    lugarNaoOferecido: "O lugar vazio não está mais sendo oferecido.",
+    lugaresNaoOferecidos: "Os lugares vazios não estão mais sendo oferecidos.",
+    buscaEncerrada: "A casa parou de procurar gente para esta vaga.",
     oculta: "Oculta pela Equipe Frila",
     situacao: {
+      em_andamento: "Em andamento",
       publicada: "Abertas",
       por_chamada: "Só por chamada",
       preenchida: "Completas",
@@ -21,6 +28,7 @@ export const contratante = {
       cancelada: "Canceladas",
     },
     estado: {
+      em_andamento: "Em andamento",
       publicada: "Aberta",
       preenchida: "Completa",
       encerrada: "Encerrada",
@@ -147,7 +155,7 @@ export const contratante = {
     escolher: "Escolher",
     escolhendo: "Escolhendo…",
     escolhido: "Profissional confirmado. Ele recebe o aviso agora.",
-    naoEncontrada: "Esta vaga não está no painel das próximas duas semanas.",
+    naoEncontrada: "Esta vaga não está no painel. Ela pode já ter acabado ou ser de outra casa.",
     erros: {
       posicao_ja_preenchida: "Todos os lugares já foram preenchidos.",
       candidatura_indisponivel: "Esta candidatura não está mais disponível: a pessoa desistiu ou ela expirou.",
@@ -167,6 +175,13 @@ export const contratante = {
     cancelar: "Cancelar a vaga",
     cancelando: "Cancelando…",
     cancelada: "Vaga cancelada. Quem estava confirmado foi avisado.",
+    // Os textos de parar e das recusas de cancelar são os mesmos dos apps.
+    parar: "Parar de procurar",
+    pararPergunta: "Parar de procurar?",
+    pararEfeito: "Os lugares vazios fecham e não abrem de novo. Quem já aceitou continua.",
+    pararAgora: "Sim, parar de procurar",
+    parando: "Parando…",
+    podeParar: "Você pode parar de procurar gente para os lugares vazios.",
     repetirTitulo: "Repetir em outro dia",
     repetirAjuda: "Copia a vaga inteira (função, valor, lugares e textos) e muda só o dia e o horário.",
     repetir: "Publicar a cópia",
@@ -178,7 +193,11 @@ export const contratante = {
     erros: {
       motivo_curto: "Escreva o motivo, com pelo menos 3 letras.",
       motivo_recusado: "Este motivo não pode ser publicado. Reescreva.",
-      vaga_encerrada: "A vaga já começou ou foi cancelada por outra pessoa da casa.",
+      // Texto exato: não mude sem pedir. A mesma recusa vale com a saída registrada sem presença confirmada.
+      presenca_confirmada: "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada.",
+      vaga_encerrada: "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.",
+      ja_acabou: "Esta vaga já acabou.",
+      perfil_incompativel: "Esta área é de quem contrata. A sua conta é de profissional.",
       nao_encontrada: "Esta vaga não existe mais.",
       horario_invalido: "O turno precisa ser no futuro, e o fim depois do início.",
       selecao_sem_antecedencia: "A vaga é de seleção e precisa de mais de 24 horas até o início. Escolha outro dia.",

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -338,6 +339,35 @@ class MeusTurnosViewModelTest {
         assertEquals(false, viewModel.estado.value.cancelamento!!.enviando)
         assertTrue(viewModel.estado.value.cancelamento!!.mensagemErro!!.contains("não pode mais ser cancelado"))
         assertEquals(1, viewModel.estado.value.agendados.size)
+    }
+
+    @Test
+    fun `recusa do cancelamento com a presenca confirmada diz o motivo e rele o turno (D41)`() = runBlocking {
+        var leituras = 0
+        val engine = MockEngine { request ->
+            val (corpo, status) = if (request.url.encodedPath.endsWith("meus_turnos")) {
+                leituras++
+                "[" + turnoJson("t1", "confirmada") + "]" to HttpStatusCode.OK
+            } else {
+                """{"code":"posicao_nao_cancelavel","message":"x","details":"presenca_confirmada"}""" to HttpStatusCode.Conflict
+            }
+            respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val viewModel = viewModelComEngine(engine)
+        viewModel.carregar().join()
+        viewModel.abrirCancelamento(viewModel.estado.value.agendados.first())
+
+        viewModel.confirmarCancelamento()!!.join()
+
+        val mensagem = viewModel.estado.value.cancelamento!!.mensagemErro!!
+        assertEquals(
+            "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. " +
+                "Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.\n\n" +
+                "Se houve um problema, toque em \"Pedir ajuda com o turno\".",
+            mensagem,
+        )
+        assertFalse(viewModel.estado.value.cancelamento!!.podeConfirmar, "sem volta: não há o que confirmar")
+        assertEquals(2, leituras)
     }
 
     @Test

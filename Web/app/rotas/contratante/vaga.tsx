@@ -1,16 +1,18 @@
+import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
-import { detalheDaVaga, lerPainel, podeCancelarVaga } from "../../servidor/contratante/painel";
+import { detalheDaVaga, lerPainel, podeCancelarVaga, podePararDeProcurar } from "../../servidor/contratante/painel";
 import { ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
-import { cancelarVaga, chaveDaCopia, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
-import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { cancelarVaga, chaveDaCopia, pararDeProcurar, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
+import { apiDoUsuario, pararDeProcurarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
-import { enviandoEste, fraseDaChamada, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
+import { enviandoEste, fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
@@ -35,7 +37,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const painel = await lerPainel(api, casa.id, agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
   if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id } as const;
-  const vaga = detalheDaVaga(painel.painel, params.vagaId);
+  const vaga = detalheDaVaga(painel.painel, params.vagaId, agora);
   if (!vaga) return { estado: "nao_encontrada", casaId: casa.id } as const;
 
   // Candidatos só no modo seleção e com a vaga aberta: no urgência quem aceita primeiro já fica com o lugar.
@@ -54,13 +56,15 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     // Só vira link se for um turno desta vaga: o endereço pode ter sido escrito à mão.
     turnoEscolhido: vaga.lista.find((posicao) => posicao.turnoId !== null && posicao.turnoId === endereco.searchParams.get("turno"))?.turnoId ?? null,
     cancelada: endereco.searchParams.get("cancelada") === "1",
-    podeCancelar: podeCancelarVaga(vaga, agora),
+    // Com a presença de alguém confirmada, o servidor que tem "Parar de procurar" recusa cancelar a vaga inteira.
+    podeCancelar: podeCancelarVaga(vaga, agora) && !(pararDeProcurarLigado() && vaga.lista.some((posicao) => posicao.verificacao === "verificado")),
+    podeParar: pararDeProcurarLigado() && podePararDeProcurar(vaga),
     // Uma chave por formulário de republicação: o reenvio devolve a mesma vaga nova.
     chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID(), publicar: crypto.randomUUID() },
   } as const;
 }
 
-type Onde = "escolher" | "cancelar" | "repetir" | "restantes" | "publicar";
+type Onde = "escolher" | "cancelar" | "parar" | "repetir" | "restantes" | "publicar";
 type Retorno = { erro: string; onde: Onde; chave?: string; motivo?: string };
 
 export async function action({ request, params, context }: Route.ActionArgs): Promise<Retorno> {
@@ -82,6 +86,15 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
     if (cancelamento.ok) throw redirect(`${aqui}&cancelada=1`);
     if (cancelamento.motivo === "sem_sessao") throw redirect("/entrar");
     return { erro: ta.erros[cancelamento.motivo], onde: "cancelar", motivo };
+  }
+
+  if (intencao === "parar") {
+    // Esconder o botão não basta: sem a chave, o envio feito à mão também não sai.
+    if (!pararDeProcurarLigado()) return { erro: ta.erros.indisponivel, onde: "parar" };
+    const parada = await pararDeProcurar(api, vaga);
+    if (parada.ok) throw redirect(aqui);
+    if (parada.motivo === "sem_sessao") throw redirect("/entrar");
+    return { erro: ta.erros[parada.motivo], onde: "parar" };
   }
 
   if (intencao === "publicar") {
@@ -138,6 +151,9 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
   }
 
   const { vaga, porChamada, candidatos, casaId } = loaderData;
+  // Com gente no turno, a frase vai no lugar vazio; sem ninguém, ou se o servidor já tirou o lugar, no alto.
+  const fraseNoLugar = vaga.naoOferecida && vaga.ocupadas > 0;
+  const fraseNoAlto = vaga.naoOferecida && !(fraseNoLugar && vaga.lista.some((posicao) => posicao.estado === "aberta"));
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
       {voltar}
@@ -147,8 +163,14 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           {vaga.dia} · {vaga.horario} · {vaga.valor}
         </p>
         <p className="text-tinta-suave">
-          {vaga.soPorChamada ? tp.porChamada.rotulo : `${tp.estado[vaga.estado]} · ${t.modo[vaga.modo]}`} · {t.onde}: {vaga.local}, {vaga.regiao}
+          {vaga.soPorChamada ? tp.porChamada.rotulo : `${tp.estado[vaga.rotulo]} · ${t.modo[vaga.modo]}`} · {t.onde}: {vaga.local}, {vaga.regiao}
         </p>
+        {fraseNoAlto && fraseForaDeOferta(vaga) ? <p className="font-semibold">{fraseForaDeOferta(vaga)}</p> : null}
+        {vaga.buscaEncerrada && vaga.estado !== "cancelada" ? (
+          <p role="status" className="font-semibold">
+            {tp.buscaEncerrada}
+          </p>
+        ) : null}
         {vaga.oculta ? <p className="font-semibold">{tp.oculta}</p> : null}
         {vaga.alertaVagaVazia ? <p className="font-semibold">{tp.alertaVagaVazia}</p> : null}
       </header>
@@ -197,7 +219,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
         <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
           <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
             {t.posicoes}
-            {vaga.posicoes === 0 ? null : ` · ${preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}`}
+            {vaga.posicoes === 0 || (vaga.naoOferecida && vaga.ocupadas === 0) ? null : ` · ${preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}`}
           </h2>
           <ul className="flex flex-col gap-2">
             {vaga.lista.map((posicao) => (
@@ -210,8 +232,9 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
                   ) : (
                     <strong>{posicao.profissional ?? t.vazia}</strong>
                   )}
-                  <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
+                  {vaga.naoOferecida && posicao.estado === "aberta" ? null : <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>}
                 </p>
+                {fraseNoLugar && posicao.estado === "aberta" ? <p>{tp.lugarNaoOferecido}</p> : null}
                 {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
                 {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
                 {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
@@ -220,6 +243,10 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           </ul>
         </section>
       )}
+
+      {/* Recusado o cancelamento, o botão vai para junto da frase que o sugere. */}
+      {loaderData.podeParar && !cancelamentoRecusado(actionData, loaderData.podeCancelar) ? <PararDeProcurar casaId={casaId} actionData={actionData} navegacao={navegacao} /> : null}
+      {loaderData.podeParar ? null : <Recusa actionData={actionData} onde="parar" />}
 
       {candidatos || loaderData.candidatosIndisponiveis ? (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-candidatos">
@@ -281,9 +308,61 @@ function Erro({ actionData, onde }: { actionData: Retorno | undefined; onde: Ond
   ) : null;
 }
 
+/** A recusa de um envio cujo botão pode ter sumido quando a tela releu a vaga: leva a pessoa até ela. */
+function Recusa({ actionData, onde }: { actionData: Retorno | undefined; onde: Onde }) {
+  const aviso = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (actionData && aviso.current) focarNoMeioDaTela(aviso.current);
+  }, [actionData]);
+  return actionData?.onde === onde ? (
+    <p ref={aviso} tabIndex={-1} role="alert" className="font-semibold">
+      {actionData.erro}
+    </p>
+  ) : null;
+}
+
+/** A vaga não se cancela mais, por qualquer dos dois motivos: não adianta mostrar o formulário de novo. */
+const semVolta = (actionData: Retorno | undefined) =>
+  actionData?.onde === "cancelar" && (actionData.erro === ta.erros.presenca_confirmada || actionData.erro === ta.erros.vaga_encerrada);
+const cancelamentoRecusado = (actionData: Retorno | undefined, podeCancelar: boolean) => actionData?.onde === "cancelar" && (!podeCancelar || semVolta(actionData));
+
+/** A ajuda é por turno: um botão para cada pessoa confirmada, com o nome quando há mais de uma. Sem ninguém, não há botão a citar. */
+function AjudaDepoisDaRecusa({ vaga, casaId }: { vaga: Dados["vaga"]; casaId: string }) {
+  const comTurno = vaga.lista.filter((posicao) => posicao.turnoId && posicao.estado !== "cancelada");
+  return comTurno.length > 0 ? (
+    <>
+      <p>{textos.suporte.depoisDaRecusa}</p>
+      {comTurno.map((posicao) => (
+        <Link key={posicao.id} to={`/suporte/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+          {comTurno.length > 1 && posicao.profissional ? `${textos.suporte.link} · ${posicao.profissional}` : textos.suporte.link}
+        </Link>
+      ))}
+    </>
+  ) : null;
+}
+
+/** `<details>` pede a confirmação também sem JavaScript: abrir mostra o que acontece, fechar desiste. */
+function PararDeProcurar({ casaId, actionData, navegacao }: { casaId: string; actionData: Retorno | undefined; navegacao: ReturnType<typeof useNavigation> }) {
+  return (
+    <details open={actionData?.onde === "parar" || undefined}>
+      <summary className={`flex cursor-pointer list-none items-center justify-center [&::-webkit-details-marker]:hidden ${classeDoBotaoDeBorda}`}>{ta.parar}</summary>
+      <Form method="post" className="flex flex-col gap-3 pt-3">
+        <h2 className="font-titulo text-xl font-bold">{ta.pararPergunta}</h2>
+        <p id="efeito-de-parar">{ta.pararEfeito}</p>
+        <input type="hidden" name="intencao" value="parar" />
+        <input type="hidden" name="casa" value={casaId} />
+        <button type="submit" disabled={navegacao.state !== "idle"} aria-describedby="efeito-de-parar" className={classeDoBotaoDeBorda}>
+          {enviandoEste(navegacao, "parar") ? ta.parando : ta.pararAgora}
+        </button>
+        <Recusa actionData={actionData} onde="parar" />
+      </Form>
+    </details>
+  );
+}
+
 function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actionData: Retorno | undefined; navegacao: ReturnType<typeof useNavigation> }) {
   const enviando = navegacao.state !== "idle";
-  const { vaga, casaId, chaves, podeCancelar } = loaderData;
+  const { vaga, casaId, chaves, podeCancelar, podeParar } = loaderData;
   const chaveDe = (onde: "repetir" | "restantes") => (actionData?.onde === onde && actionData.chave) || chaves[onde];
   return (
     <>
@@ -336,7 +415,17 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
         <Erro actionData={actionData} onde="repetir" />
       </section>
 
-      {podeCancelar ? (
+      {cancelamentoRecusado(actionData, podeCancelar) ? (
+        <section className="flex flex-col gap-3" aria-labelledby="titulo-cancelar">
+          <h2 id="titulo-cancelar" className="font-titulo text-xl font-bold">
+            {ta.cancelarTitulo}
+          </h2>
+          <Recusa actionData={actionData} onde="cancelar" />
+          {actionData?.erro === ta.erros.presenca_confirmada ? <AjudaDepoisDaRecusa vaga={vaga} casaId={casaId} /> : null}
+          {podeParar && semVolta(actionData) ? <p>{ta.podeParar}</p> : null}
+          {podeParar ? <PararDeProcurar casaId={casaId} actionData={actionData} navegacao={navegacao} /> : null}
+        </section>
+      ) : podeCancelar ? (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-cancelar">
           <h2 id="titulo-cancelar" className="font-titulo text-xl font-bold">
             {ta.cancelarTitulo}

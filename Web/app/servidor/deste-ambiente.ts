@@ -51,7 +51,7 @@ export function fotoEnviarLigado(): boolean {
 
 /**
  * A tela "Profissionais" da casa (/casa/profissionais) e o link no painel? Só onde o Worker tem
- * `PROFISSIONAIS_DA_CASA = "ligado"` (dev). No Prod a variável não existe até a tela ser conferida.
+ * `PROFISSIONAIS_DA_CASA = "ligado"` (dev e Prod).
  */
 export function profissionaisDaCasaLigado(): boolean {
   return (env as { PROFISSIONAIS_DA_CASA?: string }).PROFISSIONAIS_DA_CASA === "ligado";
@@ -60,6 +60,11 @@ export function profissionaisDaCasaLigado(): boolean {
 /** O aviso do turno confirmado antes de bloquear? Só com `AVISO_BLOQUEIO_COM_TURNO = "ligado"` (dev), até o Prod seguir a regra. */
 export function avisoDoBloqueioLigado(): boolean {
   return (env as { AVISO_BLOQUEIO_COM_TURNO?: string }).AVISO_BLOQUEIO_COM_TURNO === "ligado";
+}
+
+/** "Parar de procurar" na vaga da casa (contrato 0.2.138)? Só com `PARAR_DE_PROCURAR = "ligado"` (dev e Prod). */
+export function pararDeProcurarLigado(): boolean {
+  return (env as { PARAR_DE_PROCURAR?: string }).PARAR_DE_PROCURAR === "ligado";
 }
 
 /** O que a tela da própria foto de perfil usa para falar com o servidor (`profissional/foto.ts`). */

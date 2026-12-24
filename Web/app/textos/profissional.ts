@@ -140,6 +140,8 @@ export const profissional = {
     motivo: "Por que você vai desistir?",
     // O motivo sai no painel da casa (contrato, `PosicaoNoPainel.cancelamento.motivo`): quem escreve precisa saber.
     quemLeOMotivo: "A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só \"motivo pessoal\" e conte o caso em",
+    // Texto fechado, o mesmo dos apps: não mude só aqui.
+    semDadoDeSaude: "Não escreva dados de saúde.",
     denunciar: "Denunciar",
     desistir: "Desistir deste turno",
     resultado: {
@@ -149,6 +151,9 @@ export const profissional = {
       desistiu_com_falta: "Você desistiu do turno. Como faltavam menos de 24 horas, contou como falta.",
       motivo_curto: "Escreva o motivo com pelo menos 3 letras.",
       motivo_recusado: "Esse motivo não pode ser enviado. Reescreva com outras palavras.",
+      // Texto exato: não mude sem pedir. A mesma recusa vale com a saída registrada sem presença confirmada.
+      presenca_confirmada:
+        "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.",
       nao_cancelavel: "Este turno não pode mais ser desistido por aqui.",
       nao_encontrada: "Este turno não está mais disponível.",
       sem_permissao: "Só quem está confirmado no turno pode fazer isso.",
@@ -366,12 +371,16 @@ export const profissional = {
     titulo: "Denunciar ou bloquear a casa",
     // Os mesmos textos do app (iOS, TextosDaSeguranca.swift).
     emergencia: "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)",
+    // Texto exato, sempre à vista antes do envio: não mude sem pedir.
+    violenciaContraAMulher: "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora.",
     ligar190: "Ligar 190 — Polícia Militar",
     ligar180: "Ligar 180 — Central de Atendimento à Mulher",
     motivo: "O que aconteceu?",
     motivos: { assedio: "Assédio", discriminacao: "Discriminação", risco_seguranca: "Risco à segurança", outro: "Outro (fraude, documento falso…)" },
     relato: "Conte o que aconteceu",
     ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail em até 5 dias úteis.",
+    // Só sem JavaScript, quando o envio falha.
+    relatoDeNovo: "Por segurança, o relato não volta para a tela. Escreva de novo antes de enviar.",
     bloquearJunto: "Bloquear esta casa também",
     enviar: "Enviar denúncia",
     soBloquear: "Só bloquear, sem denunciar",

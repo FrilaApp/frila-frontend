@@ -19,14 +19,14 @@ object TextosCancelarVaga {
     const val FALTAM_PARA_O_INICIO = "Faltam %s para o início."
     const val MENOS_DE_UMA_HORA = "menos de 1 h"
     const val HORAS = "%d h"
-    const val JA_COMECOU = "O turno já começou."
     const val EFEITO = "Todas as posições serão canceladas, e os profissionais confirmados serão avisados. Não conta como falta para ninguém."
-    const val EFEITO_COMECADA =
-        "Todas as posições serão canceladas, sem reabertura, e os profissionais confirmados serão avisados. Não conta como falta para ninguém."
     const val CANCELADA = "Vaga cancelada. Os profissionais confirmados foram avisados."
     const val SEM_REDE = "Sem conexão. O cancelamento não foi enviado; tente de novo quando a internet voltar."
     const val FALHA_GENERICA = "Não foi possível cancelar. Tente de novo."
-    const val VAGA_JA_FECHADA = "Esta vaga já foi cancelada ou encerrada."
+    const val VAGA_JA_FECHADA = "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada."
+    /** Texto do Jurídico, caractere por caractere. */
+    const val PRESENCA_CONFIRMADA =
+        "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada."
     const val MOTIVO_RECUSADO = "O motivo tem termos que o Frila não aceita. Reescreva com outras palavras e confirme de novo."
     const val SESSAO_EXPIRADA = "Sua sessão expirou. Entre novamente para continuar."
     const val CONTA_NAO_PODE = "Sua conta não pode realizar esta ação."

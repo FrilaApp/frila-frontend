@@ -97,6 +97,7 @@ import br.com.frila.feature.vagas.painel.MinhasVagasViewModel
 import br.com.frila.feature.vagas.painel.RepublicarPosicoesRestantesViewModel
 import br.com.frila.feature.vagas.painel.RepublicarVagaViewModel
 import br.com.frila.feature.chamadas.profissional.ChamadaRecebidaViewModel
+import br.com.frila.feature.chamadas.profissional.ChamadasRecebidasViewModel
 import br.com.frila.feature.chamadas.profissional.EditarServicosViewModel
 import br.com.frila.feature.chamadas.profissional.PreferenciasChamadaViewModel
 import br.com.frila.feature.chamadas.profissional.ServicoDeEspecialidades
@@ -138,6 +139,7 @@ import br.com.frila.feature.suporte.DenunciaViewModel
 import br.com.frila.feature.turnos.AvaliacaoViewModel
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
 import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
+import br.com.frila.feature.turnos.contratante.LidoDoTurnoDaCasa
 import br.com.frila.feature.turnos.CheckinViewModel
 import br.com.frila.feature.turnos.MedidorDeDistancia
 import br.com.frila.feature.turnos.MeusTurnosViewModel
@@ -694,12 +696,15 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
      */
     viewModel { (estabelecimentoId: String, nomeEstabelecimento: String?, vagaRecemPublicadaId: String?) ->
         val vagas = get<ServicoVagas>()
+        val armazenamento = get<ArmazenamentoDeSessao>()
         MinhasVagasViewModel(
             estabelecimentoId = estabelecimentoId,
             nomeEstabelecimento = nomeEstabelecimento,
             vagaRecemPublicadaId = vagaRecemPublicadaId,
             buscarPainel = vagas::painelEstabelecimento,
             confirmarCheckin = get<ServicoTurnos>()::confirmarCheckinManual,
+            filaDeAcoes = get(),
+            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
         )
     }
     /**
@@ -717,7 +722,10 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             reabrir = turnos::reabrirPorAtraso,
             cancelar = turnos::cancelarPosicao,
             // O painel da casa não traz a avaliação: ela vem de `meus_turnos` da casa (`Turno.avaliacao`, contrato 0.2.31).
-            lerAvaliacaoDaCasa = { turnoId, casa -> turnos.listarMeusTurnosDaCasa(casa).firstOrNull { it.id == turnoId }?.avaliacao?.resposta },
+            lerTurnoDaCasa = { turnoId, casa ->
+                turnos.listarMeusTurnosDaCasa(casa).firstOrNull { it.id == turnoId }
+                    ?.let { LidoDoTurnoDaCasa(avaliacao = it.avaliacao?.resposta, saiu = it.checkoutEm != null) }
+            },
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
@@ -994,6 +1002,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             responder = chamadas::responderChamada,
         )
     }
+    viewModel { ChamadasRecebidasViewModel(listar = get<ServicoChamadaDireta>()::minhasChamadas) }
 }
 
 val todosOsModulos = listOf(moduloSeguranca, moduloRede, moduloNotificacoes, moduloLocalizacao, moduloFeatures, moduloDestinoDaConta)

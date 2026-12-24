@@ -76,13 +76,7 @@ class PreferenciasChamadaViewModel(
         _estado.update { it.copy(carregando = true, erro = null, sucesso = false) }
         return escopoDeTrabalho.launch {
             try {
-                val perfil = carregarPerfil()
-                val preferencias = perfil.preferenciaChamadas
-                if (preferencias == null) {
-                    _estado.update { it.copy(carregando = false, erro = TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_CARREGAR) }
-                } else {
-                    aplicar(preferencias, sucesso = false)
-                }
+                aplicar(carregarPerfil().preferenciaChamadas ?: PADRAO_DO_CONTRATO, sucesso = false)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
@@ -197,5 +191,10 @@ class PreferenciasChamadaViewModel(
         erro.codigo == CodigoErroAPI.CAMPO_INVALIDO && erro.detalhes == "pausado_ate" ->
             TextosChamadaProfissional.DATA_DA_PAUSA_INVALIDA
         else -> generica
+    }
+
+    private companion object {
+        /** Quem nunca salvou não tem preferência gravada: o servidor usa estes valores, e a web mostra os mesmos. */
+        val PADRAO_DO_CONTRATO = PreferenciaChamadasDto(aceitaDeQuemJaTrabalhou = true, antecedenciaMinimaH = 6, aceitaDe = "todos")
     }
 }

@@ -174,14 +174,14 @@ tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }
 
 android {
     namespace = "br.com.frila.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "br.com.frila.app"
         minSdk = 28
-        targetSdk = 35
-        versionCode = 2
-        versionName = "1.2.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -278,9 +278,9 @@ android {
 
 configurations.all {
     resolutionStrategy {
-        // AGP 8.5.2 (compileSdk 35) não suporta várias versões mais novas puxadas
-        // transitivamente por navigation-compose / koin-androidx-compose. Força a linha
-        // compatível em vez de brigar com o catálogo de versões.
+        // Fixação herdada da linha AGP 8.5.2/compileSdk 35 para não puxar versões mais novas
+        // transitivamente por navigation-compose / koin-androidx-compose fora de um PR dedicado.
+        // Mantida na subida mínima para compileSdk/targetSdk 36 (AGP 8.10.1).
         force(
             "androidx.activity:activity:1.9.3",
             "androidx.activity:activity-ktx:1.9.3",

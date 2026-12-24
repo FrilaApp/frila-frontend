@@ -1,12 +1,17 @@
 package br.com.frila.feature.vagas.painel
 
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaCanceladaDto
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -35,7 +40,7 @@ class CancelarVagaViewModelTest {
     fun `o aviso diz quanto falta em horas inteiras para baixo e o efeito de cancelar a vaga inteira`() {
         assertEquals("Faltam 23 h para o início. ${TextosCancelarVaga.EFEITO}", avisoDoCancelamento(agora.plusSeconds(23 * 3600 + 1800), agora))
         assertEquals("Faltam menos de 1 h para o início. ${TextosCancelarVaga.EFEITO}", avisoDoCancelamento(agora.plusSeconds(1800), agora))
-        assertEquals("O turno já começou. ${TextosCancelarVaga.EFEITO_COMECADA}", avisoDoCancelamento(agora, agora))
+        assertEquals(TextosCancelarVaga.VAGA_JA_FECHADA, avisoDoCancelamento(agora, agora))
         assertEquals(TextosCancelarVaga.EFEITO, avisoDoCancelamento(null, agora))
         assertEquals("Faltam 5 h para o início. ${TextosCancelarVaga.EFEITO}", viewModel().estado.value.aviso)
     }
@@ -100,6 +105,8 @@ class CancelarVagaViewModelTest {
     fun `cada recusa do contrato vira texto do Frila e da para tentar de novo`() {
         val casos = listOf(
             erro(CodigoErroAPI.VAGA_ENCERRADA) to TextosCancelarVaga.VAGA_JA_FECHADA,
+            erro(CodigoErroAPI.POSICAO_NAO_CANCELAVEL, "presenca_confirmada") to PRESENCA_CONFIRMADA,
+            erro(CodigoErroAPI.POSICAO_NAO_CANCELAVEL) to TextosCancelarVaga.FALHA_GENERICA,
             erro(CodigoErroAPI.CAMPO_INVALIDO, "motivo") to TextosCancelarVaga.MOTIVO_RECUSADO,
             erro(CodigoErroAPI.CAMPO_OBRIGATORIO, "motivo") to TextosCancelarVaga.DETALHES_OBRIGATORIOS,
             erro(CodigoErroAPI.CAMPO_INVALIDO, "vaga_id") to TextosCancelarVaga.FALHA_GENERICA,
@@ -123,5 +130,62 @@ class CancelarVagaViewModelTest {
             assertFalse(estado.enviando)
             assertTrue(estado.podeConfirmar, "depois da falha dá para tentar de novo")
         }
+    }
+
+    @Test
+    fun `com a vaga ja comecada nao ha o que confirmar, e o aviso diz por que`() {
+        val vm = viewModel(inicio = agora)
+        vm.escolherMotivo(MotivoDeCancelamentoDaVaga.PREENCHIDA_FORA)
+
+        assertEquals("Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.", vm.estado.value.aviso)
+        assertTrue(vm.estado.value.jaComecou)
+        assertFalse(vm.estado.value.podeConfirmar)
+        assertNull(vm.confirmar())
+        assertTrue(pedidos.isEmpty())
+    }
+
+    @Test
+    fun `a vaga que comeca com a tela aberta nao envia o cancelamento`() {
+        var hora = agora
+        val vm = CancelarVagaViewModel(
+            vagaId = "v1", inicioDaVaga = agora.plusSeconds(60), cancelar = { _, _ -> error("não cancela") }, relogio = { hora },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.escolherMotivo(MotivoDeCancelamentoDaVaga.PREENCHIDA_FORA)
+        assertTrue(vm.estado.value.podeConfirmar)
+
+        hora = agora.plusSeconds(60)
+
+        assertNull(vm.confirmar())
+        assertTrue(vm.estado.value.jaComecou)
+        assertEquals(TextosCancelarVaga.VAGA_JA_FECHADA, vm.estado.value.aviso)
+    }
+
+    @Test
+    fun `cancelamento da vaga recusado na fila diz que alguem ja teve a presenca confirmada`() {
+        for ((presenca, texto) in listOf(true to PRESENCA_CONFIRMADA, false to TextosCancelarVaga.RECUSADA)) {
+            val fila = FilaDeAcoes(null)
+            val escopo = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+            try {
+                val vm = CancelarVagaViewModel(
+                    vagaId = "v1", inicioDaVaga = agora.plusSeconds(3600), cancelar = { _, _ -> error("não cancela") }, relogio = { agora },
+                    escopo = escopo, filaDeAcoes = fila, contaAtual = { "conta" },
+                )
+                val acao = AcaoPendente(TipoAcaoPendente.CANCELAMENTO_VAGA, "conta", agora.toString(), alvoId = "v1", motivo = "Imprevisto")
+                fila.enfileirar(acao)
+                assertTrue(vm.estado.value.naFila)
+                fila.recusar(acao, CodigoErroAPI.POSICAO_NAO_CANCELAVEL, presencaConfirmada = presenca)
+
+                assertEquals(texto, vm.estado.value.erro)
+                assertFalse(vm.estado.value.naFila)
+            } finally {
+                escopo.cancel()
+            }
+        }
+    }
+
+    private companion object {
+        const val PRESENCA_CONFIRMADA =
+            "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada."
     }
 }

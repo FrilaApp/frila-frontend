@@ -33,6 +33,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -62,7 +63,12 @@ class TelaVerificacaoDocumentoTest {
 
     private val chamadas = java.util.Collections.synchronizedList(mutableListOf<String>())
 
-    private fun criarViewModel(statusHttp: HttpStatusCode = HttpStatusCode.OK, corpo: String): VerificacaoIdentidadeViewModel {
+    /** [dispatcher]: `Dispatchers.Main`, como no app, quando o teste depende de a tela só mudar na thread principal; o padrão deixa usar `join()`. */
+    private fun criarViewModel(
+        statusHttp: HttpStatusCode = HttpStatusCode.OK,
+        corpo: String,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): VerificacaoIdentidadeViewModel {
         val cliente = ClienteSupabase(
             baseUrl = "https://frila.supabase.co",
             apiKey = "chave-teste",
@@ -73,7 +79,7 @@ class TelaVerificacaoDocumentoTest {
         )
         return VerificacaoIdentidadeViewModel(
             repositorio = RepositorioVerificacaoIdentidade(ServicoVerificacaoIdentidade(cliente)),
-            escopo = CoroutineScope(Dispatchers.Default),
+            escopo = CoroutineScope(dispatcher),
             lerBytes = { _, _ -> byteArrayOf(1, 2, 3) },
         )
     }
@@ -192,7 +198,7 @@ class TelaVerificacaoDocumentoTest {
 
     @Test
     fun `FLAG_SECURE fica ligada enquanto a tela de verificacao esta visivel e sai com ela`() {
-        val vm = criarViewModel(corpo = statusJson("nao_exigida"))
+        val vm = criarViewModel(corpo = statusJson("nao_exigida"), dispatcher = Dispatchers.Main)
         var janela: android.view.Window? = null
         var visivel by androidx.compose.runtime.mutableStateOf(true)
         rule.setContent {
@@ -207,7 +213,7 @@ class TelaVerificacaoDocumentoTest {
             janela!!.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0,
         )
 
-        visivel = false
+        rule.runOnIdle { visivel = false }
         rule.waitForIdle()
 
         assertTrue(
@@ -218,7 +224,7 @@ class TelaVerificacaoDocumentoTest {
 
     @Test
     fun `janela que ja era segura continua segura depois que a tela sai`() {
-        val vm = criarViewModel(corpo = statusJson("nao_exigida"))
+        val vm = criarViewModel(corpo = statusJson("nao_exigida"), dispatcher = Dispatchers.Main)
         var janela: android.view.Window? = null
         var visivel by androidx.compose.runtime.mutableStateOf(true)
         rule.setContent {
@@ -232,7 +238,7 @@ class TelaVerificacaoDocumentoTest {
         }
         rule.waitForIdle()
 
-        visivel = false
+        rule.runOnIdle { visivel = false }
         rule.waitForIdle()
 
         assertTrue(janela!!.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0)

@@ -5,7 +5,7 @@ type Erro = { code?: string; details?: string | null } | undefined;
 
 export type ResultadoDoCancelamento =
   | { ok: true }
-  | { ok: false; motivo: "motivo_curto" | "motivo_recusado" | "vaga_encerrada" | "nao_encontrada" | "sem_permissao" | "conta_suspensa" | "sem_sessao" | "indisponivel" };
+  | { ok: false; motivo: "motivo_curto" | "motivo_recusado" | "presenca_confirmada" | "vaga_encerrada" | "nao_encontrada" | "sem_permissao" | "conta_suspensa" | "sem_sessao" | "indisponivel" };
 
 /** Cancela a vaga inteira, com motivo (RN12). O reenvio pelo mesmo autor devolve 200 sem avisar de novo. */
 export async function cancelarVaga(api: Api | null, vagaId: string, motivo: string): Promise<ResultadoDoCancelamento> {
@@ -16,10 +16,39 @@ export async function cancelarVaga(api: Api | null, vagaId: string, motivo: stri
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: error?.details === "conta_suspensa" ? "conta_suspensa" : "sem_permissao" };
     if (response.status === 404) return { ok: false, motivo: "nao_encontrada" };
-    if (response.status === 409) return { ok: false, motivo: "vaga_encerrada" };
+    if (response.status === 409) return { ok: false, motivo: error?.details === "presenca_confirmada" ? "presenca_confirmada" : "vaga_encerrada" };
     if (response.status === 422 && error?.details === "motivo") {
       return { ok: false, motivo: error.code === "campo_obrigatorio" ? "motivo_curto" : "motivo_recusado" };
     }
+    return { ok: false, motivo: "indisponivel" };
+  } catch {
+    return { ok: false, motivo: "indisponivel" };
+  }
+}
+
+/** A operação é da 0.2.138, e o espelho do contrato ainda não a traz: quando trouxer, este tipo sai. */
+type ApiComParar = {
+  POST(
+    rota: "/rpc/parar_de_procurar",
+    pedido: { body: { vaga_id: string }; signal: AbortSignal },
+  ): Promise<{ data?: { vaga_id: string; estado: string; busca_encerrada_em: string }; error?: Erro; response: Response }>;
+};
+
+export type ResultadoDeParar =
+  | { ok: true }
+  | { ok: false; motivo: "ja_acabou" | "nao_encontrada" | "perfil_incompativel" | "sem_permissao" | "conta_suspensa" | "sem_sessao" | "indisponivel" };
+
+/** Fecha os lugares vazios, as candidaturas e as chamadas; quem já aceitou continua. Repetir devolve 200, sem avisar de novo. */
+export async function pararDeProcurar(api: Api | null, vagaId: string): Promise<ResultadoDeParar> {
+  if (!api) return { ok: false, motivo: "indisponivel" };
+  try {
+    const { data, error, response } = await (api as unknown as ApiComParar).POST("/rpc/parar_de_procurar", { body: { vaga_id: vagaId }, signal: prazo() });
+    if (data) return { ok: true };
+    if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
+    if (response.status === 403) return { ok: false, motivo: error?.details === "conta_suspensa" ? "conta_suspensa" : "sem_permissao" };
+    if (response.status === 404) return { ok: false, motivo: "nao_encontrada" };
+    if (response.status === 409) return { ok: false, motivo: "ja_acabou" };
+    if (response.status === 422 && error?.code === "perfil_incompativel") return { ok: false, motivo: "perfil_incompativel" };
     return { ok: false, motivo: "indisponivel" };
   } catch {
     return { ok: false, motivo: "indisponivel" };

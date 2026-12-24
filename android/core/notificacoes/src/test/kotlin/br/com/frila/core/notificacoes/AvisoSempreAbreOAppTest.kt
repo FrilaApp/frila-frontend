@@ -6,7 +6,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
 import android.os.Bundle
 import br.com.frila.core.dominio.regra.AtualizacaoAutomatica
 import com.google.firebase.messaging.RemoteMessage
@@ -144,5 +147,26 @@ class AvisoSempreAbreOAppTest {
 
     private companion object {
         const val CANAL = "canal_teste"
+    }
+
+    @Test
+    fun `a entrada do aviso guarda o link e traz a MainActivity que ja esta aberta, sem criar outra (D38)`() {
+        val principal = ComponentName(app.packageName, "br.com.frila.app.MainActivity")
+        shadowOf(app.packageManager).apply {
+            addActivityIfNotPresent(principal)
+            addIntentFilterForActivity(principal, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        }
+        val link = "frila://aviso?tipo=confirmacao&turno_id=t1"
+
+        val entrada = Robolectric.buildActivity(EntradaDoAvisoActivity::class.java, Intent(Intent.ACTION_VIEW, Uri.parse(link))).create().get()
+
+        val abertura = shadowOf(entrada).nextStartedActivity
+        assertEquals(principal, abertura.component)
+        val atendePelaAberta = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        assertEquals(atendePelaAberta, abertura.flags and atendePelaAberta)
+        assertNull("o link não vai para a activity exportada", abertura.data)
+        assertEquals(link, CaixaDoAvisoDoToque.link.value)
+        assertTrue(entrada.isFinishing)
+        CaixaDoAvisoDoToque.consumir()
     }
 }

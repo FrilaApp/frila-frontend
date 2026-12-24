@@ -178,6 +178,7 @@ fun ConteudoDenuncia(
 private fun Emergencia(aoLigar: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = TextosSuporte.EMERGENCIA)
+        AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = TextosSuporte.VIOLENCIA_CONTRA_A_MULHER)
         BotaoSecundario(
             texto = TextosSuporte.LIGAR_190,
             aoClicar = { aoLigar("190") },

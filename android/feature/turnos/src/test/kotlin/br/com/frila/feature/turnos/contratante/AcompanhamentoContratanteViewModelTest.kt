@@ -91,6 +91,59 @@ class AcompanhamentoContratanteViewModelTest {
         }
     }
 
+    @Test fun `com a presenca verificada a casa nao cancela, e com a chegada pendente ainda cancela (D41)`() {
+        fun tela(verificacao: String) = AcompanhamentoContratanteViewModel(
+            contexto().copy(posicaoId = "posicao", estadoDaPosicao = "confirmada", checkinTipo = "manual", verificacao = verificacao),
+            { error("não confirma") }, CoroutineScope(Dispatchers.Unconfined), cancelar = { _, _ -> error("não cancela") },
+            relogio = { Instant.EPOCH })
+        assertFalse(tela("verificado").estado.value.podeCancelar)
+        assertTrue(tela("pendente").estado.value.podeCancelar)
+    }
+
+    @Test fun `saida registrada com a presenca pendente tira o cancelar da casa (D41)`() {
+        fun tela(saiu: Boolean) = AcompanhamentoContratanteViewModel(
+            contexto().copy(posicaoId = "posicao", estadoDaPosicao = "confirmada", checkinTipo = "manual", verificacao = "pendente",
+                estabelecimentoId = "casa-1"),
+            { error("não confirma") }, CoroutineScope(Dispatchers.Unconfined), cancelar = { _, _ -> error("não cancela") },
+            relogio = { Instant.EPOCH }, lerTurnoDaCasa = { _, _ -> LidoDoTurnoDaCasa(avaliacao = null, saiu = saiu) })
+        assertFalse(tela(saiu = true).estado.value.podeCancelar)
+        assertTrue(tela(saiu = false).estado.value.podeCancelar)
+    }
+
+    @Test fun `recusa por presenca confirmada diz o motivo a casa e rele o painel (D41)`() = runBlocking {
+        val antes = contexto().copy(posicaoId = "posicao", estadoDaPosicao = "confirmada")
+        val vm = AcompanhamentoContratanteViewModel(antes,
+            { error("não confirma") }, CoroutineScope(Dispatchers.Unconfined),
+            cancelar = { _, _ -> throw ErroDaApi(CodigoErroAPI.POSICAO_NAO_CANCELAVEL, "posicao_nao_cancelavel", "presenca_confirmada", "x") },
+            relogio = { Instant.EPOCH }, reler = { it.copy(checkinTipo = "manual", verificacao = "verificado") })
+        vm.pedirCancelamento(); vm.confirmarCancelamento("Imprevisto")!!.join()
+        assertEquals(
+            "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. " +
+                "Em caso de perigo, ligue 190.\n\nSe houve um problema, toque em \"Pedir ajuda com o turno\".",
+            vm.estado.value.avisoDoCancelamento,
+        )
+        assertEquals(PresencaDoTurno.VERIFICADA, vm.estado.value.presenca)
+        assertFalse(vm.estado.value.podeCancelar)
+    }
+
+    @Test fun `cancelamento da fila recusado por presenca confirmada diz o motivo, sem mandar tentar de novo (D41)`() {
+        val fila = FilaDeAcoes(null)
+        val escopo = CoroutineScope(Dispatchers.Unconfined + kotlinx.coroutines.SupervisorJob())
+        val c = contexto().copy(posicaoId = "posicao", estadoDaPosicao = "confirmada")
+        var leituras = 0
+        try {
+            val vm = AcompanhamentoContratanteViewModel(c, { error("não confirma") }, escopo, cancelar = { _, _ -> error("não cancela") },
+                relogio = { Instant.EPOCH }, filaDeAcoes = fila, contaAtual = { "conta" }, reler = { leituras++; null })
+            val acao = AcaoPendente(TipoAcaoPendente.CANCELAMENTO_POSICAO, "conta", Instant.EPOCH.toString(),
+                turnoId = c.turnoId, alvoId = c.posicaoId, motivo = "Imprevisto")
+            fila.enfileirar(acao); fila.recusar(acao, CodigoErroAPI.POSICAO_NAO_CANCELAVEL, presencaConfirmada = true)
+
+            assertEquals(TextosTurnoDoContratante.CANCELAR_PRESENCA_CONFIRMADA, vm.estado.value.avisoDoCancelamento)
+            assertFalse(vm.estado.value.podeCancelar)
+            assertEquals(1, leituras)
+        } finally { escopo.coroutineContext[kotlinx.coroutines.Job]!!.cancel() }
+    }
+
     @Test fun `dois toques com cancelamento em voo fazem uma chamada`() = runBlocking {
         val retorno = kotlinx.coroutines.CompletableDeferred<br.com.frila.core.dominio.modelo.ResultadoCancelamento>()
         var envios = 0
@@ -627,7 +680,7 @@ class AcompanhamentoContratanteViewModelTest {
         escopo = CoroutineScope(Dispatchers.Unconfined),
         filaDeAcoes = fila,
         contaAtual = { "conta" },
-        lerAvaliacaoDaCasa = lerAvaliacaoDaCasa,
+        lerTurnoDaCasa = lerAvaliacaoDaCasa?.let { ler -> { turno, casa -> LidoDoTurnoDaCasa(ler(turno, casa), saiu = false) } },
     )
 
     @Test fun `o servidor traz a avaliacao da casa e o turno passa a avaliado, com a resposta`() {

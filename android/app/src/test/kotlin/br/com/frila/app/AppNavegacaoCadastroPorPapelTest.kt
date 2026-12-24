@@ -133,7 +133,6 @@ class AppNavegacaoCadastroPorPapelTest {
         rule.runOnIdle {
             cadastro.aoEscolherPerfil(perfil)
             cadastro.aoMudarNome("Conta de Teste")
-            cadastro.aoMudarCpf("52998224725")
             cadastro.aoMudarNascimento(DataCivil.de(2000, 6, 15))
             cadastro.aoMudarAceiteDeTermos(true)
             cadastro.concluirCadastro()

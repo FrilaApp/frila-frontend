@@ -38,11 +38,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   // A chamada não diz se a vaga dela ainda está sem ninguém: quem sabe é o painel. Sem ele, vale o estado da chamada, e a
   // busca confere a vaga de novo antes de deixar chamar.
   const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
+  // Quem parou de procurar não publica de novo a mesma vaga por aqui.
+  const parou = new Set(painel.estado === "ok" ? vagasParaATela(painel.painel).filter((vaga) => vaga.buscaEncerrada).map((vaga) => vaga.id) : []);
   const jaOferecidas = new Set<string>();
   const conhecidas = juntarChamadas(abertas, chamadas.itens);
   const cheia = (vagaId: string) => conhecidas.filter((chamada) => chamada.vaga_id === vagaId && chamada.estado === "aberta").length >= CHAMADAS_ABERTAS_POR_VAGA;
   const podeChamarOutra = ({ vaga_id, estado, inicio_em }: (typeof chamadas.itens)[number]) => {
-    const pode = !jaOferecidas.has(vaga_id) && !cheia(vaga_id) && aindaPodeChamar(inicio_em, agora) && (semNinguem ? semNinguem.has(vaga_id) : PODE_PUBLICAR.has(estado));
+    const pode = !jaOferecidas.has(vaga_id) && !cheia(vaga_id) && !parou.has(vaga_id) && aindaPodeChamar(inicio_em, agora) && (semNinguem ? semNinguem.has(vaga_id) : PODE_PUBLICAR.has(estado));
     if (pode) jaOferecidas.add(vaga_id);
     return pode;
   };
@@ -60,7 +62,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       respondaAte: chamada.estado === "aberta" ? preencher(t.respondaAte, { quando: instante.format(new Date(chamada.expira_em)) }) : null,
       motivo: chamada.estado === "recusada" && chamada.motivo_recusa ? preencher(t.motivo, { motivo: t.motivos[chamada.motivo_recusa] }) : null,
       podeCancelar: chamada.estado === "aberta",
-      podePublicar: PODE_PUBLICAR.has(chamada.estado),
+      podePublicar: PODE_PUBLICAR.has(chamada.estado) && !parou.has(chamada.vaga_id),
       podeChamarOutra: podeChamarOutra(chamada),
       // Uma chave por vaga nesta tela; o servidor também devolve a mesma vaga nova pela vaga direta.
       chave: crypto.randomUUID(),

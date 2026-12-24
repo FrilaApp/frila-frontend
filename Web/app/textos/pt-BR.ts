@@ -158,6 +158,14 @@ export const textos = {
       conflito_identidade: "Esta conta social não pôde ser vinculada automaticamente. Entre com seu e-mail e senha.",
     },
   },
+  // Não diz de quem era a conta: pode ser da casa ou só de quem publicou, com a casa ainda ativa.
+  removido: {
+    endereco: "Endereço removido, por exclusão de conta",
+    nome: "Nome removido, por exclusão de conta",
+    nomePelaModeracao: "Nome removido pela moderação",
+    enderecoPeloPrazo: "Endereço removido pelo fim do prazo de guarda",
+    nomePeloPrazo: "Nome removido pelo fim do prazo de guarda",
+  },
   criarConta: {
     tituloDaAba: "Criar conta · Frila",
     titulo: "Criar sua conta",

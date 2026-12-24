@@ -53,6 +53,11 @@ object TextosTurnoDoContratante {
     const val ERRO_ANTES_DA_TOLERANCIA = "Ainda não passaram 15 minutos do início do turno."
     const val ERRO_CHECKIN_REGISTRADO = "O profissional já fez o check-in. A vaga não pode ser reaberta."
     const val ERRO_SITUACAO_MUDOU = "A situação deste turno mudou. Atualize a tela."
+    /** Texto do Jurídico, caractere por caractere. */
+    const val CANCELAR_PRESENCA_CONFIRMADA =
+        "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. " +
+            "Em caso de perigo, ligue 190.\n\n" +
+            "Se houve um problema, toque em \"Pedir ajuda com o turno\"."
     const val ERRO_REABRIR_SEM_PERMISSAO = "Você não tem permissão para reabrir a vaga deste turno."
     /** TEXTO PROVISÓRIO (o final é do Fabrício): a resposta se perdeu, e o servidor pode ter reaberto a vaga e registrado a falta. */
     const val ERRO_REABRIR_RESULTADO_INCERTO = "Não deu para confirmar se a vaga foi reaberta. Atualize a tela antes de tentar de novo."
