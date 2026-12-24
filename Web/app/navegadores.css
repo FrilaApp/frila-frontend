@@ -1,0 +1,6 @@
+/* Acertos para diferenças entre navegadores. */
+
+/* O Safari do Mac ignora min-height na lista de escolha e a deixa com 26 px; height ele respeita. */
+select {
+  height: 3rem;
+}

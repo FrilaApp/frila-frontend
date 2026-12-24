@@ -9,6 +9,7 @@ import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from
 import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
+import { normalizarCodigoOtp } from "../passo-codigo-otp";
 import type { Route } from "./+types/turno";
 import { FormularioDePresenca } from "./localizacao";
 
@@ -88,7 +89,7 @@ export async function action({ context, request }: Route.ActionArgs) {
       intencao === "chegar"
         ? await marcarChegada(api, turnoId, distancia)
         : intencao === "validar"
-          ? await validarCodigo(api, turnoId, String(formulario.get("codigo") ?? "").trim(), distancia)
+          ? await validarCodigo(api, turnoId, normalizarCodigoOtp(String(formulario.get("codigo") ?? "")), distancia)
           : await marcarSaida(api, turnoId, distancia);
     if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
     // Como no app: a presença conta como concluída quando fica verificada; a saída, quando o servidor a grava.
@@ -204,8 +205,11 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                       name="codigo"
                       inputMode="numeric"
                       autoComplete="one-time-code"
-                      pattern="[0-9]{6}"
-                      maxLength={6}
+                      // Sem maxLength: ele corta o texto colado ("123 456") antes da limpeza, e o código perdia um número.
+                      pattern="\D*([0-9]\D*){6}"
+                      onInput={(evento) => {
+                        evento.currentTarget.value = normalizarCodigoOtp(evento.currentTarget.value);
+                      }}
                       required
                       aria-describedby="ajuda-do-codigo"
                       className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-2xl tracking-widest"
