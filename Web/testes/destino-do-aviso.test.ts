@@ -199,6 +199,18 @@ describe("o que não abre tela de ninguém", () => {
     }
   });
 
+  it("endereço escrito à mão, sem passar pelo aviso: id estranho não vira caminho, nem com o servidor fora do ar", async () => {
+    const direto = (busca: string) => redirecionamento(Promise.resolve(entrarPeloAviso(argumentos(`/aviso?${busca}`) as never)));
+    for (const papel of ["profissional", "contratante"] as const) {
+      servidor(papel, { falha: ["/rpc/meus_turnos", "/rpc/detalhe_vaga", "/rpc/detalhe_chamada", "/rpc/painel_estabelecimento"] });
+      for (const id of ["..%2F..%2Fsair", "%2F%2Ffora.test", `${TURNO}%0A`]) {
+        for (const busca of [`tipo=confirmacao&turno_id=${id}`, `tipo=selecao_encerrada&vaga_id=${id}`, `tipo=chamada_expirada&chamada_id=${id}&vaga_id=${id}`]) expect(await direto(busca), busca).toBe("/");
+      }
+      expect(await direto(`tipo=constructor&turno_id=${TURNO}`)).toBe("/");
+      expect(await direto("")).toBe("/");
+    }
+  });
+
   it("conta sem cadastro ou servidor fora do ar: início, que explica", async () => {
     servidor("profissional", { falha: ["/rpc/minha_conta"] });
     expect(await telaDo({ tipo: "confirmacao", ...doTurno })).toBe("/");

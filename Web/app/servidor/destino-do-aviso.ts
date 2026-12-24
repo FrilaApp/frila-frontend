@@ -74,9 +74,6 @@ export function lerAviso(busca: URLSearchParams): Aviso {
   return { tipo: busca.get("tipo") ?? "", vaga: id("vaga_id"), turno: id("turno_id"), posicao: id("posicao_id"), chamada: id("chamada_id") };
 }
 
-/** `Object.hasOwn`: o tipo vem do endereço, e "constructor" não é um aviso. */
-const alvoDe = <Alvo>(tabela: Partial<Record<Tipo, Alvo>>, tipo: string) => (Object.hasOwn(tabela, tipo) ? tabela[tipo as Tipo] : undefined);
-
 export async function destinoDoAviso(api: Api | null, aviso: Aviso): Promise<string> {
   // A situação da conta decide a tela, para os dois papéis.
   if (aviso.tipo === "suspensao" || aviso.tipo === "reativacao") return "/conta/suspensa";
@@ -87,7 +84,7 @@ export async function destinoDoAviso(api: Api | null, aviso: Aviso): Promise<str
 
 /** Se a leitura falha, vai à tela mesmo assim: ela explica, e só mostra o que é da sessão. */
 async function telaDoProfissional(api: Api | null, { tipo, vaga, turno, posicao, chamada }: Aviso): Promise<string | null> {
-  const alvo = alvoDe(DO_PROFISSIONAL, tipo);
+  const alvo = DO_PROFISSIONAL[tipo as Tipo];
   if (alvo === "vagas") return "/vagas";
   if (alvo === "turnos_ou_vaga" && posicao) return "/turnos";
   if ((alvo === "vaga" || alvo === "turnos_ou_vaga") && vaga) return (await lerVaga(api, vaga)).estado === "nao_encontrada" ? null : `/vagas/${vaga}`;
@@ -100,7 +97,7 @@ async function telaDoProfissional(api: Api | null, { tipo, vaga, turno, posicao,
 }
 
 async function telaDaCasa(api: Api | null, { tipo, vaga, turno }: Aviso): Promise<string | null> {
-  const alvo = alvoDe(DA_CASA, tipo);
+  const alvo = DA_CASA[tipo as Tipo];
   const abreTurno = turno !== null && (alvo === "turno" || alvo === "turno_ou_vaga");
   const abreVaga = vaga !== null && (alvo === "vaga" || alvo === "turno_ou_vaga");
   if (!abreTurno && !abreVaga) return null;
