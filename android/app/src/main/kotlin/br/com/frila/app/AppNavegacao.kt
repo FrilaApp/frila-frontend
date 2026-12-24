@@ -565,11 +565,15 @@ fun AppNavegacao(
     // O toque num push escolhe a tela pelo tipo e pelo papel confirmado no servidor, como o `RoteadorDePush` do iOS.
     // Enquanto a abertura decide, o aviso espera; sem papel confirmado, o app fica na raiz que a abertura escolheu.
     val avisoPendente = avisoDoToque?.collectAsStateWithLifecycle()?.value
+    val papelPorConfirmar = papelDaRaiz != null && !papelConfirmadoNoServidor && avaliadorDeDestino != null &&
+        padraoAtual != null && padraoAtual != Rotas.ABERTURA && armazenamentoDeSessao.estaAutenticado()
     LaunchedEffect(avisoPendente, papelDaRaiz, papelConfirmadoNoServidor, padraoAtual) {
         val aviso = avisoPendente ?: return@LaunchedEffect
         val papel = papelDaRaiz?.takeIf { papelConfirmadoNoServidor }
         val abrindo = padraoAtual == null || padraoAtual == Rotas.ABERTURA
         if (papel == null && abrindo && armazenamentoDeSessao.estaAutenticado()) return@LaunchedEffect
+        // Com o papel ainda por confirmar, o aviso espera a pergunta ao servidor, logo abaixo.
+        if (papelPorConfirmar) return@LaunchedEffect
         aoConsumirAvisoDoToque()
         val rota = papel?.let { rotaDoAviso(aviso, it) } ?: return@LaunchedEffect
         if (rota == Rotas.ABERTURA) {
@@ -580,6 +584,37 @@ fun AppNavegacao(
         }
         // Por cima do que está aberto: um formulário a meio fica embaixo, e "voltar" o devolve.
         navController.navigate(rota) { launchSingleTop = true }
+    }
+
+    // O app abriu sem o servidor (sem rede, rede lenta) e ninguém confirmou o papel desde então: pergunta uma vez por aviso tocado.
+    var abrindoPeloAviso by remember { mutableStateOf(false) }
+    var avisoNaoAbriu by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(avisoPendente, papelPorConfirmar) {
+        val raiz = papelDaRaiz
+        if (avisoPendente == null || !papelPorConfirmar || raiz == null || avaliadorDeDestino == null) return@LaunchedEffect
+        abrindoPeloAviso = true
+        try {
+            val decisao = decidirPeloAviso(raiz, avaliadorDeDestino::avaliar) { navController.currentBackStackEntry?.id }
+            withContext(Dispatchers.Main.immediate) {
+                when (decisao) {
+                    DecisaoPeloAviso.Abrir -> papelConfirmadoNoServidor = true
+                    DecisaoPeloAviso.ContaMudou -> {
+                        aoConsumirAvisoDoToque()
+                        navController.navigate(Rotas.ABERTURA) { popUpTo(0) { inclusive = true } }
+                    }
+                    is DecisaoPeloAviso.SaiuDaTela -> {
+                        aoConsumirAvisoDoToque()
+                        if (decisao.papelConfirmado) papelConfirmadoNoServidor = true
+                    }
+                    DecisaoPeloAviso.SemResposta -> {
+                        aoConsumirAvisoDoToque()
+                        avisoNaoAbriu = true
+                    }
+                }
+            }
+        } finally {
+            abrindoPeloAviso = false
+        }
     }
 
     // N3 e N16: confere ao abrir (link frila:// sem sessão, pilha restaurada) e a cada sessão apagada. O cliente de
@@ -2278,6 +2313,10 @@ fun AppNavegacao(
             status = statusConectividade,
             modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
         )
+        if (abrindoPeloAviso) SinalDeAbrindoPeloAviso(Modifier.align(Alignment.BottomCenter))
+        if (avisoNaoAbriu) {
+            DialogoDeAberturaExterna(aviso = AvisoDeAberturaExterna.semRespostaAoAviso, aoFechar = { avisoNaoAbriu = false })
+        }
         avisoDeAberturaExterna?.let { aviso ->
             DialogoDeAberturaExterna(aviso = aviso, aoFechar = { avisoDeAberturaExterna = null })
         }
