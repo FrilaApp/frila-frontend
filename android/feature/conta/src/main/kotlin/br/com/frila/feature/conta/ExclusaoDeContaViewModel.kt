@@ -71,6 +71,9 @@ class ExclusaoDeContaViewModel(
     /** A conta do pedido ainda existe? Não lança: sem certeza, `DESCONHECIDA`. */
     private val conferirConta: suspend () -> SituacaoDaConta = { SituacaoDaConta.DESCONHECIDA },
     private val esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
+    /** A dúvida de um pedido anterior desta conta, guardada fora da tela. */
+    duvidaGuardada: Boolean = false,
+    private val guardarDuvida: (Boolean) -> Unit = {},
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -82,7 +85,13 @@ class ExclusaoDeContaViewModel(
     private var leituraDosTurnos: Job? = null
 
     /** Um pedido desta tela saiu e ninguém soube dizer se a conta foi excluída: daí em diante, "nada foi excluído" pode ser falso. */
-    @Volatile private var pedidoSemConfirmacao = false
+    @Volatile private var pedidoSemConfirmacao = duvidaGuardada
+
+    /** Guardada também fora da tela: sair e reabrir sem internet não pode voltar a dizer que a conta não foi excluída. */
+    private fun lembrarDuvida(duvida: Boolean) {
+        pedidoSemConfirmacao = duvida
+        guardarDuvida(duvida)
+    }
 
     init {
         // Tela reaberta com o pedido de outra no ar: já nasce "excluindo" (botão desligado), e volta a poder pedir quando a trava solta.
@@ -186,7 +195,7 @@ class ExclusaoDeContaViewModel(
         val contaIntacta = erro?.codigo == CodigoErroAPI.ADMINISTRADOR_UNICO || (erro?.codigo == CodigoErroAPI.SEM_REDE && !semResposta)
         if (erro != null && contaIntacta) {
             // O servidor respondeu por esta conta: ela existe, e a dúvida de um pedido anterior acabou.
-            if (erro.codigo == CodigoErroAPI.ADMINISTRADOR_UNICO) pedidoSemConfirmacao = false
+            if (erro.codigo == CodigoErroAPI.ADMINISTRADOR_UNICO) lembrarDuvida(false)
             // Este pedido não saiu, mas o anterior pode ter excluído a conta: "não foi excluída" não dá para afirmar.
             val mensagem = if (pedidoSemConfirmacao) TextosExclusaoDeConta.NAO_CONFIRMADA else mensagemDeErro(erro)
             _estado.update { it.copy(excluindo = false, mensagemErro = mensagem) }
@@ -199,7 +208,7 @@ class ExclusaoDeContaViewModel(
         }
         val situacao = conferirConta()
         if (situacao == SituacaoDaConta.APAGADA) return concluir(resultado = null)
-        pedidoSemConfirmacao = situacao == SituacaoDaConta.DESCONHECIDA
+        lembrarDuvida(situacao == SituacaoDaConta.DESCONHECIDA)
         val mensagem = when {
             semResposta && situacao == SituacaoDaConta.DESCONHECIDA -> TextosExclusaoDeConta.NAO_CONFIRMADA
             erro == null || semResposta -> TextosExclusaoDeConta.ERRO_GENERICO

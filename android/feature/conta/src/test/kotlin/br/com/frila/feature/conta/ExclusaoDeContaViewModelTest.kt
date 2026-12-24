@@ -275,6 +275,28 @@ class ExclusaoDeContaViewModelTest {
     }
 
     @Test
+    fun `a duvida vale para a tela reaberta, ate o servidor responder pela conta`() = runBlocking {
+        var guardada = false
+        suspend fun tocarNaTelaReaberta(falha: ErroDaApi): String? {
+            val vm = ExclusaoDeContaViewModel(
+                excluir = { throw falha },
+                conferirConta = { SituacaoDaConta.DESCONHECIDA },
+                esperar = { },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+                duvidaGuardada = guardada,
+                guardarDuvida = { guardada = it },
+            )
+            vm.alterarConfirmacao(true)
+            vm.confirmarExclusao().join()
+            return vm.estado.value.mensagemErro
+        }
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocarNaTelaReaberta(prazoVencido))
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocarNaTelaReaberta(erro(CodigoErroAPI.SEM_REDE)), "reaberta sem internet")
+        assertEquals(TextosExclusaoDeConta.ERRO_ADMIN_UNICO, tocarNaTelaReaberta(erro(CodigoErroAPI.ADMINISTRADOR_UNICO)))
+        assertEquals(TextosExclusaoDeConta.ERRO_SEM_REDE, tocarNaTelaReaberta(erro(CodigoErroAPI.SEM_REDE)), "a dúvida acabou")
+    }
+
+    @Test
     fun `recusa clara e pedido que nem saiu nao esperam nem conferem`() = runBlocking {
         listOf(erro(CodigoErroAPI.ADMINISTRADOR_UNICO), erro(CodigoErroAPI.SEM_REDE)).forEach { falha ->
             val c = Conferencia(SituacaoDaConta.APAGADA)

@@ -50,7 +50,7 @@ object TextosExclusaoDeConta {
     /** A resposta se perdeu e a conferência também falhou (o texto da web, `conta-dados.ts`, no jeito do app). */
     const val NAO_CONFIRMADA =
         "Não deu para confirmar se a sua conta foi excluída. Espere um minuto e tente de novo: se ela já tiver sido excluída, " +
-            "você volta para a tela de entrada."
+            "aparece \"Conta excluída\"."
     /** Excluída, mas a resposta com o resumo se perdeu. */
     const val CONCLUIDA_SEM_RESUMO =
         "Sua conta foi excluída. Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de " +

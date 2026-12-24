@@ -38,6 +38,7 @@ class KoinFilaDeAvaliacaoTest {
         val app = koinApplication { modules(moduloFeatures, module {
             single { servico }
             single { fila }
+            single { MarcasDaConta(null) }
             single<ArmazenamentoDeSessao> { armazenamento }
             single { mockk<RegistradorDeTelemetria>(relaxed = true) }
             single { mockk<ProvedorDeLocalizacao>(relaxed = true) }
