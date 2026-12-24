@@ -307,7 +307,7 @@ public struct TelaDetalheVaga<Acao: View>: View {
                 FrilaContagemTurno(inicio: vaga.periodo.inicio, fim: vaga.periodo.fim)
             }
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                if !DadoRemovido.foiRemovido(vaga.local) {
+                if !DadoRemovido.semEndereco(vaga.local) {
                     FrilaMapaComAcao(
                         ponto: CLLocationCoordinate2D(latitude: vaga.ponto.latitude, longitude: vaga.ponto.longitude),
                         abrirMapa: { abrirNoMapa(vaga) }

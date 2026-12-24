@@ -739,7 +739,7 @@ public struct CartaoVaga: View {
 
     private var localizacao: String {
         let regiaoLimpa = vaga.regiaoAdministrativa.trimmingCharacters(in: .whitespacesAndNewlines)
-        let regiaoOuLocal = regiaoLimpa.isEmpty ? vaga.local : regiaoLimpa
+        let regiaoOuLocal = regiaoLimpa.isEmpty ? DadoRemovido.endereco(vaga.local) : regiaoLimpa
         return "\(distancia), \(regiaoOuLocal)"
     }
 

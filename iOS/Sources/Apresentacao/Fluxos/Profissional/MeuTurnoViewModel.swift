@@ -308,7 +308,7 @@ public final class MeuTurnoViewModel {
         return turno.contraparte.nome
     }
 
-    var enderecoRemovido: Bool { DadoRemovido.foiRemovido(turno.vaga.local) }
+    var enderecoRemovido: Bool { DadoRemovido.semEndereco(turno.vaga.local) }
 
     public var urlMapas: URL? {
         guard !enderecoRemovido else { return nil }

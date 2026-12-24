@@ -1,6 +1,39 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Endereço removido pelo fim do prazo de guarda": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endereço removido pelo fim do prazo de guarda"
+          }
+        }
+      }
+    },
+    "Nome removido pela moderação": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome removido pela moderação"
+          }
+        }
+      }
+    },
+    "Nome removido pelo fim do prazo de guarda": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome removido pelo fim do prazo de guarda"
+          }
+        }
+      }
+    },
     "Documento inválido. Confira o CPF ou CNPJ informado.": {
       "localizations": {
         "pt-BR": {

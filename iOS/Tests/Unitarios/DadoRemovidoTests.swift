@@ -4,24 +4,47 @@ import Foundation
 import FrilaDominio
 import Testing
 
-/// D27: quando uma conta é excluída, o servidor troca o endereço e quem recebe por uma marca. A tela diz isso em palavras.
-@Suite("Endereço e nome removidos por exclusão de conta")
+/// D27: o servidor troca o endereço e quem recebe por uma marca quando eles deixam de existir. A tela diz isso em palavras.
+@Suite("Endereço e nome removidos")
 @MainActor
 struct DadoRemovidoTests {
     private let marca = "[removido por exclusão de conta]"
 
+    @Test("Cada marca do servidor vira a sua frase", arguments: [
+        ("[removido por exclusão de conta]", "Endereço removido, por exclusão de conta", "Nome removido, por exclusão de conta"),
+        ("Expurgado (LGPD)", "Endereço removido pelo fim do prazo de guarda", "Nome removido pelo fim do prazo de guarda"),
+        // A moderação não mexe no endereço.
+        ("[removido pela moderação]", "[removido pela moderação]", "Nome removido pela moderação"),
+    ])
+    func frases(marca: String, endereco: String, nome: String) {
+        #expect(DadoRemovido.endereco(marca) == endereco)
+        #expect(DadoRemovido.nome(marca) == nome)
+        #expect(DadoRemovido.nome(" \(marca)\n") == nome)
+        #expect(DadoRemovido.semMarca(marca) == nil)
+        #expect(DadoRemovido.semEndereco(marca) == (endereco != marca))
+    }
+
     @Test("Só a marca exata vira frase; o resto passa como veio")
     func comparacaoExata() {
-        #expect(DadoRemovido.endereco(marca) == "Endereço removido, por exclusão de conta")
-        #expect(DadoRemovido.endereco(" \(marca)\n") == "Endereço removido, por exclusão de conta")
-        #expect(DadoRemovido.nome(marca) == "Nome removido, por exclusão de conta")
-        #expect(DadoRemovido.semMarca(marca) == nil)
         #expect(DadoRemovido.semMarca(nil) == nil)
-        for texto in ["CLS 405, Asa Sul", "Rua [removido por exclusão de conta] 10", "", "removido por exclusão de conta"] {
+        for texto in ["CLS 405, Asa Sul", "Rua [removido por exclusão de conta] 10", "", "removido por exclusão de conta", "Expurgado"] {
             #expect(DadoRemovido.endereco(texto) == texto)
             #expect(DadoRemovido.nome(texto) == texto)
             #expect(DadoRemovido.semMarca(texto) == texto)
+            #expect(!DadoRemovido.semEndereco(texto))
         }
+    }
+
+    @Test("Sem região, a leitura do cartão da vaga também diz a frase, e não a marca")
+    func leituraDoCartao() async throws {
+        let base = try #require(try await ApiClienteEmMemoria().vagasAbertas(.todas).first)
+        let vaga = VagaNaLista(
+            id: base.id, funcao: base.funcao, estabelecimento: base.estabelecimento, periodo: base.periodo, local: marca,
+            regiaoAdministrativa: "", distanciaKm: base.distanciaKm, valor: base.valor, posicoesAbertas: base.posicoesAbertas,
+            inclusos: base.inclusos, modo: base.modo)
+        let leitura = CartaoVaga(vaga).rotuloDeAcessibilidade
+        #expect(leitura.contains("Endereço removido, por exclusão de conta"))
+        #expect(!leitura.contains(marca))
     }
 
     private func turno(local: String) throws -> Turno {
@@ -40,6 +63,7 @@ struct DadoRemovidoTests {
         let api = ApiClienteEmMemoria()
         #expect(MeuTurnoViewModel(turno: removido, api: api).urlMapas == nil)
         #expect(ContextoSuporteTurno(turno: removido).endereco == "Endereço removido, por exclusão de conta")
+        #expect(MeuTurnoViewModel(turno: try turno(local: "Expurgado (LGPD)"), api: api).urlMapas == nil)
         let normal = try turno(local: "CLS 405")
         #expect(MeuTurnoViewModel(turno: normal, api: api).urlMapas != nil)
         #expect(ContextoSuporteTurno(turno: normal).endereco == "CLS 405")
