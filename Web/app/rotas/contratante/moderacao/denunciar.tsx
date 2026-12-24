@@ -42,7 +42,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  return agirNaDenuncia(apiDoUsuario(sessao), await request.formData(), "profissional");
+  return agirNaDenuncia(apiDoUsuario(sessao), request, "profissional");
 }
 
 export default function DenunciarProfissional({ loaderData, actionData }: Route.ComponentProps) {

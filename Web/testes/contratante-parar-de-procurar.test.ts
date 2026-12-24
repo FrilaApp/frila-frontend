@@ -226,7 +226,7 @@ describe("o turno de uma pessoa", () => {
   it("para saber de uma vaga, pede ao painel só o instante em que ela começa, e não todo o futuro", async () => {
     servidor({ posicoes: [], comeca: 5 });
     await carregarTurno(doTurno());
-    const { de, ate } = api.GET.mock.calls.find(([rota]) => rota === "/rpc/painel_estabelecimento")?.[1].params.query;
+    const { de, ate } = api.GET.mock.calls.filter(([rota]) => rota === "/rpc/painel_estabelecimento").map(([, opcoes]) => opcoes.params.query)[0];
     const inicio = Date.parse((await api.GET("/rpc/meus_turnos")).data[0].vaga.inicio_em);
     // O servidor devolve a vaga que começa antes de `ate` e acaba depois de `de`.
     expect(Date.parse(de)).toBeLessThanOrEqual(inicio);

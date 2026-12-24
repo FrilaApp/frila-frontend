@@ -58,7 +58,9 @@ describe("Lince delta #848: reenvio real do formulário",()=>{
  });
  it("resposta perdida: chave persiste por dois erros e confirmação encerra o formulário sem duplicata",async()=>{
   perderResposta=true;const path=`denunciar?alvo=${CASA}`;const k=chaveDo(await (await pedir(path)).text());
-  for(const perder of [true,true,false]){perderResposta=perder;const txt=await (await pedir(path,dados(k))).text();expect(ocorrencias.size).toBe(1);expect(txt).not.toContain(RELATO);if(perder)expect(chaveDo(txt)).toBe(k);else {expect(txt).not.toContain('<form ');expect(txt).toContain([...ocorrencias.values()][0]!.replace(/-/g,"").slice(0,8).toUpperCase());}}
+  for(const perder of [true,true,false]){perderResposta=perder;const txt=await (await pedir(path,dados(k))).text();expect(ocorrencias.size).toBe(1);
+   // Sem JavaScript, o envio que falhou devolve o relato no campo, para a pessoa não escrever de novo; o que deu certo, não.
+   if(perder){expect(chaveDo(txt)).toBe(k);expect(txt).toContain(`>${RELATO}</textarea>`);}else {expect(txt).not.toContain(RELATO);expect(txt).not.toContain('<form ');expect(txt).toContain([...ocorrencias.values()][0]!.replace(/-/g,"").slice(0,8).toUpperCase());}}
  });
  it("erro em .data devolve a chave e não devolve relato, token ou mensagem interna",async()=>{
   const espias=logs();for(const parcial of [false,true]){pedidos=[];bloqueioFalha=parcial;perderResposta=!parcial;const txt=await (await pedir(`denunciar.data?alvo=${CASA}`,{...dados(),...(parcial?{bloquear:"sim"}:{})})).text();expect(txt).toContain(CHAVE);expect(txt).not.toContain(RELATO);expect(txt).not.toContain(token(A));expect(conferencias()).toHaveLength(1);}for(const e of espias)expect(JSON.stringify(e.mock.calls)).not.toContain(RELATO);
