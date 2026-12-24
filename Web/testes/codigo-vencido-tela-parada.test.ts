@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import DetalheDoTurno from "../app/rotas/profissional/turno";
 import { textos } from "../app/textos/pt-BR";
-import { criarJanela, type No } from "./dom-minimo";
+import { criarJanela, No } from "./dom-minimo";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 const t = textos.profissional.turno;
@@ -49,6 +49,7 @@ async function montar(actionData?: object, fimEm = 240) {
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   desmontar();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -100,6 +101,51 @@ it.each(["sem_localizacao", "fora_do_raio", "codigo_invalido"] as const)("%s dua
   await tela.responder({ presenca });
   expect(aviso().textContent).toBe(t.presenca[presenca]);
   expect(aviso()).not.toBe(primeiro);
+});
+
+/** Os elementos que receberam o foco e os que a tela trouxe à vista, na ordem. */
+function espiar() {
+  const focados: No[] = [];
+  const trazidos: No[] = [];
+  vi.spyOn(No.prototype, "focus").mockImplementation(function (this: No) {
+    focados.push(this);
+  });
+  vi.spyOn(No.prototype, "scrollIntoView").mockImplementation(function (this: No) {
+    trazidos.push(this);
+  });
+  return { focados, trazidos };
+}
+
+it.each([
+  [{ presenca: "fora_da_janela" }, t.presenca.fora_da_janela],
+  [{ presenca: "indisponivel" }, t.presenca.indisponivel],
+  [{ presenca: "chegada_sem_codigo" }, t.presenca.chegada_sem_codigo],
+  [{ presenca: "saida_antes_do_inicio" }, t.presenca.saida_antes_do_inicio],
+  [{ resultado: "motivo_curto" }, t.resultado.motivo_curto],
+  [{ resultado: "desistiu_com_falta" }, t.resultado.desistiu_com_falta],
+  [{ avaliacao: "indisponivel" }, t.avaliacao.indisponivel],
+  // O botão "Registrar a chegada de novo" some com a resposta, e o campo do código está acima dele.
+  [{ presenca: "chegada", deNovo: true }, t.presenca.chegada],
+])("%o: o aviso fica no topo, e a tela leva a pessoa até ele a cada resposta", async (resposta, aviso) => {
+  const { focados, trazidos } = espiar();
+  const tela = await montar();
+  await tela.responder({ ...resposta });
+  await tela.passar(1000);
+  expect(focados.map((no) => no.textContent)).toEqual([aviso]);
+  await tela.responder({ ...resposta });
+  expect(focados.map((no) => no.textContent)).toEqual([aviso, aviso]);
+  // Sem o `tabindex`, um parágrafo não recebe foco; com o mesmo elemento, o leitor de tela fica mudo na segunda vez.
+  expect(focados.map((no) => no.getAttribute("tabindex"))).toEqual(["-1", "-1"]);
+  expect(focados[1]).not.toBe(focados[0]);
+  expect(trazidos).toEqual(focados);
+});
+
+it("quando o resultado já aparece onde a pessoa tocou, a tela não a tira de lá", async () => {
+  const { focados, trazidos } = espiar();
+  const tela = await montar();
+  for (const resposta of [{ presenca: "chegada" }, { presenca: "verificada" }, { presenca: "saida" }, { avaliacao: "registrada" }]) await tela.responder(resposta);
+  expect(focados).toEqual([]);
+  expect(trazidos).toEqual([]);
 });
 
 it("o campo do código segura o sétimo número", async () => {

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
@@ -93,7 +94,8 @@ export async function action({ context, request }: Route.ActionArgs) {
     const distancia = distanciaDoFormulario(formulario.get("distancia_m"));
     // O toque de novo sem posição não sai: o servidor trocaria a distância da chegada boa por nenhuma, e a casa
     // voltaria a não conseguir gerar o código.
-    if (intencao === "chegar" && formulario.get("de_novo") === "sim" && distancia === null) return { presenca: "sem_localizacao" as const, deNovo: true as const };
+    const deNovo = intencao === "chegar" && formulario.get("de_novo") === "sim" ? { deNovo: true as const } : {};
+    if ("deNovo" in deNovo && distancia === null) return { presenca: "sem_localizacao" as const, ...deNovo };
     // Sem JavaScript, ou com o toque antes de a página carregar, ninguém leu a posição nem perguntou: pergunta aqui.
     // `presenca` é para a tela da versão anterior, aberta durante a publicação: ela não conhece `semPosicao`, e ficaria muda.
     if ((intencao === "chegar" || intencao === "encerrar") && distancia === null && formulario.get("sem_localizacao") !== "sim") return { semPosicao: intencao, presenca: "indisponivel" as const };
@@ -119,7 +121,7 @@ export async function action({ context, request }: Route.ActionArgs) {
       : resultado.motivo === "sem_sessao"
         ? ("indisponivel" as const)
         : resultado.motivo;
-    return { presenca };
+    return { presenca, ...deNovo };
   }
   if (intencao === "desistir") {
     const desistencia = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), String(formulario.get("motivo") ?? ""));
@@ -149,6 +151,9 @@ const AVISO_DO_ESTADO = {
   indisponivel: tv.indisponivel,
 } as const;
 
+/** O próprio lugar do toque mostra o resultado: o campo do código, "Presença confirmada", "Saída registrada", "Sua resposta". */
+const JA_APARECE_ONDE_TOCOU = new Set<string>(["chegada", "verificada", "saida", "registrada"]);
+
 /** Por quanto tempo a chegada libera o código da casa (contrato, `fazer_checkin`: 900 segundos). */
 const CHEGADA_LIBERA_O_CODIGO_MS = 900_000;
 
@@ -176,11 +181,23 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   // O erro do código fica junto do campo, que no celular está quase uma tela abaixo do topo.
   // Sem posição ou longe, a recusa também é dele, mas o código digitado pode estar certo.
   const codigoErrado = presenca === "codigo_invalido" || presenca === "codigo_bloqueado";
-  const semDistancia = (presenca === "sem_localizacao" || presenca === "fora_do_raio") && !(actionData && "deNovo" in actionData);
+  const deNovo = Boolean(actionData && "deNovo" in actionData);
+  const semDistancia = (presenca === "sem_localizacao" || presenca === "fora_do_raio") && !deNovo;
   const erroDoCodigo = turno?.precisaDoCodigo && (codigoErrado || semDistancia) ? t.presenca[presenca] : null;
   // Duas recusas iguais seguidas: com o mesmo elemento na tela, o leitor de tela fica mudo na segunda.
   const [recusas, setRecusas] = useState({ ultima: actionData, vez: 0 });
   if (recusas.ultima !== actionData) setRecusas({ ultima: actionData, vez: recusas.vez + 1 });
+  const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : undefined;
+  const resultado = actionData && "resultado" in actionData ? actionData.resultado : undefined;
+  const avisoDoTopo =
+    erroDoCodigo || chegadaVencida ? null : presenca ? t.presenca[presenca] : avaliacao ? t.avaliacao[avaliacao] : resultado ? t.resultado[resultado] : null;
+  // Os formulários ficam abaixo do aviso, e a página mantém a rolagem: sem isto, no celular o toque parecia não responder.
+  const aviso = useRef<HTMLParagraphElement>(null);
+  // Na nova chegada, o botão tocado some, e o campo do código fica acima dele.
+  const jaAparece = !deNovo && JA_APARECE_ONDE_TOCOU.has(presenca ?? avaliacao ?? "");
+  useEffect(() => {
+    if (actionData && !jaAparece && aviso.current) focarNoMeioDaTela(aviso.current);
+  }, [actionData, jaAparece]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -194,17 +211,9 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold">{turno.funcao}</h1>
-          {erroDoCodigo || chegadaVencida ? null : presenca ? (
-            <p role="status" className="font-semibold">
-              {t.presenca[presenca]}
-            </p>
-          ) : actionData && "avaliacao" in actionData && actionData.avaliacao ? (
-            <p role="status" className="font-semibold">
-              {t.avaliacao[actionData.avaliacao]}
-            </p>
-          ) : actionData && "resultado" in actionData && actionData.resultado ? (
-            <p role="status" className="font-semibold">
-              {t.resultado[actionData.resultado]}
+          {avisoDoTopo ? (
+            <p key={recusas.vez} ref={aviso} tabIndex={-1} role="status" className="font-semibold">
+              {avisoDoTopo}
             </p>
           ) : null}
           <dl className="rounded-cartao border border-borda bg-superficie p-4">
