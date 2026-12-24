@@ -189,6 +189,8 @@ it("todo aviso diz que nada foi enviado e dá a saída de quem já está no loca
   for (const frase of Object.values(novaChegadaNaoEnviada)) {
     expect(frase).toContain("a chegada não foi enviada");
     expect(frase).toContain("peça à casa para confirmar a sua presença");
+    // Quem a casa já confirmou, com a tela parada, também cai aqui.
+    expect(frase).toMatch(/recarregue a página para ver se ela já confirmou\.$/);
   }
   for (const frase of Object.values(saidaNaoEnviada)) expect(frase).toMatch(/a saída não foi enviada.*registrar a saída sem localização/);
   // Depois do fim do turno o servidor pode não mandar mais o endereço: recarregar não o traz de volta.
