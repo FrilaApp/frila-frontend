@@ -2,10 +2,10 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const tela = vi.hoisted(() => ({ leitura: false as unknown, enviar: vi.fn(async () => {}), campo: { current: { value: "" } }, lendo: { current: undefined as unknown }, aoSair: [] as Array<() => void>, navegacao: { state: "idle" } as { state: string; formData?: FormData } }));
+const tela = vi.hoisted(() => ({ leitura: false as unknown, enviar: vi.fn(async () => {}), campo: { current: { value: "" } }, lendo: { current: undefined as unknown }, focada: { current: false as unknown }, aoSair: [] as Array<() => void>, navegacao: { state: "idle" } as { state: string; formData?: FormData } }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
-  useRef: (inicial: unknown) => (inicial === null ? tela.campo : tela.lendo),
+  useRef: (inicial: unknown) => (inicial === null ? tela.campo : inicial === false ? tela.focada : tela.lendo),
   // Roda na hora, como se a tela acabasse de aparecer; o que cada efeito devolve é o que roda ao sair dela.
   useEffect: (efeito: () => unknown) => {
     const sair = efeito();
@@ -65,6 +65,7 @@ beforeEach(() => {
   tela.leitura = false;
   tela.campo.current.value = "";
   tela.lendo.current = undefined;
+  tela.focada.current = false;
   tela.aoSair = [];
   tela.navegacao = { state: "idle" };
   tela.enviar.mockClear();
@@ -239,10 +240,28 @@ it("outro formulário da tela enviando (Estou a caminho) não cancela a leitura"
   expect(tela.enviar).toHaveBeenCalledOnce();
 });
 
-it("código recusado por falta de posição: fala também do sinal fraco, porque a permissão pode já estar liberada", () => {
+it("código recusado por falta de posição: a tela não afirma a causa, que pode ser permissão, sinal, vaga sem ponto ou falta de JavaScript", () => {
   const frase = textos.profissional.turno.presenca.sem_localizacao;
-  expect(frase).toContain("sem permissão ou com o sinal fraco");
+  expect(frase).toContain("Não deu para conferir a sua posição");
+  expect(frase).not.toMatch(/está sem permissão|sinal fraco|libere/i);
   expect(frase).toContain("peça à casa para confirmar a sua presença");
+});
+
+it("recusa do código: o foco vai ao campo uma vez por resposta, e só depois de o formulário destravar", () => {
+  const campo = { focus: vi.fn(), scrollIntoView: vi.fn() };
+  vi.stubGlobal("document", { getElementById: (id: string) => (id === "codigo" ? campo : null) });
+  const comRecusa = (resposta: object) => FormularioDePresenca({ destino: CASA, textoLendo: "Lendo", textoCancelar: "Cancelar", focoNaRecusa: { resposta, campo: "codigo" } });
+  const primeira = {};
+  tela.leitura = "enviando";
+  comRecusa(primeira);
+  expect(campo.focus).not.toHaveBeenCalled();
+  tela.leitura = false;
+  comRecusa(primeira);
+  comRecusa(primeira);
+  expect(campo.focus).toHaveBeenCalledOnce();
+  // Uma segunda recusa igual é outra resposta.
+  comRecusa({});
+  expect(campo.focus).toHaveBeenCalledTimes(2);
 });
 
 it("todo aviso diz que nada foi enviado e dá a saída de quem já está no local", () => {

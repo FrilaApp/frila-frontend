@@ -174,6 +174,9 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   const codigoErrado = presenca === "codigo_invalido" || presenca === "codigo_bloqueado";
   const semDistancia = (presenca === "sem_localizacao" || presenca === "fora_do_raio") && !(actionData && "deNovo" in actionData);
   const erroDoCodigo = turno?.precisaDoCodigo && (codigoErrado || semDistancia) ? t.presenca[presenca] : null;
+  // Duas recusas iguais seguidas: com o mesmo elemento na tela, o leitor de tela fica mudo na segunda.
+  const [recusas, setRecusas] = useState({ ultima: actionData, vez: 0 });
+  if (recusas.ultima !== actionData) setRecusas({ ultima: actionData, vez: recusas.vez + 1 });
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -233,7 +236,13 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 </FormularioDePresenca>
               ) : null}
               {turno.precisaDoCodigo ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} textoCancelar={t.cancelarLeitura} className="flex flex-col gap-3">
+                <FormularioDePresenca
+                  destino={turno.ponto}
+                  textoLendo={t.lendoLocalizacao}
+                  textoCancelar={t.cancelarLeitura}
+                  focoNaRecusa={erroDoCodigo ? { resposta: actionData, campo: "codigo" } : undefined}
+                  className="flex flex-col gap-3"
+                >
                   <input type="hidden" name="intencao" value="validar" />
                   <input type="hidden" name="turno_id" value={turno.id} />
                   <label className="flex flex-col gap-2 font-semibold" htmlFor="codigo">
@@ -263,7 +272,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                     />
                   </label>
                   {erroDoCodigo ? (
-                    <p id="erro-do-codigo" role="alert" className="font-semibold">
+                    <p key={recusas.vez} id="erro-do-codigo" role="alert" className="font-semibold">
                       {erroDoCodigo}
                     </p>
                   ) : null}

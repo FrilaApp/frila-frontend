@@ -65,6 +65,7 @@ export class No extends EventTarget {
     return this.atributos.get(nome) ?? null;
   }
   focus() {}
+  scrollIntoView() {}
   /** O que o React lê de um `<select>`. */
   get options(): No[] {
     return this.todos("OPTION");
@@ -103,6 +104,7 @@ export function criarJanela(endereco: string, assign: (destino: string) => void)
     createElementNS: (_espaco: string, nome: string) => criar(nome),
     createTextNode: (texto: string) => new No(documento, 3, "#text", texto),
     hasFocus: () => aba.comFoco,
+    getElementById: (id: string) => corpo.querySelector(`[id="${id}"]`),
   });
   Object.defineProperty(documento, "visibilityState", { get: () => (aba.visivel ? "visible" : "hidden") });
   const url = new URL(endereco);

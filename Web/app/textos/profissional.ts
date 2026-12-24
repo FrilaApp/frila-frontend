@@ -203,8 +203,8 @@ export const profissional = {
       saida_antes_do_inicio: "O turno ainda não começou. Você pode encerrar a partir do horário de início.",
       saida_fora_da_janela: "Fora do horário: a saída vale do início do turno até 1 hora depois do fim.",
       turno_cancelado: "Este turno foi cancelado.",
-      // O servidor não diz o motivo: pode faltar a permissão, ou ela estar liberada e o sinal vir fraco.
-      sem_localizacao: "Não deu para medir a distância até o local: a localização está sem permissão ou com o sinal fraco. Confira a permissão no navegador, espere um pouco e tente de novo. Se já está no local, peça à casa para confirmar a sua presença.",
+      // Não afirma a causa: pode ser a permissão, o sinal, a vaga sem ponto no mapa ou o envio sem JavaScript.
+      sem_localizacao: "Não deu para conferir a sua posição, e a presença não foi confirmada. Veja se a localização está liberada no navegador, espere um pouco e tente de novo. Se não resolver, peça à casa para confirmar a sua presença.",
       fora_do_raio: "Você ainda está longe do local. Chegue mais perto e tente de novo.",
       codigo_invalido: "Código errado ou vencido. Confira com a casa e digite de novo.",
       codigo_bloqueado: "Muitas tentativas erradas. Espere alguns minutos ou peça à casa para confirmar a sua presença.",

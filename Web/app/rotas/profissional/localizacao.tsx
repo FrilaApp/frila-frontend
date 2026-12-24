@@ -7,6 +7,8 @@ import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Form, useNavigation, useSubmit } from "react-router";
 
+import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
+
 export type Ponto = { latitude: number; longitude: number };
 
 const PRAZO_DA_LOCALIZACAO_MS = 10_000;
@@ -80,16 +82,18 @@ export type ExigePosicao = { avisos: Record<SemPosicao, string>; longe?: { limit
  * os botões ficam inertes e outro toque é ignorado (o envio nativo é sempre barrado). A distância é sempre a da
  * leitura deste toque: o campo é zerado antes de ler, então nada de metros de uma leitura anterior. Sem `exigePosicao`
  * (o código da casa), a falta de posição vai como campo vazio, e o servidor decide. Enquanto lê, dá para cancelar; quem
- * sai da tela no meio não registra nada sem ver.
+ * sai da tela no meio não registra nada sem ver. `focoNaRecusa`: a resposta que recusou o envio e o `id` do campo que
+ * recebe o foco.
  */
 export function FormularioDePresenca({
   destino,
   textoLendo,
   textoCancelar,
   exigePosicao,
+  focoNaRecusa,
   children,
   ...props
-}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; textoCancelar: string; exigePosicao?: ExigePosicao }) {
+}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; textoCancelar: string; exigePosicao?: ExigePosicao; focoNaRecusa?: { resposta: unknown; campo: string } }) {
   const enviar = useSubmit();
   const campo = useRef<HTMLInputElement>(null);
   const emCurso = useRef<AbortController>(undefined);
@@ -103,6 +107,17 @@ export function FormularioDePresenca({
     if (saindo) emCurso.current?.abort();
   }, [saindo]);
   useEffect(() => () => emCurso.current?.abort(), []);
+  // A resposta chega com o formulário ainda inerte, e campo inerte não recebe foco. Uma vez por resposta: cancelar uma
+  // leitura seguinte devolve o foco ao botão, e não ao campo.
+  const jaFocada = useRef<unknown>(false);
+  const recusa = focoNaRecusa?.resposta;
+  const idDoCampo = focoNaRecusa?.campo;
+  useEffect(() => {
+    if (!recusa || !idDoCampo || ocupado || jaFocada.current === recusa) return;
+    jaFocada.current = recusa;
+    const alvo = document.getElementById(idDoCampo);
+    if (alvo) focarNoMeioDaTela(alvo);
+  }, [recusa, idDoCampo, ocupado]);
   const mandar = async (formulario: HTMLFormElement | null, metros: number | null) => {
     setLeitura("enviando");
     if (campo.current) campo.current.value = metros === null ? "" : String(metros);
