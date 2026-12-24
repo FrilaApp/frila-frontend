@@ -4505,6 +4505,17 @@
         }
       }
     },
+    "Denunciar ou bloquear a casa": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denunciar ou bloquear a casa"
+          }
+        }
+      }
+    },
     "Denúncia enviada": {
       "extractionState": "stale",
       "localizations": {
