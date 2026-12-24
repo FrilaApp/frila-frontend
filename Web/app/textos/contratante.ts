@@ -15,6 +15,7 @@ export const contratante = {
     oculta: "Oculta pela Equipe Frila",
     situacao: {
       publicada: "Abertas",
+      por_chamada: "Só por chamada",
       preenchida: "Completas",
       encerrada: "Encerradas",
       cancelada: "Canceladas",
@@ -24,6 +25,16 @@ export const contratante = {
       preenchida: "Completa",
       encerrada: "Encerrada",
       cancelada: "Cancelada",
+    },
+    // Vaga que nasceu de "Chamar": só quem foi chamado a vê.
+    porChamada: {
+      rotulo: "Chamada direta",
+      aberta: "Esperando a resposta de {nomes}.",
+      recusada: "{nomes} recusou a chamada.",
+      expirada: "{nomes} não respondeu a tempo.",
+      cancelada: "A chamada para {nomes} foi cancelada.",
+      semNinguem: "Ninguém confirmado.",
+      explicacao: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.",
     },
     semCasa: "Sua conta ainda não tem uma casa cadastrada. Cadastre a casa para publicar vagas.",
     perfilProfissional: "Esta área é de quem contrata. A sua conta é de profissional.",

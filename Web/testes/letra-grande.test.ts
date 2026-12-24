@@ -29,7 +29,7 @@ function tamanhoDaLetra(trecho: string, larguraDaTela: number, raiz: number) {
 
 // Em "letras" (1em): um número da fonte tem no máximo 0,65; o resto é o espaço entre eles.
 const NUMERO = 0.65;
-const turno = { id: "t", podeVerCodigo: true, precisaDoCodigo: true, ponto: null, respostaDada: null, profissional: "Ana", profissionalId: "p", chegada: "pendente" };
+const turno = { atraso: { pode: false }, id: "t", podeVerCodigo: true, precisaDoCodigo: true, ponto: null, respostaDada: null, profissional: "Ana", profissionalId: "p", chegada: "pendente" };
 
 describe("os 6 números do código cabem", () => {
   const naCasa = /<p[^>]*>482913<\/p>/.exec(html(TurnoDaCasa, { loaderData: { estado: "ok", turno, casaId: "c" }, actionData: { codigo: "482913", minutos: 5 } }))?.[0] ?? "";

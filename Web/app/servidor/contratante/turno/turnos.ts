@@ -62,6 +62,25 @@ export function emAndamento(turno: TurnoDaCasa, agora: Date): boolean {
 export const acabou = (turno: TurnoDaCasa, agora: Date): boolean =>
   turno.estado === "cumprida" || (turno.estado === "confirmada" && (Boolean(turno.checkout_em) || Date.parse(turno.vaga.fim_em) <= agora.getTime()));
 
+const QUINZE_MIN = 15 * 60_000;
+
+/**
+ * A reabertura por atraso, pelas regras do servidor (contrato 0.2.107): abre 15 minutos depois do início ou do aceite, o
+ * que vier por último; quem aceitou a 15 minutos do início, ou depois, não leva falta; na última hora, a vaga não reabre.
+ * Sem `confirmado_em`, vale a regra comum. É para a tela avisar antes; quem decide é o servidor.
+ */
+export function reaberturaPorAtraso(turno: TurnoDaCasa, agora: Date): { pode: boolean; desdeOAceite: boolean; semFalta: boolean; reabre: boolean } {
+  const inicio = Date.parse(turno.vaga.inicio_em);
+  const aceite = turno.confirmado_em ? Date.parse(turno.confirmado_em) : null;
+  const desdeOAceite = aceite !== null && aceite > inicio;
+  return {
+    pode: turno.estado === "confirmada" && turno.checkin_em === null && agora.getTime() >= (desdeOAceite ? aceite : inicio) + QUINZE_MIN,
+    desdeOAceite,
+    semFalta: aceite !== null && aceite >= inicio - QUINZE_MIN,
+    reabre: agora.getTime() < Date.parse(turno.vaga.fim_em) - 4 * QUINZE_MIN,
+  };
+}
+
 /** Em que pé está a chegada, pelo que o turno diz; quem decide a verificação é o servidor. */
 export function chegadaDo(turno: TurnoDaCasa): "saiu" | "verificada" | "naoVerificada" | "pendente" | "aCaminho" | "aguardando" {
   if (turno.checkout_em) return "saiu";
