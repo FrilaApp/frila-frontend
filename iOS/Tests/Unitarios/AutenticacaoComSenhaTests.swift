@@ -353,21 +353,20 @@ struct AutenticacaoComSenhaTests {
             (429, #"{"code":429}"#, nil, .limiteExcedido),
             (429, "{}", nil, .limiteExcedido),
         ]
-        await withTaskGroup(of: Void.self) { grupo in
-            for caso in casos {
-                grupo.addTask { @MainActor in
-                    let roteiro = RoteiroDeSenha()
-                    roteiro.respostaOTP = .http(caso.status, caso.corpo, versao: caso.versao)
-                    let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
-                    if let aviso = caso.aviso {
-                        await conferirAviso(cliente, ErroDaApi(codigo: aviso), tempo: tempo)
-                    } else {
-                        await conferirRespostaNeutra(cliente, tempo: tempo)
-                    }
-                    #expect(roteiro.corposDoOTP.count >= 2, "os dois pedidos chegaram ao serviço: \(caso.status) \(caso.corpo)")
+        let conferencias = casos.map { caso in
+            Task {
+                let roteiro = RoteiroDeSenha()
+                roteiro.respostaOTP = .http(caso.status, caso.corpo, versao: caso.versao)
+                let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
+                if let aviso = caso.aviso {
+                    await conferirAviso(cliente, ErroDaApi(codigo: aviso), tempo: tempo)
+                } else {
+                    await conferirRespostaNeutra(cliente, tempo: tempo)
                 }
+                #expect(roteiro.corposDoOTP.count >= 2, "os dois pedidos chegaram ao serviço: \(caso.status) \(caso.corpo)")
             }
         }
+        for conferencia in conferencias { await conferencia.value }
     }
 
     @Test("Recuperação segue sem esperar o fim do pedido, que continua no ar")
