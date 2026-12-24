@@ -11,6 +11,7 @@ import br.com.frila.feature.entrada.codigo.CodigoViewModel
 import br.com.frila.feature.entrada.codigo.ModoCodigo
 import br.com.frila.feature.entrada.criar.CriarContaViewModel
 import br.com.frila.feature.entrada.entrada.MENSAGEM_LIMITE_DE_CODIGOS
+import br.com.frila.feature.entrada.recuperacao.EstadoRecuperacaoSenha
 import br.com.frila.feature.entrada.recuperacao.RecuperacaoSenhaViewModel
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -203,7 +204,7 @@ class AutenticacaoComSenhaViewModelsTest {
     }
 
     @Test
-    fun `recuperacao trata user_not_found como sem conta e nao esconde 429, sem rede nem 5xx`() = runBlocking {
+    fun `recuperacao trata user_not_found como sem conta e nao esconde o limite geral nem 5xx`() = runBlocking {
         var statusAtual = HttpStatusCode.NotFound
         var corpoAtual = """{"code":404,"error_code":"user_not_found"}"""
         val engine = MockEngine {
@@ -221,7 +222,7 @@ class AutenticacaoComSenhaViewModelsTest {
         assertNull(vm.estado.value.erro)
 
         statusAtual = HttpStatusCode.TooManyRequests
-        corpoAtual = """{"code":429,"error_code":"over_email_send_rate_limit"}"""
+        corpoAtual = """{"code":429,"error_code":"over_request_rate_limit"}"""
         vm.aoNavegarParaCodigo()
         vm.aoMudarEmail("legado@exemplo.test")
         vm.solicitarRecuperacao()?.join()
@@ -236,7 +237,26 @@ class AutenticacaoComSenhaViewModelsTest {
     }
 
     @Test
-    fun `recuperacao trata 422 generico e demais 4xx exceto 429 como neutro e avanca para codigo`() = runBlocking {
+    fun `na recuperacao o limite por e-mail segue para o codigo, e o limite sem identificacao avisa`() = runBlocking {
+        fun pedir(status: HttpStatusCode, corpo: String): EstadoRecuperacaoSenha {
+            val engine = MockEngine { respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json")) }
+            val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave", engine = engine))
+            val vm = RecuperacaoSenhaViewModel(servico, escopo = escopo(), emailInicial = "pessoa@exemplo.test")
+            runBlocking { vm.solicitarRecuperacao()?.join() }
+            return vm.estado.value
+        }
+        val enviado = pedir(HttpStatusCode.OK, "{}")
+        assertTrue(enviado.avancarParaCodigo)
+        assertEquals(enviado, pedir(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_email_send_rate_limit"}"""))
+        listOf("""{"code":429}""", "", "<html>429</html>").forEach { corpo ->
+            val limitado = pedir(HttpStatusCode.TooManyRequests, corpo)
+            assertEquals(corpo, MENSAGEM_LIMITE_DE_CODIGOS, limitado.erro)
+            assertFalse(corpo, limitado.avancarParaCodigo)
+        }
+    }
+
+    @Test
+    fun `recuperacao trata 422 generico e demais 4xx exceto o limite geral como neutro e avanca para codigo`() = runBlocking {
         var statusAtual = HttpStatusCode.UnprocessableEntity
         var corpoAtual = """{"code":422,"error_code":"signup_disabled","msg":"Signups not allowed"}"""
         val engine = MockEngine {
