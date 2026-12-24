@@ -67,7 +67,7 @@ data class ItemMinhaVaga(
     val comecaEm: Duration?,
     /** As posições com turno, para "Acompanhar turno". Vazia se ninguém foi confirmado. */
     val turnos: List<TurnoDoItem> = emptyList(),
-    /** A casa ainda pode cancelar a vaga inteira: nem cancelada, nem encerrada, e antes do início (RN12). */
+    /** A casa ainda pode cancelar a vaga inteira: nem cancelada, nem encerrada, antes do início e sem ninguém com a presença confirmada (RN12). */
     val podeCancelar: Boolean = false,
     /** A vaga nasceu de uma chamada direta (`origem = chamada_direta`): é daqui que a casa acompanha as chamadas dela (CD-RF09). */
     val chamadaDireta: Boolean = false,
@@ -369,7 +369,8 @@ class MinhasVagasViewModel(
             turnos = posicoes
                 .filter { it.turnoId != null && (it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA) }
                 .map { TurnoDoItem(posicaoId = it.id, nomeProfissional = it.profissional?.nome) },
-            podeCancelar = estado != VAGA_CANCELADA && estado != VAGA_ENCERRADA && inicio != null && inicio.isAfter(agora),
+            podeCancelar = estado != VAGA_CANCELADA && estado != VAGA_ENCERRADA && inicio != null && inicio.isAfter(agora) &&
+                posicoes.none { it.verificacao == PRESENCA_VERIFICADA || it.estado == POSICAO_CUMPRIDA },
             chamadaDireta = vaga.origem == ORIGEM_CHAMADA_DIRETA,
             podeRepublicar = inicio != null && fim != null &&
                 (estado == VAGA_ENCERRADA || estado == VAGA_CANCELADA || !fim.isAfter(agora)),
@@ -388,6 +389,7 @@ class MinhasVagasViewModel(
         private const val POSICAO_ABERTA = "aberta"
         private const val POSICAO_CONFIRMADA = "confirmada"
         private const val POSICAO_CUMPRIDA = "cumprida"
+        private const val PRESENCA_VERIFICADA = "verificado"
     }
 }
 

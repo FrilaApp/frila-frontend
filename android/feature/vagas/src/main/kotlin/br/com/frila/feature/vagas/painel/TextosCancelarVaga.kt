@@ -26,7 +26,7 @@ object TextosCancelarVaga {
     const val CANCELADA = "Vaga cancelada. Os profissionais confirmados foram avisados."
     const val SEM_REDE = "Sem conexão. O cancelamento não foi enviado; tente de novo quando a internet voltar."
     const val FALHA_GENERICA = "Não foi possível cancelar. Tente de novo."
-    const val VAGA_JA_FECHADA = "Esta vaga já foi cancelada ou encerrada."
+    const val VAGA_JA_FECHADA = "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada."
     /** Texto do Jurídico, caractere por caractere. */
     const val PRESENCA_CONFIRMADA =
         "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada."
