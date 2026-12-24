@@ -136,7 +136,9 @@ export const profissional = {
     regraDaDesistencia:
       "Desistir com menos de 24 horas do início conta como falta. Com mais de 24 horas, não conta.",
     motivo: "Por que você vai desistir?",
-    ajudaDoMotivo: "A casa recebe o aviso de que você desistiu.",
+    // O motivo sai no painel da casa (contrato, `PosicaoNoPainel.cancelamento.motivo`): quem escreve precisa saber.
+    quemLeOMotivo: "A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só \"motivo pessoal\" e conte o caso em",
+    denunciar: "Denunciar",
     desistir: "Desistir deste turno",
     resultado: {
       a_caminho: "A casa foi avisada de que você está a caminho.",
