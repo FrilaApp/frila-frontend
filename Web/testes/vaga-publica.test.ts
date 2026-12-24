@@ -171,7 +171,7 @@ describe("dados estruturados e vaga removida (5.2)", () => {
 
   it("diz a verdade sobre o endereço (aqui só a região; com a conta, antes de se candidatar) e não promete contato", () => {
     expect(vagaPublica.enderecoDepois).toBe(
-      "Esta página mostra só a região. Quem entra com a conta de profissional vê o endereço completo antes de se candidatar.",
+      "Do endereço, esta página mostra só a região. Quem entra com a conta de profissional vê o endereço completo antes de se candidatar.",
     );
     expect(vagaPublica.enderecoDepois.toLowerCase()).not.toMatch(/contato|telefone|whatsapp/);
   });
