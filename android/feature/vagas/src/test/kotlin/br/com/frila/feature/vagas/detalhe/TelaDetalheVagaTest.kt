@@ -38,6 +38,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -113,8 +114,16 @@ class TelaDetalheVagaTest {
         return DetalheVagaViewModel(
             vaga = vaga,
             servicoVagas = ServicoVagas(cliente),
-            escopo = CoroutineScope(Dispatchers.Unconfined),
+            // `Dispatchers.Main`, como no app: a resposta do Ktor muda a tela na thread principal, não na dele.
+            escopo = CoroutineScope(Dispatchers.Main),
         )
+    }
+
+    /** Espera o trabalho terminar com a fila da thread principal andando (`join()` a prenderia). */
+    private fun esperar(trabalho: Job) {
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { compose.waitForIdle(); trabalho.isCompleted }
+        compose.waitForIdle()
     }
 
     @Test
@@ -183,7 +192,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             // Mensagem de sucesso com LiveRegionMode.Polite para TalkBack
@@ -224,7 +233,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithText("Candidatura confirmada!").assertExists()
@@ -255,7 +264,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithText("Candidatura enviada. Aguarde a escolha do contratante.")
@@ -283,7 +292,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithText("Que pena, a vaga acabou de ser preenchida.")
@@ -317,7 +326,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             // Diálogo contextual com explicação clara
@@ -376,7 +385,7 @@ class TelaDetalheVagaTest {
                     }
                 }
             }
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
             compose.onNodeWithTag("botao-ativar-notificacoes").performClick()
             compose.waitForIdle()
@@ -442,7 +451,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithTag("botao-agora-nao-notificacoes").performClick()
@@ -483,13 +492,13 @@ class TelaDetalheVagaTest {
                     }
                 }
             }
-            vm1.candidatar().join()
+            esperar(vm1.candidatar())
             compose.waitForIdle()
             compose.onNodeWithTag("botao-agora-nao-notificacoes").performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
             compose.runOnIdle { tela.intValue = 1 }
-            vm2.candidatar().join()
+            esperar(vm2.candidatar())
             compose.waitForIdle()
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
         }
@@ -514,7 +523,7 @@ class TelaDetalheVagaTest {
                     TelaDetalheVaga(viewModel = vm)
                 }
             }
-            vm.candidatar().join()
+            esperar(vm.candidatar())
             compose.waitForIdle()
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
             compose.onNodeWithText("Candidatura confirmada!").assertExists()
@@ -545,7 +554,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
@@ -570,7 +579,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             org.junit.Assert.assertEquals(vaga.id, vagaPreenchidaNavegada?.id)
@@ -594,7 +603,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             org.junit.Assert.assertEquals(vaga.id, vagaEncerradaNavegada?.id)
@@ -618,7 +627,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             org.junit.Assert.assertTrue("Deveria acionar navegação para conta suspensa", contaSuspensaNavegada)
@@ -654,7 +663,7 @@ class TelaDetalheVagaTest {
                 if (passo < 0) Unit
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             assertEquals(1, navegacoesConfirmadas)
@@ -769,7 +778,7 @@ class TelaDetalheVagaTest {
             vaga = criarVaga(),
             servicoVagas = ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("") })),
             detalhe = vagaDoServidor(participaRateio = participaRateio),
-            escopo = CoroutineScope(Dispatchers.Unconfined),
+            escopo = CoroutineScope(Dispatchers.Main),
         )
         compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = vm) } }
     }
@@ -898,7 +907,7 @@ class TelaDetalheVagaTest {
     @Test
     fun `por selecao, depois de candidatar com candidatura pendente o selo diz Aguardando resposta e a frase Voce se candidatou`() {
         val viewModel = candidatarEm("selecao", respostaPendente)
-        runBlocking { viewModel.candidatar().join() }
+        esperar(viewModel.candidatar())
         compose.waitForIdle()
 
         compose.onNodeWithText("Aguardando resposta").assertIsDisplayed()
@@ -910,7 +919,7 @@ class TelaDetalheVagaTest {
     @Test
     fun `em urgencia o selo nunca vira Aguardando resposta`() {
         val viewModel = candidatarEm("urgencia", respostaConfirmada)
-        runBlocking { viewModel.candidatar().join() }
+        esperar(viewModel.candidatar())
         compose.waitForIdle()
 
         compose.onNodeWithText("Urgência").assertIsDisplayed()
@@ -921,7 +930,7 @@ class TelaDetalheVagaTest {
     @Test
     fun `em urgencia, mesmo com uma resposta pendente, o selo segue Urgencia (o Aguardando resposta e so do modo selecao)`() {
         val viewModel = candidatarEm("urgencia", respostaPendente)
-        runBlocking { viewModel.candidatar().join() }
+        esperar(viewModel.candidatar())
         compose.waitForIdle()
 
         compose.onNodeWithText("Urgência").assertIsDisplayed()
@@ -932,7 +941,7 @@ class TelaDetalheVagaTest {
     @Test
     fun `por selecao, uma candidatura recusada pelo servidor nao vira Aguardando resposta`() {
         val viewModel = candidatarEm("selecao", """{"code":"vaga_encerrada","message":"x"}""")
-        runBlocking { viewModel.candidatar().join() }
+        esperar(viewModel.candidatar())
         compose.waitForIdle()
 
         assertEquals(0, compose.onAllNodesWithText("Aguardando resposta").fetchSemanticsNodes().size)
