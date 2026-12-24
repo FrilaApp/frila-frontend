@@ -326,6 +326,14 @@ class TelaCheckoutECodigoTest {
     }
 
     @Test
+    fun `depois do check-out nao ha nova chegada`() {
+        val saiu = turnoJson(checkinTipo = "manual", verificacao = "pendente", checkoutEm = "2026-11-01T22:50:00Z")
+        montar(saiu, noMeioDoTurno, validacao = validacao(Envios()))
+
+        assertEquals(0, contar(TextosCheckin.BOTAO_NOVA_CHEGADA))
+    }
+
+    @Test
     fun `depois do fim do turno nao ha nova chegada, que o servidor recusaria`() {
         montar(manualPendente, logoDepoisDoFim, validacao = validacao(Envios()))
 
