@@ -73,7 +73,8 @@ public enum TextosChamadaDireta {
     public static let chamadaAceitaTitulo = String(localized: "Chamada aceita!", bundle: bundleApresentacao)
     public static let chamadaAceitaMensagem = String(localized: "Você aceitou a chamada. O local e o responsável já estão liberados.", bundle: bundleApresentacao)
     public static let verTurno = String(localized: "Ver meu turno", bundle: bundleApresentacao)
-    public static let avisoSeguranca = String(localized: "Nenhum pagamento é feito por fora. O valor combinado é o valor pago no aplicativo.", bundle: bundleApresentacao)
+    // O pagamento é entre as partes (Termos de Uso, seção 6): o Frila não o processa.
+    public static let avisoSeguranca = String(localized: "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.", bundle: bundleApresentacao)
     public static let contaNovaBadge = String(localized: "Conta nova", bundle: bundleApresentacao)
     public static let contaNovaAviso = String(localized: "Este estabelecimento ainda não tem turnos concluídos no Frila.", bundle: bundleApresentacao)
     public static let responderAte = String(localized: "Responda até", bundle: bundleApresentacao)
