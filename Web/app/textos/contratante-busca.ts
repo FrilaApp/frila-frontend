@@ -43,6 +43,8 @@ export const contratanteBusca = {
   chamada: {
     titulo: "Termos da chamada",
     explicacao: "Os mesmos termos vão para quem você chamar. Cada chamada cria um trabalho para uma pessoa, no endereço da casa.",
+    // Chamar mais alguém para uma vaga que já existe: os termos são os dela, e só o recado vai junto.
+    paraAVaga: "Você está chamando para esta vaga: {vaga}. O horário, o valor e as condições são os dela, e nenhuma vaga nova é criada.",
     valor: "Valor total (R$)",
     ajudaDoValor: "O total fechado que o profissional recebe pelo trabalho. Por exemplo: 150 ou 150,50.",
     total: "Confirmo que este é o valor total fechado que o profissional recebe pelo trabalho.",

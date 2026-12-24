@@ -33,6 +33,14 @@ export const contratante = {
       recusada: "{nomes} recusou a chamada.",
       expirada: "{nomes} não respondeu a tempo.",
       cancelada: "A chamada para {nomes} foi cancelada.",
+      // Quem aceitou e depois saiu, pela causa que o servidor informa.
+      saiu: {
+        profissional: "{nome} desistiu do turno.",
+        estabelecimento: "A casa cancelou o turno de {nome}.",
+        reabertura_por_atraso: "{nome} não chegou, e a casa reabriu a vaga.",
+        no_show_sem_checkin: "{nome} não registrou a chegada.",
+        outro: "Quem estava confirmado não vai mais a este turno.",
+      },
       semNinguem: "Ninguém confirmado.",
       explicacao: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.",
     },

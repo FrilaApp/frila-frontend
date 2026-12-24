@@ -2,7 +2,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { aindaPodePublicar, lerAndamentos, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { aindaPodeChamar, aindaPodePublicar, lerAndamentos, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { detalheDaVaga, lerPainel, podeCancelarVaga } from "../../servidor/contratante/painel";
 import { ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
 import { cancelarVaga, chaveDaCopia, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
@@ -48,6 +48,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     casaId: casa.id,
     vaga,
     andamento: (await lerAndamentos(api, [vaga]))[vaga.id] ?? null,
+    podeChamar: vaga.soPorChamada && aindaPodeChamar(vaga.inicioEm, agora),
     podePublicar: vaga.soPorChamada && aindaPodePublicar(vaga.fimEm, agora),
     candidatos: candidatos?.estado === "ok" ? candidatosParaATela(candidatos.candidatos) : null,
     candidatosIndisponiveis: comCandidatos && candidatos?.estado !== "ok",
@@ -157,7 +158,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
       {vaga.soPorChamada ? (
         <section className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4" aria-labelledby="titulo-chamada">
           <h2 id="titulo-chamada" className="font-titulo text-xl font-bold">
-            {fraseDaChamada(loaderData.andamento)}
+            {fraseDaChamada(loaderData.andamento, vaga.saida)}
           </h2>
           <p>{tp.porChamada.explicacao}</p>
           {loaderData.podePublicar ? (
@@ -174,6 +175,11 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
             </Form>
           ) : null}
           <Erro actionData={actionData} onde="publicar" />
+          {loaderData.podeChamar ? (
+            <Link to={`/casa/busca?casa=${casaId}&vaga=${vaga.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+              {tc.chamarOutra}
+            </Link>
+          ) : null}
           <Link to={`/casa/chamadas?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
             {tc.abrir}
           </Link>

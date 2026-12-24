@@ -27,7 +27,9 @@ import {
   type TermosDigitados,
   termosDoFormulario,
 } from "../../servidor/contratante/chamar";
-import { ehUuid } from "../../servidor/contratante/publicar-vaga";
+import { aindaPodeChamar } from "../../servidor/contratante/chamadas";
+import { detalheDaVaga, lerPainel } from "../../servidor/contratante/painel";
+import { diaEHoraDoFormulario, ehUuid } from "../../servidor/contratante/publicar-vaga";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
@@ -50,9 +52,22 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   // Sem casa, conta de profissional ou servidor fora: o painel explica cada caso.
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, new URL(request.url).searchParams.get("casa")) : null;
   if (!casa) throw redirect("/painel");
-  const [funcoes, regioes] = await Promise.all([lerFuncoes(api), lerRegioes(api)]);
+  const agora = new Date();
+  const vagaId = new URL(request.url).searchParams.get("vaga");
+  const [funcoes, regioes, painel] = await Promise.all([lerFuncoes(api), lerRegioes(api), vagaId ? lerPainel(api, casa.id, agora) : null]);
+  // Chamar outra pessoa para a mesma vaga. Se ela já não está sem ninguém, a busca abre como sempre.
+  const vaga = vagaId && painel?.estado === "ok" ? detalheDaVaga(painel.painel, vagaId) : null;
+  const funcaoDaVaga = funcoes.estado === "ok" ? funcoes.funcoes.find((funcao) => funcao.nome.toLowerCase() === vaga?.funcao.toLowerCase()) : undefined;
   return {
     casa: { id: casa.id, nome: casa.nome },
+    vaga:
+      vaga?.soPorChamada && aindaPodeChamar(vaga.inicioEm, agora)
+        ? {
+            id: vaga.id,
+            resumo: [vaga.funcao, vaga.dia, vaga.horario, vaga.valor].join(" · "),
+            filtros: { funcao_id: funcaoDaVaga?.id ?? "", regiao_id: "", dia: diaEHoraDoFormulario(vaga.inicioEm).dia, inicio: diaEHoraDoFormulario(vaga.inicioEm).hora, fim: diaEHoraDoFormulario(vaga.fimEm).hora },
+          }
+        : null,
     grupos: funcoes.estado === "ok" ? porCategoria(funcoes.funcoes) : [],
     regioes: regioes ?? [],
     catalogoIndisponivel: funcoes.estado !== "ok" || !regioes,
@@ -165,6 +180,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const filtros = filtrosDoFormulario(formulario);
   const casaId = String(formulario.get("casa") ?? "");
   const intencao = String(formulario.get("intencao") ?? "buscar");
+  const vagaId = String(formulario.get("vaga") ?? "");
   if (!ehUuid(casaId)) return { estado: "erro", filtros, falha: "sem_permissao" };
 
   if (intencao === "buscar") {
@@ -175,7 +191,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     if (resultado.ok) {
       // O horário da busca já vem nos termos da chamada (a pessoa pode mudar).
       const termos = { ...TERMOS_VAZIOS, dia: filtros.dia, inicio: filtros.inicio, fim: filtros.fim };
-      return { estado: "ok", filtros, cartoes: resultado.itens.map(cartaoParaTela), proximoCursor: resultado.proximoCursor, termos, errosDosTermos: {} };
+      return { estado: "ok", filtros, cartoes: resultado.itens.map((item) => ({ ...cartaoParaTela(item), ...(ehUuid(vagaId) ? { vagaId } : {}) })), proximoCursor: resultado.proximoCursor, termos, errosDosTermos: {} };
     }
     if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
     if (resultado.motivo === "campo") return { estado: "erro", filtros, campo: resultado.campo };
@@ -189,10 +205,10 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   if (!cartoes) return { estado: "erro", filtros, falha: "cursor_invalido" };
   const lista = (mudancas: Partial<Lista> = {}): Lista => ({ estado: "ok", filtros, cartoes, proximoCursor, termos, errosDosTermos: {}, ...mudancas });
   // O botão de cada cartão diz o gesto e de quem: `chamar:<id>`, `usar_vaga:<id>:<vaga>` ou `confirmar:<id>` (aviso J7).
-  const [gesto = "", profissionalId = "", vagaId = ""] = intencao.split(":");
+  const [gesto = "", profissionalId = "", vagaAberta = ""] = intencao.split(":");
   const cartao = cartoes.find((c) => c.id === profissionalId);
   if (!["chamar", "usar_vaga", "confirmar"].includes(gesto) || !cartao || cartao.situacao?.tipo === "enviada") return lista();
-  if (gesto === "usar_vaga" && ehUuid(vagaId)) cartao.vagaId = vagaId;
+  if (gesto === "usar_vaga" && ehUuid(vagaAberta)) cartao.vagaId = vagaAberta;
   const confirmo = gesto === "confirmar";
 
   let corpo;
@@ -355,12 +371,26 @@ function TermosDaChamada({ termos, erros }: { termos: TermosDigitados; erros: Pa
           </label>
         ))}
       </div>
-      <label className={classeDoRotulo}>
-        {tc.recado}
-        <textarea name="recado" rows={3} maxLength={RECADO_MAXIMO} defaultValue={termos.recado} className={`${classeDoCampo} py-3`} {...sobre("recado")} />
-        <Aviso id="erro-recado" texto={erro("recado")} />
-      </label>
+      <Recado valor={termos.recado} errado={erros.recado} />
     </fieldset>
+  );
+}
+
+function Recado({ valor, errado }: { valor: string; errado?: true }) {
+  return (
+    <label className={classeDoRotulo}>
+      {tc.recado}
+      <textarea
+        name="recado"
+        rows={3}
+        maxLength={RECADO_MAXIMO}
+        defaultValue={valor}
+        className={`${classeDoCampo} py-3`}
+        aria-invalid={errado}
+        aria-describedby={errado ? "erro-recado" : undefined}
+      />
+      <Aviso id="erro-recado" texto={errado ? tc.erros.recado : undefined} />
+    </label>
   );
 }
 
@@ -369,8 +399,9 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
   const navegacao = useNavigation();
   const ocupado = navegacao.state !== "idle";
   const buscando = enviandoEste(navegacao, "buscar");
-  const { casa, grupos, regioes } = loaderData;
-  const filtros = actionData?.filtros ?? SEM_FILTROS;
+  const { casa, grupos, regioes, vaga } = loaderData;
+  const filtros = actionData?.filtros ?? vaga?.filtros ?? SEM_FILTROS;
+  const vagaNoFormulario = vaga ? <input type="hidden" name="vaga" value={vaga.id} /> : null;
   const campo = actionData?.estado === "erro" ? actionData.campo : undefined;
   const falha = actionData?.estado === "erro" ? actionData.falha : undefined;
   const erroDoCampo = (nome: CampoDaBusca) => (campo === nome ? t.erros[nome] : undefined);
@@ -387,7 +418,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       </Link>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      <p>{t.explicacao}</p>
+      <p>{vaga ? preencher(tc.paraAVaga, { vaga: vaga.resumo }) : t.explicacao}</p>
       <Link to={`/casa/chamadas?casa=${casa.id}`} className={classeDoLink}>
         {textos.contratanteChamadas.abrir}
       </Link>
@@ -396,6 +427,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       <Form ref={formularioDaBusca} method="post" className="flex flex-col gap-4" noValidate>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="intencao" value="buscar" />
+        {vagaNoFormulario}
         <label className={classeDoRotulo}>
           {t.servico}
           <select name="funcao_id" required defaultValue={filtros.funcao_id} className={classeDoCampo} {...invalido("funcao_id")}>
@@ -472,7 +504,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
           {lista.cartoes.length === 0 ? (
             <>
               <p role="status">{t.nenhumEncontrado}</p>
-              <Link to={`/painel/publicar?casa=${casa.id}`} className={classeDoLink}>
+              <Link to={vaga ? `/painel/vagas/${vaga.id}?casa=${casa.id}` : `/painel/publicar?casa=${casa.id}`} className={classeDoLink}>
                 {t.publicarParaTodos}
               </Link>
             </>
@@ -488,7 +520,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                 {t.buscar}
               </button>
               {lista.aviso ? <p role="alert" className="font-semibold">{lista.aviso}</p> : null}
-              <TermosDaChamada termos={lista.termos} erros={lista.errosDosTermos} />
+              {vaga ? <Recado valor={lista.termos.recado} errado={lista.errosDosTermos.recado} /> : <TermosDaChamada termos={lista.termos} erros={lista.errosDosTermos} />}
               <ul className="flex flex-col gap-3">
                 {lista.cartoes.map((cartao) => {
                   const enviandoEle = enviandoPara(navegacao, cartao.id);
@@ -524,6 +556,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
             <Form method="post">
               <input type="hidden" name="casa" value={casa.id} />
               <input type="hidden" name="intencao" value="buscar" />
+              {vagaNoFormulario}
               <FiltrosEscondidos filtros={lista.filtros} />
               <input type="hidden" name="cursor" value={lista.proximoCursor} />
               <button type="submit" disabled={ocupado} className={classeDoSecundario}>

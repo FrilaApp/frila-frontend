@@ -63,7 +63,19 @@ export type VagaNaTela = {
   ocupadas: number;
   /** Nasceu de uma chamada e ninguém foi confirmado: o servidor não a mostra a mais ninguém. Ausente, a origem é a publicação. */
   soPorChamada: boolean;
+  /** Na vaga só por chamada: a última pessoa que aceitou e depois deixou o lugar. */
+  saida: SaidaDaVaga | null;
 };
+
+/** `em`: quando saiu, para comparar com as chamadas enviadas depois. */
+export type SaidaDaVaga = { nome: string; causa: components["schemas"]["CausaDoCancelamento"]; em: string };
+
+function ultimaSaida(posicoes: VagaNoPainel["posicoes"]): SaidaDaVaga | null {
+  const saidas = posicoes.flatMap(({ profissional, cancelamento }) =>
+    profissional && cancelamento ? [{ nome: profissional.nome, causa: cancelamento.causa, em: cancelamento.cancelada_em }] : [],
+  );
+  return saidas.sort((a, b) => Date.parse(b.em) - Date.parse(a.em))[0] ?? null;
+}
 
 /** O que a tela do painel mostra de cada vaga, na ordem do início. */
 export function vagasParaATela(painel: Painel): VagaNaTela[] {
@@ -81,6 +93,7 @@ export function vagasParaATela(painel: Painel): VagaNaTela[] {
       posicoes: item.posicoes.filter((posicao) => posicao.estado !== "cancelada").length,
       ocupadas: item.posicoes.filter((posicao) => posicao.estado === "confirmada" || posicao.estado === "cumprida").length,
       soPorChamada: item.vaga.origem === "chamada_direta" && item.estado === "publicada",
+      saida: item.vaga.origem === "chamada_direta" && item.estado === "publicada" ? ultimaSaida(item.posicoes) : null,
     }));
 }
 

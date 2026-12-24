@@ -22,17 +22,17 @@ function recusa(status: number, erro: { code?: string; details?: string | null }
 }
 
 /** Em que pé está a vaga que só existe para quem foi chamado. `null`: não deu para saber. */
-export type AndamentoDaChamada = { situacao: "aberta" | "recusada" | "expirada" | "cancelada"; nomes: string[] } | null;
+export type AndamentoDaChamada = { situacao: "aberta" | "recusada" | "expirada" | "cancelada"; nomes: string[]; enviadaEm: string } | null;
 
 /** Com chamada aberta, quem falta responder; sem nenhuma, o que houve com a última (a lista vem da mais nova). */
 export function andamentoDaChamada(chamadas: ChamadaResumo[], vagaId: string): AndamentoDaChamada {
   const daVaga = chamadas.filter((chamada) => chamada.vaga_id === vagaId);
   const abertas = daVaga.filter((chamada) => chamada.estado === "aberta");
-  if (abertas.length > 0) return { situacao: "aberta", nomes: abertas.map((chamada) => chamada.outra_parte.nome) };
+  if (abertas.length > 0) return { situacao: "aberta", nomes: abertas.map((chamada) => chamada.outra_parte.nome), enviadaEm: abertas[0]?.criada_em ?? "" };
   const [ultima] = daVaga;
   // Aceita e a vaga sem ninguém: quem aceitou saiu depois.
   if (!ultima || ultima.estado === "aceita" || ultima.estado === "encerrada" || ultima.estado === "aberta") return null;
-  return { situacao: ultima.estado, nomes: [ultima.outra_parte.nome] };
+  return { situacao: ultima.estado, nomes: [ultima.outra_parte.nome], enviadaEm: ultima.criada_em };
 }
 
 /** A lista vem de 20 em 20, com as chamadas de todas as casas da conta: numa conta movimentada, a da vaga fica para trás. */
@@ -56,6 +56,9 @@ export async function lerAndamentos(api: Api | null, vagas: Array<{ id: string; 
 
 /** O servidor aceita converter a vaga até 1 hora antes do fim; depois disso, o toque só daria erro. */
 export const aindaPodePublicar = (fimEm: string, agora: Date): boolean => agora.getTime() < Date.parse(fimEm) - 3_600_000;
+
+/** O servidor só aceita chamar com o início a 2 horas ou mais; o profissional pode pedir mais que isso. */
+export const aindaPodeChamar = (inicioEm: string, agora: Date): boolean => agora.getTime() <= Date.parse(inicioEm) - 7_200_000;
 
 /** Sem efeito para ninguém; o profissional é avisado. Chamada que já não está aberta: 409. */
 export async function cancelarChamada(api: Api | null, chamadaId: string): Promise<GestoNaChamada> {

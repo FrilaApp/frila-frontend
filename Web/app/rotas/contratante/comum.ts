@@ -1,5 +1,7 @@
 import type { AndamentoDaChamada } from "../../servidor/contratante/chamadas";
 import { type CampoDaVaga, faixaDeAvisoDoValor, type ProblemaDoCampo, valorEmCentavos } from "../../servidor/contratante/publicar-vaga";
+import type { SaidaDaVaga } from "../../servidor/contratante/painel";
+import { NOME_DE_CONTA_ENCERRADA } from "../../servidor/contratante/profissionais";
 import { textos } from "../../textos/pt-BR";
 
 /** Aviso não bloqueante para o campo de valor digitado (B-124). */
@@ -30,9 +32,13 @@ export function enviandoEste(navegacao: { formData?: FormData }, intencao: strin
   return candidatura === undefined || enviado.get("candidatura_id") === candidatura;
 }
 
-/** O que houve com a chamada da vaga que só existe para quem foi chamado. */
-export function fraseDaChamada(andamento: AndamentoDaChamada | undefined): string {
+/** O que houve por último: a espera por uma resposta, quem aceitou e saiu, ou a chamada enviada depois dessa saída. */
+export function fraseDaChamada(andamento: AndamentoDaChamada | undefined, saida: SaidaDaVaga | null): string {
   const t = textos.contratante.painel.porChamada;
+  if (saida && (!andamento || (andamento.situacao !== "aberta" && Date.parse(andamento.enviadaEm) < Date.parse(saida.em)))) {
+    // "Conta encerrada desistiu do turno" não é nome de ninguém.
+    return preencher(t.saiu[saida.nome === NOME_DE_CONTA_ENCERRADA ? "outro" : saida.causa], { nome: saida.nome });
+  }
   return andamento ? preencher(t[andamento.situacao], { nomes: new Intl.ListFormat("pt-BR").format(andamento.nomes) }) : t.semNinguem;
 }
 
