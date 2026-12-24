@@ -81,7 +81,7 @@ describe("tela de preferências", () => {
 
   it("sem preferência gravada, valem os padrões do contrato", async () => {
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [] }, response: new Response() });
-    expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false });
+    expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false });
   });
 
   it("só manda a chave quando ela mudou; ligar leva a versão", async () => {
@@ -116,15 +116,17 @@ describe("aparecer na busca", () => {
 });
 
 it.each([
-  [["sem_aparelho_atualizado", "sem_servico_com_preco"], true, true],
-  [["sem_servico_com_preco"], false, true],
-  [["sem_aparelho_atualizado"], true, false],
-  [[], false, false],
-])("o que falta para aparecer na busca (%j): a tela diz cada pendência que a pessoa tem", async (pendencias_para_busca, aparelho, servico) => {
+  [["sem_aparelho_atualizado", "sem_servico_com_preco"], true, true, false],
+  [["sem_servico_com_preco"], false, true, false],
+  [["sem_aparelho_atualizado"], true, false, false],
+  [["sem_servico_com_preco", "sem_regiao"], false, true, true],
+  [[], false, false, false],
+])("o que falta para aparecer na busca (%j): a tela diz cada pendência que a pessoa tem", async (pendencias_para_busca, aparelho, servico, regiao) => {
   api.GET.mockResolvedValue({ data: { funcoes: [], preferencia_chamadas: { ...em, aceita_chamadas: true, pendencias_para_busca } }, response: new Response() });
   const roteador = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData: await carregar(argumentos(null)) } as never) }]);
   const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
   roteador.dispose();
   expect(html.includes(textos.profissional.preferencias.semAparelho)).toBe(aparelho);
   expect(html.includes(textos.profissional.preferencias.semServicoComPreco)).toBe(servico);
+  expect(html.includes("falta marcar as regiões onde você atende")).toBe(regiao);
 });

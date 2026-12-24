@@ -381,7 +381,9 @@ export const profissional = {
     aceitoChamadasExplicacao: "Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.",
     // À parte da frase acima, que tem versão. Muda quando os avisos do navegador passarem a contar para a busca.
     semAparelho: "Por enquanto, só aparece na busca quem usa o app do Frila no iPhone, com as notificações ligadas. Usando só a web, você ainda não aparece.",
-    semServicoComPreco: "Para aparecer na busca, falta cadastrar ao menos um serviço com preço. Por enquanto, isso se faz só no app do Frila no iPhone.",
+    // A web só pede serviço e região ao criar o perfil, e quem está nesta tela já o criou.
+    semServicoComPreco: "Para aparecer na busca, falta cadastrar ao menos um serviço com preço. Com o perfil já criado, isso se faz só no app do Frila no iPhone.",
+    semRegiao: "Para aparecer na busca, falta marcar as regiões onde você atende. Com o perfil já criado, isso se faz só no app do Frila no iPhone.",
     // Os rótulos abaixo são os do iOS (TextosChamadaDireta.swift).
     deQuemJaTrabalhou: "Receber de quem já trabalhou comigo",
     deQuemJaTrabalhouSubtitulo: "Permite que contratantes onde você já realizou turnos te chamem diretamente.",
