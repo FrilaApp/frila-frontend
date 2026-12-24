@@ -716,6 +716,19 @@ struct PermissaoDeLocalizacaoDoAppTests {
 
     private static let chavesDeSempre = ["NSLocationAlwaysAndWhenInUseUsageDescription", "NSLocationAlwaysUsageDescription"]
 
+    @Test("O pedido de localização cita os três usos: check-in, código da casa e check-out")
+    func pedidoCitaTodosOsUsos() throws {
+        let chave = "NSLocationWhenInUseUsageDescription"
+        let base = try #require(Bundle.main.infoDictionary?[chave] as? String)
+        // O texto traduzido (InfoPlist.xcstrings) é o que o iPhone mostra; sem tradução, vale o do Info.plist.
+        let mostrado = try #require(Bundle.main.object(forInfoDictionaryKey: chave) as? String)
+        for texto in [base, mostrado] {
+            for uso in ["check-in", "código da casa", "check-out"] {
+                #expect(texto.contains(uso), "falta \(uso) em: \(texto)")
+            }
+        }
+    }
+
     @Test("O Info.plist do app instalado declara só a permissão 'ao usar', com a chave CheckIn, e nunca a 'sempre'")
     func infoPlistDoApp() throws {
         let info = try #require(Bundle.main.infoDictionary)
