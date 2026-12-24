@@ -107,11 +107,14 @@ const AVISO_DO_ESTADO = {
   indisponivel: tv.indisponivel,
 } as const;
 
-function Linha({ rotulo, valor }: { rotulo: string; valor: string }) {
+function Linha({ rotulo, valor, ajuda }: { rotulo: string; valor: string; ajuda?: string }) {
   return (
     <>
       <dt className="font-semibold">{rotulo}</dt>
-      <dd className="mb-2">{valor}</dd>
+      <dd className="mb-2">
+        {valor}
+        {ajuda ? <span className="block text-sm text-tinta-suave">{ajuda}</span> : null}
+      </dd>
     </>
   );
 }
@@ -150,7 +153,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
                 .filter(Boolean)
                 .join(" · ")}
             />
-            <Linha rotulo={t.valor} valor={vaga.valor} />
+            <Linha rotulo={t.valor} valor={vaga.valor} ajuda={t.valorIntegral} />
             <Linha rotulo={t.inclusos} valor={vaga.inclusos.length > 0 ? vaga.inclusos.join(", ") : t.nadaIncluso} />
             <Linha rotulo={t.responsavel} valor={vaga.responsavel} />
             {vaga.traje ? <Linha rotulo={t.traje} valor={vaga.traje} /> : null}

@@ -35,6 +35,8 @@ export const profissional = {
     quando: "Quando",
     onde: "Onde",
     valor: "Valor",
+    // A mesma frase do iPhone e do Android, no mesmo lugar: mudou numa, muda nas três.
+    valorIntegral: "O valor é integral: o Frila não desconta taxa do turno.",
     casa: "Casa",
     responsavel: "Quem recebe no local",
     traje: "Traje",
