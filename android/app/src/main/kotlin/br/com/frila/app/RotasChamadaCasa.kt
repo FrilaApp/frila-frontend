@@ -232,6 +232,7 @@ private fun NavGraphBuilder.rotasDaBuscaDeProfissionais(
                 estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty(),
                 servicoMembros = servicoMembros,
                 aoVoltar = { navController.popBackStack() },
+                aoAbrirFonte = { url -> abrirForaDoApp(intentParaPagina(url), AvisoDeAberturaExterna.semNavegador(url)) },
                 aoPreparar = { vaga ->
                     vaga.escolherFuncao(funcaoId)
                     horario?.let {

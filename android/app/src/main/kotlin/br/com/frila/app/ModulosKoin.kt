@@ -633,6 +633,9 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             estabelecimento = estabelecimento,
             buscarFuncoes = vagas::listarFuncoes,
             enviarVaga = vagas::publicarVaga,
+            lerValoresParaComparar = {
+                if (consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.valorSugerido) vagas.valoresParaComparar() else emptyList()
+            },
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
@@ -668,6 +671,9 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             estabelecimento = estabelecimento,
             buscarFuncoes = vagas::listarFuncoes,
             enviarEscala = vagas::publicarEscala,
+            lerValoresParaComparar = {
+                if (consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.valorSugerido) vagas.valoresParaComparar() else emptyList()
+            },
             guarda = get(),
         )
     }

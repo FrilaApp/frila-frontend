@@ -137,6 +137,7 @@ internal fun RotaPublicarVaga(
     aoVoltar: () -> Unit,
     /** Preenche a publicação antes de a pessoa ver (a busca vazia leva o serviço e o horário buscados). */
     aoPreparar: ((PublicarVagaViewModel) -> Unit)? = null,
+    aoAbrirFonte: (String) -> Unit = {},
 ) {
     var tentativa by remember { mutableIntStateOf(0) }
     var estado by remember(estabelecimentoId) { mutableStateOf<EstadoDoEstabelecimentoDaRota>(EstadoDoEstabelecimentoDaRota.Carregando) }
@@ -161,7 +162,7 @@ internal fun RotaPublicarVaga(
             if (aoPreparar != null) LaunchedEffect(viewModel) { aoPreparar(viewModel) }
             // Depois de publicar a casa é perguntada sobre notificações, como no iOS (`FluxoDoContratante.swift:370-376`).
             var publicou by remember(viewModel) { mutableStateOf(false) }
-            TelaPublicarVaga(viewModel = viewModel, aoPublicar = { publicou = true }, aoVoltar = aoVoltar)
+            TelaPublicarVaga(viewModel = viewModel, aoPublicar = { publicou = true }, aoVoltar = aoVoltar, aoAbrirFonte = aoAbrirFonte)
             if (publicou) PedidoDePermissaoDaCasa()
         }
     }
@@ -178,6 +179,7 @@ internal fun RotaEscalaDeEvento(
     servicoMembros: ServicoMembros?,
     aoVoltar: () -> Unit,
     aoConcluir: () -> Unit,
+    aoAbrirFonte: (String) -> Unit = {},
 ) {
     var tentativa by remember { mutableIntStateOf(0) }
     var estado by remember(estabelecimentoId) { mutableStateOf<EstadoDoEstabelecimentoDaRota>(EstadoDoEstabelecimentoDaRota.Carregando) }
@@ -199,7 +201,7 @@ internal fun RotaEscalaDeEvento(
         }
         is EstadoDoEstabelecimentoDaRota.Pronto -> {
             val viewModel: EscalaDeEventoViewModel = koinViewModel(parameters = { parametersOf(atual.estabelecimento) })
-            TelaEscalaDeEvento(viewModel = viewModel, aoConcluir = aoConcluir, aoVoltar = aoVoltar)
+            TelaEscalaDeEvento(viewModel = viewModel, aoConcluir = aoConcluir, aoVoltar = aoVoltar, aoAbrirFonte = aoAbrirFonte)
         }
     }
 }

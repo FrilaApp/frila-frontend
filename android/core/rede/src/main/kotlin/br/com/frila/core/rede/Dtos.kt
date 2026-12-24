@@ -18,6 +18,22 @@ data class FuncaoDto(
     @SerialName("categoria") val categoria: String,
 )
 
+/**
+ * Uma função da tabela da convenção coletiva (`ValorParaComparar`, `/rpc/valores_para_comparar`, contrato 0.2.142). Tudo
+ * pode faltar aqui para uma linha incompleta não derrubar as outras: quem mostra descarta a linha.
+ */
+@Serializable
+data class ValorParaCompararDto(
+    @SerialName("funcao_id") val funcaoId: String? = null,
+    @SerialName("titulo") val titulo: String? = null,
+    @SerialName("valor_no_estabelecimento_centavos") val valorNoEstabelecimentoCentavos: Long? = null,
+    @SerialName("valor_fora_centavos") val valorForaCentavos: Long? = null,
+    @SerialName("horas_limite") val horasLimite: Int? = null,
+    @SerialName("fonte_url") val fonteUrl: String? = null,
+    /** Só a data (`AAAA-MM-DD`). */
+    @SerialName("valido_ate") val validoAte: String? = null,
+)
+
 @Serializable
 data class ReputacaoDto(
     @SerialName("positivas") val positivas: Int,

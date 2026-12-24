@@ -52,10 +52,12 @@ import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.regra.ValorParaComparar
 import br.com.frila.feature.vagas.publicacao.BarraDeTopoDoFormulario
 import br.com.frila.feature.vagas.publicacao.CampoDeSelecao
 import br.com.frila.feature.vagas.publicacao.FUSO_DA_VAGA
 import br.com.frila.feature.vagas.publicacao.ModoDaVaga
+import br.com.frila.feature.vagas.publicacao.ParaComparar
 import br.com.frila.feature.vagas.publicacao.SeletorDeInstante
 import br.com.frila.feature.vagas.publicacao.AvisoDasObservacoes
 import br.com.frila.feature.vagas.publicacao.TextosPublicarVaga
@@ -88,6 +90,8 @@ data class AcoesEscala(
     val aoVoltar: () -> Unit = {},
     /** Depois de publicada: sai da tela para a lista de vagas. */
     val aoConcluir: () -> Unit = {},
+    /** Abre a convenção coletiva no navegador ("Ver a fonte"). */
+    val aoAbrirFonte: (String) -> Unit = {},
 )
 
 /** Liga o [EscalaDeEventoViewModel] ao [ConteudoEscalaDeEvento]. */
@@ -97,9 +101,14 @@ fun TelaEscalaDeEvento(
     aoConcluir: () -> Unit,
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
+    aoAbrirFonte: (String) -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsState()
-    LaunchedEffect(Unit) { viewModel.carregarFuncoes() }
+    val tabelaParaComparar by viewModel.paraComparar.tabela.collectAsState()
+    LaunchedEffect(Unit) {
+        viewModel.carregarFuncoes()
+        viewModel.paraComparar.carregar()
+    }
     ConteudoEscalaDeEvento(
         estado = estado,
         enderecoDoEvento = viewModel.enderecoDoEvento,
@@ -124,8 +133,10 @@ fun TelaEscalaDeEvento(
             aoPublicar = { viewModel.publicar() },
             aoVoltar = aoVoltar,
             aoConcluir = aoConcluir,
+            aoAbrirFonte = aoAbrirFonte,
         ),
         modifier = modifier,
+        tabelaParaComparar = tabelaParaComparar,
     )
 }
 
@@ -142,6 +153,8 @@ fun ConteudoEscalaDeEvento(
     enderecoDoEvento: String,
     acoes: AcoesEscala,
     modifier: Modifier = Modifier,
+    /** A tabela da convenção coletiva, para o bloco "Para comparar" de cada vaga; vazia, a tela não muda. */
+    tabelaParaComparar: List<ValorParaComparar> = emptyList(),
 ) {
     val cores = FrilaTema.cores
     // Qual vaga está escolhendo a função na folha; o id da vaga sobrevive à rotação.
@@ -243,6 +256,7 @@ fun ConteudoEscalaDeEvento(
                     item = item,
                     estado = estado,
                     acoes = acoes,
+                    tabelaParaComparar = tabelaParaComparar,
                     aoEscolherFuncao = { escolhendoFuncaoDe = item.id },
                 )
             }
@@ -325,6 +339,7 @@ private fun CartaoDaVaga(
     item: ItemDaEscala,
     estado: EstadoEscalaDeEvento,
     acoes: AcoesEscala,
+    tabelaParaComparar: List<ValorParaComparar>,
     aoEscolherFuncao: () -> Unit,
 ) {
     val cores = FrilaTema.cores
@@ -420,6 +435,7 @@ private fun CartaoDaVaga(
                 avisoValorDiaria(item.valorCentavos)?.let { aviso ->
                     Text(text = aviso, style = FrilaTipo.apoio, color = cores.tintaSuave)
                 }
+                ParaComparar(tabelaParaComparar, item.funcaoId, item.inicio, item.fim, acoes.aoAbrirFonte)
             }
             CampoDeTexto(
                 valor = item.posicoes,
