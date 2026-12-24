@@ -77,7 +77,7 @@ private actor FilaDeAcoesMemoria: FilaDeAcoes {
         #expect(folha.contaComoFalta)
         #expect(folha.aviso.hasPrefix("Faltam 10 h para o início."))
 
-        folha.motivo = .saude
+        folha.motivo = .imprevistoPessoal
         await folha.confirmar()
 
         let resultado = try #require(viewModel.desfechoDoCancelamento)

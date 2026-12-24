@@ -32,7 +32,6 @@ public enum AlvoDoCancelamento: Equatable, Sendable {
 /// livre. O dicionário é do app: o contrato recebe texto, não código.
 public enum MotivoDeCancelamento: String, CaseIterable, Identifiable, Sendable {
     // Profissional
-    case saude
     case imprevistoPessoal
     case deslocamento
     case outroCompromisso
@@ -48,7 +47,7 @@ public enum MotivoDeCancelamento: String, CaseIterable, Identifiable, Sendable {
 
     public static func opcoes(para lado: LadoDoCancelamento) -> [MotivoDeCancelamento] {
         switch lado {
-        case .profissional: [.saude, .imprevistoPessoal, .deslocamento, .outroCompromisso, .outro]
+        case .profissional: [.imprevistoPessoal, .deslocamento, .outroCompromisso, .outro]
         case .contratante: [.movimentoMenor, .posicaoPreenchidaFora, .mudancaDePlanos, .problemaNoLocal, .outro]
         }
     }
@@ -179,6 +178,9 @@ public final class CancelamentoViewModel: Identifiable {
         if case .vaga = alvo { return false }
         return !turnoJaComecou
     }
+
+    /// Quem desiste do turno precisa saber, antes de escolher, que a casa vê o motivo e o que for escrito.
+    public var avisoDeQuemLe: String? { lado == .profissional ? TextosDoCancelamento.aCasaVeOMotivo : nil }
 
     /// O aviso que a folha mostra antes do toque: muda com a antecedência e com o lado.
     public var aviso: String {
