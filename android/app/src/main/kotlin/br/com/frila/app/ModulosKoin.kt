@@ -558,6 +558,9 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         val coordenadorDeLogout = get<CoordenadorDeLogout>()
         val contaAtual = { contaDaSessaoParaTelemetria(coordenadorDeLogout.obterSessao()) }
         val conta = contaAtual()
+        // Lido já: quando a exclusão termina, a sessão pode não estar mais aqui (o 401 de uma conta excluída a apaga).
+        val emailDaConta = coordenadorDeLogout.obterSessao()?.accessToken?.let(ServicoAutenticacao::extrairEmailDoJwt)
+        val aparelhosLembrados = get<ArmazenamentoDeDispositivo>()
         val marcas = get<MarcasDaConta>()
         // O 401 de uma conta já excluída apaga a sessão guardada antes de a conferência rodar: o token do envio fica para ela.
         var tokenDoEnvio: String? = null
@@ -569,7 +572,11 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
                 servicoPerfil.excluirConta(conta ?: throw SessaoDaExclusaoMudou())
             },
             conferirConta = { (tokenDaConta() ?: tokenDoEnvio)?.let { servicoPerfil.conferirConta(it) } ?: SituacaoDaConta.DESCONHECIDA },
-            aoConcluir = { conta?.let(coordenadorDeLogout::encerrarContaExcluida) },
+            aoConcluir = {
+                // Nada da conta excluída fica no aparelho, nem o "lembrar este aparelho", que a saída comum preserva. Só o dela.
+                emailDaConta?.let(aparelhosLembrados::removerToken)
+                conta?.let(coordenadorDeLogout::encerrarContaExcluida)
+            },
             outraContaNoAparelho = { contaAtual().let { it != null && it != conta } },
             // Só lê, para a tela listar os turnos futuros que a exclusão cancela: do profissional, ou das casas do contratante.
             consultarTurnos = { consultarTurnosDaConta(servicoConta, servicoTurnos, servicoMembros, servicoVagas) },
