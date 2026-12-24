@@ -5,7 +5,7 @@ import { textos } from "../../textos/pt-BR";
 const r = textos.publico.rodape;
 const classeDoLink = "inline-flex min-h-11 items-center underline underline-offset-4";
 
-/** Rodapé das páginas públicas. "Regras da Comunidade" ainda não entra. */
+/** Rodapé das páginas públicas. */
 export function RodapePublico({ linkDaAppStore }: { linkDaAppStore: string | null }) {
   return (
     <footer className="mt-8 flex flex-col gap-3 border-t border-borda pt-6 text-sm">
@@ -27,6 +27,9 @@ export function RodapePublico({ linkDaAppStore }: { linkDaAppStore: string | nul
         </a>
         <a href="https://frilabr.com/privacidade" className={classeDoLink}>
           {r.privacidade}
+        </a>
+        <a href="https://frilabr.com/comunidade" className={classeDoLink}>
+          {r.comunidade}
         </a>
         {linkDaAppStore ? (
           <a href={linkDaAppStore} className={classeDoLink}>
