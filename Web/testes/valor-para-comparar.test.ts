@@ -60,7 +60,7 @@ const LADOS = {
     desenhar: (loaderData: object, valores?: object) => html(PublicarVaga, loaderData, valores && { erros: {}, valores: { ...VAGA, ...valores }, chave: CHAVE }),
   },
   "Publicar escala": {
-    abrir: () => abrirEscala(argumentos(`/painel/publicar-escala?casa=${CASA}`)),
+    abrir: () => abrirEscala(argumentos(`/painel/escala?casa=${CASA}`)),
     desenhar: (loaderData: object, valores?: object) =>
       html(PublicarEscala, loaderData, valores && { erros: { evento: {}, itens: [{}] }, valores: { nome: "Festa", data: "2027-01-10", itens: [{ ...VAGA, ...valores }] }, chave: CHAVE, versao: "1" }),
   },
@@ -266,7 +266,7 @@ async function montar(tela: unknown, loaderData: object, actionData?: object) {
 it("escala: cada vaga tem o seu bloco, com a sua função e a sua duração", async () => {
   servidor();
   const itens = [VAGA, { ...VAGA, funcao_id: HOSTESS }, { ...VAGA, funcao_id: MAITRE, fim: "03:00" }];
-  const pagina = html(PublicarEscala, await abrirEscala(argumentos(`/painel/publicar-escala?casa=${CASA}`)), { erros: { evento: {}, itens: [{}, {}, {}] }, valores: { nome: "", data: "", itens }, chave: CHAVE, versao: "1" });
+  const pagina = html(PublicarEscala, await abrirEscala(argumentos(`/painel/escala?casa=${CASA}`)), { erros: { evento: {}, itens: [{}, {}, {}] }, valores: { nome: "", data: "", itens }, chave: CHAVE, versao: "1" });
   const [, primeira = "", segunda = "", terceira = ""] = pagina.split("<legend class=\"px-1");
   expect(partes(primeira)).toHaveLength(4);
   expect(bloco(segunda)).toBeNull();
@@ -275,7 +275,7 @@ it("escala: cada vaga tem o seu bloco, com a sua função e a sua duração", as
 
 it("escala, com JavaScript: mexer numa vaga não muda o bloco da outra", async () => {
   servidor();
-  const loaderData = await abrirEscala(argumentos(`/painel/publicar-escala?casa=${CASA}`));
+  const loaderData = await abrirEscala(argumentos(`/painel/escala?casa=${CASA}`));
   const tela = await montar(PublicarEscala, loaderData, { erros: { evento: {}, itens: [{}, {}] }, valores: { nome: "", data: "", itens: [VAGA, VAGA] }, chave: CHAVE, versao: "1" });
   await tela.mudar("vagas.1.funcao_id", MAITRE);
   await tela.mudar("vagas.1.fim", "03:00");
@@ -342,7 +342,7 @@ describe("nada depende da tabela", () => {
       api.GET.mockClear();
       for (const valor of ["40", "178", "178,50", "2.500"]) {
         await enviarVaga(argumentos("/painel/publicar", { casa: CASA, chave: CHAVE, ...campos, valor })).catch(() => {});
-        await enviarEscala(argumentos("/painel/publicar-escala", { casa: CASA, chave: CHAVE, nome: "Festa", data: "2027-01-10", itens: "1", ...Object.fromEntries(Object.entries({ ...campos, valor }).map(([campo, v]) => [`vagas.0.${campo}`, v])) }));
+        await enviarEscala(argumentos("/painel/escala", { casa: CASA, chave: CHAVE, nome: "Festa", data: "2027-01-10", itens: "1", ...Object.fromEntries(Object.entries({ ...campos, valor }).map(([campo, v]) => [`vagas.0.${campo}`, v])) }));
       }
       expect(pedidas()).toHaveLength(0);
       return JSON.stringify([api.POST.mock.calls.map(([rota, pedido]) => [rota, pedido.body]), api.GET.mock.calls.map(([rota]) => rota)]);
