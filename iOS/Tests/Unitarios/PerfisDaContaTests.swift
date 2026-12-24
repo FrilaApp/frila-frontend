@@ -157,6 +157,7 @@ struct PerfisDaContaTests {
         let padrao = EnderecosOficiais.padrao
         #expect(padrao.termosDeUso.absoluteString == "https://frilabr.com/termos")
         #expect(padrao.politicaDePrivacidade.absoluteString == "https://frilabr.com/privacidade")
+        #expect(padrao.regrasDaComunidade.absoluteString == "https://frilabr.com/comunidade")
         #expect(padrao.emailSuporte == "suporte@frilabr.com")
         #expect(padrao.urlSuporte?.absoluteString == "mailto:suporte@frilabr.com")
         #expect(padrao.urlSuporte?.scheme == "mailto")

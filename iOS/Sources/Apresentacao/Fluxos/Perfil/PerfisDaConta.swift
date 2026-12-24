@@ -15,6 +15,7 @@ enum TextosPerfilConta {
     static let prazoSuporte = String(localized: "Respondemos o mais breve possível, com triagem em até 5 dias úteis.", bundle: bundleApresentacao)
     static let termos = String(localized: "Termos de uso", bundle: bundleApresentacao)
     static let privacidade = String(localized: "Política de privacidade", bundle: bundleApresentacao)
+    static let comunidade = String(localized: "Regras da Comunidade", bundle: bundleApresentacao)
     static let licencas = String(localized: "Licenças de terceiros", bundle: bundleApresentacao)
     static let exportar = String(localized: "Exportar meus dados", bundle: bundleApresentacao)
     static let excluir = String(localized: "Excluir conta", bundle: bundleApresentacao)
@@ -878,6 +879,8 @@ public struct TelaAjudaPerfil: View {
                         .accessibilityIdentifier("perfil-termos")
                     linkExterno(TextosPerfilConta.privacidade, destino: enderecos.politicaDePrivacidade)
                         .accessibilityIdentifier("perfil-privacidade")
+                    linkExterno(TextosPerfilConta.comunidade, destino: enderecos.regrasDaComunidade)
+                        .accessibilityIdentifier("perfil-comunidade")
                     FrilaLinhaDeOpcao(titulo: TextosPerfilConta.licencas, remate: .navega) { abrirLicencas = true }
                         .accessibilityIdentifier("perfil-licencas")
                 }
