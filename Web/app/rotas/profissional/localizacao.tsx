@@ -3,8 +3,11 @@
  * Vai ao servidor só a distância em metros até o local da vaga, nunca a coordenada (minimização da LGPD).
  * Sem JavaScript o campo vai vazio, e o servidor decide. Com ele, a chegada sem posição só sai se a pessoa escolher.
  */
-import { type ComponentProps, useRef, useState } from "react";
-import { Form, useSubmit } from "react-router";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Form, useNavigation, useSubmit } from "react-router";
+
+import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 
 export type Ponto = { latitude: number; longitude: number };
 
@@ -31,9 +34,9 @@ export type SemPosicao = "permissao" | "sem_sinal" | "imprecisa" | "sem_endereco
 /**
  * Mede a distância neste toque. Prazo total de 10 s (o do navegador e o nosso são o mesmo): o que vier primeiro responde,
  * uma vez só. A primeira leitura do navegador costuma vir grosseira: enquanto houver prazo, espera uma melhor, e para de
- * ler assim que responde.
+ * ler assim que responde. `null`: a pessoa cancelou ou saiu da tela, e o que chegar depois não vale.
  */
-function lerDistanciaAte(destino: Ponto): Promise<number | SemPosicao> {
+function lerDistanciaAte(destino: Ponto, parar: AbortSignal): Promise<number | SemPosicao | null> {
   return new Promise((resolver) => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
       resolver("sem_sinal");
@@ -44,7 +47,7 @@ function lerDistanciaAte(destino: Ponto): Promise<number | SemPosicao> {
     let respondeu = false;
     let acompanhando: number | null = null;
     let semResposta: SemPosicao = "sem_sinal";
-    const responder = (resultado: number | SemPosicao) => {
+    const responder = (resultado: number | SemPosicao | null) => {
       if (respondeu) return;
       respondeu = true;
       clearTimeout(desistir);
@@ -52,6 +55,7 @@ function lerDistanciaAte(destino: Ponto): Promise<number | SemPosicao> {
       resolver(resultado);
     };
     const desistir = setTimeout(() => responder(semResposta), PRAZO_DA_LOCALIZACAO_MS);
+    parar.addEventListener("abort", () => responder(null), { once: true });
     const receber = ({ coords }: GeolocationPosition) => {
       if (respondeu) return;
       if (!(coords.accuracy > PRECISAO_MAXIMA_M)) {
@@ -77,21 +81,45 @@ export type ExigePosicao = { avisos: Record<SemPosicao, string>; longe?: { limit
  * Formulário de presença: no envio, mede a distância e preenche `distancia_m`. Um envio por vez: enquanto lê ou envia,
  * os botões ficam inertes e outro toque é ignorado (o envio nativo é sempre barrado). A distância é sempre a da
  * leitura deste toque: o campo é zerado antes de ler, então nada de metros de uma leitura anterior. Sem `exigePosicao`
- * (o código da casa), a falta de posição vai como campo vazio, e o servidor decide.
+ * (o código da casa), a falta de posição vai como campo vazio, e o servidor decide. Enquanto lê, dá para cancelar; quem
+ * sai da tela no meio não registra nada sem ver. `focoNaRecusa`: a resposta que recusou o envio e o `id` do campo que
+ * recebe o foco.
  */
 export function FormularioDePresenca({
   destino,
   textoLendo,
+  textoCancelar,
   exigePosicao,
+  focoNaRecusa,
   children,
   ...props
-}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; exigePosicao?: ExigePosicao }) {
+}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; textoCancelar: string; exigePosicao?: ExigePosicao; focoNaRecusa?: { resposta: unknown; campo: string } }) {
   const enviar = useSubmit();
   const campo = useRef<HTMLInputElement>(null);
-  // `true`: lendo ou enviando. Número (longe, em metros) ou motivo: nada saiu, e a tela diz por quê.
-  const [leitura, setLeitura] = useState<boolean | number | SemPosicao>(false);
-  const ocupado = leitura === true;
+  const emCurso = useRef<AbortController>(undefined);
+  // `true`: lendo. Número (longe, em metros) ou motivo: nada saiu, e a tela diz por quê.
+  const [leitura, setLeitura] = useState<boolean | "enviando" | number | SemPosicao>(false);
+  const ocupado = leitura === true || leitura === "enviando";
+  // Um link tocado, com a tela nova ainda carregando. Com `formData` é outro formulário desta tela, e a leitura segue.
+  const navegacao = useNavigation();
+  const saindo = navegacao.state === "loading" && !navegacao.formData;
+  useEffect(() => {
+    if (saindo) emCurso.current?.abort();
+  }, [saindo]);
+  useEffect(() => () => emCurso.current?.abort(), []);
+  // A resposta chega com o formulário ainda inerte, e campo inerte não recebe foco. Uma vez por resposta: cancelar uma
+  // leitura seguinte devolve o foco ao botão, e não ao campo.
+  const jaFocada = useRef<unknown>(false);
+  const recusa = focoNaRecusa?.resposta;
+  const idDoCampo = focoNaRecusa?.campo;
+  useEffect(() => {
+    if (!recusa || !idDoCampo || ocupado || jaFocada.current === recusa) return;
+    jaFocada.current = recusa;
+    const alvo = document.getElementById(idDoCampo);
+    if (alvo) focarNoMeioDaTela(alvo);
+  }, [recusa, idDoCampo, ocupado]);
   const mandar = async (formulario: HTMLFormElement | null, metros: number | null) => {
+    setLeitura("enviando");
     if (campo.current) campo.current.value = metros === null ? "" : String(metros);
     await enviar(formulario);
   };
@@ -109,10 +137,13 @@ export function FormularioDePresenca({
         }
         const formulario = evento.currentTarget;
         if (campo.current) campo.current.value = "";
+        const controle = new AbortController();
+        emCurso.current = controle;
         setLeitura(true);
-        let depois: boolean | number | SemPosicao = false;
-        void lerDistanciaAte(destino)
+        let depois: false | number | SemPosicao = false;
+        void lerDistanciaAte(destino, controle.signal)
           .then(async (resultado) => {
+            if (resultado === null) return;
             const metros = typeof resultado === "number" ? resultado : null;
             if (exigePosicao && (metros === null || metros > (exigePosicao.longe?.limiteM ?? Infinity))) depois = resultado;
             else await mandar(formulario, metros);
@@ -121,9 +152,9 @@ export function FormularioDePresenca({
       }}
     >
       <input ref={campo} type="hidden" name="distancia_m" defaultValue="" />
-      {ocupado ? <p role="status">{textoLendo}</p> : null}
+      {leitura === true ? <p role="status">{textoLendo}</p> : null}
       {/* Antes do botão que a pessoa tocou, para não cair abaixo da dobra. */}
-      {exigePosicao && typeof leitura !== "boolean" ? (
+      {exigePosicao && typeof leitura !== "boolean" && leitura !== "enviando" ? (
         <div role="alert" className="flex flex-col gap-3 font-semibold">
           <p>{typeof leitura === "number" ? exigePosicao.longe?.aviso.replace("{metros}", leitura.toLocaleString("pt-BR")) : exigePosicao.avisos[leitura]}</p>
           {exigePosicao.semLocalizacao ? (
@@ -131,7 +162,6 @@ export function FormularioDePresenca({
               type="button"
               className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold"
               onClick={(evento) => {
-                setLeitura(true);
                 // Sem a distância que a tela mostrou: ela é de uma leitura que pode já não valer, ou que errou.
                 void mandar(evento.currentTarget.form, null).finally(() => setLeitura(false));
               }}
@@ -144,6 +174,22 @@ export function FormularioDePresenca({
       <div inert={ocupado} className="contents">
         {children}
       </div>
+      {/* Embaixo do botão tocado: em cima, um toque duplo com pressa cairia aqui e cancelaria. */}
+      {leitura === true ? (
+        <button
+          type="button"
+          className="min-h-11 self-center px-4 font-semibold underline underline-offset-4"
+          onClick={(evento) => {
+            const formulario = evento.currentTarget.form;
+            emCurso.current?.abort();
+            // Este botão some: o foco volta ao do envio, que só o aceita depois de a tela destravar.
+            flushSync(() => setLeitura(false));
+            formulario?.querySelector<HTMLButtonElement>("button[type=submit]")?.focus();
+          }}
+        >
+          {textoCancelar}
+        </button>
+      ) : null}
     </Form>
   );
 }

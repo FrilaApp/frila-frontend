@@ -89,6 +89,19 @@ it("código bloqueado por tentativas: esperar não traz o botão, porque registr
   expect(tela.ofereceDeNovo()).toBe(false);
 });
 
+it.each(["sem_localizacao", "fora_do_raio", "codigo_invalido"] as const)("%s duas vezes seguidas: o aviso é um elemento novo, para o leitor de tela anunciar de novo", async (presenca) => {
+  const tela = await montar({ presenca });
+  const aviso = () => tela.corpo.querySelector('[id="erro-do-codigo"]') as No;
+  const primeiro = aviso();
+  expect(primeiro.textContent).toBe(t.presenca[presenca]);
+  // A tela atualizou sem resposta nova: nada a anunciar.
+  await tela.passar(1000);
+  expect(aviso()).toBe(primeiro);
+  await tela.responder({ presenca });
+  expect(aviso().textContent).toBe(t.presenca[presenca]);
+  expect(aviso()).not.toBe(primeiro);
+});
+
 it("o campo do código segura o sétimo número", async () => {
   const { corpo } = await montar();
   const campo = corpo.querySelector('[id="codigo"]') as No;
