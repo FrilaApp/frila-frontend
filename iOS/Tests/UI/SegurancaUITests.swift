@@ -205,6 +205,10 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertFalse(enviar.exists && enviar.frame.intersects(relato.frame), "o botão não cobre o relato: \(medida)")
 
         // Sem fechar o teclado dá para chegar ao botão e enviar.
+        for n in 0..<6 {
+            print("ARRASTO \(n) ax5=\(ax5): \(enviar.frame)")
+            trazerAcimaDoRodape(enviar, rodape: teclado, em: app, tentativas: 1)
+        }
         trazerAcimaDoRodape(enviar, rodape: teclado, em: app, tentativas: 15)
         esperarParar(enviar)
         capturar("\(nome)-botao", em: app)
