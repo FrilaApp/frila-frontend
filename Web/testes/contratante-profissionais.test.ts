@@ -359,11 +359,15 @@ describe("profissionais da casa: quem abre e a chave", () => {
     expect(semChave).not.toContain("/casa/profissionais");
   });
 
-  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
+  it("no wrangler.jsonc: ligada no teste e em producao, onde é a única chave ligada", () => {
     const semComentarios = textoDoWrangler.replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
     const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
     expect(config.vars.PROFISSIONAIS_DA_CASA).toBe("ligado");
-    expect(config.env.producao.vars).not.toHaveProperty("PROFISSIONAIS_DA_CASA");
+    const { vars } = config.env.producao;
+    // Pela lista inteira, e não chave por chave: uma nova, ligada em producao por engano, também falha aqui.
+    expect(Object.keys(vars).filter((nome) => vars[nome] === "ligado")).toEqual(["PROFISSIONAIS_DA_CASA"]);
+    // As outras ficam ausentes, e não só com outro valor.
+    for (const nome of ["AVISO_BLOQUEIO_COM_TURNO", "GOOGLE_ENTRAR", "APPLE_ENTRAR", "FOTO_ENVIAR", "PARAR_DE_PROCURAR"]) expect(vars).not.toHaveProperty(nome);
   });
 });
 
