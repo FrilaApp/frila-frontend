@@ -182,7 +182,7 @@ export const textos = {
       email_invalido: "Confira o e-mail: ele parece incompleto.",
       conta_demo: "Esta conta usa apenas o modo demonstração.",
       codigo_incompleto: "O código tem 6 dígitos.",
-      codigo_invalido: "Código errado ou vencido. Confira ou peça outro.",
+      codigo_invalido: "Código errado, vencido ou já usado. Confira ou peça outro.",
       desafio_expirado: "O código expirou. Peça um novo código.",
       desafio_ja_usado: "Este código já foi utilizado. Peça um novo código.",
       limite: "Muitas tentativas. Espere um minuto e tente de novo.",
@@ -209,7 +209,7 @@ export const textos = {
     erros: {
       email_invalido: "Confira o e-mail: ele parece incompleto.",
       codigo_incompleto: "O código tem 6 dígitos.",
-      codigo_invalido: "Código errado ou vencido. Confira ou peça outro.",
+      codigo_invalido: "Código errado, vencido ou já usado. Confira ou peça outro.",
       desafio_expirado: "O código expirou. Peça um novo código.",
       desafio_ja_usado: "Este código já foi utilizado. Peça um novo código.",
       limite: "Muitas tentativas. Espere um minuto e tente de novo.",
