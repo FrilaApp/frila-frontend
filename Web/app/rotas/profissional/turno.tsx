@@ -32,6 +32,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const turno = leitura.turnos.find((item) => item.id === params.turnoId);
   if (!turno) return data({ estado: "nao_encontrado" as const, turno: null }, { status: 404 });
   const confirmado = turno.estado === "confirmada";
+  const comecou = Date.now() >= Date.parse(turno.vaga.inicio_em);
+  const faltaSair = turno.checkin_em !== null && turno.checkout_em === null && turno.estado !== "cancelada";
   return {
     estado: "ok" as const,
     turno: {
@@ -57,7 +59,9 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       // Até o fim previsto, como no app do iPhone: depois dele o servidor recusa o toque.
       podeChegarDeNovo: confirmado && turno.checkin_em !== null && turno.checkout_em === null && turno.verificacao === "pendente" && Date.now() <= Date.parse(turno.vaga.fim_em),
       verificado: turno.verificacao === "verificado",
-      podeEncerrar: turno.checkin_em !== null && turno.checkout_em === null && turno.estado !== "cancelada",
+      // A saída só vale do início em diante: antes dele, um toque encerrava o turno sem a pessoa ter trabalhado.
+      podeEncerrar: faltaSair && comecou,
+      encerraDepois: faltaSair && !comecou,
       saiu: turno.checkout_em !== null,
       podeAvaliar: turno.pode_avaliar,
       // Ausente não é o mesmo que nulo (contrato): só mostra a resposta quando ela veio.
@@ -188,7 +192,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               </>
             ) : null}
           </dl>
-          {turno.podeChegar || turno.precisaDoCodigo || turno.podeEncerrar ? (
+          {turno.podeChegar || turno.precisaDoCodigo || turno.podeEncerrar || turno.encerraDepois ? (
             <section className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
               <h2 className="font-semibold">{t.presencaTitulo}</h2>
               <p className="text-sm text-tinta-suave">{t.sobreALocalizacao}</p>
@@ -253,14 +257,22 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 </FormularioDePresenca>
               ) : null}
               {turno.verificado ? <p>{t.presencaConfirmada}</p> : null}
+              {turno.encerraDepois ? <p className="text-sm">{t.encerrarDepois}</p> : null}
+              {/* `<details>` pede a confirmação também sem JavaScript: abrir mostra o que acontece, fechar desiste. */}
               {turno.podeEncerrar ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao}>
-                  <input type="hidden" name="intencao" value="encerrar" />
-                  <input type="hidden" name="turno_id" value={turno.id} />
-                  <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>
-                    {enviando ? t.enviando : t.encerrar}
-                  </button>
-                </FormularioDePresenca>
+                <details>
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-center rounded-controle border border-borda bg-superficie px-6 text-lg font-bold [&::-webkit-details-marker]:hidden">
+                    {t.encerrar}
+                  </summary>
+                  <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} className="flex flex-col gap-3 pt-3">
+                    <input type="hidden" name="intencao" value="encerrar" />
+                    <input type="hidden" name="turno_id" value={turno.id} />
+                    <p id="regra-do-encerrar">{t.regraDoEncerrar}</p>
+                    <button type="submit" disabled={enviando} aria-describedby="regra-do-encerrar" className={classeDoBotaoSecundario}>
+                      {enviando ? t.enviando : t.encerrarAgora}
+                    </button>
+                  </FormularioDePresenca>
+                </details>
               ) : null}
             </section>
           ) : null}

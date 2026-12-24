@@ -161,6 +161,9 @@ export const profissional = {
     ajudaDaNovaChegada: "Tocou em Cheguei longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código.",
     chegarDeNovo: "Registrar a chegada de novo",
     encerrar: "Encerrar o turno",
+    regraDoEncerrar: "Registra a sua saída agora. Não dá para desfazer.",
+    encerrarAgora: "Sim, encerrar agora",
+    encerrarDepois: "O turno ainda não começou. Depois do início, abra esta tela de novo para encerrar.",
     presencaConfirmada: "Presença confirmada.",
     saidaRegistrada: "Saída registrada.",
     presenca: {
@@ -169,6 +172,8 @@ export const profissional = {
       verificada: "Presença confirmada.",
       saida: "Saída registrada. Bom descanso!",
       fora_da_janela: "Fora do horário do turno: a presença vale de 1 hora antes do início até o fim.",
+      saida_antes_do_inicio: "O turno ainda não começou. Você pode encerrar a partir do horário de início.",
+      saida_fora_da_janela: "Fora do horário: a saída vale do início do turno até 1 hora depois do fim.",
       turno_cancelado: "Este turno foi cancelado.",
       sem_localizacao: "Não deu para ler a sua localização. Libere a localização e tente de novo, ou peça à casa para confirmar a sua presença.",
       fora_do_raio: "Você ainda está longe do local. Chegue mais perto e tente de novo.",
