@@ -58,7 +58,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     cancelada: endereco.searchParams.get("cancelada") === "1",
     // Com a presença de alguém confirmada, o servidor que tem "Parar de procurar" recusa cancelar a vaga inteira.
     podeCancelar: podeCancelarVaga(vaga, agora) && !(pararDeProcurarLigado() && vaga.lista.some((posicao) => posicao.verificacao === "verificado")),
-    podeParar: pararDeProcurarLigado() && podePararDeProcurar(vaga, agora),
+    podeParar: pararDeProcurarLigado() && podePararDeProcurar(vaga),
     // Uma chave por formulário de republicação: o reenvio devolve a mesma vaga nova.
     chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID(), publicar: crypto.randomUUID() },
   } as const;
