@@ -205,7 +205,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
                 <p className="text-tinta-suave">
                   {preencher(t.turnosRealizados, { n: candidato.turnosRealizados })}
                   {candidato.comparecimento
-                    ? ` · ${preencher(t.comparecimento, { porcento: candidato.comparecimento.porcento, n: candidato.comparecimento.considerados })}`
+                    ? ` · ${preencher(candidato.comparecimento.considerados === 1 ? t.comparecimentoUm : t.comparecimento, { porcento: candidato.comparecimento.porcento, n: candidato.comparecimento.considerados })}`
                     : null}
                 </p>
                 <p className="text-sm text-tinta-suave">{preencher(t.chegouEm, { quando: candidato.chegouEm })}</p>
