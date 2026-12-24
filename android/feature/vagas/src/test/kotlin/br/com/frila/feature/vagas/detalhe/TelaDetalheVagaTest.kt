@@ -38,6 +38,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -710,13 +711,26 @@ class TelaDetalheVagaTest {
 
     // ── A leitura de detalhe_vaga ao abrir pelo feed (DLjTVc2e) ───────────────────────────────────────────────────────
 
+    @Volatile private var leituraRespondida = false
+
     private fun viewModelQueLeODetalhe(resposta: String, status: HttpStatusCode = HttpStatusCode.OK): DetalheVagaViewModel {
         val cliente = ClienteSupabase(
             baseUrl = "https://frila.supabase.co",
             apiKey = "chave-teste",
-            engine = MockEngine { respond(resposta, status, headersOf(HttpHeaders.ContentType, "application/json")) },
+            engine = MockEngine { leituraRespondida = true; respond(resposta, status, headersOf(HttpHeaders.ContentType, "application/json")) },
         )
-        return DetalheVagaViewModel(vaga = criarVaga(), servicoVagas = ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Unconfined))
+        return DetalheVagaViewModel(vaga = criarVaga(), servicoVagas = ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Main + leitura))
+    }
+
+    /** O trabalho do view model, em `Dispatchers.Main` como no app: a resposta do Ktor muda a tela na thread principal, não na dele. */
+    private val leitura = SupervisorJob()
+
+    /** Espera a leitura terminar, com ou sem erro, em vez de esperar um texto ou um tempo fixo. */
+    private fun esperarALeitura() {
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { compose.waitForIdle(); leitura.children.none() }
+        assertTrue("a leitura do detalhe não chegou ao servidor", leituraRespondida)
+        compose.waitForIdle()
     }
 
     @Test
@@ -727,7 +741,7 @@ class TelaDetalheVagaTest {
         // Na hora: o que o feed trouxe.
         compose.onNodeWithText("Bar do Zé").assertIsDisplayed()
         // Depois da leitura: o que a lista não traz.
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        esperarALeitura()
         compose.onNode(hasText("Quem recebe: Procure a gerente no balcão")).performScrollTo().assertIsDisplayed()
         compose.onNode(hasText("Observações: Chegar 15 minutos antes")).performScrollTo().assertIsDisplayed()
         compose.onNode(hasText("Traje: Camisa preta")).assertExists()
@@ -740,9 +754,7 @@ class TelaDetalheVagaTest {
             // Falha de rede/servidor (um 404 agora diz que a vaga não está mais disponível: item 160).
             FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"erro_interno","message":"x"}""", HttpStatusCode.InternalServerError)) }
         }
-        compose.waitForIdle()
-        Thread.sleep(300)
-        compose.waitForIdle()
+        esperarALeitura()
 
         compose.onNodeWithText("Bar do Zé").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().size)
@@ -825,7 +837,7 @@ class TelaDetalheVagaTest {
         compose.setContent {
             FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"nao_encontrado","message":"x"}""", HttpStatusCode.NotFound)) }
         }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().isNotEmpty() }
+        esperarALeitura()
 
         compose.onNodeWithText("Esta vaga não está mais disponível.").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
@@ -835,8 +847,9 @@ class TelaDetalheVagaTest {
     fun `200 com a vaga encerrada mostra o aviso e esconde o botao`() {
         val json = ClienteSupabase.jsonFrila.encodeToString(br.com.frila.core.rede.VagaDto.serializer(), vagaDoServidor(estado = "encerrada"))
         compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe(json)) } }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().isNotEmpty() }
+        esperarALeitura()
 
+        compose.onNodeWithText("Esta vaga não está mais disponível.").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
 
@@ -845,9 +858,7 @@ class TelaDetalheVagaTest {
         compose.setContent {
             FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"erro_interno","message":"x"}""", HttpStatusCode.InternalServerError)) }
         }
-        compose.waitForIdle()
-        Thread.sleep(300)
-        compose.waitForIdle()
+        esperarALeitura()
 
         assertEquals(0, compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().size)
         compose.onNodeWithText("Candidatar-se").assertExists()
@@ -857,8 +868,9 @@ class TelaDetalheVagaTest {
     fun `vaga disponivel (publicada com posicao aberta) nao mostra o aviso e o botao segue`() {
         val json = ClienteSupabase.jsonFrila.encodeToString(br.com.frila.core.rede.VagaDto.serializer(), vagaDoServidor())
         compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe(json)) } }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        esperarALeitura()
 
+        assertTrue(compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty())
         assertEquals(0, compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().size)
         compose.onNodeWithText("Candidatar-se").assertExists()
     }
