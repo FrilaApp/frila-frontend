@@ -13,6 +13,9 @@ object RegraDePresenca {
     /** O servidor recusa o check-out recebido depois de `fim_em + 60 min`, sem tolerância (0.2.83). */
     val JANELA_DO_CHECKOUT_DEPOIS_DO_FIM: Duration = Duration.ofMinutes(60)
 
+    /** Por quanto tempo a chegada no local deixa a casa gerar o código (900 s no servidor, 0.2.68). */
+    val VALIDADE_DA_CHEGADA: Duration = Duration.ofMinutes(15)
+
     sealed interface DecisaoDoEnvioDoCodigo {
         data object Liberado : DecisaoDoEnvioDoCodigo
 
