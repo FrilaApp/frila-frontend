@@ -29,7 +29,7 @@ type Cena = { posicoes: unknown[]; comeca?: number; acaba?: number; estado?: str
 
 function servidor({ posicoes, comeca = 5, acaba = 9, estado = "publicada", parou = null, origem }: Cena) {
   const vaga = { id: VAGA, funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: daqui(comeca), fim_em: daqui(acaba), valor_centavos: 15000, origem };
-  const vagas = [{ vaga, modo: "urgencia", estado, oculta: false, alerta_vaga_vazia: false, candidatos_pendentes: 0, posicoes, busca_encerrada_em: parou }];
+  const vagas = [{ vaga, modo: "urgencia", estado, oculta: false, alerta_vaga_vazia: true, candidatos_pendentes: 0, posicoes, busca_encerrada_em: parou }];
   const turno = { id: TURNO, posicao_id: POSICAO, vaga: { ...vaga, estabelecimento: { nome: "Bar" } }, contraparte: { id: "p1", nome: "Ana" }, valor_acordado_centavos: 15000, estado: "confirmada", checkin_em: null, checkout_em: null, verificacao: "pendente", confirmado_em: daqui(comeca - 20), pode_avaliar: false };
   const chamada = { id: crypto.randomUUID(), vaga_id: VAGA, estabelecimento_id: CASA, outra_parte: { nome: "Bia" }, funcao: { nome: "garçom" }, inicio_em: vaga.inicio_em, fim_em: vaga.fim_em, valor_centavos: 15000, estado: "cancelada", criada_em: daqui(-1), expira_em: daqui(1) };
   api.GET.mockImplementation(async (rota: string, opcoes?: { params?: { query?: { estado?: string } } }) => {
@@ -115,7 +115,7 @@ it("depois de parar, o painel e a vaga dizem, e nada oferece procurar de novo", 
   const vaga = abrir(VagaDaCasa, await carregarVaga(pedido()));
   for (const tela of [painel, vaga]) {
     expect(tela.split(PAROU)).toHaveLength(2);
-    expect(tela).not.toMatch(/Chamar outra pessoa|Publicar para todos/);
+    expect(tela).not.toMatch(/Chamar outra pessoa|Publicar para todos|ainda tem lugar vazio/);
   }
   // A chamada fechada junto não vira vaga nova pela lista de chamadas.
   const { itens } = await carregarChamadas(argumentos(`/casa/chamadas?casa=${CASA}`));

@@ -128,7 +128,7 @@ export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[]
         naoOferecida,
         buscaEncerrada: buscaEncerrou(item),
         oculta: item.oculta,
-        alertaVagaVazia: item.alerta_vaga_vazia && !naoOferecida,
+        alertaVagaVazia: item.alerta_vaga_vazia && !naoOferecida && !buscaEncerrou(item),
         candidatosPendentes: item.candidatos_pendentes,
         posicoes: item.posicoes.filter((posicao) => posicao.estado !== "cancelada").length,
         ocupadas,
