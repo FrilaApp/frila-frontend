@@ -198,13 +198,30 @@ export function podePararDeProcurar(vaga: Pick<VagaNaTela, "buscaEncerrada" | "e
   return !vaga.buscaEncerrada && vaga.emOferta !== null && vaga.emOferta > 0;
 }
 
+/** Só as vagas de pé no instante: o servidor devolve a que começa antes de `ate` e acaba depois de `de`. */
+function lerPainelNoInstante(api: Api | null, casaId: string, instante: string): Promise<LeituraDoPainel> {
+  const inicio = new Date(instante);
+  return lerPainel(api, casaId, inicio, { de: inicio.toISOString(), ate: new Date(inicio.getTime() + 1000).toISOString() });
+}
+
+/**
+ * O painel de onde sai o detalhe. Com a hora da vaga, lê só aquele instante: numa casa com muitos lugares, o painel inteiro
+ * leva segundos. A hora vem do endereço: se a vaga não está nela, vale a leitura inteira.
+ */
+export async function lerPainelDaVaga(api: Api | null, casaId: string, vagaId: string, inicioEm: string | null, agora: Date): Promise<LeituraDoPainel> {
+  if (inicioEm) {
+    const leitura = await lerPainelNoInstante(api, casaId, inicioEm);
+    if (leitura.estado !== "ok" || leitura.painel.vagas.some(({ vaga }) => vaga.id === vagaId)) return leitura;
+  }
+  return lerPainel(api, casaId, agora);
+}
+
 /**
  * A casa parou de procurar gente para a vaga deste turno? A lista de turnos não diz: quem diz é o painel, pedido só no
  * instante em que a vaga começa. `null`: a leitura falhou, demorou ou não trouxe a vaga. É "não sei", e não "não parou".
  */
 export async function buscaEncerradaNaVaga(api: Api | null, casaId: string, vaga: { id: string; inicio_em: string }): Promise<boolean | null> {
-  const inicio = new Date(vaga.inicio_em);
-  const leitura = await lerPainel(api, casaId, inicio, { de: inicio.toISOString(), ate: new Date(inicio.getTime() + 1000).toISOString() });
+  const leitura = await lerPainelNoInstante(api, casaId, vaga.inicio_em);
   const item = leitura.estado === "ok" ? leitura.painel.vagas.find((outra) => outra.vaga.id === vaga.id) : undefined;
   return item ? buscaEncerrou(item) : null;
 }

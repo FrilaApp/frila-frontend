@@ -5,14 +5,14 @@ import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
-import { detalheDaVaga, lerPainel, podeCancelarVaga, podePararDeProcurar } from "../../servidor/contratante/painel";
+import { detalheDaVaga, lerPainelDaVaga, podeCancelarVaga, podePararDeProcurar } from "../../servidor/contratante/painel";
 import { ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
 import { cancelarVaga, chaveDaCopia, pararDeProcurar, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
 import { apiDoUsuario, pararDeProcurarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
-import { enviandoEste, fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
+import { enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
@@ -34,7 +34,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (!casa) throw redirect("/painel");
 
   const agora = new Date();
-  const painel = await lerPainel(api, casa.id, agora);
+  const painel = await lerPainelDaVaga(api, casa.id, params.vagaId, instanteDoEndereco(endereco.searchParams.get("inicio")), agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
   if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id } as const;
   const vaga = detalheDaVaga(painel.painel, params.vagaId, agora);
@@ -76,7 +76,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   const intencao = campo("intencao") as Onde;
   const chave = campo("chave");
   const vaga = params.vagaId;
-  const aqui = `/painel/vagas/${vaga}?casa=${casaId}`;
+  const aqui = enderecoDaVaga(casaId, { id: vaga, inicioEm: new URL(request.url).searchParams.get("inicio") });
   if (!ehUuid(casaId) || !ehUuid(vaga)) return { erro: ta.erros.formularioVelho, onde: intencao };
 
   if (intencao === "cancelar") {
@@ -261,7 +261,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
               <li key={candidato.candidaturaId} className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
                 <p className="flex flex-wrap items-baseline justify-between gap-2">
                   <Link
-                    to={`/casa/profissionais/${candidato.profissionalId}?volta=${encodeURIComponent(`/painel/vagas/${vaga.id}?casa=${casaId}`)}`}
+                    to={`/casa/profissionais/${candidato.profissionalId}?volta=${encodeURIComponent(enderecoDaVaga(casaId, vaga))}`}
                     className="text-lg font-bold underline underline-offset-4"
                   >
                     {candidato.nome}

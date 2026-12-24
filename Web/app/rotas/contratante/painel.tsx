@@ -7,7 +7,7 @@ import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-am
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/painel";
-import { fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher } from "./comum";
+import { enderecoDaVaga, fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher } from "./comum";
 
 const t = textos.contratante.painel;
 
@@ -125,7 +125,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
             {grupo.vagas.map((vaga) => (
               <li key={vaga.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
                 <p className="flex flex-wrap items-baseline justify-between gap-2">
-                  <Link to={`/painel/vagas/${vaga.id}?casa=${casa.id}`} className="-my-2 py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
+                  <Link to={enderecoDaVaga(casa.id, vaga)} className="-my-2 py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
                     {vaga.funcao}
                   </Link>
                   <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.rotulo]}</span>

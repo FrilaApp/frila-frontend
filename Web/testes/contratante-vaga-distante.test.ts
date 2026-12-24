@@ -35,7 +35,7 @@ function servidor(dias: number) {
     return ok([]);
   });
 }
-const daVaga = (dados?: Record<string, string>) => ({ ...(argumentos(`/painel/vagas/${VAGA}?casa=${CASA}`, dados) as object), params: { vagaId: VAGA } }) as never;
+const daVaga = (dados?: Record<string, string>, endereco = `/painel/vagas/${VAGA}?casa=${CASA}`) => ({ ...(argumentos(endereco, dados) as object), params: { vagaId: VAGA } }) as never;
 const abrir = (tela: unknown, loaderData: unknown) =>
   renderToStaticMarkup(createElement(createRoutesStub([{ path: "/", Component: () => createElement(tela as never, { loaderData } as never) }]), { initialEntries: ["/"] }));
 
@@ -48,8 +48,9 @@ beforeEach(() => {
 it.each([13, 15, 45, 800])("vaga para daqui a %i dias: está no painel, abre e pode ser cancelada", async (dias) => {
   servidor(dias);
   const painel = abrir(Painel, await carregarPainel(argumentos("/painel")));
-  expect(painel).toContain(`href="/painel/vagas/${VAGA}?casa=${CASA}"`);
-  const vaga = abrir(VagaDaCasa, await carregarVaga(daVaga()));
+  // Pelo link que o painel dá, com a hora da vaga.
+  const link = new RegExp(`href="(/painel/vagas/${VAGA}\\?casa=${CASA}&amp;inicio=[^"]+)"`).exec(painel)?.[1]?.replaceAll("&amp;", "&") ?? "";
+  const vaga = abrir(VagaDaCasa, await carregarVaga(daVaga(undefined, link)));
   expect(vaga).toContain("Ana Fictícia");
   expect(vaga).toContain('name="intencao" value="cancelar"');
   api.POST.mockResolvedValue(ok({ vaga_id: VAGA, estado: "cancelada" }));

@@ -60,3 +60,15 @@ export function oQueFazerSemNinguem(vaga: VagaPorChamada | null): string | null 
 /** "Republicar 1 lugar" no singular, "Republicar 2 lugares" no plural: cada forma é uma frase do catálogo. */
 export const rotuloDosRestantes = (n: number) =>
   n === 1 ? textos.contratante.acoes.restantesUm : preencher(textos.contratante.acoes.restantes, { n });
+
+/** `null` para o que não é data: o texto do endereço nunca volta como veio. Sem milissegundos: o "voltar" do perfil não aceita ponto. */
+export function instanteDoEndereco(texto: string | null): string | null {
+  const instante = new Date(texto ?? "");
+  return Number.isNaN(instante.getTime()) ? null : instante.toISOString().replace(/\.\d+Z$/, "Z");
+}
+
+/** O detalhe da vaga, com a hora em que ela começa: é o que deixa a tela ler só esta vaga, e não o painel inteiro. */
+export function enderecoDaVaga(casaId: string, { id, inicioEm }: { id: string; inicioEm: string | null }): string {
+  const inicio = instanteDoEndereco(inicioEm);
+  return `/painel/vagas/${id}?casa=${casaId}${inicio ? `&inicio=${encodeURIComponent(inicio)}` : ""}`;
+}
