@@ -156,6 +156,8 @@ object TextosChamadaProfissional {
     const val RESPONSAVEL_NO_LOCAL = "Responsável no local:"
     const val VER_TURNO = "Ver meu turno"
     const val MOTIVO_TITULO = "Motivo da recusa (opcional)"
+    /** A mesma frase da web (`quemLeOMotivo`). */
+    const val MOTIVO_QUEM_LE = "A casa vê o motivo que você escolher."
     const val MOTIVO_ROTULO = "Motivo da recusa"
     const val MOTIVO_NENHUM = "Nenhum motivo específico"
     const val MOTIVO_AGENDA = "Conflito de agenda"

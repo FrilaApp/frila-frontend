@@ -70,6 +70,8 @@ object TextosPublicarVaga {
     }
     const val RATEIO = "Participa do rateio dos 10%"
     const val OBSERVACOES = "Observações"
+    /** Texto exato aprovado pelo Jurídico (pedido 20). */
+    const val OBSERVACOES_AVISO = "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto."
     const val OBSERVACOES_AJUDA = "Diga como chegar: a entrada, a portaria ou um ponto de referência."
     const val PUBLICAR = "Publicar vaga"
     const val PUBLICANDO = "Publicando…"
