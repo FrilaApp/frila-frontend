@@ -7,6 +7,9 @@ package br.com.frila.feature.perfil
 object TextosFuncoesEHorarios {
     const val TITULO = "Funções e horários"
     const val ERRO_SEM_PONTO_BASE = "Defina seu ponto base no perfil antes de salvar funções e horários."
+    /** Criação do perfil, com o ponto base nesta mesma tela (iOS: `erroSemPontoBase` e `salvarCriacao`). */
+    const val ERRO_INFORME_PONTO_BASE = "Informe o ponto base."
+    const val SALVAR_CRIACAO = "Salvar e começar"
     const val ERRO_SEM_FUNCAO = "Selecione ao menos uma função."
     const val ERRO_HORARIOS_IGUAIS = "O horário de início e fim não podem ser iguais."
     const val ERRO_FORMATO_HORA = "Horário inválido. Use o formato HH:mm."

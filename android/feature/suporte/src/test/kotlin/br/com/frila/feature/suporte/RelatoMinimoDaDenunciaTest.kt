@@ -1,5 +1,6 @@
 package br.com.frila.feature.suporte
 
+import br.com.frila.core.dominio.modelo.MotivoDenuncia
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.DenunciarDto
@@ -34,7 +35,7 @@ class RelatoMinimoDaDenunciaTest {
         bloquear = { tipo, id -> BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
         gerarChave = { "chave-1" },
         escopo = CoroutineScope(Dispatchers.Unconfined),
-    )
+    ).also { it.escolherMotivo(MotivoDenuncia.ASSEDIO) }
 
     @Test
     fun `o minimo declarado e 10`() {

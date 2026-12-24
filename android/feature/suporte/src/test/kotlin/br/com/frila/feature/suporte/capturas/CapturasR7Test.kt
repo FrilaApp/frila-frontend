@@ -77,32 +77,32 @@ class CapturasR7Test {
 
     @Test
     fun `denuncia - enviando`() {
-        compose.setContent { denuncia(EstadoDenuncia(relato = relato, enviando = true)) }
+        compose.setContent { denuncia(EstadoDenuncia(motivo = MotivoDenuncia.ASSEDIO, relato = relato, enviando = true)) }
         compose.capturar("r7-03-denuncia-enviando")
     }
 
     @Test
     fun `denuncia - erro no envio`() {
-        compose.setContent { denuncia(EstadoDenuncia(relato = relato, erroDenuncia = TextosSuporte.ERRO_SEM_REDE)) }
+        compose.setContent { denuncia(EstadoDenuncia(motivo = MotivoDenuncia.ASSEDIO, relato = relato, erroDenuncia = TextosSuporte.ERRO_SEM_REDE)) }
         compose.capturar("r7-04-denuncia-erro")
     }
 
     @Test
     fun `denuncia - enviada`() {
-        compose.setContent { denuncia(EstadoDenuncia(relato = relato, protocolo = protocolo)) }
+        compose.setContent { denuncia(EstadoDenuncia(motivo = MotivoDenuncia.ASSEDIO, relato = relato, protocolo = protocolo)) }
         compose.capturar("r7-05-denuncia-enviada")
     }
 
     @Test
     fun `denuncia - confirmacao do bloqueio`() {
-        compose.setContent { denuncia(EstadoDenuncia(relato = relato, dialogoBloqueioAberto = true)) }
+        compose.setContent { denuncia(EstadoDenuncia(motivo = MotivoDenuncia.ASSEDIO, relato = relato, dialogoBloqueioAberto = true)) }
         compose.capturar("r7-06-denuncia-confirmar-bloqueio")
     }
 
     @Test
     @Config(sdk = [34], qualifiers = "w411dp-h914dp-xxhdpi", fontScale = 2f)
     fun `denuncia - fonte do sistema em 200 por cento`() {
-        compose.setContent { denuncia(EstadoDenuncia(relato = relato)) }
+        compose.setContent { denuncia(EstadoDenuncia(motivo = MotivoDenuncia.ASSEDIO, relato = relato)) }
         compose.capturar("r7-07-denuncia-fonte-200")
     }
 

@@ -1,6 +1,7 @@
 // TELA PROVISÓRIA (sistema do Fabrício): ele revê depois
 package br.com.frila.feature.perfil
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,22 +26,29 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import br.com.frila.core.designsystem.componentes.AcaoDiscreta
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
+import br.com.frila.core.designsystem.componentes.CampoDeBusca
 import br.com.frila.core.designsystem.componentes.CampoDeTexto
 import br.com.frila.core.designsystem.componentes.ChipFrila
+import br.com.frila.core.designsystem.componentes.DialogoConfirmarSaida
+import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
+import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
-import br.com.frila.core.designsystem.componentes.IndicadorCarregando
+import br.com.frila.core.designsystem.componentes.FrilaLinhaDeOpcao
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
+import br.com.frila.core.designsystem.componentes.TextosConfirmarSaida
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
@@ -48,12 +58,19 @@ import br.com.frila.core.rede.JanelaDeDisponibilidadeDto
 @Composable
 fun TelaFuncoesEHorarios(
     viewModel: FuncoesEHorariosViewModel,
-    aoVoltar: () -> Unit,
+    aoVoltar: (() -> Unit)?,
     aoSalvo: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Na criação do perfil a tela é a raiz: no lugar do voltar, "Sair" na barra, com "Excluir conta" na confirmação (iOS). */
+    aoSair: (() -> Unit)? = null,
+    aoExcluirConta: (() -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
-    LaunchedEffect(viewModel) { viewModel.carregar() }
+    LaunchedEffect(viewModel) {
+        // Girar a tela, ou voltar da exclusão sem excluir, não pode recarregar por cima do que a pessoa já escolheu.
+        val criacaoEmAndamento = viewModel.estado.value.let { it.criandoPerfil && it.funcoesDisponiveis.isNotEmpty() }
+        if (!criacaoEmAndamento) viewModel.carregar()
+    }
     LaunchedEffect(estado.salvo) { if (estado.salvo) aoSalvo() }
 
     ConteudoFuncoesEHorarios(
@@ -66,6 +83,9 @@ fun TelaFuncoesEHorarios(
         aoTentarRecarregar = { viewModel.carregar() },
         aoVoltar = aoVoltar,
         modifier = modifier,
+        aoEscolherPontoBase = viewModel::escolherPontoBase,
+        aoSair = aoSair,
+        aoExcluirConta = aoExcluirConta,
     )
 }
 
@@ -100,17 +120,33 @@ fun ConteudoFuncoesEHorarios(
     aoRemoverJanela: (JanelaDeDisponibilidadeDto) -> Unit,
     aoSalvar: () -> Unit,
     aoTentarRecarregar: () -> Unit,
-    aoVoltar: () -> Unit,
+    aoVoltar: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    aoEscolherPontoBase: (OpcaoDePontoBase) -> Unit = {},
+    aoSair: (() -> Unit)? = null,
+    aoExcluirConta: (() -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
+    var confirmarSair by rememberSaveable { mutableStateOf(false) }
     var horaInicio by remember(estado.diaSelecionado) { mutableStateOf("08:00") }
     var horaFim by remember(estado.diaSelecionado) { mutableStateOf("16:00") }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = cores.fundo,
-        topBar = { BarraDeTopoDoPerfil(aoVoltar = aoVoltar) },
+        topBar = {
+            BarraDeTopoDoPerfil(aoVoltar = aoVoltar) {
+                if (aoSair != null) {
+                    AcaoDiscreta(
+                        texto = TextosConfirmarSaida.SAIR,
+                        aoClicar = { confirmarSair = true },
+                        modifier = Modifier
+                            .padding(horizontal = FrilaEspacamento.compacto)
+                            .testTag("criacao-perfil-sair"),
+                    )
+                }
+            }
+        },
         bottomBar = {
             RodapeAncorado {
                 val mensagemAbaixo = estado.erro ?: if (estado.precisaDefinirPontoBase) {
@@ -118,7 +154,11 @@ fun ConteudoFuncoesEHorarios(
                 } else null
                 mensagemAbaixo?.let { MensagemJuntoAoBotao(it) }
                 BotaoPrimario(
-                    texto = if (estado.salvando) stringResource(R.string.funcoes_horarios_salvando) else stringResource(R.string.funcoes_horarios_salvar),
+                    texto = when {
+                        estado.salvando -> stringResource(R.string.funcoes_horarios_salvando)
+                        estado.criandoPerfil -> TextosFuncoesEHorarios.SALVAR_CRIACAO
+                        else -> stringResource(R.string.funcoes_horarios_salvar)
+                    },
                     aoClicar = aoSalvar,
                     habilitado = !estado.salvando && !estado.carregando && !estado.precisaDefinirPontoBase,
                     modifier = Modifier
@@ -129,7 +169,7 @@ fun ConteudoFuncoesEHorarios(
         },
     ) { preenchimento ->
         if (estado.carregando) {
-            IndicadorCarregando(
+            EstadoCarregando(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(preenchimento),
@@ -181,6 +221,14 @@ fun ConteudoFuncoesEHorarios(
                             )
                         }
                     }
+                }
+
+                if (estado.criandoPerfil) {
+                    SecaoPontoBaseDaCriacao(
+                        opcoes = estado.opcoesDePontoBase,
+                        escolhida = estado.pontoBaseEscolhido,
+                        aoEscolher = aoEscolherPontoBase,
+                    )
                 }
 
                 // (b) Disponibilidade semanal
@@ -309,6 +357,73 @@ fun ConteudoFuncoesEHorarios(
                     )
                 }
             }
+        }
+    }
+
+    if (confirmarSair && aoSair != null) {
+        DialogoConfirmarSaida(
+            aoCancelar = { confirmarSair = false },
+            aoConfirmar = {
+                confirmarSair = false
+                aoSair()
+            },
+            aoExcluirConta = aoExcluirConta?.let { excluir ->
+                {
+                    confirmarSair = false
+                    excluir()
+                }
+            },
+        )
+    }
+}
+
+/** Quantas regiões a busca mostra de uma vez, como as sugestões do iOS: a lista inteira empurraria os horários para longe. */
+private const val MAXIMO_DE_REGIOES = 5
+
+/**
+ * O ponto base dentro da criação do perfil (iOS: `secaoPontoBase`): a busca oferece até [MAXIMO_DE_REGIOES] regiões; sem busca,
+ * fica à vista só a escolhida. As regiões já estão no app: nada aqui lê a posição do aparelho nem usa a rede.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SecaoPontoBaseDaCriacao(
+    opcoes: List<OpcaoDePontoBase>,
+    escolhida: OpcaoDePontoBase?,
+    aoEscolher: (OpcaoDePontoBase) -> Unit,
+) {
+    var busca by rememberSaveable { mutableStateOf("") }
+    val visiveis = remember(opcoes, escolhida, busca) {
+        val termo = semAcentos(busca.trim())
+        if (termo.isEmpty()) listOfNotNull(escolhida) else opcoes.filter { semAcentos(it.nome).contains(termo) }.take(MAXIMO_DE_REGIOES)
+    }
+    // Com o teclado aberto, o resultado nasce embaixo dele: a tela rola até mostrá-lo.
+    val trazerResultado = remember { BringIntoViewRequester() }
+    LaunchedEffect(visiveis) { if (busca.isNotBlank()) trazerResultado.bringIntoView() }
+    Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+        RotuloDeGrupo(TextosPontoBase.TITULO)
+        Text(TextosPontoBase.DICA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
+        CampoDeBusca(texto = busca, aoMudar = { busca = it }, dica = TextosPontoBase.BUSCAR_REGIAO)
+        if (visiveis.isNotEmpty()) {
+            FrilaGrupoDeLinhas(modifier = Modifier.bringIntoViewRequester(trazerResultado)) {
+                for (opcao in visiveis) {
+                    linha {
+                        FrilaLinhaDeOpcao(
+                            titulo = opcao.nome,
+                            marcada = opcao == escolhida,
+                            aoClicar = {
+                                busca = ""
+                                aoEscolher(opcao)
+                            },
+                        )
+                    }
+                }
+            }
+        } else if (busca.isNotBlank()) {
+            EstadoVazio(
+                titulo = TextosPontoBase.semResultado(busca.trim()),
+                mensagem = TextosPontoBase.SEM_RESULTADO_DICA,
+                modifier = Modifier.bringIntoViewRequester(trazerResultado),
+            )
         }
     }
 }

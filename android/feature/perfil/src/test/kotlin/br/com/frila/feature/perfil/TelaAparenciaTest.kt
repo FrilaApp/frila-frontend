@@ -12,6 +12,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import org.junit.Assert.assertTrue
@@ -42,5 +44,20 @@ class TelaAparenciaTest {
         rule.onNodeWithText("Escuro").assertIsNotSelected()
         rule.onNodeWithContentDescription("Voltar").performClick()
         assertTrue(voltou)
+    }
+
+    @Test fun `o texto nao encosta na bolinha de escolha (T56)`() {
+        rule.setContent { FrilaTheme { TelaAparencia(false, aoEscolher = {}, aoVoltar = {}) } }
+        listOf("Claro", "Escuro").forEach { opcao ->
+            val linha = rule.onNodeWithText(opcao).fetchSemanticsNode().boundsInRoot
+            val texto = rule.onNodeWithText(opcao, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val respiro = with(rule.density) { (texto.left - linha.left).toDp() } - BOLINHA
+            assertTrue("$opcao fica a $respiro da bolinha", respiro >= FrilaEspacamento.item)
+        }
+    }
+
+    private companion object {
+        /** Largura do `RadioButton` do Material sem toque próprio. */
+        val BOLINHA = 24.dp
     }
 }

@@ -1,9 +1,10 @@
-import { Form, redirect, useNavigation } from "react-router";
+import { data, Form, redirect, useNavigation } from "react-router";
 
 import { CampoDeSenha } from "../componentes/campo-de-senha";
 import { lerMinhaConta } from "../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente, emailsDeDemonstracao } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
+import { sessaoDepoisDaSenha } from "../servidor/senha-gravada";
 import {
   cookieDoDispositivo,
   cookiesDaSessao,
@@ -49,7 +50,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
   return { origem: lerOrigem(new URL(request.url)) };
 }
 
-export async function action({ request, context }: Route.ActionArgs): Promise<Estado> {
+export async function action({ request, context }: Route.ActionArgs): Promise<Estado | ReturnType<typeof data<Estado>>> {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
   const origemCampo = String(formulario.get("origem") ?? "");
@@ -95,7 +96,28 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Es
     refreshToken: renovacao,
     visitante: sessao.visitante,
   });
-  if (!resultado.ok) {
+  // Na primeira definição, "igual à atual" quer dizer que esta senha já foi gravada: o envio anterior deu certo e a
+  // resposta se perdeu, ou a pessoa tocou de novo. Não é erro dela.
+  const jaGravada = !resultado.ok && resultado.motivo === "senha_igual" && (origem === "cadastro" || origem === "pendente" || claims.precisaDefinirSenha);
+  let sessaoNova = resultado.ok ? resultado.sessao : null;
+  if (jaGravada || (resultado.ok && !resultado.sessao)) {
+    const depois = await sessaoDepoisDaSenha(auth, sessao.acesso, renovacao);
+    // Tocar em Salvar de novo resolve: a senha igual, com a definição pendente, é tratada como já gravada.
+    if (depois.estado === "indisponivel") return { erro: "gravada_sem_resposta", origem };
+    if (depois.estado === "sem_sessao") {
+      const cabecalhos = new Headers();
+      for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
+      throw redirect("/entrar", { headers: cabecalhos });
+    }
+    if (depois.estado === "pendente" && jaGravada) {
+      const cabecalhos = new Headers();
+      for (const linha of cookiesDaSessao(depois.sessao, seguro)) cabecalhos.append("Set-Cookie", linha);
+      // O servidor ainda pede a senha: "deu certo" seria falso, e só uma senha diferente tira a pessoa daqui.
+      return data({ erro: "igual_e_pendente", origem }, { headers: cabecalhos });
+    }
+    sessaoNova = depois.sessao;
+  }
+  if (!resultado.ok && !jaGravada) {
     if (resultado.motivo === "sessao_invalida") {
       // Apaga cookies locais ao invalidar sessão para impedir loop de redirecionamento com /entrar.
       const cabecalhos = new Headers();
@@ -105,17 +127,18 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Es
     return { erro: resultado.motivo, origem };
   }
 
-  const sessaoAtualizada = resultado.sessao
-    ? sessaoAtualDe(resultado.sessao.access_token, sessao.visitante)
+  const sessaoAtualizada = sessaoNova
+    ? sessaoAtualDe(sessaoNova.access_token, sessao.visitante)
     : sessao;
   const conta = await lerMinhaConta(apiDoUsuario(sessaoAtualizada));
   const destino = conta.estado === "sem_conta" ? "/cadastro" : "/";
 
   const cabecalhos = new Headers();
-  if (resultado.sessao) {
-    for (const linha of cookiesDaSessao(resultado.sessao, seguro)) cabecalhos.append("Set-Cookie", linha);
+  if (sessaoNova) {
+    for (const linha of cookiesDaSessao(sessaoNova, seguro)) cabecalhos.append("Set-Cookie", linha);
   }
-  if (!manterDispositivoAtual && deviceTokenAtual) {
+  // Senha que já estava gravada não esquece o aparelho: quem decidiu isso foi o envio que a gravou.
+  if (!jaGravada && !manterDispositivoAtual && deviceTokenAtual) {
     cabecalhos.append("Set-Cookie", cookieDoDispositivo(null, seguro));
   }
   const init = [...cabecalhos.entries()].length > 0 ? { headers: cabecalhos } : undefined;
@@ -137,7 +160,15 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
 
-      <Form method="post" className="flex flex-col gap-4" noValidate>
+      <Form
+        method="post"
+        className="flex flex-col gap-4"
+        noValidate
+        // Um envio por vez, também pela tecla Enter ou pelo gerenciador de senhas.
+        onSubmit={(evento) => {
+          if (enviando) evento.preventDefault();
+        }}
+      >
         <input type="hidden" name="origem" value={origem} />
         <h1 className="font-titulo text-3xl font-bold">{textosDaTela.titulo}</h1>
         <p className="text-tinta-suave">{textosDaTela.corpo}</p>

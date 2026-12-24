@@ -61,6 +61,7 @@ fun TelaAparencia(
                                 onClick = { aoEscolher(escuro) },
                             ),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                     ) {
                         RadioButton(selected = temaEscuro == escuro, onClick = null, enabled = !salvando)
                         Text(stringResource(texto), style = FrilaTipo.corpo)

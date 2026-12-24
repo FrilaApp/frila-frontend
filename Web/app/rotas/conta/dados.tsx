@@ -10,6 +10,7 @@ import {
   urlDaAutorizacao,
   valorDoPedido,
 } from "../../servidor/conta/apple";
+import { PRIVACIDADE, SUPORTE, TERMOS } from "../../paginas-publicas";
 import { cabecalhosDaContaExcluida, excluirContaDaSessao } from "../../servidor/conta/dados";
 import { assinar, confere } from "../../servidor/conta/prova";
 import { appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../servidor/deste-ambiente";
@@ -20,6 +21,11 @@ import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/dados";
 
 const t = textos.contaDados;
+const DOCUMENTOS = [
+  { rotulo: textos.publico.rodape.suporte, endereco: SUPORTE },
+  { rotulo: textos.publico.rodape.termos, endereco: TERMOS },
+  { rotulo: textos.publico.rodape.privacidade, endereco: PRIVACIDADE },
+];
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -57,9 +63,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
  * Quem tem "Entrar com a Apple" passa antes pela Apple (`apple-exclusao`); `apple=pular` exclui sem ela.
  */
 export async function action({ context, request }: Route.ActionArgs) {
-  const sessao = exigirSessao(context);
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "");
+  const sessao = exigirSessao(context, intencao === "revogar_dispositivos" ? "envio" : "exclusao");
   const seguro = ehPedidoSeguro(request);
 
   if (intencao === "revogar_dispositivos") {
@@ -98,8 +104,8 @@ export async function action({ context, request }: Route.ActionArgs) {
   }
 
   const exclusao = await excluirContaDaSessao(funcoesDoUsuario(sessao.acesso), authDesteAmbiente(), sessao.acesso);
-  if (!exclusao.ok && exclusao.motivo !== "sem_sessao") return falhou(exclusao.motivo);
-  throw redirect("/entrar", { headers: cabecalhosDaContaExcluida(request) });
+  if (!exclusao.ok) return falhou(exclusao.motivo);
+  throw redirect("/entrar", { headers: cabecalhosDaContaExcluida(request, exclusao.turnosCancelados) });
 }
 
 /** Só com JavaScript: o envio é o mesmo, e a tela fica sabendo quando o servidor mandou a pessoa à Apple. */
@@ -109,6 +115,21 @@ export function clientAction({ serverAction }: Route.ClientActionArgs) {
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoSecundario = "min-h-12 w-full rounded-controle border border-borda px-4 text-lg font-semibold disabled:opacity-60";
+
+/** O texto como está, com o nome da Política virando link: quem é mandado à seção 6 precisa chegar nela. */
+function ComLinkDaPolitica({ texto }: { texto: string }) {
+  const nome = textos.publico.rodape.privacidade;
+  const [antes, ...depois] = texto.split(nome);
+  return depois.length === 0 ? texto : (
+    <>
+      {antes}
+      <a href={PRIVACIDADE} target="_blank" rel="noreferrer" aria-label={`${nome} (${t.abreEmOutraAba})`} className="font-semibold underline underline-offset-4">
+        {nome}
+      </a>
+      {depois.join(nome)}
+    </>
+  );
+}
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function MinhaConta({ loaderData, actionData }: Route.ComponentProps) {
@@ -176,6 +197,17 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
         {textos.relatorioTurnos.abrir}
       </Link>
 
+      <section className="flex flex-col gap-1" aria-labelledby="titulo-ajuda">
+        <h2 id="titulo-ajuda" className="font-titulo text-xl font-bold">
+          {t.ajuda}
+        </h2>
+        {DOCUMENTOS.map(({ rotulo, endereco }) => (
+          <a key={endereco} href={endereco} target="_blank" rel="noreferrer" aria-label={`${rotulo} (${t.abreEmOutraAba})`} className={`${classeDoLink} self-start`}>
+            {rotulo}
+          </a>
+        ))}
+      </section>
+
       <section id="excluir" className="flex flex-col gap-3 rounded-cartao border border-borda p-4" aria-labelledby="titulo-excluir">
         <h2 id="titulo-excluir" className="font-titulo text-xl font-bold">
           {t.excluir.titulo}
@@ -183,7 +215,9 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
         <p className="font-semibold">{t.excluir.aviso}</p>
         <p>{t.excluir.oQueAcontece}</p>
         <ul className="list-disc pl-6">
-          <li>{t.excluir.anonimizacao}</li>
+          <li>
+            <ComLinkDaPolitica texto={t.excluir.anonimizacao} />
+          </li>
           <li>{t.excluir.turnos}</li>
           <li>{t.excluir.prazo}</li>
         </ul>

@@ -12,6 +12,8 @@ scripts/gerar-dev-vars.sh   # uma vez: cria o .dev.vars (ignorado pelo git) com 
 node scripts/prova-da-entrada.mjs <endereço> <arquivo do e-mail> <arquivo do código>   # entrada de ponta a ponta no dev
 ```
 
+**Conferido em 24/12/2026:** `npm ci`, `npm run conferir`, `npm run dev` e `scripts/gerar-dev-vars.sh` rodaram com saída 0. **Não conferidos nesse dia:** `node scripts/prova-da-entrada.mjs` (parou no passo do código: a conta de demonstração precisa estar na lista `EMAILS_DE_DEMONSTRACAO` do Worker), `scripts/contrato-traz.sh` (regrava o espelho do contrato) e `npm install --save-exact` (acrescenta dependência).
+
 ## Regras que o agente erra sem ler
 - **React Router v8:** tudo vem de `react-router`. `react-router-dom` e `@remix-run/*` não existem mais (o lint barra).
   Não use `json()` nem `defer()`: o loader devolve o objeto direto. A documentação da versão instalada está em
@@ -34,12 +36,12 @@ node scripts/prova-da-entrada.mjs <endereço> <arquivo do e-mail> <arquivo do c�
   sem nonce, nada de `style=""` no JSX, nada de script de terceiro. Precisa abrir a política? Mude lá, com teste.
 - **Textos só pelo catálogo** `app/textos/pt-BR.ts`. Nenhum texto visível direto no JSX.
 - **Regra de negócio fica no servidor do Frila.** A web mostra o que o servidor decide.
-- **Tela provisória** leva o comentário `// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício` e usa só os tokens de
-  `app/app.css`. Decisão de tela é do Fabrício.
+- **Tela provisória** leva o comentário `// TELA PROVISÓRIA: substituir pelo desenho final` e usa só os tokens de
+  `app/app.css`. Quem pegou o cartão da tela decide o desenho.
 - **Marca:** cor, fonte e ativos vêm do time de marca (`app/marca/LEIAME.md`); texto de página pública vem do
   marketing. A web encaixa: não desenha ativo, não escolhe cor e não escreve texto de marketing.
 - **Sala limpa:** nada de código, texto, imagem, cor, nome ou dado de outros produtos.
 - **Custo zero:** plano grátis da Cloudflare. Página pública pronta de antemão, servidor mínimo, nada de serviço pago.
 - **Dependência nova:** versão exata (`npm install --save-exact`), citada no PR. Não crie `.npmrc` (a guarda de segredos barra). Endereço e chave do Supabase não entram no repositório
   (`.dev.vars` local, variáveis do Worker no painel).
-- **Chave `WEB_LIGADA`:** fora de `"1"`, só a página "em breve" existe. Produção fica desligada até ordem do Cauê.
+- **Chave `WEB_LIGADA`:** fora de `"1"`, só a página "em breve" existe. Em produção ela está em `"1"` (`wrangler.jsonc`), e a web está no ar desde novembro de 2026. Mudar a chave em produção é publicar, e publicar só com ordem (`docs/publicacao.md`).

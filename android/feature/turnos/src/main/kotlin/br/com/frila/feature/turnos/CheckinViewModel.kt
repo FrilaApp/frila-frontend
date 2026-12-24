@@ -13,6 +13,7 @@ import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.TipoAcaoPendente
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.text.NumberFormat
 import java.time.Instant
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -64,15 +67,19 @@ class CheckinViewModel(
     private val contaAtual: () -> String? = { null },
     /** Pede uma passada do reenvio: o check-out guardado atrás de um check-in com rede não espera a rede cair e voltar. */
     private val pedirReenvio: () -> Unit = {},
+    /** Onde fica o código liberado deste turno: a tela criada de novo, ou o app reaberto, continua sabendo. */
+    private val marcas: MarcasDaConta? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(EstadoCheckin())
+    private val _estado = MutableStateFlow(EstadoCheckin(codigoLiberadoEm = marcas?.codigoLiberadoEm(turnoId)))
     val estado: StateFlow<EstadoCheckin> = _estado.asStateFlow()
 
     /** C0-7: o pedido de permissão do sistema já foi respondido; depois dele, sem permissão, vem o diálogo das Configurações. */
     private var permissaoJaPedida = false
+    /** Quem pediu a permissão foi "Registrar a chegada de novo": a resposta volta para ele, não para o check-in. */
+    private var permissaoParaANovaChegada = false
     private var checkinConcluidoEmitido = false
     private var enfileiramentoEmitido = false
 
@@ -126,6 +133,18 @@ class CheckinViewModel(
                 // Sem leitura no prazo (sem sinal): segue como "sem localização", check-in manual (RN06).
                 val coordenadaAtual = leitura?.coordenada
                 val distanciaMetros = calcularDistanciaMetros(coordenadaAtual, coordenadaDaVaga)
+                // Como no iOS (`.semGPS(.longe)`): longe do endereço a presença não confirma. A tela diz a distância, e nada sai
+                // até a pessoa escolher tentar de novo ou o check-in manual.
+                if (distanciaMetros != null && distanciaMetros > LIMITE_METROS) {
+                    _estado.update {
+                        it.copy(
+                            status = StatusCheckin.OCIOSO,
+                            dialogoDefensivo = DialogoDefensivoLocalizacao.LONGE_DO_LOCAL,
+                            distanciaLonge = distanciaMetros,
+                        )
+                    }
+                    return@launch
+                }
                 registrarCheckin(distanciaMetros, toque)
             } catch (erro: CancellationException) {
                 throw erro
@@ -200,7 +219,12 @@ class CheckinViewModel(
 
     private fun mensagemDeErroDoCheckout(erro: Exception): String = when ((erro as? ErroDaApi)?.codigo) {
         CodigoErroAPI.CHECKIN_PENDENTE -> TextosCheckoutECodigo.CHECKOUT_SEM_CHECKIN
-        CodigoErroAPI.FORA_DA_JANELA -> TextosCheckoutECodigo.CHECKOUT_FORA_DA_JANELA
+        CodigoErroAPI.FORA_DA_JANELA ->
+            if ((erro as ErroDaApi).detalhes == "antes_do_inicio") {
+                TextosCheckoutECodigo.CHECKOUT_ANTES_DO_INICIO
+            } else {
+                TextosCheckoutECodigo.CHECKOUT_FORA_DA_JANELA
+            }
         CodigoErroAPI.REGISTRO_NO_FUTURO -> TextosCheckoutECodigo.CHECKOUT_HORARIO_ERRADO
         CodigoErroAPI.NAO_ENCONTRADO -> TextosCheckoutECodigo.CHECKOUT_NAO_ENCONTRADO
         CodigoErroAPI.SEM_REDE -> TextosCheckoutECodigo.CHECKOUT_SEM_REDE
@@ -221,6 +245,10 @@ class CheckinViewModel(
     fun respostaDaPermissao(concedida: Boolean): Job {
         permissaoJaPedida = true
         _estado.update { it.copy(pedirPermissao = false) }
+        if (permissaoParaANovaChegada) {
+            permissaoParaANovaChegada = false
+            return registrarChegadaDeNovo()
+        }
         if (concedida) return fazerCheckin()
         _estado.update { it.copy(status = StatusCheckin.OCIOSO, dialogoDefensivo = DialogoDefensivoLocalizacao.PERMISSAO_NEGADA) }
         return escopoDeTrabalho.launch { }
@@ -243,6 +271,72 @@ class CheckinViewModel(
                 falhaDoRegistro(erro)
             }
         }
+    }
+
+    fun codigoDaCasaLiberado(): Boolean = _estado.value.codigoLiberado(instanteAtual())
+
+    /** O servidor recusa a chegada recebida depois do fim previsto. Sem o fim, ele decide. */
+    fun podeRegistrarChegadaDeNovo(fim: Instant?): Boolean = fim == null || !instanteAtual().isAfter(fim)
+
+    /**
+     * Com o check-in pendente e o código da casa ligado, refaz a proximidade: quem tocou longe, ou há mais de 15 minutos, não
+     * deixa a casa gerar o código (iOS `podeRenovarChegada`; web #1498 e #1500). O servidor troca a distância guardada pela
+     * nova; por isso só sai uma leitura no raio do código. Sem posição ou de longe nada é enviado, e a chegada que já valia
+     * continua valendo. Também não vai para a fila: chegaria depois, quando a pessoa pode nem estar mais no local.
+     */
+    fun registrarChegadaDeNovo(): Job {
+        var comecou = false
+        _estado.update {
+            comecou = !it.registrandoDeNovo && it.status != StatusCheckin.REGISTRANDO && it.status != StatusCheckin.NA_FILA
+            if (comecou) it.copy(registrandoDeNovo = true, avisoDaNovaChegada = null) else it
+        }
+        if (!comecou) return escopoDeTrabalho.launch { }
+        val toque = instanteAtual()
+        return escopoDeTrabalho.launch {
+            if (!provedorDeLocalizacao.temPermissaoDeLocalizacao() && !permissaoJaPedida) {
+                permissaoParaANovaChegada = true
+                _estado.update { it.copy(registrandoDeNovo = false, pedirPermissao = true) }
+                return@launch
+            }
+            try {
+                val distancia = MedidorDeDistancia(provedorDeLocalizacao, coordenadaDaVaga).medir()
+                when (val decisao = RegraDePresenca.decisaoDoEnvioDoCodigo(distancia)) {
+                    RegraDePresenca.DecisaoDoEnvioDoCodigo.SemLocalizacao -> avisarNovaChegada(TextosCheckin.NOVA_CHEGADA_SEM_LOCALIZACAO)
+                    is RegraDePresenca.DecisaoDoEnvioDoCodigo.ChegueMaisPerto ->
+                        avisarNovaChegada(TextosCheckin.NOVA_CHEGADA_LONGE.format(metrosPorExtenso(decisao.distanciaMetros)))
+                    RegraDePresenca.DecisaoDoEnvioDoCodigo.Liberado -> enviarNovaChegada(checkNotNull(distancia), toque)
+                }
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                avisarNovaChegada((erro as? ErroDaApi)?.let(::mensagemDeErro) ?: MENSAGEM_ERRO_CHECKIN)
+            }
+        }
+    }
+
+    private suspend fun enviarNovaChegada(distanciaMetros: Int, toque: Instant) {
+        val resultado = servicoTurnos.fazerCheckin(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
+        val tipo = mapearTipoVerificacaoCheckin(verificacao = resultado.verificacao, checkinTipo = resultado.tipo)
+        val liberado = resultado.codigoDisponivel == true
+        val liberadoEm = guardarCodigoLiberado(liberado)
+        // O servidor mantém a hora da primeira chegada: é a que vale no comprovante.
+        val hora = runCatching { instanteDoServidor(resultado.registradoEm) }.getOrDefault(toque)
+        _estado.update {
+            it.copy(
+                status = statusDoCheckin(tipo),
+                comprovante = GeradorComprovanteCheckin.gerar(turnoId, hora, tipo),
+                registrandoDeNovo = false,
+                codigoLiberadoEm = liberadoEm,
+                avisoDaNovaChegada = AvisoDaNovaChegada(
+                    if (resultado.codigoExigido == true && !liberado) TextosCheckin.NOVA_CHEGADA_SEM_CODIGO else TextosCheckin.NOVA_CHEGADA_REGISTRADA,
+                    ehErro = false,
+                ),
+            )
+        }
+    }
+
+    private fun avisarNovaChegada(texto: String) {
+        _estado.update { it.copy(registrandoDeNovo = false, avisoDaNovaChegada = AvisoDaNovaChegada(texto, ehErro = true)) }
     }
 
     /**
@@ -297,8 +391,17 @@ class CheckinViewModel(
             tipoVerificacao = tipoVerificacao,
         )
 
-        _estado.update { it.copy(status = statusDoCheckin(tipoVerificacao), comprovante = comprovante, checkinNaFila = null) }
+        val liberadoEm = guardarCodigoLiberado(resultado.codigoDisponivel == true)
+        _estado.update {
+            it.copy(
+                status = statusDoCheckin(tipoVerificacao), comprovante = comprovante, checkinNaFila = null,
+                codigoLiberadoEm = liberadoEm,
+            )
+        }
     }
+
+    private fun guardarCodigoLiberado(liberado: Boolean): Instant? =
+        instanteAtual().takeIf { liberado }.also { marcas?.guardarCodigoLiberado(turnoId, it) }
 
     private fun statusDoCheckin(tipoVerificacao: TipoVerificacaoCheckin): StatusCheckin = when (tipoVerificacao) {
         TipoVerificacaoCheckin.GEOLOCALIZADO,
@@ -349,7 +452,13 @@ class CheckinViewModel(
         val entrada = pendentes.firstOrNull { it.tipo == TipoAcaoPendente.CHECKIN }
         val saida = pendentes.firstOrNull { it.tipo == TipoAcaoPendente.CHECKOUT }
         val recusouEntrada = recusadas.any { it.tipo == TipoAcaoPendente.CHECKIN }
-        val recusouSaida = recusadas.any { it.tipo == TipoAcaoPendente.CHECKOUT }
+        val saidaRecusada = recusadas.lastOrNull { it.tipo == TipoAcaoPendente.CHECKOUT }
+        val recusouSaida = saidaRecusada != null
+        val avisoDaSaida = if (saidaRecusada?.antesDoInicio == true) {
+            TextosDaFilaDePresenca.CHECKOUT_RECUSADO_ANTES_DO_INICIO
+        } else {
+            TextosDaFilaDePresenca.CHECKOUT_RECUSADO
+        }
         var entradaEnviadaEm: Instant? = null
         var saidaEnviada = false
         _estado.update { e ->
@@ -374,13 +483,13 @@ class CheckinViewModel(
                 saida != null && livreSaida ->
                     novo = novo.copy(checkout = StatusCheckout.NA_FILA, checkoutNaFila = saida.registroNaFila(), mensagemErroCheckout = null, avisoCheckout = null)
                 saida == null && e.checkout == StatusCheckout.NA_FILA && recusouSaida ->
-                    novo = novo.copy(checkout = StatusCheckout.OCIOSO, checkoutNaFila = null, avisoCheckout = TextosDaFilaDePresenca.CHECKOUT_RECUSADO)
+                    novo = novo.copy(checkout = StatusCheckout.OCIOSO, checkoutNaFila = null, avisoCheckout = avisoDaSaida)
                 saida == null && e.checkout == StatusCheckout.NA_FILA -> {
                     saidaEnviada = true
                     novo = novo.copy(checkout = StatusCheckout.FEITO, checkoutNaFila = null)
                 }
                 saida == null && recusouSaida && e.checkout == StatusCheckout.OCIOSO && e.avisoCheckout == null ->
-                    novo = novo.copy(avisoCheckout = TextosDaFilaDePresenca.CHECKOUT_RECUSADO)
+                    novo = novo.copy(avisoCheckout = avisoDaSaida)
             }
             novo
         }
@@ -403,7 +512,11 @@ class CheckinViewModel(
                 checkinConcluidoEmitido = true
                 registrarEvento(EventoDeTelemetria.CHECKIN_CONCLUIDO, null, turnoId)
             }
-            _estado.update { it.copy(status = statusDoCheckin(comprovante.tipoVerificacao), comprovante = comprovante) }
+            // Quem enviou foi a fila, e ela guardou se a casa já pode gerar o código.
+            val liberadoEm = marcas?.codigoLiberadoEm(turnoId)
+            _estado.update {
+                it.copy(status = statusDoCheckin(comprovante.tipoVerificacao), comprovante = comprovante, codigoLiberadoEm = liberadoEm)
+            }
         }
     }
 
@@ -429,6 +542,9 @@ class CheckinViewModel(
 
     companion object {
         private const val MENSAGEM_ERRO_CHECKIN = "Não foi possível registrar o check-in. Tente de novo."
+
+        /** "5.700": os metros como a tela os escreve. */
+        internal fun metrosPorExtenso(metros: Int): String = NumberFormat.getIntegerInstance(Locale("pt", "BR")).format(metros)
 
         /** Distância em metros, arredondada; `null` se faltar qualquer uma das duas coordenadas. */
         fun calcularDistanciaMetros(atual: Coordenada?, daVaga: Coordenada?): Int? {

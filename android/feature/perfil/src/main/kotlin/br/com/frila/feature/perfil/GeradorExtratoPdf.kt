@@ -121,7 +121,7 @@ object GeradorExtratoPdf {
 
     /**
      * Gera o PDF em [diretorioSaida] (criado se não existir) e devolve o [File] resultante.
-     * Nome do arquivo com timestamp para nunca colidir entre exportações (`extrato_frila_{ts}.pdf`).
+     * Nome do arquivo com timestamp para nunca colidir entre exportações (`relatorio_dos_turnos_{ts}.pdf`).
      */
     fun gerar(
         diretorioSaida: File,
@@ -164,8 +164,8 @@ object GeradorExtratoPdf {
         return arquivo
     }
 
-    /** Nome seguro e sem colisão entre exportações: `extrato_frila_{timestamp}.pdf`. */
-    fun nomeArquivo(instanteGeracao: Instant): String = "extrato_frila_${instanteGeracao.epochSecond}.pdf"
+    /** Nome seguro e sem colisão entre exportações: `relatorio_dos_turnos_{timestamp}.pdf`. */
+    fun nomeArquivo(instanteGeracao: Instant): String = "relatorio_dos_turnos_${instanteGeracao.epochSecond}.pdf"
 
     private fun desenharCabecalho(tela: Canvas, nomeProfissional: String, instanteGeracao: Instant): Float {
         var y = MARGEM
@@ -180,7 +180,7 @@ object GeradorExtratoPdf {
             isAntiAlias = true
         }
         y += 20f
-        tela.drawText("FRILA — Extrato de Remunerações e Repasses", MARGEM, y, pincelTitulo)
+        tela.drawText(TextosRelatorioDosTurnos.TITULO_DO_PDF, MARGEM, y, pincelTitulo)
 
         val pincelMeta = Paint().apply {
             color = COR_TEXTO_SECUNDARIO
@@ -209,7 +209,7 @@ object GeradorExtratoPdf {
             isAntiAlias = true
         }
         y += 20f
-        tela.drawText("FRILA — Extrato de Remunerações (continuação)", MARGEM, y, pincelTitulo)
+        tela.drawText(TextosRelatorioDosTurnos.TITULO_DA_CONTINUACAO, MARGEM, y, pincelTitulo)
 
         val pincelMeta = Paint().apply { color = COR_TEXTO_SECUNDARIO; textSize = 10f; isAntiAlias = true }
         y += 16f
@@ -237,20 +237,20 @@ object GeradorExtratoPdf {
 
         var y = yInicial + 24f
         tela.drawText(
-            "Concluído: ${resumo.totalConcluidoFormatado} (${resumo.turnosCumpridosQtd} turnos)",
+            TextosRelatorioDosTurnos.cumpridos(resumo.totalConcluidoFormatado, resumo.turnosCumpridosQtd),
             MARGEM + 16f,
             y,
             pincelTexto,
         )
         y += 22f
         tela.drawText(
-            "Pendente: ${resumo.totalPendenteFormatado} (${resumo.turnosAgendadosQtd} turnos)",
+            TextosRelatorioDosTurnos.agendados(resumo.totalPendenteFormatado, resumo.turnosAgendadosQtd),
             MARGEM + 16f,
             y,
             pincelTexto,
         )
         y += 24f
-        tela.drawText("Total Acumulado: ${resumo.totalGeralFormatado}", MARGEM + 16f, y, pincelNegrito)
+        tela.drawText(TextosRelatorioDosTurnos.soma(resumo.totalGeralFormatado), MARGEM + 16f, y, pincelNegrito)
 
         return yInicial + ALTURA_CAIXA_RESUMO + RESPIRO_APOS_CAIXA
     }
@@ -276,7 +276,7 @@ object GeradorExtratoPdf {
         tela.drawText("Função", colFuncao, y, pincelCabecalho)
         tela.drawText("Estabelecimento", colEstabelecimento, y, pincelCabecalho)
         tela.drawText("Status", colStatus, y, pincelCabecalho)
-        tela.drawText("Valor Acordado", colValor, y, pincelCabecalho)
+        tela.drawText(TextosRelatorioDosTurnos.COLUNA_VALOR, colValor, y, pincelCabecalho)
         y += 6f
         tela.drawLine(MARGEM, y, MARGEM + LARGURA_UTIL, y, pincelFio)
         y += 16f
@@ -302,10 +302,8 @@ object GeradorExtratoPdf {
         val yFio = ALTURA_PAGINA - MARGEM - RESERVA_RODAPE + 20f
         tela.drawLine(MARGEM, yFio, MARGEM + LARGURA_UTIL, yFio, pincelFio)
 
-        val aviso = "Valores combinados diretamente com os estabelecimentos parceiros. O Frila não realiza " +
-            "intermediação, retenção ou custódia de valores financeiros (RN09)."
         var y = yFio + 14f
-        for (linha in quebrarEmLinhas(aviso)) {
+        for (linha in quebrarEmLinhas(TextosRelatorioDosTurnos.AVISO_DO_RODAPE)) {
             tela.drawText(linha, MARGEM, y, pincelRodape)
             y += 12f
         }

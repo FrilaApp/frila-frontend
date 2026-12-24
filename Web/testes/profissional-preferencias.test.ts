@@ -1,8 +1,10 @@
-import { RouterContextProvider } from "react-router";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import { action as salvar, loader as carregar } from "../app/rotas/profissional/preferencias";
+import Preferencias, { action as salvar, loader as carregar } from "../app/rotas/profissional/preferencias";
 import { criarApi } from "../app/servidor/api";
 import { salvarPreferencias, VERSAO_DO_TEXTO_DA_BUSCA } from "../app/servidor/profissional/preferencias";
 import { textos } from "../app/textos/pt-BR";
@@ -79,7 +81,7 @@ describe("tela de preferências", () => {
 
   it("sem preferência gravada, valem os padrões do contrato", async () => {
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [] }, response: new Response() });
-    expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null });
+    expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false });
   });
 
   it("só manda a chave quando ela mudou; ligar leva a versão", async () => {
@@ -88,4 +90,43 @@ describe("tela de preferências", () => {
     await salvar(argumentos({ aceita_chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
     expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6, pausado_ate: null });
   });
+});
+
+describe("aparecer na busca", () => {
+  const aviso = textos.profissional.preferencias.semAparelho;
+  async function tela(preferencia: object | undefined) {
+    api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: preferencia }, response: new Response() });
+    const loaderData = await carregar(argumentos(null));
+    const roteador = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData } as never) }]);
+    const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+    roteador.dispose();
+    return html;
+  }
+  const ligada = (pendencias_para_busca?: string[]) => ({ aceita_de_quem_ja_trabalhou: true, antecedencia_minima_h: 6, aceita_de: "todos", aceita_chamadas: true, pendencias_para_busca });
+
+  it("sem aparelho que conte, diz por que a pessoa ainda não aparece, sem mudar a frase que tem versão (busca-1)", async () => {
+    const html = await tela(ligada(["sem_regiao", "sem_aparelho_atualizado"]));
+    expect(html).toContain(aviso);
+    expect(html).toContain("Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.");
+  });
+
+  it("quem já aparece, quem tem outra pendência e quem não ligou as chamadas não leem o aviso", async () => {
+    for (const preferencia of [ligada([]), ligada(["pausado", "sem_regiao"]), ligada(), undefined]) expect(await tela(preferencia)).not.toContain(aviso);
+  });
+});
+
+it.each([
+  [["sem_aparelho_atualizado", "sem_servico_com_preco"], true, true, false],
+  [["sem_servico_com_preco"], false, true, false],
+  [["sem_aparelho_atualizado"], true, false, false],
+  [["sem_servico_com_preco", "sem_regiao"], false, true, true],
+  [[], false, false, false],
+])("o que falta para aparecer na busca (%j): a tela diz cada pendência que a pessoa tem", async (pendencias_para_busca, aparelho, servico, regiao) => {
+  api.GET.mockResolvedValue({ data: { funcoes: [], preferencia_chamadas: { ...em, aceita_chamadas: true, pendencias_para_busca } }, response: new Response() });
+  const roteador = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData: await carregar(argumentos(null)) } as never) }]);
+  const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+  roteador.dispose();
+  expect(html.includes(textos.profissional.preferencias.semAparelho)).toBe(aparelho);
+  expect(html.includes(textos.profissional.preferencias.semServicoComPreco)).toBe(servico);
+  expect(html.includes("falta marcar as regiões onde você atende")).toBe(regiao);
 });

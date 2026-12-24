@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import {
@@ -21,7 +22,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-escala";
-import { avisoDoValor, enviandoEste, preencher } from "./comum";
+import { avisoDoValor, enviandoEste, preencher, textoDoCampoRecusado } from "./comum";
 
 const t = textos.contratanteEscala;
 const tv = textos.contratante.publicar;
@@ -61,7 +62,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 /** Texto de cada campo recusado. Na escala, o limite de pessoas por vaga é 100, e não 200. */
 function textoDoItem(campo: CampoDaVaga, problema: ProblemaDoCampo): string {
   if (campo === "posicoes") return t.erros.posicoes;
-  return campo === "dia" && problema === "obrigatorio" ? tv.erros.dia : tv.erros[campo];
+  return textoDoCampoRecusado(campo, problema);
 }
 
 function errosDaTela(lidos: ErrosDaEscala): Erros {
@@ -163,10 +164,20 @@ const sobre = (id: string, erro?: string, ajuda?: string) => ({
 
 type Grupos = Route.ComponentProps["loaderData"]["grupos"];
 
+function Ajuda({ id, texto }: { id: string; texto: string }) {
+  return (
+    <span id={id} className="text-sm font-normal text-tinta-suave">
+      {texto}
+    </span>
+  );
+}
+
 function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga; erros: ErrosDoItem; grupos: Grupos; podeRemover: boolean }) {
   const { i, total, valores, erros, grupos } = props;
   const nome = (campo: string) => nomeDoCampo(i, campo);
   const id = (campo: string) => `v${i}-${campo}`;
+  // A ajuda se repete em cada vaga, junto do campo: cada uma com o seu `id`.
+  const ajuda = (campo: string) => `ajuda-${id(campo)}`;
   const [valorDigitado, setValorDigitado] = useState(valores.valor);
   const avisoValor = avisoDoValor(valorDigitado);
   return (
@@ -193,7 +204,8 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
       <div className="flex flex-col gap-3">
         <label className={classeDoRotulo}>
           {tv.dia}
-          <input name={nome("dia")} type="date" required defaultValue={valores.dia} className={classeDoCampo} {...sobre(id("dia"), erros.dia, "ajuda-horario")} />
+          <Ajuda id={ajuda("horario")} texto={tv.ajudaDoHorario} />
+          <input name={nome("dia")} type="date" required defaultValue={valores.dia} className={classeDoCampo} {...sobre(id("dia"), erros.dia, ajuda("horario"))} />
         </label>
         <Aviso id={`erro-${id("dia")}`} texto={erros.dia} />
         <div className="grid grid-cols-2 gap-3">
@@ -212,6 +224,7 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
 
       <label className={classeDoRotulo}>
         {tv.valor}
+        <Ajuda id={ajuda("valor")} texto={tv.ajudaDoValor} />
         <input
           name={nome("valor")}
           type="text"
@@ -220,7 +233,7 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
           defaultValue={valores.valor}
           onChange={(evento) => setValorDigitado(evento.target.value)}
           className={classeDoCampo}
-          {...sobre(id("valor"), erros.valor, avisoValor ? `ajuda-valor aviso-${id("valor")}` : "ajuda-valor")}
+          {...sobre(id("valor"), erros.valor, avisoValor ? `${ajuda("valor")} aviso-${id("valor")}` : ajuda("valor"))}
         />
         {avisoValor ? (
           <span id={`aviso-${id("valor")}`} role="status" className="text-sm font-normal text-tinta-suave">
@@ -232,6 +245,7 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
 
       <label className={classeDoRotulo}>
         {tv.posicoes}
+        <Ajuda id={ajuda("posicoes")} texto={t.posicoesNaEscala} />
         <input
           name={nome("posicoes")}
           type="number"
@@ -240,7 +254,7 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
           required
           defaultValue={valores.posicoes}
           className={classeDoCampo}
-          {...sobre(id("posicoes"), erros.posicoes, "ajuda-posicoes")}
+          {...sobre(id("posicoes"), erros.posicoes, ajuda("posicoes"))}
         />
         <Aviso id={`erro-${id("posicoes")}`} texto={erros.posicoes} />
       </label>
@@ -285,7 +299,8 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
 
       <label className={classeDoRotulo}>
         {tv.observacoes}
-        <textarea name={nome("observacoes")} rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(id("observacoes"), erros.observacoes)} />
+        <Ajuda id={ajuda("observacoes")} texto={tv.ajudaDasObservacoes} />
+        <textarea name={nome("observacoes")} rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(id("observacoes"), erros.observacoes, ajuda("observacoes"))} />
         <Aviso id={`erro-${id("observacoes")}`} texto={erros.observacoes} />
       </label>
 
@@ -304,6 +319,7 @@ const ESCALA_VAZIA: ValoresDaEscala = { nome: "", data: "", itens: [ITEM_VAZIO] 
 export default function PublicarEscala({ loaderData, actionData }: Route.ComponentProps) {
   const navegacao = useNavigation();
   const publicando = enviandoEste(navegacao, "publicar");
+  const formulario = useFocoNoErro(actionData);
   const { casa, grupos } = loaderData;
 
   if (actionData?.publicada !== undefined) {
@@ -335,7 +351,7 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <Form key={actionData?.versao ?? "inicio"} method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} key={actionData?.versao ?? "inicio"} method="post" className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
         <input type="hidden" name="itens" value={total} />
@@ -360,15 +376,6 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
           <Aviso id="erro-data" texto={erros.evento.data} />
         </label>
 
-        <p id="ajuda-horario" className="text-sm text-tinta-suave">
-          {tv.ajudaDoHorario}
-        </p>
-        <p id="ajuda-valor" className="text-sm text-tinta-suave">
-          {tv.ajudaDoValor}
-        </p>
-        <p id="ajuda-posicoes" className="text-sm text-tinta-suave">
-          {t.posicoesNaEscala}
-        </p>
         {loaderData.funcoesIndisponiveis ? <p role="status">{tv.funcoesIndisponiveis}</p> : null}
 
         {valores.itens.map((item, i) => (

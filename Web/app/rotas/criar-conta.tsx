@@ -1,6 +1,7 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
+import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { authDesteAmbiente, emailsDeDemonstracao, lerEsperaOtpDiretoDesteAmbiente } from "../servidor/deste-ambiente";
 import { cookieDoDispositivo, cookiesDaSessao, ehPedidoSeguro, visitanteDoPedido } from "../servidor/sessao";
 import { textos } from "../textos/pt-BR";
@@ -13,8 +14,6 @@ type Passo =
   | { passo: "codigo"; email: string; reenviado?: boolean; reenviarEmSegundos?: number; erro?: Erro; tentativaId?: string };
 
 const FORMATO_DO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TERMOS = "https://frilabr.com/termos";
-const PRIVACIDADE = "https://frilabr.com/privacidade";
 
 export function meta() {
   return [{ title: textos.criarConta.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -58,6 +57,8 @@ export async function action({ request }: Route.ActionArgs): Promise<Passo> {
 
   if (intencao === "pedir") {
     const pedido = await auth.pedirCodigo(email, { criarUsuario: true });
+    // O navegador mandou o pedido duas vezes (ou a pessoa voltou e pediu de novo): o código já está a caminho.
+    if (!pedido.ok && pedido.jaEnviado !== undefined && !ehReenvio) return passoCodigo({ reenviarEmSegundos: pedido.jaEnviado });
     if (!pedido.ok) {
       return ehReenvio
         ? passoCodigo({ erro: pedido.motivo })
@@ -171,15 +172,15 @@ export default function CriarConta({ actionData }: Route.ComponentProps) {
       )}
 
       <footer className="text-sm text-tinta-suave">
-        {textos.criarConta.termos}{" "}
+        {textos.criarConta.termosComeco}{" "}
         <a href={TERMOS} target="_blank" rel="noopener noreferrer" className={classeDoLink}>
           {textos.criarConta.linkDosTermos}
         </a>{" "}
         e a{" "}
         <a href={PRIVACIDADE} target="_blank" rel="noopener noreferrer" className={classeDoLink}>
           {textos.criarConta.linkDaPrivacidade}
-        </a>
-        .
+        </a>{" "}
+        {textos.criarConta.termosFim}
       </footer>
     </main>
   );

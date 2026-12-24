@@ -1,10 +1,13 @@
-import { RouterContextProvider } from "react-router";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import { action as responder, loader as carregarChamada } from "../app/rotas/profissional/chamada";
+import DetalheDaChamada, { action as responder, loader as carregarChamada } from "../app/rotas/profissional/chamada";
 import { criarApi } from "../app/servidor/api";
 import { lerChamada, listarChamadas, responderChamada } from "../app/servidor/profissional/chamadas";
+import { textos } from "../app/textos/pt-BR";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const CHAMADA_ID = "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88";
@@ -110,6 +113,26 @@ describe("tela da chamada", () => {
     const dados = (await carregarChamada(argumentos(null))) as { chamada: { local: unknown; distancia: unknown } };
     expect(dados.chamada).toMatchObject({ local: null, distancia: "ate_5_km" });
     expect(JSON.stringify(dados)).not.toContain("token-sintetico");
+    // Quem recusa lê, antes de escolher, que a casa vê o motivo.
+    const roteador = createMemoryRouter([{ path: "/", element: createElement(DetalheDaChamada as never, { loaderData: dados } as never) }]);
+    const tela = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+    roteador.dispose();
+    expect(tela).toContain(textos.profissional.chamadas.quemLeOMotivo);
+    expect(tela).toMatch(/<select aria-describedby="quem-le-o-motivo"/);
+  });
+
+  it("antes de aceitar, a tela diz que o pagamento é direto com a casa; respondida, não repete", async () => {
+    const tela = (estado: string) => {
+      const chamada = { funcao: "Garçom", valor: "R$ 150,00", casa: "Casa Sintética", casaId: "c", periodo: "hoje", local: null, regiao: "Plano Piloto", distancia: null, inclusos: [], recado: null, estado, respondaAte: "18:00", turnoId: null };
+      const roteador = createMemoryRouter([{ path: "/", element: createElement(DetalheDaChamada as never, { loaderData: { estado: "ok", chamada } } as never) }]);
+      return renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+    };
+    // Texto exato, o mesmo dos apps: não muda sozinho.
+    const frase = "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.";
+    const aberta = tela("aberta");
+    expect(aberta.split(frase)).toHaveLength(2);
+    expect(aberta.indexOf(frase)).toBeLessThan(aberta.indexOf('value="aceitar"'));
+    expect(tela("recusada")).not.toContain(frase);
   });
 
   it("chamada alheia ou inexistente: o envio responde 404, como a leitura (ninguém distingue as duas)", async () => {

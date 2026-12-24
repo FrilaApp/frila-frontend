@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loader } from "../app/rotas/contratante/painel";
 import { janelaDoPainel, vagasParaATela, type Painel } from "../app/servidor/contratante/painel";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
 
 const casas = [
   { id: CASA, nome: "Bar Sintético", papel: "administrador" },
@@ -34,7 +34,10 @@ function servidor(respostas: Record<string, unknown>) {
 beforeEach(() => {
   api.GET.mockReset();
   api.POST.mockReset();
+  // Antes do início das vagas daqui: depois dele, vaga aberta sem ninguém aparece como encerrada.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T12:00:00Z") });
 });
+afterEach(() => void vi.useRealTimers());
 
 describe("painel da casa: loader", () => {
   it("lê as casas e o painel da primeira, na janela de hoje e das próximas semanas", async () => {

@@ -63,6 +63,7 @@ import br.com.frila.feature.conta.ContestarDespachoViewModel
 import br.com.frila.feature.conta.TelaContaSuspensaComContestacao
 import br.com.frila.feature.conta.TelaContestarDespacho
 import br.com.frila.feature.conta.TextosContestarDespacho
+import br.com.frila.feature.conta.TelaContaExcluida
 import br.com.frila.feature.conta.TelaExclusaoDeConta
 import br.com.frila.feature.entrada.cadastro.CadastroViewModel
 import br.com.frila.feature.entrada.cadastro.PerfilDaConta
@@ -218,6 +219,7 @@ object Rotas {
     const val TURNO_NAO_ENCONTRADO = "turno_nao_encontrado"
     const val TURNO_AVISO = "meus_turnos/{turnoId}"
     const val EXCLUSAO_DE_CONTA = "exclusao_de_conta"
+    const val CONTA_EXCLUIDA = "conta_excluida?turnos={turnos}"
     const val CONTA_SUSPENSA = "conta_suspensa?motivo={motivo}&desde={desde}"
     const val DENUNCIA = "denuncia/{alvoTipo}/{alvoId}?turnoId={turnoId}&chamadaId={chamadaId}&fotoId={fotoId}"
     const val EQUIPE = "equipe/{estabelecimentoId}"
@@ -241,6 +243,9 @@ object Rotas {
     const val BLOQUEIOS = "bloqueios"
     const val CONTESTAR_DESPACHO = "contestar_despacho"
     const val CONSENTIMENTO_FALHAS = "consentimento_falhas"
+
+    /** "Funções e horários" como raiz, para o profissional que ainda não tem perfil (iOS: `CriacaoDoPerfilProfissional`). */
+    const val CRIAR_PERFIL = "criar_perfil"
 
     // Paridade iOS - Lote A (#6, #7, #8, #9, #10, #27)
     const val TURNO_CONFIRMADO = "turno_confirmado/{vagaId}"
@@ -304,6 +309,9 @@ object Rotas {
         )
         return if (parametros.isEmpty()) "conta_suspensa" else "conta_suspensa?" + parametros.joinToString("&")
     }
+
+    /** [turnosCancelados] nulo: a conta foi excluída e a resposta do servidor se perdeu. */
+    fun contaExcluida(turnosCancelados: Int?): String = if (turnosCancelados == null) "conta_excluida" else "conta_excluida?turnos=$turnosCancelados"
 
     /**
      * `alvoId` é o `id` do `PerfilPublico`; `turnoId` e `chamadaId` só associam a denúncia (contrato 0.2.71). `fotoId` é o
@@ -512,7 +520,7 @@ fun AppNavegacao(
 
     // C0-8: toda saída da sessão (Sair, exclusão, 401 na abertura, outra conta, sessão que caiu) termina aqui, numa
     // navegação só: quem chega com a pilha já reduzida à entrada não navega de novo.
-    fun irParaEntrada() {
+    fun sairPara(rota: String) {
         guardaBiometrico.liberarAposLimparSessao()
         papelDaRaiz = null
         papelConfirmadoNoServidor = false
@@ -520,11 +528,17 @@ fun AppNavegacao(
         aoConsumirAvisoDoToque()
         // A casa escolhida em "Trocar de casa" é da conta que saiu: a próxima abertura vale a padrão do servidor.
         casaEscolhidaId = null
-        if (navController.currentDestination?.route == Rotas.ENTRADA && navController.previousBackStackEntry == null) return
-        navController.navigate(Rotas.ENTRADA) {
+        if (navController.currentDestination?.route == rota && navController.previousBackStackEntry == null) return
+        navController.navigate(rota) {
             popUpTo(0) { inclusive = true }
         }
     }
+
+    fun irParaEntrada() = sairPara(Rotas.ENTRADA)
+
+    // A tela de exclusão aberta, enquanto há um pedido no ar ou um recado dele: a sessão cai no meio (a conta deixou de existir), e
+    // levar à entrada nessa hora esconderia o que aconteceu.
+    val exclusaoTemRecado = remember { mutableStateOf<(() -> Boolean)?>(null) }
 
     fun sairDaConta() {
         val coordenador = armazenamentoDeSessao as? CoordenadorDeLogout
@@ -551,11 +565,15 @@ fun AppNavegacao(
     // O toque num push escolhe a tela pelo tipo e pelo papel confirmado no servidor, como o `RoteadorDePush` do iOS.
     // Enquanto a abertura decide, o aviso espera; sem papel confirmado, o app fica na raiz que a abertura escolheu.
     val avisoPendente = avisoDoToque?.collectAsStateWithLifecycle()?.value
+    val papelPorConfirmar = papelDaRaiz != null && !papelConfirmadoNoServidor && avaliadorDeDestino != null &&
+        padraoAtual != null && padraoAtual != Rotas.ABERTURA && armazenamentoDeSessao.estaAutenticado()
     LaunchedEffect(avisoPendente, papelDaRaiz, papelConfirmadoNoServidor, padraoAtual) {
         val aviso = avisoPendente ?: return@LaunchedEffect
         val papel = papelDaRaiz?.takeIf { papelConfirmadoNoServidor }
         val abrindo = padraoAtual == null || padraoAtual == Rotas.ABERTURA
         if (papel == null && abrindo && armazenamentoDeSessao.estaAutenticado()) return@LaunchedEffect
+        // Com o papel ainda por confirmar, o aviso espera a pergunta ao servidor, logo abaixo.
+        if (papelPorConfirmar) return@LaunchedEffect
         aoConsumirAvisoDoToque()
         val rota = papel?.let { rotaDoAviso(aviso, it) } ?: return@LaunchedEffect
         if (rota == Rotas.ABERTURA) {
@@ -568,6 +586,37 @@ fun AppNavegacao(
         navController.navigate(rota) { launchSingleTop = true }
     }
 
+    // O app abriu sem o servidor (sem rede, rede lenta) e ninguém confirmou o papel desde então: pergunta uma vez por aviso tocado.
+    var abrindoPeloAviso by remember { mutableStateOf(false) }
+    var avisoNaoAbriu by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(avisoPendente, papelPorConfirmar) {
+        val raiz = papelDaRaiz
+        if (avisoPendente == null || !papelPorConfirmar || raiz == null || avaliadorDeDestino == null) return@LaunchedEffect
+        abrindoPeloAviso = true
+        try {
+            val decisao = decidirPeloAviso(raiz, avaliadorDeDestino::avaliar) { navController.currentBackStackEntry?.id }
+            withContext(Dispatchers.Main.immediate) {
+                when (decisao) {
+                    DecisaoPeloAviso.Abrir -> papelConfirmadoNoServidor = true
+                    DecisaoPeloAviso.ContaMudou -> {
+                        aoConsumirAvisoDoToque()
+                        navController.navigate(Rotas.ABERTURA) { popUpTo(0) { inclusive = true } }
+                    }
+                    is DecisaoPeloAviso.SaiuDaTela -> {
+                        aoConsumirAvisoDoToque()
+                        if (decisao.papelConfirmado) papelConfirmadoNoServidor = true
+                    }
+                    DecisaoPeloAviso.SemResposta -> {
+                        aoConsumirAvisoDoToque()
+                        avisoNaoAbriu = true
+                    }
+                }
+            }
+        } finally {
+            abrindoPeloAviso = false
+        }
+    }
+
     // N3 e N16: confere ao abrir (link frila:// sem sessão, pilha restaurada) e a cada sessão apagada. O cliente de
     // rede apaga fora da thread principal quando o Auth recusa o token, e a navegação só anda na principal.
     // Sem sessão, tela de dentro só falha.
@@ -575,7 +624,8 @@ fun AppNavegacao(
         encerramentosDaSessao?.collect {
             withContext(Dispatchers.Main.immediate) {
                 val rota = navController.currentDestination?.route
-                if (rota != null && rota !in GuardaBiometrico.ROTAS_SEM_GATE && !armazenamentoDeSessao.estaAutenticado()) {
+                val recadoDaExclusao = rota == Rotas.EXCLUSAO_DE_CONTA && exclusaoTemRecado.value?.invoke() == true
+                if (rota != null && rota !in GuardaBiometrico.ROTAS_SEM_GATE && !recadoDaExclusao && !armazenamentoDeSessao.estaAutenticado()) {
                     irParaEntrada()
                 }
             }
@@ -892,8 +942,9 @@ fun AppNavegacao(
                     aoConcluir = { perfil ->
                         when (perfil) {
                             PerfilDaConta.PROFISSIONAL -> {
-                                destinoGuardado?.salvar(DestinoDaConta.Profissional)
-                                navController.navigate(Rotas.FEED) {
+                                // A conta nova ainda não tem perfil: funções, ponto base e horários vêm antes das vagas (#1434).
+                                destinoGuardado?.salvar(DestinoDaConta.FuncoesEHorarios)
+                                navController.navigate(Rotas.CRIAR_PERFIL) {
                                     popUpTo(Rotas.CADASTRO) { inclusive = true }
                                 }
                             }
@@ -908,7 +959,32 @@ fun AppNavegacao(
                             }
                         }
                     },
+                    aoExcluirConta = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) },
+                    aoSair = ::sairDaConta,
                 )
+            }
+
+            composable(Rotas.CRIAR_PERFIL) {
+                RotaProtegida(guardaBiometrico) {
+                    val koinDaCriacao = getKoin()
+                    val destinoGuardado = remember(koinDaCriacao) { koinDaCriacao.getOrNull<DestinoGuardado>() }
+                    val viewModel: FuncoesEHorariosViewModel = koinViewModel()
+                    TelaFuncoesEHorarios(
+                        viewModel = viewModel,
+                        aoVoltar = null,
+                        aoSalvo = {
+                            destinoGuardado?.salvar(DestinoDaConta.Profissional)
+                            papelDaRaiz = PapelDaRaiz.Profissional
+                            // O servidor acabou de aceitar o perfil de profissional desta conta.
+                            papelConfirmadoNoServidor = true
+                            navController.navigate(Rotas.FEED) {
+                                popUpTo(Rotas.CRIAR_PERFIL) { inclusive = true }
+                            }
+                        },
+                        aoSair = ::sairDaConta,
+                        aoExcluirConta = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) },
+                    )
+                }
             }
 
             composable(Rotas.FEED) {
@@ -955,7 +1031,13 @@ fun AppNavegacao(
                     val estadoFeed = feedAnterior?.estado?.collectAsStateWithLifecycle()?.value
                     val vaga: VagaAbertaDto? = estadoFeed?.let { feedAnterior.encontrarVagaPorId(vagaId) }
 
-                    if (vaga != null) {
+                    if (vaga != null && bloqueadosDaSessao.bloqueia(vaga.estabelecimento)) {
+                        // A casa foi bloqueada com a vaga da lista aberta: a mesma troca do detalhe aberto pelo id, logo abaixo.
+                        TelaVagaIndisponivel(
+                            motivo = MotivoIndisponibilidadeVaga.NAO_ENCONTRADA,
+                            aoVoltarParaFeed = { navController.navigate(Rotas.FEED) { popUpTo(Rotas.FEED) { inclusive = true } } },
+                        )
+                    } else if (vaga != null) {
                         val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(vaga) })
                         Column {
                             if (estadoFeed.emCache) Text(
@@ -984,6 +1066,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                acoesDeSeguranca = { SegurancaDaCasa(vaga.estabelecimento, "vaga-$vagaId", navController) },
                             )
                         }
                     } else {
@@ -1038,6 +1121,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                acoesDeSeguranca = { SegurancaDaCasa(detalhe.estabelecimento, "vaga-$vagaId", navController) },
                             )
                             }
                         }
@@ -1053,7 +1137,11 @@ fun AppNavegacao(
                     val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
                     val viewModel: PerfilPublicoViewModel = koinViewModel(parameters = { parametersOf(estabelecimentoId) })
                     // O profissional só lê o perfil da casa: sem "Chamar", que é da casa chamando um profissional.
-                    TelaPerfilPublico(viewModel = viewModel, aoVoltar = { navController.popBackStack() })
+                    TelaPerfilPublico(
+                        viewModel = viewModel,
+                        aoVoltar = { navController.popBackStack() },
+                        acoesDeSeguranca = { perfil -> SegurancaDaCasa(perfil, "perfil-da-casa", navController) },
+                    )
                 }
             }
 
@@ -1670,15 +1758,32 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: ExclusaoDeContaViewModel = koinViewModel()
                     val estado by viewModel.estado.collectAsStateWithLifecycle()
-                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada como o logout faz.
-                    LaunchedEffect(estado.resultado) {
-                        if (estado.resultado != null) irParaEntrada()
+                    DisposableEffect(viewModel) {
+                        val temRecado = { viewModel.estado.value.let { it.excluindo || it.concluida || it.mensagemErro != null } }
+                        exclusaoTemRecado.value = temRecado
+                        onDispose { if (exclusaoTemRecado.value === temRecado) exclusaoTemRecado.value = null }
+                    }
+                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada para a tela que conta o que aconteceu. Se outra conta
+                    // entrou com o pedido no ar, a sessão é dela e ninguém é tirado de onde está: esta tela só avisa.
+                    LaunchedEffect(estado.concluida) {
+                        if (estado.concluida && !estado.outraContaNoAparelho) sairPara(Rotas.contaExcluida(estado.resultado?.turnosCancelados))
                     }
                     TelaExclusaoDeConta(
                         viewModel = viewModel,
-                        aoVoltar = { navController.popBackStack() },
+                        // Sem sessão, embaixo só há tela que falha.
+                        aoVoltar = { if (armazenamentoDeSessao.estaAutenticado()) navController.popBackStack() else irParaEntrada() },
                     )
                 }
+            }
+
+            composable(
+                route = Rotas.CONTA_EXCLUIDA,
+                arguments = listOf(navArgument("turnos") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { entrada ->
+                TelaContaExcluida(
+                    turnosCancelados = entrada.arguments?.getString("turnos")?.toIntOrNull(),
+                    aoVoltarParaEntrada = ::irParaEntrada,
+                )
             }
 
             composable(
@@ -1705,6 +1810,7 @@ fun AppNavegacao(
                         abrirForaDoApp(intent, AvisoDeAberturaExterna.semEmail(email))
                     },
                     aoSair = ::sairDaConta,
+                    aoExcluirConta = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) },
                 )
             }
 
@@ -2207,6 +2313,10 @@ fun AppNavegacao(
             status = statusConectividade,
             modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
         )
+        if (abrindoPeloAviso) SinalDeAbrindoPeloAviso(Modifier.align(Alignment.BottomCenter))
+        if (avisoNaoAbriu) {
+            DialogoDeAberturaExterna(aviso = AvisoDeAberturaExterna.semRespostaAoAviso, aoFechar = { avisoNaoAbriu = false })
+        }
         avisoDeAberturaExterna?.let { aviso ->
             DialogoDeAberturaExterna(aviso = aviso, aoFechar = { avisoDeAberturaExterna = null })
         }

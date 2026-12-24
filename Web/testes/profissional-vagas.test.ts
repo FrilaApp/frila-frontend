@@ -1,8 +1,10 @@
-import { RouterContextProvider } from "react-router";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createRoutesStub, RouterContextProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import { loader as carregarVaga } from "../app/rotas/profissional/vaga";
+import DetalheDaVaga, { loader as carregarVaga } from "../app/rotas/profissional/vaga";
 import { loader as carregarVagas } from "../app/rotas/profissional/vagas";
 import { criarApi } from "../app/servidor/api";
 import { formatarDistancia, formatarPeriodo, formatarValor } from "../app/servidor/profissional/formato";
@@ -160,6 +162,31 @@ describe("telas do profissional (loaders)", () => {
     expect(dados.estado).toBe("ok");
     expect(dados.vagas[0]).toMatchObject({ funcao: "Garçom", casa: "Casa Sintética", regiao: "Plano Piloto", posicoes: 2 });
     expect(JSON.stringify(dados)).not.toContain("token-sintetico");
+  });
+
+  it("vaga que o servidor não mostra mais, mas com turno meu nela: abre o turno, o confirmado antes do cancelado", async () => {
+    const turno = (id: string, estado: string, vaga = VAGA_ID) => ({ id, estado, vaga: { id: vaga } });
+    let turnos = [turno("cancelado", "cancelada"), turno("valendo", "confirmada"), turno("outro", "confirmada", "outra-vaga")];
+    api.GET.mockImplementation(async (rota: string) =>
+      rota === "/rpc/meus_turnos"
+        ? { data: turnos, response: new Response(null, { status: 200 }) }
+        : { error: { code: "nao_encontrado" }, response: new Response(null, { status: 404 }) },
+    );
+    const destino = () => carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID })).then(() => "ficou", (resposta: Response) => resposta.headers.get("Location"));
+    expect(await destino()).toBe("/turnos/valendo");
+    turnos = turnos.slice(0, 1);
+    expect(await destino()).toBe("/turnos/cancelado");
+    turnos = [turno("outro", "confirmada", "outra-vaga")];
+    expect(await destino()).toBe("ficou");
+  });
+
+  it("logo abaixo do valor, a vaga diz que o Frila não desconta taxa, com a mesma frase do iPhone e do Android", async () => {
+    api.GET.mockImplementation(async (rota: string) => ({ data: rota === "/rpc/detalhe_vaga" ? detalhe : [], response: new Response(null, { status: 200 }) }));
+    const loaderData = await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID }));
+    const Tela = createRoutesStub([{ path: "/", Component: () => createElement(DetalheDaVaga as never, { loaderData } as never) }]);
+    const html = renderToStaticMarkup(createElement(Tela, { initialEntries: ["/"] }));
+    expect(html).toMatch(/<dt[^>]*>Valor<\/dt><dd[^>]*>R\$\s150,00<span[^>]*>O valor é integral: o Frila não desconta taxa do turno\.<\/span><\/dd>/);
+    expect(html.split("não desconta")).toHaveLength(2);
   });
 
   it("vaga inexistente responde 404", async () => {

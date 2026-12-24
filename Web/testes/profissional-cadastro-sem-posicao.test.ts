@@ -51,14 +51,14 @@ describe("cadastro do profissional: nenhuma posição do navegador", () => {
 });
 
 describe("centros das Regiões Administrativas", () => {
-  it("vão da RA I à RA XXXV, todos dentro do Distrito Federal", () => {
-    expect(Object.keys(CENTRO_DA_REGIAO).map(Number)).toEqual(Array.from({ length: 35 }, (_, i) => i + 1));
+  it("vão da RA I à RA XXXVII, todos dentro do Distrito Federal", () => {
+    expect(Object.keys(CENTRO_DA_REGIAO).map(Number)).toEqual(Array.from({ length: 37 }, (_, i) => i + 1));
     for (const [id, centro] of Object.entries(CENTRO_DA_REGIAO)) expect(dentroDoDF(centro), `RA ${id}`).toBe(true);
   });
 
   it("região sem centro na tabela não vira ponto", () => {
     expect(centroDaRegiao(1)).toEqual({ latitude: -15.793889, longitude: -47.882778 });
-    expect(centroDaRegiao(36)).toBeNull();
+    expect(centroDaRegiao(38)).toBeNull();
     expect(centroDaRegiao(0)).toBeNull();
   });
 });

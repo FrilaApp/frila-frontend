@@ -33,7 +33,8 @@ const turno = (mudancas: Record<string, unknown> = {}) => ({
 });
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+const chave = vi.hoisted(() => ({ ligada: true }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api, avisoDoBloqueioLigado: () => chave.ligada }));
 const resposta = (status: number, corpo: unknown) =>
   status < 300 ? { data: corpo, response: new Response(null, { status }) } : { error: corpo, response: new Response(null, { status }) };
 const casas = [
@@ -57,6 +58,7 @@ const argumentos = (endereco: string, dados: Record<string, string> | null = nul
 };
 
 beforeEach(() => {
+  chave.ligada = true;
   api.GET.mockReset();
   api.POST.mockReset();
 });
@@ -93,7 +95,7 @@ describe("turnos da casa (lista)", () => {
 describe("tela do turno da casa", () => {
   const carregar = async () =>
     (await carregarTurno(argumentos(`/casa/turnos/${TURNO_ID}?casa=${CASA_A}`))) as {
-      turno: { podeVerCodigo: boolean; podeConfirmar: boolean; podeReabrir: boolean } | null;
+      turno: { podeVerCodigo: boolean; podeConfirmar: boolean; atraso: { pode: boolean; desdeOAceite?: boolean; semFalta?: boolean } } | null;
       init?: ResponseInit | null;
     };
 
@@ -104,14 +106,17 @@ describe("tela do turno da casa", () => {
 
   it("chegada registrada com a presença em aberto: código e confirmação manual", async () => {
     servidor({ [CASA_A]: [turno({ checkin_em: minutosAtras(2), checkin_tipo: "manual" })] });
-    expect((await carregar()).turno).toMatchObject({ podeVerCodigo: true, podeConfirmar: true, podeReabrir: false });
+    expect((await carregar()).turno).toMatchObject({ podeVerCodigo: true, podeConfirmar: true, atraso: { pode: false } });
   });
 
   it("reabrir só aparece depois de 15 minutos do início sem check-in", async () => {
     servidor({ [CASA_A]: [turno()] });
-    expect((await carregar()).turno).toMatchObject({ podeVerCodigo: false, podeConfirmar: false, podeReabrir: true });
+    expect((await carregar()).turno).toMatchObject({ podeVerCodigo: false, podeConfirmar: false, atraso: { pode: true } });
     servidor({ [CASA_A]: [turno({ vaga: { ...turno().vaga, inicio_em: minutosAtras(5) } })] });
-    expect((await carregar()).turno?.podeReabrir).toBe(false);
+    expect((await carregar()).turno?.atraso.pode).toBe(false);
+    // Aceite depois do início: os 15 minutos contam do aceite.
+    servidor({ [CASA_A]: [turno({ confirmado_em: minutosAtras(10) })] });
+    expect((await carregar()).turno?.atraso).toMatchObject({ pode: false, desdeOAceite: true, semFalta: true });
   });
 
   it("o código vem só no corpo da resposta, com a validade do servidor em minutos", async () => {
@@ -178,19 +183,19 @@ describe("reabertura por atraso conforme a origem da vaga", () => {
   const REABERTA_DIRETA = "Vaga reaberta. A falta foi registrada, e a posição ficou aberta só para você chamar outra pessoa ou publicar para todos.";
 
   /** A tela com o que o loader leu; `origem` ausente é a vaga como o servidor a manda hoje. */
-  async function tela(origem: string | undefined, actionData?: unknown) {
-    const base = turno();
-    servidor({ [CASA_A]: [{ ...base, vaga: { ...base.vaga, ...(origem ? { origem } : {}) } }] });
+  async function tela(origem: string | undefined, actionData?: unknown, { restam = 240, ...mudancas }: { restam?: number; confirmado_em?: string | null } = {}) {
+    const base = turno(mudancas);
+    servidor({ [CASA_A]: [{ ...base, vaga: { ...base.vaga, fim_em: minutosAtras(-restam), ...(origem ? { origem } : {}) } }] });
     const loaderData = await carregarTurno(argumentos(`/casa/turnos/${TURNO_ID}`));
     const Stub = createRoutesStub([{ path: "/casa/turnos/t", Component: () => createElement(TurnoDaCasa, { loaderData, actionData } as never) }]);
     return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/casa/turnos/t"] }));
   }
 
   /** O que a action devolve com os campos escondidos que a própria tela pôs no formulário de reabrir. */
-  async function reabrir(html: string) {
+  async function reabrir(html: string, servidorDisse = { falta: true, reaberta: true }) {
     const formulario = html.split("</form>").find((trecho) => trecho.includes('value="reabrir"')) ?? "";
     const campos = Object.fromEntries([...formulario.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]+)"/g)].map((m) => [String(m[1]), String(m[2])]));
-    api.POST.mockResolvedValueOnce(resposta(200, { posicao_id: POSICAO_ID, falta: true, reaberta: true, nova_posicao_id: null }));
+    api.POST.mockResolvedValueOnce(resposta(200, { posicao_id: POSICAO_ID, ...servidorDisse, nova_posicao_id: null }));
     return agirNoTurno(argumentos(`/casa/turnos/${TURNO_ID}`, campos));
   }
 
@@ -210,5 +215,84 @@ describe("reabertura por atraso conforme a origem da vaga", () => {
     const depois = await tela("chamada_direta", await reabrir(antes));
     expect(depois).toContain(REABERTA_DIRETA);
     expect(depois).not.toContain(REABERTA_NORMAL);
+  });
+
+  // `inicio_em` é 20 minutos atrás: 22 é o aceite a 2 minutos do início; 35, no limite da Regra 4; 40, antes dele.
+  it.each([undefined, "chamada_direta"])("aceite em cima da hora (origem %s): não fala em falta, nem antes nem depois", async (origem) => {
+    for (const minutos of [22, 34.9]) {
+      const antes = await tela(origem, undefined, { confirmado_em: minutosAtras(minutos) });
+      expect(antes).toContain("Pessoa Sintética aceitou em cima da hora, então não conta como falta.");
+      expect(antes).not.toContain("Conta como falta");
+      const depois = await tela(origem, await reabrir(antes, { falta: false, reaberta: true }), { confirmado_em: minutosAtras(minutos) });
+      expect(depois).toMatch(/Vaga reaberta.*Não conta como falta para o profissional\./);
+      expect(depois).not.toMatch(/falta foi registrada|Falta registrada/);
+    }
+    for (const confirmado_em of [minutosAtras(40), null]) expect(await tela(origem, undefined, { confirmado_em })).toContain("Conta como falta para Pessoa Sintética");
+  });
+
+  it("na última hora do turno, diz antes do toque que a vaga não reabre", async () => {
+    const antes = await tela(undefined, undefined, { restam: 59 });
+    expect(antes).toContain("Conta como falta para Pessoa Sintética. Resta menos de 1 hora de turno, então a vaga não reabre.");
+    expect(antes).toContain("Encerrar o turno</button>");
+    expect(antes).not.toContain("Reabrir");
+    expect(await tela(undefined, await reabrir(antes, { falta: true, reaberta: false }), { restam: 59 })).toContain("Falta registrada. Falta menos de 1 hora para o fim do turno, e a vaga não foi reaberta.");
+    expect(await tela(undefined, await reabrir(antes, { falta: false, reaberta: false }), { restam: 59 })).toContain("Turno encerrado. Não conta como falta");
+  });
+
+  it("a tela diz a falta que o servidor registrou, mesmo que esperasse outra", async () => {
+    const depois = await tela(undefined, await reabrir(await tela(undefined), { falta: false, reaberta: true }));
+    expect(depois).toContain("Não conta como falta para o profissional.");
+    expect(depois).not.toContain(REABERTA_NORMAL);
+  });
+});
+
+describe("cancelar só este profissional", () => {
+  const daqui = (horas: number) => minutosAtras(-60 * horas);
+  const futuro = (mudancas: object = {}) => turno({ vaga: { ...turno().vaga, inicio_em: daqui(30), fim_em: daqui(34) }, ...mudancas });
+  const podeCancelar = async (item: unknown) => {
+    servidor({ [CASA_A]: [item] });
+    return ((await carregarTurno(argumentos(`/casa/turnos/${TURNO_ID}?casa=${CASA_A}`))) as { turno: { podeCancelar: boolean } }).turno.podeCancelar;
+  };
+
+  it("aparece só antes do início, sem chegada, no turno confirmado e com a chave ligada", async () => {
+    expect(await podeCancelar(futuro())).toBe(true);
+    expect(await podeCancelar(turno())).toBe(false);
+    expect(await podeCancelar(futuro({ checkin_em: minutosAtras(1) }))).toBe(false);
+    expect(await podeCancelar(futuro({ estado: "cancelada" }))).toBe(false);
+    chave.ligada = false;
+    expect(await podeCancelar(futuro())).toBe(false);
+  });
+
+  const cancelar = (motivo: string) => agirNoTurno(argumentos(`/casa/turnos/${TURNO_ID}?casa=${CASA_A}`, { intencao: "cancelar", posicao_id: POSICAO_ID, motivo }));
+
+  it("cancela a posição desta pessoa, e não a vaga", async () => {
+    api.POST.mockResolvedValue(resposta(200, { falta: false }));
+    expect(await cancelar(" Mudou a escala ")).toEqual({ cancelamento: "cancelado" });
+    expect(api.POST).toHaveBeenCalledExactlyOnceWith("/rpc/cancelar_posicao", expect.objectContaining({ body: { posicao_id: POSICAO_ID, motivo: "Mudou a escala" } }));
+  });
+
+  it("com a chave desligada, o envio feito à mão não cancela nada", async () => {
+    chave.ligada = false;
+    api.POST.mockResolvedValue(resposta(200, { falta: false }));
+    expect(await cancelar("Mudou a escala")).toEqual({ cancelamento: "indisponivel" });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [422, { code: "campo_invalido", details: "motivo" }, "motivo_recusado"],
+    [409, { code: "posicao_nao_cancelavel" }, "nao_cancelavel"],
+    [403, {}, "sem_permissao"],
+    [404, {}, "nao_encontrada"],
+    [500, {}, "indisponivel"],
+  ])("recusa %i do servidor vira a frase certa", async (status, corpo, esperado) => {
+    api.POST.mockResolvedValue(resposta(status, corpo));
+    expect(await cancelar("Mudou a escala")).toEqual({ cancelamento: esperado });
+  });
+
+  it("motivo curto nem vai ao servidor; sessão vencida manda entrar", async () => {
+    expect(await cancelar(" a ")).toEqual({ cancelamento: "motivo_curto" });
+    expect(api.POST).not.toHaveBeenCalled();
+    api.POST.mockResolvedValue(resposta(401, {}));
+    await expect(cancelar("Mudou a escala")).rejects.toHaveProperty("status", 302);
   });
 });

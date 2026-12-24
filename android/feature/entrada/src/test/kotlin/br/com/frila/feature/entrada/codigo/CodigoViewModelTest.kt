@@ -324,9 +324,9 @@ class CodigoViewModelTest {
     }
 
     @Test
-    fun `na recuperacao 429, 5xx e sem rede continuam como erro e nao viram o aviso neutro`() {
+    fun `na recuperacao o limite geral, 5xx e sem rede sao erro e nao viram o aviso neutro`() {
         listOf(
-            HttpStatusCode.TooManyRequests to """{"code":429,"error_code":"over_email_send_rate_limit"}""",
+            HttpStatusCode.TooManyRequests to """{"code":429,"error_code":"over_request_rate_limit"}""",
             HttpStatusCode.InternalServerError to """{"code":500,"error_code":"unexpected_failure"}""",
         ).map { (status, corpo) -> status.toString() to reenviarNaRecuperacao(status, corpo) }
             .plus("sem rede" to reenviarNaRecuperacao(MockEngine { throw java.io.IOException("sem rede") }))
@@ -337,6 +337,16 @@ class CodigoViewModelTest {
             assertEquals("123", visivel.estado.codigo)
             assertEquals(0L, visivel.segundosParaReenviar)
         }
+    }
+
+    @Test
+    fun `na recuperacao o reenvio com limite por e-mail segue com o texto neutro`() {
+        val enviado = reenviarNaRecuperacao(HttpStatusCode.OK, "{}")
+
+        assertEquals(
+            enviado,
+            reenviarNaRecuperacao(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_email_send_rate_limit"}"""),
+        )
     }
 
     @Test

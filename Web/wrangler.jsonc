@@ -44,7 +44,18 @@
 		// "ligado" deixa enviar e trocar a foto de perfil. SÓ no dev. Ligar no Prod depende de DUAS coisas: a
 		// solicitar_upload_midia_v2 estar lá e a análise das fotos ter voltado (senão a foto ficaria presa).
 		// Ver e remover não dependem disto (testes/profissional-foto.test.ts confere).
-		"FOTO_ENVIAR": "ligado"
+		"FOTO_ENVIAR": "ligado",
+		// "ligado" mostra a tela "Profissionais" da casa e o link no painel. SÓ no dev: no env "producao" a variável não
+		// existe, o link some e o endereço volta ao painel (testes/contratante-profissionais.test.ts confere).
+		"PROFISSIONAIS_DA_CASA": "ligado",
+		// "ligado" avisa, antes de bloquear, que o turno confirmado continua valendo. SÓ no dev: o servidor do Prod ainda não
+		// segue essa regra (depois do bloqueio, a casa não gera o código). Ausente no env "producao"
+		// (testes/bloquear-com-turno.test.ts confere).
+		"AVISO_BLOQUEIO_COM_TURNO": "ligado",
+		// "ligado" mostra "Parar de procurar" na vaga da casa e esconde "Cancelar a vaga" com alguém de presença confirmada.
+		// SÓ no dev: o servidor do Prod não tem a operação. Ausente no env "producao"
+		// (testes/contratante-parar-de-procurar.test.ts confere).
+		"PARAR_DE_PROCURAR": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
 	"secrets": {

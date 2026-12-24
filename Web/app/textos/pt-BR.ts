@@ -10,6 +10,7 @@ import { contratanteBusca } from "./contratante-busca";
 import { contratanteCadastro } from "./contratante-cadastro";
 import { contratanteChamadas } from "./contratante-chamadas";
 import { contratanteEquipe } from "./contratante-equipe";
+import { contratanteProfissionais } from "./contratante-profissionais";
 import { contratanteMembros } from "./contratante-membros";
 import { contratantePerfil } from "./contratante-perfil";
 import { contratanteModeracao } from "./contratante-moderacao";
@@ -70,6 +71,8 @@ export const textos = {
   relatorioTurnos,
   // Equipe de confiança do lado da casa (arquivo próprio).
   contratanteEquipe,
+  // Quem já trabalhou na casa, somado por pessoa (arquivo próprio).
+  contratanteProfissionais,
   // Instalar na tela de início, navegador embutido e página sem conexão (arquivo próprio).
   pwa,
   imagemDeCompartilhamento: "Logo do Frila em branco sobre o laranja",
@@ -94,6 +97,18 @@ export const textos = {
     tituloDaAba: "Entrar no Frila",
     titulo: "Entrar",
     corpo: "Digite seu e-mail e senha para acessar sua conta.",
+    // Logo depois de excluir a conta. `turnos` só entra quando o servidor diz que cancelou algum.
+    contaExcluida: {
+      titulo: "Sua conta foi excluída.",
+      turnos: "Turnos cancelados: {n}.",
+      corpo: "Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.",
+    },
+    // Saiu em outra aba (ou a sessão venceu) e enviou algo nesta. "Com este envio": a conta pode ter sido excluída na outra aba.
+    sessaoAcabou: {
+      envio: "Sua sessão acabou, e o último envio não foi feito. Entre de novo para continuar.",
+      sem_resposta: "O Frila está com dificuldade agora, e o último envio não foi feito. Espere um minuto e tente de novo.",
+      exclusao: "Sua sessão acabou. Nada foi excluído com este envio. Entre de novo para continuar.",
+    },
     rotuloDoEmail: "E-mail",
     rotuloDaSenha: "Senha",
     entrarComSenha: "Entrar",
@@ -118,7 +133,8 @@ export const textos = {
     entrarComGoogle: "Continuar com o Google",
     avisoVinculoSocial:
       "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta. Se escolher Ocultar Meu E-mail na Apple (Private Relay), pode criar uma conta separada.",
-    termos: "Ao entrar, você concorda com os Termos de Uso e a Política de Privacidade do Frila.",
+    termosComeco: "Ao entrar, você concorda com os",
+    termosFim: "do Frila.",
     linkDosTermos: "Termos de Uso",
     linkDaPrivacidade: "Política de Privacidade",
     erros: {
@@ -142,6 +158,12 @@ export const textos = {
       conflito_identidade: "Esta conta social não pôde ser vinculada automaticamente. Entre com seu e-mail e senha.",
     },
   },
+  // Não diz de quem era a conta: pode ser da casa ou só de quem publicou, com a casa ainda ativa.
+  removido: {
+    endereco: "Endereço removido, por exclusão de conta",
+    nome: "Nome removido, por exclusão de conta",
+    nomePelaModeracao: "Nome removido pela moderação",
+  },
   criarConta: {
     tituloDaAba: "Criar conta · Frila",
     titulo: "Criar sua conta",
@@ -158,14 +180,15 @@ export const textos = {
     trocarEmail: "Usar outro e-mail",
     reenviar: "Reenviar código",
     jaTemConta: "Já tem uma conta? Entrar",
-    termos: "Ao criar sua conta, você concorda com os Termos de Uso e a Política de Privacidade do Frila.",
+    termosComeco: "Ao criar sua conta, você concorda com os",
+    termosFim: "do Frila.",
     linkDosTermos: "Termos de Uso",
     linkDaPrivacidade: "Política de Privacidade",
     erros: {
       email_invalido: "Confira o e-mail: ele parece incompleto.",
       conta_demo: "Esta conta usa apenas o modo demonstração.",
       codigo_incompleto: "O código tem 6 dígitos.",
-      codigo_invalido: "Código errado ou vencido. Confira ou peça outro.",
+      codigo_invalido: "Código errado, vencido ou já usado. Confira ou peça outro.",
       desafio_expirado: "O código expirou. Peça um novo código.",
       desafio_ja_usado: "Este código já foi utilizado. Peça um novo código.",
       limite: "Muitas tentativas. Espere um minuto e tente de novo.",
@@ -192,7 +215,7 @@ export const textos = {
     erros: {
       email_invalido: "Confira o e-mail: ele parece incompleto.",
       codigo_incompleto: "O código tem 6 dígitos.",
-      codigo_invalido: "Código errado ou vencido. Confira ou peça outro.",
+      codigo_invalido: "Código errado, vencido ou já usado. Confira ou peça outro.",
       desafio_expirado: "O código expirou. Peça um novo código.",
       desafio_ja_usado: "Este código já foi utilizado. Peça um novo código.",
       limite: "Muitas tentativas. Espere um minuto e tente de novo.",
@@ -220,7 +243,9 @@ export const textos = {
       senha_curta: "Use pelo menos 8 caracteres na senha.",
       senhas_diferentes: "As senhas não conferem. Digite a mesma senha nos dois campos.",
       senha_fraca: "Escolha uma senha mais forte, combinando letras e números.",
-      senha_igual: "Escolha uma senha diferente da atual.",
+      senha_igual: "Esta já é a sua senha. Se você acabou de salvar, deu certo. Para trocar, escolha outra.",
+      igual_e_pendente: "Esta já é a sua senha atual. Escolha uma diferente para continuar.",
+      gravada_sem_resposta: "Sua senha foi gravada, mas não deu para continuar agora. Toque em Salvar senha de novo em instantes.",
       reautenticacao_necessaria: "Por segurança, confirme sua identidade recuperando a senha por e-mail antes de alterá-la.",
       conta_demo: "Contas de demonstração não usam senha.",
       sessao_invalida: "Sua sessão expirou. Entre novamente para definir sua senha.",

@@ -11,8 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
-import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.PapelMembro
 import br.com.frila.core.dominio.regra.AtualizacaoAutomatica
@@ -147,7 +147,7 @@ internal fun RotaPublicarVaga(
 
     when (val atual = estado) {
         EstadoDoEstabelecimentoDaRota.Carregando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            IndicadorCarregando()
+            EstadoCarregando()
         }
         is EstadoDoEstabelecimentoDaRota.Falha -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EstadoErro(
@@ -188,7 +188,7 @@ internal fun RotaEscalaDeEvento(
 
     when (val atual = estado) {
         EstadoDoEstabelecimentoDaRota.Carregando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            IndicadorCarregando()
+            EstadoCarregando()
         }
         is EstadoDoEstabelecimentoDaRota.Falha -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EstadoErro(
@@ -336,10 +336,10 @@ internal fun RotaTurnoDoContratante(
     }
 
     when (val atual = estado) {
-        EstadoDoTurnoDaRota.Carregando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IndicadorCarregando() }
+        EstadoDoTurnoDaRota.Carregando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EstadoCarregando() }
         is EstadoDoTurnoDaRota.Falha -> if (atual.naoEncontrado && aoNaoEncontrar != null) {
             LaunchedEffect(atual) { aoNaoEncontrar() }
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IndicadorCarregando() }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EstadoCarregando() }
         } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EstadoErro(
                 titulo = TextosTurnoDoContratanteDaRota.TITULO_FALHA,

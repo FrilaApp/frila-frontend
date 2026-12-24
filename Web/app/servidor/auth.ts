@@ -91,6 +91,17 @@ function ehSessaoValida(valor: unknown): valor is Sessao {
   );
 }
 
+/**
+ * O 429 do Auth serve a limites diferentes. Só o de 1 código por minuto prova que este e-mail acabou de receber um, e só a
+ * frase o distingue do limite geral de e-mails: os dois têm o mesmo `error_code`. Devolve quantos segundos faltam.
+ */
+function esperaDoCodigoJaEnviado(erro: unknown): number | undefined {
+  const { error_code, msg } = (erro && typeof erro === "object" ? erro : {}) as { error_code?: unknown; msg?: unknown };
+  if (error_code !== "over_email_send_rate_limit" || typeof msg !== "string") return undefined;
+  const segundos = /only request this after (\d{1,4}) seconds?/i.exec(msg)?.[1];
+  return segundos === undefined ? undefined : Math.max(1, Number(segundos));
+}
+
 export function criarAuth(
   ambiente: AmbienteDoSupabase,
   opcoes: { fetch?: typeof fetch; prazoMs?: number; documentoLigado?: boolean; chavesIp?: ChavesDoIp } = {},
@@ -130,17 +141,12 @@ export function criarAuth(
         await resposta.body?.cancel();
         return { ok: true, enviado: true };
       }
-      if (resposta.status === 429) {
-        await resposta.body?.cancel();
-        return { ok: false, motivo: "limite" };
-      }
-      // 422 (Signups not allowed for otp) ou 400/403/404: o usuário não existe ou é social-only
-      if (resposta.status >= 400 && resposta.status < 500) {
-        await resposta.body?.cancel();
-        return { ok: true, enviado: false };
-      }
-      await resposta.body?.cancel();
-      return { ok: false, motivo: "indisponivel" };
+      const corpo = (await resposta.json().catch(() => null)) as { error_code?: unknown } | null;
+      // Sem código do Auth no corpo, quem respondeu foi uma barreira antes dele.
+      const antesDoAuth = corpo?.error_code === undefined;
+      if (corpo?.error_code === "over_request_rate_limit" || (antesDoAuth && resposta.status === 429)) return { ok: false, motivo: "limite" };
+      if (antesDoAuth && resposta.status >= 500) return { ok: false, motivo: "indisponivel" };
+      return { ok: true, enviado: false };
     } catch {
       return { ok: false, motivo: "indisponivel" };
     }
@@ -195,23 +201,28 @@ export function criarAuth(
 
   return {
     documentoLigado: opcoes.documentoLigado === true,
-    /** Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). */
+    /**
+     * Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). `jaEnviado`: o limite veio porque
+     * este e-mail recebeu um código há menos de 1 minuto; o número é quanto falta para poder pedir outro.
+     */
     async pedirCodigo(
       email: string,
       opcoesCodigo: { criarUsuario?: boolean } = {},
-    ): Promise<{ ok: true } | { ok: false; motivo: "limite" | "indisponivel" }> {
+    ): Promise<{ ok: true } | { ok: false; motivo: "limite" | "indisponivel"; jaEnviado?: number }> {
       try {
         if (opcoesCodigo.criarUsuario === false) {
           const recuperacao = await pedirCodigoRecuperacao(email);
           if (recuperacao.ok) return { ok: true };
           return { ok: false, motivo: recuperacao.motivo };
         }
-        const { response } = await auth.POST("/otp", {
+        const { response, error } = await auth.POST("/otp", {
           body: { email, create_user: opcoesCodigo.criarUsuario ?? true } as { email: string },
           signal: prazo(),
         });
         if (response.ok) return { ok: true };
-        return { ok: false, motivo: response.status === 429 ? "limite" : "indisponivel" };
+        if (response.status !== 429) return { ok: false, motivo: "indisponivel" };
+        const jaEnviado = esperaDoCodigoJaEnviado(error);
+        return { ok: false, motivo: "limite", ...(jaEnviado !== undefined ? { jaEnviado } : {}) };
       } catch {
         return { ok: false, motivo: "indisponivel" };
       }
@@ -221,7 +232,7 @@ export function criarAuth(
      * Solicitação de OTP exclusiva para recuperação/migração de conta existente (create_user: false).
      * Nunca cria usuário novo no Supabase Auth.
      * Retorna { ok: true, enviado: true } se a conta existe e o código foi enviado.
-     * Retorna { ok: true, enviado: false } se a identidade não existe ou é social-only (resposta neutra anti-enumeração).
+     * Retorna { ok: true, enviado: false } nas demais recusas (resposta neutra).
      */
     pedirCodigoRecuperacao,
 
@@ -615,11 +626,16 @@ export function criarAuth(
           headers: { apikey: ambiente.chavePublicavel, Authorization: `Bearer ${acesso}` },
           signal: prazo(),
         });
-        await resposta.body?.cancel();
-        if (resposta.ok) return { ok: true };
         // 401 e 403 (token ruim, sessão encerrada) e 404 (usuário apagado): não há sessão. O resto é falha do Auth.
         const recusada = resposta.status === 401 || resposta.status === 403 || resposta.status === 404;
-        return { ok: false, motivo: recusada ? "recusada" : "indisponivel" };
+        if (!recusada) {
+          await resposta.body?.cancel();
+          return resposta.ok ? { ok: true } : { ok: false, motivo: "indisponivel" };
+        }
+        // O Auth separa a sessão encerrada (`session_not_found`) da conta que não existe mais (`user_not_found`).
+        const corpo = (await resposta.json().catch(() => null)) as { error_code?: unknown; code?: unknown } | null;
+        const contaApagada = corpo?.error_code === "user_not_found" || corpo?.code === "user_not_found";
+        return contaApagada ? { ok: false, motivo: "recusada", contaApagada } : { ok: false, motivo: "recusada" };
       } catch {
         return { ok: false, motivo: "indisponivel" };
       }

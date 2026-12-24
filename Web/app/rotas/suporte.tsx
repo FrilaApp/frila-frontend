@@ -5,6 +5,7 @@ import { exigirSessao } from "../servidor/guarda";
 import { formatarPeriodo } from "../servidor/profissional/formato";
 import { dataCivil, protocoloCurto } from "../servidor/protocolo";
 import { abrirSuporte, CATEGORIAS, emailDoSuporte, lerTurnoDoSuporte, type TurnoDoSuporte } from "../servidor/suporte";
+import { enderecoNaTela } from "../servidor/removido";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/suporte";
 
@@ -19,7 +20,7 @@ const resumo = (turno: TurnoDoSuporte) => ({
   funcao: turno.vaga.funcao,
   outraParte: turno.contraparte.nome,
   horario: formatarPeriodo(turno.vaga.inicio_em, turno.vaga.fim_em),
-  local: `${turno.vaga.local} · ${turno.vaga.regiao_administrativa}`,
+  local: `${enderecoNaTela(turno.vaga.local)} · ${turno.vaga.regiao_administrativa}`,
 });
 
 /** Do lado da casa a tela vem com ?casa= (a lista dos turnos é por casa); sem ele, é a do profissional. */

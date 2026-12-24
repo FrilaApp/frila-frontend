@@ -114,6 +114,8 @@ fun TelaDetalheVaga(
     aoNavegarParaVagaEncerrada: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaContaSuspensa: (() -> Unit)? = null,
     aoNavegarParaFuncaoIncompativel: ((VagaAbertaDto) -> Unit)? = null,
+    /** "Denunciar" e "Bloquear" a casa, no fim da tela, longe do botão de candidatar. Quem monta a rota decide o destino. */
+    acoesDeSeguranca: @Composable () -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val estado by viewModel.estado.collectAsStateWithLifecycle()
@@ -238,7 +240,7 @@ fun TelaDetalheVaga(
                 .padding(top = FrilaEspacamento.item, bottom = FrilaEspacamento.grupo),
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
-            // A casa em caixa alta; o leitor de tela lê o nome como ele é. Com o caminho do perfil, o nome é o botão que o abre.
+            // O nome da casa como foi cadastrado. Com o caminho do perfil, o nome é o botão que o abre.
             CabecalhoDaCasa(nome = vaga.estabelecimento.nome, aoAbrir = aoAbrirPerfilDaCasa?.let { abrir -> { abrir(vaga.estabelecimento.id) } })
 
             if (estado.indisponivel) {
@@ -348,6 +350,8 @@ fun TelaDetalheVaga(
                     }
                 }
             }
+
+            acoesDeSeguranca()
         }
     }
 }
@@ -451,7 +455,7 @@ private fun CabecalhoDaCasa(nome: String, aoAbrir: (() -> Unit)?) {
         }
     }
     TituloDaTela(
-        texto = nome.uppercase(PT_BR),
+        texto = nome,
         modifier = Modifier
             .fillMaxWidth()
             .then(

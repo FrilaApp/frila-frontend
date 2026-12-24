@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
@@ -360,6 +362,37 @@ internal const val TEXTO_CARREGANDO_MAIS = "Carregando mais vagas"
 internal const val TAG_CARREGAR_MAIS = "feed-carregar-mais"
 internal const val TAG_CARREGANDO_MAIS = "feed-carregando-mais"
 
+/** A faixa escolhida em tinta e o resto da barra em borda: com as cores padrão do Material, a barra ficava inteira preta (T49). */
+@Composable
+internal fun coresDaFaixaDeValor(): SliderColors {
+    val cores = FrilaTema.cores
+    return SliderDefaults.colors(
+        thumbColor = cores.tinta,
+        activeTrackColor = cores.tinta,
+        activeTickColor = cores.borda,
+        inactiveTrackColor = cores.borda,
+        inactiveTickColor = cores.tintaSuave,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BarraDeValorPorHora(faixa: FaixaRemuneracaoHora, aoAlterar: (ClosedFloatingPointRange<Float>) -> Unit) {
+    RangeSlider(
+        value = faixa.minima..faixa.maxima,
+        onValueChange = aoAlterar,
+        valueRange = FaixaRemuneracaoHora.LIMITE_MINIMO..FaixaRemuneracaoHora.LIMITE_MAXIMO,
+        steps = 25,
+        colors = coresDaFaixaDeValor(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription =
+                    "Faixa de valor de R$ ${faixa.minima.roundToInt()} por hora até R$ ${faixa.maxima.roundToInt()} por hora"
+            },
+    )
+}
+
 /** Folha dos filtros adicionais do RF05/RF10/RN01. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -389,27 +422,15 @@ fun FiltrosAvancadosVagas(
             // RF05/RN01: RangeSlider para faixa de remuneração líquida por hora
             val minFormatado = faixaRemuneracaoHora.minima.roundToInt()
             val maxFormatado = faixaRemuneracaoHora.maxima.roundToInt()
-            RotuloDeGrupo(texto = "Remuneração por hora (líquida)")
+            RotuloDeGrupo(texto = "Valor por hora")
             Text(
                 text = "R$ $minFormatado/h a R$ $maxFormatado/h",
                 style = FrilaTipo.apoio,
                 color = FrilaTema.cores.tintaSuave,
             )
-            RangeSlider(
-                value = faixaRemuneracaoHora.minima..faixaRemuneracaoHora.maxima,
-                onValueChange = { range ->
-                    aoAlterarFaixaRemuneracaoHora(range)
-                },
-                valueRange = FaixaRemuneracaoHora.LIMITE_MINIMO..FaixaRemuneracaoHora.LIMITE_MAXIMO,
-                steps = 25,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        contentDescription = "Faixa de remuneração de R$ $minFormatado por hora até R$ $maxFormatado por hora"
-                    },
-            )
+            BarraDeValorPorHora(faixaRemuneracaoHora, aoAlterarFaixaRemuneracaoHora)
 
-            RotuloDeGrupo(texto = "Remuneração mínima", modifier = Modifier.padding(top = FrilaEspacamento.item))
+            RotuloDeGrupo(texto = "Valor mínimo", modifier = Modifier.padding(top = FrilaEspacamento.item))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 FiltroRemuneracao.entries.forEach { filtro ->
                     val selecionado = filtroRemuneracao == filtro

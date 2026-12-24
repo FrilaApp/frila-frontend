@@ -259,7 +259,8 @@ fun CampoDeBusca(
                     tint = cores.tinta,
                     modifier = Modifier.size(24.dp),
                 )
-                Box(modifier = Modifier.weight(1f)) {
+                // A margem é do texto, e não da linha: com uma linha só a caixa segue na altura mínima (T51).
+                Box(modifier = Modifier.weight(1f).padding(vertical = FrilaEspacamento.item)) {
                     if (texto.isEmpty()) {
                         Text(text = dica, style = FrilaTipo.corpo, color = cores.tintaSuave)
                     }

@@ -1,6 +1,8 @@
 package br.com.frila.app
 
+import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.instanteDoServidor
+import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ServicoConta
 import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.core.rede.ServicoTurnos
@@ -26,7 +28,15 @@ internal suspend fun consultarTurnosDaConta(
     vagas: ServicoVagas,
     agora: Instant = Instant.now(),
 ): ConsultaDeTurnosDaExclusao {
-    if (conta.minhaConta().perfil != "contratante") {
+    // Quem parou antes de terminar o cadastro ainda não tem conta no servidor (404), e portanto não tem turno, como no iOS
+    // (`ExclusaoDeContaNoCadastro`): "nenhum turno", e não "lista indisponível".
+    val perfil = try {
+        conta.minhaConta().perfil
+    } catch (erro: ErroDaApi) {
+        if (erro.codigo != CodigoErroAPI.NAO_ENCONTRADO) throw erro
+        return ConsultaDeTurnosDaExclusao(emptyList(), limitada = false)
+    }
+    if (perfil != "contratante") {
         return ConsultaDeTurnosDaExclusao(
             turnos = turnos.listarMeusTurnos().filter { it.estado != "cancelada" }.map { it.paraTurnoFuturoDaExclusao() },
             limitada = false,

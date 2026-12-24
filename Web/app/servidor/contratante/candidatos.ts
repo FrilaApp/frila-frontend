@@ -62,7 +62,7 @@ export function candidatosParaATela(candidatos: Candidato[]): CandidatoNaTela[] 
 }
 
 export type ResultadoDaEscolha =
-  | { ok: true }
+  | { ok: true; turnoId: string }
   | {
       ok: false;
       motivo:
@@ -83,7 +83,7 @@ export async function escolherCandidato(api: Api | null, candidaturaId: string):
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
     const { data, error, response } = await api.POST("/rpc/escolher_candidato", { body: { candidatura_id: candidaturaId }, signal: prazo() });
-    if (data) return { ok: true };
+    if (data) return { ok: true, turnoId: data.turno_id };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: "sem_permissao" };
     const conflito = CONFLITOS.find((codigo) => codigo === error?.code);
