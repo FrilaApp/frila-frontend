@@ -94,6 +94,8 @@ export async function action({ context, request }: Route.ActionArgs) {
     // O toque de novo sem posição não sai: o servidor trocaria a distância da chegada boa por nenhuma, e a casa
     // voltaria a não conseguir gerar o código.
     if (intencao === "chegar" && formulario.get("de_novo") === "sim" && distancia === null) return { presenca: "sem_localizacao" as const, deNovo: true as const };
+    // Sem JavaScript, ou com o toque antes de a página carregar, ninguém leu a posição nem perguntou: pergunta aqui.
+    if ((intencao === "chegar" || intencao === "encerrar") && distancia === null && formulario.get("sem_localizacao") !== "sim") return { semPosicao: intencao };
     if (intencao === "chegar") registrarEvento(sessao, "checkin_tentado", { turno_id: turnoId });
     const resultado =
       intencao === "chegar"
@@ -154,6 +156,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   const { estado, turno } = loaderData;
   const enviando = useNavigation().state !== "idle";
   const presenca = actionData && "presenca" in actionData ? actionData.presenca : undefined;
+  const semPosicao = actionData && "semPosicao" in actionData ? actionData.semPosicao : undefined;
   // Com a tela parada além do prazo, a casa já não consegue gerar o código, e quem espera na porta precisa do botão.
   const [respostaVencida, setRespostaVencida] = useState<typeof actionData>();
   const fim = turno?.fim;
@@ -227,7 +230,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               <h2 className="font-semibold">{t.presencaTitulo}</h2>
               {turno.podeChegar || turno.precisaDoCodigo || turno.podeEncerrar ? <p className="text-sm text-tinta-suave">{t.sobreALocalizacao}</p> : null}
               {turno.podeChegar ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} textoCancelar={t.cancelarLeitura} exigePosicao={CHEGADA} className="flex flex-col gap-3">
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} textoCancelar={t.cancelarLeitura} exigePosicao={CHEGADA} voltouSemPosicao={semPosicao === "chegar"} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
                   <input type="hidden" name="turno_id" value={turno.id} />
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
@@ -301,11 +304,11 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               {turno.encerraDepois ? <p className="text-sm">{t.encerrarDepois}</p> : null}
               {/* `<details>` pede a confirmação também sem JavaScript: abrir mostra o que acontece, fechar desiste. */}
               {turno.podeEncerrar ? (
-                <details>
+                <details open={semPosicao === "encerrar" || undefined}>
                   <summary className="flex min-h-12 cursor-pointer list-none items-center justify-center rounded-controle border border-borda bg-superficie px-6 text-lg font-bold [&::-webkit-details-marker]:hidden">
                     {t.encerrar}
                   </summary>
-                  <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} textoCancelar={t.cancelarLeitura} exigePosicao={SAIDA} className="flex flex-col gap-3 pt-3">
+                  <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} textoCancelar={t.cancelarLeitura} exigePosicao={SAIDA} voltouSemPosicao={semPosicao === "encerrar"} className="flex flex-col gap-3 pt-3">
                     <input type="hidden" name="intencao" value="encerrar" />
                     <input type="hidden" name="turno_id" value={turno.id} />
                     <p id="regra-do-encerrar">{t.regraDoEncerrar}</p>

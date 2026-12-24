@@ -24,6 +24,7 @@ const PRIMEIRA: ExigePosicao = { avisos, longe: { limiteM: 200, aviso: aviseQueE
 const DE_NOVO: ExigePosicao = { avisos, longe: { limiteM: 50, aviso: aviseQueEstaLonge } };
 const SAIDA: ExigePosicao = { avisos, semLocalizacao: "Registrar saída sem localização" };
 const formulario = { nome: "o formulário" };
+const botao = { nome: "o botão de registrar sem localização" };
 
 type Elemento = ReactElement<{ children?: ReactNode; role?: string; onClick?: (evento: unknown) => void; onSubmit?: (evento: unknown) => void }>;
 const montar = (exigePosicao?: ExigePosicao, destino: typeof CASA | null = CASA) => FormularioDePresenca({ destino, textoLendo: "Lendo", textoCancelar: "Cancelar", exigePosicao }) as Elemento;
@@ -83,9 +84,10 @@ it("a mais de 200 m nada sai: a tela diz a distância, e quem escolhe registrar 
   expect(tela.campo.current.value).toBe("");
   expect(aviso(PRIMEIRA)).toContain("Você está a 5.700 m.");
 
-  botaoSemLocalizacao(PRIMEIRA)?.props.onClick?.({ currentTarget: { form: formulario } });
+  botaoSemLocalizacao(PRIMEIRA)?.props.onClick?.({ currentTarget: botao, preventDefault: () => {} });
   await respirar();
-  expect(tela.enviar).toHaveBeenCalledExactlyOnceWith(formulario);
+  // O botão vai junto: é o valor dele que diz ao servidor que a pessoa escolheu.
+  expect(tela.enviar).toHaveBeenCalledExactlyOnceWith(botao);
   expect(tela.campo.current.value).toBe("");
   expect(aviso(PRIMEIRA)).toBe("");
 });
@@ -173,7 +175,7 @@ it("saída: de longe sai no mesmo toque, com a distância; sem posição, pergun
   await tocar(SAIDA);
   expect(tela.enviar).toHaveBeenCalledOnce();
   expect(aviso(SAIDA)).toContain("sem permissão");
-  botaoSemLocalizacao(SAIDA)?.props.onClick?.({ currentTarget: { form: formulario } });
+  botaoSemLocalizacao(SAIDA)?.props.onClick?.({ currentTarget: botao, preventDefault: () => {} });
   await respirar();
   expect(tela.enviar).toHaveBeenCalledTimes(2);
   expect(tela.campo.current.value).toBe("");
