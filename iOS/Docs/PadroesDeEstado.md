@@ -77,7 +77,7 @@ Indica ausência de registros após busca, aplicação de filtros ou antes da pr
   - `MinhasVagas.swift:503–530`: Painel do contratante sem vagas (variante própria com maleta e CTA de publicar).
   - `TelaMeusTurnos.swift:149`: Lista de turnos vazia (*"Nenhum turno confirmado / Quando você tiver turnos confirmados..."*).
   - `CandidaturaEmSelecao.swift:485`: Candidaturas vazias (*"Nenhuma candidatura / As vagas a que você se candidatar..."*).
-  - `CandidatosDaVaga.swift:478`: Candidatos vazios (*"Nenhum candidato esperando agora / Os candidatos aparecem aqui..."*).
+  - `CandidatosDaVaga.swift:478`: Candidatos vazios (*"Nenhum candidato esperando agora / Toque em Atualizar candidatos."*).
   - `TelaEquipeDeConfianca.swift:66`: Equipe vazia (*"Ninguém na equipe ainda / Inclua um profissional a partir de um turno..."*).
   - `TelaPorQueReceboVagas.swift:50`: Histórico de critérios vazio (*"Nenhum registro ainda"*).
   - `CatalogoDesignSystem.swift:156`: Exibição de referência do Design System.

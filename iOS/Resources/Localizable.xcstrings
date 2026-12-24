@@ -9801,6 +9801,17 @@
         }
       }
     },
+    "Toque em Atualizar candidatos.": {
+      "extractionState": "stale",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque em Atualizar candidatos."
+          }
+        }
+      }
+    },
     "Os candidatos aparecem aqui assim que se candidatarem.": {
       "extractionState": "stale",
       "localizations": {

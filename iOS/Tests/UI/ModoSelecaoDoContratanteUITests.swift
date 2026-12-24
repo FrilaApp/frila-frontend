@@ -90,6 +90,8 @@ final class ModoSelecaoDoContratanteUITests: XCTestCase {
         }
         XCTAssertTrue(comTexto("Nenhum candidato esperando agora").waitForExistence(timeout: 10))
         XCTAssertFalse(comTexto("Ninguém se candidatou").exists)
+        XCTAssertTrue(comTexto("Toque em Atualizar candidatos.").exists)
+        XCTAssertFalse(comTexto("assim que se candidatarem").exists, "o vazio não promete candidatos")
     }
 
     // MARK: Critério 1
