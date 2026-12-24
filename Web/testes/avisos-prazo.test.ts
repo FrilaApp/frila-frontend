@@ -227,6 +227,17 @@ it("a renovação que responde depois de desligar não liga de novo", async () =
   expect(enviados).toEqual(["desligar"]);
 });
 
+it("a renovação que responde com o desligar ainda a caminho não passa por cima dele", async () => {
+  let chegar: (token: string) => void = () => {};
+  firebase.tirarToken.mockImplementation(() => new Promise((ok) => (chegar = ok)));
+  const tela = await montar({ registrado: true });
+  responder = nunca;
+  await tela.tocar();
+  await act(async () => chegar("token-atrasado"));
+  expect(enviados).toEqual(["desligar"]);
+  expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
+});
+
 it("o servidor não confirma o desligar: aos 20 segundos diz o que houve, e tentar de novo desliga", async () => {
   firebase.tirarToken.mockImplementation(nunca);
   const tela = await montar({ registrado: true });
