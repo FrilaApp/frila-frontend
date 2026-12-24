@@ -161,6 +161,20 @@ class LimpezaDoAvatarTest {
     }
 
     @Test
+    fun `limpar apaga a foto na pasta em que o app a grava, no fim da sessao e na limpeza do Sair`() {
+        val onde = File(arquivos, CompressorDeFotoPerfil.PASTA).also { it.mkdir() }
+        fun foto() = File(onde, "${CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR}1.jpg").also { it.writeText("foto-sintetica") }
+
+        val naTroca = foto()
+        cache().limpar()
+        assertFalse(naTroca.exists())
+
+        val noSair = foto()
+        br.com.frila.app.seguranca.CoordenadorDeLogout(ArmazenamentoDeSessaoEmMemoria(), diretorioArquivos = arquivos).limparCacheDeImagens()
+        assertFalse(noSair.exists())
+    }
+
+    @Test
     fun `pasta com o prefixo do avatar nao e apagada nem lanca`() {
         val vazia = File(arquivos, "${CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR}pasta").also { it.mkdir() }
         val cheia = File(arquivos, "${CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR}cheia").also { it.mkdir() }
