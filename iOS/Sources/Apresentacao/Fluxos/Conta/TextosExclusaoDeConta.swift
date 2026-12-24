@@ -25,6 +25,7 @@ public enum TextosExclusaoDeConta {
     public static let avisoDaApple = String(localized: "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple.", bundle: bundleApresentacao)
     public static let erroDaApple = String(localized: "A Apple não confirmou o pedido e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple.", bundle: bundleApresentacao)
     public static let janelaDaAppleFechada = String(localized: "A janela da Apple foi fechada e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple.", bundle: bundleApresentacao)
+    public static let tentarDeNovo = String(localized: "Tentar de novo", bundle: bundleApresentacao)
     public static let excluirMesmoAssim = String(localized: "Excluir mesmo assim", bundle: bundleApresentacao)
     public static let avisoSessaoMudou = String(localized: "A conta deste aparelho mudou ou a sessão terminou. Nada foi excluído. Entre na conta que quer excluir e tente de novo.", bundle: bundleApresentacao)
     public static let exclusaoEmAndamento = String(localized: "A exclusão desta conta já está em andamento. Aguarde.", bundle: bundleApresentacao)

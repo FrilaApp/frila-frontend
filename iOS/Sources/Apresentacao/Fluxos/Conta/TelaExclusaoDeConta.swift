@@ -21,6 +21,7 @@ public struct TelaExclusaoDeConta: View {
     @State private var mostrarDialogoConfirmacao = false
     @State private var confirmouNoDialogo = false
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @Environment(\.saidaDaContaExcluida) private var saidaDaContaExcluida
     private let formatador = FormatadorFrila()
 
@@ -28,7 +29,25 @@ public struct TelaExclusaoDeConta: View {
         _viewModel = State(initialValue: viewModel)
     }
 
+    private static let idDoAviso = "aviso-erro-exclusao"
+
     public var body: some View {
+        ScrollViewReader { leitor in
+            conteudo
+                // O aviso nasce no fim do conteúdo, fora da vista de quem voltou da janela da Apple: a tela vai até ele.
+                .onChange(of: viewModel.excluindo) { _, excluindo in
+                    guard !excluindo, viewModel.mensagemErro != nil else { return }
+                    Task { @MainActor in
+                        await Task.yield()
+                        withAnimation(FrilaMovimento.animacao(.default, reduzir: reduzirMovimento)) {
+                            leitor.scrollTo(Self.idDoAviso, anchor: .top)
+                        }
+                    }
+                }
+        }
+    }
+
+    private var conteudo: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                 Text(verbatim: TextosExclusaoDeConta.titulo)
@@ -229,8 +248,9 @@ public struct TelaExclusaoDeConta: View {
     private var acaoDeExcluir: some View {
         VStack(spacing: FrilaEspaco.item) {
             if let erro = viewModel.mensagemErro {
-                MensagemJuntoAoBotao(verbatim: erro)
-                    .accessibilityIdentifier("aviso-erro-exclusao")
+                AvisoFrila(verbatim: erro, tom: .alerta)
+                    .accessibilityIdentifier(Self.idDoAviso)
+                    .id(Self.idDoAviso)
             }
             botaoExcluir
             if viewModel.podeExcluirSemApple {
@@ -243,6 +263,12 @@ public struct TelaExclusaoDeConta: View {
         }
     }
 
+    /// Com "Excluir mesmo assim" ao lado, o botão principal diz o que ele faz: pede a Apple outra vez.
+    private var rotuloDoBotaoExcluir: String {
+        if viewModel.excluindo { return TextosExclusaoDeConta.excluindo }
+        return viewModel.podeExcluirSemApple ? TextosExclusaoDeConta.tentarDeNovo : TextosExclusaoDeConta.botaoExcluir
+    }
+
     /// Ação de risco: sem laranja e sem vermelho, no desenho do botão secundário. Desligado (sem a confirmação ou
     /// enquanto exclui), fica no lugar com o fundo de controle e o rótulo em apoio.
     private var botaoExcluir: some View {
@@ -251,7 +277,7 @@ public struct TelaExclusaoDeConta: View {
         return Button(role: .destructive) {
             mostrarDialogoConfirmacao = true
         } label: {
-            Text(verbatim: viewModel.excluindo ? TextosExclusaoDeConta.excluindo : TextosExclusaoDeConta.botaoExcluir)
+            Text(verbatim: rotuloDoBotaoExcluir)
                 .font(FrilaTipo.rotuloSecundario)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(habilitado ? FrilaCor.texto : FrilaCor.textoSecundario)
