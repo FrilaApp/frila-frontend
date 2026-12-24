@@ -12,7 +12,8 @@ vi.mock("../app/pwa/token-do-push", () => firebase);
 vi.mock("../app/pwa/navegador", () => ({ usePlataforma: () => "outro" }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 
-const DEMOROU = 'Está demorando para ligar os avisos. Confira a internet e toque em "Tentar de novo".';
+// Frase final do Design, inteira: não muda sozinha.
+const DEMOROU = "Não deu para ligar os avisos a tempo. Tente de novo. Se não resolver, confira a internet ou tente mais tarde.";
 const nunca = () => new Promise<never>(() => {});
 const enviados: string[] = [];
 let responder: () => Promise<unknown> = async () => ({ ok: true });
