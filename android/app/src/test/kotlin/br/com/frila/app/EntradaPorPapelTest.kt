@@ -563,6 +563,42 @@ class EntradaPorPapelTest {
         return kotlinx.coroutines.CompletableDeferred<Unit>().also { servidorPreso = it }
     }
 
+    /** O link frila:// de uma vaga abre o detalhe direto, sem passar pela abertura: ninguém disse o papel da conta. */
+    private fun abertoPorLinkDeVaga(papel: Papel) {
+        val abertura = kotlinx.coroutines.CompletableDeferred<Unit>().also { servidorPreso = it }
+        montar(papel, comSessaoGuardada = true)
+        rule.runOnIdle {
+            val link = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("frila://vagas/$vagaDoAviso"))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            assertTrue(nav.handleDeepLink(link))
+        }
+        assertTrue("o link não abriu a vaga (rota: ${rotaAtual()})", aguardar { rotaAtual() == Rotas.DETALHE })
+        assertNull(rotaAbaixo())
+        servidorPreso = null
+        abertura.complete(Unit)
+    }
+
+    @Test
+    fun `D38 - aberto por link de vaga, o aviso abre o turno`() {
+        abertoPorLinkDeVaga(Papel.PROFISSIONAL)
+
+        avisoDoToque.value = confirmacao
+
+        assertTrue("o aviso não abriu o turno (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.TURNO_AVISO })
+        assertEquals("voltar leva à vaga do link", Rotas.DETALHE, rotaAbaixo())
+        assertNull(avisoDoToque.value)
+    }
+
+    @Test
+    fun `D38 - a casa aberta por link de vaga abre os candidatos pelo aviso`() {
+        abertoPorLinkDeVaga(Papel.CONTRATANTE)
+
+        avisoDoToque.value = AvisoDoToque("selecao_lembrete", vagaId = vagaDoAviso)
+
+        assertTrue("o aviso não abriu os candidatos (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.CANDIDATOS_DA_VAGA })
+        assertNull(avisoDoToque.value)
+    }
+
     @Test
     fun `D38 - durante a espera ha um sinal, e quem muda de tela nao e levado ao aviso`() {
         val servidor = abertoSemInternetComServidorPreso()
@@ -586,6 +622,7 @@ class EntradaPorPapelTest {
         assertTrue(aguardar { perguntas.get() == 1 })
         avisoDoToque.value = AvisoDoToque("cancelamento", vagaId = vagaDoAviso, posicaoId = "50000000-0000-0000-0000-000000000001")
         assertTrue(aguardar { perguntas.get() == 2 })
+        rule.onNodeWithText(TEXTO_ABRINDO_PELO_AVISO).assertExists("o sinal sumiu com o segundo aviso ainda à espera")
         servidor.complete(Unit)
 
         assertTrue("não abriu o último (rota: ${rotaAtual()})", aguardar { rotaAtual() == Rotas.MEUS_TURNOS })
@@ -600,7 +637,7 @@ class EntradaPorPapelTest {
 
         avisoDoToque.value = confirmacao
 
-        assertTrue(aguardar { rule.onAllNodesWithText("Não deu para abrir agora. Abra pelo app.").fetchSemanticsNodes().isNotEmpty() })
+        assertTrue(aguardar { rule.onAllNodesWithText("Não deu para abrir agora. Tente de novo pela lista.").fetchSemanticsNodes().isNotEmpty() })
         assertEquals(Rotas.FEED, rotaAtual())
         assertNull(avisoDoToque.value)
     }
