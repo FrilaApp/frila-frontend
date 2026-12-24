@@ -219,8 +219,9 @@ class TelaPerfilTest {
         }
     }
 
+    /** T48: marcar uma especialidade na Conta não gravava nada. Quem as escolhe é Editar serviços, em Preferências de chamadas. */
     @Test
-    fun filterChipsDeEspecialidadesPossuemAlvoMinimoEStateDescription() {
+    fun aContaNaoOfereceEspecialidadesQueNaoSaoGravadas() {
         runBlocking {
             val viewModel = criarViewModel()
             viewModel.carregar().join()
@@ -230,21 +231,9 @@ class TelaPerfilTest {
                     TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
-            rule.waitForIdle()
 
-            val chip = rule.onNodeWithText("Coquetelaria clássica")
-            chip.performScrollTo().assertIsDisplayed()
-
-            chip.assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
-
-            // Inicialmente não selecionada via stateDescription
-            chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "não selecionada"))
-
-            // Ao clicar, transiciona para selecionada
-            chip.performClick()
-            rule.waitForIdle()
-
-            chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "selecionada"))
+            rule.onNodeWithText("Funções cadastradas").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Especialidades").assertDoesNotExist()
         }
     }
 
