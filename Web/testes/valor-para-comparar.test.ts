@@ -11,10 +11,10 @@ import { loader as abrirBusca } from "../app/rotas/contratante/busca";
 import PublicarEscala, { action as enviarEscala, loader as abrirEscala } from "../app/rotas/contratante/publicar-escala";
 import PublicarVaga, { action as enviarVaga, loader as abrirVaga } from "../app/rotas/contratante/publicar-vaga";
 import { ITEM_VAZIO } from "../app/servidor/contratante/escala";
-import { aindaVale, lerValoresParaComparar, PRAZO_DA_TABELA_MS } from "../app/servidor/contratante/valores-para-comparar";
+import { aindaVale, lerValoresParaComparar } from "../app/servidor/contratante/valores-para-comparar";
 import textoDoWrangler from "../wrangler.jsonc?raw";
 import { argumentos, CASA, CHAVE, ok, recusa } from "./contratante-apoio";
-import { criarJanela, type No } from "./dom-minimo";
+import { criarJanela, No } from "./dom-minimo";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chave = vi.hoisted(() => ({ ligada: true }));
@@ -221,6 +221,36 @@ describe.each(Object.entries(LADOS))("%s", (nomeDaTela, { abrir, desenhar }) => 
     tela.desmontar();
   });
 
+  it("o que a pessoa escolheu antes de a página ligar conta: o bloco aparece sem ela mexer de novo", async () => {
+    servidor();
+    const loaderData = await abrir();
+    const prefixo = nomeDaTela === "Publicar vaga" ? "" : "vagas.0.";
+    const noFormulario: Record<string, string> = { [`[name="${prefixo}funcao_id"]`]: GARCOM, [`[name="${prefixo}inicio"]`]: "18:00", [`[name="${prefixo}fim"]`]: "03:00" };
+    vi.spyOn(No.prototype, "querySelector").mockImplementation((seletor) => (seletor in noFormulario ? ({ value: noFormulario[seletor] } as unknown as No) : null));
+    const tela = await montar(nomeDaTela === "Publicar vaga" ? PublicarVaga : PublicarEscala, loaderData);
+    expect(tela.texto()).toContain("Para comparar: garçom em serviço de bufê no DF");
+    expect(tela.texto()).toContain("Seu turno tem 9 horas. A tabela vale para até 7.");
+    tela.desmontar();
+  });
+
+  it("o aparelho dormiu e a tabela venceu: ao voltar para a aba, o bloco some; ao sair da tela, nada fica ouvindo", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date("2027-04-30T20:00:00Z") });
+    servidor();
+    const prefixo = nomeDaTela === "Publicar vaga" ? "" : "vagas.0.";
+    const tela = await montar(nomeDaTela === "Publicar vaga" ? PublicarVaga : PublicarEscala, await abrir());
+    for (const [campo, valor] of [["funcao_id", GARCOM], ["inicio", "18:00"], ["fim", "23:00"]] as const) await tela.mudar(prefixo + campo, valor);
+    const voltar = () => act(async () => tela.ouvintes.get("visibilitychange")?.());
+    await voltar();
+    expect(tela.texto()).toContain("Para comparar");
+    // O relógio andou, e a espera não: é o que acontece com o aparelho dormindo.
+    vi.setSystemTime(new Date("2027-05-01T12:00:00Z"));
+    expect(tela.texto()).toContain("Para comparar");
+    await voltar();
+    expect(tela.texto()).not.toContain("Para comparar");
+    tela.desmontar();
+    expect(tela.ouvintes.has("visibilitychange")).toBe(false);
+  });
+
   it("a tabela vence com a tela aberta: o bloco some sozinho", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date("2027-05-01T02:59:00Z") });
     servidor();
@@ -236,11 +266,15 @@ describe.each(Object.entries(LADOS))("%s", (nomeDaTela, { abrir, desenhar }) => 
   });
 });
 
+const vigiarLogs = () => (["log", "info", "warn", "error", "debug"] as const).map((metodo) => vi.spyOn(console, metodo).mockImplementation(() => {}));
+
 /** Monta a tela com o React de verdade; `mudar` faz o que o navegador faz quando a pessoa mexe num campo. */
 async function montar(tela: unknown, loaderData: object, actionData?: object) {
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/painel/publicar", vi.fn());
   // Sem `oninput`, o React acha que o navegador não tem o evento `input`.
-  Object.assign(documento, { addEventListener: vi.fn(), removeEventListener: vi.fn(), oninput: null });
+  const ouvintes = new Map<string, () => void>();
+  const addEventListener = (evento: string, ouvinte: () => void) => void ouvintes.set(evento, ouvinte);
+  Object.assign(documento, { addEventListener, removeEventListener: (evento: string) => void ouvintes.delete(evento), oninput: null });
   for (const [nome, valor] of Object.entries({ window: janela, document: documento, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(nome, valor);
   const { createRoot } = await import("react-dom/client");
   const roteador = createMemoryRouter([{ path: "/", element: createElement(tela as never, { loaderData, actionData } as never) }]);
@@ -248,6 +282,7 @@ async function montar(tela: unknown, loaderData: object, actionData?: object) {
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
   const nomeDe = (no: No) => (no as No & { name?: string }).name || no.getAttribute("name");
   return {
+    ouvintes,
     texto: () => corpo.textContent.replaceAll("\u00a0", " "),
     mudar: (nome: string, value: string) =>
       act(async () => {
@@ -324,7 +359,8 @@ describe("a leitura da tabela", () => {
       servidor(resposta);
       const inicio = performance.now();
       expect(await ler()).toEqual([]);
-      expect(performance.now() - inicio).toBeLessThan(PRAZO_DA_TABELA_MS + 500);
+      // 1,5 segundo, com folga para a máquina ocupada. O número fica aqui: pela constante, aumentar o prazo passaria.
+      expect(performance.now() - inicio).toBeLessThan(2_400);
     }
   });
 });
@@ -333,7 +369,7 @@ describe("nada depende da tabela", () => {
   const campos = { funcao_id: GARCOM, dia: "2027-01-10", inicio: "18:00", fim: "03:00", posicoes: "2", modo: "urgencia", responsavel_local: "Gerente" };
 
   it("publicar manda o mesmo pedido com o recurso ligado e desligado, para qualquer valor, e nada é escrito em log", async () => {
-    const logs = (["log", "info", "warn", "error", "debug"] as const).map((metodo) => vi.spyOn(console, metodo).mockImplementation(() => {}));
+    const logs = vigiarLogs();
     api.POST.mockImplementation(async (rota: string) => (rota === "/rpc/publicar_escala" ? ok({ evento_id: "e", vagas: ["v"] }) : ok({ vaga_id: "v", posicoes: ["p"] })));
     const pedidosCom = async (ligada: boolean) => {
       chave.ligada = ligada;
@@ -350,6 +386,23 @@ describe("nada depende da tabela", () => {
     const ligado = await pedidosCom(true);
     expect(JSON.parse(ligado)[0]).toHaveLength(8);
     expect(await pedidosCom(false)).toBe(ligado);
+    for (const log of logs) expect(log).not.toHaveBeenCalled();
+  });
+
+  it("ler a tabela, desenhar a tela, digitar o valor e falhar a leitura também não escrevem nada em log", async () => {
+    const logs = vigiarLogs();
+    for (const [nome, { abrir, desenhar }] of Object.entries(LADOS)) {
+      for (const resposta of [{}, { tabela: ok([linha(0, { titulo: "" })]) }, { tabela: recusa(500) }, { tabela: Promise.reject(new Error("rede")) }]) {
+        servidor(resposta);
+        desenhar(await abrir(), { valor: "40" });
+      }
+      servidor();
+      const tela = await montar(nome === "Publicar vaga" ? PublicarVaga : PublicarEscala, await abrir());
+      const prefixo = nome === "Publicar vaga" ? "" : "vagas.0.";
+      for (const [campo, valor] of [["funcao_id", GARCOM], ["inicio", "18:00"], ["fim", "03:00"], ["valor", "40"]] as const) await tela.mudar(prefixo + campo, valor);
+      expect(tela.texto()).toContain("Seu turno tem 9 horas.");
+      tela.desmontar();
+    }
     for (const log of logs) expect(log).not.toHaveBeenCalled();
   });
 
