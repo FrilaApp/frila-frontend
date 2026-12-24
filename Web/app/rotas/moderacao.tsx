@@ -200,7 +200,7 @@ export function TelaDeDenuncia({
   const formularioDeBloqueio = (
     <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
       <p>{t.sobreBloquear}</p>
-      <input type="hidden" name="alvo" value={alvo} />
+      <input type="hidden" name="alvo" value={alvo ?? ""} />
       <input type="hidden" name="intencao" value="bloquear" />
       <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
         {enviando ? t.enviando : dados.soBloquear ? t.bloquearDepois : t.soBloquear}
