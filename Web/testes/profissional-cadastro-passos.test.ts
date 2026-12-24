@@ -22,8 +22,8 @@ type Respostas = { conta?: unknown; perfil?: unknown; criar?: unknown; regioes?:
 function servidor({ conta = ok({ nome: "Pessoa Sintética", perfil: "profissional" }), perfil = recusa(404, "nao_encontrado"), criar = ok({ id: "p1" }), regioes = ok({ id: "p1" }) }: Respostas = {}) {
   api.GET.mockImplementation(async (caminho: string) => {
     if (caminho === "/funcao") return ok([{ id: GARCOM, nome: "Garçom", categoria: "Salão" }, { id: COZINHEIRO, nome: "Cozinheiro", categoria: "Cozinha" }]);
-    // A 37 existe no catálogo, mas a tabela de centros ainda não a tem: não serve de ponto base.
-    if (caminho === "/regiao_administrativa") return ok([{ id: 1, numero: "I", nome: "Plano Piloto" }, { id: 3, numero: "III", nome: "Taguatinga" }, { id: 37, numero: "XXXVII", nome: "Ponte Alta" }]);
+    // A 98 (de mentira) existe no catálogo, mas a tabela de centros ainda não a tem: não serve de ponto base.
+    if (caminho === "/regiao_administrativa") return ok([{ id: 1, numero: "I", nome: "Plano Piloto" }, { id: 3, numero: "III", nome: "Taguatinga" }, { id: 98, numero: "XCVIII", nome: "Região Futura" }]);
     if (caminho === "/rpc/minha_conta") return conta;
     if (caminho === "/rpc/meu_perfil_profissional") return perfil;
     return recusa(500);
@@ -59,7 +59,7 @@ describe("cadastro do profissional: loader", () => {
         { categoria: "Cozinha", funcoes: [{ id: COZINHEIRO, nome: "Cozinheiro" }] },
         { categoria: "Salão", funcoes: [{ id: GARCOM, nome: "Garçom" }] },
       ],
-      regioes: [{ id: 1, nome: "Plano Piloto", comCentro: true }, { id: 3, nome: "Taguatinga", comCentro: true }, { id: 37, nome: "Ponte Alta", comCentro: false }],
+      regioes: [{ id: 1, nome: "Plano Piloto", comCentro: true }, { id: 3, nome: "Taguatinga", comCentro: true }, { id: 98, nome: "Região Futura", comCentro: false }],
     });
     expect(JSON.stringify(dados)).not.toMatch(/-1[56]\.\d|-4[78]\.\d|latitude|longitude/);
   });
@@ -112,7 +112,7 @@ describe("cadastro do profissional: passo do ponto base", () => {
 
   it("sem região, região fora do catálogo ou sem centro conhecido: fica no passo e avisa", async () => {
     servidor();
-    for (const regiao of ["", "abc", "99", "37", "3.5", "-3"]) {
+    for (const regiao of ["", "abc", "99", "98", "3.5", "-3"]) {
       expect(await action(envio(noPonto(regiao))), regiao).toMatchObject({ passo: "ponto", erro: t.semPontoBase });
     }
     expect(api.POST).not.toHaveBeenCalled();
@@ -175,7 +175,7 @@ describe("cadastro do profissional: passo das regiões e a criação", () => {
   it("no envio final, o que veio dos passos anteriores é conferido de novo: volta ao passo com o problema", async () => {
     servidor();
     expect(await action(envio(COMPLETO.filter(([campo]) => campo !== "funcoes")))).toMatchObject({ passo: "funcoes", erro: t.semFuncao });
-    expect(await action(envio(COMPLETO.map(([campo, valor]) => [campo, campo === "ponto_regiao" ? "37" : valor])))).toMatchObject({ passo: "ponto", erro: t.semPontoBase });
+    expect(await action(envio(COMPLETO.map(([campo, valor]) => [campo, campo === "ponto_regiao" ? "98" : valor])))).toMatchObject({ passo: "ponto", erro: t.semPontoBase });
     expect(api.POST).not.toHaveBeenCalled();
   });
 });

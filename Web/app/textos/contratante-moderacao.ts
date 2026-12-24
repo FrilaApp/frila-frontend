@@ -22,7 +22,7 @@ export const contratanteModeracao = {
   alvoInvalido: "Não deu para saber qual profissional denunciar. Volte e abra pelo turno.",
   resultado: {
     relato_curto: "Conte com pelo menos 10 letras o que aconteceu.",
-    nao_encontrado: "Este profissional não está mais disponível para você.",
+    nao_encontrado: "Este profissional não está mais disponível.",
     conta_suspensa: "Sua conta está suspensa. Por enquanto, não dá para fazer isso.",
     indisponivel: "Não deu para enviar agora. Tente de novo em instantes.",
   },
@@ -32,4 +32,13 @@ export const contratanteModeracao = {
   desbloquear: "Desbloquear",
   desbloqueada: "Profissional desbloqueado.",
   voltar: "Voltar aos turnos da casa",
+  turnoMarcado: "Este profissional tem um turno confirmado na casa {casa}: {periodo}. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.",
+  turnoEmAndamento: "O turno deste profissional na casa {casa} já está em andamento: {periodo}. Ele continua normalmente, mesmo com o bloqueio.",
+  maisTurnos: "Outros turnos confirmados depois desses: {n}.",
+  comoCancelar:
+    "Se não quer um turno que ainda não começou, cancele só este profissional na tela do turno, antes ou depois de bloquear. Os outros confirmados da vaga não mudam.",
+  verTurno: "Ver o turno de {periodo}",
+  // Quando não deu para ler os turnos a tempo.
+  talvezHajaTurno: "Se houver turno confirmado com esta pessoa, ele continua valendo. Veja nos seus turnos.",
+  verTurnos: "Ver os turnos",
 } as const;

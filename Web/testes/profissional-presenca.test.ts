@@ -221,6 +221,9 @@ describe("tela do turno: encerrar só depois do início, e com confirmação", (
     expect(html).not.toContain('value="encerrar"');
     expect(html).toContain(t.encerrarDepois);
     expect(html).toContain(t.presencaConfirmada);
+    // "Neste toque, a web lê a sua localização" só com um botão que a lê.
+    expect(html).not.toContain(t.sobreALocalizacao);
+    expect(await tela(-0.1)).toContain(t.sobreALocalizacao);
   });
 
   it("depois do início: o primeiro toque só abre a confirmação, que diz que não dá para desfazer", async () => {

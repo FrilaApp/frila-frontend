@@ -23,6 +23,7 @@ import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaRaios
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
+import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 
 /**
  * Diálogo do comprovante de presença com carimbo temporal e hash verificador (RN06/RN22).
@@ -57,7 +58,8 @@ fun DialogoComprovanteCheckin(
         modifier = modifier,
         title = {
             Text(
-                text = "Comprovante de presença",
+                // Sem a confirmação da casa, só o toque está provado, não a presença.
+                text = if (comprovante.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_PENDENTE) "Comprovante de check-in" else "Comprovante de presença",
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.semantics { heading() },
             )

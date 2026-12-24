@@ -57,9 +57,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
  * Quem tem "Entrar com a Apple" passa antes pela Apple (`apple-exclusao`); `apple=pular` exclui sem ela.
  */
 export async function action({ context, request }: Route.ActionArgs) {
-  const sessao = exigirSessao(context);
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "");
+  const sessao = exigirSessao(context, intencao === "revogar_dispositivos" ? "envio" : "exclusao");
   const seguro = ehPedidoSeguro(request);
 
   if (intencao === "revogar_dispositivos") {

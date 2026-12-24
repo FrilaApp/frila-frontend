@@ -42,3 +42,9 @@ it("a vaga cancelada diz que foi cancelada, sem lugares nem contagem", async () 
     expect(tela).not.toMatch(/0 de 0|confirmados|Ninguém ainda/);
   }
 });
+
+it("a vaga encerrada em que todos caíram mostra quem caiu, sem dizer '0 de 0 confirmados'", async () => {
+  const { vaga, painel } = await telas("encerrada", [lugar("cancelada", "Ana")]);
+  for (const tela of [vaga, painel]) expect(tela).not.toMatch(/0 de 0|confirmados/);
+  expect(vaga).toMatch(/Ana.*Cancelado/);
+});

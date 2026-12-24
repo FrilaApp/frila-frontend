@@ -182,6 +182,7 @@ class AppNavegacaoDetalheEventosUmaVezTest {
             viewModel { (vagaId: String) ->
                 AberturaDeVagaViewModel(vagaId, buscarDetalhe = { vagaDoServidor(vagaId) }, escopo = escopo)
             }
+            bloqueioDeAlvoDeTeste()
             viewModel { params ->
                 DetalheVagaViewModel(
                     params.get(),
