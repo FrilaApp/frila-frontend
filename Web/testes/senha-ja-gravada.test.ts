@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { action } from "../app/rotas/definir-senha";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
+import { textos } from "../app/textos/pt-BR";
 
 const auth = vi.hoisted(() => ({ definirSenha: vi.fn(), renovar: vi.fn(), conferir: vi.fn(), documentoLigado: false }));
 const conta = vi.hoisted(() => ({ lerMinhaConta: vi.fn() }));
@@ -64,6 +65,18 @@ describe("senha gravada sem sessão nova na resposta", () => {
     expect(salva.gravados.some((c) => c.startsWith("__Host-frila-acesso=;") && c.includes("Max-Age=0"))).toBe(true);
   });
 
+  it("com o Auth fora do ar, mantém a sessão, diz que a senha foi gravada, e o segundo toque segue", async () => {
+    for (const origem of ["cadastro", "pendente", "recuperacao"]) {
+      auth.definirSenha.mockResolvedValue({ ok: true, sessao: null });
+      auth.renovar.mockResolvedValue({ ok: false, motivo: "indisponivel" });
+      expect(await salvar(jwt(true), origem), origem).toEqual({ para: null, erro: "gravada_sem_resposta", gravados: [] });
+      auth.definirSenha.mockResolvedValue({ ok: false, motivo: "senha_igual" });
+      expect(await salvar(jwt(true), origem), origem).toEqual({ para: null, erro: "gravada_sem_resposta", gravados: [] });
+      auth.renovar.mockResolvedValue({ ok: true, sessao: sessao(false) });
+      expect(await salvar(jwt(true), origem), origem).toMatchObject({ para: "/cadastro", erro: undefined });
+    }
+  });
+
   it("na troca de senha comum, sem pendência, nada muda", async () => {
     auth.definirSenha.mockResolvedValue({ ok: true, sessao: null });
     conta.lerMinhaConta.mockResolvedValue({ estado: "ok" });
@@ -88,11 +101,18 @@ describe("segundo envio da mesma senha, na primeira definição", () => {
     expect(acessoGravado(salva.gravados)).toBe(jwt(false, 1));
   });
 
-  it("o servidor ainda não liberou: mostra o erro e guarda a sessão renovada", async () => {
+  it("o servidor ainda não liberou: pede uma senha diferente, sem dizer que deu certo, e guarda a sessão renovada", async () => {
     auth.renovar.mockResolvedValue({ ok: true, sessao: sessao(true) });
-    const salva = await salvar(jwt(true));
-    expect(salva).toMatchObject({ para: null, erro: "senha_igual" });
-    expect(salva.gravados.some((c) => c.startsWith("__Host-frila-renovacao=novo"))).toBe(true);
+    // Na recuperação, acontece com quem digita a senha antiga.
+    for (const origem of ["cadastro", "pendente", "recuperacao"]) {
+      const salva = await salvar(jwt(true), origem);
+      expect(salva, origem).toMatchObject({ para: null, erro: "igual_e_pendente" });
+      expect(salva.gravados.some((c) => c.startsWith("__Host-frila-renovacao=novo")), origem).toBe(true);
+    }
+    const { igual_e_pendente, senha_igual } = textos.definirSenha.erros;
+    expect(igual_e_pendente).toMatch(/diferente para continuar/);
+    expect(igual_e_pendente).not.toMatch(/deu certo/);
+    expect(senha_igual).toMatch(/deu certo/);
   });
 
   it("quem está trocando a senha continua lendo que ela precisa ser diferente", async () => {
