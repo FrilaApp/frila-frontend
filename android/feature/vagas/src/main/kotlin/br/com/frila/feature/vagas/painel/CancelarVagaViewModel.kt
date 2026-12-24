@@ -44,8 +44,8 @@ data class EstadoCancelarVaga(
     /** O servidor não vai aceitar cancelar esta vaga: é quando vale lembrar que dá para parar de procurar. */
     val semVolta: Boolean get() = jaComecou || erro == TextosCancelarVaga.PRESENCA_CONFIRMADA || erro == TextosCancelarVaga.VAGA_JA_FECHADA
 
-    /** Sem motivo não se cancela. Depois de uma falha dá para tentar de novo; depois de concluído, não. */
-    val podeConfirmar: Boolean get() = !enviando && !concluida && !naFila && !jaComecou && motivoCompleto != null
+    /** Sem motivo não se cancela. Depois de uma falha dá para tentar de novo; depois de concluído ou de uma recusa sem volta, não. */
+    val podeConfirmar: Boolean get() = !enviando && !concluida && !naFila && !semVolta && motivoCompleto != null
 }
 
 /**
@@ -123,9 +123,9 @@ class CancelarVagaViewModel(
 
     val motivos: List<MotivoDeCancelamentoDaVaga> = MotivoDeCancelamentoDaVaga.entries
 
-    fun escolherMotivo(motivo: MotivoDeCancelamentoDaVaga) = _estado.update { if (it.naFila) it else it.copy(motivo = motivo, erro = null) }
+    fun escolherMotivo(motivo: MotivoDeCancelamentoDaVaga) = _estado.update { if (it.naFila || it.semVolta) it else it.copy(motivo = motivo, erro = null) }
 
-    fun mudarDetalhes(texto: String) = _estado.update { if (it.naFila) it else it.copy(detalhes = texto, erro = null) }
+    fun mudarDetalhes(texto: String) = _estado.update { if (it.naFila || it.semVolta) it else it.copy(detalhes = texto, erro = null) }
 
     /** Envia o cancelamento. `null` se não há o que enviar (sem motivo, já enviando ou já concluído). */
     fun confirmar(): Job? {

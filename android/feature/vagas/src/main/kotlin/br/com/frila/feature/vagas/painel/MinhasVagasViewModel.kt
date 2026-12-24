@@ -143,6 +143,8 @@ data class EstadoMinhasVagas(
     /** Turnos que o servidor recusou desde a última leitura do painel: sem botão até o painel ser relido (como o iOS). */
     val recusadas: Set<String> = emptySet(),
     val avisoDaPresenca: AvisoDaPresenca? = null,
+    /** Vagas com recusa sem volta desde a última leitura do painel: fechar o aviso não devolve o "Cancelar vaga" antes de o servidor falar. */
+    val semCancelar: Set<String> = emptySet(),
     /** Cancelamentos da vaga inteira que esperaram a internet e o servidor recusou, por id da vaga: o cartão mostra o aviso até a casa dispensar. */
     val recusasDeCancelar: Map<String, RecusaDeCancelarVaga> = emptyMap(),
     val pararDeProcurar: PerguntaDePararDeProcurar? = null,
@@ -207,7 +209,23 @@ class MinhasVagasViewModel(
                 )
             }
         }.toMap()
-        _estado.update { it.copy(recusasDeCancelar = recusas) }
+        var recusaNova = false
+        _estado.update {
+            recusaNova = recusas.keys.any { vaga -> vaga !in it.recusasDeCancelar }
+            it.copy(recusasDeCancelar = recusas, semCancelar = it.semCancelar + recusas.filterValues { r -> r.semVolta }.keys)
+        }
+        // A vaga mudou no servidor enquanto o pedido esperava a internet: relê, como nos turnos do profissional.
+        if (recusaNova) relerDepoisDaRecusa()
+    }
+
+    /** A primeira carga não é cancelada (a tela ficaria em "Carregando"): espera por ela, que pode ter saído antes da mudança, e lê de novo. */
+    private fun relerDepoisDaRecusa() {
+        val lista = _estado.value.lista
+        if (lista is ListaMinhasVagas.Sucesso || lista == ListaMinhasVagas.Vazio) {
+            relerSemALeituraEmVoo()
+        } else {
+            leitura?.takeIf { it.isActive }?.let { carga -> escopoDeTrabalho.launch { carga.join(); atualizarEmSilencio() } }
+        }
     }
 
     /** Fecha o aviso da recusa no cartão da vaga. A ação não volta aos reenvios. */
@@ -286,6 +304,7 @@ class MinhasVagasViewModel(
                 desatualizada = false,
                 presencasAConfirmar = presencasAConfirmar(painel),
                 recusadas = emptySet(),
+                semCancelar = emptySet(),
             )
         }
     }
@@ -347,7 +366,7 @@ class MinhasVagasViewModel(
                             avisoDaPresenca = AvisoDaPresenca.CONFIRMADA,
                         )
                     }
-                    relerDepoisDaConfirmacao().join()
+                    relerSemALeituraEmVoo().join()
                 }
                 .onFailure { erro ->
                     val codigo = (erro as? ErroDaApi)?.codigo
@@ -367,7 +386,7 @@ class MinhasVagasViewModel(
                             },
                         )
                     }
-                    if (situacaoMudou) relerDepoisDaConfirmacao().join()
+                    if (situacaoMudou) relerSemALeituraEmVoo().join()
                 }
         }
     }
@@ -405,7 +424,7 @@ class MinhasVagasViewModel(
                 }
             }
             // A vaga já tinha acabado, ou acabou de fechar os lugares: o painel na tela ficou velho.
-            if (erro == null || (erro as? ErroDaApi)?.codigo == CodigoErroAPI.VAGA_ENCERRADA) relerDepoisDaConfirmacao().join()
+            if (erro == null || (erro as? ErroDaApi)?.codigo == CodigoErroAPI.VAGA_ENCERRADA) relerSemALeituraEmVoo().join()
         }
     }
 
@@ -433,10 +452,10 @@ class MinhasVagasViewModel(
     }
 
     /**
-     * Relê o painel depois de uma confirmação (ou da recusa dela). Uma leitura que já estava em voo começou antes e traria o
+     * Relê o painel depois de uma confirmação ou de uma recusa. Uma leitura que já estava em voo começou antes e traria o
      * pendente de volta: é cancelada e dá lugar a esta (o `geracao` do iOS). Falhar aqui deixa a lista como está.
      */
-    private fun relerDepoisDaConfirmacao(): Job {
+    private fun relerSemALeituraEmVoo(): Job {
         leitura?.cancel()
         _estado.update { it.copy(atualizando = false) }
         return escopoDeTrabalho.launch { ler(silencioso = true) }.also { leitura = it }

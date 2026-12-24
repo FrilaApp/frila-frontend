@@ -78,9 +78,11 @@ fun ConteudoCancelarVaga(
                     estado.erro?.takeIf { it != estado.aviso }?.let { MensagemJuntoAoBotao(it) }
                     SugestaoDePararDeProcurar(estado, aoPararDeProcurar)
                     BotaoSecundario(TextosCancelarVaga.FECHAR, aoFechar, Modifier.fillMaxWidth())
+                } else if (estado.semVolta) {
+                    SugestaoDePararDeProcurar(estado, aoPararDeProcurar)
+                    BotaoSecundario(TextosCancelarVaga.FECHAR, aoFechar, Modifier.fillMaxWidth())
                 } else {
                     estado.erro?.let { MensagemJuntoAoBotao(it) }
-                    SugestaoDePararDeProcurar(estado, aoPararDeProcurar)
                     if (estado.enviando) MensagemJuntoAoBotao(TextosCancelarVaga.ENVIANDO)
                     BotaoSecundario(TextosCancelarVaga.CONFIRMAR, aoConfirmar, Modifier.fillMaxWidth(), habilitado = estado.podeConfirmar)
                 }
@@ -96,10 +98,13 @@ fun ConteudoCancelarVaga(
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
             TituloDaTela(TextosCancelarVaga.TITULO)
-            if (!estado.concluida) {
+            if (estado.semVolta && !estado.jaComecou) {
+                // Só a recusa: "todas as posições serão canceladas" e os motivos já não valem.
+                MensagemJuntoAoBotao(estado.erro ?: estado.aviso)
+            } else if (!estado.concluida) {
                 Text(text = estado.aviso, style = FrilaTipo.corpo, color = cores.tinta)
             }
-            if (!estado.concluida && !estado.jaComecou) {
+            if (!estado.concluida && !estado.semVolta) {
                 FrilaGrupoDeLinhas(titulo = TextosCancelarVaga.MOTIVO_TITULO) {
                     motivos.forEach { motivo ->
                         linha {

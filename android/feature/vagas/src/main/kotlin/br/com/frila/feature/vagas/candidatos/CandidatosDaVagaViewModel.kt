@@ -27,8 +27,11 @@ sealed interface EstadoDosCandidatos {
     data object Falha : EstadoDosCandidatos
 }
 
-/** O candidato está confirmado. [vagaPreenchida] diz que era a última posição: os outros foram recusados e avisados. */
-data class ResultadoDaEscolha(val nome: String, val vagaPreenchida: Boolean)
+/**
+ * O candidato está confirmado. [vagaPreenchida] diz que era a última posição; [avisouOutros], que havia mais gente na lista, e o
+ * servidor recusou e avisou essas pessoas.
+ */
+data class ResultadoDaEscolha(val nome: String, val vagaPreenchida: Boolean, val avisouOutros: Boolean = vagaPreenchida)
 
 /** Por que a escolha não valeu (ou não se sabe se valeu). Os que citam o candidato guardam o nome. */
 sealed interface FalhaDaEscolha {
@@ -236,7 +239,7 @@ class CandidatosDaVagaViewModel(
                         else -> EstadoDosCandidatos.Carregados(restantes)
                     },
                     posicoesAbertas = it.posicoesAbertas?.minus(1)?.coerceAtLeast(0),
-                    resultado = ResultadoDaEscolha(nome, vagaPreenchida = vagaCheiaDepois),
+                    resultado = ResultadoDaEscolha(nome, vagaPreenchida = vagaCheiaDepois, avisouOutros = vagaCheiaDepois && restantes.isNotEmpty()),
                 )
             }
             if (!vagaCheiaDepois) ler()
@@ -317,9 +320,11 @@ class CandidatosDaVagaViewModel(
             (it.estado == "confirmada" || it.estado == "cumprida") && it.profissional?.id == candidato.profissional.id
         }
         if (!confirmada) return false
+        val preenchida = vaga.estado == "preenchida"
         _estado.update {
+            val haviaOutros = it.candidatos.any { atual -> atual.candidaturaId != candidato.candidaturaId }
             it.copy(
-                resultado = ResultadoDaEscolha(candidato.profissional.nome, vagaPreenchida = vaga.estado == "preenchida"),
+                resultado = ResultadoDaEscolha(candidato.profissional.nome, preenchida, avisouOutros = preenchida && haviaOutros),
                 posicoesAbertas = vaga.posicoes.count { posicao -> posicao.estado == "aberta" },
             )
         }

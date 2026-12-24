@@ -262,7 +262,13 @@ fun ConteudoMinhasVagas(
                                 item(key = "secao-${secao.name}") {
                                     RotuloDeGrupo(texto = secao.titulo, modifier = Modifier.padding(top = FrilaEspacamento.bloco))
                                 }
-                                items(itens, key = { it.id }) { item -> CartaoDaVaga(item, acoes, estado.recusasDeCancelar[item.id]) }
+                                items(itens, key = { it.id }) { item ->
+                                    CartaoDaVaga(
+                                        item = if (item.id in estado.semCancelar || estado.recusasDeCancelar[item.id]?.semVolta == true) item.copy(podeCancelar = false) else item,
+                                        acoes = acoes,
+                                        recusa = estado.recusasDeCancelar[item.id],
+                                    )
+                                }
                             }
                         }
                     }
@@ -451,7 +457,7 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas, recusa: R
                     }
                 }
             }
-            AcoesDaVaga(if (recusa?.semVolta == true) item.copy(podeCancelar = false) else item, acoes)
+            AcoesDaVaga(item, acoes)
         }
     }
 }
