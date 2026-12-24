@@ -40,7 +40,7 @@ beforeEach(() => {
 afterEach(() => void vi.useRealTimers());
 
 describe("painel da casa: loader", () => {
-  it("lê as casas e o painel da primeira, na janela de hoje e das próximas semanas", async () => {
+  it("lê as casas e o painel da primeira, de hoje em diante", async () => {
     servidor({ "/rpc/meus_estabelecimentos": ok(casas), "/rpc/painel_estabelecimento": ok(painel) });
     const dados = await loader(argumentos("/painel"));
     expect(dados.estado).toBe("ok");
@@ -94,8 +94,8 @@ describe("painel da casa: o que a tela mostra", () => {
     expect(primeira?.dia).toMatch(/21\/11/);
   });
 
-  it("a janela vai de 12 horas antes a 14 dias depois", () => {
+  it("a janela vai de 12 horas antes em diante, sem fim", () => {
     const agora = new Date("2026-11-17T06:00:00Z");
-    expect(janelaDoPainel(agora)).toEqual({ de: "2026-11-16T18:00:00.000Z", ate: "2026-12-01T06:00:00.000Z" });
+    expect(janelaDoPainel(agora)).toEqual({ de: "2026-11-16T18:00:00.000Z", ate: "9999-12-31T00:00:00.000Z" });
   });
 });
