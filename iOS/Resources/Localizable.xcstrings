@@ -21,6 +21,17 @@
         }
       }
     },
+    "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto."
+          }
+        }
+      }
+    },
     "Para continuar, informe o documento da sua conta.": {
       "localizations": {
         "pt-BR": {

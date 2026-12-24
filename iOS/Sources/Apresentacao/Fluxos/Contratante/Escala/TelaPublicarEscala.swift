@@ -287,7 +287,8 @@ public struct TelaPublicarEscala: View {
                     .accessibilityIdentifier("escala-traje-\(indice)")
             }
 
-            campo(rotulo: TextosPublicarVaga.observacoes, erro: erros[.observacoes], id: "escala-erro-observacoes-\(indice)") {
+            campo(rotulo: TextosPublicarVaga.observacoes, antes: TextosPublicarVaga.observacoesAviso,
+                  idDoAntes: "escala-aviso-observacoes-\(indice)", erro: erros[.observacoes], id: "escala-erro-observacoes-\(indice)") {
                 CampoFrila(verbatim: TextosDaEscala.opcional, texto: ligacao(vaga.id, \.observacoes), emFoco: foco == .observacoes(vaga.id))
                     .accessibilityLabel(Text(verbatim: TextosPublicarVaga.observacoes))
                     .focused($foco, equals: .observacoes(vaga.id))
@@ -499,7 +500,7 @@ public struct TelaPublicarEscala: View {
 
     /// O rótulo visível acima do campo e, abaixo, o erro dele em tinta (D-DS-13: problema não tem cor).
     /// `aviso` é o texto de apoio que não trava nada (B-124); a marca e a mensagem de erro continuam sendo só do `erro`.
-    private func campo<Conteudo: View>(rotulo: String?, erro: String?, aviso: String? = nil, idDoAviso: String = "", id: String,
+    private func campo<Conteudo: View>(rotulo: String?, antes: String? = nil, idDoAntes: String = "", erro: String?, aviso: String? = nil, idDoAviso: String = "", id: String,
                                        @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             if let rotulo {
@@ -508,6 +509,13 @@ public struct TelaPublicarEscala: View {
                     .foregroundStyle(FrilaCor.texto)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
+            }
+            if let antes {
+                Text(verbatim: antes)
+                    .font(FrilaTipo.apoio)
+                    .foregroundStyle(FrilaCor.texto)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(idDoAntes)
             }
             conteudo()
                 .erroDeCampoFrila(erro)
