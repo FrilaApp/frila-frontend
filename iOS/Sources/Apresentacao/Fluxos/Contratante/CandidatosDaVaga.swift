@@ -6,7 +6,7 @@ import SwiftUI
 enum TextosDosCandidatos {
     static let titulo = String(localized: "Candidatos", bundle: bundleApresentacao)
     static let explicacao = String(localized: "Você escolhe quem vai trabalhar. A vaga fecha sozinha 24 horas antes do início se ninguém for escolhido.", bundle: bundleApresentacao)
-    static let vazioTitulo = String(localized: "Ninguém se candidatou ainda", bundle: bundleApresentacao)
+    static let vazioTitulo = String(localized: "Nenhum candidato esperando agora", bundle: bundleApresentacao)
     static let vazioMensagem = String(localized: "Os candidatos aparecem aqui assim que se candidatarem.", bundle: bundleApresentacao)
     static let atualizar = String(localized: "Atualizar candidatos", bundle: bundleApresentacao)
     static let tentarNovamente = String(localized: "Tentar novamente", bundle: bundleApresentacao)

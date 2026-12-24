@@ -59,8 +59,9 @@ final class ModoSelecaoDoContratanteUITests: XCTestCase {
         }
     }
 
-    /// A vaga segue aberta e a lista esvazia porque a casa confirmou quem havia: houve candidato.
-    func testDepoisDeConfirmarOUltimoCandidatoNaoDizQueNinguemSeCandidatou() {
+    /// A vaga segue aberta e a lista esvazia porque a casa confirmou quem havia: houve candidato, e o
+    /// vazio não pode dizer o contrário, nem na hora nem ao reabrir a vaga.
+    func testDepoisDeConfirmarOUltimoCandidatoOVazioNaoDizQueNinguemSeCandidatou() {
         let app = abrirVaga(cenario: "selecao-ultimo-candidato")
 
         let escolher = app.buttons["escolher-candidato-\(ana)"]
@@ -74,8 +75,21 @@ final class ModoSelecaoDoContratanteUITests: XCTestCase {
         let resultado = app.descendants(matching: .any)["resultado-da-escolha"]
         XCTAssertTrue(resultado.waitForExistence(timeout: 10))
         XCTAssertEqual(resultado.label, "Você confirmou Ana Cunha.")
-        XCTAssertTrue(app.buttons["atualizar-candidatos"].waitForExistence(timeout: 10), "a lista segue à mão")
-        XCTAssertFalse(app.descendants(matching: .any)["candidatos-vazio"].exists, "houve candidato: a tela não diz o contrário")
+        conferirOVazioNeutro(em: app)
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let cartao = app.buttons["vaga-contratante-\(vagaID)"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 5))
+        abrirDetalhe(de: cartao, em: app)
+        conferirOVazioNeutro(em: app)
+    }
+
+    private func conferirOVazioNeutro(em app: XCUIApplication) {
+        func comTexto(_ texto: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", texto)).firstMatch
+        }
+        XCTAssertTrue(comTexto("Nenhum candidato esperando agora").waitForExistence(timeout: 10))
+        XCTAssertFalse(comTexto("Ninguém se candidatou").exists)
     }
 
     // MARK: Critério 1

@@ -7919,6 +7919,17 @@
         }
       }
     },
+    "Nenhum candidato esperando agora": {
+      "extractionState": "stale",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum candidato esperando agora"
+          }
+        }
+      }
+    },
     "Nenhum critério cadastrado": {
       "extractionState": "stale",
       "localizations": {
