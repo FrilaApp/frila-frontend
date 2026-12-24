@@ -9,7 +9,9 @@ struct TextoSemHifenTests {
 
     private func desenho(_ texto: some View) throws -> Data {
         let renderizador = ImageRenderer(content: texto.font(.system(size: 53)).frame(width: 300, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true).environment(\.locale, Locale(identifier: "pt_BR")))
+            .fixedSize(horizontal: false, vertical: true)
+            // O hífen depende do idioma: sem isto, valeria o do simulador.
+            .typesettingLanguage(Locale.Language(identifier: "pt-BR")))
         return try #require(renderizador.uiImage?.pngData())
     }
 
