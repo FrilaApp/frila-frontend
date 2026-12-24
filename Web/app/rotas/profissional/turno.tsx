@@ -304,7 +304,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
             </Form>
           ) : null}
           {turno.podeDesistir ? (
-            <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
+            <Form id="desistir" method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
               <h2 className="font-semibold">{t.desistirTitulo}</h2>
               <p id="regra-da-desistencia">{t.regraDaDesistencia}</p>
               <input type="hidden" name="intencao" value="desistir" />
