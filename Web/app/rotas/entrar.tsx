@@ -2,7 +2,7 @@ import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
-import { apagarCookieDeExcluida, lerExcluida } from "../servidor/conta/aviso-de-excluida";
+import { apagarCookiesDeExcluida, lerExcluida } from "../servidor/conta/aviso-de-excluida";
 import type { SessaoAcabou } from "../servidor/guarda";
 import {
   appleEntrarLigado,
@@ -66,7 +66,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
   };
   if (excluida === null) return dados;
   // Uma vez só: quem entrar e sair com outra conta neste navegador não pode ler isto.
-  return data({ ...dados, excluida }, { headers: { "Set-Cookie": apagarCookieDeExcluida(request) } });
+  return data({ ...dados, excluida }, { headers: apagarCookiesDeExcluida(request).map((linha): [string, string] => ["Set-Cookie", linha]) });
 }
 
 function lerEsperaDoFormulario(formulario: FormData): number | undefined {
