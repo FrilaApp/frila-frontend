@@ -555,6 +555,45 @@ final class ExclusaoDeContaUITests: XCTestCase {
         XCTAssertFalse(excluir.isEnabled, "A exclusão deve ter sido concluída")
     }
 
+    /// Fechada a janela da Apple, o aviso aparece à vista, sem a pessoa rolar, e o botão principal diz "Tentar de novo".
+    private func avisoDaAppleFicaVisivel(letraMaxima: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ABRIR_EXCLUSAO_CONTA", "-FRILA_CONTA_COM_APPLE", "-FRILA_APPLE_DE_TESTE_FECHADA"]
+            + (letraMaxima ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
+        app.launch()
+
+        let toggle = app.switches["toggle-confirmar-consequencias"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: Espera.aparecer))
+        rolarAte(toggle, em: app)
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        let excluir = app.buttons["botao-excluir-conta-definitivo"]
+        rolarAte(excluir, em: app)
+        XCTAssertEqual(excluir.label, "Excluir minha conta definitivamente")
+        excluir.tap()
+        confirmarExclusaoNoDialogo(no: app)
+
+        let aviso = app.descendants(matching: .any)["aviso-erro-exclusao"].firstMatch
+        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
+        let janela = app.windows.firstMatch.frame
+        let barra = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : janela.minY
+        let comecaAVista = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in aviso.frame.minY >= barra - 1 && aviso.frame.minY < janela.midY + janela.height * 0.1 },
+            object: aviso
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [comecaAVista], timeout: 5), .completed,
+                       "o começo do aviso fica à vista: \(aviso.frame) em \(janela)")
+        if !letraMaxima {
+            XCTAssertLessThanOrEqual(aviso.frame.maxY, janela.maxY, "o aviso inteiro cabe na tela")
+        }
+        anexarCaptura(letraMaxima ? "exclusao-aviso-apple-ax5" : "exclusao-aviso-apple", de: app)
+
+        XCTAssertEqual(excluir.label, "Tentar de novo")
+        XCTAssertTrue(app.buttons["botao-excluir-mesmo-assim"].exists)
+    }
+
+    func testAvisoDaAppleFicaVisivel() { avisoDaAppleFicaVisivel(letraMaxima: false) }
+    func testAvisoDaAppleFicaVisivelComALetraMaxima() { avisoDaAppleFicaVisivel(letraMaxima: true) }
+
     private func confirmarExclusaoNoDialogo(no app: XCUIApplication) {
         let botaoConfirmar = app.buttons.matching(identifier: "botao-confirmar-exclusao-dialogo").firstMatch
         XCTAssertTrue(botaoConfirmar.waitForExistence(timeout: Espera.aparecer), "Diálogo de confirmação deve aparecer")

@@ -26,7 +26,9 @@ public final class AutorizacaoAppleDeExclusao: NSObject, ProvedorDeCodigoApple {
 
     static func doApp() -> any ProvedorDeCodigoApple {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-FRILA_APPLE_DE_TESTE") { return AppleDeTesteSemFolha() }
+        let argumentos = ProcessInfo.processInfo.arguments
+        if argumentos.contains("-FRILA_APPLE_DE_TESTE") { return AppleDeTesteSemFolha(fechaAJanela: false) }
+        if argumentos.contains("-FRILA_APPLE_DE_TESTE_FECHADA") { return AppleDeTesteSemFolha(fechaAJanela: true) }
         #endif
         return AutorizacaoAppleDeExclusao()
     }
@@ -133,12 +135,17 @@ extension AutorizacaoAppleDeExclusao: ASAuthorizationControllerPresentationConte
 /// a folha de confirmação ainda na frente. Vale na tela aberta como raiz (`-FRILA_ABRIR_EXCLUSAO_CONTA`).
 @MainActor
 private final class AppleDeTesteSemFolha: ProvedorDeCodigoApple {
+    /// Responde como quem fechou a janela da Apple.
+    private let fechaAJanela: Bool
+    init(fechaAJanela: Bool) { self.fechaAJanela = fechaAJanela }
+
     func solicitarCodigo() async throws -> String {
         let janela = UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard let raiz = janela?.rootViewController, raiz.presentedViewController == nil else {
             throw ErroEntradaSocial.provedorIndisponivel
         }
+        if fechaAJanela { throw ErroEntradaSocial.cancelado }
         return "codigo-de-teste"
     }
 }
