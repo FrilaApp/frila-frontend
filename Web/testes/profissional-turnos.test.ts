@@ -1,8 +1,11 @@
-import { RouterContextProvider } from "react-router";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createRoutesStub, RouterContextProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/profissional/turno";
+import DetalheDoTurno, { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/profissional/turno";
+import MeusTurnos, { loader as carregarTurnos } from "../app/rotas/profissional/turnos";
 import { criarApi } from "../app/servidor/api";
 import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../app/servidor/profissional/turnos";
 
@@ -133,5 +136,43 @@ describe("tela do turno", () => {
     api.POST.mockResolvedValueOnce(ok({ posicao_id: POSICAO_ID, falta: false, reaberta: true, nova_posicao_id: null }));
     expect(await agirNoTurno(argumentos({ intencao: "desistir", posicao_id: POSICAO_ID, motivo: "imprevisto" }))).toEqual({ resultado: "desistiu" });
     expect(api.POST.mock.calls[1]?.[0]).toBe("/rpc/cancelar_posicao");
+  });
+});
+
+describe("turno cancelado: quem cancelou e se contou como falta", () => {
+  /** O texto da tela, com o que o loader leu do servidor. */
+  async function ler(Tela: unknown, carregar: (a: never) => unknown, mudancas: object) {
+    api.GET.mockResolvedValue(ok([{ ...turno, ...mudancas }]));
+    const loaderData = await carregar(argumentos(null));
+    const Stub = createRoutesStub([{ path: "/", Component: () => createElement(Tela as never, { loaderData } as never) }]);
+    return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] })).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  }
+  const nasDuas = async (mudancas: object) => [await ler(DetalheDoTurno, carregarTurno, mudancas), await ler(MeusTurnos, carregarTurnos, mudancas)] as const;
+  const cancelado = (causa: string, falta: boolean) => ({ estado: "cancelada", cancelamento: { causa, falta, cancelada_em: "2026-11-16T10:00:00Z" } });
+
+  it.each([
+    ["estabelecimento", false, "Cancelado pela casa"],
+    ["profissional", true, "Você desistiu"],
+    ["profissional", false, "Você desistiu"],
+    ["reabertura_por_atraso", true, "Cancelado pela casa por atraso"],
+    ["reabertura_por_atraso", false, "Cancelado pela casa por atraso"],
+    ["no_show_sem_checkin", true, "Turno encerrado sem check-in"],
+    ["outro", false, "Turno cancelado"],
+  ])("%s, falta %s", async (causa, falta, frase) => {
+    const [detalhe, lista] = await nasDuas(cancelado(causa, falta));
+    const contou = falta ? "Contou como falta." : "Não contou como falta.";
+    expect(detalhe).toContain(`|${frase}. ${contou}|`);
+    expect(lista).toContain(`|${frase}|${contou}|`);
+  });
+
+  it("sem o dado do servidor diz só 'Cancelado'; turno de pé não fala em falta", async () => {
+    for (const tela of await nasDuas({ estado: "cancelada" })) {
+      expect(tela).toContain("|Cancelado|");
+      expect(tela).not.toContain("ontou como falta");
+    }
+    for (const tela of await nasDuas({ cancelamento: null })) {
+      expect(tela).toContain("|Confirmado|");
+      expect(tela).not.toContain("ontou como falta");
+    }
   });
 });

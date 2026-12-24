@@ -1,12 +1,13 @@
 import { Link, redirect } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
+import { lerAndamentos } from "../../servidor/contratante/chamadas";
 import { lerPainel, porSituacao, vagasParaATela } from "../../servidor/contratante/painel";
 import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/painel";
-import { preencher } from "./comum";
+import { fraseDaChamada, preencher } from "./comum";
 
 const t = textos.contratante.painel;
 
@@ -29,11 +30,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
   if (painel.estado !== "ok") return { estado: painel.estado } as const;
 
+  const vagas = vagasParaATela(painel.painel);
   return {
     estado: "ok",
     casa: { id: casa.id, nome: casa.nome },
     outrasCasas: leitura.casas.filter((outra) => outra.id !== casa.id).map(({ id, nome }) => ({ id, nome })),
-    grupos: porSituacao(vagasParaATela(painel.painel)),
+    grupos: porSituacao(vagas),
+    andamentos: await lerAndamentos(api, vagas),
     checkinsPendentes: painel.painel.checkins_pendentes.length,
     publicada: endereco.searchParams.get("publicada") === "1",
     profissionaisLigado: profissionaisDaCasaLigado(),
@@ -72,7 +75,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
     );
   }
 
-  const { casa, outrasCasas, grupos, checkinsPendentes, publicada } = loaderData;
+  const { casa, outrasCasas, grupos, andamentos, checkinsPendentes, publicada } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
       <header className="flex flex-col gap-2">
@@ -124,12 +127,12 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
                   <Link to={`/painel/vagas/${vaga.id}?casa=${casa.id}`} className="py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
                     {vaga.funcao}
                   </Link>
-                  <span className="text-sm font-semibold">{t.estado[vaga.estado]}</span>
+                  <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.estado]}</span>
                 </p>
                 <p>
                   {vaga.dia} · {vaga.horario} · {vaga.valor}
                 </p>
-                <p className="text-tinta-suave">{preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
+                <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(andamentos[vaga.id]) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
                 {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
                 {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
                 {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}
