@@ -1,3 +1,5 @@
+import { semDadoDeSaude } from "./sem-dado-de-saude";
+
 /**
  * Textos do lado do profissional (vagas, candidaturas, turnos). Ligados ao catálogo em `textos.profissional`.
  * Textos de interface provisórios, até o high-fi do Fabrício.
@@ -140,8 +142,7 @@ export const profissional = {
     motivo: "Por que você vai desistir?",
     // O motivo sai no painel da casa (contrato, `PosicaoNoPainel.cancelamento.motivo`): quem escreve precisa saber.
     quemLeOMotivo: "A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só \"motivo pessoal\" e conte o caso em",
-    // Texto fechado, o mesmo dos apps: não mude só aqui.
-    semDadoDeSaude: "Não escreva dados de saúde.",
+    semDadoDeSaude,
     denunciar: "Denunciar",
     desistir: "Desistir deste turno",
     resultado: {
