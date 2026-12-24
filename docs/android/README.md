@@ -29,7 +29,7 @@ O que foi rodado e o que não foi:
 
 | Comando | Situação |
 |---|---|
-| `python3 scripts/conferir-contrato-android.py` | Rodado em 24/12/2026: 127 DTOs conferidos, sem diferença |
+| `python3 scripts/conferir-contrato-android.py` | Rodado em 24/12/2026: 133 DTOs conferidos, sem diferença |
 | `./gradlew assembleDebug` e `./gradlew installDebug` | Não rodados de novo; a prova é a do PR #1491 (`BUILD SUCCESSFUL` num clone limpo; o app abre na tela de entrada) |
 | `./gradlew testDebugUnitTest` e `./gradlew :app:testReleaseUnitTest` | **Não conferidos** nesta máquina. São os que a CI roda (`.github/workflows/android.yml`) em todo PR que toca `android/` |
 

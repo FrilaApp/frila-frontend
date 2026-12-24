@@ -273,6 +273,41 @@ printf '\n@Serializable\ndata class PelaMetadeDto(\n    @SerialName("id") val id
 esperar_reprovacao "classe que não dá para ler" "DTO 'PelaMetadeDto' está em Dtos.kt, mas o conferidor não conseguiu ler a classe" --contrato "$CONTRATO_OFICIAL" --android-dir "$TMPDIR_TESTE/android"
 cp "$ANDROID_DIR/core/rede/src/main/kotlin/br/com/frila/core/rede/Dtos.kt" "$DTOS_FILE"
 
+# Anotação com parênteses em linha própria não corta a classe: o campo depois dela também é conferido
+TELEMETRIA="$TMPDIR_TESTE/android/core/rede/src/main/kotlin/br/com/frila/core/rede/DtosTelemetria.kt"
+cp "$ANDROID_DIR/core/rede/src/main/kotlin/br/com/frila/core/rede/DtosTelemetria.kt" "$TELEMETRIA"
+esperar_aprovacao --contrato "$CONTRATO_OFICIAL" --android-dir "$TMPDIR_TESTE/android"
+python3 -c "
+with open('$TELEMETRIA', 'r', encoding='utf-8') as f:
+    c = f.read()
+assert c.count('@SerialName(\"turno_id\")') == 1
+with open('$TELEMETRIA', 'w', encoding='utf-8') as f:
+    f.write(c.replace('@SerialName(\"turno_id\")', '@SerialName(\"nome_inventado\")'))
+"
+esperar_reprovacao "campo inventado depois de @EncodeDefault(...)" "DTO 'RegistroDeEventoDto' possui campos extras ausentes em '/rpc/registrar_evento': ['nome_inventado']" --contrato "$CONTRATO_OFICIAL" --android-dir "$TMPDIR_TESTE/android"
+rm -f "$TELEMETRIA"
+
+# Formato que o conferidor não entende reprova, em vez de sumir da conta
+for declaracao in 'data class NovoDto<T>(val id: T)' 'data class NovoDto internal constructor(val id: String)' 'class NovoDto<T>(val id: T)' \
+  'data class NovoDto(@SerialName(NOME) val id: String)'; do
+  printf '%s\n' "$declaracao" > "$EXTRA_FILE"
+  esperar_reprovacao "formato desconhecido: $declaracao" "DTO 'NovoDto' está em $(basename "$EXTRA_FILE"), mas o conferidor não conseguiu ler a classe" --contrato "$CONTRATO_OFICIAL" --android-dir "$TMPDIR_TESTE/android"
+done
+
+# Classe terminada em Dto sem `data` também é conferida
+printf 'class NovoDto(val id: String)\n' > "$EXTRA_FILE"
+esperar_reprovacao "class sem data" "DTO 'NovoDto' não possui schema correspondente 'Novo' no OpenAPI" --contrato "$CONTRATO_OFICIAL" --android-dir "$TMPDIR_TESTE/android"
+rm -f "$EXTRA_FILE"
+
+# DTO declarado no arquivo do serviço também entra
+for servico in ServicoConta:perfil:Usuario ServicoAutenticacao:url_autorizacao:/autenticar-social; do
+  IFS=: read -r nome campo alvo <<< "$servico"
+  COPIA="$TMPDIR_TESTE/android/core/rede/src/main/kotlin/br/com/frila/core/rede/$nome.kt"
+  sed "s/@SerialName(\"$campo\")/@SerialName(\"nome_inventado\")/" "$ANDROID_DIR/core/rede/src/main/kotlin/br/com/frila/core/rede/$nome.kt" > "$COPIA"
+  esperar_reprovacao "campo inventado em $nome.kt" "'$alvo': ['nome_inventado']" --contrato "$CONTRATO_OFICIAL" --android-dir "$TMPDIR_TESTE/android"
+  rm -f "$COPIA"
+done
+
 # 4. Mutação 3: contrato alterado sem regravar a soma
 mkdir -p "$TMPDIR_TESTE/contrato"
 cp "$CONTRATO_OFICIAL" "$TMPDIR_TESTE/contrato/openapi.yaml"
