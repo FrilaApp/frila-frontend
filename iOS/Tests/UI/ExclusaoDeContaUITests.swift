@@ -68,9 +68,9 @@ final class ExclusaoDeContaUITests: XCTestCase {
         XCTAssertTrue(campoEmail.waitForExistence(timeout: 15))
 
         // A entrada diz que a conta foi excluída, à vista, sem a pessoa rolar.
-        let aviso = app.descendants(matching: .any)["aviso-conta-excluida"].firstMatch
-        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer), "a entrada diz que a conta foi excluída")
-        XCTAssertTrue(aviso.isHittable)
+        let avisoNaEntrada = app.descendants(matching: .any)["aviso-conta-excluida"].firstMatch
+        XCTAssertTrue(avisoNaEntrada.waitForExistence(timeout: Espera.aparecer), "a entrada diz que a conta foi excluída")
+        XCTAssertTrue(avisoNaEntrada.isHittable)
         let texto = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS 'Sua conta foi excluída.' AND label CONTAINS 'Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.'"
         )).firstMatch
