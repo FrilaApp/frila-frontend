@@ -198,3 +198,14 @@ it.each([
   expect(html.includes("/casa/busca")).toBe(chama);
   expect(html.includes("Publicar para todos</button>")).toBe(publica);
 });
+
+it("com 3 chamadas abertas, a vaga espera as respostas e não oferece chamar mais ninguém", async () => {
+  const nomes = ["Ana Sintética", "Bia Sintética", "Caio Sintético"];
+  servidor([vaga(DIRETA, "chamada_direta")], lista(...nomes.slice(0, 2).map((nome) => chamada("aberta", nome))));
+  expect(await tela("vaga")).toContain(`/casa/busca?casa=${CASA}&amp;vaga=${DIRETA}`);
+  servidor([vaga(DIRETA, "chamada_direta")], lista(...nomes.map((nome) => chamada("aberta", nome))));
+  const html = await tela("vaga");
+  expect(html).not.toContain("/casa/busca");
+  expect(html).toContain("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
+  expect(html).toContain("Publicar para todos</button>");
+});

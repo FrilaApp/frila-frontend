@@ -193,7 +193,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
       {actionData?.onde === "escolher" ? <p role="alert" className="font-semibold">{actionData.erro}</p> : null}
 
       {/* Vaga cancelada não tem lugar valendo: seria "0 de 0 confirmados". Quem estava nela segue em Turnos da casa. */}
-      {vaga.estado === "cancelada" ? null : (
+      {vaga.estado === "cancelada" || vaga.lista.length === 0 ? null : (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
           <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
             {t.posicoes}
