@@ -2,17 +2,24 @@
  * Envio sem internet: a tela fica como está, com o que a pessoa escreveu, e um aviso diz o que houve. Antes, a falha da
  * rede trocava a página inteira por "Algo deu errado" e o formulário se perdia (D05).
  *
- * São dois casos. Sem internet nenhuma, o envio é barrado antes de sair: nada muda na tela. Com a rede caindo no meio,
- * o envio já saiu: a navegação é desfeita, e o aviso não promete que nada chegou ao servidor.
+ * - Sem internet nenhuma, o envio é barrado antes de sair: nada muda na tela.
+ * - Com a rede caindo no meio, o envio já saiu. A tela recebe de volta o último resultado que ela já tinha: nele moram o
+ *   passo do código, a lista da busca, o código do turno e a chave contra envio repetido.
+ * - Se a rede cai depois, na releitura da página, ficam os dados de antes.
  */
-import { useEffect, useState } from "react";
-import { type DataStrategyResult, useLocation, useNavigate } from "react-router";
+import { type ContextType, useContext, useEffect, useState } from "react";
+import { createPath, data, type DataStrategyResult, UNSAFE_DataRouterContext, useLocation } from "react-router";
 
 import { textos } from "../textos/pt-BR";
 
-const REDE_CAIU = "frila:rede-caiu";
-/** Se ninguém desfizer a navegação neste tempo (envio por fetcher, que não é navegação), segue a tela de erro de sempre. */
-const PRAZO_PARA_DESFAZER_MS = 1000;
+type Resultados = Record<string, DataStrategyResult>;
+type Aviso = keyof typeof textos.pwa.semInternet;
+type Roteador = NonNullable<ContextType<typeof UNSAFE_DataRouterContext>>["router"];
+
+/** A tela aberta: o middleware lê dela o que já estava na página. Só existe no navegador, depois de a página ganhar vida. */
+let tela: { roteador: Roteador; avisar: (aviso: Aviso | null) => void } | null = null;
+/** O que a página atual recebe de volta quando o envio que caiu era para outra página. */
+let devolucao: Resultados | null = null;
 
 /**
  * O erro do `fetch` quando a rede falha. Cada navegador tem a sua frase; erro de programação também é TypeError.
@@ -23,29 +30,61 @@ export function ehQuedaDaRede(resultado: unknown): boolean {
   return erro instanceof TypeError && /failed to fetch|load failed|networkerror|network connection|network error/i.test(erro.message);
 }
 
-/** Middleware do navegador (raiz): segura o erro de rede de um envio enquanto a tela desfaz a navegação. */
-export async function segurarQuedaDaRede(
-  { request }: { request: Request },
-  next: () => Promise<Record<string, DataStrategyResult>>,
-): Promise<Record<string, DataStrategyResult>> {
+/** 503: o React Router não relê a página depois de um envio que falhou. */
+const semResposta = (rota: string, anterior: unknown): Resultados => ({ [rota]: { type: "data", result: data(anterior, { status: 503 }) } });
+
+/** Middleware do navegador (raiz): troca o erro de rede pelo que a tela já tinha. */
+export async function segurarQuedaDaRede({ request }: { request: Request }, next: () => Promise<Resultados>): Promise<Resultados> {
+  const envio = request.method !== "GET";
+  if (envio && devolucao) {
+    const resultados = devolucao;
+    devolucao = null;
+    return resultados;
+  }
   const resultados = await next();
-  if (request.method === "GET" || !Object.values(resultados).some((r) => r.type === "error" && ehQuedaDaRede(r.result))) return resultados;
-  window.dispatchEvent(new Event(REDE_CAIU));
-  // Desfeita a navegação, o roteador cancela este pedido e ignora o resultado; quem esperava o envio volta a responder.
-  await new Promise<void>((seguir) => {
-    if (request.signal.aborted) return seguir();
-    request.signal.addEventListener("abort", () => seguir(), { once: true });
-    setTimeout(seguir, PRAZO_PARA_DESFAZER_MS);
-  });
+  if (!tela || request.signal.aborted) return resultados;
+  const { roteador, avisar } = tela;
+  const rotas = Object.keys(resultados).filter((id) => resultados[id]?.type === "error" && ehQuedaDaRede(resultados[id].result));
+  const [rota] = rotas;
+  if (rota === undefined) {
+    if (envio) avisar(null);
+    return resultados;
+  }
+  const { navigation, location, loaderData, actionData } = roteador.state;
+  const mesmaPagina = navigation.state === "idle" || navigation.location.pathname === location.pathname;
+
+  if (!envio) {
+    // Só a releitura depois de um envio. Abrir outra página sem internet segue para a tela de erro.
+    const releitura = navigation.state === "idle" || (navigation.formMethod !== undefined && navigation.formMethod !== "GET");
+    if (!releitura || !mesmaPagina || rotas.some((id) => loaderData[id] === undefined)) return resultados;
+    avisar("releitura");
+    return { ...resultados, ...Object.fromEntries(rotas.map((id) => [id, { type: "data" as const, result: loaderData[id] }])) };
+  }
+
+  avisar("rede_caiu");
+  // Envio por fetcher: não é navegação, e a tela trata a falta de resposta.
+  if (navigation.state !== "submitting") return semResposta(rota, undefined);
+  if (mesmaPagina) return semResposta(rota, actionData?.[rota]);
+
+  // O envio era para outra página (sair, pôr na equipe): volta para a atual, sem buscar nada, com o que ela já tinha.
+  const [dona] = Object.keys(actionData ?? {});
+  const opcoes = { replace: true, preventScrollReset: true, state: location.state as unknown };
+  if (dona !== undefined) {
+    devolucao = semResposta(dona, actionData?.[dona]);
+    void roteador.navigate(createPath(location), { ...opcoes, formMethod: "post", formData: new FormData() });
+  } else {
+    void roteador.navigate(createPath(location), { ...opcoes, defaultShouldRevalidate: false });
+  }
+  // Desfeito este envio, o roteador ignora o resultado dele.
   return resultados;
 }
-
-type Aviso = "sem_internet" | "rede_caiu";
 
 /** Barra o envio sem internet antes de o React Router vê-lo. Devolve como desligar. */
 export function barrarEnvioSemInternet(janela: Pick<Window, "addEventListener" | "removeEventListener">, temInternet: () => boolean, avisar: (aviso: Aviso | null) => void) {
   const aoEnviar = (evento: Event) => {
-    if (temInternet()) return avisar(null);
+    // A foto de perfil já diz, ao lado do campo, que não há internet.
+    const avisaSozinho = (evento.target as Partial<Element> | null)?.hasAttribute?.("data-avisa-sem-internet");
+    if (temInternet() || avisaSozinho) return avisar(null);
     evento.preventDefault();
     evento.stopPropagation();
     avisar("sem_internet");
@@ -59,23 +98,21 @@ export function barrarEnvioSemInternet(janela: Pick<Window, "addEventListener" |
 export function AvisoSemInternet() {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const local = useLocation();
-  const navegar = useNavigate();
+  const roteador = useContext(UNSAFE_DataRouterContext)?.router;
 
   useEffect(() => barrarEnvioSemInternet(window, () => navigator.onLine, setAviso), []);
   useEffect(() => {
-    const aoCair = () => {
-      setAviso("rede_caiu");
-      // Voltar ao mesmo endereço, sem buscar nada, desfaz o envio e deixa os campos como estão.
-      void navegar(local, { replace: true, preventScrollReset: true, defaultShouldRevalidate: false, state: local.state as unknown });
-    };
-    const aoVoltar = () => setAviso((atual) => (atual === "sem_internet" ? null : atual));
-    window.addEventListener(REDE_CAIU, aoCair);
-    window.addEventListener("online", aoVoltar);
+    if (!roteador) return;
+    tela = { roteador, avisar: setAviso };
     return () => {
-      window.removeEventListener(REDE_CAIU, aoCair);
-      window.removeEventListener("online", aoVoltar);
+      tela = null;
     };
-  }, [local, navegar]);
+  }, [roteador]);
+  useEffect(() => {
+    const aoVoltar = () => setAviso((atual) => (atual === "sem_internet" ? null : atual));
+    window.addEventListener("online", aoVoltar);
+    return () => window.removeEventListener("online", aoVoltar);
+  }, []);
   // Outra tela: o aviso era da anterior.
   useEffect(() => setAviso(null), [local.pathname]);
 
