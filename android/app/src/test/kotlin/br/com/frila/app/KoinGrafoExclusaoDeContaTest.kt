@@ -8,6 +8,7 @@ import br.com.frila.core.rede.ServicoPerfil
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.seguranca.Sessao
 import br.com.frila.feature.conta.ExclusaoDeContaViewModel
+import br.com.frila.feature.conta.ExclusaoEmVoo
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -94,6 +95,10 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
     @AfterEach
     fun depois() {
         liberarOServidor.complete(Unit)
+        // O pedido roda em `Dispatchers.Default` e, ao terminar, solta a trava que as telas observam em `Main`. Sem fechar as telas e
+        // esperar a trava, isso acontecia depois do `resetMain`, e a exceção caía no próximo `runTest` da mesma JVM.
+        telas.forEach { it.viewModelScope.cancel() }
+        runBlocking { esperar("o pedido soltar a trava") { !get<ExclusaoEmVoo>().ativa.value } }
         encerrarOsClientesDoTeste()
         stopKoin()
         Dispatchers.resetMain()
@@ -108,9 +113,13 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
         try { withTimeout(5_000) { while (!condicao()) delay(10) } } catch (_: Exception) { throw AssertionError("não chegou a: $descricao") }
     }
 
+    private val telas = mutableListOf<ExclusaoDeContaViewModel>()
+
+    private fun abrirTela(): ExclusaoDeContaViewModel = get<ExclusaoDeContaViewModel>().also { telas += it }
+
     private fun pedirAExclusao(): ExclusaoDeContaViewModel {
         get<ArmazenamentoDeSessao>().salvarSessao(sessaoDe("conta-a"))
-        val vm = get<ExclusaoDeContaViewModel>()
+        val vm = abrirTela()
         vm.alterarConfirmacao(true)
         vm.confirmarExclusao()
         return vm
@@ -161,7 +170,7 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
         val primeira = pedirAExclusao()
         withTimeout(5_000) { pedidoChegou.await() }
         primeira.viewModelScope.cancel() // a tela saiu da pilha e voltou: o ViewModel novo
-        val segunda = get<ExclusaoDeContaViewModel>()
+        val segunda = abrirTela()
         esperar("a tela nova nascer excluindo") { segunda.estado.value.excluindo }
 
         segunda.alterarConfirmacao(true)
@@ -182,7 +191,7 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
     fun `tela aberta em A e confirmada com B no aparelho nao exclui ninguem`() = runBlocking {
         val sessao = get<ArmazenamentoDeSessao>()
         sessao.salvarSessao(sessaoDe("conta-a"))
-        val vm = get<ExclusaoDeContaViewModel>()
+        val vm = abrirTela()
         vm.alterarConfirmacao(true)
         sessao.salvarSessao(sessaoDe("conta-b"))
 
