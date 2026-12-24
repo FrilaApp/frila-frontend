@@ -11,6 +11,9 @@ object TextosSuporte {
     const val TITULO = "Denunciar"
     const val ROTULO_VOLTAR = "Voltar"
     const val EMERGENCIA = "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)"
+    /** Texto do Jurídico, caractere por caractere. Fica logo depois de [EMERGENCIA], sempre à vista, em qualquer motivo. */
+    const val VIOLENCIA_CONTRA_A_MULHER =
+        "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora."
     const val LIGAR_190 = "Ligar 190 — Polícia Militar"
     const val LIGAR_180 = "Ligar 180 — Central de Atendimento à Mulher"
     const val SECAO_MOTIVO = "Motivo da denúncia"
