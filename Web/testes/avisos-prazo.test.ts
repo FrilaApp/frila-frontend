@@ -1,6 +1,6 @@
 /** A tela de avisos montada de verdade, com o Firebase sem responder: "Ligando…" tem fim, e dá para tentar de novo. Dados sintéticos. */
 import { act, createElement } from "react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, RouterProvider, useLoaderData } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import Avisos from "../app/rotas/avisos";
@@ -37,12 +37,17 @@ async function montar({ registrado = false, permissao = "granted" as Notificatio
   Object.assign(janela, { PushManager: {}, Notification });
   for (const [nome, valor] of Object.entries({ window: janela, document: documento, navigator: { serviceWorker: {}, userAgent: "Chrome" }, Notification, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(nome, valor);
   const { createRoot } = await import("react-dom/client");
-  const loaderData = { config: { apiKey: "a", projectId: "b", messagingSenderId: "c", appId: "d" }, registrado };
+  // O que o servidor sabe deste navegador: a tela relê depois de cada envio.
+  let noServidor = registrado;
+  const loader = () => ({ config: { apiKey: "a", projectId: "b", messagingSenderId: "c", appId: "d" }, registrado: noServidor });
   const action = async ({ request }: { request: Request }) => {
     enviados.push(String((await request.formData()).get("token_fcm")));
-    return responder();
+    const resposta = await responder();
+    if ((resposta as { ok: boolean }).ok) noServidor = true;
+    return resposta;
   };
-  const roteador = createMemoryRouter([{ path: "/", element: createElement(Avisos as never, { loaderData } as never), action }]);
+  const Tela = () => createElement(Avisos as never, { loaderData: useLoaderData() } as never);
+  const roteador = createMemoryRouter([{ path: "/", Component: Tela, loader, action, HydrateFallback: () => null }]);
   const raiz = createRoot(corpo as never);
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
   desmontar = () => {
@@ -56,6 +61,7 @@ async function montar({ registrado = false, permissao = "granted" as Notificatio
     return comAlerta(corpo);
   };
   return {
+    texto: () => corpo.textContent,
     botao: () => ({ nome: botao().textContent, apagado: botao().hasAttribute("disabled") || botao().disabled === true }),
     avisos,
     tocar: () =>
@@ -106,6 +112,61 @@ it("o servidor do Frila não responde ao registro: o mesmo prazo vale", async ()
   await tela.passar(20_000);
   expect(tela.botao()).toEqual({ nome: "Tentar de novo", apagado: false });
   expect(tela.avisos()).toEqual([DEMOROU]);
+});
+
+/** Passa do prazo com o servidor ainda sem responder ao primeiro envio; devolve como responder a ele. */
+async function primeiroEnvioPendente() {
+  let chegar: (resposta: { ok: boolean }) => void = () => {};
+  firebase.tirarToken.mockResolvedValue("primeiro");
+  responder = () => new Promise((ok) => (chegar = ok));
+  const tela = await montar();
+  await tela.tocar();
+  await tela.passar(20_000);
+  expect(tela.avisos()).toEqual([DEMOROU]);
+  return { tela, chegar: (resposta: { ok: boolean }) => act(async () => chegar(resposta)) };
+}
+
+it("o servidor confirma depois do prazo: os avisos estão ligados de verdade, e a frase do prazo some", async () => {
+  const { tela, chegar } = await primeiroEnvioPendente();
+  await chegar({ ok: true });
+  expect(tela.texto()).toContain("Os avisos estão ligados neste aparelho.");
+  expect(tela.avisos()).toEqual([]);
+  expect(tela.botao()).toEqual({ nome: "Desligar avisos neste aparelho", apagado: false });
+});
+
+it("o servidor recusa depois do prazo: continua a frase do prazo", async () => {
+  const { tela, chegar } = await primeiroEnvioPendente();
+  await chegar({ ok: false });
+  expect(tela.avisos()).toEqual([DEMOROU]);
+  expect(tela.botao()).toEqual({ nome: "Tentar de novo", apagado: false });
+});
+
+it("tentar de novo com o primeiro envio pendente: a recusa do primeiro não mexe na segunda tentativa nem no prazo dela", async () => {
+  const { tela, chegar } = await primeiroEnvioPendente();
+  firebase.tirarToken.mockImplementation(nunca);
+  await tela.tocar();
+  await tela.passar(5_000);
+  await chegar({ ok: false });
+  expect(tela.botao()).toEqual({ nome: "Ligando…", apagado: true });
+  expect(tela.avisos()).toEqual([]);
+  await tela.passar(14_900);
+  expect(tela.botao().nome).toBe("Ligando…");
+  await tela.passar(100);
+  expect(tela.botao()).toEqual({ nome: "Tentar de novo", apagado: false });
+  expect(tela.avisos()).toEqual([DEMOROU]);
+});
+
+it("tentar de novo e o primeiro envio dá certo: ligou, e a segunda tentativa acaba sem frase nem novo envio", async () => {
+  const { tela, chegar } = await primeiroEnvioPendente();
+  let token: (valor: string) => void = () => {};
+  firebase.tirarToken.mockImplementation(() => new Promise((ok) => (token = ok)));
+  await tela.tocar();
+  await chegar({ ok: true });
+  expect(tela.botao()).toEqual({ nome: "Desligar avisos neste aparelho", apagado: false });
+  await act(async () => token("segundo"));
+  await tela.passar(60_000);
+  expect(tela.avisos()).toEqual([]);
+  expect(enviados).toEqual(["primeiro"]);
 });
 
 it("o tempo que a pessoa leva para responder à permissão não conta no prazo", async () => {

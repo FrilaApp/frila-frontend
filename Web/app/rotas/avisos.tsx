@@ -54,9 +54,9 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   const [ocupado, setOcupado] = useState(false);
   // Só renova uma vez por visita.
   const renovou = useRef(false);
-  const enviou = useRef(false);
-  // Cada tentativa tem um número: a que passou do prazo não vale mais, mesmo que o token chegue depois.
+  // Cada tentativa tem um número: o token que chega depois do prazo é descartado. `enviada`: a que espera o servidor.
   const tentativa = useRef(0);
+  const enviada = useRef<number | null>(null);
   const prazo = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(prazo.current), []);
 
@@ -69,12 +69,13 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   }, [plataforma, config, registrado]);
 
   useEffect(() => {
-    if (fetcher.state !== "idle") {
-      enviou.current = true;
-      return;
-    }
-    if (!enviou.current) return;
-    enviou.current = false;
+    if (fetcher.state !== "idle" || enviada.current === null) return;
+    const velha = enviada.current !== tentativa.current;
+    enviada.current = null;
+    // A recusa de uma tentativa que já acabou não mexe na nova nem no prazo dela. A confirmação vale sempre: o servidor
+    // ligou de verdade, e não há mais o que tentar.
+    if (velha && !fetcher.data?.ok) return;
+    tentativa.current++;
     clearTimeout(prazo.current);
     setOcupado(false);
     // Sem resposta: a rede caiu no meio do envio.
@@ -105,8 +106,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       const { tirarToken } = await import("../pwa/token-do-push");
       const token = await tirarToken(config);
       if (esta !== tentativa.current) return;
-      // Aqui, e não só ao ver o envio andando: uma resposta muito rápida pularia essa etapa, e o prazo ficaria correndo.
-      enviou.current = true;
+      enviada.current = esta;
       fetcher.submit({ intencao: "ligar", token_fcm: token }, { method: "post" });
     } catch {
       if (esta !== tentativa.current) return;
@@ -125,6 +125,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     } catch {
       // O registro no servidor sai de qualquer jeito (pelo cookie deste navegador).
     }
+    enviada.current = ++tentativa.current;
     fetcher.submit({ intencao: "desligar" }, { method: "post" });
   }
 
