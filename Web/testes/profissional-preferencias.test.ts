@@ -1,8 +1,10 @@
-import { RouterContextProvider } from "react-router";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import { action as salvar, loader as carregar } from "../app/rotas/profissional/preferencias";
+import Preferencias, { action as salvar, loader as carregar } from "../app/rotas/profissional/preferencias";
 import { criarApi } from "../app/servidor/api";
 import { salvarPreferencias, VERSAO_DO_TEXTO_DA_BUSCA } from "../app/servidor/profissional/preferencias";
 import { textos } from "../app/textos/pt-BR";
@@ -87,5 +89,31 @@ describe("tela de preferências", () => {
     expect(api.POST.mock.calls[0]?.[1].body).toMatchObject({ aceita_chamadas: true, versao_texto_busca: "busca-1", antecedencia_minima_h: 48 });
     await salvar(argumentos({ aceita_chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
     expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6, pausado_ate: null });
+  });
+});
+
+describe("aparecer na busca", () => {
+  const perfil = { data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [] }, response: new Response() };
+  /** A tela com o que a `configuracao_do_app` responde para a web. */
+  async function tela(configuracao: unknown) {
+    api.GET.mockImplementation(async (rota: string) => (rota === "/rpc/configuracao_do_app" ? configuracao : perfil));
+    const loaderData = await carregar(argumentos(null));
+    const roteador = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData } as never) }]);
+    const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+    roteador.dispose();
+    return html;
+  }
+  const recursos = (chamada_direta: boolean) => ({ data: { recursos: { chamada_direta } }, response: new Response() });
+
+  it("com a chamada direta desligada na web, diz que só pela web a pessoa ainda não aparece", async () => {
+    const html = await tela(recursos(false));
+    expect(html).toContain(textos.profissional.preferencias.soComOApp);
+    // A frase do consentimento tem versão (busca-1): o aviso vem à parte, sem mudá-la.
+    expect(html).toContain("Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.");
+  });
+
+  it("sem conseguir ler a configuração, também avisa; ligada na web, não", async () => {
+    expect(await tela({ error: {}, response: new Response(null, { status: 503 }) })).toContain(textos.profissional.preferencias.soComOApp);
+    expect(await tela(recursos(true))).not.toContain(textos.profissional.preferencias.soComOApp);
   });
 });
