@@ -9,7 +9,9 @@ enum TextosDoCancelamento {
     static let motivoTitulo = String(localized: "Qual é o motivo?", bundle: bundleApresentacao)
     static let motivoObrigatorio = String(localized: "Escolha um motivo para continuar.", bundle: bundleApresentacao)
     /// Texto do jurídico, palavra por palavra.
-    static let aCasaLeOMotivo = String(localized: "A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só \"motivo pessoal\" e conte o caso em Denunciar.", bundle: bundleApresentacao)
+    static let aCasaVeOMotivo = String(localized: "A casa vê o motivo que você escolher e o que você escrever. Se for assédio, ameaça ou medo, escolha \"Imprevisto pessoal\", não escreva detalhes e conte o caso em Denunciar.", bundle: bundleApresentacao)
+    /// Texto do jurídico, palavra por palavra: fica à vista junto do campo livre.
+    static let semDadosDeSaude = String(localized: "Não escreva dados de saúde.", bundle: bundleApresentacao)
     static let detalhesTitulo = String(localized: "Quer explicar melhor? (opcional)", bundle: bundleApresentacao)
     static let detalhesObrigatorios = String(localized: "Descreva o motivo (pelo menos 3 caracteres)", bundle: bundleApresentacao)
     static let placeholderDetalhes = String(localized: "Descreva o motivo do cancelamento", bundle: bundleApresentacao)
@@ -67,7 +69,6 @@ enum TextosDoCancelamento {
 
     static func motivo(_ motivo: MotivoDeCancelamento) -> String {
         switch motivo {
-        case .saude: String(localized: "Problema de saúde", bundle: bundleApresentacao)
         case .imprevistoPessoal: String(localized: "Imprevisto pessoal", bundle: bundleApresentacao)
         case .deslocamento: String(localized: "Não consigo chegar ao local", bundle: bundleApresentacao)
         case .outroCompromisso: String(localized: "Surgiu outro compromisso", bundle: bundleApresentacao)

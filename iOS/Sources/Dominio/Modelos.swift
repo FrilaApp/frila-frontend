@@ -1231,8 +1231,24 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     public init(causa: CausaDoCancelamento, falta: Bool, motivo: String?, canceladaEm: Date) {
         self.causa = causa
         self.falta = falta
-        self.motivo = motivo
+        self.motivo = Self.semDadoDeSaude(motivo)
         self.canceladaEm = canceladaEm
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let campos = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(causa: try campos.decode(CausaDoCancelamento.self, forKey: .causa),
+                  falta: try campos.decode(Bool.self, forKey: .falta),
+                  motivo: try campos.decodeIfPresent(String.self, forKey: .motivo),
+                  canceladaEm: try campos.decode(Date.self, forKey: .canceladaEm))
+    }
+
+    /// A casa não vê dado de saúde: o motivo antigo "Problema de saúde" vira "Imprevisto pessoal", sem o detalhe que
+    /// vinha depois dos dois-pontos. Vale para o que chega do servidor e para o painel guardado no aparelho.
+    private static func semDadoDeSaude(_ motivo: String?) -> String? {
+        let antigo = motivo?.trimmingCharacters(in: .whitespacesAndNewlines)
+            .range(of: "Problema de saúde", options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+        return antigo == nil ? motivo : "Imprevisto pessoal"
     }
 }
 

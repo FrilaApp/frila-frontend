@@ -66,6 +66,15 @@ public struct FolhaDeCancelamento: View {
         AvisoFrila(verbatim: viewModel.aviso, tom: viewModel.contaComoFalta ? .alerta : .informativo)
             .accessibilityIdentifier("aviso-do-cancelamento")
 
+        if let aviso = viewModel.avisoDeQuemLe {
+            // Antes da lista: o motivo escolhido também vai para a casa.
+            Text(verbatim: aviso)
+                .font(FrilaTipo.corpo)
+                .foregroundStyle(FrilaCor.texto)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("aviso-a-casa-ve-o-motivo")
+        }
+
         FrilaGrupoDeLinhas(verbatim: TextosDoCancelamento.motivoTitulo, linhasComIcone: false) {
             ForEach(viewModel.motivos) { motivo in
                 opcao(motivo)
@@ -83,14 +92,11 @@ public struct FolhaDeCancelamento: View {
                     .font(FrilaTipo.rotuloDeGrupo)
                     .foregroundStyle(FrilaCor.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
-                if let aviso = viewModel.avisoDeQuemLe {
-                    // Antes do campo, para ser lido antes de escrever e não ficar atrás do teclado.
-                    Text(verbatim: aviso)
-                        .font(FrilaTipo.apoio)
-                        .foregroundStyle(FrilaCor.texto)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("aviso-a-casa-le-o-motivo")
-                }
+                Text(verbatim: TextosDoCancelamento.semDadosDeSaude)
+                    .font(FrilaTipo.apoio)
+                    .foregroundStyle(FrilaCor.texto)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("aviso-dados-de-saude")
                 TextField(text: $viewModel.detalhes, prompt: prompt, axis: .vertical) {
                     Text(verbatim: rotulo)
                 }
