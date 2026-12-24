@@ -185,30 +185,33 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
       {loaderData.cancelada ? <p role="status" className="font-semibold">{ta.cancelada}</p> : null}
       {actionData?.onde === "escolher" ? <p role="alert" className="font-semibold">{actionData.erro}</p> : null}
 
-      <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
-        <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
-          {t.posicoes} · {preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}
-        </h2>
-        <ul className="flex flex-col gap-2">
-          {vaga.lista.map((posicao) => (
-            <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
-              <p className="flex flex-wrap justify-between gap-2">
-                {posicao.profissional && posicao.turnoId ? (
-                  <Link to={`/casa/turnos/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
-                    {posicao.profissional}
-                  </Link>
-                ) : (
-                  <strong>{posicao.profissional ?? t.vazia}</strong>
-                )}
-                <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
-              </p>
-              {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
-              {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
-              {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {/* Vaga cancelada não tem lugar valendo: seria "0 de 0 confirmados". Quem estava nela segue em Turnos da casa. */}
+      {vaga.estado === "cancelada" ? null : (
+        <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
+          <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
+            {t.posicoes} · {preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {vaga.lista.map((posicao) => (
+              <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
+                <p className="flex flex-wrap justify-between gap-2">
+                  {posicao.profissional && posicao.turnoId ? (
+                    <Link to={`/casa/turnos/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
+                      {posicao.profissional}
+                    </Link>
+                  ) : (
+                    <strong>{posicao.profissional ?? t.vazia}</strong>
+                  )}
+                  <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
+                </p>
+                {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
+                {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
+                {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {candidatos || loaderData.candidatosIndisponiveis ? (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-candidatos">

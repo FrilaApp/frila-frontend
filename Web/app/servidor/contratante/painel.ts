@@ -136,7 +136,8 @@ export function detalheDaVaga(painel: Painel, vagaId: string): DetalheDaVaga | n
     modo: item.modo,
     inicioEm: item.vaga.inicio_em,
     republicavelEmUrgencia: item.republicavel_em_urgencia ?? 0,
-    lista: item.posicoes.map((posicao) => ({
+    // Lugar cancelado que ninguém ocupou não diz nada à casa, e não entra na conta de "1 de 2".
+    lista: item.posicoes.filter((posicao) => posicao.estado !== "cancelada" || posicao.profissional).map((posicao) => ({
       id: posicao.id,
       estado: posicao.estado,
       profissional: posicao.profissional?.nome ?? null,
