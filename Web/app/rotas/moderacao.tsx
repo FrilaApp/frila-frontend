@@ -32,6 +32,7 @@ export type TextosDaModeracao = {
   motivos: Record<MotivoDaDenuncia, string>;
   relato: string;
   ajudaDoRelato: string;
+  relatoDeNovo: string;
   bloquearJunto: string;
   enviar: string;
   soBloquear: string;
@@ -106,21 +107,20 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
   let protocolo: string | null = /^[0-9A-F]{8}$/.test(protocoloAnterior) ? protocoloAnterior : null;
   if (formulario.get("intencao") !== "bloquear") {
     const motivo = String(formulario.get("motivo") ?? "");
-    const relato = String(formulario.get("relato") ?? "");
     const denuncia = await denunciarCasa(api, {
       alvoId,
       alvoTipo,
       turnoId: String(formulario.get("turno") ?? "") || null,
       motivo: (MOTIVOS_DA_DENUNCIA as readonly string[]).includes(motivo) ? (motivo as MotivoDaDenuncia) : "outro",
-      relato,
+      relato: String(formulario.get("relato") ?? ""),
       chave,
     });
     if (!denuncia.ok) {
       if (denuncia.motivo === "sem_sessao") throw redirect("/entrar");
       const recusada = { protocolo: null, bloqueada: false, erro: denuncia.motivo, chave, bloqueioPendente: false };
-      // Com JavaScript (`.data`), o navegador ainda tem o que a pessoa escreveu, e o relato não volta. Sem ele, a página vem
-      // inteira de novo: só então os campos voltam, no corpo desta resposta.
-      return new URL(request.url).pathname.endsWith(".data") ? recusada : { ...recusada, campos: { motivo, relato, bloquear } };
+      // Com JavaScript (`.data`), o navegador ainda tem o que a pessoa preencheu. Sem ele, a página vem inteira de novo: voltam
+      // o motivo e a caixa. O relato nunca volta (revisão de segurança do #848): a tela pede para escrever de novo.
+      return new URL(request.url).pathname.endsWith(".data") ? recusada : { ...recusada, campos: { motivo, bloquear } };
     }
     protocolo = denuncia.protocolo;
   }
@@ -199,6 +199,7 @@ export function TelaDeDenuncia({
         <div key={envios.vez} ref={aviso} tabIndex={-1} role="alert" className="flex flex-col gap-2 font-semibold">
           {resposta.protocolo ? <p>{t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}</p> : null}
           <p>{t.resultado[resposta.erro]}</p>
+          {campos ? <p>{t.relatoDeNovo}</p> : null}
         </div>
       ) : null}
       {temAviso ? (
@@ -268,7 +269,6 @@ export function TelaDeDenuncia({
                 required
                 minLength={MINIMO_DO_RELATO}
                 rows={5}
-                defaultValue={campos?.relato}
                 aria-describedby="ajuda-do-relato"
                 className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
               />

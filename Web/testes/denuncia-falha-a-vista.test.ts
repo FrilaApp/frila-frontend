@@ -88,21 +88,19 @@ const ENVIOS = [
   ["a casa", DenunciarOProfissional, enviarDaCasa, "/casa/denunciar"],
 ] as const;
 
-it.each(ENVIOS)("%s sem JavaScript: se o envio falha, motivo, relato e a caixa de bloquear voltam preenchidos, e o relato não sai do corpo da resposta", async (_lado, tela, enviar, caminho) => {
-  const registros = (["log", "info", "warn", "error"] as const).map((nivel) => vi.spyOn(console, nivel).mockImplementation(() => {}));
+it.each(ENVIOS)("%s sem JavaScript: se o envio falha, o motivo e a caixa de bloquear voltam marcados; o relato não volta, e a tela pede para escrever de novo", async (_lado, tela, enviar, caminho) => {
   api.POST.mockResolvedValue(recusa(500));
   const resposta = await enviar(argumentos(caminho, { alvo: loaderData.alvo, chave: CHAVE, motivo: "discriminacao", relato: RELATO, bloquear: "sim" }));
-  // Objeto simples: sem cabeçalho, não há como o relato ir a um cookie ou a um endereço.
-  expect(resposta).not.toBeInstanceOf(Response);
-  expect(JSON.stringify(registros.flatMap((registro) => registro.mock.calls))).not.toContain("Relato sintético");
   const pagina = semJavaScript(tela, resposta);
-  expect(pagina).toContain(`>${RELATO.replaceAll('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")}</textarea>`);
+  expect(JSON.stringify(resposta)).not.toContain("Relato");
+  expect(pagina).not.toContain("Relato sintético");
+  expect(pagina).toMatch(/role="alert"[^>]*>.*Por segurança, o relato não volta para a tela\. Escreva de novo antes de enviar\.<\/p><\/div>/);
   expect(pagina.match(/<input[^>]*checked=""[^>]*>/g)?.map((campo) => /value="([^"]*)"/.exec(campo)?.[1])).toEqual(["discriminacao", "sim"]);
   // Sem nada enviado, nada vem marcado.
   expect(semJavaScript(tela, undefined)).not.toContain('checked=""');
 });
 
-it.each(ENVIOS)("%s com JavaScript: o relato não volta na resposta, porque o navegador ainda o tem", async (_lado, _tela, enviar, caminho) => {
+it.each(ENVIOS)("%s com JavaScript: a resposta não traz os campos, porque o navegador ainda os tem", async (_lado, _tela, enviar, caminho) => {
   api.POST.mockResolvedValue(recusa(500));
   const resposta = await enviar(argumentos(`${caminho}.data`, { alvo: loaderData.alvo, chave: CHAVE, motivo: "assedio", relato: RELATO }));
   expect(resposta).toEqual(falha("indisponivel"));
