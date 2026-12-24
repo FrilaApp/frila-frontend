@@ -61,4 +61,13 @@ it("as margens não crescem com a letra, o bloco encolhe e a palavra comprida qu
   expect(css).toMatch(/:root\s*\{[^}]*--spacing:\s*min\(0\.25rem, 4px\)/);
   expect(css).toMatch(/fieldset\s*\{[^}]*min-width:\s*0/);
   expect(css).toMatch(/main\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  // A tabela fica fora: com `anywhere`, o título "Faltas" se partia em 1280 px, com a letra normal.
+  expect(css).toMatch(/main table\s*\{[^}]*overflow-wrap:\s*break-word/);
+  expect(css).toMatch(/type="checkbox"\], \[type="radio"\]\)\s*\{[^}]*flex-shrink:\s*0/);
+  // Em 390 e 320 px, a hifenização só entra com a letra aumentada.
+  const limite = Number(/@media \(max-width: (\d+)em\)\s*\{\s*main\s*\{[^}]*hyphens:\s*auto/.exec(css)?.[1]);
+  for (const tela of [390, 320]) {
+    expect(tela <= limite * 16, `${tela} px, letra normal`).toBe(false);
+    expect(tela <= limite * 32, `${tela} px, letra 200%`).toBe(true);
+  }
 });
