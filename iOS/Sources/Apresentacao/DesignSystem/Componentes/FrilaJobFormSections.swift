@@ -480,6 +480,7 @@ struct FrilaJobFormHeaderQuestion: View {
         Text(verbatim: text)
             .frilaType(FrilaFormType.question, dynamic: true)
             .foregroundColor(FrilaColor.dynamicInk(isDark: isDark))
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

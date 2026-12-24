@@ -14,10 +14,14 @@ export function focarNoPrimeiroErro(formulario: Formulario | null): boolean {
   if (!alvo) return false;
   // Campo já recebe foco; o aviso só com o `tabindex`.
   if (alvo.getAttribute("aria-invalid") !== "true") alvo.setAttribute("tabindex", "-1");
-  // No meio da tela: aparecem o rótulo, o campo e o aviso embaixo dele, também com o teclado do celular aberto.
+  focarNoMeioDaTela(alvo);
+  return true;
+}
+
+/** No meio da tela: aparecem o rótulo, o campo e o aviso embaixo dele, também com o teclado do celular aberto. */
+export function focarNoMeioDaTela(alvo: Pick<Campo, "focus" | "scrollIntoView">): void {
   alvo.focus({ preventScroll: true });
   alvo.scrollIntoView({ block: "center" });
-  return true;
 }
 
 /** Ponha o `ref` devolvido no `<Form>`. A cada resposta nova da action, o foco vai ao primeiro erro. */

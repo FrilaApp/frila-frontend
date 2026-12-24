@@ -1,10 +1,10 @@
 package br.com.frila.feature.conta
 
-import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ExclusaoDeContaDto
 import br.com.frila.core.rede.ServicoPerfil
+import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.SituacaoDaConta
 import java.io.IOException
 import java.time.Instant
@@ -196,7 +196,7 @@ class ExclusaoDeContaViewModelTest {
     fun `sem resposta, espera o servidor terminar antes de conferir (E4)`() = runBlocking {
         val caiuCedo = Conferencia(SituacaoDaConta.ATIVA)
         assertEquals(TextosExclusaoDeConta.ERRO_GENERICO, falharEConferir(conexaoCaiu, caiuCedo, demorou = 3).mensagemErro)
-        assertEquals(listOf(9_000L), caiuCedo.esperas)
+        assertEquals(listOf(10_500L), caiuCedo.esperas)
 
         val prazo = Conferencia(SituacaoDaConta.ATIVA)
         falharEConferir(prazoVencido, prazo, demorou = 15)
@@ -226,6 +226,74 @@ class ExclusaoDeContaViewModelTest {
         assertEquals(TextosExclusaoDeConta.ERRO_SESSAO, estado.mensagemErro)
         assertFalse(estado.concluida)
         assertEquals(0, vencida.concluiu)
+    }
+
+    @Test
+    fun `depois de um pedido sem confirmacao, sessao que caiu confere de novo antes de dizer que nada foi excluido`() = runBlocking {
+        val esperado = mapOf(
+            SituacaoDaConta.APAGADA to null,
+            SituacaoDaConta.ATIVA to TextosExclusaoDeConta.SESSAO_MUDOU,
+            SituacaoDaConta.DESCONHECIDA to TextosExclusaoDeConta.NAO_CONFIRMADA,
+        )
+        esperado.forEach { (naSegundaVez, mensagem) ->
+            var toques = 0
+            var situacao = SituacaoDaConta.DESCONHECIDA
+            val vm = ExclusaoDeContaViewModel(
+                // O 401 derruba a sessão do aparelho: o segundo toque já não tem com que pedir.
+                excluir = { if (toques++ == 0) throw erro(CodigoErroAPI.NAO_AUTENTICADO) else throw SessaoDaExclusaoMudou() },
+                conferirConta = { situacao },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+            )
+            vm.alterarConfirmacao(true)
+            vm.confirmarExclusao().join()
+            assertEquals(TextosExclusaoDeConta.ERRO_SESSAO, vm.estado.value.mensagemErro)
+
+            situacao = naSegundaVez
+            vm.confirmarExclusao().join()
+
+            assertEquals(mensagem, vm.estado.value.mensagemErro, naSegundaVez.name)
+            assertEquals(naSegundaVez == SituacaoDaConta.APAGADA, vm.estado.value.concluida, naSegundaVez.name)
+        }
+    }
+
+    @Test
+    fun `depois de um pedido sem confirmacao, ficar sem internet nao vira conta nao excluida`() = runBlocking {
+        val falhas = ArrayDeque(listOf(prazoVencido, erro(CodigoErroAPI.SEM_REDE), erro(CodigoErroAPI.ADMINISTRADOR_UNICO), erro(CodigoErroAPI.SEM_REDE)))
+        val vm = ExclusaoDeContaViewModel(
+            excluir = { throw falhas.removeFirst() },
+            conferirConta = { SituacaoDaConta.DESCONHECIDA },
+            esperar = { },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.alterarConfirmacao(true)
+        suspend fun tocar(): String? { vm.confirmarExclusao().join(); return vm.estado.value.mensagemErro }
+
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocar())
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocar(), "sem internet, com a dúvida do pedido anterior")
+        assertEquals(TextosExclusaoDeConta.ERRO_ADMIN_UNICO, tocar(), "o servidor respondeu: a conta existe")
+        assertEquals(TextosExclusaoDeConta.ERRO_SEM_REDE, tocar(), "a dúvida acabou")
+    }
+
+    @Test
+    fun `a duvida vale para a tela reaberta, ate o servidor responder pela conta`() = runBlocking {
+        var guardada = false
+        suspend fun tocarNaTelaReaberta(falha: ErroDaApi): String? {
+            val vm = ExclusaoDeContaViewModel(
+                excluir = { throw falha },
+                conferirConta = { SituacaoDaConta.DESCONHECIDA },
+                esperar = { },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+                duvidaGuardada = guardada,
+                guardarDuvida = { guardada = it },
+            )
+            vm.alterarConfirmacao(true)
+            vm.confirmarExclusao().join()
+            return vm.estado.value.mensagemErro
+        }
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocarNaTelaReaberta(prazoVencido))
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocarNaTelaReaberta(erro(CodigoErroAPI.SEM_REDE)), "reaberta sem internet")
+        assertEquals(TextosExclusaoDeConta.ERRO_ADMIN_UNICO, tocarNaTelaReaberta(erro(CodigoErroAPI.ADMINISTRADOR_UNICO)))
+        assertEquals(TextosExclusaoDeConta.ERRO_SEM_REDE, tocarNaTelaReaberta(erro(CodigoErroAPI.SEM_REDE)), "a dúvida acabou")
     }
 
     @Test

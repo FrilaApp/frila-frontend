@@ -317,6 +317,7 @@ private fun FolhaDeRecusa(
             .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.bloco),
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
     ) {
+        Text(text = TextosChamadaProfissional.MOTIVO_QUEM_LE, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
         EscolhaUnica(
             titulo = TextosChamadaProfissional.MOTIVO_TITULO,
             opcoes = listOf<Pair<String?, String>>(null to TextosChamadaProfissional.MOTIVO_NENHUM) +

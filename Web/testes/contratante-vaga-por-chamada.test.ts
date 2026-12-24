@@ -73,7 +73,7 @@ it.each([
   servidor([vaga(DIRETA, "chamada_direta")], lista(...chamadas));
   const html = await tela("vaga");
   expect(titulos(html)[0]).toBe(frase);
-  expect(html).toContain(EXPLICACAO);
+  expect(html).toContain(frase.startsWith("Esperando") ? EXPLICACAO : "Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.");
   expect(html).toContain("Publicar para todos</button>");
   expect(html).toContain(`/casa/chamadas?casa=${CASA}`);
   expect(html).not.toContain("Aberta · Urgência");
@@ -110,7 +110,7 @@ it("publicar para todos leva a vaga da chamada; a recusa volta com a mesma chave
 it("a chamada antiga é achada nas páginas seguintes, sem ler além do que precisa", async () => {
   const pagina = (cursor: string | null, ...itens: unknown[]) => ok({ itens, proximo_cursor: cursor });
   const deOutra = chamada("aceita", "Outra Pessoa", ANUNCIADA);
-  const lidas = () => api.GET.mock.calls.filter(([caminho]) => caminho === "/rpc/minhas_chamadas").map(([, opcoes]) => opcoes.params.query.cursor ?? null);
+  const lidas = () => api.GET.mock.calls.filter(([caminho, opcoes]) => caminho === "/rpc/minhas_chamadas" && !opcoes.params.query.estado).map(([, opcoes]) => opcoes.params.query.cursor ?? null);
   const abrir = async (paginas: Record<string, unknown>) => {
     servidor([vaga(DIRETA, "chamada_direta")], null);
     const resto = api.GET.getMockImplementation();
@@ -135,5 +135,138 @@ it("a menos de 1 hora do fim, o servidor recusaria: sem o botão, e o resto cont
     expect(html.includes("Publicar para todos</button>"), `${restam} min`).toBe(tem);
     expect(html).toContain("Ana Sintética recusou a chamada.");
     expect(html).toContain(`/casa/chamadas?casa=${CASA}`);
+  }
+});
+
+/** D30: quem aceitou a chamada saiu, e o lugar reabriu numa vaga que ninguém mais vê. */
+const saiu = (causa: string) => {
+  const base = vaga(DIRETA, "chamada_direta");
+  const cancelado = { ...base.posicoes[0], id: "c", estado: "cancelada", profissional: { nome: "Ana Sintética" }, turno_id: CHAVE, cancelamento: { causa, falta: false, motivo: "Texto livre", cancelada_em: "2099-11-10T12:00:00Z" } };
+  return { ...base, posicoes: [cancelado, ...base.posicoes] };
+};
+const enviadaEm = (estado: string, criada_em: string, nome = "Bia Sintética") => ({ ...chamada(estado, nome), criada_em });
+
+it.each([
+  ["profissional", "A pessoa saiu do turno."],
+  ["outro", "A pessoa saiu do turno."],
+  ["estabelecimento", "A casa tirou a pessoa deste turno."],
+  ["reabertura_por_atraso", "A pessoa não chegou, e a casa reabriu a vaga."],
+  ["no_show_sem_checkin", "A pessoa não registrou a chegada."],
+])("quem aceitou saiu (%s): o painel e a vaga dizem isso, com as duas saídas", async (causa, frase) => {
+  servidor([saiu(causa)], lista(chamada("aceita")));
+  expect(await tela("painel")).toContain(frase);
+  const html = await tela("vaga");
+  expect(titulos(html)[0]).toBe(frase);
+  expect(html).toContain("Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.");
+  expect(html).toContain("Publicar para todos</button>");
+  expect(html).toContain(`href="/casa/busca?casa=${CASA}&amp;vaga=${DIRETA}"`);
+});
+
+it("vale o que houve por último: a chamada aberta, ou a respondida depois da saída, passa na frente", async () => {
+  const frase = async (...chamadas: unknown[]) => {
+    servidor([saiu("profissional")], lista(...chamadas));
+    return titulos(await tela("vaga"))[0];
+  };
+  expect(await frase(enviadaEm("aberta", "2099-11-11T12:00:00Z"), chamada("aceita"))).toBe("Esperando a resposta de Bia Sintética.");
+  expect(await frase(enviadaEm("recusada", "2099-11-11T12:00:00Z"), chamada("aceita"))).toBe("Bia Sintética recusou a chamada.");
+  expect(await frase(enviadaEm("recusada", "2099-11-09T12:00:00Z"), chamada("aceita"))).toBe("A pessoa saiu do turno.");
+});
+
+it("sem conseguir ler as chamadas, conta quem saiu mas não afirma que ninguém vê a vaga", async () => {
+  servidor([saiu("profissional")], recusa(500));
+  for (const qual of ["painel", "vaga"] as const) {
+    const html = await tela(qual);
+    expect(html).toContain("A pessoa saiu do turno.");
+    expect(html).not.toContain("Ninguém está vendo");
+  }
+});
+
+it.each([
+  [121, 240, "Chame outra pessoa ou publique para todos.", true, true],
+  [119, 240, "Publique para todos: já não dá tempo de chamar outra pessoa.", false, true],
+  [-200, 240, "já não dá tempo de chamar nem de publicar.", false, false],
+  // Turno de 45 minutos que ainda não começou: o servidor aceita publicar.
+  [10, 45, "Publique para todos: já não dá tempo de chamar outra pessoa.", false, true],
+])("a %i min do início: a vaga e o painel só mandam fazer o que o servidor aceita", async (faltam, dura, frase, chama, publica) => {
+  const base = saiu("profissional");
+  const instante = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+  servidor([{ ...base, vaga: { ...base.vaga, inicio_em: instante(faltam), fim_em: instante(faltam + dura) } }], lista());
+  expect(await tela("painel")).toContain(frase);
+  const html = await tela("vaga");
+  expect(html).toContain(frase);
+  expect(html).not.toContain(EXPLICACAO);
+  expect(html.includes("/casa/busca")).toBe(chama);
+  expect(html.includes("Publicar para todos</button>")).toBe(publica);
+});
+
+it("com 3 chamadas abertas, a vaga espera as respostas e não oferece chamar mais ninguém", async () => {
+  const nomes = ["Ana Sintética", "Bia Sintética", "Caio Sintético"];
+  servidor([vaga(DIRETA, "chamada_direta")], lista(...nomes.slice(0, 2).map((nome) => chamada("aberta", nome))));
+  expect(await tela("vaga")).toContain(`/casa/busca?casa=${CASA}&amp;vaga=${DIRETA}`);
+  servidor([vaga(DIRETA, "chamada_direta")], lista(...nomes.map((nome) => chamada("aberta", nome))));
+  const html = await tela("vaga");
+  expect(html).not.toContain("/casa/busca");
+  expect(html).toContain("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
+  expect(html).toContain("Publicar para todos</button>");
+});
+
+it("chamada aberta que ficou numa página de trás: conta para o limite, e a tela não diz que ninguém vê a vaga", async () => {
+  const nova = chamada("recusada", "Duda Sintética");
+  const abertas = ["Ana Sintética", "Bia Sintética", "Caio Sintético"].map((nome) => chamada("aberta", nome));
+  const abrir = async (esperando: unknown[], cursorDasAbertas: string | null = null) => {
+    servidor([vaga(DIRETA, "chamada_direta")], null);
+    const resto = api.GET.getMockImplementation();
+    // A primeira página só tem a mais nova; as abertas vêm inteiras na leitura filtrada.
+    api.GET.mockImplementation(async (caminho: string, opcoes: { params: { query: { estado?: string } } }) =>
+      caminho !== "/rpc/minhas_chamadas" ? resto?.(caminho) : opcoes.params.query.estado === "aberta" ? ok({ itens: esperando, proximo_cursor: cursorDasAbertas }) : ok({ itens: [nova], proximo_cursor: "2" }),
+    );
+    return tela("vaga");
+  };
+  const cheia = await abrir(abertas);
+  expect(titulos(cheia)[0]).toBe("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
+  expect(cheia).not.toMatch(/Ninguém está vendo|casa\/busca/);
+  const comEspaco = await abrir(abertas.slice(0, 1));
+  expect(titulos(comEspaco)[0]).toBe("Esperando a resposta de Ana Sintética.");
+  expect(comEspaco).toContain("/casa/busca");
+  expect(await abrir([])).toContain("Ninguém está vendo esta vaga.");
+});
+
+it("mais de 20 abertas na conta: a que só veio na lista geral continua valendo, sem contar ninguém duas vezes", async () => {
+  const [ana, bia, caio] = ["Ana Sintética", "Bia Sintética", "Caio Sintético"].map((nome) => chamada("aberta", nome));
+  const abrir = async (daLeituraDasAbertas: unknown[], daListaGeral: unknown[]) => {
+    servidor([vaga(DIRETA, "chamada_direta")], null);
+    const resto = api.GET.getMockImplementation();
+    api.GET.mockImplementation(async (caminho: string, opcoes: { params: { query: { estado?: string } } }) =>
+      caminho !== "/rpc/minhas_chamadas" ? resto?.(caminho) : opcoes.params.query.estado === "aberta" ? ok({ itens: daLeituraDasAbertas, proximo_cursor: "tem-mais" }) : lista(...daListaGeral),
+    );
+    return tela("vaga");
+  };
+  const antiga = await abrir([chamada("aberta", "Outra Pessoa", ANUNCIADA)], [chamada("recusada", "Duda Sintética"), ana]);
+  expect(titulos(antiga)[0]).toBe("Esperando a resposta de Ana Sintética.");
+  // Duas repetidas nas duas listas são duas, e ainda cabe mais uma; com a terceira, não.
+  expect(await abrir([ana, bia], [ana, bia])).toContain("/casa/busca");
+  const cheia = await abrir([ana, bia], [bia, caio]);
+  expect(titulos(cheia)[0]).toBe("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
+  expect(cheia).not.toContain("/casa/busca");
+});
+
+it("chamada respondida entre as duas leituras: a lista geral ainda diz aberta, e vale a leitura das abertas, que veio inteira", async () => {
+  const [ana, bia, caio] = ["Ana Sintética", "Bia Sintética", "Caio Sintético"].map((nome) => chamada("aberta", nome));
+  const abrir = async (dasAbertas: unknown[] | null, proximo: string | null) => {
+    servidor([vaga(DIRETA, "chamada_direta")], null);
+    const resto = api.GET.getMockImplementation();
+    api.GET.mockImplementation(async (caminho: string, opcoes: { params: { query: { estado?: string } } }) =>
+      caminho !== "/rpc/minhas_chamadas" ? resto?.(caminho) : opcoes.params.query.estado !== "aberta" ? lista(ana, bia, caio) : dasAbertas ? ok({ itens: dasAbertas, proximo_cursor: proximo }) : recusa(500),
+    );
+    return tela("vaga");
+  };
+  const umaRespondeu = await abrir([ana, bia], null);
+  expect(titulos(umaRespondeu)[0]).toBe("Esperando a resposta de Ana Sintética e Bia Sintética.");
+  expect(umaRespondeu).toContain("/casa/busca");
+  expect(await abrir([], null)).not.toContain("Esperando a resposta");
+  // Leitura das abertas incompleta ou perdida: a lista geral continua valendo.
+  for (const cheia of [await abrir([ana, bia], "tem-mais"), await abrir(null, null)]) {
+    expect(titulos(cheia)[0]).toBe("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
+    expect(cheia).not.toContain("/casa/busca");
   }
 });

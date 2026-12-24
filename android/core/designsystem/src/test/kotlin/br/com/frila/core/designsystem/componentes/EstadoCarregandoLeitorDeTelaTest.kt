@@ -103,4 +103,20 @@ class EstadoCarregandoLeitorDeTelaTest {
         compose.onAllNodesWithContentDescription("Carregando suas vagas…").assertCountEquals(1)
         compose.onAllNodesWithContentDescription(carregando).assertCountEquals(0)
     }
+
+    /** T55: com as animações do aparelho desligadas o anel fica parado e quase some; a tela parecia vazia. */
+    @Test
+    fun `com as animacoes desligadas, Carregando aparece escrito e e lido uma vez`() {
+        val resolver = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver
+        android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            compose.setContent { FrilaTheme { EstadoCarregando() } }
+
+            compose.onAllNodesWithText(carregando).assertCountEquals(1)
+            compose.onAllNodesWithContentDescription(carregando).assertCountEquals(0)
+            progressos().assertCountEquals(0)
+        } finally {
+            android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
 }

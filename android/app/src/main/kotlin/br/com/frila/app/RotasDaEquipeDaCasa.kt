@@ -14,8 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
-import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import br.com.frila.core.dominio.modelo.PapelMembro
 import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.feature.equipe.casa.EquipeDaCasaViewModel
@@ -71,7 +71,7 @@ internal fun RotaEquipeDaCasa(
     }
 
     when (val atual = estado) {
-        EstadoDaCasaDaRota.Carregando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IndicadorCarregando() }
+        EstadoDaCasaDaRota.Carregando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EstadoCarregando() }
         EstadoDaCasaDaRota.Falha -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EstadoErro(
                 titulo = TextosEquipeDaCasa.ROTA_TITULO_FALHA,

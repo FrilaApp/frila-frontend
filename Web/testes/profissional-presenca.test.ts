@@ -122,8 +122,28 @@ describe("tela do turno: presença", () => {
     });
     expect(api.POST.mock.calls[1]?.[1].body).toEqual({ turno_id: TURNO_ID, codigo: "482913", distancia_m: null });
     api.POST.mockResolvedValueOnce(ok(registro("verificado")));
-    expect(await agirNoTurno(argumentos({ intencao: "encerrar", turno_id: TURNO_ID }))).toEqual({ presenca: "saida" });
+    expect(await agirNoTurno(argumentos({ intencao: "encerrar", turno_id: TURNO_ID, distancia_m: "30" }))).toEqual({ presenca: "saida" });
     expect(api.POST.mock.calls[2]?.[0]).toBe("/rpc/fazer_checkout");
+  });
+
+  it.each([
+    ["chegar", "/rpc/fazer_checkin"],
+    ["encerrar", "/rpc/fazer_checkout"],
+  ])("%s sem posição (sem JavaScript, ou tocado antes de a página carregar): pergunta antes, e só sai com a escolha da pessoa", async (intencao, caminho) => {
+    for (const distancia of [{ distancia_m: "" }, { distancia_m: "abc" }, {}, { distancia_m: "", sem_localizacao: "talvez" }]) {
+      expect(await agirNoTurno(argumentos({ intencao, turno_id: TURNO_ID, ...(distancia as Record<string, string>) }))).toEqual({ semPosicao: intencao, presenca: "indisponivel" });
+    }
+    expect(api.POST).not.toHaveBeenCalled();
+    api.POST.mockResolvedValueOnce(ok(registro("pendente")));
+    expect(await agirNoTurno(argumentos({ intencao, turno_id: TURNO_ID, distancia_m: "", sem_localizacao: "sim" }))).toHaveProperty("presenca");
+    expect(api.POST).toHaveBeenCalledOnce();
+    expect(api.POST.mock.calls[0]?.[0]).toBe(caminho);
+    expect(api.POST.mock.calls[0]?.[1].body).toMatchObject({ distancia_m: null });
+  });
+
+  it("a escolha de registrar sem localização não vale para a nova chegada: ela apagaria a distância da chegada boa", async () => {
+    expect(await agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m: "", sem_localizacao: "sim" }))).toEqual({ presenca: "sem_localizacao", deNovo: true });
+    expect(api.POST).not.toHaveBeenCalled();
   });
 
   it("recusa do servidor vira o aviso da presença", async () => {
@@ -172,12 +192,12 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
     const [deNovo] = await tela();
     expect(deNovo).toContain('name="de_novo" value="sim"');
     for (const distancia_m of ["", "abc"]) {
-      expect(await agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m }))).toEqual({ presenca: "sem_localizacao" });
+      expect(await agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m }))).toEqual({ presenca: "sem_localizacao", deNovo: true });
     }
     expect(api.POST).not.toHaveBeenCalled();
-    // A primeira chegada segue indo sem distância: ela registra a hora, e a casa pode confirmar à mão.
+    // A primeira chegada pode ir sem distância, se a pessoa escolher: ela registra a hora, e a casa confirma à mão.
     api.POST.mockResolvedValueOnce(ok({ ...registro("pendente"), codigo_exigido: true }));
-    await agirNoTurno(argumentos({ intencao: "chegar", turno_id: TURNO_ID, distancia_m: "" }));
+    await agirNoTurno(argumentos({ intencao: "chegar", turno_id: TURNO_ID, distancia_m: "", sem_localizacao: "sim" }));
     expect(api.POST).toHaveBeenCalledTimes(1);
   });
 
@@ -186,9 +206,9 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
       api.POST.mockResolvedValueOnce(ok({ ...registro("pendente"), codigo_exigido: true, ...mudancas }));
       return agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m: "5000" }));
     };
-    expect(await chegar({})).toEqual({ presenca: "chegada_sem_codigo" });
-    expect(await chegar({ codigo_disponivel: false })).toEqual({ presenca: "chegada_sem_codigo" });
-    expect(await chegar({ codigo_disponivel: true })).toEqual({ presenca: "chegada" });
+    expect(await chegar({})).toEqual({ presenca: "chegada_sem_codigo", deNovo: true });
+    expect(await chegar({ codigo_disponivel: false })).toEqual({ presenca: "chegada_sem_codigo", deNovo: true });
+    expect(await chegar({ codigo_disponivel: true })).toEqual({ presenca: "chegada", deNovo: true });
     const aviso = textos.profissional.turno.presenca.chegada_sem_codigo;
     expect(aviso).toContain(textos.profissional.turno.chegarDeNovo);
     expect(aviso).not.toMatch(/digite/i);

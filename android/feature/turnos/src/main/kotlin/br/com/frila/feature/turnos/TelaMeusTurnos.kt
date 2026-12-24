@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -145,12 +146,14 @@ fun TelaMeusTurnos(
                     )
                 }
                 // Agendados e Histórico: as duas faixas são um filtro da mesma lista, uma marcada por vez.
-                Row(
+                // Com letra grande, o que não cabe desce inteiro para a linha de baixo, em vez de partir a palavra (T50).
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.item)
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
+                    verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                 ) {
                     ChipFrila(
                         texto = "Agendados",
@@ -364,7 +367,7 @@ private fun CartaoDoTurno(
     } else {
         null
     }
-    val estadoCheckin = viewModel?.estado?.collectAsStateWithLifecycle()?.value
+    val estadoCheckin = viewModel?.estado?.collectAsStateWithLifecycle()?.value?.comOServidor(turno)
     val comprovante = estadoCheckin?.comprovante ?: turno.comprovante
     val aCaminhoOferecido = confirmado && aoAvisarACaminho != null && podeAvisarACaminho(turno, relogio())
     val presencaPendente = comprovante?.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_PENDENTE ||
@@ -602,10 +605,10 @@ private fun DialogoDefensivoLocalizacao(
         title = { Text(titulo, modifier = Modifier.semantics { heading() }) },
         text = { Text(texto, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) },
         confirmButton = {
-            BotaoPrimario(texto = textoBotaoPrimario, aoClicar = aoAcaoPrincipal)
-        },
-        dismissButton = {
-            BotaoSecundario(texto = "Continuar manual", aoClicar = aoContinuarManual)
+            BotoesDoDialogo {
+                BotaoPrimario(texto = textoBotaoPrimario, aoClicar = aoAcaoPrincipal, modifier = Modifier.fillMaxWidth())
+                BotaoSecundario(texto = "Continuar manual", aoClicar = aoContinuarManual, modifier = Modifier.fillMaxWidth())
+            }
         },
     )
 }
@@ -652,6 +655,8 @@ object TextosCheckin {
         "Tocou longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código."
     const val BOTAO_NOVA_CHEGADA = "Registrar a chegada de novo"
     const val NOVA_CHEGADA_REGISTRADA = "Chegada registrada. Agora digite o código que a casa mostra."
+    const val NOVA_CHEGADA_SEM_CODIGO =
+        "Chegada registrada, mas a casa ainda não consegue gerar o código. Peça à casa para confirmar a sua presença."
     const val NOVA_CHEGADA_LONGE = "Você está a cerca de %s m do local. Chegue mais perto e tente de novo: a chegada não foi enviada."
     const val NOVA_CHEGADA_SEM_LOCALIZACAO =
         "Não conseguimos sua localização, e a chegada não foi enviada. Confira se a localização está ligada e liberada para o Frila, ou peça à casa para confirmar a sua presença."
@@ -683,7 +688,8 @@ private fun SecaoDeCheckin(
     aoExibirComprovante: (ComprovanteCheckin) -> Unit,
     destaque: Boolean,
 ) {
-    val estado by viewModel.estado.collectAsStateWithLifecycle()
+    val estadoDoAparelho by viewModel.estado.collectAsStateWithLifecycle()
+    val estado = estadoDoAparelho.comOServidor(turno)
     val contexto = LocalContext.current
     val emitirFeedback = lembrarFeedbackAcaoCritica()
 
@@ -761,8 +767,10 @@ private fun SecaoDeCheckin(
                 }
                 // L1-4: com a confirmação por código ligada (fiação no L1-7), o profissional digita o código da casa.
                 CampoDoCodigo(turno)
-                if (LocalCriarValidacaoDoCodigo.current != null && viewModel.podeRegistrarChegadaDeNovo(turno.fim)) {
-                    NovaChegada(estado) { emitirFeedback(); viewModel.registrarChegadaDeNovo() }
+                // Quem já fez o check-out (ou o tem na fila) não chega de novo, como na web (#1535).
+                val saiu = turno.checkoutEm != null || estado.checkout == StatusCheckout.FEITO || estado.checkout == StatusCheckout.NA_FILA
+                if (LocalCriarValidacaoDoCodigo.current != null && !saiu && viewModel.podeRegistrarChegadaDeNovo(turno.fim)) {
+                    NovaChegada(estado, viewModel::codigoDaCasaLiberado) { emitirFeedback(); viewModel.registrarChegadaDeNovo() }
                 }
             }
             estado.status == StatusCheckin.OCIOSO && comprovante?.tipoVerificacao == TipoVerificacaoCheckin.NAO_VERIFICADO -> {
@@ -797,9 +805,15 @@ private fun SecaoDeCheckin(
 
 /** Quem tocou longe do local, ou há muito tempo, registra a chegada de novo para a casa conseguir gerar o código. */
 @Composable
-private fun NovaChegada(estado: EstadoCheckin, aoRegistrar: () -> Unit) {
-    Text(TextosCheckin.NOVA_CHEGADA_AJUDA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
+private fun NovaChegada(estado: EstadoCheckin, codigoLiberado: () -> Boolean, aoRegistrar: () -> Unit) {
+    var liberado by remember(estado.codigoLiberadoEm) { mutableStateOf(codigoLiberado()) }
+    LaunchedEffect(estado.codigoLiberadoEm) {
+        while (codigoLiberado()) delay(30_000)
+        liberado = false
+    }
     estado.avisoDaNovaChegada?.let { MensagemDeAcao(texto = it.texto, comoErro = it.ehErro) }
+    if (liberado) return
+    Text(TextosCheckin.NOVA_CHEGADA_AJUDA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
     BotaoSecundario(
         texto = if (estado.registrandoDeNovo) TextosCheckin.REGISTRANDO else TextosCheckin.BOTAO_NOVA_CHEGADA,
         aoClicar = aoRegistrar,

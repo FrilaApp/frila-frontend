@@ -299,7 +299,8 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
 
       <label className={classeDoRotulo}>
         {tv.observacoes}
-        <textarea name={nome("observacoes")} rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(id("observacoes"), erros.observacoes)} />
+        <Ajuda id={ajuda("observacoes")} texto={tv.ajudaDasObservacoes} />
+        <textarea name={nome("observacoes")} rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(id("observacoes"), erros.observacoes, ajuda("observacoes"))} />
         <Aviso id={`erro-${id("observacoes")}`} texto={erros.observacoes} />
       </label>
 

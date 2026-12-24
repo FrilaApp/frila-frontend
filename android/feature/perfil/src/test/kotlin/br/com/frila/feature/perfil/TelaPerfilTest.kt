@@ -219,8 +219,12 @@ class TelaPerfilTest {
         }
     }
 
+    /**
+     * T48: marcar uma especialidade ou salvar a biografia na Conta não gravava nada. As especialidades ficam em Editar serviços, e o
+     * texto da pessoa é o "Sobre mim", em Apresentação e regiões.
+     */
     @Test
-    fun filterChipsDeEspecialidadesPossuemAlvoMinimoEStateDescription() {
+    fun aContaNaoOfereceEspecialidadesNemBiografiaQueNaoSaoGravadas() {
         runBlocking {
             val viewModel = criarViewModel()
             viewModel.carregar().join()
@@ -230,21 +234,10 @@ class TelaPerfilTest {
                     TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
-            rule.waitForIdle()
 
-            val chip = rule.onNodeWithText("Coquetelaria clássica")
-            chip.performScrollTo().assertIsDisplayed()
-
-            chip.assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
-
-            // Inicialmente não selecionada via stateDescription
-            chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "não selecionada"))
-
-            // Ao clicar, transiciona para selecionada
-            chip.performClick()
-            rule.waitForIdle()
-
-            chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "selecionada"))
+            rule.onNodeWithText("Funções cadastradas").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Especialidades").assertDoesNotExist()
+            rule.onNodeWithText("Biografia profissional").assertDoesNotExist()
         }
     }
 
@@ -1152,6 +1145,7 @@ class TelaPerfilTest {
             val sairTodos = rule.onNodeWithTag("perfil-sair-todos-dispositivos").getUnclippedBoundsInRoot()
             assertTrue(excluir.top >= sairTodos.bottom)
             assertTrue(legenda.top >= excluir.bottom)
+            assertEquals("a legenda começa onde o botão começa (T53)", excluir.left, legenda.left)
         }
     }
 

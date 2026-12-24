@@ -40,11 +40,11 @@ import br.com.frila.core.designsystem.componentes.CampoDeBusca
 import br.com.frila.core.designsystem.componentes.CampoDeTexto
 import br.com.frila.core.designsystem.componentes.ChipFrila
 import br.com.frila.core.designsystem.componentes.DialogoConfirmarSaida
+import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeOpcao
-import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
@@ -169,7 +169,7 @@ fun ConteudoFuncoesEHorarios(
         },
     ) { preenchimento ->
         if (estado.carregando) {
-            IndicadorCarregando(
+            EstadoCarregando(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(preenchimento),

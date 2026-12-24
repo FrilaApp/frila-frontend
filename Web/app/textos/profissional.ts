@@ -35,6 +35,8 @@ export const profissional = {
     quando: "Quando",
     onde: "Onde",
     valor: "Valor",
+    // A mesma frase do iPhone e do Android, no mesmo lugar: mudou numa, muda nas três.
+    valorIntegral: "O valor é integral: o Frila não desconta taxa do turno.",
     casa: "Casa",
     responsavel: "Quem recebe no local",
     traje: "Traje",
@@ -155,16 +157,42 @@ export const profissional = {
     presencaTitulo: "Presença",
     sobreALocalizacao: "Neste toque, a web lê a sua localização para medir a distância até o local. Vai só a distância, nunca a sua posição.",
     lendoLocalizacao: "Lendo a sua localização…",
+    cancelarLeitura: "Cancelar",
     cheguei: "Cheguei",
+    // Nada saiu: diz o motivo, o que fazer e a saída de quem já está no local com o GPS ruim.
+    chegadaNaoEnviada: {
+      longe: "O GPS indica que você está a cerca de {metros} m do endereço da vaga, e a chegada não foi enviada. Quando chegar, toque em Cheguei de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      permissao: "O Frila está sem permissão para usar a sua localização, e a chegada não foi enviada. Libere a localização no navegador e toque em Cheguei de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      sem_sinal: "Não deu para ler a sua localização, e a chegada não foi enviada. Toque em Cheguei de novo e, se o navegador perguntar, permita. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      imprecisa: "O sinal da localização está fraco demais para medir a distância, e a chegada não foi enviada. Espere um pouco e toque em Cheguei de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a chegada não foi enviada. Recarregue a página e tente de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+    },
+    registrarSemLocalizacao: "Registrar sem localização",
+    novaChegadaNaoEnviada: {
+      longe: "Você está a cerca de {metros} m do local, e a chegada não foi enviada. Chegue mais perto e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+      permissao: "O Frila está sem permissão para usar a sua localização, e a chegada não foi enviada. Libere a localização no navegador e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+      sem_sinal: "Não deu para ler a sua localização, e a chegada não foi enviada. Tente de novo e, se o navegador perguntar, permita. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+      imprecisa: "O sinal da localização está fraco demais para medir a distância, e a chegada não foi enviada. Espere um pouco e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a chegada não foi enviada. Recarregue a página e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+    },
     codigo: "Código da casa",
     ajudaDoCodigo: "Os 6 números que a casa mostra na tela de presença.",
     confirmarPresenca: "Confirmar presença",
     semCodigo: "Sem localização ou sem o código? Peça à casa para confirmar a sua presença.",
     ajudaDaNovaChegada: "Tocou em Cheguei longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código.",
+    // A casa pode ter gerado o código antes do prazo, e aí ele ainda vale.
+    chegadaVencida: "Passaram 15 minutos desde a chegada. Se a casa ainda não gerou o código, registre a chegada de novo, já no local, ou peça à casa para confirmar a sua presença.",
     chegarDeNovo: "Registrar a chegada de novo",
     encerrar: "Encerrar o turno",
     regraDoEncerrar: "Registra a sua saída agora. Não dá para desfazer.",
     encerrarAgora: "Sim, encerrar agora",
+    saidaNaoEnviada: {
+      permissao: "O Frila está sem permissão para usar a sua localização, e a saída não foi enviada. Libere a localização no navegador e toque em \"Sim, encerrar agora\" de novo. Você também pode registrar a saída sem localização.",
+      sem_sinal: "Não deu para ler a sua localização, e a saída não foi enviada. Toque em \"Sim, encerrar agora\" de novo e, se o navegador perguntar, permita. Você também pode registrar a saída sem localização.",
+      imprecisa: "O sinal da localização está fraco demais para medir a distância, e a saída não foi enviada. Espere um pouco e toque em \"Sim, encerrar agora\" de novo. Você também pode registrar a saída sem localização.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a saída não foi enviada. Você pode registrar a saída sem localização.",
+    },
+    registrarSaidaSemLocalizacao: "Registrar saída sem localização",
     encerrarDepois: "O turno ainda não começou. Depois do início, abra esta tela de novo para encerrar.",
     presencaConfirmada: "Presença confirmada.",
     saidaRegistrada: "Saída registrada.",
@@ -177,7 +205,8 @@ export const profissional = {
       saida_antes_do_inicio: "O turno ainda não começou. Você pode encerrar a partir do horário de início.",
       saida_fora_da_janela: "Fora do horário: a saída vale do início do turno até 1 hora depois do fim.",
       turno_cancelado: "Este turno foi cancelado.",
-      sem_localizacao: "Não deu para ler a sua localização. Libere a localização e tente de novo, ou peça à casa para confirmar a sua presença.",
+      // Não afirma a causa: pode ser a permissão, o sinal, a vaga sem ponto no mapa ou o envio sem JavaScript.
+      sem_localizacao: "Não deu para conferir a sua posição, e a presença não foi confirmada. Veja se a localização está liberada no navegador, espere um pouco e tente de novo. Se não resolver, peça à casa para confirmar a sua presença.",
       fora_do_raio: "Você ainda está longe do local. Chegue mais perto e tente de novo.",
       codigo_invalido: "Código errado ou vencido. Confira com a casa e digite de novo.",
       codigo_bloqueado: "Muitas tentativas erradas. Espere alguns minutos ou peça à casa para confirmar a sua presença.",
@@ -223,7 +252,7 @@ export const profissional = {
     semPerfil: "O seu perfil de profissional ainda não foi criado. Crie o perfil para continuar.",
     resultado: {
       salvo: "Perfil salvo.",
-      campo_recusado: "Esse texto não pode ser publicado. Tire telefone, e-mail, link, @ ou Pix e tente de novo.",
+      campo_recusado: "Esse texto não pode ser publicado. Tire telefone, e-mail, link, @, Pix e termos que não podem ser publicados, e tente de novo.",
       longo_demais: "Texto longo demais. Encurte e tente de novo.",
       recurso_desligado: "Esta parte do perfil ainda não está disponível.",
       indisponivel: "Não deu para salvar agora. Tente de novo em instantes.",
@@ -307,6 +336,8 @@ export const profissional = {
     situacao: "Situação",
     distancia: { ate_5_km: "Até 5 km do seu ponto base", de_5_a_15_km: "De 5 a 15 km do seu ponto base", mais_de_15_km: "Mais de 15 km do seu ponto base" },
     enderecoDepois: "O endereço aparece quando você aceita.",
+    // Texto exato, o mesmo dos apps (Termos, seção 6): não reescreva só aqui.
+    pagamentoDireto: "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.",
     aceitar: "Aceitar o turno",
     recusar: "Recusar",
     motivo: "Por que você vai recusar? (opcional)",
@@ -381,6 +412,9 @@ export const profissional = {
     aceitoChamadasExplicacao: "Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.",
     // À parte da frase acima, que tem versão. Muda quando os avisos do navegador passarem a contar para a busca.
     semAparelho: "Por enquanto, só aparece na busca quem usa o app do Frila no iPhone, com as notificações ligadas. Usando só a web, você ainda não aparece.",
+    // A web só pede serviço e região ao criar o perfil, e quem está nesta tela já o criou.
+    semServicoComPreco: "Para aparecer na busca, falta cadastrar ao menos um serviço com preço. Com o perfil já criado, isso se faz só no app do Frila no iPhone.",
+    semRegiao: "Para aparecer na busca, falta marcar as regiões onde você atende. Com o perfil já criado, isso se faz só no app do Frila no iPhone.",
     // Os rótulos abaixo são os do iOS (TextosChamadaDireta.swift).
     deQuemJaTrabalhou: "Receber de quem já trabalhou comigo",
     deQuemJaTrabalhouSubtitulo: "Permite que contratantes onde você já realizou turnos te chamem diretamente.",

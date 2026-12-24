@@ -14,6 +14,11 @@ object TextosChamadaProfissional {
     const val CARREGANDO = "Carregando…"
     const val DESLIGADO = "A chamada direta está indisponível no momento."
     const val ERRO = "Não foi possível concluir a chamada. Verifique sua conexão e tente novamente."
+    // Quem abre ou salva as preferências e os serviços não fez chamada nenhuma (T54).
+    const val PREFERENCIAS_ERRO_AO_CARREGAR = "Não foi possível carregar suas preferências. Verifique sua conexão e tente novamente."
+    const val PREFERENCIAS_ERRO_AO_SALVAR = "Não foi possível salvar suas preferências. Verifique sua conexão e tente novamente."
+    const val SERVICOS_ERRO_AO_CARREGAR = "Não foi possível carregar seus serviços. Verifique sua conexão e tente novamente."
+    const val SERVICOS_ERRO_AO_SALVAR = "Não foi possível salvar seus serviços. Verifique sua conexão e tente novamente."
     const val INDISPONIVEL = "Este profissional não está disponível para esta chamada."
     const val CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, isto não muda."
     const val SO_PROFISSIONAL = "Só profissionais usam esta tela."
@@ -156,6 +161,8 @@ object TextosChamadaProfissional {
     const val RESPONSAVEL_NO_LOCAL = "Responsável no local:"
     const val VER_TURNO = "Ver meu turno"
     const val MOTIVO_TITULO = "Motivo da recusa (opcional)"
+    /** A mesma frase da web (`quemLeOMotivo`). */
+    const val MOTIVO_QUEM_LE = "A casa vê o motivo que você escolher."
     const val MOTIVO_ROTULO = "Motivo da recusa"
     const val MOTIVO_NENHUM = "Nenhum motivo específico"
     const val MOTIVO_AGENDA = "Conflito de agenda"

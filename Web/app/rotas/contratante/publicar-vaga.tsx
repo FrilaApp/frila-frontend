@@ -258,7 +258,10 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
 
         <label className={classeDoRotulo}>
           {t.observacoes}
-          <textarea name="observacoes" rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(erros, "observacoes")} />
+          <span id="ajuda-observacoes" className="text-sm font-normal text-tinta-suave">
+            {t.ajudaDasObservacoes}
+          </span>
+          <textarea name="observacoes" rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(erros, "observacoes", "ajuda-observacoes")} />
           <Aviso id="erro-observacoes" texto={erros.observacoes} />
         </label>
 

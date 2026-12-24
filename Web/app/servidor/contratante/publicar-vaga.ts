@@ -75,6 +75,12 @@ export function horarioEmUtc(dia: string, inicio: string, fim: string): { inicio
   return { inicio_em: comeco.toISOString(), fim_em: termino.toISOString() };
 }
 
+/** O caminho de volta: o instante UTC como os campos de dia e de hora do formulário esperam. */
+export function diaEHoraDoFormulario(instante: string): { dia: string; hora: string } {
+  const noDf = new Date(Date.parse(instante) - 3 * 3_600_000).toISOString();
+  return { dia: noDf.slice(0, 10), hora: noDf.slice(11, 16) };
+}
+
 export type LeituraDoFormulario =
   | { ok: true; vaga: VagaLida }
   | { ok: false; erros: Partial<Record<CampoDaVaga, ProblemaDoCampo>> };

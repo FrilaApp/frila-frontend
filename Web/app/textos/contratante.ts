@@ -12,6 +12,8 @@ export const contratante = {
     posicoes: "{ocupadas} de {total} confirmados",
     candidatos: "Candidatos esperando: {n}",
     alertaVagaVazia: "Começa em breve e ainda tem lugar vazio",
+    // Sem a causa: o lugar comum sai no início do turno, e o reaberto por atraso, 1 hora antes do fim. A mesma do Android.
+    naoOferecida: "Esta vaga não está mais sendo oferecida.",
     oculta: "Oculta pela Equipe Frila",
     situacao: {
       publicada: "Abertas",
@@ -33,6 +35,19 @@ export const contratante = {
       recusada: "{nomes} recusou a chamada.",
       expirada: "{nomes} não respondeu a tempo.",
       cancelada: "A chamada para {nomes} foi cancelada.",
+      // Quem aceitou e depois saiu, pela causa que o servidor informa. O nome fica na lista de lugares.
+      // "A pessoa saiu do turno" e `chameOuPublique` são os mesmos do aviso que o celular da casa recebe.
+      saiu: {
+        profissional: "A pessoa saiu do turno.",
+        estabelecimento: "A casa tirou a pessoa deste turno.",
+        reabertura_por_atraso: "A pessoa não chegou, e a casa reabriu a vaga.",
+        no_show_sem_checkin: "A pessoa não registrou a chegada.",
+        outro: "A pessoa saiu do turno.",
+      },
+      chameOuPublique: "Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.",
+      // A menos de 2 horas do início o servidor não aceita chamada nova; perto do fim, nem publicar.
+      publique: "Ninguém está vendo esta vaga. Publique para todos: já não dá tempo de chamar outra pessoa.",
+      ninguemVe: "Ninguém está vendo esta vaga, e já não dá tempo de chamar nem de publicar.",
       semNinguem: "Ninguém confirmado.",
       explicacao: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.",
     },
@@ -73,6 +88,7 @@ export const contratante = {
     exigeMaterialProprio: "O profissional leva o próprio material",
     traje: "Traje (opcional)",
     observacoes: "Observações (opcional)",
+    ajudaDasObservacoes: "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.",
     publicar: "Publicar",
     publicando: "Publicando…",
     funcoesIndisponiveis: "Não deu para carregar as funções agora. Recarregue a página.",
@@ -86,7 +102,7 @@ export const contratante = {
       modo: "Escolha como preencher a vaga.",
       responsavel_local: "Diga quem recebe o profissional no local.",
       // O servidor não publica contato: a casa e o profissional se falam pelo Frila.
-      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @ ou Pix.",
+      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @, Pix nem termos que não podem ser publicados.",
       traje: "Este texto não pode ser publicado. Reescreva o traje.",
       observacoes: "Este texto não pode ser publicado. Reescreva as observações.",
       horarioInvalido: "O turno precisa ser no futuro, e o fim depois do início.",
