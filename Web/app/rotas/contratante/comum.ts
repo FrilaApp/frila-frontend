@@ -64,10 +64,13 @@ export const rotuloDosRestantes = (n: number) =>
 /**
  * `null` para o que não é data: o texto do endereço nunca volta como veio. Sem milissegundos: o "voltar" do perfil não aceita
  * ponto. Só do ano 2000 ao 2999: fora disso não há vaga, e no fim do calendário do JavaScript nem dá para somar 1 segundo.
+ * O dia tem de existir: o JavaScript lê 30 de fevereiro como 2 de março.
  */
 export function instanteDoEndereco(texto: string | null): string | null {
   const instante = new Date(texto ?? "");
   if (Number.isNaN(instante.getTime())) return null;
+  const [, dia, numero] = /^(\d{4}-\d{2}-(\d{2}))/.exec(texto ?? "") ?? [];
+  if (!dia || new Date(dia).getUTCDate() !== Number(numero)) return null;
   const iso = instante.toISOString().replace(/\.\d+Z$/, "Z");
   return /^2\d{3}-/.test(iso) ? iso : null;
 }

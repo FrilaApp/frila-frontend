@@ -53,6 +53,8 @@ describe("a leitura", () => {
     // O maior instante que o JavaScript aceita: somar 1 segundo a ele quebrava a tela (erro 500).
     ["hora no fim do calendário", `${SEM_DATA}&inicio=${encodeURIComponent("+275760-09-13T00:00:00Z")}`, [false]],
     ["ano que o banco não lê", `${SEM_DATA}&inicio=${encodeURIComponent("-000001-01-01T00:00:00Z")}`, [false]],
+    // O JavaScript lê como 2 de março.
+    ["dia que não existe", `${SEM_DATA}&inicio=2026-02-30T10:00:00Z`, [false]],
     ["depois do fim do painel", `${SEM_DATA}&inicio=9999-12-31T23:59:59Z`, [false]],
     ["data de outra hora", `${SEM_DATA}&inicio=${encodeURIComponent(daqui(3))}`, [true, false]],
   ])("%s: a vaga abre do mesmo jeito, com a leitura inteira", async (_caso, endereco, esperadas) => {
@@ -75,6 +77,9 @@ it("o endereço normaliza a hora, e quem cancela ou para de procurar volta para 
   api.POST.mockResolvedValue(ok({}));
   expect(await redirecionamento(action(comVaga(COM_DATA, { casa: CASA, intencao: "cancelar", motivo: "imprevisto" })))).toBe(`${COM_DATA}&cancelada=1`);
   expect(await redirecionamento(action(comVaga(COM_DATA, { casa: CASA, intencao: "parar" })))).toBe(COM_DATA);
+  // Dia que o mês não tem não vira o mês seguinte; 29 de fevereiro só em ano bissexto.
+  for (const inicioEm of ["2026-02-30", "2026-04-31T23:00:00-03:00", "2027-02-29T10:00:00Z"]) expect(enderecoDaVaga(CASA, { id: VAGA, inicioEm })).toBe(SEM_DATA);
+  expect(enderecoDaVaga(CASA, { id: VAGA, inicioEm: "2028-02-29T23:00:00-03:00" })).toBe(`${SEM_DATA}&inicio=2028-03-01T02%3A00%3A00Z`);
   // O que vier escrito à mão no lugar da data não volta no endereço.
   expect(await redirecionamento(action(comVaga(`${SEM_DATA}&inicio=//fora`, { casa: CASA, intencao: "parar" })))).toBe(SEM_DATA);
 });
