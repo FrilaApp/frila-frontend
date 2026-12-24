@@ -142,7 +142,7 @@ describe("D54: a denúncia foi e o bloqueio falhou", () => {
       expect(resposta.init).toEqual({ status: 401 });
       const pagina = semJavaScript(tela, resposta.data);
       expect(abaixo(pagina)).toBe(`O bloqueio não foi feito, porque a sua sessão acabou. Entre de novo para bloquear ${alvo}.`);
-      expect(pagina).toMatch(/<a [^>]*href="\/entrar"[^>]*>Entrar<\/a>/);
+      expect(pagina).toMatch(/<a [^>]*href="\/entrar\?volta=[^"]*"[^>]*>Entrar<\/a>/);
       expect(botoes(pagina)).toEqual([]);
       expect(pagina).not.toMatch(/<form|name="relato"/);
     }
