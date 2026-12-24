@@ -1,6 +1,8 @@
 package br.com.frila.feature.turnos
 
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.regra.nomeNaTela
+import br.com.frila.core.dominio.regra.semMarca
 import br.com.frila.core.rede.ErroDaApi
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -47,7 +49,10 @@ class QuemRecebeDasVagas(private val ler: suspend (vagaId: String) -> DetalheDoL
         try {
             resultado = try {
                 val detalhe = ler(vagaId)
-                Lido(detalhe.responsavel?.trim()?.takeIf { it.isNotEmpty() }, detalhe.observacoes?.trim()?.takeIf { it.isNotEmpty() })
+                Lido(
+                    detalhe.responsavel?.trim()?.takeIf { it.isNotEmpty() }?.let(::nomeNaTela),
+                    semMarca(detalhe.observacoes)?.trim()?.takeIf { it.isNotEmpty() },
+                )
             } catch (cancelada: CancellationException) {
                 throw cancelada
             } catch (erro: ErroDaApi) {

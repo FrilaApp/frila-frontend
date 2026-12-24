@@ -687,6 +687,15 @@ class TelaDetalheVagaTest {
         assertEquals("geo:0,0?q=Bar%20do%20Z%C3%A9%2C%20SQN%20108", aberto.dataString)
     }
 
+    @Test
+    fun `endereco removido por exclusao de conta aparece em palavras e sem o mapa`() {
+        val viewModel = criarViewModel(criarVaga().copy(local = "[removido por exclusão de conta]"))
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModel) } }
+
+        compose.onNodeWithText("Endereço removido, por exclusão de conta · Asa Norte", substring = true).assertExists()
+        compose.onNodeWithTag(TextosVerNoMapa.TAG).assertDoesNotExist()
+    }
+
     // ── A reputação da casa (DLjTVc2e, item 149) ──────────────────────────────────────────────────────────────────────
 
     private fun textoDaReputacaoNaTela(positivas: Int, total: Int): String {

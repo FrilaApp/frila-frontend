@@ -832,6 +832,23 @@ class TelaMeusTurnosTest {
     }
 
     @Test
+    fun `endereco removido por exclusao de conta aparece em palavras e sem o mapa`() {
+        runBlocking {
+            val json = comPonto(turnoJson("t1", "confirmada", "Garçom", "Bar do Zé")).replace("CLS 405 Bloco C", "[removido por exclusão de conta]")
+            val viewModel = criarViewModel("[$json]")
+            viewModel.carregar().join()
+
+            compose.setContent {
+                FrilaTheme { TelaMeusTurnos(viewModel = viewModel, criarCheckinViewModel = { criarCheckin(it.turnoId) }) }
+            }
+
+            compose.onNodeWithText("Endereço removido, por exclusão de conta").assertExists()
+            compose.onAllNodesWithText("[removido por exclusão de conta]", substring = true).assertCountEquals(0)
+            compose.onAllNodesWithTag(TextosVerNoMapa.TAG).assertCountEquals(0)
+        }
+    }
+
+    @Test
     fun `turno sem o ponto liberado nao oferece o mapa`() {
         runBlocking {
             val viewModel = criarViewModel("[${turnoJson("t1", "confirmada", "Garçom", "Bar do Zé")}]")

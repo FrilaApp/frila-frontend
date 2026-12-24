@@ -67,6 +67,7 @@ import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
+import br.com.frila.core.dominio.regra.foiRemovido
 import br.com.frila.core.localizacao.abrirConfiguracoesComFallback
 import br.com.frila.core.localizacao.criarIntentConfiguracoesApp
 import br.com.frila.core.localizacao.criarIntentConfiguracoesGps
@@ -409,7 +410,7 @@ private fun CartaoDoTurno(
         // O ponto só vem no turno confirmado ou verificado (contrato, `VagaResumo.ponto`): é ele que libera o atalho.
         val ponto = turno.pontoDaVaga
         val local = turno.local
-        if (ponto != null && !local.isNullOrBlank()) {
+        if (ponto != null && !local.isNullOrBlank() && !foiRemovido(local)) {
             BotaoVerNoMapa(link = linkDoMapa(local, ponto.latitude, ponto.longitude))
         }
         if (confirmado && aoAvisarACaminho != null) {

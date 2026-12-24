@@ -30,6 +30,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.Dinheiro
+import br.com.frila.core.dominio.regra.enderecoComRegiao
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.feature.vagas.R
 
@@ -104,7 +105,7 @@ fun TelaConflitoHorario(
                     }
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Place,
-                        valor = "${vaga.local}, ${vaga.regiaoAdministrativa}",
+                        valor = enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa),
                     )
                     Text(
                         text = Dinheiro(vaga.valorCentavos).formatado(),
