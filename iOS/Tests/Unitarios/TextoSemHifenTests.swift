@@ -7,9 +7,11 @@ import Testing
 struct TextoSemHifenTests {
     private static let email = "suporte@frilabr.com"
 
+    /// O sistema só põe hífen com a letra de acessibilidade: tamanho fixo não basta.
     private func desenho(_ texto: some View, idioma: String) throws -> Data {
-        let renderizador = ImageRenderer(content: texto.font(.system(size: 53)).frame(width: 300, alignment: .leading)
+        let renderizador = ImageRenderer(content: texto.font(.body).frame(width: 300, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
+            .dynamicTypeSize(.accessibility5)
             .typesettingLanguage(Locale.Language(identifier: idioma)))
         return try #require(renderizador.uiImage?.pngData())
     }
@@ -18,7 +20,6 @@ struct TextoSemHifenTests {
     func semHifen() throws {
         // Com quebra permitida entre todas as letras, o sistema nunca põe hífen: é a referência.
         let quebraLivre = Text(verbatim: Self.email.map(String.init).joined(separator: "\u{200B}"))
-        // As regras de hífen de cada idioma são do sistema, e nem todo simulador traz a do português: o teste usa as que há.
         let comHifen = try ["pt-BR", "en-US", "es-ES", "de-DE", "fr-FR"].filter {
             try desenho(Text(verbatim: Self.email), idioma: $0) != desenho(quebraLivre, idioma: $0)
         }
