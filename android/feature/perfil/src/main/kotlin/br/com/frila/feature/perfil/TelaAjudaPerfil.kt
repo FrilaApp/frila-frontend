@@ -27,7 +27,6 @@ import br.com.frila.core.designsystem.tema.FrilaTipo
 data class EnderecosOficiais(
     val termosDeUso: String = "https://frilabr.com/termos",
     val politicaDePrivacidade: String = "https://frilabr.com/privacidade",
-    val regrasDaComunidade: String = "https://frilabr.com/comunidade",
     val emailSuporte: String = "suporte@frilabr.com",
     /** Onde a web mora (`frilabr.com/app`): o link do convite de membro da casa sai daqui. */
     val origemDaWeb: String = "https://frilabr.com/app",
@@ -54,7 +53,6 @@ object TextosAjudaPerfil {
     const val DICA_TERMOS = "Abre os termos de uso do Frila"
     const val POLITICA_PRIVACIDADE = "Política de privacidade"
     const val DICA_PRIVACIDADE = "Abre a política de privacidade do Frila"
-    const val REGRAS_DA_COMUNIDADE = "Regras da Comunidade"
     const val LICENCAS_TERCEIROS = "Licenças de código aberto"
     const val DICA_LICENCAS = "Abre as licenças de código aberto das bibliotecas utilizadas"
 }
@@ -71,7 +69,6 @@ fun TelaAjudaPerfil(
     enderecos: EnderecosOficiais = EnderecosOficiais.padrao,
     aoNavegarParaTermos: ((String) -> Unit)? = null,
     aoNavegarParaPrivacidade: ((String) -> Unit)? = null,
-    aoNavegarParaRegras: ((String) -> Unit)? = null,
     aoAbrirEmailSuporte: ((String) -> Unit)? = null,
     aoNavegarParaLicencas: (() -> Unit)? = null,
 ) {
@@ -117,12 +114,6 @@ fun TelaAjudaPerfil(
                     FrilaLinhaDeNavegacao(
                         titulo = TextosAjudaPerfil.POLITICA_PRIVACIDADE,
                         aoClicar = { aoNavegarParaPrivacidade?.invoke(enderecos.politicaDePrivacidade) },
-                    )
-                }
-                linha {
-                    FrilaLinhaDeNavegacao(
-                        titulo = TextosAjudaPerfil.REGRAS_DA_COMUNIDADE,
-                        aoClicar = { aoNavegarParaRegras?.invoke(enderecos.regrasDaComunidade) },
                     )
                 }
                 linha {
