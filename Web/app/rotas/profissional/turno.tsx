@@ -6,7 +6,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { avaliarACasa } from "../../servidor/profissional/avaliacao";
 import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from "../../servidor/profissional/presenca";
-import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
+import { avisarACaminho, cancelamentoDoTurno, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
 import { normalizarCodigoOtp } from "../passo-codigo-otp";
@@ -41,6 +41,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       local: `${turno.vaga.local} · ${turno.vaga.regiao_administrativa}`,
       valor: formatarValor(turno.valor_acordado_centavos),
       estado: turno.estado ?? null,
+      cancelamento: cancelamentoDoTurno(turno),
       aCaminho: turno.a_caminho_em !== null,
       presenca: turno.checkin_em !== null,
       // Os botões seguem o estado do turno; a janela e a regra da falta são do servidor.
@@ -172,7 +173,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               <>
                 <dt className="font-semibold">{t.situacao}</dt>
                 <dd>
-                  {tt.estado[turno.estado]}
+                  {turno.cancelamento ? `${tt.cancelamento[turno.cancelamento.causa]}. ${turno.cancelamento.falta ? tt.contouFalta : tt.naoContouFalta}` : tt.estado[turno.estado]}
                   {turno.presenca ? ` · ${tt.presencaRegistrada}` : turno.aCaminho ? ` · ${tt.aCaminhoDesde}` : ""}
                 </dd>
               </>
