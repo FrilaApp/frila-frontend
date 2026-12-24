@@ -1096,4 +1096,27 @@ class TelaDetalheVagaTest {
         assertEquals(0, compose.onAllNodesWithText("SQN 108", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Ver no mapa").fetchSemanticsNodes().size)
     }
+
+    @Test
+    fun `o conflito de horario recebe a vaga com o endereco do detalhe, e nao com o da lista`() {
+        val recusa = """{"code":"inelegivel","message":"inelegivel","details":"turno_sobreposto"}"""
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase(
+                    "https://frila.supabase.co",
+                    "chave-teste",
+                    engine = MockEngine { respond(recusa, HttpStatusCode.UnprocessableEntity, headersOf(HttpHeaders.ContentType, "application/json")) },
+                ),
+            ),
+            detalhe = vagaDoServidor().copy(local = fraseDoServidor, regiaoAdministrativa = "Asa Sul", enderecoLiberado = false),
+            escopo = CoroutineScope(Dispatchers.Main),
+        )
+        var recebida: VagaAbertaDto? = null
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = vm, aoNavegarParaConflito = { recebida = it }) } }
+
+        esperar(vm.candidatar())
+
+        assertEquals(Triple(fraseDoServidor, "Asa Sul", false), recebida?.let { Triple(it.local, it.regiaoAdministrativa, it.enderecoLiberado) })
+    }
 }
