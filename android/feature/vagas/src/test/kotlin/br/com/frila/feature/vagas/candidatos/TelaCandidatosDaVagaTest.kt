@@ -336,6 +336,28 @@ class TelaCandidatosDaVagaTest {
     }
 
     @Test
+    fun `depois de confirmar o ultimo candidato nao diz que ninguem se candidatou`() {
+        montar(estado(lista = EstadoDosCandidatos.Vazio) { copy(resultado = ResultadoDaEscolha("Ana", vagaPreenchida = false)) })
+
+        rule.onNodeWithText("Você confirmou Ana.").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.VAZIO_TITULO))
+        // A vaga segue com posição aberta: a explicação da escolha continua valendo.
+        rule.onNodeWithText(TextosCandidatosDaVaga.EXPLICACAO).assertIsDisplayed()
+    }
+
+    @Test
+    fun `vaga preenchida nao mostra vazio nem convite a escolher`() {
+        montar(estado(lista = EstadoDosCandidatos.Vazio) {
+            copy(resultado = ResultadoDaEscolha("Ana", vagaPreenchida = true), prazoDeEscolha = Instant.parse("2026-11-11T18:00:00Z"))
+        })
+
+        rule.onNodeWithText("Você confirmou Ana. Os outros candidatos foram avisados.").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.VAZIO_TITULO))
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.EXPLICACAO))
+        assertEquals(0, rule.onAllNodesWithTextCount("Escolha até 11/11/2026 às 15:00, quando a vaga fecha."))
+    }
+
+    @Test
     fun `falha da escolha e mostrada`() {
         montar(estado { copy(falha = FalhaDaEscolha.TurnoSobreposto("Ana")) })
 
