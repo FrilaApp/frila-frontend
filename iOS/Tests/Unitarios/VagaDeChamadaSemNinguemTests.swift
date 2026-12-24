@@ -17,7 +17,7 @@ struct VagaDeChamadaSemNinguemTests {
         private var _pedidos: [PedidoChamada] = []
         var pedidos: [PedidoChamada] { trava.withLock { _pedidos } }
 
-        init(base: any ApiCliente, erros: [ErroDaApi] = []) {
+        init(base: ApiClienteEmMemoria, erros: [ErroDaApi] = []) {
             self.erros = erros
             super.init(base: base)
         }
