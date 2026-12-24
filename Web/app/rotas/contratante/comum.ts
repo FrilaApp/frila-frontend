@@ -61,10 +61,15 @@ export function oQueFazerSemNinguem(vaga: VagaPorChamada | null): string | null 
 export const rotuloDosRestantes = (n: number) =>
   n === 1 ? textos.contratante.acoes.restantesUm : preencher(textos.contratante.acoes.restantes, { n });
 
-/** `null` para o que não é data: o texto do endereço nunca volta como veio. Sem milissegundos: o "voltar" do perfil não aceita ponto. */
+/**
+ * `null` para o que não é data: o texto do endereço nunca volta como veio. Sem milissegundos: o "voltar" do perfil não aceita
+ * ponto. Só do ano 2000 ao 2999: fora disso não há vaga, e no fim do calendário do JavaScript nem dá para somar 1 segundo.
+ */
 export function instanteDoEndereco(texto: string | null): string | null {
   const instante = new Date(texto ?? "");
-  return Number.isNaN(instante.getTime()) ? null : instante.toISOString().replace(/\.\d+Z$/, "Z");
+  if (Number.isNaN(instante.getTime())) return null;
+  const iso = instante.toISOString().replace(/\.\d+Z$/, "Z");
+  return /^2\d{3}-/.test(iso) ? iso : null;
 }
 
 /** O detalhe da vaga, com a hora em que ela começa: é o que deixa a tela ler só esta vaga, e não o painel inteiro. */

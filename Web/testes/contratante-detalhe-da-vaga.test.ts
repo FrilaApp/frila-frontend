@@ -50,6 +50,10 @@ describe("a leitura", () => {
   it.each([
     ["sem data (link antigo)", SEM_DATA, [false]],
     ["data que não é data", `${SEM_DATA}&inicio=ontem`, [false]],
+    // O maior instante que o JavaScript aceita: somar 1 segundo a ele quebrava a tela (erro 500).
+    ["hora no fim do calendário", `${SEM_DATA}&inicio=${encodeURIComponent("+275760-09-13T00:00:00Z")}`, [false]],
+    ["ano que o banco não lê", `${SEM_DATA}&inicio=${encodeURIComponent("-000001-01-01T00:00:00Z")}`, [false]],
+    ["depois do fim do painel", `${SEM_DATA}&inicio=9999-12-31T23:59:59Z`, [false]],
     ["data de outra hora", `${SEM_DATA}&inicio=${encodeURIComponent(daqui(3))}`, [true, false]],
   ])("%s: a vaga abre do mesmo jeito, com a leitura inteira", async (_caso, endereco, esperadas) => {
     servidor();
