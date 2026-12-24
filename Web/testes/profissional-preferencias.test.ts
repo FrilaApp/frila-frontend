@@ -57,6 +57,8 @@ describe("preferências (servidor)", () => {
 });
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+const variaveis = vi.hoisted(() => ({}) as Record<string, string>);
+vi.mock("cloudflare:workers", () => ({ env: variaveis }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
 const argumentos = (dados: Record<string, string> | null, logado = true) => {
   const context = new RouterContextProvider();
@@ -108,6 +110,26 @@ describe("aparecer na busca", () => {
     const html = await tela(ligada(["sem_regiao", "sem_aparelho_atualizado"]));
     expect(html).toContain(aviso);
     expect(html).toContain("Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.");
+  });
+
+  it("onde o navegador recebe avisos, a tela diz o que falta e leva até eles; onde não recebe, não promete", async () => {
+    const LINK = /<a[^>]*href="\/avisos"[^>]*>Ligar os avisos neste navegador<\/a>/;
+    const { semAparelhoComAvisos } = textos.profissional.preferencias;
+    expect(semAparelhoComAvisos).toBe("Para aparecer na busca, falta ligar os avisos neste navegador, ou usar o app do Frila no iPhone com as notificações ligadas.");
+    const semAvisos = await tela(ligada(["sem_aparelho_atualizado"]));
+    expect(semAvisos).toContain(aviso);
+    expect(semAvisos).not.toMatch(LINK);
+    Object.assign(variaveis, { FIREBASE_WEB_API_KEY: "sintetica", FIREBASE_PROJECT_ID: "sintetico", FIREBASE_MESSAGING_SENDER_ID: "1", FIREBASE_WEB_APP_ID: "1:1:web:1" });
+    try {
+      const comAvisos = await tela(ligada(["sem_aparelho_atualizado"]));
+      expect(comAvisos).toContain(semAparelhoComAvisos);
+      expect(comAvisos).toMatch(LINK);
+      expect(comAvisos).not.toContain("você ainda não aparece");
+      // Aparelho já registrado: nada a ligar.
+      expect(await tela(ligada([]))).not.toMatch(LINK);
+    } finally {
+      for (const nome of Object.keys(variaveis)) Reflect.deleteProperty(variaveis, nome);
+    }
   });
 
   it("quem já aparece, quem tem outra pendência e quem não ligou as chamadas não leem o aviso", async () => {
