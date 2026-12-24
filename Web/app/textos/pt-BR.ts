@@ -97,6 +97,11 @@ export const textos = {
     tituloDaAba: "Entrar no Frila",
     titulo: "Entrar",
     corpo: "Digite seu e-mail e senha para acessar sua conta.",
+    // Saiu em outra aba (ou a sessão venceu) e enviou algo nesta. "Com este envio": a conta pode ter sido excluída na outra aba.
+    sessaoAcabou: {
+      envio: "Sua sessão acabou, e o último envio não foi feito. Entre de novo para continuar.",
+      exclusao: "Sua sessão acabou. Nada foi excluído com este envio. Entre de novo para continuar.",
+    },
     rotuloDoEmail: "E-mail",
     rotuloDaSenha: "Senha",
     entrarComSenha: "Entrar",

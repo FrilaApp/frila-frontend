@@ -2,6 +2,7 @@ import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
+import type { SessaoAcabou } from "../servidor/guarda";
 import {
   appleEntrarLigado,
   authDesteAmbiente,
@@ -48,6 +49,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
   if (context.get(contextoDaSessao)) {
     throw redirect("/");
   }
+  const acabou = new URL(request.url).searchParams.get("sessao");
   const erroParam = new URL(request.url).searchParams.get("erro");
   const erroUrl: Erro | undefined =
     erroParam && Object.prototype.hasOwnProperty.call(textos.entrar.erros, erroParam)
@@ -58,6 +60,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
     appleLigado: appleEntrarLigado(),
     googleLigado: googleLigadoNesteAmbiente(),
     erroUrl,
+    ...(acabou && Object.hasOwn(textos.entrar.sessaoAcabou, acabou) ? { sessaoAcabou: acabou as SessaoAcabou } : {}),
   };
 }
 
@@ -265,6 +268,11 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
       {estado.passo === "email" ? (
         <Form method="post" className="flex flex-col gap-4" noValidate>
           <h1 className="font-titulo text-3xl font-bold">{textos.entrar.titulo}</h1>
+          {loaderData?.sessaoAcabou && !actionData ? (
+            <p role="status" className="font-semibold">
+              {textos.entrar.sessaoAcabou[loaderData.sessaoAcabou]}
+            </p>
+          ) : null}
           <p className="text-tinta-suave">{documentoLigado ? textos.documento.loginCorpo : textos.entrar.corpo}</p>
           <label className="flex flex-col gap-2 font-semibold" htmlFor="email">
             {documentoLigado ? textos.documento.identificador : textos.entrar.rotuloDoEmail}
