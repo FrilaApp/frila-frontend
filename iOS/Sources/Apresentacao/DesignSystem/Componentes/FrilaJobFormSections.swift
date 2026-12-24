@@ -960,52 +960,39 @@ struct FrilaJobFormValorSection: View {
     }
 
     private var totalCard: some View {
-        let disposicao = letraGrande
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: FrilaGeometry.space12))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: FrilaGeometry.space12))
-        return disposicao {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Valor total das vagas", tableName: "Estudio", bundle: bundleApresentacao)
-                    .textCase(.uppercase)
-                    .frilaType(FrilaFormType.microLabel, dynamic: true)
-                    .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
-                // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício. Sem valor escolhido, o total não
-                // começa em R$ 0,00: o aviso de escolher ocupa o lugar do preço.
-                Group {
-                    if draft.hasValue {
-                        FrilaPriceTag(texto: FrilaMoney.total(draft.totalBudget), tamanho: 22, isDark: isDark)
-                            .font(FrilaTypography.metricTabular(size: 22, weight: .bold))
-                            .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
-                            .contentTransition(.numericText())
-                    } else {
-                        Text("Escolha um valor", tableName: "Estudio", bundle: bundleApresentacao)
-                            .font(FrilaTypography.metricTabular(size: 22, weight: .bold))
-                            .foregroundStyle(showsMissing ? FrilaColor.dynamicError(isDark: isDark) : FrilaColor.dynamicTextMuted(isDark: isDark))
-                    }
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Valor total das vagas", tableName: "Estudio", bundle: bundleApresentacao)
+                .textCase(.uppercase)
+                .frilaType(FrilaFormType.microLabel, dynamic: true)
+                .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
+            // TELA PROVISÓRIA: falta o desenho final. Sem valor escolhido, o total não
+            // começa em R$ 0,00: o aviso de escolher ocupa o lugar do preço.
+            Group {
+                if draft.hasValue {
+                    FrilaPriceTag(texto: FrilaMoney.total(draft.totalBudget), tamanho: 22, isDark: isDark)
+                        .font(FrilaTypography.metricTabular(size: 22, weight: .bold))
+                        .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
+                        .contentTransition(.numericText())
+                } else {
+                    Text("Escolha um valor", tableName: "Estudio", bundle: bundleApresentacao)
+                        .font(FrilaTypography.metricTabular(size: 22, weight: .bold))
+                        .foregroundStyle(showsMissing ? FrilaColor.dynamicError(isDark: isDark) : FrilaColor.dynamicTextMuted(isDark: isDark))
                 }
-                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-                .accessibilityIdentifier("total-vaga-calculado")
-                if let breakdown = totalBreakdown {
-                    Text(verbatim: breakdown)
-                        .frilaType(FrilaFormType.detail, dynamic: true)
-                        .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text("Sem taxa: o profissional recebe o valor integral.", tableName: "Estudio", bundle: bundleApresentacao)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+            .accessibilityIdentifier("total-vaga-calculado")
+            if let breakdown = totalBreakdown {
+                Text(verbatim: breakdown)
                     .frilaType(FrilaFormType.detail, dynamic: true)
                     .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if !letraGrande { Spacer(minLength: FrilaGeometry.space8) }
-            // O selo só faz sentido com um valor definido
-            if draft.totalBudget > 0 {
-                FrilaStatusChip("Garantido", style: .verified, systemImage: "checkmark.seal.fill", isDark: isDark)
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .fixedSize()
-                    .transition(.opacity)
-            }
+            Text("Sem taxa: o profissional recebe o valor integral.", tableName: "Estudio", bundle: bundleApresentacao)
+                .frilaType(FrilaFormType.detail, dynamic: true)
+                .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: letraGrande ? .infinity : nil, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(FrilaGeometry.space16)
         .background(FrilaColor.dynamicFormCardSurface(isDark: isDark))
         .clipShape(RoundedRectangle(cornerRadius: FrilaGeometry.radiusCard, style: .continuous))
