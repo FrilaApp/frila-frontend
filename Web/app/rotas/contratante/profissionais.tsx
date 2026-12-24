@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -62,6 +63,13 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-3";
 const classeDoBotao = "inline-flex min-h-12 items-center justify-center rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao";
 
+/** O link "Limpar filtros" some ao ser usado: os campos esvaziam e o foco vai para o nome, em vez de se perder. */
+function esvaziarCampos(evento: MouseEvent<HTMLAnchorElement>) {
+  const campos = evento.currentTarget.closest("form")?.querySelectorAll<HTMLInputElement>("[name=nome], [name=funcao]") ?? [];
+  for (const campo of campos) campo.value = "";
+  campos[0]?.focus();
+}
+
 function Nome({ linha, volta }: { linha: ProfissionalDaCasa; volta: string }) {
   if (!linha.temPerfil) return <span>{linha.nome}</span>;
   return (
@@ -125,7 +133,7 @@ function Tabela({ linhas, casaId, filtros, volta }: { linhas: ProfissionalDaCasa
         {linhas.map((linha) => {
           const texto = textosDa(linha);
           return (
-            <tr key={linha.id} className="border-b border-borda align-top">
+            <tr key={linha.id} className="border-b border-borda align-middle">
               <th scope="row" className="p-2 text-base font-semibold">
                 <Nome linha={linha} volta={volta} />
               </th>
@@ -226,9 +234,7 @@ export default function ProfissionaisDaCasa({ loaderData }: Route.ComponentProps
         <>
           {loaderData.semEquipe ? <p role="status">{t.avisoDaEquipe}</p> : null}
           {loaderData.semPerfis ? <p role="status">{t.avisoDosPerfis}</p> : null}
-          {/* A chave refaz os campos quando o endereço muda (limpar, voltar): eles mostram sempre o filtro que está valendo. */}
           <Form
-            key={`${filtros.nome}|${filtros.funcao}`}
             {...SO_O_ENDERECO}
             method="get"
             role="search"
@@ -255,7 +261,7 @@ export default function ProfissionaisDaCasa({ loaderData }: Route.ComponentProps
               {t.filtros.filtrar}
             </button>
             {filtrando ? (
-              <Link {...SO_O_ENDERECO} to={semFiltro} className={classeDoLink}>
+              <Link {...SO_O_ENDERECO} to={semFiltro} onClick={esvaziarCampos} className={classeDoLink}>
                 {t.filtros.limpar}
               </Link>
             ) : null}

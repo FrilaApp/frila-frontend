@@ -3,7 +3,7 @@ export const contratanteProfissionais = {
   tituloDaAba: "Profissionais da casa · Frila",
   titulo: "Profissionais",
   abrir: "Profissionais",
-  explicacao: "Quem já trabalhou nesta casa, com as contas de todos os turnos daqui.",
+  explicacao: "Quem já teve turno nesta casa, com as contas de todo o histórico daqui.",
   carregando: "Carregando…",
   vazioTitulo: "Ninguém trabalhou aqui ainda",
   vazioMensagem: "Depois do primeiro turno, o histórico de cada profissional aparece aqui.",
