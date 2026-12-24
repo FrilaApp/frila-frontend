@@ -204,7 +204,7 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
           </section>
 
           {podeEnviar ? (
-            <Form ref={formulario} method="post" action="/perfil/foto" encType="multipart/form-data" onSubmit={aoEnviar} noValidate className="flex flex-col gap-3">
+            <Form ref={formulario} method="post" action="/perfil/foto" encType="multipart/form-data" onSubmit={aoEnviar} noValidate data-avisa-sem-internet className="flex flex-col gap-3">
               <label className="flex flex-col gap-2 font-semibold" htmlFor="foto">
                 {midia ? t.trocar : t.escolher}
                 <input

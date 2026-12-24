@@ -7,6 +7,7 @@ import "./navegadores.css";
 import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
 import { comecarNoNavegador } from "./pwa/navegador";
+import { AvisoSemInternet, segurarQuedaDaRede } from "./pwa/sem-internet";
 import "./letra-grande.css";
 import { lerAparencia } from "./servidor/aparencia";
 import { middlewareDeSessao } from "./servidor/middleware-de-sessao";
@@ -17,6 +18,9 @@ const IMAGEM_DE_COMPARTILHAMENTO = "https://frilabr.com/app/og-1200x630.png";
 
 // A sessão é decidida aqui, uma vez por pedido, para todas as rotas.
 export const middleware: Route.MiddlewareFunction[] = [middlewareDeSessao];
+
+// Só no navegador: envio que cai no meio não derruba a tela.
+export const clientMiddleware: Route.ClientMiddlewareFunction[] = [segurarQuedaDaRede];
 
 export function loader({ request }: Route.LoaderArgs) {
   return { aparencia: lerAparencia(request) };
@@ -61,6 +65,7 @@ export default function App() {
   useEffect(() => comecarNoNavegador(), []);
   return (
     <>
+      <AvisoSemInternet />
       <AvisoDoNavegadorEmbutido />
       <Outlet />
     </>
