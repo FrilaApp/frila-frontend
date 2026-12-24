@@ -9,8 +9,6 @@ export type CondicoesPublicas = {
   chamadaDireta: boolean;
   /** Equipe de confiança (paridade 3.9): ainda não existe na web. */
   equipe: false;
-  /** Exclusão de conta pela web (paridade 2.11): ainda não existe. */
-  exclusaoNaWeb: false;
   /** O `url_da_loja` da linha "ios" da configuração; sem ela, o botão não aparece (nada fixo no código). */
   linkDaAppStore: string | null;
 };
@@ -20,7 +18,6 @@ export function condicoesPublicas(leitura: LeituraDaConfiguracao, linkDaAppStore
   return {
     chamadaDireta: recursos?.chamada_direta === true && recursos.busca_profissionais === true,
     equipe: false,
-    exclusaoNaWeb: false,
     linkDaAppStore: linkDaAppStore && /^https:\/\/apps\.apple\.com\//.test(linkDaAppStore) ? linkDaAppStore : null,
   };
 }
