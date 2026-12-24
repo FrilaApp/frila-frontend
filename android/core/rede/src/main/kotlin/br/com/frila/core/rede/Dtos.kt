@@ -1,5 +1,6 @@
 package br.com.frila.core.rede
 
+import br.com.frila.core.dominio.regra.motivoSemDadoDeSaude
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -853,14 +854,22 @@ data class PosicaoNoPainelDto(
     @SerialName("cancelamento") val cancelamento: CancelamentoDaPosicaoDto? = null,
 )
 
-/** Por que uma posição que tinha profissional foi cancelada (schema `CancelamentoDaPosicao`, RN12). */
+/**
+ * Por que uma posição que tinha profissional foi cancelada (schema `CancelamentoDaPosicao`, RN12). O [motivo] é o que a casa lê e nunca traz
+ * o antigo "Problema de saúde": a troca é feita aqui, ao nascer, para o que vem do servidor, o que estiver guardado e o que se copia. É `var`
+ * só por isso; ninguém mais o muda.
+ */
 @Serializable
 data class CancelamentoDaPosicaoDto(
     @SerialName("causa") val causa: String,
     @SerialName("falta") val falta: Boolean,
-    @SerialName("motivo") val motivo: String? = null,
+    @SerialName("motivo") var motivo: String? = null,
     @SerialName("cancelada_em") val canceladaEm: String,
-)
+) {
+    init {
+        motivo = motivoSemDadoDeSaude(motivo)
+    }
+}
 
 /** Corpo de `POST /rest/v1/rpc/confirmar_checkin_manual` (RF13/RN22): o turno cujo check-in manual a casa confirma. */
 @Serializable

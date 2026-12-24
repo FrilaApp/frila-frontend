@@ -35,6 +35,28 @@ object TextosTurnoDoContratante {
     const val CONFIRMANDO = "Confirmando…"
     const val VERIFICADA = "Presença verificada"
     const val NAO_VERIFICADA = "Presença não verificada"
+
+    /** A posição cancelada, com os textos do iOS (`TelaTurnoDoContratante.swift`, `TextosDoAcompanhamento`). */
+    const val SELO_CANCELADA = "Cancelada"
+    const val CANCELAMENTO = "Cancelamento"
+    const val POSICAO_CANCELADA = "Esta posição foi cancelada."
+    const val CONTOU_FALTA = "Contou como falta para o profissional."
+    const val NAO_CONTOU_FALTA = "Não contou como falta."
+    const val MOTIVO_DO_CANCELAMENTO = "Motivo: %s"
+    const val CANCELADA_EM = "Cancelada em %s."
+    /** O profissional desistiu enquanto a casa cancelava: a folha fecha e a tela diz isto. */
+    const val PROFISSIONAL_DESISTIU = "O profissional cancelou este turno. Você não precisa cancelar."
+    const val NAO_CANCELA_MAIS = "Esta posição não pode mais ser cancelada."
+
+    /** Causa que o app não conhece fica só com [POSICAO_CANCELADA]. */
+    fun causaDoCancelamento(causa: String): String? = when (causa) {
+        "profissional" -> "Cancelado pelo profissional."
+        "estabelecimento" -> "Cancelado pelo estabelecimento."
+        "reabertura_por_atraso" -> "Reabertura por atraso."
+        "no_show_sem_checkin" -> "Turno encerrado sem check-in."
+        else -> null
+    }
+
     const val CONFIRMADA_AGORA = "Presença confirmada."
     const val JA_CONFIRMADA = "Essa presença já estava confirmada."
 
