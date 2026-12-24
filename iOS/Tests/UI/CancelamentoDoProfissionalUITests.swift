@@ -98,6 +98,15 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(detalhes.waitForExistence(timeout: Espera.aparecer))
         // O campo fica abaixo da dobra da folha: rola até ele antes de tocar.
         folha.swipeUp()
+        // Antes de escrever, a pessoa vê que a casa lê o motivo.
+        let quemLe = app.staticTexts["aviso-a-casa-le-o-motivo"]
+        XCTAssertTrue(quemLe.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(quemLe.isHittable, "o aviso está à vista com o campo")
+        XCTAssertLessThanOrEqual(quemLe.frame.maxY, detalhes.frame.minY, "o aviso vem antes do campo")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "desistir-a-casa-le"
+        captura.lifetime = .keepAlways
+        add(captura)
         tocar(detalhes)
         detalhes.typeText("Viagem marcada de última hora")
         esperarHabilitado(confirmar, true)

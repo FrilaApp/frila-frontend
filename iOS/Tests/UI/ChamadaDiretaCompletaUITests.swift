@@ -289,6 +289,13 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         recusar.tap()
         let confirmar = app.buttons["confirmar-recusa-chamada"]
         XCTAssertTrue(confirmar.waitForExistence(timeout: 5), "recusar abre a folha com o motivo opcional")
+        let quemVe = app.staticTexts["aviso-a-casa-ve-o-motivo"]
+        XCTAssertTrue(quemVe.exists && quemVe.isHittable, "antes de escolher, a pessoa sabe que a casa vê o motivo")
+        XCTAssertEqual(quemVe.label, "A casa vê o motivo que você escolher.")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "recusar-a-casa-ve"
+        captura.lifetime = .keepAlways
+        add(captura)
         confirmar.tap()
 
         XCTAssertFalse(app.buttons["aceitar-chamada"].waitForExistence(timeout: 3), "recusada, a chamada não se responde de novo")
