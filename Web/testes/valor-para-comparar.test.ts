@@ -273,6 +273,19 @@ it("escala: cada vaga tem o seu bloco, com a sua função e a sua duração", as
   expect(partes(terceira)).toContain("Seu turno tem 9 horas. A tabela vale para até 7.");
 });
 
+it("escala, com JavaScript: mexer numa vaga não muda o bloco da outra", async () => {
+  servidor();
+  const loaderData = await abrirEscala(argumentos(`/painel/publicar-escala?casa=${CASA}`));
+  const tela = await montar(PublicarEscala, loaderData, { erros: { evento: {}, itens: [{}, {}] }, valores: { nome: "", data: "", itens: [VAGA, VAGA] }, chave: CHAVE, versao: "1" });
+  await tela.mudar("vagas.1.funcao_id", MAITRE);
+  await tela.mudar("vagas.1.fim", "03:00");
+  const [, primeira = "", segunda = ""] = tela.texto().split("Para comparar: ");
+  expect(primeira).toMatch(/^garçom em serviço/);
+  expect(primeira).not.toContain("Seu turno tem");
+  expect(segunda).toMatch(/^maître em serviço.*Seu turno tem 9 horas\. A tabela vale para até 7\./);
+  tela.desmontar();
+});
+
 describe("a leitura da tabela", () => {
   const ler = () => lerValoresParaComparar(api as never, true);
 
