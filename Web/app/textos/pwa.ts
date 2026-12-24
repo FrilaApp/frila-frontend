@@ -44,6 +44,9 @@ export const pwa = {
     instalarPrimeiro: "Instalar na tela de início",
     negado: "Os avisos do Frila estão bloqueados neste navegador. Para ligar, libere as notificações do Frila nos ajustes do navegador ou do aparelho e volte aqui.",
     falhou: "Não deu para ligar os avisos agora. Tente de novo em instantes.",
+    // Repete o nome do botão `tentarDeNovo`: se um mudar, o outro muda.
+    demorou: 'Está demorando para ligar os avisos. Confira a internet e toque em "Tentar de novo".',
+    tentarDeNovo: "Tentar de novo",
     // Todo push da web v1 mostra só este texto (decisão do O2, 17/11): o conteúdo aparece ao abrir o Frila com a sessão.
     // TEXTO PROVISÓRIO: o mesmo neutro do iOS (VinculoDoPush.swift); o final é do Fabrício.
     neutroTitulo: "Nova notificação do Frila",

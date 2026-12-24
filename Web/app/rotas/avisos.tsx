@@ -13,6 +13,9 @@ import type { Route } from "./+types/avisos";
 
 const t = textos.pwa.avisos;
 
+/** Do toque (ou da permissão dada) até o aparelho registrado. Sem isto, com o Firebase calado, "Ligando…" não acabava. */
+const PRAZO_PARA_LIGAR_MS = 20_000;
+
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
@@ -47,11 +50,15 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   const plataforma = usePlataforma();
   const fetcher = useFetcher<typeof action>();
   const [estado, setEstado] = useState<EstadoDosAvisos | null>(null);
-  const [falhou, setFalhou] = useState(false);
+  const [falha, setFalha] = useState<"falhou" | "demorou" | null>(null);
   const [ocupado, setOcupado] = useState(false);
   // Só renova uma vez por visita.
   const renovou = useRef(false);
   const enviou = useRef(false);
+  // Cada tentativa tem um número: a que passou do prazo não vale mais, mesmo que o token chegue depois.
+  const tentativa = useRef(0);
+  const prazo = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(prazo.current), []);
 
   useEffect(() => {
     if (!plataforma) return;
@@ -68,15 +75,19 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     }
     if (!enviou.current) return;
     enviou.current = false;
+    clearTimeout(prazo.current);
     setOcupado(false);
     // Sem resposta: a rede caiu no meio do envio.
-    if (!fetcher.data?.ok) setFalhou(true);
+    setFalha(fetcher.data?.ok ? null : "falhou");
   }, [fetcher.state, fetcher.data]);
 
   async function registrar() {
     if (!config) return;
     renovou.current = true;
-    setFalhou(false);
+    const renovando = estado === "ligado";
+    const esta = ++tentativa.current;
+    clearTimeout(prazo.current);
+    setFalha(null);
     setOcupado(true);
     try {
       // O pedido de permissão tem de sair do toque (o iPhone recusa fora dele).
@@ -85,12 +96,23 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
         setEstado(Notification.permission === "denied" ? "negado" : "desligado");
         return;
       }
+      prazo.current = setTimeout(() => {
+        tentativa.current++;
+        setOcupado(false);
+        // Na renovação, os avisos já estão ligados: não há o que tentar de novo.
+        if (!renovando) setFalha("demorou");
+      }, PRAZO_PARA_LIGAR_MS);
       const { tirarToken } = await import("../pwa/token-do-push");
       const token = await tirarToken(config);
+      if (esta !== tentativa.current) return;
+      // Aqui, e não só ao ver o envio andando: uma resposta muito rápida pularia essa etapa, e o prazo ficaria correndo.
+      enviou.current = true;
       fetcher.submit({ intencao: "ligar", token_fcm: token }, { method: "post" });
     } catch {
+      if (esta !== tentativa.current) return;
+      clearTimeout(prazo.current);
       setOcupado(false);
-      setFalhou(true);
+      setFalha("falhou");
     }
   }
 
@@ -135,7 +157,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
           <p>{t.desligados}</p>
           <p>
             <button type="button" disabled={ocupado} onClick={() => void registrar()} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
-              {ocupado ? t.ligando : t.ligar}
+              {ocupado ? t.ligando : falha === "demorou" ? t.tentarDeNovo : t.ligar}
             </button>
           </p>
         </>
@@ -152,7 +174,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
           </p>
         </>
       ) : null}
-      {falhou ? <p role="alert">{t.falhou}</p> : null}
+      {falha ? <p role="alert">{t[falha]}</p> : null}
 
       <p>
         <Link to="/" className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">
