@@ -139,6 +139,40 @@ describe("profissionais da casa: as contas de cada pessoa", () => {
     expect(linhas[0]?.chamaria).toEqual({ resposta: false, positivas: 1, total: 2 });
   });
 
+  it("cumprido é só o que tem presença verificada, como no perfil; o resto que acabou aparece à parte", () => {
+    const de = (estado: "confirmada" | "cumprida", inicio: string, verificacao: string, mudancas: Partial<TurnoDaCasa> = {}) => ({ ...turno(ANA, estado, inicio), verificacao, ...mudancas }) as TurnoDaCasa;
+    const somarOs = (...turnos: TurnoDaCasa[]) => somarPorProfissional(turnos, null, null, AGORA)[0];
+    expect(somarOs(de("cumprida", "2026-12-20T22:00:00Z", "verificado"), de("cumprida", "2026-12-23T22:00:00Z", "pendente"), de("cumprida", "2026-12-10T22:00:00Z", "nao_verificado"))).toMatchObject({
+      cumpridos: 1, aguardando: 1, semPresenca: 1, ultimo: { dia: "20/12/2026" },
+    });
+    // Acabou há pouco e o agendador ainda não rodou: o estado segue "confirmada", mas o turno não some da tela.
+    expect(somarOs(de("confirmada", "2026-12-24T06:00:00Z", "verificado"))).toMatchObject({ cumpridos: 1, aguardando: 0, emAndamento: null, proximos: null });
+    expect(somarOs(de("confirmada", "2026-12-24T06:00:00Z", "pendente"))).toMatchObject({ cumpridos: 0, aguardando: 1, emAndamento: null, proximos: null });
+    // Em andamento e futuro ainda não são contados, nem com a presença já verificada.
+    expect(somarOs(de("confirmada", "2026-12-24T10:00:00Z", "verificado"), de("confirmada", "2026-12-26T10:00:00Z", "pendente"))).toMatchObject({ cumpridos: 0, aguardando: 0, semPresenca: 0 });
+    // Saiu antes do fim com a presença verificada: já cumpriu.
+    expect(somarOs(de("confirmada", "2026-12-24T10:00:00Z", "verificado", { checkout_em: "2026-12-24T11:30:00Z" }))).toMatchObject({ cumpridos: 1, emAndamento: null });
+  });
+
+  it("a página mostra os turnos sem confirmação embaixo dos cumpridos", async () => {
+    servidor({ "/rpc/meus_turnos": ok([{ ...turno(ANA, "cumprida", "2026-12-23T22:00:00Z"), verificacao: "pendente" }, { ...turno(ANA, "cumprida", "2026-12-10T22:00:00Z"), verificacao: "nao_verificado" }]) });
+    const pagina = await tela();
+    expect(pagina).toContain(t.aguardando.replace("{n}", "1"));
+    expect(pagina).toContain(t.semPresenca.replace("{n}", "1"));
+  });
+
+  it("histórico que estoura o prazo: diz que é grande e não oferece tentar de novo", async () => {
+    const semTempo = async (rota: string) => {
+      if (rota === "/rpc/meus_turnos") throw new DOMException("prazo", "TimeoutError");
+      return rota === "/rpc/meus_estabelecimentos" ? ok(casas) : ok([]);
+    };
+    api.GET.mockImplementation(semTempo as never);
+    const pagina = await tela();
+    expect(pagina).toContain(t.erros.demorou);
+    expect(pagina).not.toContain(t.tentarDeNovo);
+    expect(pagina).not.toContain(t.vazioTitulo);
+  });
+
   it("turno em andamento aparece como em andamento, e não como próximo; o que já acabou, em nenhum", () => {
     const somarUm = (inicio: string, mudancas: Partial<TurnoDaCasa> = {}) => somarPorProfissional([{ ...turno(ANA, "confirmada", inicio), ...mudancas }], new Set(), new Set(), AGORA)[0];
     // AGORA é 12h UTC e o turno dura 5 horas.

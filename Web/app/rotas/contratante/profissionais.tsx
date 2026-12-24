@@ -44,7 +44,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const daEquipe = equipe.estado === "ok" ? new Set(equipe.membros.map((membro) => membro.id)) : null;
   const bloqueados = bloqueios.estado === "ok" ? new Set(bloqueios.bloqueios.map((bloqueio) => bloqueio.alvo_id)) : null;
   return {
-    estado: turnos.estado,
+    estado: turnos.estado !== "ok" && turnos.demorou ? ("demorou" as const) : turnos.estado,
     casa: { id: casa.id, nome: casa.nome },
     // O endereço pediu uma casa que não é da conta: a tela mostra a primeira, e avisa.
     casaNaoEncontrada: pedida !== null && pedida !== casa.id,
@@ -89,6 +89,8 @@ function textosDa(linha: ProfissionalDaCasa) {
   return {
     funcoes: linha.funcoes.join(", "),
     cumpridos: String(linha.cumpridos),
+    // Embaixo do número: o que acabou e não conta (ainda) como cumprido, para nenhum turno sumir da conta.
+    semConfirmar: [linha.aguardando ? preencher(t.aguardando, { n: linha.aguardando }) : null, linha.semPresenca ? preencher(t.semPresenca, { n: linha.semPresenca }) : null].filter(Boolean).join(" · "),
     ultimo: ultimo ? preencher(t.ultimo, { dia: ultimo.dia, funcao: ultimo.funcao }) : t.semUltimo,
     faltas: String(linha.faltas),
     chamaria: chamaria ? (chamaria.resposta ? t.sim : t.nao) : t.semResposta,
@@ -142,7 +144,10 @@ function Tabela({ linhas, casaId, filtros, volta }: { linhas: ProfissionalDaCasa
                 <Nome linha={linha} volta={volta} />
               </th>
               <td className="p-2">{texto.funcoes}</td>
-              <td className="p-2">{texto.cumpridos}</td>
+              <td className="p-2">
+                {texto.cumpridos}
+                {texto.semConfirmar ? <span className="block text-tinta-suave">{texto.semConfirmar}</span> : null}
+              </td>
               <td className="p-2">{texto.ultimo}</td>
               <td className="p-2">{texto.faltas}</td>
               <td className="p-2">
@@ -165,7 +170,7 @@ function Cartoes({ linhas, volta }: { linhas: ProfissionalDaCasa[]; volta: strin
       {linhas.map((linha) => {
         const texto = textosDa(linha);
         const campos = [
-          [t.colunas.cumpridos, texto.cumpridos],
+          [t.colunas.cumpridos, texto.semConfirmar ? `${texto.cumpridos} · ${texto.semConfirmar}` : texto.cumpridos],
           [t.colunas.ultimo, texto.ultimo],
           [t.colunas.faltas, texto.faltas],
           [t.colunas.chamaria, texto.respostas ? `${texto.chamaria} · ${texto.respostas}` : texto.chamaria],

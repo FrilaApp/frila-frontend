@@ -34,6 +34,8 @@ export const contratanteProfissionais = {
   },
   ultimo: "{dia} · {funcao}",
   semUltimo: "Nenhum cumprido",
+  aguardando: "{n} aguardando confirmação",
+  semPresenca: "{n} sem presença confirmada",
   sim: "Sim",
   nao: "Não",
   semResposta: "Sem resposta",
@@ -54,5 +56,6 @@ export const contratanteProfissionais = {
   erros: {
     sem_permissao: "Você não faz mais parte desta casa.",
     indisponivel: "Não foi possível carregar os profissionais. Tente novamente.",
+    demorou: "O histórico desta casa é grande e não deu tempo de carregar. Se acontecer de novo mais tarde, escreva para suporte@frilabr.com.",
   },
 } as const;
