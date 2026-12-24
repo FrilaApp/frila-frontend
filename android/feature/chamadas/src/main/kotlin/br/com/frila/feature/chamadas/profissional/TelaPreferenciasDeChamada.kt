@@ -134,7 +134,7 @@ fun ConteudoPreferenciasDeChamada(
             when {
                 tela.carregando -> EstadoCarregando(mensagem = TextosChamadaProfissional.CARREGANDO)
                 !tela.carregou -> ErroDeCargaChamada(
-                    mensagem = tela.erro ?: TextosChamadaProfissional.ERRO,
+                    mensagem = tela.erro ?: TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_CARREGAR,
                     aoTentarNovamente = aoTentarNovamente,
                 )
                 else -> Formulario(

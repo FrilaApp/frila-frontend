@@ -99,7 +99,7 @@ export async function action({ context, request }: Route.ActionArgs) {
 
   const exclusao = await excluirContaDaSessao(funcoesDoUsuario(sessao.acesso), authDesteAmbiente(), sessao.acesso);
   if (!exclusao.ok) return falhou(exclusao.motivo);
-  throw redirect("/entrar", { headers: cabecalhosDaContaExcluida(request) });
+  throw redirect("/entrar", { headers: cabecalhosDaContaExcluida(request, exclusao.turnosCancelados) });
 }
 
 /** Só com JavaScript: o envio é o mesmo, e a tela fica sabendo quando o servidor mandou a pessoa à Apple. */

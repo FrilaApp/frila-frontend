@@ -43,7 +43,8 @@ private const val ROTULO_CARREGANDO = "Carregando\u2026"
  */
 @Composable
 fun EstadoCarregando(modifier: Modifier = Modifier, mensagem: String? = null) {
-    val frase = mensagem?.takeIf { it.isNotBlank() }
+    // Com as animações do aparelho desligadas o anel fica parado e quase some: a frase aparece escrita (T55).
+    val frase = mensagem?.takeIf { it.isNotBlank() } ?: ROTULO_CARREGANDO.takeIf { !animacoesAtivadas() }
     Column(
         modifier = modifier
             .fillMaxWidth()
