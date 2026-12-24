@@ -583,7 +583,7 @@ struct TelaTurnoDoContratante: View {
                 .accessibilityIdentifier("cartao-avaliacao-turno")
             }
         } else if let liberacao = viewModel.liberacaoDaAvaliacao(turno) {
-            AvisoFrila(verbatim: TextosDoProfissional.Avaliacao.liberaAs(formatador.hora(liberacao)), tom: .informativo)
+            AvisoFrila(verbatim: TextosDoProfissional.Avaliacao.libera(em: liberacao), tom: .informativo)
                 .accessibilityIdentifier("aviso-avaliacao-libera")
         }
     }

@@ -531,6 +531,15 @@ struct AvaliacaoLiberaNoHorarioDoProfissionalTests {
         #expect(!vm.podeAvaliar)
     }
 
+    @Test("O aviso de espera diz só a hora quando é hoje, e a data quando é outro dia")
+    func avisoComAData() {
+        let fim = agora.addingTimeInterval(2 * 3_600)
+        #expect(TextosDoProfissional.Avaliacao.libera(em: fim, agora: agora) == "A avaliação libera às 07:00")
+        #expect(TextosDoProfissional.Avaliacao.libera(em: fim, agora: agora.addingTimeInterval(-14 * 86_400)) == "A avaliação libera em 15/01/2027 às 07:00")
+        // 23:59 da véspera em São Paulo já é outro dia, embora faltem poucas horas.
+        #expect(TextosDoProfissional.Avaliacao.libera(em: fim, agora: agora.addingTimeInterval(-5 * 3_600 - 60)) == "A avaliação libera em 15/01/2027 às 07:00")
+    }
+
     @Test("Um segundo antes do fim ainda espera")
     func umSegundoAntes() throws {
         let fim = agora.addingTimeInterval(2 * 3_600)
