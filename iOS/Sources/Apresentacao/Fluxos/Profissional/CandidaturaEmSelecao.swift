@@ -597,7 +597,7 @@ struct CartaoDaCandidatura: View {
                 .fixedSize(horizontal: false, vertical: true)
             LinhaDeQuandoDaVaga(periodo: candidatura.vaga.periodo)
             FrilaLinhaDeDado(icone: "mappin.and.ellipse") {
-                Text(verbatim: candidatura.vaga.local)
+                Text(verbatim: DadoRemovido.endereco(candidatura.vaga.local))
             }
             Text(verbatim: formatador.dinheiro(candidatura.vaga.valor))
                 .font(FrilaTipo.valorEmDestaque)

@@ -662,7 +662,7 @@ public struct TelaMinhasVagas: View {
                 .foregroundStyle(FrilaCor.texto)
                 .fixedSize(horizontal: false, vertical: true)
             FrilaLinhaDeDado(icone: "calendar") { Text(verbatim: periodo(vaga.vaga.periodo)) }
-            FrilaLinhaDeDado(icone: "mappin.and.ellipse") { Text(verbatim: vaga.vaga.local) }
+            FrilaLinhaDeDado(icone: "mappin.and.ellipse") { Text(verbatim: DadoRemovido.endereco(vaga.vaga.local)) }
             FrilaLinhaDeDado(icone: "banknote") {
                 Text(verbatim: formatador.dinheiro(vaga.vaga.valor)).font(FrilaTipo.rotuloSecundario)
             }
@@ -952,7 +952,7 @@ private struct TelaDetalheVagaContratante: View {
                              + Text(verbatim: " ")
                              + Text("por pessoa", bundle: bundleApresentacao).foregroundStyle(FrilaCor.textoSecundario))
                         }
-                        FrilaLinhaDeDado(icone: "mappin.and.ellipse") { Text(verbatim: vaga.vaga.local) }
+                        FrilaLinhaDeDado(icone: "mappin.and.ellipse") { Text(verbatim: DadoRemovido.endereco(vaga.vaga.local)) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .cartaoFrila()

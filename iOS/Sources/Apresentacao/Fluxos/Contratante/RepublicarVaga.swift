@@ -421,8 +421,8 @@ public struct TelaRepublicarVaga: View {
             }
             FrilaLinhaDeDado(icone: "mappin.and.ellipse") {
                 Text(verbatim: original.vaga.regiaoAdministrativa.isEmpty
-                     ? original.vaga.local
-                     : "\(original.vaga.local), \(original.vaga.regiaoAdministrativa)")
+                     ? DadoRemovido.endereco(original.vaga.local)
+                     : "\(DadoRemovido.endereco(original.vaga.local)), \(original.vaga.regiaoAdministrativa)")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
