@@ -2,7 +2,7 @@ import { Link, redirect } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada } from "../../servidor/contratante/chamadas";
-import { lerPainel, porSituacao, vagasParaATela } from "../../servidor/contratante/painel";
+import { lerPainel, porSituacao, type Situacao, type VagaNaTela, vagasParaATela } from "../../servidor/contratante/painel";
 import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
@@ -53,6 +53,67 @@ const MENSAGEM = {
 } as const;
 
 const classeDoBotao = "inline-flex min-h-12 items-center justify-center rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao";
+
+const classeDoSumario = "flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 [&::-webkit-details-marker]:hidden";
+
+/** O que já passou nasce recolhido: o número do grupo fica à vista, e o toque abre. */
+const RECOLHIDAS: ReadonlySet<Situacao> = new Set(["encerrada", "cancelada"]);
+const VAGAS_A_VISTA = 10;
+
+type PorChamada = Extract<Route.ComponentProps["loaderData"], { estado: "ok" }>["porChamada"];
+
+/** As primeiras à vista e o resto num `<details>`, que abre sem JavaScript. Candidato esperando no resto é dito antes de abrir. */
+function ListaDeVagas({ vagas, casaId, porChamada }: { vagas: VagaNaTela[]; casaId: string; porChamada: PorChamada }) {
+  const lista = (quais: VagaNaTela[]) => (
+    <ul className="flex flex-col gap-3">
+      {quais.map((vaga) => (
+        <CartaoDaVaga key={vaga.id} vaga={vaga} casaId={casaId} porChamada={porChamada} />
+      ))}
+    </ul>
+  );
+  const resto = vagas.slice(VAGAS_A_VISTA);
+  const candidatos = resto.reduce((soma, vaga) => soma + vaga.candidatosPendentes, 0);
+  return (
+    <>
+      {lista(vagas.slice(0, VAGAS_A_VISTA))}
+      {resto.length > 0 ? (
+        <details className="group/mais">
+          <summary className={classeDoSumario}>
+            <span className="font-semibold underline underline-offset-4 group-open/mais:hidden">{preencher(t.verMais, { n: resto.length })}</span>
+            <span className="hidden font-semibold underline underline-offset-4 group-open/mais:inline">{t.verMenos}</span>
+            {candidatos > 0 ? <span>{preencher(t.candidatos, { n: candidatos })}</span> : null}
+          </summary>
+          <div className="pt-3">{lista(resto)}</div>
+        </details>
+      ) : null}
+    </>
+  );
+}
+
+function CartaoDaVaga({ vaga, casaId, porChamada }: { vaga: VagaNaTela; casaId: string; porChamada: PorChamada }) {
+  return (
+    <li className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
+      <p className="flex flex-wrap items-baseline justify-between gap-2">
+        <Link to={`/painel/vagas/${vaga.id}?casa=${casaId}`} className="-my-2 py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
+          {vaga.funcao}
+        </Link>
+        <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.rotulo]}</span>
+      </p>
+      <p>
+        {vaga.dia} · {vaga.horario} · {vaga.valor}
+      </p>
+      {vaga.estado === "cancelada" || ((vaga.posicoes === 0 || (vaga.naoOferecida && vaga.ocupadas === 0)) && !vaga.soPorChamada) ? null : (
+        <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(porChamada[vaga.id] ?? null, vaga.saida) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
+      )}
+      {vaga.soPorChamada && oQueFazerSemNinguem(porChamada[vaga.id] ?? null) ? <p>{oQueFazerSemNinguem(porChamada[vaga.id] ?? null)}</p> : null}
+      {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
+      {fraseForaDeOferta(vaga) ? <p>{fraseForaDeOferta(vaga)}</p> : null}
+      {vaga.buscaEncerrada && vaga.estado !== "cancelada" ? <p>{t.buscaEncerrada}</p> : null}
+      {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
+      {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}
+    </li>
+  );
+}
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
@@ -116,37 +177,29 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
       </Link>
 
       {grupos.length === 0 ? <p>{t.vazio}</p> : null}
-      {grupos.map((grupo) => (
-        <section key={grupo.situacao} className="flex flex-col gap-3" aria-labelledby={`situacao-${grupo.situacao}`}>
-          <h2 id={`situacao-${grupo.situacao}`} className="font-titulo text-xl font-bold">
-            {t.situacao[grupo.situacao]} ({grupo.vagas.length})
+      {grupos.map(({ situacao, vagas }) => {
+        const titulo = (
+          <h2 id={`situacao-${situacao}`} className="font-titulo text-xl font-bold">
+            {t.situacao[situacao]} ({vagas.length})
           </h2>
-          <ul className="flex flex-col gap-3">
-            {grupo.vagas.map((vaga) => (
-              <li key={vaga.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
-                <p className="flex flex-wrap items-baseline justify-between gap-2">
-                  <Link to={`/painel/vagas/${vaga.id}?casa=${casa.id}`} className="-my-2 py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
-                    {vaga.funcao}
-                  </Link>
-                  <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.rotulo]}</span>
-                </p>
-                <p>
-                  {vaga.dia} · {vaga.horario} · {vaga.valor}
-                </p>
-                {vaga.estado === "cancelada" || ((vaga.posicoes === 0 || (vaga.naoOferecida && vaga.ocupadas === 0)) && !vaga.soPorChamada) ? null : (
-                  <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(porChamada[vaga.id] ?? null, vaga.saida) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
-                )}
-                {vaga.soPorChamada && oQueFazerSemNinguem(porChamada[vaga.id] ?? null) ? <p>{oQueFazerSemNinguem(porChamada[vaga.id] ?? null)}</p> : null}
-                {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
-                {fraseForaDeOferta(vaga) ? <p>{fraseForaDeOferta(vaga)}</p> : null}
-                {vaga.buscaEncerrada && vaga.estado !== "cancelada" ? <p>{t.buscaEncerrada}</p> : null}
-                {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
-                {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+        );
+        const lista = <ListaDeVagas vagas={vagas} casaId={casa.id} porChamada={porChamada} />;
+        return RECOLHIDAS.has(situacao) ? (
+          <details key={situacao} className="group/situacao">
+            <summary className={classeDoSumario}>
+              {titulo}
+              <span className="font-semibold underline underline-offset-4 group-open/situacao:hidden">{t.mostrar}</span>
+              <span className="hidden font-semibold underline underline-offset-4 group-open/situacao:inline">{t.esconder}</span>
+            </summary>
+            <div className="flex flex-col gap-3 pt-3">{lista}</div>
+          </details>
+        ) : (
+          <section key={situacao} className="flex flex-col gap-3" aria-labelledby={`situacao-${situacao}`}>
+            {titulo}
+            {lista}
+          </section>
+        );
+      })}
 
       {outrasCasas.length > 0 ? (
         <nav aria-label={t.trocarDeCasa} className="flex flex-col gap-2">
