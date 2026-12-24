@@ -888,4 +888,50 @@ class TelaMeusTurnosTest {
             compose.onAllNodesWithTag("local-do-turno-t1", useUnmergedTree = true).assertCountEquals(0)
         }
     }
+
+    private fun mostrar(json: String, checkin: CheckinViewModel = criarCheckin("t1")): MeusTurnosViewModel {
+        val viewModel = criarViewModel("[$json]")
+        runBlocking { viewModel.carregar().join() }
+        compose.setContent {
+            FrilaTheme {
+                TelaMeusTurnos(viewModel = viewModel, criarCheckinViewModel = { checkin }, relogio = { Instant.parse("2026-11-01T20:45:00Z") })
+            }
+        }
+        compose.waitForIdle()
+        return viewModel
+    }
+
+    @Test
+    fun `com a presenca confirmada, cancelar o turno nao aparece (D41)`() {
+        mostrar(turnoComCheckinJson("t1", "manual", "verificado", checkinConfirmadoEm = "2026-11-01T20:58:00Z"))
+
+        compose.onNodeWithText("Check-in manual confirmado").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
+    }
+
+    @Test
+    fun `depois da saida, cancelar o turno nao aparece (D41)`() {
+        val json = turnoComCheckinJson("t1", "manual", "verificado", checkinConfirmadoEm = "2026-11-01T20:58:00Z")
+            .replace("\"checkout_em\": null", "\"checkout_em\": \"2026-11-01T20:59:00Z\"")
+        mostrar(json)
+
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
+    }
+
+    @Test
+    fun `saida registrada com a presenca pendente tambem tira o cancelar (D41)`() {
+        mostrar(
+            turnoComCheckinJson("t1", "manual", "pendente")
+                .replace("\"checkout_em\": null", "\"checkout_em\": \"2026-11-01T20:59:00Z\""),
+        )
+
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
+    }
+
+    @Test
+    fun `chegada ainda pendente continua podendo cancelar (D41)`() {
+        mostrar(turnoComCheckinJson("t1", "manual", "pendente"))
+
+        compose.onNodeWithText("Cancelar turno").assertExists()
+    }
 }

@@ -420,7 +420,13 @@ private fun CartaoDoTurno(
         }
         SecaoDeAvaliacao(turno = turno, liberaEm = liberaEm.takeUnless { liberacaoPassou }, aoAbrirAvaliacao = aoAbrirAvaliacao)
 
-        val podeCancelar = contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta
+        // Com a presença confirmada ou a saída registrada, o servidor recusa: o turno viraria falta de quem foi. Chegada pendente ainda cancela.
+        val presencaConfirmada = comprovante?.tipoVerificacao == TipoVerificacaoCheckin.GEOLOCALIZADO ||
+            comprovante?.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_CONFIRMADO
+        val saiu = turno.checkoutEm != null || estadoCheckin?.checkout == StatusCheckout.REGISTRANDO ||
+            estadoCheckin?.checkout == StatusCheckout.NA_FILA || estadoCheckin?.checkout == StatusCheckout.FEITO
+        val podeCancelar = !presencaConfirmada && !saiu &&
+            (contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta)
         val casaId = turno.contraparteId
         val podeDenunciar = aoDenunciarEstabelecimento != null && casaId != null
         if (podeCancelar || podeDenunciar || aoPedirSuporte != null || estabelecimentoBloqueado) {

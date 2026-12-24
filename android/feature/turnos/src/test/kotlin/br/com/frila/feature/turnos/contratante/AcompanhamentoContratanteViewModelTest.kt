@@ -91,6 +91,25 @@ class AcompanhamentoContratanteViewModelTest {
         }
     }
 
+    @Test fun `com a presenca verificada a casa nao cancela, e com a chegada pendente ainda cancela (D41)`() {
+        fun tela(verificacao: String) = AcompanhamentoContratanteViewModel(
+            contexto().copy(posicaoId = "posicao", estadoDaPosicao = "confirmada", checkinTipo = "manual", verificacao = verificacao),
+            { error("não confirma") }, CoroutineScope(Dispatchers.Unconfined), cancelar = { _, _ -> error("não cancela") },
+            relogio = { Instant.EPOCH })
+        assertFalse(tela("verificado").estado.value.podeCancelar)
+        assertTrue(tela("pendente").estado.value.podeCancelar)
+    }
+
+    @Test fun `recusa por presenca confirmada diz o motivo a casa (D41)`() = runBlocking {
+        val vm = AcompanhamentoContratanteViewModel(contexto().copy(posicaoId = "posicao", estadoDaPosicao = "confirmada"),
+            { error("não confirma") }, CoroutineScope(Dispatchers.Unconfined),
+            cancelar = { _, _ -> throw ErroDaApi(CodigoErroAPI.POSICAO_NAO_CANCELAVEL, "posicao_nao_cancelavel", "presenca_confirmada", "x") },
+            relogio = { Instant.EPOCH })
+        vm.pedirCancelamento(); vm.confirmarCancelamento("Imprevisto")!!.join()
+        assertEquals(TextosTurnoDoContratante.CANCELAR_PRESENCA_CONFIRMADA, vm.estado.value.avisoDoCancelamento)
+        assertFalse(vm.estado.value.podeCancelar)
+    }
+
     @Test fun `dois toques com cancelamento em voo fazem uma chamada`() = runBlocking {
         val retorno = kotlinx.coroutines.CompletableDeferred<br.com.frila.core.dominio.modelo.ResultadoCancelamento>()
         var envios = 0

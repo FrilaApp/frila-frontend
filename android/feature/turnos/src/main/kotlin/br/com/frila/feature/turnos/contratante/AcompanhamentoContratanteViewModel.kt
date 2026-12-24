@@ -155,8 +155,10 @@ data class EstadoTurnoDoContratante(
     val avaliacaoNaFila: Boolean? = null,
     val agora: () -> Instant = Instant::now,
 ) {
+    /** Com a presença confirmada o servidor recusa o cancelamento (`presenca_confirmada`): o botão nem aparece. */
     val podeCancelar: Boolean
         get() = cancelamentoDisponivel && contexto.posicaoId != null && contexto.estadoDaPosicao == "confirmada" &&
+            presenca != PresencaDoTurno.VERIFICADA &&
             contexto.fim?.isAfter(agora()) == true && !cancelando && !reabrindo && !enviando &&
             !cancelamentoNaFila && !cancelamentoRecusado && cancelamento == null
 
@@ -385,9 +387,13 @@ class AcompanhamentoContratanteViewModel(
                 }
                 donaDoBloqueio(conta)
                 val definitiva = (erro as? ErroDaApi)?.codigo?.recusaDefinitivaDeCancelamento == true
+                val jaTrabalhou = (erro as? ErroDaApi)?.detalhes == "presenca_confirmada"
                 _estado.update { it.copy(cancelando = false, cancelamentoRecusado = true,
-                    avisoDoCancelamento = if (definitiva) "Não foi possível cancelar a posição. Atualize a tela e tente de novo."
-                    else "Não deu para confirmar o cancelamento. Atualize a tela para ver se a posição foi cancelada.") }
+                    avisoDoCancelamento = when {
+                        jaTrabalhou -> TextosTurnoDoContratante.CANCELAR_PRESENCA_CONFIRMADA
+                        definitiva -> "Não foi possível cancelar a posição. Atualize a tela e tente de novo."
+                        else -> "Não deu para confirmar o cancelamento. Atualize a tela para ver se a posição foi cancelada."
+                    }) }
                 // Resultado incerto: o servidor pode ter gravado. Relê o painel já, para a tela se resolver sem sair e voltar.
                 if (!definitiva) relerAposCancelamento(conta)
             }

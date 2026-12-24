@@ -366,6 +366,8 @@ class MeusTurnosViewModel(
                         ),
                     )
                 }
+                // O turno mudou no servidor: relê para o cartão atrás do aviso não oferecer o cancelamento de novo.
+                if (erro.codigo == CodigoErroAPI.POSICAO_NAO_CANCELAVEL) atualizarSemPiscar().join()
             } catch (erro: CancellationException) {
                 throw erro
             } catch (_: Exception) {
@@ -432,7 +434,12 @@ class MeusTurnosViewModel(
 
     private fun mensagemDeErroCancelamento(erro: ErroDaApi): String = when (erro.codigo) {
         CodigoErroAPI.POSICAO_NAO_CANCELAVEL ->
-            "Este turno não pode mais ser cancelado. Atualize a tela para ver como ele está."
+            if (erro.detalhes == "presenca_confirmada") {
+                "Este turno não pode mais ser cancelado, porque a sua presença já foi confirmada ou a sua saída já foi registrada. " +
+                    "Se houve um problema, volte e toque em \"Pedir ajuda com o turno\"."
+            } else {
+                "Este turno não pode mais ser cancelado. Volte para ver como ele está."
+            }
         CodigoErroAPI.CAMPO_INVALIDO, CodigoErroAPI.CAMPO_OBRIGATORIO ->
             "O motivo não foi aceito. Revise o texto e tente novamente."
         CodigoErroAPI.SEM_REDE -> "Sem conexão. O cancelamento não foi enviado."
