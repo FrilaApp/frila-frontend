@@ -1,6 +1,8 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import type { components } from "../contrato/tipos.gerado";
 import type { Api } from "../servidor/api";
+import { formatarPeriodo } from "../servidor/profissional/formato";
 import {
   bloquearCasa,
   denunciarCasa,
@@ -41,7 +43,30 @@ export type TextosDaModeracao = {
   desbloquear: string;
   desbloqueada: string;
   voltar: string;
+  turnoMarcado: string;
+  verTurno: string;
 };
+
+/** O turno confirmado com quem vai ser bloqueado, que o bloqueio não cancela. */
+export type TurnoMarcado = { periodo: string; endereco: string } | null;
+
+/**
+ * O próximo turno de pé com o alvo. O servidor o mantém depois do bloqueio, e aí as duas partes deixam de se achar no
+ * Frila com o trabalho ainda marcado. Só quem está bloqueando lê isto: a outra parte não fica sabendo do bloqueio.
+ */
+export function turnoDePeCom(turnos: components["schemas"]["Turno"][], alvo: string, endereco: (turnoId: string) => string, agora = new Date()): TurnoMarcado {
+  const [proximo] = turnos
+    .filter((turno) => turno.estado === "confirmada" && turno.contraparte.id === alvo && Date.parse(turno.vaga.fim_em) > agora.getTime())
+    .sort((a, b) => a.vaga.inicio_em.localeCompare(b.vaga.inicio_em));
+  return proximo ? { periodo: formatarPeriodo(proximo.vaga.inicio_em, proximo.vaga.fim_em), endereco: endereco(proximo.id) } : null;
+}
+
+const ESPERA_PELO_AVISO_MS = 2000;
+
+/** A tela traz os telefones de emergência: o aviso do turno que demora fica de fora, e ela abre. */
+export function semAtrasar(aviso: Promise<TurnoMarcado>): Promise<TurnoMarcado> {
+  return Promise.race([aviso, new Promise<null>((seguir) => setTimeout(() => seguir(null), ESPERA_PELO_AVISO_MS))]);
+}
 
 /** O alvo vem do endereço (o `id` público que a vaga, o turno ou o perfil mostrou). A chave é uma por formulário. */
 export function carregarDenuncia(request: Request) {
@@ -86,7 +111,7 @@ export async function agirNaDenuncia(api: Api | null, formulario: FormData, alvo
   return { protocolo, bloqueada: bloquear, erro: null, chave, bloqueioPendente: false };
 }
 
-type DadosDaDenuncia = ReturnType<typeof carregarDenuncia>;
+type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { turnoMarcado: TurnoMarcado };
 type RespostaDaDenuncia = Awaited<ReturnType<typeof agirNaDenuncia>>;
 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
@@ -107,12 +132,15 @@ export function TelaDeDenuncia({
   bloqueadosEm: string;
   voltarPara: string;
 }) {
-  const { alvo, turno } = dados;
+  const { alvo, turno, turnoMarcado } = dados;
   // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
   const chave = resposta?.chave || dados.chave;
   const enviando = useNavigation().state !== "idle";
   const concluiu = resposta && !resposta.erro;
   const soFaltaBloquear = Boolean(resposta?.erro && resposta.bloqueioPendente);
+  // Antes de bloquear e logo depois; quem só denunciou não precisa.
+  const avisarDoTurno = turnoMarcado && (!concluiu || resposta.bloqueada) ? turnoMarcado : null;
+  const descricao = avisarDoTurno ? "aviso-do-turno" : undefined;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -134,13 +162,21 @@ export function TelaDeDenuncia({
           {t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}
         </p>
       ) : null}
+      {avisarDoTurno ? (
+        <section className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
+          <p id="aviso-do-turno">{t.turnoMarcado.replace("{periodo}", avisarDoTurno.periodo)}</p>
+          <Link to={avisarDoTurno.endereco} className={classeDoLink}>
+            {t.verTurno}
+          </Link>
+        </section>
+      ) : null}
       {soFaltaBloquear && alvo ? (
         <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
           <input type="hidden" name="alvo" value={alvo} />
           <input type="hidden" name="chave" value={chave} />
           <input type="hidden" name="protocolo" value={resposta?.protocolo ?? ""} />
           <input type="hidden" name="intencao" value="bloquear" />
-          <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>
+          <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
             {enviando ? t.enviando : t.soBloquear}
           </button>
         </Form>
@@ -182,7 +218,7 @@ export function TelaDeDenuncia({
               />
             </label>
             <label className="flex min-h-12 items-center gap-3">
-              <input type="checkbox" name="bloquear" value="sim" className="size-5" />
+              <input type="checkbox" name="bloquear" value="sim" aria-describedby={descricao} className="size-5" />
               <span>{t.bloquearJunto}</span>
             </label>
             <button type="submit" disabled={enviando} className={classeDoBotao}>
@@ -193,7 +229,7 @@ export function TelaDeDenuncia({
             <p>{t.sobreBloquear}</p>
             <input type="hidden" name="alvo" value={alvo} />
             <input type="hidden" name="intencao" value="bloquear" />
-            <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>
+            <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
               {enviando ? t.enviando : t.soBloquear}
             </button>
           </Form>

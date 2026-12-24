@@ -1,7 +1,9 @@
+import type { Api } from "../../servidor/api";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { textos } from "../../textos/pt-BR";
-import { agirNaDenuncia, carregarDenuncia, TelaDeDenuncia } from "../moderacao";
+import { agirNaDenuncia, carregarDenuncia, semAtrasar, TelaDeDenuncia, turnoDePeCom, type TurnoMarcado } from "../moderacao";
 import type { Route } from "./+types/denunciar";
 
 const t = textos.profissional.moderacao;
@@ -10,10 +12,17 @@ export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
+/** Sem conseguir ler os turnos, a denúncia abre do mesmo jeito, só sem o aviso. */
+async function turnoNaCasa(api: Api | null, alvo: string): Promise<TurnoMarcado> {
+  const leitura = await listarMeusTurnos(api);
+  return leitura.estado === "ok" ? turnoDePeCom(leitura.turnos, alvo, (id) => `/turnos/${id}`) : null;
+}
+
 /** O profissional denuncia ou bloqueia a casa (o `id` público que a vaga ou o turno mostrou). */
-export function loader({ context, request }: Route.LoaderArgs) {
-  exigirSessao(context);
-  return carregarDenuncia(request);
+export async function loader({ context, request }: Route.LoaderArgs) {
+  const sessao = exigirSessao(context);
+  const dados = carregarDenuncia(request);
+  return { ...dados, turnoMarcado: dados.alvo ? await semAtrasar(turnoNaCasa(apiDoUsuario(sessao), dados.alvo)) : null };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {

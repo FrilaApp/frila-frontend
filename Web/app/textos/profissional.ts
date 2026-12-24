@@ -354,6 +354,9 @@ export const profissional = {
     desbloquear: "Desbloquear",
     desbloqueada: "Casa desbloqueada.",
     voltar: "Voltar ao início",
+    turnoMarcado:
+      "Você tem um turno confirmado com esta casa: {periodo}. Bloquear não cancela esse turno, e a casa pode não conseguir confirmar a sua chegada. Se você não vai, desista do turno antes de bloquear.",
+    verTurno: "Ver o turno",
   },
   preferencias: {
     tituloDaAba: "Preferências de chamadas · Frila",

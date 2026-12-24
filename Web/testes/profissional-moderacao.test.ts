@@ -75,17 +75,17 @@ beforeEach(() => {
 
 describe("telas de denúncia e bloqueio", () => {
   it("sem sessão, manda entrar", async () => {
-    expect(() => carregarDenuncia(argumentos(`https://frilabr.com/app/denunciar?alvo=${CASA}`, null, false))).toThrow();
+    await expect(carregarDenuncia(argumentos(`https://frilabr.com/app/denunciar?alvo=${CASA}`, null, false))).rejects.toHaveProperty("status", 302);
     await expect(enviarDenuncia(argumentos("https://frilabr.com/app/denunciar", { alvo: CASA }, false))).rejects.toHaveProperty("status", 302);
     expect(api.POST).not.toHaveBeenCalled();
   });
 
-  it("o formulário leva o alvo do endereço (só uuid) e uma chave nova", () => {
-    const dados = carregarDenuncia(argumentos(`https://frilabr.com/app/denunciar?alvo=${CASA}&turno=lixo`, null));
+  it("o formulário leva o alvo do endereço (só uuid) e uma chave nova", async () => {
+    const dados = await carregarDenuncia(argumentos(`https://frilabr.com/app/denunciar?alvo=${CASA}&turno=lixo`, null));
     expect(dados.alvo).toBe(CASA);
     expect(dados.turno).toBeNull();
     expect(dados.chave).toMatch(/^[0-9a-f-]{36}$/);
-    expect(carregarDenuncia(argumentos("https://frilabr.com/app/denunciar?alvo=lixo", null)).alvo).toBeNull();
+    expect((await carregarDenuncia(argumentos("https://frilabr.com/app/denunciar?alvo=lixo", null))).alvo).toBeNull();
   });
 
   it("denunciar e bloquear juntos: denúncia primeiro, depois o bloqueio", async () => {

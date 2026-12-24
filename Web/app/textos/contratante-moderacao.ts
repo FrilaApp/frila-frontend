@@ -32,4 +32,7 @@ export const contratanteModeracao = {
   desbloquear: "Desbloquear",
   desbloqueada: "Profissional desbloqueado.",
   voltar: "Voltar aos turnos da casa",
+  turnoMarcado:
+    "Este profissional tem um turno confirmado com a casa: {periodo}. Bloquear não cancela esse turno, e a casa pode não conseguir gerar o código de chegada. Se não quer mais contar com essa pessoa, cancele a vaga antes de bloquear.",
+  verTurno: "Ver o turno",
 } as const;

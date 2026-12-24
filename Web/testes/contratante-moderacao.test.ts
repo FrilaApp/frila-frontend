@@ -31,8 +31,7 @@ beforeEach(() => {
 
 describe("a casa denuncia e bloqueia o profissional (3.18)", () => {
   it("sem sessão, manda entrar sem consultar o servidor", async () => {
-    // O loader é síncrono: o "manda entrar" sai como exceção, então vai embrulhado numa função assíncrona.
-    await expect((async () => carregarDenuncia(argumentos(`/casa/denunciar?alvo=${PRO}`, null, false)))()).rejects.toHaveProperty("status", 302);
+    await expect(carregarDenuncia(argumentos(`/casa/denunciar?alvo=${PRO}`, null, false))).rejects.toHaveProperty("status", 302);
     await expect(denunciarNaCasa(argumentos("/casa/denunciar", { alvo: PRO, chave: CHAVE }, false))).rejects.toHaveProperty("status", 302);
     await expect(carregarBloqueados(argumentos("/casa/bloqueados", null, false))).rejects.toHaveProperty("status", 302);
     expect(api.POST).not.toHaveBeenCalled();
