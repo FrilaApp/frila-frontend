@@ -1,6 +1,6 @@
 # Runbook do ambiente de produção (frila-prod)
 
-Referência operacional para o Cauê manter o frila-prod em funcionamento.
+Referência operacional para os sócios manterem o frila-prod em funcionamento.
 Segredos aparecem **só pelo nome**; os valores ficam no cofre do time (`Frila-Team.kdbx`) e nos
 secrets do GitHub. Para a arquitetura dos ambientes, veja [Environments](Environments.md).
 
@@ -257,8 +257,8 @@ O cartão #76 pede "alerta de teste chega ao time por e-mail". Opções a avalia
 
 - [ ] Migrações do `frila-dev` aplicadas no `frila-prod` (a probe `saude` respondeu `HTTP/2 200` em 28/10 via `curl -s -i "$FRILA_SUPABASE_PROD_URL/functions/v1/saude"`, mas a aplicação efetiva de migrações e tabelas em produção é **não verificado** — depende de um sócio com acesso).
 - [ ] Auth configurado no frila-prod (templates e redirect URLs; SMTP configurado em 20/10 com Resend, mas entrega real de OTP em produção é **não verificado** — depende de um sócio com acesso).
-- [ ] Edge Functions do FCM com `service_role` e service account como segredos (funções implementadas no repositório; envio de push em produção é **não verificado** — depende de um sócio com acesso com aparelho físico).
-- [ ] `pg_cron` ativo para o despacho (agendamento no banco de produção é **não verificado** — depende de um sócio com acesso no painel SQL do Supabase).
+- [ ] Edge Functions do FCM com `service_role` e service account como segredos (funções implementadas no repositório; envio de push em produção é **não verificado** — depende de um sócio com acesso e aparelho físico).
+- [ ] `pg_cron` ativo para o despacho (agendamento no banco de produção é **não verificado** — depende de um sócio com acesso ao painel SQL do Supabase).
 - [ ] Catálogo e duas contas de revisão criados em produção (scripts implementados no repositório, mas execução em dev/prod é **não verificado** — depende de um sócio com acesso).
 - [x] `testflight.yml`: `ESQUEMA_DA_TAG` apontando para `Frila-Prod`.
 - [x] Assinatura manual na CI sem `-allowProvisioningUpdates`: perfis App Store em segredos Base64 e certificado permanente `Apple Distribution` (SHA256 `38e2bde028a40fd58ba637773890076dc42f7b2d50bde0f4499ff08cec5e9f28`) protegido contra revogação indevida.
