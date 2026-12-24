@@ -39,7 +39,8 @@ internal object RotasChamadaCasa {
     /** `comChamar=false` abre o perfil só para ler (os candidatos da vaga, como o iOS); ausente vale `true` (a busca). */
     const val PERFIL_PUBLICO = "chamada/perfil/{estabelecimentoId}/{profissionalId}?comChamar={comChamar}"
     const val CHAMAR = "chamada/chamar/{estabelecimentoId}/{profissionalId}?regiaoId={regiaoId}"
-    const val ACOMPANHAR = "chamada/acompanhar/{vagaId}"
+    /** `buscaEncerrada=true`: a casa parou de procurar gente para a vaga, então a tela não oferece publicar para todos. */
+    const val ACOMPANHAR = "chamada/acompanhar/{vagaId}?buscaEncerrada={buscaEncerrada}"
 
     /** Busca de profissionais (tela provisória): só existe no grafo com a chave `busca_profissionais` ligada. */
     const val BUSCA = "chamada/buscar/{estabelecimentoId}"
@@ -59,7 +60,8 @@ internal object RotasChamadaCasa {
         "chamada/chamar/${Uri.encode(estabelecimentoId)}/${Uri.encode(profissionalId)}" +
             (regiaoId?.let { "?regiaoId=$it" } ?: "")
 
-    fun acompanhar(vagaId: String) = "chamada/acompanhar/${Uri.encode(vagaId)}"
+    fun acompanhar(vagaId: String, buscaEncerrada: Boolean = false) =
+        "chamada/acompanhar/${Uri.encode(vagaId)}" + if (buscaEncerrada) "?buscaEncerrada=true" else ""
 
     fun buscar(estabelecimentoId: String) = "chamada/buscar/${Uri.encode(estabelecimentoId)}"
 
@@ -168,11 +170,15 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
 
     composable(
         route = RotasChamadaCasa.ACOMPANHAR,
-        arguments = listOf(navArgument("vagaId") { type = NavType.StringType }),
+        arguments = listOf(
+            navArgument("vagaId") { type = NavType.StringType },
+            navArgument("buscaEncerrada") { type = NavType.BoolType; defaultValue = false },
+        ),
     ) { entrada ->
         RotaProtegida(guardaBiometrico) {
             val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
-            val viewModel: AcompanharChamadasViewModel = koinViewModel(parameters = { parametersOf(vagaId) })
+            val buscaEncerrada = entrada.arguments?.getBoolean("buscaEncerrada") ?: false
+            val viewModel: AcompanharChamadasViewModel = koinViewModel(parameters = { parametersOf(vagaId, buscaEncerrada) })
             TelaAcompanharChamadas(viewModel = viewModel, aoVoltar = { navController.popBackStack() })
         }
     }

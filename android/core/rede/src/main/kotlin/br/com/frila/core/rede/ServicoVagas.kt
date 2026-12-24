@@ -185,6 +185,20 @@ class ServicoVagas(private val provedorDeCliente: () -> ClienteSupabase) {
     }
 
     /**
+     * `POST /rest/v1/rpc/parar_de_procurar` (0.2.138): fecha os lugares vazios, as candidaturas pendentes e as chamadas abertas. Quem
+     * já aceitou continua, e nenhum lugar reabre depois. Repetir devolve `200` com a hora da primeira vez. Erros esperados:
+     * `409 vaga_encerrada` (cancelada, encerrada ou já terminou), `404 nao_encontrado`, `422 perfil_incompativel` (conta de
+     * profissional), `403 sem_permissao` (`details: conta_suspensa`).
+     */
+    suspend fun pararDeProcurar(vagaId: String): BuscaEncerradaDto {
+        val resposta = cliente.http.post(cliente.urlRpc("parar_de_procurar")) {
+            contentType(ContentType.Application.Json)
+            setBody(PararDeProcurarDto(vagaId = vagaId))
+        }
+        return cliente.corpoOuErro(resposta)
+    }
+
+    /**
      * `POST /rest/v1/rpc/republicar_vaga` (RF05): copia a vaga de origem e muda só [inicio] e [fim], enviados em UTC
      * com precisão de segundo (RN18). Idempotente pela [chave]. Mesmas recusas de `publicar_vaga`
      * (`422 horario_invalido`, `422 selecao_sem_antecedencia`, `422 campo_invalido`...), mais `404 nao_encontrado`

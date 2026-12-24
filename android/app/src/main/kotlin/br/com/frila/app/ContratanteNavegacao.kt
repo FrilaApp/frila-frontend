@@ -282,11 +282,11 @@ internal suspend fun carregarTurnoDoContratante(
     val vagas = painel.vagas.takeIf { painel.estabelecimentoId == estabelecimentoId }.orEmpty()
     val contexto = if (turnoId != null) {
         vagas.firstNotNullOfOrNull { vaga ->
-            vaga.posicoes.firstOrNull { it.turnoId == turnoId }?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, estabelecimentoId) }
+            vaga.posicoes.firstOrNull { it.turnoId == turnoId }?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, estabelecimentoId, vaga.buscaEncerradaEm != null) }
         }
     } else {
         val vaga = vagas.firstOrNull { it.vaga.id == vagaId }
-        vaga?.posicoes?.firstOrNull { it.id == posicaoId }?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, estabelecimentoId) }
+        vaga?.posicoes?.firstOrNull { it.id == posicaoId }?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, estabelecimentoId, vaga.buscaEncerradaEm != null) }
     }
     return if (contexto == null) {
         EstadoDoTurnoDaRota.Falha(TextosTurnoDoContratanteDaRota.NAO_ENCONTRADO, podeTentarDeNovo = false, naoEncontrado = true)

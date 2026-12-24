@@ -16,6 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.tema.FrilaMetricas
+import br.com.frila.core.dominio.regra.enderecoComRegiao
+import br.com.frila.core.dominio.regra.foiRemovido
+import br.com.frila.core.dominio.regra.nomeNaTela
+import br.com.frila.core.dominio.regra.semMarca
 import br.com.frila.core.rede.InclusosDto
 import br.com.frila.core.rede.VagaDto
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -303,14 +307,14 @@ fun TelaDetalheVaga(
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Place,
                         valor = if (estado.mostraDistancia) {
-                            "${vaga.local}, ${vaga.regiaoAdministrativa}\n${"%.1f km".format(PT_BR, vaga.distanciaKm)}"
+                            enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa) + "\n${"%.1f km".format(PT_BR, vaga.distanciaKm)}"
                         } else {
-                            "${vaga.local}, ${vaga.regiaoAdministrativa}"
+                            enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa)
                         },
                         qualificador = if (estado.mostraDistancia) "de distância" else null,
                     )
-                    BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${vaga.local}"))
-                    estado.detalhe?.traje?.takeIf { it.isNotBlank() }?.let { traje ->
+                    if (!foiRemovido(vaga.local)) BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${vaga.local}"))
+                    semMarca(estado.detalhe?.traje)?.takeIf { it.isNotBlank() }?.let { traje ->
                         FrilaLinhaDeDado(icone = IconeCamisa, valor = "${TextosAberturaDeVaga.TRAJE}: $traje")
                     }
                 }
@@ -394,9 +398,9 @@ internal fun itensInclusos(inclusos: InclusosDto, detalhe: VagaDto?): List<ItemI
         ),
     )
     if (detalhe != null) {
-        add(ItemIncluso(TextosAberturaDeVaga.QUEM_RECEBE, detalhe.responsavelLocal))
+        add(ItemIncluso(TextosAberturaDeVaga.QUEM_RECEBE, nomeNaTela(detalhe.responsavelLocal)))
         detalhe.participaRateio?.let { add(ItemIncluso(TextosAberturaDeVaga.RATEIO, simNao(it))) }
-        detalhe.observacoes?.takeIf { it.isNotBlank() }?.let { add(ItemIncluso(TextosAberturaDeVaga.OBSERVACOES, it)) }
+        semMarca(detalhe.observacoes)?.takeIf { it.isNotBlank() }?.let { add(ItemIncluso(TextosAberturaDeVaga.OBSERVACOES, it)) }
     }
 }
 

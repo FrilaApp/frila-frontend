@@ -113,6 +113,7 @@ import br.com.frila.feature.vagas.feed.TelaFeedVagas
 import br.com.frila.feature.vagas.escala.TextosEscala
 import br.com.frila.feature.vagas.painel.CancelarVagaViewModel
 import br.com.frila.feature.vagas.painel.ItemMinhaVaga
+import br.com.frila.feature.vagas.painel.ListaMinhasVagas
 import br.com.frila.feature.vagas.painel.MinhasVagasViewModel
 import br.com.frila.feature.vagas.painel.RepublicarPosicoesRestantesViewModel
 import br.com.frila.feature.vagas.painel.RepublicarVagaViewModel
@@ -236,7 +237,7 @@ object Rotas {
     const val CANDIDATOS_DA_VAGA = "candidatos_da_vaga/{vagaId}?posicoesAbertas={posicoesAbertas}&inicioDaVaga={inicioDaVaga}&estabelecimentoId={estabelecimentoId}"
 
     // Lote 2 do Android (L2-8).
-    const val CANCELAR_VAGA = "cancelar_vaga/{vagaId}?inicioDaVaga={inicioDaVaga}"
+    const val CANCELAR_VAGA = "cancelar_vaga/{vagaId}?inicioDaVaga={inicioDaVaga}&podeParar={podeParar}"
     const val REPUBLICAR_VAGA = "republicar_vaga/{vagaId}?selecao={selecao}&duracaoMin={duracaoMin}"
     const val MINHAS_CANDIDATURAS = "minhas_candidaturas"
     const val BLOQUEIOS = "bloqueios"
@@ -335,10 +336,17 @@ object Rotas {
     fun equipe(estabelecimentoId: String) = "equipe/$estabelecimentoId"
 
     /** `inicioDaVaga` (ISO-8601 UTC) só serve ao aviso do que o cancelamento causa; sem ele a tela fica sem o aviso de prazo. */
-    fun cancelarVaga(vagaId: String, inicioDaVaga: Instant? = null): String {
-        val base = "cancelar_vaga/${Uri.encode(vagaId)}"
-        return inicioDaVaga?.let { "$base?inicioDaVaga=${Uri.encode(it.toString())}" } ?: base
+    /** `podeParar`: a vaga tem lugar em oferta, então a recusa de cancelar oferece "Parar de procurar". */
+    fun cancelarVaga(vagaId: String, inicioDaVaga: Instant? = null, podeParar: Boolean = false): String {
+        val parametros = listOfNotNull(
+            inicioDaVaga?.let { "inicioDaVaga=${Uri.encode(it.toString())}" },
+            "podeParar=true".takeIf { podeParar },
+        )
+        return "cancelar_vaga/${Uri.encode(vagaId)}" + if (parametros.isEmpty()) "" else parametros.joinToString("&", prefix = "?")
     }
+
+    /** O id da vaga que a tela de cancelar devolve a Minhas vagas para ela abrir a pergunta "Parar de procurar?". */
+    const val PARAR_DE_PROCURAR = "parar_de_procurar"
 
     /** `duracaoMin` é a duração da vaga de origem, em minutos: o novo horário sugerido a mantém. */
     fun republicarVaga(vagaId: String, selecao: Boolean, duracaoMin: Long) =
@@ -2027,13 +2035,20 @@ fun AppNavegacao(
                     getKoin().getOrNull<AtualizacaoAutomatica>()?.let { atualizacao ->
                         AtualizacaoAutomaticaDaLista(ListaAtualizavel.MINHAS_VAGAS, atualizacao) { viewModel.atualizarEmSilencio().join() }
                     }
+                    val pararDeProcurar by entrada.savedStateHandle.getStateFlow<String?>(Rotas.PARAR_DE_PROCURAR, null).collectAsStateWithLifecycle()
+                    LaunchedEffect(pararDeProcurar) {
+                        pararDeProcurar?.let {
+                            viewModel.perguntarSeParaDeProcurar(it)
+                            entrada.savedStateHandle[Rotas.PARAR_DE_PROCURAR] = null
+                        }
+                    }
                     // L2-3: "Republicar posições em urgência" é uma confirmação na própria lista; cancelar e republicar são telas.
                     var restantesDe by remember { mutableStateOf<ItemMinhaVaga?>(null) }
                     TelaMinhasVagas(
                         viewModel = viewModel,
                         // Com as abas da casa, Minhas vagas é raiz: sem voltar. Sem elas (aberta pelo Perfil), volta.
                         aoVoltar = if (papelDaRaiz is PapelDaRaiz.Contratante) null else ({ navController.popBackStack() }),
-                        aoCancelarVaga = { item -> navController.navigate(Rotas.cancelarVaga(item.id, item.inicio)) },
+                        aoCancelarVaga = { item -> navController.navigate(Rotas.cancelarVaga(item.id, item.inicio, item.podePararDeProcurar)) },
                         aoRepublicarVaga = { item ->
                             navController.navigate(Rotas.republicarVaga(item.id, item.selecao, duracaoDaVagaEmMinutos(item.inicio, item.fim)))
                         },
@@ -2045,7 +2060,11 @@ fun AppNavegacao(
                         aoPublicarEscala = { id -> navController.navigate(Rotas.publicarEscala(id)) },
                         // CD-RF09: da vaga que nasceu de uma chamada direta a casa acompanha as chamadas; só com a chave `chamada_direta` ligada.
                         aoAcompanharChamadas = if (chamadaDiretaHabilitada) {
-                            { vagaId -> navController.navigate(RotasChamadaCasa.acompanhar(vagaId)) }
+                            { vagaId ->
+                                val parou = (viewModel.estado.value.lista as? ListaMinhasVagas.Sucesso)?.itens
+                                    ?.any { it.id == vagaId && it.buscaEncerrada } == true
+                                navController.navigate(RotasChamadaCasa.acompanhar(vagaId, parou))
+                            }
                         } else {
                             null
                         },
@@ -2068,13 +2087,23 @@ fun AppNavegacao(
                 arguments = listOf(
                     navArgument("vagaId") { type = NavType.StringType },
                     navArgument("inicioDaVaga") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("podeParar") { type = NavType.BoolType; defaultValue = false },
                 ),
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
                     val inicioDaVaga = entrada.arguments?.getString("inicioDaVaga")?.let { runCatching { Instant.parse(it) }.getOrNull() }
                     val viewModel: CancelarVagaViewModel = koinViewModel(parameters = { parametersOf(vagaId, inicioDaVaga) })
-                    TelaCancelarVaga(viewModel = viewModel, aoFechar = { navController.popBackStack() })
+                    val pararDeProcurar = {
+                        navController.previousBackStackEntry?.savedStateHandle?.set(Rotas.PARAR_DE_PROCURAR, vagaId)
+                        navController.popBackStack()
+                        Unit
+                    }
+                    TelaCancelarVaga(
+                        viewModel = viewModel,
+                        aoFechar = { navController.popBackStack() },
+                        aoPararDeProcurar = pararDeProcurar.takeIf { entrada.arguments?.getBoolean("podeParar") == true },
+                    )
                 }
             }
 
