@@ -161,10 +161,9 @@ class CapturasR4aTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "w411dp-h2600dp-xxhdpi")
-    fun `perfil - convite do selo e biografia em edicao`() {
+    fun `perfil - convite do selo`() {
         val viewModel = criarViewModel()
         runBlocking { viewModel.carregar().join() }
-        viewModel.iniciarEdicaoBio()
         compose.setContent {
             FrilaTheme(temaEscuro = false) {
                 Perfil(
@@ -174,7 +173,7 @@ class CapturasR4aTest {
                 )
             }
         }
-        compose.capturar("r4a-perfil-05-convite-e-bio-em-edicao")
+        compose.capturar("r4a-perfil-05-convite-do-selo")
     }
 
     @Test
