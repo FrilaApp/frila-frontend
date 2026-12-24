@@ -152,18 +152,30 @@ rápidos, nesse tipo de setup.
 
 A esteira Android (`.github/workflows/android.yml`) gera o APK de depuração (`app-debug.apk`) e o Android App Bundle de produção (`app-release.aab`), publicando ambos como artefatos da execução com retenção de 2 dias (era 7 até 08/11/2026, quando a cota de armazenamento de artefatos da organização estourou).
 
-### Modo Não Assinado (Padrão em PRs)
-Na ausência dos segredos de release no GitHub Secrets, o Gradle (`android/app/build.gradle.kts:51`) compila o AAB no modo release com minificação R8 e redução de recursos, mas **sem signingConfig**, gerando o AAB não assinado. Isso permite validação contínua da compilação e empacotamento em PRs públicos sem expor credenciais.
+### Nos PRs: AAB sem assinatura
+O job de testes roda código de PR e por isso **não recebe** a keystore: o `bundleRelease` dele só prova que o release compila, e o AAB não sai da CI.
 
-### Configuração Pendente de Pessoa (Keystore Oficial)
-A assinatura oficial do bundle para envio à Google Play Store depende da criação e configuração manual dos seguintes segredos no GitHub Repository Secrets (ação humana exclusiva do Cauê/sócios):
+### O AAB assinado: job `aab-assinado`
+Roda só em **tag `v*`** ou em **disparo manual na `main`**, depois dos testes. Assina, confere com `jarsigner` e guarda o artefato `frila-android-release-aab` por 2 dias. **Não publica nada**: o envio à Play é feito à mão. O repositório é público, então o artefato é baixável por quem estiver logado no GitHub (leva o certificado e os valores de cliente do app, nunca a chave privada).
 
-1. **`FRILA_RELEASE_KEYSTORE_BASE64`**: Conteúdo do arquivo de keystore (`.jks` ou `.keystore`) codificado em base64 (`base64 -i frila-release.jks`).
-2. **`FRILA_RELEASE_KEYSTORE_PASSWORD`**: Senha do armazenamento de chaves.
-3. **`FRILA_RELEASE_KEY_ALIAS`**: Alias da chave de release (ex.: `frila-release-key`).
-4. **`FRILA_RELEASE_KEY_PASSWORD`**: Senha da chave privada de release.
+### O que uma pessoa precisa gravar (uma vez)
+Nenhum agente cria, lê ou manipula a chave e as senhas. No computador de quem guarda a chave:
 
-Quando esses quatro segredos forem cadastrados, o workflow os decodificará temporariamente em tempo de execução para assinar o bundle antes do upload. **Nenhum segredo foi criado ou manipulado por agentes de IA.**
+1. **Antes de criar chave nova, veja no Play Console** (Teste e lançamento → Integridade do app → Assinatura de apps) se já existe uma **chave de upload** registrada. Se existir, use aquela; chave diferente é recusada no envio.
+2. Se não existir, crie (o comando pede as senhas; não as coloque na linha de comando):
+   ```bash
+   keytool -genkeypair -v -keystore frila-upload.jks -alias frila-upload -keyalg RSA -keysize 4096 -validity 10000
+   ```
+   Guarde o arquivo e as senhas no cofre dos sócios, fora do repositório.
+3. No GitHub: **Settings → Environments → New environment → `android-release`**. Marque **Required reviewers** (você) e, em **Deployment branches and tags**, escolha *Selected branches and tags* com a branch `main` e a tag `v*`.
+4. Dentro desse Environment (**Environment secrets**, não os do repositório):
+   - `FRILA_RELEASE_KEYSTORE_BASE64`: a saída de `base64 -i frila-upload.jks`
+   - `FRILA_RELEASE_KEYSTORE_PASSWORD`: senha do arquivo
+   - `FRILA_RELEASE_KEY_ALIAS`: `frila-upload` (ou o alias da chave existente)
+   - `FRILA_RELEASE_KEY_PASSWORD`: senha da chave
+5. Os segredos do Supabase PROD e do `google-services.json` já estão no repositório.
+
+**Para gerar:** Actions → Android → *Run workflow* na `main` (ou criar uma tag `v*`), aprovar o Environment e baixar o artefato. Suba `versionCode` antes de cada envio à Play.
 
 ## 8. Injeção de Configuração do Firebase por Ambiente (Cartão llLCfQ7J)
 
