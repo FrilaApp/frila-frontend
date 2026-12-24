@@ -134,10 +134,11 @@ fun TelaPerfil(
     /** Refaz o perfil e as casas. Sem ele, "Tentar novamente" refaz só o perfil. */
     aoTentarNovamente: (() -> Unit)? = null,
     /**
-     * Chamada direta, lado do profissional (contrato 0.2.88): nulo esconde o atalho "Preferências de chamadas". O
-     * chamador só informa com `recursos.chamada_direta` ligado (RN46) e para quem é profissional.
+     * Chamada direta, lado do profissional (contrato 0.2.88): nulo esconde os atalhos "Preferências de chamadas" e
+     * "Chamadas recebidas". O chamador só informa com `recursos.chamada_direta` ligado (RN46) e para quem é profissional.
      */
     aoAbrirChamadasDiretas: (() -> Unit)? = null,
+    aoAbrirChamadasRecebidas: (() -> Unit)? = null,
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
@@ -358,6 +359,7 @@ fun TelaPerfil(
                     aoMinhasVagas = aoMinhasVagas,
                     aoCadastrarEstabelecimento = aoCadastrarEstabelecimento,
                     aoAbrirChamadasDiretas = aoAbrirChamadasDiretas,
+                    aoAbrirChamadasRecebidas = aoAbrirChamadasRecebidas,
                     aoAbrirApresentacao = aoAbrirApresentacao,
                     aoAbrirFotoDePerfil = aoAbrirFotoDePerfil,
                     aoAbrirPontoBase = aoAbrirPontoBase,
@@ -449,6 +451,7 @@ private fun ConteudoDoPerfil(
     aoMinhasVagas: (() -> Unit)? = null,
     aoCadastrarEstabelecimento: (() -> Unit)? = null,
     aoAbrirChamadasDiretas: (() -> Unit)? = null,
+    aoAbrirChamadasRecebidas: (() -> Unit)? = null,
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
@@ -510,6 +513,7 @@ private fun ConteudoDoPerfil(
             aoMinhasVagas = aoMinhasVagas,
             aoCadastrarEstabelecimento = aoCadastrarEstabelecimento,
             aoAbrirChamadasDiretas = aoAbrirChamadasDiretas,
+            aoAbrirChamadasRecebidas = aoAbrirChamadasRecebidas,
             aoAbrirApresentacao = aoAbrirApresentacao,
             aoAbrirFotoDePerfil = aoAbrirFotoDePerfil,
             aoAbrirPontoBase = aoAbrirPontoBase,
@@ -1028,6 +1032,7 @@ private fun BlocoDeConta(
     aoMinhasVagas: (() -> Unit)? = null,
     aoCadastrarEstabelecimento: (() -> Unit)? = null,
     aoAbrirChamadasDiretas: (() -> Unit)? = null,
+    aoAbrirChamadasRecebidas: (() -> Unit)? = null,
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
@@ -1090,6 +1095,9 @@ private fun BlocoDeConta(
                 }
                 if (aoAbrirFotoDePerfil != null) {
                     linha { FrilaLinhaDeNavegacao(TextosDaFotoDePerfil.TITULO, aoAbrirFotoDePerfil, Modifier.testTag("perfil-foto")) }
+                }
+                if (aoAbrirChamadasRecebidas != null) {
+                    linha { FrilaLinhaDeNavegacao("Chamadas recebidas", aoAbrirChamadasRecebidas, Modifier.testTag("perfil-chamadas-recebidas")) }
                 }
                 if (aoAbrirChamadasDiretas != null) {
                     linha { FrilaLinhaDeNavegacao("Preferências de chamadas", aoAbrirChamadasDiretas, Modifier.testTag("perfil-chamadas-diretas")) }
