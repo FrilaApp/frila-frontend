@@ -3,6 +3,7 @@ import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, 
 
 import type { Route } from "./+types/root";
 import "./app.css";
+import "./navegadores.css";
 import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
 import { comecarNoNavegador } from "./pwa/navegador";
