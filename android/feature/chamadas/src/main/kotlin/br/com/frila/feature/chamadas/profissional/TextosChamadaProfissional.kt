@@ -14,6 +14,11 @@ object TextosChamadaProfissional {
     const val CARREGANDO = "Carregando…"
     const val DESLIGADO = "A chamada direta está indisponível no momento."
     const val ERRO = "Não foi possível concluir a chamada. Verifique sua conexão e tente novamente."
+    // Quem abre ou salva as preferências e os serviços não fez chamada nenhuma (T54).
+    const val PREFERENCIAS_ERRO_AO_CARREGAR = "Não foi possível carregar suas preferências. Verifique sua conexão e tente novamente."
+    const val PREFERENCIAS_ERRO_AO_SALVAR = "Não foi possível salvar suas preferências. Verifique sua conexão e tente novamente."
+    const val SERVICOS_ERRO_AO_CARREGAR = "Não foi possível carregar seus serviços. Verifique sua conexão e tente novamente."
+    const val SERVICOS_ERRO_AO_SALVAR = "Não foi possível salvar seus serviços. Verifique sua conexão e tente novamente."
     const val INDISPONIVEL = "Este profissional não está disponível para esta chamada."
     const val CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, isto não muda."
     const val SO_PROFISSIONAL = "Só profissionais usam esta tela."
