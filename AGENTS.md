@@ -1,6 +1,6 @@
 # AGENTS.md: frila-frontend
 
-Apps do **Frila**: `iOS/` (SwiftUI, iOS 17+, a plataforma principal) e `android/` (Kotlin, em construção). Português do Brasil em tudo: código de domínio, commits, PRs e documentos. Vale para pessoa e agente, de qualquer ferramenta; pedido do sócio na conversa vale mais que este arquivo.
+Apps do **Frila**: `iOS/` (SwiftUI, iOS 17+, a plataforma principal), `android/` (Kotlin, ainda fora de loja) e `Web/` (React Router num Worker da Cloudflare, no ar em `frilabr.com/app`). Português do Brasil em tudo: código de domínio, commits, PRs e documentos. Vale para pessoa e agente, de qualquer ferramenta; pedido do sócio na conversa vale mais que este arquivo.
 
 **O que o Frila é hoje:** [`frila-docs/produto/AGORA.md`](https://github.com/FrilaApp/frila-docs/blob/main/produto/AGORA.md) (repositório privado do time). Vale, nesta ordem: a decisão mais recente dos sócios, o AGORA (e os módulos dele), o que está no ar e, por último, documento antigo. Doc não trava código: se divergirem, vale a decisão mais recente e o doc se corrige depois.
 
@@ -12,7 +12,9 @@ xcodebuild build-for-testing -scheme Frila-Local -destination 'platform=iOS Simu
 xcodebuild test-without-building -scheme Frila-Local -destination '...' -only-testing:<Suíte/Teste>   # só o que a mudança tocou
 Scripts/auditoria-de-acessibilidade.sh   # tela nova ou alterada: tamanho padrão, AX5 e Reduzir Movimento
 ```
-Também existem `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-release.sh` e `conferir-contrato-ios.py`; a CI roda todos. Não rode a suíte inteira local. Android: `docs/android/README.md`.
+Também existem `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-release.sh` e `conferir-contrato-ios.py`; a CI roda todos. Não rode a suíte inteira local. Android: `docs/android/README.md`. Web: `Web/AGENTS.md`.
+
+**Conferido em 24/12/2026:** `gerar-projeto.sh`, `conferir-textos.sh`, `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-contrato-ios.py` e `contrato-em-dia.sh` rodaram com saída 0. **Não conferidos nesse dia:** `xcodebuild build-for-testing`, `xcodebuild test-without-building` e `conferir-release.sh` (a CI os roda em PR que toca `iOS/**`), `auditoria-de-acessibilidade.sh` (pede simulador e tela alterada) e `enviar-testflight.sh` (envia versão ao TestFlight).
 
 **Simulador:** no máximo **2 ligados** por máquina, e um `xcodebuild test` por simulador de cada vez. Desligue ao terminar.
 
@@ -48,5 +50,5 @@ Também existem `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-re
 
 ## Prod, lojas e a faixa de design
 - Só o `Frila-Prod` vai para a loja (`iOS/Docs/QualBuildMandarParaLoja.md`). Envio ao TestFlight e à loja só com a decisão de um sócio.
-- **Faixa de design rápido** (decisão do Cauê de 30/10/2026, revisar em 13/11/2026): só na branch `design/iteracao`, o Fabrício commita direto, sem PR e sem CI, e envia ao TestFlight pelo `iOS/Scripts/enviar-testflight.sh Frila-Beta <versão>` (modo de design: `iOS/Docs/ModoDesign.md`). Nada dessa branch entra na `main` por merge: o que vale para produção chega por PR com gate. Detalhes: issue #607.
+- **Faixa de design rápido** (decisão do Cauê de 30/10/2026, com revisão marcada para 13/11/2026; **não conferido** se foi renovada, e em 24/12/2026 a branch `design/iteracao` não existe no repositório): só na branch `design/iteracao`, o Fabrício commita direto, sem PR e sem CI, e envia ao TestFlight pelo `iOS/Scripts/enviar-testflight.sh Frila-Beta <versão>` (modo de design: `iOS/Docs/ModoDesign.md`). Nada dessa branch entra na `main` por merge: o que vale para produção chega por PR com gate. Detalhes: issue #607.
 - A orquestração pessoal do Fabrício ("andar alinhamento") está em `iOS/Docs/Orquestracao-Alinhamento.md`; só quem a usa precisa ler.
