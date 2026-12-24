@@ -169,10 +169,10 @@ describe("dados estruturados e vaga removida (5.2)", () => {
     expect(metas.some((m) => m.property === "og:description")).toBe(true);
   });
 
-  it("diz a verdade sobre o endereço (aqui só a região; com a conta, antes de se candidatar) e não promete contato", () => {
-    expect(vagaPublica.enderecoDepois).toBe(
-      "Do endereço, esta página mostra só a região. Quem entra com a conta de profissional vê o endereço completo antes de se candidatar.",
-    );
+  it("do endereço, só diz que ele não aparece nesta página, e não promete contato", () => {
+    expect(vagaPublica.enderecoDepois).toBe("O endereço não aparece nesta página.");
+    expect(vagaPublica.enderecoDepois).not.toMatch(/endereço completo antes de se candidatar/i);
     expect(vagaPublica.enderecoDepois.toLowerCase()).not.toMatch(/contato|telefone|whatsapp/);
+    expect(vagaPublica.enderecoDepois).not.toMatch(/O endereço aparece só para quem for aceito/i);
   });
 });

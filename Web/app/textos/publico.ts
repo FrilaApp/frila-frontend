@@ -107,7 +107,7 @@ export const publico = {
 
     passo3Titulo: "Veja a vaga antes de decidir",
     passo3Corpo:
-      "Cada vaga mostra a casa, a função, a data, o horário e o valor do turno. Na vaga, você vê o endereço completo antes de se candidatar. Na chamada direta, vê a região, e o endereço aparece depois que você aceita.",
+      "Cada vaga mostra a casa, a função, a região, a data, o horário e o valor do turno.",
 
     passo4Titulo: "Aceite o turno ou candidate-se",
     passo4Corpo: "Na vaga de urgência, quem aceita primeiro fica com o turno. Na vaga de seleção, você se candidata e a casa escolhe.",
@@ -153,7 +153,7 @@ export const publico = {
     ondeUsarResposta: "Funciona, no celular e no computador. Para quem tem iPhone, o Frila também está na App Store.",
 
     entrarPergunta: "Como eu entro?",
-    entrarResposta: "Com e-mail e senha. Em um aparelho novo, o Frila também manda um código de 6 dígitos para o seu e-mail.",
+    entrarResposta: "Com e-mail e senha. Em um aparelho que o Frila ainda não lembra, ele também manda um código de 6 dígitos para o seu e-mail.",
 
     vagaPergunta: "Como a vaga chega até quem trabalha?",
     vagaResposta: "O Frila avisa quem faz a função, tem o ponto base a até 15 km do local e marcou que pode trabalhar naquele horário. Na lista, o profissional vê todas as vagas abertas, das mais perto para as mais longe.",
