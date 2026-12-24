@@ -193,6 +193,38 @@ final class PlacaDaVagaUITests: XCTestCase {
         conferirSemMarcaNemMapa(app, "removido-meu-turno")
     }
 
+    /// Com a letra máxima, a frase do endereço removido cabe na largura e se lê inteira, na vaga e em Meu turno.
+    func testEnderecoRemovidoSeLeInteiroComALetraMaxima() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "turno-confirmado-longe", "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_DADO_REMOVIDO",
+                               "-FRILA_PUSH", "vaga", "-FRILA_PUSH_ID", "40000000-0000-0000-0000-000000000001",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["tela-detalhe-vaga"].waitForExistence(timeout: 15))
+        conferirInteiro(app.staticTexts["Endereço removido, por exclusão de conta"], em: app, "removido-vaga-ax5")
+
+        app.navigationBars.buttons.firstMatch.tap()
+        let aba = app.tabBars.buttons["Meus turnos"]
+        XCTAssertTrue(aba.waitForExistence(timeout: 10))
+        aba.tap()
+        let cartao = app.buttons["meu-turno-23000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 15))
+        cartao.tap()
+        XCTAssertTrue(app.navigationBars["Meu turno"].waitForExistence(timeout: 15))
+        conferirInteiro(app.staticTexts["endereco-do-turno"], em: app, "removido-meu-turno-ax5")
+    }
+
+    private func conferirInteiro(_ frase: XCUIElement, em app: XCUIApplication, _ nome: String) {
+        XCTAssertTrue(frase.waitForExistence(timeout: 10))
+        let janela = app.windows.firstMatch.frame
+        let topo = app.navigationBars.firstMatch.frame.maxY
+        let base = janela.maxY - 100
+        for _ in 0..<25 where frase.frame.maxY > base { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(frase.frame.minX >= janela.minX && frase.frame.maxX <= janela.maxX, "cabe na largura: \(frase.frame)")
+        XCTAssertTrue(frase.frame.minY >= topo && frase.frame.maxY <= base, "aparece inteira: \(frase.frame), topo \(topo)")
+        conferirSemMarcaNemMapa(app, nome)
+    }
+
     private func textoComNome(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nome removido, por exclusão de conta' OR value CONTAINS 'Nome removido, por exclusão de conta'")).firstMatch
     }
