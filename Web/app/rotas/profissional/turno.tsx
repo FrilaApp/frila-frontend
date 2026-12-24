@@ -95,7 +95,8 @@ export async function action({ context, request }: Route.ActionArgs) {
     // voltaria a não conseguir gerar o código.
     if (intencao === "chegar" && formulario.get("de_novo") === "sim" && distancia === null) return { presenca: "sem_localizacao" as const, deNovo: true as const };
     // Sem JavaScript, ou com o toque antes de a página carregar, ninguém leu a posição nem perguntou: pergunta aqui.
-    if ((intencao === "chegar" || intencao === "encerrar") && distancia === null && formulario.get("sem_localizacao") !== "sim") return { semPosicao: intencao };
+    // `presenca` é para a tela da versão anterior, aberta durante a publicação: ela não conhece `semPosicao`, e ficaria muda.
+    if ((intencao === "chegar" || intencao === "encerrar") && distancia === null && formulario.get("sem_localizacao") !== "sim") return { semPosicao: intencao, presenca: "indisponivel" as const };
     if (intencao === "chegar") registrarEvento(sessao, "checkin_tentado", { turno_id: turnoId });
     const resultado =
       intencao === "chegar"
@@ -155,8 +156,8 @@ const CHEGADA_LIBERA_O_CODIGO_MS = 900_000;
 export default function DetalheDoTurno({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, turno } = loaderData;
   const enviando = useNavigation().state !== "idle";
-  const presenca = actionData && "presenca" in actionData ? actionData.presenca : undefined;
   const semPosicao = actionData && "semPosicao" in actionData ? actionData.semPosicao : undefined;
+  const presenca = actionData && "presenca" in actionData && !semPosicao ? actionData.presenca : undefined;
   // Com a tela parada além do prazo, a casa já não consegue gerar o código, e quem espera na porta precisa do botão.
   const [respostaVencida, setRespostaVencida] = useState<typeof actionData>();
   const fim = turno?.fim;

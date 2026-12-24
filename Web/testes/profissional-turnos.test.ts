@@ -215,9 +215,11 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
 
   it("chegada sem posição que voltou do servidor: o aviso e a escolha já vêm na página, sem depender de JavaScript", async () => {
     const t = textos.profissional.turno;
-    const tela = await html({}, { semPosicao: "chegar" });
+    const tela = await html({}, { semPosicao: "chegar", presenca: "indisponivel" });
     const formulario = tela.split("</form>").find((parte) => parte.includes('name="intencao" value="chegar"')) ?? "";
     expect(formulario).toContain(t.chegadaNaoEnviada.sem_sinal);
+    // `presenca` vai para a tela da versão anterior; nesta, seria um segundo aviso, dizendo outra coisa.
+    expect(tela).not.toContain(t.presenca.indisponivel);
     // O navegador leva a pessoa ao aviso, que no celular está abaixo do que aparece primeiro.
     expect(formulario).toMatch(/<div role="alert"[^>]*tabindex="-1"[^>]*autofocus=""/i);
     const escolher = new RegExp(`<button([^>]*)>${t.registrarSemLocalizacao}</button>`).exec(formulario)?.[1] ?? "";
@@ -228,7 +230,8 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
   it("saída sem posição que voltou do servidor: a confirmação já vem aberta, com o aviso dentro", async () => {
     const t = textos.profissional.turno;
     const comecou = { ...chegou, verificacao: "verificado", vaga: { ...turno.vaga, inicio_em: new Date(Date.now() - 3_600_000).toISOString(), fim_em: new Date(Date.now() + 3_600_000).toISOString() } };
-    const tela = await html(comecou, { semPosicao: "encerrar" });
+    const tela = await html(comecou, { semPosicao: "encerrar", presenca: "indisponivel" });
+    expect(tela).not.toContain(t.presenca.indisponivel);
     expect(tela).toMatch(/<details open=""/);
     expect(tela).toContain(t.registrarSaidaSemLocalizacao);
     expect(await html(comecou)).toMatch(/<details>/);

@@ -131,7 +131,7 @@ describe("tela do turno: presença", () => {
     ["encerrar", "/rpc/fazer_checkout"],
   ])("%s sem posição (sem JavaScript, ou tocado antes de a página carregar): pergunta antes, e só sai com a escolha da pessoa", async (intencao, caminho) => {
     for (const distancia of [{ distancia_m: "" }, { distancia_m: "abc" }, {}, { distancia_m: "", sem_localizacao: "talvez" }]) {
-      expect(await agirNoTurno(argumentos({ intencao, turno_id: TURNO_ID, ...(distancia as Record<string, string>) }))).toEqual({ semPosicao: intencao });
+      expect(await agirNoTurno(argumentos({ intencao, turno_id: TURNO_ID, ...(distancia as Record<string, string>) }))).toEqual({ semPosicao: intencao, presenca: "indisponivel" });
     }
     expect(api.POST).not.toHaveBeenCalled();
     api.POST.mockResolvedValueOnce(ok(registro("pendente")));
