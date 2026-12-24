@@ -510,6 +510,9 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                         </button>
                       ) : null}
                       <SituacaoDoCartao cartao={cartao} enviando={ocupado} />
+                      <Link to={`/casa/denunciar?alvo=${cartao.id}&casa=${casa.id}&volta=${encodeURIComponent(`/casa/busca?casa=${casa.id}`)}`} className={classeDoLink}>
+                        {textos.contratanteModeracao.link}
+                      </Link>
                     </li>
                   );
                 })}

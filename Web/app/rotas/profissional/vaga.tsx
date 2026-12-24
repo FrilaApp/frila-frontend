@@ -3,7 +3,7 @@ import { data, Form, Link, redirect, useNavigation } from "react-router";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
-import { candidatar, listarMinhasCandidaturas, retirarCandidatura } from "../../servidor/profissional/candidaturas";
+import { candidatar, listarMinhasCandidaturas, retirarCandidatura, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
 import { formatarDistancia, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { aceitaCandidatura, lerVaga } from "../../servidor/profissional/vagas";
 import { textos } from "../../textos/pt-BR";
@@ -42,6 +42,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
           .filter((c) => c.vaga.id === vaga.id)
           .sort((a, b) => b.criada_em.localeCompare(a.criada_em))[0] ?? null)
       : null;
+  const situacao = candidatura ? (await situacoesDasCandidaturas(api, [candidatura])).get(candidatura.id) : undefined;
   return {
     estado: "ok" as const,
     vaga: {
@@ -63,7 +64,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       oculta: vaga.oculta,
       aceitaCandidatura: aceitaCandidatura(vaga),
     },
-    candidatura: candidatura ? { id: candidatura.id, estado: candidatura.estado } : null,
+    candidatura: candidatura ? { id: candidatura.id, estado: candidatura.estado, situacao: situacao ?? candidatura.estado } : null,
   };
 }
 
@@ -154,7 +155,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               {t.resultado[actionData.resultado]}
             </p>
           ) : null}
-          {candidatura ? <p>{t.suaCandidatura[candidatura.estado]}</p> : null}
+          {candidatura ? <p>{t.suaCandidatura[candidatura.situacao]}</p> : null}
           {podeCandidatar ? (
             <Form method="post">
               <input type="hidden" name="intencao" value="candidatar" />

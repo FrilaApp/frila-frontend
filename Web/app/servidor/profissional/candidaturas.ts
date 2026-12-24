@@ -4,6 +4,7 @@
  */
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
+import { listarMeusTurnos } from "./turnos";
 import type { RecusaDoProfissional } from "./vagas";
 
 export type Candidatura = components["schemas"]["Candidatura"];
@@ -95,4 +96,26 @@ export async function listarMinhasCandidaturas(api: Api | null): Promise<Leitura
   } catch {
     return { estado: "indisponivel" };
   }
+}
+
+export type SituacaoDaCandidatura = Candidatura["estado"] | "cancelada_pela_casa" | "cancelada_por_voce" | "cancelada" | "aceita_sem_conferir";
+
+/**
+ * Em que pé está cada candidatura. A `aceita` não muda quando o turno é cancelado (contrato, `Candidatura.turno_id`):
+ * quem diz se ele está de pé é o próprio turno. Só com alguma aceita os turnos são pedidos. Sem conseguir conferir, a
+ * tela não afirma que a pessoa está escolhida.
+ */
+export async function situacoesDasCandidaturas(api: Api | null, candidaturas: Candidatura[]): Promise<Map<string, SituacaoDaCandidatura>> {
+  const leitura = candidaturas.some((c) => c.estado === "aceita") ? await listarMeusTurnos(api) : null;
+  const turnos = new Map(leitura?.estado === "ok" ? leitura.turnos.map((turno) => [turno.id, turno]) : []);
+  return new Map(
+    candidaturas.map((c) => {
+      if (c.estado !== "aceita") return [c.id, c.estado];
+      const turno = c.turno_id ? turnos.get(c.turno_id) : undefined;
+      if (!turno?.estado) return [c.id, "aceita_sem_conferir"];
+      if (turno.estado !== "cancelada") return [c.id, "aceita"];
+      const causa = turno.cancelamento?.causa;
+      return [c.id, causa === "estabelecimento" ? "cancelada_pela_casa" : causa === "profissional" ? "cancelada_por_voce" : "cancelada"];
+    }),
+  );
 }

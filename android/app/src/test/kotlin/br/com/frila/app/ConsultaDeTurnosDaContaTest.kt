@@ -216,4 +216,15 @@ class ConsultaDeTurnosDaContaTest {
 
         assertThrows(Exception::class.java) { consultar(s) }
     }
+
+    @Test
+    fun `conta que parou no cadastro ainda nao existe no servidor e nao tem turnos, sem virar lista indisponivel`() {
+        val s = servicos { _, _ -> HttpStatusCode.NotFound to """{"code":"nao_encontrado","message":"x"}""" }
+
+        val consulta = consultar(s)
+
+        assertTrue(consulta.turnos.isEmpty())
+        assertFalse(consulta.limitada)
+        assertEquals(1, s.pedidos.size, "sem conta não há por que ler turnos")
+    }
 }
