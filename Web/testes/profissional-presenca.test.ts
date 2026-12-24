@@ -141,10 +141,10 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
     vaga: { funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: instante(0.5), fim_em: instante(5), ponto: { latitude: -15.79, longitude: -47.88 } },
     contraparte: { id: "c", nome: "Casa Sintética" },
   };
-  async function tela(mudancas: Record<string, unknown> = {}) {
+  async function tela(mudancas: Record<string, unknown> = {}, actionData?: { presenca: string }) {
     api.GET.mockResolvedValue(ok([{ ...turno, ...mudancas }]));
     const loaderData = await carregarTurno(argumentos({}));
-    const roteador = createMemoryRouter([{ path: "/", element: createElement(DetalheDoTurno as unknown as ComponentType<never>, { loaderData } as never) }]);
+    const roteador = createMemoryRouter([{ path: "/", element: createElement(DetalheDoTurno as unknown as ComponentType<never>, { loaderData, actionData } as never) }]);
     const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
     roteador.dispose();
     return html.split("</form>").filter((formulario) => formulario.includes('name="intencao" value="chegar"'));
@@ -160,6 +160,12 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
 
   it("depois do fim do turno o botão some: o servidor recusaria por fora do horário", async () => {
     expect(await tela({ vaga: { ...turno.vaga, inicio_em: instante(-5), fim_em: instante(-0.1) } })).toEqual([]);
+  });
+
+  it("some depois da saída, quando a casa já pode gerar o código e com o código bloqueado; nos outros avisos, fica", async () => {
+    expect(await tela({ checkout_em: instante(0) })).toEqual([]);
+    for (const presenca of ["chegada", "codigo_bloqueado"]) expect(await tela({}, { presenca }), presenca).toEqual([]);
+    for (const presenca of ["chegada_sem_codigo", "codigo_invalido", "sem_localizacao"]) expect(await tela({}, { presenca }), presenca).toHaveLength(1);
   });
 
   it("de novo sem localização: não vai ao servidor, para não apagar a chegada boa, e diz por quê", async () => {
