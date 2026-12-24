@@ -12,9 +12,12 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// aberta, que dá para cancelar, e outra com a chamada recusada, que libera "Publicar para
         /// todos" (RN35). Vitrine de Acompanhar chamadas.
         case chamadasEnviadas = "chamadas-enviadas"
+        /// A vaga direta em que a pessoa aceitou e depois saiu (excluiu a conta): a posição reabriu, sem ser oferecida a
+        /// ninguém (RN12), e a equipe de confiança tem outra pessoa para chamar.
+        case chamadaAceitaESaiu = "chamada-aceita-e-saiu"
         /// O profissional chamado: liga a chamada direta sem os dados de casa de `deChamada`.
         var deProfissionalChamado: Bool { self == .chamadaRecebida || self == .chamadasRecebidas || self == .chamadasRecebidasVazio }
-        var deChamada: Bool { self == .chamadaDireta || self == .chamadaRecorrente || self == .chamadasEnviadas || deBusca }
+        var deChamada: Bool { self == .chamadaDireta || self == .chamadaRecorrente || self == .chamadasEnviadas || self == .chamadaAceitaESaiu || deBusca }
         /// Conta de profissional com a chamada direta ligada (Preferências de chamada, CD-RF10) e uma
         /// chamada aberta da casa de exemplo (`chamadaRecebidaID`, CD-RF08). Abre com
         /// `-FRILA_PUSH chamada_recebida -FRILA_PUSH_CHAMADA_ID <chamadaRecebidaID>`.
@@ -881,6 +884,29 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     codigo: Self.codigosDeExemplo[0],
                     expiraEm: relogio.agora.addingTimeInterval(Self.validadeDoCodigoDeCheckin)
                 )
+            }
+            if cenario == .chamadaAceitaESaiu, let vaga = self.vagas.first {
+                let agora = relogio.agora
+                let direta = try Self.vagaDireta(de: vaga, id: UUID(uuidString: "c1000000-0000-0000-0000-000000000006")!,
+                                                 inicio: agora.addingTimeInterval(30 * 3600), agora: agora)
+                self.vagas.append(direta)
+                let quemSaiu = PerfilPublico(
+                    id: UUID(uuidString: "c3000000-0000-0000-0000-000000000006")!, tipo: perfilPublicoDeExemplo.tipo,
+                    nome: "Conta encerrada", funcoes: [vaga.funcao.nome], reputacao: perfilPublicoDeExemplo.reputacao)
+                let turno = Turno(
+                    id: UUID(uuidString: "c4000000-0000-0000-0000-000000000006")!,
+                    posicaoID: UUID(uuidString: "c5000000-0000-0000-0000-000000000006")!, vaga: direta.resumo,
+                    contraparte: vaga.estabelecimento, verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false,
+                    estado: .cancelada)
+                turnosCancelados.append(turno)
+                profissionaisEscolhidos[turno.id] = quemSaiu
+                cancelamentosPorPosicao[turno.posicaoID] = CancelamentoDaPosicao(
+                    causa: .outro, falta: false, motivo: nil, canceladaEm: agora.addingTimeInterval(-3600))
+                let aceita = Chamada(
+                    id: UUID(uuidString: "c2000000-0000-0000-0000-000000000006")!, vagaID: direta.id, profissionalID: quemSaiu.id,
+                    estabelecimentoID: vaga.estabelecimento.id, estado: .aceita, expiraEm: agora.addingTimeInterval(8 * 3600),
+                    respondidaEm: agora.addingTimeInterval(-2 * 3600), criadaEm: agora.addingTimeInterval(-3 * 3600))
+                chamadasPorID[aceita.id] = aceita
             }
             if cenario == .chamadaRecebida || cenario == .chamadasRecebidas || cenario == .chamadasEnviadas, let vaga = self.vagas.first {
                 let agora = relogio.agora

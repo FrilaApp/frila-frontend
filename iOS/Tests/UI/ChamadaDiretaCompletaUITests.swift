@@ -66,6 +66,62 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         XCTAssertFalse(cancelar.waitForExistence(timeout: 3), "cancelada, a chamada não oferece cancelar de novo")
     }
 
+    /// D30: a pessoa aceitou e saiu. O detalhe diz isso e traz as duas saídas, ali.
+    func testVagaDeQuemSaiuDizOFatoEDeixaChamarOutraPessoa() {
+        let app = abrir(["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "chamada-aceita-e-saiu"])
+        abrirVagaDeQuemSaiu(em: app)
+        XCTAssertTrue(app.staticTexts["Quem aceitou a chamada saiu do turno"].waitForExistence(timeout: 10))
+        let publicar = app.buttons["publicar-para-todos-chamada"]
+        XCTAssertTrue(publicar.waitForExistence(timeout: 10), "a vaga traz Publicar para todos")
+        rolarAte(publicar, em: app)
+        XCTAssertAlvoMinimo(publicar.frame.height)
+        capturar("vaga-de-quem-saiu")
+        let outra = app.buttons["chamar-outra-pessoa"]
+        rolarAte(outra, em: app)
+        XCTAssertAlvoMinimo(outra.frame.height)
+        outra.tap()
+        let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH[c] 'chamar-para-a-vaga-'")).firstMatch
+        XCTAssertTrue(pessoa.waitForExistence(timeout: 10), "a equipe de confiança aparece para escolher")
+        XCTAssertAlvoMinimo(pessoa.frame.height)
+        capturar("chamar-outra-pessoa")
+        rolarAte(pessoa, em: app)
+        pessoa.tap()
+        let confirmar = app.alerts.firstMatch.buttons["Enviar chamada"]
+        XCTAssertTrue(confirmar.waitForExistence(timeout: 5), "a chamada só sai com a confirmação")
+        confirmar.tap()
+        XCTAssertTrue(app.staticTexts["Aguardando resposta"].waitForExistence(timeout: 10), "a vaga passa a esperar a resposta")
+        XCTAssertFalse(app.buttons["chamar-outra-pessoa"].exists, "com chamada aberta, não se chama outra pessoa ali")
+        capturar("vaga-aguardando-resposta")
+    }
+
+    func testVagaDeQuemSaiuPublicaParaTodos() {
+        let app = abrir(["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "chamada-aceita-e-saiu"])
+        abrirVagaDeQuemSaiu(em: app)
+        let publicar = app.buttons["publicar-para-todos-chamada"]
+        XCTAssertTrue(publicar.waitForExistence(timeout: 10))
+        rolarAte(publicar, em: app)
+        publicar.tap()
+        let ver = app.buttons["ver-vaga-aberta"]
+        XCTAssertTrue(ver.waitForExistence(timeout: 10), "publicada, a vaga nova abre dali")
+        rolarAte(ver, em: app)
+        ver.tap()
+        XCTAssertTrue(app.staticTexts["Aberta, ninguém aceitou ainda"].waitForExistence(timeout: 10), "a vaga nova é a que está na lista")
+    }
+
+    private func abrirVagaDeQuemSaiu(em app: XCUIApplication) {
+        let cartao = app.buttons["vaga-contratante-C1000000-0000-0000-0000-000000000006"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 15))
+        rolarAte(cartao, em: app)
+        cartao.tap()
+    }
+
+    private func capturar(_ nome: String) {
+        let captura = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        captura.name = nome
+        captura.lifetime = .keepAlways
+        add(captura)
+    }
+
     func testAcompanharPublicaParaTodosQuandoNinguemAceitou() {
         let app = abrir(["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "chamadas-enviadas"])
         abrirAcompanhar(vaga: vagaComChamadaRecusada, em: app)

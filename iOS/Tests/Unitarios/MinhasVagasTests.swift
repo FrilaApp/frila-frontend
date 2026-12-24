@@ -94,6 +94,23 @@ struct MinhasVagasTests {
         }
     }
 
+    /// D30: quem aceitou a chamada saiu, e a vaga dizia "continua na lista". A vaga de chamada nunca é oferecida a ninguém
+    /// além de quem a casa chamou (contrato 0.2.55).
+    @Test("Vaga de chamada direta sem ninguém nunca diz que continua na lista")
+    func vagaDeChamadaNaoEstaNaLista() async throws {
+        for (cenario, vagaID) in [(ApiClienteEmMemoria.Cenario.chamadaAceitaESaiu, "c1000000-0000-0000-0000-000000000006"),
+                                  (.chamadasEnviadas, "c1000000-0000-0000-0000-000000000003")] {
+            let api = ApiClienteEmMemoria(cenario: cenario)
+            let casa = try #require(try await api.meusEstabelecimentos().first)
+            let painel = try await api.painelEstabelecimento(
+                id: casa.id, periodo: Periodo(inicio: Date.now.addingTimeInterval(-86_400), fim: Date.now.addingTimeInterval(30 * 86_400)))
+            let direta = try #require(painel.vagas.first { $0.vaga.id == UUID(uuidString: vagaID) })
+            let estado = TextosMinhasVagas.estadoDoDetalhe(direta)
+            #expect(estado.0 == (cenario == .chamadaAceitaESaiu ? "Quem aceitou a chamada saiu do turno" : "Ninguém confirmado"))
+            #expect(estado.1 == "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.")
+        }
+    }
+
     @Test("Os outros estados do detalhe não mudam")
     func outrosEstadosDoDetalhe() throws {
         let preenchida = try vaga(id: "73000000-0000-0000-0000-000000000027", inicioEm: 3_600, estado: .preenchida,
