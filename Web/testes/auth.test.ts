@@ -323,6 +323,13 @@ describe("conferir a sessão no Auth (auth/v1/user)", () => {
     }
   });
 
+  it("conta que não existe mais (user_not_found) vem marcada; recusa sem corpo é só recusa", async () => {
+    for (const corpo of [{ code: 403, error_code: "user_not_found" }, { code: "user_not_found" }]) {
+      expect(await authQueResponde(() => Response.json(corpo, { status: 403 })).auth.conferir("t")).toEqual({ ok: false, motivo: "recusada", contaApagada: true });
+    }
+    expect(await authQueResponde(() => new Response(null, { status: 403 })).auth.conferir("t")).toEqual({ ok: false, motivo: "recusada" });
+  });
+
   it("limite, erro do Auth, falta de rede e prazo estourado são indisponibilidade, não recusa", async () => {
     for (const status of [429, 500, 503]) {
       const { auth } = authQueResponde(() => new Response(null, { status }));

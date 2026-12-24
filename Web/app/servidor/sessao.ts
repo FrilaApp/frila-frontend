@@ -3,6 +3,7 @@
  * (RNF07 do contrato). Este arquivo só monta, lê e avalia os cookies; quem fala com o Supabase é `auth.ts`.
  */
 import type { components } from "../contrato/tipos.gerado";
+import { cookieDoAparelho } from "./push";
 
 export type Sessao = components["schemas"]["Sessao"];
 
@@ -156,7 +157,8 @@ export function visitanteDoPedido(request: Request): string | null {
 }
 
 export type Renovacao = { ok: true; sessao: Sessao } | { ok: false; motivo: "recusada" | "indisponivel" };
-export type Conferencia = { ok: true } | { ok: false; motivo: "recusada" | "indisponivel" };
+/** `contaApagada`: o Auth disse que o usuário não existe mais, e não só que a sessão acabou. */
+export type Conferencia = { ok: true } | { ok: false; motivo: "recusada" | "indisponivel"; contaApagada?: true };
 
 /** O que a sessão precisa do Auth. As duas chamadas nunca acontecem no mesmo pedido. */
 export type AuthDaSessao = {
@@ -200,8 +202,11 @@ export async function resolverSessao(
   if (acesso && (acessoFolgado || (acessoVale && !renovacao))) {
     const conferencia = await auth.conferir(acesso);
     if (conferencia.ok) return { sessao: sessaoAtualDe(acesso, visitante), cookies: [], auth: "ok" };
+    // Conta excluída (a resposta da exclusão se perdeu, e a pessoa voltou): saem também os cookies que só servem a ela.
+    // Sessão que só acabou os mantém: o aparelho lembrado e os avisos continuam valendo na próxima entrada.
+    const daConta = !conferencia.ok && conferencia.contaApagada ? [cookieDoDispositivo(null, seguro), cookieDoAparelho(null, seguro)] : [];
     return conferencia.motivo === "recusada"
-      ? { sessao: null, cookies: cookiesDeSaida(seguro), auth: "recusou" }
+      ? { sessao: null, cookies: [...cookiesDeSaida(seguro), ...daConta], auth: "recusou" }
       : { sessao: null, cookies: [], auth: "indisponivel" };
   }
   if (!renovacao) {
