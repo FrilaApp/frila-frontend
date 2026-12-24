@@ -63,6 +63,8 @@ export type VagaNaTela = {
   ocupadas: number;
   /** Nasceu de uma chamada e ninguém foi confirmado: o servidor não a mostra a mais ninguém. Ausente, a origem é a publicação. */
   soPorChamada: boolean;
+  inicioEm: string;
+  fimEm: string;
   /** Na vaga só por chamada: a última pessoa que aceitou e depois deixou o lugar. */
   saida: SaidaDaVaga | null;
 };
@@ -93,6 +95,8 @@ export function vagasParaATela(painel: Painel): VagaNaTela[] {
       posicoes: item.posicoes.filter((posicao) => posicao.estado !== "cancelada").length,
       ocupadas: item.posicoes.filter((posicao) => posicao.estado === "confirmada" || posicao.estado === "cumprida").length,
       soPorChamada: item.vaga.origem === "chamada_direta" && item.estado === "publicada",
+      inicioEm: item.vaga.inicio_em,
+      fimEm: item.vaga.fim_em,
       saida: item.vaga.origem === "chamada_direta" && item.estado === "publicada" ? ultimaSaida(item.posicoes) : null,
     }));
 }
@@ -124,8 +128,6 @@ export type DetalheDaVaga = VagaNaTela & {
   regiao: string;
   modo: VagaNoPainel["modo"];
   lista: PosicaoNaTela[];
-  inicioEm: string;
-  fimEm: string;
   /** Quantos lugares o "republicar em urgência" publicaria agora (calculado pelo servidor); 0 = o botão não aparece. */
   republicavelEmUrgencia: number;
 };
@@ -148,8 +150,6 @@ export function detalheDaVaga(painel: Painel, vagaId: string): DetalheDaVaga | n
     local: item.vaga.local,
     regiao: item.vaga.regiao_administrativa,
     modo: item.modo,
-    inicioEm: item.vaga.inicio_em,
-    fimEm: item.vaga.fim_em,
     republicavelEmUrgencia: item.republicavel_em_urgencia ?? 0,
     // Lugar cancelado que ninguém ocupou não diz nada à casa, e não entra na conta de "1 de 2".
     lista: item.posicoes.filter((posicao) => posicao.estado !== "cancelada" || posicao.profissional).map((posicao) => ({

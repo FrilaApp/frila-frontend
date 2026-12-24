@@ -55,13 +55,17 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const agora = new Date();
   const vagaId = new URL(request.url).searchParams.get("vaga");
   const [funcoes, regioes, painel] = await Promise.all([lerFuncoes(api), lerRegioes(api), vagaId ? lerPainel(api, casa.id, agora) : null]);
-  // Chamar outra pessoa para a mesma vaga. Se ela já não está sem ninguém, a busca abre como sempre.
+  if (painel?.estado === "sem_sessao") throw redirect("/entrar");
+  // Chamar outra pessoa para a mesma vaga. Nunca vira a busca comum calada: chamar dali criaria uma segunda vaga.
   const vaga = vagaId && painel?.estado === "ok" ? detalheDaVaga(painel.painel, vagaId) : null;
   const funcaoDaVaga = funcoes.estado === "ok" ? funcoes.funcoes.find((funcao) => funcao.nome.toLowerCase() === vaga?.funcao.toLowerCase()) : undefined;
+  const aceitaChamada = vaga !== null && vaga.soPorChamada && aindaPodeChamar(vaga.inicioEm, agora);
   return {
     casa: { id: casa.id, nome: casa.nome },
+    // Pediram uma vaga: não deu para ler, ou ela já não aceita chamada.
+    avisoDaVaga: !vagaId || aceitaChamada ? null : painel?.estado === "ok" ? ("nao_aceita" as const) : ("sem_ler" as const),
     vaga:
-      vaga?.soPorChamada && aindaPodeChamar(vaga.inicioEm, agora)
+      aceitaChamada
         ? {
             id: vaga.id,
             resumo: [vaga.funcao, vaga.dia, vaga.horario, vaga.valor].join(" · "),
@@ -401,6 +405,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
   const buscando = enviandoEste(navegacao, "buscar");
   const { casa, grupos, regioes, vaga } = loaderData;
   const filtros = actionData?.filtros ?? vaga?.filtros ?? SEM_FILTROS;
+  const semLerAVaga = loaderData.avisoDaVaga === "sem_ler";
   const vagaNoFormulario = vaga ? <input type="hidden" name="vaga" value={vaga.id} /> : null;
   const campo = actionData?.estado === "erro" ? actionData.campo : undefined;
   const falha = actionData?.estado === "erro" ? actionData.falha : undefined;
@@ -424,66 +429,80 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       </Link>
       {loaderData.catalogoIndisponivel ? <p role="status">{t.erros.catalogo}</p> : null}
 
-      <Form ref={formularioDaBusca} method="post" className="flex flex-col gap-4" noValidate>
-        <input type="hidden" name="casa" value={casa.id} />
-        <input type="hidden" name="intencao" value="buscar" />
-        {vagaNoFormulario}
-        <label className={classeDoRotulo}>
-          {t.servico}
-          <select name="funcao_id" required defaultValue={filtros.funcao_id} className={classeDoCampo} {...invalido("funcao_id")}>
-            <option value="">{t.escolhaOServico}</option>
-            {grupos.map((grupo) => (
-              <optgroup key={grupo.categoria} label={grupo.categoria}>
-                {grupo.funcoes.map((funcao) => (
-                  <option key={funcao.id} value={funcao.id}>
-                    {funcao.nome}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <Aviso id="erro-funcao_id" texto={erroDoCampo("funcao_id")} />
-        </label>
-
-        <label className={classeDoRotulo}>
-          {t.regiao}
-          <select name="regiao_id" defaultValue={filtros.regiao_id} className={classeDoCampo} {...invalido("regiao_id")}>
-            <option value="">{t.regiaoDaCasa}</option>
-            {regioes.map((regiao) => (
-              <option key={regiao.id} value={regiao.id}>
-                {regiao.nome}
-              </option>
-            ))}
-          </select>
-          <Aviso id="erro-regiao_id" texto={erroDoCampo("regiao_id")} />
-        </label>
-
-        <fieldset className="flex flex-col gap-3" aria-describedby="ajuda-horario">
-          <legend className="font-semibold">{t.horario}</legend>
-          <p id="ajuda-horario" className="text-sm text-tinta-suave">
-            {t.ajudaDoHorario}
-          </p>
+      {loaderData.avisoDaVaga === "nao_aceita" ? (
+        <p role="status" className="font-semibold">
+          {tc.vagaNaoAceita}
+        </p>
+      ) : null}
+      {semLerAVaga ? (
+        <div role="alert" className="flex flex-col gap-2 font-semibold">
+          <p>{tc.vagaSemLer}</p>
+          <Link to="." reloadDocument className={classeDoLink}>
+            {tc.tentarDeNovo}
+          </Link>
+        </div>
+      ) : (
+        <Form ref={formularioDaBusca} method="post" className="flex flex-col gap-4" noValidate>
+          <input type="hidden" name="casa" value={casa.id} />
+          <input type="hidden" name="intencao" value="buscar" />
+          {vagaNoFormulario}
           <label className={classeDoRotulo}>
-            {t.dia}
-            <input name="dia" type="date" defaultValue={filtros.dia} className={classeDoCampo} {...invalido("horario")} />
+            {t.servico}
+            <select name="funcao_id" required defaultValue={filtros.funcao_id} className={classeDoCampo} {...invalido("funcao_id")}>
+              <option value="">{t.escolhaOServico}</option>
+              {grupos.map((grupo) => (
+                <optgroup key={grupo.categoria} label={grupo.categoria}>
+                  {grupo.funcoes.map((funcao) => (
+                    <option key={funcao.id} value={funcao.id}>
+                      {funcao.nome}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <Aviso id="erro-funcao_id" texto={erroDoCampo("funcao_id")} />
           </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className={classeDoRotulo}>
-              {t.inicio}
-              <input name="inicio" type="time" defaultValue={filtros.inicio} className={classeDoCampo} {...invalido("horario")} />
-            </label>
-            <label className={classeDoRotulo}>
-              {t.termino}
-              <input name="fim" type="time" defaultValue={filtros.fim} className={classeDoCampo} {...invalido("horario")} />
-            </label>
-          </div>
-          <Aviso id="erro-horario" texto={erroDoCampo("horario")} />
-        </fieldset>
 
-        <button type="submit" disabled={ocupado} className={classeDoBotao}>
-          {buscando ? t.buscando : t.buscar}
-        </button>
-      </Form>
+          <label className={classeDoRotulo}>
+            {t.regiao}
+            <select name="regiao_id" defaultValue={filtros.regiao_id} className={classeDoCampo} {...invalido("regiao_id")}>
+              <option value="">{t.regiaoDaCasa}</option>
+              {regioes.map((regiao) => (
+                <option key={regiao.id} value={regiao.id}>
+                  {regiao.nome}
+                </option>
+              ))}
+            </select>
+            <Aviso id="erro-regiao_id" texto={erroDoCampo("regiao_id")} />
+          </label>
+
+          <fieldset className="flex flex-col gap-3" aria-describedby="ajuda-horario">
+            <legend className="font-semibold">{t.horario}</legend>
+            <p id="ajuda-horario" className="text-sm text-tinta-suave">
+              {t.ajudaDoHorario}
+            </p>
+            <label className={classeDoRotulo}>
+              {t.dia}
+              <input name="dia" type="date" defaultValue={filtros.dia} className={classeDoCampo} {...invalido("horario")} />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className={classeDoRotulo}>
+                {t.inicio}
+                <input name="inicio" type="time" defaultValue={filtros.inicio} className={classeDoCampo} {...invalido("horario")} />
+              </label>
+              <label className={classeDoRotulo}>
+                {t.termino}
+                <input name="fim" type="time" defaultValue={filtros.fim} className={classeDoCampo} {...invalido("horario")} />
+              </label>
+            </div>
+            <Aviso id="erro-horario" texto={erroDoCampo("horario")} />
+          </fieldset>
+
+          <button type="submit" disabled={ocupado} className={classeDoBotao}>
+            {buscando ? t.buscando : t.buscar}
+          </button>
+        </Form>
+      )}
 
       {falha ? (
         <div role="alert" className="flex flex-col gap-2 font-semibold">
@@ -520,7 +539,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                 {t.buscar}
               </button>
               {lista.aviso ? <p role="alert" className="font-semibold">{lista.aviso}</p> : null}
-              {vaga ? <Recado valor={lista.termos.recado} errado={lista.errosDosTermos.recado} /> : <TermosDaChamada termos={lista.termos} erros={lista.errosDosTermos} />}
+              {vaga || semLerAVaga ? <Recado valor={lista.termos.recado} errado={lista.errosDosTermos.recado} /> : <TermosDaChamada termos={lista.termos} erros={lista.errosDosTermos} />}
               <ul className="flex flex-col gap-3">
                 {lista.cartoes.map((cartao) => {
                   const enviandoEle = enviandoPara(navegacao, cartao.id);
@@ -542,7 +561,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                         </button>
                       ) : null}
                       <SituacaoDoCartao cartao={cartao} enviando={ocupado} />
-                      <Link to={`/casa/denunciar?alvo=${cartao.id}&casa=${casa.id}&volta=${encodeURIComponent(`/casa/busca?casa=${casa.id}`)}`} className={classeDoLink}>
+                      <Link to={`/casa/denunciar?alvo=${cartao.id}&casa=${casa.id}&volta=${encodeURIComponent(`/casa/busca?casa=${casa.id}${cartao.vagaId ? `&vaga=${cartao.vagaId}` : ""}`)}`} className={classeDoLink}>
                         {textos.contratanteModeracao.link}
                       </Link>
                     </li>
@@ -551,7 +570,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
               </ul>
             </Form>
           )}
-          {lista.proximoCursor ? (
+          {lista.proximoCursor && !semLerAVaga ? (
             // A página seguinte vai com os mesmos filtros e o cursor; ela não conta como busca nova.
             <Form method="post">
               <input type="hidden" name="casa" value={casa.id} />

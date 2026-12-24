@@ -5,7 +5,9 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import Busca, { action, loader } from "../app/rotas/contratante/busca";
+import { caminhoDeVolta } from "../app/servidor/contratante/perfil-profissional";
 import { diaEHoraDoFormulario, horarioEmUtc } from "../app/servidor/contratante/publicar-vaga";
+import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, GARCOM, ok, recusa } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -74,11 +76,12 @@ it.each([
   ["já preenchida", { estado: "preenchida" }, {}],
   ["anunciada para todos", {}, { origem: "publicacao" }],
   ["que começa em menos de 2 horas", {}, { inicio_em: new Date(Date.now() + 60 * 60_000).toISOString() }],
-])("vaga %s: a busca abre como sempre", async (_caso, mudancas, daVaga) => {
+])("vaga %s: a busca comum abre dizendo que uma chamada dali cria outra vaga", async (_caso, mudancas, daVaga) => {
   servidor(mudancas, daVaga);
   const html = await tela();
   expect(html).not.toContain("para esta vaga");
   expect(html).not.toContain('name="vaga"');
+  expect(html).toContain(textos.contratanteBusca.chamada.vagaNaoAceita);
 });
 
 it("sem a vaga no endereço, não lê o painel", async () => {
@@ -91,4 +94,34 @@ it("dia e hora do formulário desfazem o horário em UTC, também quando o turno
   const utc = horarioEmUtc("2026-12-31", "22:00", "02:30");
   expect(diaEHoraDoFormulario(utc?.inicio_em ?? "")).toEqual({ dia: "2026-12-31", hora: "22:00" });
   expect(diaEHoraDoFormulario(utc?.fim_em ?? "")).toEqual({ dia: "2027-01-01", hora: "02:30" });
+});
+
+const FILTROS = { casa: CASA, funcao_id: GARCOM, regiao_id: "", dia: "", inicio: "", fim: "", intencao: "buscar" };
+
+it("denunciar e voltar continua na mesma vaga; na busca comum, volta para a comum", async () => {
+  servidor();
+  const voltas = async (endereco: string, extra: object) => {
+    const html = await tela(await action(argumentos(endereco, { ...FILTROS, ...extra })), endereco);
+    return decodeURIComponent(/volta=([^"&]*)/.exec(html)?.[1] ?? "");
+  };
+  expect(await voltas(ENDERECO, { vaga: VAGA })).toBe(ENDERECO);
+  expect(caminhoDeVolta(ENDERECO)).toBe(ENDERECO);
+  expect(await voltas(`/casa/busca?casa=${CASA}`, {})).toBe(`/casa/busca?casa=${CASA}`);
+});
+
+it("sem conseguir ler a vaga: erro e tentar de novo, nunca a busca comum", async () => {
+  servidor();
+  const resto = api.GET.getMockImplementation();
+  api.GET.mockImplementation(async (caminho: string) => (caminho === "/rpc/painel_estabelecimento" ? recusa(500) : resto?.(caminho)));
+  const html = await tela();
+  expect(html).toContain(textos.contratanteBusca.chamada.vagaSemLer);
+  expect(html).toContain("Tentar de novo</a>");
+  expect(html).not.toContain('name="funcao_id"');
+
+  // A leitura caiu depois da busca: a lista fica, só com o recado, e cada chamada segue pelo vaga_id.
+  const lista = await action(argumentos(ENDERECO, { ...FILTROS, vaga: VAGA }));
+  const comLista = await tela(lista);
+  expect(comLista).toContain(`value="chamar:${MARIA}"`);
+  expect(comLista).toContain(VAGA);
+  expect(comLista).not.toMatch(/name="(valor|cursor)"/);
 });

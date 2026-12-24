@@ -43,6 +43,9 @@ export const contratante = {
         outro: "A pessoa saiu do turno.",
       },
       chameOuPublique: "Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.",
+      // A menos de 2 horas do início o servidor não aceita chamada nova; perto do fim, nem publicar.
+      publique: "Ninguém está vendo esta vaga. Publique para todos: já não dá tempo de chamar outra pessoa.",
+      ninguemVe: "Ninguém está vendo esta vaga, e já não dá tempo de chamar nem de publicar.",
       semNinguem: "Ninguém confirmado.",
       explicacao: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.",
     },
