@@ -53,11 +53,24 @@ class FilaDeAcoesDaSessaoTest {
         assertEquals(listOf(acao), cache.filaDeAcoes.pendentes())
     }
 
+    @Test fun `duvida da exclusao guardada sem sessao sai na entrada seguinte`() {
+        val (cache, armazenamento) = montar()
+        armazenamento.limparSessao()
+        // A conferência que falha depois de o 401 derrubar a sessão guarda a dúvida sem ninguém no aparelho.
+        cache.marcas.guardarExclusaoSemConfirmacao("pessoa-a", true)
+        assertTrue(File(raiz, "acoes/marcas.json").isFile)
+
+        armazenamento.salvarSessao(sessao("pessoa-b"))
+
+        assertFalse(File(raiz, "acoes/marcas.json").exists())
+        assertFalse(cache.marcas.exclusaoSemConfirmacao("pessoa-a"))
+    }
+
     @Test fun `logout limpa a fila e apaga o arquivo`() {
         val (cache, armazenamento) = montar()
-        cache.marcas.exclusaoSemConfirmacao = true
+        cache.marcas.guardarExclusaoSemConfirmacao("pessoa-a", true)
         armazenamento.limparSessao()
-        assertFalse(cache.marcas.exclusaoSemConfirmacao)
+        assertFalse(cache.marcas.exclusaoSemConfirmacao("pessoa-a"))
         assertTrue(cache.filaDeAcoes.pendentes().isEmpty())
         assertFalse(File(raiz, "acoes").exists())
     }

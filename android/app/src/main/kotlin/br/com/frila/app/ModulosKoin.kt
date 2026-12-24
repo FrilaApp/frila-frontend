@@ -557,6 +557,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         val coordenadorDeLogout = get<CoordenadorDeLogout>()
         val contaAtual = { contaDaSessaoParaTelemetria(coordenadorDeLogout.obterSessao()) }
         val conta = contaAtual()
+        val marcas = get<MarcasDaConta>()
         // O 401 de uma conta já excluída apaga a sessão guardada antes de a conferência rodar: o token do envio fica para ela.
         var tokenDoEnvio: String? = null
         val tokenDaConta = { coordenadorDeLogout.obterSessao()?.takeIf { conta != null && contaDaSessaoParaTelemetria(it) == conta }?.accessToken }
@@ -573,7 +574,8 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             consultarTurnos = { consultarTurnosDaConta(servicoConta, servicoTurnos, servicoMembros, servicoVagas) },
             escopoDoPedido = get(named(ESCOPO_DA_EXCLUSAO)),
             emVoo = get(),
-            marcas = get(),
+            duvidaGuardada = conta != null && marcas.exclusaoSemConfirmacao(conta),
+            guardarDuvida = { duvida -> if (conta != null) marcas.guardarExclusaoSemConfirmacao(conta, duvida) },
         )
     }
     viewModel { (alvoTipo: TipoDeAlvo, alvoId: String, turnoId: String?, chamadaId: String?, fotoId: String?) ->

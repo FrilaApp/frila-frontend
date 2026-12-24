@@ -1,5 +1,6 @@
 package br.com.frila.app
 
+import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.feature.conta.TextosExclusaoDeConta
 import androidx.lifecycle.viewModelScope
 import br.com.frila.app.seguranca.CoordenadorDeLogout
@@ -264,6 +265,8 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
         vm.confirmarExclusao().join()
         assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, vm.estado.value.mensagemErro)
         esperar("poder tentar de novo") { vm.estado.value.podeExcluir }
+        assertTrue(get<MarcasDaConta>().exclusaoSemConfirmacao("conta-a"))
+        assertFalse(get<MarcasDaConta>().exclusaoSemConfirmacao("conta-b"), "quem entrar em seguida não herda a dúvida")
 
         conferenciaFora = false
         vm.confirmarExclusao().join()

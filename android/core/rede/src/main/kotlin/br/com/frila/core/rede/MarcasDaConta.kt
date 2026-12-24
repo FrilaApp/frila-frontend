@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -14,7 +15,7 @@ import kotlinx.serialization.json.Json
  * é um nome e um instante, num arquivo privado fora do backup. É da conta: [limpar] roda no logout, na troca de conta e na expiração.
  * Falha de disco não vira erro para a pessoa: a marca vale na memória até o app fechar.
  */
-class MarcasDaConta(private val arquivo: File?) {
+class MarcasDaConta(private val arquivo: File?, private val agora: () -> Instant = Instant::now) {
     private var marcas: Map<String, Long>? = null
 
     /** Desde quando a casa pode gerar o código deste turno (`codigo_disponivel`), ou `null` se o servidor não liberou. */
@@ -22,10 +23,15 @@ class MarcasDaConta(private val arquivo: File?) {
 
     fun guardarCodigoLiberado(turnoId: String, em: Instant?) = guardar(CODIGO + turnoId, em)
 
-    /** Um pedido de exclusão da conta saiu e ninguém soube dizer se ela foi excluída. */
-    var exclusaoSemConfirmacao: Boolean
-        get() = ler(EXCLUSAO) != null
-        set(valor) = guardar(EXCLUSAO, if (valor) Instant.now() else null)
+    /**
+     * Um pedido de exclusão da [conta] saiu, e ninguém soube dizer se ela foi excluída. Leva a conta no nome porque pode ser guardada
+     * depois da limpeza (o `401` derruba a sessão antes da conferência): quem entrar em seguida não herda a dúvida. Vence em
+     * [PRAZO_DA_DUVIDA]: o servidor termina em segundos, e depois disso o aviso certo volta a ser o da falta de internet.
+     */
+    fun exclusaoSemConfirmacao(conta: String): Boolean =
+        ler(EXCLUSAO + conta)?.let { agora().isBefore(it.plus(PRAZO_DA_DUVIDA)) } == true
+
+    fun guardarExclusaoSemConfirmacao(conta: String, duvida: Boolean) = guardar(EXCLUSAO + conta, if (duvida) agora() else null)
 
     @Synchronized fun limpar() {
         marcas = emptyMap()
@@ -60,7 +66,8 @@ class MarcasDaConta(private val arquivo: File?) {
 
     private companion object {
         const val CODIGO = "codigo:"
-        const val EXCLUSAO = "exclusao_sem_confirmacao"
+        const val EXCLUSAO = "exclusao_sem_confirmacao:"
+        val PRAZO_DA_DUVIDA: Duration = Duration.ofHours(24)
     }
 }
 

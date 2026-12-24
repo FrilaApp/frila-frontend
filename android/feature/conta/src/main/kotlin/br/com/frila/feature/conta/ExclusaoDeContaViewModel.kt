@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ExclusaoDeContaDto
-import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.SituacaoDaConta
 import java.time.Duration
@@ -72,7 +71,9 @@ class ExclusaoDeContaViewModel(
     /** A conta do pedido ainda existe? Não lança: sem certeza, `DESCONHECIDA`. */
     private val conferirConta: suspend () -> SituacaoDaConta = { SituacaoDaConta.DESCONHECIDA },
     private val esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
-    private val marcas: MarcasDaConta = MarcasDaConta(null),
+    /** A dúvida de um pedido anterior desta conta, guardada fora da tela. */
+    duvidaGuardada: Boolean = false,
+    private val guardarDuvida: (Boolean) -> Unit = {},
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -84,13 +85,12 @@ class ExclusaoDeContaViewModel(
     private var leituraDosTurnos: Job? = null
 
     /** Um pedido desta tela saiu e ninguém soube dizer se a conta foi excluída: daí em diante, "nada foi excluído" pode ser falso. */
-    @Volatile private var pedidoSemConfirmacao = marcas.exclusaoSemConfirmacao
+    @Volatile private var pedidoSemConfirmacao = duvidaGuardada
 
     /** Guardada também fora da tela: sair e reabrir sem internet não pode voltar a dizer que a conta não foi excluída. */
     private fun lembrarDuvida(duvida: Boolean) {
         pedidoSemConfirmacao = duvida
-        // Com outra conta no aparelho, a dúvida é da conta anterior: não pode ficar na nova.
-        if (!outraContaNoAparelho()) marcas.exclusaoSemConfirmacao = duvida
+        guardarDuvida(duvida)
     }
 
     init {

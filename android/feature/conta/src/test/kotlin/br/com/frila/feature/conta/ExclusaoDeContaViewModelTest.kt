@@ -3,7 +3,6 @@ package br.com.frila.feature.conta
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ExclusaoDeContaDto
-import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.core.rede.ServicoPerfil
 import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.SituacaoDaConta
@@ -276,29 +275,25 @@ class ExclusaoDeContaViewModelTest {
     }
 
     @Test
-    fun `a duvida vale para a tela reaberta, e nao passa para outra conta`() = runBlocking {
-        suspend fun tocar(marcas: MarcasDaConta, falha: ErroDaApi, outraConta: Boolean = false): String? {
+    fun `a duvida vale para a tela reaberta, ate o servidor responder pela conta`() = runBlocking {
+        var guardada = false
+        suspend fun tocarNaTelaReaberta(falha: ErroDaApi): String? {
             val vm = ExclusaoDeContaViewModel(
                 excluir = { throw falha },
-                outraContaNoAparelho = { outraConta },
                 conferirConta = { SituacaoDaConta.DESCONHECIDA },
                 esperar = { },
                 escopo = CoroutineScope(Dispatchers.Unconfined),
-                marcas = marcas,
+                duvidaGuardada = guardada,
+                guardarDuvida = { guardada = it },
             )
             vm.alterarConfirmacao(true)
             vm.confirmarExclusao().join()
             return vm.estado.value.mensagemErro
         }
-        val marcas = MarcasDaConta(null)
-        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocar(marcas, prazoVencido))
-        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocar(marcas, erro(CodigoErroAPI.SEM_REDE)), "tela reaberta sem internet")
-        assertEquals(TextosExclusaoDeConta.ERRO_ADMIN_UNICO, tocar(marcas, erro(CodigoErroAPI.ADMINISTRADOR_UNICO)))
-        assertEquals(TextosExclusaoDeConta.ERRO_SEM_REDE, tocar(marcas, erro(CodigoErroAPI.SEM_REDE)), "a dúvida acabou")
-
-        val daOutra = MarcasDaConta(null)
-        tocar(daOutra, prazoVencido, outraConta = true)
-        assertFalse(daOutra.exclusaoSemConfirmacao)
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocarNaTelaReaberta(prazoVencido))
+        assertEquals(TextosExclusaoDeConta.NAO_CONFIRMADA, tocarNaTelaReaberta(erro(CodigoErroAPI.SEM_REDE)), "reaberta sem internet")
+        assertEquals(TextosExclusaoDeConta.ERRO_ADMIN_UNICO, tocarNaTelaReaberta(erro(CodigoErroAPI.ADMINISTRADOR_UNICO)))
+        assertEquals(TextosExclusaoDeConta.ERRO_SEM_REDE, tocarNaTelaReaberta(erro(CodigoErroAPI.SEM_REDE)), "a dúvida acabou")
     }
 
     @Test
