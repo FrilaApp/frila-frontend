@@ -48,8 +48,9 @@ data class EstadoCadastro(
     /** `true` enquanto `criar_conta` está em voo: bloqueia um segundo envio. */
     val enviando: Boolean = false,
 ) {
+    /** O CPF só existe no cadastro com a entrada por documento ligada; desligada, o campo não aparece e nada é exigido. */
     val exigeCpf: Boolean
-        get() = !loginDocumentoAtivo || perfil == PerfilDaConta.PROFISSIONAL
+        get() = loginDocumentoAtivo && perfil == PerfilDaConta.PROFISSIONAL
 
     /** `false` quando CPF com 11 dígitos possui dígitos verificadores inválidos. */
     val cpfValido: Boolean
