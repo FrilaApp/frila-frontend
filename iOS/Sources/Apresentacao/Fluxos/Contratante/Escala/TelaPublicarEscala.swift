@@ -287,7 +287,7 @@ public struct TelaPublicarEscala: View {
                     .accessibilityIdentifier("escala-traje-\(indice)")
             }
 
-            campo(rotulo: TextosPublicarVaga.observacoes, antes: TextosPublicarVaga.observacoesAviso,
+            campo(rotulo: TextosPublicarVaga.observacoes, antes: TextosPublicarVaga.observacoesAjuda,
                   idDoAntes: "escala-aviso-observacoes-\(indice)", erro: erros[.observacoes], id: "escala-erro-observacoes-\(indice)") {
                 CampoFrila(verbatim: TextosDaEscala.opcional, texto: ligacao(vaga.id, \.observacoes), emFoco: foco == .observacoes(vaga.id))
                     .accessibilityLabel(Text(verbatim: TextosPublicarVaga.observacoes))

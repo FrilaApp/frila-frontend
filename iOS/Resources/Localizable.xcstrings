@@ -11,6 +11,17 @@
         }
       }
     },
+    "Ex.: o que levar e como é o serviço.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ex.: o que levar e como é o serviço."
+          }
+        }
+      }
+    },
     "Informe seu documento": {
       "localizations": {
         "pt-BR": {

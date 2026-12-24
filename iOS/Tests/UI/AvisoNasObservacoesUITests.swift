@@ -33,6 +33,8 @@ final class AvisoNasObservacoesUITests: XCTestCase {
         XCTAssertEqual(aviso.label, Self.texto)
         XCTAssertLessThanOrEqual(aviso.frame.maxY, campo.frame.minY, "o aviso vem antes do campo")
         XCTAssertLessThan(campo.frame.minY - aviso.frame.maxY, 40, "e colado nele")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Diga como chegar'")).firstMatch.exists,
+                       "o apoio antigo pedia pista do endereço")
         let captura = XCTAttachment(screenshot: app.screenshot())
         captura.name = nome
         captura.lifetime = .keepAlways
