@@ -124,7 +124,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
             {grupo.vagas.map((vaga) => (
               <li key={vaga.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
                 <p className="flex flex-wrap items-baseline justify-between gap-2">
-                  <Link to={`/painel/vagas/${vaga.id}?casa=${casa.id}`} className="text-lg font-bold underline underline-offset-4 first-letter:uppercase">
+                  <Link to={`/painel/vagas/${vaga.id}?casa=${casa.id}`} className="py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
                     {vaga.funcao}
                   </Link>
                   <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.estado]}</span>
@@ -132,7 +132,9 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
                 <p>
                   {vaga.dia} · {vaga.horario} · {vaga.valor}
                 </p>
-                <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(andamentos[vaga.id]) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
+                {vaga.estado === "cancelada" ? null : (
+                  <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(andamentos[vaga.id]) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
+                )}
                 {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
                 {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
                 {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}

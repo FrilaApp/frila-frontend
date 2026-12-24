@@ -425,15 +425,15 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
       )}
 
       <footer className="text-sm text-tinta-suave">
-        {textos.entrar.termos}{" "}
+        {textos.entrar.termosComeco}{" "}
         <a href={TERMOS} target="_blank" rel="noopener noreferrer" className={classeDoLink}>
           {textos.entrar.linkDosTermos}
         </a>{" "}
         e a{" "}
         <a href={PRIVACIDADE} target="_blank" rel="noopener noreferrer" className={classeDoLink}>
           {textos.entrar.linkDaPrivacidade}
-        </a>
-        .
+        </a>{" "}
+        {textos.entrar.termosFim}
       </footer>
     </main>
   );

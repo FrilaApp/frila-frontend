@@ -43,7 +43,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
       turnosRealizados: preencher(t.turnosRealizados, { n: r.turnos_realizados }),
       comparecimento:
         r.taxa_comparecimento != null && r.turnos_considerados > 0
-          ? preencher(t.comparecimento, { porcento: Math.round(r.taxa_comparecimento * 100), n: r.turnos_considerados })
+          ? preencher(r.turnos_considerados === 1 ? t.comparecimentoUm : t.comparecimento, { porcento: Math.round(r.taxa_comparecimento * 100), n: r.turnos_considerados })
           : null,
       apresentacao: p.apresentacao ?? null,
       experiencia: p.experiencia_faixa ? t.faixas[p.experiencia_faixa] : null,

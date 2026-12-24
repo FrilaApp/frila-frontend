@@ -54,6 +54,8 @@ describe("candidatura aceita com o turno", () => {
   it.each([
     ["estabelecimento", "cancelada_pela_casa"],
     ["profissional", "cancelada_por_voce"],
+    ["reabertura_por_atraso", "cancelada_por_atraso"],
+    ["no_show_sem_checkin", "cancelada_sem_checkin"],
     ["outro", "cancelada"],
   ] as const)("cancelado (%s): diz que foi cancelado e quem cancelou, e não diz escolhido", async (causa, situacao) => {
     servidor(ok([turno("cancelada", causa)]));

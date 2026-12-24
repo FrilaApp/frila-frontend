@@ -85,6 +85,8 @@ export const contratante = {
       posicoes: "Informe de 1 a 200 pessoas.",
       modo: "Escolha como preencher a vaga.",
       responsavel_local: "Diga quem recebe o profissional no local.",
+      // O servidor não publica contato: a casa e o profissional se falam pelo Frila.
+      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @ ou Pix.",
       traje: "Este texto não pode ser publicado. Reescreva o traje.",
       observacoes: "Este texto não pode ser publicado. Reescreva as observações.",
       horarioInvalido: "O turno precisa ser no futuro, e o fim depois do início.",
@@ -126,6 +128,7 @@ export const contratante = {
     semHistorico: "Sem histórico",
     turnosRealizados: "Turnos realizados: {n}",
     comparecimento: "Compareceu a {porcento}% de {n} turnos",
+    comparecimentoUm: "Compareceu a {porcento}% de 1 turno",
     chegouEm: "Candidatou-se em {quando}",
     escolher: "Escolher",
     escolhendo: "Escolhendo…",
@@ -145,7 +148,8 @@ export const contratante = {
   acoes: {
     cancelarTitulo: "Cancelar a vaga",
     cancelarAjuda: "Os lugares abertos e os confirmados são cancelados, e quem estava confirmado é avisado. Ninguém leva falta.",
-    motivo: "Motivo (quem estava confirmado vê)",
+    // O profissional não lê este texto: o contrato não o devolve ("sem texto livre, para os dois lados").
+    motivo: "Motivo (fica no registro da casa)",
     cancelar: "Cancelar a vaga",
     cancelando: "Cancelando…",
     cancelada: "Vaga cancelada. Quem estava confirmado foi avisado.",

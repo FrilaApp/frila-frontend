@@ -2,7 +2,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { lerAndamentos, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { aindaPodePublicar, lerAndamentos, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { detalheDaVaga, lerPainel, podeCancelarVaga } from "../../servidor/contratante/painel";
 import { ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
 import { cancelarVaga, chaveDaCopia, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
@@ -48,6 +48,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     casaId: casa.id,
     vaga,
     andamento: (await lerAndamentos(api, [vaga]))[vaga.id] ?? null,
+    podePublicar: vaga.soPorChamada && aindaPodePublicar(vaga.fimEm, agora),
     candidatos: candidatos?.estado === "ok" ? candidatosParaATela(candidatos.candidatos) : null,
     candidatosIndisponiveis: comCandidatos && candidatos?.estado !== "ok",
     escolhido: endereco.searchParams.get("escolhido") === "1",
@@ -159,17 +160,19 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
             {fraseDaChamada(loaderData.andamento)}
           </h2>
           <p>{tp.porChamada.explicacao}</p>
-          <Form method="post" className="flex flex-col gap-3">
-            <input type="hidden" name="intencao" value="publicar" />
-            <input type="hidden" name="casa" value={casaId} />
-            <input type="hidden" name="chave" value={(actionData?.onde === "publicar" && actionData.chave) || loaderData.chaves.publicar} />
-            <p id="efeito-publicar" className="text-sm text-tinta-suave">
-              {tc.efeitoDoPublicar}
-            </p>
-            <button type="submit" disabled={enviando} aria-describedby="efeito-publicar" className={classeDoBotaoLaranja}>
-              {enviandoEste(navegacao, "publicar") ? tc.publicando : tc.publicar}
-            </button>
-          </Form>
+          {loaderData.podePublicar ? (
+            <Form method="post" className="flex flex-col gap-3">
+              <input type="hidden" name="intencao" value="publicar" />
+              <input type="hidden" name="casa" value={casaId} />
+              <input type="hidden" name="chave" value={(actionData?.onde === "publicar" && actionData.chave) || loaderData.chaves.publicar} />
+              <p id="efeito-publicar" className="text-sm text-tinta-suave">
+                {tc.efeitoDoPublicar}
+              </p>
+              <button type="submit" disabled={enviando} aria-describedby="efeito-publicar" className={classeDoBotaoLaranja}>
+                {enviandoEste(navegacao, "publicar") ? tc.publicando : tc.publicar}
+              </button>
+            </Form>
+          ) : null}
           <Erro actionData={actionData} onde="publicar" />
           <Link to={`/casa/chamadas?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
             {tc.abrir}
@@ -185,30 +188,33 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
       {loaderData.cancelada ? <p role="status" className="font-semibold">{ta.cancelada}</p> : null}
       {actionData?.onde === "escolher" ? <p role="alert" className="font-semibold">{actionData.erro}</p> : null}
 
-      <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
-        <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
-          {t.posicoes} · {preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}
-        </h2>
-        <ul className="flex flex-col gap-2">
-          {vaga.lista.map((posicao) => (
-            <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
-              <p className="flex flex-wrap justify-between gap-2">
-                {posicao.profissional && posicao.turnoId ? (
-                  <Link to={`/casa/turnos/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
-                    {posicao.profissional}
-                  </Link>
-                ) : (
-                  <strong>{posicao.profissional ?? t.vazia}</strong>
-                )}
-                <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
-              </p>
-              {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
-              {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
-              {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {/* Vaga cancelada não tem lugar valendo: seria "0 de 0 confirmados". Quem estava nela segue em Turnos da casa. */}
+      {vaga.estado === "cancelada" ? null : (
+        <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
+          <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
+            {t.posicoes} · {preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {vaga.lista.map((posicao) => (
+              <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
+                <p className="flex flex-wrap justify-between gap-2">
+                  {posicao.profissional && posicao.turnoId ? (
+                    <Link to={`/casa/turnos/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
+                      {posicao.profissional}
+                    </Link>
+                  ) : (
+                    <strong>{posicao.profissional ?? t.vazia}</strong>
+                  )}
+                  <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
+                </p>
+                {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
+                {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
+                {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {candidatos || loaderData.candidatosIndisponiveis ? (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-candidatos">
@@ -234,7 +240,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
                 <p className="text-tinta-suave">
                   {preencher(t.turnosRealizados, { n: candidato.turnosRealizados })}
                   {candidato.comparecimento
-                    ? ` · ${preencher(t.comparecimento, { porcento: candidato.comparecimento.porcento, n: candidato.comparecimento.considerados })}`
+                    ? ` · ${preencher(candidato.comparecimento.considerados === 1 ? t.comparecimentoUm : t.comparecimento, { porcento: candidato.comparecimento.porcento, n: candidato.comparecimento.considerados })}`
                     : null}
                 </p>
                 <p className="text-sm text-tinta-suave">{preencher(t.chegouEm, { quando: candidato.chegouEm })}</p>

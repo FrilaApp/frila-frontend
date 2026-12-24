@@ -14,6 +14,7 @@ import BuscaDaCasa from "../app/rotas/contratante/busca";
 import CadastroDaCasa from "../app/rotas/contratante/cadastro-casa";
 import PublicarEscala from "../app/rotas/contratante/publicar-escala";
 import PublicarVaga from "../app/rotas/contratante/publicar-vaga";
+import { digitoSobrando } from "../app/rotas/passo-codigo-otp";
 import DetalheDoTurno, { action as agirNoTurno } from "../app/rotas/profissional/turno";
 import { criarJanela, No } from "./dom-minimo";
 
@@ -85,6 +86,18 @@ describe("envio recusado leva ao primeiro erro", () => {
     expect(await enviar(PublicarVaga, daVaga, { erros, valores: vaga, chave: "c" })).toEqual(["funcao_id"]);
   });
 
+  it("publicar vaga: a escolha sem resposta, que só tem aviso, não é pulada pelo campo que vem depois dela", async () => {
+    const erros = { modo: "Escolha como preencher", responsavel_local: "Diga quem recebe" };
+    expect(await enviar(PublicarVaga, daVaga, { erros, valores: vaga, chave: "c" })).toEqual(["erro-modo"]);
+    await desmontar();
+    vi.restoreAllMocks();
+    expect(await enviar(PublicarVaga, daVaga, { erros: { ...erros, valor: "Informe um valor" }, valores: vaga, chave: "c" })).toEqual(["valor"]);
+    await desmontar();
+    vi.restoreAllMocks();
+    // O aviso geral fica no alto, mas é o último a receber o foco.
+    expect(await enviar(PublicarVaga, daVaga, { erros: { ...erros, geral: "Sem servidor" }, valores: vaga, chave: "c" })).toEqual(["erro-modo"]);
+  });
+
   it("publicar vaga: recusa sem campo marcado vai ao aviso", async () => {
     expect(await enviar(PublicarVaga, daVaga, { erros: { geral: "Sem servidor" }, valores: vaga, chave: "c" })).toEqual(["erro-geral"]);
   });
@@ -154,4 +167,14 @@ it("a lista de escolha tem altura própria: o Safari do Mac ignora min-height ne
   const ler = (arquivo: string) => readFileSync(new URL(`../app/${arquivo}`, import.meta.url), "utf8");
   expect(ler("navegadores.css")).toMatch(/select\s*\{[^}]*\bheight:\s*3rem/);
   expect(ler("root.tsx")).toContain('import "./navegadores.css"');
+});
+
+it("código do turno: com os 6 números, mais um dígito no meio não empurra o último para fora", () => {
+  const campo = (value: string, selectionStart: number, selectionEnd = selectionStart) => ({ value, selectionStart, selectionEnd });
+  expect(digitoSobrando(campo("482913", 3), "7")).toBe(true);
+  expect(digitoSobrando(campo("482913", 6), "7")).toBe(true);
+  // Trocar um número selecionado, completar o que falta e colar o código inteiro continuam valendo.
+  expect(digitoSobrando(campo("482913", 2, 3), "7")).toBe(false);
+  expect(digitoSobrando(campo("48291", 3), "7")).toBe(false);
+  expect(digitoSobrando(campo("482913", 3), "123456")).toBe(false);
 });

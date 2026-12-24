@@ -35,13 +35,27 @@ export function andamentoDaChamada(chamadas: ChamadaResumo[], vagaId: string): A
   return { situacao: ultima.estado, nomes: [ultima.outra_parte.nome] };
 }
 
+/** A lista vem de 20 em 20, com as chamadas de todas as casas da conta: numa conta movimentada, a da vaga fica para trás. */
+const PAGINAS_DE_CHAMADAS = 3;
+
 /** O andamento de cada vaga por chamada. Só consulta se houver alguma; se a leitura falhar, a tela segue sem o detalhe. */
 export async function lerAndamentos(api: Api | null, vagas: Array<{ id: string; soPorChamada: boolean }>): Promise<Record<string, AndamentoDaChamada>> {
   const porChamada = vagas.filter((vaga) => vaga.soPorChamada);
   if (porChamada.length === 0) return {};
-  const leitura = await listarChamadas(api, null);
-  return Object.fromEntries(porChamada.map((vaga) => [vaga.id, leitura.estado === "ok" ? andamentoDaChamada(leitura.itens, vaga.id) : null]));
+  const chamadas: ChamadaResumo[] = [];
+  let cursor: string | null = null;
+  for (let pagina = 0; pagina < PAGINAS_DE_CHAMADAS; pagina++) {
+    const leitura = await listarChamadas(api, cursor);
+    if (leitura.estado !== "ok") break;
+    chamadas.push(...leitura.itens);
+    cursor = leitura.proximoCursor;
+    if (!cursor || porChamada.every((vaga) => chamadas.some((chamada) => chamada.vaga_id === vaga.id))) break;
+  }
+  return Object.fromEntries(porChamada.map((vaga) => [vaga.id, andamentoDaChamada(chamadas, vaga.id)]));
 }
+
+/** O servidor aceita converter a vaga até 1 hora antes do fim; depois disso, o toque só daria erro. */
+export const aindaPodePublicar = (fimEm: string, agora: Date): boolean => agora.getTime() < Date.parse(fimEm) - 3_600_000;
 
 /** Sem efeito para ninguém; o profissional é avisado. Chamada que já não está aberta: 409. */
 export async function cancelarChamada(api: Api | null, chamadaId: string): Promise<GestoNaChamada> {
