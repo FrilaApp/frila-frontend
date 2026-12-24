@@ -30,6 +30,13 @@ internal sealed interface PapelDaRaiz {
     data class Contratante(val estabelecimentoId: String, val rotaDeMinhasVagas: String) : PapelDaRaiz
 }
 
+/** O papel que este destino dá às abas; `null` para quem ainda não tem perfil nem casa, ou não pode usar o app agora. */
+internal fun DestinoDaConta.papelDaRaiz(): PapelDaRaiz? = when (this) {
+    DestinoDaConta.Profissional -> PapelDaRaiz.Profissional
+    is DestinoDaConta.Contratante -> casa?.let { PapelDaRaiz.Contratante(it.id, Rotas.minhasVagas(it.id, it.nome)) }
+    else -> null
+}
+
 /** O servidor diz o mesmo papel da raiz aberta. A casa pode ser outra: "Trocar de casa" vale até a pessoa sair do app. */
 internal fun DestinoDaConta.mesmoPapelDe(raiz: PapelDaRaiz): Boolean = when (raiz) {
     PapelDaRaiz.Profissional -> this == DestinoDaConta.Profissional
