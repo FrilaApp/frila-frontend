@@ -34,7 +34,7 @@ const turno = (mudancas: Record<string, unknown> = {}) => ({
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chave = vi.hoisted(() => ({ ligada: true }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => chave.ligada }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api, avisoDoBloqueioLigado: () => chave.ligada }));
 const resposta = (status: number, corpo: unknown) =>
   status < 300 ? { data: corpo, response: new Response(null, { status }) } : { error: corpo, response: new Response(null, { status }) };
 const casas = [

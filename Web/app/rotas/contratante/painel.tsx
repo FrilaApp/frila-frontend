@@ -138,7 +138,8 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
                 )}
                 {vaga.soPorChamada && oQueFazerSemNinguem(porChamada[vaga.id] ?? null) ? <p>{oQueFazerSemNinguem(porChamada[vaga.id] ?? null)}</p> : null}
                 {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
-                {vaga.naoOferecida ? <p>{fraseForaDeOferta(vaga)}</p> : null}
+                {fraseForaDeOferta(vaga) ? <p>{fraseForaDeOferta(vaga)}</p> : null}
+                {vaga.buscaEncerrada && vaga.estado !== "cancelada" ? <p>{t.buscaEncerrada}</p> : null}
                 {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
                 {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}
               </li>

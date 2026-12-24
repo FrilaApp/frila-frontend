@@ -77,6 +77,7 @@ describe("turnos do profissional (servidor)", () => {
       [recusa(422, "campo_invalido", "motivo"), "motivo_recusado"],
       [recusa(422, "campo_obrigatorio", "motivo"), "motivo_curto"],
       [recusa(409, "posicao_nao_cancelavel"), "nao_cancelavel"],
+      [recusa(409, "posicao_nao_cancelavel", "presenca_confirmada"), "presenca_confirmada"],
       [recusa(404, "nao_encontrado"), "nao_encontrada"],
       [recusa(503, "x"), "indisponivel"],
     ];
@@ -235,6 +236,11 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     expect(tela).toMatch(/<details open=""/);
     expect(tela).toContain(t.registrarSaidaSemLocalizacao);
     expect(await html(comecou)).toMatch(/<details>/);
+  });
+
+  it("desistência recusada porque a presença foi confirmada: diz por quê, com a ajuda logo abaixo", async () => {
+    const tela = await html(chegou, { resultado: "presenca_confirmada" });
+    expect(tela).toMatch(/role="status"[^>]*>A presença já foi confirmada\. Este turno não pode mais ser cancelado\.<\/p><a[^>]*href="\/suporte\//);
   });
 
   it("os outros avisos continuam no topo; sem o campo do código na tela, o erro dele também", async () => {

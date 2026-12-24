@@ -65,6 +65,8 @@ export type VagaNaTela = {
   rotulo: RotuloDaVaga;
   /** Aberta no servidor, mas nenhum profissional consegue mais o lugar vazio. */
   naoOferecida: boolean;
+  /** A casa parou de procurar: os lugares vazios fecharam, e nenhum reabre. */
+  buscaEncerrada: boolean;
   oculta: boolean;
   alertaVagaVazia: boolean;
   candidatosPendentes: number;
@@ -98,6 +100,9 @@ function aindaOferecida({ vaga, posicoes }: VagaNoPainel, agora: Date): boolean 
   return agora.getTime() < (reaberta ? Math.max(Date.parse(vaga.inicio_em), Date.parse(vaga.fim_em) - 3_600_000) : Date.parse(vaga.inicio_em));
 }
 
+/** Campo da 0.2.138, que o espelho do contrato ainda não traz. Ausente vale nulo: ainda procura. */
+const buscaEncerrou = (item: VagaNoPainel): boolean => Boolean((item as { busca_encerrada_em?: string | null }).busca_encerrada_em);
+
 function rotuloDa({ estado, vaga }: VagaNoPainel, naoOferecida: boolean, ocupadas: number, agora: Date): RotuloDaVaga {
   if (estado !== "preenchida" && !naoOferecida) return estado;
   if (naoOferecida && ocupadas === 0) return "encerrada";
@@ -121,6 +126,7 @@ export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[]
         estado: item.estado,
         rotulo: rotuloDa(item, naoOferecida, ocupadas, agora),
         naoOferecida,
+        buscaEncerrada: buscaEncerrou(item),
         oculta: item.oculta,
         alertaVagaVazia: item.alerta_vaga_vazia && !naoOferecida,
         candidatosPendentes: item.candidatos_pendentes,
@@ -168,6 +174,18 @@ export type DetalheDaVaga = VagaNaTela & {
 /** Cancelar a vaga inteira só faz sentido antes do turno começar, como no iOS: depois disso o servidor responde 409. */
 export function podeCancelarVaga(vaga: { estado: DetalheDaVaga["estado"]; inicioEm: string }, agora: Date): boolean {
   return (vaga.estado === "publicada" || vaga.estado === "preenchida") && new Date(vaga.inicioEm).getTime() > agora.getTime();
+}
+
+/** Há o que parar? Com um lugar vazio que alguém ainda pode aceitar, até o fim do turno. */
+export function podePararDeProcurar(vaga: DetalheDaVaga, agora: Date): boolean {
+  return !vaga.buscaEncerrada && !vaga.naoOferecida && vaga.lista.some((posicao) => posicao.estado === "aberta") && agora.getTime() < Date.parse(vaga.fimEm);
+}
+
+/** A casa parou de procurar gente para a vaga deste turno? A lista de turnos não diz: quem diz é o painel, em volta do dia dele. */
+export async function buscaEncerradaNaVaga(api: Api | null, casaId: string, vaga: { id: string; inicio_em: string }): Promise<boolean> {
+  const leitura = await lerPainel(api, casaId, new Date(vaga.inicio_em));
+  const item = leitura.estado === "ok" ? leitura.painel.vagas.find((outra) => outra.vaga.id === vaga.id) : undefined;
+  return item !== undefined && buscaEncerrou(item);
 }
 
 /**

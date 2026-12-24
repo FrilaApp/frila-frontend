@@ -17,6 +17,7 @@ export const contratante = {
     // Com gente no turno, quem saiu de oferta foi o lugar, e não a vaga.
     lugarNaoOferecido: "O lugar vazio não está mais sendo oferecido.",
     lugaresNaoOferecidos: "Os lugares vazios não estão mais sendo oferecidos.",
+    buscaEncerrada: "A casa parou de procurar gente para esta vaga.",
     oculta: "Oculta pela Equipe Frila",
     situacao: {
       em_andamento: "Em andamento",
@@ -174,6 +175,13 @@ export const contratante = {
     cancelar: "Cancelar a vaga",
     cancelando: "Cancelando…",
     cancelada: "Vaga cancelada. Quem estava confirmado foi avisado.",
+    // Os textos de parar e das recusas de cancelar são os mesmos dos apps.
+    parar: "Parar de procurar",
+    pararPergunta: "Parar de procurar?",
+    pararEfeito: "Os lugares vazios fecham e não abrem de novo. Quem já aceitou continua.",
+    pararAgora: "Sim, parar de procurar",
+    parando: "Parando…",
+    podeParar: "Você pode parar de procurar gente para os lugares vazios.",
     repetirTitulo: "Repetir em outro dia",
     repetirAjuda: "Copia a vaga inteira (função, valor, lugares e textos) e muda só o dia e o horário.",
     repetir: "Publicar a cópia",
@@ -185,7 +193,10 @@ export const contratante = {
     erros: {
       motivo_curto: "Escreva o motivo, com pelo menos 3 letras.",
       motivo_recusado: "Este motivo não pode ser publicado. Reescreva.",
-      vaga_encerrada: "A vaga já começou ou foi cancelada por outra pessoa da casa.",
+      presenca_confirmada: "Alguém já está com a presença confirmada. A vaga não pode mais ser cancelada.",
+      vaga_encerrada: "Esta vaga já começou ou já acabou e não pode mais ser cancelada.",
+      ja_acabou: "Esta vaga já acabou.",
+      perfil_incompativel: "Esta área é de quem contrata. A sua conta é de profissional.",
       nao_encontrada: "Esta vaga não existe mais.",
       horario_invalido: "O turno precisa ser no futuro, e o fim depois do início.",
       selecao_sem_antecedencia: "A vaga é de seleção e precisa de mais de 24 horas até o início. Escolha outro dia.",

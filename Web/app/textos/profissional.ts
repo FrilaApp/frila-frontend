@@ -149,6 +149,7 @@ export const profissional = {
       desistiu_com_falta: "Você desistiu do turno. Como faltavam menos de 24 horas, contou como falta.",
       motivo_curto: "Escreva o motivo com pelo menos 3 letras.",
       motivo_recusado: "Esse motivo não pode ser enviado. Reescreva com outras palavras.",
+      presenca_confirmada: "A presença já foi confirmada. Este turno não pode mais ser cancelado.",
       nao_cancelavel: "Este turno não pode mais ser desistido por aqui.",
       nao_encontrada: "Este turno não está mais disponível.",
       sem_permissao: "Só quem está confirmado no turno pode fazer isso.",

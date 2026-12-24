@@ -70,6 +70,9 @@ export const contratanteTurno = {
       pergunta: "Encerrar o turno?",
       regra: "Conta como falta para {nome}. Resta menos de 1 hora de turno, então a vaga não reabre.",
       regra_sem_falta: "{nome} aceitou em cima da hora, então não conta como falta. Resta menos de 1 hora de turno, então a vaga não reabre.",
+      // A casa parou de procurar: o lugar não reabre, a qualquer hora.
+      regra_busca: "Conta como falta para {nome}. A casa parou de procurar gente, então o lugar não reabre.",
+      regra_busca_sem_falta: "{nome} aceitou em cima da hora, então não conta como falta. A casa parou de procurar gente, então o lugar não reabre.",
       botao: "Encerrar o turno",
     },
   },
@@ -77,6 +80,7 @@ export const contratanteTurno = {
   cancelar: {
     titulo: "Cancelar só este profissional",
     explicacao: "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. O lugar volta a ficar aberto para outra pessoa, e os outros confirmados da vaga não mudam.",
+    explicacaoSemReabrir: "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. A casa parou de procurar gente, então o lugar não reabre. Os outros confirmados da vaga não mudam.",
     motivo: "Motivo do cancelamento",
     ajudaDoMotivo: "O profissional não lê este texto. Pelo menos 3 letras.",
     botao: "Cancelar este profissional",
@@ -84,6 +88,7 @@ export const contratanteTurno = {
       cancelado: "Turno cancelado. O profissional foi avisado, e não conta como falta.",
       motivo_curto: "Escreva o motivo com pelo menos 3 letras.",
       motivo_recusado: "Este motivo não pode ser gravado. Reescreva com outras palavras.",
+      presenca_confirmada: "A presença já foi confirmada. Este turno não pode mais ser cancelado.",
       nao_cancelavel: "Este turno não pode mais ser cancelado.",
       nao_encontrada: "Não encontramos este turno.",
       sem_permissao: "Você não faz mais parte desta casa.",
@@ -99,6 +104,11 @@ export const contratanteTurno = {
     sem_falta_reaberta_direta:
       "Vaga reaberta, e a posição ficou aberta só para você chamar outra pessoa ou publicar para todos. Não conta como falta para o profissional.",
     sem_falta_sem_reabertura: "Turno encerrado. Não conta como falta para o profissional. Resta menos de 1 hora de turno, e a vaga não foi reaberta.",
+    falta_busca_encerrada: "Falta registrada. A casa parou de procurar gente, e o lugar não reabriu.",
+    sem_falta_busca_encerrada: "Turno encerrado. Não conta como falta para o profissional. A casa parou de procurar gente, e o lugar não reabriu.",
+    // A tela previa reabrir e o servidor não reabriu: pode ter passado da hora, ou outra pessoa da casa parou de procurar.
+    falta_nao_reabriu: "Falta registrada. O lugar não reabriu.",
+    sem_falta_nao_reabriu: "Turno encerrado. Não conta como falta para o profissional. O lugar não reabriu.",
     sem_codigo: "O check-in foi feito longe do local ou há mais de 15 min. Confirme a presença pelo botão abaixo.",
     aguardando_chegada: "O profissional ainda não registrou a chegada.",
     ja_confirmada: "A presença já está confirmada.",
