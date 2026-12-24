@@ -31,13 +31,13 @@ export async function listarMinhasCasas(api: Api | null): Promise<LeituraDasCasa
 export type LeituraDosTurnosDaCasa = { estado: "ok"; turnos: TurnoDaCasa[] } | { estado: "sem_permissao" | "indisponivel" };
 
 /** Hoje e os próximos primeiro (ordem do servidor). Quem não é membro da casa recebe 403. */
-export async function listarTurnosDaCasa(api: Api | null, casaId: string): Promise<LeituraDosTurnosDaCasa> {
+export async function listarTurnosDaCasa(api: Api | null, casaId: string, prazoMs = 5000): Promise<LeituraDosTurnosDaCasa> {
   if (!UUID.test(casaId)) return { estado: "sem_permissao" };
   if (!api) return { estado: "indisponivel" };
   try {
     const { data, response } = await api.GET("/rpc/meus_turnos", {
       params: { query: { estabelecimento_id: casaId } },
-      signal: prazo(5000),
+      signal: prazo(prazoMs),
     });
     if (data) return { estado: "ok", turnos: data };
     return { estado: response.status === 403 ? "sem_permissao" : "indisponivel" };

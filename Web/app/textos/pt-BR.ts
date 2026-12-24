@@ -10,6 +10,7 @@ import { contratanteBusca } from "./contratante-busca";
 import { contratanteCadastro } from "./contratante-cadastro";
 import { contratanteChamadas } from "./contratante-chamadas";
 import { contratanteEquipe } from "./contratante-equipe";
+import { contratanteProfissionais } from "./contratante-profissionais";
 import { contratanteMembros } from "./contratante-membros";
 import { contratantePerfil } from "./contratante-perfil";
 import { contratanteModeracao } from "./contratante-moderacao";
@@ -70,6 +71,8 @@ export const textos = {
   relatorioTurnos,
   // Equipe de confiança do lado da casa (arquivo próprio).
   contratanteEquipe,
+  // Quem já trabalhou na casa, somado por pessoa (arquivo próprio).
+  contratanteProfissionais,
   // Instalar na tela de início, navegador embutido e página sem conexão (arquivo próprio).
   pwa,
   imagemDeCompartilhamento: "Logo do Frila em branco sobre o laranja",
