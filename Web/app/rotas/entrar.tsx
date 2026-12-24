@@ -2,6 +2,7 @@ import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
+import { apagarCookieDeExcluida, lerExcluida } from "../servidor/conta/aviso-de-excluida";
 import type { SessaoAcabou } from "../servidor/guarda";
 import {
   appleEntrarLigado,
@@ -55,13 +56,17 @@ export function loader({ request, context }: Route.LoaderArgs) {
     erroParam && Object.prototype.hasOwnProperty.call(textos.entrar.erros, erroParam)
       ? (erroParam as Erro)
       : undefined;
-  return {
+  const excluida = lerExcluida(request);
+  const dados = {
     ...(authDesteAmbiente()?.documentoLigado === true ? { documentoLigado: true as const } : {}),
     appleLigado: appleEntrarLigado(),
     googleLigado: googleLigadoNesteAmbiente(),
     erroUrl,
     ...(acabou && Object.hasOwn(textos.entrar.sessaoAcabou, acabou) ? { sessaoAcabou: acabou as SessaoAcabou } : {}),
   };
+  if (excluida === null) return dados;
+  // Uma vez só: quem entrar e sair com outra conta neste navegador não pode ler isto.
+  return data({ ...dados, excluida }, { headers: { "Set-Cookie": apagarCookieDeExcluida(request) } });
 }
 
 function lerEsperaDoFormulario(formulario: FormData): number | undefined {
@@ -268,7 +273,15 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
       {estado.passo === "email" ? (
         <Form method="post" className="flex flex-col gap-4" noValidate>
           <h1 className="font-titulo text-3xl font-bold">{textos.entrar.titulo}</h1>
-          {loaderData?.sessaoAcabou && !actionData ? (
+          {loaderData && "excluida" in loaderData && !actionData ? (
+            <div role="status" className="flex flex-col gap-1">
+              <p className="font-semibold">{textos.entrar.contaExcluida.titulo}</p>
+              <p>
+                {loaderData.excluida > 0 ? `${textos.entrar.contaExcluida.turnos.replace("{n}", String(loaderData.excluida))} ` : ""}
+                {textos.entrar.contaExcluida.corpo}
+              </p>
+            </div>
+          ) : loaderData?.sessaoAcabou && !actionData ? (
             <p role="status" className="font-semibold">
               {textos.entrar.sessaoAcabou[loaderData.sessaoAcabou]}
             </p>

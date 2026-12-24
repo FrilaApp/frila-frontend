@@ -97,6 +97,12 @@ export const textos = {
     tituloDaAba: "Entrar no Frila",
     titulo: "Entrar",
     corpo: "Digite seu e-mail e senha para acessar sua conta.",
+    // Logo depois de excluir a conta. `turnos` só entra quando o servidor diz que cancelou algum.
+    contaExcluida: {
+      titulo: "Sua conta foi excluída.",
+      turnos: "Turnos cancelados: {n}.",
+      corpo: "Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.",
+    },
     // Saiu em outra aba (ou a sessão venceu) e enviou algo nesta. "Com este envio": a conta pode ter sido excluída na outra aba.
     sessaoAcabou: {
       envio: "Sua sessão acabou, e o último envio não foi feito. Entre de novo para continuar.",
