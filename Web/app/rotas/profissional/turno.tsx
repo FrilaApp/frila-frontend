@@ -9,6 +9,7 @@ import { formatarPeriodo, formatarValor } from "../../servidor/profissional/form
 import { avaliarACasa } from "../../servidor/profissional/avaliacao";
 import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from "../../servidor/profissional/presenca";
 import { avisarACaminho, cancelamentoDoTurno, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
+import { enderecoNaTela } from "../../servidor/removido";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
 import { digitoSobrando, normalizarCodigoOtp } from "../passo-codigo-otp";
@@ -46,7 +47,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       casaId: turno.contraparte.id,
       periodo: formatarPeriodo(turno.vaga.inicio_em, turno.vaga.fim_em),
       fim: turno.vaga.fim_em,
-      local: `${turno.vaga.local} · ${turno.vaga.regiao_administrativa}`,
+      local: `${enderecoNaTela(turno.vaga.local)} · ${turno.vaga.regiao_administrativa}`,
       valor: formatarValor(turno.valor_acordado_centavos),
       estado: turno.estado ?? null,
       cancelamento: cancelamentoDoTurno(turno),

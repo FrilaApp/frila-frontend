@@ -1,5 +1,6 @@
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
+import { enderecoNaTela } from "../removido";
 import { prazo } from "./casa";
 
 export type Painel = components["schemas"]["Painel"];
@@ -209,7 +210,7 @@ export function detalheDaVaga(painel: Painel, vagaId: string, agora = new Date()
   if (!item || !resumo) return null;
   return {
     ...resumo,
-    local: item.vaga.local,
+    local: enderecoNaTela(item.vaga.local),
     regiao: item.vaga.regiao_administrativa,
     modo: item.modo,
     republicavelEmUrgencia: item.republicavel_em_urgencia ?? 0,
