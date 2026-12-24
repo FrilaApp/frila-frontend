@@ -1105,7 +1105,7 @@ private fun AcoesDeEncerrarConta(
             text = LEGENDA_EXCLUIR_CONTA,
             style = FrilaTipo.apoio,
             color = FrilaTema.cores.tintaSuave,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.item).testTag("perfil-excluir-conta-legenda"),
+            modifier = Modifier.fillMaxWidth().testTag("perfil-excluir-conta-legenda"),
         )
     }
 
@@ -1344,7 +1344,7 @@ private fun Erro(
                     }
                 }
             }
-            itemExportarDados()
+            FrilaGrupoDeLinhas { linha { itemExportarDados() } }
             // Sair e excluir não dependem do perfil: sem estes dois, uma conta em erro (casa sem rede, por exemplo) ficava presa.
             AcoesDeEncerrarConta(aoDeslogar = aoDeslogar, aoAbrirExclusao = aoAbrirExclusao, sairDeTodos = sairDeTodos)
         }

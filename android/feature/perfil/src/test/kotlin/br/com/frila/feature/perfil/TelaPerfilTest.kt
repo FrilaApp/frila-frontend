@@ -1152,6 +1152,7 @@ class TelaPerfilTest {
             val sairTodos = rule.onNodeWithTag("perfil-sair-todos-dispositivos").getUnclippedBoundsInRoot()
             assertTrue(excluir.top >= sairTodos.bottom)
             assertTrue(legenda.top >= excluir.bottom)
+            assertEquals("a legenda começa onde o botão começa (T53)", excluir.left, legenda.left)
         }
     }
 

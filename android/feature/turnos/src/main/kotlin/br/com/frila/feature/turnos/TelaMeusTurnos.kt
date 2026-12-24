@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -145,12 +146,14 @@ fun TelaMeusTurnos(
                     )
                 }
                 // Agendados e Histórico: as duas faixas são um filtro da mesma lista, uma marcada por vez.
-                Row(
+                // Com letra grande, o que não cabe desce inteiro para a linha de baixo, em vez de partir a palavra (T50).
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.item)
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
+                    verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                 ) {
                     ChipFrila(
                         texto = "Agendados",
@@ -602,10 +605,10 @@ private fun DialogoDefensivoLocalizacao(
         title = { Text(titulo, modifier = Modifier.semantics { heading() }) },
         text = { Text(texto, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) },
         confirmButton = {
-            BotaoPrimario(texto = textoBotaoPrimario, aoClicar = aoAcaoPrincipal)
-        },
-        dismissButton = {
-            BotaoSecundario(texto = "Continuar manual", aoClicar = aoContinuarManual)
+            BotoesDoDialogo {
+                BotaoPrimario(texto = textoBotaoPrimario, aoClicar = aoAcaoPrincipal, modifier = Modifier.fillMaxWidth())
+                BotaoSecundario(texto = "Continuar manual", aoClicar = aoContinuarManual, modifier = Modifier.fillMaxWidth())
+            }
         },
     )
 }
