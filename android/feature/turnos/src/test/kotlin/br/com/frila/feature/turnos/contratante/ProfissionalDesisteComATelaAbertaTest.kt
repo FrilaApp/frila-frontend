@@ -114,6 +114,17 @@ class ProfissionalDesisteComATelaAbertaTest {
     }
 
     @Test
+    fun `o motivo antigo de saude aparece para a casa como Imprevisto pessoal, sem o detalhe`() {
+        val vm = abrir()
+
+        rule.runOnIdle { vm.atualizarContexto(cancelada("profissional", motivo = "Problema de saúde: Febre desde ontem")) }
+
+        rule.onNodeWithText("Motivo: Imprevisto pessoal").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithText("saúde", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Febre", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun `cancelada por outra pessoa da casa fecha a folha sem falar do profissional`() {
         val vm = abrir()
         abrirAFolha()
