@@ -49,15 +49,24 @@ export function cookieDoAparelho(token: string | null, seguro: boolean): string 
   return partes.join("; ");
 }
 
-export function lerTokenDoAparelho(request: Request): string | null {
+function lerCookie(request: Request, nome: string): string | null {
   for (const par of (request.headers.get("Cookie") ?? "").split(";")) {
     const corte = par.indexOf("=");
-    if (corte > 0 && par.slice(0, corte).trim() === COOKIE_DO_APARELHO) {
-      const valor = par.slice(corte + 1).trim();
-      return tokenValido(valor) ? valor : null;
-    }
+    if (corte > 0 && par.slice(0, corte).trim() === nome) return par.slice(corte + 1).trim();
   }
   return null;
+}
+
+export function lerTokenDoAparelho(request: Request): string | null {
+  const valor = lerCookie(request, COOKIE_DO_APARELHO);
+  return tokenValido(valor) ? valor : null;
+}
+
+/** Recado do Sair para a entrada, lido uma vez só: o aparelho pode seguir na conta anterior, e o navegador cancela a assinatura. */
+const APARELHO_SOLTO = "frila_aparelho_solto";
+export const lerAparelhoSolto = (request: Request): boolean => lerCookie(request, APARELHO_SOLTO) === "1";
+export function cookieDoAparelhoSolto(solto: boolean, seguro: boolean): string {
+  return `${APARELHO_SOLTO}=${solto ? "1" : ""}; Path=/app; Max-Age=${solto ? 120 : 0}; HttpOnly; SameSite=Lax${seguro ? "; Secure" : ""}`;
 }
 
 export type ResultadoDoRegistro = { ok: true; vinculoId: string | null } | { ok: false; motivo: "sem_sessao" | "indisponivel" };

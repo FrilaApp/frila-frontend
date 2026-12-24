@@ -176,11 +176,34 @@ describe("sair tira o aparelho web da conta (RN15)", () => {
     expect(cabecalhos.getSetCookie().some((linha) => linha.startsWith("frila_aparelho=;") && linha.includes("Max-Age=0"))).toBe(true);
   });
 
-  it("o aparelho não estava nesta conta: sai do mesmo jeito", async () => {
+  it("o aparelho não estava nesta conta: sai do mesmo jeito, guarda o registro e deixa o recado para a entrada", async () => {
     simulado.responder = () => Response.json({ removido: false });
     const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
     const { cabecalhos } = await resultado(sair({ request: envio("sair", {}, cookie), context: contexto() } as never));
     expect(cabecalhos.get("Location")).toBe("/entrar");
+    const linhas = cabecalhos.getSetCookie();
+    expect(linhas).toHaveLength(3);
+    expect(linhas.some((linha) => linha.startsWith("frila_aparelho="))).toBe(false);
+    expect(linhas.at(-1)).toMatch(/^frila_aparelho_solto=1; Path=\/app; Max-Age=120; HttpOnly/);
+  });
+
+  it("sessão já vencida: o servidor não foi avisado, então o registro fica e a entrada recebe o recado", async () => {
+    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
+    const semSessao = new RouterContextProvider();
+    semSessao.set(contextoDaSessao, null as never);
+    semSessao.set(contextoDoAuth, "recusou" as never);
+    const { cabecalhos } = await resultado(sair({ request: envio("sair", {}, cookie), context: semSessao } as never));
+    expect(cabecalhos.get("Location")).toBe("/entrar");
+    expect(cabecalhos.getSetCookie().some((linha) => linha.startsWith("frila_aparelho="))).toBe(false);
+    expect(cabecalhos.getSetCookie().some((linha) => linha.startsWith("frila_aparelho_solto=1"))).toBe(true);
+  });
+
+  it("a entrada cancelou a assinatura: some só o registro do aparelho, e a sessão fica como está", async () => {
+    simulado.encerrar = async () => Promise.reject(new Error("não era para encerrar"));
+    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
+    const { cabecalhos } = await resultado(sair({ request: envio("sair?aparelho=solto", {}, cookie), context: contexto() } as never));
+    expect(cabecalhos.getSetCookie()).toEqual([cookieDoAparelho(null, true)]);
+    expect(simulado.pedidos).toHaveLength(0);
   });
 
   it("sem avisos ligados: nada muda no sair", async () => {
