@@ -170,7 +170,7 @@ export const profissional = {
       permissao: "O Frila está sem permissão para usar a sua localização, e a chegada não foi enviada. Libere a localização no navegador e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
       sem_sinal: "Não deu para ler a sua localização, e a chegada não foi enviada. Tente de novo e, se o navegador perguntar, permita. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
       imprecisa: "O sinal da localização está fraco demais para medir a distância, e a chegada não foi enviada. Espere um pouco e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
-      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a chegada não foi enviada. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a chegada não foi enviada. Recarregue a página e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
     },
     codigo: "Código da casa",
     ajudaDoCodigo: "Os 6 números que a casa mostra na tela de presença.",
