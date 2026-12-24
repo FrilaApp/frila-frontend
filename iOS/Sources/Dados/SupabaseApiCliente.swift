@@ -1453,7 +1453,7 @@ extension SupabaseApiCliente: ExclusaoDeContaPorta {
             if podeTerExcluido || tipado.codigo == .naoAutenticado {
                 // Conferir cedo demais diria "não foi excluída" no meio da exclusão.
                 if podeTerExcluido { try? await relogio.sleep(until: inicio + fimDaExclusaoNoServidor) }
-                switch await situacaoDaConta(token: sessaoUsada) {
+                switch await contaDepoisDoPedido(token: sessaoUsada) {
                 case .apagada: throw ContaJaExcluida()
                 case .desconhecida where podeTerExcluido: throw ExclusaoNaoConfirmada()
                 case .existe, .desconhecida: break
@@ -1477,11 +1477,11 @@ extension SupabaseApiCliente: ExclusaoDeContaPorta {
         return !(erro is AuthError)
     }
 
-    private enum SituacaoDaConta { case existe, apagada, desconhecida }
+    private enum ContaDepoisDoPedido { case existe, apagada, desconhecida }
 
     /// Pergunta pela conta com o token que foi no pedido, sem renovar nem encerrar a sessão. Só a resposta "pessoa não
     /// encontrada" vale como apagada: sessão vencida não prova exclusão.
-    private func situacaoDaConta(token: String) async -> SituacaoDaConta {
+    private func contaDepoisDoPedido(token: String) async -> ContaDepoisDoPedido {
         var pedido = URLRequest(url: urlBase.appendingPathComponent("auth/v1/user"), timeoutInterval: 8)
         pedido.setValue(chavePublicavel, forHTTPHeaderField: "apikey")
         pedido.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
