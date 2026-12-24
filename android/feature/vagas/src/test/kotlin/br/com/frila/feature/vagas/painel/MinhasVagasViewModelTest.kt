@@ -380,13 +380,29 @@ class MinhasVagasViewModelTest {
         vm.carregar().join()
 
         val item = vm.itens().single()
-        assertEquals(5, item.totalPosicoes)
+        assertEquals(4, item.totalPosicoes)
         assertEquals(2, item.confirmadas)
         assertEquals(2, item.posicoesAbertas)
         assertEquals(5, item.emAtraso)
         assertEquals(16_000L, item.valorCentavos)
         assertEquals("garçom", item.funcao)
         assertEquals(Instant.parse("2026-11-10T18:00:00Z"), item.inicio)
+    }
+
+    @Test
+    fun `o lugar cancelado nao entra no total, com ou sem reabertura`() = runBlocking {
+        val vm = viewModelCom(
+            redeCom(
+                painel(
+                    vaga("reaberta", inicio = "2026-11-10T18:00:00Z", fim = "2026-11-10T21:00:00Z", posicoes = listOf("cancelada", "aberta")),
+                    vaga("sem-reabrir", inicio = "2026-11-10T18:00:00Z", fim = "2026-11-10T21:00:00Z", posicoes = listOf("confirmada", "cancelada")),
+                ),
+            ),
+        )
+
+        vm.carregar().join()
+
+        assertEquals(mapOf("reaberta" to 1, "sem-reabrir" to 1), vm.itens().associate { it.id to it.totalPosicoes })
     }
 
     @ParameterizedTest

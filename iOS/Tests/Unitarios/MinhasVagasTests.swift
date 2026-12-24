@@ -74,10 +74,10 @@ struct MinhasVagasTests {
         let uma = try vaga(id: "73000000-0000-0000-0000-000000000022", inicioEm: -7_200, estado: .encerrada,
                            posicoes: [posicao(.cumprida), posicao(.cancelada)])
         #expect(TextosMinhasVagas.estadoDoDetalhe(uma).0 == "Vaga encerrada")
-        #expect(TextosMinhasVagas.estadoDoDetalhe(uma).1 == "1 de 2 posições preenchidas")
+        #expect(TextosMinhasVagas.estadoDoDetalhe(uma).1 == "1 de 1 posição preenchida")
         let duas = try vaga(id: "73000000-0000-0000-0000-000000000023", inicioEm: -7_200, estado: .encerrada,
                             posicoes: [posicao(.cumprida), posicao(.cumprida), posicao(.cancelada)])
-        #expect(TextosMinhasVagas.estadoDoDetalhe(duas).1 == "2 de 3 posições preenchidas")
+        #expect(TextosMinhasVagas.estadoDoDetalhe(duas).1 == "2 de 2 posições preenchidas")
         let confirmadaAindaNaoFechada = try vaga(id: "73000000-0000-0000-0000-000000000026", inicioEm: -7_200, estado: .encerrada,
                                                 posicoes: [posicao(.confirmada), posicao(.confirmada)])
         #expect(TextosMinhasVagas.estadoDoDetalhe(confirmadaAindaNaoFechada).1 == "2 de 2 posições preenchidas")
@@ -109,6 +109,20 @@ struct MinhasVagasTests {
         let cancelada = try vaga(id: "73000000-0000-0000-0000-000000000029", inicioEm: -7_200, estado: .cancelada,
                                  posicoes: [posicao(.cumprida)])
         #expect(TextosMinhasVagas.estadoDoDetalhe(cancelada).0 == TextosMinhasVagas.vagaCancelada)
+    }
+
+    /// Quem cancela e tem o lugar reaberto deixa duas linhas no painel: a cancelada e a nova. É um lugar só.
+    @Test("O lugar cancelado não entra no total, com ou sem reabertura")
+    func canceladaNaoEntraNoTotal() throws {
+        let reocupada = try vaga(id: "73000000-0000-0000-0000-000000000041", inicioEm: 3_600, estado: .preenchida,
+                                 posicoes: [posicao(.cancelada), posicao(.confirmada)])
+        #expect(TextosMinhasVagas.estadoDoDetalhe(reocupada).0 == "Vaga preenchida")
+        let parte = try vaga(id: "73000000-0000-0000-0000-000000000042", inicioEm: 3_600,
+                             posicoes: [posicao(.cancelada), posicao(.confirmada), posicao(.aberta)])
+        #expect(TextosMinhasVagas.estadoDoDetalhe(parte).0 == "1 de 2 posições confirmada")
+        let semReabrir = try vaga(id: "73000000-0000-0000-0000-000000000043", inicioEm: -600,
+                                  posicoes: [posicao(.confirmada), posicao(.cancelada)])
+        #expect(TextosMinhasVagas.estadoDoDetalhe(semReabrir).0 == "Vaga preenchida")
     }
 
     @Test("Republicação no detalhe usa o relógio recebido pelo painel")
