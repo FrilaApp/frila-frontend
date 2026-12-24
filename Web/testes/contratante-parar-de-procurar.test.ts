@@ -70,7 +70,8 @@ describe("o botão", () => {
 
   it.each<[string, Cena]>([
     ["sem lugar vazio", { posicoes: [lugar("confirmada", "Ana")], estado: "preenchida" }],
-    ["a casa já parou", { posicoes: [lugar("confirmada", "Ana"), lugar("cancelada")], estado: "preenchida", parou: daqui(-1) }],
+    // Com `emOferta`, para o caso depender só de a busca ter sido encerrada.
+    ["a casa já parou", { posicoes: [lugar("confirmada", "Ana"), lugar("cancelada")], emOferta: 1, estado: "preenchida", parou: daqui(-1) }],
     ["o servidor diz que o lugar vazio não está em oferta, mesmo antes do início", { posicoes: [lugar("confirmada", "Ana"), lugar("aberta")], emOferta: 0 }],
     ["servidor anterior, que não diz quantos lugares estão em oferta", { posicoes: [lugar("aberta")], emOferta: null }],
   ])("%s: não aparece", async (_caso, cena) => {
