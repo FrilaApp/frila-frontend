@@ -185,6 +185,8 @@ it.each([
   [121, 240, "Chame outra pessoa ou publique para todos.", true, true],
   [119, 240, "Publique para todos: já não dá tempo de chamar outra pessoa.", false, true],
   [-200, 240, "já não dá tempo de chamar nem de publicar.", false, false],
+  // Turno de 45 minutos que ainda não começou: o servidor aceita publicar.
+  [10, 45, "Publique para todos: já não dá tempo de chamar outra pessoa.", false, true],
 ])("a %i min do início: a vaga e o painel só mandam fazer o que o servidor aceita", async (faltam, dura, frase, chama, publica) => {
   const base = saiu("profissional");
   const instante = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
