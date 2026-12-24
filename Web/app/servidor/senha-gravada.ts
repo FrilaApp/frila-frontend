@@ -10,12 +10,14 @@ export type SessaoDaSenha =
   | { estado: "livre"; sessao: Sessao | null }
   /** O servidor ainda pede a senha. A sessão renovada tem de ser gravada: o token de renovação velho já foi gasto. */
   | { estado: "pendente"; sessao: Sessao }
-  /** Não deu para renovar: só entrando de novo, com a senha gravada. */
+  /** O Auth não respondeu. A sessão pode estar boa: os cookies ficam, e a pessoa tenta de novo. */
+  | { estado: "indisponivel" }
+  /** A renovação foi recusada: só entrando de novo, com a senha gravada. */
   | { estado: "sem_sessao" };
 
 export async function sessaoDepoisDaSenha(auth: Pick<AuthDaSessao, "renovar">, acesso: string, renovacao: string | null): Promise<SessaoDaSenha> {
   if (!lerClaimsDoToken(acesso).precisaDefinirSenha) return { estado: "livre", sessao: null };
   const renovada = renovacao ? await auth.renovar(renovacao) : null;
-  if (!renovada?.ok) return { estado: "sem_sessao" };
+  if (!renovada?.ok) return { estado: renovada?.motivo === "indisponivel" ? "indisponivel" : "sem_sessao" };
   return { estado: lerClaimsDoToken(renovada.sessao.access_token).precisaDefinirSenha ? "pendente" : "livre", sessao: renovada.sessao };
 }

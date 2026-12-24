@@ -64,6 +64,18 @@ describe("senha gravada sem sessão nova na resposta", () => {
     expect(salva.gravados.some((c) => c.startsWith("__Host-frila-acesso=;") && c.includes("Max-Age=0"))).toBe(true);
   });
 
+  it("com o Auth fora do ar, mantém a sessão, diz que a senha foi gravada, e o segundo toque segue", async () => {
+    for (const origem of ["cadastro", "pendente", "recuperacao"]) {
+      auth.definirSenha.mockResolvedValue({ ok: true, sessao: null });
+      auth.renovar.mockResolvedValue({ ok: false, motivo: "indisponivel" });
+      expect(await salvar(jwt(true), origem), origem).toEqual({ para: null, erro: "gravada_sem_resposta", gravados: [] });
+      auth.definirSenha.mockResolvedValue({ ok: false, motivo: "senha_igual" });
+      expect(await salvar(jwt(true), origem), origem).toEqual({ para: null, erro: "gravada_sem_resposta", gravados: [] });
+      auth.renovar.mockResolvedValue({ ok: true, sessao: sessao(false) });
+      expect(await salvar(jwt(true), origem), origem).toMatchObject({ para: "/cadastro", erro: undefined });
+    }
+  });
+
   it("na troca de senha comum, sem pendência, nada muda", async () => {
     auth.definirSenha.mockResolvedValue({ ok: true, sessao: null });
     conta.lerMinhaConta.mockResolvedValue({ estado: "ok" });

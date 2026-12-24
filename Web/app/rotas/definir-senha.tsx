@@ -98,10 +98,12 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Es
   });
   // Na primeira definição, "igual à atual" quer dizer que esta senha já foi gravada: o envio anterior deu certo e a
   // resposta se perdeu, ou a pessoa tocou de novo. Não é erro dela.
-  const jaGravada = !resultado.ok && resultado.motivo === "senha_igual" && (origem === "cadastro" || origem === "pendente");
+  const jaGravada = !resultado.ok && resultado.motivo === "senha_igual" && (origem === "cadastro" || origem === "pendente" || claims.precisaDefinirSenha);
   let sessaoNova = resultado.ok ? resultado.sessao : null;
   if (jaGravada || (resultado.ok && !resultado.sessao)) {
     const depois = await sessaoDepoisDaSenha(auth, sessao.acesso, renovacao);
+    // Tocar em Salvar de novo resolve: a senha igual, com a definição pendente, é tratada como já gravada.
+    if (depois.estado === "indisponivel") return { erro: "gravada_sem_resposta", origem };
     if (depois.estado === "sem_sessao") {
       const cabecalhos = new Headers();
       for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
