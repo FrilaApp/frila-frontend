@@ -1,6 +1,116 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Chamar %@ para esta vaga?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chamar %@ para esta vaga?"
+          }
+        }
+      }
+    },
+    "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga."
+          }
+        }
+      }
+    },
+    "Ninguém confirmado": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguém confirmado"
+          }
+        }
+      }
+    },
+    "Ninguém da equipe de confiança para esta vaga": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguém da equipe de confiança para esta vaga"
+          }
+        }
+      }
+    },
+    "Não foi possível carregar a equipe de confiança. Tente novamente.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar a equipe de confiança. Tente novamente."
+          }
+        }
+      }
+    },
+    "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os outros profissionais não veem esta vaga: ela só existe para quem você chama."
+          }
+        }
+      }
+    },
+    "Para outros profissionais verem a vaga, use Publicar para todos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para outros profissionais verem a vaga, use Publicar para todos."
+          }
+        }
+      }
+    },
+    "Publicar para todos?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publicar para todos?"
+          }
+        }
+      }
+    },
+    "A vaga vai para todos os profissionais, e as chamadas abertas se encerram.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A vaga vai para todos os profissionais, e as chamadas abertas se encerram."
+          }
+        }
+      }
+    },
+    "Quem aceitou a chamada saiu do turno": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quem aceitou a chamada saiu do turno"
+          }
+        }
+      }
+    },
     "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas.": {
       "extractionState": "manual",
       "localizations": {

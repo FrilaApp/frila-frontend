@@ -91,6 +91,20 @@ public enum TextosChamadaDireta {
     public static let confirmarCancelamento = String(localized: "Deseja cancelar esta chamada? O profissional não poderá mais aceitá-la.", bundle: bundleApresentacao)
     public static let publicarParaTodos = String(localized: "Publicar para todos", bundle: bundleApresentacao)
     public static let chamarOutraPessoa = String(localized: "Chamar outra pessoa", bundle: bundleApresentacao)
+    public static let confirmarPublicacaoTitulo = String(localized: "Publicar para todos?", bundle: bundleApresentacao)
+    public static let confirmarPublicacaoMensagem = String(localized: "A vaga vai para todos os profissionais, e as chamadas abertas se encerram.", bundle: bundleApresentacao)
+    /// A vaga de chamada direta sem ninguém (D30): o fato, e que ninguém mais a vê. Aqui só se fala da saída de quem
+    /// aceitou; a web diz "A pessoa saiu do turno." e dá a causa também quando foi a casa ou o atraso.
+    public static let quemAceitouSaiu = String(localized: "Quem aceitou a chamada saiu do turno", bundle: bundleApresentacao)
+    public static let ninguemConfirmado = String(localized: "Ninguém confirmado", bundle: bundleApresentacao)
+    public static let soQuemFoiChamadoVe = String(localized: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.", bundle: bundleApresentacao)
+    public static let chamarOutraExplicacao = String(localized: "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga.", bundle: bundleApresentacao)
+    public static let chamarOutraVazioTitulo = String(localized: "Ninguém da equipe de confiança para esta vaga", bundle: bundleApresentacao)
+    public static let chamarOutraVazioMensagem = String(localized: "Para outros profissionais verem a vaga, use Publicar para todos.", bundle: bundleApresentacao)
+    public static let chamarOutraErro = String(localized: "Não foi possível carregar a equipe de confiança. Tente novamente.", bundle: bundleApresentacao)
+    public static func confirmarChamada(_ nome: String) -> String {
+        String(format: String(localized: "Chamar %@ para esta vaga?", bundle: bundleApresentacao), nome)
+    }
     public static let chamadaCanceladaSucesso = String(localized: "Chamada cancelada com sucesso.", bundle: bundleApresentacao)
     /// `chamada_indisponivel` ao cancelar: a chamada já foi respondida (mesmo texto do Android). Texto provisório; a redação final é do Fabrício.
     public static let chamadaJaRespondida = String(localized: "A chamada já foi respondida ou não pode mais ser cancelada.", bundle: bundleApresentacao)
