@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.Coordenada
+import br.com.frila.core.localizacao.LeituraDeLocalizacao
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.ClienteSupabase
@@ -45,6 +46,7 @@ class PresencaConfirmadaDepoisTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
     private val noLocal = object : ProvedorDeLocalizacao {
+        override suspend fun lerParaCheckin() = LeituraDeLocalizacao(coordenada = casa, precisaoMetros = 10f, simulada = false)
         override suspend fun obterCoordenadaAtual(): Coordenada = casa
         override fun temPermissaoDeLocalizacao(): Boolean = true
         override fun isGpsAtivado(): Boolean = true
@@ -83,6 +85,11 @@ class PresencaConfirmadaDepoisTest {
         escopo = CoroutineScope(Dispatchers.Default), filaDeAcoes = fila, contaAtual = { "conta-a" },
     )
 
+    private fun checkinFeitoAqui() = checkin().also {
+        runBlocking { it.fazerCheckin().join() }
+        assertEquals(StatusCheckin.MANUAL_PENDENTE, it.estado.value.status)
+    }
+
     private fun montar(checkin: CheckinViewModel) {
         runBlocking { lista.carregar().join() }
         val codigo = ValidacaoDoCodigoViewModel(
@@ -105,9 +112,7 @@ class PresencaConfirmadaDepoisTest {
 
     @Test
     fun `presenca confirmada depois do check-in deste aparelho tira o pendente, o campo do codigo e a nova chegada`() {
-        val checkin = checkin()
-        runBlocking { checkin.fazerCheckin().join() }
-        assertEquals(StatusCheckin.MANUAL_PENDENTE, checkin.estado.value.status)
+        val checkin = checkinFeitoAqui()
         montar(checkin)
         compose.onNodeWithText(TextosCheckin.CHECKIN_MANUAL_PENDENTE).performScrollTo().assertIsDisplayed()
 
@@ -122,8 +127,7 @@ class PresencaConfirmadaDepoisTest {
 
     @Test
     fun `com o codigo da casa liberado, digitar o codigo e o caminho unico`() {
-        val checkin = checkin()
-        runBlocking { checkin.fazerCheckin().join() }
+        val checkin = checkinFeitoAqui()
         montar(checkin)
 
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO).performScrollTo().assertIsDisplayed()
@@ -133,8 +137,7 @@ class PresencaConfirmadaDepoisTest {
     @Test
     fun `sem o codigo liberado, registrar a chegada de novo aparece`() {
         codigoDisponivel = false
-        val checkin = checkin()
-        runBlocking { checkin.fazerCheckin().join() }
+        val checkin = checkinFeitoAqui()
         montar(checkin)
 
         compose.onNodeWithText(TextosCheckin.BOTAO_NOVA_CHEGADA).performScrollTo().assertIsDisplayed()
