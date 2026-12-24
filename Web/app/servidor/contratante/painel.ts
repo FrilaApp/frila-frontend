@@ -94,6 +94,8 @@ export type PosicaoNaTela = {
   id: string;
   estado: VagaNoPainel["posicoes"][number]["estado"];
   profissional: string | null;
+  /** O turno de quem ocupa (ou ocupou) o lugar: é a tela dele que mostra o código e confirma a presença. */
+  turnoId: string | null;
   verificacao: VagaNoPainel["posicoes"][number]["verificacao"];
   emAtraso: boolean;
   aCaminho: boolean;
@@ -133,6 +135,7 @@ export function detalheDaVaga(painel: Painel, vagaId: string): DetalheDaVaga | n
       id: posicao.id,
       estado: posicao.estado,
       profissional: posicao.profissional?.nome ?? null,
+      turnoId: posicao.turno_id,
       verificacao: posicao.verificacao,
       emAtraso: posicao.em_atraso,
       aCaminho: posicao.a_caminho_em != null,

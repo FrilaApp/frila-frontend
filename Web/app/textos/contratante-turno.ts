@@ -9,6 +9,7 @@ export const contratanteTurno = {
     vazia: "Nenhum turno por aqui ainda. Os turnos aparecem quando alguém é confirmado numa vaga.",
     semCasa: "Sua conta ainda não tem uma casa cadastrada.",
     trocarDeCasa: "Ver os turnos de",
+    voltar: "Voltar ao painel",
   },
   turno: {
     tituloDaAba: "Acompanhar turno · Frila",

@@ -87,6 +87,9 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
       <Link to={`/painel/publicar?casa=${casa.id}`} className={classeDoBotao}>
         {t.publicar}
       </Link>
+      <Link to={`/casa/turnos?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+        {textos.contratanteTurno.lista.titulo}
+      </Link>
       <Link to={`/painel/escala?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
         {textos.contratanteEscala.abrir}
       </Link>
