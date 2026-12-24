@@ -236,10 +236,10 @@ describe("a chave PARAR_DE_PROCURAR", () => {
     delete ambiente.PARAR_DE_PROCURAR;
   });
 
-  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
+  it("no wrangler.jsonc: ligada no teste e em producao", () => {
     const semComentarios = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
     const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
     expect(config.vars.PARAR_DE_PROCURAR).toBe("ligado");
-    expect(config.env.producao.vars).not.toHaveProperty("PARAR_DE_PROCURAR");
+    expect(config.env.producao.vars.PARAR_DE_PROCURAR).toBe("ligado");
   });
 });
