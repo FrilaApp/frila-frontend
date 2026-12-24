@@ -59,3 +59,40 @@ describe("condições de exibição do marketing", () => {
     expect(html(createElement(InicioPublico, { condicoes: comLink }))).toContain('href="https://apps.apple.com/br/app/frila/id1"');
   });
 });
+
+describe("as páginas públicas só prometem o que o Frila faz", () => {
+  const tudo = telas(ligado);
+
+  it("endereço: na vaga, antes de se candidatar; na chamada direta, depois de aceitar", () => {
+    expect(tudo).toContain(
+      "Na vaga, você vê o endereço completo antes de se candidatar. Na chamada direta, vê a região, e o endereço aparece depois que você aceita.",
+    );
+    expect(tudo).not.toMatch(/depois que o turno é confirmado/i);
+  });
+
+  it("entrada: e-mail e senha, com código em aparelho novo; nunca sem senha", () => {
+    expect(tudo).not.toMatch(/sem senha/i);
+    expect(p.perguntas.entrarResposta).toMatch(/e-mail e senha.*aparelho novo.*código de 6 dígitos/);
+    for (const passo1 of [p.comoFuncionaCasa.passo1Corpo, p.comoFuncionaProfissional.passo1Corpo]) expect(passo1).toMatch(/e-mail e senha/);
+  });
+
+  it("funções: só as que estão no catálogo do servidor (não há caixa)", () => {
+    expect(tudo).not.toMatch(/\bcaixa\b/i);
+  });
+
+  it("sem prioridade da equipe, sem presença por localização e sem promessa de pagamento", () => {
+    expect(JSON.stringify(p)).not.toMatch(/prioridade|geolocaliz|aproximação|garant|pagamento/i);
+  });
+
+  it("aviso de vaga: função, 15 km e horário; a lista mostra todas as vagas abertas", () => {
+    expect(p.perguntas.vagaResposta).toMatch(/função.*15 km.*horário.*lista/s);
+  });
+
+  it("localização: também é lida no cadastro da casa", () => {
+    expect(p.perguntas.localizacaoResposta).toMatch(/presença ou a saída.*cadastro da casa/);
+  });
+
+  it("denúncia: pelos detalhes do turno (a web não tem denúncia no perfil)", () => {
+    expect(p.perguntas.problemaResposta).not.toMatch(/perfil/);
+  });
+});
