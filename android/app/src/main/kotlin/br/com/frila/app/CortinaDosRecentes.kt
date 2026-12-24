@@ -1,5 +1,6 @@
 package br.com.frila.app
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.os.Build
 
@@ -11,6 +12,8 @@ import android.os.Build
  * Abaixo do Android 13 **nada é feito**, de propósito: a única saída seria `FLAG_SECURE`, que também bloqueia a captura de
  * tela e a gravação, e isso é decisão de produto, não de segurança do seletor.
  */
+// A guarda é o `sdk` (parâmetro para o teste), que o lint não reconhece como checagem de versão.
+@SuppressLint("NewApi")
 internal fun esconderMiniaturaNosRecentes(activity: Activity, sdk: Int = Build.VERSION.SDK_INT) {
     if (sdk >= Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(false)
 }
