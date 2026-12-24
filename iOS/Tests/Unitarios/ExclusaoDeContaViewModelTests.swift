@@ -382,6 +382,15 @@ struct ExclusaoDeContaViewModelTests {
         return vm
     }
 
+    @Test("O que a tela promete sobre os dados é o texto do jurídico, e não o prazo antigo das cópias")
+    func textosDoQueAconteceComOsDados() {
+        #expect(TextosExclusaoDeConta.consequenciaDados == "Seu acesso e seu e-mail são apagados na hora, e seu nome vira \"Conta encerrada\". Depois de 15 dias, na rotina diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns registros ficam: veja a seção 6 da Política de Privacidade.")
+        #expect(TextosExclusaoDeConta.consequenciaPrazo == "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas.")
+        #expect(TextosExclusaoDeConta.consequenciaTurnos.contains("são cancelados sem contar como falta."))
+        #expect(TextosExclusaoDeConta.dialogoMensagem == "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas acima.")
+        #expect(TextosExclusaoDeConta.erroAdminUnico == "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou retire os outros membros e tente de novo. Se não conseguir, escreva para suporte@frilabr.com.")
+    }
+
     @Test("Os dois avisos da Apple dizem que a conta não foi excluída, que o Frila pode continuar na lista e como tirar")
     func textosDosAvisosDaApple() {
         let resto = " Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple."

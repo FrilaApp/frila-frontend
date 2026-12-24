@@ -158,7 +158,7 @@ public struct TelaExclusaoDeConta: View {
             rotuloDeSecao(TextosExclusaoDeConta.secaoOQueAcontece)
 
             FrilaLinhaDeDado(icone: "person.crop.circle.badge.minus") {
-                Text(verbatim: TextosExclusaoDeConta.consequenciaAnonimizacao)
+                Text(verbatim: TextosExclusaoDeConta.consequenciaDados)
             }
             FrilaLinhaDeDado(icone: "calendar.badge.minus") {
                 Text(verbatim: TextosExclusaoDeConta.consequenciaTurnos)

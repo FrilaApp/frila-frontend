@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas."
+          }
+        }
+      }
+    },
     "Documento inválido. Confira o CPF ou CNPJ informado.": {
       "localizations": {
         "pt-BR": {
@@ -11,12 +22,34 @@
         }
       }
     },
+    "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas acima.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas acima."
+          }
+        }
+      }
+    },
     "Informe seu documento": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Informe seu documento"
+          }
+        }
+      }
+    },
+    "Os turnos futuros do profissional são cancelados sem contar como falta. Para contratantes, o cancelamento ocorre quando a conta é o único membro do estabelecimento. Turnos em andamento seguem até o fim.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os turnos futuros do profissional são cancelados sem contar como falta. Para contratantes, o cancelamento ocorre quando a conta é o único membro do estabelecimento. Turnos em andamento seguem até o fim."
           }
         }
       }
@@ -12478,6 +12511,17 @@
         }
       }
     },
+    "Seu acesso e seu e-mail são apagados na hora, e seu nome vira \"Conta encerrada\". Depois de 15 dias, na rotina diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns registros ficam: veja a seção 6 da Política de Privacidade.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu acesso e seu e-mail são apagados na hora, e seu nome vira \"Conta encerrada\". Depois de 15 dias, na rotina diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns registros ficam: veja a seção 6 da Política de Privacidade."
+          }
+        }
+      }
+    },
     "Seu histórico": {
       "localizations": {
         "pt-BR": {
@@ -14683,6 +14727,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Você vai confirmar %@ nesta vaga. É a última posição: os outros candidatos serão avisados de que não foram escolhidos."
+          }
+        }
+      }
+    },
+    "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou retire os outros membros e tente de novo. Se não conseguir, escreva para %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou retire os outros membros e tente de novo. Se não conseguir, escreva para %@."
           }
         }
       }
