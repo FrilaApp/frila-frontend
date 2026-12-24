@@ -93,7 +93,7 @@ export async function action({ context, request }: Route.ActionArgs) {
     const distancia = distanciaDoFormulario(formulario.get("distancia_m"));
     // O toque de novo sem posição não sai: o servidor trocaria a distância da chegada boa por nenhuma, e a casa
     // voltaria a não conseguir gerar o código.
-    if (intencao === "chegar" && formulario.get("de_novo") === "sim" && distancia === null) return { presenca: "sem_localizacao" as const };
+    if (intencao === "chegar" && formulario.get("de_novo") === "sim" && distancia === null) return { presenca: "sem_localizacao" as const, deNovo: true as const };
     if (intencao === "chegar") registrarEvento(sessao, "checkin_tentado", { turno_id: turnoId });
     const resultado =
       intencao === "chegar"
@@ -170,7 +170,10 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   // esperar ou a casa confirmar.
   const chegarDeNovoNaoResolve = (presenca === "chegada" && !chegadaVencida) || presenca === "codigo_bloqueado";
   // O erro do código fica junto do campo, que no celular está quase uma tela abaixo do topo.
-  const erroDoCodigo = turno?.precisaDoCodigo && (presenca === "codigo_invalido" || presenca === "codigo_bloqueado") ? t.presenca[presenca] : null;
+  // Sem posição ou longe, a recusa também é dele, mas o código digitado pode estar certo.
+  const codigoErrado = presenca === "codigo_invalido" || presenca === "codigo_bloqueado";
+  const semDistancia = (presenca === "sem_localizacao" || presenca === "fora_do_raio") && !(actionData && "deNovo" in actionData);
+  const erroDoCodigo = turno?.precisaDoCodigo && (codigoErrado || semDistancia) ? t.presenca[presenca] : null;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -221,7 +224,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               <h2 className="font-semibold">{t.presencaTitulo}</h2>
               {turno.podeChegar || turno.precisaDoCodigo || turno.podeEncerrar ? <p className="text-sm text-tinta-suave">{t.sobreALocalizacao}</p> : null}
               {turno.podeChegar ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} exigePosicao={CHEGADA} className="flex flex-col gap-3">
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} textoCancelar={t.cancelarLeitura} exigePosicao={CHEGADA} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
                   <input type="hidden" name="turno_id" value={turno.id} />
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
@@ -230,7 +233,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 </FormularioDePresenca>
               ) : null}
               {turno.precisaDoCodigo ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} className="flex flex-col gap-3">
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} textoCancelar={t.cancelarLeitura} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="validar" />
                   <input type="hidden" name="turno_id" value={turno.id} />
                   <label className="flex flex-col gap-2 font-semibold" htmlFor="codigo">
@@ -254,7 +257,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                         if (limpo !== evento.currentTarget.value) evento.currentTarget.value = limpo;
                       }}
                       required
-                      aria-invalid={erroDoCodigo ? true : undefined}
+                      aria-invalid={erroDoCodigo && codigoErrado ? true : undefined}
                       aria-describedby={erroDoCodigo ? "erro-do-codigo ajuda-do-codigo" : "ajuda-do-codigo"}
                       className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-[min(1.5rem,calc((100vw-116px)/5))] leading-[2rem] tracking-widest"
                     />
@@ -273,7 +276,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               {/* A chegada tocada longe ou há muito tempo não libera o código da casa. O servidor aceita o toque de novo
                   e refaz a leitura da distância, sem mudar a hora da primeira chegada (como o app do iPhone). */}
               {turno.podeChegarDeNovo && !chegarDeNovoNaoResolve ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} exigePosicao={NOVA_CHEGADA} className="flex flex-col gap-3">
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} textoCancelar={t.cancelarLeitura} exigePosicao={NOVA_CHEGADA} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
                   <input type="hidden" name="de_novo" value="sim" />
                   <input type="hidden" name="turno_id" value={turno.id} />
@@ -293,7 +296,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                   <summary className="flex min-h-12 cursor-pointer list-none items-center justify-center rounded-controle border border-borda bg-superficie px-6 text-lg font-bold [&::-webkit-details-marker]:hidden">
                     {t.encerrar}
                   </summary>
-                  <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} exigePosicao={SAIDA} className="flex flex-col gap-3 pt-3">
+                  <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} textoCancelar={t.cancelarLeitura} exigePosicao={SAIDA} className="flex flex-col gap-3 pt-3">
                     <input type="hidden" name="intencao" value="encerrar" />
                     <input type="hidden" name="turno_id" value={turno.id} />
                     <p id="regra-do-encerrar">{t.regraDoEncerrar}</p>

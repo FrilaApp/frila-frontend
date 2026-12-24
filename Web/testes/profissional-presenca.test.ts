@@ -172,7 +172,7 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
     const [deNovo] = await tela();
     expect(deNovo).toContain('name="de_novo" value="sim"');
     for (const distancia_m of ["", "abc"]) {
-      expect(await agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m }))).toEqual({ presenca: "sem_localizacao" });
+      expect(await agirNoTurno(argumentos({ intencao: "chegar", de_novo: "sim", turno_id: TURNO_ID, distancia_m }))).toEqual({ presenca: "sem_localizacao", deNovo: true });
     }
     expect(api.POST).not.toHaveBeenCalled();
     // A primeira chegada segue indo sem distância: ela registra a hora, e a casa pode confirmar à mão.

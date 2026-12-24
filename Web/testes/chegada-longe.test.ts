@@ -2,13 +2,18 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const tela = vi.hoisted(() => ({ leitura: false as unknown, enviar: vi.fn(async () => {}), campo: { current: { value: "" } } }));
+const tela = vi.hoisted(() => ({ leitura: false as unknown, enviar: vi.fn(async () => {}), campo: { current: { value: "" } }, lendo: { current: undefined as unknown }, aoSair: [] as Array<() => void>, navegacao: { state: "idle" } as { state: string; formData?: FormData } }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
-  useRef: () => tela.campo,
+  useRef: (inicial: unknown) => (inicial === null ? tela.campo : tela.lendo),
+  // Roda na hora, como se a tela acabasse de aparecer; o que cada efeito devolve é o que roda ao sair dela.
+  useEffect: (efeito: () => unknown) => {
+    const sair = efeito();
+    if (typeof sair === "function") tela.aoSair.push(sair as () => void);
+  },
   useState: () => [tela.leitura, (valor: unknown) => void (tela.leitura = valor)],
 }));
-vi.mock("react-router", async (original) => ({ ...(await original<typeof import("react-router")>()), Form: "form", useSubmit: () => tela.enviar }));
+vi.mock("react-router", async (original) => ({ ...(await original<typeof import("react-router")>()), Form: "form", useSubmit: () => tela.enviar, useNavigation: () => tela.navegacao }));
 import { FormularioDePresenca, type ExigePosicao } from "../app/rotas/profissional/localizacao";
 import { textos } from "../app/textos/pt-BR";
 
@@ -21,11 +26,12 @@ const SAIDA: ExigePosicao = { avisos, semLocalizacao: "Registrar saída sem loca
 const formulario = { nome: "o formulário" };
 
 type Elemento = ReactElement<{ children?: ReactNode; role?: string; onClick?: (evento: unknown) => void; onSubmit?: (evento: unknown) => void }>;
-const montar = (exigePosicao?: ExigePosicao, destino: typeof CASA | null = CASA) => FormularioDePresenca({ destino, textoLendo: "Lendo", exigePosicao }) as Elemento;
+const montar = (exigePosicao?: ExigePosicao, destino: typeof CASA | null = CASA) => FormularioDePresenca({ destino, textoLendo: "Lendo", textoCancelar: "Cancelar", exigePosicao }) as Elemento;
 const todos = (no: ReactNode): Elemento[] => (Array.isArray(no) ? no.flatMap(todos) : isValidElement(no) ? [no as Elemento, ...todos((no as Elemento).props.children)] : []);
 const texto = (no: ReactNode): string => (Array.isArray(no) ? no.map(texto).join("") : isValidElement(no) ? texto((no as Elemento).props.children) : typeof no === "string" ? no : "");
 const aviso = (exigePosicao?: ExigePosicao) => texto(todos(montar(exigePosicao)).find((no) => no.props.role === "alert"));
 const botaoSemLocalizacao = (exigePosicao?: ExigePosicao) => todos(montar(exigePosicao)).find((no) => no.props.onClick);
+const cancelar = (exigePosicao?: ExigePosicao) => todos(montar(exigePosicao)).find((no) => no.props.onClick && texto(no) === "Cancelar");
 const respirar = () => vi.advanceTimersByTimeAsync(1);
 
 type Leitura = { metros: number; erro?: number };
@@ -58,6 +64,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   tela.leitura = false;
   tela.campo.current.value = "";
+  tela.lendo.current = undefined;
+  tela.aoSair = [];
+  tela.navegacao = { state: "idle" };
   tela.enviar.mockClear();
   pararDeLer.mockClear();
 });
@@ -178,6 +187,62 @@ it("o código da casa sai no mesmo toque, e a leitura ruim vai como sem posiçã
   await vi.advanceTimersByTimeAsync(10_000);
   expect(tela.campo.current.value).toBe("");
   expect(tela.enviar).toHaveBeenCalledTimes(2);
+});
+
+it("cancelar a espera: para de ler, nada sai, e o foco volta ao botão do envio", async () => {
+  const foco = vi.fn();
+  for (const exigePosicao of [PRIMEIRA, DE_NOVO, SAIDA, undefined]) {
+    navegador({ metros: 3000, erro: 2500 }, { metros: 30, erro: 15 });
+    expect(cancelar(exigePosicao)).toBeUndefined();
+    await tocar(exigePosicao);
+    cancelar(exigePosicao)?.props.onClick?.({ currentTarget: { form: { querySelector: () => ({ focus: foco }) } } });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(aviso(exigePosicao)).toBe("");
+    expect(texto(montar(exigePosicao))).not.toContain("Lendo");
+  }
+  expect(tela.enviar).not.toHaveBeenCalled();
+  expect(pararDeLer).toHaveBeenCalledTimes(4);
+  expect(foco).toHaveBeenCalledTimes(4);
+});
+
+it("com a leitura pronta e o envio a caminho, não há mais o que cancelar", async () => {
+  let terminar: () => void = () => {};
+  tela.enviar.mockImplementationOnce(() => new Promise<void>((resolver) => void (terminar = resolver)));
+  navegador({ metros: 30 });
+  await tocar(PRIMEIRA);
+  expect(tela.enviar).toHaveBeenCalledOnce();
+  expect(cancelar(PRIMEIRA)).toBeUndefined();
+  expect(texto(montar(PRIMEIRA))).not.toContain("Lendo");
+  terminar();
+  await respirar();
+});
+
+it.each([
+  ["saiu da tela", () => tela.aoSair.forEach((sair) => sair())],
+  ["tocou num link, e a tela nova ainda carrega", () => void (tela.navegacao = { state: "loading" })],
+])("%s com a leitura em curso: a posição boa que chega depois não envia nada", async (_caso, sair) => {
+  navegador({ metros: 3000, erro: 2500 }, { metros: 30, erro: 15 });
+  await tocar(PRIMEIRA);
+  sair();
+  montar(PRIMEIRA);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(tela.enviar).not.toHaveBeenCalled();
+  expect(pararDeLer).toHaveBeenCalledWith(7);
+});
+
+it("outro formulário da tela enviando (Estou a caminho) não cancela a leitura", async () => {
+  navegador({ metros: 3000, erro: 2500 }, { metros: 30, erro: 15 });
+  await tocar(PRIMEIRA);
+  tela.navegacao = { state: "loading", formData: new FormData() };
+  montar(PRIMEIRA);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(tela.enviar).toHaveBeenCalledOnce();
+});
+
+it("código recusado por falta de posição: fala também do sinal fraco, porque a permissão pode já estar liberada", () => {
+  const frase = textos.profissional.turno.presenca.sem_localizacao;
+  expect(frase).toContain("sem permissão ou com o sinal fraco");
+  expect(frase).toContain("peça à casa para confirmar a sua presença");
 });
 
 it("todo aviso diz que nada foi enviado e dá a saída de quem já está no local", () => {
