@@ -11,9 +11,12 @@ import br.com.frila.core.rede.ServicoAutenticacao
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.seguranca.Sessao
 import br.com.frila.feature.entrada.entrada.MENSAGEM_LIMITE_DE_CODIGOS
+import br.com.frila.feature.entrada.recuperacao.TEMPO_DA_RESPOSTA_MS
+import br.com.frila.feature.entrada.recuperacao.falhaNoTempoDaResposta
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +67,8 @@ class CodigoViewModel(
     desafioIdInicial: String? = null,
     reenviarEmSegundosInicial: Int? = null,
     private val chaveDocumento: br.com.frila.core.rede.ChaveDispositivoDocumento? = null,
+    /** Só na recuperação de senha: quanto a tela espera antes de responder ao reenvio. */
+    private val aguardarResposta: suspend (Job) -> Unit = { delay(TEMPO_DA_RESPOSTA_MS) },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -259,7 +264,11 @@ class CodigoViewModel(
             try {
                 when (modo) {
                     ModoCodigo.RECUPERACAO -> {
-                        servicoAutenticacao.solicitarOtpRecuperacao(email)
+                        val falha = escopoDeTrabalho.falhaNoTempoDaResposta(aguardarResposta) { servicoAutenticacao.solicitarOtpRecuperacao(email) }
+                        if (falha != null) {
+                            _estado.update { it.copy(carregando = false, erro = mensagemDeErroDoReenvio(falha)) }
+                            return@launch
+                        }
                         esperaParaReenviarAtual = esperaPoliticaDireta
                         concluirReenvio(MENSAGEM_REENVIO_NEUTRA_RECUPERACAO)
                     }
@@ -284,16 +293,7 @@ class CodigoViewModel(
                 _estado.update { it.copy(carregando = false) }
                 throw cancelado
             } catch (erro: ErroDaApi) {
-                if (modo == ModoCodigo.RECUPERACAO &&
-                    erro.codigo.name != "LIMITE_EXCEDIDO" &&
-                    erro.codigo.name != "SEM_REDE" &&
-                    (erro.codigo.name == "NAO_ENCONTRADO" || erro.codigoOriginal == "otp_disabled" || erro.codigoOriginal == "user_not_found")
-                ) {
-                    // Mesmo estado do 200: mensagem, campo limpo e contador de 60 s iguais (sem sinal de existência).
-                    concluirReenvio(MENSAGEM_REENVIO_NEUTRA_RECUPERACAO)
-                } else {
-                    _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro)) }
-                }
+                _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro)) }
             }
         }
     }
@@ -338,6 +338,12 @@ class CodigoViewModel(
         } else {
             "Código incorreto. Confira os números e tente novamente."
         }
+    }
+
+    private fun mensagemDeErroDoReenvio(erro: Exception): String = when ((erro as? ErroDaApi)?.codigo) {
+        CodigoErroAPI.SEM_REDE -> "Sem conexão. Verifique sua internet e tente de novo."
+        CodigoErroAPI.LIMITE_EXCEDIDO -> MENSAGEM_LIMITE_DE_CODIGOS
+        else -> "Não foi possível enviar o código. Tente de novo em instantes."
     }
 
     private fun mensagemDeErro(erro: ErroDaApi): String = when (erro.codigo.name) {

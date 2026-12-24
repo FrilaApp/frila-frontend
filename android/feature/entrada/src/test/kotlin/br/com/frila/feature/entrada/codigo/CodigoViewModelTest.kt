@@ -45,6 +45,7 @@ class CodigoViewModelTest {
             aoEntrar = aoEntrar,
             permitirDominioDeTeste = permitirDominioDeTeste,
             modo = modo,
+            aguardarResposta = { it.join() },
         )
         return viewModel to armazenamento
     }
@@ -324,10 +325,10 @@ class CodigoViewModelTest {
     }
 
     @Test
-    fun `na recuperacao o limite geral, 5xx e sem rede sao erro e nao viram o aviso neutro`() {
+    fun `na recuperacao o limite geral, o servico fora do ar e sem rede sao erro e nao viram o aviso neutro`() {
         listOf(
             HttpStatusCode.TooManyRequests to """{"code":429,"error_code":"over_request_rate_limit"}""",
-            HttpStatusCode.InternalServerError to """{"code":500,"error_code":"unexpected_failure"}""",
+            HttpStatusCode.InternalServerError to """{"message":"upstream"}""",
         ).map { (status, corpo) -> status.toString() to reenviarNaRecuperacao(status, corpo) }
             .plus("sem rede" to reenviarNaRecuperacao(MockEngine { throw java.io.IOException("sem rede") }))
             .forEach { (cenario, visivel) ->
@@ -347,6 +348,7 @@ class CodigoViewModelTest {
             enviado,
             reenviarNaRecuperacao(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_email_send_rate_limit"}"""),
         )
+        assertEquals(enviado, reenviarNaRecuperacao(HttpStatusCode.InternalServerError, """{"code":500,"error_code":"unexpected_failure"}"""))
     }
 
     @Test
