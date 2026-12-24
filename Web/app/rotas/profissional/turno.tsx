@@ -9,7 +9,7 @@ import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from
 import { avisarACaminho, cancelamentoDoTurno, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
-import { normalizarCodigoOtp } from "../passo-codigo-otp";
+import { digitoSobrando, normalizarCodigoOtp } from "../passo-codigo-otp";
 import type { Route } from "./+types/turno";
 import { FormularioDePresenca } from "./localizacao";
 
@@ -221,8 +221,13 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                       autoComplete="one-time-code"
                       // Sem maxLength: ele corta o texto colado ("123 456") antes da limpeza, e o código perdia um número.
                       pattern="\D*([0-9]\D*){6}"
+                      onBeforeInput={(evento) => {
+                        if (digitoSobrando(evento.currentTarget, evento.data)) evento.preventDefault();
+                      }}
                       onInput={(evento) => {
-                        evento.currentTarget.value = normalizarCodigoOtp(evento.currentTarget.value);
+                        const limpo = normalizarCodigoOtp(evento.currentTarget.value);
+                        // Gravar o mesmo valor levaria o cursor para o fim no meio de um acerto.
+                        if (limpo !== evento.currentTarget.value) evento.currentTarget.value = limpo;
                       }}
                       required
                       aria-invalid={erroDoCodigo ? true : undefined}
