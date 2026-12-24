@@ -262,7 +262,8 @@ class TelaCandidatosDaVagaTest {
         montar(estado(lista = EstadoDosCandidatos.Vazio))
 
         rule.onNodeWithText("Nenhum candidato esperando agora").assertIsDisplayed()
-        rule.onNodeWithText(TextosCandidatosDaVaga.VAZIO_MENSAGEM).assertIsDisplayed()
+        // Sem promessa: a tela também se abre numa vaga cheia, por um aviso antigo, e o app não sabe disso.
+        rule.onNodeWithText("Puxe para atualizar.").assertIsDisplayed()
     }
 
     @Test
