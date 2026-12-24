@@ -35,7 +35,10 @@ object ResolvedorCoordenadaDaVaga {
         poloDoTexto(vaga.local)?.let { return CoordenadaResolvida(it.centroide, it.nomeExibicao) }
 
         val nomeDaRegiao = GeocodificadorDfOffline.casarRegiaoAdministrativa(vaga.local) ?: vaga.regiaoAdministrativa
-        val regiao = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS.firstOrNull { it.nome == nomeDaRegiao }
+        // O servidor chama de "SCIA" a região que o app mostra como "SCIA / Estrutural": sem o mesmo nome, vale o apelido.
+        val regioes = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS
+        val regiao = regioes.firstOrNull { it.nome == nomeDaRegiao }
+            ?: GeocodificadorDfOffline.casarRegiaoAdministrativa(nomeDaRegiao)?.let { nome -> regioes.firstOrNull { it.nome == nome } }
             ?: return null
         return CoordenadaResolvida(regiao.centroide, regiao.nome)
     }

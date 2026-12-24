@@ -298,18 +298,6 @@ class PerfilViewModel(
         }
     }
 
-    /** RF02: Alterna a seleção de uma especialidade (adiciona ou remove do conjunto selecionado). */
-    fun alternarEspecialidade(especialidade: String) {
-        _estado.update { atual ->
-            val novas = if (atual.especialidadesSelecionadas.contains(especialidade)) {
-                atual.especialidadesSelecionadas - especialidade
-            } else {
-                atual.especialidadesSelecionadas + especialidade
-            }
-            atual.copy(especialidadesSelecionadas = novas)
-        }
-    }
-
     private fun mensagemDeErro(erro: ErroDaApi): String = when (erro.codigo) {
         CodigoErroAPI.NAO_AUTENTICADO -> "Sua sessão expirou. Entre de novo."
         CodigoErroAPI.NAO_ENCONTRADO -> TextosPontoBase.PERFIL_INCOMPLETO
