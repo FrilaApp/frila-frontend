@@ -9,6 +9,7 @@ import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from
 import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
+import { normalizarCodigoOtp } from "../passo-codigo-otp";
 import type { Route } from "./+types/turno";
 import { FormularioDePresenca } from "./localizacao";
 
@@ -49,6 +50,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       ponto: turno.vaga.ponto ?? null,
       podeChegar: confirmado && turno.checkin_em === null,
       precisaDoCodigo: confirmado && turno.checkin_em !== null && turno.verificacao === "pendente",
+      // Até o fim previsto, como no app do iPhone: depois dele o servidor recusa o toque.
+      podeChegarDeNovo: confirmado && turno.checkin_em !== null && turno.verificacao === "pendente" && Date.now() <= Date.parse(turno.vaga.fim_em),
       verificado: turno.verificacao === "verificado",
       podeEncerrar: turno.checkin_em !== null && turno.checkout_em === null && turno.estado !== "cancelada",
       saiu: turno.checkout_em !== null,
@@ -78,12 +81,15 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (intencao === "chegar" || intencao === "validar" || intencao === "encerrar") {
     const turnoId = String(formulario.get("turno_id") ?? "");
     const distancia = distanciaDoFormulario(formulario.get("distancia_m"));
+    // O toque de novo sem posição não sai: o servidor trocaria a distância da chegada boa por nenhuma, e a casa
+    // voltaria a não conseguir gerar o código.
+    if (intencao === "chegar" && formulario.get("de_novo") === "sim" && distancia === null) return { presenca: "sem_localizacao" as const };
     if (intencao === "chegar") registrarEvento(sessao, "checkin_tentado", { turno_id: turnoId });
     const resultado =
       intencao === "chegar"
         ? await marcarChegada(api, turnoId, distancia)
         : intencao === "validar"
-          ? await validarCodigo(api, turnoId, String(formulario.get("codigo") ?? "").trim(), distancia)
+          ? await validarCodigo(api, turnoId, normalizarCodigoOtp(String(formulario.get("codigo") ?? "")), distancia)
           : await marcarSaida(api, turnoId, distancia);
     if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
     // Como no app: a presença conta como concluída quando fica verificada; a saída, quando o servidor a grava.
@@ -94,7 +100,9 @@ export async function action({ context, request }: Route.ActionArgs) {
         ? ("saida" as const)
         : resultado.verificado
           ? ("verificada" as const)
-          : ("chegada" as const)
+          : resultado.semCodigo
+            ? ("chegada_sem_codigo" as const)
+            : ("chegada" as const)
       : resultado.motivo === "sem_sessao"
         ? ("indisponivel" as const)
         : resultado.motivo;
@@ -197,11 +205,14 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                       name="codigo"
                       inputMode="numeric"
                       autoComplete="one-time-code"
-                      pattern="[0-9]{6}"
-                      maxLength={6}
+                      // Sem maxLength: ele corta o texto colado ("123 456") antes da limpeza, e o código perdia um número.
+                      pattern="\D*([0-9]\D*){6}"
+                      onInput={(evento) => {
+                        evento.currentTarget.value = normalizarCodigoOtp(evento.currentTarget.value);
+                      }}
                       required
                       aria-describedby="ajuda-do-codigo"
-                      className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-2xl tracking-widest"
+                      className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-[min(1.5rem,calc((100vw-116px)/5))] leading-[2rem] tracking-widest"
                     />
                   </label>
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
@@ -212,9 +223,10 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               ) : null}
               {/* A chegada tocada longe ou há muito tempo não libera o código da casa. O servidor aceita o toque de novo
                   e refaz a leitura da distância, sem mudar a hora da primeira chegada (como o app do iPhone). */}
-              {turno.precisaDoCodigo ? (
+              {turno.podeChegarDeNovo ? (
                 <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
+                  <input type="hidden" name="de_novo" value="sim" />
                   <input type="hidden" name="turno_id" value={turno.id} />
                   <p id="ajuda-da-nova-chegada" className="text-sm">
                     {t.ajudaDaNovaChegada}

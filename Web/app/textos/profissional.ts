@@ -144,6 +144,7 @@ export const profissional = {
     saidaRegistrada: "Saída registrada.",
     presenca: {
       chegada: "Chegada registrada. Agora digite o código que a casa mostra.",
+      chegada_sem_codigo: "A casa só consegue gerar o código quando você registra a chegada já no local. Quando estiver lá, toque em Registrar a chegada de novo. Se já estiver, peça à casa para confirmar a sua presença.",
       verificada: "Presença confirmada.",
       saida: "Saída registrada. Bom descanso!",
       fora_da_janela: "Fora do horário do turno: a presença vale de 1 hora antes do início até o fim.",

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import {
@@ -304,6 +305,7 @@ const ESCALA_VAZIA: ValoresDaEscala = { nome: "", data: "", itens: [ITEM_VAZIO] 
 export default function PublicarEscala({ loaderData, actionData }: Route.ComponentProps) {
   const navegacao = useNavigation();
   const publicando = enviandoEste(navegacao, "publicar");
+  const formulario = useFocoNoErro(actionData);
   const { casa, grupos } = loaderData;
 
   if (actionData?.publicada !== undefined) {
@@ -335,7 +337,7 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <Form key={actionData?.versao ?? "inicio"} method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} key={actionData?.versao ?? "inicio"} method="post" className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
         <input type="hidden" name="itens" value={total} />

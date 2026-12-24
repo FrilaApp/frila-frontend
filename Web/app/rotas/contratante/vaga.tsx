@@ -165,7 +165,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
             <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
               <p className="flex flex-wrap justify-between gap-2">
                 {posicao.profissional && posicao.turnoId ? (
-                  <Link to={`/casa/turnos/${posicao.turnoId}?casa=${casaId}`} className="font-bold underline underline-offset-4">
+                  <Link to={`/casa/turnos/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
                     {posicao.profissional}
                   </Link>
                 ) : (
