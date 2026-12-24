@@ -67,7 +67,7 @@ public struct TelaMeuTurno: View {
                 if viewModel.podeAvaliar {
                     blocoAvaliacao
                 } else if let liberacao = viewModel.liberacaoDaAvaliacao {
-                    AvisoFrila(verbatim: TextosDoProfissional.Avaliacao.liberaAs(formatador.hora(liberacao)), tom: .informativo)
+                    AvisoFrila(verbatim: TextosDoProfissional.Avaliacao.libera(em: liberacao), tom: .informativo)
                         .accessibilityIdentifier("aviso-avaliacao-libera")
                 }
                 acoesDoFim

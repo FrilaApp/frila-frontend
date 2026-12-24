@@ -1238,6 +1238,17 @@
         }
       }
     },
+    "A avaliação libera em %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A avaliação libera em %@"
+          }
+        }
+      }
+    },
     "A avaliação libera às %@": {
       "localizations": {
         "pt-BR": {
