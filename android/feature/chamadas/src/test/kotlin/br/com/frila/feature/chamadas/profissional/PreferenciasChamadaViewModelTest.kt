@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -350,15 +349,30 @@ class PreferenciasChamadaViewModelTest {
     }
 
     @Test
-    fun `perfil sem preferencia (conta que nao e profissional) mostra erro e nao quebra`() = runBlocking {
+    fun `quem nunca salvou abre com os valores padrao e consegue ligar as chamadas (D36)`() = runBlocking {
         val rede = RedeDeTeste()
         rede.ok("/rpc/meu_perfil_detalhado", Fixtures.perfilDetalhadoJson(preferencia = null))
+        rede.ok("/rpc/definir_preferencia_chamadas", Fixtures.preferenciaJson(aceitaChamadas = true))
         val vm = viewModelCom(rede)
 
         vm.carregar().join()
 
-        assertFalse(vm.estado.value.carregou)
-        assertNotNull(vm.estado.value.erro)
+        val aberta = vm.estado.value
+        assertTrue(aberta.carregou)
+        assertNull(aberta.erro)
+        assertFalse(aberta.aceitaChamadas)
+        assertTrue(aberta.aceitaDeQuemJaTrabalhou)
+        assertFalse(aberta.pausar)
+        assertEquals(6, aberta.antecedenciaMinimaH)
+        assertEquals("todos", aberta.aceitaDe)
+
+        vm.alternarAceitaChamadas(true)
+        vm.salvar().join()
+
+        val corpo = rede.doCaminho("/rpc/definir_preferencia_chamadas").single().corpo!!
+        assertEquals(setOf("aceita_chamadas", "versao_texto_busca"), corpo.keys, "só o que a pessoa mudou")
+        assertTrue(vm.estado.value.sucesso)
+        assertTrue(vm.estado.value.aceitaChamadas)
     }
 
     @Test
