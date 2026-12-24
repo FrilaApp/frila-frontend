@@ -4,7 +4,7 @@
  * cruza com `equipe_de_confianca` e `listar_bloqueios`. Nada de contato nem de texto livre sai daqui.
  */
 import { formatarPeriodo } from "../profissional/formato";
-import type { TurnoDaCasa } from "./turno/turnos";
+import { emAndamento, type TurnoDaCasa } from "./turno/turnos";
 
 /** O nome que o servidor dá a quem encerrou a conta (RF25). É o único sinal de conta encerrada no contrato. */
 export const NOME_DE_CONTA_ENCERRADA = "Conta encerrada";
@@ -20,6 +20,9 @@ export type ProfissionalDaCasa = {
   faltas: number;
   /** A resposta mais recente da casa a "Chamaria de novo?", e a soma de todas. */
   chamaria: { resposta: boolean; positivas: number; total: number } | null;
+  /** O período do turno que está acontecendo agora. */
+  emAndamento: string | null;
+  /** Os confirmados que ainda não começaram. */
   proximos: { total: number; periodo: string } | null;
   /** `null`: a equipe não carregou, e a tela não afirma nem que sim nem que não. */
   naEquipe: boolean | null;
@@ -57,13 +60,14 @@ export function somarPorProfissional(
 
     const cumpridos = dela.filter((turno) => turno.estado === "cumprida").sort((a, b) => instante(b.vaga.inicio_em) - instante(a.vaga.inicio_em));
     const proximos = dela
-      .filter((turno) => turno.estado === "confirmada" && instante(turno.vaga.fim_em) > agora.getTime())
+      .filter((turno) => turno.estado === "confirmada" && instante(turno.vaga.inicio_em) > agora.getTime())
       .sort((a, b) => instante(a.vaga.inicio_em) - instante(b.vaga.inicio_em));
     const respostas = dela.flatMap((turno) => (turno.avaliacao ? [turno.avaliacao] : [])).sort((a, b) => instante(b.criada_em) - instante(a.criada_em));
 
     const pessoa = (dela[0] as TurnoDaCasa).contraparte;
     const [ultimo] = cumpridos;
     const [proximo] = proximos;
+    const agoraMesmo = dela.find((turno) => emAndamento(turno, agora));
     const [resposta] = respostas;
     linhas.push({
       id,
@@ -73,6 +77,7 @@ export function somarPorProfissional(
       ultimo: ultimo ? { em: ultimo.vaga.inicio_em, dia: diaCompleto.format(new Date(ultimo.vaga.inicio_em)), funcao: ultimo.vaga.funcao } : null,
       faltas,
       chamaria: resposta ? { resposta: resposta.resposta, positivas: respostas.filter((r) => r.resposta).length, total: respostas.length } : null,
+      emAndamento: agoraMesmo ? formatarPeriodo(agoraMesmo.vaga.inicio_em, agoraMesmo.vaga.fim_em) : null,
       proximos: proximo ? { total: proximos.length, periodo: formatarPeriodo(proximo.vaga.inicio_em, proximo.vaga.fim_em) } : null,
       naEquipe: equipe ? equipe.has(id) : null,
       temPerfil: bloqueados !== null && !bloqueados.has(id) && pessoa.nome !== NOME_DE_CONTA_ENCERRADA,

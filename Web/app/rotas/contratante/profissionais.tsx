@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { type MouseEvent, useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -46,6 +46,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return {
     estado: turnos.estado,
     casa: { id: casa.id, nome: casa.nome },
+    // O endereço pediu uma casa que não é da conta: a tela mostra a primeira, e avisa.
+    casaNaoEncontrada: pedida !== null && pedida !== casa.id,
     outrasCasas: casas.casas.filter((outra) => outra.id !== casa.id).map(({ id, nome }) => ({ id, nome })),
     profissionais: turnos.estado === "ok" ? somarPorProfissional(turnos.turnos, daEquipe, bloqueados, new Date()) : [],
     semEquipe: daEquipe === null,
@@ -82,6 +84,8 @@ function Nome({ linha, volta }: { linha: ProfissionalDaCasa; volta: string }) {
 /** O texto de cada coluna, igual na tabela e no cartão. */
 function textosDa(linha: ProfissionalDaCasa) {
   const { ultimo, chamaria, proximos, naEquipe } = linha;
+  const depois = !proximos ? null : proximos.total === 1 ? preencher(t.umProximo, { periodo: proximos.periodo }) : preencher(t.variosProximos, { n: proximos.total, periodo: proximos.periodo });
+  const agora = linha.emAndamento ? preencher(t.emAndamento, { periodo: linha.emAndamento }) : null;
   return {
     funcoes: linha.funcoes.join(", "),
     cumpridos: String(linha.cumpridos),
@@ -89,7 +93,7 @@ function textosDa(linha: ProfissionalDaCasa) {
     faltas: String(linha.faltas),
     chamaria: chamaria ? (chamaria.resposta ? t.sim : t.nao) : t.semResposta,
     respostas: chamaria && chamaria.total > 1 ? preencher(t.simEmVarios, { positivas: chamaria.positivas, total: chamaria.total }) : null,
-    proximos: !proximos ? t.semProximos : proximos.total === 1 ? preencher(t.umProximo, { periodo: proximos.periodo }) : preencher(t.variosProximos, { n: proximos.total, periodo: proximos.periodo }),
+    proximos: [agora, depois].filter(Boolean).join(" · ") || t.semProximos,
     equipe: naEquipe === null ? t.equipeDesconhecida : naEquipe ? t.naEquipe : t.foraDaEquipe,
   };
 }
@@ -193,7 +197,18 @@ function Cartoes({ linhas, volta }: { linhas: ProfissionalDaCasa[]; volta: strin
 export default function ProfissionaisDaCasa({ loaderData }: Route.ComponentProps) {
   const { estado, casa, outrasCasas, profissionais } = loaderData;
   const navegacao = useNavigation();
-  const filtros = lerFiltros(useSearchParams()[0]);
+  const busca = useSearchParams()[0];
+  const filtros = lerFiltros(busca);
+  const campoDoNome = useRef<HTMLInputElement>(null);
+  const campoDaFuncao = useRef<HTMLSelectElement>(null);
+  // A tela é a mesma ao trocar de casa, no Voltar e ao ordenar: sem isto os campos guardavam o texto velho, e a lista
+  // mostrava outra coisa. O endereço manda nos dois.
+  const endereco = busca.toString();
+  useEffect(() => {
+    const doEndereco = lerFiltros(new URLSearchParams(endereco));
+    if (campoDoNome.current) campoDoNome.current.value = doEndereco.nome;
+    if (campoDaFuncao.current) campoDaFuncao.current.value = doEndereco.funcao;
+  }, [endereco]);
   const linhas = filtrarEOrdenar(profissionais, filtros);
   const funcoes = [...new Set(profissionais.flatMap((linha) => linha.funcoes))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const filtrando = filtros.nome !== "" || filtros.funcao !== "";
@@ -207,6 +222,11 @@ export default function ProfissionaisDaCasa({ loaderData }: Route.ComponentProps
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6 lg:max-w-7xl" aria-busy={navegacao.state !== "idle"}>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      {loaderData.casaNaoEncontrada ? (
+        <p role="status" className="font-semibold">
+          {preencher(t.casaNaoEncontrada, { casa: casa.nome })}
+        </p>
+      ) : null}
       <p>{t.explicacao}</p>
       {navegacao.state !== "idle" ? <p role="status">{t.carregando}</p> : null}
 
@@ -246,11 +266,11 @@ export default function ProfissionaisDaCasa({ loaderData }: Route.ComponentProps
             <input type="hidden" name="sentido" value={filtros.sentido} />
             <label className="flex flex-col gap-1 font-semibold lg:w-72">
               {t.filtros.nome}
-              <input type="search" name="nome" defaultValue={filtros.nome} autoComplete="off" maxLength={80} className={classeDoCampo} />
+              <input ref={campoDoNome} type="search" name="nome" defaultValue={filtros.nome} autoComplete="off" maxLength={80} className={classeDoCampo} />
             </label>
             <label className="flex flex-col gap-1 font-semibold lg:w-64">
               {t.filtros.funcao}
-              <select name="funcao" defaultValue={filtros.funcao} className={classeDoCampo}>
+              <select ref={campoDaFuncao} name="funcao" defaultValue={filtros.funcao} className={classeDoCampo}>
                 <option value="">{t.filtros.todas}</option>
                 {funcoes.map((funcao) => (
                   <option key={funcao}>{funcao}</option>

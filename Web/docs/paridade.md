@@ -79,7 +79,7 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | # | Recurso | Frila hoje | Falta | Fase |
 |---|---|---|---|---|
 | 4.1 | Vagas abertas perto, com filtros | `vagas_abertas`, `regiao_administrativa` | | 2P |
-| 4.2 | Detalhe da vaga, com o endereço completo só para quem foi aceito | `detalhe_vaga`, `contato_do_turno` | | 2P |
+| 4.2 | Detalhe da vaga, com o endereço completo antes de se candidatar (na chamada direta, só depois de aceitar; no link público, só a região) | `detalhe_vaga`, `contato_do_turno` | | 2P |
 | 4.3 | Candidatar-se com um toque e retirar a candidatura | `candidatar`, `retirar_candidatura`, `minhas_candidaturas` | | 2P |
 | 4.4 | Receber chamada direta e responder | `minhas_chamadas`, `detalhe_chamada`, `responder_chamada`, `definir_preferencia_chamadas` | | 2P |
 | 4.5 | Agenda: meus turnos | `meus_turnos` | | 2P |

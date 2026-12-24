@@ -139,10 +139,15 @@ describe("profissionais da casa: as contas de cada pessoa", () => {
     expect(linhas[0]?.chamaria).toEqual({ resposta: false, positivas: 1, total: 2 });
   });
 
-  it("turno em andamento conta como próximo; o que já acabou e o servidor ainda não fechou, não", () => {
-    const de = (inicio: string) => somarPorProfissional([turno(CAIO, "confirmada", inicio)], null, null, AGORA)[0];
-    expect(de("2026-12-24T10:00:00Z")?.proximos?.total).toBe(1);
-    expect(de("2026-12-24T05:00:00Z")).toMatchObject({ proximos: null, cumpridos: 0 });
+  it("turno em andamento aparece como em andamento, e não como próximo; o que já acabou, em nenhum", () => {
+    const somarUm = (inicio: string, mudancas: Partial<TurnoDaCasa> = {}) => somarPorProfissional([{ ...turno(ANA, "confirmada", inicio), ...mudancas }], new Set(), new Set(), AGORA)[0];
+    // AGORA é 12h UTC e o turno dura 5 horas.
+    expect(somarUm("2026-12-24T10:00:00Z")).toMatchObject({ emAndamento: expect.stringContaining("07:00"), proximos: null });
+    expect(somarUm("2026-12-24T12:00:00Z")).toMatchObject({ emAndamento: expect.any(String), proximos: null });
+    expect(somarUm("2026-12-24T13:00:00Z")).toMatchObject({ emAndamento: null, proximos: { total: 1 } });
+    expect(somarUm("2026-12-24T07:00:00Z")).toMatchObject({ emAndamento: null, proximos: null });
+    // Quem já registrou a saída não está mais no turno.
+    expect(somarUm("2026-12-24T10:00:00Z", { checkout_em: "2026-12-24T11:00:00Z" })).toMatchObject({ emAndamento: null, proximos: null });
   });
 });
 

@@ -51,6 +51,12 @@ export function casaDaTela(casas: CasaDaConta[], pedida: string | null): CasaDaC
   return casas.find((casa) => casa.id === pedida) ?? casas[0] ?? null;
 }
 
+/** Começou, não acabou e a pessoa não saiu. Só o turno de pé: cancelado ou já cumprido não está em andamento. */
+export function emAndamento(turno: TurnoDaCasa, agora: Date): boolean {
+  const [inicio, fim] = [Date.parse(turno.vaga.inicio_em), Date.parse(turno.vaga.fim_em)];
+  return turno.estado === "confirmada" && !turno.checkout_em && inicio <= agora.getTime() && agora.getTime() < fim;
+}
+
 /** Em que pé está a chegada, pelo que o turno diz; quem decide a verificação é o servidor. */
 export function chegadaDo(turno: TurnoDaCasa): "saiu" | "verificada" | "naoVerificada" | "pendente" | "aCaminho" | "aguardando" {
   if (turno.checkout_em) return "saiu";
