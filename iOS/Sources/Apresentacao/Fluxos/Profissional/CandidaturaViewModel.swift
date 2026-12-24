@@ -72,10 +72,14 @@ public final class CandidaturaViewModel {
     /// A candidatura pendente da conta nesta vaga de seleção. `Vaga` não diz se quem chama já se
     /// candidatou (lacuna do contrato): o view model cruza com `minhas_candidaturas` pelo id da vaga.
     public private(set) var candidaturaPendente: UUID?
+    /// O turno confirmado da conta nesta vaga, que pode seguir na lista com outra posição aberta: no lugar de
+    /// candidatar-se, a pessoa vai ao turno.
+    public private(set) var turnoConfirmado: UUID?
     /// A conferência da candidatura pendente está em voo: até ela voltar, o botão espera.
     public private(set) var conferindo = false
     private let enviar: @Sendable (UUID) async throws -> ResultadoCandidatura
     private let minhasPendentes: (@Sendable () async throws -> [Candidatura])?
+    private let meusTurnos: (@Sendable () async throws -> [Turno])?
     private let telemetria: RegistradorDeTelemetria?
     private var jaEmitiuEnvio = false
 
@@ -84,6 +88,7 @@ public final class CandidaturaViewModel {
             vaga: vaga,
             candidatar: { try await api.candidatar(vagaID: $0) },
             minhasPendentes: { try await api.minhasCandidaturas(estado: .pendente) },
+            meusTurnos: { try await api.meusTurnos() },
             telemetria: telemetria ?? RegistradorDeTelemetria(api: api)
         )
     }
@@ -92,22 +97,34 @@ public final class CandidaturaViewModel {
         vaga: Vaga,
         candidatar: @escaping @Sendable (UUID) async throws -> ResultadoCandidatura,
         minhasPendentes: (@Sendable () async throws -> [Candidatura])? = nil,
+        meusTurnos: (@Sendable () async throws -> [Turno])? = nil,
         telemetria: RegistradorDeTelemetria? = nil
     ) {
         self.vaga = vaga
         self.enviar = candidatar
         self.minhasPendentes = minhasPendentes
+        self.meusTurnos = meusTurnos
         self.telemetria = telemetria
     }
 
     public var enviando: Bool { estado == .enviando }
 
+    /// Na vaga de urgência não segura o botão: é só para quem já está confirmado não ver "Aceitar turno" de novo.
+    public func conferirTurno() async {
+        guard let meusTurnos, turnoConfirmado == nil else { return }
+        let turnos = try? await PrazoDaAbertura.esperar(PrazoDaAbertura.padrao) { try await meusTurnos() }
+        guard estado == .ocioso else { return }
+        turnoConfirmado = turnos?.first { $0.vaga.id == vaga.id && !$0.cancelado }?.id
+    }
+
     /// Só a vaga de seleção tem candidatura pendente. Se a leitura falha, o botão volta: candidatar-se
     /// de novo devolve a mesma candidatura pendente, sem criar outra (contrato 0.2.24).
     public func conferirCandidatura() async {
-        guard vaga.modo == .selecao, let minhasPendentes, !conferindo else { return }
+        guard vaga.modo == .selecao, let minhasPendentes, !conferindo else { return await conferirTurno() }
         conferindo = true
         defer { conferindo = false }
+        await conferirTurno()
+        guard turnoConfirmado == nil else { return }
         guard let pendentes = try? await minhasPendentes() else { return }
         // Uma candidatura enviada ou retirada enquanto a leitura estava em voo vale mais do que ela.
         guard estado == .ocioso, !retirouAgora else { return }
