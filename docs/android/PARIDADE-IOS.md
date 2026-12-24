@@ -10,9 +10,9 @@
 
 | Estado | Das 46 telas e fluxos |
 |---|:---:|
-| Igual | 22 |
+| Igual | 23 |
 | Provisória | 4 |
-| Falta | 20 |
+| Falta | 19 |
 
 Quase toda "falta" é uma ação dentro de uma tela que já existe, não uma tela inteira. A auditoria de 19/11/2026 contava telas; esta conta ações, por isso o número de faltas subiu.
 
@@ -35,7 +35,7 @@ Quase toda "falta" é uma ação dentro de uma tela que já existe, não uma tel
 | 11 | Candidaturas (Aba Minhas Candidaturas) | `TelaMinhasCandidaturas` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/candidaturas/TelasCandidaturas.kt` | — |
 | 12 | Meus turnos (Lista de turnos aceitos) | `TelaMeusTurnos` | **Igual** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:91` | — |
 | 13 | Meu turno (Acompanhamento individual) | `TelaMeuTurno` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:91` | Tela cheia: parcial aceita em 20/11. Quem cancelou e se contou falta (F8). Motivo ao cancelar: decisão pendente, ver abaixo |
-| 14 | Presença no turno (Check-in/Check-out) | `SecaoDePresenca` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:91` | Chegada longe do local, repetir o GPS, saída sem localização (F5) |
+| 14 | Presença no turno (Check-in/Check-out) | `SecaoDePresenca` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:91` | Avisar da saída sem localização e perguntar quando o GPS não responde (F5) |
 | 15 | Avaliação do turno (Profissional → Local) | `TelaAvaliacao` | **Igual** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaAvaliacao.kt:43` | O primeiro toque já envia; o iPhone pede "Enviar" |
 | 16 | Meu perfil (Visão geral da conta) | `TelaMeuPerfilProfissional` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPerfil.kt:116` | Lista "Chamadas recebidas" (F1) |
 | 17 | Funções e horários (Disponibilidade) | `TelaPerfilProfissional` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaFuncoesEHorarios.kt:59` | Desenho provisório. Sem perfil, cria funções, ponto base e horários de uma vez (#1434). Ponto base só por região; sem busca de função nem edição de horário (F10) |
@@ -50,7 +50,7 @@ Quase toda "falta" é uma ação dentro de uma tela que já existe, não uma tel
 | 26 | Acompanhamento do turno (Contratante) | `TelaTurnoDoContratante` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/contratante/TelaTurnoDoContratante.kt:90` | "Chamar de novo" (F6) e hora e tipo do check-in verificado (F8) |
 | 27 | Avaliação do profissional (Contratante) | `DestinoAvaliacaoDoContratante` | **Provisória** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/contratante/TelaAvaliacaoDoContratante.kt:46` | O primeiro toque já envia; o iPhone pede "Enviar" |
 | 28 | Perfil do estabelecimento | `TelaPerfilEstabelecimento` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPerfil.kt:116` | Tipo, acesso e reputação da casa (F12) |
-| 29 | Perfil público (Consulta mútua segura) | `TelaPerfilPublico` | **Falta** | `feature/chamadas/src/main/kotlin/br/com/frila/feature/chamadas/casa/TelaPerfilPublico.kt:35` | Denunciar e bloquear a casa pelo perfil público (F7) |
+| 29 | Perfil público (Consulta mútua segura) | `TelaPerfilPublico` | **Igual** | `feature/chamadas/src/main/kotlin/br/com/frila/feature/chamadas/casa/TelaPerfilPublico.kt:35` | — |
 | 30 | Publicar vaga: erro ao ler casa | `TelaPublicarVaga (estado erro)` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/publicacao/TelaPublicarVaga.kt:94` | — |
 | 31 | Folha de cancelamento (Contratante) | `FolhaDeCancelamento` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelaCancelarVaga.kt:30` | — |
 | 32 | Histórico de turnos e extrato | `TelaHistoricoDeTurnos` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaHistoricoDeTurnos.kt:58` | PDF do histórico da casa: o Android oferece só CSV (F12) |
@@ -80,7 +80,7 @@ Quase toda "falta" é uma ação dentro de uma tela que já existe, não uma tel
 | Foto de perfil | **Falta** | `feature/perfil/.../TelaFotoDePerfil.kt` | Câmera (F2); remover, ajustar o corte, "publicada" e "oculta" (F9) |
 | Equipe da casa, convite, trocar de casa | **Igual** | `feature/equipe/.../casa` | — |
 | Escala de evento | **Igual** | `feature/vagas/.../escala/TelaEscalaDeEvento.kt` | — |
-| Check-in por código | **Falta** | `feature/turnos/.../SecaoDeCheckout.kt` | Renovar a chegada pelo GPS (F5) |
+| Check-in por código | **Igual** | `feature/turnos/.../SecaoDeCheckout.kt` | — |
 | Documento pendente | **Provisória** | `feature/conta/.../TelaDocumentoPendente.kt` | — |
 | Aparência | **Provisória** | `feature/perfil/.../TelaAparencia.kt` | — |
 | Bloqueios | **Igual** | `feature/suporte/.../TelaBloqueios.kt` | — |
@@ -109,11 +109,11 @@ A verificação de identidade (envio de RG/CNH e selfie, o selo "Identidade Veri
 
 **F4. Candidatura já feita, ao abrir a vaga.** O iPhone reconhece a candidatura pendente e deixa retirar ali; o Android oferece "Candidatar-se" de novo, e retirar só na aba Candidaturas. No aviso de vaga preenchida, quem ficou com a vaga vai para o turno no iPhone e vê "Vaga preenchida" no Android.
 
-**F5. Presença no turno.** Longe do local, o iPhone diz a distância e oferece tentar de novo ou a chegada manual; o Android envia direto. Faltam repetir o GPS com a chegada pendente e avisar antes de registrar a saída sem localização.
+**F5. Presença no turno.** Avisar antes de registrar a saída sem localização, e perguntar antes do check-in manual quando o GPS não responde.
 
 **F6. "Chamar de novo" no turno da casa.** O iPhone oferece a chamada direta ao mesmo profissional no fim do turno; o Android só oferece incluir na equipe.
 
-**F7. Perfil público.** A casa não abre o perfil do profissional confirmado, e o do candidato só com a chave `chamada_direta`. O profissional não denuncia nem bloqueia a casa pelo perfil dela (pelo turno, sim).
+**F7. Perfil público.** A casa não abre o perfil do profissional confirmado, e o do candidato só com a chave `chamada_direta`.
 
 **F8. Dados do turno e da posição cancelada.** Quem cancelou, por quê e se contou falta; para a casa, também a hora e o tipo do check-in verificado.
 
@@ -130,13 +130,6 @@ A verificação de identidade (envio de RG/CNH e selfie, o selo "Identidade Veri
 - **Motivo ao cancelar o turno (profissional):** o iPhone pede e o Android não mostra, por decisão de produto de 02/10/2026 registrada em `TelaMeusTurnos.kt`, com a contradição ainda por decidir.
 - **Cancelar o acesso na Apple ao excluir a conta:** fora do Android por enquanto.
 - **Turno em tela cheia (13) e detalhe da vaga da casa (23):** parciais aceitas em 20/11/2026.
-
-### Mudou em 24/12/2026 (a tabela acima ainda não conta com isto)
-
-- **#1540:** longe do local, o Android diz a distância e deixa tentar de novo ou seguir com o check-in manual; com o check-in pendente, registra a chegada de novo. Da F5 sobra avisar antes de registrar a saída sem localização, e perguntar antes do check-in manual quando o GPS não responde.
-- **#1543:** o profissional denuncia e bloqueia a casa pelo detalhe da vaga e pelo perfil dela (parte da F7).
-- **#1526:** check-out só depois do início do turno, com confirmação.
-- **#1545:** a exclusão confere se a conta ainda existe antes de dizer que falhou.
 
 ### A fazer depois do servidor
 
