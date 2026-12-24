@@ -16,6 +16,7 @@ export const contratante = {
     naoOferecida: "Esta vaga não está mais sendo oferecida.",
     oculta: "Oculta pela Equipe Frila",
     situacao: {
+      em_andamento: "Em andamento",
       publicada: "Abertas",
       por_chamada: "Só por chamada",
       preenchida: "Completas",
@@ -23,6 +24,7 @@ export const contratante = {
       cancelada: "Canceladas",
     },
     estado: {
+      em_andamento: "Em andamento",
       publicada: "Aberta",
       preenchida: "Completa",
       encerrada: "Encerrada",

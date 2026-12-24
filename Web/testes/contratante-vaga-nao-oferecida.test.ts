@@ -27,9 +27,9 @@ const QUEM_FALTOU = lugar("cancelada", "Bia", "reabertura_por_atraso");
 const daqui = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
 
 /** O painel e a vaga de um turno que começou há `comecou` horas e acaba daqui a `acaba`, só com o texto. */
-async function telas(posicoes: unknown[], comecou: number, acaba: number, origem?: string) {
+async function telas(posicoes: unknown[], comecou: number, acaba: number, origem?: string, estado = "publicada") {
   const vaga = { id: VAGA, funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: daqui(-comecou), fim_em: daqui(acaba), valor_centavos: 15000, origem };
-  const vagas = [{ vaga, modo: "urgencia", estado: "publicada", oculta: false, alerta_vaga_vazia: true, candidatos_pendentes: 0, posicoes }];
+  const vagas = [{ vaga, modo: "urgencia", estado, oculta: false, alerta_vaga_vazia: true, candidatos_pendentes: 0, posicoes }];
   api.GET.mockImplementation(async (rota: string) =>
     ok(rota === "/rpc/meus_estabelecimentos" ? [{ id: CASA, nome: "Bar", papel: "administrador" }] : rota === "/rpc/minhas_chamadas" ? { itens: [], proximo_cursor: null } : { estabelecimento_id: CASA, vagas, checkins_pendentes: [] }),
   );
@@ -71,13 +71,16 @@ it.each([
   }
 });
 
-it("com gente no turno e um lugar vazio: não diz Encerrada, e a frase fica no lugar vazio", async () => {
+it("com gente no turno e um lugar vazio: Em andamento, e a frase fica no lugar vazio", async () => {
   const { painel, vaga } = await telas([lugar("confirmada", "Ana"), ABERTA], 1, 4);
   for (const tela of [painel, vaga]) {
     expect(tela).not.toContain("Encerrada");
+    expect(tela).toContain("Em andamento");
+    expect(tela).not.toContain("Aberta");
     expect(tela).toContain("1 de 2 confirmados");
     expect(tela.split(FRASE)).toHaveLength(2);
   }
+  expect(painel).toContain("Em andamento (1)");
   const vazio = vaga.split("<li").find((item) => item.includes("Ninguém ainda")) ?? "";
   expect(vazio).toContain(FRASE);
   expect(vazio).not.toContain("Aberta");
@@ -88,6 +91,28 @@ it("com gente no turno e o lugar vazio já retirado: a frase aparece mesmo sem o
   for (const tela of [painel, vaga]) {
     expect(tela).not.toContain("Encerrada");
     expect(tela.split(FRASE)).toHaveLength(2);
+  }
+});
+
+it("equipe completa com o turno correndo também está Em andamento, sem a frase: não falta ninguém", async () => {
+  const { painel, vaga } = await telas([lugar("confirmada", "Ana")], 1, 4, undefined, "preenchida");
+  expect(painel).toContain("Em andamento (1)");
+  for (const tela of [painel, vaga]) {
+    expect(tela).toContain("Em andamento");
+    expect(tela).not.toMatch(/Completa|não está mais sendo oferecida/);
+  }
+});
+
+it.each([
+  ["antes do início, completa", [lugar("confirmada", "Ana")], -1, 5, "preenchida", "Completa"],
+  ["lugar reaberto que ainda é oferecido", [lugar("confirmada", "Ana"), QUEM_FALTOU, ABERTA], 1, 3, "publicada", "Aberta"],
+  ["o turno acabou, e o servidor ainda não fechou a vaga", [lugar("cumprida", "Ana")], 5, -0.01, "preenchida", "Encerrada"],
+  ["cancelada", [lugar("cancelada", "Ana")], 1, 4, "cancelada", "Cancelada"],
+])("%s: não diz Em andamento", async (_caso, posicoes, comecou, acaba, estado, rotulo) => {
+  const { painel, vaga } = await telas(posicoes, comecou, acaba, undefined, estado);
+  for (const tela of [painel, vaga]) {
+    expect(tela).toContain(rotulo);
+    expect(tela).not.toContain("Em andamento");
   }
 });
 
