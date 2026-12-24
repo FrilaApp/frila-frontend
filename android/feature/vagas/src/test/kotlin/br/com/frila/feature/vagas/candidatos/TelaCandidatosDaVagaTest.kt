@@ -257,10 +257,11 @@ class TelaCandidatosDaVagaTest {
     }
 
     @Test
-    fun `lista vazia mostra ninguem se candidatou ainda`() {
+    fun `lista vazia nao afirma que ninguem se candidatou`() {
+        // Vale para a vaga reaberta depois de confirmar quem havia: sem resultado na tela, mas houve candidato.
         montar(estado(lista = EstadoDosCandidatos.Vazio))
 
-        rule.onNodeWithText(TextosCandidatosDaVaga.VAZIO_TITULO).assertIsDisplayed()
+        rule.onNodeWithText("Nenhum candidato esperando agora").assertIsDisplayed()
         rule.onNodeWithText(TextosCandidatosDaVaga.VAZIO_MENSAGEM).assertIsDisplayed()
     }
 
