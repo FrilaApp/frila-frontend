@@ -81,7 +81,7 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
 
     func testAMaisDe24HorasAvisaQueNaoAfetaATaxa() {
         let app = abrirTurno(cenario: "turno-confirmado-longe")
-        let folha = abrirFolha(app)
+        _ = abrirFolha(app)
 
         let aviso = app.descendants(matching: .any)["aviso-do-cancelamento"].firstMatch
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
@@ -99,13 +99,13 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
         XCTAssertLessThanOrEqual(quemVe.frame.maxY, app.buttons["motivo-imprevistoPessoal"].frame.minY, "o aviso vem antes da lista")
 
         // "Outro motivo" exige o campo livre.
-        tocar(app.buttons["motivo-outro"])
+        tocarRolando(app.buttons["motivo-outro"], em: app)
         esperarHabilitado(confirmar, false)
         XCTAssertFalse(confirmar.isEnabled)
         let detalhes = app.descendants(matching: .any)["detalhes-do-cancelamento"].firstMatch
         XCTAssertTrue(detalhes.waitForExistence(timeout: Espera.aparecer))
         // O campo fica abaixo da dobra da folha: rola até ele antes de tocar.
-        folha.swipeUp()
+        rolar(ate: detalhes, em: app)
         let semSaude = app.staticTexts["Não escreva dados de saúde."]
         XCTAssertTrue(semSaude.waitForExistence(timeout: Espera.aparecer) && semSaude.isHittable, "o pedido está à vista com o campo")
         XCTAssertLessThanOrEqual(semSaude.frame.maxY, detalhes.frame.minY)
@@ -157,12 +157,12 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
 
     func testCancelamentoComOutroMotivoNoSEMantemConfirmarHittableERecolheTeclado() {
         let app = abrirTurno(cenario: "turno-confirmado-longe")
-        let folha = abrirFolha(app)
+        _ = abrirFolha(app)
 
-        tocar(app.buttons["motivo-outro"])
+        tocarRolando(app.buttons["motivo-outro"], em: app)
         let detalhes = app.descendants(matching: .any)["detalhes-do-cancelamento"].firstMatch
         XCTAssertTrue(detalhes.waitForExistence(timeout: Espera.aparecer))
-        folha.swipeUp()
+        rolar(ate: detalhes, em: app)
         tocar(detalhes)
         detalhes.typeText("Imprevisto urgente")
 
@@ -240,6 +240,17 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(confirmar.isHittable, "Confirmar segue ao alcance")
         XCTAssertGreaterThanOrEqual(confirmar.frame.minX, 0)
         XCTAssertLessThanOrEqual(confirmar.frame.maxX, app.windows.firstMatch.frame.maxX)
+    }
+
+    /// Num iPhone SE, o fim da lista e o campo ficam atrás dos botões presos embaixo: rola até o elemento ficar livre.
+    private func rolar(ate elemento: XCUIElement, em app: XCUIApplication) {
+        for _ in 0..<8 where !elemento.isHittable { app.swipeUp(velocity: .slow) }
+    }
+
+    private func tocarRolando(_ elemento: XCUIElement, em app: XCUIApplication) {
+        XCTAssertTrue(elemento.waitForExistence(timeout: Espera.aparecer))
+        rolar(ate: elemento, em: app)
+        tocar(elemento)
     }
 
     private func salvarCaptura(_ screenshot: XCUIScreenshot, nome: String) {
