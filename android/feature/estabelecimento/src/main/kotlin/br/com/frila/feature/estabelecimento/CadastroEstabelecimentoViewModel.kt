@@ -287,12 +287,15 @@ internal fun lerGrau(texto: String): Double? =
 /**
  * O texto é o endereço [escolhido] na busca, inteiro, e o que veio a mais está no fim, separado por vírgula ou espaço ("…, loja 12"). A
  * busca do aparelho não conhece loja nem sala, por isso o complemento é escrito à mão. Qualquer outra mudança, até um algarismo colado
- * ("Quadra 1" virando "Quadra 10"), é outro endereço.
+ * ("Quadra 1" virando "Quadra 10"), é outro endereço, e um texto maior que [MAIOR_COMPLEMENTO] também: aí cabe um segundo endereço inteiro.
  */
 internal fun soGanhouComplemento(texto: String, escolhido: String): Boolean {
     if (!texto.startsWith(escolhido)) return false
     val sobra = texto.substring(escolhido.length)
-    return sobra.isEmpty() || sobra.first() == ',' || sobra.first() == ' '
+    return sobra.isEmpty() || ((sobra.first() == ',' || sobra.first() == ' ') && sobra.trim(' ', ',').length <= MAIOR_COMPLEMENTO)
 }
+
+/** "loja 12, bloco B, 2º andar" cabe. */
+private const val MAIOR_COMPLEMENTO = 30
 
 private const val MAXIMO_DE_RESULTADOS = 5

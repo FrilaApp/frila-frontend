@@ -257,6 +257,25 @@ class BuscaDeEnderecoViewModelTest {
     }
 
     @Test
+    fun `complemento vai ate 30 caracteres, e um segundo endereco inteiro tira o ponto`() {
+        val casos = listOf(
+            ", loja 12, bloco B, 2º andar" to true,
+            ", ${"x".repeat(30)}" to true,
+            ", ${"x".repeat(31)}" to false,
+            ", CLN 100, Bloco C, Asa Norte, Brasília - DF" to false,
+        )
+        for ((sobra, mantem) in casos) {
+            val vm = viewModel(BuscadorFalso())
+            vm.escolherEndereco(asaSul)
+
+            vm.editarEndereco(asaSul.texto + sobra)
+
+            assertEquals(if (mantem) asaSul.texto else null, vm.estado.value.enderecoDoPonto, sobra)
+            assertEquals(mantem, vm.estado.value.latitude.isNotEmpty(), sobra)
+        }
+    }
+
+    @Test
     fun `a coordenada digitada a mao continua valendo quando o texto muda`() {
         val vm = viewModel(BuscadorFalso())
         vm.informarPontoNaMao()
