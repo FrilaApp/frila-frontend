@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it, vi } from "vitest";
 
+import MinhaConta from "../app/rotas/conta/dados";
 import PublicarEscala from "../app/rotas/contratante/publicar-escala";
 import PublicarVaga from "../app/rotas/contratante/publicar-vaga";
 import { textos } from "../app/textos/pt-BR";
@@ -18,6 +19,28 @@ it("diz o que sai, o que fica e o prazo de cada cópia", () => {
   expect(t.prazo).toContain("armazenamento externo em 14 dias");
   expect(t.anonimizacao).toContain("veja a seção 6 da Política de Privacidade");
   expect(t.turnos).toContain("sem contar como falta");
+});
+
+function minhaConta() {
+  const loaderData = { exportar: null, voltaDaApple: null, comApple: false, sessaoMudou: false, tela: "x" };
+  const roteador = createMemoryRouter([{ path: "/", element: createElement(MinhaConta as never, { loaderData } as never) }]);
+  const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+  roteador.dispose();
+  return html;
+}
+/** Os links da página: rótulo e destino. */
+const links = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g)].map(([, destino, rotulo]) => `${rotulo} -> ${destino}`);
+
+it("dentro da conta há caminho para o suporte, os Termos e a Política", () => {
+  const html = minhaConta();
+  const secao = html.slice(html.indexOf('id="titulo-ajuda"'), html.indexOf('id="excluir"'));
+  expect(links(secao)).toEqual(["Suporte -> https://frilabr.com/suporte", "Termos de Uso -> https://frilabr.com/termos", "Política de Privacidade -> https://frilabr.com/privacidade"]);
+});
+
+it("a frase que manda ver a Política leva até ela, sem mudar uma letra do texto", () => {
+  const item = /<li>((?:(?!<\/li>).)*Política de Privacidade.*?)<\/li>/.exec(minhaConta())?.[1] ?? "";
+  expect(links(item)).toEqual(["Política de Privacidade -> https://frilabr.com/privacidade"]);
+  expect(item.replace(/<[^>]+>/g, "").replaceAll("&quot;", '"')).toBe(t.anonimizacao);
 });
 
 it("o único administrador lê o que fazer, igual no envio direto e na volta da Apple", () => {

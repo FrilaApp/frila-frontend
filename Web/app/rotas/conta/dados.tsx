@@ -20,6 +20,12 @@ import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/dados";
 
 const t = textos.contaDados;
+const PRIVACIDADE = "https://frilabr.com/privacidade";
+const DOCUMENTOS = [
+  { rotulo: textos.publico.rodape.suporte, endereco: "https://frilabr.com/suporte" },
+  { rotulo: textos.publico.rodape.termos, endereco: "https://frilabr.com/termos" },
+  { rotulo: textos.publico.rodape.privacidade, endereco: PRIVACIDADE },
+];
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -110,6 +116,21 @@ export function clientAction({ serverAction }: Route.ClientActionArgs) {
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoSecundario = "min-h-12 w-full rounded-controle border border-borda px-4 text-lg font-semibold disabled:opacity-60";
 
+/** O texto como está, com o nome da Política virando link: quem é mandado à seção 6 precisa chegar nela. */
+function ComLinkDaPolitica({ texto }: { texto: string }) {
+  const nome = textos.publico.rodape.privacidade;
+  const [antes, ...depois] = texto.split(nome);
+  return depois.length === 0 ? texto : (
+    <>
+      {antes}
+      <a href={PRIVACIDADE} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-4">
+        {nome}
+      </a>
+      {depois.join(nome)}
+    </>
+  );
+}
+
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function MinhaConta({ loaderData, actionData }: Route.ComponentProps) {
   const enviado = useNavigation().formData;
@@ -176,6 +197,17 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
         {textos.relatorioTurnos.abrir}
       </Link>
 
+      <section className="flex flex-col gap-1" aria-labelledby="titulo-ajuda">
+        <h2 id="titulo-ajuda" className="font-titulo text-xl font-bold">
+          {t.ajuda}
+        </h2>
+        {DOCUMENTOS.map(({ rotulo, endereco }) => (
+          <a key={endereco} href={endereco} target="_blank" rel="noreferrer" className={`${classeDoLink} self-start`}>
+            {rotulo}
+          </a>
+        ))}
+      </section>
+
       <section id="excluir" className="flex flex-col gap-3 rounded-cartao border border-borda p-4" aria-labelledby="titulo-excluir">
         <h2 id="titulo-excluir" className="font-titulo text-xl font-bold">
           {t.excluir.titulo}
@@ -183,7 +215,9 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
         <p className="font-semibold">{t.excluir.aviso}</p>
         <p>{t.excluir.oQueAcontece}</p>
         <ul className="list-disc pl-6">
-          <li>{t.excluir.anonimizacao}</li>
+          <li>
+            <ComLinkDaPolitica texto={t.excluir.anonimizacao} />
+          </li>
           <li>{t.excluir.turnos}</li>
           <li>{t.excluir.prazo}</li>
         </ul>
