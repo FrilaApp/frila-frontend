@@ -221,5 +221,5 @@ Exibida quando a notificação traz um identificador de turno que não pertence 
    - **Responsável:** time do Frila.
    - **Decisão:** O contrato OpenAPI 0.2.38 fixou o corpo em 128 caracteres (*"O estabelecimento escolheu outro profissional para esta vaga. Sua candidatura foi encerrada e você está livre para outras vagas."*), ultrapassando o limite visual de 110 caracteres da tela bloqueada do iPhone SE. Proposta recomendada: encurtar para *"A vaga foi preenchida com outro profissional. Você está livre para novas vagas."* (79 car., decidido em 16/10/2026; cartão xNIWtzuk do backend).
 3. **Handoff dos Frames de Alta Fidelidade:**
-   - **Responsável:** quem pegar o cartão.
+   - **Responsável:** Fabrício (Design).
    - **Ação:** Entregar os links dos frames no Figma para as telas de explicação de permissão, aviso fixo e vaga indisponível no cartão `VyY2SGsX`.
