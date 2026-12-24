@@ -1,10 +1,10 @@
 package br.com.frila.feature.conta
 
-import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ExclusaoDeContaDto
 import br.com.frila.core.rede.ServicoPerfil
+import br.com.frila.core.rede.SessaoDaExclusaoMudou
 import br.com.frila.core.rede.SituacaoDaConta
 import java.io.IOException
 import java.time.Instant
@@ -196,7 +196,7 @@ class ExclusaoDeContaViewModelTest {
     fun `sem resposta, espera o servidor terminar antes de conferir (E4)`() = runBlocking {
         val caiuCedo = Conferencia(SituacaoDaConta.ATIVA)
         assertEquals(TextosExclusaoDeConta.ERRO_GENERICO, falharEConferir(conexaoCaiu, caiuCedo, demorou = 3).mensagemErro)
-        assertEquals(listOf(9_000L), caiuCedo.esperas)
+        assertEquals(listOf(10_500L), caiuCedo.esperas)
 
         val prazo = Conferencia(SituacaoDaConta.ATIVA)
         falharEConferir(prazoVencido, prazo, demorou = 15)
@@ -226,6 +226,34 @@ class ExclusaoDeContaViewModelTest {
         assertEquals(TextosExclusaoDeConta.ERRO_SESSAO, estado.mensagemErro)
         assertFalse(estado.concluida)
         assertEquals(0, vencida.concluiu)
+    }
+
+    @Test
+    fun `depois de um pedido sem confirmacao, sessao que caiu confere de novo antes de dizer que nada foi excluido`() = runBlocking {
+        val esperado = mapOf(
+            SituacaoDaConta.APAGADA to null,
+            SituacaoDaConta.ATIVA to TextosExclusaoDeConta.SESSAO_MUDOU,
+            SituacaoDaConta.DESCONHECIDA to TextosExclusaoDeConta.NAO_CONFIRMADA,
+        )
+        esperado.forEach { (naSegundaVez, mensagem) ->
+            var toques = 0
+            var situacao = SituacaoDaConta.DESCONHECIDA
+            val vm = ExclusaoDeContaViewModel(
+                // O 401 derruba a sessão do aparelho: o segundo toque já não tem com que pedir.
+                excluir = { if (toques++ == 0) throw erro(CodigoErroAPI.NAO_AUTENTICADO) else throw SessaoDaExclusaoMudou() },
+                conferirConta = { situacao },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+            )
+            vm.alterarConfirmacao(true)
+            vm.confirmarExclusao().join()
+            assertEquals(TextosExclusaoDeConta.ERRO_SESSAO, vm.estado.value.mensagemErro)
+
+            situacao = naSegundaVez
+            vm.confirmarExclusao().join()
+
+            assertEquals(mensagem, vm.estado.value.mensagemErro, naSegundaVez.name)
+            assertEquals(naSegundaVez == SituacaoDaConta.APAGADA, vm.estado.value.concluida, naSegundaVez.name)
+        }
     }
 
     @Test

@@ -81,6 +81,9 @@ class ExclusaoDeContaViewModel(
 
     private var leituraDosTurnos: Job? = null
 
+    /** Um pedido desta tela saiu e ninguém soube dizer se a conta foi excluída: daí em diante, "nada foi excluído" pode ser falso. */
+    @Volatile private var pedidoSemConfirmacao = false
+
     init {
         // Tela reaberta com o pedido de outra no ar: já nasce "excluindo" (botão desligado), e volta a poder pedir quando a trava solta.
         escopoDeTrabalho.launch {
@@ -138,7 +141,7 @@ class ExclusaoDeContaViewModel(
             } catch (erro: CancellationException) {
                 throw erro
             } catch (_: SessaoDaExclusaoMudou) {
-                _estado.update { it.copy(excluindo = false, mensagemErro = TextosExclusaoDeConta.SESSAO_MUDOU) }
+                sessaoMudou()
             } catch (erro: ErroDaApi) {
                 conferirDepoisDaFalha(erro, inicio)
             } catch (_: Exception) {
@@ -163,6 +166,19 @@ class ExclusaoDeContaViewModel(
         runCatching { aoConcluir() }
     }
 
+    /**
+     * Este pedido não saiu. Mas o anterior pode ter excluído a conta (o 401 derruba a sessão do aparelho, e a conferência falhou):
+     * nesse caso confere de novo antes de dizer que nada foi excluído.
+     */
+    private suspend fun sessaoMudou() {
+        val situacao = if (pedidoSemConfirmacao) conferirConta() else SituacaoDaConta.ATIVA
+        when (situacao) {
+            SituacaoDaConta.APAGADA -> concluir(resultado = null)
+            SituacaoDaConta.ATIVA -> _estado.update { it.copy(excluindo = false, mensagemErro = TextosExclusaoDeConta.SESSAO_MUDOU) }
+            SituacaoDaConta.DESCONHECIDA -> _estado.update { it.copy(excluindo = false, mensagemErro = TextosExclusaoDeConta.NAO_CONFIRMADA) }
+        }
+    }
+
     /** [erro] nulo: o servidor aceitou, mas a resposta veio ilegível. */
     private suspend fun conferirDepoisDaFalha(erro: ErroDaApi?, inicio: Instant) {
         val semResposta = erro == null || erro.podeTerChegado
@@ -179,6 +195,7 @@ class ExclusaoDeContaViewModel(
         }
         val situacao = conferirConta()
         if (situacao == SituacaoDaConta.APAGADA) return concluir(resultado = null)
+        pedidoSemConfirmacao = situacao == SituacaoDaConta.DESCONHECIDA
         val mensagem = when {
             semResposta && situacao == SituacaoDaConta.DESCONHECIDA -> TextosExclusaoDeConta.NAO_CONFIRMADA
             erro == null || semResposta -> TextosExclusaoDeConta.ERRO_GENERICO
@@ -195,7 +212,10 @@ class ExclusaoDeContaViewModel(
     }
 
     private companion object {
-        /** O servidor termina em até 12 s: 10 s de prazo e 2 s de folga para gravar (frila-backend #775). */
-        val FIM_DA_EXCLUSAO_NO_SERVIDOR: Duration = Duration.ofSeconds(12)
+        /**
+         * O servidor termina em até 12 s: 10 s de prazo e 2 s de folga para gravar (frila-backend #775). Contamos do toque, e o
+         * pedido ainda leva um tempo para chegar lá: 1,5 s a mais, como a web.
+         */
+        val FIM_DA_EXCLUSAO_NO_SERVIDOR: Duration = Duration.ofMillis(13_500)
     }
 }
