@@ -156,10 +156,22 @@ export const profissional = {
     sobreALocalizacao: "Neste toque, a web lê a sua localização para medir a distância até o local. Vai só a distância, nunca a sua posição.",
     lendoLocalizacao: "Lendo a sua localização…",
     cheguei: "Cheguei",
-    chegadaLonge:
-      "O GPS indica que você está a cerca de {metros} m do endereço da vaga, e a chegada não foi enviada. Quando chegar, toque em Cheguei de novo. Se já está no local, registre assim mesmo: ela fica pendente até a casa confirmar.",
-    chegadaAssimMesmo: "Registrar assim mesmo",
-    novaChegadaLonge: "Você está a cerca de {metros} m do local. Chegue mais perto e tente de novo: a chegada não foi enviada.",
+    // Nada saiu: diz o motivo, o que fazer e a saída de quem já está no local com o GPS ruim.
+    chegadaNaoEnviada: {
+      longe: "O GPS indica que você está a cerca de {metros} m do endereço da vaga, e a chegada não foi enviada. Quando chegar, toque em Cheguei de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      permissao: "O Frila está sem permissão para usar a sua localização, e a chegada não foi enviada. Libere a localização no navegador e toque em Cheguei de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      sem_sinal: "Não deu para ler a sua localização, e a chegada não foi enviada. Toque em Cheguei de novo e, se o navegador perguntar, permita. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      imprecisa: "O sinal da localização está fraco demais para medir a distância, e a chegada não foi enviada. Espere um pouco e toque em Cheguei de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a chegada não foi enviada. Recarregue a página e tente de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+    },
+    registrarSemLocalizacao: "Registrar sem localização",
+    novaChegadaNaoEnviada: {
+      longe: "Você está a cerca de {metros} m do local, e a chegada não foi enviada. Chegue mais perto e tente de novo. Se já está no local, peça à casa para confirmar a sua presença.",
+      permissao: "O Frila está sem permissão para usar a sua localização, e a chegada não foi enviada. Libere a localização no navegador e tente de novo. Se já está no local, peça à casa para confirmar a sua presença.",
+      sem_sinal: "Não deu para ler a sua localização, e a chegada não foi enviada. Tente de novo e, se o navegador perguntar, permita. Se já está no local, peça à casa para confirmar a sua presença.",
+      imprecisa: "O sinal da localização está fraco demais para medir a distância, e a chegada não foi enviada. Espere um pouco e tente de novo. Se já está no local, peça à casa para confirmar a sua presença.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a chegada não foi enviada. Recarregue a página e tente de novo. Se já está no local, peça à casa para confirmar a sua presença.",
+    },
     codigo: "Código da casa",
     ajudaDoCodigo: "Os 6 números que a casa mostra na tela de presença.",
     confirmarPresenca: "Confirmar presença",
