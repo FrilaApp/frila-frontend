@@ -1,6 +1,7 @@
 // TELA PROVISÓRIA (sistema do Fabrício): ele revê depois
 package br.com.frila.feature.perfil
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -381,6 +384,7 @@ private const val MAXIMO_DE_REGIOES = 5
  * O ponto base dentro da criação do perfil (iOS: `secaoPontoBase`): a busca oferece até [MAXIMO_DE_REGIOES] regiões; sem busca,
  * fica à vista só a escolhida. As regiões já estão no app: nada aqui lê a posição do aparelho nem usa a rede.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SecaoPontoBaseDaCriacao(
     opcoes: List<OpcaoDePontoBase>,
@@ -392,12 +396,15 @@ private fun SecaoPontoBaseDaCriacao(
         val termo = semAcentos(busca.trim())
         if (termo.isEmpty()) listOfNotNull(escolhida) else opcoes.filter { semAcentos(it.nome).contains(termo) }.take(MAXIMO_DE_REGIOES)
     }
+    // Com o teclado aberto, o resultado nasce embaixo dele: a tela rola até mostrá-lo.
+    val trazerResultado = remember { BringIntoViewRequester() }
+    LaunchedEffect(visiveis) { if (busca.isNotBlank()) trazerResultado.bringIntoView() }
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         RotuloDeGrupo(TextosPontoBase.TITULO)
         Text(TextosPontoBase.DICA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
         CampoDeBusca(texto = busca, aoMudar = { busca = it }, dica = TextosPontoBase.BUSCAR_REGIAO)
         if (visiveis.isNotEmpty()) {
-            FrilaGrupoDeLinhas {
+            FrilaGrupoDeLinhas(modifier = Modifier.bringIntoViewRequester(trazerResultado)) {
                 for (opcao in visiveis) {
                     linha {
                         FrilaLinhaDeOpcao(
@@ -412,7 +419,11 @@ private fun SecaoPontoBaseDaCriacao(
                 }
             }
         } else if (busca.isNotBlank()) {
-            EstadoVazio(titulo = TextosPontoBase.semResultado(busca.trim()), mensagem = TextosPontoBase.SEM_RESULTADO_DICA)
+            EstadoVazio(
+                titulo = TextosPontoBase.semResultado(busca.trim()),
+                mensagem = TextosPontoBase.SEM_RESULTADO_DICA,
+                modifier = Modifier.bringIntoViewRequester(trazerResultado),
+            )
         }
     }
 }
