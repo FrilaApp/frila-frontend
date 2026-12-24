@@ -6,14 +6,14 @@ import { prazo } from "./casa";
 export type Painel = components["schemas"]["Painel"];
 export type VagaNoPainel = components["schemas"]["VagaNoPainel"];
 
-/** "Hoje e em breve": o turno que começou há pouco ainda aparece, e as próximas duas semanas. */
+/** O turno que acabou há pouco ainda aparece. */
 export const HORAS_ANTES = 12;
-export const DIAS_DEPOIS = 14;
+/** Sem fim: o servidor não limita com que antecedência a casa publica, e um corte aqui esconderia dela a própria vaga. */
+const SEM_FIM = "9999-12-31T00:00:00.000Z";
 
 export function janelaDoPainel(agora: Date): { de: string; ate: string } {
   const de = new Date(agora.getTime() - HORAS_ANTES * 3_600_000);
-  const ate = new Date(agora.getTime() + DIAS_DEPOIS * 86_400_000);
-  return { de: de.toISOString(), ate: ate.toISOString() };
+  return { de: de.toISOString(), ate: SEM_FIM };
 }
 
 export type LeituraDoPainel =

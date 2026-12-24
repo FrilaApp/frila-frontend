@@ -3,11 +3,11 @@ export const contratante = {
   painel: {
     tituloDaAba: "Painel da casa · Frila",
     titulo: "Painel",
-    subtitulo: "O que acontece hoje e nas próximas duas semanas.",
+    subtitulo: "O que acontece hoje e nos próximos dias.",
     publicar: "Publicar vaga",
     trocarDeCasa: "Outras casas",
     publicada: "Vaga publicada. Os profissionais são avisados em até 30 segundos.",
-    vazio: "Nenhuma vaga neste período. Publique uma para começar.",
+    vazio: "Nenhuma vaga por aqui. Publique uma para começar.",
     checkinsPendentes: "Presenças esperando a sua confirmação: {n}",
     posicoes: "{ocupadas} de {total} confirmados",
     candidatos: "Candidatos esperando: {n}",
@@ -155,7 +155,7 @@ export const contratante = {
     escolher: "Escolher",
     escolhendo: "Escolhendo…",
     escolhido: "Profissional confirmado. Ele recebe o aviso agora.",
-    naoEncontrada: "Esta vaga não está no painel das próximas duas semanas.",
+    naoEncontrada: "Esta vaga não está no painel. Ela pode já ter acabado ou ser de outra casa.",
     erros: {
       posicao_ja_preenchida: "Todos os lugares já foram preenchidos.",
       candidatura_indisponivel: "Esta candidatura não está mais disponível: a pessoa desistiu ou ela expirou.",
