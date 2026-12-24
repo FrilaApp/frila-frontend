@@ -98,7 +98,7 @@ try {
   const cadastroSemSessao = await fetch(`${BASE}/app/cadastro`, { redirect: "manual" });
   confere("cadastro sem sessão manda entrar", cadastroSemSessao.status === 302 && (cadastroSemSessao.headers.get("location") ?? "").endsWith("/app/entrar"));
   const aceiteSemSessao = await fetch(`${BASE}/app/aceitar-termos`, { method: "POST", redirect: "manual", headers: { Origin: BASE } });
-  confere("aceite dos termos sem sessão manda entrar", aceiteSemSessao.status === 302 && (aceiteSemSessao.headers.get("location") ?? "").endsWith("/app/entrar"));
+  confere("aceite dos termos sem sessão manda entrar e diz que o envio não foi feito", aceiteSemSessao.status === 302 && (aceiteSemSessao.headers.get("location") ?? "").endsWith("/app/entrar?sessao=envio"));
   const semCookie = await fetch(`${BASE}/app/`);
   confere("sem sessão, a página não grava cookie nenhum", semCookie.headers.getSetCookie().length === 0);
 
