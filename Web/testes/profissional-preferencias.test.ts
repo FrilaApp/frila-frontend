@@ -81,7 +81,7 @@ describe("tela de preferências", () => {
 
   it("sem preferência gravada, valem os padrões do contrato", async () => {
     api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [] }, response: new Response() });
-    expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null });
+    expect((await carregar(argumentos(null))).preferencias).toEqual({ aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false });
   });
 
   it("só manda a chave quando ela mudou; ligar leva a versão", async () => {
@@ -93,27 +93,24 @@ describe("tela de preferências", () => {
 });
 
 describe("aparecer na busca", () => {
-  const perfil = { data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [] }, response: new Response() };
-  /** A tela com o que a `configuracao_do_app` responde para a web. */
-  async function tela(configuracao: unknown) {
-    api.GET.mockImplementation(async (rota: string) => (rota === "/rpc/configuracao_do_app" ? configuracao : perfil));
+  const aviso = textos.profissional.preferencias.semAparelho;
+  async function tela(preferencia: object | undefined) {
+    api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: preferencia }, response: new Response() });
     const loaderData = await carregar(argumentos(null));
     const roteador = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData } as never) }]);
     const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
     roteador.dispose();
     return html;
   }
-  const recursos = (chamada_direta: boolean) => ({ data: { recursos: { chamada_direta } }, response: new Response() });
+  const ligada = (pendencias_para_busca?: string[]) => ({ aceita_de_quem_ja_trabalhou: true, antecedencia_minima_h: 6, aceita_de: "todos", aceita_chamadas: true, pendencias_para_busca });
 
-  it("com a chamada direta desligada na web, diz que só pela web a pessoa ainda não aparece", async () => {
-    const html = await tela(recursos(false));
-    expect(html).toContain(textos.profissional.preferencias.soComOApp);
-    // A frase do consentimento tem versão (busca-1): o aviso vem à parte, sem mudá-la.
+  it("sem aparelho que conte, diz por que a pessoa ainda não aparece, sem mudar a frase que tem versão (busca-1)", async () => {
+    const html = await tela(ligada(["sem_regiao", "sem_aparelho_atualizado"]));
+    expect(html).toContain(aviso);
     expect(html).toContain("Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.");
   });
 
-  it("sem conseguir ler a configuração, também avisa; ligada na web, não", async () => {
-    expect(await tela({ error: {}, response: new Response(null, { status: 503 }) })).toContain(textos.profissional.preferencias.soComOApp);
-    expect(await tela(recursos(true))).not.toContain(textos.profissional.preferencias.soComOApp);
+  it("quem já aparece, quem tem outra pendência e quem não ligou as chamadas não leem o aviso", async () => {
+    for (const preferencia of [ligada([]), ligada(["pausado", "sem_regiao"]), ligada(), undefined]) expect(await tela(preferencia)).not.toContain(aviso);
   });
 });

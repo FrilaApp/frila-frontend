@@ -1,6 +1,5 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
@@ -17,22 +16,19 @@ export function meta() {
 
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
-  const [leitura, app] = await Promise.all([lerMeuPerfil(api), lerConfiguracaoDoApp(api)]);
-  // A busca só mostra quem tem um aparelho em que a chamada direta está ligada. Com ela desligada na web, quem só usa a
-  // web não aparece, e a tela diz. Na dúvida (configuração fora do ar), diz também.
-  const soComOApp = !(app.estado === "ok" && app.configuracao.recursos?.chamada_direta === true);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, preferencias: null, soComOApp };
+  const leitura = await lerMeuPerfil(apiDoUsuario(sessao));
+  if (leitura.estado !== "ok") return { estado: leitura.estado, preferencias: null };
   const p = leitura.perfil.preferencia_chamadas;
   // Sem preferência gravada, valem os padrões do contrato.
   return {
     estado: "ok" as const,
-    soComOApp,
     preferencias: {
       aceitaChamadas: p?.aceita_chamadas ?? false,
       deQuemJaTrabalhou: p?.aceita_de_quem_ja_trabalhou ?? true,
       antecedencia: p?.antecedencia_minima_h ?? 6,
       pausadoAte: p?.pausado_ate ?? null,
+      // Quem decide é o servidor, e ele só diz com "Aceito chamadas diretas" ligado.
+      semAparelho: p?.pendencias_para_busca?.includes("sem_aparelho_atualizado") ?? false,
     },
   };
 }
@@ -65,7 +61,7 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PreferenciasDeChamadas({ loaderData, actionData }: Route.ComponentProps) {
-  const { estado, preferencias, soComOApp } = loaderData;
+  const { estado, preferencias } = loaderData;
   const salvando = useNavigation().state !== "idle";
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -93,7 +89,7 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
               </span>
             </span>
           </label>
-          {soComOApp ? <p className="font-semibold">{t.soComOApp}</p> : null}
+          {preferencias.semAparelho ? <p className="font-semibold">{t.semAparelho}</p> : null}
           <label className={classeDaCaixa}>
             <input type="checkbox" name="de_quem_ja_trabalhou" value="sim" defaultChecked={preferencias.deQuemJaTrabalhou} className="mt-1 size-5 shrink-0" aria-describedby="sub-de-quem" />
             <span className="flex flex-col gap-1">
