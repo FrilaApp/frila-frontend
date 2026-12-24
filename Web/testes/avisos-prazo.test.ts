@@ -12,7 +12,8 @@ vi.mock("../app/pwa/token-do-push", () => firebase);
 vi.mock("../app/pwa/navegador", () => ({ usePlataforma: () => "outro" }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 
-const DEMOROU = 'Está demorando para ligar os avisos. Confira a internet e toque em "Tentar de novo".';
+// Frase final do Design, inteira: não muda sozinha.
+const DEMOROU = "Não deu para ligar os avisos a tempo. Tente de novo. Se não resolver, confira a internet ou tente mais tarde.";
 const nunca = () => new Promise<never>(() => {});
 const enviados: string[] = [];
 let responder: () => Promise<unknown> = async () => ({ ok: true });
@@ -140,7 +141,7 @@ it("com os avisos já ligados, a renovação que não responde não segura o bot
   expect(tela.avisos()).toEqual([]);
 });
 
-const DEMOROU_A_DESLIGAR = 'Está demorando para desligar os avisos. Confira a internet e toque em "Tentar de novo".';
+const DEMOROU_A_DESLIGAR = "Não deu para desligar os avisos a tempo. Tente de novo. Se não resolver, confira a internet ou tente mais tarde.";
 
 it("desligar vale com o Firebase calado: o servidor é avisado na hora, sem esperar por ele", async () => {
   firebase.tirarToken.mockImplementation(nunca);
