@@ -1181,13 +1181,15 @@ fun AppNavegacao(
                     val vaga = vagaDaPilha(navController, entrada, vagaId)
                     // Quem recebe no local (`responsavel_local`), pelo cache do detalhe da vaga (o contato da candidatura é descontinuado).
                     // Falhou ou veio em branco: a tela mostra o nome da casa, como o iOS.
-                    val quemRecebe by produceState(initialValue = quemRecebeDasVagas?.noCache(vagaId)?.valor, vagaId, quemRecebeDasVagas) {
-                        quemRecebeDasVagas?.de(vagaId)?.let { value = it.valor }
+                    // O endereço da casa sem CNPJ só vem depois da confirmação: é nesta mesma leitura que ele chega.
+                    val lidoDaVaga by produceState(initialValue = quemRecebeDasVagas?.noCache(vagaId), vagaId, quemRecebeDasVagas) {
+                        quemRecebeDasVagas?.de(vagaId)?.let { value = it }
                     }
                     if (vaga != null) {
                         TelaTurnoConfirmado(
                             vaga = vaga,
-                            quemRecebe = quemRecebe,
+                            quemRecebe = lidoDaVaga?.valor,
+                            enderecoLiberado = lidoDaVaga?.endereco,
                             aoVerMeusTurnos = {
                                 navController.navigate(Rotas.MEUS_TURNOS) {
                                     popUpTo(Rotas.FEED) { saveState = true }

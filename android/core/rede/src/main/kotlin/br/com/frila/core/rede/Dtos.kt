@@ -75,6 +75,8 @@ data class VagaAbertaDto(
     @SerialName("posicoes_abertas") val posicoesAbertas: Int,
     @SerialName("inclusos") val inclusos: InclusosDto,
     @SerialName("modo") val modo: String,
+    /** 0.2.131. `false`: [local] traz um texto no lugar do endereço e [distanciaKm] vai até o centro da região. Ausente vale `true`. */
+    @SerialName("endereco_liberado") val enderecoLiberado: Boolean? = null,
 )
 
 /** Corpo de `POST /auth/v1/otp`: solicitação de código por e-mail (`create_user: false` na recuperação). */
@@ -1290,6 +1292,8 @@ data class VagaDto(
     @SerialName("regiao_administrativa") val regiaoAdministrativa: String,
     @SerialName("ponto") val ponto: CoordenadaDto,
     @SerialName("distancia_km") val distanciaKm: Double? = null,
+    /** 0.2.131. `false`: [local] traz um texto no lugar do endereço, e [ponto] e [distanciaKm] são os do centro da região. Ausente vale `true`. */
+    @SerialName("endereco_liberado") val enderecoLiberado: Boolean? = null,
     @SerialName("valor_centavos") val valorCentavos: Long,
     @SerialName("posicoes") val posicoes: Int,
     @SerialName("posicoes_abertas") val posicoesAbertas: Int,
