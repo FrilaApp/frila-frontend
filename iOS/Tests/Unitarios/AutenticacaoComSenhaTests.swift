@@ -334,16 +334,19 @@ struct AutenticacaoComSenhaTests {
             (200, "{}"),
             (422, #"{"code":422,"error_code":"otp_disabled","msg":"x"}"#),
             (429, #"{"code":429,"error_code":"over_email_send_rate_limit","msg":"x"}"#),
+            (429, #"{"code":"over_email_send_rate_limit","message":"x"}"#),
             (500, #"{"code":500,"error_code":"unexpected_failure","msg":"x"}"#),
+            (500, #"{"code":"unexpected_failure","message":"x"}"#),
         ] {
             roteiro.respostaOTP = .http(status, corpo)
             await conferirRespostaNeutra(cliente)
         }
-        for corpo in ["<html>fora do ar</html>", #"{"message":"no Route matched"}"#, ""] {
+        for corpo in ["<html>fora do ar</html>", #"{"message":"no Route matched"}"#, #"{"code":503,"msg":"x"}"#, ""] {
             roteiro.respostaOTP = .http(503, corpo)
             await conferirAviso(cliente, ErroDaApi(codigo: .desconhecido))
         }
-        for corpo in [#"{"code":429,"error_code":"over_request_rate_limit","msg":"x"}"#, "{}"] {
+        for corpo in [#"{"code":429,"error_code":"over_request_rate_limit","msg":"x"}"#,
+                      #"{"code":"over_request_rate_limit","message":"x"}"#, "{}"] {
             roteiro.respostaOTP = .http(429, corpo)
             await conferirAviso(cliente, ErroDaApi(codigo: .limiteExcedido))
         }

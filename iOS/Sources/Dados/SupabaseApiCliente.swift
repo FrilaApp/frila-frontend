@@ -90,11 +90,12 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         } catch let authError as AuthError {
             // A resposta é a mesma para qualquer e-mail: a recusa do serviço de contas não sobe. Sobem o limite geral de
             // pedidos e a barreira ou o servidor fora do ar. Nada deste pedido vai para a telemetria.
-            if case let .api(_, codigo, dados, resposta) = authError {
+            if case let .api(_, _, dados, resposta) = authError {
+                let codigo = Self.codigoDoServicoDeContas(dados)
                 switch resposta.statusCode {
-                case 429: if codigo == .overEmailSendRateLimit { return }
+                case 429: if let codigo, codigo != "over_request_rate_limit" { return }
                 case 400..<500: return
-                default: if Self.veioDoServicoDeContas(dados) { return }
+                default: if codigo != nil { return }
                 }
             }
             throw mapear(authError)
@@ -103,10 +104,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         }
     }
 
-    /// O corpo de erro do Auth traz `error_code`, `msg` ou `code` em texto; a página da barreira e a do servidor fora, não.
-    private static func veioDoServicoDeContas(_ dados: Data) -> Bool {
-        guard let corpo = try? JSONSerialization.jsonObject(with: dados) as? [String: Any] else { return false }
-        return ["error_code", "msg", "code"].contains { corpo[$0] is String }
+    /// O código do erro que o próprio Auth escreveu: em `error_code` ou, na versão nova da API (a que o SDK pede), em `code`
+    /// como texto. A barreira e o servidor fora do ar não o mandam.
+    private static func codigoDoServicoDeContas(_ dados: Data) -> String? {
+        let corpo = try? JSONSerialization.jsonObject(with: dados) as? [String: Any]
+        return corpo?["error_code"] as? String ?? corpo?["code"] as? String
     }
 
     public func verificarCodigo(email: String, codigo: String) async throws {
