@@ -1,0 +1,58 @@
+/** Excluir a conta quando a resposta se perde: espera o servidor acabar, confere a conta e só então fala. Dados sintéticos. */
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { excluirContaDaSessao, type FuncoesDoUsuario } from "../app/servidor/conta/dados";
+import { textos } from "../app/textos/pt-BR";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+const conferir = vi.fn();
+/** O pedido de exclusão termina assim, depois de `ms`. */
+function funcoes(ms: number, fim: () => unknown) {
+  return { POST: vi.fn(() => new Promise((ok, ruim) => setTimeout(() => { try { ok(fim()); } catch (erro) { ruim(erro as Error); } }, ms))) } as unknown as FuncoesDoUsuario;
+}
+const caiu = () => {
+  throw new TypeError("Network connection lost.");
+};
+const respondeu = (status: number, code: string) => () => ({ error: { code }, response: new Response(null, { status }) });
+
+/** Quanto tempo depois do pedido a conta foi conferida, e o que a exclusão respondeu. */
+async function excluir(pedido: FuncoesDoUsuario, conferencia: unknown) {
+  const inicio = Date.now();
+  let conferidaEm: number | null = null;
+  conferir.mockReset().mockImplementation(async () => {
+    conferidaEm = Date.now() - inicio;
+    return conferencia;
+  });
+  const promessa = excluirContaDaSessao(pedido, { conferir }, "acesso");
+  await vi.runAllTimersAsync();
+  return { resultado: await promessa, conferidaEm };
+}
+
+it("a conexão cai em 1 s: espera os 12 s do servidor antes de conferir", async () => {
+  expect(await excluir(funcoes(1000, caiu), { ok: false, motivo: "recusada" })).toEqual({ resultado: { ok: true }, conferidaEm: 12_000 });
+  expect(await excluir(funcoes(1000, caiu), { ok: true })).toEqual({ resultado: { ok: false, motivo: "indisponivel" }, conferidaEm: 12_000 });
+});
+
+it("o prazo de 15 s venceu: o servidor já acabou, confere na hora", async () => {
+  expect((await excluir(funcoes(15_000, caiu), { ok: true })).conferidaEm).toBe(15_000);
+});
+
+it("o servidor respondeu com erro: não há o que esperar", async () => {
+  expect(await excluir(funcoes(300, respondeu(500, "erro_interno")), { ok: true })).toEqual({ resultado: { ok: false, motivo: "indisponivel" }, conferidaEm: 300 });
+});
+
+it("não deu para conferir: diz isso, e não que a exclusão falhou", async () => {
+  const { resultado } = await excluir(funcoes(1000, caiu), { ok: false, motivo: "indisponivel" });
+  expect(resultado).toEqual({ ok: false, motivo: "nao_confirmada" });
+  const { erros, voltaDaApple } = textos.contaDados.excluir;
+  expect(erros.nao_confirmada).toMatch(/não deu para confirmar/i);
+  // Pela volta da Apple a frase é a mesma: o motivo vai no endereço, e a tela só mostra o que conhece.
+  expect(voltaDaApple.nao_confirmada).toBe(erros.nao_confirmada);
+});
+
+it("recusa conhecida e conta já excluída (401) não são conferidas", async () => {
+  expect(await excluir(funcoes(100, respondeu(409, "administrador_unico")), { ok: true })).toEqual({ resultado: { ok: false, motivo: "administrador_unico" }, conferidaEm: null });
+  expect(await excluir(funcoes(100, respondeu(401, "nao_autenticado")), { ok: true })).toEqual({ resultado: { ok: false, motivo: "sem_sessao" }, conferidaEm: null });
+});
