@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.AcaoRecusada
+import br.com.frila.core.rede.BuscaEncerradaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.PainelDto
@@ -78,6 +79,10 @@ data class ItemMinhaVaga(
     val podeRepublicar: Boolean = false,
     /** Quantas posições a seleção deixou vazias e dá para republicar em urgência (0.2.41). Zero esconde o atalho. */
     val republicavelEmUrgencia: Int = 0,
+    /** A casa parou de procurar: os lugares vazios fecharam, e nenhum reabre. */
+    val buscaEncerrada: Boolean = false,
+    /** Ainda há lugar em oferta, pela conta do servidor (`posicoes_abertas`), e quem abriu a tela sabe parar a busca. */
+    val podePararDeProcurar: Boolean = false,
 )
 
 /**
@@ -115,6 +120,9 @@ sealed interface ListaMinhasVagas {
     data class Erro(val erro: ErroMinhasVagas) : ListaMinhasVagas
 }
 
+/** A pergunta "Parar de procurar?" aberta para uma vaga. */
+data class PerguntaDePararDeProcurar(val vagaId: String, val enviando: Boolean = false, val erro: String? = null)
+
 /** [semVolta]: a vaga não pode mais ser cancelada, então o cartão também não oferece cancelar de novo. */
 data class RecusaDeCancelarVaga(val mensagem: String, val semVolta: Boolean)
 
@@ -133,6 +141,7 @@ data class EstadoMinhasVagas(
     val avisoDaPresenca: AvisoDaPresenca? = null,
     /** Cancelamentos da vaga inteira que esperaram a internet e o servidor recusou, por id da vaga: o cartão mostra o aviso até a casa dispensar. */
     val recusasDeCancelar: Map<String, RecusaDeCancelarVaga> = emptyMap(),
+    val pararDeProcurar: PerguntaDePararDeProcurar? = null,
 ) {
     /** O botão "Confirmar presença" só existe para o pendente que o servidor não recusou desde a última leitura. */
     fun podeConfirmar(turnoId: String): Boolean =
@@ -165,6 +174,8 @@ class MinhasVagasViewModel(
     /** A fila das ações sem internet, de onde vem a recusa do cancelamento da vaga. Nula: a lista não mostra recusa. */
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
+    /** `ServicoVagas.pararDeProcurar`. Nulo (a chave desligada): a lista não oferece parar de procurar. */
+    private val pararDeProcurar: (suspend (vagaId: String) -> BuscaEncerradaDto)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -355,6 +366,66 @@ class MinhasVagasViewModel(
         }
     }
 
+    /** Parar de procurar não tem volta: a tela pergunta antes. Sem efeito se a vaga não tem lugar em oferta. */
+    fun perguntarSeParaDeProcurar(vagaId: String) = _estado.update { atual ->
+        val pode = (atual.lista as? ListaMinhasVagas.Sucesso)?.itens?.any { it.id == vagaId && it.podePararDeProcurar } == true
+        if (pode && atual.pararDeProcurar?.enviando != true) atual.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId)) else atual
+    }
+
+    fun desistirDePararDeProcurar() = _estado.update { if (it.pararDeProcurar?.enviando == true) it else it.copy(pararDeProcurar = null) }
+
+    /**
+     * Manda a busca parar e relê o painel. `null` sem pergunta aberta ou com um envio em voo. Uma falha fica escrita na pergunta, e
+     * tentar de novo não faz mal: o servidor devolve a hora da primeira vez.
+     */
+    fun confirmarPararDeProcurar(): Job? {
+        val parar = pararDeProcurar ?: return null
+        val vagaId = _estado.value.pararDeProcurar?.takeUnless { it.enviando }?.vagaId ?: return null
+        _estado.update { it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, enviando = true)) }
+        return escopoDeTrabalho.launch {
+            val erro = try {
+                parar(vagaId)
+                null
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                erro
+            }
+            _estado.update {
+                if (erro == null) {
+                    it.copy(pararDeProcurar = null, lista = it.lista.comABuscaEncerrada(vagaId))
+                } else {
+                    it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, erro = mensagemDaFalhaAoParar(erro)))
+                }
+            }
+            // A vaga já tinha acabado, ou acabou de fechar os lugares: o painel na tela ficou velho.
+            if (erro == null || (erro as? ErroDaApi)?.codigo == CodigoErroAPI.VAGA_ENCERRADA) relerDepoisDaConfirmacao().join()
+        }
+    }
+
+    /** Já mostra o resultado, sem esperar a releitura do painel (que pode falhar). */
+    private fun ListaMinhasVagas.comABuscaEncerrada(vagaId: String): ListaMinhasVagas =
+        if (this !is ListaMinhasVagas.Sucesso) {
+            this
+        } else {
+            copy(itens = itens.map { if (it.id == vagaId) it.copy(buscaEncerrada = true, podePararDeProcurar = false, posicoesAbertas = 0) else it })
+        }
+
+    private fun mensagemDaFalhaAoParar(erro: Exception): String {
+        val daApi = erro as? ErroDaApi ?: return TextosPararDeProcurar.INDISPONIVEL
+        return when (daApi.codigo) {
+            CodigoErroAPI.VAGA_ENCERRADA -> TextosPararDeProcurar.JA_ACABOU
+            CodigoErroAPI.NAO_ENCONTRADO -> TextosPararDeProcurar.NAO_ENCONTRADA
+            CodigoErroAPI.PERFIL_INCOMPATIVEL -> TextosPararDeProcurar.PERFIL_INCOMPATIVEL
+            CodigoErroAPI.CONTA_SUSPENSA -> TextosPararDeProcurar.CONTA_SUSPENSA
+            CodigoErroAPI.SEM_PERMISSAO ->
+                if (daApi.detalhes == "conta_suspensa") TextosPararDeProcurar.CONTA_SUSPENSA else TextosPararDeProcurar.SEM_PERMISSAO
+            CodigoErroAPI.NAO_AUTENTICADO -> TextosPararDeProcurar.SESSAO_EXPIRADA
+            CodigoErroAPI.SEM_REDE -> TextosPararDeProcurar.SEM_REDE
+            else -> TextosPararDeProcurar.INDISPONIVEL
+        }
+    }
+
     /**
      * Relê o painel depois de uma confirmação (ou da recusa dela). Uma leitura que já estava em voo começou antes e traria o
      * pendente de volta: é cancelada e dá lugar a esta (o `geracao` do iOS). Falhar aqui deixa a lista como está.
@@ -414,6 +485,8 @@ class MinhasVagasViewModel(
             podeRepublicar = inicio != null && fim != null &&
                 (estado == VAGA_ENCERRADA || estado == VAGA_CANCELADA || !fim.isAfter(agora)),
             republicavelEmUrgencia = (republicavelEmUrgencia ?: 0).coerceAtLeast(0),
+            buscaEncerrada = buscaEncerradaEm != null && estado != VAGA_CANCELADA,
+            podePararDeProcurar = pararDeProcurar != null && buscaEncerradaEm == null && (posicoesAbertas ?: 0) > 0,
         )
     }
 

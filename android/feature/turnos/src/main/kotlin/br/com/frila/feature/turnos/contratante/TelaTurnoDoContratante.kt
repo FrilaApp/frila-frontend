@@ -326,7 +326,12 @@ private fun CorpoDoTurnoDoContratante(
                 }
                 if (reabrirVisivel) {
                     AcaoDiscreta(
-                        texto = if (estado.reabrindo) TextosTurnoDoContratante.REABRINDO else TextosTurnoDoContratante.REABRIR_VAGA,
+                        texto = when {
+                            contexto.buscaEncerrada && estado.reabrindo -> TextosTurnoDoContratante.ENCERRANDO
+                            contexto.buscaEncerrada -> TextosTurnoDoContratante.ENCERRAR_TURNO
+                            estado.reabrindo -> TextosTurnoDoContratante.REABRINDO
+                            else -> TextosTurnoDoContratante.REABRIR_VAGA
+                        },
                         aoClicar = acoes.aoPedirReabertura,
                         habilitado = estado.podeReabrir,
                     )
@@ -358,7 +363,7 @@ private fun CorpoDoTurnoDoContratante(
             containerColor = FrilaTema.cores.superficie,
             title = {
                 Text(
-                    text = TextosTurnoDoContratante.REABRIR_PERGUNTA,
+                    text = if (contexto.buscaEncerrada) TextosTurnoDoContratante.ENCERRAR_PERGUNTA else TextosTurnoDoContratante.REABRIR_PERGUNTA,
                     style = FrilaTipo.nome,
                     color = FrilaTema.cores.tinta,
                     modifier = Modifier.semantics { heading() },
@@ -366,15 +371,18 @@ private fun CorpoDoTurnoDoContratante(
             },
             text = {
                 Text(
-                    text = (if (contexto.ehChamadaDireta) TextosTurnoDoContratante.REABRIR_AVISO_DIRETA else TextosTurnoDoContratante.REABRIR_AVISO)
-                        .format(contexto.profissional?.nome ?: "o profissional"),
+                    text = when {
+                        contexto.buscaEncerrada -> TextosTurnoDoContratante.ENCERRAR_AVISO
+                        contexto.ehChamadaDireta -> TextosTurnoDoContratante.REABRIR_AVISO_DIRETA
+                        else -> TextosTurnoDoContratante.REABRIR_AVISO
+                    }.format(contexto.profissional?.nome ?: "o profissional"),
                     style = FrilaTipo.corpo,
                     color = FrilaTema.cores.tinta,
                 )
             },
             confirmButton = {
                 TextButton(onClick = acoes.aoConfirmarReabertura, modifier = Modifier.heightIn(min = FrilaMetricas.alvoMinimo)) {
-                    Text(TextosTurnoDoContratante.REABRIR_CONFIRMAR, style = FrilaTipo.rotuloSecundario, color = FrilaTema.cores.tinta)
+                    Text(if (contexto.buscaEncerrada) TextosTurnoDoContratante.ENCERRAR_TURNO else TextosTurnoDoContratante.REABRIR_CONFIRMAR, style = FrilaTipo.rotuloSecundario, color = FrilaTema.cores.tinta)
                 }
             },
             dismissButton = {
@@ -462,7 +470,7 @@ private fun Chegada(estado: EstadoTurnoDoContratante, cartaoDoCodigo: (@Composab
             PresencaDoTurno.AGUARDANDO -> CorpoDaChegada(TextosTurnoDoContratante.AGUARDANDO)
             PresencaDoTurno.A_CAMINHO ->
                 CorpoDaChegada(TextosTurnoDoContratante.A_CAMINHO.format(nome, contexto.aCaminhoEm?.let(::hora).orEmpty()))
-            PresencaDoTurno.EM_ATRASO -> AvisoFrila(tom = TomAviso.ALERTA, mensagem = TextosTurnoDoContratante.EM_ATRASO)
+            PresencaDoTurno.EM_ATRASO -> AvisoFrila(tom = TomAviso.ALERTA, mensagem = if (contexto.buscaEncerrada) TextosTurnoDoContratante.EM_ATRASO_SEM_REABRIR else TextosTurnoDoContratante.EM_ATRASO)
             PresencaDoTurno.CHECKIN_MANUAL_PENDENTE -> {
                 CorpoDaChegada(
                     contexto.checkinEm
@@ -508,6 +516,7 @@ internal object TextosCancelarPosicao {
     const val JA_COMECOU = "O turno já começou."
     const val REABRE = "A posição volta a ser oferecida a outros profissionais, e quem estava confirmado será avisado."
     const val NAO_REABRE = "A posição não será reaberta: o turno fica descoberto, e quem estava confirmado será avisado."
+    const val BUSCA_ENCERRADA = "A casa parou de procurar gente, então o lugar não reabre. Quem estava confirmado será avisado."
     const val SEM_FALTA = "Não conta como falta para o profissional."
     /** Sem o início do turno não dá para dizer se reabre: só o que vale nos dois casos. */
     const val SEM_INICIO = "Quem estava confirmado será avisado. $SEM_FALTA"
@@ -549,7 +558,7 @@ private fun FolhaDeMotivosDoCancelamento(estado: EstadoTurnoDoContratante, acoes
         ) {
             TituloDaTela(TextosCancelarPosicao.TITULO)
             Text(
-                text = avisoDoEfeitoDoCancelamento(estado.contexto.inicio, estado.agora()),
+                text = avisoDoEfeitoDoCancelamento(estado.contexto.inicio, estado.agora(), estado.contexto.buscaEncerrada),
                 style = FrilaTipo.corpo,
                 color = FrilaTema.cores.tinta,
                 modifier = Modifier.testTag("efeito-do-cancelamento"),
@@ -597,7 +606,7 @@ internal object TextosDaAvaliacaoDaCasa {
  * o turno fica descoberto. Nos dois, quem estava confirmado é avisado e a casa não gera falta para o profissional. É a leitura local da regra
  * pelo relógio: quem decide é o servidor, e o desfecho de verdade vem no `ResultadoCancelamento.reaberta`. Sem o início, só o que vale sempre.
  */
-internal fun avisoDoEfeitoDoCancelamento(inicio: Instant?, agora: Instant): String {
+internal fun avisoDoEfeitoDoCancelamento(inicio: Instant?, agora: Instant, buscaEncerrada: Boolean = false): String {
     if (inicio == null) return TextosCancelarPosicao.SEM_INICIO
     val antecedencia = java.time.Duration.between(agora, inicio)
     if (antecedencia <= java.time.Duration.ZERO) {
@@ -608,5 +617,5 @@ internal fun avisoDoEfeitoDoCancelamento(inicio: Instant?, agora: Instant): Stri
     } else {
         TextosCancelarPosicao.HORAS.format(antecedencia.toHours())
     }
-    return "${TextosCancelarPosicao.FALTAM_PARA_O_INICIO.format(tempo)} ${TextosCancelarPosicao.REABRE} ${TextosCancelarPosicao.SEM_FALTA}"
+    return "${TextosCancelarPosicao.FALTAM_PARA_O_INICIO.format(tempo)} ${if (buscaEncerrada) TextosCancelarPosicao.BUSCA_ENCERRADA else TextosCancelarPosicao.REABRE} ${TextosCancelarPosicao.SEM_FALTA}"
 }

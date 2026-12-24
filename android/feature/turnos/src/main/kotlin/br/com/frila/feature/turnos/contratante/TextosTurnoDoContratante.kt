@@ -29,6 +29,13 @@ object TextosTurnoDoContratante {
     const val A_CAMINHO = "%s está a caminho desde as %s."
     /** iOS `TelaTurnoDoContratante.swift:14` (`emAtraso`), usado em :446. */
     const val EM_ATRASO = "Passaram 15 minutos do início e não há check-in. Você pode esperar ou reabrir a vaga."
+    /** A casa parou de procurar: o lugar não reabre, então a tela fala em encerrar o turno, e não em reabrir a vaga. */
+    const val EM_ATRASO_SEM_REABRIR = "Passaram 15 minutos do início e não há check-in. Você pode esperar ou encerrar o turno."
+    const val ENCERRAR_PERGUNTA = "Encerrar o turno?"
+    const val ENCERRAR_AVISO = "Conta como falta para %s. A casa parou de procurar gente, então o lugar não reabre."
+    const val ENCERRAR_TURNO = "Encerrar o turno"
+    const val ENCERRANDO = "Encerrando…"
+    const val FALTA_BUSCA_ENCERRADA = "Falta registrada. A casa parou de procurar gente, e o lugar não reabriu."
     const val CHECKIN_PENDENTE_COM_HORA = "%s fez o check-in às %s. Confirme a presença para ela contar."
     const val CHECKIN_PENDENTE = "%s fez o check-in. Confirme a presença para ela contar."
     const val CONFIRMAR_PRESENCA = "Confirmar presença"

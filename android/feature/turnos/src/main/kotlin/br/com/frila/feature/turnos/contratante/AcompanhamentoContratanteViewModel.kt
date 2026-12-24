@@ -59,6 +59,8 @@ data class ContextoDoTurnoContratante(
     val origem: String? = null,
     /** Quem cancelou a posição, se contou falta, o motivo e quando (`posicao.cancelamento`); `null` com a posição de pé. */
     val cancelamento: CancelamentoDaPosicaoDto? = null,
+    /** A casa parou de procurar gente para a vaga (0.2.138): nenhum lugar dela reabre. */
+    val buscaEncerrada: Boolean = false,
 ) {
     val posicaoCancelada: Boolean get() = estadoDaPosicao == "cancelada"
 
@@ -67,7 +69,7 @@ data class ContextoDoTurnoContratante(
 
     companion object {
         /** `null` se a posição ainda não tem turno (aberta, ou cancelada sem profissional). */
-        fun dePainel(vaga: VagaResumoDto, posicao: PosicaoNoPainelDto, estabelecimentoId: String? = null): ContextoDoTurnoContratante? {
+        fun dePainel(vaga: VagaResumoDto, posicao: PosicaoNoPainelDto, estabelecimentoId: String? = null, buscaEncerrada: Boolean = false): ContextoDoTurnoContratante? {
             val turnoId = posicao.turnoId ?: return null
             return ContextoDoTurnoContratante(
                 turnoId = turnoId,
@@ -86,6 +88,7 @@ data class ContextoDoTurnoContratante(
                 estabelecimentoId = estabelecimentoId,
                 origem = vaga.origem,
                 cancelamento = posicao.cancelamento,
+                buscaEncerrada = buscaEncerrada,
             )
         }
     }
@@ -125,6 +128,7 @@ enum class AvisoDaReabertura(val mensagem: String, val erro: Boolean) {
     REABERTA(TextosTurnoDoContratante.VAGA_REABERTA, false),
     REABERTA_DIRETA(TextosTurnoDoContratante.VAGA_REABERTA_DIRETA, false),
     FALTA_SEM_REABERTURA(TextosTurnoDoContratante.FALTA_SEM_REABERTURA, false),
+    FALTA_BUSCA_ENCERRADA(TextosTurnoDoContratante.FALTA_BUSCA_ENCERRADA, false),
     ANTES_DA_TOLERANCIA(TextosTurnoDoContratante.ERRO_ANTES_DA_TOLERANCIA, true),
     CHECKIN_REGISTRADO(TextosTurnoDoContratante.ERRO_CHECKIN_REGISTRADO, true),
     SITUACAO_MUDOU(TextosTurnoDoContratante.ERRO_SITUACAO_MUDOU, true),
@@ -552,6 +556,7 @@ class AcompanhamentoContratanteViewModel(
                         reabertura = ResultadoDaReabertura(cancelamento.reaberta),
                         contexto = it.contexto.copy(estadoDaPosicao = "cancelada"),
                         avisoDaReabertura = when {
+                            !cancelamento.reaberta && it.contexto.buscaEncerrada -> AvisoDaReabertura.FALTA_BUSCA_ENCERRADA
                             !cancelamento.reaberta -> AvisoDaReabertura.FALTA_SEM_REABERTURA
                             it.contexto.ehChamadaDireta -> AvisoDaReabertura.REABERTA_DIRETA
                             else -> AvisoDaReabertura.REABERTA

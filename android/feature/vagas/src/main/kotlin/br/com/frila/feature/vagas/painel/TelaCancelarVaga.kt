@@ -27,7 +27,13 @@ import br.com.frila.core.designsystem.tema.FrilaTipo
 
 /** Liga o [CancelarVagaViewModel] ao [ConteudoCancelarVaga]. [aoFechar] recebe `true` se a vaga foi cancelada. */
 @Composable
-fun TelaCancelarVaga(viewModel: CancelarVagaViewModel, aoFechar: (cancelou: Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun TelaCancelarVaga(
+    viewModel: CancelarVagaViewModel,
+    aoFechar: (cancelou: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Leva à pergunta "Parar de procurar?" quando a vaga não se cancela mais. Nulo: a vaga não tem lugar em oferta. */
+    aoPararDeProcurar: (() -> Unit)? = null,
+) {
     val estado by viewModel.estado.collectAsState()
     ConteudoCancelarVaga(
         estado = estado,
@@ -37,6 +43,7 @@ fun TelaCancelarVaga(viewModel: CancelarVagaViewModel, aoFechar: (cancelou: Bool
         aoConfirmar = { viewModel.confirmar() },
         aoFechar = { aoFechar(estado.concluida) },
         modifier = modifier,
+        aoPararDeProcurar = aoPararDeProcurar,
     )
 }
 
@@ -54,6 +61,7 @@ fun ConteudoCancelarVaga(
     aoConfirmar: () -> Unit,
     aoFechar: () -> Unit,
     modifier: Modifier = Modifier,
+    aoPararDeProcurar: (() -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
     Scaffold(
@@ -67,9 +75,11 @@ fun ConteudoCancelarVaga(
                 } else if (estado.jaComecou) {
                     // O aviso no alto já diz isso; embaixo fica só o que for diferente dele.
                     estado.erro?.takeIf { it != estado.aviso }?.let { MensagemJuntoAoBotao(it) }
+                    SugestaoDePararDeProcurar(estado, aoPararDeProcurar)
                     BotaoSecundario(TextosCancelarVaga.FECHAR, aoFechar, Modifier.fillMaxWidth())
                 } else {
                     estado.erro?.let { MensagemJuntoAoBotao(it) }
+                    SugestaoDePararDeProcurar(estado, aoPararDeProcurar)
                     if (estado.enviando) MensagemJuntoAoBotao(TextosCancelarVaga.ENVIANDO)
                     BotaoSecundario(TextosCancelarVaga.CONFIRMAR, aoConfirmar, Modifier.fillMaxWidth(), habilitado = estado.podeConfirmar)
                 }
@@ -117,4 +127,11 @@ fun ConteudoCancelarVaga(
             }
         }
     }
+}
+
+@Composable
+private fun SugestaoDePararDeProcurar(estado: EstadoCancelarVaga, aoPararDeProcurar: (() -> Unit)?) {
+    if (aoPararDeProcurar == null || !estado.semVolta) return
+    MensagemJuntoAoBotao(TextosPararDeProcurar.PODE_PARAR)
+    BotaoSecundario(TextosPararDeProcurar.BOTAO, aoPararDeProcurar, Modifier.fillMaxWidth())
 }
