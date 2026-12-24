@@ -17,6 +17,7 @@ vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, prof
 
 const VAGA = "b027f000-0000-4000-8000-0000000000d1";
 const FRASE = "Esta vaga não está mais sendo oferecida.";
+const DO_LUGAR = "O lugar vazio não está mais sendo oferecido.";
 const { situacao, alertaVagaVazia } = textos.contratante.painel;
 const lugar = (estado: string, nome?: string, causa?: string) => ({
   id: crypto.randomUUID(), estado, profissional: nome ? { nome } : null, turno_id: nome ? crypto.randomUUID() : null, verificacao: null, em_atraso: false, a_caminho_em: null,
@@ -78,11 +79,13 @@ it("com gente no turno e um lugar vazio: Em andamento, e a frase fica no lugar v
     expect(tela).toContain("Em andamento");
     expect(tela).not.toContain("Aberta");
     expect(tela).toContain("1 de 2 confirmados");
-    expect(tela.split(FRASE)).toHaveLength(2);
+    expect(tela.split(DO_LUGAR)).toHaveLength(2);
+    // Com gente trabalhando, dizer isso da vaga inteira assustaria a casa.
+    expect(tela).not.toContain(FRASE);
   }
   expect(painel).toContain("Em andamento (1)");
   const vazio = vaga.split("<li").find((item) => item.includes("Ninguém ainda")) ?? "";
-  expect(vazio).toContain(FRASE);
+  expect(vazio).toContain(DO_LUGAR);
   expect(vazio).not.toContain("Aberta");
 });
 
@@ -90,6 +93,26 @@ it("com gente no turno e o lugar vazio já retirado: a frase aparece mesmo sem o
   const { painel, vaga } = await telas([lugar("confirmada", "Ana"), QUEM_FALTOU], 3, 0.5);
   for (const tela of [painel, vaga]) {
     expect(tela).not.toContain("Encerrada");
+    expect(tela.split(DO_LUGAR)).toHaveLength(2);
+  }
+});
+
+it("com gente no turno e dois lugares vazios: o cartão fala no plural, e cada lugar, dele", async () => {
+  const { painel, vaga } = await telas([lugar("confirmada", "Ana"), ABERTA, lugar("aberta")], 1, 4);
+  expect(painel).toContain("Os lugares vazios não estão mais sendo oferecidos.");
+  expect(painel).not.toContain(DO_LUGAR);
+  expect(vaga.split(DO_LUGAR)).toHaveLength(3);
+});
+
+it("dois lugares vazios, um comum e um reaberto por atraso: a vaga só sai de oferta a 1 hora do fim", async () => {
+  // O painel não diz qual dos dois reabriu: enquanto um pode ser aceito, a tela não diz que acabou.
+  const doisVazios = [QUEM_FALTOU, ABERTA, lugar("aberta")];
+  for (const tela of Object.values(await telas(doisVazios, 1, 1.1))) {
+    expect(tela).toContain("Aberta");
+    expect(tela).not.toMatch(/Encerrada|não está mais sendo oferecid|não estão mais/);
+  }
+  for (const tela of Object.values(await telas(doisVazios, 1, 0.9))) {
+    expect(tela).toContain("Encerrada");
     expect(tela.split(FRASE)).toHaveLength(2);
   }
 });
@@ -99,7 +122,7 @@ it("equipe completa com o turno correndo também está Em andamento, sem a frase
   expect(painel).toContain("Em andamento (1)");
   for (const tela of [painel, vaga]) {
     expect(tela).toContain("Em andamento");
-    expect(tela).not.toMatch(/Completa|não está mais sendo oferecida/);
+    expect(tela).not.toMatch(/Completa|mais sendo oferecid/);
   }
 });
 

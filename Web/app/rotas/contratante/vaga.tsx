@@ -10,7 +10,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
-import { enviandoEste, fraseDaChamada, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
+import { enviandoEste, fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
@@ -152,7 +152,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
         <p className="text-tinta-suave">
           {vaga.soPorChamada ? tp.porChamada.rotulo : `${tp.estado[vaga.rotulo]} · ${t.modo[vaga.modo]}`} · {t.onde}: {vaga.local}, {vaga.regiao}
         </p>
-        {fraseNoAlto ? <p className="font-semibold">{tp.naoOferecida}</p> : null}
+        {fraseNoAlto ? <p className="font-semibold">{fraseForaDeOferta(vaga)}</p> : null}
         {vaga.oculta ? <p className="font-semibold">{tp.oculta}</p> : null}
         {vaga.alertaVagaVazia ? <p className="font-semibold">{tp.alertaVagaVazia}</p> : null}
       </header>
@@ -216,7 +216,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
                   )}
                   {vaga.naoOferecida && posicao.estado === "aberta" ? null : <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>}
                 </p>
-                {fraseNoLugar && posicao.estado === "aberta" ? <p>{tp.naoOferecida}</p> : null}
+                {fraseNoLugar && posicao.estado === "aberta" ? <p>{tp.lugarNaoOferecido}</p> : null}
                 {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
                 {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
                 {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
