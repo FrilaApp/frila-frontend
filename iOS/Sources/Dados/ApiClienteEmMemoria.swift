@@ -63,6 +63,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         case erroNaLista = "erro-na-lista"
         /// `candidatar` responde `409 vaga_encerrada` (vaga cancelada, encerrada ou já iniciada).
         case vagaEncerrada = "vaga-encerrada"
+        /// A lista ainda traz a vaga, e `detalhe_vaga` já a devolve encerrada: ela fechou depois da leitura da lista.
+        case vagaFechouDepoisDaLista = "vaga-fechou-depois-da-lista"
         /// `candidatar` responde `422 inelegivel/perfil_suspenso` (conta suspensa, #105).
         case inelegivelSuspenso = "inelegivel-suspenso"
         case codigoErrado = "codigo-errado"
@@ -2372,6 +2374,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if vaga.oculta, !turnos.contains(where: { $0.vaga.id == id }), candidaturaDaConta(na: id) == nil {
             throw erro("nao_encontrado")
         }
+        if cenario == .vagaFechouDepoisDaLista { return Self.copia(vaga, posicoesAbertas: 0, estado: .encerrada) }
         // Contrato 0.2.19: depois do início o detalhe continua respondendo, com o estado real e sem
         // nada para pegar. Não vira 404, para o toque numa notificação antiga abrir a vaga.
         guard vaga.periodo.inicio > relogio.agora else { return Self.copia(vaga, posicoesAbertas: 0) }
