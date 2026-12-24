@@ -16,6 +16,9 @@ import java.time.Instant
  * - Se a versão do texto mudar, a coleta volta a desligada e `precisaPerguntar()` passa a retornar true.
  */
 interface GerenciadorConsentimentoCrashlytics {
+    /** Se o mecanismo de consentimento e coleta de falhas está habilitado neste build (`BuildConfig.CRASHLYTICS_ATIVO`). */
+    val recursoHabilitado: Boolean get() = true
+
     /** Versão atual do texto do consentimento exibido ao usuário (Política 1.8). */
     val versaoTextoAtual: String get() = VERSAO_TEXTO_PADRAO
 
@@ -43,6 +46,7 @@ class GerenciadorConsentimentoCrashlyticsReal(
     private val leitorManifesto: () -> Boolean,
     override val versaoTextoAtual: String = GerenciadorConsentimentoCrashlytics.VERSAO_TEXTO_PADRAO,
     private val relogio: () -> String = { Instant.now().toString() },
+    override val recursoHabilitado: Boolean = true,
 ) : GerenciadorConsentimentoCrashlytics {
 
     constructor(
@@ -50,15 +54,18 @@ class GerenciadorConsentimentoCrashlyticsReal(
         firebase: FalhasDoFirebase = FalhasDoFirebaseReal(contexto),
         versaoTexto: String = GerenciadorConsentimentoCrashlytics.VERSAO_TEXTO_PADRAO,
         relogio: () -> String = { Instant.now().toString() },
+        recursoHabilitado: Boolean = true,
     ) : this(
         preferencias = contexto.getSharedPreferences(GerenciadorConsentimentoCrashlytics.ARQUIVO_PREFERENCIAS, Context.MODE_PRIVATE),
         firebase = firebase,
         leitorManifesto = { ColetaDeFalhas.ligadaNoManifesto(contexto) },
         versaoTextoAtual = versaoTexto,
         relogio = relogio,
+        recursoHabilitado = recursoHabilitado,
     )
 
     override fun coletaAtiva(): Boolean {
+        if (!recursoHabilitado) return false
         // Sem preferência ou com valor falso: desligada
         if (!preferencias.contains(GerenciadorConsentimentoCrashlytics.CHAVE_CONSENTIMENTO)) return false
         val concedido = preferencias.getBoolean(GerenciadorConsentimentoCrashlytics.CHAVE_CONSENTIMENTO, false)
@@ -68,6 +75,7 @@ class GerenciadorConsentimentoCrashlyticsReal(
     }
 
     override fun precisaPerguntar(): Boolean {
+        if (!recursoHabilitado) return false
         // Precisa perguntar se nunca respondeu ou se a resposta registrada for de outra versão de texto
         val versaoGravada = preferencias.getString(GerenciadorConsentimentoCrashlytics.CHAVE_VERSAO_TEXTO, null)
         val temResposta = preferencias.contains(GerenciadorConsentimentoCrashlytics.CHAVE_CONSENTIMENTO)
@@ -75,6 +83,11 @@ class GerenciadorConsentimentoCrashlyticsReal(
     }
 
     override fun definirConsentimento(concedido: Boolean) {
+        if (!recursoHabilitado) {
+            firebase.definirColetaAtiva(false)
+            firebase.apagarRelatoriosPendentes()
+            return
+        }
         if (concedido) {
             // Parecer P-059 §3 item 8: Chamar deleteUnsentReports() ANTES de ligar, para não mandar o guardado anterior
             firebase.apagarRelatoriosPendentes()

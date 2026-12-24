@@ -251,8 +251,13 @@ val moduloRede = module {
     }
     single<GerenciadorConsentimentoCrashlytics> {
         getOrNull<Context>()?.let { contexto ->
-            GerenciadorConsentimentoCrashlyticsReal(contexto, firebase = get())
+            GerenciadorConsentimentoCrashlyticsReal(
+                contexto = contexto,
+                firebase = get(),
+                recursoHabilitado = BuildConfig.CRASHLYTICS_ATIVO,
+            )
         } ?: object : GerenciadorConsentimentoCrashlytics {
+            override val recursoHabilitado: Boolean = false
             override fun coletaAtiva(): Boolean = false
             override fun precisaPerguntar(): Boolean = false
             override fun definirConsentimento(concedido: Boolean) {}
@@ -261,7 +266,7 @@ val moduloRede = module {
     single {
         val consentimento = getOrNull<GerenciadorConsentimentoCrashlytics>()
         TelemetriaDeFalhas(
-            leitorColetaLigada = { consentimento?.coletaAtiva() ?: false },
+            leitorColetaLigada = { BuildConfig.CRASHLYTICS_ATIVO && (consentimento?.coletaAtiva() == true) },
             destino = getOrNull<DestinoDeFalhas>() ?: DestinoCrashlytics(),
         )
     }
@@ -311,6 +316,11 @@ val moduloRede = module {
     }
     single { ServicoDispositivo { get<GestorClienteKtor>().clienteAtual } }
     single { ServicoTurnos { get<GestorClienteKtor>().clienteAtual } }
+    factory {
+        val servico = get<ServicoTurnos>()
+        val armazenamento = get<ArmazenamentoDeSessao>()
+        get<CacheVagasDaSessao>().criarTurnos(armazenamento) { servico.listarMeusTurnos() }
+    }
     /**
      * A6.1: fila das ações sem rede (limpa com o cache da sessão) e o reenvio, com um envio por tipo. Enfileiram: o
      * check-in e o check-out (A6.2); as fatias seguintes (avaliação, cancelamentos, publicação) enfileiram o seu tipo.
@@ -483,6 +493,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     viewModel {
         val armazenamento = get<ArmazenamentoDeSessao>()
         MeusTurnosViewModel(get(), filaDeAcoes = get(), quemRecebeDasVagas = get(),
+            repositorioTurnos = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             // Não há evento de telemetria para isto (o conjunto é fechado pelo contrato): só o log, com o id do turno e nada mais.

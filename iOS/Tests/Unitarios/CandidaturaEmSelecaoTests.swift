@@ -578,6 +578,19 @@ struct CandidaturaEmSelecaoTests {
         #expect(roteador.aba == .candidaturas && roteador.caminho.isEmpty)
     }
 
+    @Test("Ver meu turno, de qualquer aba, abre o turno na pilha de Vagas")
+    func abrirTurnoAceito() {
+        let roteador = RoteadorDoProfissional()
+        roteador.aba = .conta
+        roteador.caminho = [.chamadaDoAviso(chamadaID: UUID())]
+        let turnoID = UUID()
+
+        roteador.abrirTurno(id: turnoID)
+
+        #expect(roteador.aba == .vagas)
+        #expect(roteador.caminho == [.turnoDoAviso(turnoID: turnoID)])
+    }
+
     @Test("Abertura de avaliação a partir de outra aba com pilha vazia define aba vagas e empilha rota")
     func abrirAvaliacaoComPilhaVazia() {
         let roteador = RoteadorDoProfissional()

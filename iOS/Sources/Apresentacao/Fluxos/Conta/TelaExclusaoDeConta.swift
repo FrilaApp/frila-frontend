@@ -252,3 +252,58 @@ public struct TelaExclusaoDeConta: View {
         .accessibilityIdentifier("botao-excluir-conta-definitivo")
     }
 }
+
+/// "Excluir conta" para quem parou no meio do cadastro e ainda não tem a aba Conta (App Store 5.1.1(v): quem cria
+/// conta pelo app precisa poder excluí-la por ele, e com a Apple a conta nasce já na entrada). Sem cadastro não há
+/// turnos a listar.
+public struct ExclusaoDeContaNoCadastro: View {
+    private let api: any ApiCliente
+    private let aoSair: @MainActor @Sendable () -> Void
+    @State private var mostrando = false
+    @Environment(\.saidaDaContaExcluida) private var saidaDoApp
+
+    /// `aoSair` é para quem guarda o passo do cadastro e precisa voltar à entrada depois da saída.
+    public init(api: any ApiCliente, aoSair: @escaping @MainActor @Sendable () -> Void = {}) {
+        self.api = api
+        self.aoSair = aoSair
+    }
+
+    /// A saída do app, avisando depois quem guarda o passo do cadastro.
+    private var saidaEVolta: SaidaDaContaExcluida? {
+        guard let saidaDoApp else { return nil }
+        let aoSair = self.aoSair
+        return { @MainActor conta in
+            let saiu = await saidaDoApp(conta)
+            if saiu { aoSair() }
+            return saiu
+        }
+    }
+
+    public var body: some View {
+        Button {
+            mostrando = true
+        } label: {
+            Text(verbatim: TextosPerfilConta.excluir)
+        }
+        .buttonStyle(.frilaAcaoDiscreta)
+        .accessibilityIdentifier("cadastro-excluir-conta")
+        .sheet(isPresented: $mostrando) {
+            NavigationStack {
+                TelaExclusaoDeConta(
+                    viewModel: ExclusaoDeContaViewModel(api: api, buscarTurnos: { [] }, aoConcluir: {
+                        mostrando = false
+                        aoSair()
+                    })
+                )
+                .environment(\.saidaDaContaExcluida, saidaEVolta)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(String(localized: "Fechar", bundle: bundleApresentacao)) { mostrando = false }
+                            .frame(minWidth: FrilaMetrica.alvoMinimo, minHeight: FrilaMetrica.alvoMinimo)
+                            .accessibilityShowsLargeContentViewer()
+                    }
+                }
+            }
+        }
+    }
+}

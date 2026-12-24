@@ -366,6 +366,37 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
                        "a recusada não volta pedindo resposta")
     }
 
+    /// "Ver meu turno" abre o turno, também quando a chamada foi aceita pela lista da Conta.
+    func testAceitarPelaListaEVerMeuTurnoAbreOTurno() {
+        let app = abrirContaDoProfissional(cenario: "chamadas-recebidas")
+        let linha = app.buttons["perfil-chamadas-recebidas"]
+        rolarAte(linha, em: app)
+        XCTAssertTrue(linha.waitForExistence(timeout: 10))
+        linha.tap()
+        let cartao = app.buttons["chamada-recebida-\(chamadaRecebida.uppercased())"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 10))
+        cartao.tap()
+        aceitarEVerOTurno(app)
+    }
+
+    func testAceitarPeloAvisoEVerMeuTurnoAbreOTurno() {
+        let app = abrir(["-FRILA_SCENARIO", "chamada-recebida", "-FRILA_PUSH", "chamada_recebida",
+                         "-FRILA_PUSH_CHAMADA_ID", chamadaRecebida])
+        aceitarEVerOTurno(app)
+    }
+
+    private func aceitarEVerOTurno(_ app: XCUIApplication) {
+        let aceitar = app.buttons["aceitar-chamada"]
+        XCTAssertTrue(aceitar.waitForExistence(timeout: 15))
+        aceitar.tap()
+        let verTurno = app.buttons["ver-turno-aceito"]
+        XCTAssertTrue(verTurno.waitForExistence(timeout: 15), "a chamada aceita oferece o turno")
+        verTurno.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tela-meu-turno"].waitForExistence(timeout: 15),
+                      "abre o turno aceito, e não a lista de onde se veio")
+        guardarCaptura("ver-meu-turno")
+    }
+
     /// Quem aceita e volta antes de a resposta chegar vê a lista mudar quando ela chega.
     func testVoltarAntesDaRespostaEAListaAtualizaQuandoElaTermina() {
         let app = abrirContaDoProfissional(cenario: "chamadas-recebidas", extras: ["-FRILA_RESPOSTA_DE_CHAMADA_LENTA"])

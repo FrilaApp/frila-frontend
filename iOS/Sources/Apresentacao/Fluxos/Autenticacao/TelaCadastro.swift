@@ -15,12 +15,18 @@ public struct TelaCadastro: View {
     @State private var cpfEmEdicao = false
     @Bindable var viewModel: CadastroViewModel
     var aoConcluir: (DestinoAposEntrada) -> Void
+    private let apiDaExclusao: (any ApiCliente)?
+    private let aoExcluirConta: @MainActor @Sendable () -> Void
 
     public init(
         viewModel: CadastroViewModel,
+        apiDaExclusao: (any ApiCliente)? = nil,
+        aoExcluirConta: @escaping @MainActor @Sendable () -> Void = {},
         aoConcluir: @escaping (DestinoAposEntrada) -> Void
     ) {
         self.viewModel = viewModel
+        self.apiDaExclusao = apiDaExclusao
+        self.aoExcluirConta = aoExcluirConta
         self.aoConcluir = aoConcluir
     }
 
@@ -32,6 +38,10 @@ public struct TelaCadastro: View {
                     escolhaDoPerfil
                     camposDeDados
                     aceiteDosTermos
+
+                    if let apiDaExclusao {
+                        ExclusaoDeContaNoCadastro(api: apiDaExclusao, aoSair: aoExcluirConta)
+                    }
 
                     // Com texto grande, o botão vai para o fim do conteúdo: ancorado, cobriria os campos.
                     if tamanhoDoTexto.isAccessibilitySize {

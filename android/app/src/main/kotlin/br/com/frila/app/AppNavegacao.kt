@@ -475,6 +475,7 @@ fun AppNavegacao(
     /** Política opcional de espera (segundos) para fluxos GoTrue direto, vinda de `configuracao_do_app.reenviar_otp_em_segundos`. */
     reenviarOtpEmSegundos: Int? = null,
     gerenciadorConsentimento: GerenciadorConsentimentoCrashlytics = getKoin().getOrNull() ?: object : GerenciadorConsentimentoCrashlytics {
+        override val recursoHabilitado: Boolean = false
         override fun coletaAtiva(): Boolean = false
         override fun precisaPerguntar(): Boolean = false
         override fun definirConsentimento(concedido: Boolean) {}
@@ -827,16 +828,20 @@ fun AppNavegacao(
                         popUpTo(Rotas.CONSENTIMENTO_FALHAS) { inclusive = true }
                     }
                 }
-                TelaConsentimentoCrashlytics(
-                    aoPermitir = {
-                        gerenciadorConsentimento.definirConsentimento(true)
-                        continuar()
-                    },
-                    aoRecusar = {
-                        gerenciadorConsentimento.definirConsentimento(false)
-                        continuar()
-                    },
-                )
+                if (!gerenciadorConsentimento.recursoHabilitado) {
+                    LaunchedEffect(Unit) { continuar() }
+                } else {
+                    TelaConsentimentoCrashlytics(
+                        aoPermitir = {
+                            gerenciadorConsentimento.definirConsentimento(true)
+                            continuar()
+                        },
+                        aoRecusar = {
+                            gerenciadorConsentimento.definirConsentimento(false)
+                            continuar()
+                        },
+                    )
+                }
             }
 
             composable(Rotas.ABERTURA) {
@@ -1488,10 +1493,14 @@ fun AppNavegacao(
                         verificacaoIdentidade = estadoSelo?.verificacao,
                         podeSolicitarSelo = estadoSelo?.podeSolicitar == true,
                         aoAbrirSelo = { navController.navigate(Rotas.SELO_CONFIANCA) },
-                        relatoriosDeFalhasAtivados = relatoriosDeFalhasAtivados,
-                        aoAlternarRelatoriosDeFalhas = { ligado ->
-                            gerenciadorConsentimento.definirConsentimento(ligado)
-                            relatoriosDeFalhasAtivados = gerenciadorConsentimento.coletaAtiva()
+                        relatoriosDeFalhasAtivados = if (gerenciadorConsentimento.recursoHabilitado) relatoriosDeFalhasAtivados else false,
+                        aoAlternarRelatoriosDeFalhas = if (gerenciadorConsentimento.recursoHabilitado) {
+                            { ligado ->
+                                gerenciadorConsentimento.definirConsentimento(ligado)
+                                relatoriosDeFalhasAtivados = gerenciadorConsentimento.coletaAtiva()
+                            }
+                        } else {
+                            null
                         },
                         aoDeslogar = { irParaEntrada() },
                         aoAbrirAjuda = { navController.navigate(Rotas.AJUDA) },

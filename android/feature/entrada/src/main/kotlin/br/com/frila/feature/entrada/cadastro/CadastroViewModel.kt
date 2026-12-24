@@ -74,9 +74,67 @@ class CadastroViewModel(
 
     fun aoMudarNascimento(novaData: DataCivil) {
         val maiorDeIdade = ValidadorMaioridade.ehMaiorDeIdade(novaData, hoje())
+        val digitos = "%02d%02d%04d".format(
+            novaData.data.dayOfMonth,
+            novaData.data.monthValue,
+            novaData.data.year,
+        )
         _estado.update {
             it.copy(
+                nascimentoDigitos = digitos,
                 nascimento = novaData,
+                nascimentoValido = maiorDeIdade,
+                erro = if (maiorDeIdade) null else MENSAGEM_MENOR_DE_IDADE,
+            )
+        }
+    }
+
+    /**
+     * Aceita somente dígitos ASCII no formato `ddmmyyyy` (máximo 8).
+     * Limpa [EstadoCadastro.nascimento] quando incompleto ou inválido (ex.: 31/02/1990 ou ano < 1900).
+     */
+    fun aoMudarNascimentoTexto(novoTexto: String) {
+        val digitos = novoTexto.filter { it in '0'..'9' }.take(8)
+        if (digitos.length < 8) {
+            _estado.update {
+                it.copy(
+                    nascimentoDigitos = digitos,
+                    nascimento = null,
+                    nascimentoValido = true,
+                    erro = null,
+                )
+            }
+            return
+        }
+
+        val dia = digitos.substring(0, 2).toInt()
+        val mes = digitos.substring(2, 4).toInt()
+        val ano = digitos.substring(4, 8).toInt()
+        val dataAtual = hoje()
+        val data = if (ano in 1900..dataAtual.data.year) {
+            runCatching { DataCivil.de(ano, mes, dia) }.getOrNull()?.takeUnless { it.data.isAfter(dataAtual.data) }
+        } else {
+            null
+        }
+
+        if (data == null) {
+            _estado.update {
+                it.copy(
+                    nascimentoDigitos = digitos,
+                    nascimento = null,
+                    nascimentoValido = true,
+                    erro = MENSAGEM_NASCIMENTO_OBRIGATORIO,
+                )
+            }
+            return
+        }
+
+        val maiorDeIdade = ValidadorMaioridade.ehMaiorDeIdade(data, dataAtual)
+        _estado.update {
+            it.copy(
+                nascimentoDigitos = digitos,
+                nascimento = data,
+                nascimentoValido = maiorDeIdade,
                 erro = if (maiorDeIdade) null else MENSAGEM_MENOR_DE_IDADE,
             )
         }
@@ -103,7 +161,7 @@ class CadastroViewModel(
 
         if (!ValidadorMaioridade.ehMaiorDeIdade(nascimento, hoje())) {
             // RN20: bloqueio inegociável
-            _estado.update { it.copy(erro = MENSAGEM_MENOR_DE_IDADE, concluido = false) }
+            _estado.update { it.copy(nascimentoValido = false, erro = MENSAGEM_MENOR_DE_IDADE, concluido = false) }
             return null
         }
 

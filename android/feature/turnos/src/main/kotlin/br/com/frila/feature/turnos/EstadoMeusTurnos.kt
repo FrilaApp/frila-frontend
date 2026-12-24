@@ -92,6 +92,9 @@ data class EstadoCancelamentoTurno(
 /** RF16: tamanho de cada fatia da paginação progressiva do histórico. */
 const val TAMANHO_PAGINA_HISTORICO = 10
 
+/** T-008: texto do aviso de dado guardado, idêntico ao iPhone (`TextosDoProfissional.Turnos.avisoCache`). */
+const val AVISO_CACHE_MEUS_TURNOS = "Modo offline: exibindo dados salvos anteriormente."
+
 /** Estado da tela de meus turnos: listas já separadas por aba, prontas para a `LazyColumn`. */
 data class EstadoMeusTurnos(
     val status: StatusMeusTurnos = StatusMeusTurnos.CARREGANDO,
@@ -106,6 +109,8 @@ data class EstadoMeusTurnos(
     val carregandoMaisHistorico: Boolean = false,
     /** Verdadeiro durante o pull-to-refresh (`PullToRefreshBox.isRefreshing`). */
     val atualizando: Boolean = false,
+    /** T-008: verdadeiro quando os turnos exibidos vieram do cache local (sem rede). */
+    val emCache: Boolean = false,
     val mensagemErro: String? = null,
     val cancelamento: EstadoCancelamentoTurno? = null,
     val mensagemFeedback: String? = null,
