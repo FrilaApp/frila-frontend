@@ -1,7 +1,7 @@
 /**
  * Presença com a distância medida no navegador, SÓ no toque (nunca em segundo plano, nunca na lista de vagas).
  * Vai ao servidor só a distância em metros até o local da vaga, nunca a coordenada (minimização da LGPD).
- * Sem JavaScript, sem permissão, sem sinal ou passado o prazo, o campo vai vazio, e o servidor decide (sem localização).
+ * Sem JavaScript o campo vai vazio, e o servidor decide. Com ele, a chegada sem posição só sai se a pessoa escolher.
  */
 import { type ComponentProps, useRef, useState } from "react";
 import { Form, useSubmit } from "react-router";
@@ -20,54 +20,75 @@ export function distanciaEmMetros(a: Ponto, b: Ponto): number {
   return Math.round(2 * raio * Math.asin(Math.sqrt(h)));
 }
 
+/** Leitura com erro maior que isto não prova onde a pessoa está (o mesmo limite dos apps). */
+const PRECISAO_MAXIMA_M = 100;
+/** `GeolocationPositionError.PERMISSION_DENIED`. */
+const PERMISSAO_NEGADA = 1;
+
+/** Por que não há distância confiável. `sem_sinal` inclui o pedido de permissão que ficou aberto além do prazo. */
+export type SemPosicao = "permissao" | "sem_sinal" | "imprecisa" | "sem_endereco";
+
 /**
- * Lê a posição uma vez. Prazo total de 10 s (o do navegador e o nosso são o mesmo): o que vier primeiro responde,
- * uma vez só. Qualquer falha devolve nulo (o servidor trata como "sem localização").
+ * Mede a distância neste toque. Prazo total de 10 s (o do navegador e o nosso são o mesmo): o que vier primeiro responde,
+ * uma vez só. A primeira leitura do navegador costuma vir grosseira: enquanto houver prazo, espera uma melhor, e para de
+ * ler assim que responde.
  */
-function lerDistanciaAte(destino: Ponto): Promise<number | null> {
+function lerDistanciaAte(destino: Ponto): Promise<number | SemPosicao> {
   return new Promise((resolver) => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      resolver(null);
+      resolver("sem_sinal");
       return;
     }
+    const { geolocation } = navigator;
+    const opcoes = { enableHighAccuracy: true, timeout: PRAZO_DA_LOCALIZACAO_MS, maximumAge: 0 };
     let respondeu = false;
-    const responder = (metros: number | null) => {
+    let acompanhando: number | null = null;
+    let semResposta: SemPosicao = "sem_sinal";
+    const responder = (resultado: number | SemPosicao) => {
       if (respondeu) return;
       respondeu = true;
       clearTimeout(desistir);
-      resolver(metros);
+      if (acompanhando !== null) geolocation.clearWatch(acompanhando);
+      resolver(resultado);
     };
-    const desistir = setTimeout(() => responder(null), PRAZO_DA_LOCALIZACAO_MS);
-    navigator.geolocation.getCurrentPosition(
-      (posicao) => responder(distanciaEmMetros({ latitude: posicao.coords.latitude, longitude: posicao.coords.longitude }, destino)),
-      () => responder(null),
-      { enableHighAccuracy: true, timeout: PRAZO_DA_LOCALIZACAO_MS, maximumAge: 0 },
-    );
+    const desistir = setTimeout(() => responder(semResposta), PRAZO_DA_LOCALIZACAO_MS);
+    const receber = ({ coords }: GeolocationPosition) => {
+      if (respondeu) return;
+      if (!(coords.accuracy > PRECISAO_MAXIMA_M)) {
+        responder(distanciaEmMetros({ latitude: coords.latitude, longitude: coords.longitude }, destino));
+        return;
+      }
+      semResposta = "imprecisa";
+      // Uma falha no meio não encerra: o prazo encerra, dizendo que o sinal está fraco.
+      acompanhando ??= geolocation.watchPosition(receber, () => {}, opcoes);
+    };
+    geolocation.getCurrentPosition(receber, (falha) => responder(falha?.code === PERMISSAO_NEGADA ? "permissao" : "sem_sinal"), opcoes);
   });
 }
 
 /**
- * Mais longe que `limiteM`, nada sai: a tela mostra o `aviso` ("{metros}" vira a distância). Com `assimMesmo`, a pessoa
- * pode enviar a leitura que acabou de ver.
+ * Para a chegada: sem posição confiável, ou mais longe que `limiteM`, nada sai, e a tela mostra o aviso ("{metros}" vira
+ * a distância). Com `semLocalizacao` (o texto do botão), a pessoa pode registrar assim mesmo, sem distância nenhuma.
  */
-export type LongeDoLocal = { limiteM: number; aviso: string; assimMesmo?: string };
+export type SoDePerto = { limiteM: number; avisos: Record<SemPosicao | "longe", string>; semLocalizacao?: string };
 
 /**
  * Formulário de presença: no envio, mede a distância e preenche `distancia_m`. Um envio por vez: enquanto lê ou envia,
  * os botões ficam inertes e outro toque é ignorado (o envio nativo é sempre barrado). A distância é sempre a da
- * leitura deste toque: o campo é zerado antes de ler, então nada de metros de uma leitura anterior.
+ * leitura deste toque: o campo é zerado antes de ler, então nada de metros de uma leitura anterior. Sem `soDePerto`
+ * (código e saída), a falta de posição vai como campo vazio, e o servidor decide.
  */
 export function FormularioDePresenca({
   destino,
   textoLendo,
-  longe,
+  soDePerto,
   children,
   ...props
-}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; longe?: LongeDoLocal }) {
+}: ComponentProps<typeof Form> & { destino: Ponto | null; textoLendo: string; soDePerto?: SoDePerto }) {
   const enviar = useSubmit();
   const campo = useRef<HTMLInputElement>(null);
-  // `true`: lendo ou enviando. Número: a leitura deu tantos metros, longe demais, e nada saiu.
-  const [leitura, setLeitura] = useState<boolean | number>(false);
+  // `true`: lendo ou enviando. Número (longe, em metros) ou motivo: nada saiu, e a tela diz por quê.
+  const [leitura, setLeitura] = useState<boolean | number | SemPosicao>(false);
   const ocupado = leitura === true;
   const mandar = async (formulario: HTMLFormElement | null, metros: number | null) => {
     if (campo.current) campo.current.value = metros === null ? "" : String(metros);
@@ -78,16 +99,21 @@ export function FormularioDePresenca({
       method="post"
       {...props}
       onSubmit={(evento) => {
-        if (!destino) return;
+        if (!destino && !soDePerto) return;
         evento.preventDefault();
         if (ocupado) return;
+        if (!destino) {
+          setLeitura("sem_endereco");
+          return;
+        }
         const formulario = evento.currentTarget;
         if (campo.current) campo.current.value = "";
         setLeitura(true);
-        let depois: boolean | number = false;
+        let depois: boolean | number | SemPosicao = false;
         void lerDistanciaAte(destino)
-          .then(async (metros) => {
-            if (longe && metros !== null && metros > longe.limiteM) depois = metros;
+          .then(async (resultado) => {
+            const metros = typeof resultado === "number" ? resultado : null;
+            if (soDePerto && (metros === null || metros > soDePerto.limiteM)) depois = resultado;
             else await mandar(formulario, metros);
           })
           .finally(() => setLeitura(depois));
@@ -96,19 +122,20 @@ export function FormularioDePresenca({
       <input ref={campo} type="hidden" name="distancia_m" defaultValue="" />
       {ocupado ? <p role="status">{textoLendo}</p> : null}
       {/* Antes do botão que a pessoa tocou, para não cair abaixo da dobra. */}
-      {longe && typeof leitura === "number" ? (
+      {soDePerto && typeof leitura !== "boolean" ? (
         <div role="alert" className="flex flex-col gap-3 font-semibold">
-          <p>{longe.aviso.replace("{metros}", leitura.toLocaleString("pt-BR"))}</p>
-          {longe.assimMesmo ? (
+          <p>{typeof leitura === "number" ? soDePerto.avisos.longe.replace("{metros}", leitura.toLocaleString("pt-BR")) : soDePerto.avisos[leitura]}</p>
+          {soDePerto.semLocalizacao ? (
             <button
               type="button"
               className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold"
               onClick={(evento) => {
                 setLeitura(true);
-                void mandar(evento.currentTarget.form, leitura).finally(() => setLeitura(false));
+                // Sem a distância que a tela mostrou: ela é de uma leitura que pode já não valer, ou que errou.
+                void mandar(evento.currentTarget.form, null).finally(() => setLeitura(false));
               }}
             >
-              {longe.assimMesmo}
+              {soDePerto.semLocalizacao}
             </button>
           ) : null}
         </div>

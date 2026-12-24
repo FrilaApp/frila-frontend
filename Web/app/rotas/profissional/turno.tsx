@@ -130,9 +130,9 @@ export async function action({ context, request }: Route.ActionArgs) {
 }
 
 /** Os limites do contrato (`fazer_checkin`), como nos apps: até 200 m a chegada vale pela distância; o código pede 50 m. */
-const CHEGADA_LONGE = { limiteM: 200, aviso: t.chegadaLonge, assimMesmo: t.chegadaAssimMesmo };
-// De longe, o toque de novo trocaria a distância da chegada boa por uma que não libera o código da casa.
-const NOVA_CHEGADA_LONGE = { limiteM: 50, aviso: t.novaChegadaLonge };
+const CHEGADA = { limiteM: 200, avisos: t.chegadaNaoEnviada, semLocalizacao: t.registrarSemLocalizacao };
+// De longe ou sem posição, o toque de novo trocaria a distância da chegada boa por uma que não libera o código da casa.
+const NOVA_CHEGADA = { limiteM: 50, avisos: t.novaChegadaNaoEnviada };
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
@@ -213,7 +213,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               <h2 className="font-semibold">{t.presencaTitulo}</h2>
               {turno.podeChegar || turno.precisaDoCodigo || turno.podeEncerrar ? <p className="text-sm text-tinta-suave">{t.sobreALocalizacao}</p> : null}
               {turno.podeChegar ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} longe={CHEGADA_LONGE} className="flex flex-col gap-3">
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} soDePerto={CHEGADA} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
                   <input type="hidden" name="turno_id" value={turno.id} />
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
@@ -265,7 +265,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
               {/* A chegada tocada longe ou há muito tempo não libera o código da casa. O servidor aceita o toque de novo
                   e refaz a leitura da distância, sem mudar a hora da primeira chegada (como o app do iPhone). */}
               {turno.podeChegarDeNovo && !chegarDeNovoNaoResolve ? (
-                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} longe={NOVA_CHEGADA_LONGE} className="flex flex-col gap-3">
+                <FormularioDePresenca destino={turno.ponto} textoLendo={t.lendoLocalizacao} soDePerto={NOVA_CHEGADA} className="flex flex-col gap-3">
                   <input type="hidden" name="intencao" value="chegar" />
                   <input type="hidden" name="de_novo" value="sim" />
                   <input type="hidden" name="turno_id" value={turno.id} />
