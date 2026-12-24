@@ -202,7 +202,7 @@ public struct TelaMeuTurno: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                FrilaLinhaDeDado(icone: "clock") { Text(verbatim: formatador.intervalo(viewModel.turno.vaga.periodo)) }
+                LinhaDeQuandoDaVaga(periodo: viewModel.turno.vaga.periodo)
                 if !viewModel.permiteAcoesDoTurno {
                     FrilaLinhaDeDado(icone: "mappin") { enderecoEMapa }
                 }
