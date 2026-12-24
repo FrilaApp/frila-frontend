@@ -307,13 +307,15 @@ public struct TelaDetalheVaga<Acao: View>: View {
                 FrilaContagemTurno(inicio: vaga.periodo.inicio, fim: vaga.periodo.fim)
             }
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                FrilaMapaComAcao(
-                    ponto: CLLocationCoordinate2D(latitude: vaga.ponto.latitude, longitude: vaga.ponto.longitude),
-                    abrirMapa: { abrirNoMapa(vaga) }
-                )
+                if !DadoRemovido.foiRemovido(vaga.local) {
+                    FrilaMapaComAcao(
+                        ponto: CLLocationCoordinate2D(latitude: vaga.ponto.latitude, longitude: vaga.ponto.longitude),
+                        abrirMapa: { abrirNoMapa(vaga) }
+                    )
+                }
                 FrilaLinhaDeDado(icone: "mappin.and.ellipse") {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(verbatim: vaga.local)
+                        Text(verbatim: DadoRemovido.endereco(vaga.local))
                         if !vaga.regiaoAdministrativa.isEmpty {
                             Text(verbatim: vaga.regiaoAdministrativa)
                                 .foregroundStyle(FrilaCor.textoSecundario)
@@ -324,7 +326,7 @@ public struct TelaDetalheVaga<Acao: View>: View {
                         }
                     }
                 }
-                if let traje = vaga.traje, !traje.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if let traje = DadoRemovido.semMarca(vaga.traje), !traje.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     FrilaLinhaDeDado(icone: "tshirt") {
                         Text(verbatim: "\(TextosDoProfissional.Detalhe.traje): \(traje)")
                     }
@@ -383,7 +385,7 @@ public struct TelaDetalheVaga<Acao: View>: View {
         ))
         itens.append(FrilaItemIncluso(
             rotulo: TextosDoProfissional.Detalhe.quemRecebe,
-            valor: vaga.responsavelLocal
+            valor: DadoRemovido.nome(vaga.responsavelLocal)
         ))
         if let rateio = vaga.participaRateio {
             itens.append(FrilaItemIncluso(
@@ -391,7 +393,7 @@ public struct TelaDetalheVaga<Acao: View>: View {
                 valor: TextosDoProfissional.simNaoCapitalizado(rateio)
             ))
         }
-        if let observacoes = vaga.observacoes, !observacoes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let observacoes = DadoRemovido.semMarca(vaga.observacoes), !observacoes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             itens.append(FrilaItemIncluso(
                 rotulo: TextosDoProfissional.Detalhe.observacoes,
                 valor: observacoes

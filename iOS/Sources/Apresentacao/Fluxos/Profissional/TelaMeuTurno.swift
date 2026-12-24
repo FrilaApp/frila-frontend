@@ -242,7 +242,7 @@ public struct TelaMeuTurno: View {
     }
 
     private var enderecoDoTurno: some View {
-        Text(verbatim: viewModel.turno.vaga.local)
+        Text(verbatim: DadoRemovido.endereco(viewModel.turno.vaga.local))
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("endereco-do-turno")
     }
@@ -348,7 +348,8 @@ public struct TelaMeuTurno: View {
     /// "Como chegar" no lugar do cartão de contato: o endereço da vaga, o atalho para o mapa e, quando
     /// a casa escreveu, as observações (entrada, ponto de referência). Só dados que a vaga já tem.
     private var blocoComoChegar: some View {
-        BlocoComRotuloDeGrupo(TextosDoProfissional.Turnos.comoChegar) {
+        // Sem endereço não há como chegar: o bloco fica só com o que sobrou.
+        BlocoComRotuloDeGrupo(viewModel.enderecoRemovido ? TextosDoSuporte.rotuloLocal : TextosDoProfissional.Turnos.comoChegar) {
             VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
                 enderecoDoTurno
                     .font(FrilaTipo.corpo)

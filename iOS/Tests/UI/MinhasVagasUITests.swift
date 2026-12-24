@@ -45,4 +45,21 @@ final class MinhasVagasUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "+5561999990000")).firstMatch.exists)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'WhatsApp' OR label CONTAINS 'Ligar'")).firstMatch.exists)
     }
+
+    /// D27: quem publicou excluiu a conta. A casa lê que o endereço foi removido, nunca a marca do servidor.
+    func testVagaComEnderecoRemovidoDizIssoEmPalavras() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "painel-contratante", "-FRILA_DADO_REMOVIDO"]
+        app.launch()
+        let vaga = app.buttons["vaga-contratante-40000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 10))
+        XCTAssertFalse(vaga.label.contains("[removido"), vaga.label)
+        vaga.tap()
+        XCTAssertTrue(app.staticTexts["Endereço removido, por exclusão de conta"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '[removido'")).firstMatch.exists)
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "removido-vaga-da-casa"
+        captura.lifetime = .keepAlways
+        add(captura)
+    }
 }

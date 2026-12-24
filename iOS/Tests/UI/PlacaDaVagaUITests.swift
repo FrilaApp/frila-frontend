@@ -160,4 +160,49 @@ final class PlacaDaVagaUITests: XCTestCase {
         XCTAssertEqual(resultado, .completed,
                        "Após selecionar uma função, o filtro deve ter accessibilityValue 'filtro ativo'. Valor atual: \(filtroFuncao.value as? String ?? "nil")")
     }
+
+    /// D27: quem publicou excluiu a conta. A vaga e o turno dizem isso em palavras, sem a marca do servidor e sem mapa.
+    func testEnderecoRemovidoPorExclusaoDeContaDizIssoESemMapa() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "turno-confirmado-longe", "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_DADO_REMOVIDO",
+                               "-FRILA_PUSH", "vaga", "-FRILA_PUSH_ID", "40000000-0000-0000-0000-000000000001"]
+        app.launch()
+        let endereco = app.staticTexts["Endereço removido, por exclusão de conta"]
+        XCTAssertTrue(app.descendants(matching: .any)["tela-detalhe-vaga"].waitForExistence(timeout: 15))
+        XCTAssertTrue(endereco.waitForExistence(timeout: 10))
+        conferirSemMarcaNemMapa(app, "removido-vaga")
+        for _ in 0..<8 where !textoComNome(app).exists { app.swipeUp() }
+        XCTAssertTrue(textoComNome(app).exists, "quem recebe também")
+
+        // O detalhe esconde as abas: volta à lista antes.
+        app.navigationBars.buttons.firstMatch.tap()
+        let aba = app.tabBars.buttons["Meus turnos"]
+        XCTAssertTrue(aba.waitForExistence(timeout: 10))
+        aba.tap()
+        let cartao = app.buttons["meu-turno-23000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(cartao.waitForExistence(timeout: 15))
+        XCTAssertTrue(cartao.label.contains("Endereço removido, por exclusão de conta"), cartao.label)
+        cartao.tap()
+        XCTAssertTrue(app.navigationBars["Meu turno"].waitForExistence(timeout: 15))
+        let doTurno = app.staticTexts["endereco-do-turno"]
+        XCTAssertTrue(doTurno.waitForExistence(timeout: 10))
+        for _ in 0..<8 where !doTurno.isHittable { app.swipeUp() }
+        XCTAssertEqual(doTurno.label, "Endereço removido, por exclusão de conta")
+        XCTAssertFalse(app.buttons["botao-abrir-no-mapa"].exists || app.links["botao-abrir-no-mapa"].exists)
+        XCTAssertFalse(app.staticTexts["Como chegar"].exists)
+        conferirSemMarcaNemMapa(app, "removido-meu-turno")
+    }
+
+    private func textoComNome(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nome removido, por exclusão de conta' OR value CONTAINS 'Nome removido, por exclusão de conta'")).firstMatch
+    }
+
+    private func conferirSemMarcaNemMapa(_ app: XCUIApplication, _ nome: String) {
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '[removido'")).firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Abrir no mapa'")).firstMatch.exists)
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = nome
+        captura.lifetime = .keepAlways
+        add(captura)
+    }
 }

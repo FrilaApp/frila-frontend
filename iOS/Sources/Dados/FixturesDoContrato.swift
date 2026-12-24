@@ -8,8 +8,24 @@ enum FixturesDoContrato {
         guard let url = Bundle(for: MarcadorDoBundle.self).url(forResource: nome, withExtension: "json") else {
             throw ErroDeConversao(campo: "fixture \(nome).json")
         }
-        return try Data(contentsOf: url)
+        let dados = try Data(contentsOf: url)
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-FRILA_DADO_REMOVIDO") { return comDadoRemovido(dados) }
+        #endif
+        return dados
     }
+
+    #if DEBUG
+    /// Como o servidor responde depois que a conta de quem publicou é excluída: a marca no lugar do endereço e de quem recebe.
+    private static func comDadoRemovido(_ dados: Data) -> Data {
+        let marca = "[removido por exclusão de conta]"
+        let texto = String(decoding: dados, as: UTF8.self)
+            .replacingOccurrences(of: "CLS 405, Asa Sul, Brasília - DF", with: marca)
+            .replacingOccurrences(of: #""responsavel_local": "Marina""#, with: #""responsavel_local": "\#(marca)""#)
+            .replacingOccurrences(of: "Camisa preta e calça escura", with: marca)
+        return Data(texto.utf8)
+    }
+    #endif
 
     /// Arquivo de exemplo que não é JSON, como o CSV e o PDF de `/exportar-turnos`. Fica fora do
     /// `validate-fixtures.py`: o contrato não descreve as colunas do relatório.

@@ -180,7 +180,7 @@ public struct TelaExclusaoDeConta: View {
                             Text(verbatim: formatador.intervalo(turno.vaga.periodo))
                                 .font(FrilaTipo.apoio)
                                 .foregroundStyle(FrilaCor.textoSecundario)
-                            Text(verbatim: turno.vaga.local)
+                            Text(verbatim: DadoRemovido.endereco(turno.vaga.local))
                                 .font(FrilaTipo.apoio)
                                 .foregroundStyle(FrilaCor.textoSecundario)
                         }

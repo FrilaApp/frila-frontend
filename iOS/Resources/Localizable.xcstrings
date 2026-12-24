@@ -5283,6 +5283,28 @@
         }
       }
     },
+    "Endereço removido, por exclusão de conta": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endereço removido, por exclusão de conta"
+          }
+        }
+      }
+    },
+    "Nome removido, por exclusão de conta": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome removido, por exclusão de conta"
+          }
+        }
+      }
+    },
     "Enviar Proposta": {
       "extractionState": "stale",
       "localizations": {

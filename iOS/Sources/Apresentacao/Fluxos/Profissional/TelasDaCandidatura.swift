@@ -318,11 +318,11 @@ public struct TelaResultadoDaCandidatura: View {
                 .fixedSize(horizontal: false, vertical: true)
             LinhaDeQuandoDaVaga(periodo: vaga.periodo)
             FrilaLinhaDeDado(icone: "mappin.and.ellipse") {
-                Text(verbatim: vaga.local)
+                Text(verbatim: DadoRemovido.endereco(vaga.local))
             }
             if comQuemRecebe {
                 FrilaLinhaDeDado(icone: "person") {
-                    Text(verbatim: "\(TextosDoProfissional.Detalhe.quemRecebe): \(vaga.responsavelLocal)")
+                    Text(verbatim: "\(TextosDoProfissional.Detalhe.quemRecebe): \(DadoRemovido.nome(vaga.responsavelLocal))")
                 }
             }
             Text(verbatim: formatador.dinheiro(vaga.valor))
@@ -354,7 +354,7 @@ public struct TelaResultadoDaCandidatura: View {
                 }
                 LinhaDeQuandoDaVaga(periodo: vaga.periodo)
                 FrilaLinhaDeDado(icone: "mappin.and.ellipse") {
-                    Text(verbatim: vaga.local)
+                    Text(verbatim: DadoRemovido.endereco(vaga.local))
                 }
                 HStack(alignment: .firstTextBaseline, spacing: FrilaEspaco.item) {
                     Text(verbatim: formatador.dinheiro(vaga.valor))
