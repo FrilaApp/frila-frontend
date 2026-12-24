@@ -393,6 +393,7 @@ export const profissional = {
       indisponivel: "Só o bloqueio não foi confirmado. Tente bloquear de novo.",
       conta_suspensa: "O bloqueio não foi feito, porque a sua conta está suspensa. Fale com o suporte para saber mais.",
       nao_encontrado: "O bloqueio não foi feito, porque esta casa não está mais disponível.",
+      sem_sessao: "O bloqueio não foi feito, porque a sua sessão acabou. Entre de novo para bloquear esta casa.",
     },
     // O nome do botão depois da denúncia enviada: "sem denunciar" pareceria desfazê-la.
     bloquearDepois: "Bloquear esta casa",

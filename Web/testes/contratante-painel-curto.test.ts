@@ -159,6 +159,12 @@ describe("o que estava aberto continua aberto ao voltar da vaga, pelo endereço"
       // O estado do histórico é do roteador: sem ele, o voltar perderia a rolagem.
       expect(historia.replaceState.mock.calls.at(-1)?.[0]).toBe(historia.state);
       expect(corpo.todos("A").map((link) => link.getAttribute("href")).find((href) => href?.includes("publicada-1?"))).toContain("&abertas=encerrada%2Cpublicada-mais");
+      // Um link para o painel sem o que está aberto: os grupos seguem abertos, e o endereço volta a dizer isso.
+      await act(async () => {
+        janela.location.href = `https://frilabr.com/app/painel?casa=${CASA}`;
+        await roteador.navigate("/");
+      });
+      expect(janela.location.href).toBe(`https://frilabr.com/app/painel?casa=${CASA}&abertas=encerrada%2Cpublicada-mais`);
       await alternar(verMais, false);
       await alternar(encerradas, false);
       expect(janela.location.href).toBe(`https://frilabr.com/app/painel?casa=${CASA}`);

@@ -84,9 +84,9 @@ export type LeituraDosBloqueios = { estado: "ok"; bloqueios: ItemBloqueio[] } | 
 export async function listarBloqueios(api: Api | null): Promise<LeituraDosBloqueios> {
   if (!api) return { estado: "indisponivel" };
   try {
-    const { data, response } = await api.GET("/rpc/listar_bloqueios", { signal: AbortSignal.timeout(5000) });
+    const { data, error, response } = await api.GET("/rpc/listar_bloqueios", { signal: AbortSignal.timeout(5000) });
     if (data) return { estado: "ok", bloqueios: data };
-    return { estado: response.status === 403 ? "conta_suspensa" : "indisponivel" };
+    return { estado: falha(response.status, error) === "conta_suspensa" ? "conta_suspensa" : "indisponivel" };
   } catch {
     return { estado: "indisponivel" };
   }

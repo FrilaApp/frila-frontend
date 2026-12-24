@@ -129,6 +129,26 @@ describe("D54: a denúncia foi e o bloqueio falhou", () => {
     expect(await frase(recusa(403, "42501"))).toBe(TENTE);
     expect(await frase(recusa(500))).toBe(TENTE);
   });
+
+  it.each(DE_CADA_LADO)("%s: a sessão acaba entre a denúncia e o bloqueio: o protocolo fica na tela, com o caminho para entrar", async (_lado, tela, enviar, caminho, _botao, indisponivel) => {
+    const alvo = /esta casa|este profissional/.exec(indisponivel)?.[0];
+    const dados = { alvo: loaderData.alvo, chave: CHAVE, motivo: "assedio", relato: RELATO, bloquear: "sim" };
+    api.POST.mockReset();
+    api.POST.mockResolvedValueOnce(ok({ ocorrencia_id: "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88" })).mockResolvedValue(recusa(401, "nao_autenticado"));
+    // Na primeira vez e ao repetir só o bloqueio.
+    for (const envio of [dados, { alvo: loaderData.alvo, chave: CHAVE, intencao: "bloquear", protocolo: "6F1C2A4E" }]) {
+      const resposta = (await enviar(argumentos(caminho, envio))) as unknown as { data: object; init: ResponseInit };
+      // Com 401, o React Router não relê a página; a releitura, sem sessão, levaria a pessoa embora antes de ela ler o protocolo.
+      expect(resposta.init).toEqual({ status: 401 });
+      const pagina = semJavaScript(tela, resposta.data);
+      expect(abaixo(pagina)).toBe(`O bloqueio não foi feito, porque a sua sessão acabou. Entre de novo para bloquear ${alvo}.`);
+      expect(pagina).toMatch(/<a [^>]*href="\/entrar"[^>]*>Entrar<\/a>/);
+      expect(botoes(pagina)).toEqual([]);
+      expect(pagina).not.toMatch(/<form|name="relato"/);
+    }
+    // Sem denúncia enviada, não há protocolo a perder: vai direto para Entrar, como sempre.
+    for (const envio of [dados, { alvo: loaderData.alvo, chave: CHAVE, intencao: "bloquear" }]) await expect(enviar(argumentos(caminho, envio))).rejects.toMatchObject({ status: 302 });
+  });
 });
 
 /** O HTML que o servidor devolve depois do envio: é tudo o que tem quem está sem JavaScript. */

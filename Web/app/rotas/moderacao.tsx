@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { focarNoMeioDaTela } from "../componentes/foco-no-erro";
 import type { components } from "../contrato/tipos.gerado";
@@ -39,7 +39,7 @@ export type TextosDaModeracao = {
   sobreBloquear: string;
   enviando: string;
   denunciaEnviada: string;
-  bloqueioFalhou: Record<"indisponivel" | "conta_suspensa" | "nao_encontrado", string>;
+  bloqueioFalhou: Record<Exclude<Falha, "relato_curto">, string>;
   bloquearDepois: string;
   bloqueada: string;
   alvoInvalido: string;
@@ -128,17 +128,23 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
   }
   if (bloquear) {
     const bloqueio = await bloquearCasa(api, alvoId, false, alvoTipo);
-    if (!bloqueio.ok && bloqueio.motivo === "sem_sessao") throw redirect("/entrar");
+    if (!bloqueio.ok && bloqueio.motivo === "sem_sessao") {
+      if (!protocolo) throw redirect("/entrar");
+      // A denúncia foi: a pessoa lê o protocolo antes de entrar de novo. Com 401, a página não é relida; sem sessão, a releitura a levaria embora.
+      return data({ protocolo, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true }, { status: 401 });
+    }
     if (!bloqueio.ok) {
       // A denúncia (se houve) já está salva: a tela mostra o protocolo e só oferece repetir o bloqueio.
-      return { protocolo, bloqueada: false, erro: bloqueio.motivo === "sem_sessao" ? ("indisponivel" as const) : bloqueio.motivo, chave, bloqueioPendente: true };
+      return { protocolo, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true };
     }
   }
   return { protocolo, bloqueada: bloquear, erro: null, chave, bloqueioPendente: false };
 }
 
 type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { marcados: LeituraDosMarcados };
-type RespostaDaDenuncia = Awaited<ReturnType<typeof agirNaDenuncia>>;
+/** O que a tela recebe: o React Router tira o que veio dentro de `data()`. */
+type SemStatus<T> = T extends { data: infer D; init: ResponseInit | null } ? D : T;
+type RespostaDaDenuncia = SemStatus<Awaited<ReturnType<typeof agirNaDenuncia>>>;
 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold disabled:opacity-60";
@@ -169,7 +175,7 @@ export function TelaDeDenuncia({
   const soFaltaBloquear = Boolean(resposta?.erro && resposta.bloqueioPendente);
   // A denúncia já foi, e só o bloqueio falhou. O servidor não recusa bloqueio por tamanho de relato: esse caso conta como falha comum.
   const falhaDoBloqueio = resposta?.erro && resposta.protocolo ? (resposta.erro === "relato_curto" ? "indisponivel" : resposta.erro) : null;
-  // Conta suspensa ou alvo que não existe mais: repetir não adianta. O botão sai, e o formulário da denúncia não volta.
+  // Conta suspensa, sessão que acabou ou alvo que não existe mais: repetir não adianta. O botão sai, e o formulário da denúncia não volta.
   const semMaisNadaAFazer = falhaDoBloqueio !== null && falhaDoBloqueio !== "indisponivel";
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
   const { turnos, completa } = !concluiu || resposta.bloqueada ? marcados : SEM_AVISO;
@@ -204,7 +210,7 @@ export function TelaDeDenuncia({
         // Se a denúncia foi e só o bloqueio falhou, as duas frases vão no mesmo aviso: quem só ouve não acha que não denunciou.
         <div key={envios.vez} ref={aviso} tabIndex={-1} role="alert" className="flex flex-col gap-2 font-semibold">
           {resposta.protocolo ? <p>{t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}</p> : null}
-          <p>{falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : t.resultado[resposta.erro]}</p>
+          <p>{falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : resposta.erro === "sem_sessao" ? null : t.resultado[resposta.erro]}</p>
           {campos ? <p>{t.relatoDeNovo}</p> : null}
         </div>
       ) : null}
@@ -231,6 +237,11 @@ export function TelaDeDenuncia({
           {turnos.length > avisados.length ? <p>{t.maisTurnos.replace("{n}", String(turnos.length - avisados.length))}</p> : null}
           {avisados.some((marcado) => marcado.daPraCancelar) ? <p>{t.comoCancelar}</p> : null}
         </section>
+      ) : null}
+      {falhaDoBloqueio === "sem_sessao" ? (
+        <Link to="/entrar" className={classeDoLink}>
+          {textos.entrar.titulo}
+        </Link>
       ) : null}
       {semMaisNadaAFazer ? null : soFaltaBloquear && alvo ? (
         <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
