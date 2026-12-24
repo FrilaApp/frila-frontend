@@ -88,7 +88,9 @@ export const contratanteTurno = {
       cancelado: "Turno cancelado. O profissional foi avisado, e não conta como falta.",
       motivo_curto: "Escreva o motivo com pelo menos 3 letras.",
       motivo_recusado: "Este motivo não pode ser gravado. Reescreva com outras palavras.",
-      presenca_confirmada: "A presença já foi confirmada. Este turno não pode mais ser cancelado.",
+      // Texto exato: não mude sem pedir. A mesma recusa vale com a saída registrada sem presença confirmada.
+      presenca_confirmada:
+        "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Em caso de perigo, ligue 190.",
       nao_cancelavel: "Este turno não pode mais ser cancelado.",
       nao_encontrada: "Não encontramos este turno.",
       sem_permissao: "Você não faz mais parte desta casa.",

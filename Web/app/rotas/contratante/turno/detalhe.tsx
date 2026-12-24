@@ -1,5 +1,7 @@
+import { useEffect, useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { focarNoMeioDaTela } from "../../../componentes/foco-no-erro";
 import { avaliarOProfissional } from "../../../servidor/contratante/turno/avaliacao";
 import { confirmarPresenca, gerarCodigo, reabrirPorAtraso } from "../../../servidor/contratante/turno/presenca";
 import { buscaEncerradaNaVaga } from "../../../servidor/contratante/painel";
@@ -138,6 +140,11 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
   const resultado = actionData && "resultado" in actionData ? actionData.resultado : null;
   const cancelamento = actionData && "cancelamento" in actionData ? actionData.cancelamento : null;
   const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : null;
+  // O botão de cancelar fica embaixo e a resposta sai no topo: leva a pessoa até ela.
+  const avisoDoCancelamento = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (cancelamento && avisoDoCancelamento.current) focarNoMeioDaTela(avisoDoCancelamento.current);
+  }, [actionData, cancelamento]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -149,14 +156,17 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
         </p>
       ) : null}
       {cancelamento ? (
-        <p role={cancelamento === "cancelado" ? "status" : "alert"} className="font-semibold">
+        <p ref={avisoDoCancelamento} tabIndex={-1} role={cancelamento === "cancelado" ? "status" : "alert"} className="font-semibold">
           {t.cancelar.resultado[cancelamento]}
         </p>
       ) : null}
       {cancelamento === "presenca_confirmada" && turno ? (
-        <Link to={`/suporte/${turno.id}?casa=${casaId ?? ""}`} className={classeDoLink}>
-          {t.turno.ajuda}
-        </Link>
+        <>
+          <p>{textos.suporte.depoisDaRecusa}</p>
+          <Link to={`/suporte/${turno.id}?casa=${casaId ?? ""}`} className={classeDoLink}>
+            {t.turno.ajuda}
+          </Link>
+        </>
       ) : null}
       {avaliacao ? (
         <p role="status" className="font-semibold">

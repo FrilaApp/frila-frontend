@@ -326,6 +326,21 @@ const semVolta = (actionData: Retorno | undefined) =>
   actionData?.onde === "cancelar" && (actionData.erro === ta.erros.presenca_confirmada || actionData.erro === ta.erros.vaga_encerrada);
 const cancelamentoRecusado = (actionData: Retorno | undefined, podeCancelar: boolean) => actionData?.onde === "cancelar" && (!podeCancelar || semVolta(actionData));
 
+/** A ajuda é por turno: um botão para cada pessoa confirmada, com o nome quando há mais de uma. Sem ninguém, não há botão a citar. */
+function AjudaDepoisDaRecusa({ vaga, casaId }: { vaga: Dados["vaga"]; casaId: string }) {
+  const comTurno = vaga.lista.filter((posicao) => posicao.turnoId && posicao.estado !== "cancelada");
+  return comTurno.length > 0 ? (
+    <>
+      <p>{textos.suporte.depoisDaRecusa}</p>
+      {comTurno.map((posicao) => (
+        <Link key={posicao.id} to={`/suporte/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+          {comTurno.length > 1 && posicao.profissional ? `${textos.suporte.link} · ${posicao.profissional}` : textos.suporte.link}
+        </Link>
+      ))}
+    </>
+  ) : null;
+}
+
 /** `<details>` pede a confirmação também sem JavaScript: abrir mostra o que acontece, fechar desiste. */
 function PararDeProcurar({ casaId, actionData, navegacao }: { casaId: string; actionData: Retorno | undefined; navegacao: ReturnType<typeof useNavigation> }) {
   return (
@@ -406,6 +421,7 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
             {ta.cancelarTitulo}
           </h2>
           <Recusa actionData={actionData} onde="cancelar" />
+          {actionData?.erro === ta.erros.presenca_confirmada ? <AjudaDepoisDaRecusa vaga={vaga} casaId={casaId} /> : null}
           {podeParar && semVolta(actionData) ? <p>{ta.podeParar}</p> : null}
           {podeParar ? <PararDeProcurar casaId={casaId} actionData={actionData} navegacao={navegacao} /> : null}
         </section>
