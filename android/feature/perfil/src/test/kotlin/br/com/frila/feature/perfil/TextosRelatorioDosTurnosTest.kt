@@ -60,16 +60,21 @@ class TextosRelatorioDosTurnosTest {
                 <string name="extrato_titulo">Relatório dos turnos</string>
                 <string name="a">Seu <b>saldo</b> do mês</string>
                 <plurals name="b"><item quantity="one">Repasse</item></plurals>
+                <string name="c"><![CDATA[Baixe o <b>extrato</b> do mês]]></string>
+                <string name="d"><![CDATA[Sua remuneração]]></string>
             </resources>
         """
-        assertEquals(listOf("saldo", "Repasse"), proibidosNoXml(xml))
+        assertEquals(listOf("saldo", "Repasse", "extrato", "Sua remuneração"), proibidosNoXml(xml))
     }
 
     private val proibido = Regex("repasses?\\b|remuneraç|\\bextrato|\\bsaldo\\b", RegexOption.IGNORE_CASE)
 
-    /** Os textos proibidos entre as marcas de um strings.xml, sem os comentários nem os atributos. */
+    private val comentario = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
+    private val cdata = Regex("<!\\[CDATA\\[(.*?)]]>", RegexOption.DOT_MATCHES_ALL)
+
+    /** Os textos proibidos entre as marcas de um strings.xml, sem os comentários nem os atributos. O texto em CDATA também conta. */
     private fun proibidosNoXml(xml: String): List<String> =
-        Regex(">([^<]+)<").findAll(xml.replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), ""))
+        Regex(">([^<]+)<").findAll(xml.replace(comentario, "").replace(cdata) { it.groupValues[1] })
             .map { it.groupValues[1].trim() }
             .filter { proibido.containsMatchIn(it) }
             .toList()
