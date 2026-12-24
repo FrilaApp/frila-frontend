@@ -39,6 +39,8 @@ export type TextosDaModeracao = {
   sobreBloquear: string;
   enviando: string;
   denunciaEnviada: string;
+  bloqueioNaoFeito: string;
+  tenteBloquear: string;
   bloqueada: string;
   alvoInvalido: string;
   resultado: Record<Exclude<Falha, "sem_sessao">, string>;
@@ -198,7 +200,7 @@ export function TelaDeDenuncia({
         // Se a denúncia foi e só o bloqueio falhou, as duas frases vão no mesmo aviso: quem só ouve não acha que não denunciou.
         <div key={envios.vez} ref={aviso} tabIndex={-1} role="alert" className="flex flex-col gap-2 font-semibold">
           {resposta.protocolo ? <p>{t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}</p> : null}
-          <p>{t.resultado[resposta.erro]}</p>
+          <p>{resposta.protocolo ? `${t.bloqueioNaoFeito} ${resposta.erro === "indisponivel" ? t.tenteBloquear : t.resultado[resposta.erro]}` : t.resultado[resposta.erro]}</p>
           {campos ? <p>{t.relatoDeNovo}</p> : null}
         </div>
       ) : null}

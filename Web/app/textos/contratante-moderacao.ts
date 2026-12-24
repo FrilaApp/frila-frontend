@@ -22,6 +22,9 @@ export const contratanteModeracao = {
   enviando: "Enviando…",
   // "{protocolo}" é trocado pelo protocolo curto.
   denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila responde por e-mail em até 5 dias úteis.",
+  // A denúncia foi, e só o bloqueio falhou. `tenteBloquear` repete o nome do botão `soBloquear`: se um mudar, o outro muda.
+  bloqueioNaoFeito: "A denúncia foi enviada; só o bloqueio não foi feito.",
+  tenteBloquear: 'Para tentar de novo, toque em "Só bloquear, sem denunciar".',
   bloqueada: "Você bloqueou este profissional.",
   alvoInvalido: "Não deu para saber qual profissional denunciar. Volte e abra pelo turno.",
   resultado: {

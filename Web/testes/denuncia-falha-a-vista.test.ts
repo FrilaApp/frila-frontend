@@ -2,7 +2,7 @@
 import { act, createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, createRoutesStub, RouterProvider } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import DenunciarOProfissional, { action as enviarDaCasa } from "../app/rotas/contratante/moderacao/denunciar";
 import DenunciarACasa, { action as enviarDoProfissional } from "../app/rotas/profissional/denunciar";
@@ -16,6 +16,7 @@ vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avis
 const CHAVE = "3f2e1d0c-9b8a-4765-8432-10fedcba9876";
 const loaderData = { alvo: "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d", turno: null, casa: null, chave: CHAVE, marcados: { turnos: [], completa: true } };
 const falha = (erro: string, protocolo: string | null = null) => ({ protocolo, bloqueada: false, erro, chave: CHAVE, bloqueioPendente: protocolo !== null });
+const SO_O_BLOQUEIO = "A denúncia foi enviada; só o bloqueio não foi feito.";
 let desmontar = () => {};
 afterEach(() => {
   desmontar();
@@ -75,8 +76,34 @@ it.each(LADOS)("%s: a denúncia foi, mas o bloqueio falhou: o foco vai a um avis
   const enviada = t.denunciaEnviada.replace("{protocolo}", "6F1C2A4E");
   expect(enviada).toContain("6F1C2A4E");
   // Quem só ouve precisa saber, no mesmo anúncio, que a denúncia foi: ela vem primeiro.
-  expect(focados.map((no) => [no.getAttribute("role"), no.textContent])).toEqual([["alert", `${enviada}${t.resultado.indisponivel}`]]);
+  expect(focados.map((no) => [no.getAttribute("role"), no.textContent])).toEqual([["alert", `${enviada}${SO_O_BLOQUEIO} Para tentar de novo, toque em "Só bloquear, sem denunciar".`]]);
   expect(trazidos).toEqual(focados);
+});
+
+describe("D54: a denúncia foi e o bloqueio falhou", () => {
+  const texto = (html: string) => html.replaceAll("&quot;", '"');
+
+  it.each(LADOS)("%s: a tela diz que só o bloqueio não foi feito, e o botão citado está nela", (_lado, tela, t) => {
+    const pagina = texto(semJavaScript(tela, falha("indisponivel", "6F1C2A4E")));
+    expect(pagina).toContain(`<p>${SO_O_BLOQUEIO} Para tentar de novo, toque em "Só bloquear, sem denunciar".</p>`);
+    // "Não deu para enviar" faria a pessoa achar que a denúncia não foi.
+    expect(pagina).not.toContain(t.resultado.indisponivel);
+    expect(pagina).toMatch(/<button type="submit"[^>]*>Só bloquear, sem denunciar<\/button>/);
+  });
+
+  it.each(LADOS)("%s: quando tentar de novo não resolve, diz o motivo em vez de mandar tentar", (_lado, tela, t) => {
+    for (const erro of ["conta_suspensa", "nao_encontrado"] as const) {
+      const pagina = texto(semJavaScript(tela, falha(erro, "6F1C2A4E")));
+      expect(pagina).toContain(`<p>${SO_O_BLOQUEIO} ${t.resultado[erro]}</p>`);
+      expect(pagina).not.toContain("Para tentar de novo");
+    }
+  });
+
+  it.each(LADOS)("%s: sem denúncia enviada, a frase continua a de antes", (_lado, tela, t) => {
+    const pagina = texto(semJavaScript(tela, falha("indisponivel")));
+    expect(pagina).toContain(t.resultado.indisponivel);
+    expect(pagina).not.toContain(SO_O_BLOQUEIO);
+  });
 });
 
 /** O HTML que o servidor devolve depois do envio: é tudo o que tem quem está sem JavaScript. */
