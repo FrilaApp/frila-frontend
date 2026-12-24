@@ -3,7 +3,7 @@
 **Conferido em:** 24/12/2026, pelo código da `main` do iPhone (1.3.0) contra o do Android, já com as saídas do cadastro. É leitura de código, tela por tela: o que a pessoa **consegue fazer** nos dois. Diferença de aparência não conta. Não é comparação lado a lado em aparelho.
 
 - **Igual:** faz o mesmo que o iPhone.
-- **Provisória:** faz o mesmo; o desenho é provisório e a tela final é do Fabrício.
+- **Provisória:** faz o mesmo; falta o desenho final.
 - **Falta:** existe algo no iPhone que a pessoa não consegue fazer no Android. Cada falta tem um código (F1 a F12), explicado na seção 3.
 
 ## 1. Resumo
@@ -96,7 +96,7 @@ Quase toda "falta" é uma ação dentro de uma tela que já existe, não uma tel
 A verificação de identidade (envio de RG/CNH e selfie, o selo "Identidade Verificada" e a exigência depois de denúncia grave) está **fora do Frila nas três plataformas**: sem análise, sem verba, com jurídico trabalhoso e telas faltando. Não é falta de paridade: o iOS e a web não a terão, e o Android não a liga.
 
 - **Android:** o código existe (`core/rede/.../ServicoVerificacaoIdentidade.kt`, `RepositorioVerificacaoIdentidade.kt`, `feature/perfil/.../TelaVerificacaoDocumento.kt` e `TelaConsentimentoSelo.kt`, `core/dominio/.../RegraSeloConfianca.kt`), mas fica atrás da chave `recursoSeloHabilitado` (`app/.../AppNavegacao.kt:297`), que é `false` por padrão e não é ligada em lugar nenhum do código. Desligada, a rota `selo_confianca` nem entra no grafo e o perfil não consulta o selo. Ela não pede permissão de câmera nem traz biblioteca de câmera; a foto da tela de perfil usa o seletor do sistema (`PickVisualMedia`), sem permissão. Por isso nada disso aparece na ficha de Segurança dos Dados da Play.
-- **Não ligar a chave** (vale também o alerta do parecer P-059 da Bússola: a Política não cobre esse envio). Se a decisão mudar, o caminho é um parecer novo, a Política nova e as telas do Fabrício.
+- **Não ligar a chave** (vale também o alerta do parecer P-059 da Bússola: a Política não cobre esse envio). Se a decisão mudar, o caminho é um parecer novo, a Política nova e o desenho das telas.
 - **iOS e web:** não há código de verificação; só o espelho do contrato (`/rpc/solicitar_upload_verificacao` e `/rpc/confirmar_envio_verificacao` em `iOS/Contrato/openapi.yaml` e `Web/contrato/openapi.yaml`).
 
 ## 3. O que falta
@@ -131,7 +131,7 @@ A verificação de identidade (envio de RG/CNH e selfie, o selo "Identidade Veri
 - **Cancelar o acesso na Apple ao excluir a conta:** fora do Android por enquanto.
 - **Turno em tela cheia (13) e detalhe da vaga da casa (23):** parciais aceitas em 20/11/2026.
 
-### Em revisão em 24/12/2026 (a tabela acima ainda não conta com eles)
+### Mudou em 24/12/2026 (a tabela acima ainda não conta com isto)
 
 - **#1540:** longe do local, o Android diz a distância e deixa tentar de novo ou seguir com o check-in manual; com o check-in pendente, registra a chegada de novo. Da F5 sobra avisar antes de registrar a saída sem localização, e perguntar antes do check-in manual quando o GPS não responde.
 - **#1543:** o profissional denuncia e bloqueia a casa pelo detalhe da vaga e pelo perfil dela (parte da F7).
