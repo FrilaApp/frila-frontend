@@ -24,6 +24,8 @@ export const contratanteChamadas = {
   publicando: "Publicando…",
   publicada: "Vaga aberta para todos os profissionais da região.",
   chamarOutra: "Chamar outra pessoa",
+  // Nome do link para o leitor de tela: há um por vaga.
+  chamarOutraPara: "Chamar outra pessoa para {vaga}",
   verMais: "Ver mais chamadas",
   voltar: "Voltar ao painel",
   erros: {

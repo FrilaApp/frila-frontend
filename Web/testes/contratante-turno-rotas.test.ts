@@ -33,7 +33,8 @@ const turno = (mudancas: Record<string, unknown> = {}) => ({
 });
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+const chave = vi.hoisted(() => ({ ligada: true }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => chave.ligada }));
 const resposta = (status: number, corpo: unknown) =>
   status < 300 ? { data: corpo, response: new Response(null, { status }) } : { error: corpo, response: new Response(null, { status }) };
 const casas = [
@@ -57,6 +58,7 @@ const argumentos = (endereco: string, dados: Record<string, string> | null = nul
 };
 
 beforeEach(() => {
+  chave.ligada = true;
   api.GET.mockReset();
   api.POST.mockReset();
 });
@@ -241,5 +243,56 @@ describe("reabertura por atraso conforme a origem da vaga", () => {
     const depois = await tela(undefined, await reabrir(await tela(undefined), { falta: false, reaberta: true }));
     expect(depois).toContain("Não conta como falta para o profissional.");
     expect(depois).not.toContain(REABERTA_NORMAL);
+  });
+});
+
+describe("cancelar só este profissional", () => {
+  const daqui = (horas: number) => minutosAtras(-60 * horas);
+  const futuro = (mudancas: object = {}) => turno({ vaga: { ...turno().vaga, inicio_em: daqui(30), fim_em: daqui(34) }, ...mudancas });
+  const podeCancelar = async (item: unknown) => {
+    servidor({ [CASA_A]: [item] });
+    return ((await carregarTurno(argumentos(`/casa/turnos/${TURNO_ID}?casa=${CASA_A}`))) as { turno: { podeCancelar: boolean } }).turno.podeCancelar;
+  };
+
+  it("aparece só antes do início, sem chegada, no turno confirmado e com a chave ligada", async () => {
+    expect(await podeCancelar(futuro())).toBe(true);
+    expect(await podeCancelar(turno())).toBe(false);
+    expect(await podeCancelar(futuro({ checkin_em: minutosAtras(1) }))).toBe(false);
+    expect(await podeCancelar(futuro({ estado: "cancelada" }))).toBe(false);
+    chave.ligada = false;
+    expect(await podeCancelar(futuro())).toBe(false);
+  });
+
+  const cancelar = (motivo: string) => agirNoTurno(argumentos(`/casa/turnos/${TURNO_ID}?casa=${CASA_A}`, { intencao: "cancelar", posicao_id: POSICAO_ID, motivo }));
+
+  it("cancela a posição desta pessoa, e não a vaga", async () => {
+    api.POST.mockResolvedValue(resposta(200, { falta: false }));
+    expect(await cancelar(" Mudou a escala ")).toEqual({ cancelamento: "cancelado" });
+    expect(api.POST).toHaveBeenCalledExactlyOnceWith("/rpc/cancelar_posicao", expect.objectContaining({ body: { posicao_id: POSICAO_ID, motivo: "Mudou a escala" } }));
+  });
+
+  it("com a chave desligada, o envio feito à mão não cancela nada", async () => {
+    chave.ligada = false;
+    api.POST.mockResolvedValue(resposta(200, { falta: false }));
+    expect(await cancelar("Mudou a escala")).toEqual({ cancelamento: "indisponivel" });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [422, { code: "campo_invalido", details: "motivo" }, "motivo_recusado"],
+    [409, { code: "posicao_nao_cancelavel" }, "nao_cancelavel"],
+    [403, {}, "sem_permissao"],
+    [404, {}, "nao_encontrada"],
+    [500, {}, "indisponivel"],
+  ])("recusa %i do servidor vira a frase certa", async (status, corpo, esperado) => {
+    api.POST.mockResolvedValue(resposta(status, corpo));
+    expect(await cancelar("Mudou a escala")).toEqual({ cancelamento: esperado });
+  });
+
+  it("motivo curto nem vai ao servidor; sessão vencida manda entrar", async () => {
+    expect(await cancelar(" a ")).toEqual({ cancelamento: "motivo_curto" });
+    expect(api.POST).not.toHaveBeenCalled();
+    api.POST.mockResolvedValue(resposta(401, {}));
+    await expect(cancelar("Mudou a escala")).rejects.toHaveProperty("status", 302);
   });
 });

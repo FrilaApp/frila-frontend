@@ -3,13 +3,12 @@ package br.com.frila.feature.turnos
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -21,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
-import br.com.frila.core.designsystem.tema.FrilaRaios
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
 
@@ -71,29 +69,21 @@ fun DialogoComprovanteCheckin(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.compacto),
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(FrilaRaios.medio),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(FrilaEspacamento.compacto),
-                        verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.minimo),
-                    ) {
-                        Text(
-                            text = "Código verificador",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = comprovante.codigoAutenticacao,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.semantics {
-                                contentDescription = "Código verificador: ${comprovante.codigoAutenticacao}"
-                            },
-                        )
-                    }
+                // Alinhado ao resto: o recuo era o de um fundo que não aparece (T52).
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Código verificador",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = comprovante.codigoAutenticacao,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Código verificador: ${comprovante.codigoAutenticacao}"
+                        },
+                    )
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -122,16 +112,16 @@ fun DialogoComprovanteCheckin(
             }
         },
         confirmButton = {
-            BotaoPrimario(
-                texto = "Compartilhar comprovante",
-                aoClicar = aoCompartilhar,
-            )
-        },
-        dismissButton = {
-            BotaoSecundario(
-                texto = "Fechar",
-                aoClicar = aoFechar,
-            )
+            BotoesDoDialogo {
+                BotaoPrimario(texto = "Compartilhar comprovante", aoClicar = aoCompartilhar, modifier = Modifier.fillMaxWidth())
+                BotaoSecundario(texto = "Fechar", aoClicar = aoFechar, modifier = Modifier.fillMaxWidth())
+            }
         },
     )
+}
+
+/** Os botões de um diálogo, um embaixo do outro: lado a lado eles não cabem em 360 dp, e o Material os empilhava sem espaço (T52). */
+@Composable
+internal fun BotoesDoDialogo(botoes: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item), content = botoes)
 }

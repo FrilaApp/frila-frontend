@@ -47,7 +47,7 @@ describe("conversa com o Supabase Auth", () => {
       });
     }
 
-    const limiteAuth = authQueResponde(() => Response.json({}, { status: 429 })).auth;
+    const limiteAuth = authQueResponde(() => Response.json({ error_code: "over_request_rate_limit" }, { status: 429 })).auth;
     expect(await limiteAuth.pedirCodigoRecuperacao("a@b.co")).toEqual({ ok: false, motivo: "limite" });
 
     const foraAuth = authQueResponde(() => Response.json({}, { status: 500 })).auth;

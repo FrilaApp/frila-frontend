@@ -100,6 +100,14 @@ class ResolvedorCoordenadaDaVagaTest {
     }
 
     @Test
+    fun `SCIA, como o servidor escreve, e a mesma regiao que o app chama de SCIA e Estrutural`() {
+        val turno = turnoComVaga(local = "Quadra 2, lote 5", regiaoAdministrativa = "SCIA")
+        val resolvida = ResolvedorCoordenadaDaVaga.resolver(turno)
+        assertEquals("SCIA / Estrutural", resolvida?.rotulo)
+        assertEquals(-15.783333, resolvida?.coordenada?.latitude)
+    }
+
+    @Test
     fun `degrada graciosamente para null quando nada casa`() {
         val turno = turnoComVaga(local = "endereço sem bairro reconhecivel", regiaoAdministrativa = "regiao inexistente")
         assertNull(ResolvedorCoordenadaDaVaga.resolver(turno))

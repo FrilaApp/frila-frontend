@@ -19,7 +19,7 @@ const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("cloudflare:workers", () => ({ env: { WEB_LIGADA: "1" } }));
 vi.mock("../app/servidor/abertura", () => ({ lerConfiguracaoDesteAmbiente: async () => ({ estado: "indisponivel" }), lerLinkDaAppStore: async () => null }));
 vi.mock("../app/servidor/conta", () => ({ lerMinhaConta: async () => ({ estado: "ok", nome: "Casa Sintética", perfil: "contratante", termosVersao: "9999-12-31" }) }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => true }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => true, avisoDoBloqueioLigado: () => false }));
 
 const VAGA = "1665487f-92ca-4bd6-b0cb-d7f9f0ca9f6e";
 const TURNO = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";

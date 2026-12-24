@@ -11,8 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
 import br.com.frila.core.designsystem.componentes.DialogoConfirmarSaida
 import br.com.frila.core.designsystem.componentes.EscopoDoGrupoDeLinhas
@@ -29,7 +26,6 @@ import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeNavegacao
-import br.com.frila.core.designsystem.tema.FrilaRaios
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -80,9 +76,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
-import br.com.frila.core.designsystem.componentes.CampoDeTexto
 import br.com.frila.core.designsystem.componentes.CartaoFrila
-import br.com.frila.core.designsystem.componentes.ChipFrila
 import br.com.frila.core.designsystem.componentes.EstiloDoSelo
 import br.com.frila.core.designsystem.componentes.FrilaDivisoria
 import br.com.frila.core.designsystem.componentes.IndicadorCarregando
@@ -104,7 +98,6 @@ import kotlin.math.roundToInt
 
 /**
  * Perfil do profissional (RF02/RF03/RF16/RF25/RN15/RNF08, UC09/UC16):
- * - RF02: Bio profissional limitada a 280 caracteres com contador e especialidades em FlowRow com ChipFrila.
  * - Reputação sempre com denominador (RN08), nunca uma média sem contexto (RN07).
  * - Logout e exclusão de conta locais primeiro (RN15) — a sessão só é limpa depois da confirmação
  *   (logout) ou do sucesso da Edge Function (exclusão), nunca antes.
@@ -342,17 +335,6 @@ fun TelaPerfil(
                             contexto.startActivity(Intent.createChooser(intent, TextosRelatorioDosTurnos.COMPARTILHAR))
                         }
                     },
-                    bio = estado.bio,
-                    bioEmEdicao = estado.bioEmEdicao,
-                    estaEditandoBio = estado.estaEditandoBio,
-                    caracteresRestantesBio = estado.caracteresRestantesBio,
-                    especialidadesDisponiveis = estado.especialidadesDisponiveis,
-                    especialidadesSelecionadas = estado.especialidadesSelecionadas,
-                    aoIniciarEdicaoBio = viewModel::iniciarEdicaoBio,
-                    aoAtualizarBioEmEdicao = viewModel::atualizarBioEmEdicao,
-                    aoSalvarBio = viewModel::salvarBio,
-                    aoCancelarEdicaoBio = viewModel::cancelarEdicaoBio,
-                    aoAlternarEspecialidade = viewModel::alternarEspecialidade,
                     aoDeslogar = {
                         viewModel.aoDeslogar()
                         aoDeslogar()
@@ -447,17 +429,6 @@ private fun ConteudoDoPerfil(
     reputacao: ReputacaoDto?,
     resumoFinanceiro: ResumoFinanceiroPerfil?,
     aoExportarExtrato: () -> Unit,
-    bio: String,
-    bioEmEdicao: String,
-    estaEditandoBio: Boolean,
-    caracteresRestantesBio: Int,
-    especialidadesDisponiveis: List<String>,
-    especialidadesSelecionadas: Set<String>,
-    aoIniciarEdicaoBio: () -> Unit,
-    aoAtualizarBioEmEdicao: (String) -> Unit,
-    aoSalvarBio: () -> Unit,
-    aoCancelarEdicaoBio: () -> Unit,
-    aoAlternarEspecialidade: (String) -> Unit,
     aoDeslogar: () -> Unit,
     aoAbrirExclusao: () -> Unit,
     biometriaAtivada: Boolean,
@@ -516,21 +487,6 @@ private fun ConteudoDoPerfil(
         BlocoDeSeloConfianca(verificacaoIdentidade, podeSolicitarSelo, aoAbrirSelo)
         // C0-11: o iOS não tem; só aparece com a trava ligada, que nada no app liga.
         if (mostrarRemuneracoes) BlocoDeRemuneracoes(resumoFinanceiro, aoExportarExtrato)
-        BlocoDeBioProfissional(
-            bio = bio,
-            bioEmEdicao = bioEmEdicao,
-            estaEditandoBio = estaEditandoBio,
-            caracteresRestantes = caracteresRestantesBio,
-            aoIniciarEdicao = aoIniciarEdicaoBio,
-            aoAtualizarBio = aoAtualizarBioEmEdicao,
-            aoSalvar = aoSalvarBio,
-            aoCancelar = aoCancelarEdicaoBio,
-        )
-        BlocoDeEspecialidades(
-            especialidades = especialidadesDisponiveis,
-            selecionadas = especialidadesSelecionadas,
-            aoAlternar = aoAlternarEspecialidade,
-        )
         BlocoDeFuncoes(funcoes)
         BlocoDeNotificacoes(
             urgenciaAtivada = notificacaoUrgenciaAtivada,
@@ -932,96 +888,6 @@ private fun BlocoDeRemuneracoes(resumo: ResumoFinanceiroPerfil?, aoExportarExtra
     }
 }
 
-/**
- * RF02: Biografia profissional com limite estrito de 280 caracteres e contador acessível. Edição no lugar: "Editar"
- * troca o texto pelo campo, e "Salvar"/"Cancelar" aparecem só enquanto se edita.
- */
-@Composable
-private fun BlocoDeBioProfissional(
-    bio: String,
-    bioEmEdicao: String,
-    estaEditandoBio: Boolean,
-    caracteresRestantes: Int,
-    aoIniciarEdicao: () -> Unit,
-    aoAtualizarBio: (String) -> Unit,
-    aoSalvar: () -> Unit,
-    aoCancelar: () -> Unit,
-) {
-    val cores = FrilaTema.cores
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-        if (estaEditandoBio) {
-            CampoDeTexto(
-                valor = bioEmEdicao,
-                aoMudar = aoAtualizarBio,
-                rotulo = "Biografia profissional",
-                dica = "Ex.: Bartender com 5 anos de experiência em coquetelaria e grandes eventos no DF.",
-                apoio = "$caracteresRestantes caracteres restantes",
-                umaLinha = false,
-                linhasMinimas = 3,
-                modifier = Modifier.semantics {
-                    contentDescription = "Campo de edição da biografia profissional. Limite de 280 caracteres."
-                },
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = FrilaEspacamento.item),
-                horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
-            ) {
-                BotaoPrimario(texto = "Salvar", aoClicar = aoSalvar, modifier = Modifier.weight(1f))
-                BotaoSecundario(texto = "Cancelar", aoClicar = aoCancelar, modifier = Modifier.weight(1f))
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RotuloDeGrupo("Biografia profissional", modifier = Modifier.weight(1f).padding(end = FrilaEspacamento.item))
-                LinkFrila(texto = if (bio.isBlank()) "Adicionar" else "Editar", aoClicar = aoIniciarEdicao)
-            }
-            CartaoFrila(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = bio.ifBlank { "Nenhuma biografia cadastrada ainda. Apresente sua trajetória aos estabelecimentos." },
-                    style = FrilaTipo.corpo,
-                    color = if (bio.isBlank()) cores.tintaSuave else cores.tinta,
-                )
-            }
-        }
-    }
-}
-
-/** RF02: seleção de especialidades em chips (seleção múltipla), com a escolha dita ao leitor de tela. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BlocoDeEspecialidades(
-    especialidades: List<String>,
-    selecionadas: Set<String>,
-    aoAlternar: (String) -> Unit,
-) {
-    SecaoDoPerfil("Especialidades") {
-        Text(
-            text = "Destaque suas habilidades para estabelecimentos parceiros:",
-            style = FrilaTipo.apoio,
-            color = FrilaTema.cores.tintaSuave,
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
-        ) {
-            especialidades.forEach { especialidade ->
-                val selecionada = selecionadas.contains(especialidade)
-                ChipFrila(
-                    texto = especialidade,
-                    selecionado = selecionada,
-                    aoClicar = { aoAlternar(especialidade) },
-                    modifier = Modifier.semantics {
-                        stateDescription = if (selecionada) "selecionada" else "não selecionada"
-                    },
-                )
-            }
-        }
-    }
-}
-
 /** As funções do perfil, só para ler: quem edita as funções é a tela de preferências e serviços. */
 @Composable
 private fun BlocoDeFuncoes(funcoes: List<FuncaoDto>) {
@@ -1105,7 +971,7 @@ private fun AcoesDeEncerrarConta(
             text = LEGENDA_EXCLUIR_CONTA,
             style = FrilaTipo.apoio,
             color = FrilaTema.cores.tintaSuave,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.item).testTag("perfil-excluir-conta-legenda"),
+            modifier = Modifier.fillMaxWidth().testTag("perfil-excluir-conta-legenda"),
         )
     }
 
@@ -1344,7 +1210,7 @@ private fun Erro(
                     }
                 }
             }
-            itemExportarDados()
+            FrilaGrupoDeLinhas { linha { itemExportarDados() } }
             // Sair e excluir não dependem do perfil: sem estes dois, uma conta em erro (casa sem rede, por exemplo) ficava presa.
             AcoesDeEncerrarConta(aoDeslogar = aoDeslogar, aoAbrirExclusao = aoAbrirExclusao, sairDeTodos = sairDeTodos)
         }
