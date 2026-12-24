@@ -17,12 +17,13 @@ const turno = {
 };
 let desmontar: () => void;
 
-/** Monta a tela com a resposta do último envio e devolve o que está nela agora. */
-async function montar(actionData?: object) {
+/** Monta a tela com a resposta do último envio e devolve o que está nela agora. O turno acaba daqui a `fimEm` minutos. */
+async function montar(actionData?: object, fimEm = 240) {
+  const fim = new Date(Date.now() + fimEm * MINUTO).toISOString();
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/turnos/t", vi.fn());
   for (const [nome, valor] of Object.entries({ window: janela, document: documento, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(nome, valor);
   const { createRoot } = await import("react-dom/client");
-  const tela = (resposta?: object) => createElement(DetalheDoTurno as never, { loaderData: { estado: "ok", turno }, actionData: resposta } as never);
+  const tela = (resposta?: object) => createElement(DetalheDoTurno as never, { loaderData: { estado: "ok", turno: { ...turno, fim } }, actionData: resposta } as never);
   let trocar: (resposta?: object) => void = () => {};
   const { useState } = await import("react");
   const Casca = () => {
@@ -57,8 +58,20 @@ it("15 minutos depois da chegada o código não sai mais: o botão de registrar 
   expect(tela.ofereceDeNovo()).toBe(false);
   await tela.passar(15 * MINUTO - 1000);
   expect(tela.ofereceDeNovo()).toBe(false);
+  expect(tela.corpo.textContent).toContain(t.presenca.chegada);
   await tela.passar(1000);
   expect(tela.ofereceDeNovo()).toBe(true);
+  // Diz por que o botão voltou, e deixa de mandar digitar um código que a casa pode não conseguir gerar.
+  expect(tela.corpo.textContent).toContain(t.chegadaVencida);
+  expect(tela.corpo.textContent).not.toContain(t.presenca.chegada);
+  expect(tela.corpo.textContent).not.toContain(t.ajudaDaNovaChegada);
+});
+
+it("se o turno acabou antes dos 15 minutos, o botão não volta: o servidor já não aceita chegada", async () => {
+  const tela = await montar({ presenca: "chegada" }, 10);
+  await tela.passar(15 * MINUTO);
+  expect(tela.ofereceDeNovo()).toBe(false);
+  expect(tela.corpo.textContent).not.toContain(t.chegadaVencida);
 });
 
 it("registrou de novo: a espera recomeça", async () => {

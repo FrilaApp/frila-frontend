@@ -165,6 +165,8 @@ export const profissional = {
     confirmarPresenca: "Confirmar presença",
     semCodigo: "Sem localização ou sem o código? Peça à casa para confirmar a sua presença.",
     ajudaDaNovaChegada: "Tocou em Cheguei longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código.",
+    // A casa pode ter gerado o código antes do prazo, e aí ele ainda vale.
+    chegadaVencida: "Passaram 15 minutos desde a chegada. Se a casa ainda não gerou o código, registre a chegada de novo, já no local, ou peça à casa para confirmar a sua presença.",
     chegarDeNovo: "Registrar a chegada de novo",
     encerrar: "Encerrar o turno",
     regraDoEncerrar: "Registra a sua saída agora. Não dá para desfazer.",
