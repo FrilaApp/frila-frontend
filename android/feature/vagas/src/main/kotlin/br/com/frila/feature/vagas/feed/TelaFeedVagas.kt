@@ -375,6 +375,24 @@ internal fun coresDaFaixaDeValor(): SliderColors {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BarraDeValorPorHora(faixa: FaixaRemuneracaoHora, aoAlterar: (ClosedFloatingPointRange<Float>) -> Unit) {
+    RangeSlider(
+        value = faixa.minima..faixa.maxima,
+        onValueChange = aoAlterar,
+        valueRange = FaixaRemuneracaoHora.LIMITE_MINIMO..FaixaRemuneracaoHora.LIMITE_MAXIMO,
+        steps = 25,
+        colors = coresDaFaixaDeValor(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription =
+                    "Faixa de valor de R$ ${faixa.minima.roundToInt()} por hora até R$ ${faixa.maxima.roundToInt()} por hora"
+            },
+    )
+}
+
 /** Folha dos filtros adicionais do RF05/RF10/RN01. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -410,20 +428,7 @@ fun FiltrosAvancadosVagas(
                 style = FrilaTipo.apoio,
                 color = FrilaTema.cores.tintaSuave,
             )
-            RangeSlider(
-                value = faixaRemuneracaoHora.minima..faixaRemuneracaoHora.maxima,
-                onValueChange = { range ->
-                    aoAlterarFaixaRemuneracaoHora(range)
-                },
-                valueRange = FaixaRemuneracaoHora.LIMITE_MINIMO..FaixaRemuneracaoHora.LIMITE_MAXIMO,
-                steps = 25,
-                colors = coresDaFaixaDeValor(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        contentDescription = "Faixa de valor de R$ $minFormatado por hora até R$ $maxFormatado por hora"
-                    },
-            )
+            BarraDeValorPorHora(faixaRemuneracaoHora, aoAlterarFaixaRemuneracaoHora)
 
             RotuloDeGrupo(texto = "Valor mínimo", modifier = Modifier.padding(top = FrilaEspacamento.item))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {

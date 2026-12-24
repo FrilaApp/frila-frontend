@@ -230,3 +230,43 @@ it("chamada aberta que ficou numa página de trás: conta para o limite, e a tel
   expect(comEspaco).toContain("/casa/busca");
   expect(await abrir([])).toContain("Ninguém está vendo esta vaga.");
 });
+
+it("mais de 20 abertas na conta: a que só veio na lista geral continua valendo, sem contar ninguém duas vezes", async () => {
+  const [ana, bia, caio] = ["Ana Sintética", "Bia Sintética", "Caio Sintético"].map((nome) => chamada("aberta", nome));
+  const abrir = async (daLeituraDasAbertas: unknown[], daListaGeral: unknown[]) => {
+    servidor([vaga(DIRETA, "chamada_direta")], null);
+    const resto = api.GET.getMockImplementation();
+    api.GET.mockImplementation(async (caminho: string, opcoes: { params: { query: { estado?: string } } }) =>
+      caminho !== "/rpc/minhas_chamadas" ? resto?.(caminho) : opcoes.params.query.estado === "aberta" ? ok({ itens: daLeituraDasAbertas, proximo_cursor: "tem-mais" }) : lista(...daListaGeral),
+    );
+    return tela("vaga");
+  };
+  const antiga = await abrir([chamada("aberta", "Outra Pessoa", ANUNCIADA)], [chamada("recusada", "Duda Sintética"), ana]);
+  expect(titulos(antiga)[0]).toBe("Esperando a resposta de Ana Sintética.");
+  // Duas repetidas nas duas listas são duas, e ainda cabe mais uma; com a terceira, não.
+  expect(await abrir([ana, bia], [ana, bia])).toContain("/casa/busca");
+  const cheia = await abrir([ana, bia], [bia, caio]);
+  expect(titulos(cheia)[0]).toBe("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
+  expect(cheia).not.toContain("/casa/busca");
+});
+
+it("chamada respondida entre as duas leituras: a lista geral ainda diz aberta, e vale a leitura das abertas, que veio inteira", async () => {
+  const [ana, bia, caio] = ["Ana Sintética", "Bia Sintética", "Caio Sintético"].map((nome) => chamada("aberta", nome));
+  const abrir = async (dasAbertas: unknown[] | null, proximo: string | null) => {
+    servidor([vaga(DIRETA, "chamada_direta")], null);
+    const resto = api.GET.getMockImplementation();
+    api.GET.mockImplementation(async (caminho: string, opcoes: { params: { query: { estado?: string } } }) =>
+      caminho !== "/rpc/minhas_chamadas" ? resto?.(caminho) : opcoes.params.query.estado !== "aberta" ? lista(ana, bia, caio) : dasAbertas ? ok({ itens: dasAbertas, proximo_cursor: proximo }) : recusa(500),
+    );
+    return tela("vaga");
+  };
+  const umaRespondeu = await abrir([ana, bia], null);
+  expect(titulos(umaRespondeu)[0]).toBe("Esperando a resposta de Ana Sintética e Bia Sintética.");
+  expect(umaRespondeu).toContain("/casa/busca");
+  expect(await abrir([], null)).not.toContain("Esperando a resposta");
+  // Leitura das abertas incompleta ou perdida: a lista geral continua valendo.
+  for (const cheia of [await abrir([ana, bia], "tem-mais"), await abrir(null, null)]) {
+    expect(titulos(cheia)[0]).toBe("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
+    expect(cheia).not.toContain("/casa/busca");
+  }
+});

@@ -89,3 +89,19 @@ it("as 3 abertas divididas entre páginas também contam: a conta vem da leitura
   // Sem essa leitura, vale o que está na página, e o servidor recusa se passar do limite.
   expect(await naPagina(recusa(500))).toEqual([true]);
 });
+
+it("as abertas da leitura filtrada e as da página somam, sem repetir", async () => {
+  const [a, b, c] = [chamada("v", "aberta"), chamada("v", "aberta"), chamada("v", "aberta")];
+  const oferece = async (dasAbertas: unknown[], daPagina: unknown[], proximo: string | null = "tem-mais") => {
+    api.GET.mockImplementation(async (caminho: string, opcoes?: { params?: { query?: { estado?: string } } }) => {
+      if (caminho === "/rpc/meus_estabelecimentos") return ok([{ id: CASA, nome: "Bar", papel: "operador" }]);
+      if (caminho === "/rpc/painel_estabelecimento") return doPainel(vaga("v"));
+      return ok(opcoes?.params?.query?.estado === "aberta" ? { itens: dasAbertas, proximo_cursor: proximo } : { itens: daPagina, proximo_cursor: null });
+    });
+    return (await loader(argumentos(`/casa/chamadas?casa=${CASA}`))).itens.some((item) => item.podeChamarOutra);
+  };
+  expect(await oferece([a, b], [a, b])).toBe(true);
+  expect(await oferece([a, b], [b, c])).toBe(false);
+  // A leitura das abertas veio inteira: a terceira foi respondida entre as duas leituras e não conta mais.
+  expect(await oferece([a, b], [b, c], null)).toBe(true);
+});

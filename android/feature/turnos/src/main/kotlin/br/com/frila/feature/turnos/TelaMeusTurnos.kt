@@ -367,7 +367,7 @@ private fun CartaoDoTurno(
     } else {
         null
     }
-    val estadoCheckin = viewModel?.estado?.collectAsStateWithLifecycle()?.value
+    val estadoCheckin = viewModel?.estado?.collectAsStateWithLifecycle()?.value?.comOServidor(turno)
     val comprovante = estadoCheckin?.comprovante ?: turno.comprovante
     val aCaminhoOferecido = confirmado && aoAvisarACaminho != null && podeAvisarACaminho(turno, relogio())
     val presencaPendente = comprovante?.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_PENDENTE ||
@@ -655,6 +655,8 @@ object TextosCheckin {
         "Tocou longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código."
     const val BOTAO_NOVA_CHEGADA = "Registrar a chegada de novo"
     const val NOVA_CHEGADA_REGISTRADA = "Chegada registrada. Agora digite o código que a casa mostra."
+    const val NOVA_CHEGADA_SEM_CODIGO =
+        "Chegada registrada, mas a casa ainda não consegue gerar o código. Peça à casa para confirmar a sua presença."
     const val NOVA_CHEGADA_LONGE = "Você está a cerca de %s m do local. Chegue mais perto e tente de novo: a chegada não foi enviada."
     const val NOVA_CHEGADA_SEM_LOCALIZACAO =
         "Não conseguimos sua localização, e a chegada não foi enviada. Confira se a localização está ligada e liberada para o Frila, ou peça à casa para confirmar a sua presença."
@@ -686,7 +688,8 @@ private fun SecaoDeCheckin(
     aoExibirComprovante: (ComprovanteCheckin) -> Unit,
     destaque: Boolean,
 ) {
-    val estado by viewModel.estado.collectAsStateWithLifecycle()
+    val estadoDoAparelho by viewModel.estado.collectAsStateWithLifecycle()
+    val estado = estadoDoAparelho.comOServidor(turno)
     val contexto = LocalContext.current
     val emitirFeedback = lembrarFeedbackAcaoCritica()
 
@@ -767,7 +770,7 @@ private fun SecaoDeCheckin(
                 // Quem já fez o check-out (ou o tem na fila) não chega de novo, como na web (#1535).
                 val saiu = turno.checkoutEm != null || estado.checkout == StatusCheckout.FEITO || estado.checkout == StatusCheckout.NA_FILA
                 if (LocalCriarValidacaoDoCodigo.current != null && !saiu && viewModel.podeRegistrarChegadaDeNovo(turno.fim)) {
-                    NovaChegada(estado) { emitirFeedback(); viewModel.registrarChegadaDeNovo() }
+                    NovaChegada(estado, viewModel::codigoDaCasaLiberado) { emitirFeedback(); viewModel.registrarChegadaDeNovo() }
                 }
             }
             estado.status == StatusCheckin.OCIOSO && comprovante?.tipoVerificacao == TipoVerificacaoCheckin.NAO_VERIFICADO -> {
@@ -802,9 +805,15 @@ private fun SecaoDeCheckin(
 
 /** Quem tocou longe do local, ou há muito tempo, registra a chegada de novo para a casa conseguir gerar o código. */
 @Composable
-private fun NovaChegada(estado: EstadoCheckin, aoRegistrar: () -> Unit) {
-    Text(TextosCheckin.NOVA_CHEGADA_AJUDA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
+private fun NovaChegada(estado: EstadoCheckin, codigoLiberado: () -> Boolean, aoRegistrar: () -> Unit) {
+    var liberado by remember(estado.codigoLiberadoEm) { mutableStateOf(codigoLiberado()) }
+    LaunchedEffect(estado.codigoLiberadoEm) {
+        while (codigoLiberado()) delay(30_000)
+        liberado = false
+    }
     estado.avisoDaNovaChegada?.let { MensagemDeAcao(texto = it.texto, comoErro = it.ehErro) }
+    if (liberado) return
+    Text(TextosCheckin.NOVA_CHEGADA_AJUDA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
     BotaoSecundario(
         texto = if (estado.registrandoDeNovo) TextosCheckin.REGISTRANDO else TextosCheckin.BOTAO_NOVA_CHEGADA,
         aoClicar = aoRegistrar,

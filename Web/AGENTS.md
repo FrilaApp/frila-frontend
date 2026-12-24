@@ -36,8 +36,8 @@ node scripts/prova-da-entrada.mjs <endereço> <arquivo do e-mail> <arquivo do c�
   sem nonce, nada de `style=""` no JSX, nada de script de terceiro. Precisa abrir a política? Mude lá, com teste.
 - **Textos só pelo catálogo** `app/textos/pt-BR.ts`. Nenhum texto visível direto no JSX.
 - **Regra de negócio fica no servidor do Frila.** A web mostra o que o servidor decide.
-- **Tela provisória** leva o comentário `// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício` e usa só os tokens de
-  `app/app.css`. Decisão de tela é do Fabrício.
+- **Tela provisória** leva o comentário `// TELA PROVISÓRIA: substituir pelo desenho final` e usa só os tokens de
+  `app/app.css`. Quem pegou o cartão da tela decide o desenho.
 - **Marca:** cor, fonte e ativos vêm do time de marca (`app/marca/LEIAME.md`); texto de página pública vem do
   marketing. A web encaixa: não desenha ativo, não escolhe cor e não escreve texto de marketing.
 - **Sala limpa:** nada de código, texto, imagem, cor, nome ou dado de outros produtos.

@@ -19,6 +19,10 @@ object TextosDaFilaDePresenca {
     const val CHECKIN_RECUSADO = "O check-in guardado neste aparelho não foi registrado. Esse envio não será repetido."
     const val CHECKOUT_RECUSADO = "O check-out guardado neste aparelho não foi registrado. Esse envio não será repetido."
 
+    const val CHECKOUT_RECUSADO_ANTES_DO_INICIO =
+        "O check-out guardado neste aparelho não foi registrado, porque o turno ainda não tinha começado. Quando terminar o trabalho, " +
+            "faça o check-out de novo."
+
     private val FORMATO_HORA = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("America/Sao_Paulo"))
 
     fun checkinNaFila(registro: RegistroNaFila): String =
