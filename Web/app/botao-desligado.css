@@ -1,0 +1,14 @@
+/*
+ * O botão laranja desligado (sem código digitado, ou "Enviando…") fica neutro, como no iPhone. Antes era laranja claro
+ * com texto branco, e quase não se lia o que ele faz. Vale para todos, sem mexer em cada tela.
+ */
+button.bg-acao:disabled {
+  background-color: var(--cor-borda);
+  color: var(--cor-tinta-suave);
+  opacity: 1;
+}
+
+/* No escuro, a tinta suave sobre a borda não se lê. */
+html[data-aparencia="escuro"] button.bg-acao:disabled {
+  color: var(--cor-tinta);
+}

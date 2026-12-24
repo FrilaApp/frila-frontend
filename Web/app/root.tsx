@@ -9,6 +9,7 @@ import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
 import { comecarNoNavegador } from "./pwa/navegador";
 import { AvisoSemInternet, segurarQuedaDaRede } from "./pwa/sem-internet";
 import "./letra-grande.css";
+import "./botao-desligado.css";
 import { lerAparencia } from "./servidor/aparencia";
 import { middlewareDeSessao } from "./servidor/middleware-de-sessao";
 import { textos } from "./textos/pt-BR";
