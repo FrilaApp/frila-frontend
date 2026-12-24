@@ -28,8 +28,8 @@ jobs:
   testes-e-build:
     name: "Compilação e testes unitários do Android"
     runs-on: ubuntu-latest
-    # O job foi a ~14 min com o passo novo de release e o cache do Robolectric frio: 15 min não dá folga.
-    timeout-minutes: 25
+    # A main já leva 18 a 19 min e a subida para API 36 / AGP 8.10.1 começa com cache frio (estourou 25 min ao gerar o AAB de release, sem teste reprovado).
+    timeout-minutes: 35
     defaults:
       run:
         shell: bash
@@ -46,10 +46,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Configurar Android SDK (compileSdk 35 / build-tools 35.0.0)
+      - name: Configurar Android SDK (compileSdk 36 / build-tools 36.0.0)
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
-          packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+          packages: "platforms;android-36 build-tools;36.0.0 platform-tools"
 
       - name: Configurar Gradle e cache
         uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4

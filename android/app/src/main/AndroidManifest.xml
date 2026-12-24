@@ -13,12 +13,17 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
 
+    <!--
+      Prévia do voltar por gesto desligada (#1472): com o alvo 36 ela passa a valer sozinha e, no meio do gesto, mistura a tela atual com a
+      anterior. A opção é temporária segundo a documentação do Android 16; religar pede as animações próprias no NavHost.
+    -->
     <application
         android:name=".FrilaApplication"
         android:label="Frila"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
