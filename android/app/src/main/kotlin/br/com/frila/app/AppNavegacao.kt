@@ -1051,7 +1051,7 @@ fun AppNavegacao(
                     if (vaga != null && bloqueadosDaSessao.bloqueia(vaga.estabelecimento)) {
                         // A casa foi bloqueada com a vaga da lista aberta: a mesma troca do detalhe aberto pelo id, logo abaixo.
                         TelaVagaIndisponivel(
-                            motivo = MotivoIndisponibilidadeVaga.NAO_ENCONTRADA,
+                            motivo = MotivoIndisponibilidadeVaga.CASA_BLOQUEADA,
                             aoVoltarParaFeed = { navController.navigate(Rotas.FEED) { popUpTo(Rotas.FEED) { inclusive = true } } },
                         )
                     } else if (vaga != null) {
@@ -1109,7 +1109,7 @@ fun AppNavegacao(
                             // a leitura é estado, então bloquear com o detalhe aberto também o troca.
                             if (bloqueadosDaSessao.bloqueia(detalhe.estabelecimento)) {
                                 TelaVagaIndisponivel(
-                                    motivo = MotivoIndisponibilidadeVaga.NAO_ENCONTRADA,
+                                    motivo = MotivoIndisponibilidadeVaga.CASA_BLOQUEADA,
                                     aoVoltarParaFeed = {
                                         navController.navigate(Rotas.FEED) { popUpTo(Rotas.FEED) { inclusive = true } }
                                     },

@@ -65,14 +65,15 @@ internal fun rotaDoAviso(aviso: AvisoDoToque, papel: PapelDaRaiz): String? {
  * O destino da casa, como o `AvisoDoContratante` do iOS (`.turno` e `.vaga`), onde o Android tem a tela: o turno da
  * casa em uso, achado pelo `turno_id` no painel dela, e os candidatos da vaga (`candidatos_da_vaga` só devolve
  * candidaturas pendentes), ou as chamadas da vaga direta. Seleção encerrada e os lembretes de fim de turno abririam a lista
- * vazia com "Ninguém se candidatou ainda", que ali é falso: ficam em Minhas vagas.
+ * vazia com "Ninguém se candidatou ainda", que ali é falso: ficam em Minhas vagas. O cancelamento também: alguém tinha a posição, e o
+ * aviso não diz se a vaga é de urgência ou de seleção.
  */
 private fun rotaDaCasa(aviso: AvisoDoToque, estabelecimentoId: String): String? = when (aviso.tipo) {
     // `avaliacao_disponivel` e `turno_nao_verificado` também abrem o turno, como no iOS: a casa avalia de lá.
     "confirmacao", "lembrete_24h", "lembrete_3h", "fim_sem_checkout", "checkin", "checkin_manual_pendente", "atraso_15min",
     "avaliacao_disponivel", "turno_nao_verificado" ->
         aviso.turnoId.uuid()?.let { Rotas.turnoDoContratanteAviso(estabelecimentoId, it) }
-    "vaga_sem_elegiveis", "vaga_vazia", "selecao_lembrete", "cancelamento" -> aviso.vagaId.uuid()?.let { Rotas.candidatosDaVaga(it) }
+    "vaga_sem_elegiveis", "vaga_vazia", "selecao_lembrete" -> aviso.vagaId.uuid()?.let { Rotas.candidatosDaVaga(it) }
     // O iOS abre a vaga da casa (`.vaga`), que o Android não tem; as chamadas da vaga, com o estado de cada uma, são o
     // que a casa precisa ver. A aceita com `turno_id` vai ao turno, como no iOS.
     "chamada_aceita" -> aviso.turnoId.uuid()?.let { Rotas.turnoDoContratanteAviso(estabelecimentoId, it) }

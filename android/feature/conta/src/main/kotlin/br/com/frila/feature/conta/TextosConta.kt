@@ -60,8 +60,9 @@ object TextosExclusaoDeConta {
     const val EXCLUIDA_COM_OUTRA_CONTA = "A conta foi excluída. O aparelho já está em outra conta, e nada dela foi apagado."
     const val ERRO_GENERICO = "Não foi possível concluir a exclusão da conta. Tente novamente."
 
+    /** Os turnos só entram quando algum foi cancelado, como na web. */
     fun concluidaResumo(turnosCancelados: Int): String =
-        "Turnos cancelados: $turnosCancelados. Seu acesso foi apagado. " +
+        (if (turnosCancelados > 0) "Turnos cancelados: $turnosCancelados. " else "") + "Seu acesso foi apagado. " +
             "Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade."
 }
 

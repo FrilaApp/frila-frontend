@@ -274,7 +274,9 @@ class MinhasVagasViewModel(
         val itens = painel.vagas
             .map { it.paraItem(agora) }
             .sortedWith(
-                compareBy<ItemMinhaVaga> { !it.recemPublicada }
+                compareBy<ItemMinhaVaga>({ !it.recemPublicada }, { it.secao }, { !it.jaTerminou(agora) })
+                    // Entre as que já terminaram, a mais recente primeiro: é dali que a casa avalia. O resto, pela ordem em que começa.
+                    .thenByDescending { if (it.jaTerminou(agora)) it.fim else null }
                     .thenBy(nullsLast()) { it.inicio },
             )
         _estado.update {
@@ -519,6 +521,9 @@ class MinhasVagasViewModel(
         private const val PRESENCA_VERIFICADA = "verificado"
     }
 }
+
+/** Em Encerradas há também as canceladas de dias que ainda não chegaram. */
+private fun ItemMinhaVaga.jaTerminou(agora: Instant): Boolean = secao == SecaoMinhasVagas.ENCERRADAS && fim != null && !fim.isAfter(agora)
 
 private fun lerInstante(texto: String): Instant? = runCatching { instanteDoServidor(texto) }.getOrNull()
 
