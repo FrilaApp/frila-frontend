@@ -420,12 +420,11 @@ private fun CartaoDoTurno(
         }
         SecaoDeAvaliacao(turno = turno, liberaEm = liberaEm.takeUnless { liberacaoPassou }, aoAbrirAvaliacao = aoAbrirAvaliacao)
 
-        // Com a presença confirmada ou a saída registrada, o servidor recusa: o turno viraria falta de quem foi. Chegada pendente ainda cancela.
-        val presencaConfirmada = comprovante?.tipoVerificacao == TipoVerificacaoCheckin.GEOLOCALIZADO ||
-            comprovante?.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_CONFIRMADO
-        val saiu = turno.checkoutEm != null || estadoCheckin?.checkout == StatusCheckout.REGISTRANDO ||
-            estadoCheckin?.checkout == StatusCheckout.NA_FILA || estadoCheckin?.checkout == StatusCheckout.FEITO
-        val podeCancelar = !presencaConfirmada && !saiu &&
+        // Quem já chegou não cancela, como no iPhone (`podeCancelar`) e na web, mesmo com a chegada ainda pendente ou na fila: um toque
+        // viraria falta de quem foi.
+        val chegou = turno.comprovante != null || turno.checkoutEm != null ||
+            (estadoCheckin != null && (checkinFeitoOuNaFila(turno, estadoCheckin) || estadoCheckin.status == StatusCheckin.REGISTRANDO))
+        val podeCancelar = !chegou &&
             (contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta)
         val casaId = turno.contraparteId
         val podeDenunciar = aoDenunciarEstabelecimento != null && casaId != null

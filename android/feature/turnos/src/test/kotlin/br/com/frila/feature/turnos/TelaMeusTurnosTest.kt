@@ -929,9 +929,33 @@ class TelaMeusTurnosTest {
     }
 
     @Test
-    fun `chegada ainda pendente continua podendo cancelar (D41)`() {
+    fun `chegada ainda pendente ja tira o cancelar, como no iPhone e na web (D41)`() {
         mostrar(turnoComCheckinJson("t1", "manual", "pendente"))
 
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sem chegada, cancelar o turno continua (D41)`() {
+        mostrar(turnoComCheckinJson("t1", null, "pendente", checkinEm = null))
+
         compose.onNodeWithText("Cancelar turno").assertExists()
+    }
+
+    @Test
+    fun `chegada guardada na fila tambem tira o cancelar (D41)`() {
+        val fila = br.com.frila.core.rede.FilaDeAcoes(null)
+        fila.enfileirar(
+            br.com.frila.core.rede.AcaoPendente(br.com.frila.core.rede.TipoAcaoPendente.CHECKIN, "conta", "2026-11-01T20:40:00Z", turnoId = "t1"),
+        )
+        val checkin = CheckinViewModel(
+            turnoId = "t1", coordenadaDaVaga = null,
+            servicoTurnos = ServicoTurnos(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("") })),
+            provedorDeLocalizacao = provedorDeLocalizacaoFalso, filaDeAcoes = fila, contaAtual = { "conta" },
+        )
+        assertEquals(StatusCheckin.NA_FILA, checkin.estado.value.status)
+        mostrar(turnoComCheckinJson("t1", null, "pendente", checkinEm = null), checkin)
+
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
     }
 }
