@@ -3,12 +3,16 @@ package br.com.frila.core.rede
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.seguranca.ArmazenamentoDeDispositivo
 import br.com.frila.core.seguranca.ArmazenamentoDeDispositivoEmMemoria
+import io.ktor.client.call.body
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -131,19 +135,26 @@ class ServicoAutenticacao(
     /**
      * Solicita OTP exclusivamente para recuperação/migração de conta existente (`create_user: false`).
      * Nunca cria usuário novo no Supabase Auth.
-     * A resposta é a mesma para qualquer e-mail: todo HTTP 4xx retorna de forma neutra (como na Web), e a pessoa
-     * segue para a tela do código. Só o limite geral de pedidos do aparelho sobe como erro, porque vale para todos.
+     * A resposta é a mesma para qualquer e-mail, como na Web: HTTP 4xx e o limite de envio por e-mail retornam de forma
+     * neutra, e a pessoa segue para a tela do código. Os outros 429 sobem como limite de pedidos.
      */
     suspend fun solicitarOtpRecuperacao(email: String) {
         val resposta = cliente.http.post(cliente.urlCompleta("/auth/v1/otp")) {
             contentType(ContentType.Application.Json)
             setBody(EntrarOtpDto(email = email, createUser = false))
         }
-        try {
-            cliente.corpoOuErro<Unit>(resposta)
-        } catch (erro: ErroDaApi) {
-            if (resposta.status.value !in 400..499 || erro.codigoOriginal == LIMITE_GERAL_DO_AUTH) throw erro
-        }
+        val muitosPedidos = resposta.status == HttpStatusCode.TooManyRequests
+        if (resposta.status.value in 400..499 && (!muitosPedidos || codigoDoAuth(resposta) == LIMITE_POR_EMAIL_DO_AUTH)) return
+        cliente.corpoOuErro<Unit>(resposta)
+    }
+
+    /** O `error_code` do Auth, ou `null` se quem respondeu não foi ele. */
+    private suspend fun codigoDoAuth(resposta: HttpResponse): String? = try {
+        resposta.body<ErroPostgrestDto>().errorCode
+    } catch (cancelamento: CancellationException) {
+        throw cancelamento
+    } catch (_: Exception) {
+        null
     }
 
     suspend fun verificarOtp(email: String, codigo: String): SessaoDto {
@@ -445,8 +456,8 @@ class ServicoAutenticacao(
     }
 
     companion object {
-        /** `error_code` do Auth para pedidos demais do mesmo aparelho. */
-        private const val LIMITE_GERAL_DO_AUTH = "over_request_rate_limit"
+        /** `error_code` do Auth para o limite de envio de e-mail. */
+        private const val LIMITE_POR_EMAIL_DO_AUTH = "over_email_send_rate_limit"
 
         fun extrairEmailDoJwt(jwt: String): String? = runCatching {
             val partes = jwt.split('.')

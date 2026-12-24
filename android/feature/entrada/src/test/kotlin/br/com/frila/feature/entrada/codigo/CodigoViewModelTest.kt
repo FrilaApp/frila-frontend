@@ -340,7 +340,7 @@ class CodigoViewModelTest {
     }
 
     @Test
-    fun `na recuperacao o limite de envio mostra a mesma resposta de qualquer e-mail`() {
+    fun `na recuperacao o reenvio com limite por e-mail segue com o texto neutro`() {
         val enviado = reenviarNaRecuperacao(HttpStatusCode.OK, "{}")
 
         assertEquals(

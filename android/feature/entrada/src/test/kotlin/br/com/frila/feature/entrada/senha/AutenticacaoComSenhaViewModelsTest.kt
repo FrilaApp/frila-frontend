@@ -237,7 +237,7 @@ class AutenticacaoComSenhaViewModelsTest {
     }
 
     @Test
-    fun `na recuperacao o limite de envio avanca com a mesma resposta de qualquer e-mail`() = runBlocking {
+    fun `na recuperacao o limite por e-mail segue para o codigo, e o limite sem identificacao avisa`() = runBlocking {
         fun pedir(status: HttpStatusCode, corpo: String): EstadoRecuperacaoSenha {
             val engine = MockEngine { respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json")) }
             val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave", engine = engine))
@@ -248,7 +248,11 @@ class AutenticacaoComSenhaViewModelsTest {
         val enviado = pedir(HttpStatusCode.OK, "{}")
         assertTrue(enviado.avancarParaCodigo)
         assertEquals(enviado, pedir(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_email_send_rate_limit"}"""))
-        assertEquals(enviado, pedir(HttpStatusCode.TooManyRequests, """{"code":429}"""))
+        listOf("""{"code":429}""", "", "<html>429</html>").forEach { corpo ->
+            val limitado = pedir(HttpStatusCode.TooManyRequests, corpo)
+            assertEquals(corpo, MENSAGEM_LIMITE_DE_CODIGOS, limitado.erro)
+            assertFalse(corpo, limitado.avancarParaCodigo)
+        }
     }
 
     @Test

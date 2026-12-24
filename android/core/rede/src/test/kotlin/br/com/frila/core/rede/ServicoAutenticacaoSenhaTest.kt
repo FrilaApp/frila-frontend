@@ -65,6 +65,30 @@ class ServicoAutenticacaoSenhaTest {
     }
 
     @Test
+    fun `solicitarOtpRecuperacao so avisa a telemetria do que sobe como erro`() = runTest {
+        suspend fun registrados(status: HttpStatusCode, corpo: String): List<String> {
+            val codigos = mutableListOf<String>()
+            val engine = MockEngine { respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json")) }
+            val cliente = ClienteSupabase(
+                "https://frila.supabase.co", "chave-teste", engine = engine,
+                registroDeErros = RegistroDeErroDaApi { codigo, _, _ -> codigos += codigo },
+            )
+            runCatching { ServicoAutenticacao(cliente).solicitarOtpRecuperacao("pessoa@exemplo.test") }
+            return codigos
+        }
+
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.OK, "{}"))
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.UnprocessableEntity, """{"code":422,"error_code":"otp_disabled"}"""))
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.NotFound, """{"code":404,"error_code":"user_not_found"}"""))
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.BadRequest, "{}"))
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_email_send_rate_limit"}"""))
+        assertEquals(
+            listOf("over_request_rate_limit"),
+            registrados(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_request_rate_limit"}"""),
+        )
+    }
+
+    @Test
     fun `entrarComSenha usa autenticar-senha com plataforma android e decodifica autenticado`() = runTest {
         var caminho: String? = null
         var corpo: String? = null
