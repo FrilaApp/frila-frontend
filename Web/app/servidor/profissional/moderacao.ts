@@ -24,10 +24,11 @@ export function protocoloCurto(ocorrenciaId: string): string {
 export type Falha = "relato_curto" | "nao_encontrado" | "sem_sessao" | "conta_suspensa" | "indisponivel";
 export type ResultadoDaDenuncia = { ok: true; protocolo: string } | { ok: false; motivo: Falha };
 
+/** O motivo sai do código da recusa, não só do número: um 404 de função que falta não quer dizer que o alvo deixou de existir. */
 function falha(status: number, erro: { code?: string; details?: string | null } | undefined): Falha {
   if (status === 401) return "sem_sessao";
-  if (status === 403) return "conta_suspensa";
-  if (status === 404) return "nao_encontrado";
+  if (status === 403 && erro?.details === "conta_suspensa") return "conta_suspensa";
+  if (status === 404 && erro?.code === "nao_encontrado") return "nao_encontrado";
   if (status === 422 && erro?.details === "relato") return "relato_curto";
   return "indisponivel";
 }

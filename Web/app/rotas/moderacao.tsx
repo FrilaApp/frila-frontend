@@ -39,8 +39,8 @@ export type TextosDaModeracao = {
   sobreBloquear: string;
   enviando: string;
   denunciaEnviada: string;
-  bloqueioNaoFeito: string;
-  tenteBloquear: string;
+  bloqueioFalhou: Record<"indisponivel" | "conta_suspensa" | "nao_encontrado", string>;
+  bloquearDepois: string;
   bloqueada: string;
   alvoInvalido: string;
   resultado: Record<Exclude<Falha, "sem_sessao">, string>;
@@ -167,6 +167,10 @@ export function TelaDeDenuncia({
   const concluiu = resposta && !resposta.erro;
   const campos = resposta && "campos" in resposta ? resposta.campos : undefined;
   const soFaltaBloquear = Boolean(resposta?.erro && resposta.bloqueioPendente);
+  // A denúncia já foi, e só o bloqueio falhou. O servidor não recusa bloqueio por tamanho de relato: esse caso conta como falha comum.
+  const falhaDoBloqueio = resposta?.erro && resposta.protocolo ? (resposta.erro === "relato_curto" ? "indisponivel" : resposta.erro) : null;
+  // Conta suspensa ou alvo que não existe mais: repetir não adianta. O botão sai, e o formulário da denúncia não volta.
+  const semMaisNadaAFazer = falhaDoBloqueio !== null && falhaDoBloqueio !== "indisponivel";
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
   const { turnos, completa } = !concluiu || resposta.bloqueada ? marcados : SEM_AVISO;
   const avisados = turnos.slice(0, TURNOS_NO_AVISO);
@@ -200,7 +204,7 @@ export function TelaDeDenuncia({
         // Se a denúncia foi e só o bloqueio falhou, as duas frases vão no mesmo aviso: quem só ouve não acha que não denunciou.
         <div key={envios.vez} ref={aviso} tabIndex={-1} role="alert" className="flex flex-col gap-2 font-semibold">
           {resposta.protocolo ? <p>{t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}</p> : null}
-          <p>{resposta.protocolo ? `${t.bloqueioNaoFeito} ${resposta.erro === "indisponivel" ? t.tenteBloquear : t.resultado[resposta.erro]}` : t.resultado[resposta.erro]}</p>
+          <p>{falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : t.resultado[resposta.erro]}</p>
           {campos ? <p>{t.relatoDeNovo}</p> : null}
         </div>
       ) : null}
@@ -228,14 +232,14 @@ export function TelaDeDenuncia({
           {avisados.some((marcado) => marcado.daPraCancelar) ? <p>{t.comoCancelar}</p> : null}
         </section>
       ) : null}
-      {soFaltaBloquear && alvo ? (
+      {semMaisNadaAFazer ? null : soFaltaBloquear && alvo ? (
         <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
           <input type="hidden" name="alvo" value={alvo} />
           <input type="hidden" name="chave" value={chave} />
           <input type="hidden" name="protocolo" value={resposta?.protocolo ?? ""} />
           <input type="hidden" name="intencao" value="bloquear" />
           <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
-            {enviando ? t.enviando : t.soBloquear}
+            {enviando ? t.enviando : falhaDoBloqueio ? t.bloquearDepois : t.soBloquear}
           </button>
         </Form>
       ) : concluiu ? (
