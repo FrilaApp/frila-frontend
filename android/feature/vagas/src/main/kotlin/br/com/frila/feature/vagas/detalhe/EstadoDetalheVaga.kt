@@ -40,6 +40,15 @@ data class EstadoDetalheVaga(
     val enderecoLiberado: Boolean
         get() = (if (detalhe != null) detalhe.enderecoLiberado else vaga.enderecoLiberado) != false
 
+    /** A vaga da lista com o lugar da leitura mais nova, para a tela seguinte dizer o mesmo endereço que esta. */
+    val vagaComOLugarLido: VagaAbertaDto
+        get() = vaga.copy(
+            local = local,
+            regiaoAdministrativa = regiaoAdministrativa,
+            distanciaKm = distanciaKm ?: vaga.distanciaKm,
+            enderecoLiberado = enderecoLiberado,
+        )
+
     /** Modo urgência (RN19): primeiro elegível confirma na hora. Modo seleção: fica pendente. */
     val ehModoUrgencia: Boolean
         get() = vaga.modo == "urgencia"
