@@ -114,6 +114,8 @@ fun TelaDetalheVaga(
     aoNavegarParaVagaEncerrada: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaContaSuspensa: (() -> Unit)? = null,
     aoNavegarParaFuncaoIncompativel: ((VagaAbertaDto) -> Unit)? = null,
+    /** "Denunciar" e "Bloquear" a casa, no fim da tela, longe do botão de candidatar. Quem monta a rota decide o destino. */
+    acoesDeSeguranca: @Composable () -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val estado by viewModel.estado.collectAsStateWithLifecycle()
@@ -348,6 +350,8 @@ fun TelaDetalheVaga(
                     }
                 }
             }
+
+            acoesDeSeguranca()
         }
     }
 }
