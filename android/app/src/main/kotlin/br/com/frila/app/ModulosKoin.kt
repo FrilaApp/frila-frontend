@@ -37,6 +37,7 @@ import br.com.frila.core.rede.FilaDeTelemetria
 import br.com.frila.core.rede.RegistradorDeTelemetria
 import br.com.frila.core.rede.ServicoTelemetria
 import br.com.frila.core.rede.SessaoDaExclusaoMudou
+import br.com.frila.core.rede.SituacaoDaConta
 import br.com.frila.core.rede.contaDaSessaoParaTelemetria
 import kotlinx.coroutines.cancel
 import br.com.frila.core.rede.ClienteSupabase
@@ -551,8 +552,15 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         val coordenadorDeLogout = get<CoordenadorDeLogout>()
         val contaAtual = { contaDaSessaoParaTelemetria(coordenadorDeLogout.obterSessao()) }
         val conta = contaAtual()
+        // O 401 de uma conta já excluída apaga a sessão guardada antes de a conferência rodar: o token do envio fica para ela.
+        var tokenDoEnvio: String? = null
+        val tokenDaConta = { coordenadorDeLogout.obterSessao()?.takeIf { conta != null && contaDaSessaoParaTelemetria(it) == conta }?.accessToken }
         ExclusaoDeContaViewModel(
-            excluir = { servicoPerfil.excluirConta(conta ?: throw SessaoDaExclusaoMudou()) },
+            excluir = {
+                tokenDoEnvio = tokenDaConta()
+                servicoPerfil.excluirConta(conta ?: throw SessaoDaExclusaoMudou())
+            },
+            conferirConta = { (tokenDaConta() ?: tokenDoEnvio)?.let { servicoPerfil.conferirConta(it) } ?: SituacaoDaConta.DESCONHECIDA },
             aoConcluir = { conta?.let(coordenadorDeLogout::encerrarContaExcluida) },
             outraContaNoAparelho = { contaAtual().let { it != null && it != conta } },
             // Só lê, para a tela listar os turnos futuros que a exclusão cancela: do profissional, ou das casas do contratante.

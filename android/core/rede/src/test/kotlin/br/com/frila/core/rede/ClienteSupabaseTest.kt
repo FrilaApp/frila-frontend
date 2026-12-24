@@ -341,6 +341,45 @@ class ClienteSupabaseTest {
     }
 
     @Test
+    fun `conexao que cai no meio pode ter entregado o pedido, e a que nem abriu nao`() = runTest {
+        val casos = listOf(
+            java.io.IOException("unexpected end of stream") to true,
+            HttpRequestTimeoutException("https://frila.supabase.co", 15_000) to true,
+            java.net.ConnectException("recusada") to false,
+            UnknownHostException("frila.supabase.co") to false,
+        )
+        casos.forEach { (causa, podeTerChegado) ->
+            val cliente = clienteCom(MockEngine { throw causa })
+            val erro = runCatching { cliente.http.post(cliente.urlFunction("excluir-conta")) }.exceptionOrNull() as? ErroDaApi
+            assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo, "$causa")
+            assertEquals(podeTerChegado, erro?.podeTerChegado, "$causa")
+        }
+    }
+
+    @Test
+    fun `conferirConta so diz apagada quando o Auth nao acha a pessoa`() = runTest {
+        val casos = listOf(
+            Triple(HttpStatusCode.OK, """{"id":"11111111-1111-4111-8111-111111111111"}""", SituacaoDaConta.ATIVA),
+            Triple(HttpStatusCode.Forbidden, """{"code":403,"error_code":"user_not_found","msg":"x"}""", SituacaoDaConta.APAGADA),
+            Triple(HttpStatusCode.Forbidden, """{"code":403,"error_code":"session_not_found","msg":"x"}""", SituacaoDaConta.DESCONHECIDA),
+            Triple(HttpStatusCode.Forbidden, """{"code":403,"error_code":"bad_jwt","msg":"x"}""", SituacaoDaConta.DESCONHECIDA),
+            Triple(HttpStatusCode.InternalServerError, "<html>", SituacaoDaConta.DESCONHECIDA),
+        )
+        casos.forEach { (status, corpo, esperada) ->
+            var autorizacao: String? = null
+            val cliente = clienteCom(
+                MockEngine { pedido ->
+                    autorizacao = pedido.headers[HttpHeaders.Authorization]
+                    respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json"))
+                },
+            )
+            assertEquals(esperada, cliente.conferirConta("token-do-envio"), corpo)
+            assertEquals("Bearer token-do-envio", autorizacao)
+        }
+        assertEquals(SituacaoDaConta.DESCONHECIDA, clienteCom(MockEngine { throw UnknownHostException("x") }).conferirConta("t"))
+    }
+
+    @Test
     fun `falha de conectividade tambem e retentada em GET - esgota as tentativas e converte em SEM_REDE`() = runTest {
         val tentativas = AtomicInteger(0)
         val engine = MockEngine {
