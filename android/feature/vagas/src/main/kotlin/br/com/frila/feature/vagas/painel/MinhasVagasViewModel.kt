@@ -83,6 +83,10 @@ data class ItemMinhaVaga(
     val buscaEncerrada: Boolean = false,
     /** Ainda há lugar em oferta, pela conta do servidor (`posicoes_abertas`), e quem abriu a tela sabe parar a busca. */
     val podePararDeProcurar: Boolean = false,
+    /** O turno começou, ainda não acabou, há gente nele e nenhum lugar é mais oferecido. */
+    val emAndamento: Boolean = false,
+    /** A frase da vaga, ou dos lugares vazios dela, que ninguém mais consegue pegar; `null` se ainda há oferta. */
+    val foraDeOferta: String? = null,
 )
 
 /**
@@ -456,7 +460,12 @@ class MinhasVagasViewModel(
     private fun VagaNoPainelDto.paraItem(agora: Instant): ItemMinhaVaga {
         val inicio = lerInstante(vaga.inicioEm)
         val fim = lerInstante(vaga.fimEm)
-        val secao = classificarVaga(estado, inicio, fim, alertaVagaVazia, agora, zona)
+        val ocupadas = posicoes.count { it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA }
+        val total = posicoes.count { it.estado != POSICAO_CANCELADA }
+        val fora = foraDeOferta(inicio, fim, ocupadas, agora)
+        // Pedir atenção para um lugar que ninguém consegue pegar não ajuda; e a vaga sem ninguém e sem oferta acabou.
+        val alerta = alertaVagaVazia && !fora && buscaEncerradaEm == null
+        val secao = if (fora && ocupadas == 0) SecaoMinhasVagas.ENCERRADAS else classificarVaga(estado, inicio, fim, alerta, agora, zona)
         return ItemMinhaVaga(
             id = vaga.id,
             funcao = vaga.funcao,
@@ -466,10 +475,11 @@ class MinhasVagasViewModel(
             valorCentavos = vaga.valorCentavos,
             selecao = modo == MODO_SELECAO,
             oculta = oculta,
-            alertaVagaVazia = alertaVagaVazia,
+            alertaVagaVazia = alerta,
             candidatosPendentes = candidatosPendentes,
-            totalPosicoes = posicoes.size,
-            confirmadas = posicoes.count { it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA },
+            // Quem parou de procurar fechou os lugares vazios: eles saem da conta ("1 de 1 confirmada").
+            totalPosicoes = if (buscaEncerradaEm != null && total > 0) total else posicoes.size,
+            confirmadas = ocupadas,
             posicoesAbertas = posicoes.count { it.estado == POSICAO_ABERTA },
             emAtraso = posicoes.count { it.emAtraso },
             secao = secao,
@@ -485,6 +495,9 @@ class MinhasVagasViewModel(
             podeRepublicar = inicio != null && fim != null &&
                 (estado == VAGA_ENCERRADA || estado == VAGA_CANCELADA || !fim.isAfter(agora)),
             republicavelEmUrgencia = (republicavelEmUrgencia ?: 0).coerceAtLeast(0),
+            emAndamento = (estado == VAGA_PREENCHIDA || fora) && ocupadas > 0 && inicio != null && fim != null &&
+                !agora.isBefore(inicio) && agora.isBefore(fim),
+            foraDeOferta = fraseForaDeOferta(fora, ocupadas, total),
             buscaEncerrada = buscaEncerradaEm != null && estado != VAGA_CANCELADA,
             podePararDeProcurar = pararDeProcurar != null && buscaEncerradaEm == null && (posicoesAbertas ?: 0) > 0,
         )
@@ -496,11 +509,13 @@ class MinhasVagasViewModel(
         private const val MODO_SELECAO = "selecao"
         private const val ORIGEM_CHAMADA_DIRETA = "chamada_direta"
         private const val VAGA_PUBLICADA = "publicada"
+        private const val VAGA_PREENCHIDA = "preenchida"
         private const val VAGA_ENCERRADA = "encerrada"
         private const val VAGA_CANCELADA = "cancelada"
         private const val POSICAO_ABERTA = "aberta"
         private const val POSICAO_CONFIRMADA = "confirmada"
         private const val POSICAO_CUMPRIDA = "cumprida"
+        private const val POSICAO_CANCELADA = "cancelada"
         private const val PRESENCA_VERIFICADA = "verificado"
     }
 }

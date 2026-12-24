@@ -342,7 +342,7 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas, recusa: R
     val cores = FrilaTema.cores
     val aoVerCandidatos = acoes.aoVerCandidatos
     val aoAcompanharTurno = acoes.aoAcompanharTurno
-    val temSelo = item.recemPublicada || item.oculta || item.selecao || item.comecaEm != null
+    val temSelo = item.recemPublicada || item.oculta || item.selecao || item.comecaEm != null || item.emAndamento
     CartaoFrila(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco)) {
             if (temSelo) {
@@ -351,6 +351,7 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas, recusa: R
                     verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                 ) {
                     item.comecaEm?.let { SeloDeStatus(texto = textoDoInicio(it), estilo = EstiloDoSelo.URGENCIA) }
+                    if (item.emAndamento) SeloDeStatus(texto = TextosMinhasVagas.EM_ANDAMENTO, estilo = EstiloDoSelo.ANDAMENTO)
                     if (item.recemPublicada) SeloDeStatus(texto = TextosMinhasVagas.RECEM_PUBLICADA, estilo = EstiloDoSelo.CONFIRMADO)
                     if (item.oculta) SeloDeStatus(texto = TextosMinhasVagas.OCULTA, estilo = EstiloDoSelo.ENCERRADO)
                     if (item.selecao) SeloDeStatus(texto = TextosMinhasVagas.MODO_SELECAO, estilo = EstiloDoSelo.CONTORNO)
@@ -368,6 +369,14 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas, recusa: R
                 if (it.semVolta && item.podePararDeProcurar) {
                     Text(text = TextosPararDeProcurar.PODE_PARAR, style = FrilaTipo.corpo, color = cores.tinta)
                 }
+            }
+            item.foraDeOferta?.let {
+                Text(
+                    text = it,
+                    style = FrilaTipo.corpo,
+                    color = cores.tinta,
+                    modifier = Modifier.testTag("fora-de-oferta-${item.id}"),
+                )
             }
             if (item.buscaEncerrada) {
                 Text(
