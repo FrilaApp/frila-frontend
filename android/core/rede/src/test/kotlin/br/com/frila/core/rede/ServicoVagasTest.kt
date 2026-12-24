@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -540,6 +541,28 @@ class ServicoVagasTest {
         assertEquals(null, vaga.posicoes[1].profissional)
         assertEquals(true, vaga.posicoes[2].cancelamento?.falta)
         assertEquals("profissional", vaga.posicoes[2].cancelamento?.causa)
+        assertEquals("Imprevisto", vaga.posicoes[2].cancelamento?.motivo)
+    }
+
+    @Test
+    fun `a casa nunca recebe o motivo de saude, nem o detalhe dele, do servidor, do que estiver guardado ou de uma copia`() = runTest {
+        for (antigo in listOf("Problema de saúde", "Problema de saúde: Febre desde ontem", "  problema de saude : gripe")) {
+            val servico = servicoQueResponde(HttpStatusCode.OK, painelJson.replace("\"motivo\":\"Imprevisto\"", "\"motivo\":\"$antigo\"")) { }
+
+            val doServidor = servico.painelEstabelecimento("est-1", java.time.Instant.EPOCH, java.time.Instant.EPOCH).getOrThrow()
+                .vagas.single().posicoes[2].cancelamento!!
+            val guardado = ClienteSupabase.jsonFrila.decodeFromString(
+                CancelamentoDaPosicaoDto.serializer(),
+                """{"causa":"profissional","falta":true,"motivo":"$antigo","cancelada_em":"2026-11-12T10:00:00Z"}""",
+            )
+
+            for (cancelamento in listOf(doServidor, guardado, guardado.copy(motivo = antigo))) {
+                assertEquals("Imprevisto pessoal", cancelamento.motivo, antigo)
+                // Nem num log que imprima o objeto, nem no que se grave a partir dele.
+                val escrito = "$cancelamento ${ClienteSupabase.jsonFrila.encodeToString(CancelamentoDaPosicaoDto.serializer(), cancelamento)}"
+                for (dado in listOf("sa\u00fade", "saude", "Febre", "gripe")) assertFalse(escrito.contains(dado, ignoreCase = true), escrito)
+            }
+        }
     }
 
     @Test
