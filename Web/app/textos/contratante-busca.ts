@@ -43,6 +43,11 @@ export const contratanteBusca = {
   chamada: {
     titulo: "Termos da chamada",
     explicacao: "Os mesmos termos vão para quem você chamar. Cada chamada cria um trabalho para uma pessoa, no endereço da casa.",
+    // Chamar mais alguém para uma vaga que já existe: os termos são os dela, e só o recado vai junto.
+    paraAVaga: "Você está chamando para esta vaga: {vaga}. O horário, o valor e as condições são os dela, e nenhuma vaga nova é criada.",
+    vagaSemLer: "Não deu para abrir a vaga agora, e chamar por aqui criaria outra vaga. Tente de novo em instantes.",
+    vagaNaoAceita: "A vaga que você abriu não aceita mais chamadas. Se você chamar alguém por aqui, uma vaga nova é criada.",
+    tentarDeNovo: "Tentar de novo",
     valor: "Valor total (R$)",
     ajudaDoValor: "O total fechado que o profissional recebe pelo trabalho. Por exemplo: 150 ou 150,50.",
     total: "Confirmo que este é o valor total fechado que o profissional recebe pelo trabalho.",
@@ -72,7 +77,8 @@ export const contratanteBusca = {
       responsavel: "Em Responsável no local, escreva só o nome, sem telefone, e-mail, link, @ ou Pix.",
       recado: "O recado deve ter até 300 caracteres, sem contato nem termos que não podem ser publicados.",
       total: "Para enviar, confirme que este é o valor total.",
-      ja_aberta: "Você já tem uma chamada aberta para este profissional.",
+      // O servidor responde igual nos dois casos, e quem saiu da vaga não é chamado de novo para ela.
+      ja_aberta: "Este profissional já foi chamado para esta vaga ou tem uma chamada sua em aberto. Escolha outra pessoa.",
       recorrencia: "Falta confirmar o aviso da chamada recorrente.",
       indisponivel_para_chamada: "Este profissional não está disponível para esta chamada.",
       antecedencia: "Para enviar, o início precisa ser daqui a 2 horas ou mais (ou a antecedência que o profissional pede).",

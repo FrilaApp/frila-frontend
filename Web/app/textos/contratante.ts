@@ -33,6 +33,19 @@ export const contratante = {
       recusada: "{nomes} recusou a chamada.",
       expirada: "{nomes} não respondeu a tempo.",
       cancelada: "A chamada para {nomes} foi cancelada.",
+      // Quem aceitou e depois saiu, pela causa que o servidor informa. O nome fica na lista de lugares.
+      // "A pessoa saiu do turno" e `chameOuPublique` são os mesmos do aviso que o celular da casa recebe.
+      saiu: {
+        profissional: "A pessoa saiu do turno.",
+        estabelecimento: "A casa tirou a pessoa deste turno.",
+        reabertura_por_atraso: "A pessoa não chegou, e a casa reabriu a vaga.",
+        no_show_sem_checkin: "A pessoa não registrou a chegada.",
+        outro: "A pessoa saiu do turno.",
+      },
+      chameOuPublique: "Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.",
+      // A menos de 2 horas do início o servidor não aceita chamada nova; perto do fim, nem publicar.
+      publique: "Ninguém está vendo esta vaga. Publique para todos: já não dá tempo de chamar outra pessoa.",
+      ninguemVe: "Ninguém está vendo esta vaga, e já não dá tempo de chamar nem de publicar.",
       semNinguem: "Ninguém confirmado.",
       explicacao: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.",
     },

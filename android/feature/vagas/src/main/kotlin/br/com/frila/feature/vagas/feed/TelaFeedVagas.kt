@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
@@ -360,6 +362,19 @@ internal const val TEXTO_CARREGANDO_MAIS = "Carregando mais vagas"
 internal const val TAG_CARREGAR_MAIS = "feed-carregar-mais"
 internal const val TAG_CARREGANDO_MAIS = "feed-carregando-mais"
 
+/** A faixa escolhida em tinta e o resto da barra em borda: com as cores padrão do Material, a barra ficava inteira preta (T49). */
+@Composable
+internal fun coresDaFaixaDeValor(): SliderColors {
+    val cores = FrilaTema.cores
+    return SliderDefaults.colors(
+        thumbColor = cores.tinta,
+        activeTrackColor = cores.tinta,
+        activeTickColor = cores.borda,
+        inactiveTrackColor = cores.borda,
+        inactiveTickColor = cores.tintaSuave,
+    )
+}
+
 /** Folha dos filtros adicionais do RF05/RF10/RN01. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -402,6 +417,7 @@ fun FiltrosAvancadosVagas(
                 },
                 valueRange = FaixaRemuneracaoHora.LIMITE_MINIMO..FaixaRemuneracaoHora.LIMITE_MAXIMO,
                 steps = 25,
+                colors = coresDaFaixaDeValor(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
