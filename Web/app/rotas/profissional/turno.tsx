@@ -44,6 +44,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       casa: turno.contraparte.nome,
       casaId: turno.contraparte.id,
       periodo: formatarPeriodo(turno.vaga.inicio_em, turno.vaga.fim_em),
+      fim: turno.vaga.fim_em,
       local: `${turno.vaga.local} · ${turno.vaga.regiao_administrativa}`,
       valor: formatarValor(turno.valor_acordado_centavos),
       estado: turno.estado ?? null,
@@ -154,15 +155,20 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   const enviando = useNavigation().state !== "idle";
   const presenca = actionData && "presenca" in actionData ? actionData.presenca : undefined;
   // Com a tela parada além do prazo, a casa já não consegue gerar o código, e quem espera na porta precisa do botão.
-  const [vencida, setVencida] = useState<typeof actionData>();
+  const [respostaVencida, setRespostaVencida] = useState<typeof actionData>();
+  const fim = turno?.fim;
   useEffect(() => {
     if (presenca !== "chegada") return;
-    const espera = setTimeout(() => setVencida(actionData), CHEGADA_LIBERA_O_CODIGO_MS);
+    const espera = setTimeout(() => {
+      // Depois do fim o servidor não aceita chegada: o botão só daria erro.
+      if (!fim || Date.now() <= Date.parse(fim)) setRespostaVencida(actionData);
+    }, CHEGADA_LIBERA_O_CODIGO_MS);
     return () => clearTimeout(espera);
-  }, [actionData, presenca]);
+  }, [actionData, presenca, fim]);
+  const chegadaVencida = presenca === "chegada" && respostaVencida === actionData;
   // Ou o servidor acabou de dizer que a casa já pode gerar o código, ou o código está bloqueado por tentativas, e aí só
   // esperar ou a casa confirmar.
-  const chegarDeNovoNaoResolve = (presenca === "chegada" && vencida !== actionData) || presenca === "codigo_bloqueado";
+  const chegarDeNovoNaoResolve = (presenca === "chegada" && !chegadaVencida) || presenca === "codigo_bloqueado";
   // O erro do código fica junto do campo, que no celular está quase uma tela abaixo do topo.
   const erroDoCodigo = turno?.precisaDoCodigo && (presenca === "codigo_invalido" || presenca === "codigo_bloqueado") ? t.presenca[presenca] : null;
   return (
@@ -178,7 +184,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold">{turno.funcao}</h1>
-          {erroDoCodigo ? null : presenca ? (
+          {erroDoCodigo || chegadaVencida ? null : presenca ? (
             <p role="status" className="font-semibold">
               {t.presenca[presenca]}
             </p>
@@ -271,8 +277,8 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                   <input type="hidden" name="intencao" value="chegar" />
                   <input type="hidden" name="de_novo" value="sim" />
                   <input type="hidden" name="turno_id" value={turno.id} />
-                  <p id="ajuda-da-nova-chegada" className="text-sm">
-                    {t.ajudaDaNovaChegada}
+                  <p id="ajuda-da-nova-chegada" role={chegadaVencida ? "status" : undefined} className={chegadaVencida ? "font-semibold" : "text-sm"}>
+                    {chegadaVencida ? t.chegadaVencida : t.ajudaDaNovaChegada}
                   </p>
                   <button type="submit" disabled={enviando} aria-describedby="ajuda-da-nova-chegada" className={classeDoBotaoSecundario}>
                     {enviando ? t.enviando : t.chegarDeNovo}

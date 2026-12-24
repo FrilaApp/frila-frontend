@@ -177,6 +177,8 @@ export const profissional = {
     confirmarPresenca: "Confirmar presença",
     semCodigo: "Sem localização ou sem o código? Peça à casa para confirmar a sua presença.",
     ajudaDaNovaChegada: "Tocou em Cheguei longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código.",
+    // A casa pode ter gerado o código antes do prazo, e aí ele ainda vale.
+    chegadaVencida: "Passaram 15 minutos desde a chegada. Se a casa ainda não gerou o código, registre a chegada de novo, já no local, ou peça à casa para confirmar a sua presença.",
     chegarDeNovo: "Registrar a chegada de novo",
     encerrar: "Encerrar o turno",
     regraDoEncerrar: "Registra a sua saída agora. Não dá para desfazer.",
@@ -246,7 +248,7 @@ export const profissional = {
     semPerfil: "O seu perfil de profissional ainda não foi criado. Crie o perfil para continuar.",
     resultado: {
       salvo: "Perfil salvo.",
-      campo_recusado: "Esse texto não pode ser publicado. Tire telefone, e-mail, link, @ ou Pix e tente de novo.",
+      campo_recusado: "Esse texto não pode ser publicado. Tire telefone, e-mail, link, @, Pix e termos que não podem ser publicados, e tente de novo.",
       longo_demais: "Texto longo demais. Encurte e tente de novo.",
       recurso_desligado: "Esta parte do perfil ainda não está disponível.",
       indisponivel: "Não deu para salvar agora. Tente de novo em instantes.",

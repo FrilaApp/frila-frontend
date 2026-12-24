@@ -12,11 +12,17 @@ vi.mock("cloudflare:workers", () => ({ env: { WEB_LIGADA: "1" } }));
 const t = textos.entrar.contaExcluida;
 const pedido = (cookie = "", endereco = "/entrar") => new Request(`https://frilabr.com/app${endereco}`, { headers: { Cookie: cookie } });
 
-/** O que o navegador guarda da resposta da exclusão. */
-const guardado = (turnos?: number) => {
-  const linha = cabecalhosDaContaExcluida(pedido(), turnos).getSetCookie().find((cookie) => cookie.includes("frila-excluida"));
-  expect(linha).toMatch(/^__Host-frila-excluida=\d+; Path=\/; Max-Age=120; HttpOnly; SameSite=Lax; Secure$/);
-  return linha?.split(";")[0] ?? "";
+/** O que o navegador guarda das respostas da exclusão, na ordem em que chegam. */
+const guardado = (...respostas: Array<number | undefined>) => {
+  const potes = new Map<string, string>();
+  for (const turnos of respostas) {
+    for (const linha of cabecalhosDaContaExcluida(pedido(), turnos).getSetCookie().filter((cookie) => cookie.includes("frila-excluida"))) {
+      expect(linha).toMatch(/^__Host-frila-excluida(-turnos)?=\d+; Path=\/; Max-Age=120; HttpOnly; SameSite=Lax; Secure$/);
+      const [nome = "", valor = ""] = (linha.split(";")[0] ?? "").split("=");
+      potes.set(nome, valor);
+    }
+  }
+  return [...potes].map((par) => par.join("=")).join("; ");
 };
 
 async function entrada(request: Request, actionData?: unknown) {
@@ -32,7 +38,9 @@ it("diz que a conta foi excluída, quantos turnos caíram e o que fica; o aviso 
   const { html, grava } = await entrada(pedido(guardado(3)));
   expect(html).toContain(t.titulo);
   expect(html).toContain(`Turnos cancelados: 3. ${t.corpo}`);
-  expect(grava).toMatch(/^__Host-frila-excluida=; .*Max-Age=0/);
+  // Os dois saem: quem excluir outra conta depois não pode ler a contagem desta.
+  expect(grava).toMatch(/__Host-frila-excluida=; [^,]*Max-Age=0/);
+  expect(grava).toMatch(/__Host-frila-excluida-turnos=; [^,]*Max-Age=0/);
   expect((await entrada(pedido(guardado(3)), { passo: "email", email: "", erro: "senha_invalida" })).html).not.toContain(t.titulo);
 });
 
@@ -44,8 +52,14 @@ it("sem turno cancelado, ou sem o servidor dizer, não mostra número", async ()
   }
 });
 
+it("envio duplo: a segunda resposta diz zero e não apaga a contagem da primeira", async () => {
+  for (const respostas of [[3, 0], [3, undefined], [0, 3]]) {
+    expect((await entrada(pedido(guardado(...respostas)))).html).toContain("Turnos cancelados: 3.");
+  }
+});
+
 it("um link não consegue dizer que a conta foi excluída, nem um cookie torto", async () => {
-  for (const request of [pedido("", "/entrar?excluida=3&sessao=excluida"), pedido("__Host-frila-excluida=<b>"), pedido("frila-excluida=3"), pedido("__Host-frila-excluida=")]) {
+  for (const request of [pedido("", "/entrar?excluida=3&sessao=excluida"), pedido("__Host-frila-excluida=<b>"), pedido("frila-excluida=3"), pedido("__Host-frila-excluida-turnos=3"), pedido("__Host-frila-excluida=")]) {
     const { html, grava } = await entrada(request);
     expect(html).not.toContain(t.titulo);
     expect(grava).toBeNull();
