@@ -395,11 +395,11 @@ private fun CartaoDoTurno(
                     aoExibirComprovante = aoExibirComprovante,
                     destaque = !aCaminhoOferecido,
                 )
-                SecaoDeCheckout(turno = turno, viewModel = viewModel, agora = relogio(), destaque = !aCaminhoOferecido && !presencaPendente)
+                SecaoDeCheckout(turno = turno, viewModel = viewModel, relogio = relogio, esperar = esperar, destaque = !aCaminhoOferecido && !presencaPendente)
             }
             // Turno finalizado não exibe check-in nem cancelamento. L1-4: o check-out ainda vale até 60 min depois do fim.
             is EstadoContagemRegressiva.TurnoFinalizado -> if (viewModel != null) {
-                SecaoDeCheckout(turno = turno, viewModel = viewModel, agora = relogio(), destaque = !presencaPendente)
+                SecaoDeCheckout(turno = turno, viewModel = viewModel, relogio = relogio, esperar = esperar, destaque = !presencaPendente)
             }
             null -> Unit
         }

@@ -7,6 +7,10 @@ import java.time.format.DateTimeFormatter
 /** Textos do check-out e da confirmação por código do profissional (tela provisória; o iOS ainda espera o desenho). */
 object TextosCheckoutECodigo {
     const val BOTAO_CHECKOUT = "Fazer check-out"
+    const val CONFIRMAR_CHECKOUT_TITULO = "Fazer o check-out agora?"
+    const val CONFIRMAR_CHECKOUT_MENSAGEM = "Faça só quando terminar o trabalho. Depois de registrado, não dá para desfazer."
+    const val CONFIRMAR_CHECKOUT = "Confirmar check-out"
+    const val CONFIRMAR_CHECKOUT_VOLTAR = "Voltar"
     const val CHECKOUT_REGISTRANDO = "Registrando o check-out…"
     /** Quando ainda não se sabe a hora do check-out (feito agora neste aparelho, antes de a lista voltar do servidor). */
     const val CHECKOUT_FEITO = "Check-out registrado"

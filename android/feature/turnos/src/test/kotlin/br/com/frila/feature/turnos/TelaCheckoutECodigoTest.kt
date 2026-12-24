@@ -60,6 +60,7 @@ class TelaCheckoutECodigoTest {
         override fun isGpsAtivado(): Boolean = false
     }
 
+    private val antesDoInicio = Instant.parse("2026-11-01T20:30:00Z")
     private val noMeioDoTurno = Instant.parse("2026-11-01T23:00:00Z")
     private val logoDepoisDoFim = Instant.parse("2026-11-02T03:30:00Z")
     private val passouDaJanelaDoCheckout = Instant.parse("2026-11-02T04:10:00Z")
@@ -108,6 +109,8 @@ class TelaCheckoutECodigoTest {
         statusDoCheckout: HttpStatusCode = HttpStatusCode.OK,
         corpoDoCheckout: String = registroJson,
         validacao: ValidacaoDoCodigoViewModel? = null,
+        relogio: () -> Instant = { agora },
+        esperar: suspend (Long) -> Unit = { kotlinx.coroutines.awaitCancellation() },
     ): Rede {
         val meusTurnos = MeusTurnosViewModel(
             servicoTurnos = ServicoTurnos(
@@ -137,7 +140,8 @@ class TelaCheckoutECodigoTest {
                                 )
                             }
                         },
-                        relogio = { agora },
+                        relogio = relogio,
+                        esperar = esperar,
                     )
                 }
             }
@@ -156,9 +160,45 @@ class TelaCheckoutECodigoTest {
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo()
             .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).performClick()
 
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT_MENSAGEM).assertIsDisplayed()
+        assertEquals("o toque sozinho não registra nada", emptyList<String>(), rede.caminhos)
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
+
         compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CHECKOUT_FEITO) > 0 }
         assertEquals(listOf("/rest/v1/rpc/fazer_checkout"), rede.caminhos)
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+    }
+
+    @Test
+    fun `voltar na confirmacao nao registra nada e o botao continua`() {
+        val rede = montar(turnoJson(), noMeioDoTurno)
+
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().performClick()
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT_VOLTAR).performClick()
+
+        assertEquals(0, contar(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT))
+        assertEquals(emptyList<String>(), rede.caminhos)
+        compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `antes do inicio nao ha check-out e ele aparece sozinho na hora, com a tela aberta`() {
+        var hora = antesDoInicio
+        val pedidas = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val chegouAHora = kotlinx.coroutines.CompletableDeferred<Unit>()
+        montar(
+            turnoJson(checkinEm = "2026-11-01T20:20:00Z"), antesDoInicio,
+            relogio = { hora },
+            esperar = { ms -> pedidas += ms; chegouAHora.await() },
+        )
+
+        assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CHECKOUT))
+        assertEquals(listOf(30 * 60 * 1000L), pedidas)
+
+        hora = Instant.parse("2026-11-01T21:00:00Z")
+        chegouAHora.complete(Unit)
+
+        compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.BOTAO_CHECKOUT) > 0 }
     }
 
     @Test
@@ -206,6 +246,7 @@ class TelaCheckoutECodigoTest {
         )
 
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT).performScrollTo().performClick()
+        compose.onNodeWithText(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT).performClick()
 
         compose.waitUntil(5_000) { contar(TextosCheckoutECodigo.CHECKOUT_FORA_DA_JANELA) > 0 }
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT_TENTAR_DE_NOVO).performScrollTo()
