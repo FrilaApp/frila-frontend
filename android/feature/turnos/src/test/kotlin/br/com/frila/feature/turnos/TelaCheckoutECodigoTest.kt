@@ -56,7 +56,7 @@ class TelaCheckoutECodigoTest {
 
     private val semLocalizacao = object : ProvedorDeLocalizacao {
         override suspend fun obterCoordenadaAtual(): Coordenada? = null
-        override fun temPermissaoDeLocalizacao(): Boolean = false
+        override fun temPermissaoDeLocalizacao(): Boolean = true
         override fun isGpsAtivado(): Boolean = false
     }
 
@@ -313,8 +313,29 @@ class TelaCheckoutECodigoTest {
     }
 
     @Test
+    fun `com o check-in pendente da para registrar a chegada de novo, e sem localizacao nada e enviado (D22)`() {
+        val rede = montar(manualPendente, noMeioDoTurno, validacao = validacao(Envios()))
+        compose.onNodeWithText(TextosCheckin.NOVA_CHEGADA_AJUDA).performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText(TextosCheckin.BOTAO_NOVA_CHEGADA).performScrollTo()
+            .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).performClick()
+
+        compose.waitUntil(5_000) { contar(TextosCheckin.NOVA_CHEGADA_SEM_LOCALIZACAO) > 0 }
+        assertEquals(emptyList<String>(), rede.caminhos)
+        compose.onNodeWithText(TextosCheckin.BOTAO_NOVA_CHEGADA).performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun `depois do fim do turno nao ha nova chegada, que o servidor recusaria`() {
+        montar(manualPendente, logoDepoisDoFim, validacao = validacao(Envios()))
+
+        assertEquals(0, contar(TextosCheckin.BOTAO_NOVA_CHEGADA))
+    }
+
+    @Test
     fun `sem a confirmacao por codigo ligada a tela e a de antes, sem campo`() {
         montar(manualPendente, noMeioDoTurno, validacao = null)
+        assertEquals(0, contar(TextosCheckin.BOTAO_NOVA_CHEGADA))
 
         assertEquals(0, contar(TextosCheckoutECodigo.BOTAO_CONFIRMAR_CODIGO))
         assertEquals(0, compose.onAllNodesWithTag("campo-do-codigo").fetchSemanticsNodes().size)

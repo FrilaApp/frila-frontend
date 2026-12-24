@@ -15,6 +15,8 @@ enum class DialogoDefensivoLocalizacao {
     GPS_DESLIGADO,
     /** A leitura veio com erro acima de 100 m: não prova presença (como o `.semGPS(.imprecisa)` do iOS). */
     LEITURA_IMPRECISA,
+    /** O GPS mediu mais de 200 m até o endereço (o `.semGPS(.longe)` do iOS); os metros vão em [EstadoCheckin.distanciaLonge]. */
+    LONGE_DO_LOCAL,
 }
 
 /** Status do check-out de um turno (RF13/RN11/RN22): sem localização ele segue com `distancia_m` nulo, nunca trava. */
@@ -37,4 +39,11 @@ data class EstadoCheckin(
     /** A6.2: o servidor recusou de vez o que estava na fila; o envio não se repete até um novo toque. */
     val avisoCheckin: String? = null,
     val avisoCheckout: String? = null,
+    /** Metros até o endereço, só com [DialogoDefensivoLocalizacao.LONGE_DO_LOCAL] aberto. */
+    val distanciaLonge: Int? = null,
+    /** Registrar a chegada de novo, com o check-in ainda pendente: em voo, e o que dizer junto ao botão. */
+    val registrandoDeNovo: Boolean = false,
+    val avisoDaNovaChegada: AvisoDaNovaChegada? = null,
 )
+
+data class AvisoDaNovaChegada(val texto: String, val ehErro: Boolean)
