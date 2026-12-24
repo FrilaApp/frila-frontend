@@ -91,6 +91,17 @@ function ehSessaoValida(valor: unknown): valor is Sessao {
   );
 }
 
+/**
+ * O 429 do Auth serve a limites diferentes. Só o de 1 código por minuto prova que este e-mail acabou de receber um, e só a
+ * frase o distingue do limite geral de e-mails: os dois têm o mesmo `error_code`. Devolve quantos segundos faltam.
+ */
+function esperaDoCodigoJaEnviado(erro: unknown): number | undefined {
+  const { error_code, msg } = (erro && typeof erro === "object" ? erro : {}) as { error_code?: unknown; msg?: unknown };
+  if (error_code !== "over_email_send_rate_limit" || typeof msg !== "string") return undefined;
+  const segundos = /only request this after (\d{1,4}) seconds?/i.exec(msg)?.[1];
+  return segundos === undefined ? undefined : Math.max(1, Number(segundos));
+}
+
 export function criarAuth(
   ambiente: AmbienteDoSupabase,
   opcoes: { fetch?: typeof fetch; prazoMs?: number; documentoLigado?: boolean; chavesIp?: ChavesDoIp } = {},
@@ -195,23 +206,28 @@ export function criarAuth(
 
   return {
     documentoLigado: opcoes.documentoLigado === true,
-    /** Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). */
+    /**
+     * Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). `jaEnviado`: o limite veio porque
+     * este e-mail recebeu um código há menos de 1 minuto; o número é quanto falta para poder pedir outro.
+     */
     async pedirCodigo(
       email: string,
       opcoesCodigo: { criarUsuario?: boolean } = {},
-    ): Promise<{ ok: true } | { ok: false; motivo: "limite" | "indisponivel" }> {
+    ): Promise<{ ok: true } | { ok: false; motivo: "limite" | "indisponivel"; jaEnviado?: number }> {
       try {
         if (opcoesCodigo.criarUsuario === false) {
           const recuperacao = await pedirCodigoRecuperacao(email);
           if (recuperacao.ok) return { ok: true };
           return { ok: false, motivo: recuperacao.motivo };
         }
-        const { response } = await auth.POST("/otp", {
+        const { response, error } = await auth.POST("/otp", {
           body: { email, create_user: opcoesCodigo.criarUsuario ?? true } as { email: string },
           signal: prazo(),
         });
         if (response.ok) return { ok: true };
-        return { ok: false, motivo: response.status === 429 ? "limite" : "indisponivel" };
+        if (response.status !== 429) return { ok: false, motivo: "indisponivel" };
+        const jaEnviado = esperaDoCodigoJaEnviado(error);
+        return { ok: false, motivo: "limite", ...(jaEnviado !== undefined ? { jaEnviado } : {}) };
       } catch {
         return { ok: false, motivo: "indisponivel" };
       }
