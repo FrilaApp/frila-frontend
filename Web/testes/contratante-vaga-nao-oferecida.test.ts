@@ -5,7 +5,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub } from "react-router";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import Painel, { loader as carregarPainel } from "../app/rotas/contratante/painel";
 import VagaDaCasa, { loader as carregarVaga } from "../app/rotas/contratante/vaga";
@@ -13,7 +13,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
 
 const VAGA = "b027f000-0000-4000-8000-0000000000d1";
 const FRASE = "Esta vaga não está mais sendo oferecida.";
@@ -28,9 +28,9 @@ const QUEM_FALTOU = lugar("cancelada", "Bia", "reabertura_por_atraso");
 const daqui = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
 
 /** O painel e a vaga de um turno que começou há `comecou` horas e acaba daqui a `acaba`, só com o texto. */
-async function telas(posicoes: unknown[], comecou: number, acaba: number, origem?: string, estado = "publicada") {
+async function telas(posicoes: unknown[], comecou: number, acaba: number, origem?: string, estado = "publicada", emOferta?: number) {
   const vaga = { id: VAGA, funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: daqui(-comecou), fim_em: daqui(acaba), valor_centavos: 15000, origem };
-  const vagas = [{ vaga, modo: "urgencia", estado, oculta: false, alerta_vaga_vazia: true, candidatos_pendentes: 0, posicoes }];
+  const vagas = [{ vaga, modo: "urgencia", estado, oculta: false, alerta_vaga_vazia: true, candidatos_pendentes: 0, posicoes, ...(emOferta === undefined ? {} : { posicoes_abertas: emOferta }) }];
   api.GET.mockImplementation(async (rota: string) =>
     ok(rota === "/rpc/meus_estabelecimentos" ? [{ id: CASA, nome: "Bar", papel: "administrador" }] : rota === "/rpc/minhas_chamadas" ? { itens: [], proximo_cursor: null } : { estabelecimento_id: CASA, vagas, checkins_pendentes: [] }),
   );
@@ -89,11 +89,12 @@ it("com gente no turno e um lugar vazio: Em andamento, e a frase fica no lugar v
   expect(vazio).not.toContain("Aberta");
 });
 
-it("com gente no turno e o lugar vazio já retirado: a frase aparece mesmo sem o lugar na lista", async () => {
+it("com gente no turno e o lugar vazio já retirado: '1 de 1 confirmados' basta, sem falar de um lugar que não aparece", async () => {
   const { painel, vaga } = await telas([lugar("confirmada", "Ana"), QUEM_FALTOU], 3, 0.5);
   for (const tela of [painel, vaga]) {
-    expect(tela).not.toContain("Encerrada");
-    expect(tela.split(DO_LUGAR)).toHaveLength(2);
+    expect(tela).toContain("Em andamento");
+    expect(tela).toContain("1 de 1 confirmados");
+    expect(tela).not.toMatch(/Encerrada|mais sendo oferecid/);
   }
 });
 
@@ -137,6 +138,30 @@ it.each([
     expect(tela).toContain(rotulo);
     expect(tela).not.toContain("Em andamento");
   }
+});
+
+describe("quando o servidor diz quantos lugares estão em oferta, vale o número dele, e não a conta da tela", () => {
+  it("o lugar reaberto já foi aceito, e sobrou um comum vazio: Em andamento, com a frase", async () => {
+    for (const tela of Object.values(await telas([QUEM_FALTOU, lugar("confirmada", "Caio"), ABERTA], 1, 4, undefined, "publicada", 0))) {
+      expect(tela).toContain("Em andamento");
+      expect(tela.split(DO_LUGAR)).toHaveLength(2);
+      expect(tela).not.toContain("Aberta");
+    }
+  });
+
+  it("nenhum em oferta e ninguém confirmado: Encerrada, mesmo que a tela contasse outra coisa", async () => {
+    for (const tela of Object.values(await telas([QUEM_FALTOU, ABERTA], 1, 4, undefined, "publicada", 0))) {
+      expect(tela).toContain("Encerrada");
+      expect(tela.split(FRASE)).toHaveLength(2);
+    }
+  });
+
+  it("um em oferta: Aberta, mesmo que o relógio daqui diga que passou da hora", async () => {
+    for (const tela of Object.values(await telas([lugar("confirmada", "Ana"), ABERTA], 1, 4, undefined, "publicada", 1))) {
+      expect(tela).toContain("Aberta");
+      expect(tela).not.toMatch(/Em andamento|mais sendo oferecid/);
+    }
+  });
 });
 
 it("vaga só por chamada continua com as frases dela", async () => {

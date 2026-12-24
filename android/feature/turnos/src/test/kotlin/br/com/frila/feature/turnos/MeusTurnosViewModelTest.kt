@@ -341,6 +341,29 @@ class MeusTurnosViewModelTest {
     }
 
     @Test
+    fun `recusa do cancelamento com a presenca confirmada diz o motivo e rele o turno (D41)`() = runBlocking {
+        var leituras = 0
+        val engine = MockEngine { request ->
+            val (corpo, status) = if (request.url.encodedPath.endsWith("meus_turnos")) {
+                leituras++
+                "[" + turnoJson("t1", "confirmada") + "]" to HttpStatusCode.OK
+            } else {
+                """{"code":"posicao_nao_cancelavel","message":"x","details":"presenca_confirmada"}""" to HttpStatusCode.Conflict
+            }
+            respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val viewModel = viewModelComEngine(engine)
+        viewModel.carregar().join()
+        viewModel.abrirCancelamento(viewModel.estado.value.agendados.first())
+
+        viewModel.confirmarCancelamento()!!.join()
+
+        val mensagem = viewModel.estado.value.cancelamento!!.mensagemErro!!
+        assertTrue(mensagem.startsWith("Este turno não pode mais ser cancelado, porque a sua presença já foi confirmada"), mensagem)
+        assertEquals(2, leituras)
+    }
+
+    @Test
     fun `turno com checkin existente mapeia comprovante preservando codigo verificador e status`() = runBlocking {
         val jsonTurnoComCheckin = """
             {

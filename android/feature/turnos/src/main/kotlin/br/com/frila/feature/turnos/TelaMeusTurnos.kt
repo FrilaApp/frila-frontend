@@ -420,7 +420,12 @@ private fun CartaoDoTurno(
         }
         SecaoDeAvaliacao(turno = turno, liberaEm = liberaEm.takeUnless { liberacaoPassou }, aoAbrirAvaliacao = aoAbrirAvaliacao)
 
-        val podeCancelar = contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta
+        // Quem já chegou não cancela, como no iPhone (`podeCancelar`) e na web, mesmo com a chegada ainda pendente ou na fila: um toque
+        // viraria falta de quem foi.
+        val chegou = turno.comprovante != null || turno.checkoutEm != null ||
+            (estadoCheckin != null && (checkinFeitoOuNaFila(turno, estadoCheckin) || estadoCheckin.status == StatusCheckin.REGISTRANDO))
+        val podeCancelar = !chegou &&
+            (contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta)
         val casaId = turno.contraparteId
         val podeDenunciar = aoDenunciarEstabelecimento != null && casaId != null
         if (podeCancelar || podeDenunciar || aoPedirSuporte != null || estabelecimentoBloqueado) {

@@ -7,6 +7,7 @@ import { candidatar, listarMinhasCandidaturas, retirarCandidatura, situacoesDasC
 import { formatarDistancia, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { aceitaCandidatura, lerVaga } from "../../servidor/profissional/vagas";
+import { enderecoNaTela, nomeNaTela, semMarca } from "../../servidor/removido";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
 
@@ -62,12 +63,12 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       casaId: vaga.estabelecimento.id,
       periodo: formatarPeriodo(vaga.inicio_em, vaga.fim_em),
       valor: formatarValor(vaga.valor_centavos),
-      local: vaga.local,
+      local: enderecoNaTela(vaga.local),
       regiao: vaga.regiao_administrativa,
       distancia: vaga.distancia_km === null || vaga.distancia_km === undefined ? null : formatarDistancia(vaga.distancia_km),
-      responsavel: vaga.responsavel_local,
-      traje: vaga.traje ?? null,
-      observacoes: vaga.observacoes ?? null,
+      responsavel: nomeNaTela(vaga.responsavel_local),
+      traje: semMarca(vaga.traje),
+      observacoes: semMarca(vaga.observacoes),
       inclusos,
       modo: vaga.modo,
       posicoes: vaga.posicoes_abertas,

@@ -1,5 +1,6 @@
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
+import { enderecoNaTela } from "../removido";
 import { prazo } from "./casa";
 
 export type Painel = components["schemas"]["Painel"];
@@ -65,6 +66,10 @@ export type VagaNaTela = {
   rotulo: RotuloDaVaga;
   /** Aberta no servidor, mas nenhum profissional consegue mais o lugar vazio. */
   naoOferecida: boolean;
+  /** Quantos lugares o servidor ainda oferece; `null` se ele não diz. */
+  emOferta: number | null;
+  /** A casa parou de procurar: os lugares vazios fecharam, e nenhum reabre. */
+  buscaEncerrada: boolean;
   oculta: boolean;
   alertaVagaVazia: boolean;
   candidatosPendentes: number;
@@ -88,15 +93,25 @@ function ultimaSaida(posicoes: VagaNoPainel["posicoes"]): SaidaDaVaga | null {
   return saidas.sort((a, b) => Date.parse(b.em) - Date.parse(a.em))[0] ?? null;
 }
 
+/** Campos da 0.2.138, que o espelho do contrato ainda não traz: quando trouxer, este tipo sai. */
+type CamposNovos = { busca_encerrada_em?: string | null; posicoes_abertas?: number };
+
+/** Quantos lugares o servidor ainda oferece agora. `null`: servidor anterior à 0.2.138, que não diz. */
+const lugaresEmOferta = (item: VagaNoPainel): number | null => (item as CamposNovos).posicoes_abertas ?? null;
+
 /**
- * A regra do servidor (`posicao_candidatavel`): lugar aberto é oferecido até o início; o reaberto por atraso, até 1 hora
- * antes do fim. O painel não diz qual lugar reabriu, só que houve reabertura: na dúvida, a vaga conta como oferecida.
+ * A reserva para quando o servidor não diz. A regra dele (`posicao_candidatavel`): lugar aberto é oferecido até o início; o
+ * reaberto por atraso, até 1 hora antes do fim. Sem o número, só dá para ver que houve reabertura, e não qual lugar: na
+ * dúvida, a vaga conta como oferecida.
  */
 function aindaOferecida({ vaga, posicoes }: VagaNoPainel, agora: Date): boolean {
   if (!posicoes.some((posicao) => posicao.estado === "aberta")) return false;
   const reaberta = posicoes.some((posicao) => posicao.cancelamento?.causa === "reabertura_por_atraso");
   return agora.getTime() < (reaberta ? Math.max(Date.parse(vaga.inicio_em), Date.parse(vaga.fim_em) - 3_600_000) : Date.parse(vaga.inicio_em));
 }
+
+/** Ausente vale nulo: ainda procura. */
+const buscaEncerrou = (item: VagaNoPainel): boolean => Boolean((item as CamposNovos).busca_encerrada_em);
 
 function rotuloDa({ estado, vaga }: VagaNoPainel, naoOferecida: boolean, ocupadas: number, agora: Date): RotuloDaVaga {
   if (estado !== "preenchida" && !naoOferecida) return estado;
@@ -112,7 +127,8 @@ export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[]
     .map((item) => {
       const soPorChamada = item.vaga.origem === "chamada_direta" && item.estado === "publicada";
       const ocupadas = item.posicoes.filter((posicao) => posicao.estado === "confirmada" || posicao.estado === "cumprida").length;
-      const naoOferecida = item.estado === "publicada" && !soPorChamada && !aindaOferecida(item, agora);
+      const emOferta = lugaresEmOferta(item);
+      const naoOferecida = item.estado === "publicada" && !soPorChamada && (emOferta === null ? !aindaOferecida(item, agora) : emOferta === 0);
       return {
         id: item.vaga.id,
         funcao: item.vaga.funcao,
@@ -121,8 +137,10 @@ export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[]
         estado: item.estado,
         rotulo: rotuloDa(item, naoOferecida, ocupadas, agora),
         naoOferecida,
+        emOferta,
+        buscaEncerrada: buscaEncerrou(item),
         oculta: item.oculta,
-        alertaVagaVazia: item.alerta_vaga_vazia && !naoOferecida,
+        alertaVagaVazia: item.alerta_vaga_vazia && !naoOferecida && !buscaEncerrou(item),
         candidatosPendentes: item.candidatos_pendentes,
         posicoes: item.posicoes.filter((posicao) => posicao.estado !== "cancelada").length,
         ocupadas,
@@ -170,6 +188,18 @@ export function podeCancelarVaga(vaga: { estado: DetalheDaVaga["estado"]; inicio
   return (vaga.estado === "publicada" || vaga.estado === "preenchida") && new Date(vaga.inicioEm).getTime() > agora.getTime();
 }
 
+/** Há o que parar? Só com um lugar em oferta, dito pelo servidor: o que não diz também não tem a operação. */
+export function podePararDeProcurar(vaga: Pick<VagaNaTela, "buscaEncerrada" | "emOferta">): boolean {
+  return !vaga.buscaEncerrada && vaga.emOferta !== null && vaga.emOferta > 0;
+}
+
+/** A casa parou de procurar gente para a vaga deste turno? A lista de turnos não diz: quem diz é o painel, em volta do dia dele. */
+export async function buscaEncerradaNaVaga(api: Api | null, casaId: string, vaga: { id: string; inicio_em: string }): Promise<boolean> {
+  const leitura = await lerPainel(api, casaId, new Date(vaga.inicio_em));
+  const item = leitura.estado === "ok" ? leitura.painel.vagas.find((outra) => outra.vaga.id === vaga.id) : undefined;
+  return item !== undefined && buscaEncerrou(item);
+}
+
 /**
  * O detalhe da vaga para a casa sai do painel: o `detalhe_vaga` do contrato é do profissional e recusa a conta de
  * contratante (`422 perfil_incompativel`). Vaga fora da janela do painel, ou de outra casa, não aparece.
@@ -180,7 +210,7 @@ export function detalheDaVaga(painel: Painel, vagaId: string, agora = new Date()
   if (!item || !resumo) return null;
   return {
     ...resumo,
-    local: item.vaga.local,
+    local: enderecoNaTela(item.vaga.local),
     regiao: item.vaga.regiao_administrativa,
     modo: item.modo,
     republicavelEmUrgencia: item.republicavel_em_urgencia ?? 0,

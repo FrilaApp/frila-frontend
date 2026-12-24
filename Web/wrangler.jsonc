@@ -51,7 +51,11 @@
 		// "ligado" avisa, antes de bloquear, que o turno confirmado continua valendo. SÓ no dev: o servidor do Prod ainda não
 		// segue essa regra (depois do bloqueio, a casa não gera o código). Ausente no env "producao"
 		// (testes/bloquear-com-turno.test.ts confere).
-		"AVISO_BLOQUEIO_COM_TURNO": "ligado"
+		"AVISO_BLOQUEIO_COM_TURNO": "ligado",
+		// "ligado" mostra "Parar de procurar" na vaga da casa e esconde "Cancelar a vaga" com alguém de presença confirmada.
+		// SÓ no dev: o servidor do Prod não tem a operação. Ausente no env "producao"
+		// (testes/contratante-parar-de-procurar.test.ts confere).
+		"PARAR_DE_PROCURAR": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
 	"secrets": {

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { contextoDaSessao } from "../app/contexto";
 import DetalheDoTurno, { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/profissional/turno";
 import MeusTurnos, { loader as carregarTurnos } from "../app/rotas/profissional/turnos";
+import { detalheDaVaga } from "../app/servidor/contratante/painel";
 import { criarApi } from "../app/servidor/api";
 import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../app/servidor/profissional/turnos";
 import { textos } from "../app/textos/pt-BR";
@@ -77,6 +78,7 @@ describe("turnos do profissional (servidor)", () => {
       [recusa(422, "campo_invalido", "motivo"), "motivo_recusado"],
       [recusa(422, "campo_obrigatorio", "motivo"), "motivo_curto"],
       [recusa(409, "posicao_nao_cancelavel"), "nao_cancelavel"],
+      [recusa(409, "posicao_nao_cancelavel", "presenca_confirmada"), "presenca_confirmada"],
       [recusa(404, "nao_encontrado"), "nao_encontrada"],
       [recusa(503, "x"), "indisponivel"],
     ];
@@ -235,6 +237,29 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     expect(tela).toMatch(/<details open=""/);
     expect(tela).toContain(t.registrarSaidaSemLocalizacao);
     expect(await html(comecou)).toMatch(/<details>/);
+  });
+
+  it("desistência recusada porque a presença foi confirmada: diz por quê, com a ajuda logo abaixo", async () => {
+    const tela = await html(chegou, { resultado: "presenca_confirmada" });
+    expect(tela).toMatch(/role="status"[^>]*>A presença já foi confirmada\. Este turno não pode mais ser cancelado\.<\/p><a[^>]*href="\/suporte\//);
+  });
+
+  it("no motivo da desistência: quem lê, o que não escrever e o campo, nessa ordem, ligados para o leitor de tela", async () => {
+    const tela = await html({});
+    const formulario = tela.slice(tela.indexOf('id="desistir"'));
+    // Textos fechados: não mudam sozinhos.
+    expect(formulario).toContain('A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só &quot;motivo pessoal&quot; e conte o caso em');
+    expect(formulario).toMatch(/<p id="sem-dado-de-saude"[^>]*>Não escreva dados de saúde\.<\/p><textarea/);
+    expect(formulario).toMatch(/<textarea[^>]*aria-describedby="regra-da-desistencia quem-le-o-motivo sem-dado-de-saude"/);
+  });
+
+  it("a casa não recebe na tela o texto do motivo, nem o de antes: só a causa", async () => {
+    const posicao = { id: "p", estado: "cancelada", profissional: { nome: "Ana" }, turno_id: null, verificacao: null, em_atraso: false, a_caminho_em: null, cancelamento: { causa: "profissional", falta: false, motivo: "Problema de saúde: detalhe sintético", cancelada_em: "2026-11-17T06:31:00Z" } };
+    const vaga = { id: "v", funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: "2099-11-21T21:00:00Z", fim_em: "2099-11-22T01:00:00Z", valor_centavos: 15000 };
+    for (const origem of ["publicacao", "chamada_direta"]) {
+      const painel = { estabelecimento_id: "c", checkins_pendentes: [], vagas: [{ vaga: { ...vaga, origem }, modo: "urgencia", estado: "publicada", oculta: false, alerta_vaga_vazia: false, candidatos_pendentes: 0, posicoes: [posicao] }] };
+      expect(JSON.stringify(detalheDaVaga(painel as never, "v"))).not.toMatch(/saúde|sintético/);
+    }
   });
 
   it("os outros avisos continuam no topo; sem o campo do código na tela, o erro dele também", async () => {
