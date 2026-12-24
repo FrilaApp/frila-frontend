@@ -86,6 +86,7 @@ export const contratante = {
     exigeMaterialProprio: "O profissional leva o próprio material",
     traje: "Traje (opcional)",
     observacoes: "Observações (opcional)",
+    ajudaDasObservacoes: "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.",
     publicar: "Publicar",
     publicando: "Publicando…",
     funcoesIndisponiveis: "Não deu para carregar as funções agora. Recarregue a página.",
