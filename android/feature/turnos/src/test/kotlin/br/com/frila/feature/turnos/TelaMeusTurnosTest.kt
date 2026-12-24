@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -404,7 +405,8 @@ class TelaMeusTurnosTest {
             compose.onNodeWithText("Faltam menos de 24 horas. Este cancelamento conta como falta na sua taxa de comparecimento.").assertIsDisplayed()
             compose.onNodeWithText("Confirmar cancelamento").assertIsDisplayed()
             compose.onNodeWithText("Voltar").assertIsDisplayed()
-            compose.onNodeWithText("Qual é o motivo?").assertDoesNotExist()
+            compose.onNodeWithText("Qual é o motivo?").assertExists()
+            compose.onNodeWithText("Confirmar cancelamento").assertIsNotEnabled()
         }
     }
 

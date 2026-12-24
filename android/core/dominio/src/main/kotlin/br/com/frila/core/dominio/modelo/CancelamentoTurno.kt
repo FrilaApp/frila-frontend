@@ -14,17 +14,23 @@ data class ResultadoCancelamento(
     @SerialName("nova_posicao_id") val novaPosicaoId: String? = null,
 )
 
-/** Motivos oferecidos ao profissional. O servidor recebe a descrição, não o nome do enum. */
-enum class MotivoCancelamento(val descricao: String) {
-    SAUDE("Problema de saúde"),
+/**
+ * Os motivos que o profissional escolhe ao desistir do turno, com os textos do iOS. Problema de saúde não é opção (pedido do Jurídico): quem
+ * passa por isso escolhe [IMPREVISTO_PESSOAL], porque a casa lê o motivo. O servidor recebe texto, não código.
+ */
+enum class MotivoCancelamento(val descricao: String, val exigeDetalhes: Boolean = false) {
     IMPREVISTO_PESSOAL("Imprevisto pessoal"),
-    TRANSPORTE("Dificuldade de transporte / deslocamento"),
-    OUTRO_COMPROMISSO("Outro compromisso"),
-    OUTRO("Outro motivo"),
+    TRANSPORTE("Não consigo chegar ao local"),
+    OUTRO_COMPROMISSO("Surgiu outro compromisso"),
+    OUTRO("Outro motivo", exigeDetalhes = true),
     ;
 
-    val exigeDetalhes: Boolean
-        get() = this == OUTRO
+    /** O motivo e, se houver, o detalhe depois de dois pontos; em [OUTRO], só o detalhe. `null` enquanto não dá para enviar. */
+    fun textoParaOServidor(detalhes: String): String? {
+        val detalhe = detalhes.trim()
+        if (exigeDetalhes) return detalhe.takeIf { it.length >= MotivoDeCancelamentoDaCasa.MINIMO_DO_MOTIVO }
+        return if (detalhe.isEmpty()) descricao else "$descricao: $detalhe"
+    }
 }
 
 /** Regra RN12 pura: apenas antecedência estritamente menor que 24 horas conta como falta. */

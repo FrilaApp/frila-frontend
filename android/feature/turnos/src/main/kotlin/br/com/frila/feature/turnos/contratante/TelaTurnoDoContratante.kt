@@ -54,6 +54,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.modelo.TextosDoCancelamento
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -539,17 +540,20 @@ private fun FolhaDeMotivosDoCancelamento(estado: EstadoTurnoDoContratante, acoes
                     }
                 }
             }
-            CampoDeTexto(
-                valor = estado.detalhesDoCancelamento,
-                aoMudar = acoes.aoMudarDetalhesDoCancelamento,
-                rotulo = if (estado.motivoDoCancelamento?.exigeDetalhes == true) {
-                    TextosCancelarPosicao.DETALHES_OBRIGATORIOS
-                } else {
-                    TextosCancelarPosicao.DETALHES_OPCIONAIS
-                },
-                umaLinha = false,
-                linhasMinimas = 3,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                Text(text = TextosDoCancelamento.SEM_DADOS_DE_SAUDE, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+                CampoDeTexto(
+                    valor = estado.detalhesDoCancelamento,
+                    aoMudar = acoes.aoMudarDetalhesDoCancelamento,
+                    rotulo = if (estado.motivoDoCancelamento?.exigeDetalhes == true) {
+                        TextosCancelarPosicao.DETALHES_OBRIGATORIOS
+                    } else {
+                        TextosCancelarPosicao.DETALHES_OPCIONAIS
+                    },
+                    umaLinha = false,
+                    linhasMinimas = 3,
+                )
+            }
         }
     }
 }
