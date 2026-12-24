@@ -154,6 +154,6 @@ describe("tela da vaga: a candidatura da pessoa", () => {
           ]),
     );
     const dados = (await carregarVaga(argumentos(null))) as { candidatura: unknown };
-    expect(dados.candidatura).toEqual({ id: CANDIDATURA_ID, estado: "pendente" });
+    expect(dados.candidatura).toEqual({ id: CANDIDATURA_ID, estado: "pendente", situacao: "pendente" });
   });
 });

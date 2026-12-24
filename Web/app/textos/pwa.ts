@@ -1,5 +1,11 @@
 /** Textos de instalar na tela de início, do aviso do navegador embutido e da página sem conexão. Provisórios, até o high-fi do Fabrício. */
 export const pwa = {
+  // Envio sem internet: a tela fica como está, com o que a pessoa escreveu.
+  semInternet: {
+    sem_internet: "Você está sem internet. Nada foi enviado, e o que você escreveu continua aqui.",
+    rede_caiu: "A internet falhou e não deu para saber se o envio chegou. O que você escreveu continua aqui. Confira antes de enviar de novo.",
+    releitura: "O envio chegou, mas a internet falhou em seguida. O que está na tela pode estar desatualizado.",
+  },
   instalar: {
     tituloDaAba: "Instalar o Frila · Frila",
     titulo: "Frila na tela de início",
