@@ -1220,6 +1220,16 @@
         }
       }
     },
+    "A Apple não confirmou o pedido, e a conta ainda não foi excluída. Tente de novo ou exclua mesmo assim; nesse caso, o Frila pode continuar na lista da sua conta Apple.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Apple não confirmou o pedido, e a conta ainda não foi excluída. Tente de novo ou exclua mesmo assim; nesse caso, o Frila pode continuar na lista da sua conta Apple."
+          }
+        }
+      }
+    },
     "A conta deste aparelho mudou ou a sessão terminou. Nada foi excluído. Entre na conta que quer excluir e tente de novo.": {
       "localizations": {
         "pt-BR": {
@@ -6219,6 +6229,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Excluir conta definitivamente?"
+          }
+        }
+      }
+    },
+    "Excluir mesmo assim": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluir mesmo assim"
           }
         }
       }

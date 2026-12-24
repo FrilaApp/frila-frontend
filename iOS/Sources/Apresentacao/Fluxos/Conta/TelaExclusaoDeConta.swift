@@ -19,6 +19,7 @@ extension EnvironmentValues {
 public struct TelaExclusaoDeConta: View {
     @State private var viewModel: ExclusaoDeContaViewModel
     @State private var mostrarDialogoConfirmacao = false
+    @State private var confirmouNoDialogo = false
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @Environment(\.saidaDaContaExcluida) private var saidaDaContaExcluida
     private let formatador = FormatadorFrila()
@@ -53,7 +54,8 @@ public struct TelaExclusaoDeConta: View {
         .toolbarBackground(FrilaCor.fundo, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task { await viewModel.carregar() }
-        .sheet(isPresented: $mostrarDialogoConfirmacao) { confirmacaoFinal }
+        // A exclusão só começa com a folha já fechada: a janela da Apple não é pedida durante a transição.
+        .sheet(isPresented: $mostrarDialogoConfirmacao, onDismiss: excluirSeConfirmou) { confirmacaoFinal }
         .accessibilityIdentifier("tela-exclusao-de-conta")
     }
 
@@ -99,8 +101,8 @@ public struct TelaExclusaoDeConta: View {
             .accessibilityIdentifier("botao-cancelar-exclusao-dialogo")
 
             Button(role: .destructive) {
+                confirmouNoDialogo = true
                 mostrarDialogoConfirmacao = false
-                Task { await viewModel.confirmarExclusao(saindoPor: saidaDaContaExcluida) }
             } label: {
                 Text(verbatim: TextosExclusaoDeConta.dialogoConfirmar)
                     .capsulaDestrutiva()
@@ -113,6 +115,12 @@ public struct TelaExclusaoDeConta: View {
         .presentationDetents([.large])
         .presentationCornerRadius(FrilaRaio.folha)
         .presentationDragIndicator(.visible)
+    }
+
+    private func excluirSeConfirmou() {
+        guard confirmouNoDialogo else { return }
+        confirmouNoDialogo = false
+        Task { await viewModel.confirmarExclusao(saindoPor: saidaDaContaExcluida) }
     }
 
     /// Em texto grande a palavra mais longa do título não cabe na linha e quebrava no meio, sem hífen. O hífen
@@ -225,6 +233,13 @@ public struct TelaExclusaoDeConta: View {
                     .accessibilityIdentifier("aviso-erro-exclusao")
             }
             botaoExcluir
+            if viewModel.podeExcluirSemApple {
+                BotaoSecundario(verbatim: TextosExclusaoDeConta.excluirMesmoAssim) {
+                    Task { await viewModel.confirmarExclusao(saindoPor: saidaDaContaExcluida, semApple: true) }
+                }
+                .disabled(!viewModel.confirmouConsequencias || viewModel.excluindo)
+                .accessibilityIdentifier("botao-excluir-mesmo-assim")
+            }
         }
     }
 

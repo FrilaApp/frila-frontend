@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 @testable import FrilaApresentacao
 import FrilaDados
@@ -362,15 +363,11 @@ struct ExclusaoDeContaViewModelTests {
         #expect(vm.exclusaoConcluida)
     }
 
-    @Test("Cancelou, falhou ou veio vazio: a exclusão segue sem o código e sem erro", arguments: [
-        Result<String, ErroEntradaSocial>.failure(.cancelado),
-        .failure(.provedorIndisponivel),
-        .success(""),
-    ])
-    func semCodigoAExclusaoSegue(_ resultado: Result<String, ErroEntradaSocial>) async {
+    @Test("Cancelou na Apple: a exclusão segue sem o código e sem erro")
+    func canceladoAExclusaoSegue() async {
         let porta = DublePortaExclusao()
         porta.comIdentidadeApple = true
-        let apple = DubleApple(resultado.mapError { $0 as Error })
+        let apple = DubleApple(.failure(ErroEntradaSocial.cancelado))
 
         let vm = await excluir(porta, com: apple)
 
@@ -378,6 +375,77 @@ struct ExclusaoDeContaViewModelTests {
         #expect(porta.codigosRecebidos == [nil])
         #expect(vm.exclusaoConcluida)
         #expect(vm.mensagemErro == nil)
+    }
+
+    private func semExcluir(_ porta: DublePortaExclusao, apple: any ProvedorDeCodigoApple) async -> ExclusaoDeContaViewModel {
+        porta.comIdentidadeApple = true
+        let vm = ExclusaoDeContaViewModel(porta: porta, apple: apple)
+        vm.confirmouConsequencias = true
+        await vm.confirmarExclusao()
+        #expect(porta.codigosRecebidos.isEmpty)
+        #expect(!vm.exclusaoConcluida)
+        #expect(vm.mensagemErro == TextosExclusaoDeConta.erroDaApple)
+        #expect(vm.podeExcluirSemApple)
+        return vm
+    }
+
+    @Test("Prazo da Apple estourado não manda a exclusão")
+    func prazoDaAppleNaoExclui() async {
+        _ = await semExcluir(DublePortaExclusao(), apple: AutorizacaoAppleDeExclusao(prazo: .milliseconds(50)) { _, _ in })
+    }
+
+    @Test("Erro da Apple diferente de cancelamento não manda a exclusão", arguments: [
+        ASAuthorizationError.Code.unknown, .failed, .invalidResponse, .notHandled, .notInteractive,
+    ])
+    func erroDaAppleNaoExclui(_ codigo: ASAuthorizationError.Code) async {
+        let apple = AutorizacaoAppleDeExclusao { controller, delegate in
+            delegate.authorizationController(controller: controller, didCompleteWithError: ASAuthorizationError(codigo))
+        }
+        _ = await semExcluir(DublePortaExclusao(), apple: apple)
+    }
+
+    @Test("Depois da falha, tocar de novo pede a Apple outra vez, sem excluir se ela falhar de novo")
+    func tentarDeNovoPedeAApple() async {
+        let porta = DublePortaExclusao()
+        let apple = DubleApple(.failure(ErroEntradaSocial.callbackInvalido))
+        let vm = await semExcluir(porta, apple: apple)
+
+        await vm.confirmarExclusao()
+        #expect(porta.codigosRecebidos.isEmpty)
+
+        apple.resultado = .success("codigo-sintetico")
+        await vm.confirmarExclusao()
+
+        #expect(apple.pedidos == 3)
+        #expect(porta.codigosRecebidos == ["codigo-sintetico"])
+        #expect(vm.exclusaoConcluida)
+        #expect(!vm.podeExcluirSemApple)
+    }
+
+    @Test("Excluir mesmo assim manda sem o código e sem pedir a Apple")
+    func excluirMesmoAssim() async {
+        let porta = DublePortaExclusao()
+        let apple = DubleApple(.success(""))
+        let vm = await semExcluir(porta, apple: apple)
+
+        await vm.confirmarExclusao(semApple: true)
+
+        #expect(apple.pedidos == 1)
+        #expect(porta.codigosRecebidos == [nil])
+        #expect(vm.exclusaoConcluida)
+    }
+
+    @Test("Excluir mesmo assim não vale para outra conta")
+    func excluirMesmoAssimDeOutraConta() async {
+        let porta = DublePortaExclusao()
+        let apple = DubleApple(.failure(ErroEntradaSocial.provedorIndisponivel))
+        let vm = await semExcluir(porta, apple: apple)
+
+        porta.conta = UUID()
+        await vm.confirmarExclusao(semApple: true)
+
+        #expect(apple.pedidos == 2)
+        #expect(porta.codigosRecebidos.isEmpty)
     }
 
     @Test("Nova tentativa depois de falha na rede pede um código novo")

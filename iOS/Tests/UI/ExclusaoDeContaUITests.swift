@@ -535,6 +535,26 @@ final class ExclusaoDeContaUITests: XCTestCase {
         add(captura)
     }
 
+    /// A janela da Apple só pode ser pedida com a folha de confirmação já fechada: o dublê de teste falha se não.
+    func testAAppleSoEPedidaDepoisDeAFolhaDeConfirmacaoFechar() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ABRIR_EXCLUSAO_CONTA", "-FRILA_CONTA_COM_APPLE", "-FRILA_APPLE_DE_TESTE"]
+        app.launch()
+
+        let toggle = app.switches["toggle-confirmar-consequencias"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: Espera.aparecer))
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        let excluir = app.buttons["botao-excluir-conta-definitivo"]
+        let habilitado = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: excluir)
+        XCTAssertEqual(XCTWaiter.wait(for: [habilitado], timeout: Espera.aparecer), .completed)
+        excluir.tap()
+        confirmarExclusaoNoDialogo(no: app)
+
+        XCTAssertFalse(app.descendants(matching: .any)["aviso-erro-exclusao"].waitForExistence(timeout: 5),
+                       "A Apple foi pedida com a folha ainda na frente")
+        XCTAssertFalse(excluir.isEnabled, "A exclusão deve ter sido concluída")
+    }
+
     private func confirmarExclusaoNoDialogo(no app: XCUIApplication) {
         let botaoConfirmar = app.buttons.matching(identifier: "botao-confirmar-exclusao-dialogo").firstMatch
         XCTAssertTrue(botaoConfirmar.waitForExistence(timeout: Espera.aparecer), "Diálogo de confirmação deve aparecer")

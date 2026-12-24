@@ -74,7 +74,9 @@ struct ContratoDoClienteSupabaseTests {
     private static let turnoID = UUID(uuidString: "60000000-0000-0000-0000-000000000001")!
     private static let registradoEm = ContratoAPI.instante("2026-10-09T20:52:31Z")!
 
-    private func cliente() throws -> SupabaseApiCliente {
+    private func cliente(
+        _ armazenamento: ArmazenamentoDeSessaoEmMemoria = ArmazenamentoDeSessaoEmMemoria()
+    ) throws -> SupabaseApiCliente {
         let configuracao = URLSessionConfiguration.ephemeral
         configuracao.protocolClasses = [BackendDeContrato.self]
         return SupabaseApiCliente(
@@ -82,7 +84,7 @@ struct ContratoDoClienteSupabaseTests {
             chavePublicavel: "sb_publishable_teste",
             telemetria: TelemetryNula(),
             sessaoHTTP: URLSession(configuration: configuracao),
-            armazenamentoDaSessao: ArmazenamentoDeSessaoEmMemoria()
+            armazenamentoDaSessao: armazenamento
         )
     }
 
@@ -615,6 +617,24 @@ struct ContratoDoClienteSupabaseTests {
         _ = try await cliente.cliente.auth.setSession(accessToken: Self.token(de: Self.contaA), refreshToken: "refresh-sintetico")
 
         #expect(await cliente.temIdentidadeApple() == esperado)
+    }
+
+    @Test("A identidade apple sobrevive à sessão guardada, reaberta e renovada")
+    func identidadeAppleDaSessaoRestaurada() async throws {
+        let apple = #""identities":[{"id":"sub","identity_id":"22222222-2222-4222-8222-222222222222","user_id":"11111111-1111-4111-8111-111111111111","provider":"apple","identity_data":{"email_verified":true,"sub":"sub"},"created_at":"2026-01-01T00:00:00Z"}],"app_metadata":{"provider":"apple","providers":["apple"]}"#
+        let armazenamento = ArmazenamentoDeSessaoEmMemoria()
+        let usuario = Self.usuario(Self.contaA, apple)
+        let renovada = Data((#"{"access_token":"\#(Self.token(de: Self.contaA))","token_type":"bearer","expires_in":3600,"expires_at":4102444800,"refresh_token":"r2","user":"# + String(decoding: usuario, as: UTF8.self) + "}").utf8)
+        BackendDeContrato.preparar(["/auth/v1/user": .init(corpo: usuario), "/auth/v1/token": .init(corpo: renovada)])
+
+        _ = try await cliente(armazenamento).cliente.auth.setSession(accessToken: Self.token(de: Self.contaA), refreshToken: "refresh-sintetico")
+        let reaberto = try cliente(armazenamento)
+        #expect(await reaberto.temIdentidadeApple())
+        #expect(reaberto.cliente.auth.currentSession?.user.identities?.map(\.provider) == ["apple"])
+
+        _ = try await reaberto.cliente.auth.refreshSession()
+        _ = try await reaberto.cliente.auth.user()
+        #expect(try await cliente(armazenamento).temIdentidadeApple())
     }
 
     @Test("excluir-conta vai com o token da sessão da conta que confirmou")

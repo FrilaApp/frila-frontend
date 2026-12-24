@@ -1,5 +1,6 @@
 import AuthenticationServices
 import FrilaDominio
+import OSLog
 import UIKit
 
 /// Pede à Apple um `authorization_code` novo na hora de excluir a conta (contrato 0.2.125).
@@ -15,11 +16,20 @@ public protocol ProvedorDeCodigoApple: AnyObject {
 public final class AutorizacaoAppleDeExclusao: NSObject, ProvedorDeCodigoApple {
     public typealias Executor = @MainActor (ASAuthorizationController, AutorizacaoAppleDeExclusao) -> Void
 
+    private static let log = Logger(subsystem: "com.frila.org.app", category: "apple")
+
     private let prazo: Duration
     private let executor: Executor
     private var continuacao: CheckedContinuation<String, Error>?
     private var controller: ASAuthorizationController?
     private var tarefaDePrazo: Task<Void, Never>?
+
+    static func doApp() -> any ProvedorDeCodigoApple {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-FRILA_APPLE_DE_TESTE") { return AppleDeTesteSemFolha() }
+        #endif
+        return AutorizacaoAppleDeExclusao()
+    }
 
     public init(prazo: Duration = .seconds(120), executor: Executor? = nil) {
         self.prazo = prazo
@@ -34,6 +44,7 @@ public final class AutorizacaoAppleDeExclusao: NSObject, ProvedorDeCodigoApple {
     public func solicitarCodigo() async throws -> String {
         // Uma por vez: nunca sobrescreve uma continuação ativa.
         guard continuacao == nil, Self.janelaEmCenaAtiva() != nil else {
+            Self.log.notice("autorização na exclusão: não foi pedida (sem janela ou outra em andamento)")
             throw ErroEntradaSocial.provedorIndisponivel
         }
         let controller = ASAuthorizationController(
@@ -46,9 +57,11 @@ public final class AutorizacaoAppleDeExclusao: NSObject, ProvedorDeCodigoApple {
             tarefaDePrazo = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: prazo)
                 guard !Task.isCancelled else { return }
+                Self.log.notice("autorização na exclusão: sem resposta no prazo")
                 self?.controller?.cancel()
                 self?.finalizar(.failure(ErroEntradaSocial.provedorIndisponivel))
             }
+            Self.log.notice("autorização na exclusão: pedida")
             executor(controller, self)
         }
     }
@@ -83,15 +96,20 @@ extension AutorizacaoAppleDeExclusao: ASAuthorizationControllerDelegate {
         guard controller === self.controller else { return }
         let credencial = authorization.credential as? ASAuthorizationAppleIDCredential
         guard let codigo = Self.codigo(de: credencial?.authorizationCode) else {
+            Self.log.notice("autorização na exclusão: confirmada, mas veio sem código")
             finalizar(.failure(ErroEntradaSocial.callbackInvalido))
             return
         }
+        Self.log.notice("autorização na exclusão: código recebido")
         finalizar(.success(codigo))
     }
 
     public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
         guard controller === self.controller else { return }
         let cancelou = (error as? ASAuthorizationError)?.code == .canceled
+        // Só o domínio e o número do erro (1001 é cancelamento): nada da pessoa vai para o log.
+        let detalhe = error as NSError
+        Self.log.notice("autorização na exclusão: erro \(detalhe.domain, privacy: .public) \(detalhe.code, privacy: .public)")
         finalizar(.failure(cancelou ? ErroEntradaSocial.cancelado : ErroEntradaSocial.provedorIndisponivel))
     }
 }
@@ -104,3 +122,19 @@ extension AutorizacaoAppleDeExclusao: ASAuthorizationControllerPresentationConte
         return janela
     }
 }
+
+#if DEBUG
+/// Só teste de tela (o simulador não tem Conta Apple): responde com um código, mas falha se o pedido chegar com
+/// a folha de confirmação ainda na frente. Vale na tela aberta como raiz (`-FRILA_ABRIR_EXCLUSAO_CONTA`).
+@MainActor
+private final class AppleDeTesteSemFolha: ProvedorDeCodigoApple {
+    func solicitarCodigo() async throws -> String {
+        let janela = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let raiz = janela?.rootViewController, raiz.presentedViewController == nil else {
+            throw ErroEntradaSocial.provedorIndisponivel
+        }
+        return "codigo-de-teste"
+    }
+}
+#endif
