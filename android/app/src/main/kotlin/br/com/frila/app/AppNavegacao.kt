@@ -63,6 +63,7 @@ import br.com.frila.feature.conta.ContestarDespachoViewModel
 import br.com.frila.feature.conta.TelaContaSuspensaComContestacao
 import br.com.frila.feature.conta.TelaContestarDespacho
 import br.com.frila.feature.conta.TextosContestarDespacho
+import br.com.frila.feature.conta.TelaContaExcluida
 import br.com.frila.feature.conta.TelaExclusaoDeConta
 import br.com.frila.feature.entrada.cadastro.CadastroViewModel
 import br.com.frila.feature.entrada.cadastro.PerfilDaConta
@@ -218,6 +219,7 @@ object Rotas {
     const val TURNO_NAO_ENCONTRADO = "turno_nao_encontrado"
     const val TURNO_AVISO = "meus_turnos/{turnoId}"
     const val EXCLUSAO_DE_CONTA = "exclusao_de_conta"
+    const val CONTA_EXCLUIDA = "conta_excluida?turnos={turnos}"
     const val CONTA_SUSPENSA = "conta_suspensa?motivo={motivo}&desde={desde}"
     const val DENUNCIA = "denuncia/{alvoTipo}/{alvoId}?turnoId={turnoId}&chamadaId={chamadaId}&fotoId={fotoId}"
     const val EQUIPE = "equipe/{estabelecimentoId}"
@@ -307,6 +309,9 @@ object Rotas {
         )
         return if (parametros.isEmpty()) "conta_suspensa" else "conta_suspensa?" + parametros.joinToString("&")
     }
+
+    /** [turnosCancelados] nulo: a conta foi excluída e a resposta do servidor se perdeu. */
+    fun contaExcluida(turnosCancelados: Int?): String = if (turnosCancelados == null) "conta_excluida" else "conta_excluida?turnos=$turnosCancelados"
 
     /**
      * `alvoId` é o `id` do `PerfilPublico`; `turnoId` e `chamadaId` só associam a denúncia (contrato 0.2.71). `fotoId` é o
@@ -515,7 +520,7 @@ fun AppNavegacao(
 
     // C0-8: toda saída da sessão (Sair, exclusão, 401 na abertura, outra conta, sessão que caiu) termina aqui, numa
     // navegação só: quem chega com a pilha já reduzida à entrada não navega de novo.
-    fun irParaEntrada() {
+    fun sairPara(rota: String) {
         guardaBiometrico.liberarAposLimparSessao()
         papelDaRaiz = null
         papelConfirmadoNoServidor = false
@@ -523,11 +528,17 @@ fun AppNavegacao(
         aoConsumirAvisoDoToque()
         // A casa escolhida em "Trocar de casa" é da conta que saiu: a próxima abertura vale a padrão do servidor.
         casaEscolhidaId = null
-        if (navController.currentDestination?.route == Rotas.ENTRADA && navController.previousBackStackEntry == null) return
-        navController.navigate(Rotas.ENTRADA) {
+        if (navController.currentDestination?.route == rota && navController.previousBackStackEntry == null) return
+        navController.navigate(rota) {
             popUpTo(0) { inclusive = true }
         }
     }
+
+    fun irParaEntrada() = sairPara(Rotas.ENTRADA)
+
+    // A tela de exclusão aberta, enquanto há um pedido no ar ou um recado dele: a sessão cai no meio (a conta deixou de existir), e
+    // levar à entrada nessa hora esconderia o que aconteceu.
+    val exclusaoTemRecado = remember { mutableStateOf<(() -> Boolean)?>(null) }
 
     fun sairDaConta() {
         val coordenador = armazenamentoDeSessao as? CoordenadorDeLogout
@@ -578,7 +589,8 @@ fun AppNavegacao(
         encerramentosDaSessao?.collect {
             withContext(Dispatchers.Main.immediate) {
                 val rota = navController.currentDestination?.route
-                if (rota != null && rota !in GuardaBiometrico.ROTAS_SEM_GATE && !armazenamentoDeSessao.estaAutenticado()) {
+                val recadoDaExclusao = rota == Rotas.EXCLUSAO_DE_CONTA && exclusaoTemRecado.value?.invoke() == true
+                if (rota != null && rota !in GuardaBiometrico.ROTAS_SEM_GATE && !recadoDaExclusao && !armazenamentoDeSessao.estaAutenticado()) {
                     irParaEntrada()
                 }
             }
@@ -1711,16 +1723,32 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: ExclusaoDeContaViewModel = koinViewModel()
                     val estado by viewModel.estado.collectAsStateWithLifecycle()
-                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada como o logout faz. Se outra conta entrou com o
-                    // pedido no ar, a sessão é dela e ninguém é levado à entrada: a tela só avisa.
+                    DisposableEffect(viewModel) {
+                        val temRecado = { viewModel.estado.value.let { it.excluindo || it.concluida || it.mensagemErro != null } }
+                        exclusaoTemRecado.value = temRecado
+                        onDispose { if (exclusaoTemRecado.value === temRecado) exclusaoTemRecado.value = null }
+                    }
+                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada para a tela que conta o que aconteceu. Se outra conta
+                    // entrou com o pedido no ar, a sessão é dela e ninguém é tirado de onde está: esta tela só avisa.
                     LaunchedEffect(estado.concluida) {
-                        if (estado.concluida && !estado.outraContaNoAparelho) irParaEntrada()
+                        if (estado.concluida && !estado.outraContaNoAparelho) sairPara(Rotas.contaExcluida(estado.resultado?.turnosCancelados))
                     }
                     TelaExclusaoDeConta(
                         viewModel = viewModel,
-                        aoVoltar = { navController.popBackStack() },
+                        // Sem sessão, embaixo só há tela que falha.
+                        aoVoltar = { if (armazenamentoDeSessao.estaAutenticado()) navController.popBackStack() else irParaEntrada() },
                     )
                 }
+            }
+
+            composable(
+                route = Rotas.CONTA_EXCLUIDA,
+                arguments = listOf(navArgument("turnos") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { entrada ->
+                TelaContaExcluida(
+                    turnosCancelados = entrada.arguments?.getString("turnos")?.toIntOrNull(),
+                    aoVoltarParaEntrada = ::irParaEntrada,
+                )
             }
 
             composable(
