@@ -822,7 +822,7 @@ final class AutenticacaoUITests: XCTestCase {
         XCTAssertTrue(termos.exists)
         let caixaDeMaioridade = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'maior de idade' OR label CONTAINS[c] 'tenho 18'"))
         XCTAssertEqual(caixaDeMaioridade.count, 0, "não há caixa de autodeclaração de maioridade")
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'cadastro-' AND identifier != 'cadastro-voltar' AND identifier != 'cadastro-continuar' AND identifier != 'cadastro-termos' AND NOT identifier BEGINSWITH 'cadastro-perfil-'")).count, 0, "o termos é a única caixa do cadastro")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'cadastro-' AND identifier != 'cadastro-voltar' AND identifier != 'cadastro-continuar' AND identifier != 'cadastro-termos' AND identifier != 'cadastro-excluir-conta' AND NOT identifier BEGINSWITH 'cadastro-perfil-'")).count, 0, "o termos é a única caixa do cadastro")
     }
 
     func testMenorDeIdadeExibeRecusa() {

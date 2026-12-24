@@ -16871,12 +16871,12 @@
         }
       }
     },
-    "E-mail ou senha incorretos. Confira os dados ou entre com código.": {
+    "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\".": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "E-mail ou senha incorretos. Confira os dados ou entre com código."
+            "value": "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\"."
           }
         }
       }

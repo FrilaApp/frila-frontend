@@ -1,6 +1,11 @@
 import FrilaDominio
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Posta pelo fluxo do profissional: o "Ver meu turno" vale de qualquer caminho até o detalhe da chamada.
+    @Entry var abrirTurnoAceito: (@MainActor @Sendable (UUID) -> Void)? = nil
+}
+
 /// A tela guarda o modelo em `@State`, e o `@State` sobrevive quando o roteador troca a chamada do aviso
 /// por outra na mesma posição da pilha. A identidade pela chamada recria o estado e carrega a nova.
 public struct TelaDetalheChamadaRecebida: View {
@@ -22,6 +27,7 @@ private struct ConteudoDaChamadaRecebida: View {
     @State private var viewModel: ChamadaRecebidaViewModel
     var onAbrirTurno: ((UUID) -> Void)?
     @Environment(\.dismiss) private var fechar
+    @Environment(\.abrirTurnoAceito) private var abrirTurnoDoFluxo
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @Environment(BloqueiosDaSessao.self) private var bloqueiosDaSessao: BloqueiosDaSessao?
     @State private var bloqueiosLocais = BloqueiosDaSessao()
@@ -113,8 +119,8 @@ private struct ConteudoDaChamadaRecebida: View {
     private var rodape: some View {
         if let turnoID = turnoAceito {
             BotaoPrimario(verbatim: TextosChamadaDireta.verTurno) {
-                if let onAbrirTurno {
-                    onAbrirTurno(turnoID)
+                if let abrir = onAbrirTurno ?? abrirTurnoDoFluxo {
+                    abrir(turnoID)
                 } else {
                     fechar()
                 }

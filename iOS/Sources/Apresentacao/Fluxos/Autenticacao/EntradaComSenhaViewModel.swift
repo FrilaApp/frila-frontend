@@ -16,6 +16,21 @@ public final class EntradaComSenhaViewModel {
     /// o estado nem entregue um destino obsoleto para uma tentativa posterior.
     private var tentativaAtual: UUID?
 
+    /// O nome que a Apple entregou nesta entrada, só em memória, para preencher o cadastro. Não vai ao servidor
+    /// por aqui: a pessoa vê, pode mudar e manda no próprio cadastro.
+    private var nomeDaApple: (email: String, nome: String)?
+
+    /// Só para a mesma conta. Sem e-mail não há como saber de quem é o nome: não sugere.
+    public func nomeSugerido(para email: String) -> String? {
+        let procurado = Self.normalizar(email)
+        guard !procurado.isEmpty, let nomeDaApple, Self.normalizar(nomeDaApple.email) == procurado else { return nil }
+        return nomeDaApple.nome
+    }
+
+    private static func normalizar(_ email: String) -> String {
+        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     public init(
         api: any ApiCliente,
         emailInicial: String = "",
@@ -34,7 +49,7 @@ public final class EntradaComSenhaViewModel {
     }
 
     public var emailNormalizado: String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        Self.normalizar(email)
     }
 
     public var emailValido: Bool {
@@ -182,6 +197,10 @@ public final class EntradaComSenhaViewModel {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
 
             let emailResolvido = resultado.email ?? credencial.email ?? ""
+            // A Apple só manda o nome na primeira autorização: uma nova tentativa sem ele não apaga o recebido.
+            if let nome = credencial.nome {
+                nomeDaApple = (emailResolvido, nome)
+            }
             return await resolverDestinoAposSocial(
                 email: emailResolvido,
                 precisaDefinirSenha: resultado.precisaDefinirSenha,
@@ -368,7 +387,7 @@ public final class EntradaComSenhaViewModel {
     private func tratarErroDeEntrada(_ erroApi: ErroDaApi, avisoDocumento: Bool = false) {
         let texto: String
         if erroApi.codigo == .naoAutenticado {
-            texto = String(localized: "E-mail ou senha incorretos. Confira os dados ou entre com código.", bundle: bundleApresentacao)
+            texto = String(localized: "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\".", bundle: bundleApresentacao)
         } else {
             texto = MensagemDoErroAPI.texto(erroApi)
         }

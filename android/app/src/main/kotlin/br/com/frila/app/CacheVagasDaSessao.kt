@@ -2,7 +2,9 @@ package br.com.frila.app
 
 import android.util.Log
 import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.RepositorioVagas
+import br.com.frila.core.rede.TurnoDto
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.seguranca.Sessao
@@ -32,6 +34,7 @@ internal class CacheVagasDaSessao(
     private val limparGuardas: () -> Unit = {},
 ) {
     private val repositorios = Collections.newSetFromMap(WeakHashMap<RepositorioVagas, Boolean>())
+    private val repositoriosTurnos = Collections.newSetFromMap(WeakHashMap<RepositorioTurnos, Boolean>())
 
     /** A fila de ações sem rede (A6) é da conta que saiu: sai junto com o cache, em logout, troca e expiração. */
     val filaDeAcoes = FilaDeAcoes(raiz?.resolve("acoes/fila.json"))
@@ -44,6 +47,13 @@ internal class CacheVagasDaSessao(
         RepositorioVagas(raiz?.let { arquivoCacheVagas(it, armazenamento.obterSessao()) }, buscarPaginaNaRede = pagina, buscarNaRede = rede)
             .also { repositorios.add(it) }
 
+    @Synchronized fun criarTurnos(
+        armazenamento: ArmazenamentoDeSessao,
+        rede: suspend () -> List<TurnoDto>,
+    ): RepositorioTurnos =
+        RepositorioTurnos(raiz?.let { arquivoCacheTurnos(it, armazenamento.obterSessao()) }, buscarNaRede = rede)
+            .also { repositoriosTurnos.add(it) }
+
     @Synchronized fun limpar() {
         var falha: IOException? = null
         var fotoQueNaoSaiu = false
@@ -54,8 +64,15 @@ internal class CacheVagasDaSessao(
             try { repositorio.invalidar() } catch (erro: IOException) { falha = erro }
         }
         repositorios.clear()
+        repositoriosTurnos.forEach { repositorio ->
+            try { repositorio.invalidar() } catch (erro: IOException) { falha = erro }
+        }
+        repositoriosTurnos.clear()
         raiz?.resolve("vagas")?.let {
             if (it.exists() && !it.deleteRecursively()) falha = IOException("Não foi possível apagar o cache de vagas")
+        }
+        raiz?.resolve("turnos")?.let {
+            if (it.exists() && !it.deleteRecursively()) falha = IOException("Não foi possível apagar o cache de turnos")
         }
         try { filaDeAcoes.limpar() } catch (erro: IOException) { falha = erro }
         raiz?.resolve("acoes")?.let {

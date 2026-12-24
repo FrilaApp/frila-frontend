@@ -267,6 +267,7 @@ export const textos = {
     criar: "Criar conta",
     enviando: "Criando…",
     sairEUsarOutroEmail: "Sair e usar outro e-mail",
+    excluirConta: "Excluir conta",
     erros: {
       perfil: "Escolha como você vai usar o Frila.",
       nomeObrigatorio: "Digite seu nome completo.",
