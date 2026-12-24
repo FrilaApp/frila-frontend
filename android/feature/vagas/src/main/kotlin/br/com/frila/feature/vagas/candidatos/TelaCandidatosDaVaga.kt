@@ -181,12 +181,16 @@ fun ConteudoCandidatosDaVaga(
                         )
                     }
                     EstadoDosCandidatos.Vazio -> {
-                        item { Avisos(estado) }
-                        item {
-                            EstadoVazio(
-                                titulo = TextosCandidatosDaVaga.VAZIO_TITULO,
-                                mensagem = TextosCandidatosDaVaga.VAZIO_MENSAGEM,
-                            )
+                        // A lista também esvazia quando a casa confirma o último: aí houve candidato, e o resultado no rodapé diz o
+                        // que aconteceu. Com a vaga preenchida não há mais escolha a explicar.
+                        if (estado.resultado?.vagaPreenchida != true) item { Avisos(estado) }
+                        if (estado.resultado == null) {
+                            item {
+                                EstadoVazio(
+                                    titulo = TextosCandidatosDaVaga.VAZIO_TITULO,
+                                    mensagem = TextosCandidatosDaVaga.VAZIO_MENSAGEM,
+                                )
+                            }
                         }
                     }
                     is EstadoDosCandidatos.Carregados -> {
