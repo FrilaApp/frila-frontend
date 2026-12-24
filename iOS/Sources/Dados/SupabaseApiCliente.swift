@@ -88,17 +88,25 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         } catch is CancellationError {
             throw CancellationError()
         } catch let authError as AuthError {
-            // A resposta é a mesma para qualquer e-mail: só o 429 sobe, e a tela mostra apenas o limite geral. Nada deste
-            // pedido vai para a telemetria.
-            if case let .api(_, _, _, resposta) = authError,
-               (400..<500).contains(resposta.statusCode),
-               resposta.statusCode != 429 {
-                return
+            // A resposta é a mesma para qualquer e-mail: a recusa do serviço de contas não sobe. Sobem o limite geral de
+            // pedidos e a barreira ou o servidor fora do ar. Nada deste pedido vai para a telemetria.
+            if case let .api(_, codigo, dados, resposta) = authError {
+                switch resposta.statusCode {
+                case 429: if codigo == .overEmailSendRateLimit { return }
+                case 400..<500: return
+                default: if Self.veioDoServicoDeContas(dados) { return }
+                }
             }
             throw mapear(authError)
         } catch {
             throw mapear(error)
         }
+    }
+
+    /// O corpo de erro do Auth traz `error_code`, `msg` ou `code` em texto; a página da barreira e a do servidor fora, não.
+    private static func veioDoServicoDeContas(_ dados: Data) -> Bool {
+        guard let corpo = try? JSONSerialization.jsonObject(with: dados) as? [String: Any] else { return false }
+        return ["error_code", "msg", "code"].contains { corpo[$0] is String }
     }
 
     public func verificarCodigo(email: String, codigo: String) async throws {

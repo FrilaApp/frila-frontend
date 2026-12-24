@@ -280,20 +280,21 @@ struct AutenticacaoComSenhaTests {
         }
     }
 
-    @Test("Recuperação: pedido e reenvio respondem igual para qualquer e-mail, no texto e no tempo", arguments: [
-        nil, ErroDaApi(codigo: .naoEncontrado, codigoOriginal: "user_not_found"),
-        ErroDaApi(codigo: .limiteExcedido, codigoOriginal: "over_email_send_rate_limit"),
-        ErroDaApi(codigo: .desconhecido, codigoOriginal: "http_500"),
-    ])
+    @Test("Recuperação: pedido e reenvio dão a mesma resposta para qualquer e-mail", arguments: 0..<3)
     @MainActor
-    func recuperacaoRespondeIgual(erro: ErroDaApi?) async {
-        let api: any ApiCliente = if let erro { ApiComErroDeSenha(erro: erro) } else {
+    func recuperacaoRespondeIgual(caso: Int) async {
+        let erros: [ErroDaApi?] = [nil, ErroDaApi(codigo: .naoEncontrado), ErroDaApi(codigo: .limiteExcedido, codigoOriginal: "over_email_send_rate_limit")]
+        let api: any ApiCliente = if let erro = erros[caso] { ApiComErroDeSenha(erro: erro) } else {
             ApiClienteEmMemoria(cenario: .sucesso, sessaoAtivaInicial: false)
         }
+        await conferirRespostaNeutra(api)
+    }
+
+    @MainActor
+    private func conferirRespostaNeutra(_ api: any ApiCliente) async {
         let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "prof@exemplo.test")
         vm.tempoDeResposta = .milliseconds(300)
-        let relogio = ContinuousClock()
-        let gasto = await relogio.measure {
+        let gasto = await ContinuousClock().measure {
             #expect(await vm.solicitarRecuperacao() == .avancarParaCodigo(email: "prof@exemplo.test"))
         }
         #expect(gasto >= .milliseconds(300))
@@ -307,6 +308,45 @@ struct AutenticacaoComSenhaTests {
         #expect(codigo.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
         #expect(codigo.erro == nil)
         #expect(codigo.segundosRestantes > 0)
+    }
+
+    @MainActor
+    private func conferirAviso(_ api: any ApiCliente, _ esperado: ErroDaApi) async {
+        let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "prof@exemplo.test")
+        vm.tempoDeResposta = .milliseconds(300)
+        #expect(await vm.solicitarRecuperacao() == nil)
+        #expect(vm.erro == MensagemDoErroAPI.texto(esperado))
+
+        let codigo = CodigoViewModel(api: api, email: "prof@exemplo.test", modo: .recuperacao)
+        codigo.tempoDeResposta = .milliseconds(300)
+        codigo.segundosRestantes = 0
+        await codigo.reenviarCodigo()
+        #expect(codigo.erro == MensagemDoErroAPI.texto(esperado))
+        #expect(codigo.mensagemInformativa == nil)
+    }
+
+    @Test("Recuperação com o cliente de verdade: o serviço de contas responde neutro; servidor fora e limite geral avisam")
+    @MainActor
+    func recuperacaoComOClienteDeVerdade() async throws {
+        let roteiro = RoteiroDeSenha()
+        let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
+        for (status, corpo) in [
+            (200, "{}"),
+            (422, #"{"code":422,"error_code":"otp_disabled","msg":"x"}"#),
+            (429, #"{"code":429,"error_code":"over_email_send_rate_limit","msg":"x"}"#),
+            (500, #"{"code":500,"error_code":"unexpected_failure","msg":"x"}"#),
+        ] {
+            roteiro.respostaOTP = .http(status, corpo)
+            await conferirRespostaNeutra(cliente)
+        }
+        for corpo in ["<html>fora do ar</html>", #"{"message":"no Route matched"}"#, ""] {
+            roteiro.respostaOTP = .http(503, corpo)
+            await conferirAviso(cliente, ErroDaApi(codigo: .desconhecido))
+        }
+        for corpo in [#"{"code":429,"error_code":"over_request_rate_limit","msg":"x"}"#, "{}"] {
+            roteiro.respostaOTP = .http(429, corpo)
+            await conferirAviso(cliente, ErroDaApi(codigo: .limiteExcedido))
+        }
     }
 
     @Test("Recuperação segue sem esperar o fim do pedido, que continua no ar")

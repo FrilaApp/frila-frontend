@@ -1,13 +1,12 @@
 import FrilaDominio
 
-/// Pede o código de "Esqueci minha senha". A resposta é a mesma para qualquer e-mail, no texto e no tempo: a tela segue
-/// depois de `tempoDeResposta`, com o pedido já respondido ou ainda no ar.
+/// Pede o código de "Esqueci minha senha". A tela segue para o código com a frase neutra, e avisa só o que vale para
+/// qualquer pessoa: sem internet, serviço fora do ar e muitos pedidos.
 @MainActor
 enum PedidoDeRecuperacao {
     static let tempoDeResposta: Duration = .milliseconds(1500)
 
-    /// `nil` quer dizer seguir. Só volta erro que vale para o aparelho, e não para o e-mail: sem rede e o limite geral
-    /// de pedidos, identificado ou não.
+    /// `nil` quer dizer seguir.
     static func pedir(email: String, api: any ApiCliente, tempoDeResposta: Duration) async throws -> ErroDaApi? {
         final class Resposta { var erro: ErroDaApi? }
         let resposta = Resposta()
@@ -16,7 +15,7 @@ enum PedidoDeRecuperacao {
             do {
                 try await api.solicitarCodigoDeRecuperacao(email: email)
             } catch {
-                resposta.erro = error as? ErroDaApi
+                resposta.erro = error as? ErroDaApi ?? ErroDaApi(codigo: .desconhecido)
             }
         }
         do {
@@ -25,10 +24,10 @@ enum PedidoDeRecuperacao {
             pedido.cancel()
             throw error
         }
-        return resposta.erro.flatMap { valeParaOAparelho($0) ? $0 : nil }
+        return resposta.erro.flatMap { neutro($0) ? nil : $0 }
     }
 
-    private static func valeParaOAparelho(_ erro: ErroDaApi) -> Bool {
-        erro.codigo == .semRede || (erro.codigo == .limiteExcedido && erro.codigoOriginal != "over_email_send_rate_limit")
+    private static func neutro(_ erro: ErroDaApi) -> Bool {
+        erro.codigo == .naoEncontrado || erro.codigoOriginal == "over_email_send_rate_limit"
     }
 }
