@@ -137,6 +137,9 @@ const AVISO_DO_ESTADO = {
 export default function DetalheDoTurno({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, turno } = loaderData;
   const enviando = useNavigation().state !== "idle";
+  const presenca = actionData && "presenca" in actionData ? actionData.presenca : undefined;
+  // O erro do código fica junto do campo, que no celular está quase uma tela abaixo do topo.
+  const erroDoCodigo = turno?.precisaDoCodigo && (presenca === "codigo_invalido" || presenca === "codigo_bloqueado") ? t.presenca[presenca] : null;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -150,9 +153,9 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold">{turno.funcao}</h1>
-          {actionData && "presenca" in actionData && actionData.presenca ? (
+          {erroDoCodigo ? null : presenca ? (
             <p role="status" className="font-semibold">
-              {t.presenca[actionData.presenca]}
+              {t.presenca[presenca]}
             </p>
           ) : actionData && "avaliacao" in actionData && actionData.avaliacao ? (
             <p role="status" className="font-semibold">
@@ -215,10 +218,16 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                         evento.currentTarget.value = normalizarCodigoOtp(evento.currentTarget.value);
                       }}
                       required
-                      aria-describedby="ajuda-do-codigo"
+                      aria-invalid={erroDoCodigo ? true : undefined}
+                      aria-describedby={erroDoCodigo ? "erro-do-codigo ajuda-do-codigo" : "ajuda-do-codigo"}
                       className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-[min(1.5rem,calc((100vw-116px)/5))] leading-[2rem] tracking-widest"
                     />
                   </label>
+                  {erroDoCodigo ? (
+                    <p id="erro-do-codigo" role="alert" className="font-semibold">
+                      {erroDoCodigo}
+                    </p>
+                  ) : null}
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
                     {enviando ? t.enviando : t.confirmarPresenca}
                   </button>
@@ -268,7 +277,8 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
             <Form method="post">
               <input type="hidden" name="intencao" value="a_caminho" />
               <input type="hidden" name="turno_id" value={turno.id} />
-              <button type="submit" disabled={enviando} className={classeDoBotao}>
+              {/* Uma ação principal por tela: com "Cheguei" à vista, este fica de borda, como no iPhone. */}
+              <button type="submit" disabled={enviando} className={turno.podeChegar ? classeDoBotaoSecundario : classeDoBotao}>
                 {enviando ? t.enviando : t.aCaminho}
               </button>
             </Form>

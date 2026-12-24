@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub, RouterContextProvider } from "react-router";
@@ -8,6 +9,7 @@ import DetalheDoTurno, { action as agirNoTurno, loader as carregarTurno } from "
 import MeusTurnos, { loader as carregarTurnos } from "../app/rotas/profissional/turnos";
 import { criarApi } from "../app/servidor/api";
 import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../app/servidor/profissional/turnos";
+import { textos } from "../app/textos/pt-BR";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const TURNO_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
@@ -175,4 +177,51 @@ describe("turno cancelado: quem cancelou e se contou como falta", () => {
       expect(tela).not.toContain("ontou como falta");
     }
   });
+});
+
+describe("tela do turno: o aviso do código e a ação principal", () => {
+  async function html(mudancas: object, actionData?: object) {
+    api.GET.mockResolvedValue(ok([{ ...turno, ...mudancas }]));
+    const loaderData = await carregarTurno(argumentos(null));
+    const Stub = createRoutesStub([{ path: "/", Component: () => createElement(DetalheDoTurno as never, { loaderData, actionData } as never) }]);
+    return renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] }));
+  }
+  const chegou = { checkin_em: "2026-11-17T06:31:00Z" };
+  const botao = (tela: string, texto: string) => new RegExp(`<button[^>]*class="([^"]*)"[^>]*>${texto}</button>`).exec(tela)?.[1] ?? "";
+
+  it.each(["codigo_invalido", "codigo_bloqueado"] as const)("%s: o aviso fica entre o campo e o botão, ligado ao campo, e não no topo", async (presenca) => {
+    const tela = await html(chegou, { presenca });
+    const aviso = textos.profissional.turno.presenca[presenca];
+    expect(tela.split(aviso)).toHaveLength(2);
+    expect(/<input[^>]*id="codigo"[^>]*>/.exec(tela)?.[0]).toMatch(/aria-invalid="true".*aria-describedby="erro-do-codigo ajuda-do-codigo"/);
+    expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*>${aviso}</p><button`));
+  });
+
+  it("os outros avisos continuam no topo; sem o campo do código na tela, o erro dele também", async () => {
+    const tela = await html(chegou, { presenca: "chegada" });
+    expect(tela.indexOf(textos.profissional.turno.presenca.chegada)).toBeLessThan(tela.indexOf("<dl"));
+    expect(tela).not.toContain("aria-invalid");
+    expect(await html({ ...chegou, verificacao: "verificado" }, { presenca: "codigo_invalido" })).toContain(textos.profissional.turno.presenca.codigo_invalido);
+  });
+
+  it("com 'Cheguei' na tela, só ele é laranja", async () => {
+    const { cheguei, aCaminho } = textos.profissional.turno;
+    const tela = await html({});
+    expect(botao(tela, cheguei)).toContain("bg-acao");
+    expect(botao(tela, aCaminho)).not.toContain("bg-acao");
+  });
+});
+
+it("o botão laranja desligado fica neutro e legível, no claro e no escuro", () => {
+  const ler = (arquivo: string) => readFileSync(new URL(`../app/${arquivo}`, import.meta.url), "utf8");
+  expect(ler("root.tsx")).toContain('import "./botao-desligado.css"');
+  const [claro, app, css] = [ler("marca/tokens.css"), ler("app.css"), ler("botao-desligado.css")];
+  const escuro = /html\[data-aparencia="escuro"\] \{([^}]*)\}/.exec(app)?.[1] ?? "";
+  const cor = (nome: string, onde: string) => new RegExp(`--cor-${nome}:\\s*(#[0-9a-f]{6})`, "i").exec(onde)?.[1] ?? "";
+  const luz = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((soma, c, i) => soma + c * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0);
+  const contraste = (a: string, b: string) => (Math.max(luz(a), luz(b)) + 0.05) / (Math.min(luz(a), luz(b)) + 0.05);
+  expect(css).toMatch(/^button\.bg-acao:disabled \{[^}]*--cor-borda[^}]*--cor-tinta-suave[^}]*opacity: 1/m);
+  expect(css).toMatch(/escuro"\] button\.bg-acao:disabled \{[^}]*color: var\(--cor-tinta\)/);
+  expect(contraste(cor("borda", claro), cor("tinta-suave", claro))).toBeGreaterThan(4.5);
+  expect(contraste(cor("borda", escuro), cor("tinta", escuro))).toBeGreaterThan(4.5);
 });
