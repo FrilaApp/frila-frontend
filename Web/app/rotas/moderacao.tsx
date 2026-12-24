@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { focarNoMeioDaTela } from "../componentes/foco-no-erro";
 import type { components } from "../contrato/tipos.gerado";
 import type { Api } from "../servidor/api";
 import { formatarPeriodo } from "../servidor/profissional/formato";
@@ -161,6 +163,14 @@ export function TelaDeDenuncia({
   const avisados = turnos.slice(0, TURNOS_NO_AVISO);
   const temAviso = avisados.length > 0 || (!completa && alvo !== null);
   const descricao = temAviso ? "aviso-do-turno" : undefined;
+  // Duas falhas iguais seguidas: com o mesmo elemento na tela, o leitor de tela fica mudo na segunda.
+  const [envios, setEnvios] = useState({ ultimo: resposta, vez: 0 });
+  if (envios.ultimo !== resposta) setEnvios({ ultimo: resposta, vez: envios.vez + 1 });
+  // O botão fica embaixo e o aviso sai no topo: sem isto, quem denuncia não vê que o envio falhou.
+  const aviso = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (resposta?.erro && aviso.current) focarNoMeioDaTela(aviso.current);
+  }, [resposta]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -176,7 +186,11 @@ export function TelaDeDenuncia({
           </a>
         </p>
       </section>
-      {resposta?.erro ? <p role="alert">{t.resultado[resposta.erro]}</p> : null}
+      {resposta?.erro ? (
+        <p key={envios.vez} ref={aviso} tabIndex={-1} role="alert" className="font-semibold">
+          {t.resultado[resposta.erro]}
+        </p>
+      ) : null}
       {resposta?.protocolo && !concluiu ? (
         <p role="status" className="font-semibold">
           {t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}
