@@ -258,7 +258,7 @@ describe("excluir com Apple: a volta", () => {
     const daVolta = await voltar(`?code=${CODIGO}&state=${primeira.state}`, { cookie: primeira.cookie });
     expect(daVolta.headers.get("Location")).toBe("/conta?apple=indisponivel#excluir");
     expect(daVolta.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
-    mundo.conferir.mockResolvedValue({ ok: false, motivo: "recusada" });
+    mundo.conferir.mockResolvedValue({ ok: false, motivo: "recusada", contaApagada: true });
     expect((await voltar(`?code=${CODIGO}&state=${segunda.state}`, { cookie: segunda.cookie })).headers.get("Location")).toBe("/entrar");
   });
 
@@ -511,7 +511,7 @@ describe("excluir com Apple: o pedido é da sessão e vence", () => {
 
   /**
    * O `excluir-conta` de verdade: com dois pedidos juntos, um apaga a credencial e responde 202; o outro não a acha
-   * mais na Admin API e responde 502. Daí em diante o Auth recusa a sessão.
+   * mais na Admin API e responde 502. Daí em diante o Auth não acha mais o usuário.
    */
   function servidorComDoisJuntos() {
     let excluidas = 0;
@@ -526,7 +526,7 @@ describe("excluir com Apple: o pedido é da sessão e vence", () => {
       excluidas += 1;
       return excluida();
     });
-    mundo.conferir.mockImplementation(async () => (excluidas ? { ok: false, motivo: "recusada" } : { ok: true }));
+    mundo.conferir.mockImplementation(async () => (excluidas ? { ok: false, motivo: "recusada", contaApagada: true } : { ok: true }));
     return { excluidas: () => excluidas };
   }
 
@@ -551,6 +551,18 @@ describe("excluir com Apple: o pedido é da sessão e vence", () => {
     const duas = await Promise.all([1, 2].map(() => resposta(excluir(argumentos("/conta", { ...A1, dados })))));
     expect(servidor.excluidas()).toBe(1);
     expect(duas.map((r) => r.headers.get("Location"))).toEqual(["/entrar", "/entrar"]);
+  });
+
+  it("sessão derrubada em outra aba, conta de pé: não diz que excluiu nem apaga o aparelho lembrado e os avisos", async () => {
+    mundo.funcoes.POST.mockImplementation(async () => recusa(401));
+    mundo.conferir.mockResolvedValue({ ok: false, motivo: "recusada" });
+    const { state, cookie } = await ida(A1);
+    const daApple = await voltar(volta(state), { ...A1, cookie });
+    expect(daApple.headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
+    expect(daApple.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
+    mundo.temApple = false;
+    const direto = await excluir(argumentos("/conta", { ...A1, dados: { ciente: "sim", tela: await provaDaTela(A1) } }));
+    expect(direto).toEqual({ falha: "nao_confirmada" });
   });
 
   it("502 com a sessão ainda viva continua sendo falha", async () => {

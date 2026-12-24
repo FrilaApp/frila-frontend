@@ -64,7 +64,7 @@ export async function excluirConta(funcoes: FuncoesDoUsuario | null, codigoDaApp
 }
 
 /**
- * Exclui e, sem resposta boa do servidor, pergunta ao Auth se a sessão ainda existe antes de dizer que falhou: a conta
+ * Exclui e, sem resposta boa do servidor, pergunta ao Auth se a conta ainda existe antes de dizer que falhou: ela
  * pode ter sido excluída com a resposta perdida, ou por outro pedido que chegou junto (duas voltas da Apple, dois envios).
  * Se a conexão caiu antes, espera o servidor acabar: conferir cedo demais diria "não foi excluída" no meio da exclusão.
  */
@@ -81,7 +81,9 @@ export async function excluirContaDaSessao(
   const falta = FIM_DA_EXCLUSAO_NO_SERVIDOR_MS - (Date.now() - inicio);
   if (semResposta && falta > 0) await new Promise((seguir) => setTimeout(seguir, falta));
   const sessao = await auth?.conferir(acesso);
-  if (sessao && !sessao.ok && sessao.motivo === "recusada") return { ok: true };
+  if (sessao && !sessao.ok && sessao.contaApagada) return { ok: true };
+  // Só a sessão acabou (a pessoa saiu em outra aba, ou encerrou os dispositivos): isso não diz nada sobre a conta.
+  if (sessao && !sessao.ok && sessao.motivo === "recusada") return { ok: false, motivo: "nao_confirmada" };
   // O servidor disse que falhou, ou a conta ainda está de pé: não foi excluída.
   return { ok: false, motivo: exclusao.motivo !== "indisponivel" && !sessao?.ok ? "nao_confirmada" : "indisponivel" };
 }

@@ -17,6 +17,10 @@ const caiu = () => {
 };
 const respondeu = (status: number, code: string) => () => ({ error: { code }, response: new Response(null, { status }) });
 
+/** O Auth não acha mais o usuário (`user_not_found`), e o Auth que só não acha a sessão (`session_not_found`). */
+const contaApagada = { ok: false, motivo: "recusada", contaApagada: true };
+const sessaoEncerrada = { ok: false, motivo: "recusada" };
+
 /** Quanto tempo depois do pedido a conta foi conferida, e o que a exclusão respondeu. */
 async function excluir(pedido: FuncoesDoUsuario, conferencia: unknown) {
   const inicio = Date.now();
@@ -31,7 +35,7 @@ async function excluir(pedido: FuncoesDoUsuario, conferencia: unknown) {
 }
 
 it("a conexão cai em 1 s: espera o servidor acabar (12 s, mais a rede) antes de conferir", async () => {
-  expect(await excluir(funcoes(1000, caiu), { ok: false, motivo: "recusada" })).toEqual({ resultado: { ok: true }, conferidaEm: 13_500 });
+  expect(await excluir(funcoes(1000, caiu), contaApagada)).toEqual({ resultado: { ok: true }, conferidaEm: 13_500 });
   expect(await excluir(funcoes(1000, caiu), { ok: true })).toEqual({ resultado: { ok: false, motivo: "indisponivel" }, conferidaEm: 13_500 });
 });
 
@@ -58,7 +62,15 @@ it("recusa conhecida não é conferida", async () => {
 
 it("401: só é conta excluída se o Auth confirmar; o servidor também responde assim quando o Auth dele falha", async () => {
   const com = async (conferencia: unknown) => excluir(funcoes(100, respondeu(401, "nao_autenticado")), conferencia);
-  expect(await com({ ok: false, motivo: "recusada" })).toEqual({ resultado: { ok: true }, conferidaEm: 100 });
+  expect(await com(contaApagada)).toEqual({ resultado: { ok: true }, conferidaEm: 100 });
   expect(await com({ ok: true })).toEqual({ resultado: { ok: false, motivo: "indisponivel" }, conferidaEm: 100 });
   expect(await com({ ok: false, motivo: "indisponivel" })).toEqual({ resultado: { ok: false, motivo: "nao_confirmada" }, conferidaEm: 100 });
+});
+
+it("sessão derrubada em outra aba, conta de pé: não diz que excluiu, seja qual for a resposta do servidor", async () => {
+  const naoConfirmada = { ok: false, motivo: "nao_confirmada" };
+  for (const pedido of [funcoes(1000, caiu), funcoes(100, respondeu(401, "nao_autenticado")), funcoes(100, respondeu(502, "erro_interno"))]) {
+    expect((await excluir(pedido, sessaoEncerrada)).resultado).toEqual(naoConfirmada);
+  }
+  expect((await excluir(funcoes(100, respondeu(502, "erro_interno")), contaApagada)).resultado).toEqual({ ok: true });
 });
