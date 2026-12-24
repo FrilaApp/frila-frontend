@@ -964,7 +964,7 @@ struct FrilaJobFormValorSection: View {
                 .textCase(.uppercase)
                 .frilaType(FrilaFormType.microLabel, dynamic: true)
                 .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
-            // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício. Sem valor escolhido, o total não
+            // TELA PROVISÓRIA: falta o desenho final. Sem valor escolhido, o total não
             // começa em R$ 0,00: o aviso de escolher ocupa o lugar do preço.
             Group {
                 if draft.hasValue {
