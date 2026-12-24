@@ -22,13 +22,13 @@ const ID = "7b84c3e2-8e3b-4f9e-a0e2-1a2b3c4d5e6f";
 const MARCA = "[removido por exclusão de conta]";
 const ENDERECO = "Endereço removido, por exclusão de conta · Gama";
 
-function servidor(local: string, responsavel: string) {
+function servidor(local: string, responsavel: string, livre: string | null = responsavel) {
   const vaga = { id: ID, funcao: "garçom", local, regiao_administrativa: "Gama", inicio_em: "2099-11-21T21:00:00Z", fim_em: "2099-11-22T01:00:00Z", valor_centavos: 15000 };
   const casa = { id: "c1", tipo: "estabelecimento", nome: "Bar", reputacao: {} };
   const inclusos = { inclui_refeicao: false, inclui_transporte: false, exige_material_proprio: false };
   const respostas: Record<string, unknown> = {
     "/rpc/meus_turnos": [{ id: ID, posicao_id: "p", vaga, contraparte: casa, valor_acordado_centavos: 15000, estado: "confirmada", checkin_em: null, checkout_em: null, verificacao: "pendente", a_caminho_em: null, pode_avaliar: false }],
-    "/rpc/detalhe_vaga": { ...vaga, funcao: { id: "f", nome: "garçom" }, estabelecimento: casa, responsavel_local: responsavel, traje: responsavel, observacoes: responsavel, posicoes: 1, posicoes_abertas: 1, estado: "publicada", modo: "urgencia", inclusos },
+    "/rpc/detalhe_vaga": { ...vaga, funcao: { id: "f", nome: "garçom" }, estabelecimento: casa, responsavel_local: responsavel, traje: livre, observacoes: livre, posicoes: 1, posicoes_abertas: 1, estado: "publicada", modo: "urgencia", inclusos },
     "/rpc/detalhe_chamada": { ...vaga, ...inclusos, funcao: { nome: "garçom" }, outra_parte: casa, estado: "aceita", expira_em: vaga.inicio_em },
     "/rpc/meus_estabelecimentos": [{ id: CASA, nome: "Bar", papel: "administrador" }],
     "/rpc/painel_estabelecimento": { estabelecimento_id: CASA, checkins_pendentes: [], vagas: [{ vaga, modo: "urgencia", estado: "publicada", oculta: false, alerta_vaga_vazia: false, candidatos_pendentes: 0, posicoes: [] }] },
@@ -70,4 +70,12 @@ it("na vaga, quem recebe também sai em palavras, e o traje e as observações r
   const tela = await abrir(Vaga, vagaDoProfissional, { vagaId: ID });
   expect(tela).toContain("Nome removido, por exclusão de conta");
   expect(tela).not.toMatch(/Traje|Observações/);
+});
+
+it("nome retirado pela moderação: a vaga diz isso em palavras, e o endereço continua à vista", async () => {
+  servidor("Rua Sintética, 1", "[removido pela moderação]", null);
+  const tela = await abrir(Vaga, vagaDoProfissional, { vagaId: ID });
+  expect(tela).not.toContain("[removido");
+  expect(tela).toContain("Nome removido pela moderação");
+  expect(tela).toContain("Rua Sintética, 1");
 });
