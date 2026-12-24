@@ -86,6 +86,8 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
   lerEsperaOtpDiretoDesteAmbiente: () => aberturaMock.lerEsperaOtpDiretoDesteAmbiente(),
 }));
 
+// O tempo fixo da resposta tem teste próprio (recuperar-senha-resposta-unica).
+vi.mock("../app/servidor/tempo-fixo", () => ({ emTempoFixo: (trabalho: Promise<unknown>) => trabalho }));
 vi.mock("../app/servidor/conta", () => ({
   lerMinhaConta: (...args: unknown[]) => contaMock.lerMinhaConta(...args),
 }));
