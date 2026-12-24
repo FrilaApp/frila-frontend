@@ -570,6 +570,22 @@ fun AppNavegacao(
         val papel = papelDaRaiz?.takeIf { papelConfirmadoNoServidor }
         val abrindo = padraoAtual == null || padraoAtual == Rotas.ABERTURA
         if (papel == null && abrindo && armazenamentoDeSessao.estaAutenticado()) return@LaunchedEffect
+        val raiz = papelDaRaiz
+        if (papel == null && raiz != null && avaliadorDeDestino != null && armazenamentoDeSessao.estaAutenticado()) {
+            // O app abriu sem o servidor (sem rede, rede lenta) e ninguém confirmou o papel desde então: confirma agora, com o
+            // aviso esperando. Sem resposta outra vez, o aviso sai e o app fica onde está.
+            val destino = (avaliadorDeDestino.avaliar() as? ResultadoDaAbertura.Destino)?.takeIf { it.doServidor }?.destino
+            withContext(Dispatchers.Main.immediate) {
+                if (destino != null && destino.mesmoPapelDe(raiz)) {
+                    papelConfirmadoNoServidor = true
+                } else {
+                    aoConsumirAvisoDoToque()
+                    // A conta mudou enquanto o app estava sem o servidor (suspensa, sem perfil): a abertura leva à tela dela.
+                    if (destino != null) navController.navigate(Rotas.ABERTURA) { popUpTo(0) { inclusive = true } }
+                }
+            }
+            return@LaunchedEffect
+        }
         aoConsumirAvisoDoToque()
         val rota = papel?.let { rotaDoAviso(aviso, it) } ?: return@LaunchedEffect
         if (rota == Rotas.ABERTURA) {

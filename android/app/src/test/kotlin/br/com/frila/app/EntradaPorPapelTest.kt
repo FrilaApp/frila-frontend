@@ -89,6 +89,9 @@ class EntradaPorPapelTest {
     /** Quando não nulo, a abertura decide este destino em vez de perguntar ao servidor (a conta mudou do outro lado). */
     @Volatile private var destinoForcado: DestinoDaConta? = null
 
+    /** Com `semRedeComGuardado`: a rede voltou depois de o app abrir. */
+    @Volatile private var redeDeVolta = false
+
     /** As vagas com que a tela de acompanhar chamadas foi aberta. */
     private val vagasDasChamadas = CopyOnWriteArrayList<String>()
 
@@ -165,7 +168,7 @@ class EntradaPorPapelTest {
                             val perfil = ServicoPerfil(cliente)
                             AvaliadorDeDestino(
                                 descobrir = {
-                                    if (semRedeComGuardado != null) {
+                                    if (semRedeComGuardado != null && !redeDeVolta) {
                                         throw br.com.frila.core.rede.ErroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.SEM_REDE, "sem_rede", null, "sem rede")
                                     }
                                     val doServidor = avaliarDestinoDaConta(conta::minhaConta, perfil::obterMeuPerfilProfissional, servicoMembros::listarMeusEstabelecimentos)
@@ -518,6 +521,46 @@ class EntradaPorPapelTest {
 
         assertNull("o aviso ficou pendurado (rota: ${rotaAtual()})", avisoDoToque.value)
         assertEquals(Rotas.FEED, rotaAtual())
+    }
+
+    @Test
+    fun `D38 - aberto sem internet, com a rede de volta o aviso tocado abre o turno`() {
+        montar(Papel.PROFISSIONAL, comSessaoGuardada = true, semRedeComGuardado = DestinoDaConta.Profissional)
+        assertTrue(aguardar(8_000) { rotaAtual() == Rotas.FEED })
+        redeDeVolta = true
+
+        avisoDoToque.value = confirmacao
+
+        assertTrue("o aviso não abriu o turno (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.TURNO_AVISO })
+        assertEquals(Rotas.FEED, rotaAbaixo())
+        assertNull(avisoDoToque.value)
+    }
+
+    @Test
+    fun `D38 - a casa aberta sem internet, com a rede de volta, abre os candidatos pelo aviso`() {
+        val casaGuardada = DestinoDaConta.Contratante(CasaDoContratante("33333333-3333-4333-8333-333333333333", "Bar Teste"))
+        montar(Papel.CONTRATANTE, comSessaoGuardada = true, semRedeComGuardado = casaGuardada)
+        assertTrue(aguardar(8_000) { rotaAtual() == Rotas.MINHAS_VAGAS })
+        redeDeVolta = true
+
+        avisoDoToque.value = AvisoDoToque("selecao_lembrete", vagaId = vagaDoAviso)
+
+        assertTrue("o aviso não abriu os candidatos (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.CANDIDATOS_DA_VAGA })
+        assertNull(avisoDoToque.value)
+    }
+
+    @Test
+    fun `D38 - se a conta foi suspensa enquanto o app estava sem internet, o aviso leva a tela da suspensao`() {
+        montar(Papel.PROFISSIONAL, comSessaoGuardada = true, semRedeComGuardado = DestinoDaConta.Profissional)
+        assertTrue(aguardar(8_000) { rotaAtual() == Rotas.FEED })
+        redeDeVolta = true
+        destinoForcado = DestinoDaConta.ContaSuspensa
+
+        avisoDoToque.value = confirmacao
+
+        assertTrue("não foi à conta suspensa (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.CONTA_SUSPENSA })
+        assertNull(rotaAbaixo())
+        assertNull(avisoDoToque.value)
     }
 
     @Test
