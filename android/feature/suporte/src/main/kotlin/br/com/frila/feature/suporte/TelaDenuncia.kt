@@ -111,6 +111,8 @@ fun ConteudoDenuncia(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
+                    // O botão nasce desligado: a frase diz por quê, como em cancelar turno.
+                    if (estado.motivo == null && estado.erroDenuncia == null) MensagemJuntoAoBotao(texto = TextosSuporte.MOTIVO_OBRIGATORIO)
                     estado.erroDenuncia?.let { mensagem ->
                         MensagemJuntoAoBotao(
                             texto = mensagem,
