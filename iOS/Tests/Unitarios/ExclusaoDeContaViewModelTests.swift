@@ -386,8 +386,8 @@ struct ExclusaoDeContaViewModelTests {
     func textosDoQueAconteceComOsDados() {
         #expect(TextosExclusaoDeConta.consequenciaDados == "Seu acesso e seu e-mail são apagados na hora, e seu nome vira \"Conta encerrada\". Depois de 15 dias, na rotina diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns registros ficam: veja a seção 6 da Política de Privacidade.")
         #expect(TextosExclusaoDeConta.consequenciaPrazo == "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas.")
-        #expect(TextosExclusaoDeConta.consequenciaTurnos.contains("são cancelados sem contar como falta."))
-        #expect(TextosExclusaoDeConta.dialogoMensagem == "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas acima.")
+        #expect(TextosExclusaoDeConta.consequenciaTurnos == "Os turnos futuros do profissional são cancelados, sem contar como falta. Para quem contrata, as vagas abertas e os turnos futuros são cancelados quando a conta é a única com acesso ao estabelecimento. Turnos em andamento seguem até o fim.")
+        #expect(TextosExclusaoDeConta.dialogoMensagem == "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas antes desta confirmação.")
         #expect(TextosExclusaoDeConta.erroAdminUnico == "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou retire os outros membros e tente de novo. Se não conseguir, escreva para suporte@frilabr.com.")
     }
 

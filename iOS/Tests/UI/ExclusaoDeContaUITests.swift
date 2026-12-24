@@ -40,7 +40,8 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 5. Marca a confirmação explícita das consequências
         let toggle = app.switches["toggle-confirmar-consequencias"]
         if toggle.waitForExistence(timeout: 5) {
-            toggle.tap()
+            // No SE o meio da linha é texto: o toque vai no interruptor.
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         } else {
             app.descendants(matching: .any)["toggle-confirmar-consequencias"].firstMatch.tap()
         }
@@ -65,6 +66,15 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 8. A exclusão é concluída e o app volta para a tela de entrada
         let campoEmail = app.textFields["entrada-senha-email"]
         XCTAssertTrue(campoEmail.waitForExistence(timeout: 15))
+
+        // A entrada diz que a conta foi excluída, à vista, sem a pessoa rolar.
+        let aviso = app.descendants(matching: .any)["aviso-conta-excluida"].firstMatch
+        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer), "a entrada diz que a conta foi excluída")
+        XCTAssertTrue(aviso.isHittable)
+        let texto = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS 'Sua conta foi excluída.' AND label CONTAINS 'Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.'"
+        )).firstMatch
+        XCTAssertTrue(texto.exists)
 
         let capturaEntrada = XCTAttachment(screenshot: app.screenshot())
         capturaEntrada.name = "VoltaParaEntrada"
