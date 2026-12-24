@@ -305,14 +305,14 @@ fun TelaDetalheVaga(
                         valor = dataPorExtenso(inicio.toLocalDate()) + "\ndas ${FORMATO_HORA.format(inicio)} às ${FORMATO_HORA.format(fim)}",
                         qualificador = "(${duracaoCurta(duracao)} de turno)",
                     )
-                    val distancia = distanciaDaVaga(vaga.distanciaKm, estado.enderecoLiberado).takeIf { estado.mostraDistancia }
-                    val endereco = enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa, estado.enderecoLiberado)
+                    val distancia = estado.distanciaKm?.let { distanciaDaVaga(it, estado.enderecoLiberado) }
+                    val endereco = enderecoComRegiao(estado.local, estado.regiaoAdministrativa, estado.enderecoLiberado)
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Place,
                         valor = if (distancia == null) endereco else "$endereco\n${distancia.valor}",
                         qualificador = distancia?.medida,
                     )
-                    if (estado.enderecoLiberado && !foiRemovido(vaga.local)) BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${vaga.local}"))
+                    if (estado.enderecoLiberado && !foiRemovido(estado.local)) BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${estado.local}"))
                     semMarca(estado.detalhe?.traje)?.takeIf { it.isNotBlank() }?.let { traje ->
                         FrilaLinhaDeDado(icone = IconeCamisa, valor = "${TextosAberturaDeVaga.TRAJE}: $traje")
                     }
