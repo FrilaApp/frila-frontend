@@ -244,7 +244,7 @@ describe("excluir com Apple: a volta", () => {
   ])("%s: não apaga a sessão e diz o motivo", async (_caso, falha, motivo) => {
     mundo.funcoes.POST.mockImplementation(falha);
     const { state, cookie } = await ida();
-    // Sem resposta, a web espera o servidor acabar (12 s) antes de conferir a conta: aqui essa espera passa na hora.
+    // Sem resposta, a web espera o servidor acabar antes de conferir a conta: aqui essa espera passa na hora.
     const relogio = setTimeout;
     const espera = vi.spyOn(globalThis, "setTimeout").mockImplementation(((seguir: () => void, ms = 0) => relogio(seguir, ms > 5000 ? 0 : ms)) as typeof setTimeout);
     const r = await voltar(`?code=${CODIGO}&state=${state}`, { cookie }).finally(() => espera.mockRestore());
@@ -252,10 +252,14 @@ describe("excluir com Apple: a volta", () => {
     expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
   });
 
-  it("conta já excluída (401): sai como no sucesso", async () => {
+  it("401: conta já excluída sai como no sucesso; conta de pé volta com o erro, sem sair", async () => {
     mundo.funcoes.POST.mockImplementation(async () => recusa(401));
-    const { state, cookie } = await ida();
-    expect((await voltar(`?code=${CODIGO}&state=${state}`, { cookie })).headers.get("Location")).toBe("/entrar");
+    const [primeira, segunda] = [await ida(), await ida()];
+    const daVolta = await voltar(`?code=${CODIGO}&state=${primeira.state}`, { cookie: primeira.cookie });
+    expect(daVolta.headers.get("Location")).toBe("/conta?apple=indisponivel#excluir");
+    expect(daVolta.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
+    mundo.conferir.mockResolvedValue({ ok: false, motivo: "recusada" });
+    expect((await voltar(`?code=${CODIGO}&state=${segunda.state}`, { cookie: segunda.cookie })).headers.get("Location")).toBe("/entrar");
   });
 
   it("sem o Services ID, a rota não existe", async () => {

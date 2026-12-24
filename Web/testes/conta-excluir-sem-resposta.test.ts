@@ -30,9 +30,9 @@ async function excluir(pedido: FuncoesDoUsuario, conferencia: unknown) {
   return { resultado: await promessa, conferidaEm };
 }
 
-it("a conexão cai em 1 s: espera os 12 s do servidor antes de conferir", async () => {
-  expect(await excluir(funcoes(1000, caiu), { ok: false, motivo: "recusada" })).toEqual({ resultado: { ok: true }, conferidaEm: 12_000 });
-  expect(await excluir(funcoes(1000, caiu), { ok: true })).toEqual({ resultado: { ok: false, motivo: "indisponivel" }, conferidaEm: 12_000 });
+it("a conexão cai em 1 s: espera o servidor acabar (12 s, mais a rede) antes de conferir", async () => {
+  expect(await excluir(funcoes(1000, caiu), { ok: false, motivo: "recusada" })).toEqual({ resultado: { ok: true }, conferidaEm: 13_500 });
+  expect(await excluir(funcoes(1000, caiu), { ok: true })).toEqual({ resultado: { ok: false, motivo: "indisponivel" }, conferidaEm: 13_500 });
 });
 
 it("o prazo de 15 s venceu: o servidor já acabou, confere na hora", async () => {
@@ -52,7 +52,13 @@ it("não deu para conferir: diz isso, e não que a exclusão falhou", async () =
   expect(voltaDaApple.nao_confirmada).toBe(erros.nao_confirmada);
 });
 
-it("recusa conhecida e conta já excluída (401) não são conferidas", async () => {
+it("recusa conhecida não é conferida", async () => {
   expect(await excluir(funcoes(100, respondeu(409, "administrador_unico")), { ok: true })).toEqual({ resultado: { ok: false, motivo: "administrador_unico" }, conferidaEm: null });
-  expect(await excluir(funcoes(100, respondeu(401, "nao_autenticado")), { ok: true })).toEqual({ resultado: { ok: false, motivo: "sem_sessao" }, conferidaEm: null });
+});
+
+it("401: só é conta excluída se o Auth confirmar; o servidor também responde assim quando o Auth dele falha", async () => {
+  const com = async (conferencia: unknown) => excluir(funcoes(100, respondeu(401, "nao_autenticado")), conferencia);
+  expect(await com({ ok: false, motivo: "recusada" })).toEqual({ resultado: { ok: true }, conferidaEm: 100 });
+  expect(await com({ ok: true })).toEqual({ resultado: { ok: false, motivo: "indisponivel" }, conferidaEm: 100 });
+  expect(await com({ ok: false, motivo: "indisponivel" })).toEqual({ resultado: { ok: false, motivo: "nao_confirmada" }, conferidaEm: 100 });
 });
