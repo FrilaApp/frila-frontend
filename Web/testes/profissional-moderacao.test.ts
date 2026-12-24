@@ -118,4 +118,13 @@ describe("telas de denúncia e bloqueio", () => {
     expect(await desbloquear(argumentos("https://frilabr.com/app/bloqueados", { alvo: CASA }))).toEqual({ erro: null });
     expect(api.POST.mock.calls[0]?.[0]).toBe("/rpc/desbloquear");
   });
+
+  it("bloqueados: só o código do servidor diz que a conta está suspensa; outro 403 é falha comum", async () => {
+    const estadoCom = async (error: object) => {
+      api.GET.mockResolvedValue({ error, response: new Response(null, { status: 403 }) });
+      return (await carregarBloqueados(argumentos("https://frilabr.com/app/bloqueados", null))).estado;
+    };
+    expect(await estadoCom({ code: "sem_permissao", details: "conta_suspensa" })).toBe("conta_suspensa");
+    expect(await estadoCom({ code: "42501", details: null })).toBe("indisponivel");
+  });
 });
