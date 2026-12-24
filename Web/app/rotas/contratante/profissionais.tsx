@@ -44,7 +44,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const daEquipe = equipe.estado === "ok" ? new Set(equipe.membros.map((membro) => membro.id)) : null;
   const bloqueados = bloqueios.estado === "ok" ? new Set(bloqueios.bloqueios.map((bloqueio) => bloqueio.alvo_id)) : null;
   return {
-    estado: turnos.estado !== "ok" && turnos.demorou ? ("demorou" as const) : turnos.estado,
+    // Só o histórico estourou o prazo: ele é grande. Se a equipe também não veio, é o servidor ou a rede, e vale repetir.
+    estado: turnos.estado !== "ok" && turnos.demorou && equipe.estado === "ok" ? ("demorou" as const) : turnos.estado,
     casa: { id: casa.id, nome: casa.nome },
     // O endereço pediu uma casa que não é da conta: a tela mostra a primeira, e avisa.
     casaNaoEncontrada: pedida !== null && pedida !== casa.id,
@@ -85,7 +86,7 @@ function Nome({ linha, volta }: { linha: ProfissionalDaCasa; volta: string }) {
 function textosDa(linha: ProfissionalDaCasa) {
   const { ultimo, chamaria, proximos, naEquipe } = linha;
   const depois = !proximos ? null : proximos.total === 1 ? preencher(t.umProximo, { periodo: proximos.periodo }) : preencher(t.variosProximos, { n: proximos.total, periodo: proximos.periodo });
-  const agora = linha.emAndamento ? preencher(t.emAndamento, { periodo: linha.emAndamento }) : null;
+  const agora = linha.emAndamento ? preencher(linha.emAndamento.chegou ? t.emAndamento : t.semChegada, { periodo: linha.emAndamento.periodo }) : null;
   return {
     funcoes: linha.funcoes.join(", "),
     cumpridos: String(linha.cumpridos),

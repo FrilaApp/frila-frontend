@@ -192,7 +192,8 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
       {vaga.estado === "cancelada" ? null : (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
           <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
-            {t.posicoes} · {preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}
+            {t.posicoes}
+            {vaga.posicoes === 0 ? null : ` · ${preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}`}
           </h2>
           <ul className="flex flex-col gap-2">
             {vaga.lista.map((posicao) => (

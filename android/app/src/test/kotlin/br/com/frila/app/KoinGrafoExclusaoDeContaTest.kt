@@ -58,6 +58,7 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
     private val pedidoChegou = CompletableDeferred<Unit>()
     private val liberarOServidor = CompletableDeferred<Unit>()
     @Volatile private var redeCaida = false
+    @Volatile private var contaJaExcluida = false
     private val pedidosDeExclusao = java.util.concurrent.atomic.AtomicInteger(0)
 
     @BeforeEach
@@ -72,13 +73,16 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
                 if (request.url.encodedPath.endsWith("excluir-conta")) {
                     pedidosDeExclusao.incrementAndGet()
                     pedidoChegou.complete(Unit)
-                    if (redeCaida) throw java.io.IOException("conexão caiu")
+                    if (redeCaida) throw java.net.ConnectException("sem conexão")
+                    if (contaJaExcluida) return@MockEngine respond("""{"code":"nao_autenticado","message":"x"}""", HttpStatusCode.Unauthorized, json)
                     liberarOServidor.await()
                     respond(
                         """{"perfil_removido_em":"2026-11-10T12:00:00Z","dados_apagados_ate":"2026-11-25","turnos_cancelados":2}""",
                         HttpStatusCode.OK,
                         json,
                     )
+                } else if (contaJaExcluida && request.url.encodedPath == "/auth/v1/user") {
+                    respond("""{"code":403,"error_code":"user_not_found","msg":"x"}""", HttpStatusCode.Forbidden, json)
                 } else {
                     respond("{}", HttpStatusCode.OK, json)
                 }
@@ -226,6 +230,17 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
         esperar("o fim do pedido") { vm.estado.value.resultado != null }
         vm.confirmarExclusao().join()
         assertEquals(1, pedidosDeExclusao.get())
+    }
+
+    @Test
+    fun `401 de uma conta que ja foi excluida conclui e limpa o aparelho (E5)`() = runBlocking {
+        contaJaExcluida = true
+        val vm = pedirAExclusao()
+
+        esperar("a conclusão") { vm.estado.value.concluida }
+
+        assertEquals(null, vm.estado.value.mensagemErro)
+        esperar("a sessao local ser limpa") { contaNoAparelho() == null }
     }
 
     @Test

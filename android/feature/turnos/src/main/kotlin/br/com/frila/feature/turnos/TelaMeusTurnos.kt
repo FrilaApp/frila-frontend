@@ -395,11 +395,11 @@ private fun CartaoDoTurno(
                     aoExibirComprovante = aoExibirComprovante,
                     destaque = !aCaminhoOferecido,
                 )
-                SecaoDeCheckout(turno = turno, viewModel = viewModel, agora = relogio(), destaque = !aCaminhoOferecido && !presencaPendente)
+                SecaoDeCheckout(turno = turno, viewModel = viewModel, relogio = relogio, esperar = esperar, destaque = !aCaminhoOferecido && !presencaPendente)
             }
             // Turno finalizado não exibe check-in nem cancelamento. L1-4: o check-out ainda vale até 60 min depois do fim.
             is EstadoContagemRegressiva.TurnoFinalizado -> if (viewModel != null) {
-                SecaoDeCheckout(turno = turno, viewModel = viewModel, agora = relogio(), destaque = !presencaPendente)
+                SecaoDeCheckout(turno = turno, viewModel = viewModel, relogio = relogio, esperar = esperar, destaque = !presencaPendente)
             }
             null -> Unit
         }
@@ -559,7 +559,8 @@ fun DialogoCancelamentoTurno(
 @Composable
 private fun DialogoDefensivoLocalizacao(
     dialogo: DialogoDefensivoLocalizacao,
-    /** Abrir as Configurações (permissão, GPS) ou, na leitura imprecisa, tentar o GPS de novo. */
+    distanciaLonge: Int?,
+    /** Abrir as Configurações (permissão, GPS) ou, na leitura imprecisa e longe do local, tentar o GPS de novo. */
     aoAcaoPrincipal: () -> Unit,
     aoContinuarManual: () -> Unit,
     aoDispensar: () -> Unit,
@@ -584,6 +585,14 @@ private fun DialogoDefensivoLocalizacao(
             "Localização não confirmada",
             "O sinal do GPS está fraco demais para confirmar que você está no endereço. Você pode tentar " +
                 "de novo ou fazer o check-in manual, que fica pendente até o contratante confirmar.",
+            "Tentar de novo",
+        )
+        // Como o `.semGPS(.longe)` do iOS (TextosDaPresenca.motivoLonge e manualExplicacao).
+        DialogoDefensivoLocalizacao.LONGE_DO_LOCAL -> Triple(
+            "Localização não confirmada",
+            "O GPS indica que você está a cerca de ${CheckinViewModel.metrosPorExtenso(distanciaLonge ?: CheckinViewModel.LIMITE_METROS)} m " +
+                "do endereço da vaga. Quando chegar, tente de novo. Você também pode fazer o check-in manual, que fica " +
+                "pendente até o contratante confirmar.",
             "Tentar de novo",
         )
     }
@@ -638,6 +647,14 @@ object TextosCheckin {
     const val CHECKIN_MANUAL_CONFIRMADO_DESCRICAO = "Check-in manual confirmado pelo contratante"
     const val CHECKIN_MANUAL_PENDENTE = "Check-in manual, aguardando confirmação do contratante"
     const val CHECKIN_SEM_VERIFICACAO = "Check-in sem verificação"
+    // Os textos da web (`textos/profissional.ts`): ajudaDaNovaChegada e chegarDeNovo.
+    const val NOVA_CHEGADA_AJUDA =
+        "Tocou longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código."
+    const val BOTAO_NOVA_CHEGADA = "Registrar a chegada de novo"
+    const val NOVA_CHEGADA_REGISTRADA = "Chegada registrada. Agora digite o código que a casa mostra."
+    const val NOVA_CHEGADA_LONGE = "Você está a cerca de %s m do local. Chegue mais perto e tente de novo: a chegada não foi enviada."
+    const val NOVA_CHEGADA_SEM_LOCALIZACAO =
+        "Não conseguimos sua localização, e a chegada não foi enviada. Confira se a localização está ligada e liberada para o Frila, ou peça à casa para confirmar a sua presença."
     const val BOTAO_VER_COMPROVANTE = "Ver comprovante"
     const val BOTAO_FAZER_CHECKIN = "Fazer check-in"
     const val BOTAO_TENTAR_NOVAMENTE = "Tentar novamente"
@@ -671,7 +688,8 @@ private fun SecaoDeCheckin(
     val emitirFeedback = lembrarFeedbackAcaoCritica()
 
     LaunchedEffect(estado.comprovante) {
-        estado.comprovante?.let { aoExibirComprovante(it) }
+        // Pendente não abre sozinho: a presença ainda não vale, e o diálogo cobriria o que falta fazer (o código, a nova chegada).
+        estado.comprovante?.takeIf { it.tipoVerificacao != TipoVerificacaoCheckin.MANUAL_PENDENTE }?.let { aoExibirComprovante(it) }
     }
 
     val comprovanteAtivo = estado.comprovante ?: turno.comprovante
@@ -695,13 +713,15 @@ private fun SecaoDeCheckin(
     estado.dialogoDefensivo?.let { dialogo ->
         DialogoDefensivoLocalizacao(
             dialogo = dialogo,
+            distanciaLonge = estado.distanciaLonge,
             aoAcaoPrincipal = {
                 when (dialogo) {
                     DialogoDefensivoLocalizacao.PERMISSAO_NEGADA ->
                         abrirConfiguracoesComFallback(contexto, criarIntentConfiguracoesApp(contexto))
                     DialogoDefensivoLocalizacao.GPS_DESLIGADO ->
                         abrirConfiguracoesComFallback(contexto, criarIntentConfiguracoesGps())
-                    DialogoDefensivoLocalizacao.LEITURA_IMPRECISA -> { emitirFeedback(); viewModel.fazerCheckin() }
+                    DialogoDefensivoLocalizacao.LEITURA_IMPRECISA,
+                    DialogoDefensivoLocalizacao.LONGE_DO_LOCAL -> { emitirFeedback(); viewModel.fazerCheckin() }
                 }
             },
             aoContinuarManual = { viewModel.prosseguirCheckinManual() },
@@ -741,6 +761,9 @@ private fun SecaoDeCheckin(
                 }
                 // L1-4: com a confirmação por código ligada (fiação no L1-7), o profissional digita o código da casa.
                 CampoDoCodigo(turno)
+                if (LocalCriarValidacaoDoCodigo.current != null && viewModel.podeRegistrarChegadaDeNovo(turno.fim)) {
+                    NovaChegada(estado) { emitirFeedback(); viewModel.registrarChegadaDeNovo() }
+                }
             }
             estado.status == StatusCheckin.OCIOSO && comprovante?.tipoVerificacao == TipoVerificacaoCheckin.NAO_VERIFICADO -> {
                 FatoDoCheckin(texto = TextosCheckin.CHECKIN_SEM_VERIFICACAO, descricao = TextosCheckin.CHECKIN_SEM_VERIFICACAO)
@@ -770,6 +793,19 @@ private fun SecaoDeCheckin(
             }
         }
     }
+}
+
+/** Quem tocou longe do local, ou há muito tempo, registra a chegada de novo para a casa conseguir gerar o código. */
+@Composable
+private fun NovaChegada(estado: EstadoCheckin, aoRegistrar: () -> Unit) {
+    Text(TextosCheckin.NOVA_CHEGADA_AJUDA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
+    estado.avisoDaNovaChegada?.let { MensagemDeAcao(texto = it.texto, comoErro = it.ehErro) }
+    BotaoSecundario(
+        texto = if (estado.registrandoDeNovo) TextosCheckin.REGISTRANDO else TextosCheckin.BOTAO_NOVA_CHEGADA,
+        aoClicar = aoRegistrar,
+        modifier = Modifier.fillMaxWidth(),
+        habilitado = !estado.registrandoDeNovo,
+    )
 }
 
 /** O fato do check-in já feito, em corpo e tinta, com o nome acessível que o leitor de tela já ouvia. */
