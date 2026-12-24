@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
-import { listarMinhasCandidaturas } from "../../servidor/profissional/candidaturas";
+import { listarMinhasCandidaturas, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/candidaturas";
@@ -16,8 +16,10 @@ export function meta() {
 
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
-  const leitura = await listarMinhasCandidaturas(apiDoUsuario(sessao));
+  const api = apiDoUsuario(sessao);
+  const leitura = await listarMinhasCandidaturas(api);
   if (leitura.estado !== "ok") return { estado: leitura.estado, candidaturas: [] };
+  const situacoes = await situacoesDasCandidaturas(api, leitura.candidaturas);
   return {
     estado: "ok" as const,
     candidaturas: leitura.candidaturas.map((c) => ({
@@ -27,7 +29,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       regiao: c.vaga.regiao_administrativa,
       periodo: formatarPeriodo(c.vaga.inicio_em, c.vaga.fim_em),
       valor: formatarValor(c.vaga.valor_centavos),
-      estado: c.estado,
+      estado: situacoes.get(c.id) ?? c.estado,
     })),
   };
 }
