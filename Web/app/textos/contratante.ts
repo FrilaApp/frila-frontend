@@ -1,3 +1,5 @@
+import { semDadoDeSaude } from "./sem-dado-de-saude";
+
 /** Textos do lado do contratante (fase 2C). Entra no catálogo único por `textos.contratante`. */
 export const contratante = {
   painel: {
@@ -181,6 +183,7 @@ export const contratante = {
     cancelarAjuda: "Os lugares abertos e os confirmados são cancelados, e quem estava confirmado é avisado. Ninguém leva falta.",
     // O profissional não lê este texto: o contrato não o devolve ("sem texto livre, para os dois lados").
     motivo: "Motivo do cancelamento",
+    semDadoDeSaude,
     cancelar: "Cancelar a vaga",
     cancelando: "Cancelando…",
     cancelada: "Vaga cancelada. Quem estava confirmado foi avisado.",
