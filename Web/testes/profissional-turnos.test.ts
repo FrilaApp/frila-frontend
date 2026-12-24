@@ -242,6 +242,8 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
   it("desistência recusada porque a presença foi confirmada: diz por quê, com a ajuda logo abaixo", async () => {
     const tela = await html(chegou, { resultado: "presenca_confirmada" });
     expect(tela).toMatch(/role="status"[^>]*>A presença já foi confirmada\. Este turno não pode mais ser cancelado\.<\/p><a[^>]*href="\/suporte\//);
+  });
+
   it("no motivo da desistência: quem lê, o que não escrever e o campo, nessa ordem, ligados para o leitor de tela", async () => {
     const tela = await html({});
     const formulario = tela.slice(tela.indexOf('id="desistir"'));
