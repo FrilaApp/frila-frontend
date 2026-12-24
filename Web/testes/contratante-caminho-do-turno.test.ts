@@ -107,3 +107,10 @@ it("depois de escolher um candidato, o aviso traz o link para acompanhar o turno
   // Um turno que não é desta vaga, posto no endereço à mão, não vira link.
   expect(await abrir(destino.replace(TURNO, CANDIDATURA))).not.toMatch(new RegExp(`>${textos.contratanteTurno.turno.titulo}<`));
 });
+
+it("no painel, o nome da vaga tem 44 px para o toque: 28 da linha e 8 em cima e embaixo", async () => {
+  const link = new RegExp(`<a [^>]*href="/painel/vagas/${VAGA}[^>]*>`).exec((await abrir(`/painel?casa=${CASA}`)) ?? "")?.[0] ?? "";
+  expect(link).toMatch(/class="[^"]*\bpy-2\b[^"]*\btext-lg\b/);
+  // `flex` no link tiraria a maiúscula do nome (first-letter não vale em flex).
+  expect(link).not.toMatch(/flex/);
+});
