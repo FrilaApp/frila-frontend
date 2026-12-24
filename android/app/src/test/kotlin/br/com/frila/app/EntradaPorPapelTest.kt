@@ -580,7 +580,8 @@ class EntradaPorPapelTest {
             assertTrue(nav.handleDeepLink(link))
         }
         assertTrue("o link não abriu a vaga (rota: ${rotaAtual()})", aguardar { rotaAtual() == Rotas.DETALHE })
-        assertNull(rotaAbaixo())
+        // O Navigation põe a tela inicial embaixo da do link, mas ela não chega a compor: ninguém perguntou o papel até o fim.
+        assertEquals(Rotas.ABERTURA, rotaAbaixo())
         servidorPreso = null
         abertura.complete(Unit)
     }
