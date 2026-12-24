@@ -6,9 +6,9 @@ import XCTest
 final class CancelamentoDoProfissionalUITests: XCTestCase {
     private let turnoID = "23000000-0000-0000-0000-000000000001"
 
-    private func abrirTurno(cenario: String) -> XCUIApplication {
+    private func abrirTurno(cenario: String, extras: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-FRILA_SCENARIO", cenario, "-FRILA_CACHE_VAZIO_UI_TEST"]
+        app.launchArguments = ["-FRILA_SCENARIO", cenario, "-FRILA_CACHE_VAZIO_UI_TEST"] + extras
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()
         XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: Espera.aparecer))
@@ -208,6 +208,28 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
 
         let confirmar = app.buttons["confirmar-cancelamento"]
         XCTAssertTrue(confirmar.waitForExistence(timeout: Espera.aparecer))
+    }
+
+    /// Com a letra máxima, o aviso de quem lê o motivo cabe inteiro na área de leitura e os botões seguem ao alcance.
+    func testAvisoDeQuemLeOMotivoEmAX5() {
+        let app = abrirTurno(cenario: "turno-confirmado-longe",
+                             extras: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        _ = abrirFolha(app)
+        let outro = app.buttons["motivo-outro"]
+        for _ in 0..<12 where !outro.isHittable { app.swipeUp() }
+        outro.tap()
+        let aviso = app.staticTexts["aviso-a-casa-le-o-motivo"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
+        conferirLeitura(aviso, em: app, nome: "desistir-ax5")
+        let detalhes = app.descendants(matching: .any)["detalhes-do-cancelamento"].firstMatch
+        for _ in 0..<8 where !detalhes.isHittable { app.swipeUp() }
+        XCTAssertTrue(detalhes.isHittable, "o campo segue ao alcance")
+        salvarCaptura(app.screenshot(), nome: "desistir-ax5-campo")
+        let confirmar = app.buttons["confirmar-cancelamento"]
+        for _ in 0..<8 where !confirmar.isHittable { app.swipeUp() }
+        XCTAssertTrue(confirmar.isHittable, "Confirmar segue ao alcance")
+        XCTAssertGreaterThanOrEqual(confirmar.frame.minX, 0)
+        XCTAssertLessThanOrEqual(confirmar.frame.maxX, app.windows.firstMatch.frame.maxX)
     }
 
     private func salvarCaptura(_ screenshot: XCUIScreenshot, nome: String) {

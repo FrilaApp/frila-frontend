@@ -305,6 +305,28 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["bloquear-chamada"].exists, "e para bloquear")
     }
 
+    /// Com a letra máxima, o aviso da folha de recusa cabe inteiro na área de leitura e os botões seguem ao alcance.
+    func testAvisoDaRecusaEmAX5() {
+        let app = abrir(["-FRILA_SCENARIO", "chamada-recebida", "-FRILA_PUSH", "chamada_recebida", "-FRILA_PUSH_CHAMADA_ID", chamadaRecebida,
+                         "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let recusar = app.buttons["recusar-chamada"]
+        XCTAssertTrue(recusar.waitForExistence(timeout: 15) || app.scrollViews.firstMatch.exists)
+        for _ in 0..<25 where !(recusar.exists && recusar.isHittable) { app.swipeUp() }
+        recusar.tap()
+        let confirmar = app.buttons["confirmar-recusa-chamada"]
+        XCTAssertTrue(confirmar.waitForExistence(timeout: 5))
+        let quemVe = app.staticTexts["aviso-a-casa-ve-o-motivo"]
+        XCTAssertTrue(quemVe.isHittable, "o aviso abre à vista")
+        let presoEmbaixo = confirmar.isHittable && confirmar.frame.minY < app.windows.firstMatch.frame.maxY
+        conferirLeitura(quemVe, em: app, rodape: presoEmbaixo ? confirmar : nil, nome: "recusar-ax5")
+        for _ in 0..<12 where !confirmar.isHittable { app.swipeUp() }
+        XCTAssertTrue(confirmar.isHittable, "Recusar segue ao alcance")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "recusar-ax5-botao"
+        captura.lifetime = .keepAlways
+        add(captura)
+    }
+
     func testPreferenciasDeChamadaAparecemComAChaveLigada() {
         let app = abrir(["-FRILA_SCENARIO", "chamada-recebida"])
         let conta = app.tabBars.buttons["Conta"]
