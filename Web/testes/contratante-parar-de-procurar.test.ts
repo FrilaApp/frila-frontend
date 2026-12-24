@@ -22,7 +22,10 @@ const VAGA = "b027f000-0000-4000-8000-0000000000d1";
 const TURNO = "b027f000-0000-4000-8000-0000000000e1";
 const POSICAO = "b027f000-0000-4000-8000-0000000000f1";
 const PAROU = "A casa parou de procurar gente para esta vaga.";
-const PRESENCA = "Alguém já está com a presença confirmada. A vaga não pode mais ser cancelada.";
+// Frases exatas, inteiras: não mudam sozinhas.
+const PRESENCA = "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada.";
+const PRESENCA_NO_TURNO = "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Em caso de perigo, ligue 190.";
+const AJUDA = "Se houve um problema, toque em &quot;Ajuda no turno&quot;.";
 const COMECOU = "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.";
 const PODE_PARAR = "Você pode parar de procurar gente para os lugares vazios.";
 const daqui = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
@@ -162,6 +165,19 @@ describe("cancelar a vaga", () => {
     expect(cheia).toContain(PRESENCA);
     expect(cheia).not.toContain(PODE_PARAR);
   });
+
+  it("recusada pela presença: a ajuda vem logo abaixo, com um botão por pessoa; sem ninguém na lista, não cita botão", async () => {
+    const recusada = { erro: PRESENCA, onde: "cancelar", motivo: "imprevisto" };
+    const botao = (nome: string) => `<a[^>]*href="/suporte/${TURNO}\\?casa=${CASA}"[^>]*>${nome}</a>`;
+    const uma = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("cancelada", "Caio")], estado: "preenchida" }, recusada);
+    expect(uma).toMatch(new RegExp(`role="alert"[^>]*>${PRESENCA}</p><p>${AJUDA}</p>${botao("Ajuda no turno")}`));
+    expect(uma).not.toContain("Ajuda no turno · Caio");
+    const duas = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("confirmada", "Bia")], estado: "preenchida" }, recusada);
+    expect(duas).toMatch(new RegExp(`${AJUDA}</p>${botao("Ajuda no turno · Ana")}${botao("Ajuda no turno · Bia")}`));
+    expect(await vagaNaTela({ posicoes: [lugar("cancelada", "Caio")], estado: "encerrada" }, recusada)).not.toContain(AJUDA);
+    // A outra recusa não é de presença: segue sem a linha.
+    expect(await vagaNaTela({ posicoes: [lugar("confirmada", "Ana")], estado: "preenchida" }, { ...recusada, erro: COMECOU })).not.toContain(AJUDA);
+  });
 });
 
 describe("o turno de uma pessoa", () => {
@@ -175,7 +191,9 @@ describe("o turno de uma pessoa", () => {
     api.POST.mockResolvedValue(recusa(409, "posicao_nao_cancelavel", "presenca_confirmada"));
     const resposta = await agirNoTurno(doTurno({ intencao: "cancelar", posicao_id: POSICAO, motivo: "imprevisto" }));
     expect(resposta).toEqual({ cancelamento: "presenca_confirmada" });
-    expect(await turnoNaTela({ posicoes: [] }, resposta)).toMatch(new RegExp(`role="alert"[^>]*>A presença já foi confirmada\\. Este turno não pode mais ser cancelado\\.</p><a[^>]*href="/suporte/${TURNO}[^"]*"`));
+    expect(await turnoNaTela({ posicoes: [] }, resposta)).toMatch(
+      new RegExp(`tabindex="-1" role="alert"[^>]*>${PRESENCA_NO_TURNO}</p><p>${AJUDA}</p><a[^>]*href="/suporte/${TURNO}\\?casa=${CASA}"[^>]*>Ajuda no turno</a>`),
+    );
   });
 
   it("com a busca encerrada, cancelar uma pessoa ou marcar a falta não promete outra", async () => {
