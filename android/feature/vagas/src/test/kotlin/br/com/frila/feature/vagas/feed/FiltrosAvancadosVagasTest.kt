@@ -1,6 +1,10 @@
 package br.com.frila.feature.vagas.feed
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -28,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp")
@@ -144,20 +149,32 @@ class FiltrosAvancadosVagasTest {
             .assertIsDisplayed()
     }
 
+    /** Lê os pontos da barra desenhada: conferir só a função das cores não pega a barra que deixar de usá-la. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `a barra de valor por hora separa a faixa escolhida do resto (T49)`() {
-        var lidas: Triple<Color, Color, Pair<Color, Color>>? = null
+        var tinta = Color.Unspecified
+        var borda = Color.Unspecified
         compose.setContent {
             FrilaTheme {
-                val barra = coresDaFaixaDeValor()
-                lidas = Triple(barra.activeTrackColor, barra.inactiveTrackColor, FrilaTema.cores.tinta to FrilaTema.cores.borda)
+                tinta = FrilaTema.cores.tinta
+                borda = FrilaTema.cores.borda
+                BarraDeValorPorHora(FaixaRemuneracaoHora(minima = 25f, maxima = 100f, ativa = true)) {}
             }
         }
-        compose.waitForIdle()
+        val no = compose.onNodeWithContentDescription("Faixa de valor de R$ 25 por hora até R$ 100 por hora").fetchSemanticsNode()
+        val vista = (no.root as ViewRootForTest).view
+        val imagem = Bitmap.createBitmap(vista.width, vista.height, Bitmap.Config.ARGB_8888)
+        vista.draw(Canvas(imagem))
+        val area = no.boundsInRoot
+        val corMaisComum = { de: Float, ate: Float ->
+            ((area.left + area.width * de).toInt()..(area.left + area.width * ate).toInt())
+                .groupingBy { imagem.getPixel(it, area.center.y.toInt()) }.eachCount().maxBy { it.value }.key
+        }
 
-        val (escolhida, resto, tema) = lidas!!
-        assertEquals(tema.first, escolhida)
-        assertEquals(tema.second, resto)
-        assertNotEquals(escolhida, resto)
+        // De R$ 20 a R$ 150: a faixa de 25 a 100 vai de 4% a 62% da barra.
+        assertEquals(tinta.toArgb(), corMaisComum(0.15f, 0.5f))
+        assertEquals(borda.toArgb(), corMaisComum(0.7f, 0.95f))
+        assertNotEquals(tinta, borda)
     }
 }

@@ -45,6 +45,9 @@ export const aindaPodePublicar = (inicioEm: string, fimEm: string, agora: Date):
 /** O servidor só aceita chamar com o início a 2 horas ou mais; o profissional pode pedir mais que isso. */
 export const aindaPodeChamar = (inicioEm: string, agora: Date): boolean => agora.getTime() <= Date.parse(inicioEm) - 7_200_000;
 
+/** Quantas chamadas podem esperar resposta ao mesmo tempo numa vaga (contrato, `chamar_profissional`): a seguinte é recusada. */
+export const CHAMADAS_ABERTAS_POR_VAGA = 3;
+
 /** O que a tela precisa saber de uma vaga por chamada. */
 export type VagaPorChamada = {
   andamento: AndamentoDaChamada;
@@ -54,6 +57,26 @@ export type VagaPorChamada = {
   podePublicar: boolean;
 };
 
+/**
+ * As chamadas que esperam resposta, numa leitura só: na lista geral elas podem estar numa página de trás. Uma casa tem no
+ * máximo 10 abertas; `completa: false` se a conta, com muitas casas, passar da página. `null`: não deu para ler.
+ */
+export async function lerAbertas(api: Api | null): Promise<{ itens: ChamadaResumo[]; completa: boolean } | null> {
+  const leitura = await listarChamadas(api, null, "aberta");
+  return leitura.estado === "ok" ? { itens: leitura.itens.filter((chamada) => chamada.estado === "aberta"), completa: !leitura.proximoCursor } : null;
+}
+
+/**
+ * As abertas mais o que a lista geral trouxe, sem repetir. Com a leitura das abertas inteira, só vale a aberta que está
+ * nela: a da lista geral pode ter sido respondida entre as duas leituras. Incompleta (mais de 20 abertas na conta) ou
+ * perdida, uma aberta pode vir só na lista geral.
+ */
+export function juntarChamadas(abertas: { itens: ChamadaResumo[]; completa: boolean } | null, geral: ChamadaResumo[]): ChamadaResumo[] {
+  if (!abertas) return geral;
+  const jaVeio = new Set(abertas.itens.map((chamada) => chamada.id));
+  return [...abertas.itens, ...geral.filter((chamada) => !jaVeio.has(chamada.id) && !(abertas.completa && chamada.estado === "aberta"))];
+}
+
 /** Só consulta se houver alguma vaga por chamada; se a leitura falhar, a tela segue sem o detalhe. */
 export async function lerVagasPorChamada(
   api: Api | null,
@@ -62,6 +85,7 @@ export async function lerVagasPorChamada(
 ): Promise<Record<string, VagaPorChamada>> {
   const porChamada = vagas.filter((vaga) => vaga.soPorChamada);
   if (porChamada.length === 0) return {};
+  const lendoAbertas = lerAbertas(api);
   const chamadas: ChamadaResumo[] = [];
   const achou = (vaga: { id: string }) => chamadas.some((chamada) => chamada.vaga_id === vaga.id);
   let cursor: string | null = null;
@@ -74,11 +98,14 @@ export async function lerVagasPorChamada(
     leuTudo = !cursor;
     if (leuTudo || porChamada.every(achou)) break;
   }
+  const abertas = await lendoAbertas;
+  const todas = juntarChamadas(abertas, chamadas);
   return Object.fromEntries(
     porChamada.map((vaga) => {
-      const andamento = andamentoDaChamada(chamadas, vaga.id);
-      const ninguemVe = (leuTudo || achou(vaga)) && andamento?.situacao !== "aberta";
-      return [vaga.id, { andamento, ninguemVe, podeChamar: aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.inicioEm, vaga.fimEm, agora) }];
+      const andamento = andamentoDaChamada(todas, vaga.id);
+      const ninguemVe = (abertas ? abertas.completa : leuTudo || achou(vaga)) && andamento?.situacao !== "aberta";
+      const cheia = andamento?.situacao === "aberta" && andamento.nomes.length >= CHAMADAS_ABERTAS_POR_VAGA;
+      return [vaga.id, { andamento, ninguemVe, podeChamar: !cheia && aindaPodeChamar(vaga.inicioEm, agora), podePublicar: aindaPodePublicar(vaga.inicioEm, vaga.fimEm, agora) }];
     }),
   );
 }

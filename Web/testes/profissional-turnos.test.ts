@@ -197,6 +197,22 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*>${aviso}</p><button`));
   });
 
+  it.each(["sem_localizacao", "fora_do_raio"] as const)("%s: recusa do código também fica junto do campo, sem marcar o código como errado", async (presenca) => {
+    const tela = await html(chegou, { presenca });
+    const aviso = textos.profissional.turno.presenca[presenca];
+    expect(tela.split(aviso)).toHaveLength(2);
+    const campo = /<input[^>]*id="codigo"[^>]*>/.exec(tela)?.[0];
+    expect(campo).toContain('aria-describedby="erro-do-codigo ajuda-do-codigo"');
+    expect(campo).not.toContain("aria-invalid");
+    expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*>${aviso}</p><button`));
+  });
+
+  it("sem JavaScript, a nova chegada recusada volta ao topo da página: o aviso dela fica lá", async () => {
+    const tela = await html(chegou, { presenca: "sem_localizacao", deNovo: true });
+    expect(tela.indexOf(textos.profissional.turno.presenca.sem_localizacao)).toBeLessThan(tela.indexOf("<dl"));
+    expect(tela).not.toContain("erro-do-codigo");
+  });
+
   it("os outros avisos continuam no topo; sem o campo do código na tela, o erro dele também", async () => {
     const tela = await html(chegou, { presenca: "chegada" });
     expect(tela.indexOf(textos.profissional.turno.presenca.chegada)).toBeLessThan(tela.indexOf("<dl"));

@@ -39,7 +39,7 @@ Também existem `conferir-movimento.sh`, `conferir-datas-fixas.sh`, `conferir-re
 - Acessibilidade: Dynamic Type até AX5, alvo de toque de 44 pt, Reduzir Movimento. Teste a tela nova e as vizinhas.
 - Mexeu em SwiftUI: passe a revisão `swiftui-pro` só no diff.
 - Um escritor por vez em `Localizable.xcstrings`, `ApiClienteEmMemoria.swift`, `MinhasVagas.swift`, `DesignTokens.swift`, `Componentes.swift` e `FrilaUITests.swift`.
-- Design e telas: `iOS/Docs/DesignSystem.md`, `iOS/Docs/GuiaDoFabricio.md` e `iOS/Docs/HiFi/`. Decisão de tela é do Fabrício.
+- Design e telas: `iOS/Docs/DesignSystem.md`, `iOS/Docs/GuiaDoFabricio.md` e `iOS/Docs/HiFi/`. Quem pegou o cartão da tela decide o desenho; ninguém é dono de uma área.
 
 ## Segredos e nada destrutivo
 - Nunca commitar, imprimir ou colar segredo, chave ou dado pessoal real (`.p8`, `iOS/Configurations/Secrets.xcconfig`, `iOS/Secrets/`, `iOS/Resources/Firebase/`, `GoogleService-Info.plist`, `service_role`, tokens). Teste e fixture usam dado sintético.

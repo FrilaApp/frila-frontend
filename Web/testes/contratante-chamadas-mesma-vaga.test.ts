@@ -66,3 +66,42 @@ it("cada link diz de qual vaga é, e o do rodapé, que cria vaga nova, não se c
   expect(new Set(nomes).size).toBe(2);
   expect(html).toMatch(new RegExp(`href="/casa/busca\\?casa=${CASA}"[^>]*>${textos.contratanteBusca.abrir}</a>`));
 });
+
+it("com 3 chamadas abertas na mesma vaga o servidor recusa a quarta: sem o link", async () => {
+  const abertas = (n: number) => Array.from({ length: n }, () => chamada("v", "aberta"));
+  expect((await links(abertas(2), doPainel(vaga("v")))).vagas).toEqual(["v"]);
+  expect((await links(abertas(3), doPainel(vaga("v")))).vagas).toEqual([]);
+  // Uma recusada abre espaço de novo.
+  expect((await links([chamada("v", "recusada"), ...abertas(2)], doPainel(vaga("v")))).vagas).toEqual(["v"]);
+});
+
+it("as 3 abertas divididas entre páginas também contam: a conta vem da leitura só das abertas", async () => {
+  const abertas = [chamada("v", "aberta"), chamada("v", "aberta"), chamada("v", "aberta")];
+  const naPagina = async (dasAbertas: unknown) => {
+    api.GET.mockImplementation(async (caminho: string, opcoes?: { params?: { query?: { estado?: string } } }) => {
+      if (caminho === "/rpc/meus_estabelecimentos") return ok([{ id: CASA, nome: "Bar", papel: "operador" }]);
+      if (caminho === "/rpc/painel_estabelecimento") return doPainel(vaga("v"));
+      return opcoes?.params?.query?.estado === "aberta" ? dasAbertas : ok({ itens: abertas.slice(0, 1), proximo_cursor: "2" });
+    });
+    return (await loader(argumentos(`/casa/chamadas?casa=${CASA}`))).itens.map((item) => item.podeChamarOutra);
+  };
+  expect(await naPagina(ok({ itens: abertas, proximo_cursor: null }))).toEqual([false]);
+  // Sem essa leitura, vale o que está na página, e o servidor recusa se passar do limite.
+  expect(await naPagina(recusa(500))).toEqual([true]);
+});
+
+it("as abertas da leitura filtrada e as da página somam, sem repetir", async () => {
+  const [a, b, c] = [chamada("v", "aberta"), chamada("v", "aberta"), chamada("v", "aberta")];
+  const oferece = async (dasAbertas: unknown[], daPagina: unknown[], proximo: string | null = "tem-mais") => {
+    api.GET.mockImplementation(async (caminho: string, opcoes?: { params?: { query?: { estado?: string } } }) => {
+      if (caminho === "/rpc/meus_estabelecimentos") return ok([{ id: CASA, nome: "Bar", papel: "operador" }]);
+      if (caminho === "/rpc/painel_estabelecimento") return doPainel(vaga("v"));
+      return ok(opcoes?.params?.query?.estado === "aberta" ? { itens: dasAbertas, proximo_cursor: proximo } : { itens: daPagina, proximo_cursor: null });
+    });
+    return (await loader(argumentos(`/casa/chamadas?casa=${CASA}`))).itens.some((item) => item.podeChamarOutra);
+  };
+  expect(await oferece([a, b], [a, b])).toBe(true);
+  expect(await oferece([a, b], [b, c])).toBe(false);
+  // A leitura das abertas veio inteira: a terceira foi respondida entre as duas leituras e não conta mais.
+  expect(await oferece([a, b], [b, c], null)).toBe(true);
+});

@@ -1,7 +1,7 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { aindaPodeChamar, cancelarChamada, type FalhaNaChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { lerPainel, vagasParaATela } from "../../servidor/contratante/painel";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -32,15 +32,17 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (!casa) throw redirect("/painel");
 
   const agora = new Date();
-  const [chamadas, painel] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora)]);
+  const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);
   const aviso = busca.get("cancelada") === "1" ? t.cancelada : busca.get("publicada") === "1" ? t.publicada : null;
   if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: "indisponivel" as const, itens: [], proximoCursor: null, aviso };
   // A chamada não diz se a vaga dela ainda está sem ninguém: quem sabe é o painel. Sem ele, vale o estado da chamada, e a
   // busca confere a vaga de novo antes de deixar chamar.
   const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
   const jaOferecidas = new Set<string>();
+  const conhecidas = juntarChamadas(abertas, chamadas.itens);
+  const cheia = (vagaId: string) => conhecidas.filter((chamada) => chamada.vaga_id === vagaId && chamada.estado === "aberta").length >= CHAMADAS_ABERTAS_POR_VAGA;
   const podeChamarOutra = ({ vaga_id, estado, inicio_em }: (typeof chamadas.itens)[number]) => {
-    const pode = !jaOferecidas.has(vaga_id) && aindaPodeChamar(inicio_em, agora) && (semNinguem ? semNinguem.has(vaga_id) : PODE_PUBLICAR.has(estado));
+    const pode = !jaOferecidas.has(vaga_id) && !cheia(vaga_id) && aindaPodeChamar(inicio_em, agora) && (semNinguem ? semNinguem.has(vaga_id) : PODE_PUBLICAR.has(estado));
     if (pode) jaOferecidas.add(vaga_id);
     return pode;
   };
