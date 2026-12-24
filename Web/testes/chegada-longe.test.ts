@@ -9,21 +9,23 @@ vi.mock("react", async (original) => ({
   useState: () => [tela.leitura, (valor: unknown) => void (tela.leitura = valor)],
 }));
 vi.mock("react-router", async (original) => ({ ...(await original<typeof import("react-router")>()), Form: "form", useSubmit: () => tela.enviar }));
-import { FormularioDePresenca, type SoDePerto } from "../app/rotas/profissional/localizacao";
+import { FormularioDePresenca, type ExigePosicao } from "../app/rotas/profissional/localizacao";
 import { textos } from "../app/textos/pt-BR";
 
 const CASA = { latitude: -15.79, longitude: -47.88 };
-const avisos = { longe: "Você está a {metros} m.", permissao: "sem permissão", sem_sinal: "sem sinal", imprecisa: "sinal fraco", sem_endereco: "sem endereço" };
-const PRIMEIRA: SoDePerto = { limiteM: 200, avisos, semLocalizacao: "Registrar sem localização" };
-const DE_NOVO: SoDePerto = { limiteM: 50, avisos };
+const avisos = { permissao: "sem permissão", sem_sinal: "sem sinal", imprecisa: "sinal fraco", sem_endereco: "sem endereço" };
+const aviseQueEstaLonge = "Você está a {metros} m.";
+const PRIMEIRA: ExigePosicao = { avisos, longe: { limiteM: 200, aviso: aviseQueEstaLonge }, semLocalizacao: "Registrar sem localização" };
+const DE_NOVO: ExigePosicao = { avisos, longe: { limiteM: 50, aviso: aviseQueEstaLonge } };
+const SAIDA: ExigePosicao = { avisos, semLocalizacao: "Registrar saída sem localização" };
 const formulario = { nome: "o formulário" };
 
 type Elemento = ReactElement<{ children?: ReactNode; role?: string; onClick?: (evento: unknown) => void; onSubmit?: (evento: unknown) => void }>;
-const montar = (soDePerto?: SoDePerto, destino: typeof CASA | null = CASA) => FormularioDePresenca({ destino, textoLendo: "Lendo", soDePerto }) as Elemento;
+const montar = (exigePosicao?: ExigePosicao, destino: typeof CASA | null = CASA) => FormularioDePresenca({ destino, textoLendo: "Lendo", exigePosicao }) as Elemento;
 const todos = (no: ReactNode): Elemento[] => (Array.isArray(no) ? no.flatMap(todos) : isValidElement(no) ? [no as Elemento, ...todos((no as Elemento).props.children)] : []);
 const texto = (no: ReactNode): string => (Array.isArray(no) ? no.map(texto).join("") : isValidElement(no) ? texto((no as Elemento).props.children) : typeof no === "string" ? no : "");
-const aviso = (soDePerto?: SoDePerto) => texto(todos(montar(soDePerto)).find((no) => no.props.role === "alert"));
-const botaoSemLocalizacao = (soDePerto?: SoDePerto) => todos(montar(soDePerto)).find((no) => no.props.onClick);
+const aviso = (exigePosicao?: ExigePosicao) => texto(todos(montar(exigePosicao)).find((no) => no.props.role === "alert"));
+const botaoSemLocalizacao = (exigePosicao?: ExigePosicao) => todos(montar(exigePosicao)).find((no) => no.props.onClick);
 const respirar = () => vi.advanceTimersByTimeAsync(1);
 
 type Leitura = { metros: number; erro?: number };
@@ -45,9 +47,9 @@ function navegador(primeira: Leitura | number | null, ...seguintes: Leitura[]) {
     },
   });
 }
-async function tocar(soDePerto?: SoDePerto, destino: typeof CASA | null = CASA) {
+async function tocar(exigePosicao?: ExigePosicao, destino: typeof CASA | null = CASA) {
   const preventDefault = vi.fn();
-  montar(soDePerto, destino).props.onSubmit?.({ currentTarget: formulario, preventDefault });
+  montar(exigePosicao, destino).props.onSubmit?.({ currentTarget: formulario, preventDefault });
   await respirar();
   return preventDefault;
 }
@@ -130,12 +132,12 @@ it("leitura com erro acima de 100 m espera uma melhor, e para de ler quando ela 
 });
 
 it("se nenhuma leitura boa vier em 10 segundos, a tela fala do sinal, e não de uma distância", async () => {
-  for (const soDePerto of [PRIMEIRA, DE_NOVO]) {
+  for (const exigePosicao of [PRIMEIRA, DE_NOVO]) {
     navegador({ metros: 3000, erro: 2500 });
-    await tocar(soDePerto);
+    await tocar(exigePosicao);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(aviso(soDePerto)).toContain("sinal fraco");
-    expect(aviso(soDePerto)).not.toMatch(/\d/);
+    expect(aviso(exigePosicao)).toContain("sinal fraco");
+    expect(aviso(exigePosicao)).not.toMatch(/\d/);
   }
   expect(tela.enviar).not.toHaveBeenCalled();
   expect(pararDeLer).toHaveBeenCalledTimes(2);
@@ -152,7 +154,22 @@ it("registrar de novo, longe ou sem posição: não sai e não oferece enviar, p
   expect(botaoSemLocalizacao(DE_NOVO)).toBeUndefined();
 });
 
-it("código e saída saem no mesmo toque, e a leitura ruim vai como sem posição: quem decide é o servidor", async () => {
+it("saída: de longe sai no mesmo toque, com a distância; sem posição, pergunta antes e vai sem ela", async () => {
+  navegador({ metros: 5700 });
+  await tocar(SAIDA);
+  expect(tela.campo.current.value).toBe("5700");
+  expect(tela.enviar).toHaveBeenCalledOnce();
+  navegador(1);
+  await tocar(SAIDA);
+  expect(tela.enviar).toHaveBeenCalledOnce();
+  expect(aviso(SAIDA)).toContain("sem permissão");
+  botaoSemLocalizacao(SAIDA)?.props.onClick?.({ currentTarget: { form: formulario } });
+  await respirar();
+  expect(tela.enviar).toHaveBeenCalledTimes(2);
+  expect(tela.campo.current.value).toBe("");
+});
+
+it("o código da casa sai no mesmo toque, e a leitura ruim vai como sem posição: quem decide é o servidor", async () => {
   navegador({ metros: 5700 });
   await tocar();
   expect(tela.campo.current.value).toBe("5700");
@@ -163,8 +180,8 @@ it("código e saída saem no mesmo toque, e a leitura ruim vai como sem posiçã
   expect(tela.enviar).toHaveBeenCalledTimes(2);
 });
 
-it("todo aviso diz que a chegada não foi enviada e dá a saída de quem já está no local", () => {
-  const { chegadaNaoEnviada, novaChegadaNaoEnviada, registrarSemLocalizacao } = textos.profissional.turno;
+it("todo aviso diz que nada foi enviado e dá a saída de quem já está no local", () => {
+  const { chegadaNaoEnviada, novaChegadaNaoEnviada, saidaNaoEnviada, registrarSemLocalizacao } = textos.profissional.turno;
   for (const frase of Object.values(chegadaNaoEnviada)) {
     expect(frase).toContain("a chegada não foi enviada");
     expect(frase).toMatch(/sem localização: ela fica pendente até a casa confirmar/);
@@ -173,5 +190,8 @@ it("todo aviso diz que a chegada não foi enviada e dá a saída de quem já est
     expect(frase).toContain("a chegada não foi enviada");
     expect(frase).toContain("peça à casa para confirmar a sua presença");
   }
+  for (const frase of Object.values(saidaNaoEnviada)) expect(frase).toMatch(/a saída não foi enviada.*registrar a saída sem localização/);
+  // Depois do fim do turno o servidor pode não mandar mais o endereço: recarregar não o traz de volta.
+  expect(saidaNaoEnviada.sem_endereco).not.toMatch(/recarregue|tente de novo/i);
   expect(registrarSemLocalizacao).toBe("Registrar sem localização");
 });

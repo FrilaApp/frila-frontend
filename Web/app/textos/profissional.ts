@@ -183,6 +183,13 @@ export const profissional = {
     encerrar: "Encerrar o turno",
     regraDoEncerrar: "Registra a sua saída agora. Não dá para desfazer.",
     encerrarAgora: "Sim, encerrar agora",
+    saidaNaoEnviada: {
+      permissao: "O Frila está sem permissão para usar a sua localização, e a saída não foi enviada. Libere a localização no navegador e toque em \"Sim, encerrar agora\" de novo. Você também pode registrar a saída sem localização.",
+      sem_sinal: "Não deu para ler a sua localização, e a saída não foi enviada. Toque em \"Sim, encerrar agora\" de novo e, se o navegador perguntar, permita. Você também pode registrar a saída sem localização.",
+      imprecisa: "O sinal da localização está fraco demais para medir a distância, e a saída não foi enviada. Espere um pouco e toque em \"Sim, encerrar agora\" de novo. Você também pode registrar a saída sem localização.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a saída não foi enviada. Você pode registrar a saída sem localização.",
+    },
+    registrarSaidaSemLocalizacao: "Registrar saída sem localização",
     encerrarDepois: "O turno ainda não começou. Depois do início, abra esta tela de novo para encerrar.",
     presencaConfirmada: "Presença confirmada.",
     saidaRegistrada: "Saída registrada.",
