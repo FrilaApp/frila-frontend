@@ -388,6 +388,14 @@ export const profissional = {
     enviando: "Enviando…",
     // "{protocolo}" é trocado pelo protocolo curto.
     denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila responde por e-mail em até 5 dias úteis.",
+    // A denúncia foi, e só o bloqueio falhou: vêm logo abaixo de `denunciaEnviada`. Frases finais do Design.
+    bloqueioFalhou: {
+      indisponivel: "Só o bloqueio não foi confirmado. Tente bloquear de novo.",
+      conta_suspensa: "O bloqueio não foi feito, porque a sua conta está suspensa. Fale com o suporte para saber mais.",
+      nao_encontrado: "O bloqueio não foi feito, porque esta casa não está mais disponível.",
+    },
+    // O nome do botão depois da denúncia enviada: "sem denunciar" pareceria desfazê-la.
+    bloquearDepois: "Bloquear esta casa",
     bloqueada: "Casa bloqueada.",
     alvoInvalido: "Não deu para saber qual casa denunciar. Volte e abra pela vaga ou pelo turno.",
     resultado: {
