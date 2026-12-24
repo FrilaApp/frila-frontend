@@ -93,6 +93,7 @@ class TelaAjudaPerfilTest {
         var emailDestino: String? = null
         var urlTermos: String? = null
         var urlPrivacidade: String? = null
+        var urlRegras: String? = null
         var abriuLicencas = false
 
         rule.setContent {
@@ -102,6 +103,7 @@ class TelaAjudaPerfilTest {
                     aoAbrirEmailSuporte = { emailDestino = it },
                     aoNavegarParaTermos = { urlTermos = it },
                     aoNavegarParaPrivacidade = { urlPrivacidade = it },
+                    aoNavegarParaRegras = { urlRegras = it },
                     aoNavegarParaLicencas = { abriuLicencas = true },
                 )
             }
@@ -115,6 +117,9 @@ class TelaAjudaPerfilTest {
 
         rule.onNodeWithText("Política de privacidade").performClick()
         assertEquals("https://frilabr.com/privacidade", urlPrivacidade)
+
+        rule.onNodeWithText("Regras da Comunidade").performClick()
+        assertEquals("https://frilabr.com/comunidade", urlRegras)
 
         rule.onNodeWithText("Licenças de código aberto").performClick()
         assertTrue("Callback de licenças deve ser chamado", abriuLicencas)

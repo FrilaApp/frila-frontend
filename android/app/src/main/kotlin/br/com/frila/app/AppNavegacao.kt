@@ -2201,6 +2201,12 @@ fun AppNavegacao(
                             }
                             abrirForaDoApp(intent, AvisoDeAberturaExterna.semNavegador(url))
                         },
+                        aoNavegarParaRegras = { url ->
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            abrirForaDoApp(intent, AvisoDeAberturaExterna.semNavegador(url))
+                        },
                         aoAbrirEmailSuporte = { email ->
                             val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email")).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
