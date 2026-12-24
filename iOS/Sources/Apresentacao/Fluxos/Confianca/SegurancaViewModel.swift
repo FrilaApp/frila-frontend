@@ -21,7 +21,8 @@ public final class BloqueiosDaSessao {
 
 @MainActor @Observable
 public final class SegurancaViewModel {
-    public var motivo: MotivoDenuncia = .assedio
+    /// Começa sem escolha: o motivo é uma acusação, e quem denuncia é que diz qual é.
+    public var motivo: MotivoDenuncia?
     public var relato = ""
     /// CD-RF12: a denúncia é sobre a foto de perfil que a tela mostrou (`midia_id`), e não sobre o perfil.
     public var sobreAFoto = false
@@ -68,8 +69,11 @@ public final class SegurancaViewModel {
 
     public var relatoValido: Bool { relato.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10 }
 
+    public var podeEnviarDenuncia: Bool { motivo != nil && relatoValido && !enviando }
+
     public func denunciar() async {
         guard !enviando, protocolo == nil else { return }
+        guard let motivo else { erroDenuncia = TextosDaSeguranca.escolhaUmMotivo; return }
         guard relatoValido else { erroDenuncia = TextosDaSeguranca.relatoMinimo; return }
         let texto = relato.trimmingCharacters(in: .whitespacesAndNewlines)
         // Repetir o mesmo envio depois de perder a resposta conserva a chave. Editar o conteúdo

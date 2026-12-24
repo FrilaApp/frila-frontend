@@ -110,11 +110,15 @@ public struct FolhaDeDenuncia: View {
                     if let erro = model.erroDenuncia {
                         MensagemJuntoAoBotao(verbatim: erro)
                             .accessibilityIdentifier("erro-denuncia")
+                    } else if model.relatoValido, model.motivo == nil {
+                        // Com o relato pronto, diz por que o botão segue desligado.
+                        MensagemJuntoAoBotao(verbatim: TextosDaSeguranca.escolhaUmMotivo)
+                            .accessibilityIdentifier("falta-o-motivo-da-denuncia")
                     }
                     BotaoPrimario(verbatim: TextosDaSeguranca.enviar, carregando: model.enviando) {
                         Task { await model.denunciar() }
                     }
-                    .disabled(!model.relatoValido || model.enviando)
+                    .disabled(!model.podeEnviarDenuncia)
                     .accessibilityIdentifier("enviar-denuncia")
                 } else {
                     BotaoPrimario(verbatim: TextosDaSeguranca.concluir) {

@@ -46,10 +46,30 @@ struct SegurancaViewModelTests {
     func relatoInvalido(_ relato: String) async throws {
         let api = ApiDeSeguranca()
         let model = SegurancaViewModel(perfil: try await perfil(api), api: api, bloqueios: BloqueiosDaSessao())
+        model.motivo = .assedio
         model.relato = relato
         await model.denunciar()
         #expect(api.denuncias.isEmpty)
         #expect(model.erroDenuncia == TextosDaSeguranca.relatoMinimo)
+    }
+
+    @Test("A denúncia abre sem motivo marcado, e sem escolha nada chega à API")
+    func semMotivoMarcado() async throws {
+        let api = ApiDeSeguranca()
+        let model = SegurancaViewModel(perfil: try await perfil(api), api: api, bloqueios: BloqueiosDaSessao())
+        #expect(model.motivo == nil)
+        let relato = "Relato com informação suficiente."
+        model.relato = relato
+        #expect(!model.podeEnviarDenuncia)
+        await model.denunciar()
+        #expect(api.denuncias.isEmpty)
+        #expect(model.erroDenuncia == "Escolha um motivo para continuar.")
+
+        model.motivo = .outro
+        #expect(model.podeEnviarDenuncia)
+        await model.denunciar()
+        #expect(api.denuncias.map(\.motivo) == [.outro])
+        #expect(model.protocolo != nil)
     }
 
     @Test("Cada motivo envia o alvo e mostra o protocolo e prazo devolvidos", arguments: MotivoDenuncia.allCases)
@@ -75,9 +95,11 @@ struct SegurancaViewModelTests {
         let api = ApiDeSeguranca()
         let chamadaID = UUID()
         let daChamada = SegurancaViewModel(perfil: try await perfil(api), chamadaID: chamadaID, api: api, bloqueios: BloqueiosDaSessao())
+        daChamada.motivo = .assedio
         daChamada.relato = "Relato com informação suficiente."
         await daChamada.denunciar()
         let deOutraTela = SegurancaViewModel(perfil: try await perfil(api), api: api, bloqueios: BloqueiosDaSessao())
+        deOutraTela.motivo = .assedio
         deOutraTela.relato = "Relato com informação suficiente."
         await deOutraTela.denunciar()
 
@@ -95,6 +117,7 @@ struct SegurancaViewModelTests {
     func falhas(_ caso: (falha: ErroDaApi, mensagemEsperada: String)) async throws {
         let api = ApiDeSeguranca(falha: caso.falha)
         let model = SegurancaViewModel(perfil: try await perfil(api), api: api, bloqueios: BloqueiosDaSessao())
+        model.motivo = .assedio
         model.relato = "Relato com informação suficiente."
         await model.denunciar()
         #expect(model.protocolo == nil)
@@ -107,6 +130,7 @@ struct SegurancaViewModelTests {
     func idempotencia() async throws {
         let api = ApiDeSeguranca(perdePrimeiraResposta: true)
         let model = SegurancaViewModel(perfil: try await perfil(api), api: api, bloqueios: BloqueiosDaSessao())
+        model.motivo = .assedio
         model.relato = "Relato de denúncia para reenvio."
         await model.denunciar()
         #expect(model.erroDenuncia == TextosDaSeguranca.semRede)
@@ -121,6 +145,7 @@ struct SegurancaViewModelTests {
     func toqueDuplo() async throws {
         let api = ApiDeSeguranca()
         let model = SegurancaViewModel(perfil: try await perfil(api), api: api, bloqueios: BloqueiosDaSessao())
+        model.motivo = .assedio
         model.relato = "Relato de denúncia com dois toques."
         async let primeiro: Void = model.denunciar()
         async let segundo: Void = model.denunciar()
@@ -133,6 +158,7 @@ struct SegurancaViewModelTests {
     func novaChaveAoEditar() async throws {
         let api = ApiDeSeguranca(falha: ErroDaApi(codigo: .campoInvalido, detalhes: "relato"))
         let model = SegurancaViewModel(perfil: try await perfil(api), api: api, bloqueios: BloqueiosDaSessao())
+        model.motivo = .assedio
         model.relato = "Primeiro relato da denúncia."
         await model.denunciar()
         model.relato = "Relato corrigido da denúncia."
@@ -305,14 +331,17 @@ struct SegurancaViewModelTests {
     func limiteDoRelatoExigeDezCaracteres() async throws {
         let api = ApiDeSeguranca()
         let model = SegurancaViewModel(perfil: try await perfil(api), api: api, bloqueios: BloqueiosDaSessao())
+        model.motivo = .assedio
         model.relato = ""
         #expect(!model.relatoValido)
         model.relato = "123456789"
         #expect(!model.relatoValido)
+        model.motivo = .assedio
         model.relato = "  123456789  "
         #expect(!model.relatoValido)
         model.relato = "1234567890"
         #expect(model.relatoValido)
+        model.motivo = .assedio
         model.relato = "  1234567890  "
         #expect(model.relatoValido)
     }
