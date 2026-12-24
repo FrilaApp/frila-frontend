@@ -2,7 +2,7 @@
 
 Fundação nativa em Swift 6 (`SWIFT_VERSION` 6.0 no `project.yml`), SwiftUI e SwiftData, com alvo mínimo iOS 17 e build pelo SDK do iOS 26. A CI fixa o Xcode 26.6.
 
-> **Conferido em 24/12/2026:** os passos e a tabela de esquemas de "Abrir e rodar", o trecho "Buildar no simulador sem conta paga" e o que este arquivo diz sobre a entrada. Em "Testes e validação", os cinco scripts foram rodados, todos com saída 0 (o `contrato-em-dia.sh` sem acesso ao `frila-docs`, caso em que só confere a integridade do espelho); os três `xcodebuild` **não foram rodados** nesta máquina, e são os que a CI roda. Os outros comandos deste arquivo (segredos do Supabase, Firebase, validação manual do cliente da API, licenças) **não foram conferidos**. As seções de cada fluxo, mais abaixo, registram a entrega na época em que foi feita: os comandos, os números de contrato e os cartões citados nelas **não foram conferidos** de novo.
+> **Conferido em 24/12/2026:** os passos e a tabela de esquemas de "Abrir e rodar", o trecho "Buildar no simulador sem conta paga" e o que este arquivo diz sobre a entrada. Em "Testes e validação", os cinco scripts foram rodados, todos com saída 0 (o `contrato-em-dia.sh` sem acesso ao `frila-docs`, caso em que só confere a integridade do espelho); os três `xcodebuild` **não foram rodados** nesta máquina, e são os que a CI roda. Os outros comandos deste arquivo (entre eles os de segredos do Supabase, Firebase, leitura do log no simulador, validação manual do cliente da API e licenças) **não foram conferidos**. As seções de cada fluxo, mais abaixo, registram a entrega na época em que foi feita: os comandos, os números de contrato e os cartões citados nelas **não foram conferidos** de novo.
 
 ## Abrir e rodar
 
