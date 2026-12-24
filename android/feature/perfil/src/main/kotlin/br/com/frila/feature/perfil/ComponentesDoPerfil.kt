@@ -3,6 +3,7 @@ package br.com.frila.feature.perfil
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -102,13 +103,17 @@ internal fun LinhaDeValor(
  * borda a borda (target 35) e a barra do design system ainda não cuida disso sozinha.
  */
 @Composable
-internal fun BarraDeTopoDoPerfil(aoVoltar: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun BarraDeTopoDoPerfil(
+    aoVoltar: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    acoes: @Composable RowScope.() -> Unit = {},
+) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(FrilaTema.cores.fundo)
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
-        FrilaBarraDeTopo(aoVoltar = aoVoltar)
+        FrilaBarraDeTopo(aoVoltar = aoVoltar, acoes = acoes)
     }
 }

@@ -405,4 +405,42 @@ class TelasContaTest {
         assertEquals(1, saidas)
         rule.onNodeWithText(TextosConfirmarSaida.TITULO).assertDoesNotExist()
     }
+
+    @Test
+    fun contaSuspensaOfereceExcluirContaComAlvoMinimo() {
+        var excluir = 0
+        var saiu = 0
+        rule.setContent {
+            FrilaTheme {
+                TelaContaSuspensa(emailSuporte = "suporte@frilabr.com", aoContatarSuporte = {}, aoSair = { saiu++ }, aoExcluirConta = { excluir++ })
+            }
+        }
+
+        rule.onNodeWithTag("conta-suspensa-excluir-conta")
+            .performScrollTo()
+            .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
+            .performClick()
+
+        assertEquals(1 to 0, excluir to saiu)
+    }
+
+    @Test
+    fun cancelarOPedidoFinalNaoExcluiEAContaContinua() {
+        var pedidos = 0
+        rule.setContent {
+            FrilaTheme {
+                ConteudoExclusaoDeConta(
+                    estado = EstadoExclusaoDeConta(confirmouConsequencias = true),
+                    aoAlterarConfirmacao = {},
+                    aoExcluir = { pedidos++ },
+                    aoVoltar = {},
+                )
+            }
+        }
+        rule.onNodeWithText(TextosExclusaoDeConta.BOTAO_EXCLUIR).performScrollTo().performClick()
+        rule.onNodeWithText(TextosExclusaoDeConta.CANCELAR).performClick()
+
+        rule.onNodeWithText(TextosExclusaoDeConta.DIALOGO_TITULO).assertDoesNotExist()
+        assertEquals(0, pedidos)
+    }
 }

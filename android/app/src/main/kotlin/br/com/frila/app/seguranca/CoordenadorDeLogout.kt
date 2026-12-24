@@ -4,6 +4,7 @@ import android.content.Context
 import br.com.frila.app.SessaoComCacheVagas
 import br.com.frila.core.rede.GestorClienteKtor
 import br.com.frila.core.rede.ServicoDispositivo
+import br.com.frila.core.rede.contaDaSessaoParaTelemetria
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.feature.perfil.CompressorDeFotoPerfil
 import io.ktor.http.isSuccess
@@ -118,6 +119,20 @@ class CoordenadorDeLogout(
         completarSeAindaSemSessao()
         if (tokenDeAcesso != null) encerrarRemotoEmSegundoPlano(tokenDeAcesso)
         return true
+    }
+
+    /**
+     * A saída depois de excluir [conta]: a mesma limpeza do [limparSessao], só se a sessão guardada ainda é dela. Se outra
+     * conta entrou com o pedido no ar, nada dela é apagado (paridade com `SaidaDaConta.sair(contaExcluida:)` do iOS).
+     * Comparar e apagar é uma operação só do armazenamento; se o token da mesma conta foi renovado no meio, tenta de novo.
+     */
+    fun encerrarContaExcluida(conta: String) {
+        repeat(TENTATIVAS_DE_ENCERRAR) {
+            val sessao = armazenamentoDeSessao.obterSessao() ?: return
+            if (contaDaSessaoParaTelemetria(sessao) != conta) return
+            if (limparSeRefreshTokenIgual(sessao.refreshToken)) return
+        }
+        registrarFalha("a sessão da conta excluída não saiu do aparelho")
     }
 
     private fun encerrarRemotoEmSegundoPlano(tokenDeAcesso: String, encerrarNoAuth: Boolean = false) {
@@ -253,5 +268,6 @@ class CoordenadorDeLogout(
 
     private companion object {
         const val TEMPO_MAXIMO_REMOCAO_PADRAO_MS = 5_000L
+        const val TENTATIVAS_DE_ENCERRAR = 3
     }
 }

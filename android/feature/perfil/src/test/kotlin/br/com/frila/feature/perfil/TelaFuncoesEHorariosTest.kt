@@ -1,5 +1,7 @@
 package br.com.frila.feature.perfil
 
+import br.com.frila.core.dominio.modelo.Coordenada
+import br.com.frila.core.designsystem.componentes.TextosConfirmarSaida
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -153,5 +155,58 @@ class TelaFuncoesEHorariosTest {
 
         rule.onNodeWithTag("botao-salvar-funcoes-horarios").performClick()
         assertEquals(1, eventos.salvou)
+    }
+
+    // ───── criação do perfil (#1434) ─────
+
+    private val guara = OpcaoDePontoBase("Guará", Coordenada(-15.8267, -47.9218))
+    private val gama = OpcaoDePontoBase("Gama", Coordenada(-16.01, -48.06))
+    private var saiu = 0
+    private var excluiu = 0
+
+    private fun montarCriacao(estado: EstadoFuncoesEHorarios, aoEscolher: (OpcaoDePontoBase) -> Unit = {}) = rule.setContent {
+        FrilaTheme {
+            ConteudoFuncoesEHorarios(
+                estado = estado, aoAlternarFuncao = {}, aoSelecionarDia = {}, aoAdicionarJanela = { _, _, _ -> true },
+                aoRemoverJanela = {}, aoSalvar = {}, aoTentarRecarregar = {}, aoVoltar = null,
+                aoEscolherPontoBase = aoEscolher, aoSair = { saiu++ }, aoExcluirConta = { excluiu++ },
+            )
+        }
+    }
+
+    private val criando = estadoPadrao.copy(semPerfil = true, opcoesDePontoBase = listOf(guara, gama))
+
+    @Test
+    fun `na criacao a busca sem acento acha a regiao e o botao e Salvar e comecar`() {
+        val escolhidas = mutableListOf<OpcaoDePontoBase>()
+        montarCriacao(criando) { escolhidas += it }
+
+        rule.onNodeWithText("Guará").assertDoesNotExist()
+        rule.onNodeWithText(TextosPontoBase.BUSCAR_REGIAO).performTextInput("guara")
+        rule.onNodeWithText("Guará").performClick()
+
+        assertEquals(listOf(guara), escolhidas)
+        rule.onNodeWithText("Salvar e começar").assertIsDisplayed()
+    }
+
+    @Test
+    fun `na criacao Sair pede confirmacao, e Excluir conta fica nela`() {
+        montarCriacao(criando)
+
+        rule.onNodeWithTag("criacao-perfil-sair").performClick()
+        assertEquals(0 to 0, saiu to excluiu)
+        rule.onNodeWithTag(TextosConfirmarSaida.TAG_EXCLUIR_CONTA).performClick()
+        assertEquals(0 to 1, saiu to excluiu)
+        rule.onNodeWithTag("criacao-perfil-sair").performClick()
+        rule.onNodeWithTag(TextosConfirmarSaida.TAG_SAIR).performClick()
+        assertEquals(1 to 1, saiu to excluiu)
+    }
+
+    @Test
+    fun `sem internet na criacao, o erro de carga ainda deixa sair e excluir`() {
+        montarCriacao(EstadoFuncoesEHorarios(erro = TextosFuncoesEHorarios.ERRO_SEM_REDE))
+
+        rule.onNodeWithTag("criacao-perfil-sair").performClick()
+        rule.onNodeWithTag(TextosConfirmarSaida.TAG_EXCLUIR_CONTA).assertIsDisplayed()
     }
 }

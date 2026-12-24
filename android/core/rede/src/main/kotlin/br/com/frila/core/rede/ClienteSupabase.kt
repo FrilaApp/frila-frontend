@@ -24,6 +24,7 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.plugin
+import io.ktor.client.request.HttpSendPipeline
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -36,6 +37,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.util.AttributeKey
 import java.io.Closeable
 import java.io.IOException
 import java.net.UnknownHostException
@@ -78,6 +80,18 @@ class ErroDaApi(
         }
     }
 }
+
+/**
+ * A conta que confirmou a exclusão não é mais a do aparelho, ou a sessão acabou: nada foi mandado (paridade com o
+ * `SessaoDaExclusaoMudou` do iOS, `ExclusaoDeContaPorta.swift`).
+ */
+class SessaoDaExclusaoMudou : Exception("a sessão do aparelho não é mais a da conta que confirmou a exclusão")
+
+/**
+ * A conta (o `sub` do token) a que um pedido está preso. Quem a põe no pedido garante que ele só sai com o token dessa conta:
+ * a conferência é feita em cada envio, sobre o `Authorization` que vai mesmo para a rede.
+ */
+internal val CONTA_DO_PEDIDO = AttributeKey<String>("ContaDoPedido")
 
 /** Fornece o token de acesso atual para cada requisição (nulo quando não há sessão). */
 fun interface ProvedorDeToken {
@@ -199,6 +213,19 @@ class ClienteSupabase(
                 }
             }
             install(Logging) { level = LogLevel.INFO }
+            // Entre a pessoa confirmar e o pedido sair, outra conta pode entrar no aparelho. O token só é escolhido no envio, então
+            // é aqui, com o cabeçalho já pronto e em cada envio (o reenvio depois de um 401 também passa), que a conta é conferida.
+            install(
+                createClientPlugin("PedidoPresoAConta") {
+                    client.sendPipeline.intercept(HttpSendPipeline.Before) {
+                        val esperada = context.attributes.getOrNull(CONTA_DO_PEDIDO) ?: return@intercept
+                        val enviados = context.headers.getAll(HttpHeaders.Authorization).orEmpty()
+                        if (enviados.isEmpty() || enviados.any { contaDoToken(it.removePrefix("Bearer ")) != esperada }) {
+                            throw SessaoDaExclusaoMudou()
+                        }
+                    }
+                },
+            )
         }
         install(HttpTimeout) {
             connectTimeoutMillis = TIMEOUT_CONEXAO_MS

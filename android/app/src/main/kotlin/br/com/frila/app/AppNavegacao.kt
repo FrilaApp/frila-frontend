@@ -242,6 +242,9 @@ object Rotas {
     const val CONTESTAR_DESPACHO = "contestar_despacho"
     const val CONSENTIMENTO_FALHAS = "consentimento_falhas"
 
+    /** "Funções e horários" como raiz, para o profissional que ainda não tem perfil (iOS: `CriacaoDoPerfilProfissional`). */
+    const val CRIAR_PERFIL = "criar_perfil"
+
     // Paridade iOS - Lote A (#6, #7, #8, #9, #10, #27)
     const val TURNO_CONFIRMADO = "turno_confirmado/{vagaId}"
     const val CONFLITO_HORARIO = "conflito_horario/{vagaId}"
@@ -892,8 +895,9 @@ fun AppNavegacao(
                     aoConcluir = { perfil ->
                         when (perfil) {
                             PerfilDaConta.PROFISSIONAL -> {
-                                destinoGuardado?.salvar(DestinoDaConta.Profissional)
-                                navController.navigate(Rotas.FEED) {
+                                // A conta nova ainda não tem perfil: funções, ponto base e horários vêm antes das vagas (#1434).
+                                destinoGuardado?.salvar(DestinoDaConta.FuncoesEHorarios)
+                                navController.navigate(Rotas.CRIAR_PERFIL) {
                                     popUpTo(Rotas.CADASTRO) { inclusive = true }
                                 }
                             }
@@ -908,7 +912,32 @@ fun AppNavegacao(
                             }
                         }
                     },
+                    aoExcluirConta = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) },
+                    aoSair = ::sairDaConta,
                 )
+            }
+
+            composable(Rotas.CRIAR_PERFIL) {
+                RotaProtegida(guardaBiometrico) {
+                    val koinDaCriacao = getKoin()
+                    val destinoGuardado = remember(koinDaCriacao) { koinDaCriacao.getOrNull<DestinoGuardado>() }
+                    val viewModel: FuncoesEHorariosViewModel = koinViewModel()
+                    TelaFuncoesEHorarios(
+                        viewModel = viewModel,
+                        aoVoltar = null,
+                        aoSalvo = {
+                            destinoGuardado?.salvar(DestinoDaConta.Profissional)
+                            papelDaRaiz = PapelDaRaiz.Profissional
+                            // O servidor acabou de aceitar o perfil de profissional desta conta.
+                            papelConfirmadoNoServidor = true
+                            navController.navigate(Rotas.FEED) {
+                                popUpTo(Rotas.CRIAR_PERFIL) { inclusive = true }
+                            }
+                        },
+                        aoSair = ::sairDaConta,
+                        aoExcluirConta = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) },
+                    )
+                }
             }
 
             composable(Rotas.FEED) {
@@ -1670,9 +1699,10 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: ExclusaoDeContaViewModel = koinViewModel()
                     val estado by viewModel.estado.collectAsStateWithLifecycle()
-                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada como o logout faz.
+                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada como o logout faz. Se outra conta entrou com o
+                    // pedido no ar, a sessão é dela e ninguém é levado à entrada: a tela só avisa.
                     LaunchedEffect(estado.resultado) {
-                        if (estado.resultado != null) irParaEntrada()
+                        if (estado.resultado != null && !estado.outraContaNoAparelho) irParaEntrada()
                     }
                     TelaExclusaoDeConta(
                         viewModel = viewModel,
@@ -1705,6 +1735,7 @@ fun AppNavegacao(
                         abrirForaDoApp(intent, AvisoDeAberturaExterna.semEmail(email))
                     },
                     aoSair = ::sairDaConta,
+                    aoExcluirConta = { navController.navigate(Rotas.EXCLUSAO_DE_CONTA) },
                 )
             }
 

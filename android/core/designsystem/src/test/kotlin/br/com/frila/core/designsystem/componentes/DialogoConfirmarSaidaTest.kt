@@ -53,4 +53,20 @@ class DialogoConfirmarSaidaTest {
         compose.waitForIdle()
         assertEquals(1 to 0, cancelou to confirmou)
     }
+
+    @Test
+    fun `Excluir conta so aparece quando pedido e nao sai nem cancela`() {
+        var excluiu = 0
+        compose.setContent {
+            FrilaTheme { DialogoConfirmarSaida(aoCancelar = { cancelou++ }, aoConfirmar = { confirmou++ }, aoExcluirConta = { excluiu++ }) }
+        }
+        compose.onNodeWithTag(TextosConfirmarSaida.TAG_EXCLUIR_CONTA).performClick()
+        assertEquals(Triple(0, 0, 1), Triple(cancelou, confirmou, excluiu))
+    }
+
+    @Test
+    fun `sem o pedido, a confirmacao de sair continua sem Excluir conta`() {
+        montar()
+        compose.onNodeWithTag(TextosConfirmarSaida.TAG_EXCLUIR_CONTA).assertDoesNotExist()
+    }
 }
