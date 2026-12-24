@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loader } from "../app/rotas/contratante/painel";
-import { janelaDoPainel, vagasParaATela, type Painel } from "../app/servidor/contratante/painel";
+import { janelaDoPainel, quandoDaVaga, vagasParaATela, type Painel } from "../app/servidor/contratante/painel";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -92,6 +92,16 @@ describe("painel da casa: o que a tela mostra", () => {
     const [primeira] = vagasParaATela(painel);
     expect(primeira).toMatchObject({ id: "v1", horario: "18:00–22:00", valor: "R$\u00a0150,00" /* o Intl separa com espaço que não quebra */, posicoes: 2, ocupadas: 1, candidatosPendentes: 2, alertaVagaVazia: true });
     expect(primeira?.dia).toMatch(/21\/11/);
+  });
+
+  it("a data traz o ano quando não é o ano corrente, no fuso do DF", () => {
+    const dia = (inicio: string, agora: string) => quandoDaVaga(inicio, inicio, new Date(agora)).dia;
+    expect(dia("2026-12-30T21:00:00Z", "2026-12-24T12:00:00Z")).toBe("qua., 30/12");
+    expect(dia("2027-01-07T21:00:00Z", "2026-12-24T12:00:00Z")).toBe("qui., 07/01/2027");
+    expect(dia("2028-01-07T21:00:00Z", "2027-01-05T12:00:00Z")).toBe("sex., 07/01/2028");
+    // Já é 2027 em Londres, e ainda 31/12/2026 em Brasília.
+    expect(dia("2027-01-01T01:00:00Z", "2026-12-24T12:00:00Z")).toBe("qui., 31/12");
+    expect(vagasParaATela(painel, new Date("2025-12-24T12:00:00Z"))[0]?.dia).toContain("21/11/2026");
   });
 
   it("a janela vai de 12 horas antes em diante, sem fim", () => {

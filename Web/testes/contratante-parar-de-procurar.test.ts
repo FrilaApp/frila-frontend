@@ -206,6 +206,34 @@ describe("o turno de uma pessoa", () => {
     }
   });
 
+  it.each<[string, () => Promise<unknown>]>([
+    ["o prazo estourou", () => Promise.reject(new DOMException("prazo", "TimeoutError"))],
+    ["o servidor falhou", async () => recusa(500)],
+    ["a vaga não veio no painel", async () => ok({ estabelecimento_id: CASA, vagas: [], checkins_pendentes: [] })],
+  ])("sem saber se a busca parou (%s), a tela diz que não conferiu e não promete que o lugar reabre", async (_caso, painel) => {
+    for (const cena of [{ posicoes: [], comeca: 5 }, { posicoes: [], comeca: -1, acaba: 4 }]) {
+      servidor(cena);
+      const normal = api.GET.getMockImplementation();
+      api.GET.mockImplementation((rota: string, ...resto: unknown[]) => (rota === "/rpc/painel_estabelecimento" ? painel() : normal?.(rota, ...resto)));
+      const tela = abrir(TurnoDaCasa, await carregarTurno(doTurno()));
+      expect(tela).toContain("Não deu para conferir agora se o lugar volta a ficar aberto.");
+      expect(tela).not.toMatch(/O lugar volta a ficar aberto|volta a ser oferecida|Reabrir|parou de procurar|menos de 1 hora/);
+      // Depois do toque, quem diz se reabriu é o servidor; se não reabriu, a frase não inventa o motivo.
+      if (cena.comeca < 0) expect(tela).toContain('name="reabria" value="sim"');
+    }
+  });
+
+  it("para saber de uma vaga, pede ao painel só o instante em que ela começa, e não todo o futuro", async () => {
+    servidor({ posicoes: [], comeca: 5 });
+    await carregarTurno(doTurno());
+    const { de, ate } = api.GET.mock.calls.find(([rota]) => rota === "/rpc/painel_estabelecimento")?.[1].params.query;
+    const inicio = Date.parse((await api.GET("/rpc/meus_turnos")).data[0].vaga.inicio_em);
+    // O servidor devolve a vaga que começa antes de `ate` e acaba depois de `de`.
+    expect(Date.parse(de)).toBeLessThanOrEqual(inicio);
+    expect(Date.parse(ate)).toBeGreaterThan(inicio);
+    expect(Date.parse(ate) - Date.parse(de)).toBeLessThanOrEqual(60_000);
+  });
+
   it.each([
     [{ busca_encerrada: "sim" }, true, "Falta registrada. A casa parou de procurar gente, e o lugar não reabriu."],
     [{ busca_encerrada: "sim" }, false, "Turno encerrado. Não conta como falta para o profissional. A casa parou de procurar gente, e o lugar não reabriu."],
