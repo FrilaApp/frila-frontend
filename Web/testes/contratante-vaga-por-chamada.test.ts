@@ -106,3 +106,34 @@ it("publicar para todos leva a vaga da chamada; a recusa volta com a mesma chave
   expect(html).toContain(textos.contratanteChamadas.erros.vaga_encerrada);
   expect(html).toContain(`name="chave" value="${CHAVE}"`);
 });
+
+it("a chamada antiga é achada nas páginas seguintes, sem ler além do que precisa", async () => {
+  const pagina = (cursor: string | null, ...itens: unknown[]) => ok({ itens, proximo_cursor: cursor });
+  const deOutra = chamada("aceita", "Outra Pessoa", ANUNCIADA);
+  const lidas = () => api.GET.mock.calls.filter(([caminho]) => caminho === "/rpc/minhas_chamadas").map(([, opcoes]) => opcoes.params.query.cursor ?? null);
+  const abrir = async (paginas: Record<string, unknown>) => {
+    servidor([vaga(DIRETA, "chamada_direta")], null);
+    const resto = api.GET.getMockImplementation();
+    api.GET.mockClear().mockImplementation(async (caminho: string, opcoes: { params: { query: { cursor?: string } } }) => (caminho === "/rpc/minhas_chamadas" ? paginas[opcoes.params.query.cursor ?? "1"] : resto?.(caminho)));
+    return tela("painel");
+  };
+  expect(await abrir({ 1: pagina("2", deOutra), 2: pagina("3", chamada("recusada")), 3: pagina(null) })).toContain("Ana Sintética recusou a chamada.");
+  expect(lidas()).toEqual([null, "2"]);
+  // Conta com muitas chamadas: para na terceira página e fica no que é verdade.
+  expect(await abrir({ 1: pagina("2", deOutra), 2: pagina("3", deOutra), 3: pagina("4", deOutra), 4: pagina(null, chamada("recusada")) })).toContain("Ninguém confirmado.");
+  expect(lidas()).toEqual([null, "2", "3"]);
+  // A segunda página falha: vale o que a primeira trouxe.
+  expect(await abrir({ 1: pagina("2", deOutra), 2: recusa(500) })).toContain("Ninguém confirmado.");
+});
+
+it("a menos de 1 hora do fim, o servidor recusaria: sem o botão, e o resto continua", async () => {
+  const minutos = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+  for (const [restam, tem] of [[61, true], [59, false], [-600, false]] as const) {
+    const base = vaga(DIRETA, "chamada_direta");
+    servidor([{ ...base, vaga: { ...base.vaga, inicio_em: minutos(restam - 240), fim_em: minutos(restam) } }], lista(chamada("recusada")));
+    const html = await tela("vaga");
+    expect(html.includes("Publicar para todos</button>"), `${restam} min`).toBe(tem);
+    expect(html).toContain("Ana Sintética recusou a chamada.");
+    expect(html).toContain(`/casa/chamadas?casa=${CASA}`);
+  }
+});

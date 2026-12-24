@@ -85,6 +85,8 @@ export const contratante = {
       posicoes: "Informe de 1 a 200 pessoas.",
       modo: "Escolha como preencher a vaga.",
       responsavel_local: "Diga quem recebe o profissional no local.",
+      // O servidor não publica contato: a casa e o profissional se falam pelo Frila.
+      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @ ou Pix.",
       traje: "Este texto não pode ser publicado. Reescreva o traje.",
       observacoes: "Este texto não pode ser publicado. Reescreva as observações.",
       horarioInvalido: "O turno precisa ser no futuro, e o fim depois do início.",

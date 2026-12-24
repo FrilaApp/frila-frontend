@@ -22,7 +22,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-escala";
-import { avisoDoValor, enviandoEste, preencher } from "./comum";
+import { avisoDoValor, enviandoEste, preencher, textoDoCampoRecusado } from "./comum";
 
 const t = textos.contratanteEscala;
 const tv = textos.contratante.publicar;
@@ -62,7 +62,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 /** Texto de cada campo recusado. Na escala, o limite de pessoas por vaga é 100, e não 200. */
 function textoDoItem(campo: CampoDaVaga, problema: ProblemaDoCampo): string {
   if (campo === "posicoes") return t.erros.posicoes;
-  return campo === "dia" && problema === "obrigatorio" ? tv.erros.dia : tv.erros[campo];
+  return textoDoCampoRecusado(campo, problema);
 }
 
 function errosDaTela(lidos: ErrosDaEscala): Erros {

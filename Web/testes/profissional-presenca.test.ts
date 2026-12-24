@@ -141,10 +141,10 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
     vaga: { funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: instante(0.5), fim_em: instante(5), ponto: { latitude: -15.79, longitude: -47.88 } },
     contraparte: { id: "c", nome: "Casa Sintética" },
   };
-  async function tela(mudancas: Record<string, unknown> = {}) {
+  async function tela(mudancas: Record<string, unknown> = {}, actionData?: { presenca: string }) {
     api.GET.mockResolvedValue(ok([{ ...turno, ...mudancas }]));
     const loaderData = await carregarTurno(argumentos({}));
-    const roteador = createMemoryRouter([{ path: "/", element: createElement(DetalheDoTurno as unknown as ComponentType<never>, { loaderData } as never) }]);
+    const roteador = createMemoryRouter([{ path: "/", element: createElement(DetalheDoTurno as unknown as ComponentType<never>, { loaderData, actionData } as never) }]);
     const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
     roteador.dispose();
     return html.split("</form>").filter((formulario) => formulario.includes('name="intencao" value="chegar"'));
@@ -160,6 +160,12 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
 
   it("depois do fim do turno o botão some: o servidor recusaria por fora do horário", async () => {
     expect(await tela({ vaga: { ...turno.vaga, inicio_em: instante(-5), fim_em: instante(-0.1) } })).toEqual([]);
+  });
+
+  it("some depois da saída, quando a casa já pode gerar o código e com o código bloqueado; nos outros avisos, fica", async () => {
+    expect(await tela({ checkout_em: instante(0) })).toEqual([]);
+    for (const presenca of ["chegada", "codigo_bloqueado"]) expect(await tela({}, { presenca }), presenca).toEqual([]);
+    for (const presenca of ["chegada_sem_codigo", "codigo_invalido", "sem_localizacao"]) expect(await tela({}, { presenca }), presenca).toHaveLength(1);
   });
 
   it("de novo sem localização: não vai ao servidor, para não apagar a chegada boa, e diz por quê", async () => {
@@ -193,5 +199,52 @@ describe("tela do turno: tocou em Cheguei longe do local ou cedo demais", () => 
     expect(antes).toHaveLength(1);
     expect(antes[0]).not.toContain(textos.profissional.turno.chegarDeNovo);
     expect(await tela({ verificacao: "verificado" })).toEqual([]);
+  });
+});
+
+describe("tela do turno: encerrar só depois do início, e com confirmação", () => {
+  const t = textos.profissional.turno;
+  const instante = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
+  async function tela(inicio: number, mudancas: Record<string, unknown> = {}) {
+    const vaga = { funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: instante(inicio), fim_em: instante(inicio + 5), ponto: null };
+    const turno = { id: TURNO_ID, posicao_id: "p", valor_acordado_centavos: 15000, estado: "confirmada", pode_avaliar: false, a_caminho_em: null, checkin_em: instante(0), checkout_em: null, verificacao: "verificado", vaga, contraparte: { id: "c", nome: "Casa Sintética" } };
+    api.GET.mockResolvedValue(ok([{ ...turno, ...mudancas }]));
+    const loaderData = await carregarTurno(argumentos({}));
+    const roteador = createMemoryRouter([{ path: "/", element: createElement(DetalheDoTurno as unknown as ComponentType<never>, { loaderData } as never) }]);
+    const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+    roteador.dispose();
+    return html;
+  }
+
+  it("antes do início: sem o botão, com a explicação, e a presença confirmada continua à vista", async () => {
+    const html = await tela(0.5);
+    expect(html).not.toContain('value="encerrar"');
+    expect(html).toContain(t.encerrarDepois);
+    expect(html).toContain(t.presencaConfirmada);
+  });
+
+  it("depois do início: o primeiro toque só abre a confirmação, que diz que não dá para desfazer", async () => {
+    const html = await tela(-0.1);
+    const confirmacao = /<details>(.*?)<\/details>/s.exec(html)?.[1] ?? "";
+    expect(confirmacao).toMatch(new RegExp(`^<summary[^>]*>${t.encerrar}</summary><form`));
+    expect(confirmacao).toContain('value="encerrar"');
+    expect(confirmacao).toContain(t.regraDoEncerrar);
+    expect(confirmacao).toMatch(new RegExp(`<button[^>]*aria-describedby="regra-do-encerrar"[^>]*>${t.encerrarAgora}</button>`));
+    expect(html.match(/value="encerrar"/g)).toHaveLength(1);
+    expect(html).not.toContain(t.encerrarDepois);
+  });
+
+  it("quem já saiu, quem não chegou e o turno cancelado não veem nem o botão nem a explicação", async () => {
+    for (const mudancas of [{ checkout_em: instante(0) }, { checkin_em: null, verificacao: "pendente" }, { estado: "cancelada" }]) {
+      for (const inicio of [0.5, -0.1]) expect(await tela(inicio, mudancas)).not.toMatch(new RegExp(`value="encerrar"|${t.encerrarDepois}`));
+    }
+  });
+
+  it("recusa por horário na saída tem texto próprio; na chegada, continua o dela", async () => {
+    const recusou = (details: string | null) => apiQueResponde(recusa(422, "fora_da_janela", details)).api;
+    expect(await marcarSaida(recusou("antes_do_inicio"), TURNO_ID, 20)).toEqual({ ok: false, motivo: "saida_antes_do_inicio" });
+    expect(await marcarSaida(recusou(null), TURNO_ID, 20)).toEqual({ ok: false, motivo: "saida_fora_da_janela" });
+    expect(await marcarChegada(recusou("antes_do_inicio"), TURNO_ID, 20)).toEqual({ ok: false, motivo: "fora_da_janela" });
+    for (const motivo of ["saida_antes_do_inicio", "saida_fora_da_janela"] as const) expect(t.presenca[motivo]).not.toMatch(/1 hora antes/);
   });
 });

@@ -71,10 +71,14 @@ export class No extends EventTarget {
   }
   /** Só `[atributo="valor"]`, com `:not(#id)` opcional: o primeiro na ordem da página. */
   querySelector(seletor: string): No | null {
-    const [, atributo = "", valor, fora] = /^\[([\w-]+)="([^"]*)"\](?::not\(#([\w-]+)\))?$/.exec(seletor) ?? [];
-    if (!atributo) throw new Error(`seletor que o DOM mínimo não conhece: ${seletor}`);
+    // Um seletor de atributo ou uma lista deles: como no navegador, vence quem vier primeiro na página.
+    const partes = seletor.split(/,\s*/).map((parte) => {
+      const [, atributo = "", valor, fora] = /^\[([\w-]+)="([^"]*)"\](?::not\(#([\w-]+)\))?$/.exec(parte) ?? [];
+      if (!atributo) throw new Error(`seletor que o DOM mínimo não conhece: ${parte}`);
+      return { atributo, valor, fora };
+    });
     for (const filho of this.childNodes) {
-      if (filho.getAttribute(atributo) === valor && (!fora || filho.getAttribute("id") !== fora)) return filho;
+      if (partes.some(({ atributo, valor, fora }) => filho.getAttribute(atributo) === valor && (!fora || filho.getAttribute("id") !== fora))) return filho;
       const dentro = filho.querySelector(seletor);
       if (dentro) return dentro;
     }
