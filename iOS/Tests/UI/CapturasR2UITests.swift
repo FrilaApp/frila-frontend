@@ -159,6 +159,18 @@ final class CapturasR2UITests: XCTestCase {
     func testResultadoVagaEncerrada() { resultado("vaga-encerrada", marca: "resultado-vaga-encerrada", nome: "resultado-vaga-encerrada") }
     func testResultadoHorarioCoincidente() { resultado("inelegivel", marca: "resultado-turno-sobreposto", nome: "resultado-horario-coincidente") }
     func testResultadoFuncaoDiferente() { resultado("funcao-incompativel", marca: "resultado-funcao-incompativel", nome: "resultado-funcao-diferente") }
+    /// Na letra máxima o motivo inteiro aparece antes dos botões, que ficam no fim da rolagem.
+    func testFuncaoDiferenteMostraOMotivoInteiroComALetraMaxima() {
+        let app = abrirDetalhe("funcao-incompativel", ax5: true)
+        tocar(app.buttons["candidatar"])
+        XCTAssertTrue(elemento("resultado-funcao-incompativel", em: app).waitForExistence(timeout: Espera.aparecer))
+        let ajustar = app.buttons["ajustar-minhas-funcoes"]
+        XCTAssertGreaterThan(ajustar.frame.minY, app.windows.firstMatch.frame.height * 0.7, "os botões não tomam a tela do motivo")
+        capturar("funcao-diferente-motivo", ax5: true)
+        for _ in 0..<6 where !ajustar.isHittable { app.swipeUp() }
+        XCTAssertTrue(ajustar.isHittable, "e seguem ao alcance no fim")
+    }
+
     func testResultadoContaSuspensa() { resultado("inelegivel-suspenso", marca: "resultado-conta-suspensa", nome: "resultado-conta-suspensa") }
 
     // MARK: Parte 2: Candidaturas e seleção de funções
