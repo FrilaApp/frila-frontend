@@ -40,6 +40,14 @@ private actor DetalheRetido {
     }
 }
 
+/// O estado da tela no instante de cada ida à rede.
+@MainActor
+private final class EstadosVistos {
+    weak var modelo: DetalheVagaViewModel?
+    private(set) var estados: [EstadoDoDetalhe] = []
+    func anotar() { if let modelo { estados.append(modelo.estado) } }
+}
+
 private func umaVaga() async throws -> Vaga {
     let api = ApiClienteEmMemoria()
     let primeira = try #require(try await api.vagasAbertas(.todas).first)
@@ -129,6 +137,28 @@ struct CacheDeLeiturasTests {
         _ = try await pedidoNovo.value
         #expect(await nova.cancelado)
         #expect(cache.detalheGuardado(id: vaga.id) == nil)
+    }
+
+    @Test("Depois do 404, recarregar o detalhe não volta a mostrar a vaga guardada")
+    @MainActor
+    func naoEncontradaNaoVoltaAoGuardado() async throws {
+        let vaga = try await umaVaga()
+        let vistos = EstadosVistos()
+        let vm = DetalheVagaViewModel(
+            vagaID: vaga.id,
+            buscarVaga: { _ in
+                await vistos.anotar()
+                throw ErroDaApi(codigo: .naoEncontrado)
+            },
+            detalheGuardado: { _ in vaga }
+        )
+        vistos.modelo = vm
+        await vm.carregar()
+        #expect(vm.estado == .naoEncontrada)
+        await vm.carregar()
+        #expect(vm.estado == .naoEncontrada)
+        // Na 1ª leitura o guardado aparece na hora; na 2ª, já se sabe que a vaga não existe para a conta.
+        #expect(vistos.estados == [.carregado(vaga), .carregando])
     }
 
     @Test("Uma lista da época anterior não substitui a lista da conta atual")
