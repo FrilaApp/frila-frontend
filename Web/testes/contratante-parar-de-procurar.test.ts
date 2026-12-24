@@ -27,11 +27,12 @@ const COMECOU = "Esta vaga já começou, já acabou ou já foi cancelada, e não
 const PODE_PARAR = "Você pode parar de procurar gente para os lugares vazios.";
 const daqui = (horas: number) => new Date(Date.now() + horas * 3_600_000).toISOString();
 const lugar = (estado: string, nome?: string, verificacao: string | null = null) => ({ id: crypto.randomUUID(), estado, profissional: nome ? { nome } : null, turno_id: nome ? TURNO : null, verificacao, em_atraso: false, a_caminho_em: null, cancelamento: null });
-type Cena = { posicoes: unknown[]; comeca?: number; acaba?: number; estado?: string; parou?: string | null; origem?: string };
+/** `emOferta`: o `posicoes_abertas` do servidor; `null` é o servidor anterior, que não manda o campo. */
+type Cena = { posicoes: unknown[]; emOferta?: number | null; comeca?: number; acaba?: number; estado?: string; parou?: string | null; origem?: string };
 
-function servidor({ posicoes, comeca = 5, acaba = 9, estado = "publicada", parou = null, origem }: Cena) {
+function servidor({ posicoes, emOferta = 0, comeca = 5, acaba = 9, estado = "publicada", parou = null, origem }: Cena) {
   const vaga = { id: VAGA, funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: daqui(comeca), fim_em: daqui(acaba), valor_centavos: 15000, origem };
-  const vagas = [{ vaga, modo: "urgencia", estado, oculta: false, alerta_vaga_vazia: true, candidatos_pendentes: 0, posicoes, busca_encerrada_em: parou }];
+  const vagas = [{ vaga, modo: "urgencia", estado, oculta: false, alerta_vaga_vazia: true, candidatos_pendentes: 0, posicoes, busca_encerrada_em: parou, ...(emOferta === null ? {} : { posicoes_abertas: emOferta }) }];
   const turno = { id: TURNO, posicao_id: POSICAO, vaga: { ...vaga, estabelecimento: { nome: "Bar" } }, contraparte: { id: "p1", nome: "Ana" }, valor_acordado_centavos: 15000, estado: "confirmada", checkin_em: null, checkout_em: null, verificacao: "pendente", confirmado_em: daqui(comeca - 20), pode_avaliar: false };
   const chamada = { id: crypto.randomUUID(), vaga_id: VAGA, estabelecimento_id: CASA, outra_parte: { nome: "Bia" }, funcao: { nome: "garçom" }, inicio_em: vaga.inicio_em, fim_em: vaga.fim_em, valor_centavos: 15000, estado: "cancelada", criada_em: daqui(-1), expira_em: daqui(1) };
   api.GET.mockImplementation(async (rota: string, opcoes?: { params?: { query?: { estado?: string } } }) => {
@@ -60,7 +61,7 @@ beforeEach(() => {
 
 describe("o botão", () => {
   it("com lugar vazio em oferta: pede a confirmação, sem depender de JavaScript", async () => {
-    const tela = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana"), lugar("aberta")] });
+    const tela = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana"), lugar("aberta")], emOferta: 1 });
     expect(tela).toMatch(BOTAO);
     const confirmacao = tela.slice(tela.search(BOTAO));
     expect(confirmacao).toMatch(/Parar de procurar\?.*Os lugares vazios fecham e não abrem de novo\. Quem já aceitou continua\..*<button type="submit"/);
@@ -69,15 +70,16 @@ describe("o botão", () => {
 
   it.each<[string, Cena]>([
     ["sem lugar vazio", { posicoes: [lugar("confirmada", "Ana")], estado: "preenchida" }],
-    ["a casa já parou", { posicoes: [lugar("confirmada", "Ana"), lugar("cancelada")], estado: "preenchida", parou: daqui(-1) }],
-    ["o turno acabou", { posicoes: [lugar("aberta")], comeca: -5, acaba: -0.1 }],
-    ["o lugar vazio já não é oferecido a ninguém", { posicoes: [lugar("confirmada", "Ana"), lugar("aberta")], comeca: -1, acaba: 4 }],
+    // Com `emOferta`, para o caso depender só de a busca ter sido encerrada.
+    ["a casa já parou", { posicoes: [lugar("confirmada", "Ana"), lugar("cancelada")], emOferta: 1, estado: "preenchida", parou: daqui(-1) }],
+    ["o servidor diz que o lugar vazio não está em oferta, mesmo antes do início", { posicoes: [lugar("confirmada", "Ana"), lugar("aberta")], emOferta: 0 }],
+    ["servidor anterior, que não diz quantos lugares estão em oferta", { posicoes: [lugar("aberta")], emOferta: null }],
   ])("%s: não aparece", async (_caso, cena) => {
     expect(await vagaNaTela(cena)).not.toMatch(BOTAO);
   });
 
   it("vale também para a vaga que só existe para quem foi chamado", async () => {
-    expect(await vagaNaTela({ posicoes: [lugar("aberta")], origem: "chamada_direta" })).toMatch(BOTAO);
+    expect(await vagaNaTela({ posicoes: [lugar("aberta")], emOferta: 1, origem: "chamada_direta" })).toMatch(BOTAO);
   });
 });
 
@@ -111,7 +113,7 @@ describe("o envio", () => {
     const retorno = await enviar({ intencao: "parar" });
     expect(retorno).toEqual({ erro: frase, onde: "parar" });
     for (const posicoes of [[lugar("aberta")], [lugar("cancelada")]]) {
-      const tela = await vagaNaTela({ posicoes, estado: posicoes[0]?.estado === "aberta" ? "publicada" : "encerrada" }, retorno);
+      const tela = await vagaNaTela(posicoes[0]?.estado === "aberta" ? { posicoes, emOferta: 1 } : { posicoes, estado: "encerrada" }, retorno);
       expect(tela.match(new RegExp(`role="alert"[^>]*>${frase.replace(/[.?]/g, "\\$&")}`, "g"))).toHaveLength(1);
     }
   });
@@ -151,7 +153,7 @@ describe("cancelar a vaga", () => {
 
   it("recusada, a frase continua à vista depois que a tela relê a vaga; com lugar em oferta, oferece parar, uma vez", async () => {
     const recusada = { erro: PRESENCA, onde: "cancelar", motivo: "imprevisto" };
-    const comVazio = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("aberta")] }, recusada);
+    const comVazio = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("aberta")], emOferta: 1 }, recusada);
     expect(comVazio).not.toContain(CANCELAR);
     expect(comVazio.split(PRESENCA)).toHaveLength(2);
     expect(comVazio).toMatch(new RegExp(`${PRESENCA}.*${PODE_PARAR}.*Parar de procurar</summary>`));
@@ -199,7 +201,7 @@ describe("o turno de uma pessoa", () => {
 describe("a chave PARAR_DE_PROCURAR", () => {
   it("desligada: sem botão, o envio feito à mão não sai, e o resto fica como está no ar", async () => {
     chave.ligada = false;
-    expect(await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("aberta")] })).not.toMatch(BOTAO);
+    expect(await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("aberta")], emOferta: 1 })).not.toMatch(BOTAO);
     expect(await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado")], estado: "preenchida" })).toContain(CANCELAR);
     expect(await enviar({ intencao: "parar" })).toMatchObject({ onde: "parar" });
     expect(api.POST).not.toHaveBeenCalled();
