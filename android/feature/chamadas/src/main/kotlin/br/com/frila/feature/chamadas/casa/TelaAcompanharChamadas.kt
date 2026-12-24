@@ -183,7 +183,7 @@ fun ConteudoAcompanharChamadas(
 }
 
 /** Cada estado é um fato dito no selo: aguardando é contorno, aceita é amarelo, o que terminou sem aceite é encerrado. */
-private fun estiloDoEstado(estado: String): EstiloDoSelo = when (estado) {
+internal fun estiloDoEstado(estado: String): EstiloDoSelo = when (estado) {
     EstadoAcompanharChamadas.ESTADO_ACEITA -> EstiloDoSelo.CONFIRMADO
     EstadoAcompanharChamadas.ESTADO_ABERTA -> EstiloDoSelo.CONTORNO
     else -> EstiloDoSelo.ENCERRADO

@@ -196,4 +196,16 @@ object TextosChamadaProfissional {
     }
 
     fun intervalo(inicio: String, fim: String): String = "$inicio até $fim"
+
+    // --- Chamadas recebidas (TelaChamadasRecebidas): os textos do iPhone ------------------------
+    const val RECEBIDAS_TITULO = "Chamadas recebidas"
+    const val RECEBIDAS_VAZIO_TITULO = "Nenhuma chamada recebida"
+    const val RECEBIDAS_VAZIO_MENSAGEM = "Quando um estabelecimento chamar você direto, a chamada aparece aqui."
+    const val RECEBIDAS_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
+    const val RECEBIDAS_ERRO = "Não foi possível carregar suas chamadas. Tente novamente."
+    const val RECEBIDAS_CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, não é possível ver as chamadas."
+    const val RECEBIDAS_DESATUALIZADA = "Não foi possível atualizar. A lista de chamadas pode estar desatualizada."
+    const val RECEBIDAS_CARREGAR_MAIS = "Carregar mais chamadas"
+    const val RECEBIDAS_ERRO_AO_CARREGAR_MAIS = "Não foi possível carregar mais chamadas."
+    const val RECEBIDAS_ABRIR = "Ver chamada"
 }

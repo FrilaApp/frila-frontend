@@ -241,7 +241,10 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
 
   it("desistência recusada porque a presença foi confirmada: diz por quê, com a ajuda logo abaixo", async () => {
     const tela = await html(chegou, { resultado: "presenca_confirmada" });
-    expect(tela).toMatch(/role="status"[^>]*>A presença já foi confirmada\. Este turno não pode mais ser cancelado\.<\/p><a[^>]*href="\/suporte\//);
+    // Frases exatas, inteiras: não mudam sozinhas.
+    const recusa =
+      "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.";
+    expect(tela).toMatch(new RegExp(`role="status"[^>]*>${recusa}</p><p>Se houve um problema, toque em &quot;Ajuda no turno&quot;\\.</p><a[^>]*href="/suporte/[^"]*"[^>]*>Ajuda no turno</a>`));
   });
 
   it("no motivo da desistência: quem lê, o que não escrever e o campo, nessa ordem, ligados para o leitor de tela", async () => {

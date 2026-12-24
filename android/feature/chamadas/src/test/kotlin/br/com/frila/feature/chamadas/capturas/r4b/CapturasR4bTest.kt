@@ -8,15 +8,19 @@ import br.com.frila.core.rede.EspecialidadeDto
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.rede.ResultadoChamadaDto
+import br.com.frila.feature.chamadas.profissional.ConteudoChamadasRecebidas
 import br.com.frila.feature.chamadas.profissional.ConteudoDaChamadaRecebida
 import br.com.frila.feature.chamadas.profissional.ConteudoEditarServicos
 import br.com.frila.feature.chamadas.profissional.ConteudoPreferenciasDeChamada
 import br.com.frila.feature.chamadas.profissional.EstadoChamadaRecebida
+import br.com.frila.feature.chamadas.profissional.EstadoChamadasRecebidas
 import br.com.frila.feature.chamadas.profissional.EstadoEditarServicos
 import br.com.frila.feature.chamadas.profissional.EstadoPreferenciasChamada
 import br.com.frila.feature.chamadas.profissional.Fixtures
 import br.com.frila.feature.chamadas.profissional.ServicoEmEdicao
+import br.com.frila.feature.chamadas.profissional.StatusChamadasRecebidas
 import br.com.frila.feature.chamadas.profissional.TextosChamadaProfissional
+import br.com.frila.feature.chamadas.profissional.chamadaResumo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -295,5 +299,55 @@ class CapturasR4bTest {
     fun `recebida - fonte do sistema em 200 por cento`() {
         montarRecebida(recebida { copy(detalhe = detalhe(contaNova = true)) })
         compose.capturar("r4b-30-recebida-fonte-200")
+    }
+
+    // --- Chamadas recebidas ------------------------------------------------------------------------
+
+    private fun montarRecebidas(tela: EstadoChamadasRecebidas) {
+        compose.setContent {
+            FrilaTheme(temaEscuro = false) {
+                ConteudoChamadasRecebidas(
+                    tela = tela,
+                    aoVoltar = {},
+                    aoAbrirChamada = {},
+                    aoTentarNovamente = {},
+                    aoAtualizar = {},
+                    aoCarregarMais = {},
+                )
+            }
+        }
+    }
+
+    private val lista = EstadoChamadasRecebidas(
+        status = StatusChamadasRecebidas.CONTEUDO,
+        chamadas = listOf("aberta", "aceita", "recusada").mapIndexed { i, estado -> chamadaResumo("x$i", estado, i.toLong()) },
+        temMais = true,
+        desatualizada = true,
+    )
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h1300dp-xxhdpi")
+    fun `recebidas - lista desatualizada e com mais`() {
+        montarRecebidas(lista)
+        compose.capturar("r4b-31-recebidas-lista")
+    }
+
+    @Test
+    fun `recebidas - vazio`() {
+        montarRecebidas(EstadoChamadasRecebidas(status = StatusChamadasRecebidas.VAZIO))
+        compose.capturar("r4b-32-recebidas-vazio")
+    }
+
+    @Test
+    fun `recebidas - sem internet`() {
+        montarRecebidas(EstadoChamadasRecebidas(status = StatusChamadasRecebidas.SEM_REDE))
+        compose.capturar("r4b-33-recebidas-sem-internet")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h914dp-xxhdpi", fontScale = 2f)
+    fun `recebidas - fonte do sistema em 200 por cento`() {
+        montarRecebidas(lista.copy(desatualizada = false))
+        compose.capturar("r4b-34-recebidas-fonte-200")
     }
 }

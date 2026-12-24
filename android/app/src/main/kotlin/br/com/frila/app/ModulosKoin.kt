@@ -97,6 +97,7 @@ import br.com.frila.feature.vagas.painel.MinhasVagasViewModel
 import br.com.frila.feature.vagas.painel.RepublicarPosicoesRestantesViewModel
 import br.com.frila.feature.vagas.painel.RepublicarVagaViewModel
 import br.com.frila.feature.chamadas.profissional.ChamadaRecebidaViewModel
+import br.com.frila.feature.chamadas.profissional.ChamadasRecebidasViewModel
 import br.com.frila.feature.chamadas.profissional.EditarServicosViewModel
 import br.com.frila.feature.chamadas.profissional.PreferenciasChamadaViewModel
 import br.com.frila.feature.chamadas.profissional.ServicoDeEspecialidades
@@ -998,6 +999,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             responder = chamadas::responderChamada,
         )
     }
+    viewModel { ChamadasRecebidasViewModel(listar = get<ServicoChamadaDireta>()::minhasChamadas) }
 }
 
 val todosOsModulos = listOf(moduloSeguranca, moduloRede, moduloNotificacoes, moduloLocalizacao, moduloFeatures, moduloDestinoDaConta)

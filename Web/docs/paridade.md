@@ -72,7 +72,7 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 3.17 | Relatório dos turnos para baixar | `exportar-turnos` | | 5 |
 | 3.18 | Denunciar e bloquear | `denunciar`, `bloquear`, `listar_bloqueios`, `desbloquear` | o aviso do turno confirmado e o cancelamento de um profissional só (`cancelar_posicao`, na tela do turno) ficam atrás da chave `AVISO_BLOQUEIO_COM_TURNO` (só no dev) | 2C |
 | 3.19 | Mapa com quem está a caminho | `avisar_a_caminho` (sem posição ao vivo) | decisão de produto e contrato | D |
-| 3.20 | Ver numa lista só quem já trabalhou na casa | `meus_turnos`, `equipe_de_confianca`, `listar_bloqueios` (a web soma) | atrás da chave `PROFISSIONAIS_DA_CASA` (só no dev) | 2C |
+| 3.20 | Ver numa lista só quem já trabalhou na casa | `meus_turnos`, `equipe_de_confianca`, `listar_bloqueios` (a web soma) | atrás da chave `PROFISSIONAIS_DA_CASA` (ligada no dev e no Prod) | 2C |
 
 ## 4. Profissional
 

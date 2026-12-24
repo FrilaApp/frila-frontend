@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "br.com.frila.feature.chamadas"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 28

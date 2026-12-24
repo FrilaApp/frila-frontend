@@ -32,9 +32,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 internal const val CANCELAMENTO_NA_FILA = TextosDoCancelamento.NA_FILA_SEM_CONEXAO
+/** Texto do Jurídico, caractere por caractere: a recusa não pode parecer ordem de ficar no local. */
 internal const val CANCELAMENTO_PRESENCA_CONFIRMADA =
-    "Este turno não pode mais ser cancelado, porque a sua presença já foi confirmada ou a sua saída já foi registrada. " +
-        "Se houve um problema, volte e toque em \"Pedir ajuda com o turno\"."
+    "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. " +
+        "Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.\n\n" +
+        "Se houve um problema, toque em \"Pedir ajuda com o turno\"."
 internal const val CANCELAMENTO_RECUSADO = "O cancelamento não foi aceito. Atualize a tela e tente de novo."
 
 private val ESTADOS_AGENDADOS = setOf("confirmada")

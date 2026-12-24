@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "br.com.frila.feature.turnos"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 28

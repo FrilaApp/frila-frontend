@@ -11,6 +11,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
@@ -135,20 +136,22 @@ class ServicoAutenticacao(
     /**
      * Solicita OTP exclusivamente para recuperação/migração de conta existente (`create_user: false`).
      * Nunca cria usuário novo no Supabase Auth.
-     * A resposta é a mesma para qualquer e-mail, como na Web: HTTP 4xx e o limite de envio por e-mail retornam de forma
-     * neutra, e a pessoa segue para a tela do código. Os outros 429 sobem como limite de pedidos.
+     * A resposta é a mesma para qualquer e-mail, como na Web (`pedirCodigoRecuperacao`): o que o Auth responde com código próprio
+     * retorna de forma neutra, e a pessoa segue para a tela do código. Sobem como erro o limite geral de pedidos e o que nem chegou
+     * ao Auth: sem rede, 429 e 5xx sem o código dele.
      */
     suspend fun solicitarOtpRecuperacao(email: String) {
         val resposta = cliente.http.post(cliente.urlCompleta("/auth/v1/otp")) {
             contentType(ContentType.Application.Json)
             setBody(EntrarOtpDto(email = email, createUser = false))
         }
-        val muitosPedidos = resposta.status == HttpStatusCode.TooManyRequests
-        if (resposta.status.value in 400..499 && (!muitosPedidos || codigoDoAuth(resposta) == LIMITE_POR_EMAIL_DO_AUTH)) return
-        cliente.corpoOuErro<Unit>(resposta)
+        if (resposta.status.isSuccess()) return
+        val codigo = codigoDoAuth(resposta)
+        val antesDoAuth = codigo == null && (resposta.status == HttpStatusCode.TooManyRequests || resposta.status.value >= 500)
+        if (codigo == LIMITE_GERAL_DO_AUTH || antesDoAuth) throw cliente.erroDaResposta(resposta)
     }
 
-    /** O `error_code` do Auth, ou `null` se quem respondeu não foi ele. */
+    /** O `error_code` do Auth, ou `null` se quem respondeu não foi ele. Sem o cabeçalho de versão da API, o código só vem ali. */
     private suspend fun codigoDoAuth(resposta: HttpResponse): String? = try {
         resposta.body<ErroPostgrestDto>().errorCode
     } catch (cancelamento: CancellationException) {
@@ -456,8 +459,8 @@ class ServicoAutenticacao(
     }
 
     companion object {
-        /** `error_code` do Auth para o limite de envio de e-mail. */
-        private const val LIMITE_POR_EMAIL_DO_AUTH = "over_email_send_rate_limit"
+        /** Código do Auth para o limite geral de pedidos. */
+        private const val LIMITE_GERAL_DO_AUTH = "over_request_rate_limit"
 
         fun extrairEmailDoJwt(jwt: String): String? = runCatching {
             val partes = jwt.split('.')

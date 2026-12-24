@@ -162,6 +162,9 @@ export const textos = {
   removido: {
     endereco: "Endereço removido, por exclusão de conta",
     nome: "Nome removido, por exclusão de conta",
+    nomePelaModeracao: "Nome removido pela moderação",
+    enderecoPeloPrazo: "Endereço removido pelo fim do prazo de guarda",
+    nomePeloPrazo: "Nome removido pelo fim do prazo de guarda",
   },
   criarConta: {
     tituloDaAba: "Criar conta · Frila",

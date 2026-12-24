@@ -218,9 +218,12 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
             </p>
           ) : null}
           {resultado === "presenca_confirmada" ? (
-            <Link to={`/suporte/${turno.id}`} className={classeDoLink}>
-              {textos.suporte.link}
-            </Link>
+            <>
+              <p>{textos.suporte.depoisDaRecusa}</p>
+              <Link to={`/suporte/${turno.id}`} className={classeDoLink}>
+                {textos.suporte.link}
+              </Link>
+            </>
           ) : null}
           <dl className="rounded-cartao border border-borda bg-superficie p-4">
             <dt className="font-semibold">{t.quando}</dt>

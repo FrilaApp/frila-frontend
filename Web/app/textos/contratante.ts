@@ -193,7 +193,8 @@ export const contratante = {
     erros: {
       motivo_curto: "Escreva o motivo, com pelo menos 3 letras.",
       motivo_recusado: "Este motivo não pode ser publicado. Reescreva.",
-      presenca_confirmada: "Alguém já está com a presença confirmada. A vaga não pode mais ser cancelada.",
+      // Texto exato: não mude sem pedir. A mesma recusa vale com a saída registrada sem presença confirmada.
+      presenca_confirmada: "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada.",
       vaga_encerrada: "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.",
       ja_acabou: "Esta vaga já acabou.",
       perfil_incompativel: "Esta área é de quem contrata. A sua conta é de profissional.",
