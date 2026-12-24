@@ -260,6 +260,8 @@ public final class ExclusaoDeContaViewModel {
 
         // Logo antes do pedido (o código vale cinco minutos e uma vez), e só nesta variável.
         let escolheuSemApple = semApple && contaComFalhaDaApple == conta
+        // A escolha vale só para esta tentativa: outra falha, como a de rede, não a herda.
+        contaComFalhaDaApple = nil
         let codigo = escolheuSemApple ? nil : try await codigoDaApple(de: conta, porta: porta, apple: apple)
         guard await porta.contaDaSessao() == conta else { throw SessaoDaExclusaoMudou() }
         _ = try await porta.excluirConta(conta: conta, codigoDaApple: codigo)

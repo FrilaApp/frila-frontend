@@ -435,6 +435,26 @@ struct ExclusaoDeContaViewModelTests {
         #expect(vm.exclusaoConcluida)
     }
 
+    @Test("Excluir mesmo assim não sobrevive à tentativa seguinte, em que a Apple respondeu e a rede caiu")
+    func excluirMesmoAssimValeSoParaATentativa() async {
+        let porta = DublePortaExclusao()
+        let apple = DubleApple(.failure(ErroEntradaSocial.provedorIndisponivel))
+        let vm = await semExcluir(porta, apple: apple)
+
+        porta.resultado = .failure(ErroDaApi(codigo: .semRede))
+        apple.resultado = .success("primeiro")
+        await vm.confirmarExclusao()
+
+        #expect(vm.mensagemErro == TextosExclusaoDeConta.erroSemRede)
+        #expect(!vm.podeExcluirSemApple)
+
+        apple.resultado = .success("segundo")
+        await vm.confirmarExclusao(semApple: true)
+
+        #expect(apple.pedidos == 3)
+        #expect(porta.codigosRecebidos == ["primeiro", "segundo"])
+    }
+
     @Test("Excluir mesmo assim não vale para outra conta")
     func excluirMesmoAssimDeOutraConta() async {
         let porta = DublePortaExclusao()

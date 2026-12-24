@@ -110,6 +110,11 @@ extension AutorizacaoAppleDeExclusao: ASAuthorizationControllerDelegate {
         // Só o domínio e o número do erro (1001 é cancelamento): nada da pessoa vai para o log.
         let detalhe = error as NSError
         Self.log.notice("autorização na exclusão: erro \(detalhe.domain, privacy: .public) \(detalhe.code, privacy: .public)")
+        let estado = UIApplication.shared.applicationState
+        if cancelou, estado != .active {
+            // 1 é inativo, 2 é segundo plano: ajuda a separar quem fechou a janela do app que saiu da frente.
+            Self.log.notice("autorização na exclusão: 1001 com o app fora do primeiro plano (estado \(estado.rawValue, privacy: .public))")
+        }
         finalizar(.failure(cancelou ? ErroEntradaSocial.cancelado : ErroEntradaSocial.provedorIndisponivel))
     }
 }
