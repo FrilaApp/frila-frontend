@@ -1222,7 +1222,7 @@ struct BuscaDeProfissionaisViewModelTests {
         #expect(enviada(vm.resultadosDaChamada[ids[3]])?.vagaID == aberta)
     }
 
-    @Test("409 trabalho_ja_aberto sem vaga_id em details: erro genérico, nenhum pedido pelo vaga_id e nada trava")
+    @Test("409 trabalho_ja_aberto sem vaga_id em details: o texto de trabalho já aberto (e não o de conexão), nenhum pedido pelo vaga_id e nada trava")
     func trabalhoJaAbertoSemVagaID() async throws {
         let (fonte, vm) = preparar(total: 2)
         await vm.buscar()
@@ -1235,7 +1235,7 @@ struct BuscaDeProfissionaisViewModelTests {
         // Recusa definitiva: o 2º vira o 1º e recebe o mesmo 409; ninguém vai pelo vaga_id.
         #expect(pedidos.map(\.profissionalID) == ids)
         #expect(pedidos.allSatisfy { $0.trabalho != nil && $0.vagaID == nil })
-        #expect(ids.allSatisfy { vm.resultadosDaChamada[$0] == .erro(TextosChamadaDireta.erro) })
+        #expect(ids.allSatisfy { vm.resultadosDaChamada[$0] == .erro(TextosChamadaDireta.trabalhoJaAberto) })
         #expect(!vm.travadoPeloIncerto)
         #expect(vm.podeReenviar)
     }
@@ -1265,7 +1265,7 @@ struct BuscaDeProfissionaisViewModelTests {
         #expect(enviada(vm.resultadosDaChamada[ids[2]])?.vagaID == outra)
     }
 
-    @Test("409 trabalho_ja_aberto também no pedido pelo vaga_id: não insiste, vira erro genérico e o próximo entra na vaga")
+    @Test("409 trabalho_ja_aberto também no pedido pelo vaga_id: não insiste, mostra o texto de trabalho já aberto e o próximo entra na vaga")
     func trabalhoJaAbertoUmaVezSo() async throws {
         let (fonte, vm) = preparar(total: 2)
         await vm.buscar()
@@ -1279,7 +1279,7 @@ struct BuscaDeProfissionaisViewModelTests {
         let pedidos = await fonte.pedidos
         #expect(pedidos.map(\.profissionalID) == [ids[0], ids[0], ids[1]])
         #expect(pedidos.dropFirst().allSatisfy { $0.vagaID == aberta && $0.trabalho == nil })
-        #expect(vm.resultadosDaChamada[ids[0]] == .erro(TextosChamadaDireta.erro))
+        #expect(vm.resultadosDaChamada[ids[0]] == .erro(TextosChamadaDireta.trabalhoJaAberto))
         #expect(enviada(vm.resultadosDaChamada[ids[1]])?.vagaID == aberta)
         #expect(!vm.travadoPeloIncerto)
     }
@@ -1370,7 +1370,7 @@ struct BuscaDeProfissionaisViewModelTests {
         #expect(vm.resultadosDaChamada[id] == nil)
     }
 
-    @Test("409 com a leitura dos termos falhando: erro genérico, nada sai pelo vaga_id e nada trava")
+    @Test("409 com a leitura dos termos falhando: o texto de trabalho já aberto, nada sai pelo vaga_id e nada trava")
     func leituraDosTermosFalhou() async throws {
         let (fonte, vm) = preparar(total: 1)
         await vm.buscar()
@@ -1382,11 +1382,11 @@ struct BuscaDeProfissionaisViewModelTests {
         let pedidos = await fonte.pedidos
         #expect(pedidos.count == 1)
         #expect(pedidos.allSatisfy { $0.vagaID == nil })
-        #expect(vm.resultadosDaChamada[id] == .erro(TextosChamadaDireta.erro))
+        #expect(vm.resultadosDaChamada[id] == .erro(TextosChamadaDireta.trabalhoJaAberto))
         #expect(vm.termosParaConfirmar == nil && !vm.travadoPeloIncerto)
     }
 
-    @Test("409 com a vaga fora de minhas_chamadas: a leitura falha, e é o mesmo erro genérico")
+    @Test("409 com a vaga fora de minhas_chamadas: a leitura falha, e é o mesmo texto de trabalho já aberto")
     func vagaDoTrabalhoForaDasChamadas() async throws {
         let (fonte, vm) = preparar(total: 1)
         await vm.buscar()
@@ -1397,7 +1397,7 @@ struct BuscaDeProfissionaisViewModelTests {
         await vm.chamar(trabalho: try trabalho())
         #expect(await fonte.pedidos.count == 1)
         #expect(await fonte.leiturasDosTermos == 1)
-        #expect(vm.resultadosDaChamada[id] == .erro(TextosChamadaDireta.erro))
+        #expect(vm.resultadosDaChamada[id] == .erro(TextosChamadaDireta.trabalhoJaAberto))
     }
 
     // MARK: minhas_chamadas em mais de uma página (0.2.95, head final cc40db7 do #265)
@@ -1421,7 +1421,7 @@ struct BuscaDeProfissionaisViewModelTests {
         #expect(vm.termosParaConfirmar == nil)
     }
 
-    @Test("409 sem a chamada da vaga aberta em nenhuma página de minhas_chamadas: lê todas, não repete pelo vaga_id e é o erro genérico")
+    @Test("409 sem a chamada da vaga aberta em nenhuma página de minhas_chamadas: lê todas, não repete pelo vaga_id e é o texto de trabalho já aberto")
     func vagaDoTrabalhoEmNenhumaPagina() async throws {
         let (fonte, vm) = preparar(total: 1)
         await vm.buscar()
@@ -1435,7 +1435,7 @@ struct BuscaDeProfissionaisViewModelTests {
         await vm.chamar(trabalho: try trabalho())
         #expect(await fonte.cursoresDasChamadas == [nil, "2"])
         #expect(await fonte.pedidos.count == 1)
-        #expect(vm.resultadosDaChamada[id] == .erro(TextosChamadaDireta.erro))
+        #expect(vm.resultadosDaChamada[id] == .erro(TextosChamadaDireta.trabalhoJaAberto))
         #expect(vm.termosParaConfirmar == nil && !vm.travadoPeloIncerto)
     }
 

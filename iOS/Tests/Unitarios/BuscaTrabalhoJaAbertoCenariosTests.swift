@@ -261,7 +261,7 @@ struct BuscaTrabalhoJaAbertoCenariosTests {
         try #require(pedidos.count == 3)
         #expect(pedidos[0].trabalho != nil && pedidos[1].trabalho != nil)
         #expect(pedidos[2].vagaID == aberta)
-        #expect(vm.resultadosDaChamada[ids[0]] == .erro(TextosChamadaDireta.erro))
+        #expect(vm.resultadosDaChamada[ids[0]] == .erro(TextosChamadaDireta.trabalhoJaAberto))
         #expect(enviada(vm.resultadosDaChamada[ids[1]])?.vagaID == aberta)
         #expect(await fonte.leituras == 2)
 
