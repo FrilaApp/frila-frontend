@@ -209,3 +209,9 @@ describe("vaga da casa: republicar os lugares restantes em urgência", () => {
     }
   });
 });
+
+it("o campo do motivo não promete que o profissional lê: o contrato não devolve o texto", () => {
+  const { motivo } = textos.contratante.acoes;
+  expect(motivo).not.toMatch(/confirmado vê|profissional vê/i);
+  expect(motivo).toMatch(/registro da casa/i);
+});

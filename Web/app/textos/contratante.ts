@@ -134,7 +134,8 @@ export const contratante = {
   acoes: {
     cancelarTitulo: "Cancelar a vaga",
     cancelarAjuda: "Os lugares abertos e os confirmados são cancelados, e quem estava confirmado é avisado. Ninguém leva falta.",
-    motivo: "Motivo (quem estava confirmado vê)",
+    // O profissional não lê este texto: o contrato não o devolve ("sem texto livre, para os dois lados").
+    motivo: "Motivo (fica no registro da casa)",
     cancelar: "Cancelar a vaga",
     cancelando: "Cancelando…",
     cancelada: "Vaga cancelada. Quem estava confirmado foi avisado.",
