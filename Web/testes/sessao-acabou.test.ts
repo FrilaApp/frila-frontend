@@ -9,11 +9,14 @@ import { loader as voltaDaApple } from "../app/rotas/conta/apple-exclusao";
 import Entrar, { loader as carregarEntrada } from "../app/rotas/entrar";
 import { exigirSessao } from "../app/servidor/guarda";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
+import { resolverSessao } from "../app/servidor/sessao";
 import { textos } from "../app/textos/pt-BR";
 
 vi.mock("cloudflare:workers", () => ({ env: { WEB_LIGADA: "1", APPLE_SERVICES_ID: "br.com.frila.web.teste" } }));
+vi.mock("../app/servidor/sessao", async (original) => ({ ...(await original<typeof import("../app/servidor/sessao")>()), resolverSessao: vi.fn() }));
 const rede = vi.fn();
 beforeEach(() => {
+  vi.mocked(resolverSessao).mockResolvedValue({ sessao: null, cookies: [], auth: "sem_cookie" });
   rede.mockReset();
   vi.stubGlobal("fetch", rede);
 });
@@ -67,4 +70,18 @@ it("o aviso só aparece com um valor conhecido, e some quando a pessoa tenta ent
   expect(await entrada("/entrar?sessao=envio")).toContain(t.envio);
   for (const endereco of ["/entrar", "/entrar?sessao=toString", "/entrar?sessao=x"]) expect(await entrada(endereco)).not.toContain('role="status"');
   expect(await entrada("/entrar?sessao=envio", { passo: "email", email: "", erro: "senha_invalida" })).not.toContain(t.envio);
+});
+
+it("com o Auth fora do ar a sessão não acabou: a entrada fala da dificuldade, também na exclusão", async () => {
+  vi.mocked(resolverSessao).mockResolvedValue({ sessao: null, cookies: [], auth: "indisponivel" });
+  expect(await destino(qualquerRota as never, "/turnos/1", { intencao: "a_caminho" })).toBe("/entrar?sessao=sem_resposta");
+  expect(await destino(agirNaConta as never, "/conta", { ciente: "sim" })).toBe("/entrar?sessao=sem_resposta");
+  expect(await destino(qualquerRota as never, "/turnos/1")).toBe("/entrar");
+  expect(t.sem_resposta).not.toMatch(/sessão/);
+  expect(await entrada("/entrar?sessao=sem_resposta")).toContain(t.sem_resposta);
+});
+
+it("sessão recusada pelo Auth é sessão que acabou", async () => {
+  vi.mocked(resolverSessao).mockResolvedValue({ sessao: null, cookies: [], auth: "recusou" });
+  expect(await destino(qualquerRota as never, "/turnos/1", { intencao: "a_caminho" })).toBe("/entrar?sessao=envio");
 });
