@@ -13,7 +13,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
 
 const VAGA = "b027f000-0000-4000-8000-0000000000d1";
 const FRASE = "Esta vaga não está mais sendo oferecida.";
@@ -89,11 +89,12 @@ it("com gente no turno e um lugar vazio: Em andamento, e a frase fica no lugar v
   expect(vazio).not.toContain("Aberta");
 });
 
-it("com gente no turno e o lugar vazio já retirado: a frase aparece mesmo sem o lugar na lista", async () => {
+it("com gente no turno e o lugar vazio já retirado: '1 de 1 confirmados' basta, sem falar de um lugar que não aparece", async () => {
   const { painel, vaga } = await telas([lugar("confirmada", "Ana"), QUEM_FALTOU], 3, 0.5);
   for (const tela of [painel, vaga]) {
-    expect(tela).not.toContain("Encerrada");
-    expect(tela.split(DO_LUGAR)).toHaveLength(2);
+    expect(tela).toContain("Em andamento");
+    expect(tela).toContain("1 de 1 confirmados");
+    expect(tela).not.toMatch(/Encerrada|mais sendo oferecid/);
   }
 });
 

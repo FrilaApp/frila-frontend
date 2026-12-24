@@ -9,7 +9,7 @@ import Vaga, { loader as carregarVaga } from "../app/rotas/contratante/vaga";
 import { argumentos, CASA, ok } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, fotoDoProfissional: async () => null }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api, fotoDoProfissional: async () => null }));
 
 const PESSOA = "5d1c2b3a-4e5f-4a6b-8c7d-000000000001";
 const VAGA = "1665487f-92ca-4bd6-b0cb-d7f9f0ca9f6e";

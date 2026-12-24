@@ -31,9 +31,13 @@ export function enviandoEste(navegacao: { formData?: FormData }, intencao: strin
   return candidatura === undefined || enviado.get("candidatura_id") === candidatura;
 }
 
-/** A frase da vaga fora de oferta: da vaga inteira, se não há ninguém; só dos lugares vazios, com gente no turno. */
-export function fraseForaDeOferta({ ocupadas, posicoes }: { ocupadas: number; posicoes: number }): string {
+/**
+ * A frase da vaga fora de oferta: da vaga inteira, se não há ninguém; só dos lugares vazios, com gente no turno. `null`: o
+ * servidor já tirou os vazios, e "1 de 1 confirmados" diz tudo.
+ */
+export function fraseForaDeOferta({ naoOferecida: fora, ocupadas, posicoes }: { naoOferecida: boolean; ocupadas: number; posicoes: number }): string | null {
   const { naoOferecida, lugarNaoOferecido, lugaresNaoOferecidos } = textos.contratante.painel;
+  if (!fora || (ocupadas > 0 && posicoes === ocupadas)) return null;
   if (ocupadas === 0) return naoOferecida;
   return posicoes - ocupadas > 1 ? lugaresNaoOferecidos : lugarNaoOferecido;
 }

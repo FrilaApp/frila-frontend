@@ -62,6 +62,11 @@ export function avisoDoBloqueioLigado(): boolean {
   return (env as { AVISO_BLOQUEIO_COM_TURNO?: string }).AVISO_BLOQUEIO_COM_TURNO === "ligado";
 }
 
+/** "Parar de procurar" na vaga da casa (contrato 0.2.138)? Só com `PARAR_DE_PROCURAR = "ligado"` (dev), até o Prod ter a operação. */
+export function pararDeProcurarLigado(): boolean {
+  return (env as { PARAR_DE_PROCURAR?: string }).PARAR_DE_PROCURAR === "ligado";
+}
+
 /** O que a tela da própria foto de perfil usa para falar com o servidor (`profissional/foto.ts`). */
 export function fotoDesteAmbiente(sessao: SessaoAtual) {
   const ambiente = ambienteDoSupabase(env);
