@@ -358,7 +358,8 @@ class MinhasVagasViewModel(
             oculta = oculta,
             alertaVagaVazia = alertaVagaVazia,
             candidatosPendentes = candidatosPendentes,
-            totalPosicoes = posicoes.size,
+            // O painel traz também o lugar cancelado (para dizer a causa); reaberto, o mesmo lugar viria duas vezes.
+            totalPosicoes = posicoes.count { it.estado != POSICAO_CANCELADA },
             confirmadas = posicoes.count { it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA },
             posicoesAbertas = posicoes.count { it.estado == POSICAO_ABERTA },
             emAtraso = posicoes.count { it.emAtraso },
@@ -388,6 +389,7 @@ class MinhasVagasViewModel(
         private const val POSICAO_ABERTA = "aberta"
         private const val POSICAO_CONFIRMADA = "confirmada"
         private const val POSICAO_CUMPRIDA = "cumprida"
+        private const val POSICAO_CANCELADA = "cancelada"
     }
 }
 

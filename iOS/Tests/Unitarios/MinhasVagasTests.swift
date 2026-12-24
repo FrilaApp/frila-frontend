@@ -123,6 +123,10 @@ struct MinhasVagasTests {
         let semReabrir = try vaga(id: "73000000-0000-0000-0000-000000000043", inicioEm: -600,
                                   posicoes: [posicao(.confirmada), posicao(.cancelada)])
         #expect(TextosMinhasVagas.estadoDoDetalhe(semReabrir).0 == "Vaga preenchida")
+        // A vaga de um lugar que reabriu: o cartão da lista e o detalhe contam 1, não 2.
+        let reaberta = try vaga(id: "73000000-0000-0000-0000-000000000044", inicioEm: 3_600,
+                                posicoes: [posicao(.cancelada), posicao(.aberta)])
+        #expect(reaberta.posicoesNaoCanceladas.count == 1)
     }
 
     @Test("Republicação no detalhe usa o relógio recebido pelo painel")
