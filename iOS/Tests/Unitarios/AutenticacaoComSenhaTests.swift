@@ -692,7 +692,7 @@ struct AutenticacaoComSenhaTests {
     // MARK: - Login por documento: mensagem pelo código + aviso fixo acrescentado
 
     private static let avisoDeDocumento = "Se mais de uma conta usa este documento, entre com o e-mail."
-    private static let credenciaisIncorretas = "E-mail ou senha incorretos. Confira os dados ou entre com código."
+    private static let credenciaisIncorretas = "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\"."
 
     @Test("Documento: 401 credenciais_invalidas mostra o texto de credenciais + aviso; por e-mail segue só o texto de credenciais")
     @MainActor

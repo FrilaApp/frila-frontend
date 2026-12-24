@@ -36,10 +36,12 @@ public final class CadastroViewModel {
         verificadorDeIdade: any VerificadorDeIdade = VerificadorDeIdadeIndisponivel(),
         telemetria: RegistradorDeTelemetria? = nil,
         prazoVerificacaoIdade: Duration = .seconds(5),
-        documentoProfissionalObrigatorio: Bool = false
+        documentoProfissionalObrigatorio: Bool = false,
+        nomeSugerido: String? = nil
     ) {
         self.api = api
         self.email = email
+        self.nome = nomeSugerido ?? ""
         self.relogio = relogio
         self.verificadorDeIdade = verificadorDeIdade
         self.telemetria = telemetria ?? RegistradorDeTelemetria(api: api)

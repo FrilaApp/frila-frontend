@@ -22,3 +22,13 @@ it("cadastro oferece nome, nascimento e aceite sem pedir telefone", () => {
   expect(tela).toContain(`>${textos.cadastro.criar}</button>`);
   expect(tela).not.toContain('disabled=""');
 });
+
+it("cadastro oferece excluir a conta a quem não vai terminar", () => {
+  const Rota = () => createElement(Cadastro as ComponentType<Record<string, unknown>>, {
+    loaderData: { email: "pessoa@example.com", indisponivel: false, termosVersao: VERSAO_DOS_TERMOS },
+  });
+  const Stub = createRoutesStub([{ path: "/cadastro", Component: Rota }]);
+  const tela = renderToStaticMarkup(createElement(Stub, { initialEntries: ["/cadastro"] }));
+  expect(tela).toContain('href="/conta#excluir"');
+  expect(tela).toContain(textos.cadastro.excluirConta);
+});

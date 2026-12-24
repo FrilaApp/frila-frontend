@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
-import { Form, redirect, useNavigation } from "react-router";
+import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { type CampoDoCadastro, criarConta, lerMinhaConta, type Perfil } from "../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
@@ -222,6 +222,10 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
           {t.sairEUsarOutroEmail}
         </button>
       </Form>
+      {/* Quem para aqui também precisa poder excluir a conta, que já existe desde a entrada. */}
+      <Link to="/conta#excluir" className="min-h-11 font-semibold underline underline-offset-4">
+        {t.excluirConta}
+      </Link>
     </main>
   );
 }

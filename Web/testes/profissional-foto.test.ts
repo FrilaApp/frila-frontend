@@ -278,6 +278,7 @@ describe("rota perfil/foto", () => {
     const destino = await resultado(enviar(argumentos(formularioComFoto())));
     expect(destino).toBe("/perfil/foto?feito=enviada");
     expect(chamados()).toContain("enviar-midia");
+    mundo.respostas.minhas_midias = () => Response.json([aprovada, nova]);
     const dados = await carregar(argumentos(null, { busca: "?feito=enviada" }));
     expect(dados).toMatchObject({ estado: "ok", podeEnviar: true, aviso: t.enviada });
     semSegredo(JSON.stringify(dados));
@@ -286,6 +287,28 @@ describe("rota perfil/foto", () => {
       expect(log).not.toHaveBeenCalled();
       log.mockRestore();
     }
+  });
+
+  it("recarregar ?feito=enviada após sair de análise não mostra o aviso velho", async () => {
+    for (
+      const lista of [
+        [aprovada],
+        [midia("m3", "recusada", { motivo_recusa: "foto_inadequada" })],
+        [midia("m4", "nao_publicada")],
+        [],
+      ]
+    ) {
+      mundo.respostas.minhas_midias = () => Response.json(lista);
+      const dados = await carregar(argumentos(null, { busca: "?feito=enviada" }));
+      expect(dados).toMatchObject({ estado: "ok", aviso: null });
+      expect(await html("?feito=enviada")).not.toContain(t.enviada);
+    }
+
+    // ?feito=removida só aparece quando realmente não há foto atual.
+    mundo.respostas.minhas_midias = () => Response.json([aprovada]);
+    expect(await carregar(argumentos(null, { busca: "?feito=removida" }))).toMatchObject({ estado: "ok", aviso: null });
+    mundo.respostas.minhas_midias = () => Response.json([]);
+    expect(await carregar(argumentos(null, { busca: "?feito=removida" }))).toMatchObject({ estado: "ok", aviso: t.removida });
   });
 
   it("falha no envio volta só o motivo", async () => {

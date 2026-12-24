@@ -418,4 +418,69 @@ class CadastroViewModelTest {
             assertEquals(esperado, viewModel.estado.value.erro, campo)
         }
     }
+
+    @Test
+    fun `aoMudarNascimentoTexto aceita somente 8 digitos validos em dd mm aaaa e rejeita formatos invalidos`() {
+        val hojeFixo = DataCivil.de(2026, 12, 22)
+        val viewModel = CadastroViewModel(hoje = { hojeFixo })
+
+        // Ignora letras e símbolos, mantendo só dígitos (máximo 8).
+        viewModel.aoMudarNascimentoTexto("10/05/1990abc99")
+        assertEquals("10051990", viewModel.estado.value.nascimentoDigitos)
+        assertEquals(DataCivil.de(1990, 5, 10), viewModel.estado.value.nascimento)
+        assertEquals(null, viewModel.estado.value.erro)
+
+        // Apagar parte da data limpa o nascimento (não deixa a data antiga presa).
+        viewModel.aoMudarNascimentoTexto("1005199")
+        assertEquals("1005199", viewModel.estado.value.nascimentoDigitos)
+        assertEquals(null, viewModel.estado.value.nascimento)
+
+        // Data inexistente no calendário (31/02/1990) é recusada com erro claro.
+        viewModel.aoMudarNascimentoTexto("31021990")
+        assertEquals(null, viewModel.estado.value.nascimento)
+        assertEquals(MENSAGEM_NASCIMENTO_OBRIGATORIO, viewModel.estado.value.erro)
+
+        // Formato ISO (1990-05-10 -> dígitos 19900510 -> mês 90) também é recusado.
+        viewModel.aoMudarNascimentoTexto("1990-05-10")
+        assertEquals(null, viewModel.estado.value.nascimento)
+        assertEquals(MENSAGEM_NASCIMENTO_OBRIGATORIO, viewModel.estado.value.erro)
+
+        // Ano fora do intervalo plausível (< 1900) é recusado.
+        viewModel.aoMudarNascimentoTexto("10050090")
+        assertEquals(null, viewModel.estado.value.nascimento)
+        assertEquals(MENSAGEM_NASCIMENTO_OBRIGATORIO, viewModel.estado.value.erro)
+
+        // Menor de idade digitado via texto bloqueia com RN20.
+        viewModel.aoMudarNascimentoTexto("23122008")
+        assertEquals(DataCivil.de(2008, 12, 23), viewModel.estado.value.nascimento)
+        assertFalse(viewModel.estado.value.nascimentoValido)
+        assertEquals(MENSAGEM_MENOR_DE_IDADE, viewModel.estado.value.erro)
+    }
+
+    @Test
+    fun `nascimentoValido usa o relogio injetado e nao depende da data real do sistema`() {
+        // 15/06/2000 já é maior de idade no relógio real, mas era menor em 14/06/2018.
+        val vmPassado = CadastroViewModel(hoje = { DataCivil.de(2018, 6, 14) })
+        vmPassado.aoMudarNascimento(DataCivil.de(2000, 6, 15))
+        assertFalse(vmPassado.estado.value.nascimentoValido)
+        assertEquals(MENSAGEM_MENOR_DE_IDADE, vmPassado.estado.value.erro)
+
+        vmPassado.aoMudarNascimentoTexto("15062000")
+        assertFalse(vmPassado.estado.value.nascimentoValido)
+        assertEquals(MENSAGEM_MENOR_DE_IDADE, vmPassado.estado.value.erro)
+
+        // Apagar parte do texto limpa a data e restaura nascimentoValido para true.
+        vmPassado.aoMudarNascimentoTexto("1506200")
+        assertTrue(vmPassado.estado.value.nascimentoValido)
+
+        // 15/06/2020 é menor de idade no relógio real, mas completa 18 anos em 15/06/2038.
+        val vmFuturo = CadastroViewModel(hoje = { DataCivil.de(2038, 6, 15) })
+        vmFuturo.aoMudarNascimento(DataCivil.de(2020, 6, 15))
+        assertTrue(vmFuturo.estado.value.nascimentoValido)
+        assertEquals(null, vmFuturo.estado.value.erro)
+
+        vmFuturo.aoMudarNascimentoTexto("15062020")
+        assertTrue(vmFuturo.estado.value.nascimentoValido)
+        assertEquals(null, vmFuturo.estado.value.erro)
+    }
 }
