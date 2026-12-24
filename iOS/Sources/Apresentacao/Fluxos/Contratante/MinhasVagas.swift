@@ -481,7 +481,9 @@ public struct TelaMinhasVagas: View {
                 case let .turno(turnoID):
                     TelaTurnoDoContratante(viewModel: acompanhamento, turnoID: turnoID, api: api, sair: sair)
                 case let .acompanharChamadas(vagaID):
-                    TelaAcompanharChamadas(viewModel: AcompanharChamadasViewModel(vagaID: vagaID, api: api)) { novaVagaID in
+                    TelaAcompanharChamadas(viewModel: AcompanharChamadasViewModel(
+                        vagaID: vagaID, vaga: acompanhamento.vaga(id: vagaID), estabelecimentoID: viewModel.estabelecimentoID, api: api
+                    ), api: api) { novaVagaID in
                         // A vaga aberta para todos é nova: relê o painel antes, ou o destino não a acha.
                         Task {
                             await carregar()
@@ -729,6 +731,8 @@ private struct BarraProgressoPosicoes: View {
 /// Os estados finais viram selo; a vaga aberta diz o fato em texto, porque a frase é longa demais para um selo.
 private struct CartaoEstadoVaga: View {
     let vaga: VagaNoPainel
+    /// A vaga só por chamada tem uma chamada aberta (`AcompanharChamadasViewModel`).
+    var esperandoResposta = false
 
     var body: some View {
         let (titulo, corpo) = textosEstado
@@ -754,7 +758,7 @@ private struct CartaoEstadoVaga: View {
         .cartaoFrila()
     }
 
-    private var textosEstado: (String, String?) { TextosMinhasVagas.estadoDoDetalhe(vaga) }
+    private var textosEstado: (String, String?) { TextosMinhasVagas.estadoDoDetalhe(vaga, esperandoResposta: esperandoResposta) }
 
     private var selo: (estilo: SeloDeStatus.Estilo, icone: String?)? {
         if vaga.estado == .cancelada || vaga.estado == .encerrada { return (.encerrado, nil) }
@@ -767,12 +771,24 @@ private struct CartaoEstadoVaga: View {
 
 extension TextosMinhasVagas {
     /// Título e corpo do cartão de estado no detalhe da vaga.
-    static func estadoDoDetalhe(_ vaga: VagaNoPainel) -> (String, String?) {
+    static func estadoDoDetalhe(_ vaga: VagaNoPainel, esperandoResposta: Bool = false) -> (String, String?) {
         let total = vaga.posicoes.count
         let confirmadas = vaga.posicoes.filter { $0.estado == .confirmada || $0.estado == .cumprida }.count
 
         if vaga.estado == .cancelada {
             return (TextosMinhasVagas.vagaCancelada, TextosMinhasVagas.vagaCanceladaCorpo)
+        }
+        // D30: a vaga de chamada direta não está em lista nenhuma; só quem a casa chama a vê.
+        if vaga.soPorChamada {
+            let titulo = if esperandoResposta {
+                TextosChamadaDireta.statusAberta
+            } else if [.profissional, .outro].contains(vaga.causaDaUltimaSaida) {
+                // `outro` é a saída que não foi da casa nem de atraso, como a conta excluída.
+                TextosChamadaDireta.quemAceitouSaiu
+            } else {
+                TextosChamadaDireta.ninguemConfirmado
+            }
+            return (titulo, TextosChamadaDireta.soQuemFoiChamadoVe)
         }
         // O backend encerra toda vaga cujo turno terminou, inclusive a trabalhada (posições cumpridas):
         // "encerrada" não quer dizer que ninguém aceitou (E2E do Prod, 08/11/2026).
@@ -816,6 +832,7 @@ private struct DestinoDaVagaDoContratante: View {
                 confirmado: viewModel.confirmadas(vaga),
                 podeRepublicar: { viewModel.podeRepublicar(vaga) },
                 acompanhamento: acompanhamento,
+                estabelecimentoID: viewModel.estabelecimentoID,
                 aoRepublicar: {
                     await viewModel.carregar()
                     await acompanhamento.carregar()
@@ -863,6 +880,7 @@ private struct TelaDetalheVagaContratante: View {
     let podeRepublicar: @MainActor () -> Bool
     /// Quem cancela a vaga ou uma posição (#20); `nil` nas prévias.
     var acompanhamento: AcompanhamentoViewModel? = nil
+    var estabelecimentoID: UUID? = nil
     var aoRepublicar: (@Sendable () async -> Void)? = nil
     /// Relê o painel depois de uma escolha e devolve a vaga como ficou; `nil` se a leitura falhou (#10).
     var relerVaga: @MainActor () async -> VagaNoPainel? = { nil }
@@ -877,6 +895,8 @@ private struct TelaDetalheVagaContratante: View {
     @State private var cancelamento: CancelamentoViewModel?
     /// A chave `chamada_direta` do servidor (RN46), como nas outras entradas da chamada direta.
     @State private var chamadaHabilitada = false
+    /// As chamadas da vaga que só existe para quem foi chamado; `nil` nas outras.
+    @State private var chamadas: AcompanharChamadasViewModel?
     private let formatador = FormatadorFrila()
 
     var body: some View {
@@ -886,7 +906,17 @@ private struct TelaDetalheVagaContratante: View {
                     try await api.configuracaoDoApp()
                 })?.recursos.chamadaDireta == true
             }
+            .task(id: vagaDasChamadas) {
+                guard let vaga = vagaDasChamadas else { return }
+                let modelo = chamadas ?? AcompanharChamadasViewModel(vagaID: vaga.vaga.id, vaga: vaga,
+                                                                    estabelecimentoID: estabelecimentoID, api: api)
+                modelo.atualizar(vaga: vaga)
+                chamadas = modelo
+                await modelo.carregar()
+            }
     }
+
+    private var vagaDasChamadas: VagaNoPainel? { chamadaHabilitada && vaga.soPorChamada ? vaga : nil }
 
     @ViewBuilder
     private var conteudoDaTela: some View {
@@ -920,7 +950,16 @@ private struct TelaDetalheVagaContratante: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                CartaoEstadoVaga(vaga: vaga)
+                CartaoEstadoVaga(vaga: vaga, esperandoResposta: chamadas?.temChamadaAberta == true)
+                if vagaDasChamadas != nil, let chamadas {
+                    SaidasDaVagaPorChamada(viewModel: chamadas, api: api) { novaVagaID in
+                        // A vaga aberta para todos é nova: relê o painel antes, ou o destino não a acha.
+                        Task {
+                            _ = await relerVaga()
+                            roteadorEfetivo?.abrirVaga(id: novaVagaID)
+                        }
+                    }
+                }
                 // CD-RF09: a vaga direta nasce de uma chamada; daqui a casa acompanha, cancela ou publica
                 // para todos quando ninguém aceitou (RN35).
                 if vaga.vaga.origem == .chamadaDireta, chamadaHabilitada {

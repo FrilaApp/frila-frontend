@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Chamar %@ para esta vaga?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chamar %@ para esta vaga?"
+          }
+        }
+      }
+    },
     "Documento inválido. Confira o CPF ou CNPJ informado.": {
       "localizations": {
         "pt-BR": {
@@ -11,12 +22,67 @@
         }
       }
     },
+    "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga."
+          }
+        }
+      }
+    },
     "Informe seu documento": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Informe seu documento"
+          }
+        }
+      }
+    },
+    "Ninguém confirmado": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguém confirmado"
+          }
+        }
+      }
+    },
+    "Ninguém da equipe de confiança para esta vaga": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguém da equipe de confiança para esta vaga"
+          }
+        }
+      }
+    },
+    "Não foi possível carregar a equipe de confiança. Tente novamente.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar a equipe de confiança. Tente novamente."
+          }
+        }
+      }
+    },
+    "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os outros profissionais não veem esta vaga: ela só existe para quem você chama."
           }
         }
       }
@@ -37,6 +103,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "CPF/CNPJ"
+          }
+        }
+      }
+    },
+    "Para outros profissionais verem a vaga, use Publicar para todos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para outros profissionais verem a vaga, use Publicar para todos."
+          }
+        }
+      }
+    },
+    "Quem aceitou a chamada saiu do turno": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quem aceitou a chamada saiu do turno"
           }
         }
       }
