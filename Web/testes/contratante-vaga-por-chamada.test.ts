@@ -110,7 +110,7 @@ it("publicar para todos leva a vaga da chamada; a recusa volta com a mesma chave
 it("a chamada antiga é achada nas páginas seguintes, sem ler além do que precisa", async () => {
   const pagina = (cursor: string | null, ...itens: unknown[]) => ok({ itens, proximo_cursor: cursor });
   const deOutra = chamada("aceita", "Outra Pessoa", ANUNCIADA);
-  const lidas = () => api.GET.mock.calls.filter(([caminho]) => caminho === "/rpc/minhas_chamadas").map(([, opcoes]) => opcoes.params.query.cursor ?? null);
+  const lidas = () => api.GET.mock.calls.filter(([caminho, opcoes]) => caminho === "/rpc/minhas_chamadas" && !opcoes.params.query.estado).map(([, opcoes]) => opcoes.params.query.cursor ?? null);
   const abrir = async (paginas: Record<string, unknown>) => {
     servidor([vaga(DIRETA, "chamada_direta")], null);
     const resto = api.GET.getMockImplementation();
@@ -208,4 +208,25 @@ it("com 3 chamadas abertas, a vaga espera as respostas e não oferece chamar mai
   expect(html).not.toContain("/casa/busca");
   expect(html).toContain("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
   expect(html).toContain("Publicar para todos</button>");
+});
+
+it("chamada aberta que ficou numa página de trás: conta para o limite, e a tela não diz que ninguém vê a vaga", async () => {
+  const nova = chamada("recusada", "Duda Sintética");
+  const abertas = ["Ana Sintética", "Bia Sintética", "Caio Sintético"].map((nome) => chamada("aberta", nome));
+  const abrir = async (esperando: unknown[], cursorDasAbertas: string | null = null) => {
+    servidor([vaga(DIRETA, "chamada_direta")], null);
+    const resto = api.GET.getMockImplementation();
+    // A primeira página só tem a mais nova; as abertas vêm inteiras na leitura filtrada.
+    api.GET.mockImplementation(async (caminho: string, opcoes: { params: { query: { estado?: string } } }) =>
+      caminho !== "/rpc/minhas_chamadas" ? resto?.(caminho) : opcoes.params.query.estado === "aberta" ? ok({ itens: esperando, proximo_cursor: cursorDasAbertas }) : ok({ itens: [nova], proximo_cursor: "2" }),
+    );
+    return tela("vaga");
+  };
+  const cheia = await abrir(abertas);
+  expect(titulos(cheia)[0]).toBe("Esperando a resposta de Ana Sintética, Bia Sintética e Caio Sintético.");
+  expect(cheia).not.toMatch(/Ninguém está vendo|casa\/busca/);
+  const comEspaco = await abrir(abertas.slice(0, 1));
+  expect(titulos(comEspaco)[0]).toBe("Esperando a resposta de Ana Sintética.");
+  expect(comEspaco).toContain("/casa/busca");
+  expect(await abrir([])).toContain("Ninguém está vendo esta vaga.");
 });
