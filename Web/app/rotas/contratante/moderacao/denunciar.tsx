@@ -5,7 +5,7 @@ import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contrat
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
 import { textos } from "../../../textos/pt-BR";
-import { agirNaDenuncia, carregarDenuncia, semAtrasar, TelaDeDenuncia, turnoDePeCom, type TurnoMarcado } from "../../moderacao";
+import { agirNaDenuncia, carregarDenuncia, semAtrasar, TelaDeDenuncia, turnosDePeCom, type TurnoMarcado } from "../../moderacao";
 import type { Route } from "./+types/denunciar";
 
 const t = textos.contratanteModeracao;
@@ -19,22 +19,22 @@ export function meta() {
  * começar, o link leva à vaga, que é onde a web cancela; o painel só alcança as próximas duas semanas. Sem conseguir
  * ler, a tela abre sem o aviso.
  */
-async function turnoNasCasas(api: Api | null, alvo: string): Promise<TurnoMarcado> {
+async function turnosNasCasas(api: Api | null, alvo: string): Promise<TurnoMarcado[]> {
   const leitura = await listarMinhasCasas(api);
-  if (leitura.estado !== "ok") return null;
+  if (leitura.estado !== "ok") return [];
   const alcanceDoPainel = Date.now() + DIAS_DEPOIS * 86_400_000;
-  const achados = await Promise.all(
+  const porCasa = await Promise.all(
     leitura.casas.map(async (casa) => {
       const turnos = await listarTurnosDaCasa(api, casa.id);
-      if (turnos.estado !== "ok") return null;
+      if (turnos.estado !== "ok") return [];
       const noPainel = (inicio: string) => Date.parse(inicio) < alcanceDoPainel;
-      const achado = turnoDePeCom(turnos.turnos, alvo, ({ id, vaga }, daPraCancelar) =>
+      const achados = turnosDePeCom(turnos.turnos, alvo, ({ id, vaga }, daPraCancelar) =>
         daPraCancelar && noPainel(vaga.inicio_em) ? `/painel/vagas/${vaga.id}?casa=${casa.id}` : `/casa/turnos/${id}?casa=${casa.id}`,
       );
-      return achado && { ...achado, casa: casa.nome, semCaminho: !noPainel(achado.inicioEm) };
+      return achados.map((achado) => ({ ...achado, casa: casa.nome, semCaminho: !noPainel(achado.inicioEm) }));
     }),
   );
-  return achados.filter((achado) => achado !== null).sort((a, b) => a.inicioEm.localeCompare(b.inicioEm))[0] ?? null;
+  return porCasa.flat().sort((a, b) => a.inicioEm.localeCompare(b.inicioEm));
 }
 
 /** A casa denuncia ou bloqueia o profissional, pelo turno (3.18), pela busca ou pelo perfil. O bloqueio vale para toda a casa. */
@@ -44,7 +44,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const casa = parametros.get("casa") ?? "";
   const volta = parametros.get("volta");
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
-  return { ...dados, turnoMarcado: dados.alvo && avisoDoBloqueioLigado() ? await semAtrasar(turnoNasCasas(api, dados.alvo)) : null };
+  return { ...dados, turnosMarcados: dados.alvo && avisoDoBloqueioLigado() ? await semAtrasar(turnosNasCasas(api, dados.alvo)) : [] };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {

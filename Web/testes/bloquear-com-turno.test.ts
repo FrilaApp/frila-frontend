@@ -39,7 +39,7 @@ const doProfissional = (actionData?: object) => tela("profissional", `/denunciar
 const daCasa = (resto = `&casa=${CASA}`) => tela("casa", `/casa/denunciar?alvo=${ALVO}${resto}`);
 const [tp, tc] = [textos.profissional.moderacao, textos.contratanteModeracao];
 /** O que o aviso diz, sem as marcações. */
-const aviso = (html: string) => /<p id="aviso-do-turno">(.*?)<\/p>/s.exec(html)?.[1] ?? null;
+const aviso = (html: string) => /<div id="aviso-do-turno"[^>]*>(.*?)<\/a><\/div><\/div>/s.exec(html)?.[1] ?? null;
 const comeco = (texto: string) => texto.split("{")[0] ?? "";
 
 describe("o profissional bloqueia a casa", () => {
@@ -51,6 +51,20 @@ describe("o profissional bloqueia a casa", () => {
     expect(tp.comoCancelar).toMatch(/menos de 24 horas.*falta/);
     expect(html).toContain('href="/turnos/proximo"');
     expect(html.match(/<(input|button) [^>]*aria-describedby="aviso-do-turno"/g)?.map((campo) => campo.slice(1, 6))).toEqual(["input", "butto"]);
+  });
+
+  it("com um turno em andamento e outro marcado, fala dos dois; além de três, conta o resto", async () => {
+    turnos.meus = ok([turno("agora", -1, { checkin_em: horas(-1) }), turno("marcado", 80)]);
+    const html = await doProfissional();
+    expect(aviso(html)).toContain(comeco(tp.turnoEmAndamento));
+    expect(aviso(html)).toContain(comeco(tp.turnoMarcado));
+    for (const id of ["agora", "marcado"]) expect(html).toContain(`href="/turnos/${id}"`);
+    expect(html).toContain(tp.comoCancelar);
+    expect(html).not.toContain(comeco(tp.maisTurnos));
+    turnos.meus = ok([1, 2, 3, 4, 5].map((n) => turno(`t${n}`, n * 30)));
+    const cinco = await doProfissional();
+    expect(cinco).toContain(tp.maisTurnos.replace("{n}", "2"));
+    expect(cinco.match(/href="\/turnos\//g)).toHaveLength(3);
   });
 
   it.each([["já começou", -1, {}], ["já tem a chegada registrada", 0.5, { checkin_em: horas(-0.1) }]])("turno que %s: diz que continua, sem mandar desistir, porque não dá mais", async (_caso, inicio, mudancas) => {
@@ -95,7 +109,8 @@ describe("a casa bloqueia o profissional", () => {
     turnos[OUTRA_CASA] = ok([turno("no-buffet", 20)]);
     for (const resto of [`&casa=${CASA}`, ""]) {
       const html = await daCasa(resto);
-      expect(aviso(html)).toContain("na casa Buffet");
+      // O mais próximo primeiro, seja de que casa for.
+      expect(aviso(html)).toMatch(/na casa Buffet.*na casa Bar:/s);
       expect(html).toContain(`href="/painel/vagas/vaga-de-no-buffet?casa=${OUTRA_CASA}"`);
       expect(html).toContain(tc.comoCancelar);
     }

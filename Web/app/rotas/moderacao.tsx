@@ -45,34 +45,39 @@ export type TextosDaModeracao = {
   voltar: string;
   turnoMarcado: string;
   turnoEmAndamento: string;
+  maisTurnos: string;
   comoCancelar: string;
   verTurno: string;
 };
 
 /**
- * O turno confirmado com quem vai ser bloqueado. O bloqueio vale dali em diante e não mexe nele (decisão de 24/12/2026).
+ * Um turno confirmado com quem vai ser bloqueado. O bloqueio vale dali em diante e não mexe nele (decisão de 24/12/2026).
  * `daPraCancelar`: ainda não começou nem tem chegada registrada; depois disso a web não deixa cancelar nem desistir.
  * `semCaminho`: dá para cancelar, mas a web ainda não alcança a vaga.
  */
-export type TurnoMarcado = { periodo: string; inicioEm: string; daPraCancelar: boolean; endereco: string; casa?: string; semCaminho?: boolean } | null;
+export type TurnoMarcado = { periodo: string; inicioEm: string; daPraCancelar: boolean; endereco: string; casa?: string; semCaminho?: boolean };
 type Turno = components["schemas"]["Turno"];
 
-/** O próximo turno de pé com o alvo. Só quem está bloqueando lê o aviso: a outra parte não fica sabendo do bloqueio. */
-export function turnoDePeCom(turnos: Turno[], alvo: string, endereco: (turno: Turno, daPraCancelar: boolean) => string, agora = new Date()): TurnoMarcado {
-  const [proximo] = turnos
+/** Os turnos de pé com o alvo, do mais próximo ao mais distante. Só quem está bloqueando lê o aviso: a outra parte não fica sabendo do bloqueio. */
+export function turnosDePeCom(turnos: Turno[], alvo: string, endereco: (turno: Turno, daPraCancelar: boolean) => string, agora = new Date()): TurnoMarcado[] {
+  return turnos
     .filter((turno) => turno.estado === "confirmada" && turno.contraparte.id === alvo && turno.checkout_em === null && Date.parse(turno.vaga.fim_em) > agora.getTime())
-    .sort((a, b) => a.vaga.inicio_em.localeCompare(b.vaga.inicio_em));
-  if (!proximo) return null;
-  const { inicio_em, fim_em } = proximo.vaga;
-  const daPraCancelar = proximo.checkin_em === null && Date.parse(inicio_em) > agora.getTime();
-  return { periodo: formatarPeriodo(inicio_em, fim_em), inicioEm: inicio_em, daPraCancelar, endereco: endereco(proximo, daPraCancelar) };
+    .sort((a, b) => a.vaga.inicio_em.localeCompare(b.vaga.inicio_em))
+    .map((turno) => {
+      const { inicio_em, fim_em } = turno.vaga;
+      const daPraCancelar = turno.checkin_em === null && Date.parse(inicio_em) > agora.getTime();
+      return { periodo: formatarPeriodo(inicio_em, fim_em), inicioEm: inicio_em, daPraCancelar, endereco: endereco(turno, daPraCancelar) };
+    });
 }
+
+/** Quantos turnos o aviso mostra um a um; os demais viram uma contagem. */
+const TURNOS_NO_AVISO = 3;
 
 const ESPERA_PELO_AVISO_MS = 2000;
 
 /** A tela traz os telefones de emergência: o aviso do turno que demora fica de fora, e ela abre. */
-export function semAtrasar(aviso: Promise<TurnoMarcado>): Promise<TurnoMarcado> {
-  return Promise.race([aviso, new Promise<null>((seguir) => setTimeout(() => seguir(null), ESPERA_PELO_AVISO_MS))]);
+export function semAtrasar(turnos: Promise<TurnoMarcado[]>): Promise<TurnoMarcado[]> {
+  return Promise.race([turnos, new Promise<TurnoMarcado[]>((seguir) => setTimeout(() => seguir([]), ESPERA_PELO_AVISO_MS))]);
 }
 
 /** O alvo vem do endereço (o `id` público que a vaga, o turno ou o perfil mostrou). A chave é uma por formulário. */
@@ -118,7 +123,7 @@ export async function agirNaDenuncia(api: Api | null, formulario: FormData, alvo
   return { protocolo, bloqueada: bloquear, erro: null, chave, bloqueioPendente: false };
 }
 
-type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { turnoMarcado: TurnoMarcado };
+type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { turnosMarcados: TurnoMarcado[] };
 type RespostaDaDenuncia = Awaited<ReturnType<typeof agirNaDenuncia>>;
 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
@@ -139,15 +144,15 @@ export function TelaDeDenuncia({
   bloqueadosEm: string;
   voltarPara: string;
 }) {
-  const { alvo, turno, turnoMarcado } = dados;
+  const { alvo, turno, turnosMarcados } = dados;
   // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
   const chave = resposta?.chave || dados.chave;
   const enviando = useNavigation().state !== "idle";
   const concluiu = resposta && !resposta.erro;
   const soFaltaBloquear = Boolean(resposta?.erro && resposta.bloqueioPendente);
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
-  const avisarDoTurno = turnoMarcado && (!concluiu || resposta.bloqueada) ? turnoMarcado : null;
-  const descricao = avisarDoTurno ? "aviso-do-turno" : undefined;
+  const avisados = !concluiu || resposta.bloqueada ? turnosMarcados.slice(0, TURNOS_NO_AVISO) : [];
+  const descricao = avisados.length > 0 ? "aviso-do-turno" : undefined;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -169,15 +174,20 @@ export function TelaDeDenuncia({
           {t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}
         </p>
       ) : null}
-      {avisarDoTurno ? (
+      {avisados.length > 0 ? (
         <section className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
-          <p id="aviso-do-turno">
-            {(avisarDoTurno.daPraCancelar ? t.turnoMarcado : t.turnoEmAndamento).replace("{periodo}", avisarDoTurno.periodo).replace("{casa}", avisarDoTurno.casa ?? "")}
-          </p>
-          {avisarDoTurno.daPraCancelar && !avisarDoTurno.semCaminho ? <p>{t.comoCancelar}</p> : null}
-          <Link to={avisarDoTurno.endereco} className={classeDoLink}>
-            {t.verTurno}
-          </Link>
+          <div id="aviso-do-turno" className="flex flex-col gap-2">
+            {avisados.map((marcado) => (
+              <div key={marcado.endereco} className="flex flex-col">
+                <p>{(marcado.daPraCancelar ? t.turnoMarcado : t.turnoEmAndamento).replace("{periodo}", marcado.periodo).replace("{casa}", marcado.casa ?? "")}</p>
+                <Link to={marcado.endereco} className={classeDoLink}>
+                  {t.verTurno}
+                </Link>
+              </div>
+            ))}
+          </div>
+          {turnosMarcados.length > avisados.length ? <p>{t.maisTurnos.replace("{n}", String(turnosMarcados.length - avisados.length))}</p> : null}
+          {avisados.some((marcado) => marcado.daPraCancelar && !marcado.semCaminho) ? <p>{t.comoCancelar}</p> : null}
         </section>
       ) : null}
       {soFaltaBloquear && alvo ? (

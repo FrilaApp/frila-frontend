@@ -361,7 +361,8 @@ export const profissional = {
     voltar: "Voltar ao início",
     turnoMarcado: "Você tem um turno confirmado com esta casa: {periodo}. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.",
     turnoEmAndamento: "O seu turno com esta casa já está em andamento: {periodo}. Ele continua normalmente, mesmo com o bloqueio.",
-    comoCancelar: "Se você não quer fazer esse turno, desista dele na tela do turno. Com menos de 24 horas do início, conta como falta.",
+    maisTurnos: "Outros turnos confirmados depois desses: {n}.",
+    comoCancelar: "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno. Com menos de 24 horas do início, conta como falta.",
     verTurno: "Ver o turno",
   },
   preferencias: {
