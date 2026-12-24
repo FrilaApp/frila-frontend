@@ -221,7 +221,7 @@ class TelasSenhaComposeTest {
                 },
             ),
         )
-        val vm = RecuperacaoSenhaViewModel(servico, escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val vm = RecuperacaoSenhaViewModel(servico, escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default), aguardarResposta = { it.join() })
         var emailQueAvancou: String? = null
 
         rule.setContent {

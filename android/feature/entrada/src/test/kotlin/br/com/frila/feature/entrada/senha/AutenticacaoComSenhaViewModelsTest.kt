@@ -176,7 +176,7 @@ class AutenticacaoComSenhaViewModelsTest {
     }
 
     @Test
-    fun `recuperacao envia create_user false e mostra o MESMO resultado com conta (200) e sem conta (422 otp_disabled)`() = runBlocking {
+    fun `recuperacao envia create_user false e mostra sempre o mesmo resultado`() = runBlocking {
         val corpos = mutableListOf<String>()
         var statusAtual = HttpStatusCode.OK
         var corpoAtual = "{}"
@@ -186,37 +186,37 @@ class AutenticacaoComSenhaViewModelsTest {
         }
         val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave", engine = engine))
 
-        val vmComConta = RecuperacaoSenhaViewModel(servico, escopo = escopo(), emailInicial = "legado@exemplo.test")
-        vmComConta.solicitarRecuperacao()?.join()
+        val vmPrimeiro = RecuperacaoSenhaViewModel(servico, aguardarResposta = { it.join() }, escopo = escopo(), emailInicial = "legado@exemplo.test")
+        vmPrimeiro.solicitarRecuperacao()?.join()
         assertTrue(corpos.last().contains("\"create_user\":false"))
 
         statusAtual = HttpStatusCode.UnprocessableEntity
         corpoAtual = """{"code":422,"error_code":"otp_disabled","msg":"Signups not allowed for otp"}"""
-        val vmSemConta = RecuperacaoSenhaViewModel(servico, escopo = escopo(), emailInicial = "legado@exemplo.test")
-        vmSemConta.solicitarRecuperacao()?.join()
+        val vmSegundo = RecuperacaoSenhaViewModel(servico, aguardarResposta = { it.join() }, escopo = escopo(), emailInicial = "legado@exemplo.test")
+        vmSegundo.solicitarRecuperacao()?.join()
         assertTrue(corpos.last().contains("\"create_user\":false"))
 
         // Mesmo estado visível: avança para o código, sem erro e sem carregando.
-        assertTrue(vmComConta.estado.value.avancarParaCodigo)
-        assertEquals(vmComConta.estado.value, vmSemConta.estado.value)
-        assertNull(vmSemConta.estado.value.erro)
-        assertFalse(vmSemConta.estado.value.carregando)
+        assertTrue(vmPrimeiro.estado.value.avancarParaCodigo)
+        assertEquals(vmPrimeiro.estado.value, vmSegundo.estado.value)
+        assertNull(vmSegundo.estado.value.erro)
+        assertFalse(vmSegundo.estado.value.carregando)
     }
 
     @Test
-    fun `recuperacao trata user_not_found como sem conta e nao esconde o limite geral nem 5xx`() = runBlocking {
+    fun `recuperacao segue para o codigo e avisa o limite geral e o servico fora do ar`() = runBlocking {
         var statusAtual = HttpStatusCode.NotFound
         var corpoAtual = """{"code":404,"error_code":"user_not_found"}"""
         val engine = MockEngine {
             respond(corpoAtual, statusAtual, headersOf(HttpHeaders.ContentType, "application/json"))
         }
         val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave", engine = engine))
-        val vm = RecuperacaoSenhaViewModel(servico, escopo = escopo())
+        val vm = RecuperacaoSenhaViewModel(servico, aguardarResposta = { it.join() }, escopo = escopo())
 
         vm.aoMudarEmail(DemonstracaoContas.EMAIL_CONTRATANTE)
         assertNull(vm.solicitarRecuperacao())
 
-        vm.aoMudarEmail("inexistente@exemplo.test")
+        vm.aoMudarEmail("pessoa@exemplo.test")
         vm.solicitarRecuperacao()?.join()
         assertTrue(vm.estado.value.avancarParaCodigo)
         assertNull(vm.estado.value.erro)
@@ -230,7 +230,7 @@ class AutenticacaoComSenhaViewModelsTest {
         assertFalse(vm.estado.value.avancarParaCodigo)
 
         statusAtual = HttpStatusCode.InternalServerError
-        corpoAtual = """{"code":500,"error_code":"unexpected_failure"}"""
+        corpoAtual = """{"message":"upstream"}"""
         vm.solicitarRecuperacao()?.join()
         assertEquals("Não foi possível enviar o código. Tente de novo em instantes.", vm.estado.value.erro)
         assertFalse(vm.estado.value.avancarParaCodigo)
@@ -241,7 +241,7 @@ class AutenticacaoComSenhaViewModelsTest {
         fun pedir(status: HttpStatusCode, corpo: String): EstadoRecuperacaoSenha {
             val engine = MockEngine { respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json")) }
             val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave", engine = engine))
-            val vm = RecuperacaoSenhaViewModel(servico, escopo = escopo(), emailInicial = "pessoa@exemplo.test")
+            val vm = RecuperacaoSenhaViewModel(servico, aguardarResposta = { it.join() }, escopo = escopo(), emailInicial = "pessoa@exemplo.test")
             runBlocking { vm.solicitarRecuperacao()?.join() }
             return vm.estado.value
         }
@@ -253,6 +253,13 @@ class AutenticacaoComSenhaViewModelsTest {
             assertEquals(corpo, MENSAGEM_LIMITE_DE_CODIGOS, limitado.erro)
             assertFalse(corpo, limitado.avancarParaCodigo)
         }
+        // Falha que o próprio Auth identificou segue; sem o código dele, o serviço está fora do ar e a tela avisa.
+        assertEquals(enviado, pedir(HttpStatusCode.InternalServerError, """{"code":500,"error_code":"unexpected_failure"}"""))
+        listOf("""{"code":500}""", """{"code":"erro_interno"}""", "", "<html>500</html>").forEach { corpo ->
+            val fora = pedir(HttpStatusCode.InternalServerError, corpo)
+            assertEquals(corpo, "Não foi possível enviar o código. Tente de novo em instantes.", fora.erro)
+            assertFalse(corpo, fora.avancarParaCodigo)
+        }
     }
 
     @Test
@@ -263,7 +270,7 @@ class AutenticacaoComSenhaViewModelsTest {
             respond(corpoAtual, statusAtual, headersOf(HttpHeaders.ContentType, "application/json"))
         }
         val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave", engine = engine))
-        val vm = RecuperacaoSenhaViewModel(servico, escopo = escopo(), emailInicial = "semconta@exemplo.test")
+        val vm = RecuperacaoSenhaViewModel(servico, aguardarResposta = { it.join() }, escopo = escopo(), emailInicial = "pessoa@exemplo.test")
 
         vm.solicitarRecuperacao()?.join()
         assertTrue(vm.estado.value.avancarParaCodigo)
@@ -301,7 +308,7 @@ class AutenticacaoComSenhaViewModelsTest {
             respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }
         val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave", engine = engine))
-        val vm = RecuperacaoSenhaViewModel(servico, escopo = escopo())
+        val vm = RecuperacaoSenhaViewModel(servico, aguardarResposta = { it.join() }, escopo = escopo())
         vm.aoMudarEmail("legado@exemplo.test")
 
         val job = vm.solicitarRecuperacao()!!

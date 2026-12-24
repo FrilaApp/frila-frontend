@@ -371,12 +371,16 @@ export const profissional = {
     titulo: "Denunciar ou bloquear a casa",
     // Os mesmos textos do app (iOS, TextosDaSeguranca.swift).
     emergencia: "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)",
+    // Texto exato, sempre à vista antes do envio: não mude sem pedir.
+    violenciaContraAMulher: "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora.",
     ligar190: "Ligar 190 — Polícia Militar",
     ligar180: "Ligar 180 — Central de Atendimento à Mulher",
     motivo: "O que aconteceu?",
     motivos: { assedio: "Assédio", discriminacao: "Discriminação", risco_seguranca: "Risco à segurança", outro: "Outro (fraude, documento falso…)" },
     relato: "Conte o que aconteceu",
     ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail em até 5 dias úteis.",
+    // Só sem JavaScript, quando o envio falha.
+    relatoDeNovo: "Por segurança, o relato não volta para a tela. Escreva de novo antes de enviar.",
     bloquearJunto: "Bloquear esta casa também",
     enviar: "Enviar denúncia",
     soBloquear: "Só bloquear, sem denunciar",

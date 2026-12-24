@@ -81,11 +81,13 @@ class CancelarVagaViewModel(
         if (conta == null) return
         synchronized(fila) {
             val pendente = fila.pendentes().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.alvoId == vagaId && it.contaId == conta }
-            val recusada = fila.recusadas().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.vagaId == vagaId && it.contaId == conta }
+            val recusa = fila.recusadas().lastOrNull { it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.vagaId == vagaId && it.contaId == conta }
+            val recusada = recusa != null
+            val motivoDaRecusa = if (recusa?.presencaConfirmada == true) TextosCancelarVaga.PRESENCA_CONFIRMADA else TextosCancelarVaga.RECUSADA
             _estado.update { e -> when {
                 pendente -> e.copy(naFila = true, enviando = false, erro = TextosCancelarVaga.NA_FILA)
-                recusada && e.naFila -> EstadoCancelarVaga(aviso = e.aviso, erro = TextosCancelarVaga.RECUSADA)
-                recusada -> e.copy(erro = TextosCancelarVaga.RECUSADA)
+                recusada && e.naFila -> EstadoCancelarVaga(aviso = e.aviso, erro = motivoDaRecusa)
+                recusada -> e.copy(erro = motivoDaRecusa)
                 e.naFila -> e.copy(naFila = false, concluida = true, erro = null)
                 else -> e
             } }
@@ -144,6 +146,8 @@ class CancelarVagaViewModel(
         val sobreOMotivo = daApi.detalhes == "motivo"
         return when (daApi.codigo) {
             CodigoErroAPI.VAGA_ENCERRADA -> TextosCancelarVaga.VAGA_JA_FECHADA
+            CodigoErroAPI.POSICAO_NAO_CANCELAVEL ->
+                if (daApi.detalhes == "presenca_confirmada") TextosCancelarVaga.PRESENCA_CONFIRMADA else TextosCancelarVaga.FALHA_GENERICA
             CodigoErroAPI.CAMPO_INVALIDO -> if (sobreOMotivo) TextosCancelarVaga.MOTIVO_RECUSADO else TextosCancelarVaga.FALHA_GENERICA
             CodigoErroAPI.CAMPO_OBRIGATORIO -> if (sobreOMotivo) TextosCancelarVaga.DETALHES_OBRIGATORIOS else TextosCancelarVaga.FALHA_GENERICA
             CodigoErroAPI.SEM_REDE -> TextosCancelarVaga.SEM_REDE

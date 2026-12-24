@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { focarNoMeioDaTela } from "../componentes/foco-no-erro";
 import type { components } from "../contrato/tipos.gerado";
 import type { Api } from "../servidor/api";
 import { formatarPeriodo } from "../servidor/profissional/formato";
@@ -23,12 +25,14 @@ import { textos } from "../textos/pt-BR";
 export type TextosDaModeracao = {
   titulo: string;
   emergencia: string;
+  violenciaContraAMulher: string;
   ligar190: string;
   ligar180: string;
   motivo: string;
   motivos: Record<MotivoDaDenuncia, string>;
   relato: string;
   ajudaDoRelato: string;
+  relatoDeNovo: string;
   bloquearJunto: string;
   enviar: string;
   soBloquear: string;
@@ -92,7 +96,8 @@ export function carregarDenuncia(request: Request) {
   return { alvo: ehUuid(alvo) ? alvo : null, turno: ehUuid(turno) ? turno : null, chave: crypto.randomUUID() };
 }
 
-export async function agirNaDenuncia(api: Api | null, formulario: FormData, alvoTipo: TipoDeAlvo) {
+export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo: TipoDeAlvo) {
+  const formulario = await request.formData();
   const alvoId = String(formulario.get("alvo") ?? "");
   // A chave desta submissão volta para a tela: um novo envio (depois de erro) usa a MESMA, e o servidor não duplica.
   const chave = String(formulario.get("chave") ?? "");
@@ -112,7 +117,10 @@ export async function agirNaDenuncia(api: Api | null, formulario: FormData, alvo
     });
     if (!denuncia.ok) {
       if (denuncia.motivo === "sem_sessao") throw redirect("/entrar");
-      return { protocolo: null, bloqueada: false, erro: denuncia.motivo, chave, bloqueioPendente: false };
+      const recusada = { protocolo: null, bloqueada: false, erro: denuncia.motivo, chave, bloqueioPendente: false };
+      // Com JavaScript (`.data`), o navegador ainda tem o que a pessoa preencheu. Sem ele, a página vem inteira de novo: voltam
+      // o motivo e a caixa. O relato nunca volta (revisão de segurança do #848): a tela pede para escrever de novo.
+      return new URL(request.url).pathname.endsWith(".data") ? recusada : { ...recusada, campos: { motivo, bloquear } };
     }
     protocolo = denuncia.protocolo;
   }
@@ -155,18 +163,28 @@ export function TelaDeDenuncia({
   const chave = resposta?.chave || dados.chave;
   const enviando = useNavigation().state !== "idle";
   const concluiu = resposta && !resposta.erro;
+  const campos = resposta && "campos" in resposta ? resposta.campos : undefined;
   const soFaltaBloquear = Boolean(resposta?.erro && resposta.bloqueioPendente);
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
   const { turnos, completa } = !concluiu || resposta.bloqueada ? marcados : SEM_AVISO;
   const avisados = turnos.slice(0, TURNOS_NO_AVISO);
   const temAviso = avisados.length > 0 || (!completa && alvo !== null);
   const descricao = temAviso ? "aviso-do-turno" : undefined;
+  // Duas falhas iguais seguidas: com o mesmo elemento na tela, o leitor de tela fica mudo na segunda.
+  const [envios, setEnvios] = useState({ ultimo: resposta, vez: 0 });
+  if (envios.ultimo !== resposta) setEnvios({ ultimo: resposta, vez: envios.vez + 1 });
+  // O botão fica embaixo e o aviso sai no topo: sem isto, quem denuncia não vê que o envio falhou.
+  const aviso = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (resposta?.erro && aviso.current) focarNoMeioDaTela(aviso.current);
+  }, [resposta]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <section className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4">
         <p className="font-semibold">{t.emergencia}</p>
+        <p className="font-semibold">{t.violenciaContraAMulher}</p>
         <p className="flex flex-wrap gap-4">
           <a href="tel:190" className={classeDoLink}>
             {t.ligar190}
@@ -176,11 +194,13 @@ export function TelaDeDenuncia({
           </a>
         </p>
       </section>
-      {resposta?.erro ? <p role="alert">{t.resultado[resposta.erro]}</p> : null}
-      {resposta?.protocolo && !concluiu ? (
-        <p role="status" className="font-semibold">
-          {t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}
-        </p>
+      {resposta?.erro ? (
+        // Se a denúncia foi e só o bloqueio falhou, as duas frases vão no mesmo aviso: quem só ouve não acha que não denunciou.
+        <div key={envios.vez} ref={aviso} tabIndex={-1} role="alert" className="flex flex-col gap-2 font-semibold">
+          {resposta.protocolo ? <p>{t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}</p> : null}
+          <p>{t.resultado[resposta.erro]}</p>
+          {campos ? <p>{t.relatoDeNovo}</p> : null}
+        </div>
       ) : null}
       {temAviso ? (
         <section className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
@@ -233,7 +253,7 @@ export function TelaDeDenuncia({
               <legend className="font-semibold">{t.motivo}</legend>
               {MOTIVOS_DA_DENUNCIA.map((motivo) => (
                 <label key={motivo} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
-                  <input type="radio" name="motivo" value={motivo} required className="size-5" />
+                  <input type="radio" name="motivo" value={motivo} required defaultChecked={campos?.motivo === motivo} className="size-5" />
                   <span>{t.motivos[motivo]}</span>
                 </label>
               ))}
@@ -254,7 +274,7 @@ export function TelaDeDenuncia({
               />
             </label>
             <label className="flex min-h-12 items-center gap-3">
-              <input type="checkbox" name="bloquear" value="sim" aria-describedby={descricao} className="size-5" />
+              <input type="checkbox" name="bloquear" value="sim" defaultChecked={campos?.bloquear} aria-describedby={descricao} className="size-5" />
               <span>{t.bloquearJunto}</span>
             </label>
             <button type="submit" disabled={enviando} className={classeDoBotao}>

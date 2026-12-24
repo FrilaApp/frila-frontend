@@ -28,7 +28,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  return agirNaDenuncia(apiDoUsuario(sessao), await request.formData(), "estabelecimento");
+  return agirNaDenuncia(apiDoUsuario(sessao), request, "estabelecimento");
 }
 
 export default function Denunciar({ loaderData, actionData }: Route.ComponentProps) {

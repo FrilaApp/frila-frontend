@@ -359,11 +359,23 @@ describe("profissionais da casa: quem abre e a chave", () => {
     expect(semChave).not.toContain("/casa/profissionais");
   });
 
-  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
+  it("no wrangler.jsonc: ligada no teste e em producao, onde só existem as variáveis desta lista", () => {
     const semComentarios = textoDoWrangler.replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
     const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
     expect(config.vars.PROFISSIONAIS_DA_CASA).toBe("ligado");
-    expect(config.env.producao.vars).not.toHaveProperty("PROFISSIONAIS_DA_CASA");
+    const { vars } = config.env.producao;
+    expect(vars.PROFISSIONAIS_DA_CASA).toBe("ligado");
+    // Pelos nomes, e não pelo valor: variável nova em producao, com o valor que for, só passa se alguém a puser aqui de propósito.
+    expect(Object.keys(vars).sort()).toEqual([
+      "AMBIENTE",
+      "APPLE_SERVICES_ID",
+      "GOOGLE_DIRETO_CLIENT_ID",
+      "IP_VISITANTE_HMAC_ID",
+      "PARAR_DE_PROCURAR",
+      "PROFISSIONAIS_DA_CASA",
+      "VAGA_PUBLICA_NO_INDICE",
+      "WEB_LIGADA",
+    ]);
   });
 });
 

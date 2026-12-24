@@ -47,7 +47,7 @@ beforeEach(() => {
 it("abre com o serviço e o horário da vaga, e diz para qual vaga é a chamada", async () => {
   servidor();
   const html = await tela();
-  expect(html).toMatch(/para esta vaga: garçom · .*21\/11 · 20:00–01:00/);
+  expect(html).toMatch(/para esta vaga: garçom · .*21\/11\/2099 · 20:00–01:00/);
   expect(html).toContain(`<option value="${GARCOM}" selected="">`);
   expect(html).toContain('value="2099-11-21"');
   expect(html).toContain('value="20:00"');

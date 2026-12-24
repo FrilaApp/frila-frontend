@@ -1,12 +1,17 @@
 package br.com.frila.feature.vagas.painel
 
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaCanceladaDto
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -100,6 +105,8 @@ class CancelarVagaViewModelTest {
     fun `cada recusa do contrato vira texto do Frila e da para tentar de novo`() {
         val casos = listOf(
             erro(CodigoErroAPI.VAGA_ENCERRADA) to TextosCancelarVaga.VAGA_JA_FECHADA,
+            erro(CodigoErroAPI.POSICAO_NAO_CANCELAVEL, "presenca_confirmada") to PRESENCA_CONFIRMADA,
+            erro(CodigoErroAPI.POSICAO_NAO_CANCELAVEL) to TextosCancelarVaga.FALHA_GENERICA,
             erro(CodigoErroAPI.CAMPO_INVALIDO, "motivo") to TextosCancelarVaga.MOTIVO_RECUSADO,
             erro(CodigoErroAPI.CAMPO_OBRIGATORIO, "motivo") to TextosCancelarVaga.DETALHES_OBRIGATORIOS,
             erro(CodigoErroAPI.CAMPO_INVALIDO, "vaga_id") to TextosCancelarVaga.FALHA_GENERICA,
@@ -123,5 +130,34 @@ class CancelarVagaViewModelTest {
             assertFalse(estado.enviando)
             assertTrue(estado.podeConfirmar, "depois da falha dá para tentar de novo")
         }
+    }
+
+
+    @Test
+    fun `cancelamento da vaga recusado na fila diz que alguem ja teve a presenca confirmada`() {
+        for ((presenca, texto) in listOf(true to PRESENCA_CONFIRMADA, false to TextosCancelarVaga.RECUSADA)) {
+            val fila = FilaDeAcoes(null)
+            val escopo = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+            try {
+                val vm = CancelarVagaViewModel(
+                    vagaId = "v1", inicioDaVaga = agora, cancelar = { _, _ -> error("não cancela") }, relogio = { agora },
+                    escopo = escopo, filaDeAcoes = fila, contaAtual = { "conta" },
+                )
+                val acao = AcaoPendente(TipoAcaoPendente.CANCELAMENTO_VAGA, "conta", agora.toString(), alvoId = "v1", motivo = "Imprevisto")
+                fila.enfileirar(acao)
+                assertTrue(vm.estado.value.naFila)
+                fila.recusar(acao, CodigoErroAPI.POSICAO_NAO_CANCELAVEL, presencaConfirmada = presenca)
+
+                assertEquals(texto, vm.estado.value.erro)
+                assertFalse(vm.estado.value.naFila)
+            } finally {
+                escopo.cancel()
+            }
+        }
+    }
+
+    private companion object {
+        const val PRESENCA_CONFIRMADA =
+            "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada."
     }
 }

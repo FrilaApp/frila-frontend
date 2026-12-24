@@ -45,6 +45,7 @@ class CodigoViewModelTest {
             aoEntrar = aoEntrar,
             permitirDominioDeTeste = permitirDominioDeTeste,
             modo = modo,
+            aguardarResposta = { it.join() },
         )
         return viewModel to armazenamento
     }
@@ -302,32 +303,32 @@ class CodigoViewModelTest {
     }
 
     @Test
-    fun `na recuperacao o reenvio com conta, sem conta e sem OTP mostra exatamente o mesmo estado`() {
-        val comConta = reenviarNaRecuperacao(HttpStatusCode.OK, "{}")
+    fun `na recuperacao o reenvio mostra sempre o mesmo estado`() {
+        val primeiro = reenviarNaRecuperacao(HttpStatusCode.OK, "{}")
         val otpDesligado = reenviarNaRecuperacao(
             HttpStatusCode.UnprocessableEntity,
             """{"code":422,"error_code":"otp_disabled","msg":"Signups not allowed for otp"}""",
         )
-        val semConta = reenviarNaRecuperacao(
+        val terceiro = reenviarNaRecuperacao(
             HttpStatusCode.NotFound,
             """{"code":404,"error_code":"user_not_found","msg":"User not found"}""",
         )
 
-        assertEquals("Se houver uma conta com este e-mail, enviamos um novo código.", comConta.estado.mensagemReenvio)
-        assertTrue(comConta.estado.reenviado)
-        assertNull(comConta.estado.erro)
-        assertEquals("", comConta.estado.codigo)
-        assertEquals(1, comConta.estado.reenviosFeitos)
-        assertEquals(60L, comConta.segundosParaReenviar)
-        assertEquals(comConta, otpDesligado)
-        assertEquals(comConta, semConta)
+        assertEquals("Se houver uma conta com este e-mail, enviamos um novo código.", primeiro.estado.mensagemReenvio)
+        assertTrue(primeiro.estado.reenviado)
+        assertNull(primeiro.estado.erro)
+        assertEquals("", primeiro.estado.codigo)
+        assertEquals(1, primeiro.estado.reenviosFeitos)
+        assertEquals(60L, primeiro.segundosParaReenviar)
+        assertEquals(primeiro, otpDesligado)
+        assertEquals(primeiro, terceiro)
     }
 
     @Test
-    fun `na recuperacao o limite geral, 5xx e sem rede sao erro e nao viram o aviso neutro`() {
+    fun `na recuperacao o limite geral, o servico fora do ar e sem rede sao erro e nao viram o aviso neutro`() {
         listOf(
             HttpStatusCode.TooManyRequests to """{"code":429,"error_code":"over_request_rate_limit"}""",
-            HttpStatusCode.InternalServerError to """{"code":500,"error_code":"unexpected_failure"}""",
+            HttpStatusCode.InternalServerError to """{"message":"upstream"}""",
         ).map { (status, corpo) -> status.toString() to reenviarNaRecuperacao(status, corpo) }
             .plus("sem rede" to reenviarNaRecuperacao(MockEngine { throw java.io.IOException("sem rede") }))
             .forEach { (cenario, visivel) ->
@@ -347,6 +348,7 @@ class CodigoViewModelTest {
             enviado,
             reenviarNaRecuperacao(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_email_send_rate_limit"}"""),
         )
+        assertEquals(enviado, reenviarNaRecuperacao(HttpStatusCode.InternalServerError, """{"code":500,"error_code":"unexpected_failure"}"""))
     }
 
     @Test
