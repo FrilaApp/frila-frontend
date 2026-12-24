@@ -442,6 +442,12 @@ final class ExclusaoDeContaUITests: XCTestCase {
             elemento.exists && elemento.frame.minY < 60 ? app.swipeDown(velocity: .slow) : app.swipeUp()
         }
         XCTAssertTrue(elemento.isHittable, "\(elemento) não ficou tocável")
+        // Com a rolagem ainda parando, o toque só a freia e não chega ao elemento.
+        for _ in 0..<10 {
+            let antes = elemento.frame
+            Thread.sleep(forTimeInterval: 0.5)
+            if elemento.frame == antes { return }
+        }
     }
 
     private func anexar(_ app: XCUIApplication, _ nome: String) {
