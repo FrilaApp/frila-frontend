@@ -49,6 +49,12 @@ export function quandoDaVaga(inicio: string, fim: string): { dia: string; horari
 
 export const valorEmReais = (centavos: number) => real.format(centavos / 100);
 
+/**
+ * O que a tela diz da vaga. O servidor só a encerra depois do fim do turno: até lá, com o turno correndo e nenhum lugar em
+ * oferta, está em andamento se há gente nela, e encerrada se não há.
+ */
+export type RotuloDaVaga = VagaNoPainel["estado"] | "em_andamento";
+
 export type VagaNaTela = {
   id: string;
   funcao: string;
@@ -56,8 +62,7 @@ export type VagaNaTela = {
   horario: string;
   valor: string;
   estado: VagaNoPainel["estado"];
-  /** O estado que a tela diz: o do servidor, menos na vaga fora de oferta e sem ninguém, que ele só encerra no fim do turno. */
-  rotulo: VagaNoPainel["estado"];
+  rotulo: RotuloDaVaga;
   /** Aberta no servidor, mas nenhum profissional consegue mais o lugar vazio. */
   naoOferecida: boolean;
   oculta: boolean;
@@ -93,6 +98,13 @@ function aindaOferecida({ vaga, posicoes }: VagaNoPainel, agora: Date): boolean 
   return agora.getTime() < (reaberta ? Math.max(Date.parse(vaga.inicio_em), Date.parse(vaga.fim_em) - 3_600_000) : Date.parse(vaga.inicio_em));
 }
 
+function rotuloDa({ estado, vaga }: VagaNoPainel, naoOferecida: boolean, ocupadas: number, agora: Date): RotuloDaVaga {
+  if (estado !== "preenchida" && !naoOferecida) return estado;
+  if (naoOferecida && ocupadas === 0) return "encerrada";
+  if (agora.getTime() < Date.parse(vaga.inicio_em)) return estado;
+  return agora.getTime() < Date.parse(vaga.fim_em) ? "em_andamento" : "encerrada";
+}
+
 /** O que a tela do painel mostra de cada vaga, na ordem do início. */
 export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[] {
   return [...painel.vagas]
@@ -107,7 +119,7 @@ export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[]
         ...quandoDaVaga(item.vaga.inicio_em, item.vaga.fim_em),
         valor: valorEmReais(item.vaga.valor_centavos),
         estado: item.estado,
-        rotulo: naoOferecida && ocupadas === 0 ? "encerrada" : item.estado,
+        rotulo: rotuloDa(item, naoOferecida, ocupadas, agora),
         naoOferecida,
         oculta: item.oculta,
         alertaVagaVazia: item.alerta_vaga_vazia && !naoOferecida,
@@ -122,11 +134,11 @@ export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[]
     });
 }
 
-const ORDEM_DAS_SITUACOES = ["publicada", "por_chamada", "preenchida", "encerrada", "cancelada"] as const;
+const ORDEM_DAS_SITUACOES = ["em_andamento", "publicada", "por_chamada", "preenchida", "encerrada", "cancelada"] as const;
 export type Situacao = (typeof ORDEM_DAS_SITUACOES)[number];
 export const situacaoDa = (vaga: VagaNaTela): Situacao => (vaga.soPorChamada ? "por_chamada" : vaga.rotulo);
 
-/** A lista por situação: abertas primeiro, depois as só por chamada, completas, encerradas e canceladas; grupo vazio não aparece. */
+/** A lista por situação: o que está acontecendo agora, as abertas, depois as só por chamada, completas, encerradas e canceladas; grupo vazio não aparece. */
 export function porSituacao<V extends VagaNaTela>(vagas: V[]): Array<{ situacao: Situacao; vagas: V[] }> {
   return ORDEM_DAS_SITUACOES.map((situacao) => ({ situacao, vagas: vagas.filter((vaga) => situacaoDa(vaga) === situacao) })).filter(
     (grupo) => grupo.vagas.length > 0,

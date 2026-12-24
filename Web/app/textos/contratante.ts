@@ -14,8 +14,12 @@ export const contratante = {
     alertaVagaVazia: "Começa em breve e ainda tem lugar vazio",
     // Sem a causa: o lugar comum sai no início do turno, e o reaberto por atraso, 1 hora antes do fim. A mesma do Android.
     naoOferecida: "Esta vaga não está mais sendo oferecida.",
+    // Com gente no turno, quem saiu de oferta foi o lugar, e não a vaga.
+    lugarNaoOferecido: "O lugar vazio não está mais sendo oferecido.",
+    lugaresNaoOferecidos: "Os lugares vazios não estão mais sendo oferecidos.",
     oculta: "Oculta pela Equipe Frila",
     situacao: {
+      em_andamento: "Em andamento",
       publicada: "Abertas",
       por_chamada: "Só por chamada",
       preenchida: "Completas",
@@ -23,6 +27,7 @@ export const contratante = {
       cancelada: "Canceladas",
     },
     estado: {
+      em_andamento: "Em andamento",
       publicada: "Aberta",
       preenchida: "Completa",
       encerrada: "Encerrada",

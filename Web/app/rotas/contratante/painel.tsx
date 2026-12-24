@@ -7,7 +7,7 @@ import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-am
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/painel";
-import { fraseDaChamada, oQueFazerSemNinguem, preencher } from "./comum";
+import { fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher } from "./comum";
 
 const t = textos.contratante.painel;
 
@@ -138,7 +138,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
                 )}
                 {vaga.soPorChamada && oQueFazerSemNinguem(porChamada[vaga.id] ?? null) ? <p>{oQueFazerSemNinguem(porChamada[vaga.id] ?? null)}</p> : null}
                 {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
-                {vaga.naoOferecida ? <p>{t.naoOferecida}</p> : null}
+                {vaga.naoOferecida ? <p>{fraseForaDeOferta(vaga)}</p> : null}
                 {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
                 {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}
               </li>
