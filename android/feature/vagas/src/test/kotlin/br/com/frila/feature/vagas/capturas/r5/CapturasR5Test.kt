@@ -335,9 +335,19 @@ class CapturasR5Test {
     @Test
     fun `cancelar vaga com motivo e recusa - claro`() {
         montarCancelar(
-            EstadoCancelarVaga(aviso = avisoDoCancelamento, motivo = MotivoDeCancelamentoDaVaga.OUTRO, detalhes = "Obra no salão", erro = TextosCancelarVaga.VAGA_JA_FECHADA),
+            EstadoCancelarVaga(aviso = avisoDoCancelamento, motivo = MotivoDeCancelamentoDaVaga.OUTRO, detalhes = "Obra no salão", erro = TextosCancelarVaga.FALHA_GENERICA),
         )
         compose.capturar("cancelar-02-com-motivo-recusa-claro")
+    }
+
+    @Test
+    fun `cancelar vaga com recusa sem volta - claro`() {
+        montarCancelar(
+            EstadoCancelarVaga(
+                aviso = avisoDoCancelamento, motivo = MotivoDeCancelamentoDaVaga.OUTRO, erro = TextosCancelarVaga.PRESENCA_CONFIRMADA,
+            ),
+        )
+        compose.capturar("cancelar-05-recusa-sem-volta-claro")
     }
 
     @Test

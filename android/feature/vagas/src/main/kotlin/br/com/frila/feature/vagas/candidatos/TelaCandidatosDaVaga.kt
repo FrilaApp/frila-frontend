@@ -133,7 +133,7 @@ fun ConteudoCandidatosDaVaga(
     val cores = FrilaTema.cores
     val mensagemDaAcao = estado.falha?.let(::mensagemDaFalha)
         ?: estado.resultado?.let { resultado ->
-            (if (resultado.vagaPreenchida) TextosCandidatosDaVaga.CONFIRMADO_E_VAGA_PREENCHIDA else TextosCandidatosDaVaga.CONFIRMADO)
+            (if (resultado.avisouOutros) TextosCandidatosDaVaga.CONFIRMADO_E_VAGA_PREENCHIDA else TextosCandidatosDaVaga.CONFIRMADO)
                 .format(resultado.nome)
         }
     Scaffold(

@@ -48,9 +48,14 @@ class RecusaDeCancelarNaListaTest {
     @After
     fun encerrar() = escopo.cancel()
 
+    private var leituras = 0
+    private var semRede = false
+
     private fun viewModel() = MinhasVagasViewModel(
         estabelecimentoId = "est-1",
         buscarPainel = { _, _, _ ->
+            leituras++
+            if (semRede) throw java.io.IOException("sem rede")
             Result.success(
                 PainelDto(
                     estabelecimentoId = "est-1",
@@ -129,6 +134,25 @@ class RecusaDeCancelarNaListaTest {
         rule.onAllNodesWithTag("recusa-de-cancelar-v1").assertCountEquals(0)
         assertTrue(fila.pendentes().isEmpty())
         assertEquals(1, fila.recusadas(incluirReconhecidas = true).size)
+    }
+
+    @Test
+    fun `fechar o aviso da recusa sem volta nao devolve o cancelar, nem com a releitura falhando`() {
+        val vm = viewModel()
+        abrir(vm)
+        val antes = leituras
+        fila.enfileirar(acao)
+        semRede = true
+        fila.recusar(acao, CodigoErroAPI.POSICAO_NAO_CANCELAVEL, presencaConfirmada = true)
+        rule.waitForIdle()
+        assertEquals("a recusa relê a lista", antes + 1, leituras)
+
+        vm.dispensarRecusaDeCancelar("v1")
+        rule.waitForIdle()
+
+        rule.onAllNodesWithTag("recusa-de-cancelar-v1").assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Cancelar a vaga de Garçom").assertCountEquals(0)
+        assertEquals("fechar o aviso não lê de novo", antes + 1, leituras)
     }
 
     @Test

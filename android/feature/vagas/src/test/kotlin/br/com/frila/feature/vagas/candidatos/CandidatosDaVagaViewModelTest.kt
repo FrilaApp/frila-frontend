@@ -284,6 +284,21 @@ class CandidatosDaVagaViewModelTest {
     }
 
     @Test
+    fun `escolher a unica pessoa da lista enche a vaga sem dizer que outros foram avisados`() = runBlocking {
+        val rede = Rede(
+            lista = { respond("[${candidato("c1", "Ana")}]", HttpStatusCode.OK, json) },
+            escolha = { respond(confirmadoJson, HttpStatusCode.OK, json) },
+        )
+        val soAna = viewModelCom(rede, posicoesAbertas = 1)
+        soAna.carregar().join()
+
+        soAna.pedirEscolha(soAna.candidata("c1"))
+        soAna.confirmarEscolha().join()
+
+        assertEquals(ResultadoDaEscolha("Ana", vagaPreenchida = true, avisouOutros = false), soAna.estado.value.resultado)
+    }
+
+    @Test
     fun `sem saber as posicoes nao ha aviso de ultima posicao`() = runBlocking {
         val vm = viewModelCom(redeComTres())
 

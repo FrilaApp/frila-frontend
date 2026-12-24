@@ -393,7 +393,9 @@ private fun CartaoDoTurno(
     }
     val estadoCheckin = viewModel?.estado?.collectAsStateWithLifecycle()?.value?.comOServidor(turno)
     val comprovante = estadoCheckin?.comprovante ?: turno.comprovante
-    val aCaminhoOferecido = confirmado && aoAvisarACaminho != null && podeAvisarACaminho(turno, relogio())
+    // Quem já chegou não está a caminho: o check-in feito agora, ou na fila, ainda não está na lista lida do servidor.
+    val jaChegou = estadoCheckin != null && checkinFeitoOuNaFila(turno, estadoCheckin)
+    val aCaminhoOferecido = confirmado && aoAvisarACaminho != null && !jaChegou && podeAvisarACaminho(turno, relogio())
     val presencaPendente = comprovante?.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_PENDENTE ||
         estadoCheckin?.status == StatusCheckin.MANUAL_PENDENTE
 
@@ -413,7 +415,7 @@ private fun CartaoDoTurno(
         if (ponto != null && !local.isNullOrBlank() && !foiRemovido(local)) {
             BotaoVerNoMapa(link = linkDoMapa(local, ponto.latitude, ponto.longitude))
         }
-        if (confirmado && aoAvisarACaminho != null) {
+        if (confirmado && aoAvisarACaminho != null && (turno.aCaminhoEm != null || !jaChegou)) {
             SecaoACaminho(
                 turno = turno,
                 avisando = avisandoACaminho == turno.turnoId,
@@ -456,7 +458,7 @@ private fun CartaoDoTurno(
         // Quem já chegou não cancela, como no iPhone (`podeCancelar`) e na web, mesmo com a chegada ainda pendente ou na fila: um toque
         // viraria falta de quem foi.
         val chegou = turno.comprovante != null || turno.checkoutEm != null ||
-            (estadoCheckin != null && (checkinFeitoOuNaFila(turno, estadoCheckin) || estadoCheckin.status == StatusCheckin.REGISTRANDO))
+            jaChegou || estadoCheckin?.status == StatusCheckin.REGISTRANDO
         val podeCancelar = !chegou && recusaDeCancelar?.semVolta != true &&
             (contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta)
         val casaId = turno.contraparteId

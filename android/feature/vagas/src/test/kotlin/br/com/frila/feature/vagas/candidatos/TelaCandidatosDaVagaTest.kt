@@ -359,6 +359,13 @@ class TelaCandidatosDaVagaTest {
     }
 
     @Test
+    fun `sem outros candidatos a vaga que enche nao diz que outros foram avisados`() {
+        montar(estado(lista = EstadoDosCandidatos.Vazio) { copy(resultado = ResultadoDaEscolha("Ana", vagaPreenchida = true, avisouOutros = false)) })
+
+        rule.onNodeWithText("Você confirmou Ana.").assertIsDisplayed()
+    }
+
+    @Test
     fun `falha da escolha e mostrada`() {
         montar(estado { copy(falha = FalhaDaEscolha.TurnoSobreposto("Ana")) })
 
