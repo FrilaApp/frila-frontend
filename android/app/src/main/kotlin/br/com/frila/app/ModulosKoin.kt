@@ -696,12 +696,15 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
      */
     viewModel { (estabelecimentoId: String, nomeEstabelecimento: String?, vagaRecemPublicadaId: String?) ->
         val vagas = get<ServicoVagas>()
+        val armazenamento = get<ArmazenamentoDeSessao>()
         MinhasVagasViewModel(
             estabelecimentoId = estabelecimentoId,
             nomeEstabelecimento = nomeEstabelecimento,
             vagaRecemPublicadaId = vagaRecemPublicadaId,
             buscarPainel = vagas::painelEstabelecimento,
             confirmarCheckin = get<ServicoTurnos>()::confirmarCheckinManual,
+            filaDeAcoes = get(),
+            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
         )
     }
     /**
