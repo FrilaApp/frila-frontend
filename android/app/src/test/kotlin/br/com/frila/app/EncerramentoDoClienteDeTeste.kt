@@ -40,3 +40,9 @@ internal fun encerrarOsClientesDoTeste() {
     clientesDoTeste.clear()
     abertos.forEach { it.encerrarEEsperar() }
 }
+
+/** Um token de acesso sintético da [conta]: a exclusão de conta só sai com um token cujo `sub` é o de quem confirmou. */
+internal fun tokenSinteticoDe(conta: String): String {
+    val corpo = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"sub\":\"$conta\"}".toByteArray())
+    return "cabecalho.$corpo.assinatura-sintetica"
+}
