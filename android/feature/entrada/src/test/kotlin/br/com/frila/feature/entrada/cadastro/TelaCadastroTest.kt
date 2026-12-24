@@ -1,5 +1,6 @@
 package br.com.frila.feature.entrada.cadastro
 
+import br.com.frila.core.designsystem.componentes.TextosConfirmarSaida
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -293,5 +294,25 @@ class TelaCadastroTest {
                     LiveRegionMode.Assertive,
                 )
             )
+    }
+
+    @Test
+    fun quemParaNoCadastroPodeExcluirAContaESairComConfirmacao() {
+        var excluir = 0
+        var saiu = 0
+        rule.setContent {
+            FrilaTheme { TelaCadastro(viewModel = CadastroViewModel(), aoConcluir = {}, aoExcluirConta = { excluir++ }, aoSair = { saiu++ }) }
+        }
+
+        rule.onNodeWithTag(TextosConfirmarSaida.TAG_EXCLUIR_CONTA).performScrollTo().performClick()
+        assertEquals(1, excluir)
+
+        rule.onNodeWithTag("cadastro-sair").performScrollTo().performClick()
+        assertEquals("sair só depois da confirmação", 0, saiu)
+        rule.onNodeWithTag(TextosConfirmarSaida.TAG_CANCELAR).performClick()
+        assertEquals(0, saiu)
+        rule.onNodeWithTag("cadastro-sair").performScrollTo().performClick()
+        rule.onNodeWithTag(TextosConfirmarSaida.TAG_SAIR).performClick()
+        assertEquals(1, saiu)
     }
 }

@@ -27,9 +27,13 @@ class ServicoPerfil(private val provedorDeCliente: () -> ClienteSupabase) {
      * (RF25/RN15/UC16). Idempotente: reenviar em conta já anonimizada devolve 202 de novo com
      * `turnos_cancelados: 0`. Erros: `409 administrador_unico` (precisa transferir a
      * administração do estabelecimento antes), `401 nao_autenticado`.
+     *
+     * O pedido só sai com o token de [conta] (o `sub`, ver [contaDaSessaoParaTelemetria]). Se a sessão do aparelho já é de
+     * outra conta, ou acabou, lança [SessaoDaExclusaoMudou] sem mandar nada.
      */
-    suspend fun excluirConta(): ExclusaoDeContaDto {
+    suspend fun excluirConta(conta: String): ExclusaoDeContaDto {
         val resposta = cliente.http.post(cliente.urlFunction("excluir-conta")) {
+            attributes.put(CONTA_DO_PEDIDO, conta)
             contentType(ContentType.Application.Json)
             setBody(ConfirmarExclusaoDto(confirmar = true))
         }

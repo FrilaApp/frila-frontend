@@ -160,5 +160,5 @@ fun ConteudoPontoBase(
 }
 
 /** Minúsculas e sem acento, para a busca achar "Guara" em "Guará". */
-private fun semAcentos(texto: String): String =
+internal fun semAcentos(texto: String): String =
     Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()

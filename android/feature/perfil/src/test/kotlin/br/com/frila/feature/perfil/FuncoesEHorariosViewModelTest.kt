@@ -1,5 +1,6 @@
 package br.com.frila.feature.perfil
 
+import br.com.frila.core.dominio.modelo.Coordenada
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.AlteracaoDoPerfilProfissionalDto
 import br.com.frila.core.rede.CoordenadaDto
@@ -53,7 +54,8 @@ class FuncoesEHorariosViewModelTest {
         val criacoes = mutableListOf<DadosDoPerfilProfissionalDto>()
         val atualizacoes = mutableListOf<AlteracaoDoPerfilProfissionalDto>()
 
-        fun viewModel() = FuncoesEHorariosViewModel(
+        fun viewModel(opcoes: List<OpcaoDePontoBase> = emptyList()) = FuncoesEHorariosViewModel(
+            opcoesDePontoBase = opcoes,
             carregarPerfil = {
                 falhaCarregarPerfil?.let { throw it }
                 perfilSalvo ?: throw erroApi(CodigoErroAPI.NAO_ENCONTRADO, "Perfil não encontrado")
@@ -430,5 +432,80 @@ class FuncoesEHorariosViewModelTest {
         val semRede = ServidorFalso(falhaCarregarFuncoes = erroDoServidor(CodigoErroAPI.SEM_REDE, detalhes = null)).viewModel()
         semRede.carregar().join()
         assertEquals(TextosFuncoesEHorarios.ERRO_SEM_REDE, semRede.estado.value.erro)
+    }
+
+    // ───── criação do perfil com o ponto base na mesma tela (#1434) ─────
+
+    private val guara = OpcaoDePontoBase("Guará", Coordenada(-15.8267, -47.9218))
+
+    @Test
+    fun `sem perfil e com regioes para escolher, a tela cria o perfil em vez de mostrar erro`() = runBlocking {
+        val vm = ServidorFalso(perfilSalvo = null).viewModel(listOf(guara))
+
+        vm.carregar().join()
+
+        assertTrue(vm.estado.value.criandoPerfil)
+        assertFalse(vm.estado.value.precisaDefinirPontoBase)
+        assertNull(vm.estado.value.erro)
+    }
+
+    @Test
+    fun `criar pede a funcao e depois o ponto base, sem ir ao servidor`() = runBlocking {
+        val servidor = ServidorFalso(perfilSalvo = null)
+        val vm = servidor.viewModel(listOf(guara))
+        vm.carregar().join()
+
+        vm.salvar().join()
+        assertEquals("Selecione ao menos uma função.", vm.estado.value.erro)
+        vm.alternarFuncao("f-garcom")
+        vm.salvar().join()
+        assertEquals("Informe o ponto base.", vm.estado.value.erro)
+        assertTrue(servidor.criacoes.isEmpty())
+    }
+
+    @Test
+    fun `criar envia funcoes, ponto base e horarios de uma vez`() = runBlocking {
+        val servidor = ServidorFalso(perfilSalvo = null)
+        val vm = servidor.viewModel(listOf(guara))
+        vm.carregar().join()
+        vm.alternarFuncao("f-garcom")
+        vm.escolherPontoBase(guara)
+        vm.adicionarJanela(1, "08:00", "16:00")
+
+        vm.salvar().join()
+
+        val enviado = servidor.criacoes.single()
+        assertEquals(listOf("f-garcom"), enviado.funcoes)
+        assertEquals(CoordenadaDto(-15.8267, -47.9218), enviado.pontoBase)
+        assertEquals(listOf(janelaSegunda), enviado.disponibilidades)
+        assertTrue(vm.estado.value.salvo)
+    }
+
+    @Test
+    fun `perfil que ja existe e o envio anterior que gravou, e a criacao termina`() = runBlocking {
+        val vm = ServidorFalso(perfilSalvo = null, falhaCriar = erroApi(CodigoErroAPI.PERFIL_JA_EXISTE)).viewModel(listOf(guara))
+        vm.carregar().join()
+        vm.alternarFuncao("f-garcom")
+        vm.escolherPontoBase(guara)
+
+        vm.salvar().join()
+
+        assertTrue(vm.estado.value.salvo)
+        assertNull(vm.estado.value.erro)
+    }
+
+    @Test
+    fun `criar sem internet mostra a falha e guarda as escolhas`() = runBlocking {
+        val vm = ServidorFalso(perfilSalvo = null, falhaCriar = erroApi(CodigoErroAPI.SEM_REDE)).viewModel(listOf(guara))
+        vm.carregar().join()
+        vm.alternarFuncao("f-garcom")
+        vm.escolherPontoBase(guara)
+
+        vm.salvar().join()
+
+        assertFalse(vm.estado.value.salvo)
+        assertEquals(TextosFuncoesEHorarios.ERRO_SEM_REDE, vm.estado.value.erro)
+        assertEquals(guara, vm.estado.value.pontoBaseEscolhido)
+        assertEquals(setOf("f-garcom"), vm.estado.value.funcoesSelecionadas)
     }
 }

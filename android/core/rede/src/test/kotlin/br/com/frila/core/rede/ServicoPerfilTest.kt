@@ -1,5 +1,9 @@
 package br.com.frila.core.rede
 
+import java.util.Base64
+import br.com.frila.core.seguranca.Sessao
+import br.com.frila.core.seguranca.ArmazenamentoDeSessaoEmMemoria
+import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -115,10 +119,10 @@ class ServicoPerfilTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
+        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", provedorDeToken = { tokenDe("conta-a") }, engine = engine)
         val servico = ServicoPerfil(cliente)
 
-        val exclusao = servico.excluirConta()
+        val exclusao = servico.excluirConta("conta-a")
 
         assertEquals("/functions/v1/excluir-conta", caminhoChamado)
         assertTrue(corpoChamado!!.contains("\"confirmar\":true"))
@@ -135,10 +139,10 @@ class ServicoPerfilTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
+        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", provedorDeToken = { tokenDe("conta-a") }, engine = engine)
         val servico = ServicoPerfil(cliente)
 
-        val excecao = runCatching { servico.excluirConta() }.exceptionOrNull()
+        val excecao = runCatching { servico.excluirConta("conta-a") }.exceptionOrNull()
 
         assertTrue(excecao is ErroDaApi)
         assertEquals(CodigoErroAPI.ADMINISTRADOR_UNICO, (excecao as ErroDaApi).codigo)
@@ -783,5 +787,88 @@ class ServicoPerfilTest {
         val erro = runCatching { servico.regioesAdministrativas() }.exceptionOrNull() as ErroDaApi
 
         assertEquals(CodigoErroAPI.NAO_AUTENTICADO, erro.codigo)
+    }
+
+    // MARK: - a exclusão presa à conta que confirmou
+
+    private fun tokenDe(conta: String): String =
+        "cabecalho.${Base64.getUrlEncoder().withoutPadding().encodeToString("{\"sub\":\"$conta\"}".toByteArray())}.assinatura-sintetica"
+
+    private fun sessaoDe(conta: String) = Sessao(tokenDe(conta), "renovacao-$conta", "bearer", 3600)
+
+    private fun clienteDe(sessao: ArmazenamentoDeSessao, engine: MockEngine) =
+        ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", armazenamentoDeSessao = sessao, engine = engine)
+
+    private val exclusaoAceita = """{"perfil_removido_em":"2026-11-02T10:00:00Z","dados_apagados_ate":"2026-11-17","turnos_cancelados":0}"""
+
+    @Test
+    fun `excluirConta com outra conta no aparelho nao manda nada`() = runTest {
+        val sessao = ArmazenamentoDeSessaoEmMemoria().also { it.salvarSessao(sessaoDe("conta-b")) }
+        val engine = MockEngine { respond(exclusaoAceita, HttpStatusCode.Accepted, headersOf(HttpHeaders.ContentType, "application/json")) }
+
+        val excecao = runCatching { ServicoPerfil(clienteDe(sessao, engine)).excluirConta("conta-a") }.exceptionOrNull()
+
+        assertTrue(excecao is SessaoDaExclusaoMudou, "veio $excecao")
+        assertEquals(0, engine.requestHistory.size)
+    }
+
+    @Test
+    fun `excluirConta sem sessao nao manda nada`() = runTest {
+        val engine = MockEngine { respond(exclusaoAceita, HttpStatusCode.Accepted, headersOf(HttpHeaders.ContentType, "application/json")) }
+
+        val excecao = runCatching { ServicoPerfil(clienteDe(ArmazenamentoDeSessaoEmMemoria(), engine)).excluirConta("conta-a") }.exceptionOrNull()
+
+        assertTrue(excecao is SessaoDaExclusaoMudou, "veio $excecao")
+        assertEquals(0, engine.requestHistory.size)
+    }
+
+    @Test
+    fun `a conta trocada entre a recusa e o reenvio nunca leva a exclusao com o token da nova`() = runTest {
+        val sessao = ArmazenamentoDeSessaoEmMemoria().also { it.salvarSessao(sessaoDe("conta-a")) }
+        val engine = MockEngine {
+            sessao.salvarSessao(sessaoDe("conta-b")) // B entra enquanto o servidor recusa o token vencido de A
+            respond("""{"code":"nao_autenticado","message":"x"}""", HttpStatusCode.Unauthorized,
+                headersOf(HttpHeaders.ContentType to listOf("application/json"), HttpHeaders.WWWAuthenticate to listOf("Bearer")))
+        }
+
+        val excecao = runCatching { ServicoPerfil(clienteDe(sessao, engine)).excluirConta("conta-a") }.exceptionOrNull()
+
+        assertTrue(excecao != null)
+        val enviados = engine.requestHistory.map { it.headers[HttpHeaders.Authorization] }
+        assertTrue(enviados.isNotEmpty() && enviados.all { it == "Bearer ${tokenDe("conta-a")}" }, "saiu pedido com o token de outra conta")
+        assertEquals("renovacao-conta-b", sessao.obterSessao()?.refreshToken, "a sessão da conta nova fica")
+    }
+
+    @Test
+    fun `com a sessao mudando a cada leitura, so sai pedido com o token da conta que confirmou`() = runTest {
+        var leituras = 0
+        val enviados = mutableListOf<String?>()
+        val engine = MockEngine {
+            enviados += it.headers[HttpHeaders.Authorization]
+            respond(exclusaoAceita, HttpStatusCode.Accepted, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        repeat(12) { inicio ->
+            leituras = inicio
+            val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste",
+                provedorDeToken = { tokenDe(if (leituras++ % 3 == 0) "conta-b" else "conta-a") }, engine = engine)
+            runCatching { ServicoPerfil(cliente).excluirConta("conta-a") }.exceptionOrNull()?.let { assertTrue(it is SessaoDaExclusaoMudou, "veio $it") }
+        }
+        assertTrue(enviados.all { it == "Bearer ${tokenDe("conta-a")}" }, "saiu pedido com o token de outra conta")
+    }
+
+    @Test
+    fun `excluirConta com a rede caida diz SEM_REDE e nao repete o pedido sozinho`() = runTest {
+        val sessao = ArmazenamentoDeSessaoEmMemoria().also { it.salvarSessao(sessaoDe("conta-a")) }
+        var pedidos = 0
+        val engine = MockEngine {
+            pedidos++
+            throw java.io.IOException("conexão caiu")
+        }
+
+        val excecao = runCatching { ServicoPerfil(clienteDe(sessao, engine)).excluirConta("conta-a") }.exceptionOrNull()
+
+        assertEquals(CodigoErroAPI.SEM_REDE, (excecao as? ErroDaApi)?.codigo)
+        assertEquals(1, pedidos)
+        assertTrue(sessao.estaAutenticado(), "a conta continua no aparelho")
     }
 }

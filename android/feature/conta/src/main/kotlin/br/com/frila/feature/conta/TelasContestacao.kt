@@ -51,10 +51,12 @@ fun TelaContaSuspensaComContestacao(
     aoContatarSuporte: (String) -> Unit,
     aoSair: () -> Unit,
     modifier: Modifier = Modifier,
+    aoExcluirConta: (() -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
     LaunchedEffect(viewModel) { viewModel.carregar() }
     TelaContaSuspensa(
+        aoExcluirConta = aoExcluirConta,
         emailSuporte = emailSuporte,
         aoContatarSuporte = aoContatarSuporte,
         aoSair = aoSair,
