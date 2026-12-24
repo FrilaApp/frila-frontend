@@ -34,10 +34,9 @@ data class EstadoRecuperacaoSenha(
  *
  * Regras de segurança:
  * - Nunca cria usuário novo (`solicitarOtpRecuperacao` envia `create_user: false`).
- * - Anti-enumeração: e-mail com conta (200) e e-mail sem conta ou social-only (`otp_disabled` /
- *   `user_not_found`) produzem o MESMO resultado visível: avançam para a tela do código, que traz o texto
- *   neutro "Se houver uma conta com este e-mail, enviamos um código". Nunca cria conta nem avança para cadastro.
- * - Nunca mascara 429 (`LIMITE_EXCEDIDO`) nem falta de rede (`SEM_REDE`): esses erros não dizem nada sobre a conta.
+ * - A resposta é a mesma para qualquer e-mail: avança para a tela do código, que traz o texto neutro "Se houver uma
+ *   conta com este e-mail, enviamos um código". Nunca cria conta nem avança para cadastro.
+ * - Só viram aviso o limite geral de pedidos do aparelho, a falta de rede e a falha do servidor.
  * - Sem fallback de demonstração.
  * - Protegido contra retorno tardio/cancelamento via [tentativaAtual].
  */

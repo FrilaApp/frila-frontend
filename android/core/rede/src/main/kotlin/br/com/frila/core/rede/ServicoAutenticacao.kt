@@ -131,18 +131,19 @@ class ServicoAutenticacao(
     /**
      * Solicita OTP exclusivamente para recuperação/migração de conta existente (`create_user: false`).
      * Nunca cria usuário novo no Supabase Auth.
-     * Qualquer HTTP 4xx exceto 429 (ex.: 422 `otp_disabled`/`signup_disabled`, 404) retorna de forma
-     * neutra (como na Web), para avançar à tela do código sem revelar se a conta existe.
+     * A resposta é a mesma para qualquer e-mail: todo HTTP 4xx retorna de forma neutra (como na Web), e a pessoa
+     * segue para a tela do código. Só o limite geral de pedidos do aparelho sobe como erro, porque vale para todos.
      */
     suspend fun solicitarOtpRecuperacao(email: String) {
         val resposta = cliente.http.post(cliente.urlCompleta("/auth/v1/otp")) {
             contentType(ContentType.Application.Json)
             setBody(EntrarOtpDto(email = email, createUser = false))
         }
-        if (resposta.status.value in 400..499 && resposta.status.value != 429) {
-            return
+        try {
+            cliente.corpoOuErro<Unit>(resposta)
+        } catch (erro: ErroDaApi) {
+            if (resposta.status.value !in 400..499 || erro.codigoOriginal == LIMITE_GERAL_DO_AUTH) throw erro
         }
-        cliente.corpoOuErro<Unit>(resposta)
     }
 
     suspend fun verificarOtp(email: String, codigo: String): SessaoDto {
@@ -444,6 +445,9 @@ class ServicoAutenticacao(
     }
 
     companion object {
+        /** `error_code` do Auth para pedidos demais do mesmo aparelho. */
+        private const val LIMITE_GERAL_DO_AUTH = "over_request_rate_limit"
+
         fun extrairEmailDoJwt(jwt: String): String? = runCatching {
             val partes = jwt.split('.')
             if (partes.size < 2) return null
