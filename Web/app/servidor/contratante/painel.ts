@@ -56,6 +56,10 @@ export type VagaNaTela = {
   horario: string;
   valor: string;
   estado: VagaNoPainel["estado"];
+  /** O estado que a tela diz: o do servidor, menos na vaga fora de oferta e sem ninguém, que ele só encerra no fim do turno. */
+  rotulo: VagaNoPainel["estado"];
+  /** Aberta no servidor, mas nenhum profissional consegue mais o lugar vazio. */
+  naoOferecida: boolean;
   oculta: boolean;
   alertaVagaVazia: boolean;
   candidatosPendentes: number;
@@ -79,31 +83,48 @@ function ultimaSaida(posicoes: VagaNoPainel["posicoes"]): SaidaDaVaga | null {
   return saidas.sort((a, b) => Date.parse(b.em) - Date.parse(a.em))[0] ?? null;
 }
 
+/**
+ * A regra do servidor (`posicao_candidatavel`): lugar aberto é oferecido até o início; o reaberto por atraso, até 1 hora
+ * antes do fim. O painel não diz qual lugar reabriu, só que houve reabertura: na dúvida, a vaga conta como oferecida.
+ */
+function aindaOferecida({ vaga, posicoes }: VagaNoPainel, agora: Date): boolean {
+  if (!posicoes.some((posicao) => posicao.estado === "aberta")) return false;
+  const reaberta = posicoes.some((posicao) => posicao.cancelamento?.causa === "reabertura_por_atraso");
+  return agora.getTime() < (reaberta ? Math.max(Date.parse(vaga.inicio_em), Date.parse(vaga.fim_em) - 3_600_000) : Date.parse(vaga.inicio_em));
+}
+
 /** O que a tela do painel mostra de cada vaga, na ordem do início. */
-export function vagasParaATela(painel: Painel): VagaNaTela[] {
+export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[] {
   return [...painel.vagas]
     .sort((a, b) => a.vaga.inicio_em.localeCompare(b.vaga.inicio_em))
-    .map((item) => ({
-      id: item.vaga.id,
-      funcao: item.vaga.funcao,
-      ...quandoDaVaga(item.vaga.inicio_em, item.vaga.fim_em),
-      valor: valorEmReais(item.vaga.valor_centavos),
-      estado: item.estado,
-      oculta: item.oculta,
-      alertaVagaVazia: item.alerta_vaga_vazia,
-      candidatosPendentes: item.candidatos_pendentes,
-      posicoes: item.posicoes.filter((posicao) => posicao.estado !== "cancelada").length,
-      ocupadas: item.posicoes.filter((posicao) => posicao.estado === "confirmada" || posicao.estado === "cumprida").length,
-      soPorChamada: item.vaga.origem === "chamada_direta" && item.estado === "publicada",
-      inicioEm: item.vaga.inicio_em,
-      fimEm: item.vaga.fim_em,
-      saida: item.vaga.origem === "chamada_direta" && item.estado === "publicada" ? ultimaSaida(item.posicoes) : null,
-    }));
+    .map((item) => {
+      const soPorChamada = item.vaga.origem === "chamada_direta" && item.estado === "publicada";
+      const ocupadas = item.posicoes.filter((posicao) => posicao.estado === "confirmada" || posicao.estado === "cumprida").length;
+      const naoOferecida = item.estado === "publicada" && !soPorChamada && !aindaOferecida(item, agora);
+      return {
+        id: item.vaga.id,
+        funcao: item.vaga.funcao,
+        ...quandoDaVaga(item.vaga.inicio_em, item.vaga.fim_em),
+        valor: valorEmReais(item.vaga.valor_centavos),
+        estado: item.estado,
+        rotulo: naoOferecida && ocupadas === 0 ? "encerrada" : item.estado,
+        naoOferecida,
+        oculta: item.oculta,
+        alertaVagaVazia: item.alerta_vaga_vazia && !naoOferecida,
+        candidatosPendentes: item.candidatos_pendentes,
+        posicoes: item.posicoes.filter((posicao) => posicao.estado !== "cancelada").length,
+        ocupadas,
+        soPorChamada,
+        inicioEm: item.vaga.inicio_em,
+        fimEm: item.vaga.fim_em,
+        saida: soPorChamada ? ultimaSaida(item.posicoes) : null,
+      };
+    });
 }
 
 const ORDEM_DAS_SITUACOES = ["publicada", "por_chamada", "preenchida", "encerrada", "cancelada"] as const;
 export type Situacao = (typeof ORDEM_DAS_SITUACOES)[number];
-export const situacaoDa = (vaga: VagaNaTela): Situacao => (vaga.soPorChamada ? "por_chamada" : vaga.estado);
+export const situacaoDa = (vaga: VagaNaTela): Situacao => (vaga.soPorChamada ? "por_chamada" : vaga.rotulo);
 
 /** A lista por situação: abertas primeiro, depois as só por chamada, completas, encerradas e canceladas; grupo vazio não aparece. */
 export function porSituacao<V extends VagaNaTela>(vagas: V[]): Array<{ situacao: Situacao; vagas: V[] }> {
@@ -141,9 +162,9 @@ export function podeCancelarVaga(vaga: { estado: DetalheDaVaga["estado"]; inicio
  * O detalhe da vaga para a casa sai do painel: o `detalhe_vaga` do contrato é do profissional e recusa a conta de
  * contratante (`422 perfil_incompativel`). Vaga fora da janela do painel, ou de outra casa, não aparece.
  */
-export function detalheDaVaga(painel: Painel, vagaId: string): DetalheDaVaga | null {
+export function detalheDaVaga(painel: Painel, vagaId: string, agora = new Date()): DetalheDaVaga | null {
   const item = painel.vagas.find((vaga) => vaga.vaga.id === vagaId);
-  const [resumo] = item ? vagasParaATela({ ...painel, vagas: [item] }) : [];
+  const [resumo] = item ? vagasParaATela({ ...painel, vagas: [item] }, agora) : [];
   if (!item || !resumo) return null;
   return {
     ...resumo,

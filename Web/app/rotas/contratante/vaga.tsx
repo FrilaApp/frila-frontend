@@ -35,7 +35,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const painel = await lerPainel(api, casa.id, agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
   if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id } as const;
-  const vaga = detalheDaVaga(painel.painel, params.vagaId);
+  const vaga = detalheDaVaga(painel.painel, params.vagaId, agora);
   if (!vaga) return { estado: "nao_encontrada", casaId: casa.id } as const;
 
   // Candidatos só no modo seleção e com a vaga aberta: no urgência quem aceita primeiro já fica com o lugar.
@@ -138,6 +138,9 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
   }
 
   const { vaga, porChamada, candidatos, casaId } = loaderData;
+  // Com gente no turno, a frase vai no lugar vazio; sem ninguém, ou se o servidor já tirou o lugar, no alto.
+  const fraseNoLugar = vaga.naoOferecida && vaga.ocupadas > 0;
+  const fraseNoAlto = vaga.naoOferecida && !(fraseNoLugar && vaga.lista.some((posicao) => posicao.estado === "aberta"));
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
       {voltar}
@@ -147,8 +150,9 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           {vaga.dia} · {vaga.horario} · {vaga.valor}
         </p>
         <p className="text-tinta-suave">
-          {vaga.soPorChamada ? tp.porChamada.rotulo : `${tp.estado[vaga.estado]} · ${t.modo[vaga.modo]}`} · {t.onde}: {vaga.local}, {vaga.regiao}
+          {vaga.soPorChamada ? tp.porChamada.rotulo : `${tp.estado[vaga.rotulo]} · ${t.modo[vaga.modo]}`} · {t.onde}: {vaga.local}, {vaga.regiao}
         </p>
+        {fraseNoAlto ? <p className="font-semibold">{tp.naoOferecida}</p> : null}
         {vaga.oculta ? <p className="font-semibold">{tp.oculta}</p> : null}
         {vaga.alertaVagaVazia ? <p className="font-semibold">{tp.alertaVagaVazia}</p> : null}
       </header>
@@ -197,7 +201,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
         <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
           <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
             {t.posicoes}
-            {vaga.posicoes === 0 ? null : ` · ${preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}`}
+            {vaga.posicoes === 0 || (vaga.naoOferecida && vaga.ocupadas === 0) ? null : ` · ${preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}`}
           </h2>
           <ul className="flex flex-col gap-2">
             {vaga.lista.map((posicao) => (
@@ -210,8 +214,9 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
                   ) : (
                     <strong>{posicao.profissional ?? t.vazia}</strong>
                   )}
-                  <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
+                  {vaga.naoOferecida && posicao.estado === "aberta" ? null : <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>}
                 </p>
+                {fraseNoLugar && posicao.estado === "aberta" ? <p>{tp.naoOferecida}</p> : null}
                 {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
                 {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
                 {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}

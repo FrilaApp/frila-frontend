@@ -26,17 +26,18 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const casa = escolherCasa(leitura.casas, endereco.searchParams.get("casa"));
   if (!casa) return { estado: "sem_casa" } as const;
 
-  const painel = await lerPainel(api, casa.id, new Date());
+  const agora = new Date();
+  const painel = await lerPainel(api, casa.id, agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
   if (painel.estado !== "ok") return { estado: painel.estado } as const;
 
-  const vagas = vagasParaATela(painel.painel);
+  const vagas = vagasParaATela(painel.painel, agora);
   return {
     estado: "ok",
     casa: { id: casa.id, nome: casa.nome },
     outrasCasas: leitura.casas.filter((outra) => outra.id !== casa.id).map(({ id, nome }) => ({ id, nome })),
     grupos: porSituacao(vagas),
-    porChamada: await lerVagasPorChamada(api, vagas, new Date()),
+    porChamada: await lerVagasPorChamada(api, vagas, agora),
     checkinsPendentes: painel.painel.checkins_pendentes.length,
     publicada: endereco.searchParams.get("publicada") === "1",
     profissionaisLigado: profissionaisDaCasaLigado(),
@@ -127,16 +128,17 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
                   <Link to={`/painel/vagas/${vaga.id}?casa=${casa.id}`} className="-my-2 py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
                     {vaga.funcao}
                   </Link>
-                  <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.estado]}</span>
+                  <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.rotulo]}</span>
                 </p>
                 <p>
                   {vaga.dia} · {vaga.horario} · {vaga.valor}
                 </p>
-                {vaga.estado === "cancelada" || (vaga.posicoes === 0 && !vaga.soPorChamada) ? null : (
+                {vaga.estado === "cancelada" || ((vaga.posicoes === 0 || (vaga.naoOferecida && vaga.ocupadas === 0)) && !vaga.soPorChamada) ? null : (
                   <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(porChamada[vaga.id] ?? null, vaga.saida) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
                 )}
                 {vaga.soPorChamada && oQueFazerSemNinguem(porChamada[vaga.id] ?? null) ? <p>{oQueFazerSemNinguem(porChamada[vaga.id] ?? null)}</p> : null}
                 {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
+                {vaga.naoOferecida ? <p>{t.naoOferecida}</p> : null}
                 {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
                 {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}
               </li>
