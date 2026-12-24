@@ -254,6 +254,7 @@ def main() -> None:
         "AvisarACaminhoDto": "/rpc/avisar_a_caminho",
         "ReabrirPorAtrasoDto": "/rpc/reabrir_por_atraso",
         "CancelarVagaDto": "/rpc/cancelar_vaga",
+        "PararDeProcurarDto": "/rpc/parar_de_procurar",
         "RepublicarVagaDto": "/rpc/republicar_vaga",
         "RepublicarPosicoesRestantesDto": "/rpc/republicar_posicoes_restantes",
         "RetirarCandidaturaDto": "/rpc/retirar_candidatura",
@@ -273,6 +274,7 @@ def main() -> None:
         "PaginaDeChamadasDto": "/rpc/minhas_chamadas",
         "AceiteDeTermosDto": "/rpc/aceitar_termos",
         "VagaCanceladaDto": "/rpc/cancelar_vaga",
+        "BuscaEncerradaDto": "/rpc/parar_de_procurar",
     }
 
     # Leituras que o contrato descreve em GET com parâmetros de query, mas que o app envia em POST
