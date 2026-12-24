@@ -79,6 +79,7 @@ struct AcoesDeSeguranca: View {
 public struct FolhaDeDenuncia: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @Bindable var model: SegurancaViewModel
     @AccessibilityFocusState private var protocoloEmFoco: Bool
     @FocusState private var focoNoRelato: Bool
@@ -110,10 +111,8 @@ public struct FolhaDeDenuncia: View {
                     if let erro = model.erroDenuncia {
                         MensagemJuntoAoBotao(verbatim: erro)
                             .accessibilityIdentifier("erro-denuncia")
-                    } else if model.relatoValido, model.motivo == nil {
-                        // Com o relato pronto, diz por que o botão segue desligado.
-                        MensagemJuntoAoBotao(verbatim: TextosDaSeguranca.escolhaUmMotivo)
-                            .accessibilityIdentifier("falta-o-motivo-da-denuncia")
+                    } else if !tamanhoDoTexto.isAccessibilitySize {
+                        faltaOMotivo
                     }
                     BotaoPrimario(verbatim: TextosDaSeguranca.enviar, carregando: model.enviando) {
                         Task { await model.denunciar() }
@@ -200,8 +199,20 @@ public struct FolhaDeDenuncia: View {
 
         relato
 
+        // Na letra de acessibilidade, preso embaixo com o teclado aberto, ele cobriria o relato.
+        if tamanhoDoTexto.isAccessibilitySize { faltaOMotivo }
+
         if model.motivo == .riscoSeguranca {
             emergencia(naConfirmacao: false)
+        }
+    }
+
+    /// Com o relato pronto, diz por que o botão segue desligado.
+    @ViewBuilder
+    private var faltaOMotivo: some View {
+        if model.relatoValido, model.motivo == nil {
+            MensagemJuntoAoBotao(verbatim: TextosDaSeguranca.escolhaUmMotivo)
+                .accessibilityIdentifier("falta-o-motivo-da-denuncia")
         }
     }
 
