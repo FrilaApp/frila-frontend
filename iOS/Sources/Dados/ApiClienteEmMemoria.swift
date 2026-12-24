@@ -136,6 +136,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Conta de profissional que a casa escolheu na vaga de seleção: candidatura `aceita`, vaga
         /// `preenchida` e o turno em Meus turnos (critério 1 do #10).
         case candidaturaEscolhida = "candidatura-escolhida"
+        /// Como `candidaturaEscolhida`, numa vaga de duas posições: a outra segue aberta, e a vaga continua na lista.
+        case escolhidaComVagaAberta = "escolhida-com-vaga-aberta"
         /// Conta de profissional cuja candidatura foi aceita na vaga de seleção, mas o turno foi cancelado (#10).
         case candidaturaComTurnoCancelado = "candidatura-com-turno-cancelado"
         /// Conta de profissional que não foi escolhida: a casa encheu a vaga com outra pessoa, e a
@@ -233,7 +235,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         var candidaturaDaConta: EstadoCandidatura? {
             switch self {
             case .candidaturaPendente, .retirarSemRede: .pendente
-            case .candidaturaEscolhida, .candidaturaComTurnoCancelado, .profissionalServidorAntigo: .aceita
+            case .candidaturaEscolhida, .escolhidaComVagaAberta, .candidaturaComTurnoCancelado, .profissionalServidorAntigo: .aceita
             case .candidaturaRecusada: .recusada
             case .candidaturaExpirada: .expirada
             default: nil
@@ -625,7 +627,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 // A vaga de seleção exige mais de 24 h (RN24); a que fechou sozinha já está dentro delas.
                 case .selecaoEncerradaSemEscolha, .candidaturaExpirada: 20 * 60 * 60
                 case .selecaoComCandidatos, .escolhaPerdeCorrida, .selecaoComCandidatoDaEquipe, .denunciaDeFoto, .vagaEmSelecao, .candidaturaPendente,
-                     .retirarSemRede, .candidaturaEscolhida, .candidaturaRecusada: 72 * 60 * 60
+                     .retirarSemRede, .candidaturaEscolhida, .escolhidaComVagaAberta, .candidaturaRecusada: 72 * 60 * 60
                 case .sucesso, .semRede, .primeiroAcesso, .profissionalServidorAntigo: 30 * 60
                 // Começou 8 h atrás e terminou faz 2 h (a vaga de exemplo dura 6 h).
                 case .turnoNaoVerificadoContratante: -8 * 60 * 60
@@ -738,7 +740,9 @@ public actor ApiClienteEmMemoria: ApiCliente {
                             contraparte: selecao.estabelecimento,
                             verificacao: .pendente, valorAcordado: selecao.valor, podeAvaliar: false
                         )]
-                        self.vagas[0] = Self.copia(selecao, posicoesAbertas: 0, estado: .preenchida)
+                        self.vagas[0] = cenario == .escolhidaComVagaAberta
+                            ? Self.copia(vaga, posicoes: 2, posicoesAbertas: 1, modo: .selecao)
+                            : Self.copia(selecao, posicoesAbertas: 0, estado: .preenchida)
                         if cenario == .candidaturaComTurnoCancelado {
                             candidaturas[0].turnoID = turnoID
                             let cancelamento = CancelamentoDoTurno(causa: .estabelecimento, falta: false, canceladaEm: relogio.agora)

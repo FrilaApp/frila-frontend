@@ -43,6 +43,30 @@ final class ModoSelecaoDoProfissionalUITests: XCTestCase {
         pergunta.buttons[resposta].tap()
     }
 
+    // MARK: Já escolhida, com a vaga ainda na lista
+
+    private func jaEscolhida(ax5: Bool) {
+        let app = abrir("escolhida-com-vaga-aberta", extras: ax5 ? ["-UIPreferredContentSizeCategoryName", Self.ax5] : [])
+        let vaga = app.buttons["vaga-\(vagaID)"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 15))
+        vaga.tap()
+        let verTurno = app.buttons["ver-meu-turno"]
+        XCTAssertTrue(verTurno.waitForExistence(timeout: 10), "quem já está confirmado vai ao turno")
+        XCTAssertFalse(app.buttons["candidatar"].exists, "e não se candidata de novo")
+        XCTAssertTrue(app.staticTexts["Você está confirmado"].exists)
+        XCTAssertFalse(app.staticTexts["O estabelecimento escolhe entre os candidatos. Enviar a candidatura não confirma o turno."].exists)
+        XCTAssertAlvoMinimo(verTurno.frame.height)
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "vaga-ja-confirmado\(ax5 ? "-ax5" : "")"
+        captura.lifetime = .keepAlways
+        add(captura)
+        verTurno.tap()
+        XCTAssertTrue(app.navigationBars["Meu turno"].waitForExistence(timeout: 10))
+    }
+
+    func testQuemJaFoiEscolhidoVeQueEstaConfirmadoEVaiAoTurno() { jaEscolhida(ax5: false) }
+    func testQuemJaFoiEscolhidoVeQueEstaConfirmadoComALetraMaxima() { jaEscolhida(ax5: true) }
+
     // MARK: Candidatura enviada e retirada
 
     func testCandidatarEmVagaDeSelecaoMostraCandidaturaEnviadaEDeixaRetirar() {
