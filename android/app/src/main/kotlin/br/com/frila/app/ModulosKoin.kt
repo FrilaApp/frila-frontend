@@ -704,6 +704,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             vagaRecemPublicadaId = vagaRecemPublicadaId,
             buscarPainel = vagas::painelEstabelecimento,
             confirmarCheckin = get<ServicoTurnos>()::confirmarCheckinManual,
+            pararDeProcurar = if (BuildConfig.PARAR_DE_PROCURAR) vagas::pararDeProcurar else null,
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
         )
@@ -737,7 +738,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
                 if (casa == null || inicio == null || fim == null) null else {
                     vagas.painelEstabelecimento(casa, inicio, fim).getOrNull()?.vagas
                         ?.firstNotNullOfOrNull { vaga -> vaga.posicoes.firstOrNull { it.id == atual.posicaoId }
-                            ?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, casa) } }
+                            ?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, casa, vaga.buscaEncerradaEm != null) } }
                 }
             },
         )
@@ -764,13 +765,17 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             regiaoId = regiaoId,
         )
     }
-    viewModel { (vagaId: String) ->
+    viewModel { parametros ->
+        val vagaId: String = parametros[0]
+        // Aberta por um aviso, a rota só sabe a vaga: sem o segundo, vale o que o servidor responder.
+        val buscaEncerrada = parametros.values.getOrNull(1) as? Boolean ?: false
         val chamadas = get<ServicoChamadaDireta>()
         AcompanharChamadasViewModel(
             vagaId = vagaId,
             listar = chamadas::minhasChamadas,
             cancelarChamada = chamadas::cancelarChamada,
             publicarAPartirDaChamada = chamadas::publicarAPartirDaChamada,
+            buscaEncerrada = buscaEncerrada,
         )
     }
     /** O envio pendente da busca de cada casa, acima da tela; o logout o esvazia pelo [CacheVagasDaSessao], como a guarda da escala. */

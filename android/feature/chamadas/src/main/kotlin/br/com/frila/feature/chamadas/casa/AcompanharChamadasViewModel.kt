@@ -109,6 +109,8 @@ class AcompanharChamadasViewModel(
     private val prazoMs: Long = ChamadaDiretaViewModel.PRAZO_PADRAO_MS,
     private val relogio: () -> Instant = Instant::now,
     escopo: CoroutineScope? = null,
+    /** A casa parou de procurar gente para a vaga: não há o que publicar para todos. */
+    private val buscaEncerrada: Boolean = false,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -117,7 +119,7 @@ class AcompanharChamadasViewModel(
     val estado: StateFlow<EstadoAcompanharChamadas> = _estado.asStateFlow()
 
     private var chaveDaPublicacao: String? = null
-    private var encerradaPeloServidor = false
+    private var encerradaPeloServidor = buscaEncerrada
 
     /** Também serve de "tentar novamente". Duas cargas ao mesmo tempo viram uma. */
     fun carregar(): Job {

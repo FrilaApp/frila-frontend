@@ -501,13 +501,14 @@ class TelaMeusTurnosTest {
             }
 
             val pedido: (aoResponder: (Boolean) -> Unit) -> Unit = { responder -> responder(false) }
+            val checkin = criarCheckin("t1", provedorDeLocalizacao = provedor, engine = engine)
 
             compose.setContent {
                 CompositionLocalProvider(LocalPedidoDePermissaoDeLocalizacao provides pedido) {
                     FrilaTheme {
                         TelaMeusTurnos(
                             viewModel = viewModel,
-                            criarCheckinViewModel = { turno -> remember(turno.turnoId) { criarCheckin(turno.turnoId, provedorDeLocalizacao = provedor, engine = engine) } },
+                            criarCheckinViewModel = { checkin },
                             relogio = { Instant.parse("2026-11-01T20:45:00Z") },
                         )
                     }
@@ -518,6 +519,8 @@ class TelaMeusTurnosTest {
             compose.waitForIdle()
 
             compose.onNodeWithText("Continuar manual").performClick()
+            // O check-in vai à rede em outra thread: a tela parada não quer dizer que ele terminou.
+            compose.waitUntil(5_000) { compose.waitForIdle(); checkin.estado.value.status == StatusCheckin.MANUAL_PENDENTE }
             compose.waitForIdle()
 
             compose.onNodeWithText("Check-in manual, aguardando confirmação do contratante").assertIsDisplayed()
@@ -828,6 +831,23 @@ class TelaMeusTurnosTest {
             val aberto = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
             assertEquals(Intent.ACTION_VIEW, aberto.action)
             assertEquals("geo:-15.822200,-47.899800?q=CLS%20405%20Bloco%20C", aberto.dataString)
+        }
+    }
+
+    @Test
+    fun `endereco removido por exclusao de conta aparece em palavras e sem o mapa`() {
+        runBlocking {
+            val json = comPonto(turnoJson("t1", "confirmada", "Garçom", "Bar do Zé")).replace("CLS 405 Bloco C", "[removido por exclusão de conta]")
+            val viewModel = criarViewModel("[$json]")
+            viewModel.carregar().join()
+
+            compose.setContent {
+                FrilaTheme { TelaMeusTurnos(viewModel = viewModel, criarCheckinViewModel = { criarCheckin(it.turnoId) }) }
+            }
+
+            compose.onNodeWithText("Endereço removido, por exclusão de conta").assertExists()
+            compose.onAllNodesWithText("[removido por exclusão de conta]", substring = true).assertCountEquals(0)
+            compose.onAllNodesWithTag(TextosVerNoMapa.TAG).assertCountEquals(0)
         }
     }
 

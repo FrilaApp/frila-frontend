@@ -786,6 +786,8 @@ data class PainelDto(
 /**
  * Uma vaga no painel (schema `VagaNoPainel`). `modo` vale `urgencia` ou `selecao`; `estado`, `publicada`,
  * `preenchida`, `encerrada` ou `cancelada`. `republicavel_em_urgencia` (0.2.41) ausente vale nulo.
+ * `busca_encerrada_em` (0.2.138) é a hora em que a casa parou de procurar; nulo ou ausente, ainda procura. `posicoes_abertas`
+ * (0.2.138) são os lugares em oferta agora, pela regra do servidor; ausente é servidor anterior.
  */
 @Serializable
 data class VagaNoPainelDto(
@@ -797,6 +799,8 @@ data class VagaNoPainelDto(
     @SerialName("alerta_vaga_vazia") val alertaVagaVazia: Boolean,
     @SerialName("candidatos_pendentes") val candidatosPendentes: Int,
     @SerialName("posicoes") val posicoes: List<PosicaoNoPainelDto>,
+    @SerialName("busca_encerrada_em") val buscaEncerradaEm: String? = null,
+    @SerialName("posicoes_abertas") val posicoesAbertas: Int? = null,
 )
 
 /**
@@ -1225,6 +1229,20 @@ data class VagaCanceladaDto(
     @SerialName("vaga_id") val vagaId: String,
     @SerialName("estado") val estado: String,
     @SerialName("posicoes_canceladas") val posicoesCanceladas: Int,
+)
+
+/** Corpo de `POST /rest/v1/rpc/parar_de_procurar` (0.2.138). */
+@Serializable
+data class PararDeProcurarDto(
+    @SerialName("vaga_id") val vagaId: String,
+)
+
+/** Resposta de `parar_de_procurar`: o `estado` da vaga agora (`preenchida` ou `encerrada`) e a hora em que a busca parou. */
+@Serializable
+data class BuscaEncerradaDto(
+    @SerialName("vaga_id") val vagaId: String,
+    @SerialName("estado") val estado: String,
+    @SerialName("busca_encerrada_em") val buscaEncerradaEm: String,
 )
 
 /**
