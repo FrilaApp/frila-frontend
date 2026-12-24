@@ -100,12 +100,29 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         let publicar = app.buttons["publicar-para-todos-chamada"]
         XCTAssertTrue(publicar.waitForExistence(timeout: 10))
         rolarAte(publicar, em: app)
-        publicar.tap()
+        confirmarPublicacao(por: publicar, em: app, nome: "publicar-confirmacao-detalhe")
         let ver = app.buttons["ver-vaga-aberta"]
         XCTAssertTrue(ver.waitForExistence(timeout: 10), "publicada, a vaga nova abre dali")
         rolarAte(ver, em: app)
         ver.tap()
         XCTAssertTrue(app.staticTexts["Aberta, ninguém aceitou ainda"].waitForExistence(timeout: 10), "a vaga nova é a que está na lista")
+    }
+
+    /// Um toque só não publica: a pergunta diz o que acontece, "Voltar" não publica, e a vaga só sai com a confirmação.
+    private func confirmarPublicacao(por publicar: XCUIElement, em app: XCUIApplication, nome: String) {
+        publicar.tap()
+        let pergunta = app.alerts["Publicar para todos?"]
+        XCTAssertTrue(pergunta.waitForExistence(timeout: 5), "publicar pede confirmação")
+        guard pergunta.exists else { return }
+        XCTAssertTrue(pergunta.staticTexts["A vaga vai para todos os profissionais, e as chamadas abertas se encerram."].exists)
+        capturar(nome)
+        pergunta.buttons["Voltar"].tap()
+        XCTAssertTrue(pergunta.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["ver-vaga-aberta"].waitForExistence(timeout: 2), "voltar não publica")
+        XCTAssertTrue(publicar.isHittable)
+        publicar.tap()
+        XCTAssertTrue(pergunta.waitForExistence(timeout: 5))
+        pergunta.buttons["Publicar para todos"].tap()
     }
 
     private func abrirVagaDeQuemSaiu(em app: XCUIApplication) {
@@ -129,7 +146,7 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         let publicar = app.buttons["publicar-para-todos-chamada"]
         rolarAte(publicar, em: app)
         XCTAssertTrue(publicar.waitForExistence(timeout: 10), "com a chamada recusada, a casa publica para todos (RN35)")
-        publicar.tap()
+        confirmarPublicacao(por: publicar, em: app, nome: "publicar-confirmacao-acompanhar")
         let verVaga = app.buttons["ver-vaga-aberta"]
         rolarAte(verVaga, em: app)
         XCTAssertTrue(verVaga.waitForExistence(timeout: 10), "publicada, a tela leva à vaga nova")
