@@ -133,7 +133,7 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 5. Aciona o interruptor de consentimento das consequências
         let toggle = app.switches["toggle-confirmar-consequencias"]
         if toggle.waitForExistence(timeout: 5) {
-            toggle.tap()
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         } else {
             app.descendants(matching: .any)["toggle-confirmar-consequencias"].firstMatch.tap()
         }
@@ -185,7 +185,7 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 5. Aciona o toggle de confirmação de consequências
         let toggle = app.switches["toggle-confirmar-consequencias"]
         if toggle.waitForExistence(timeout: 5) {
-            toggle.tap()
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         } else {
             app.descendants(matching: .any)["toggle-confirmar-consequencias"].firstMatch.tap()
         }
@@ -259,7 +259,7 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 4. Confirma consequências e executa a exclusão
         let toggle = app.switches["toggle-confirmar-consequencias"]
         if toggle.waitForExistence(timeout: 5) {
-            toggle.tap()
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         } else {
             app.descendants(matching: .any)["toggle-confirmar-consequencias"].firstMatch.tap()
         }
@@ -437,7 +437,10 @@ final class ExclusaoDeContaUITests: XCTestCase {
     }
 
     private func rolarAte(_ elemento: XCUIElement, em app: XCUIApplication) {
-        for _ in 0..<10 where !elemento.isHittable { app.swipeUp() }
+        // Na tela pequena a rolagem anterior pode ter passado do elemento: aí é voltar.
+        for _ in 0..<10 where !elemento.isHittable {
+            elemento.exists && elemento.frame.minY < 60 ? app.swipeDown(velocity: .slow) : app.swipeUp()
+        }
         XCTAssertTrue(elemento.isHittable, "\(elemento) não ficou tocável")
     }
 
