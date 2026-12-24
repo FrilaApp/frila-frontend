@@ -541,7 +541,7 @@ fun DialogoCancelamentoTurno(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
             ) {
-                Text(
+                if (!estado.semVolta) Text(
                     text = if (estado.contaComoFalta) {
                         "Faltam menos de 24 horas. Este cancelamento conta como falta na sua taxa de comparecimento."
                     } else {
@@ -561,7 +561,7 @@ fun DialogoCancelamentoTurno(
             }
         },
         confirmButton = {
-            BotaoSecundario(
+            if (!estado.semVolta) BotaoSecundario(
                 texto = if (estado.enviando) "Cancelando…" else "Confirmar cancelamento",
                 aoClicar = { emitirFeedback(); aoConfirmar() },
                 habilitado = estado.podeConfirmar,

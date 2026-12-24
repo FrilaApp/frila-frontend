@@ -77,6 +77,8 @@ data class EstadoCancelamentoTurno(
     val enviando: Boolean = false,
     val mensagemErro: String? = null,
     val naFila: Boolean = false,
+    /** O servidor recusou porque a presença já foi confirmada: não há o que confirmar, nem falta a avisar. */
+    val semVolta: Boolean = false,
 ) {
     val motivoCompleto: String?
         get() {
@@ -86,7 +88,7 @@ data class EstadoCancelamentoTurno(
         }
 
     val podeConfirmar: Boolean
-        get() = !enviando && !naFila && (motivoSelecionado?.exigeDetalhes != true || motivoCompleto != null)
+        get() = !enviando && !naFila && !semVolta && (motivoSelecionado?.exigeDetalhes != true || motivoCompleto != null)
 }
 
 /** RF16: tamanho de cada fatia da paginação progressiva do histórico. */
@@ -95,10 +97,10 @@ const val TAMANHO_PAGINA_HISTORICO = 10
 /** T-008: texto do aviso de dado guardado, idêntico ao iPhone (`TextosDoProfissional.Turnos.avisoCache`). */
 const val AVISO_CACHE_MEUS_TURNOS = "Modo offline: exibindo dados salvos anteriormente."
 
-/** Estado da tela de meus turnos: listas já separadas por aba, prontas para a `LazyColumn`. */
 /** [semVolta]: a presença já foi confirmada, então o cartão também não oferece cancelar de novo. */
 data class RecusaDeCancelarTurno(val mensagem: String, val semVolta: Boolean)
 
+/** Estado da tela de meus turnos: listas já separadas por aba, prontas para a `LazyColumn`. */
 data class EstadoMeusTurnos(
     val status: StatusMeusTurnos = StatusMeusTurnos.CARREGANDO,
     val abaSelecionada: AbaDeTurnos = AbaDeTurnos.AGENDADOS,

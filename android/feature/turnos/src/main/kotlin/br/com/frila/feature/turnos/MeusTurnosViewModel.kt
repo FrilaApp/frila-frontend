@@ -87,26 +87,32 @@ class MeusTurnosViewModel(
             _estado.update { it.copy(cancelamento = null, mensagemFeedback = null, recusasDeCancelar = emptyMap()) }
         }
         if (conta == null) return
+        var recusaNova = false
         synchronized(fila) {
             val recusas = fila.recusadas()
                 .filter { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.contaId == conta }
                 .mapNotNull { r -> r.turnoId?.let { it to RecusaDeCancelarTurno(textoDaRecusa(r), semVolta = r.presencaConfirmada) } }
                 .toMap()
             _estado.update { anterior ->
+                recusaNova = recusas.keys.any { it !in anterior.recusasDeCancelar }
                 val e = anterior.copy(recusasDeCancelar = recusas)
                 val c = e.cancelamento ?: return@update e
                 val pendente = fila.pendentes().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.alvoId == c.turno.posicaoId && it.contaId == conta }
-                val motivo = recusas[c.turno.turnoId]?.mensagem
-                val recusada = motivo != null
+                val recusa = recusas[c.turno.turnoId]
+                val motivo = recusa?.mensagem
+                val recusada = recusa != null
+                val semVolta = recusa?.semVolta == true
                 when {
                     pendente -> e.copy(cancelamento = c.copy(naFila = true, enviando = false, mensagemErro = CANCELAMENTO_NA_FILA))
-                    recusada && c.naFila -> e.copy(cancelamento = EstadoCancelamentoTurno(c.turno, c.contaComoFalta, mensagemErro = motivo))
-                    recusada -> e.copy(cancelamento = c.copy(mensagemErro = motivo))
+                    recusada && c.naFila -> e.copy(cancelamento = EstadoCancelamentoTurno(c.turno, c.contaComoFalta, mensagemErro = motivo, semVolta = semVolta))
+                    recusada -> e.copy(cancelamento = c.copy(mensagemErro = motivo, semVolta = semVolta))
                     c.naFila -> e.copy(cancelamento = null, mensagemFeedback = "Cancelamento enviado.")
                     else -> e
                 }
             }
         }
+        // O turno mudou no servidor enquanto o pedido esperava a internet: relê, como na recusa direta, para o cartão mostrar a chegada.
+        if (recusaNova) atualizarSemPiscar()
     }
 
     private fun textoDaRecusa(recusa: AcaoRecusada): String =
@@ -388,6 +394,7 @@ class MeusTurnosViewModel(
                         cancelamento = atual.cancelamento?.copy(
                             enviando = false,
                             mensagemErro = mensagemDeErroCancelamento(erro),
+                            semVolta = erro.detalhes == "presenca_confirmada",
                         ),
                     )
                 }

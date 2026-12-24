@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -365,6 +366,7 @@ class MeusTurnosViewModelTest {
                 "Se houve um problema, toque em \"Pedir ajuda com o turno\".",
             mensagem,
         )
+        assertFalse(viewModel.estado.value.cancelamento!!.podeConfirmar, "sem volta: não há o que confirmar")
         assertEquals(2, leituras)
     }
 

@@ -54,7 +54,7 @@ class RecusaDeCancelarNoCartaoTest {
         TipoAcaoPendente.CANCELAMENTO_POSICAO, "conta", agora.toString(), turnoId = "t1", alvoId = "posicao-t1", motivo = "Imprevisto",
     )
 
-    private val turnos = """
+    private var turnos = """
         [{"id":"t1","posicao_id":"posicao-t1",
          "vaga":{"id":"v1","funcao":"garçom","local":"CLS 405 Bloco C","regiao_administrativa":"Plano Piloto",
                  "inicio_em":"2026-11-01T21:00:00Z","fim_em":"2026-11-02T03:00:00Z","valor_centavos":16000},
@@ -109,6 +109,55 @@ class RecusaDeCancelarNoCartaoTest {
         // O texto manda tocar neste botão, e o de cancelar não volta a ser oferecido.
         rule.onNodeWithText("Pedir ajuda com o turno").assertExists()
         rule.onAllNodesWithText("Cancelar turno").assertCountEquals(0)
+    }
+
+    private fun aCasaConfirmaAPresenca() {
+        turnos = turnos.replace("\"checkin_em\":null,\"checkin_tipo\":null", "\"checkin_em\":\"2026-10-31T11:50:00Z\",\"checkin_tipo\":\"manual\"")
+            .replace("\"verificacao\":\"pendente\"", "\"verificacao\":\"verificado\"")
+    }
+
+    @Test
+    fun `D53 - a recusa que volta da fila rele os turnos, e o cartao mostra a presenca confirmada`() {
+        val vm = abrir()
+        assertNull(vm.estado.value.agendados.single().comprovante)
+        fila.enfileirar(acao)
+        aCasaConfirmaAPresenca()
+
+        fila.recusar(acao, CodigoErroAPI.POSICAO_NAO_CANCELAVEL, presencaConfirmada = true)
+        rule.waitUntil(5_000) { rule.waitForIdle(); vm.estado.value.agendados.single().comprovante != null }
+
+        // Mesmo com o aviso fechado, o cancelar não volta: quem o tira é a presença que o cartão agora conhece.
+        rule.onNodeWithContentDescription("Fechar aviso").performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Cancelar turno").assertCountEquals(0)
+    }
+
+    @Test
+    fun `D53 - com a folha aberta, a recusa sem volta tira a frase da falta e o botao de confirmar`() {
+        abrir()
+        rule.onNodeWithText("Cancelar turno").performClick()
+        rule.onNodeWithText("taxa de comparecimento", substring = true).assertExists()
+        fila.enfileirar(acao)
+        rule.waitForIdle()
+
+        fila.recusar(acao, CodigoErroAPI.POSICAO_NAO_CANCELAVEL, presencaConfirmada = true)
+        rule.waitForIdle()
+
+        rule.onAllNodesWithText("taxa de comparecimento", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Confirmar cancelamento").assertCountEquals(0)
+        rule.onNodeWithText("Voltar").assertExists()
+    }
+
+    @Test
+    fun `D53 - a recusa que ainda deixa tentar mantem a frase da falta e o botao`() {
+        abrir()
+        rule.onNodeWithText("Cancelar turno").performClick()
+        fila.enfileirar(acao)
+        fila.recusar(acao, CodigoErroAPI.SEM_PERMISSAO)
+        rule.waitForIdle()
+
+        rule.onNodeWithText("taxa de comparecimento", substring = true).assertExists()
+        rule.onNodeWithText("Confirmar cancelamento").assertExists()
     }
 
     @Test
