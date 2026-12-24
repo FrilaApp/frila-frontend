@@ -451,7 +451,7 @@ private fun CabecalhoDaCasa(nome: String, aoAbrir: (() -> Unit)?) {
         }
     }
     TituloDaTela(
-        texto = nome.uppercase(PT_BR),
+        texto = nome,
         modifier = Modifier
             .fillMaxWidth()
             .then(
