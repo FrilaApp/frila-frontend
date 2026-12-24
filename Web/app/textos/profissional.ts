@@ -379,6 +379,8 @@ export const profissional = {
     motivos: { assedio: "Assédio", discriminacao: "Discriminação", risco_seguranca: "Risco à segurança", outro: "Outro (fraude, documento falso…)" },
     relato: "Conte o que aconteceu",
     ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail em até 5 dias úteis.",
+    // Só sem JavaScript, quando o envio falha.
+    relatoDeNovo: "Por segurança, o relato não volta para a tela. Escreva de novo antes de enviar.",
     bloquearJunto: "Bloquear esta casa também",
     enviar: "Enviar denúncia",
     soBloquear: "Só bloquear, sem denunciar",

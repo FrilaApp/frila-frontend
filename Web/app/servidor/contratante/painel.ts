@@ -22,11 +22,11 @@ export type LeituraDoPainel =
   | { estado: "sem_sessao" }
   | { estado: "indisponivel" };
 
-export async function lerPainel(api: Api | null, casaId: string, agora: Date): Promise<LeituraDoPainel> {
+export async function lerPainel(api: Api | null, casaId: string, agora: Date, periodo = janelaDoPainel(agora)): Promise<LeituraDoPainel> {
   if (!api) return { estado: "indisponivel" };
   try {
     const { data, response } = await api.GET("/rpc/painel_estabelecimento", {
-      params: { query: { estabelecimento_id: casaId, ...janelaDoPainel(agora) } },
+      params: { query: { estabelecimento_id: casaId, ...periodo } },
       signal: prazo(),
     });
     if (data) return { estado: "ok", painel: data };
@@ -40,12 +40,15 @@ export async function lerPainel(api: Api | null, casaId: string, agora: Date): P
 
 const FUSO = "America/Sao_Paulo";
 const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, weekday: "short", day: "2-digit", month: "2-digit" });
+const diaComAno = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
+const ano = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, year: "numeric" });
 const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" });
 const real = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
-/** Data e hora no fuso do DF, formatadas no servidor (a página não depende do relógio do navegador). */
-export function quandoDaVaga(inicio: string, fim: string): { dia: string; horario: string } {
-  return { dia: dia.format(new Date(inicio)), horario: `${hora.format(new Date(inicio))}–${hora.format(new Date(fim))}` };
+/** Data e hora no fuso do DF, formatadas no servidor (a página não depende do relógio do navegador). O ano só aparece quando não é o corrente. */
+export function quandoDaVaga(inicio: string, fim: string, agora = new Date()): { dia: string; horario: string } {
+  const comeco = new Date(inicio);
+  return { dia: (ano.format(comeco) === ano.format(agora) ? dia : diaComAno).format(comeco), horario: `${hora.format(new Date(inicio))}–${hora.format(new Date(fim))}` };
 }
 
 export const valorEmReais = (centavos: number) => real.format(centavos / 100);
@@ -134,7 +137,7 @@ export function vagasParaATela(painel: Painel, agora = new Date()): VagaNaTela[]
       return {
         id: item.vaga.id,
         funcao: item.vaga.funcao,
-        ...quandoDaVaga(item.vaga.inicio_em, item.vaga.fim_em),
+        ...quandoDaVaga(item.vaga.inicio_em, item.vaga.fim_em, agora),
         valor: valorEmReais(item.vaga.valor_centavos),
         estado: item.estado,
         rotulo: rotuloDa(item, naoOferecida, ocupadas, agora),
@@ -195,11 +198,15 @@ export function podePararDeProcurar(vaga: Pick<VagaNaTela, "buscaEncerrada" | "e
   return !vaga.buscaEncerrada && vaga.emOferta !== null && vaga.emOferta > 0;
 }
 
-/** A casa parou de procurar gente para a vaga deste turno? A lista de turnos não diz: quem diz é o painel, em volta do dia dele. */
-export async function buscaEncerradaNaVaga(api: Api | null, casaId: string, vaga: { id: string; inicio_em: string }): Promise<boolean> {
-  const leitura = await lerPainel(api, casaId, new Date(vaga.inicio_em));
+/**
+ * A casa parou de procurar gente para a vaga deste turno? A lista de turnos não diz: quem diz é o painel, pedido só no
+ * instante em que a vaga começa. `null`: a leitura falhou, demorou ou não trouxe a vaga. É "não sei", e não "não parou".
+ */
+export async function buscaEncerradaNaVaga(api: Api | null, casaId: string, vaga: { id: string; inicio_em: string }): Promise<boolean | null> {
+  const inicio = new Date(vaga.inicio_em);
+  const leitura = await lerPainel(api, casaId, inicio, { de: inicio.toISOString(), ate: new Date(inicio.getTime() + 1000).toISOString() });
   const item = leitura.estado === "ok" ? leitura.painel.vagas.find((outra) => outra.vaga.id === vaga.id) : undefined;
-  return item !== undefined && buscaEncerrou(item);
+  return item ? buscaEncerrou(item) : null;
 }
 
 /**

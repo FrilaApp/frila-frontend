@@ -73,6 +73,9 @@ export const contratanteTurno = {
       // A casa parou de procurar: o lugar não reabre, a qualquer hora.
       regra_busca: "Conta como falta para {nome}. A casa parou de procurar gente, então o lugar não reabre.",
       regra_busca_sem_falta: "{nome} aceitou em cima da hora, então não conta como falta. A casa parou de procurar gente, então o lugar não reabre.",
+      // A leitura que diz se a casa parou de procurar falhou: não promete nem nega.
+      regra_incerta: "Conta como falta para {nome}. Não deu para conferir agora se o lugar volta a ficar aberto.",
+      regra_incerta_sem_falta: "{nome} aceitou em cima da hora, então não conta como falta. Não deu para conferir agora se o lugar volta a ficar aberto.",
       botao: "Encerrar o turno",
     },
   },
@@ -81,6 +84,7 @@ export const contratanteTurno = {
     titulo: "Cancelar só este profissional",
     explicacao: "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. O lugar volta a ficar aberto para outra pessoa, e os outros confirmados da vaga não mudam.",
     explicacaoSemReabrir: "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. A casa parou de procurar gente, então o lugar não reabre. Os outros confirmados da vaga não mudam.",
+    explicacaoIncerta: "O turno desta pessoa é cancelado, e ela recebe um aviso. Não conta como falta. Não deu para conferir agora se o lugar volta a ficar aberto. Os outros confirmados da vaga não mudam.",
     motivo: "Motivo do cancelamento",
     ajudaDoMotivo: "O profissional não lê este texto. Pelo menos 3 letras.",
     botao: "Cancelar este profissional",
