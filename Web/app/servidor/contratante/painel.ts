@@ -112,6 +112,7 @@ export type DetalheDaVaga = VagaNaTela & {
   modo: VagaNoPainel["modo"];
   lista: PosicaoNaTela[];
   inicioEm: string;
+  fimEm: string;
   /** Quantos lugares o "republicar em urgência" publicaria agora (calculado pelo servidor); 0 = o botão não aparece. */
   republicavelEmUrgencia: number;
 };
@@ -135,6 +136,7 @@ export function detalheDaVaga(painel: Painel, vagaId: string): DetalheDaVaga | n
     regiao: item.vaga.regiao_administrativa,
     modo: item.modo,
     inicioEm: item.vaga.inicio_em,
+    fimEm: item.vaga.fim_em,
     republicavelEmUrgencia: item.republicavel_em_urgencia ?? 0,
     // Lugar cancelado que ninguém ocupou não diz nada à casa, e não entra na conta de "1 de 2".
     lista: item.posicoes.filter((posicao) => posicao.estado !== "cancelada" || posicao.profissional).map((posicao) => ({
