@@ -148,9 +148,7 @@ import br.com.frila.feature.perfil.TelaFotoDePerfilConectada
 import br.com.frila.feature.perfil.TelaAjudaPerfil
 import br.com.frila.feature.perfil.TelaLicencas
 import br.com.frila.feature.perfil.TelaPerfil
-import br.com.frila.feature.perfil.TelaVerificacaoDocumento
 import br.com.frila.feature.perfil.TextosHistoricoDeTurnos
-import br.com.frila.feature.perfil.VerificacaoIdentidadeViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
 import br.com.frila.feature.suporte.DenunciaViewModel
 import br.com.frila.feature.suporte.TelaBloqueios
@@ -207,7 +205,6 @@ object Rotas {
     const val HISTORICO_TURNOS = "perfil_historico_turnos"
     const val POR_QUE_RECEBO_VAGAS = "por_que_recebo_vagas"
     const val FOTO_DE_PERFIL = "perfil_foto"
-    const val SELO_CONFIANCA = "selo_confianca"
     const val OCORRENCIA = "ocorrencia/{turnoId}"
     const val DESBLOQUEIO = "desbloqueio"
     const val APARENCIA = "aparencia"
@@ -420,12 +417,6 @@ fun AppNavegacao(
     monitorDeConectividade: MonitorDeConectividade = koinInject(),
     navController: NavHostController = rememberNavController(),
     aoPronto: (() -> Unit)? = null,
-    /**
-     * Trava do selo de confiança (RN14): desligada por padrão até a moderação e os termos serem
-     * validados pelos sócios. Desligada, a rota [Rotas.SELO_CONFIANCA] nem existe no grafo e o
-     * perfil não consulta o estado do selo.
-     */
-    recursoSeloHabilitado: Boolean = false,
     /**
      * Chave `chamada_direta` (`configuracao_do_app`): desligada, "Chamar de novo" nem aparece na equipe de
      * confiança. Ligada, a equipe leva à folha de chamar do lado da casa.
@@ -1512,11 +1503,6 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: PerfilViewModel = koinViewModel()
                     LaunchedEffect(viewModel) { viewModel.carregar() }
-                    val viewModelSelo: VerificacaoIdentidadeViewModel? =
-                        if (recursoSeloHabilitado) koinViewModel() else null
-                    val estadoSelo = viewModelSelo?.estado?.collectAsStateWithLifecycle()?.value
-                    // Ao voltar do fluxo do selo a rota entra de novo em composição e relê o estado.
-                    LaunchedEffect(viewModelSelo) { viewModelSelo?.carregar() }
                     var casasConsultadas by remember { mutableStateOf<CasasDaConta>(CasasDaConta.Desconhecidas) }
                     // Refaz a consulta das casas sem esperar a rota ser recriada (Tentar novamente, retomada e volta da rede).
                     var tentativaDasCasas by remember { mutableIntStateOf(0) }
@@ -1595,10 +1581,6 @@ fun AppNavegacao(
                         manterAtalhosDeContratanteNoErro = primeiraCasa != null,
                         atalhosIndisponiveis = casas == CasasDaConta.Indisponivel,
                         aoTentarNovamente = recarregarPerfilECasas,
-                        recursoSeloHabilitado = recursoSeloHabilitado,
-                        verificacaoIdentidade = estadoSelo?.verificacao,
-                        podeSolicitarSelo = estadoSelo?.podeSolicitar == true,
-                        aoAbrirSelo = { navController.navigate(Rotas.SELO_CONFIANCA) },
                         relatoriosDeFalhasAtivados = if (gerenciadorConsentimento.recursoHabilitado) relatoriosDeFalhasAtivados else false,
                         aoAlternarRelatoriosDeFalhas = if (gerenciadorConsentimento.recursoHabilitado) {
                             { ligado ->
@@ -2265,18 +2247,6 @@ fun AppNavegacao(
                             null
                         },
                     )
-                }
-            }
-
-            if (recursoSeloHabilitado) {
-                composable(Rotas.SELO_CONFIANCA) {
-                    RotaProtegida(guardaBiometrico) {
-                        val viewModel: VerificacaoIdentidadeViewModel = koinViewModel()
-                        TelaVerificacaoDocumento(
-                            viewModel = viewModel,
-                            aoVoltar = { navController.popBackStack() },
-                        )
-                    }
                 }
             }
 
