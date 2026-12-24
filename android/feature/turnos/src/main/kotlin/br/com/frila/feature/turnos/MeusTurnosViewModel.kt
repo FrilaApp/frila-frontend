@@ -341,7 +341,6 @@ class MeusTurnosViewModel(
             atual.copy(
                 cancelamento = cancelamento.copy(
                     motivoSelecionado = motivo,
-                    detalhes = if (motivo.exigeDetalhes) cancelamento.detalhes else "",
                     mensagemErro = null,
                 ),
             )
@@ -364,8 +363,8 @@ class MeusTurnosViewModel(
     fun confirmarCancelamento(): Job? {
         reconciliarComAFila()
         val cancelamento = _estado.value.cancelamento ?: return null
-        if (!cancelamento.podeConfirmar) return null
-        val motivo = cancelamento.motivoCompleto ?: "Cancelamento pelo profissional"
+        val motivo = cancelamento.motivoCompleto
+        if (!cancelamento.podeConfirmar || motivo == null) return null
         val toque = relogio.instant()
         val conta = contaAtual()
         reconhecerRecusas(cancelamento.turno.turnoId, conta)
