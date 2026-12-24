@@ -930,7 +930,7 @@ private struct TelaDetalheVagaContratante: View {
                     AvisosDoAcompanhamento(viewModel: acompanhamento, vagaID: vaga.vaga.id)
                     ForEach(acompanhamento.recusasDaFila.filter { $0.tipo == .cancelamentoVaga && $0.vagaID == vaga.vaga.id }) { recusa in
                         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                            AvisoFrila(verbatim: TextosDaFila.texto(recusa), tom: .informativo)
+                            AvisoFrila(verbatim: TextosDaFila.texto(recusa, lado: .contratante), tom: .informativo)
                                 .accessibilityIdentifier("aviso-acao-recusada-\(recusa.tipo.rawValue)")
                             BotaoSecundario("Fechar") { Task { await acompanhamento.fecharAvisoDaFila(id: recusa.id) } }
                                 .accessibilityIdentifier("fechar-aviso-acao-recusada-\(recusa.tipo.rawValue)")
@@ -1073,7 +1073,11 @@ private struct TelaDetalheVagaContratante: View {
             }
         }
         .sheet(item: $cancelamento) { folha in
-            FolhaDeCancelamento(viewModel: folha) { cancelamento = nil }
+            FolhaDeCancelamento(viewModel: folha, ajuda: {
+                vaga.posicoes.first { $0.id == folha.alvo.id }.map {
+                    SuporteTurnoViewModel(dados: ContextoSuporteTurno(turnoAcompanhado: TurnoAcompanhado(vaga: vaga.vaga, posicao: $0)), api: api)
+                }
+            }) { cancelamento = nil }
         }
         .navigationTitle(Text(verbatim: TextosMinhasVagas.detalheTitulo))
         .navigationBarTitleDisplayMode(.inline)

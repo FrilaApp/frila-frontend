@@ -87,7 +87,7 @@ public struct TelaMeuTurno: View {
             Task { await viewModel.carregarRecusasDaFila() }
         }
         .sheet(item: $cancelamento) { folha in
-            FolhaDeCancelamento(viewModel: folha) { cancelamento = nil }
+            FolhaDeCancelamento(viewModel: folha, ajuda: criarSuporte) { cancelamento = nil }
         }
         .sheet(item: $suporteModel) { model in
             FolhaSuporteTurno(viewModel: model)
@@ -133,12 +133,13 @@ public struct TelaMeuTurno: View {
         .padding(.top, FrilaEspaco.item)
     }
 
+    private func criarSuporte() -> SuporteTurnoViewModel {
+        SuporteTurnoViewModel(dados: ContextoSuporteTurno(turno: viewModel.turno), api: viewModel.api)
+    }
+
     private var botaoSuporte: some View {
         Button {
-            suporteModel = SuporteTurnoViewModel(
-                dados: ContextoSuporteTurno(turno: viewModel.turno),
-                api: viewModel.api
-            )
+            suporteModel = criarSuporte()
         } label: {
             Text(verbatim: TextosDoSuporte.botaoAjudaTurno)
         }
@@ -278,7 +279,7 @@ public struct TelaMeuTurno: View {
     private var avisosDaFila: some View {
         ForEach(viewModel.recusasDaFila) { recusa in
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                AvisoFrila(verbatim: TextosDaFila.texto(recusa), tom: .informativo)
+                AvisoFrila(verbatim: TextosDaFila.texto(recusa, lado: .profissional), tom: .informativo)
                     .accessibilityIdentifier("aviso-acao-recusada-\(recusa.tipo.rawValue)")
                 BotaoSecundario("Fechar") { Task { await viewModel.fecharAvisoDaFila(id: recusa.id) } }
                     .accessibilityIdentifier("fechar-aviso-acao-recusada-\(recusa.tipo.rawValue)")

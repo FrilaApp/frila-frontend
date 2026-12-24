@@ -364,7 +364,7 @@ private struct Cena {
         #expect(recusa.turnoID == turnoID)
         #expect(recusa.tipo == .cancelamentoPosicao)
         #expect(recusa.codigo == .posicaoNaoCancelavel)
-        #expect(TextosDaFila.texto(recusa) == TextosDoCancelamento.posicaoNaoCancelavel)
+        #expect(TextosDaFila.texto(recusa, lado: .contratante) == TextosDoCancelamento.posicaoNaoCancelavel)
 
         // 3. ViewModel carrega as recusas para exibição na tela
         let viewModel = AcompanhamentoViewModel(

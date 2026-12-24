@@ -46,6 +46,16 @@ private actor FilaDeAcoesMemoria: FilaDeAcoes {
         #expect(!MeuTurnoViewModel(turno: turnoCancelado, api: cancelado, relogio: RelogioFixo(agora)).podeCancelar)
     }
 
+    /// A casa confirmou a presença: Meu turno não oferece cancelar, mesmo sem a hora da chegada.
+    @Test func meuTurnoNaoOfereceCancelarComAPresencaConfirmada() async throws {
+        let api = ApiClienteEmMemoria(cenario: .turnoConfirmadoLonge, relogio: RelogioFixo(agora))
+        let guardado = try JSONSerialization.jsonObject(with: JSONEncoder().encode(try await turnoConfirmado(api)))
+        var campos = try #require(guardado as? [String: Any])
+        campos["verificacao"] = Verificacao.verificado.rawValue
+        let turno = try JSONDecoder().decode(Turno.self, from: JSONSerialization.data(withJSONObject: campos))
+        #expect(!MeuTurnoViewModel(turno: turno, api: api, relogio: RelogioFixo(agora)).podeCancelar)
+    }
+
     /// O turno com a vaga de outra origem, montado pelo formato do cache: o dublê de turno confirmado não cria vaga direta.
     private func turno(_ turno: Turno, comOrigem origem: OrigemVaga) throws -> Turno {
         let guardado = try JSONSerialization.jsonObject(with: JSONEncoder().encode(turno))

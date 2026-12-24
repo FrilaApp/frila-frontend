@@ -142,6 +142,8 @@ public protocol FilaDeAcoes: Sendable {
     func remover(id: UUID) async throws
     /// Guarda o aviso e tira a ação dos reenvios na mesma gravação.
     func recusar(_ acao: AcaoPendente, codigo: CodigoErroAPI) async throws
+    /// O mesmo, com o erro inteiro: do detalhe, o aviso guarda só se foi a presença que impediu o cancelamento.
+    func recusar(_ acao: AcaoPendente, erro: ErroDaApi) async throws
     func recusadas() async throws -> [AcaoRecusada]
     /// A reconciliação precisa saber da recusa mesmo depois de fechar o aviso.
     func recusadas(incluirReconhecidas: Bool) async throws -> [AcaoRecusada]
@@ -150,6 +152,10 @@ public protocol FilaDeAcoes: Sendable {
     /// Fecha somente o aviso; o ID continua impedido de voltar aos reenvios.
     func reconhecerRecusa(id: UUID) async throws
     func limpar() async throws
+}
+
+public extension FilaDeAcoes {
+    func recusar(_ acao: AcaoPendente, erro: ErroDaApi) async throws { try await recusar(acao, codigo: erro.codigo) }
 }
 
 public extension FilaDeAcoes {
@@ -173,10 +179,12 @@ public struct AcaoRecusada: Codable, Equatable, Identifiable, Sendable {
     public let estabelecimentoID: UUID?
     public let contaID: UUID?
     public let codigo: CodigoErroAPI
+    /// O cancelamento foi recusado porque a pessoa já estava lá (`presenca_confirmada`). Ausente no JSON anterior.
+    public let presencaImpediu: Bool?
     /// Ausente no JSON anterior: o aviso ainda deve aparecer.
     public private(set) var avisoReconhecido: Bool?
 
-    public init(acao: AcaoPendente, codigo: CodigoErroAPI) {
+    public init(acao: AcaoPendente, codigo: CodigoErroAPI, presencaImpediu: Bool? = nil) {
         id = acao.id
         tipo = acao.tipo
         turnoID = acao.turnoID
@@ -184,6 +192,7 @@ public struct AcaoRecusada: Codable, Equatable, Identifiable, Sendable {
         estabelecimentoID = acao.publicacao?.estabelecimentoID
         contaID = acao.contaID
         self.codigo = codigo
+        self.presencaImpediu = presencaImpediu
     }
 
     public func comAvisoReconhecido() -> AcaoRecusada {

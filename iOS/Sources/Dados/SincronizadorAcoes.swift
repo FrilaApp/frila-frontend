@@ -93,7 +93,7 @@ public actor SincronizadorAcoes {
                 // Sem o registro persistido, a ação continua para não perder o aviso da recusa.
                 if await recusaDefinitiva(erro, acao: acao) {
                     do {
-                        try await fila.recusar(acao, codigo: erro.codigo)
+                        try await fila.recusar(acao, erro: erro)
                         if acao.tipo == .cancelamentoPosicao || acao.tipo == .cancelamentoVaga {
                             NotificationCenter.default.post(name: .filaDeAcoesAtualizada, object: nil)
                         }

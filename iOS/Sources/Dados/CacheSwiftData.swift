@@ -338,11 +338,15 @@ public actor ArmazenamentoSwiftData: CacheLocal, FilaDeAcoes, FilaDeTelemetria {
     }
 
     public func recusar(_ acao: AcaoPendente, codigo: CodigoErroAPI) throws {
+        try recusar(acao, erro: ErroDaApi(codigo: codigo))
+    }
+
+    public func recusar(_ acao: AcaoPendente, erro: ErroDaApi) throws {
         let id = acao.id
         // Se a sessão foi encerrada durante o envio, a limpeza já retirou a ação: não recria o aviso.
         guard try modelContext.fetch(FetchDescriptor<AcaoPendentePersistida>(predicate: #Predicate { $0.id == id })).first != nil else { return }
         do {
-            let registro = AcaoRecusada(acao: acao, codigo: codigo)
+            let registro = AcaoRecusada(acao: acao, codigo: erro.codigo, presencaImpediu: erro.presencaImpedeCancelar ? true : nil)
             modelContext.insert(AcaoRecusadaPersistida(id: id, conteudo: try JSONEncoder().encode(registro)))
             try modelContext.delete(model: AcaoPendentePersistida.self, where: #Predicate { $0.id == id })
             try modelContext.save()

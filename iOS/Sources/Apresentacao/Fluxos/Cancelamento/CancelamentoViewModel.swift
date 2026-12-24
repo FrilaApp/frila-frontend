@@ -63,11 +63,18 @@ public enum DesfechoDoCancelamento: Equatable, Sendable {
     case naFila
 }
 
+/// O servidor disse que não cancela mais, e tentar de novo não muda: o texto e, quando existe, a linha de ajuda.
+public struct RecusaDoCancelamento: Equatable, Sendable {
+    public let texto: String
+    public let ajuda: String?
+}
+
 public enum EstadoDoCancelamento: Equatable, Sendable {
     case pronto
     case enviando
     case concluido(DesfechoDoCancelamento)
     case falha(String)
+    case recusado(RecusaDoCancelamento)
 }
 
 /// A folha de cancelamento dos dois lados (#20, RN12, UC08): pede o motivo, avisa o efeito pela
@@ -91,6 +98,8 @@ public final class CancelamentoViewModel: Identifiable {
     private let telemetria: RegistradorDeTelemetria?
     private let executar: @Sendable (String) async throws -> DesfechoDoCancelamento
     private let aoConcluir: @MainActor (DesfechoDoCancelamento) -> Void
+    /// A tela de baixo estava velha: ela relê e para de oferecer o cancelamento.
+    private let aoRecusar: @MainActor () -> Void
     private var jaEmitiuEnfileiramento = false
 
     /// RN12: cancelamento do profissional a menos de 24 horas do início conta como falta.
@@ -105,8 +114,10 @@ public final class CancelamentoViewModel: Identifiable {
         executar: @escaping @Sendable (String) async throws -> DesfechoDoCancelamento,
         aoConcluir: @escaping @MainActor (DesfechoDoCancelamento) -> Void = { _ in },
         telemetria: RegistradorDeTelemetria? = nil,
-        origem: OrigemVaga? = nil
+        origem: OrigemVaga? = nil,
+        aoRecusar: @escaping @MainActor () -> Void = {}
     ) {
+        self.aoRecusar = aoRecusar
         self.origem = origem
         self.lado = lado
         self.alvo = alvo
@@ -129,14 +140,15 @@ public final class CancelamentoViewModel: Identifiable {
         fila: (any FilaDeAcoes)? = nil,
         aoConcluir: @escaping @MainActor (DesfechoDoCancelamento) -> Void = { _ in },
         telemetria: RegistradorDeTelemetria? = nil,
-        origem: OrigemVaga? = nil
+        origem: OrigemVaga? = nil,
+        aoRecusar: @escaping @MainActor () -> Void = {}
     ) {
         self.init(
             lado: lado, alvo: .posicao(id: posicaoID, turnoID: turnoID), periodo: periodo, relogio: relogio, fila: fila,
             executar: { .posicao(try await api.cancelarPosicao(id: posicaoID, motivo: $0)) },
             aoConcluir: aoConcluir,
             telemetria: telemetria ?? RegistradorDeTelemetria(api: api),
-            origem: origem
+            origem: origem, aoRecusar: aoRecusar
         )
     }
 
@@ -205,7 +217,7 @@ public final class CancelamentoViewModel: Identifiable {
     public var podeConfirmar: Bool {
         switch estado {
         case .pronto, .falha: motivoCompleto != nil
-        case .enviando, .concluido: false
+        case .enviando, .concluido, .recusado: false
         }
     }
 
@@ -221,7 +233,12 @@ public final class CancelamentoViewModel: Identifiable {
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
             await guardarNaFila(motivoCompleto)
         } catch let erro as ErroDaApi {
-            estado = .falha(TextosDoCancelamento.falha(erro))
+            if let recusa = TextosDoCancelamento.recusa(erro, lado: lado, daVaga: alvo.tipoDaAcao == .cancelamentoVaga) {
+                estado = .recusado(recusa)
+                aoRecusar()
+            } else {
+                estado = .falha(TextosDoCancelamento.falha(erro))
+            }
         } catch {
             estado = .falha(TextosDoCancelamento.falhaGenerica)
         }

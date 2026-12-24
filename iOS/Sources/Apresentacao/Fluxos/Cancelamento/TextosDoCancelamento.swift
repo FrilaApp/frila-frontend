@@ -54,7 +54,13 @@ enum TextosDoCancelamento {
     static let falhaAoGuardar = String(localized: "Sem conexão, e não foi possível guardar o cancelamento neste aparelho. Tente de novo.", bundle: bundleApresentacao)
     static let falhaGenerica = String(localized: "Não foi possível cancelar. Tente de novo.", bundle: bundleApresentacao)
     static let posicaoNaoCancelavel = String(localized: "Esta posição não pode mais ser cancelada. Atualize a tela para ver como ela está.", bundle: bundleApresentacao)
-    static let vagaJaFechada = String(localized: "Esta vaga já foi cancelada ou encerrada.", bundle: bundleApresentacao)
+    static let vagaJaFechada = String(localized: "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.", bundle: bundleApresentacao)
+    // Textos do jurídico, palavra por palavra: a presença foi confirmada ou a saída foi registrada.
+    static let presencaImpedeProfissional = String(localized: "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.", bundle: bundleApresentacao)
+    static let presencaImpedeCasa = String(localized: "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Em caso de perigo, ligue 190.", bundle: bundleApresentacao)
+    static let presencaImpedeVaga = String(localized: "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada.", bundle: bundleApresentacao)
+    /// O nome entre aspas é o do botão `TextosDoSuporte.botaoAjudaTurno`.
+    static let ajudaNaRecusa = String(localized: "Se houve um problema, toque em \"Ajuda no turno\".", bundle: bundleApresentacao)
     // Provisório, até o texto final do #20: o filtro de termos da diretriz 1.2 recusou o motivo
     // (`422 campo_invalido`, `details: motivo`). Mandar de novo não adianta; é preciso reescrever.
     static let motivoRecusado = String(localized: "O motivo tem termos que o Frila não aceita. Reescreva com outras palavras e confirme de novo.", bundle: bundleApresentacao)
@@ -115,6 +121,15 @@ enum TextosDoCancelamento {
         case .vaga: vagaCancelada
         case .naFila: naFila
         }
+    }
+
+    /// A recusa que não muda tentando de novo; `nil` nas outras falhas.
+    static func recusa(_ erro: ErroDaApi, lado: LadoDoCancelamento, daVaga: Bool) -> RecusaDoCancelamento? {
+        if erro.presencaImpedeCancelar {
+            if daVaga { return RecusaDoCancelamento(texto: presencaImpedeVaga, ajuda: nil) }
+            return RecusaDoCancelamento(texto: lado == .profissional ? presencaImpedeProfissional : presencaImpedeCasa, ajuda: ajudaNaRecusa)
+        }
+        return daVaga && erro.codigo == .vagaEncerrada ? RecusaDoCancelamento(texto: vagaJaFechada, ajuda: nil) : nil
     }
 
     static func falha(_ erro: ErroDaApi) -> String {

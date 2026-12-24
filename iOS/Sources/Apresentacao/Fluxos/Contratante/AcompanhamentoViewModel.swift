@@ -391,15 +391,18 @@ public final class AcompanhamentoViewModel {
     // MARK: Cancelamento (#20)
 
     /// Só a posição confirmada, antes do fim previsto, e sem cancelamento já na fila deste
-    /// aparelho. Depois do início ainda pode: a folha avisa que o turno fica descoberto.
+    /// aparelho. Depois do início ainda pode: a folha avisa que o turno fica descoberto. Com a presença confirmada, não: o
+    /// servidor recusa (0.2.136).
     public func podeCancelar(_ turno: TurnoAcompanhado) -> Bool {
-        turno.posicao.estado == .confirmada && turno.vaga.periodo.fim > agora()
+        turno.posicao.estado == .confirmada && turno.posicao.verificacao != .verificado && turno.vaga.periodo.fim > agora()
             && !recusadas.contains(turno.id) && !cancelamentosNaFila.contains(turno.posicao.id)
     }
 
-    /// A vaga que ainda não fechou: nem cancelada, nem encerrada, nem com o início já passado (RN12).
+    /// A vaga que ainda não fechou: nem cancelada, nem encerrada, nem com o início já passado (RN12), e sem ninguém com a
+    /// presença confirmada (0.2.137).
     public func podeCancelarVaga(_ vaga: VagaNoPainel) -> Bool {
         vaga.estado != .cancelada && vaga.estado != .encerrada && vaga.vaga.periodo.inicio > agora()
+            && !vaga.posicoes.contains { $0.estado != .cancelada && $0.verificacao == .verificado }
             && !cancelamentosNaFila.contains(vaga.vaga.id)
     }
 
@@ -413,7 +416,7 @@ public final class AcompanhamentoViewModel {
             relogio: RelogioDaFuncao(funcao: agora), fila: fila,
             executar: { .posicao(try await chamada(posicaoID, $0)) },
             aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: posicaoID, vagaID: turno.vaga.id) },
-            origem: turno.vaga.origem
+            origem: turno.vaga.origem, aoRecusar: relerDepoisDaRecusaDoCancelamento
         )
     }
 
@@ -425,8 +428,13 @@ public final class AcompanhamentoViewModel {
         return CancelamentoViewModel(
             lado: .contratante, alvo: .vaga(id: vagaID), periodo: vaga.vaga.periodo, relogio: RelogioDaFuncao(funcao: agora), fila: fila,
             executar: { .vaga(try await chamada(vagaID, $0)) },
-            aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: vagaID, vagaID: vagaID) }
+            aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho, alvoID: vagaID, vagaID: vagaID) },
+            aoRecusar: relerDepoisDaRecusaDoCancelamento
         )
+    }
+
+    private var relerDepoisDaRecusaDoCancelamento: @MainActor () -> Void {
+        { [weak self] in self?.releituraAposCancelamento = Task { await self?.lerPainel(registrandoFalha: false) } }
     }
 
     /// O que a folha devolveu entra no painel da tela na hora; a releitura só confirma. Sem rede, a

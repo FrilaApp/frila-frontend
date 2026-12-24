@@ -1,6 +1,61 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada."
+          }
+        }
+      }
+    },
+    "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190."
+          }
+        }
+      }
+    },
+    "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Em caso de perigo, ligue 190.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Em caso de perigo, ligue 190."
+          }
+        }
+      }
+    },
+    "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada."
+          }
+        }
+      }
+    },
+    "Se houve um problema, toque em \"Ajuda no turno\".": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houve um problema, toque em \"Ajuda no turno\"."
+          }
+        }
+      }
+    },
     "A casa vê o motivo que você escolher e o que você escrever. Se for assédio, ameaça ou medo, escolha \"Imprevisto pessoal\", não escreva detalhes e conte o caso em Denunciar.": {
       "extractionState": "manual",
       "localizations": {

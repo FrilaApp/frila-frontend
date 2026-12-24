@@ -57,7 +57,7 @@ public final class MeuTurnoViewModel {
     public var podeCancelar: Bool {
         guard permiteAcoesDoTurno, !cancelamentoNaFila else { return false }
         guard turno.estado == nil || turno.estado == .confirmada else { return false }
-        guard !temCheckin else { return false }
+        guard !temCheckin, verificacaoDaPresenca != .verificado, turno.checkout == nil else { return false }
         return turno.vaga.periodo.fim > relogio.agora
     }
 
@@ -284,7 +284,8 @@ public final class MeuTurnoViewModel {
             lado: .profissional, posicaoID: turno.posicaoID, turnoID: turno.id, periodo: turno.vaga.periodo,
             api: api, relogio: relogio, fila: filaDeAcoes,
             aoConcluir: { [weak self] desfecho in self?.aplicar(desfecho) },
-            origem: turno.vaga.origem
+            origem: turno.vaga.origem,
+            aoRecusar: { [weak self] in Task { await self?.atualizar() } }
         )
     }
 

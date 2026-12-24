@@ -865,6 +865,19 @@ struct AcompanhamentoViewModelTests {
         #expect(!vm.podeCancelarVaga(vaga))
     }
 
+    @Test("Com a presença confirmada, a casa não vê cancelar a pessoa nem a vaga, mesmo antes do início",
+          arguments: [Verificacao.pendente, .verificado])
+    func presencaConfirmadaEscondeOCancelamento(verificacao: Verificacao) throws {
+        let vm = AcompanhamentoViewModel(
+            buscarPainel: { throw ErroDaApi(codigo: .semRede) }, confirmar: { _ in PainelDeTeste.confirmado },
+            reabrir: { _ in PainelDeTeste.reaberto }, agora: { agoraDoTeste }
+        )
+        let vaga = try PainelDeTeste.vaga(inicioEm: 30 * minuto, posicoes: [PainelDeTeste.posicao(verificacao: verificacao)])
+        let turno = TurnoAcompanhado(vaga: vaga.vaga, posicao: vaga.posicoes[0])
+        #expect(vm.podeCancelar(turno) == (verificacao == .pendente))
+        #expect(vm.podeCancelarVaga(vaga) == (verificacao == .pendente))
+    }
+
     @Test("podeCancelarVaga no instante exato do início da vaga retorna falso")
     func podeCancelarVagaNoInstanteExatoDoInicioRetornaFalso() async throws {
         let painel = try PainelDeTeste.painel()
@@ -1251,7 +1264,7 @@ struct AvaliacaoDoContratanteTests {
     @Test("Atualização da fila offline no turno do contratante recarrega cancelamentos e recusas")
     func atualizacaoDaFilaRecarregaCancelamentosERecusas() async throws {
         let fila = FilaDeTesteAcompanhamento()
-        let turno = try turnoEncerrado(estado: .confirmada, fimHaHoras: -2)
+        let turno = try turnoEncerrado(estado: .confirmada, verificacao: .pendente, fimHaHoras: -2)
         let vm = AcompanhamentoViewModel(
             buscarPainel: { Painel(estabelecimentoID: PainelDeTeste.casa, vagas: [VagaNoPainel(vaga: turno.vaga, modo: .urgencia, estado: .publicada, alertaVagaVazia: false, candidatosPendentes: 0, posicoes: [turno.posicao])], checkinsPendentes: []) },
             confirmar: { _ in PainelDeTeste.confirmado },

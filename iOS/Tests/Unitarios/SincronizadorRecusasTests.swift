@@ -88,10 +88,36 @@ struct SincronizadorRecusasTests {
         #expect(try await fila.pendentes().isEmpty)
         let recusa = try #require(try await fila.recusadas().first)
         #expect(try await fila.recusadas() == [AcaoRecusada(acao: acao, codigo: codigo)])
-        #expect(TextosDaFila.texto(recusa) == TextosDoCancelamento.falha(ErroDaApi(codigo: codigo)))
+        let texto = tipo == .cancelamentoVaga && codigo == .vagaEncerrada ? TextosDoCancelamento.vagaJaFechada : TextosDoCancelamento.falha(ErroDaApi(codigo: codigo))
+        #expect(TextosDaFila.texto(recusa, lado: .contratante) == texto)
         if tipo == .cancelamentoVaga {
             #expect(recusa.vagaID == acao.alvoID)
         }
+    }
+
+    /// O cancelamento guardado sem internet chega depois de a presença ser confirmada: o aviso traz a frase de segurança.
+    @Test("Recusa pela presença, vinda da fila, diz o motivo e onde pedir ajuda")
+    func cancelamentoDaFilaRecusadoPelaPresenca() async throws {
+        let api = ApiCancelamentoRecusado(erro: ErroDaApi(codigo: .posicaoNaoCancelavel, detalhes: "presenca_confirmada"))
+        let conta = try await api.minhaConta()
+        let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
+        try await fila.enfileirar(AcaoPendente(tipo: .cancelamentoPosicao, turnoID: UUID(), contaID: conta.id,
+            instanteDoToque: .now, chave: UUID(), alvoID: UUID(), motivo: "Imprevisto pessoal"))
+        await SincronizadorAcoes(fila: fila, api: api).sincronizar()
+        let recusa = try #require(try await fila.recusadas().first)
+        #expect(TextosDaFila.texto(recusa, lado: .profissional)
+            == "\(TextosDoCancelamento.presencaImpedeProfissional) Se houve um problema, toque em \"Ajuda no turno\".")
+        #expect(TextosDaFila.texto(recusa, lado: .contratante).hasPrefix(TextosDoCancelamento.presencaImpedeCasa))
+    }
+
+    /// O aviso gravado por uma versão anterior não traz o campo novo e continua legível.
+    @Test("Recusa gravada antes do campo da presença ainda se lê")
+    func recusaAntiga() throws {
+        let acao = AcaoPendente(tipo: .cancelamentoPosicao, turnoID: UUID(), instanteDoToque: .now, chave: UUID(), alvoID: UUID(), motivo: "Imprevisto pessoal")
+        let gravado = try JSONEncoder().encode(AcaoRecusada(acao: acao, codigo: .posicaoNaoCancelavel))
+        #expect(!String(decoding: gravado, as: UTF8.self).contains("presencaImpediu"))
+        let lida = try JSONDecoder().decode(AcaoRecusada.self, from: gravado)
+        #expect(TextosDaFila.texto(lida, lado: .profissional) == TextosDoCancelamento.posicaoNaoCancelavel)
     }
 
     @Test("200 no reenvio de cancelamento perdido conclui sem recusa",

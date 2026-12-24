@@ -315,7 +315,7 @@ struct TelaTurnoDoContratante: View {
             Task { await viewModel.carregarDaFila(para: turnoID) }
         }
         .sheet(item: $cancelamento) { folha in
-            FolhaDeCancelamento(viewModel: folha) { cancelamento = nil }
+            FolhaDeCancelamento(viewModel: folha, ajuda: { viewModel.turno(turnoID: turnoID).map(criarSuporte) }) { cancelamento = nil }
         }
         .sheet(item: $suporteModel) { model in
             FolhaSuporteTurno(viewModel: model)
@@ -352,7 +352,7 @@ struct TelaTurnoDoContratante: View {
         if !recusas.isEmpty {
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 ForEach(recusas) { recusa in
-                    AvisoFrila(verbatim: TextosDaFila.texto(recusa), tom: .informativo)
+                    AvisoFrila(verbatim: TextosDaFila.texto(recusa, lado: .contratante), tom: .informativo)
                         .accessibilityIdentifier("aviso-acao-recusada-\(recusa.tipo.rawValue)")
                     BotaoSecundario("Fechar") { Task { await viewModel.fecharAvisoDaFila(id: recusa.id) } }
                         .accessibilityIdentifier("fechar-aviso-acao-recusada-\(recusa.tipo.rawValue)")
@@ -617,6 +617,10 @@ struct TelaTurnoDoContratante: View {
 
     // MARK: - Ações de risco e de suporte (#21, #39)
 
+    private func criarSuporte(_ turno: TurnoAcompanhado) -> SuporteTurnoViewModel {
+        SuporteTurnoViewModel(dados: ContextoSuporteTurno(turnoAcompanhado: turno), api: api)
+    }
+
     /// No fim da tela, discretas e uma por linha (DESIGN.md, "Ações de risco ou suporte ficam no fim").
     private func acoesDeRiscoESuporte(_ turno: TurnoAcompanhado) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -628,10 +632,7 @@ struct TelaTurnoDoContratante: View {
                 .accessibilityIdentifier("cancelar-posicao-\(turno.posicao.id)")
             }
             Button {
-                suporteModel = SuporteTurnoViewModel(
-                    dados: ContextoSuporteTurno(turnoAcompanhado: turno),
-                    api: api
-                )
+                suporteModel = criarSuporte(turno)
             } label: {
                 Text(verbatim: TextosDoSuporte.botaoAjudaTurno)
             }

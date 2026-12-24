@@ -312,15 +312,13 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["etiqueta-bloqueio-\(posicaoID)"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(app.descendants(matching: .any)["turno-do-contratante"].exists)
 
-        // Volta ao detalhe da vaga: a posição confirmada continua inteira (acompanhar e cancelar)
+        // Volta ao detalhe da vaga: a posição confirmada continua inteira
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.descendants(matching: .any)["detalhe-vaga-contratante"].waitForExistence(timeout: Espera.aparecer))
         let botaoAcompanharVolta = app.buttons["acompanhar-turno-\(turnoID)"]
         trazerParaATela(botaoAcompanharVolta, em: app)
         XCTAssertTrue(botaoAcompanharVolta.exists)
-        let botaoCancelar = app.buttons["cancelar-posicao-\(posicaoID)"]
-        trazerParaATela(botaoCancelar, em: app)
-        XCTAssertTrue(botaoCancelar.exists)
+        XCTAssertFalse(app.buttons["cancelar-posicao-\(posicaoID)"].exists, "com a presença confirmada, não se cancela")
         XCTAssertTrue(app.staticTexts["etiqueta-bloqueio-\(posicaoID)"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["posicao-bloqueada-\(posicaoID)"].exists)
 

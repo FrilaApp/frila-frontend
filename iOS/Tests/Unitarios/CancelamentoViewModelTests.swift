@@ -275,7 +275,35 @@ private final class ChamadaEspiada: @unchecked Sendable {
         let (vaga, _) = try modelo(lado: .contratante, alvo: .vaga(id: UUID()), inicioEm: 30, resposta: .failure(ErroDaApi(codigo: .vagaEncerrada)))
         vaga.motivo = .movimentoMenor
         await vaga.confirmar()
-        #expect(vaga.estado == .falha(TextosDoCancelamento.vagaJaFechada))
+        #expect(vaga.estado == .recusado(RecusaDoCancelamento(
+            texto: "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.", ajuda: nil)))
+        #expect(!vaga.podeConfirmar)
+    }
+
+    /// Textos do jurídico, palavra por palavra. A folha não oferece tentar de novo e avisa a tela de baixo, que relê.
+    @Test func comAPresencaConfirmadaCadaLadoLeOSeuTexto() async throws {
+        let ajuda = "Se houve um problema, toque em \"Ajuda no turno\"."
+        #expect(ajuda.contains("\"\(TextosDoSuporte.botaoAjudaTurno)\""))
+        let casos: [(LadoDoCancelamento, AlvoDoCancelamento, RecusaDoCancelamento)] = [
+            (.profissional, .posicao(id: posicaoID, turnoID: turnoID), RecusaDoCancelamento(
+                texto: "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.", ajuda: ajuda)),
+            (.contratante, .posicao(id: posicaoID, turnoID: turnoID), RecusaDoCancelamento(
+                texto: "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Em caso de perigo, ligue 190.", ajuda: ajuda)),
+            (.contratante, .vaga(id: UUID()), RecusaDoCancelamento(
+                texto: "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada.", ajuda: nil))
+        ]
+        for (lado, alvo, esperada) in casos {
+            var avisos = 0
+            let folha = CancelamentoViewModel(
+                lado: lado, alvo: alvo, periodo: try periodo(inicioEm: 1), relogio: RelogioFixo(agora),
+                executar: { _ in throw ErroDaApi(codigo: .posicaoNaoCancelavel, detalhes: "presenca_confirmada") },
+                aoRecusar: { avisos += 1 })
+            folha.motivo = folha.motivos.first
+            await folha.confirmar()
+            #expect(folha.estado == .recusado(esperada))
+            #expect(!folha.podeConfirmar)
+            #expect(avisos == 1)
+        }
     }
 
     @Test func motivoRecusadoPeloFiltroPedeParaReescrever() async throws {

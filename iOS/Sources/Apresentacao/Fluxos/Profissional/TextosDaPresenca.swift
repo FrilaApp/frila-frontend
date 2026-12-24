@@ -91,9 +91,14 @@ extension TextosDoProfissional {
 
 // Textos provisórios para validação pelo Cauê.
 enum TextosDaFila {
-    static func texto(_ recusa: AcaoRecusada) -> String {
+    /// `lado` é o de quem lê: a recusa do cancelamento tem um texto para cada um.
+    static func texto(_ recusa: AcaoRecusada, lado: LadoDoCancelamento) -> String {
         if recusa.tipo == .cancelamentoPosicao || recusa.tipo == .cancelamentoVaga {
-            return TextosDoCancelamento.falha(ErroDaApi(codigo: recusa.codigo))
+            let erro = ErroDaApi(codigo: recusa.codigo, detalhes: recusa.presencaImpediu == true ? "presenca_confirmada" : nil)
+            if let definitiva = TextosDoCancelamento.recusa(erro, lado: lado, daVaga: recusa.tipo == .cancelamentoVaga) {
+                return [definitiva.texto, definitiva.ajuda].compactMap(\.self).joined(separator: " ")
+            }
+            return TextosDoCancelamento.falha(erro)
         }
         return texto(recusa.tipo)
     }

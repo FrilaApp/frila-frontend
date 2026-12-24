@@ -112,6 +112,10 @@ public extension ErroDaApi {
         codigo == .termosPendentes || (codigo == .semPermissao && detalhes == CodigoErroAPI.termosPendentes.rawValue)
     }
 
+    /// `409 posicao_nao_cancelavel` com `details: presenca_confirmada` (0.2.136): a presença foi confirmada ou a saída foi
+    /// registrada, no turno ou, ao cancelar a vaga inteira (0.2.137), em qualquer turno dela.
+    var presencaImpedeCancelar: Bool { codigo == .posicaoNaoCancelavel && detalhes == "presenca_confirmada" }
+
     /// O `vaga_id` do trabalho que a casa já tem aberto, no `409 trabalho_ja_aberto` (0.2.95); `nil` em outro erro
     /// ou quando `details` não traz um uuid.
     var vagaDoTrabalhoAberto: UUID? {

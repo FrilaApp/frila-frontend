@@ -7,12 +7,16 @@ import SwiftUI
 /// primário (em conferência até haver motivo) e o "Voltar", o secundário. Sem vermelho: a consequência vem escrita.
 public struct FolhaDeCancelamento: View {
     @Bindable private var viewModel: CancelamentoViewModel
+    private let ajuda: (() -> SuporteTurnoViewModel?)?
     private let fechar: () -> Void
+    @State private var suporte: SuporteTurnoViewModel?
     @FocusState private var focoNosDetalhes: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    public init(viewModel: CancelamentoViewModel, fechar: @escaping () -> Void) {
+    /// `ajuda` cria o pedido de ajuda deste turno, que a recusa oferece.
+    public init(viewModel: CancelamentoViewModel, ajuda: (() -> SuporteTurnoViewModel?)? = nil, fechar: @escaping () -> Void) {
         self.viewModel = viewModel
+        self.ajuda = ajuda
         self.fechar = fechar
     }
 
@@ -30,6 +34,8 @@ public struct FolhaDeCancelamento: View {
                         formulario
                     case let .concluido(desfecho):
                         desfechoView(desfecho)
+                    case let .recusado(recusa):
+                        recusaView(recusa)
                     }
                     if dynamicTypeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: FrilaEspaco.item) { rodape }
@@ -60,6 +66,7 @@ public struct FolhaDeCancelamento: View {
         .frilaKeyboardDismissScope()
         .accessibilityIdentifier("folha-de-cancelamento")
         .interactiveDismissDisabled(viewModel.estado == .enviando)
+        .sheet(item: $suporte) { FolhaSuporteTurno(viewModel: $0) }
     }
 
     @ViewBuilder private var formulario: some View {
@@ -137,7 +144,7 @@ public struct FolhaDeCancelamento: View {
             BotaoSecundario(verbatim: TextosDoCancelamento.voltar, acao: fechar)
                 .disabled(viewModel.estado == .enviando)
                 .accessibilityIdentifier("voltar-do-cancelamento")
-        case .concluido:
+        case .concluido, .recusado:
             BotaoPrimario(verbatim: TextosDoCancelamento.fechar, acao: fechar)
                 .accessibilityIdentifier("fechar-cancelamento")
         }
@@ -151,6 +158,23 @@ public struct FolhaDeCancelamento: View {
         }
         .accessibilityValue(FrilaAcessibilidade.textoSelecao(selecionado: escolhido))
         .accessibilityIdentifier("motivo-\(motivo.rawValue)")
+    }
+
+    /// No lugar do formulário: não há o que tentar de novo. A ajuda vem junto, com o mesmo nome do botão da tela do turno.
+    @ViewBuilder private func recusaView(_ recusa: RecusaDoCancelamento) -> some View {
+        AvisoFrila(verbatim: recusa.texto, tom: .alerta)
+            .accessibilityIdentifier("recusa-do-cancelamento")
+        if let linha = recusa.ajuda {
+            Text(verbatim: linha)
+                .font(FrilaTipo.corpo)
+                .foregroundStyle(FrilaCor.texto)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ajuda-na-recusa")
+            if let ajuda {
+                BotaoSecundario(verbatim: TextosDoSuporte.botaoAjudaTurno) { suporte = ajuda() }
+                    .accessibilityIdentifier("botao-ajuda-na-recusa")
+            }
+        }
     }
 
     @ViewBuilder private func desfechoView(_ desfecho: DesfechoDoCancelamento) -> some View {
