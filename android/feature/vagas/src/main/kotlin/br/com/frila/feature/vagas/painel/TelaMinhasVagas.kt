@@ -52,6 +52,7 @@ import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.regra.enderecoNaTela
 import br.com.frila.feature.vagas.publicacao.formatarData
 import br.com.frila.feature.vagas.escala.TextosEscala
 import br.com.frila.feature.vagas.publicacao.formatarHora
@@ -333,7 +334,7 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas, recusa: R
                 periodo(item.inicio, item.fim).takeIf { it.isNotBlank() }?.let {
                     FrilaLinhaDeDado(icone = Icons.Default.DateRange, valor = it)
                 }
-                FrilaLinhaDeDado(icone = Icons.Default.Place, valor = item.local)
+                FrilaLinhaDeDado(icone = Icons.Default.Place, valor = enderecoNaTela(item.local))
                 FrilaLinhaDeDado(
                     icone = Icons.Default.Person,
                     valor = "${posicoes(item.totalPosicoes)} · ${confirmadas(item.confirmadas, item.totalPosicoes)}",

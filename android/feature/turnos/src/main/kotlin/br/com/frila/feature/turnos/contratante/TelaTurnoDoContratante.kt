@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
+import br.com.frila.core.dominio.regra.enderecoNaTela
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
@@ -411,7 +412,7 @@ private fun CartaoDeStatus(estado: EstadoTurnoDoContratante) {
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
                 Text(text = contexto.funcao, style = FrilaTipo.nome, color = FrilaTema.cores.tinta)
                 horario(contexto.inicio, contexto.fim)?.let { Text(text = it, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) }
-                Text(text = contexto.local, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
+                Text(text = enderecoNaTela(contexto.local), style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
             }
             if (etapa.atual != null) Spacer(Modifier.height(FrilaEspacamento.item))
             if (etapa.atual != null) LinhaDeEtapas(
