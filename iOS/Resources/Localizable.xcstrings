@@ -17413,16 +17413,6 @@
         }
       }
     },
-    "Esqueci minha senha": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esqueci minha senha"
-          }
-        }
-      }
-    },
     "Criar conta": {
       "localizations": {
         "pt-BR": {

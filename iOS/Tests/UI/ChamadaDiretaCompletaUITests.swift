@@ -33,9 +33,41 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
             var altura = app.windows.firstMatch.frame.height
             let rodape = app.buttons["aceitar-chamada"]
             if rodape.exists, elemento.identifier != "aceitar-chamada", elemento.identifier != "recusar-chamada" { altura = min(altura, rodape.frame.minY - 16 + 40) }
+            // O toque com a rolagem ainda andando só a freia: o elemento só vale parado, e no lugar.
+            if elemento.exists { esperarParar(elemento) }
             if elemento.exists, elemento.isHittable, elemento.frame.minY > 100, elemento.frame.maxY < altura - 40 { return }
             if elemento.exists, elemento.frame.minY <= 100 { app.swipeDown() } else { app.swipeUp() }
         }
+    }
+
+    /// Dois quadros iguais seguidos: a rolagem parou.
+    private func esperarParar(_ elemento: XCUIElement) {
+        var anterior = CGRect.null
+        for _ in 0..<20 {
+            let quadro = elemento.frame
+            if quadro == anterior { return }
+            anterior = quadro
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+    }
+
+    /// Liga a chave e confere que ligou. Com a letra máxima a linha pode ser mais alta que a tela: vale o meio dela à vista.
+    private func ligar(_ chave: XCUIElement, em app: XCUIApplication) {
+        XCTAssertTrue(chave.waitForExistence(timeout: 5))
+        let altura = app.windows.firstMatch.frame.height
+        for _ in 0..<20 where chave.value as? String != "1" {
+            esperarParar(chave)
+            let distancia = chave.frame.midY - altura / 2
+            if abs(distancia) < altura / 2 - 130 {
+                chave.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            } else {
+                let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                let passo = max(-200, min(200, distancia))
+                de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: -passo)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+        }
+        XCTAssertEqual(chave.value as? String, "1", "a chave ligou: \(chave.frame)")
     }
 
     private func abrirAcompanhar(vaga: String, em app: XCUIApplication) {
@@ -195,8 +227,7 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         let ok = app.buttons.matching(NSPredicate(format: "label ==[c] 'ok'")).firstMatch
         if ok.exists { ok.tap() }
         let total = app.switches["confirmar-total-chamada"]
-        rolarAte(total, em: app)
-        total.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        ligar(total, em: app)
         let enviar = app.buttons["enviar-chamada"]
         rolarAte(enviar, em: app)
         XCTAssertTrue(enviar.isEnabled, "com valor e total confirmado, a chamada sai")
@@ -259,8 +290,7 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         let ok = app.buttons.matching(NSPredicate(format: "label ==[c] 'ok'")).firstMatch
         if ok.exists { ok.tap() }
         let total = app.switches["confirmar-total-chamada"]
-        rolarAte(total, em: app)
-        total.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        ligar(total, em: app)
         let enviar = app.buttons["enviar-chamada"]
         rolarAte(enviar, em: app)
         XCTAssertTrue(enviar.isEnabled, "com valor e total confirmado, a chamada sai")
@@ -299,8 +329,7 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         try auditarSo("aviso-valor-chamada", em: app)
 
         let total = app.switches["confirmar-total-chamada"]
-        rolarAte(total, em: app)
-        total.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        ligar(total, em: app)
         let enviar = app.buttons["enviar-chamada"]
         rolarAte(enviar, em: app)
         XCTAssertTrue(enviar.isEnabled, "com o aviso na tela, o Enviar segue ligado")
