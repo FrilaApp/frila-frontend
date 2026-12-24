@@ -4,6 +4,8 @@ package br.com.frila.feature.turnos.contratante
 object TextosTurnoDoContratante {
     const val TITULO = "Turno"
     const val ROTULO_VOLTAR = "Voltar"
+    /** O aviso do celular abriu o turno de outra casa da conta. */
+    const val TURNO_DE_OUTRA_CASA = "Este turno é de %s, outra casa da sua conta."
     const val PROFISSIONAL = "Profissional"
     const val SEM_PROFISSIONAL = "Posição sem profissional confirmado."
     const val FUNCOES = "Funções: %s"

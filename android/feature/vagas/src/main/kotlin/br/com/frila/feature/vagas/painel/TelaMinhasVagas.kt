@@ -81,6 +81,8 @@ data class AcoesMinhasVagas(
      * navegação só a passa com a funcionalidade de chamada direta ligada (a chave `chamada_direta`).
      */
     val aoAcompanharChamadas: ((vagaId: String) -> Unit)? = null,
+    /** Fecha, no cartão da vaga, o aviso de que o cancelamento guardado sem internet foi recusado. */
+    val aoDispensarRecusa: (vagaId: String) -> Unit = {},
 )
 
 /**
@@ -122,6 +124,7 @@ fun TelaMinhasVagas(
             aoRepublicarVaga = aoRepublicarVaga,
             aoAcompanharChamadas = aoAcompanharChamadas,
             aoRepublicarPosicoesRestantes = aoRepublicarPosicoesRestantes,
+            aoDispensarRecusa = viewModel::dispensarRecusaDeCancelar,
         ),
         modifier = modifier,
     )
@@ -246,7 +249,7 @@ fun ConteudoMinhasVagas(
                                 item(key = "secao-${secao.name}") {
                                     RotuloDeGrupo(texto = secao.titulo, modifier = Modifier.padding(top = FrilaEspacamento.bloco))
                                 }
-                                items(itens, key = { it.id }) { item -> CartaoDaVaga(item, acoes) }
+                                items(itens, key = { it.id }) { item -> CartaoDaVaga(item, acoes, estado.recusasDeCancelar[item.id]) }
                             }
                         }
                     }
@@ -298,7 +301,7 @@ private fun CartaoDePresencaAConfirmar(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas) {
+private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas, recusa: RecusaDeCancelarVaga? = null) {
     val cores = FrilaTema.cores
     val aoVerCandidatos = acoes.aoVerCandidatos
     val aoAcompanharTurno = acoes.aoAcompanharTurno
@@ -317,6 +320,15 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas) {
                 }
             }
             Text(text = item.funcao, style = FrilaTipo.nome, color = cores.tinta)
+            // O pedido de cancelar esperou a internet e foi recusado depois: a tela de cancelar pode já estar fechada, então o aviso fica aqui.
+            recusa?.let {
+                AvisoFrila(
+                    tom = TomAviso.ERRO,
+                    mensagem = it.mensagem,
+                    modifier = Modifier.testTag("recusa-de-cancelar-${item.id}"),
+                    aoDispensar = { acoes.aoDispensarRecusa(item.id) },
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 periodo(item.inicio, item.fim).takeIf { it.isNotBlank() }?.let {
                     FrilaLinhaDeDado(icone = Icons.Default.DateRange, valor = it)
@@ -382,7 +394,7 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas) {
                     }
                 }
             }
-            AcoesDaVaga(item, acoes)
+            AcoesDaVaga(if (recusa?.semVolta == true) item.copy(podeCancelar = false) else item, acoes)
         }
     }
 }

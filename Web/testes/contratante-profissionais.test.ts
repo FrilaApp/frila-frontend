@@ -371,6 +371,7 @@ describe("profissionais da casa: quem abre e a chave", () => {
       "APPLE_SERVICES_ID",
       "GOOGLE_DIRETO_CLIENT_ID",
       "IP_VISITANTE_HMAC_ID",
+      "PARAR_DE_PROCURAR",
       "PROFISSIONAIS_DA_CASA",
       "VAGA_PUBLICA_NO_INDICE",
       "WEB_LIGADA",

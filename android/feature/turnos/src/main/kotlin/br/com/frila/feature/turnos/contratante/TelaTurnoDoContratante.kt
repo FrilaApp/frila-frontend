@@ -105,6 +105,8 @@ fun TelaTurnoDoContratante(
      * ações de risco; o app traz o conteúdo. Com ele, some o "Denunciar" avulso, e o rótulo de bloqueado é o dele.
      */
     acoesDeSeguranca: (@Composable (PerfilPublicoDto) -> Unit)? = null,
+    /** A casa deste turno, quando não é a casa em uso (aviso de outra casa da conta): a tela a diz logo abaixo do título. */
+    nomeDaOutraCasa: String? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
     ConteudoTurnoDoContratante(
@@ -129,6 +131,7 @@ fun TelaTurnoDoContratante(
         depoisDaChegada = depoisDaChegada,
         profissionalBloqueado = profissionalBloqueado,
         acoesDeSeguranca = acoesDeSeguranca,
+        nomeDaOutraCasa = nomeDaOutraCasa,
     )
 }
 
@@ -148,13 +151,14 @@ fun ConteudoTurnoDoContratante(
     depoisDaChegada: (@Composable () -> Unit)? = null,
     profissionalBloqueado: Boolean = false,
     acoesDeSeguranca: (@Composable (PerfilPublicoDto) -> Unit)? = null,
+    nomeDaOutraCasa: String? = null,
 ) {
     // A folha de motivos substitui o corpo (como a tela de cancelar a vaga) em vez de abrir uma janela: assim a tela de baixo não fica
     // focável por baixo da folha, e o campo do detalhe vive na mesma composição.
     if (estado.pedindoCancelamento) {
         FolhaDeMotivosDoCancelamento(estado, acoes, modifier)
     } else {
-        CorpoDoTurnoDoContratante(estado, acoes, modifier, cartaoDoCodigo, depoisDaChegada, profissionalBloqueado, acoesDeSeguranca)
+        CorpoDoTurnoDoContratante(estado, acoes, modifier, cartaoDoCodigo, depoisDaChegada, profissionalBloqueado, acoesDeSeguranca, nomeDaOutraCasa)
     }
 }
 
@@ -167,6 +171,7 @@ private fun CorpoDoTurnoDoContratante(
     depoisDaChegada: (@Composable () -> Unit)? = null,
     profissionalBloqueado: Boolean = false,
     acoesDeSeguranca: (@Composable (PerfilPublicoDto) -> Unit)? = null,
+    nomeDaOutraCasa: String? = null,
 ) {
     val contexto = estado.contexto
     val pendente = estado.presenca == PresencaDoTurno.CHECKIN_MANUAL_PENDENTE && contexto.estadoDaPosicao != "cancelada"
@@ -200,6 +205,9 @@ private fun CorpoDoTurnoDoContratante(
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
         ) {
             TituloDaTela(TextosTurnoDoContratante.TITULO)
+            nomeDaOutraCasa?.let {
+                AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = TextosTurnoDoContratante.TURNO_DE_OUTRA_CASA.format(it))
+            }
             CartaoDeStatus(estado)
 
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {

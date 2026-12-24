@@ -293,6 +293,45 @@ internal suspend fun carregarTurnoDoContratante(
     }
 }
 
+/** Onde está o turno de um aviso que a casa em uso não tem. */
+internal sealed interface CasaDoTurnoDoAviso {
+    data class Achada(val id: String, val nome: String) : CasaDoTurnoDoAviso
+    /** Todas as casas da conta responderam, e nenhuma tem o turno. */
+    data object Nenhuma : CasaDoTurnoDoAviso
+    /** Alguma leitura falhou: não dá para dizer que o turno não existe. */
+    data object SemResposta : CasaDoTurnoDoAviso
+}
+
+/**
+ * D50: o aviso traz só o `turno_id`, e a conta pode cuidar de mais de uma casa. Procura o turno no painel das outras casas da
+ * conta, uma por vez, e para na primeira que o tem. Casa que recusa a leitura (a conta deixou de ser membro) é pulada.
+ */
+internal suspend fun acharCasaDoTurno(
+    servicoMembros: ServicoMembros?,
+    buscarPainel: (suspend (String, Instant, Instant) -> Result<PainelDto>)?,
+    turnoId: String,
+    menos: String,
+): CasaDoTurnoDoAviso {
+    if (servicoMembros == null) return CasaDoTurnoDoAviso.Nenhuma
+    val casas = try {
+        servicoMembros.listarMeusEstabelecimentos()
+    } catch (erro: CancellationException) {
+        throw erro
+    } catch (_: Exception) {
+        return CasaDoTurnoDoAviso.SemResposta
+    }
+    var falhou = false
+    for (casa in casas) {
+        if (casa.id == menos) continue
+        when (val turno = carregarTurnoDoContratante(buscarPainel, casa.id, "", "", turnoId = turnoId)) {
+            is EstadoDoTurnoDaRota.Pronto -> return CasaDoTurnoDoAviso.Achada(casa.id, casa.nome)
+            is EstadoDoTurnoDaRota.Falha -> if (turno.podeTentarDeNovo) falhou = true
+            EstadoDoTurnoDaRota.Carregando -> Unit
+        }
+    }
+    return if (falhou) CasaDoTurnoDoAviso.SemResposta else CasaDoTurnoDoAviso.Nenhuma
+}
+
 /**
  * Rota do turno pela casa: lê o turno do painel e só então cria o [AcompanhamentoContratanteViewModel]
  * (que recebe o contexto pronto). Falha de leitura mostra o erro com "Tentar novamente"; turno que não
@@ -315,8 +354,13 @@ internal fun RotaTurnoDoContratante(
     aoAvaliarTurno: ((turnoId: String) -> Unit)? = null,
     /** O turno do aviso, quando a rota vem do toque num push e não sabe a vaga nem a posição. */
     turnoId: String? = null,
-    /** Com ele, turno que não está no painel (aviso de outra casa) não mostra "não encontrado": quem chama decide. */
-    aoNaoEncontrar: (() -> Unit)? = null,
+    /**
+     * Com ele, turno que não está no painel (aviso de outra casa) não mostra "não encontrado": quem chama decide, com a tela em
+     * "carregando" até ele voltar. Devolver uma falha a mostra no lugar.
+     */
+    aoNaoEncontrar: (suspend () -> EstadoDoTurnoDaRota.Falha?)? = null,
+    /** O nome da casa do turno, quando não é a casa em uso: a tela o diz. */
+    nomeDaOutraCasa: String? = null,
 ) {
     var tentativa by remember { mutableIntStateOf(0) }
     var estado by remember(estabelecimentoId, vagaId, posicaoId, turnoId) { mutableStateOf<EstadoDoTurnoDaRota>(EstadoDoTurnoDaRota.Carregando) }
@@ -338,7 +382,7 @@ internal fun RotaTurnoDoContratante(
     when (val atual = estado) {
         EstadoDoTurnoDaRota.Carregando -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EstadoCarregando() }
         is EstadoDoTurnoDaRota.Falha -> if (atual.naoEncontrado && aoNaoEncontrar != null) {
-            LaunchedEffect(atual) { aoNaoEncontrar() }
+            LaunchedEffect(atual) { aoNaoEncontrar()?.let { estado = it } }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EstadoCarregando() }
         } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EstadoErro(
@@ -383,6 +427,7 @@ internal fun RotaTurnoDoContratante(
                 codigoDaCasa = codigoDaCasa,
                 aoAvaliarTurno = aoAvaliarTurno,
                 profissionalBloqueado = profissionalBloqueado,
+                nomeDaOutraCasa = nomeDaOutraCasa,
                 acoesDeSeguranca = seguranca,
                 depoisDaChegada = profissional?.takeIf { !profissionalBloqueado }?.let {
                     {

@@ -59,7 +59,7 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 3.4 | Lista das vagas por situação e detalhe da vaga | `painel_estabelecimento`, `detalhe_vaga` | | 2C |
 | 3.5 | Ver candidatos e escolher | `candidatos_da_vaga`, `escolher_candidato` | | 2C |
 | 3.6 | Repetir uma vaga (duplicar, republicar o que sobrou) | `republicar_vaga`, `republicar_posicoes_restantes` | | 2C |
-| 3.7 | Cancelar vaga e parar de procurar gente | `cancelar_vaga`, `parar_de_procurar` | parar de procurar fica atrás da chave `PARAR_DE_PROCURAR` (só no dev) | 2C |
+| 3.7 | Cancelar vaga e parar de procurar gente | `cancelar_vaga`, `parar_de_procurar` | parar de procurar fica atrás da chave `PARAR_DE_PROCURAR` (ligada no dev e no Prod) | 2C |
 | 3.8 | Buscar profissionais e chamar direto | `buscar_profissionais`, `chamar_profissional`, `minhas_chamadas`, `detalhe_chamada`, `cancelar_chamada`, `publicar_a_partir_da_chamada` | | 2C |
 | 3.9 | Guardar quem já trabalhou bem | `equipe_de_confianca`, `incluir_na_equipe`, `remover_da_equipe` | | 2C |
 | 3.10 | Ver o perfil de um profissional | `perfil_publico`, `ler-midia` | | 2C |

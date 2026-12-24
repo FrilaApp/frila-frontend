@@ -568,14 +568,13 @@ fun AppNavegacao(
     val pedirSuporte: (String) -> Unit = { turnoId -> navController.navigate(Rotas.ocorrencia(turnoId)) }
 
     // O toque num push escolhe a tela pelo tipo e pelo papel confirmado no servidor, como o `RoteadorDePush` do iOS.
-    // Enquanto a abertura decide, o aviso espera; sem papel confirmado, o app fica na raiz que a abertura escolheu.
+    // Enquanto a abertura decide, ou a trava está fechada, o aviso espera; sem papel confirmado, o app fica na raiz que a abertura escolheu.
     val avisoPendente = avisoDoToque?.collectAsStateWithLifecycle()?.value
-    val papelPorConfirmar = papelDaRaiz != null && !papelConfirmadoNoServidor && avaliadorDeDestino != null &&
-        padraoAtual != null && padraoAtual != Rotas.ABERTURA && armazenamentoDeSessao.estaAutenticado()
+    val abrindo = padraoAtual == null || padraoAtual == Rotas.ABERTURA || padraoAtual == Rotas.DESBLOQUEIO
+    val papelPorConfirmar = !papelConfirmadoNoServidor && avaliadorDeDestino != null && !abrindo && armazenamentoDeSessao.estaAutenticado()
     LaunchedEffect(avisoPendente, papelDaRaiz, papelConfirmadoNoServidor, padraoAtual) {
         val aviso = avisoPendente ?: return@LaunchedEffect
         val papel = papelDaRaiz?.takeIf { papelConfirmadoNoServidor }
-        val abrindo = padraoAtual == null || padraoAtual == Rotas.ABERTURA
         if (papel == null && abrindo && armazenamentoDeSessao.estaAutenticado()) return@LaunchedEffect
         // Com o papel ainda por confirmar, o aviso espera a pergunta ao servidor, logo abaixo.
         if (papelPorConfirmar) return@LaunchedEffect
@@ -605,34 +604,35 @@ fun AppNavegacao(
         )
     }
 
-    // O app abriu sem o servidor (sem rede, rede lenta) e ninguém confirmou o papel desde então: pergunta uma vez por aviso tocado.
-    var abrindoPeloAviso by remember { mutableStateOf(false) }
+    // O app abriu sem o servidor (sem rede, rede lenta) ou por um link, e ninguém confirmou o papel desde então: pergunta uma vez por
+    // aviso tocado, com um sinal enquanto houver aviso à espera.
+    val abrindoPeloAviso = avisoPendente != null && papelPorConfirmar
     var avisoNaoAbriu by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(avisoPendente, papelPorConfirmar) {
+        if (!abrindoPeloAviso || avaliadorDeDestino == null) return@LaunchedEffect
         val raiz = papelDaRaiz
-        if (avisoPendente == null || !papelPorConfirmar || raiz == null || avaliadorDeDestino == null) return@LaunchedEffect
-        abrindoPeloAviso = true
-        try {
-            val decisao = decidirPeloAviso(raiz, avaliadorDeDestino::avaliar) { navController.currentBackStackEntry?.id }
-            withContext(Dispatchers.Main.immediate) {
-                when (decisao) {
-                    DecisaoPeloAviso.Abrir -> papelConfirmadoNoServidor = true
-                    DecisaoPeloAviso.ContaMudou -> {
-                        aoConsumirAvisoDoToque()
-                        navController.navigate(Rotas.ABERTURA) { popUpTo(0) { inclusive = true } }
-                    }
-                    is DecisaoPeloAviso.SaiuDaTela -> {
-                        aoConsumirAvisoDoToque()
-                        if (decisao.papelConfirmado) papelConfirmadoNoServidor = true
-                    }
-                    DecisaoPeloAviso.SemResposta -> {
-                        aoConsumirAvisoDoToque()
-                        avisoNaoAbriu = true
-                    }
+        val decisao = decidirPeloAviso(raiz, avaliadorDeDestino::avaliar) { navController.currentBackStackEntry?.id }
+        withContext(Dispatchers.Main.immediate) {
+            when (decisao) {
+                is DecisaoPeloAviso.Abrir -> {
+                    if (papelDaRaiz == null) papelDaRaiz = decisao.papel
+                    papelConfirmadoNoServidor = true
+                }
+                DecisaoPeloAviso.ContaMudou -> {
+                    aoConsumirAvisoDoToque()
+                    navController.navigate(Rotas.ABERTURA) { popUpTo(0) { inclusive = true } }
+                }
+                is DecisaoPeloAviso.SaiuDaTela -> {
+                    aoConsumirAvisoDoToque()
+                    // Sem raiz antes, quem diz o papel é a tela para onde a pessoa foi, e o próximo aviso pergunta de novo.
+                    if (raiz != null && decisao.papelConfirmado) papelConfirmadoNoServidor = true
+                }
+                DecisaoPeloAviso.SemPapel -> aoConsumirAvisoDoToque()
+                DecisaoPeloAviso.SemResposta -> {
+                    aoConsumirAvisoDoToque()
+                    avisoNaoAbriu = true
                 }
             }
-        } finally {
-            abrindoPeloAviso = false
         }
     }
 
@@ -933,8 +933,7 @@ fun AppNavegacao(
                                     navController.navigate(destino.rota())
                                 } else {
                                     // Profissional e casa abrem na primeira aba; a Conta (Sair, Equipe) é a última aba.
-                                    if (destino == DestinoDaConta.Profissional) papelDaRaiz = PapelDaRaiz.Profissional
-                                    if (casa != null) papelDaRaiz = PapelDaRaiz.Contratante(casa.id, Rotas.minhasVagas(casa.id, casa.nome))
+                                    destino.papelDaRaiz()?.let { papelDaRaiz = it }
                                     navController.navigate(destino.rota()) {
                                         popUpTo(Rotas.ABERTURA) { inclusive = true }
                                     }
@@ -2174,8 +2173,8 @@ fun AppNavegacao(
                 }
             }
 
-            // O toque num push da casa: o turno é achado pelo `turno_id` no painel da casa em uso. Fora dele (aviso de outra
-            // casa), a entrada dá lugar a Minhas vagas, e o que estava embaixo fica.
+            // O toque num push da casa: o turno é achado pelo `turno_id` no painel da casa em uso e, fora dele, no das outras casas da
+            // conta (D50). A casa em uso não muda, e o que estava embaixo fica. Turno que nenhuma casa tem dá lugar a Minhas vagas.
             composable(
                 route = Rotas.TURNO_DO_CONTRATANTE_AVISO,
                 arguments = listOf(
@@ -2184,12 +2183,16 @@ fun AppNavegacao(
                 ),
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
-                    val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
+                    val casaEmUso = entrada.arguments?.getString("estabelecimentoId").orEmpty()
+                    val turnoDoAviso = entrada.arguments?.getString("turnoId").orEmpty()
+                    var estabelecimentoId by rememberSaveable { mutableStateOf(casaEmUso) }
+                    var nomeDaOutraCasa by rememberSaveable { mutableStateOf<String?>(null) }
                     RotaTurnoDoContratante(
                         estabelecimentoId = estabelecimentoId,
                         vagaId = "",
                         posicaoId = "",
-                        turnoId = entrada.arguments?.getString("turnoId").orEmpty(),
+                        turnoId = turnoDoAviso,
+                        nomeDaOutraCasa = nomeDaOutraCasa,
                         buscarPainel = servicoVagas?.let { servico -> servico::painelEstabelecimento },
                         aoVoltar = { navController.popBackStack() },
                         checkinPorCodigoHabilitado = checkinPorCodigoHabilitado,
@@ -2201,10 +2204,23 @@ fun AppNavegacao(
                             navController.navigate(Rotas.avaliacaoDoContratante(turnoId, estabelecimentoId))
                         },
                         aoNaoEncontrar = {
-                            val minhasVagas = (papelDaRaiz as? PapelDaRaiz.Contratante)?.rotaDeMinhasVagas ?: Rotas.minhasVagas(estabelecimentoId)
-                            navController.navigate(minhasVagas) {
-                                popUpTo(Rotas.TURNO_DO_CONTRATANTE_AVISO) { inclusive = true }
-                                launchSingleTop = true
+                            val buscarPainel = servicoVagas?.let { servico -> servico::painelEstabelecimento }
+                            when (val casa = acharCasaDoTurno(servicoMembros, buscarPainel, turnoDoAviso, menos = estabelecimentoId)) {
+                                is CasaDoTurnoDoAviso.Achada -> {
+                                    nomeDaOutraCasa = casa.nome.takeIf { casa.id != casaEmUso }
+                                    estabelecimentoId = casa.id
+                                    null
+                                }
+                                CasaDoTurnoDoAviso.SemResposta ->
+                                    EstadoDoTurnoDaRota.Falha(TextosTurnoDoContratanteDaRota.FALHA, podeTentarDeNovo = true)
+                                CasaDoTurnoDoAviso.Nenhuma -> {
+                                    val minhasVagas = (papelDaRaiz as? PapelDaRaiz.Contratante)?.rotaDeMinhasVagas ?: Rotas.minhasVagas(casaEmUso)
+                                    navController.navigate(minhasVagas) {
+                                        popUpTo(Rotas.TURNO_DO_CONTRATANTE_AVISO) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                    null
+                                }
                             }
                         },
                     )

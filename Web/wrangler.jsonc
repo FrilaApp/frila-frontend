@@ -53,8 +53,7 @@
 		// (testes/bloquear-com-turno.test.ts confere).
 		"AVISO_BLOQUEIO_COM_TURNO": "ligado",
 		// "ligado" mostra "Parar de procurar" na vaga da casa e esconde "Cancelar a vaga" com alguém de presença confirmada.
-		// SÓ no dev: o servidor do Prod não tem a operação. Ausente no env "producao"
-		// (testes/contratante-parar-de-procurar.test.ts confere).
+		// Ligada também no env "producao" (testes/contratante-parar-de-procurar.test.ts confere).
 		"PARAR_DE_PROCURAR": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
@@ -105,6 +104,8 @@
 				"VAGA_PUBLICA_NO_INDICE": "0",
 				// Tela "Profissionais" da casa, ligada no Prod em 24/12/2026. Para desligar: tire a linha.
 				"PROFISSIONAIS_DA_CASA": "ligado",
+				// "Parar de procurar" na vaga da casa, ligada no Prod em 24/12/2026. Para desligar: tire a linha.
+				"PARAR_DE_PROCURAR": "ligado",
 				// Id da chave do secret IP_VISITANTE_HMAC (^[a-z0-9]{1,16}$): vai no cabeçalho de assinatura do IP do visitante.
 				"IP_VISITANTE_HMAC_ID": "a1"
 			}

@@ -1,0 +1,65 @@
+package br.com.frila.app.seguranca
+
+import br.com.frila.feature.perfil.CompressorDeFotoPerfil
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.w3c.dom.Element
+
+/**
+ * Todo arquivo `EncryptedSharedPreferences` do app fica fora da cópia na nuvem e da troca de aparelho. A lista vem do código: um
+ * arquivo cifrado novo reprova aqui até entrar nas regras. A foto de perfil não é cifrada: entra pela pasta em que o app a grava
+ * ([CompressorDeFotoPerfil.PASTA]; que a foto só é gravada ali, quem confere é o `CompressorDeFotoPerfilIntegradoTest`).
+ */
+class CopiaDeSegurancaSemArquivoCifradoTest {
+
+    private val arquivosCifrados: Set<String> = File("src/main/kotlin").walkTopDown()
+        .filter { it.extension == "kt" }
+        .map { it.readText() }
+        .filter { "EncryptedSharedPreferences.create(" in it }
+        .map { codigo -> checkNotNull(Regex("""const val NOME_PREFERENCIAS = "([^"]+)"""").find(codigo)).groupValues[1] + ".xml" }
+        .toSet()
+
+    private fun excluidos(arquivo: String, bloco: String, dominio: String = "sharedpref"): Set<String> {
+        val raiz = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/res/xml/$arquivo")).documentElement
+        val pai = if (raiz.tagName == bloco) raiz else raiz.getElementsByTagName(bloco).item(0) as Element
+        val nos = pai.getElementsByTagName("exclude")
+        return (0 until nos.length).map { nos.item(it) as Element }
+            .filter { it.getAttribute("domain") == dominio }.map { it.getAttribute("path") }.toSet()
+    }
+
+    private val blocos = listOf(
+        "data_extraction_rules.xml" to "cloud-backup",
+        "data_extraction_rules.xml" to "device-transfer",
+        "backup_rules.xml" to "full-backup-content",
+    )
+
+    @Test
+    fun `os arquivos cifrados sao a sessao, o aparelho lembrado e a entrada em andamento`() {
+        assertEquals(setOf("sessao_segura.xml", "dispositivo_confiavel_seguro.xml", "oauth_pendente_seguro.xml"), arquivosCifrados)
+    }
+
+    @Test
+    fun `nenhum arquivo cifrado sai na copia da nuvem, na troca de aparelho ou na copia antiga`() {
+        for ((arquivo, bloco) in blocos) {
+            val faltam = arquivosCifrados - excluidos(arquivo, bloco)
+            assertTrue(faltam.isEmpty(), "$arquivo ($bloco) deixa sair $faltam")
+        }
+    }
+
+    @Test
+    fun `a pasta da foto de perfil tambem fica de fora`() {
+        for ((arquivo, bloco) in blocos) {
+            assertTrue(CompressorDeFotoPerfil.PASTA in excluidos(arquivo, bloco, dominio = "file"), "$arquivo ($bloco) deixa sair a foto de perfil")
+        }
+    }
+
+    @Test
+    fun `a copia das regras em core seguranca e igual a do app`() {
+        for (arquivo in listOf("data_extraction_rules.xml", "backup_rules.xml")) {
+            assertEquals(File("src/main/res/xml/$arquivo").readText(), File("../core/seguranca/src/main/resources/xml/$arquivo").readText(), arquivo)
+        }
+    }
+}

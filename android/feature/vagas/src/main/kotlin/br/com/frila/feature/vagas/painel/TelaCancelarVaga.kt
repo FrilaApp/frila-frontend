@@ -64,6 +64,10 @@ fun ConteudoCancelarVaga(
                 if (estado.concluida) {
                     MensagemJuntoAoBotao(TextosCancelarVaga.CANCELADA)
                     BotaoSecundario(TextosCancelarVaga.FECHAR, aoFechar, Modifier.fillMaxWidth())
+                } else if (estado.jaComecou) {
+                    // O aviso no alto já diz isso; embaixo fica só o que for diferente dele.
+                    estado.erro?.takeIf { it != estado.aviso }?.let { MensagemJuntoAoBotao(it) }
+                    BotaoSecundario(TextosCancelarVaga.FECHAR, aoFechar, Modifier.fillMaxWidth())
                 } else {
                     estado.erro?.let { MensagemJuntoAoBotao(it) }
                     if (estado.enviando) MensagemJuntoAoBotao(TextosCancelarVaga.ENVIANDO)
@@ -83,6 +87,8 @@ fun ConteudoCancelarVaga(
             TituloDaTela(TextosCancelarVaga.TITULO)
             if (!estado.concluida) {
                 Text(text = estado.aviso, style = FrilaTipo.corpo, color = cores.tinta)
+            }
+            if (!estado.concluida && !estado.jaComecou) {
                 FrilaGrupoDeLinhas(titulo = TextosCancelarVaga.MOTIVO_TITULO) {
                     motivos.forEach { motivo ->
                         linha {
