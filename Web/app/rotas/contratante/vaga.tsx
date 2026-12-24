@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
@@ -12,7 +12,7 @@ import { apiDoUsuario, pararDeProcurarLigado } from "../../servidor/deste-ambien
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
-import { enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
+import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
@@ -76,7 +76,9 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   const intencao = campo("intencao") as Onde;
   const chave = campo("chave");
   const vaga = params.vagaId;
-  const aqui = enderecoDaVaga(casaId, { id: vaga, inicioEm: new URL(request.url).searchParams.get("inicio") });
+  const endereco = new URL(request.url).searchParams;
+  const dobras = comDobras(dobrasDoEndereco(endereco.get("abertas")));
+  const aqui = `${enderecoDaVaga(casaId, { id: vaga, inicioEm: endereco.get("inicio") })}${dobras}`;
   if (!ehUuid(casaId) || !ehUuid(vaga)) return { erro: ta.erros.formularioVelho, onde: intencao };
 
   if (intencao === "cancelar") {
@@ -100,7 +102,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   if (intencao === "publicar") {
     // Repetir devolve a mesma vaga nova: o servidor a reconhece pela vaga da chamada.
     const publicacao = await publicarParaTodos(api, vaga, chave);
-    if (publicacao.ok) throw redirect(`/painel?casa=${casaId}&publicada=1`);
+    if (publicacao.ok) throw redirect(`/painel?casa=${casaId}${dobras}&publicada=1`);
     if (publicacao.motivo === "sem_sessao") throw redirect("/entrar");
     return { erro: tc.erros[publicacao.motivo], onde: "publicar", chave };
   }
@@ -116,7 +118,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
     } else {
       resultado = await republicarRestantes(api, vaga, chave);
     }
-    if (resultado.ok) throw redirect(`/painel?casa=${casaId}&publicada=1`);
+    if (resultado.ok) throw redirect(`/painel?casa=${casaId}${dobras}&publicada=1`);
     if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
     // A mesma chave volta para o formulário: o reenvio depois de uma queda não publica duas cópias.
     return { erro: ta.erros[resultado.motivo], onde: intencao, chave };
@@ -136,8 +138,11 @@ const MENSAGEM = { sem_permissao: tp.semPermissao, indisponivel: tp.indisponivel
 export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentProps) {
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
+  const [busca] = useSearchParams();
+  // Os grupos que estavam abertos no painel voltam com a pessoa.
+  const dobras = comDobras(dobrasDoEndereco(busca.get("abertas")));
   const voltar = (
-    <Link to={`/painel?casa=${loaderData.casaId}`} className="min-h-11 font-semibold underline underline-offset-4">
+    <Link to={`/painel?casa=${loaderData.casaId}${dobras}`} className="min-h-11 font-semibold underline underline-offset-4">
       {t.voltar}
     </Link>
   );
@@ -261,7 +266,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
               <li key={candidato.candidaturaId} className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
                 <p className="flex flex-wrap items-baseline justify-between gap-2">
                   <Link
-                    to={`/casa/profissionais/${candidato.profissionalId}?volta=${encodeURIComponent(enderecoDaVaga(casaId, vaga))}`}
+                    to={`/casa/profissionais/${candidato.profissionalId}?volta=${encodeURIComponent(`${enderecoDaVaga(casaId, vaga)}${dobras}`)}`}
                     className="text-lg font-bold underline underline-offset-4"
                   >
                     {candidato.nome}
