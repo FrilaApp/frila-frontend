@@ -137,14 +137,14 @@ class CandidatosDaVagaViewModel(
     /** Primeira leitura e "Tentar novamente". Sem efeito se já há uma leitura em voo. */
     fun carregar(): Job = iniciarLeitura(atualizando = false)
 
-    /** Puxar para atualizar: mantém a lista na tela e mostra o indicador. */
+    /** Puxar para atualizar: mantém a lista na tela, limpa falha antiga da escolha e mostra o indicador. */
     fun atualizar(): Job = iniciarLeitura(atualizando = true)
 
     private fun iniciarLeitura(atualizando: Boolean): Job {
         leitura?.takeIf { it.isActive }?.let { return it }
         _estado.update {
             if (it.lista is EstadoDosCandidatos.Carregados || it.lista is EstadoDosCandidatos.Vazio) {
-                it.copy(atualizando = atualizando)
+                it.copy(atualizando = atualizando, falha = if (atualizando) null else it.falha)
             } else {
                 it.copy(lista = EstadoDosCandidatos.Carregando)
             }
