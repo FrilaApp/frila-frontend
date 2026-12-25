@@ -4,7 +4,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
 import { candidatar, listarMinhasCandidaturas, retirarCandidatura, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
-import { formatarDistancia, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { aceitaCandidatura, lerVaga } from "../../servidor/profissional/vagas";
 import { enderecoNaTela, nomeNaTela, semMarca } from "../../servidor/removido";
@@ -65,7 +65,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       valor: formatarValor(vaga.valor_centavos),
       local: enderecoNaTela(vaga.local),
       regiao: vaga.regiao_administrativa,
-      distancia: vaga.distancia_km === null || vaga.distancia_km === undefined ? null : formatarDistancia(vaga.distancia_km),
+      distancia: vaga.distancia_km === null || vaga.distancia_km === undefined ? null : formatarDistanciaDaVaga(vaga.distancia_km, vaga.endereco_liberado),
       responsavel: nomeNaTela(vaga.responsavel_local),
       traje: semMarca(vaga.traje),
       observacoes: semMarca(vaga.observacoes),
@@ -150,7 +150,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
             <Linha rotulo={t.casa} valor={vaga.casa} />
             <Linha
               rotulo={t.onde}
-              valor={[vaga.local, vaga.regiao, vaga.distancia ? tv.distanciaDaVaga.replace("{distancia}", vaga.distancia) : null]
+              valor={[vaga.local, vaga.regiao, vaga.distancia]
                 .filter(Boolean)
                 .join(" · ")}
             />

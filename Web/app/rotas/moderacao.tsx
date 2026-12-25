@@ -30,7 +30,7 @@ export type TextosDaModeracao = {
   ligar190: string;
   ligar180: string;
   motivo: string;
-  motivos: Record<MotivoDaDenuncia, string>;
+  motivos: Record<(typeof MOTIVOS_DA_DENUNCIA)[number], string>;
   relato: string;
   ajudaDoRelato: string;
   relatoDeNovo: string;
