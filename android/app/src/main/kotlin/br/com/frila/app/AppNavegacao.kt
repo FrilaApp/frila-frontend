@@ -1056,6 +1056,7 @@ fun AppNavegacao(
                         )
                     } else if (vaga != null) {
                         val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(vaga) })
+                        AoVoltarAInternet(statusConectividade) { viewModel.relerSeFaltou() }
                         Column {
                             if (estadoFeed.emCache) Text(
                                 "Disponibilidade não confirmada. Conecte-se e atualize o feed antes de se candidatar.",
@@ -2379,6 +2380,21 @@ private fun duracaoDaVagaEmMinutos(inicio: Instant?, fim: Instant?): Long {
 }
 
 private const val CHAVE_VAGA_SALVA = "vaga_aberta_json"
+
+/** Chama [aoVoltar] na passagem de "sem conexão" para "conectado", só enquanto a tela está aberta. */
+@Composable
+private fun AoVoltarAInternet(status: StatusConectividade, aoVoltar: () -> Unit) {
+    val acao by rememberUpdatedState(aoVoltar)
+    var estavaSemConexao by remember { mutableStateOf(status == StatusConectividade.SEM_CONEXAO) }
+    LaunchedEffect(status) {
+        if (status == StatusConectividade.SEM_CONEXAO) {
+            estavaSemConexao = true
+        } else if (estavaSemConexao) {
+            estavaSemConexao = false
+            acao()
+        }
+    }
+}
 
 /**
  * Navega para uma rota de desfecho do detalhe levando a [VagaAbertaDto] serializada no `SavedStateHandle`

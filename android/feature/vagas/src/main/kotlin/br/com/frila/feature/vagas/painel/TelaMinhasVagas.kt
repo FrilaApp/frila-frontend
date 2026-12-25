@@ -25,6 +25,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -158,28 +160,14 @@ fun ConteudoMinhasVagas(
     estado.pararDeProcurar?.let {
         FolhaDePararDeProcurar(pergunta = it, aoConfirmar = acoes.aoConfirmarParada, aoFechar = acoes.aoDesistirDaParada)
     }
+    val podePublicar = estado.lista is ListaMinhasVagas.Sucesso || estado.lista == ListaMinhasVagas.Vazio
+    // Deitado com a letra grande, os botões ancorados não deixam lugar para a lista: eles descem para o fim dela.
+    val telaBaixa = LocalConfiguration.current.screenHeightDp / LocalDensity.current.fontScale < ALTURA_COM_BOTOES_ANCORADOS
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = cores.fundo,
         topBar = { acoes.aoVoltar?.let { FrilaBarraDeTopo(aoVoltar = it) } },
-        bottomBar = {
-            if (estado.lista is ListaMinhasVagas.Sucesso || estado.lista == ListaMinhasVagas.Vazio) {
-                RodapeAncorado {
-                    BotaoPrimario(
-                        texto = TextosMinhasVagas.PUBLICAR_VAGA,
-                        aoClicar = acoes.aoPublicarVaga,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    acoes.aoPublicarEscala?.let { publicarEscala ->
-                        BotaoSecundario(
-                            texto = TextosEscala.ENTRADA,
-                            aoClicar = publicarEscala,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        },
+        bottomBar = { if (podePublicar && !telaBaixa) RodapeAncorado { BotoesDePublicar(acoes) } },
     ) { preenchimento ->
         PullToRefreshBox(
             isRefreshing = estado.atualizando,
@@ -273,8 +261,32 @@ fun ConteudoMinhasVagas(
                         }
                     }
                 }
+                if (podePublicar && telaBaixa) {
+                    item(key = "botoes-de-publicar") {
+                        Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) { BotoesDePublicar(acoes) }
+                    }
+                }
             }
         }
+    }
+}
+
+/** Altura da tela em dp, já descontado o tamanho da letra, abaixo da qual os botões de publicar rolam com a lista. */
+private const val ALTURA_COM_BOTOES_ANCORADOS = 300f
+
+@Composable
+private fun BotoesDePublicar(acoes: AcoesMinhasVagas) {
+    BotaoPrimario(
+        texto = TextosMinhasVagas.PUBLICAR_VAGA,
+        aoClicar = acoes.aoPublicarVaga,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    acoes.aoPublicarEscala?.let { publicarEscala ->
+        BotaoSecundario(
+            texto = TextosEscala.ENTRADA,
+            aoClicar = publicarEscala,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -397,10 +409,10 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas, recusa: R
                     FrilaLinhaDeDado(icone = Icons.Default.DateRange, valor = it)
                 }
                 FrilaLinhaDeDado(icone = Icons.Default.Place, valor = enderecoNaTela(item.local))
-                FrilaLinhaDeDado(
-                    icone = Icons.Default.Person,
-                    valor = "${posicoes(item.totalPosicoes)} · ${confirmadas(item.confirmadas, item.totalPosicoes)}",
-                )
+                val lugares = item.totalPosicoes
+                    ?.let { "${posicoes(it)} · ${confirmadas(item.confirmadas, it)}" }
+                    ?: item.estadoSemLugar
+                lugares?.let { FrilaLinhaDeDado(icone = Icons.Default.Person, valor = it) }
                 if (item.candidatosPendentes > 0) {
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Notifications,

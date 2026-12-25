@@ -79,14 +79,15 @@ export async function bloquearCasa(
   }
 }
 
-export type LeituraDosBloqueios = { estado: "ok"; bloqueios: ItemBloqueio[] } | { estado: "conta_suspensa" | "indisponivel" };
+export type LeituraDosBloqueios = { estado: "ok"; bloqueios: ItemBloqueio[] } | { estado: "conta_suspensa" | "sem_sessao" | "indisponivel" };
 
 export async function listarBloqueios(api: Api | null): Promise<LeituraDosBloqueios> {
   if (!api) return { estado: "indisponivel" };
   try {
     const { data, error, response } = await api.GET("/rpc/listar_bloqueios", { signal: AbortSignal.timeout(5000) });
     if (data) return { estado: "ok", bloqueios: data };
-    return { estado: falha(response.status, error) === "conta_suspensa" ? "conta_suspensa" : "indisponivel" };
+    const motivo = falha(response.status, error);
+    return { estado: motivo === "conta_suspensa" || motivo === "sem_sessao" ? motivo : "indisponivel" };
   } catch {
     return { estado: "indisponivel" };
   }

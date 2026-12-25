@@ -183,8 +183,8 @@ class TelaBuscaDeEnderecoTest {
         rule.onNodeWithText(TextosCadastroEstabelecimento.BUSCAR_ENDERECO).performScrollTo().performClick()
         rule.onNodeWithText(asaSul.texto).performScrollTo().performClick()
 
-        assertEquals("-15.815", vm.estado.value.latitude)
-        assertEquals("-47.915", vm.estado.value.longitude)
+        assertEquals("-15,815", vm.estado.value.latitude)
+        assertEquals("-47,915", vm.estado.value.longitude)
         assertEquals("Plano Piloto", vm.estado.value.regiaoAdministrativa)
         rule.onNodeWithText("Ponto marcado em: CLS 408, Asa Sul, Brasília").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosCadastroEstabelecimento.LATITUDE).assertDoesNotExist()
@@ -196,5 +196,78 @@ class TelaBuscaDeEnderecoTest {
         rule.onNodeWithText("Ponto marcado em: CLS 408, Asa Sul, Brasília").assertDoesNotExist()
         rule.onNodeWithText(TextosCadastroEstabelecimento.PONTO_NAO_MARCADO).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECO_FORA_DA_BUSCA).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun comOPontoMarcadoOApoioDizOLimiteDoComplementoEQuantoJaFoiUsado() {
+        montar(comBusca { copy(endereco = asaSul.texto + ", loja 12", enderecoDoPonto = asaSul.texto) })
+
+        rule.onNodeWithText(
+            "Loja, bloco ou sala: escreva no fim, depois de uma vírgula (7 de 30 caracteres). " +
+                "Se passar disso ou mudar o resto, o ponto no mapa sai e é preciso buscar de novo.",
+        ).performScrollTo().assertIsDisplayed()
+    }
+
+    private val porQueOPontoSaiu = "O complemento passou de 30 caracteres, e o ponto no mapa saiu. " +
+        "Busque o endereço de novo e escreva um complemento mais curto."
+
+    private fun viewModelComEnderecoEscolhido() = CadastroEstabelecimentoViewModel(
+        cadastrar = { error("não cadastra") },
+        escopo = CoroutineScope(Dispatchers.Unconfined),
+    ).apply { escolherEndereco(asaSul) }
+
+    @Test
+    fun complementoAlemDoLimiteDizPorQueOPontoSaiuEOAvisoFicaEnquantoSeEdita() {
+        val vm = viewModelComEnderecoEscolhido()
+        vm.editarEndereco(asaSul.texto + ", " + "a".repeat(31))
+        // Encurtar não devolve o ponto, então o motivo continua na tela.
+        vm.editarEndereco(asaSul.texto + ", loja 1")
+
+        montar(vm.estado.value.copy(buscaDisponivel = true))
+
+        rule.onNodeWithText(porQueOPontoSaiu, substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun oAvisoSoApareceQuandoFoiOLimiteESomeAoEscolherDeNovo() {
+        val outroEndereco = viewModelComEnderecoEscolhido().apply { editarEndereco("Rua Qualquer, 10") }
+        val deNovo = viewModelComEnderecoEscolhido().apply {
+            editarEndereco(asaSul.texto + ", " + "a".repeat(31))
+            escolherEndereco(asaSul)
+        }
+
+        assertEquals(false, outroEndereco.estado.value.complementoPassouDoLimite)
+        assertEquals(false, deNovo.estado.value.complementoPassouDoLimite)
+    }
+
+    @Test
+    fun colarAlemDoLimiteSemVirgulaNemEspacoTambemDizPorQueOPontoSaiu() {
+        val colado = viewModelComEnderecoEscolhido().apply { editarEndereco(asaSul.texto + "a".repeat(31)) }
+        val comOutroSinal = viewModelComEnderecoEscolhido().apply { editarEndereco(asaSul.texto + " - " + "a".repeat(31)) }
+        val comQuebraDeLinha = viewModelComEnderecoEscolhido().apply { editarEndereco(asaSul.texto + "\n" + "a".repeat(31)) }
+        // Curto e sem separador: o ponto sai, mas não foi o limite.
+        val curto = viewModelComEnderecoEscolhido().apply { editarEndereco(asaSul.texto + "a") }
+
+        assertEquals(true, colado.estado.value.complementoPassouDoLimite)
+        assertEquals(true, comOutroSinal.estado.value.complementoPassouDoLimite)
+        assertEquals(true, comQuebraDeLinha.estado.value.complementoPassouDoLimite)
+        assertEquals(false, curto.estado.value.complementoPassouDoLimite)
+    }
+
+    @Test
+    fun complementoCurtoColadoNoEnderecoDizComoRecuperarOPonto() {
+        val vm = viewModelComEnderecoEscolhido()
+        vm.editarEndereco(asaSul.texto + "loja 1")
+        // Pôr a vírgula depois não devolve o ponto: o aviso continua, e manda buscar de novo.
+        vm.editarEndereco(asaSul.texto + ", loja 1")
+
+        montar(vm.estado.value.copy(buscaDisponivel = true))
+
+        assertEquals("", vm.estado.value.latitude)
+        rule.onNodeWithText(
+            "O texto acrescentado ficou grudado no endereço, e o ponto no mapa saiu. Busque o endereço de novo, " +
+                "escolha o resultado e escreva o complemento depois de uma vírgula (até 30 caracteres).",
+            substring = true,
+        ).performScrollTo().assertIsDisplayed()
     }
 }

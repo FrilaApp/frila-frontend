@@ -40,13 +40,22 @@ class DetalheVagaViewModel(
     private val _estado = MutableStateFlow(EstadoDetalheVaga(vaga = vaga, detalhe = detalhe))
     val estado: StateFlow<EstadoDetalheVaga> = _estado.asStateFlow()
 
+    private var leitura: Job? = null
+
     init {
         registrarEvento(EventoDeTelemetria.VAGA_DETALHE_ABERTO, vaga.id, null)
-        if (detalhe == null) completarComODetalhe(vaga.id)
+        if (detalhe == null) leitura = completarComODetalhe(vaga.id)
+    }
+
+    /** A internet voltou: se o detalhe ainda não chegou, lê de novo, no lugar da leitura que ficou presa sem ela. */
+    fun relerSeFaltou() {
+        if (_estado.value.detalhe != null) return
+        leitura?.cancel()
+        leitura = completarComODetalhe(_estado.value.vaga.id)
     }
 
     /** Uma leitura, ao abrir pelo feed. Falhar (rede, 404, conta suspensa...) não é erro da tela: ela segue com o que a lista trouxe. */
-    private fun completarComODetalhe(vagaId: String) {
+    private fun completarComODetalhe(vagaId: String): Job =
         escopoDeTrabalho.launch {
             try {
                 val lido = servicoVagas.detalheVaga(vagaId)
@@ -68,7 +77,6 @@ class DetalheVagaViewModel(
                 // Fica o que veio do feed.
             }
         }
-    }
 
     /**
      * Uma candidatura por vez: a trava é do estado e atômica (como `ValidacaoDoCodigoViewModel.validar`), não só do botão, que só se

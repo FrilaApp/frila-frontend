@@ -723,6 +723,36 @@
         }
       }
     },
+    "Pago direto pela casa" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pago direto pela casa"
+          }
+        }
+      }
+    },
+    "Pago direto pela casa ao profissional, sem desconto de taxa." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pago direto pela casa ao profissional, sem desconto de taxa."
+          }
+        }
+      }
+    },
+    "Pago direto pela casa, no valor combinado" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pago direto pela casa, no valor combinado"
+          }
+        }
+      }
+    },
     "Posições" : {
       "localizations" : {
         "pt-BR" : {
@@ -1047,6 +1077,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Valor"
+          }
+        }
+      }
+    },
+    "Valor combinado" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor combinado"
           }
         }
       }

@@ -12,9 +12,12 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// aberta, que dá para cancelar, e outra com a chamada recusada, que libera "Publicar para
         /// todos" (RN35). Vitrine de Acompanhar chamadas.
         case chamadasEnviadas = "chamadas-enviadas"
+        /// A vaga direta em que a pessoa aceitou e depois saiu (excluiu a conta): a posição reabriu, sem ser oferecida a
+        /// ninguém (RN12), e a equipe de confiança tem outra pessoa para chamar.
+        case chamadaAceitaESaiu = "chamada-aceita-e-saiu"
         /// O profissional chamado: liga a chamada direta sem os dados de casa de `deChamada`.
         var deProfissionalChamado: Bool { self == .chamadaRecebida || self == .chamadasRecebidas || self == .chamadasRecebidasVazio }
-        var deChamada: Bool { self == .chamadaDireta || self == .chamadaRecorrente || self == .chamadasEnviadas || deBusca }
+        var deChamada: Bool { self == .chamadaDireta || self == .chamadaRecorrente || self == .chamadasEnviadas || self == .chamadaAceitaESaiu || deBusca }
         /// Conta de profissional com a chamada direta ligada (Preferências de chamada, CD-RF10) e uma
         /// chamada aberta da casa de exemplo (`chamadaRecebidaID`, CD-RF08). Abre com
         /// `-FRILA_PUSH chamada_recebida -FRILA_PUSH_CHAMADA_ID <chamadaRecebidaID>`.
@@ -63,6 +66,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         case erroNaLista = "erro-na-lista"
         /// `candidatar` responde `409 vaga_encerrada` (vaga cancelada, encerrada ou já iniciada).
         case vagaEncerrada = "vaga-encerrada"
+        /// A lista ainda traz a vaga, e `detalhe_vaga` já a devolve encerrada: ela fechou depois da leitura da lista.
+        case vagaFechouDepoisDaLista = "vaga-fechou-depois-da-lista"
         /// `candidatar` responde `422 inelegivel/perfil_suspenso` (conta suspensa, #105).
         case inelegivelSuspenso = "inelegivel-suspenso"
         case codigoErrado = "codigo-errado"
@@ -121,6 +126,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Como `selecaoComCandidatos`, com o segundo candidato (Bruno) na equipe de confiança da
         /// casa: `da_equipe` vem `true` só para ele, e a ordem continua a de chegada (0.2.38, D7).
         case selecaoComCandidatoDaEquipe = "selecao-com-candidato-da-equipe"
+        /// Vaga de seleção de duas posições com um candidato só: confirmá-lo esvazia a lista com a vaga ainda aberta.
+        case selecaoUltimoCandidato = "selecao-ultimo-candidato"
         /// Como `selecaoComCandidatos`, com a foto aprovada do segundo candidato (Bruno) no perfil
         /// público: `foto_id` é o que `denunciar.midia_id` recebe (0.2.54, CD-RF12).
         case denunciaDeFoto = "denuncia-de-foto"
@@ -225,7 +232,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Os cenários do modo seleção em que a conta é de quem contrata.
         var selecaoDoContratante: Bool {
             self == .selecaoComCandidatos || self == .escolhaPerdeCorrida || self == .selecaoEncerradaSemEscolha
-                || self == .selecaoComCandidatoDaEquipe || self == .denunciaDeFoto
+                || self == .selecaoComCandidatoDaEquipe || self == .denunciaDeFoto || self == .selecaoUltimoCandidato
         }
 
         /// Os cenários do modo seleção em que a conta é de profissional e já tem candidatura na vaga,
@@ -623,6 +630,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 case .turnoConfirmadoLonge, .cancelarSemRede: 48 * 60 * 60 + 30 * 60
                 case .aCaminho: 1 * 60 * 60
                 // A vaga de seleção exige mais de 24 h (RN24); a que fechou sozinha já está dentro delas.
+                case .selecaoUltimoCandidato: 72 * 60 * 60
                 case .selecaoEncerradaSemEscolha, .candidaturaExpirada: 20 * 60 * 60
                 case .selecaoComCandidatos, .escolhaPerdeCorrida, .selecaoComCandidatoDaEquipe, .denunciaDeFoto, .vagaEmSelecao, .candidaturaPendente,
                      .retirarSemRede, .candidaturaEscolhida, .candidaturaRecusada: 72 * 60 * 60
@@ -700,13 +708,14 @@ public actor ApiClienteEmMemoria: ApiCliente {
             }
             if cenario.daSelecao, let vaga = self.vagas.first {
                 // Uma posição só: a escolha de um candidato enche a vaga e libera os outros.
-                let selecao = Self.copia(vaga, posicoes: 1, posicoesAbertas: 1, modo: .selecao)
+                let posicoes = cenario == .selecaoUltimoCandidato ? 2 : 1
+                let selecao = Self.copia(vaga, posicoes: posicoes, posicoesAbertas: posicoes, modo: .selecao)
                 self.vagas[0] = selecao
                 let agora = relogio.agora
                 if cenario.selecaoDoContratante {
                     // Por ordem de chegada, como `candidatos_da_vaga` os devolve. Os valores saem para
                     // variáveis locais: o `init` do ator não pode deixar o `self` entrar no fechamento.
-                    let exemplos = candidatosDeExemplo
+                    let exemplos = cenario == .selecaoUltimoCandidato ? Array(candidatosDeExemplo.prefix(1)) : candidatosDeExemplo
                     let estado: EstadoCandidatura = cenario == .selecaoEncerradaSemEscolha ? .expirada : .pendente
                     let comFoto = cenario == .denunciaDeFoto
                     candidaturas = exemplos.enumerated().map { indice, candidato in
@@ -882,6 +891,29 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     expiraEm: relogio.agora.addingTimeInterval(Self.validadeDoCodigoDeCheckin)
                 )
             }
+            if cenario == .chamadaAceitaESaiu, let vaga = self.vagas.first {
+                let agora = relogio.agora
+                let direta = try Self.vagaDireta(de: vaga, id: UUID(uuidString: "c1000000-0000-0000-0000-000000000006")!,
+                                                 inicio: agora.addingTimeInterval(30 * 3600), agora: agora)
+                self.vagas.append(direta)
+                let quemSaiu = PerfilPublico(
+                    id: UUID(uuidString: "c3000000-0000-0000-0000-000000000006")!, tipo: perfilPublicoDeExemplo.tipo,
+                    nome: "Conta encerrada", funcoes: [vaga.funcao.nome], reputacao: perfilPublicoDeExemplo.reputacao)
+                let turno = Turno(
+                    id: UUID(uuidString: "c4000000-0000-0000-0000-000000000006")!,
+                    posicaoID: UUID(uuidString: "c5000000-0000-0000-0000-000000000006")!, vaga: direta.resumo,
+                    contraparte: vaga.estabelecimento, verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false,
+                    estado: .cancelada)
+                turnosCancelados.append(turno)
+                profissionaisEscolhidos[turno.id] = quemSaiu
+                cancelamentosPorPosicao[turno.posicaoID] = CancelamentoDaPosicao(
+                    causa: .outro, falta: false, motivo: nil, canceladaEm: agora.addingTimeInterval(-3600))
+                let aceita = Chamada(
+                    id: UUID(uuidString: "c2000000-0000-0000-0000-000000000006")!, vagaID: direta.id, profissionalID: quemSaiu.id,
+                    estabelecimentoID: vaga.estabelecimento.id, estado: .aceita, expiraEm: agora.addingTimeInterval(8 * 3600),
+                    respondidaEm: agora.addingTimeInterval(-2 * 3600), criadaEm: agora.addingTimeInterval(-3 * 3600))
+                chamadasPorID[aceita.id] = aceita
+            }
             if cenario == .chamadaRecebida || cenario == .chamadasRecebidas || cenario == .chamadasEnviadas, let vaga = self.vagas.first {
                 let agora = relogio.agora
                 let profissionalID = perfilPublicoDeExemplo.id
@@ -936,7 +968,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
 
     #if DEBUG
     /// Só em Debug (#96): o Release não lê argumentos de lançamento.
-    public static func pelosArgumentos(_ argumentos: [String] = ProcessInfo.processInfo.arguments) -> ApiClienteEmMemoria {
+    public static func pelosArgumentos(_ argumentos: [String] = ProcessInfo.processInfo.arguments, agora: Date = Date()) -> ApiClienteEmMemoria {
         var erroRepublicar: ErroDaApi?
         if let indiceErro = argumentos.firstIndex(of: "-FRILA_REPUBLICAR_RECUSA"), argumentos.indices.contains(indiceErro + 1) {
             erroRepublicar = ErroDaApi(
@@ -952,11 +984,11 @@ public actor ApiClienteEmMemoria: ApiCliente {
             || argumentos.contains("-FRILA_SEM_SESSAO")
 
         var vagasPersonalizadas: [Vaga]? = nil
+        var relogio: any Relogio = RelogioDoSistema()
         if let indiceHorario = argumentos.firstIndex(of: "-FRILA_HORARIO_VAGA"), argumentos.indices.contains(indiceHorario + 1) {
             let tipo = argumentos[indiceHorario + 1]
             var cal = Calendar(identifier: .gregorian)
             cal.timeZone = TimeZone(identifier: "America/Sao_Paulo") ?? .current
-            let agora = Date()
             if let vagaBase = try? FixturesDoContrato.carregar("vaga", como: ContratoAPI.VagaDTO.self).dominio() {
                 let inicio: Date?
                 if tipo == "amanha-23h30" {
@@ -964,6 +996,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     inicio = cal.date(bySettingHour: 23, minute: 30, second: 0, of: amanha)
                 } else if tipo == "hoje-18h" {
                     inicio = cal.date(bySettingHour: 18, minute: 0, second: 0, of: agora)
+                    // O dublê fica no meio-dia de hoje: depois das 18h, a vaga já teria começado e o detalhe não abriria.
+                    relogio = RelogioFixo(agora: cal.date(bySettingHour: 12, minute: 0, second: 0, of: agora) ?? agora)
                 } else {
                     inicio = nil
                 }
@@ -976,6 +1010,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         guard let indice = argumentos.firstIndex(of: "-FRILA_SCENARIO"), argumentos.indices.contains(indice + 1),
               let cenario = Cenario(rawValue: argumentos[indice + 1]) else {
             return ApiClienteEmMemoria(
+                relogio: relogio,
                 vagas: vagasPersonalizadas,
                 sessaoAtivaInicial: !semSessaoArgumento,
                 erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
@@ -991,6 +1026,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         }
         return ApiClienteEmMemoria(
             cenario: cenario,
+            relogio: relogio,
             vagas: vagasPersonalizadas,
             sessaoAtivaInicial: sessaoAtiva,
             erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
@@ -2372,6 +2408,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         if vaga.oculta, !turnos.contains(where: { $0.vaga.id == id }), candidaturaDaConta(na: id) == nil {
             throw erro("nao_encontrado")
         }
+        if cenario == .vagaFechouDepoisDaLista { return Self.copia(vaga, posicoesAbertas: 0, estado: .encerrada) }
         // Contrato 0.2.19: depois do início o detalhe continua respondendo, com o estado real e sem
         // nada para pegar. Não vira 404, para o toque numa notificação antiga abrir a vaga.
         guard vaga.periodo.inicio > relogio.agora else { return Self.copia(vaga, posicoesAbertas: 0) }

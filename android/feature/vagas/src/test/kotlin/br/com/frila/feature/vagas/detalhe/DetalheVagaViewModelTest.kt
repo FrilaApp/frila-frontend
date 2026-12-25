@@ -950,4 +950,28 @@ class DetalheVagaViewModelTest {
         assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
         assertEquals(false, vm.estado.value.indisponivel, "quem acabou de conseguir o turno não vê 'não está mais disponível'")
     }
+
+    @Test
+    fun `quando a internet volta, le o detalhe que faltou, e nao repete o que ja leu`() {
+        val semRede = java.util.concurrent.atomic.AtomicBoolean(true)
+        val pedidos = java.util.concurrent.atomic.AtomicInteger(0)
+        val engine = MockEngine {
+            pedidos.incrementAndGet()
+            if (semRede.get()) throw java.io.IOException("sem rede")
+            respond(vagaJson("publicada", 2), HttpStatusCode.OK, cabecalhoJson)
+        }
+        val vm = DetalheVagaViewModel(
+            vagaDe("selecao"), ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine)),
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        esperarALeitura(vm) { pedidos.get() > 0 }
+        semRede.set(false)
+        vm.relerSeFaltou()
+        esperarALeitura(vm) { it.detalhe != null }
+
+        val feitos = pedidos.get()
+        vm.relerSeFaltou()
+        runBlocking { kotlinx.coroutines.delay(200) }
+        assertEquals(feitos, pedidos.get())
+    }
 }

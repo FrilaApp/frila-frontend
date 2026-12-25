@@ -231,7 +231,7 @@ struct AutenticacaoComSenhaTests {
 
     // MARK: - RecuperacaoSenhaViewModel (recovery-only)
 
-    @Test("Recuperação avança para código sem expor mensagem diferente para identidade inexistente/social-only")
+    @Test("Recuperação abre a mesma tela do código para qualquer e-mail")
     @MainActor
     func recuperacaoIdentidadeInexistenteAvancaParaCodigo() async {
         let api = ApiClienteEmMemoria(cenario: .identidadeInexistenteNaRecuperacao, sessaoAtivaInicial: false)
@@ -246,7 +246,7 @@ struct AutenticacaoComSenhaTests {
         #expect(await api.chamadasASolicitarRecuperacao == 1)
     }
 
-    @Test("Recuperação não esconde 429 nem falta de rede e não usa fallback de demonstração")
+    @Test("Recuperação avisa falta de rede e limite geral, e não usa fallback de demonstração")
     @MainActor
     func recuperacaoPreserva429RedeEBloqueiaDemo() async {
         let apiDemo = ApiClienteEmMemoria(cenario: .sucesso, sessaoAtivaInicial: false)
@@ -262,11 +262,123 @@ struct AutenticacaoComSenhaTests {
         #expect(vmSemRede.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede)))
         #expect(vmSemRede.mensagemNeutra == nil)
 
-        let api429 = ApiComErroDeSenha(erro: ErroDaApi(codigo: .limiteExcedido, codigoOriginal: "over_email_send_rate_limit"))
-        let vm429 = RecuperacaoSenhaViewModel(api: api429, emailInicial: "prof@exemplo.test")
-        #expect(await vm429.solicitarRecuperacao() == nil)
-        #expect(vm429.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
-        #expect(vm429.mensagemNeutra == nil)
+        // O limite geral avisa, com ou sem identificação, no pedido e no reenvio.
+        for original in ["over_request_rate_limit", "unknown", nil] {
+            let apiLimite = ApiComErroDeSenha(erro: ErroDaApi(codigo: .limiteExcedido, codigoOriginal: original))
+            let vmLimite = RecuperacaoSenhaViewModel(api: apiLimite, emailInicial: "prof@exemplo.test")
+            vmLimite.tempoDeResposta = .milliseconds(200)
+            #expect(await vmLimite.solicitarRecuperacao() == nil)
+            #expect(vmLimite.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
+            #expect(vmLimite.mensagemNeutra == nil)
+
+            let codigo = CodigoViewModel(api: apiLimite, email: "prof@exemplo.test", modo: .recuperacao)
+            codigo.tempoDeResposta = .milliseconds(200)
+            codigo.segundosRestantes = 0
+            await codigo.reenviarCodigo()
+            #expect(codigo.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
+            #expect(codigo.mensagemInformativa == nil)
+        }
+    }
+
+    @Test("Recuperação: pedido e reenvio dão a mesma resposta para qualquer e-mail", arguments: 0..<3)
+    @MainActor
+    func recuperacaoRespondeIgual(caso: Int) async {
+        let erros: [ErroDaApi?] = [nil, ErroDaApi(codigo: .naoEncontrado), ErroDaApi(codigo: .limiteExcedido, codigoOriginal: "over_email_send_rate_limit")]
+        let api: any ApiCliente = if let erro = erros[caso] { ApiComErroDeSenha(erro: erro) } else {
+            ApiClienteEmMemoria(cenario: .sucesso, sessaoAtivaInicial: false)
+        }
+        await conferirRespostaNeutra(api)
+    }
+
+    @MainActor
+    private func conferirRespostaNeutra(_ api: any ApiCliente, tempo: Duration = .milliseconds(300)) async {
+        let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "prof@exemplo.test")
+        vm.tempoDeResposta = tempo
+        let gasto = await ContinuousClock().measure {
+            #expect(await vm.solicitarRecuperacao() == .avancarParaCodigo(email: "prof@exemplo.test"))
+        }
+        #expect(gasto >= tempo)
+        #expect(vm.erro == nil)
+        #expect(!vm.carregando)
+
+        let codigo = CodigoViewModel(api: api, email: "prof@exemplo.test", modo: .recuperacao)
+        codigo.tempoDeResposta = tempo
+        codigo.segundosRestantes = 0
+        await codigo.reenviarCodigo()
+        #expect(codigo.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
+        #expect(codigo.erro == nil)
+        #expect(codigo.segundosRestantes > 0)
+    }
+
+    @MainActor
+    private func conferirAviso(_ api: any ApiCliente, _ esperado: ErroDaApi, tempo: Duration) async {
+        let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "prof@exemplo.test")
+        vm.tempoDeResposta = tempo
+        #expect(await vm.solicitarRecuperacao() == nil)
+        #expect(vm.erro == MensagemDoErroAPI.texto(esperado))
+
+        let codigo = CodigoViewModel(api: api, email: "prof@exemplo.test", modo: .recuperacao)
+        codigo.tempoDeResposta = tempo
+        codigo.segundosRestantes = 0
+        await codigo.reenviarCodigo()
+        #expect(codigo.erro == MensagemDoErroAPI.texto(esperado))
+        #expect(codigo.mensagemInformativa == nil)
+    }
+
+    @Test("Recuperação com o cliente de verdade: o serviço de contas responde neutro; servidor fora e limite geral avisam")
+    @MainActor
+    func recuperacaoComOClienteDeVerdade() async throws {
+        // A biblioteca repete sozinha o pedido que recebe 5xx, 1 s depois: a espera cobre a repetição, para a resposta
+        // chegar antes da conferência. Um cliente por caso, todos ao mesmo tempo.
+        let tempo = Duration.seconds(4)
+        let nova = "2024-01-01"
+        let casos: [(status: Int, corpo: String, versao: String?, aviso: CodigoErroAPI?)] = [
+            (200, "{}", nil, nil),
+            // O serviço de contas, no formato que o SDK pede e no antigo.
+            (422, #"{"code":"otp_disabled","message":"x"}"#, nova, nil),
+            (422, #"{"code":422,"error_code":"otp_disabled","msg":"x"}"#, nil, nil),
+            (429, #"{"code":"over_email_send_rate_limit","message":"x"}"#, nova, nil),
+            (429, #"{"code":429,"error_code":"over_email_send_rate_limit","msg":"x"}"#, nil, nil),
+            (500, #"{"code":"unexpected_failure","message":"x"}"#, nova, nil),
+            (500, #"{"code":500,"error_code":"unexpected_failure","msg":"x"}"#, nil, nil),
+            (429, #"{"code":"over_request_rate_limit","message":"x"}"#, nova, .limiteExcedido),
+            (429, #"{"code":429,"error_code":"over_request_rate_limit","msg":"x"}"#, nil, .limiteExcedido),
+            // Outra camada, ou o serviço fora do ar.
+            (503, "<html>fora do ar</html>", nil, .desconhecido),
+            (503, #"{"message":"no Route matched"}"#, nil, .desconhecido),
+            (503, #"{"code":503,"msg":"x"}"#, nil, .desconhecido),
+            (503, #"{"code":"BOOT_ERROR","message":"x"}"#, nil, .desconhecido),
+            (503, "", nil, .desconhecido),
+            (429, #"{"code":"muitos_pedidos","message":"x"}"#, nil, .limiteExcedido),
+            (429, #"{"code":429}"#, nil, .limiteExcedido),
+            (429, "{}", nil, .limiteExcedido),
+        ]
+        let conferencias = casos.map { caso in
+            Task {
+                let roteiro = RoteiroDeSenha()
+                roteiro.respostaOTP = .http(caso.status, caso.corpo, versao: caso.versao)
+                let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
+                if let aviso = caso.aviso {
+                    await conferirAviso(cliente, ErroDaApi(codigo: aviso), tempo: tempo)
+                } else {
+                    await conferirRespostaNeutra(cliente, tempo: tempo)
+                }
+                #expect(roteiro.corposDoOTP.count >= 2, "os dois pedidos chegaram ao serviço: \(caso.status) \(caso.corpo)")
+            }
+        }
+        for conferencia in conferencias { await conferencia.value }
+    }
+
+    @Test("Recuperação segue sem esperar o fim do pedido, que continua no ar")
+    @MainActor
+    func recuperacaoNaoEsperaOEnvio() async {
+        let api = ApiSenhaLentaControlada()
+        let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "prof@exemplo.test")
+        vm.tempoDeResposta = .milliseconds(100)
+        let resultado = await vm.solicitarRecuperacao()
+        #expect(resultado == .avancarParaCodigo(email: "prof@exemplo.test"))
+        await api.concluirComSucesso()
+        #expect(vm.erro == nil)
     }
 
     @Test("Retorno tardio ou cancelado na recuperação não muta estado nem entrega avanço obsoleto")
@@ -335,12 +447,12 @@ struct AutenticacaoComSenhaTests {
         await codigoVM.reenviarCodigo()
         #expect(codigoVM.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
 
-        // 5. 429 no GoTrue não é escondido pelo estado neutro
-        roteiro.respostaOTP = .http(429, #"{"error_code":"over_email_send_rate_limit","msg":"Rate limit exceeded"}"#)
-        let vm429 = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
-        #expect(await vm429.solicitarRecuperacao() == nil)
-        #expect(vm429.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
-        #expect(vm429.mensagemNeutra == nil)
+        // 5. O limite do aparelho continua avisando.
+        roteiro.respostaOTP = .http(429, #"{"error_code":"over_request_rate_limit","msg":"Rate limit exceeded"}"#)
+        let vmLimite = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
+        #expect(await vmLimite.solicitarRecuperacao() == nil)
+        #expect(vmLimite.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
+        #expect(vmLimite.mensagemNeutra == nil)
     }
 
     @Test("SupabaseApiCliente.entrarComSenha chama autenticar-senha, guarda sessão e mapeia credenciais_invalidas")
@@ -861,7 +973,8 @@ private final class ApiSenhaLentaControlada: ApiClienteEncaminhador, @unchecked 
 
 private final class RoteiroDeSenha: @unchecked Sendable {
     enum Resposta: Sendable {
-        case http(Int, String)
+        /// `versao`: o cabeçalho que o Auth repete quando o SDK pede a versão nova da API.
+        case http(Int, String, versao: String? = nil)
     }
 
     private let trava = NSLock()
@@ -1087,12 +1200,12 @@ private final class StubDeAuthSenha: URLProtocol {
 
     static func responder(_ protocolo: URLProtocol, com resposta: RoteiroDeSenha.Resposta) {
         switch resposta {
-        case let .http(status, corpo):
+        case let .http(status, corpo, versao):
             let http = HTTPURLResponse(
                 url: protocolo.request.url!,
                 statusCode: status,
                 httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"]
+                headerFields: ["Content-Type": "application/json"].merging(versao.map { ["X-Supabase-Api-Version": $0] } ?? [:]) { $1 }
             )!
             protocolo.client?.urlProtocol(protocolo, didReceive: http, cacheStoragePolicy: .notAllowed)
             protocolo.client?.urlProtocol(protocolo, didLoad: Data(corpo.utf8))

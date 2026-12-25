@@ -14,6 +14,8 @@ object TextosMinhasVagas {
     const val HOJE = "Hoje"
     const val PROXIMAS = "Próximas"
     const val ENCERRADAS = "Encerradas"
+    const val VAGA_CANCELADA = "Vaga cancelada"
+    const val VAGA_ENCERRADA = "Vaga encerrada"
     const val PUBLICAR_VAGA = "Publicar vaga"
     const val VER_CANDIDATOS = "Ver candidatos"
     const val ACOMPANHAR_TURNO_DE = "Acompanhar turno de %s"

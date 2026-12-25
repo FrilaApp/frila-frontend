@@ -66,7 +66,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     /// A sessão compartilhada espera 60 s por resposta; com 4G ruim a tela ficava esse tempo girando.
     /// Aqui cada pedido tem 15 s e o conjunto 60 s. Sem rede, a falha vem na hora (não espera conectar).
     public static func sessaoComPrazo() -> URLSession {
+        #if DEBUG
+        URLSession(configuration: configuracaoComPrazo(), delegate: RegistroDeRotasComErro(), delegateQueue: nil)
+        #else
         URLSession(configuration: configuracaoComPrazo())
+        #endif
     }
 
     // MARK: Entrada
@@ -88,17 +92,27 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         } catch is CancellationError {
             throw CancellationError()
         } catch let authError as AuthError {
-            // Qualquer 4xx exceto 429 (ex.: 422 `otp_disabled`/`signup_disabled`) retorna de forma neutra,
-            // igual à Web e ao Android, para avançar à tela do código sem revelar se a conta existe.
-            if case let .api(_, _, _, resposta) = authError,
-               (400..<500).contains(resposta.statusCode),
-               resposta.statusCode != 429 {
-                return
+            // A resposta é a mesma para qualquer e-mail: a recusa do serviço de contas não sobe. Sobem o limite geral de
+            // pedidos e a barreira ou o servidor fora do ar. Nada deste pedido vai para a telemetria.
+            if case let .api(_, _, dados, resposta) = authError {
+                let codigo = Self.codigoDoServicoDeContas(dados, resposta)
+                switch resposta.statusCode {
+                case 429: if let codigo, codigo != "over_request_rate_limit" { return }
+                case 400..<500: return
+                default: if codigo != nil { return }
+                }
             }
             throw mapear(authError)
         } catch {
             throw mapear(error)
         }
+    }
+
+    /// O código do erro que o próprio Auth escreveu. O SDK pede a versão nova da API: o Auth a repete no cabeçalho da
+    /// resposta e põe o código em `code`. Sem o cabeçalho, só `error_code` é dele: um `code` ali é de outra camada.
+    private static func codigoDoServicoDeContas(_ dados: Data, _ resposta: HTTPURLResponse) -> String? {
+        let campo = resposta.value(forHTTPHeaderField: "X-Supabase-Api-Version") == nil ? "error_code" : "code"
+        return (try? JSONSerialization.jsonObject(with: dados) as? [String: Any])?[campo] as? String
     }
 
     public func verificarCodigo(email: String, codigo: String) async throws {

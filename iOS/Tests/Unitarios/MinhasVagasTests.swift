@@ -74,10 +74,10 @@ struct MinhasVagasTests {
         let uma = try vaga(id: "73000000-0000-0000-0000-000000000022", inicioEm: -7_200, estado: .encerrada,
                            posicoes: [posicao(.cumprida), posicao(.cancelada)])
         #expect(TextosMinhasVagas.estadoDoDetalhe(uma).0 == "Vaga encerrada")
-        #expect(TextosMinhasVagas.estadoDoDetalhe(uma).1 == "1 de 2 posições preenchidas")
+        #expect(TextosMinhasVagas.estadoDoDetalhe(uma).1 == "1 de 1 posição preenchida")
         let duas = try vaga(id: "73000000-0000-0000-0000-000000000023", inicioEm: -7_200, estado: .encerrada,
                             posicoes: [posicao(.cumprida), posicao(.cumprida), posicao(.cancelada)])
-        #expect(TextosMinhasVagas.estadoDoDetalhe(duas).1 == "2 de 3 posições preenchidas")
+        #expect(TextosMinhasVagas.estadoDoDetalhe(duas).1 == "2 de 2 posições preenchidas")
         let confirmadaAindaNaoFechada = try vaga(id: "73000000-0000-0000-0000-000000000026", inicioEm: -7_200, estado: .encerrada,
                                                 posicoes: [posicao(.confirmada), posicao(.confirmada)])
         #expect(TextosMinhasVagas.estadoDoDetalhe(confirmadaAindaNaoFechada).1 == "2 de 2 posições preenchidas")
@@ -91,6 +91,23 @@ struct MinhasVagasTests {
             let estado = TextosMinhasVagas.estadoDoDetalhe(vazia)
             #expect(estado.0 == "Encerrada, ninguém aceitou")
             #expect(estado.1 == nil)
+        }
+    }
+
+    /// D30: quem aceitou a chamada saiu, e a vaga dizia "continua na lista". A vaga de chamada nunca é oferecida a ninguém
+    /// além de quem a casa chamou (contrato 0.2.55).
+    @Test("Vaga de chamada direta sem ninguém nunca diz que continua na lista")
+    func vagaDeChamadaNaoEstaNaLista() async throws {
+        for (cenario, vagaID) in [(ApiClienteEmMemoria.Cenario.chamadaAceitaESaiu, "c1000000-0000-0000-0000-000000000006"),
+                                  (.chamadasEnviadas, "c1000000-0000-0000-0000-000000000003")] {
+            let api = ApiClienteEmMemoria(cenario: cenario)
+            let casa = try #require(try await api.meusEstabelecimentos().first)
+            let painel = try await api.painelEstabelecimento(
+                id: casa.id, periodo: Periodo(inicio: Date.now.addingTimeInterval(-86_400), fim: Date.now.addingTimeInterval(30 * 86_400)))
+            let direta = try #require(painel.vagas.first { $0.vaga.id == UUID(uuidString: vagaID) })
+            let estado = TextosMinhasVagas.estadoDoDetalhe(direta)
+            #expect(estado.0 == (cenario == .chamadaAceitaESaiu ? "Quem aceitou a chamada saiu do turno" : "Ninguém confirmado"))
+            #expect(estado.1 == "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.")
         }
     }
 
@@ -109,6 +126,32 @@ struct MinhasVagasTests {
         let cancelada = try vaga(id: "73000000-0000-0000-0000-000000000029", inicioEm: -7_200, estado: .cancelada,
                                  posicoes: [posicao(.cumprida)])
         #expect(TextosMinhasVagas.estadoDoDetalhe(cancelada).0 == TextosMinhasVagas.vagaCancelada)
+    }
+
+    /// Quem cancela e tem o lugar reaberto deixa duas linhas no painel: a cancelada e a nova. É um lugar só.
+    @Test("O lugar cancelado não entra no total, com ou sem reabertura")
+    func canceladaNaoEntraNoTotal() throws {
+        let reocupada = try vaga(id: "73000000-0000-0000-0000-000000000041", inicioEm: 3_600, estado: .preenchida,
+                                 posicoes: [posicao(.cancelada), posicao(.confirmada)])
+        #expect(TextosMinhasVagas.estadoDoDetalhe(reocupada).0 == "Vaga preenchida")
+        let parte = try vaga(id: "73000000-0000-0000-0000-000000000042", inicioEm: 3_600,
+                             posicoes: [posicao(.cancelada), posicao(.confirmada), posicao(.aberta)])
+        #expect(TextosMinhasVagas.estadoDoDetalhe(parte).0 == "1 de 2 posições confirmada")
+        let semReabrir = try vaga(id: "73000000-0000-0000-0000-000000000043", inicioEm: -600,
+                                  posicoes: [posicao(.confirmada), posicao(.cancelada)])
+        #expect(TextosMinhasVagas.estadoDoDetalhe(semReabrir).0 == "Vaga preenchida")
+        // A vaga de um lugar que reabriu: o cartão da lista e o detalhe contam 1, não 2.
+        let reaberta = try vaga(id: "73000000-0000-0000-0000-000000000044", inicioEm: 3_600,
+                                posicoes: [posicao(.cancelada), posicao(.aberta)])
+        #expect(reaberta.posicoesNaContagem.count == 1)
+        // Um lugar reabriu e depois a casa parou de procurar (ou cancelou): não sobra lugar, e vale o estado.
+        let semNinguem = try vaga(id: "73000000-0000-0000-0000-000000000045", inicioEm: 3_600, estado: .encerrada,
+                                  posicoes: [posicao(.cancelada), posicao(.cancelada), posicao(.cancelada)])
+        #expect(semNinguem.posicoesNaContagem.isEmpty)
+        #expect(TextosMinhasVagas.estadoSemLugar(semNinguem) == "Vaga encerrada")
+        let cancelada = try vaga(id: "73000000-0000-0000-0000-000000000046", inicioEm: 3_600, estado: .cancelada,
+                                 posicoes: [posicao(.cancelada), posicao(.cancelada), posicao(.cancelada)])
+        #expect(TextosMinhasVagas.estadoSemLugar(cancelada) == TextosMinhasVagas.vagaCancelada)
     }
 
     @Test("Republicação no detalhe usa o relógio recebido pelo painel")
