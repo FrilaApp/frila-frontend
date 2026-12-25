@@ -370,6 +370,12 @@ enum TextosDoProfissional {
         public static func liberaAs(_ hora: String) -> String {
             String(localized: "A avaliação libera às \(hora)", bundle: bundleApresentacao)
         }
+        /// Só a hora quando é hoje; em outro dia, a data vai junto.
+        public static func libera(em instante: Date, agora: Date = .now) -> String {
+            let formatador = FormatadorFrila()
+            guard formatador.diaDeSaoPaulo(instante) != formatador.diaDeSaoPaulo(agora) else { return liberaAs(formatador.hora(instante)) }
+            return String(localized: "A avaliação libera em \(formatador.dataEHora(instante))", bundle: bundleApresentacao)
+        }
         public static func statusResposta(_ resposta: Bool) -> String {
             resposta
                 ? String(localized: "Turno avaliado · Resposta: Sim", bundle: bundleApresentacao)

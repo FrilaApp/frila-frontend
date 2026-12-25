@@ -121,7 +121,7 @@ final class TurnoDoContratanteUITests: XCTestCase {
         let aviso = app.descendants(matching: .any)["aviso-avaliacao-libera"]
         for _ in 0..<5 where !aviso.exists { app.swipeUp() }
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertTrue(aviso.label.contains("A avaliação libera às "), aviso.label)
+        XCTAssertTrue(aviso.label.contains("A avaliação libera "), aviso.label)
         XCTAssertFalse(app.descendants(matching: .any)["cartao-avaliacao-turno"].exists)
     }
 

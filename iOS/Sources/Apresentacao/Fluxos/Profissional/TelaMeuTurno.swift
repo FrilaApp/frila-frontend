@@ -67,7 +67,7 @@ public struct TelaMeuTurno: View {
                 if viewModel.podeAvaliar {
                     blocoAvaliacao
                 } else if let liberacao = viewModel.liberacaoDaAvaliacao {
-                    AvisoFrila(verbatim: TextosDoProfissional.Avaliacao.liberaAs(formatador.hora(liberacao)), tom: .informativo)
+                    AvisoFrila(verbatim: TextosDoProfissional.Avaliacao.libera(em: liberacao), tom: .informativo)
                         .accessibilityIdentifier("aviso-avaliacao-libera")
                 }
                 acoesDoFim
@@ -202,7 +202,7 @@ public struct TelaMeuTurno: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                FrilaLinhaDeDado(icone: "clock") { Text(verbatim: formatador.intervalo(viewModel.turno.vaga.periodo)) }
+                LinhaDeQuandoDaVaga(periodo: viewModel.turno.vaga.periodo)
                 if !viewModel.permiteAcoesDoTurno {
                     FrilaLinhaDeDado(icone: "mappin") { enderecoEMapa }
                 }

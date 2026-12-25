@@ -219,12 +219,12 @@ public final class ChamadaDiretaViewModel {
 
     /// Sem resposta definitiva do servidor (prazo, sem rede, resposta ilegível, desconhecido, como o 5xx): a chamada pode
     /// ter sido criada, e o reenvio repete o pedido com a mesma chave. É a regra da busca de profissionais.
-    private static func resultadoIncerto(_ erro: Error) -> Bool {
+    static func resultadoIncerto(_ erro: Error) -> Bool {
         guard let api = erro as? ErroDaApi else { return true }
         return [.semRede, .respostaInvalida, .desconhecido].contains(api.codigo)
     }
 
-    private static func mensagem(_ erro: Error) -> String {
+    static func mensagem(_ erro: Error) -> String {
         switch (erro as? ErroDaApi)?.codigo {
         case .campoInvalido where (erro as? ErroDaApi)?.detalhes == "valor_centavos": TextosChamadaDireta.valorInvalido
         case .chamadaJaAberta: TextosChamadaDireta.jaAberta

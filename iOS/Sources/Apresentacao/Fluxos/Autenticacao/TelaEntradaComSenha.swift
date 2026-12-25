@@ -8,6 +8,7 @@ public struct TelaEntradaComSenha: View {
     var aoConcluir: (DestinoCodigo) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(AvisoDeContaExcluida.self) private var contaExcluida: AvisoDeContaExcluida?
     @FocusState private var campoFocado: Campo?
     @State private var senhaFocada: Bool = false
     @State private var senhaVisivel: Bool = false
@@ -38,6 +39,11 @@ public struct TelaEntradaComSenha: View {
                     RotuloDaMarca()
                         .frame(height: 32)
                         .destinoDoRotuloDaAbertura()
+
+                    if let texto = contaExcluida?.texto {
+                        AvisoFrila(verbatim: texto, tom: .informativo)
+                            .accessibilityIdentifier("aviso-conta-excluida")
+                    }
 
                     VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                         Text("Entrar com senha", bundle: bundleApresentacao)

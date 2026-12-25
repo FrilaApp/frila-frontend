@@ -750,7 +750,11 @@ struct FrilaJobFormYesNoRow: View {
             isDark: isDark,
             height: FrilaGeometry.buttonHeightStandard
         )
-        .frame(width: Self.controlWidth)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        .frame(
+            minWidth: dynamicTypeSize.isAccessibilitySize ? nil : Self.controlWidth,
+            maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : Self.controlWidth
+        )
     }
 }
 
@@ -763,6 +767,11 @@ struct FrilaJobFormValorSection: View {
     var showsMissing: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    // TELA PROVISÓRIA: falta o desenho final. Nas letras de acessibilidade as linhas viram coluna, e o
+    // texto dentro de controle de altura fixa para de crescer antes de cortar.
+    private var letraGrande: Bool { dynamicTypeSize.isAccessibilitySize }
 
     private static let shiftPresets = [100, 120, 140, 160, 200]
     private static let hourlyPresets = [15, 20, 25, 30, 35]
@@ -787,14 +796,18 @@ struct FrilaJobFormValorSection: View {
                 isDark: isDark,
                 height: FrilaGeometry.buttonHeightStandard
             )
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
 
             VStack(alignment: .leading, spacing: FrilaGeometry.space12) {
-                HStack(alignment: .firstTextBaseline) {
+                let disposicao = letraGrande
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: FrilaGeometry.space4))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                disposicao {
                     // O segmento acima já diz "por turno" ou "por hora": o rótulo não repete
                     Text("Valor", tableName: "Estudio", bundle: bundleApresentacao)
                         .frilaType(FrilaFormType.fieldLabel, dynamic: true)
                         .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
-                    Spacer()
+                    if !letraGrande { Spacer() }
                     if currentValue > 0 {
                         FrilaPriceTag(texto: isPerShift ? FrilaMoney.total(draft.payPerPosition) : FrilaMoney.rate(draft.rateHourly), tamanho: 20, isDark: isDark)
                             .font(FrilaTypography.metricTabular(size: 20, weight: .bold))
@@ -826,39 +839,52 @@ struct FrilaJobFormValorSection: View {
         }
     }
 
+    @ViewBuilder
     private var presetRow: some View {
+        if letraGrande {
+            // Em duas colunas, para nenhum valor ficar cortado na borda da rolagem horizontal.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: FrilaGeometry.space8), count: 2), spacing: FrilaGeometry.space8) {
+                presetButtons
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: FrilaGeometry.space8) { presetButtons }
+            }
+        }
+    }
+
+    private var presetButtons: some View {
         let presets = isPerShift ? Self.shiftPresets : Self.hourlyPresets
         let current = isPerShift ? draft.payPerPosition : draft.rateHourly
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: FrilaGeometry.space8) {
-                ForEach(presets, id: \.self) { value in
-                    let spoken = FrilaMoney.spoken(reais: value, por: isPerShift ? "turno" : "hora")
-                    Button(action: { setValue(value) }) {
-                        Text(verbatim: isPerShift ? FrilaMoney.total(value) : FrilaMoney.rate(value))
-                            .font(FrilaTypography.captionMedium)
-                            .lineLimit(1)
-                            .foregroundColor(current == value ? FrilaColor.dynamicBrandSolidText(isDark: isDark) : FrilaColor.dynamicTextPrimary(isDark: isDark))
-                            .padding(.horizontal, FrilaGeometry.space12)
-                            .frame(height: FrilaGeometry.buttonHeightCompact)
-                            .background(
-                                current == value ? FrilaColor.primarySelection : FrilaColor.dynamicFormCardSurface(isDark: isDark),
-                                in: Capsule()
-                            )
-                            .overlay {
-                                Capsule().stroke(
-                                    current == value ? Color.clear : FrilaColor.dynamicFormCardBorder(isDark: isDark),
-                                    lineWidth: 1
-                                )
-                            }
-                            .frilaFormLift(isDark: isDark)
+        return ForEach(presets, id: \.self) { value in
+            let spoken = FrilaMoney.spoken(reais: value, por: isPerShift ? "turno" : "hora")
+            Button(action: { setValue(value) }) {
+                Text(verbatim: isPerShift ? FrilaMoney.total(value) : FrilaMoney.rate(value))
+                    .font(FrilaTypography.captionMedium)
+                    .lineLimit(1)
+                    .minimumScaleFactor(letraGrande ? 0.7 : 1)
+                    .foregroundColor(current == value ? FrilaColor.dynamicBrandSolidText(isDark: isDark) : FrilaColor.dynamicTextPrimary(isDark: isDark))
+                    .padding(.horizontal, FrilaGeometry.space12)
+                    .frame(maxWidth: letraGrande ? .infinity : nil)
+                    .frame(height: letraGrande ? FrilaGeometry.buttonHeightProminent : FrilaGeometry.buttonHeightCompact)
+                    .background(
+                        current == value ? FrilaColor.primarySelection : FrilaColor.dynamicFormCardSurface(isDark: isDark),
+                        in: Capsule()
+                    )
+                    .overlay {
+                        Capsule().stroke(
+                            current == value ? Color.clear : FrilaColor.dynamicFormCardBorder(isDark: isDark),
+                            lineWidth: 1
+                        )
                     }
-                    .buttonStyle(FrilaHapticBounceButtonStyle(reduceMotion: reduceMotion, scale: 0.96))
-                    .frilaHitbox()
-                    .accessibilityIdentifier("preset-valor-\(value)")
-                    .accessibilityLabel(spoken)
-                    .accessibilityAddTraits(current == value ? [.isSelected] : [])
-                }
+                    .frilaFormLift(isDark: isDark)
             }
+            .buttonStyle(FrilaHapticBounceButtonStyle(reduceMotion: reduceMotion, scale: 0.96))
+            .frilaHitbox()
+            .accessibilityIdentifier("preset-valor-\(value)")
+            .accessibilityLabel(spoken)
+            .accessibilityAddTraits(current == value ? [.isSelected] : [])
         }
     }
 
@@ -877,7 +903,10 @@ struct FrilaJobFormValorSection: View {
     }
 
     private var positionsStepper: some View {
-        HStack {
+        let disposicao = letraGrande
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: FrilaGeometry.space12))
+            : AnyLayout(HStackLayout())
+        return disposicao {
             VStack(alignment: .leading, spacing: FrilaGeometry.space2) {
                 Text("Vagas abertas", tableName: "Estudio", bundle: bundleApresentacao)
                     .frilaType(FrilaFormType.fieldLabel, dynamic: true)
@@ -887,7 +916,7 @@ struct FrilaJobFormValorSection: View {
                     .foregroundColor(FrilaColor.dynamicTextMuted(isDark: isDark))
             }
 
-            Spacer()
+            if !letraGrande { Spacer() }
 
             HStack(spacing: FrilaGeometry.space4) {
                 stepButton(systemImage: "minus", label: "Remover uma vaga", delta: -1)
@@ -922,6 +951,8 @@ struct FrilaJobFormValorSection: View {
                 .background(FrilaColor.dynamicFormCardSurface(isDark: isDark), in: Circle())
                 .overlay { Circle().strokeBorder(FrilaColor.dynamicFormFieldBorder(isDark: isDark), lineWidth: 1) }
                 .frilaFormLift(isDark: isDark)
+                // O ícone fica dentro do círculo de tamanho fixo.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .buttonStyle(FrilaHapticBounceButtonStyle(reduceMotion: reduceMotion, scale: 0.96))
         .frilaHitbox()
@@ -929,46 +960,39 @@ struct FrilaJobFormValorSection: View {
     }
 
     private var totalCard: some View {
-        HStack(alignment: .center, spacing: FrilaGeometry.space12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Valor total das vagas", tableName: "Estudio", bundle: bundleApresentacao)
-                    .textCase(.uppercase)
-                    .frilaType(FrilaFormType.microLabel, dynamic: true)
-                    .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
-                // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício. Sem valor escolhido, o total não
-                // começa em R$ 0,00: o aviso de escolher ocupa o lugar do preço.
-                Group {
-                    if draft.hasValue {
-                        FrilaPriceTag(texto: FrilaMoney.total(draft.totalBudget), tamanho: 22, isDark: isDark)
-                            .font(FrilaTypography.metricTabular(size: 22, weight: .bold))
-                            .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
-                            .contentTransition(.numericText())
-                    } else {
-                        Text("Escolha um valor", tableName: "Estudio", bundle: bundleApresentacao)
-                            .font(FrilaTypography.metricTabular(size: 22, weight: .bold))
-                            .foregroundStyle(showsMissing ? FrilaColor.dynamicError(isDark: isDark) : FrilaColor.dynamicTextMuted(isDark: isDark))
-                    }
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Valor total das vagas", tableName: "Estudio", bundle: bundleApresentacao)
+                .textCase(.uppercase)
+                .frilaType(FrilaFormType.microLabel, dynamic: true)
+                .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
+            // TELA PROVISÓRIA: falta o desenho final. Sem valor escolhido, o total não
+            // começa em R$ 0,00: o aviso de escolher ocupa o lugar do preço.
+            Group {
+                if draft.hasValue {
+                    FrilaPriceTag(texto: FrilaMoney.total(draft.totalBudget), tamanho: 22, isDark: isDark)
+                        .font(FrilaTypography.metricTabular(size: 22, weight: .bold))
+                        .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
+                        .contentTransition(.numericText())
+                } else {
+                    Text("Escolha um valor", tableName: "Estudio", bundle: bundleApresentacao)
+                        .font(FrilaTypography.metricTabular(size: 22, weight: .bold))
+                        .foregroundStyle(showsMissing ? FrilaColor.dynamicError(isDark: isDark) : FrilaColor.dynamicTextMuted(isDark: isDark))
                 }
-                .accessibilityIdentifier("total-vaga-calculado")
-                if let breakdown = totalBreakdown {
-                    Text(verbatim: breakdown)
-                        .frilaType(FrilaFormType.detail, dynamic: true)
-                        .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text("Sem taxa: o profissional recebe o valor integral.", tableName: "Estudio", bundle: bundleApresentacao)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+            .accessibilityIdentifier("total-vaga-calculado")
+            if let breakdown = totalBreakdown {
+                Text(verbatim: breakdown)
                     .frilaType(FrilaFormType.detail, dynamic: true)
                     .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: FrilaGeometry.space8)
-            // O selo só faz sentido com um valor definido
-            if draft.totalBudget > 0 {
-                FrilaStatusChip("Garantido", style: .verified, systemImage: "checkmark.seal.fill", isDark: isDark)
-                    .fixedSize()
-                    .transition(.opacity)
-            }
+            Text("Sem taxa: o profissional recebe o valor integral.", tableName: "Estudio", bundle: bundleApresentacao)
+                .frilaType(FrilaFormType.detail, dynamic: true)
+                .foregroundColor(FrilaColor.dynamicFormTextMuted(isDark: isDark))
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(FrilaGeometry.space16)
         .background(FrilaColor.dynamicFormCardSurface(isDark: isDark))
         .clipShape(RoundedRectangle(cornerRadius: FrilaGeometry.radiusCard, style: .continuous))
