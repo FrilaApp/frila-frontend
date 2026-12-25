@@ -238,8 +238,15 @@ func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval 
         XCTFail("o elemento que devia parar não apareceu: \(elemento)", file: file, line: line)
         return
     }
-    let tocavel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: elemento)
-    let ficouTocavel = XCTWaiter.wait(for: [tocavel], timeout: max(1, prazo.timeIntervalSinceNow)) == .completed
+    // Consulta direta: o `XCTNSPredicateExpectation` só olha de tempos em tempos, e numa tela grande o prazo vencia
+    // sem nenhuma consulta completa.
+    var ficouTocavel = elemento.isHittable
+    var consultas = 1
+    while !ficouTocavel, consultas < 3 || Date() < prazo {
+        Thread.sleep(forTimeInterval: 0.1)
+        ficouTocavel = elemento.isHittable
+        consultas += 1
+    }
     var anterior = elemento.frame
     var iguais = 0
     var leituras = 0
