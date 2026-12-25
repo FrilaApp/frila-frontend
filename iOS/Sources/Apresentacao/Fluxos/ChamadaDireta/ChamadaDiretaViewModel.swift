@@ -225,7 +225,8 @@ public final class ChamadaDiretaViewModel {
     }
 
     static func mensagem(_ erro: Error) -> String {
-        switch (erro as? ErroDaApi)?.codigo {
+        if let recusa = TextosDeRecusa.daChamada(erro) { return recusa }
+        return switch (erro as? ErroDaApi)?.codigo {
         case .campoInvalido where (erro as? ErroDaApi)?.detalhes == "valor_centavos": TextosChamadaDireta.valorInvalido
         case .chamadaJaAberta: TextosChamadaDireta.jaAberta
         case .trabalhoJaAberto: TextosChamadaDireta.trabalhoJaAberto

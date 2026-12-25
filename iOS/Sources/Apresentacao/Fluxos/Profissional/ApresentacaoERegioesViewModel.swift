@@ -233,15 +233,15 @@ public final class ApresentacaoERegioesViewModel {
         case .campoInvalido:
             let detalhe = erro.detalhes?.lowercased()
             if detalhe == "apresentacao" || detalhe == "sobre" || detalhe == "sobre_mim" {
-                erroSobreMim = TextosApresentacaoERegioes.erroAntiContato
+                erroSobreMim = TextosDeRecusa.publicar
             } else if detalhe == "onde_trabalhei" {
-                erroOndeTrabalhei = TextosApresentacaoERegioes.erroAntiContato
+                erroOndeTrabalhei = TextosDeRecusa.publicar
             } else if detalhe == "cursos" {
-                erroCursos = TextosApresentacaoERegioes.erroAntiContato
+                erroCursos = TextosDeRecusa.publicar
             } else if detalhe == "regioes" {
                 erroRegioes = TextosApresentacaoERegioes.erroRegioesInvalidas
             } else {
-                erroSobreMim = TextosApresentacaoERegioes.erroAntiContato
+                erroSobreMim = TextosDeRecusa.publicar
             }
         case .semRede:
             erroGeral = TextosApresentacaoERegioes.erroSemRede

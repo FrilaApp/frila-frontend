@@ -57,6 +57,10 @@ public final class ServicosDoProfissionalViewModel {
     private(set) var sucesso = false
     private(set) var erro: ErroDaApi?
     private(set) var funcaoComErro: UUID?
+    /// Recusa do servidor em um texto livre (a conferência do aparelho marca a função antes de enviar).
+    var textoRecusado: Bool {
+        funcaoComErro == nil && erro?.codigo == .campoInvalido && ["descricao_pacote", "inclui"].contains(erro?.detalhes)
+    }
     private let api: any ApiCliente
 
     public init(api: any ApiCliente) { self.api = api }

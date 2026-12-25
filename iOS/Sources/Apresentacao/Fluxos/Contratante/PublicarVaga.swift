@@ -56,7 +56,6 @@ enum TextosPublicarVaga {
     static let campoInvalido = String(localized: "Confira o valor informado.", bundle: bundleApresentacao)
     /// A mesma mensagem do Android (#1034): Publicar com obrigatório faltando.
     static let confiraCampos = String(localized: "Confira os campos indicados.", bundle: bundleApresentacao)
-    static let erroAntiContato = String(localized: "Tire telefone, e-mail, link ou Pix das observações. Combine tudo pelo Frila.", bundle: bundleApresentacao)
     static let erroPublicar = String(localized: "Não foi possível publicar a vaga. Tente novamente.", bundle: bundleApresentacao)
     static let semFuncoes = String(localized: "Não foi possível carregar as funções.", bundle: bundleApresentacao)
     static let funcaoCampo = String(localized: "Escolha uma função.", bundle: bundleApresentacao)
@@ -555,9 +554,10 @@ public final class PublicarVagaViewModel {
             mensagemErro = TextosPublicarVaga.modoIndisponivel
         } else if erro.codigo == .campoObrigatorio || erro.codigo == .campoInvalido {
             if let campo = Self.campo(erro.detalhes) {
-                if campo == .observacoes && erro.codigo == .campoInvalido {
-                    erros[.observacoes] = TextosPublicarVaga.erroAntiContato
-                    mensagemErro = TextosPublicarVaga.erroAntiContato
+                // Os três campos de texto livre da vaga: a recusa do servidor é a do filtro.
+                if [.observacoes, .traje, .responsavel].contains(campo) && erro.codigo == .campoInvalido {
+                    erros[campo] = TextosDeRecusa.publicar
+                    mensagemErro = TextosDeRecusa.publicar
                 } else {
                     erros[campo] = erro.codigo == .campoObrigatorio ? TextosPublicarVaga.campoObrigatorio : TextosPublicarVaga.campoInvalido
                 }

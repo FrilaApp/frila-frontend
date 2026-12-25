@@ -28,6 +28,7 @@ public struct TelaEditarServicos: View {
                 ForEach($modelo.rascunhos) { $rascunho in
                     EditorDeServico(rascunho: $rascunho, especialidades: modelo.especialidades[rascunho.id] ?? [],
                                     campoComErro: modelo.funcaoComErro == nil || modelo.funcaoComErro == rascunho.id ? modelo.erro?.detalhes : nil,
+                                    recusadoPeloServidor: modelo.textoRecusado,
                                     focoNumerico: $focoNumerico)
                 }
                 // Sem a lista carregada, o erro é da tela e o "tentar de novo" recarrega; com ela, o erro é do salvar e vai ao pé.
@@ -84,6 +85,7 @@ private struct EditorDeServico: View {
     @Binding var rascunho: ServicoEmEdicao
     let especialidades: [Especialidade]
     let campoComErro: String?
+    let recusadoPeloServidor: Bool
     var focoNumerico: FocusState<CampoNumericoDeServico?>.Binding
 
     var body: some View {
@@ -136,7 +138,7 @@ private struct EditorDeServico: View {
 
     private func erroDoCampo(_ campo: String) -> some View {
         // Problema não tem cor: o texto vai em tinta e diz o que corrigir.
-        Text(verbatim: TextosDosServicos.campo(campo)).font(FrilaTipo.corpo.weight(.semibold)).foregroundStyle(FrilaCor.texto)
+        Text(verbatim: recusadoPeloServidor ? TextosDeRecusa.publicar : TextosDosServicos.campo(campo)).font(FrilaTipo.corpo.weight(.semibold)).foregroundStyle(FrilaCor.texto)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("erro-servico-\(campo)")
     }

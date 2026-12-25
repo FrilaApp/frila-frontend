@@ -178,6 +178,30 @@ struct PublicarEscalaViewModelTests {
         #expect(vaga.traje.isEmpty && vaga.observacoes.isEmpty)
     }
 
+    @Test("Texto recusado na escala: a frase única no campo que o servidor apontou",
+          arguments: ["traje", "observacoes", "responsavel_local"])
+    func textoRecusadoNaVaga(_ campo: String) async throws {
+        let servidor = ServidorDeEscala([.failure(ErroDaApi(codigo: .campoInvalido, detalhes: "vagas[0].\(campo)"))])
+        let vm = try modelo(servidor)
+        preenchido(vm)
+
+        await vm.publicar()
+
+        let marcas = try #require(vm.erros.vagas[vm.vagas[0].id])
+        #expect(Array(marcas.values) == [TextosDeRecusa.publicar])
+    }
+
+    @Test("Nome do evento recusado pelo servidor leva a frase única, não a do tamanho")
+    func nomeDoEventoRecusado() async throws {
+        let servidor = ServidorDeEscala([.failure(ErroDaApi(codigo: .campoInvalido, detalhes: "evento.nome"))])
+        let vm = try modelo(servidor)
+        preenchido(vm)
+
+        await vm.publicar()
+
+        #expect(vm.erros.evento[.nome] == TextosDeRecusa.publicar)
+    }
+
     @Test("Formulário vazio: cada campo faltante é marcado, a mensagem geral diz que nada foi publicado, e a API não é chamada")
     func vazio() async throws {
         let servidor = ServidorDeEscala([.success(publicada())])

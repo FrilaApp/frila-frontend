@@ -710,7 +710,8 @@ public final class BuscaDeProfissionaisViewModel {
     private static func recadoEnviado(_ recado: String?) -> String? { recado?.isEmpty == true ? nil : recado }
 
     private static func mensagemDaChamada(_ erro: Error) -> String {
-        switch (erro as? ErroDaApi)?.codigo {
+        if let recusa = TextosDeRecusa.daChamada(erro) { return recusa }
+        return switch (erro as? ErroDaApi)?.codigo {
         case .chamadaJaAberta: TextosChamadaDireta.jaAberta
         case .trabalhoJaAberto: TextosChamadaDireta.trabalhoJaAberto
         case .chamadaIndisponivel, .profissionalIndisponivel, .naoEncontrado: TextosChamadaDireta.indisponivel

@@ -1,5 +1,5 @@
 import Foundation
-import FrilaApresentacao
+@testable import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
 import Testing
@@ -412,6 +412,7 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         vm.alternarSelecao(dois)
         await vm.chamar(trabalho: try trabalho(inicio: sexta), recado: "Recado recusado")
         #expect(recusadaDeVez(vm.resultadosDaChamada[um]) && recusadaDeVez(vm.resultadosDaChamada[dois]))
+        #expect(vm.resultadosDaChamada[um] == .erro(TextosDeRecusa.enviar), "o recado recusado leva a frase única")
         #expect(await servidor.vagasCriadas().isEmpty)
         #expect(!vm.temEnvioRegistrado && vm.trabalhoEnviado == nil && vm.recadoEnviado == nil, "sem vaga: a tela abre a folha")
         let antes = await servidor.pedidos.count

@@ -1,5 +1,5 @@
 import Foundation
-import FrilaApresentacao
+@testable import FrilaApresentacao
 @testable import FrilaDados
 import FrilaDominio
 import Testing
@@ -193,9 +193,11 @@ struct ChamadaDiretaTests {
         #expect(modelValor.erro == TextosChamadaDireta.valorInvalido)
         #expect(modelValor.erro != TextosChamadaDireta.erro)
 
-        // 2. Teste de controle: campo_invalido com outros detalhes ("recado", "ponto_encontro", nil) NÃO mostra texto de valor
-        let outrosCasos: [String?] = ["recado", "ponto_encontro", nil]
-        for detalhe in outrosCasos {
+        // 2. Teste de controle: campo_invalido com outros detalhes NÃO mostra texto de valor. O recado e o responsável são
+        // texto digitado: a recusa deles leva a frase única; o resto segue na mensagem geral.
+        let outrosCasos: [(String?, String)] = [("recado", TextosDeRecusa.enviar), ("responsavel_local", TextosDeRecusa.publicar),
+                                                ("ponto_encontro", TextosChamadaDireta.erro), (nil, TextosChamadaDireta.erro)]
+        for (detalhe, esperado) in outrosCasos {
             let apiOutro = ApiChamadaRecusadaPorOutroCampo(base: base, campo: detalhe)
             let modelOutro = ChamadaDiretaViewModel(api: apiOutro, profissionalID: profissionalID, estabelecimentoID: casa.id)
             await modelOutro.carregar()
@@ -204,7 +206,7 @@ struct ChamadaDiretaTests {
             modelOutro.totalConfirmado = true
             await modelOutro.enviar()
             #expect(modelOutro.erro != TextosChamadaDireta.valorInvalido)
-            #expect(modelOutro.erro == TextosChamadaDireta.erro)
+            #expect(modelOutro.erro == esperado)
         }
 
         // 3. Erro de rede ou regra genérica continuam exibindo TextosChamadaDireta.erro

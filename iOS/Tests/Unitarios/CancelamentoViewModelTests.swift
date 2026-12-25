@@ -283,16 +283,16 @@ private final class ChamadaEspiada: @unchecked Sendable {
         let (posicao, _) = try modelo(inicioEm: 30, resposta: .failure(recusa))
         posicao.motivo = .imprevistoPessoal
         await posicao.confirmar()
-        #expect(posicao.estado == .falha(TextosDoCancelamento.motivoRecusado))
+        #expect(posicao.estado == .falha(TextosDeRecusa.enviar))
         #expect(posicao.podeConfirmar)
 
         let (vaga, _) = try modelo(lado: .contratante, alvo: .vaga(id: UUID()), inicioEm: 30, resposta: .failure(recusa))
         vaga.motivo = .movimentoMenor
         await vaga.confirmar()
-        #expect(vaga.estado == .falha(TextosDoCancelamento.motivoRecusado))
+        #expect(vaga.estado == .falha(TextosDeRecusa.enviar))
 
         // O mesmo código em outro campo continua na mensagem geral.
-        #expect(TextosDoCancelamento.falha(ErroDaApi(codigo: .campoInvalido, detalhes: "posicao_id")) != TextosDoCancelamento.motivoRecusado)
+        #expect(TextosDoCancelamento.falha(ErroDaApi(codigo: .campoInvalido, detalhes: "posicao_id")) != TextosDeRecusa.enviar)
     }
 
     // MARK: Sem rede (critério 5)

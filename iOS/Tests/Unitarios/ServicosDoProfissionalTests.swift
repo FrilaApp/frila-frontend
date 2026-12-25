@@ -128,5 +128,16 @@ struct ServicosDoProfissionalTests {
         #expect(vm.rascunhos == antes)
         #expect(vm.erro?.codigo == (cenario == .servicosSemRede ? .semRede : .campoInvalido))
         #expect(vm.erro?.detalhes == (cenario == .servicosSemRede ? nil : "inclui"))
+        #expect(vm.textoRecusado == (cenario == .servicosInclusosRecusados), "só a recusa do servidor troca a frase")
+    }
+
+    @Test("O tamanho conferido no aparelho não é tratado como texto recusado")
+    func tamanhoNaoERecusa() async throws {
+        let vm = ServicosDoProfissionalViewModel(api: ApiClienteEmMemoria())
+        await vm.carregar()
+        vm.rascunhos[0].dados.itensInclusos = String(repeating: "a", count: 301)
+        await vm.salvar()
+        #expect(vm.erro?.detalhes == "inclui")
+        #expect(!vm.textoRecusado)
     }
 }

@@ -355,7 +355,7 @@ public final class PublicarEscalaViewModel {
         var novos = ErrosDaEscala()
         switch erro.codigo {
         case .campoObrigatorio, .campoInvalido:
-            marcar(caminho: erro.detalhes, em: &novos)
+            marcar(caminho: erro.detalhes, recusado: erro.codigo == .campoInvalido, em: &novos)
         case .horarioInvalido:
             marcarVaga(deCaminho: erro.detalhes, campo: .horario, texto: TextosDaEscala.Erro.horario, em: &novos)
         case .selecaoSemAntecedencia:
@@ -385,14 +385,15 @@ public final class PublicarEscalaViewModel {
         }
     }
 
-    private func marcar(caminho: String?, em novos: inout ErrosDaEscala) {
+    /// `recusado`: o servidor não aceitou o que foi escrito. O tamanho do nome já foi conferido antes do envio.
+    private func marcar(caminho: String?, recusado: Bool, em novos: inout ErrosDaEscala) {
         guard let caminho else {
             novos.geral = TextosDaEscala.Erro.generico
             return
         }
         switch caminho {
         case "evento.nome":
-            novos.evento[.nome] = TextosDaEscala.Erro.nome
+            novos.evento[.nome] = recusado ? TextosDeRecusa.publicar : TextosDaEscala.Erro.nome
             novos.geral = TextosDaEscala.Erro.temErro
         case "evento.data":
             novos.evento[.data] = TextosDaEscala.Erro.data
@@ -405,7 +406,7 @@ public final class PublicarEscalaViewModel {
         case "posicoes":
             novos.geral = TextosDaEscala.Erro.somaDePessoas
         default:
-            if let (indice, campo) = Self.vaga(deCaminho: caminho), vagas.indices.contains(indice), let marca = Self.campo(deItem: campo) {
+            if let (indice, campo) = Self.vaga(deCaminho: caminho), vagas.indices.contains(indice), let marca = Self.campo(deItem: campo, recusado: recusado) {
                 novos.vagas[vagas[indice].id] = [marca.campo: marca.texto]
                 novos.geral = TextosDaEscala.Erro.temErro
             } else {
@@ -425,16 +426,16 @@ public final class PublicarEscalaViewModel {
         return (indice, String(resto.dropFirst()))
     }
 
-    private static func campo(deItem nome: String?) -> (campo: CampoDaVagaDaEscala, texto: String)? {
+    private static func campo(deItem nome: String?, recusado: Bool) -> (campo: CampoDaVagaDaEscala, texto: String)? {
         switch nome {
         case "funcao_id": (.funcao, TextosDaEscala.Erro.funcao)
         case "inicio_em", "fim_em": (.horario, TextosDaEscala.Erro.horario)
         case "valor_centavos": (.valor, TextosDaEscala.Erro.valor)
         case "posicoes": (.pessoas, TextosDaEscala.Erro.pessoas)
-        case "responsavel_local": (.responsavel, TextosDaEscala.Erro.responsavel)
+        case "responsavel_local": (.responsavel, recusado ? TextosDeRecusa.publicar : TextosDaEscala.Erro.responsavel)
         case "modo": (.modo, TextosPublicarVaga.modoIndisponivel)
-        case "traje": (.traje, TextosPublicarVaga.campoInvalido)
-        case "observacoes": (.observacoes, TextosPublicarVaga.campoInvalido)
+        case "traje": (.traje, recusado ? TextosDeRecusa.publicar : TextosPublicarVaga.campoInvalido)
+        case "observacoes": (.observacoes, recusado ? TextosDeRecusa.publicar : TextosPublicarVaga.campoInvalido)
         default: nil
         }
     }
