@@ -62,7 +62,7 @@ data class EstadoDenuncia(
  * `escopo`: mesma razão do `PerfilViewModel` (teste injeta um escopo próprio).
  */
 class DenunciaViewModel(
-    private val alvoTipo: TipoDeAlvo,
+    val alvoTipo: TipoDeAlvo,
     private val alvoId: String,
     private val denunciar: suspend (DenunciarDto) -> ProtocoloDto,
     private val bloquear: suspend (alvoTipo: String, alvoId: String) -> BloqueioDto,

@@ -37,7 +37,7 @@ final class FormularioEstudioDeVaga {
         rascunho.shiftDate = FrilaJobShiftFormat.dateLabel(inicio, calendar: calendario)
         rascunho.startTime = Self.relogio(de: inicio, calendario: calendario).fieldLabel
         rascunho.endTime = Self.relogio(de: Self.arredondar(vaga.fim, calendario: calendario), calendario: calendario).fieldLabel
-        if vaga.valorCentavos > 0 { rascunho.payPerPosition = vaga.valorCentavos / 100 }
+        if vaga.valorCentavos > 0 { rascunho.payPerPositionCents = vaga.valorCentavos }
         if let posicoes = Int(vaga.posicoesTexto), posicoes > 0 { rascunho.positionsCount = posicoes }
         rascunho.mealIncluded = vaga.refeicao
         rascunho.transportIncluded = vaga.transporte
@@ -98,7 +98,7 @@ final class FormularioEstudioDeVaga {
             vaga.fim = periodo.fim
         }
         vaga.local = rascunho.address.trimmingCharacters(in: .whitespacesAndNewlines)
-        vaga.valorTexto = rascunho.payPerPosition > 0 ? String(rascunho.payPerPosition * 100) : ""
+        vaga.valorTexto = rascunho.valorDigitado
         vaga.posicoesTexto = String(rascunho.positionsCount)
         vaga.refeicao = rascunho.mealIncluded
         vaga.transporte = rascunho.transportIncluded

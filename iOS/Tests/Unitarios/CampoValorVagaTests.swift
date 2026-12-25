@@ -20,20 +20,20 @@ final class CampoValorVagaTests: XCTestCase {
         // Apagar um zero deixa os mesmos centavos: a máscara também precisa reescrever aqui.
         campo.text = "R$ 0,0"
         campo.sendActions(for: .editingChanged)
-        XCTAssertEqual(campo.text, "R$ 0,00")
+        XCTAssertEqual(campo.text, "R$\u{00A0}0,00")
         XCTAssertEqual(Int(texto), 0)
 
         // Texto observado na falha, entregue de uma vez, sem esperar um ciclo de renderização.
         campo.text = "R$ 0,018000"
         campo.sendActions(for: .editingChanged)
-        XCTAssertEqual(campo.text, "R$ 180,00")
+        XCTAssertEqual(campo.text, "R$\u{00A0}180,00")
         XCTAssertEqual(Int(texto), 18000)
 
         // Teclas rápidas e exclusão usam a mesma atualização síncrona.
         for (entrada, esperado, centavos) in [
-            ("R$ 180,001", "R$ 1800,01", 180001),
-            ("R$ 1800,0", "R$ 180,00", 18000),
-            ("", "R$ 0,00", 0)
+            ("R$ 180,001", "R$\u{00A0}1.800,01", 180001),
+            ("R$ 1800,0", "R$\u{00A0}180,00", 18000),
+            ("", "R$\u{00A0}0,00", 0)
         ] {
             campo.text = entrada
             campo.sendActions(for: .editingChanged)
@@ -47,12 +47,12 @@ final class CampoValorVagaTests: XCTestCase {
         for tecla in ["1", "8", "0", "0", "0"] {
             XCTAssertEqual(delegado.textField?(campo, shouldChangeCharactersIn: NSRange(location: 0, length: 0), replacementString: tecla), false)
         }
-        XCTAssertEqual(campo.text, "R$ 180,00")
+        XCTAssertEqual(campo.text, "R$\u{00A0}180,00")
         XCTAssertEqual(Int(texto), 18000)
 
         // Apagar com o cursor no começo tira o último dígito.
         _ = delegado.textField?(campo, shouldChangeCharactersIn: NSRange(location: 0, length: 1), replacementString: "")
-        XCTAssertEqual(campo.text, "R$ 18,00")
+        XCTAssertEqual(campo.text, "R$\u{00A0}18,00")
         XCTAssertEqual(Int(texto), 1800)
     }
 

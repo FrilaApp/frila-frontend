@@ -204,7 +204,7 @@ struct FuncoesESinonimosTests {
         var rascunho = formulario.rascunhoInicial
         rascunho.role = "Astronauta"
         rascunho.roleOrigin = .custom
-        rascunho.payPerPosition = 200
+        rascunho.payPerPositionCents = 20_000
         rascunho.positionsCount = 1
         rascunho.contactPerson = "Responsável"
 

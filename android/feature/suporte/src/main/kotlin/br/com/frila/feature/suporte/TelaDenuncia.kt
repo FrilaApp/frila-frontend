@@ -43,6 +43,7 @@ import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
+import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.ProtocoloDto
 
 /** Liga o [DenunciaViewModel] ao [ConteudoDenuncia]. */
@@ -52,6 +53,7 @@ fun TelaDenuncia(
     aoFechar: () -> Unit,
     aoLigar: (numero: String) -> Unit,
     modifier: Modifier = Modifier,
+    alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
 ) {
     val estado by viewModel.estado.collectAsState()
     ConteudoDenuncia(
@@ -69,6 +71,7 @@ fun TelaDenuncia(
         aoFechar = aoFechar,
         aoLigar = aoLigar,
         modifier = modifier,
+        alvoTipo = viewModel.alvoTipo,
     )
 }
 
@@ -96,6 +99,7 @@ fun ConteudoDenuncia(
     aoFechar: () -> Unit,
     aoLigar: (numero: String) -> Unit,
     modifier: Modifier = Modifier,
+    alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
 ) {
     val protocolo = estado.protocolo
     Scaffold(
@@ -165,7 +169,7 @@ fun ConteudoDenuncia(
     if (estado.dialogoBloqueioAberto) {
         DialogoDeConfirmacao(
             titulo = TextosSuporte.BLOQUEIO_TITULO,
-            mensagem = TextosSuporte.BLOQUEIO_EFEITO,
+            mensagem = TextosSuporte.efeitoBloqueio(alvoTipo),
             textoConfirmar = TextosSuporte.BLOQUEIO_CONFIRMAR,
             aoConfirmar = aoConfirmarBloqueio,
             textoCancelar = TextosSuporte.CANCELAR,

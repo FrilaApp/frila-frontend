@@ -92,16 +92,24 @@ class BloqueiosAtualizarTest {
     fun `atualizar durante um desbloqueio nao faz nada, para a lista velha nao trazer o item de volta`() = runBlocking {
         val liberar = CompletableDeferred<Unit>()
         var leituras = 0
-        val vm = criar(listar = { leituras++; listOf(ana, beto) }, desfazer = { _, _ -> liberar.await(); ok })
+        var desfez = false
+        val vm = criar(
+            listar = {
+                leituras++
+                if (desfez) listOf(beto) else listOf(ana, beto)
+            },
+            desfazer = { _, _ -> liberar.await(); desfez = true; ok },
+        )
         vm.carregar().join()
         val desbloqueio = vm.desbloquear(ana)
 
         vm.atualizar().join()
 
-        assertEquals(1, leituras, "a lista não é relida com o desbloqueio no ar")
+        assertEquals(1, leituras, "a lista não é relida enquanto o desbloqueio está no ar")
         assertFalse(vm.estado.value.atualizando)
         liberar.complete(Unit)
         desbloqueio.join()
+        assertEquals(2, leituras, "depois do desbloqueio, a lista é relida no servidor")
         assertEquals(listOf(beto), itens(vm))
     }
 

@@ -30,7 +30,7 @@ data class EstadoBloqueioDeAlvo(
  * `escopo`: mesma razão do `DenunciaViewModel`.
  */
 class BloqueioDeAlvoViewModel(
-    private val alvoTipo: TipoDeAlvo,
+    val alvoTipo: TipoDeAlvo,
     private val alvoId: String,
     private val bloquear: suspend (alvoTipo: String, alvoId: String) -> BloqueioDto,
     /** O que a sessão já bloqueou (I1PonzKJ): a tela abre sabendo se este alvo já foi bloqueado. `null` ignora. */

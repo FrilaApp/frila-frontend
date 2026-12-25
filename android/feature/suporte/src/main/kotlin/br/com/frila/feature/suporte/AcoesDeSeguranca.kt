@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Text
+import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
@@ -49,6 +50,7 @@ fun AcoesDeSeguranca(
         modifier = modifier,
         rotuloBloqueado = rotuloBloqueado,
         tagBase = tagBase,
+        alvoTipo = viewModel.alvoTipo,
     )
 }
 
@@ -64,6 +66,7 @@ fun AcoesDeSeguranca(
     modifier: Modifier = Modifier,
     rotuloBloqueado: String = TextosSuporte.BLOQUEADO,
     tagBase: String = "seguranca",
+    alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
 ) {
     Column(
         modifier = modifier,
@@ -111,7 +114,7 @@ fun AcoesDeSeguranca(
     if (estado.dialogoAberto) {
         DialogoDeConfirmacao(
             titulo = TextosSuporte.BLOQUEIO_TITULO,
-            mensagem = TextosSuporte.BLOQUEIO_EFEITO,
+            mensagem = TextosSuporte.efeitoBloqueio(alvoTipo),
             textoConfirmar = TextosSuporte.BLOQUEIO_CONFIRMAR,
             aoConfirmar = aoConfirmarBloqueio,
             textoCancelar = TextosSuporte.CANCELAR,

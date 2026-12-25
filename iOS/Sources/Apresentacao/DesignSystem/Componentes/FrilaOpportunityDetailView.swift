@@ -102,8 +102,8 @@ public struct FrilaOpportunityDetailView: View {
                         Text("Valor", tableName: "Estudio", bundle: bundleApresentacao)
                             .font(FrilaTypography.caption)
                             .foregroundColor(FrilaColor.dynamicTextMuted(isDark: isDark))
-                        if item.payPerPosition > 0 {
-                            FrilaPriceTag(texto: "\(FrilaMoney.total(item.payPerPosition)) \(item.paymentUnitLabel)", tamanho: 13, isDark: isDark)
+                        if item.payPerPositionCents > 0 {
+                            FrilaPriceTag(texto: "\(FrilaMoney.total(cents: item.payPerPositionCents)) \(item.paymentUnitLabel)", tamanho: 13, isDark: isDark)
                         } else {
                             Text(verbatim: FrilaJobShiftOverview.pendingLabel)
                                 .font(FrilaTypography.captionBold)
@@ -401,7 +401,7 @@ public struct FrilaOpportunityDetailView: View {
     private var valorCombinadoView: some View {
         FrilaStatCard(
             content: .metric(
-                number: FrilaMoney.total(item.totalBudget),
+                number: FrilaMoney.total(cents: item.totalBudgetCents),
                 label: String(localized: "Pago direto pela casa ao profissional, sem desconto de taxa.", table: "Estudio", bundle: bundleApresentacao),
                 source: String(localized: "Valor combinado", table: "Estudio", bundle: bundleApresentacao),
                 isMonumental: true
@@ -470,7 +470,7 @@ public struct FrilaOpportunityDetailView: View {
                     FrilaNumberedListItem(
                         index: "03",
                         title: String(localized: "Pago direto pela casa", table: "Estudio", bundle: bundleApresentacao),
-                        description: "Valor combinado de \(FrilaMoney.total(item.totalBudget)), sem taxas descontadas do profissional."
+                        description: "Valor combinado de \(FrilaMoney.total(cents: item.totalBudgetCents)), sem taxas descontadas do profissional."
                     )
                 ],
                 style: .card,
@@ -502,7 +502,7 @@ public struct FrilaOpportunityDetailView: View {
         HStack(alignment: .center) {
             FrilaPriceTag(
                 amount: item.rateHourly,
-                estimate: item.totalBudget,
+                estimate: item.totalBudgetCents / 100,
                 paradigm: typography.paradigm,
                 isDark: isDark
             )

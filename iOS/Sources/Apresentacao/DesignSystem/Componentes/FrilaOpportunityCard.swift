@@ -11,7 +11,7 @@ public struct FrilaOpportunityItem: Identifiable, Hashable, Sendable {
     public let duration: String
     public let seniority: String
     public let rateHourly: Int
-    public let totalBudget: Int
+    public let totalBudgetCents: Int
     public let escrowVerified: Bool
     public let tags: [String]
     public let imageUrl: String
@@ -24,7 +24,7 @@ public struct FrilaOpportunityItem: Identifiable, Hashable, Sendable {
     public let endTime: String
     public let address: String
     public let distanceText: String
-    public let payPerPosition: Int
+    public let payPerPositionCents: Int
     public let positionsTotal: Int
     public let positionsOpen: Int
     public let mealIncluded: Bool
@@ -49,7 +49,7 @@ public struct FrilaOpportunityItem: Identifiable, Hashable, Sendable {
         duration: String = "3 Meses",
         seniority: String = "Qualquer Experiência",
         rateHourly: Int = 20,
-        totalBudget: Int = 140,
+        totalBudgetCents: Int = 14_000,
         escrowVerified: Bool = true,
         tags: [String] = ["Pago direto pela casa", "Sem desconto de taxa"],
         imageUrl: String = "https://images.unsplash.com/photo-1554118811-1e0d58224f24",
@@ -60,7 +60,7 @@ public struct FrilaOpportunityItem: Identifiable, Hashable, Sendable {
         endTime: String = "02:00",
         address: String = "",
         distanceText: String = "a 3,2 km",
-        payPerPosition: Int = 140,
+        payPerPositionCents: Int = 14_000,
         positionsTotal: Int = 2,
         positionsOpen: Int = 1,
         mealIncluded: Bool = true,
@@ -84,7 +84,7 @@ public struct FrilaOpportunityItem: Identifiable, Hashable, Sendable {
         self.duration = duration
         self.seniority = seniority
         self.rateHourly = rateHourly
-        self.totalBudget = totalBudget
+        self.totalBudgetCents = totalBudgetCents
         self.escrowVerified = escrowVerified
         self.tags = tags
         self.imageUrl = imageUrl
@@ -97,7 +97,7 @@ public struct FrilaOpportunityItem: Identifiable, Hashable, Sendable {
         self.endTime = endTime
         self.address = address.isEmpty ? location : address
         self.distanceText = distanceText
-        self.payPerPosition = payPerPosition
+        self.payPerPositionCents = payPerPositionCents
         self.positionsTotal = positionsTotal
         self.positionsOpen = positionsOpen
         self.mealIncluded = mealIncluded
@@ -360,7 +360,7 @@ public struct FrilaOpportunityCard: View {
 
     @ViewBuilder
     private var priceTagView: some View {
-        FrilaPriceTag(amount: item.rateHourly, estimate: item.totalBudget, paradigm: typography.paradigm, isDark: isDark)
+        FrilaPriceTag(amount: item.rateHourly, estimate: item.totalBudgetCents / 100, paradigm: typography.paradigm, isDark: isDark)
             .matchedElement(namespace: namespace, id: "card_price_\(item.id)")
     }
 }
@@ -552,7 +552,7 @@ public struct FrilaOpportunityPlacardDetail: View {
                     HStack(alignment: .center) {
                         FrilaPriceTag(
                             amount: item.rateHourly,
-                            estimate: item.totalBudget,
+                            estimate: item.totalBudgetCents / 100,
                             paradigm: typography.paradigm,
                             isDark: isDark
                         )

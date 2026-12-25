@@ -482,7 +482,15 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         FeedVagasViewModel(get(), get(), repositorioVagas = get(), registrarEvento = get<RegistradorDeTelemetria>()::disparar, bloqueios = getOrNull())
     }
     /** L2-4: a vaga da lista; aberta pelo id (link, aviso), vem também o detalhe lido do servidor (segundo parâmetro, opcional). */
-    viewModel { params -> DetalheVagaViewModel(params.get<VagaAbertaDto>(), get(), detalhe = params.getOrNull<VagaDto>(), registrarEvento = get<RegistradorDeTelemetria>()::disparar) }
+    viewModel { params ->
+        DetalheVagaViewModel(
+            params.get<VagaAbertaDto>(),
+            get(),
+            detalhe = params.getOrNull<VagaDto>(),
+            registrarEvento = get<RegistradorDeTelemetria>()::disparar,
+            buscarTurnoConfirmado = get<ServicoTurnos>()::turnoConfirmadoNaVaga,
+        )
+    }
     /**
      * Quem recebe o profissional no local de cada vaga agendada (`detalhe_vaga`, uma leitura por vaga) guardado na sessão: a atualização
      * automática e o puxar para atualizar de Meus turnos não a repetem. Logout, troca de conta e expiração o esvaziam (`limparGuardas`).
@@ -978,6 +986,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         BloqueiosViewModel(
             listar = confianca::listarBloqueios,
             desfazer = { tipo, id -> bloqueios.removendoAposSucesso(tipo, id) { confianca.desbloquear(tipo, id) } },
+            bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
         )
     }
     viewModel { (estabelecimentoId: String, profissionalId: String) ->
