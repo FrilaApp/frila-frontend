@@ -277,8 +277,7 @@ struct FrilaStudioHostHooks {
 public struct FrilaJobCreationStudioView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// Ligado pelo "OK" do teclado do valor, até o teclado terminar de sair.
-    @State private var voltarAoValor = false
+    @State private var voltaAoValor = FrilaVoltaAoValor()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public let isDark: Bool
@@ -688,9 +687,14 @@ public struct FrilaJobCreationStudioView: View {
             // para trás do rodapé, onde o toque cai em "Publicar vaga". A pessoa fica na página do valor, onde estava
             // lendo. Só pelo "OK": quem fecha arrastando já está rolando.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-                guard voltarAoValor else { return }
-                voltarAoValor = false
-                scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top)
+                if voltaAoValor.tecladoSaiu() { scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top) }
+            }
+            // Os campos de uma linha são UITextField; os de várias, UITextView.
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in
+                voltaAoValor.comecouAEditar()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { _ in
+                voltaAoValor.comecouAEditar()
             }
             #endif
             .frilaFieldReveal(
@@ -751,7 +755,7 @@ public struct FrilaJobCreationStudioView: View {
                 switch section {
                 case .vaga: FrilaJobFormVagaSection(draft: $draft, isDark: isDark, groupStyle: pickerGroupStyle, showsMissing: showsMissingFields)
                 case .turno: FrilaJobFormTurnoSection(draft: $draft, editingShift: $editingShift, isDark: isDark, navigationStyle: shiftNavigationStyle, showsMissing: showsMissingFields)
-                case .valor: FrilaJobFormValorSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields, aoConfirmarValor: { voltarAoValor = true })
+                case .valor: FrilaJobFormValorSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields, aoConfirmarValor: { voltaAoValor.confirmouOValor() })
                 }
             }
             // Enxerto: com publicação pendente na fila, os campos ficam travados até ela concluir

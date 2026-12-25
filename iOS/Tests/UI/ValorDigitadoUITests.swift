@@ -112,9 +112,10 @@ final class ValorDigitadoUITests: XCTestCase {
             botao.tap()
             XCTAssertTrue(contador.label.hasPrefix(vagas), contador.label)
             XCTAssertTrue(total.label.contains(soma), total.label)
+            // Depois de cada toque: publicar não pede confirmação, e a folha de "Vaga publicada" demora um instante.
+            XCTAssertFalse(app.buttons["celebracao-concluir"].waitForExistence(timeout: 3), "\(identificador): nada foi publicado")
+            XCTAssertFalse(app.alerts.firstMatch.exists, "\(identificador): o toque não caiu em Publicar vaga")
         }
-        XCTAssertFalse(app.alerts.firstMatch.exists, "o toque não caiu em Publicar vaga")
-        XCTAssertFalse(app.buttons["celebracao-concluir"].exists, "nada foi publicado")
     }
 
     func testPublicarSemValorMarcaOCampo() {
@@ -152,5 +153,13 @@ final class ValorDigitadoUITests: XCTestCase {
         capturar("valor-alto-ax5-com-teclado", em: app)
         conferirAVista(campo, em: app, "o campo")
         conferirAVista(aviso, em: app, "o aviso")
+
+        fecharTecladoPeloOk(app)
+        let publicar = app.buttons["publicar-vaga-botao"]
+        XCTAssertTrue(publicar.waitForExistence(timeout: Espera.aparecer), "o rodapé volta")
+        esperarEstabilizacaoDeFrame(campo, timeout: 3)
+        XCTAssertTrue(campo.frame.minY >= fimDoCabecalho(app) && campo.frame.maxY <= publicar.frame.minY,
+                      "depois do OK o valor segue à vista: \(campo.frame), cabeçalho \(fimDoCabecalho(app)), rodapé \(publicar.frame.minY)")
+        capturar("depois-do-ok-ax5", em: app)
     }
 }
