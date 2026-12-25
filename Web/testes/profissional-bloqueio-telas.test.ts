@@ -12,7 +12,8 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok, OUTRA_CASA } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false }));
+const avisoLigado = vi.hoisted(() => ({ valor: false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => avisoLigado.valor }));
 
 const CHAVE = "3f2e1d0c-9b8a-4765-8432-10fedcba9876";
 const renderizar = (Tela: unknown, caminho: string, loaderData: unknown, actionData?: unknown) =>
@@ -26,6 +27,7 @@ const renderizar = (Tela: unknown, caminho: string, loaderData: unknown, actionD
 beforeEach(() => {
   api.GET.mockReset();
   api.POST.mockReset();
+  avisoLigado.valor = false;
 });
 
 describe("telas do bloqueio (profissional)", () => {
@@ -36,7 +38,7 @@ describe("telas do bloqueio (profissional)", () => {
     const html = renderizar(Denunciar, `/denunciar?alvo=${CASA}`, loaderData);
     // Aparece junto da caixa "Bloquear esta casa também" no formulário da denúncia E no bloco "Só bloquear, sem denunciar".
     expect(html.split(esperado)).toHaveLength(3);
-    // O lado da casa segue separado e não usa a frase de estabelecimento do profissional.
+    // O lado da casa segue separado, sem a frase de estabelecimento e sem mexer na altura da caixa nem pôr div extra.
     const htmlCasa = renderizar(
       DenunciarDaCasa,
       `/casa/denunciar?alvo=${CASA}`,
@@ -44,6 +46,8 @@ describe("telas do bloqueio (profissional)", () => {
     );
     expect(htmlCasa).not.toContain(esperado);
     expect(htmlCasa).toContain(textos.contratanteModeracao.sobreBloquear);
+    expect(htmlCasa).toContain('<label class="flex min-h-12 items-center gap-3"><input type="checkbox" class="size-5" name="bloquear" value="sim"/><span>Bloquear este profissional também</span></label>');
+    expect(htmlCasa).not.toContain("sobre-bloquear");
   });
 
   it("item 2: frase exata T13 no alto da lista de bloqueados aparece só quando a lista não está vazia", async () => {
@@ -76,7 +80,7 @@ describe("telas do bloqueio (profissional)", () => {
     expect(confirmacao).toMatch(/<form[^>]*method="post"[^>]*>.*name="alvo" value="[^"]+".*>Desbloquear<\/button>/);
   });
 
-  it("item 4: duas casas da mesma pessoa — desbloquear uma relê a lista do servidor, tira as duas, mostra o recado e permite 'Bloquear {nome} de novo'", async () => {
+  it("item 4: duas casas da mesma pessoa — desbloquear uma confere sessão, relê servidor, tira as duas, mostra recado, aviso e botão de rebloquear", async () => {
     const lista = [
       { alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" },
       { alvo_tipo: "estabelecimento", alvo_id: OUTRA_CASA, nome: "Buffet Beta", criado_em: "x" },
@@ -84,7 +88,8 @@ describe("telas do bloqueio (profissional)", () => {
     api.GET.mockResolvedValueOnce(ok(lista));
     await carregarBloqueados(argumentos("/bloqueados"));
 
-    // Desbloquear Bar Alfa faz o servidor tirar as duas casas (mesma pessoa).
+    // Confirmar desbloqueio lê lista da sessão, chama /rpc/desbloquear com o ID exato e relê do servidor.
+    api.GET.mockResolvedValueOnce(ok(lista));
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
     api.GET.mockResolvedValueOnce(ok([]));
     const context = new (await import("react-router")).RouterContextProvider();
@@ -92,13 +97,13 @@ describe("telas do bloqueio (profissional)", () => {
     const req = new Request("https://frilabr.com/app/bloqueados", {
       method: "POST",
       headers: { Origin: "https://frilabr.com" },
-      body: new URLSearchParams({ alvo: CASA, nome: "Bar Alfa", intencao: "desbloquear" }),
+      body: new URLSearchParams({ alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }),
     });
     const actionData = await agirNosBloqueados({ request: req, context, params: {}, url: new URL(req.url), matches: [] } as never);
-    // A ação leu a lista de novo do servidor depois do desbloqueio.
     expect(api.POST).toHaveBeenCalledTimes(1);
-    expect(api.GET).toHaveBeenCalledTimes(2);
-    expect(api.GET.mock.calls[1]?.[0]).toBe("/rpc/listar_bloqueios");
+    expect(api.POST.mock.calls[0]?.[0]).toBe("/rpc/desbloquear");
+    expect(api.POST.mock.calls[0]?.[1]).toMatchObject({ body: { alvo_tipo: "estabelecimento", alvo_id: CASA } });
+    expect(api.GET.mock.calls.map((c) => c[0])).toEqual(["/rpc/listar_bloqueios", "/rpc/listar_bloqueios", "/rpc/listar_bloqueios"]);
 
     api.GET.mockResolvedValueOnce(ok([]));
     const loaderDepois = await carregarBloqueados(argumentos("/bloqueados"));
@@ -107,7 +112,7 @@ describe("telas do bloqueio (profissional)", () => {
     expect(htmlDepois).toContain("Bar Alfa foi desbloqueado. Confira a lista: outros estabelecimentos podem ter sido desbloqueados junto.");
     expect(htmlDepois).toContain("Bloquear Bar Alfa de novo");
 
-    // Tocar em "Bloquear Bar Alfa de novo" chama /rpc/bloquear e relê a lista.
+    // Tocar em "Bloquear Bar Alfa de novo" chama /rpc/bloquear com o ID exato e relê a lista.
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
     api.GET.mockResolvedValueOnce(ok([lista[0]]));
     const reqRebloquear = new Request("https://frilabr.com/app/bloqueados", {
@@ -117,18 +122,20 @@ describe("telas do bloqueio (profissional)", () => {
     });
     const acaoRebloquear = await agirNosBloqueados({ request: reqRebloquear, context, params: {}, url: new URL(reqRebloquear.url), matches: [] } as never);
     expect(api.POST.mock.calls[1]?.[0]).toBe("/rpc/bloquear");
+    expect(api.POST.mock.calls[1]?.[1]).toMatchObject({ body: { alvo_tipo: "estabelecimento", alvo_id: CASA } });
     api.GET.mockResolvedValueOnce(ok([lista[0]]));
     const htmlRebloqueado = renderizar(Bloqueados, "/bloqueados", await carregarBloqueados(argumentos("/bloqueados")), acaoRebloquear);
     expect(htmlRebloqueado).toContain("Bar Alfa");
   });
 
   it("falha de rede ao reler depois de desbloquear não diz que desbloqueou o que não sabe", async () => {
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" }]));
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
     api.GET.mockRejectedValueOnce(new TypeError("rede"));
     const req = new Request("https://frilabr.com/app/bloqueados", {
       method: "POST",
       headers: { Origin: "https://frilabr.com" },
-      body: new URLSearchParams({ alvo: CASA, nome: "Bar Alfa", intencao: "desbloquear" }),
+      body: new URLSearchParams({ alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }),
     });
     const context = new (await import("react-router")).RouterContextProvider();
     context.set(contextoDaSessao, { acesso: "t", usuarioId: "u1", email: "p@example.com", visitante: null });
@@ -141,6 +148,97 @@ describe("telas do bloqueio (profissional)", () => {
     expect(html).not.toContain("outros estabelecimentos podem ter sido desbloqueados junto");
     expect(html).not.toContain("Casa desbloqueada.");
     expect(html).toMatch(/role="alert"[^>]*>.*lista atualizada/i);
+  });
+
+  it("item 1 (revisão): formulário antigo só com alvo e confirmação fora da lista da sessão não desbloqueiam", async () => {
+    // 1) Envio antigo (sem intenção): redireciona para confirmação e não chama /rpc/desbloquear.
+    const redirecionado = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA })).catch((r: Response) => r);
+    expect(redirecionado).toBeInstanceOf(Response);
+    expect((redirecionado as Response).status).toBe(302);
+    expect((redirecionado as Response).headers.get("Location")).toBe(`/bloqueados?confirmar=${CASA}`);
+    expect(api.POST).not.toHaveBeenCalled();
+
+    // 2) Alvo não está na lista da sessão: recusa sem chamar /rpc/desbloquear.
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: OUTRA_CASA, nome: "Outra", criado_em: "x" }]));
+    const foraDaLista = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA, intencao: "confirmar_desbloqueio" }));
+    expect(foraDaLista).toMatchObject({ erro: "nao_encontrado" });
+    expect(api.POST).not.toHaveBeenCalled();
+
+    // 3) Nome adulterado frente ao nome da sessão: reabre confirmação em vez de desfazer.
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Nome Real", criado_em: "x" }]));
+    const nomeTrocado = await agirNosBloqueados(
+      argumentos("/bloqueados", { alvo: CASA, nome: "Nome Adulterado", intencao: "confirmar_desbloqueio" }),
+    ).catch((r: Response) => r);
+    expect((nomeTrocado as Response).status).toBe(302);
+    expect((nomeTrocado as Response).headers.get("Location")).toBe(`/bloqueados?confirmar=${CASA}`);
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("item 2 (revisão): os três caminhos de só bloquear compartilham a frase do alcance e o aviso de turno confirmado", async () => {
+    avisoLigado.valor = true;
+    const alcance =
+      "Bloquear vale na hora e nos dois sentidos: enquanto durar, as vagas da casa não aparecem na sua conta, e você não aparece para ela em novas buscas, candidaturas e chamadas. Vale para a equipe de hoje da casa e, se houver, para outras casas em que essas pessoas estejam. Você pode desfazer quando quiser.";
+    const turnoFuturo = {
+      id: "44444444-4444-4444-8444-444444444444",
+      estado: "confirmada",
+      checkout_em: null,
+      checkin_em: null,
+      contraparte: { id: CASA, nome: "Bar Alfa" },
+      vaga: { inicio_em: new Date(Date.now() + 86_400_000).toISOString(), fim_em: new Date(Date.now() + 90_000_000).toISOString() },
+    };
+
+    // Caminho 1 (só bloquear na denúncia) e caminho 2 (repetir bloqueio depois da denúncia salva).
+    api.GET.mockResolvedValueOnce(ok([turnoFuturo]));
+    const dadosDenuncia = await carregarDenuncia(argumentos(`/denunciar?alvo=${CASA}&so=bloquear`));
+    const htmlRepetir = renderizar(
+      Denunciar,
+      `/denunciar?alvo=${CASA}&so=bloquear`,
+      dadosDenuncia,
+      { protocolo: "6F1C2A4E", bloqueada: false, erro: "indisponivel", chave: CHAVE, bloqueioPendente: true },
+    );
+    expect(htmlRepetir).toContain(alcance);
+    expect(htmlRepetir).toContain('id="aviso-do-turno"');
+    expect(htmlRepetir).toContain('aria-describedby="aviso-do-turno"');
+
+    // Caminho 3 ("Bloquear {nome} de novo" depois de desbloquear).
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" }]));
+    api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
+    api.GET.mockResolvedValueOnce(ok([turnoFuturo])).mockResolvedValueOnce(ok([]));
+    const acao = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }));
+    api.GET.mockResolvedValueOnce(ok([]));
+    const htmlRebloquear = renderizar(Bloqueados, "/bloqueados", await carregarBloqueados(argumentos("/bloqueados")), acao);
+    expect(htmlRebloquear).toContain(alcance);
+    expect(htmlRebloquear).toContain('id="aviso-do-turno"');
+    expect(htmlRebloquear).toContain('aria-describedby="aviso-do-turno"');
+  });
+
+  it("item 3 (revisão): usa a última leitura e não diz que desbloqueou se outra aba rebloqueou antes dela", async () => {
+    const casa = { alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" };
+    api.GET.mockResolvedValueOnce(ok([casa]));
+    api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
+    api.GET.mockResolvedValueOnce(ok([]));
+    const actionData = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }));
+
+    // Sem JavaScript, o loader roda DEPOIS da action; outra aba rebloqueou no meio.
+    api.GET.mockResolvedValueOnce(ok([casa]));
+    const ultimaLeitura = await carregarBloqueados(argumentos("/bloqueados"));
+    const html = renderizar(Bloqueados, "/bloqueados", ultimaLeitura, actionData);
+    expect(html).not.toContain("foi desbloqueado");
+    expect(html).not.toContain("Bloquear Bar Alfa de novo");
+    expect(html).toContain("Bar Alfa");
+  });
+
+  it("falha ao ler a lista da sessão antes de confirmar não desbloqueia, avisa e mantém o bloqueio", async () => {
+    api.GET.mockRejectedValueOnce(new TypeError("rede"));
+    const acao = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }));
+    expect(acao).toMatchObject({ erro: "indisponivel" });
+    expect(api.POST).not.toHaveBeenCalled();
+
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" }]));
+    const html = renderizar(Bloqueados, "/bloqueados", await carregarBloqueados(argumentos("/bloqueados")), acao);
+    expect(html).toMatch(/role="alert"/);
+    expect(html).not.toContain("foi desbloqueado");
+    expect(html).toContain("Bar Alfa");
   });
 
   it("letra grande: botões e linhas permitem quebra sem altura fixa ou whitespace-nowrap", async () => {

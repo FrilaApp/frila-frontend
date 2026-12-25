@@ -15,7 +15,7 @@ export function meta() {
 }
 
 /** Sem conseguir ler os turnos, a denúncia abre do mesmo jeito, com o aviso geral. */
-async function turnosNaCasa(api: Api | null, alvo: string): Promise<LeituraDosMarcados> {
+export async function turnosNaCasa(api: Api | null, alvo: string): Promise<LeituraDosMarcados> {
   const leitura = await listarMeusTurnos(api);
   if (leitura.estado !== "ok") return { turnos: [], completa: false };
   return { turnos: turnosDePeCom(leitura.turnos, alvo, (turno, daPraCancelar) => `/turnos/${turno.id}${daPraCancelar ? "#desistir" : ""}`), completa: true };
