@@ -10,9 +10,9 @@
 
 | Estado | Das 46 telas e fluxos |
 |---|:---:|
-| Igual | 24 |
+| Igual | 23 |
 | Provisória | 4 |
-| Falta | 18 |
+| Falta | 19 |
 
 Quase toda "falta" é uma ação dentro de uma tela que já existe, não uma tela inteira.
 
@@ -59,7 +59,7 @@ Quase toda "falta" é uma ação dentro de uma tela que já existe, não uma tel
 | 35 | Equipe de confiança (Favoritos) | `TelaEquipeDeConfianca` | **Igual** | `feature/equipe/src/main/kotlin/br/com/frila/feature/equipe/TelaEquipeDeConfianca.kt:46` | — |
 | 36 | Folha de suporte no turno | `FolhaSuporteTurno` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaOcorrencia.kt:45` | "Copiar dados" do turno (F12) |
 | 37 | Folha de denúncia / bloqueio | `FolhaDeDenuncia` | **Igual** | `feature/suporte/src/main/kotlin/br/com/frila/feature/suporte/TelaDenuncia.kt:51` | — |
-| 38 | Ajuda do perfil (Canais / Termos) | `TelaAjudaPerfil` | **Igual** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaAjudaPerfil.kt:66` | — |
+| 38 | Ajuda do perfil (Canais / Termos) | `TelaAjudaPerfil` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaAjudaPerfil.kt:66` | Só copiar o endereço do suporte (F12) |
 | 39 | Licenças de código aberto | `TelaLicencas` | **Igual** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaLicencas.kt:467` | — |
 | 40 | Detalhe da licença | `TelaDetalheLicenca` | **Igual** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaLicencas.kt:521` | — |
 | 41 | Explicação de notificações push | `TelaExplicacaoDoPush` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/DialogoPermissaoNotificacao.kt:23` | Vale para o profissional; para a casa, ver o item 22 |
@@ -108,7 +108,7 @@ Caminhos do Android a partir de `android/`; do iPhone, a partir de `iOS/Sources/
 
 **F7. Perfil público.** A casa não abre o perfil do profissional confirmado (`TelaTurnoDoContratante.kt:224`; iPhone: `MinhasVagas.swift:1121`), e o do candidato só com a chave `chamada_direta` (`AppNavegacao.kt:2302`).
 
-**F8. Turno cancelado e check-in verificado.** O profissional não vê quem cancelou nem se contou falta (iPhone: `MeuTurnoViewModel.swift:114`). A tela do turno da casa já mostra quem cancelou, a falta, o motivo e a data (`TelaTurnoDoContratante.kt:442`), mas Minhas vagas não leva ao turno cancelado (`MinhasVagasViewModel.kt:521`; iPhone: `MinhasVagas.swift`, posição cancelada). Também falta para a casa a hora e o tipo do check-in já verificado (iPhone: `TelaTurnoDoContratante.swift:442`).
+**F8. Turno cancelado e check-in verificado.** O profissional não vê quem cancelou nem se contou falta (iPhone: `MeuTurnoViewModel.swift:114`). A tela do turno da casa já mostra quem cancelou, a falta, o motivo e a data (`TelaTurnoDoContratante.kt:442`), mas Minhas vagas não leva ao turno cancelado (`MinhasVagasViewModel.kt:521`; iPhone: `MinhasVagas.swift`, posição cancelada). Também falta para a casa a hora e o tipo do check-in já verificado (iPhone: `TelaTurnoDoContratante.swift:456-469`).
 
 **F9. Foto de perfil depois de enviada.** Remover, ajustar o corte e os estados "publicada" e "oculta" (`TelaFotoDePerfil.kt`; iPhone: `SecaoFotoDePerfil.swift`). A chamada que remove já existe em `ServicoMidia.kt:87`, sem tela.
 
@@ -127,6 +127,7 @@ Caminhos do Android a partir de `android/`; do iPhone, a partir de `iOS/Sources/
 - Tipo, acesso e reputação da casa na Conta (`TelaPerfil.kt:105`; iPhone: `PerfisDaConta.swift`).
 - PDF do histórico da casa: o Android oferece só CSV (`HistoricoDeTurnosViewModel.kt:117`).
 - "Copiar dados" do turno no suporte (`TelaOcorrencia.kt:45`; iPhone: `FolhaSuporteTurno.swift:227`).
+- Copiar o endereço do suporte na Ajuda: no iPhone o texto é selecionável (`PerfisDaConta.swift:939-945`); no Android o toque só abre o app de e-mail (`TelaAjudaPerfil.kt:96-100`).
 
 **F13. Vaga de chamada direta que ficou sem ninguém.** No detalhe da vaga, o iPhone diz se quem aceitou saiu ou se ninguém confirmou, e oferece "Chamar outra pessoa" e "Publicar para todos", com confirmação (`SaidasDaVagaPorChamada.swift`). No Android, "Publicar para todos" existe só em Acompanhar chamadas, sai no primeiro toque e some quando alguém aceitou e depois saiu (`AcompanharChamadasViewModel.kt:46`); "Chamar outra pessoa" não existe.
 
