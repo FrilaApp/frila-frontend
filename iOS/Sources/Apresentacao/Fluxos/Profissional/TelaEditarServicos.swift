@@ -2,6 +2,11 @@ import FrilaDominio
 import SwiftUI
 import UIKit
 
+private struct CampoDeTextoDoServico: Hashable {
+    let rascunho: ServicoEmEdicao.ID
+    let campo: String
+}
+
 private enum CampoNumericoDeServico: Hashable {
     case valor(ServicoEmEdicao.ID)
     case valorMaximo(ServicoEmEdicao.ID)
@@ -18,29 +23,35 @@ public struct TelaEditarServicos: View {
     public init(modelo: ServicosDoProfissionalViewModel) { _modelo = State(initialValue: modelo) }
 
     public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                Text("Serviços são opcionais. Você recebe o valor integral; o Frila não desconta nada.", bundle: bundleApresentacao)
-                    .font(FrilaTipo.apoio)
-                    .foregroundStyle(FrilaCor.textoSecundario)
-                    .fixedSize(horizontal: false, vertical: true)
-                if modelo.carregando { EstadoCarregando() }
-                ForEach($modelo.rascunhos) { $rascunho in
-                    EditorDeServico(rascunho: $rascunho, especialidades: modelo.especialidades[rascunho.id] ?? [],
-                                    campoComErro: modelo.funcaoComErro == nil || modelo.funcaoComErro == rascunho.id ? modelo.erro?.detalhes : nil,
-                                    recusadoPeloServidor: modelo.textoRecusado,
-                                    focoNumerico: $focoNumerico)
+        ScrollViewReader { leitor in
+            ScrollView {
+                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                    Text("Serviços são opcionais. Você recebe o valor integral; o Frila não desconta nada.", bundle: bundleApresentacao)
+                        .font(FrilaTipo.apoio)
+                        .foregroundStyle(FrilaCor.textoSecundario)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if modelo.carregando { EstadoCarregando() }
+                    ForEach($modelo.rascunhos) { $rascunho in
+                        EditorDeServico(rascunho: $rascunho, especialidades: modelo.especialidades[rascunho.id] ?? [],
+                                        campoComErro: campoComErro(de: rascunho.id),
+                                        recusadoPeloServidor: modelo.textoRecusado,
+                                        focoNumerico: $focoNumerico)
+                    }
+                    // Sem a lista carregada, o erro é da tela e o "tentar de novo" recarrega; com ela, o erro é do salvar e vai ao pé.
+                    if let erro = modelo.erro, !modelo.carregou {
+                        EstadoErro(verbatim: MensagemDoErroAPI.texto(erro)) { Task { await modelo.carregar() } }
+                    }
                 }
-                // Sem a lista carregada, o erro é da tela e o "tentar de novo" recarrega; com ela, o erro é do salvar e vai ao pé.
-                if let erro = modelo.erro, !modelo.carregou {
-                    EstadoErro(verbatim: MensagemDoErroAPI.texto(erro)) { Task { await modelo.carregar() } }
-                }
+                .padding(.horizontal, FrilaEspaco.grupo)
+                .padding(.top, FrilaEspaco.bloco)
+                .padding(.bottom, FrilaEspaco.grupo)
+                .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, FrilaEspaco.grupo)
-            .padding(.top, FrilaEspaco.bloco)
-            .padding(.bottom, FrilaEspaco.grupo)
-            .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura)
-            .frame(maxWidth: .infinity)
+            .onChange(of: modelo.recusasDeTexto) { _, _ in
+                guard let id = modelo.rascunhosRecusados.first, let campo = modelo.erro?.detalhes else { return }
+                leitor.scrollTo(CampoDeTextoDoServico(rascunho: id, campo: campo), anchor: .top)
+            }
         }
         .font(FrilaTipo.corpo).foregroundStyle(FrilaCor.texto).background(FrilaCor.fundo)
         .navigationTitle(Text("Editar serviços", bundle: bundleApresentacao))
@@ -49,7 +60,8 @@ public struct TelaEditarServicos: View {
         // O identificador da tela fica na rolagem, antes do rodapé: posto depois, ele cobria o do botão "Salvar alterações".
         .accessibilityIdentifier("tela-editar-servicos")
         .rodapeAncorado {
-            if let erro = modelo.erro, modelo.carregou {
+            // Texto recusado não se resolve tentando de novo: a orientação fica só junto do campo.
+            if let erro = modelo.erro, modelo.carregou, !modelo.textoRecusado {
                 MensagemJuntoAoBotao(verbatim: MensagemDoErroAPI.texto(erro))
             }
             // V18: o sucesso é uma mensagem junto ao botão, e não um texto cinza solto.
@@ -68,6 +80,11 @@ public struct TelaEditarServicos: View {
         .disabled(modelo.salvando)
         .task { await modelo.carregar() }
         .onChange(of: modelo.rascunhos) { _, _ in modelo.limparSucesso() }
+    }
+
+    private func campoComErro(de id: ServicoEmEdicao.ID) -> String? {
+        if modelo.textoRecusado { return modelo.rascunhosRecusados.contains(id) ? modelo.erro?.detalhes : nil }
+        return modelo.funcaoComErro == nil || modelo.funcaoComErro == id ? modelo.erro?.detalhes : nil
     }
 }
 
@@ -123,6 +140,7 @@ private struct EditorDeServico: View {
                     Text("O que está incluído (até 300 caracteres)", bundle: bundleApresentacao)
                 }
                 .accessibilityIdentifier("inclui-servico").campoDeServico("O que está incluído (até 300 caracteres)")
+                .id(CampoDeTextoDoServico(rascunho: rascunho.id, campo: "inclui"))
                 if campoComErro == "inclui" { erroDoCampo("inclui") }
                 ForEach(especialidades) { especialidade in
                     Toggle(isOn: selecionada(especialidade.id)) { Text(verbatim: especialidade.nome) }
@@ -154,6 +172,7 @@ private struct EditorDeServico: View {
             TextField(value: $rascunho.dados.atePessoas, format: .number, prompt: Text(verbatim: "")) { Text("Até quantas pessoas (opcional, 1 a 2.000)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .atePessoas(rascunho.id)).campoDeServico("Até quantas pessoas (opcional, 1 a 2.000)")
         case .pacote:
             TextField(text: $rascunho.dados.descricaoPacote.valorOuVazio, prompt: Text(verbatim: ""), axis: .vertical) { Text("Descrição do pacote (até 120 caracteres)", bundle: bundleApresentacao) }.campoDeServico("Descrição do pacote (até 120 caracteres)")
+                .id(CampoDeTextoDoServico(rascunho: rascunho.id, campo: "descricao_pacote"))
         case .porPessoa:
             TextField(value: $rascunho.dados.minimoPessoas, format: .number, prompt: Text(verbatim: "")) { Text("Mínimo de pessoas (1 a 2.000)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .minimoPessoas(rascunho.id)).campoDeServico("Mínimo de pessoas (1 a 2.000)")
         case .aCombinar: EmptyView()

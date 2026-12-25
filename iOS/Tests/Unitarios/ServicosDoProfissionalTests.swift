@@ -129,6 +129,26 @@ struct ServicosDoProfissionalTests {
         #expect(vm.erro?.codigo == (cenario == .servicosSemRede ? .semRede : .campoInvalido))
         #expect(vm.erro?.detalhes == (cenario == .servicosSemRede ? nil : "inclui"))
         #expect(vm.textoRecusado == (cenario == .servicosInclusosRecusados), "só a recusa do servidor troca a frase")
+        #expect(vm.rascunhosRecusados == (cenario == .servicosInclusosRecusados ? [vm.rascunhos[0].id] : []))
+    }
+
+    @Test("Com dois serviços ligados, a recusa fica só no que tem texto naquele campo; salvar de novo recomeça")
+    func recusaSoNoServicoComTexto() async throws {
+        let api = ApiClienteEmMemoria(cenario: .servicosInclusosRecusados)
+        let funcoes = try await api.funcoes()
+        _ = try await api.atualizarPerfilProfissional(AlteracaoPerfilProfissional(funcoes: funcoes.prefix(2).map(\.id)))
+        let vm = ServicosDoProfissionalViewModel(api: api)
+        await vm.carregar()
+        try #require(vm.rascunhos.count == 2)
+        vm.rascunhos[1].habilitado = true
+        vm.rascunhos[1].dados.itensInclusos = "Texto sintético para recusa"
+
+        await vm.salvar()
+
+        #expect(vm.rascunhosRecusados == [vm.rascunhos[1].id])
+        #expect(vm.recusasDeTexto == 1)
+        await vm.salvar()
+        #expect(vm.recusasDeTexto == 2, "a tela volta ao campo a cada recusa")
     }
 
     @Test("O tamanho conferido no aparelho não é tratado como texto recusado")

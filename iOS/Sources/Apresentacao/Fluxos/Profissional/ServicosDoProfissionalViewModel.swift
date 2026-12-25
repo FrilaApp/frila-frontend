@@ -57,10 +57,11 @@ public final class ServicosDoProfissionalViewModel {
     private(set) var sucesso = false
     private(set) var erro: ErroDaApi?
     private(set) var funcaoComErro: UUID?
-    /// Recusa do servidor em um texto livre (a conferência do aparelho marca a função antes de enviar).
-    var textoRecusado: Bool {
-        funcaoComErro == nil && erro?.codigo == .campoInvalido && ["descricao_pacote", "inclui"].contains(erro?.detalhes)
-    }
+    /// Os serviços com texto no campo que o servidor recusou. A recusa diz o campo, não o serviço.
+    private(set) var rascunhosRecusados: [ServicoEmEdicao.ID] = []
+    /// Cresce a cada recusa de texto, para a tela levar até o campo mesmo quando a recusa se repete.
+    private(set) var recusasDeTexto = 0
+    var textoRecusado: Bool { !rascunhosRecusados.isEmpty }
     private let api: any ApiCliente
 
     public init(api: any ApiCliente) { self.api = api }
@@ -86,7 +87,7 @@ public final class ServicosDoProfissionalViewModel {
 
     func salvar() async {
         guard carregou, !salvando else { return }
-        salvando = true; sucesso = false; erro = nil; funcaoComErro = nil
+        salvando = true; sucesso = false; erro = nil; funcaoComErro = nil; rascunhosRecusados = []
         defer { salvando = false }
         do {
             var ofertas: [ServicoOferecido] = []
@@ -97,6 +98,20 @@ public final class ServicosDoProfissionalViewModel {
             funcaoComErro = nil
             _ = try await api.definirServicos(ofertas)
             sucesso = true
-        } catch { self.erro = (error as? ErroDaApi) ?? ErroDaApi(codigo: .respostaInvalida) }
+        } catch {
+            let falha = (error as? ErroDaApi) ?? ErroDaApi(codigo: .respostaInvalida)
+            erro = falha
+            // Com a função marcada, a recusa é da conferência do aparelho, antes do envio.
+            if funcaoComErro == nil { marcarTextoRecusado(falha) }
+        }
+    }
+
+    private func marcarTextoRecusado(_ falha: ErroDaApi) {
+        guard falha.codigo == .campoInvalido, let campo = falha.detalhes, ["descricao_pacote", "inclui"].contains(campo) else { return }
+        rascunhosRecusados = rascunhos.filter {
+            let texto = campo == "inclui" ? $0.dados.itensInclusos : $0.dados.descricaoPacote
+            return $0.habilitado && texto?.isEmpty == false
+        }.map(\.id)
+        if textoRecusado { recusasDeTexto += 1 }
     }
 }

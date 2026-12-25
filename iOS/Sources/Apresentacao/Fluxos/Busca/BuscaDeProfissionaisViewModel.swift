@@ -273,6 +273,7 @@ public final class BuscaDeProfissionaisViewModel {
             selecionados = []
             resultadosDaChamada = [:]
             confirmacaoDosTermos = nil
+            avisoDoRecado = nil
             // Fica só a tentativa de quem está incerto (a chave que resolve o que o servidor fez).
             tentativas = tentativas.filter { incertos.contains($0.key) }
             resultados = Self.semRepetidos(pagina.itens, jaTem: [])
@@ -375,6 +376,7 @@ public final class BuscaDeProfissionaisViewModel {
         proximoCursor = nil
         selecionados = []
         confirmacaoDosTermos = nil
+        avisoDoRecado = nil
     }
 
     private static func cursorSeguinte(_ pagina: PaginaBuscaProfissionais, total: Int) -> String? {
@@ -428,6 +430,9 @@ public final class BuscaDeProfissionaisViewModel {
     public func dispensarAvisoDeLimite() { avisoDeLimiteDeSelecao = nil }
 
     // MARK: - Chamar
+
+    /// O servidor recusou o recado. Ele é um só para todos: a frase aparece uma vez, e ninguém mais sai com ele.
+    public private(set) var avisoDoRecado: String?
 
     /// Com termos da vaga aberta para confirmar (0.2.95), nada sai antes de `confirmarTermosDaVagaAberta()`. Com a página
     /// seguinte em voo também não (MENOR 4 do #807): o `cursor_invalido` ou o `termos_pendentes` dela refaz a lista e a
@@ -510,6 +515,7 @@ public final class BuscaDeProfissionaisViewModel {
             enviadosPorBusca[busca] = (trabalho, recado)
         }
         enviando = true
+        avisoDoRecado = nil
         defer { enviando = false }
         for (posicao, id) in alvos.enumerated() {
             let pedido = pedidoDaVez(para: id, busca: busca, trabalho: trabalho, recado: recado, chave: chave,
@@ -538,6 +544,14 @@ public final class BuscaDeProfissionaisViewModel {
                     resultadosDaChamada[resto] = .pedeConfirmacaoDosTermos(diferentes.termos)
                 }
                 break
+            } catch let recusa as ErroDaApi where recusa.codigo == .campoInvalido && recusa.detalhes == "recado" {
+                avisoDoRecado = TextosDeRecusa.enviar
+                incertos.remove(chaveDe(id))
+                // Quem já foi chamado continua chamado; esta pessoa e as seguintes ficam escolhidas, sem resultado.
+                for resto in alvos.dropFirst(posicao) where resultadosDaChamada[resto] != .pedeConfirmacaoDeRecorrencia {
+                    resultadosDaChamada[resto] = nil
+                }
+                break
             } catch {
                 resultadosDaChamada[id] = .erro(Self.mensagemDaChamada(error))
                 guard Self.resultadoIncerto(error) else {
@@ -558,9 +572,13 @@ public final class BuscaDeProfissionaisViewModel {
         // trabalho não tem vaga: aí a busca volta a abrir a folha e a correção sai com o trabalho e o recado novos, cada
         // pessoa com chave nova. DINHEIRO: enviada, incerto, quem não saiu, J7, termos a confirmar ou vaga conhecida mantêm
         // o guardado; o reenvio (que não guardou) nunca solta.
+        // Com o recado recusado, quem ficou sem resultado nem saiu: conta como recusado.
         let recusadosDeVez = !alvos.isEmpty && alvos.allSatisfy { id in
-            guard case .erro = resultadosDaChamada[id] else { return false }
-            return !incertos.contains(chaveDe(id))
+            switch resultadosDaChamada[id] {
+            case .erro: !incertos.contains(chaveDe(id))
+            case nil: avisoDoRecado != nil
+            default: false
+            }
         }
         if gravouOEnvioDaBusca, recusadosDeVez, confirmacaoDosTermos == nil, vagaReutilizavel(para: trabalho) == nil {
             enviadosPorBusca[busca] = nil

@@ -257,7 +257,9 @@ func tocarNoVisivel(_ elemento: XCUIElement, em app: XCUIApplication, acimaDe ro
     for _ in 0..<tentativas {
         let topo = app.navigationBars.allElementsBoundByIndex.map { $0.frame.maxY }.filter { $0 < janela.midY }.max() ?? 60
         var base = janela.maxY - 34
-        if app.tabBars.firstMatch.exists { base = min(base, app.tabBars.firstMatch.frame.minY) }
+        // Por baixo de uma folha a barra de abas segue na árvore: só conta a que dá para tocar.
+        let abas = app.tabBars.firstMatch
+        if abas.exists, abas.buttons.firstMatch.isHittable { base = min(base, abas.frame.minY) }
         if let rodape, rodape.exists { base = min(base, rodape.frame.minY) }
         let quadro = elemento.exists ? elemento.frame : nil
         // 22 pt de folga de cada lado: metade do alvo de toque mínimo.

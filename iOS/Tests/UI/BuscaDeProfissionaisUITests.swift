@@ -70,6 +70,97 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         wait(for: [doisEnviados], timeout: 20)
     }
 
+    // MARK: Recado recusado
+
+    func testRecadoRecusadoVoltaAFolhaComAFraseUmaVezECorrigeEEnvia() { recusarECorrigirORecado(ax5: false) }
+    func testRecadoRecusadoVoltaAFolhaEmAX5() { recusarECorrigirORecado(ax5: true) }
+
+    private func recusarECorrigirORecado(ax5: Bool) {
+        let app = abrir(["-FRILA_SCENARIO", "busca-com-recado-recusado"]
+                        + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
+        abrirABusca(app)
+        buscar(app)
+        let selecoes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'"))
+        XCTAssertTrue(selecoes.firstMatch.waitForExistence(timeout: 15) || procurar(selecoes.firstMatch, em: app), "a busca traz profissionais")
+        tocarNoVisivel(selecoes.element(boundBy: 0), em: app, tentativas: 60)
+        tocarNoVisivel(selecoes.element(boundBy: 1), em: app, tentativas: 60)
+        // Em AX5 o botão fica no fim da lista, milhares de pontos abaixo: rola depressa até perto e só então mira.
+        let chamar = app.buttons["chamar-selecionados"]
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+
+        let valor = app.textFields["busca-valor-total"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10), "a folha de chamada abre")
+        XCTAssertTrue(procurar(valor, em: app))
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText("200")
+        fecharTecladoPeloOk(app)
+        // A chave antes do recado: o teclado dele não tem "Ok", e o toque na chave com ele aberto se perde.
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(procurar(confirmo, em: app))
+        ligarConfirmo(confirmo)
+        XCTAssertTrue(esperarLigada(confirmo), "a chave do total liga")
+        let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
+        XCTAssertTrue(procurar(recado, em: app))
+        recado.tap()
+        recado.typeText("Zap 99999")
+        let enviar = app.buttons["busca-enviar-chamadas"]
+        XCTAssertTrue(procurar(enviar, em: app))
+        XCTAssertTrue(esperarHabilitado(enviar))
+        enviar.tap()
+
+        let frases = app.staticTexts.matching(identifier: "busca-recado-recusado")
+        XCTAssertTrue(frases.firstMatch.waitForExistence(timeout: 15), "a recusa aparece junto do botão de chamar")
+        XCTAssertTrue(app.textFields["busca-valor-total"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(frases.count, 1, "a frase aparece uma vez, e não uma por pessoa")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'resultado-chamada-'")).count, 0)
+        salvar(app, "recado-recusado-lista-\(ax5 ? "ax5" : "padrao")")
+
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+        XCTAssertTrue(app.textFields["busca-valor-total"].waitForExistence(timeout: 10), "a folha volta")
+        XCTAssertEqual(app.textFields["busca-valor-total"].value as? String, "200", "com o que foi escrito")
+        XCTAssertTrue(frases.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(frases.count, 1, "junto do recado, e não repetida na lista")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "sem teclado em cima da frase")
+        XCTAssertTrue(esperarParar(frases.firstMatch))
+        let barra = app.navigationBars.allElementsBoundByIndex.map { $0.frame.maxY }.filter { $0 < app.frame.midY }.max() ?? 0
+        XCTAssertTrue(frases.firstMatch.frame.minY >= barra && frases.firstMatch.frame.minY < app.frame.maxY - 60,
+                      "a tela vai até a frase: \(frases.firstMatch.frame), barra \(barra)")
+        XCTAssertTrue((recado.value as? String)?.contains("99999") == true, "o recado continua escrito")
+        salvar(app, "recado-recusado-folha-\(ax5 ? "ax5" : "padrao")")
+
+        // O cursor vai ao fim (canto de baixo do campo) e apaga o que havia antes de escrever o recado certo.
+        recado.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.9)).tap()
+        XCTAssertTrue(esperarFocoDoTeclado(recado, timeout: 5))
+        recado.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "Entre pela lateral")
+        XCTAssertEqual(recado.value as? String, "Entre pela lateral")
+        // O teclado do recado não tem "Ok": fecha como a pessoa fecha, arrastando do conteúdo até as teclas.
+        let teclado = app.keyboards.firstMatch
+        for _ in 0..<3 where teclado.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.2))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.95)))
+        }
+        XCTAssertTrue(teclado.waitForNonExistence(timeout: 5), "o teclado do recado fecha arrastando")
+        tocarNoVisivel(enviar, em: app, tentativas: 40)
+        XCTAssertTrue(app.textFields["busca-valor-total"].waitForNonExistence(timeout: 10), "a folha fecha e envia")
+        XCTAssertEqual(frases.count, 0, "com o recado certo, a recusa some")
+        // A lista é preguiçosa: na letra máxima os dois cartões não cabem juntos, então soma o que aparece ao rolar.
+        let enviadas = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'resultado-chamada-' AND label == 'Chamada enviada'"))
+        var vistas = Set<String>()
+        for _ in 0..<60 where vistas.count < 2 {
+            vistas.formUnion(enviadas.allElementsBoundByIndex.map(\.identifier))
+            if vistas.count < 2 { app.swipeDown() }
+        }
+        XCTAssertEqual(vistas.count, 2, "as duas pessoas escolhidas foram chamadas")
+    }
+
+    private func esperarLigada(_ chave: XCUIElement) -> Bool {
+        let ligada = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: chave)
+        return XCTWaiter.wait(for: [ligada], timeout: 5) == .completed
+    }
+
     // MARK: B-124
 
     /// Na folha de chamada da busca o valor fora da faixa de referência avisa e não trava o envio.

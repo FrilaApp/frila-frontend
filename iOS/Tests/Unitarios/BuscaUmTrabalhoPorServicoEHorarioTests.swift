@@ -24,6 +24,8 @@ private actor ServidorDaBusca: FonteDaBuscaDeProfissionais {
     private let comMaisPaginas: Bool
     /// F-040: recusa de vez (`422 campo_invalido`, nada criado) o pedido com este recado e o dessas pessoas.
     private let recadoRecusado: String?
+    /// Com `recadoRecusado`: só o pedido dessas pessoas é recusado (vazio, o de qualquer uma).
+    private let soDe: Set<UUID>
     private let recusar: Set<UUID>
     /// F-040: o pedido dessas pessoas termina incerto SEM criar nada (uma vez por pessoa).
     private var semRede: Set<UUID>
@@ -31,12 +33,13 @@ private actor ServidorDaBusca: FonteDaBuscaDeProfissionais {
     private let pedeRecorrencia: Set<UUID>
 
     init(segura: Bool = false, perdeAoAbrir: Bool = true, perder: Set<UUID> = [], comMaisPaginas: Bool = false,
-         recadoRecusado: String? = nil, recusar: Set<UUID> = [], semRede: Set<UUID> = [], pedeRecorrencia: Set<UUID> = []) {
+         recadoRecusado: String? = nil, soDe: Set<UUID> = [], recusar: Set<UUID> = [], semRede: Set<UUID> = [], pedeRecorrencia: Set<UUID> = []) {
         self.segura = segura
         self.perdeAoAbrir = perdeAoAbrir
         self.perder = perder
         self.comMaisPaginas = comMaisPaginas
         self.recadoRecusado = recadoRecusado
+        self.soDe = soDe
         self.recusar = recusar
         self.semRede = semRede
         self.pedeRecorrencia = pedeRecorrencia
@@ -83,9 +86,11 @@ private actor ServidorDaBusca: FonteDaBuscaDeProfissionais {
            let aberta = abertas.first(where: { $0.funcaoID == trabalho.funcaoID && $0.periodo == trabalho.periodo }) {
             throw ErroDaApi(codigo: .trabalhoJaAberto, detalhes: aberta.vagaID.uuidString.lowercased())
         }
-        if recusar.contains(pedido.profissionalID) || (recadoRecusado != nil && pedido.recado == recadoRecusado) {
+        if recadoRecusado != nil, pedido.recado == recadoRecusado, soDe.isEmpty || soDe.contains(pedido.profissionalID) {
             throw ErroDaApi(codigo: .campoInvalido, detalhes: "recado")
         }
+        // Recusa definitiva de uma pessoa só, por outro campo: o recado é igual para todas e para o envio inteiro.
+        if recusar.contains(pedido.profissionalID) { throw ErroDaApi(codigo: .campoInvalido, detalhes: "vaga_id") }
         if pedeRecorrencia.contains(pedido.profissionalID) && !pedido.confirmoRecorrencia {
             throw ErroDaApi(codigo: .recorrenciaNaoConfirmada)
         }
@@ -402,7 +407,7 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         return false
     }
 
-    @Test("1º envio recusado de vez para TODOS (422 no recado), sem vaga: a busca fica livre e a correção sai com o trabalho e o recado novos")
+    @Test("1º envio com o recado recusado: para na 1ª pessoa, a frase aparece uma vez, a seleção fica e a correção sai com o que for novo")
     func recusaDefinitivaNoPrimeiroEnvioLiberaABusca() async throws {
         let servidor = ServidorDaBusca(recadoRecusado: "Recado recusado")
         let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
@@ -411,8 +416,10 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         vm.alternarSelecao(um)
         vm.alternarSelecao(dois)
         await vm.chamar(trabalho: try trabalho(inicio: sexta), recado: "Recado recusado")
-        #expect(recusadaDeVez(vm.resultadosDaChamada[um]) && recusadaDeVez(vm.resultadosDaChamada[dois]))
-        #expect(vm.resultadosDaChamada[um] == .erro(TextosDeRecusa.enviar), "o recado recusado leva a frase única")
+        #expect(vm.avisoDoRecado == TextosDeRecusa.enviar)
+        #expect(vm.resultadosDaChamada.isEmpty, "a frase não se repete em cada pessoa")
+        #expect(await servidor.pedidos.count == 1, "o mesmo recado não vai para as outras")
+        #expect(vm.estaSelecionado(um) && vm.estaSelecionado(dois))
         #expect(await servidor.vagasCriadas().isEmpty)
         #expect(!vm.temEnvioRegistrado && vm.trabalhoEnviado == nil && vm.recadoEnviado == nil, "sem vaga: a tela abre a folha")
         let antes = await servidor.pedidos.count
@@ -425,8 +432,27 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         #expect(primeiro.trabalho?.valor == Dinheiro(centavos: 25_000), "sai o trabalho da folha corrigida, não o recusado")
         #expect(rodada.allSatisfy { $0.recado == "Recado corrigido" })
         #expect(enviada(vm.resultadosDaChamada[um]) != nil && enviada(vm.resultadosDaChamada[dois]) != nil)
+        #expect(vm.avisoDoRecado == nil)
         #expect(vm.trabalhoEnviado == corrigido && vm.recadoEnviado == "Recado corrigido")
         #expect(await servidor.vagasCriadas().count == 1)
+    }
+
+    @Test("Recado recusado depois de uma chamada enviada: quem já foi chamado continua chamado e a outra fica escolhida")
+    func recadoRecusadoNoMeio() async throws {
+        let um = DadosDaBusca.id(1), dois = DadosDaBusca.id(2)
+        let servidor = ServidorDaBusca(recadoRecusado: "Recado", soDe: [dois])
+        let vm = BuscaDeProfissionaisViewModel(fonte: servidor, estabelecimentoID: casaID)
+        try await buscar(vm, em: sexta)
+        for pessoa in [um, dois] { vm.alternarSelecao(pessoa) }
+        let doGarcom = try trabalho(inicio: sexta)
+
+        await vm.chamar(trabalho: doGarcom, recado: "Recado")
+
+        #expect(enviada(vm.resultadosDaChamada[um]) != nil)
+        #expect(vm.resultadosDaChamada[dois] == nil)
+        #expect([um, dois].allSatisfy(vm.estaSelecionado))
+        #expect(vm.avisoDoRecado == TextosDeRecusa.enviar)
+        #expect(vm.temEnvioRegistrado && vm.trabalhoEnviado == doGarcom, "há vaga: o trabalho guardado fica")
     }
 
     @Test("DINHEIRO: 1 só selecionado e ele termina INCERTO: o trabalho e o recado guardados ficam")
@@ -507,7 +533,7 @@ struct BuscaUmTrabalhoPorServicoEHorarioTests {
         await nova.chamar(trabalho: doGarcom, recado: "Recado recusado")
         let ultimo = try #require(await servidor.pedidos.last)
         #expect(ultimo.vagaID == vaga && ultimo.trabalho == nil, "a recusa veio no pedido pelo vaga_id")
-        #expect(recusadaDeVez(nova.resultadosDaChamada[dois]) && !nova.travadoPeloIncerto)
+        #expect(nova.avisoDoRecado != nil && nova.resultadosDaChamada[dois] == nil && !nova.travadoPeloIncerto)
         #expect(nova.temEnvioRegistrado && nova.trabalhoEnviado == doGarcom && nova.recadoEnviado == "Recado recusado")
     }
 

@@ -9,6 +9,8 @@ import Observation
 public final class RascunhoDaChamadaDaBusca: Identifiable {
     public var inicio: Date
     public var fim: Date
+    /// A frase de recusa, quando a folha volta porque o servidor não aceitou o recado.
+    public var avisoDoRecado: String?
     public var valorTexto = ""
     public var totalConfirmado = false
     public var responsavel: String
