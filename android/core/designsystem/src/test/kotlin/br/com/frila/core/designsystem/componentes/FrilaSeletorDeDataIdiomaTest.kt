@@ -59,7 +59,7 @@ class FrilaSeletorDeDataIdiomaTest {
         }
 
         rule.onNodeWithText("dez.", substring = true, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("dezembro de 2026", substring = true, ignoreCase = true, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("dezembro de 2026", ignoreCase = true, useUnmergedTree = true).assertExists()
         assertEquals(0, rule.onAllNodesWithText("Dec", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals(Locale.US, Locale.getDefault())
     }
