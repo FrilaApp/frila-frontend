@@ -15,6 +15,9 @@ public final class RascunhoDaChamadaDaBusca: Identifiable {
     public var totalConfirmado = false
     public var responsavel: String
     public var recado = ""
+    /// A folha da correção do recado recusado: o envio já está guardado, e o resto dele aparece travado.
+    public private(set) var guardado: PublicacaoVaga?
+    public private(set) var valorGuardado: Dinheiro?
 
     private let agora: @Sendable () -> Date
 
@@ -32,6 +35,14 @@ public final class RascunhoDaChamadaDaBusca: Identifiable {
         self.responsavel = responsavel
     }
 
+    public convenience init(correcaoDe guardado: PublicacaoVaga, valor: Dinheiro, recado: String?, aviso: String?) {
+        self.init(horario: guardado.periodo, responsavel: guardado.responsavelLocal)
+        self.guardado = guardado
+        valorGuardado = valor
+        self.recado = recado ?? ""
+        avisoDoRecado = aviso
+    }
+
     /// Valor em centavos, ou `nil` se o texto não é um valor em reais ("180" ou "180,50").
     public var valorCentavos: Int? {
         guard let centavos = (try? ServicoEmEdicao.centavos(valorTexto)) ?? nil, centavos > 0 else { return nil }
@@ -40,13 +51,15 @@ public final class RascunhoDaChamadaDaBusca: Identifiable {
 
     /// O primeiro motivo que impede o envio.
     public var oQueFalta: String? {
+        let recadoLongo = recado.tamanhoNoServidor > Self.tamanhoDoRecado ? TextosChamadaDireta.recadoLongo : nil
+        // Na correção só o recado muda: o resto já saiu e não se confere de novo.
+        if guardado != nil { return recadoLongo }
         if valorCentavos == nil { return TextosChamadaDireta.faltaValor }
         if !totalConfirmado { return TextosChamadaDireta.faltaConfirmarTotal }
         if responsavel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return TextosChamadaDireta.faltaResponsavel }
         if inicio.timeIntervalSince(agora()) < Self.antecedenciaMinima { return TextosChamadaDireta.faltaAntecedencia }
         if !(Self.duracaoMinima...Self.duracaoMaxima).contains(fim.timeIntervalSince(inicio)) { return TextosChamadaDireta.faltaDuracao }
-        if recado.tamanhoNoServidor > Self.tamanhoDoRecado { return TextosChamadaDireta.recadoLongo }
-        return nil
+        return recadoLongo
     }
 
     public var podeEnviar: Bool { oQueFalta == nil }

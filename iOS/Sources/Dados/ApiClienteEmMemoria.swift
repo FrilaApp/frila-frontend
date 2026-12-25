@@ -201,6 +201,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
         case buscaComTermosPendentes = "busca-com-termos-pendentes"
         /// Como `buscaDeProfissionais`, com o filtro do servidor recusando o recado que traz "99999" (`campo_invalido`, `recado`).
         case buscaComRecadoRecusado = "busca-com-recado-recusado"
+        /// Como `buscaComRecadoRecusado`, mas a 1ª pessoa passa: a recusa só vem nas que vão pelo `vaga_id`.
+        case buscaComRecadoRecusadoNoSegundo = "busca-com-recado-recusado-no-segundo"
         /// Equipe da casa (0.2.73 e 0.2.103): conta de contratante administradora do Bistrô Ipê, que tem quatro pessoas na equipe, e
         /// operadora da Cantina da Esquina (a segunda casa, para trocar de casa). O convite `tokenDeConviteDeExemplo` vale para entrar
         /// como operadora na Padaria do Bairro.
@@ -210,7 +212,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Os cenários da equipe da casa.
         var deEquipeDaCasa: Bool { self == .equipeDaCasa || self == .equipeDaCasaOperador }
         /// Os cenários com a busca de profissionais ligada.
-        var deBusca: Bool { self == .buscaDeProfissionais || self == .buscaComTermosPendentes || self == .buscaComRecadoRecusado }
+        var deBusca: Bool { self == .buscaDeProfissionais || self == .buscaComTermosPendentes || self == .buscaComRecadoRecusado || self == .buscaComRecadoRecusadoNoSegundo }
         #if DEBUG
         /// Painel com um turno encerrado e presença verificada para o ciclo de ponta a ponta (#64).
         case cicloContratanteTurnoConcluido = "ciclo-contratante-turno-concluido"
@@ -1763,7 +1765,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             throw erro("sem_permissao", detalhes: "termos_pendentes")
         }
         if let existente = chamadasPorChave[recebido.chave] { return existente }
-        if cenario == .buscaComRecadoRecusado, recebido.recado?.contains("99999") == true { throw erro("campo_invalido", detalhes: "recado") }
+        let recusaORecado = cenario == .buscaComRecadoRecusado || (cenario == .buscaComRecadoRecusadoNoSegundo && recebido.vagaID != nil)
+        if recusaORecado, recebido.recado?.contains("99999") == true { throw erro("campo_invalido", detalhes: "recado") }
         // Pelo `vaga_id`, as regras abaixo valem com a função, o horário e a região da vaga direta.
         let (pedido, vagaExistente) = try pedidoComAVagaDireta(recebido)
         guard let t = pedido.trabalho else { throw erro("campo_invalido", detalhes: "vaga_id") }

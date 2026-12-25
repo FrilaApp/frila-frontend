@@ -188,7 +188,15 @@ public final class BuscaDeProfissionaisViewModel {
     /// sem folha nova: um trabalho diferente (horário que muda a cada abertura, outro valor) faria quem ainda não foi
     /// chamado abrir uma 2ª vaga. Outro serviço ou outro horário buscado é outro trabalho: abre a folha e guarda o seu.
     /// Se o 1º envio foi recusado de vez para todos e o trabalho não tem vaga, nada existe no servidor: o guardado sai.
-    private var enviadosPorBusca: [BuscaFeita: (trabalho: PublicacaoVaga, recado: String?)] = [:]
+    private var enviadosPorBusca: [BuscaFeita: (trabalho: PublicacaoVaga, recado: String?, regiaoID: Int?)] = [:]
+    /// Quem já recebeu a chamada em cada busca feita. Para chamar de novo quem deixou vencer, a casa fecha e abre a busca.
+    private var enviadas: [ChaveDaTentativa: Chamada] = [:]
+    /// As buscas feitas com o recado recusado pelo servidor: até outro recado sair, o botão abre a folha.
+    private var comRecadoRecusado: Set<BuscaFeita> = []
+    /// O que a casa está escrevendo na correção do recado, por busca feita: fechar a folha não apaga.
+    private var recadosEmCorrecao: [BuscaFeita: String] = [:]
+    /// O valor da vaga aberta que a casa confirmou (0.2.95), quando é o dela que vai no lugar do digitado.
+    private var valoresConfirmados: [BuscaFeita: Dinheiro] = [:]
     private let estabelecimentoID: UUID
     private let fonte: any FonteDaBuscaDeProfissionais
     /// O prazo de cada `await` de rede; o teste injeta um menor.
@@ -243,7 +251,7 @@ public final class BuscaDeProfissionaisViewModel {
     // MARK: - Busca
 
     /// A primeira página com os filtros de agora. Zera a seleção e o resultado anterior, mas guarda as vagas por
-    /// trabalho e os incertos com as suas chaves. Bloqueada enquanto `travadoPeloIncerto`.
+    /// trabalho, as tentativas com as suas chaves e quem já recebeu (volta marcado). Bloqueada enquanto `travadoPeloIncerto`.
     public func buscar() async {
         guard let funcaoID, podeBuscar else { return }
         let filtro = FiltroBuscaProfissionais(estabelecimentoID: estabelecimentoID, funcaoID: funcaoID,
@@ -273,9 +281,14 @@ public final class BuscaDeProfissionaisViewModel {
             selecionados = []
             resultadosDaChamada = [:]
             confirmacaoDosTermos = nil
-            avisoDoRecado = nil
-            // Fica só a tentativa de quem está incerto (a chave que resolve o que o servidor fez).
-            tentativas = tentativas.filter { incertos.contains($0.key) }
+            let feita = BuscaFeita(funcaoID: filtro.funcaoID, horario: filtro.horario)
+            // Sem envio guardado, a recusa não passa para a busca nova: a folha nasce em branco.
+            if enviadosPorBusca[feita] == nil { comRecadoRecusado.remove(feita) }
+            // Enquanto a tela existir, quem já recebeu neste serviço e horário volta marcado e não sai de novo. As tentativas
+            // (a chave de cada pessoa) ficam: só saem junto do envio, quando todos são recusados de vez e nada foi criado.
+            for (tentativa, chamada) in enviadas where tentativa.busca == feita {
+                resultadosDaChamada[tentativa.pessoa] = .enviada(chamada)
+            }
             resultados = Self.semRepetidos(pagina.itens, jaTem: [])
             proximoCursor = Self.cursorSeguinte(pagina, total: resultados.count)
             estado = resultados.isEmpty ? .vazio : .resultados
@@ -376,7 +389,6 @@ public final class BuscaDeProfissionaisViewModel {
         proximoCursor = nil
         selecionados = []
         confirmacaoDosTermos = nil
-        avisoDoRecado = nil
     }
 
     private static func cursorSeguinte(_ pagina: PaginaBuscaProfissionais, total: Int) -> String? {
@@ -432,7 +444,20 @@ public final class BuscaDeProfissionaisViewModel {
     // MARK: - Chamar
 
     /// O servidor recusou o recado. Ele é um só para todos: a frase aparece uma vez, e ninguém mais sai com ele.
-    public private(set) var avisoDoRecado: String?
+    public var avisoDoRecado: String? {
+        guard let buscaFeita, comRecadoRecusado.contains(buscaFeita) else { return nil }
+        return TextosDeRecusa.enviar
+    }
+
+    /// O recado que a folha da correção mostra: o que a casa está escrevendo ou, sem isso, o recusado.
+    public var recadoEmCorrecao: String? { buscaFeita.flatMap { recadosEmCorrecao[$0] ?? enviadosPorBusca[$0]?.recado } }
+
+    public func escreverNaCorrecao(_ recado: String) {
+        if let buscaFeita { recadosEmCorrecao[buscaFeita] = recado }
+    }
+
+    /// O valor que o envio guardado da busca leva.
+    public var valorDoEnvio: Dinheiro? { buscaFeita.flatMap { valoresConfirmados[$0] ?? enviadosPorBusca[$0]?.trabalho.valor } }
 
     /// Com termos da vaga aberta para confirmar (0.2.95), nada sai antes de `confirmarTermosDaVagaAberta()`. Com a página
     /// seguinte em voo também não (MENOR 4 do #807): o `cursor_invalido` ou o `termos_pendentes` dela refaz a lista e a
@@ -498,7 +523,7 @@ public final class BuscaDeProfissionaisViewModel {
         // trabalho (outro horário, outro valor) faria quem ainda não foi chamado abrir uma 2ª vaga; outro trabalho do
         // mesmo serviço e horário exige fechar e abrir a busca (decisão do #790), e aí o `409 trabalho_ja_aberto` do
         // servidor aponta a vaga que já existe.
-        let (trabalho, recado) = enviadosPorBusca[busca] ?? (trabalho: trabalho, recado: recado)
+        let (trabalho, recado) = enviadosPorBusca[busca].map { ($0.trabalho, $0.recado) } ?? (trabalho, recado)
         let chaveDe = { (pessoa: UUID) in ChaveDaTentativa(pessoa: pessoa, busca: busca) }
         let pendentes = selecionados.filter { resultadosDaChamada[$0] == .pedeConfirmacaoDeRecorrencia }
         // A confirmação J7 só vale depois da recusa correspondente.
@@ -512,10 +537,10 @@ public final class BuscaDeProfissionaisViewModel {
         }
         let gravouOEnvioDaBusca = enviadosPorBusca[busca] == nil
         if gravouOEnvioDaBusca {
-            enviadosPorBusca[busca] = (trabalho, recado)
+            enviadosPorBusca[busca] = (trabalho, recado, filtroDaBusca?.regiaoID)
         }
         enviando = true
-        avisoDoRecado = nil
+        comRecadoRecusado.remove(busca)
         defer { enviando = false }
         for (posicao, id) in alvos.enumerated() {
             let pedido = pedidoDaVez(para: id, busca: busca, trabalho: trabalho, recado: recado, chave: chave,
@@ -524,6 +549,7 @@ public final class BuscaDeProfissionaisViewModel {
             do {
                 let chamada = try await enviar(pedido, busca: busca, digitado: pedido.trabalho ?? trabalho, chave: chave)
                 resultadosDaChamada[id] = .enviada(chamada)
+                enviadas[chaveDe(id)] = chamada
                 incertos.remove(chaveDe(id))
                 if let enviado = pedido.trabalho, vagaReutilizavel(para: enviado) == nil {
                     vagasDosTrabalhos.append((enviado.comChave(Self.semChave), chamada.vagaID))
@@ -545,7 +571,7 @@ public final class BuscaDeProfissionaisViewModel {
                 }
                 break
             } catch let recusa as ErroDaApi where recusa.codigo == .campoInvalido && recusa.detalhes == "recado" {
-                avisoDoRecado = TextosDeRecusa.enviar
+                comRecadoRecusado.insert(busca)
                 incertos.remove(chaveDe(id))
                 // Quem já foi chamado continua chamado; esta pessoa e as seguintes ficam escolhidas, sem resultado.
                 for resto in alvos.dropFirst(posicao) where resultadosDaChamada[resto] != .pedeConfirmacaoDeRecorrencia {
@@ -576,7 +602,7 @@ public final class BuscaDeProfissionaisViewModel {
         let recusadosDeVez = !alvos.isEmpty && alvos.allSatisfy { id in
             switch resultadosDaChamada[id] {
             case .erro: !incertos.contains(chaveDe(id))
-            case nil: avisoDoRecado != nil
+            case nil: comRecadoRecusado.contains(busca)
             default: false
             }
         }
@@ -594,6 +620,22 @@ public final class BuscaDeProfissionaisViewModel {
     public func reenviar(confirmoRecorrencia: Bool = false, chave: () -> UUID = UUID.init) async {
         guard let trabalho = trabalhoEnviado else { return }
         await chamar(trabalho: trabalho, recado: recadoEnviado, confirmoRecorrencia: confirmoRecorrencia, chave: chave)
+    }
+
+    /// A correção do recado recusado: troca só o recado do envio guardado e das tentativas de quem não recebeu, e reenvia.
+    /// DINHEIRO: trabalho, `vaga_id` e a chave de cada pessoa ficam como estão, também a de quem ficou incerto: o servidor
+    /// só guarda a chave quando cria a chamada, então a mesma chave devolve a que existe ou cria uma só.
+    public func corrigirRecado(_ recado: String?, chave: () -> UUID = UUID.init) async {
+        // Só com quem já recebeu escolhido, não há a quem mandar: a recusa continua e o que foi escrito fica guardado.
+        guard podeChamar, let busca = buscaFeita, comRecadoRecusado.contains(busca), var guardado = enviadosPorBusca[busca],
+              selecionados.contains(where: { enviadas[ChaveDaTentativa(pessoa: $0, busca: busca)] == nil }) else { return }
+        guardado.recado = Self.recadoEnviado(recado)
+        recadosEmCorrecao[busca] = nil
+        enviadosPorBusca[busca] = guardado
+        for (tentativa, pedido) in tentativas where tentativa.busca == busca && enviadas[tentativa] == nil {
+            tentativas[tentativa] = pedido.comRecado(guardado.recado)
+        }
+        await chamar(trabalho: guardado.trabalho, recado: guardado.recado, chave: chave)
     }
 
     /// O pedido de um selecionado nesta rodada. Quem ainda não tentou nesta busca (serviço e horário) leva o `vaga_id` da vaga do trabalho, se
@@ -615,7 +657,7 @@ public final class BuscaDeProfissionaisViewModel {
                                  chave: chave(), recado: Self.recadoEnviado(recado))
         } else {
             base = PedidoChamada(profissionalID: id, trabalho: trabalho.comChave(chave()), recado: Self.recadoEnviado(recado),
-                                 regiaoID: filtroDaBusca?.regiaoID)
+                                 regiaoID: enviadosPorBusca[busca]?.regiaoID)
         }
         return base.confirmando(confirmando || base.confirmoRecorrencia)
     }
@@ -678,6 +720,7 @@ public final class BuscaDeProfissionaisViewModel {
     public func confirmarTermosDaVagaAberta(chave: () -> UUID = UUID.init) async {
         guard let pendente = confirmacaoDosTermos, !enviando else { return }
         confirmacaoDosTermos = nil
+        if let buscaFeita { valoresConfirmados[buscaFeita] = pendente.termos.valor }
         guardarVaga(pendente.termos.vagaID, doTrabalhoDe: pendente.recusado)
         soltarQuemEsperava(pendente.termos)
         await chamar(trabalho: pendente.trabalho, recado: pendente.recado, chave: chave)
@@ -739,6 +782,12 @@ public final class BuscaDeProfissionaisViewModel {
         case .recursoDesligado: TextosChamadaDireta.desligado
         default: TextosChamadaDireta.erro
         }
+    }
+}
+
+private extension PedidoChamada {
+    func comRecado(_ recado: String?) -> PedidoChamada {
+        PedidoChamada(profissionalID: profissionalID, alvo: alvo, recado: recado, confirmoRecorrencia: confirmoRecorrencia)
     }
 }
 
