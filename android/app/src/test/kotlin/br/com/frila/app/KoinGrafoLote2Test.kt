@@ -6,6 +6,7 @@ import br.com.frila.core.rede.ServicoConfianca
 import br.com.frila.core.rede.ServicoConta
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.ServicoVagas
+import br.com.frila.core.rede.VagaDto
 import br.com.frila.feature.conta.ContaSuspensaViewModel
 import br.com.frila.feature.conta.ContestarDespachoViewModel
 import br.com.frila.feature.equipe.IncluirNaEquipeViewModel
@@ -29,6 +30,7 @@ import io.ktor.http.headersOf
 import io.mockk.mockk
 import java.time.Duration
 import java.time.Instant
+import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -61,14 +63,22 @@ class KoinGrafoLote2Test : KoinTest {
 
     private class Pedido(val caminho: String, val corpo: String?)
 
-    private val pedidos = mutableListOf<Pedido>()
+    private val pedidos = Collections.synchronizedList(mutableListOf<Pedido>())
 
     private fun cliente() = ClienteSupabase(
         baseUrl = "https://frila.supabase.co",
         apiKey = "chave-teste",
         engine = MockEngine { request ->
             pedidos += Pedido(request.url.encodedPath, (request.body as? TextContent)?.text)
-            respond("{}", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json"))
+            if (request.url.encodedPath == "/rest/v1/rpc/detalhe_vaga") {
+                respond(
+                    ClienteSupabase.jsonFrila.encodeToString(VagaDto.serializer(), vagaDoServidor("v1")),
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            } else {
+                respond("{}", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
         },
     )
 
@@ -100,7 +110,7 @@ class KoinGrafoLote2Test : KoinTest {
         Dispatchers.resetMain()
     }
 
-    private fun caminhos() = pedidos.map { it.caminho }
+    private fun caminhos() = synchronized(pedidos) { pedidos.map { it.caminho } }
 
     @Test
     fun `cancelar vaga chama cancelar_vaga com a vaga e o motivo`() = runBlocking {
@@ -137,7 +147,7 @@ class KoinGrafoLote2Test : KoinTest {
 
         viewModel.carregar().join()
 
-        assertEquals(listOf("/rest/v1/rpc/detalhe_vaga"), caminhos())
+        assertEquals(setOf("/rest/v1/rpc/detalhe_vaga", "/rest/v1/rpc/meus_turnos"), caminhos().toSet())
     }
 
     @Test
