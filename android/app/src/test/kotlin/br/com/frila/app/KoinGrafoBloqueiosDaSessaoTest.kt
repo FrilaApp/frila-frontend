@@ -53,6 +53,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
     private val caminhos = CopyOnWriteArrayList<String>()
     private var servidorRecusa = false
+    private var listaNoServidor = true
 
     private val casa = "casa-1"
     private val vagaDaCasa = """[{"id":"v-1","funcao":{"id":"f-1","nome":"garçom","categoria":"Salão"},
@@ -73,11 +74,25 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
                 when {
                     servidorRecusa && (caminho.endsWith("rpc/bloquear") || caminho.endsWith("rpc/desbloquear")) ->
                         respond("""{"code":"erro","message":"x"}""", HttpStatusCode.InternalServerError, json)
-                    caminho.endsWith("rpc/bloquear") || caminho.endsWith("rpc/desbloquear") ->
+                    caminho.endsWith("rpc/bloquear") -> {
+                        listaNoServidor = true
                         respond("""{"alvo_tipo":"estabelecimento","alvo_id":"$casa","criado_em":"2026-11-10T12:00:00Z"}""", HttpStatusCode.OK, json)
+                    }
+                    caminho.endsWith("rpc/desbloquear") -> {
+                        listaNoServidor = false
+                        respond("""{"alvo_tipo":"estabelecimento","alvo_id":"$casa","criado_em":"2026-11-10T12:00:00Z"}""", HttpStatusCode.OK, json)
+                    }
                     caminho.endsWith("rpc/vagas_abertas") -> respond(vagaDaCasa, HttpStatusCode.OK, json)
                     caminho.endsWith("rpc/listar_bloqueios") ->
-                        respond("""[{"alvo_tipo":"estabelecimento","alvo_id":"$casa","nome":"Bar do Zé","criado_em":"2026-11-10T12:00:00Z"}]""", HttpStatusCode.OK, json)
+                        respond(
+                            if (listaNoServidor) {
+                                """[{"alvo_tipo":"estabelecimento","alvo_id":"$casa","nome":"Bar do Zé","criado_em":"2026-11-10T12:00:00Z"}]"""
+                            } else {
+                                "[]"
+                            },
+                            HttpStatusCode.OK,
+                            json,
+                        )
                     else -> respond("{}", HttpStatusCode.OK, json)
                 }
             },
@@ -183,8 +198,12 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
         servidorRecusa = false
         lista.desbloquear(item)
-        esperar { !sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa) }
+        esperar { !sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa) && lista.estado.value.desbloqueadoRecente != null }
         assertFalse(sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa))
+
+        lista.bloquearDeNovo()
+        esperar { sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa) }
+        assertTrue(sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa))
     }
 
     @Test
