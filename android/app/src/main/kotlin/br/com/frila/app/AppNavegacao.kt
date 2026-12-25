@@ -1046,7 +1046,28 @@ fun AppNavegacao(
                     }
                     val bloqueadosDaSessao = alvosBloqueadosDaSessao()
                     val estadoFeed = feedAnterior?.estado?.collectAsStateWithLifecycle()?.value
-                    val vaga: VagaAbertaDto? = estadoFeed?.let { feedAnterior.encontrarVagaPorId(vagaId) }
+                    // Mantém a vaga inicial na entrada: se o feed atualizar e removê-la, rotação/voltar não trocam de ViewModel.
+                    val vagaSalva = remember(entrada.id) {
+                        entrada.savedStateHandle.get<String>(CHAVE_VAGA_SALVA)?.let {
+                            runCatching { ClienteSupabase.jsonFrila.decodeFromString(VagaAbertaDto.serializer(), it) }.getOrNull()
+                        }
+                    }
+                    val vagaDaLista = estadoFeed?.let { feedAnterior.encontrarVagaPorId(vagaId) }
+                    if (vagaSalva == null && vagaDaLista != null) {
+                        entrada.savedStateHandle[CHAVE_VAGA_SALVA] =
+                            ClienteSupabase.jsonFrila.encodeToString(VagaAbertaDto.serializer(), vagaDaLista)
+                    }
+                    val vaga: VagaAbertaDto? = vagaSalva ?: vagaDaLista
+                    val aoVerMeuTurnoNoDetalhe: (String?) -> Unit = { turnoId ->
+                        if (!turnoId.isNullOrBlank()) {
+                            navController.navigate(Rotas.turnoAviso(turnoId))
+                        } else {
+                            navController.navigate(Rotas.MEUS_TURNOS) {
+                                popUpTo(Rotas.FEED) { saveState = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
 
                     if (vaga != null && bloqueadosDaSessao.bloqueia(vaga.estabelecimento)) {
                         // A casa foi bloqueada com a vaga da lista aberta: a mesma troca do detalhe aberto pelo id, logo abaixo.
@@ -1058,7 +1079,7 @@ fun AppNavegacao(
                         val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(vaga) })
                         AoVoltarAInternet(statusConectividade) { viewModel.relerSeFaltou() }
                         Column {
-                            if (estadoFeed.emCache) Text(
+                            if (estadoFeed?.emCache == true) Text(
                                 "Disponibilidade não confirmada. Conecte-se e atualize o feed antes de se candidatar.",
                                 modifier = Modifier.padding(16.dp),
                             )
@@ -1084,6 +1105,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                aoVerMeuTurno = aoVerMeuTurnoNoDetalhe,
                                 acoesDeSeguranca = { SegurancaDaCasa(vaga.estabelecimento, "vaga-$vagaId", navController) },
                             )
                         }
@@ -1117,6 +1139,7 @@ fun AppNavegacao(
                                 )
                             } else {
                             val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(detalhe.paraVagaAberta(), detalhe) })
+                            AoVoltarAInternet(statusConectividade) { viewModel.relerSeFaltou() }
                             TelaDetalheVaga(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
@@ -1139,6 +1162,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                aoVerMeuTurno = aoVerMeuTurnoNoDetalhe,
                                 acoesDeSeguranca = { SegurancaDaCasa(detalhe.estabelecimento, "vaga-$vagaId", navController) },
                             )
                             }

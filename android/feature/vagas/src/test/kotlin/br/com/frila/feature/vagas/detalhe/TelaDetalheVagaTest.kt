@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -1118,5 +1119,74 @@ class TelaDetalheVagaTest {
         esperar(vm.candidatar())
 
         assertEquals(Triple(fraseDoServidor, "Asa Sul", false), recebida?.let { Triple(it.local, it.regiaoAdministrativa, it.enderecoLiberado) })
+    }
+
+    @Test
+    fun `quem ja tem turno confirmado ve Voce esta confirmado e Ver meu turno sem botao de candidatar nem recado do modo`() {
+        var chamadasTurno = 0
+        var turnoAberto: String? = null
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("{}", HttpStatusCode.OK) }),
+            ),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = {
+                chamadasTurno++
+                "turno-77"
+            },
+        )
+        compose.setContent {
+            FrilaTheme {
+                TelaDetalheVaga(
+                    viewModel = vm,
+                    aoVerMeuTurno = { turnoAberto = it },
+                )
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaFaixaDoModo.CONFIRMADO).fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithTag("selo-ja-confirmado").assertIsDisplayed()
+        compose.onNodeWithText(TextosDaFaixaDoModo.CONFIRMADO).assertIsDisplayed()
+        compose.onAllNodesWithText(TextosDaFaixaDoModo.SE_ACEITAR).fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        assertEquals(0, compose.onAllNodesWithText(TextosDaFaixaDoModo.NOTA_URGENCIA).fetchSemanticsNodes().size)
+
+        compose.onNodeWithText(TextosDaFaixaDoModo.VER_MEU_TURNO).assertIsDisplayed().performClick()
+        assertEquals("turno-77", turnoAberto)
+        assertEquals(1, chamadasTurno)
+    }
+
+    @Test
+    fun `rotacao da tela mantem Voce esta confirmado e Ver meu turno sem reler meus_turnos`() {
+        var chamadasTurno = 0
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "selecao"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("{}", HttpStatusCode.OK) }),
+            ),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = {
+                chamadasTurno++
+                "turno-rot"
+            },
+        )
+        val restauracao = StateRestorationTester(compose)
+        restauracao.setContent {
+            FrilaTheme {
+                TelaDetalheVaga(viewModel = vm)
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaFaixaDoModo.CONFIRMADO).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, chamadasTurno)
+
+        restauracao.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+
+        compose.onNodeWithText(TextosDaFaixaDoModo.CONFIRMADO).assertIsDisplayed()
+        compose.onNodeWithText(TextosDaFaixaDoModo.VER_MEU_TURNO).assertIsDisplayed()
+        assertEquals("recomposicao e rotacao não repetem meus_turnos em estado terminal", 1, chamadasTurno)
     }
 }

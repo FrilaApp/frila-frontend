@@ -120,6 +120,8 @@ fun TelaDetalheVaga(
     aoNavegarParaVagaEncerrada: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaContaSuspensa: (() -> Unit)? = null,
     aoNavegarParaFuncaoIncompativel: ((VagaAbertaDto) -> Unit)? = null,
+    /** Tocar em "Ver meu turno" quando a conta já tem turno confirmado nesta vaga (paridade iOS #1635). */
+    aoVerMeuTurno: ((turnoId: String?) -> Unit)? = null,
     /** "Denunciar" e "Bloquear" a casa, no fim da tela, longe do botão de candidatar. Quem monta a rota decide o destino. */
     acoesDeSeguranca: @Composable () -> Unit = {},
 ) {
@@ -144,7 +146,7 @@ fun TelaDetalheVaga(
         estado.ehFuncaoIncompativel,
     ) {
         if (estado.navegarParaConfirmada && viewModel.consumirNavegacaoParaConfirmada()) {
-            aoNavegarParaConfirmada?.invoke(estado.vaga)
+            aoNavegarParaConfirmada?.invoke(estado.vagaComOLugarLido)
             if (!jaPediuNaSessao()) {
                 if (!verificarPermissaoNotificacao(contexto)) {
                     marcarPediuNaSessao()
@@ -156,10 +158,10 @@ fun TelaDetalheVaga(
             aoNavegarParaConflito?.invoke(estado.vagaComOLugarLido)
         }
         if (estado.ehVagaPreenchida && viewModel.consumirNavegacaoParaVagaPreenchida()) {
-            aoNavegarParaVagaPreenchida?.invoke(estado.vaga)
+            aoNavegarParaVagaPreenchida?.invoke(estado.vagaComOLugarLido)
         }
         if (estado.ehVagaEncerrada && viewModel.consumirNavegacaoParaVagaEncerrada()) {
-            aoNavegarParaVagaEncerrada?.invoke(estado.vaga)
+            aoNavegarParaVagaEncerrada?.invoke(estado.vagaComOLugarLido)
         }
         if (estado.ehContaSuspensa && viewModel.consumirNavegacaoParaContaSuspensa()) {
             aoNavegarParaContaSuspensa?.invoke()
@@ -203,18 +205,26 @@ fun TelaDetalheVaga(
         topBar = { if (aoVoltar != null) FrilaBarraDeTopo(aoVoltar = aoVoltar) },
         bottomBar = {
             // Vaga que já não está disponível: sem botão (iOS `rodapeAtivo`).
+            val jaConfirmado = estado.situacaoTurno == SituacaoTurnoDaVaga.SIM
             if (!estado.indisponivel) RodapeDoDetalheDaVaga(
                 valor = Dinheiro(vaga.valorCentavos).formatado(),
                 periodo = periodoDoRodape(duracao, inicio.hour),
                 noFim = noFim,
-                textoDoBotao = when (estado.statusCandidatura) {
-                    StatusCandidatura.ENVIANDO -> "Enviando…"
-                    StatusCandidatura.CONFIRMADA -> "Candidatura confirmada"
-                    StatusCandidatura.PENDENTE -> "Candidatura enviada"
+                textoDoBotao = when {
+                    jaConfirmado -> TextosDaFaixaDoModo.VER_MEU_TURNO
+                    estado.statusCandidatura == StatusCandidatura.ENVIANDO -> "Enviando…"
+                    estado.statusCandidatura == StatusCandidatura.CONFIRMADA -> "Candidatura confirmada"
+                    estado.statusCandidatura == StatusCandidatura.PENDENTE -> "Candidatura enviada"
                     else -> "Candidatar-se"
                 },
-                aoClicar = viewModel::candidatar,
-                habilitado = estado.statusCandidatura != StatusCandidatura.ENVIANDO && !candidaturaJaEnviada,
+                aoClicar = {
+                    if (jaConfirmado) {
+                        aoVerMeuTurno?.invoke(estado.turnoConfirmadoId)
+                    } else {
+                        viewModel.candidatar()
+                    }
+                },
+                habilitado = jaConfirmado || (estado.statusCandidatura != StatusCandidatura.ENVIANDO && !candidaturaJaEnviada),
                 mensagem = estado.mensagem?.let { mensagem ->
                     {
                         MensagemJuntoAoBotao(
@@ -265,36 +275,42 @@ fun TelaDetalheVaga(
                 modifier = Modifier.fillMaxWidth().testTag("detalhe-reputacao"),
             )
 
-            // A faixa do modo, sobre o fundo, sem cartão: o que o toque no botão vai fazer.
-            // Depois de enviada a candidatura numa vaga por seleção, o selo diz que a casa ainda não respondeu (iOS `faixaDoModo`). A urgência
-            // vem primeiro nas duas cadeias abaixo, então ela nunca vira "Aguardando resposta".
+            // A faixa do modo, sobre o fundo, sem cartão: o que o toque no botão vai fazer (ou confirmação já obtida).
             val candidaturaEnviada = estado.statusCandidatura == StatusCandidatura.PENDENTE
-            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                if (estado.ehModoUrgencia) {
-                    SeloDeStatus(texto = "Urgência", estilo = EstiloDoSelo.URGENCIA)
-                } else if (candidaturaEnviada) {
-                    SeloDeStatus(texto = TextosDaFaixaDoModo.AGUARDANDO_RESPOSTA, estilo = EstiloDoSelo.CONTORNO)
-                } else {
-                    SeloDeStatus(texto = "Por seleção", estilo = EstiloDoSelo.CONTORNO)
-                }
-                Text(
-                    text = if (estado.ehModoUrgencia) {
-                        TextosDaFaixaDoModo.SE_ACEITAR
+            if (estado.situacaoTurno == SituacaoTurnoDaVaga.SIM) {
+                SeloDeStatus(
+                    texto = TextosDaFaixaDoModo.CONFIRMADO,
+                    estilo = EstiloDoSelo.CONFIRMADO,
+                    modifier = Modifier.testTag("selo-ja-confirmado"),
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                    if (estado.ehModoUrgencia) {
+                        SeloDeStatus(texto = "Urgência", estilo = EstiloDoSelo.URGENCIA)
                     } else if (candidaturaEnviada) {
-                        TextosDaFaixaDoModo.VOCE_SE_CANDIDATOU
+                        SeloDeStatus(texto = TextosDaFaixaDoModo.AGUARDANDO_RESPOSTA, estilo = EstiloDoSelo.CONTORNO)
                     } else {
-                        TextosDaFaixaDoModo.CASA_ESCOLHE
-                    },
-                    style = FrilaTipo.fraseDoModo,
-                    color = FrilaTema.cores.tinta,
-                )
-                // A nota do modo, em texto de apoio (iOS `notaUrgencia` / `notaSelecao`).
-                Text(
-                    text = if (estado.ehModoUrgencia) TextosDaFaixaDoModo.NOTA_URGENCIA else TextosDaFaixaDoModo.NOTA_SELECAO,
-                    style = FrilaTipo.corpo,
-                    color = FrilaTema.cores.tintaSuave,
-                    modifier = Modifier.testTag("nota-do-modo"),
-                )
+                        SeloDeStatus(texto = "Por seleção", estilo = EstiloDoSelo.CONTORNO)
+                    }
+                    Text(
+                        text = if (estado.ehModoUrgencia) {
+                            TextosDaFaixaDoModo.SE_ACEITAR
+                        } else if (candidaturaEnviada) {
+                            TextosDaFaixaDoModo.VOCE_SE_CANDIDATOU
+                        } else {
+                            TextosDaFaixaDoModo.CASA_ESCOLHE
+                        },
+                        style = FrilaTipo.fraseDoModo,
+                        color = FrilaTema.cores.tinta,
+                    )
+                    // A nota do modo, em texto de apoio (iOS `notaUrgencia` / `notaSelecao`).
+                    Text(
+                        text = if (estado.ehModoUrgencia) TextosDaFaixaDoModo.NOTA_URGENCIA else TextosDaFaixaDoModo.NOTA_SELECAO,
+                        style = FrilaTipo.corpo,
+                        color = FrilaTema.cores.tintaSuave,
+                        modifier = Modifier.testTag("nota-do-modo"),
+                    )
+                }
             }
 
             CartaoFrila(modifier = Modifier.fillMaxWidth()) {
@@ -514,6 +530,8 @@ internal const val TEXTO_VER_PERFIL_DA_CASA = "Ver perfil público"
 
 /** Os textos da faixa do modo no detalhe da vaga (paridade com `TelaDetalheVaga.swift`, `faixaDoModo`). */
 internal object TextosDaFaixaDoModo {
+    const val CONFIRMADO = "Você está confirmado"
+    const val VER_MEU_TURNO = "Ver meu turno"
     const val AGUARDANDO_RESPOSTA = "Aguardando resposta"
     const val VOCE_SE_CANDIDATOU = "Você se candidatou."
     const val SE_ACEITAR = "Se aceitar, o turno é seu."
