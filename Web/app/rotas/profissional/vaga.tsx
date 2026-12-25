@@ -4,6 +4,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
 import { candidatar, listarMinhasCandidaturas, retirarCandidatura, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
+import { cookieVagaEncerrada } from "../../servidor/profissional/vagas-encerradas";
 import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { aceitaCandidatura, lerVaga } from "../../servidor/profissional/vagas";
@@ -109,6 +110,10 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   const resultado = candidatura.ok ? candidatura.estado : candidatura.motivo;
   if (candidatura.ok) registrarEvento(sessao, "candidatura_enviada", { vaga_id: params.vagaId });
   if (resultado === "sem_sessao") throw redirect("/entrar");
+  if (resultado === "encerrada") {
+    const cookie = cookieVagaEncerrada(request, params.vagaId);
+    if (cookie) return data({ resultado }, { headers: { "Set-Cookie": cookie } });
+  }
   return { resultado };
 }
 
