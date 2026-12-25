@@ -26,6 +26,8 @@ afterEach(() => {
 
 async function montar(acaoInicial?: object) {
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/publicar", vi.fn());
+  // Sem `oninput`, o React acha que o navegador não tem o evento `input`.
+  Object.assign(documento, { oninput: null });
   for (const [nome, valor] of Object.entries({
     window: janela,
     document: documento,
@@ -86,9 +88,11 @@ it("corrigir o campo com erro limpa o aviso antigo sem esperar novo envio, e nov
 
   const campoDia = encontrarInput(corpo, "dia");
   await act(async () => {
-    campoDia.value = "2027-01-10";
-    campoDia.dispatchEvent(new Event("input", { bubbles: true }));
-    campoDia.dispatchEvent(new Event("change", { bubbles: true }));
+    for (const tipo of ["input", "change"]) {
+      const evento = new Event(tipo, { bubbles: true });
+      Object.defineProperty(evento, "target", { value: Object.assign(campoDia, { value: "2027-01-10", name: "dia" }) });
+      corpo.dispatchEvent(evento);
+    }
   });
 
   expect(corpo.textContent).not.toContain(t.erros.horarioInvalido);

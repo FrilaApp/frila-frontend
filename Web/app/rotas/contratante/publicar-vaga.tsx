@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
@@ -128,7 +128,15 @@ const VAZIO: ValoresDaVaga = {
 export default function PublicarVaga({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
   const formulario = useFocoNoErro(actionData);
-  const erros = actionData?.erros ?? {};
+  const [acaoDosErros, setAcaoDosErros] = useState(actionData);
+  const [errosLimpos, setErrosLimpos] = useState<ReadonlySet<string>>(() => new Set());
+  if (actionData !== acaoDosErros) {
+    setAcaoDosErros(actionData);
+    setErrosLimpos(new Set());
+  }
+  const erros: Erros = Object.fromEntries(
+    Object.entries(actionData?.erros ?? {}).filter(([campo]) => !errosLimpos.has(campo)),
+  );
   const valores = actionData?.valores ?? VAZIO;
   const { casa, grupos } = loaderData;
   const [valorDigitado, setValorDigitado] = useState(valores.valor);
@@ -139,6 +147,18 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
   }
   const avisoValor = avisoDoValor(valorDigitado);
   const { turno, aoMudar } = useTurnoEscolhido(formulario, valores);
+  const aoAlterarFormulario = (evento: FormEvent<HTMLFormElement>) => {
+    aoMudar(evento);
+    const alvo = evento.target as { name?: string; getAttribute?: (k: string) => string | null } | null;
+    const nome = alvo?.getAttribute?.("name") ?? alvo?.name ?? null;
+    if (!nome) return;
+    const limpar = nome === "dia" || nome === "inicio" || nome === "fim"
+      ? [nome, "dia", "inicio", "fim", "geral"]
+      : [nome, "geral"];
+    if (limpar.some((campo) => campo in erros)) {
+      setErrosLimpos((anterior) => new Set([...anterior, ...limpar]));
+    }
+  };
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
@@ -150,7 +170,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate onChange={aoMudar}>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate onChange={aoAlterarFormulario}>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
         <Aviso id="erro-geral" texto={erros.geral} />
