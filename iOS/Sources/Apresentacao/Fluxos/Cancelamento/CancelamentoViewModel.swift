@@ -194,7 +194,7 @@ public final class CancelamentoViewModel: Identifiable {
         guard let motivo else { return nil }
         let detalhe = detalhes.trimmingCharacters(in: .whitespacesAndNewlines)
         if motivo.exigeDetalhes {
-            return detalhe.count >= 3 ? detalhe : nil
+            return detalhe.tamanhoNoServidor >= 3 ? detalhe : nil
         }
         let texto = TextosDoCancelamento.motivo(motivo)
         return detalhe.isEmpty ? texto : "\(texto): \(detalhe)"

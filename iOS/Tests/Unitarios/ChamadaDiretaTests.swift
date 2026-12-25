@@ -50,6 +50,10 @@ struct ChamadaDiretaTests {
         model.recado = String(repeating: "a", count: 301)
         await model.enviar()
         #expect(await api.pedidosChamadaRecebidos.isEmpty)
+        // Como o banco conta, a bandeira vale 2: 299 letras com ela passam do limite.
+        model.recado = String(repeating: "a", count: 299) + "🇧🇷"
+        await model.enviar()
+        #expect(await api.pedidosChamadaRecebidos.isEmpty)
         model.recado = String(repeating: "a", count: 300)
         await model.enviar()
         #expect(model.resultado?.recado?.count == 300)

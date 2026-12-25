@@ -31,6 +31,9 @@ public struct ServicoEmEdicao: Identifiable, Equatable {
 
     func oferta() throws -> ServicoOferecido {
         var oferta = dados
+        // Sai aparado, do jeito que foi contado.
+        oferta.itensInclusos = dados.itensInclusos.flatMap { $0.aparadoParaEnvio.isEmpty ? nil : $0.aparadoParaEnvio }
+        oferta.descricaoPacote = dados.descricaoPacote?.aparadoParaEnvio
         oferta.valorCentavos = dados.unidade == .aCombinar ? nil : try Self.centavos(valor)
         do { oferta.valorMaxCentavos = try Self.centavos(valorMaximo) }
         catch { throw ErroDaApi(codigo: .campoInvalido, detalhes: "valor_max_centavos") }

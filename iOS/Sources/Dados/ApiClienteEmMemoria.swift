@@ -1785,7 +1785,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         guard !t.local.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !t.regiaoAdministrativa.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !t.responsavelLocal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              (pedido.recado?.count ?? 0) <= 300 else { throw erro("campo_invalido") }
+              (pedido.recado?.unicodeScalars.count ?? 0) <= 300 else { throw erro("campo_invalido") }
         let abertas = chamadasPorChave.values.filter { $0.estado == .aberta && $0.expiraEm > relogio.agora }
         guard !abertas.contains(where: { $0.profissionalID == perfil.id && $0.estabelecimentoID == t.estabelecimentoID }) else {
             throw erro("chamada_ja_aberta")

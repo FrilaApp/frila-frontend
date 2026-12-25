@@ -238,7 +238,7 @@ public final class PublicarEscalaViewModel {
     public func validar() -> Bool {
         var novos = ErrosDaEscala()
         let nome = nome.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !(3...100).contains(nome.count) { novos.evento[.nome] = TextosDaEscala.Erro.nome }
+        if !(3...100).contains(nome.tamanhoNoServidor) { novos.evento[.nome] = TextosDaEscala.Erro.nome }
         if DataCivil.deSaoPaulo(data) == nil { novos.evento[.data] = TextosDaEscala.Erro.data }
 
         let agora = agora()

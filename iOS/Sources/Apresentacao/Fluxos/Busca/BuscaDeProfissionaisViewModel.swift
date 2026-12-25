@@ -725,7 +725,9 @@ public final class BuscaDeProfissionaisViewModel {
 
     private static let semChave = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
-    private static func recadoEnviado(_ recado: String?) -> String? { recado?.isEmpty == true ? nil : recado }
+    private static func recadoEnviado(_ recado: String?) -> String? {
+        recado.flatMap { $0.aparadoParaEnvio.isEmpty ? nil : $0.aparadoParaEnvio }
+    }
 
     private static func mensagemDaChamada(_ erro: Error) -> String {
         if let recusa = TextosDeRecusa.daChamada(erro) { return recusa }

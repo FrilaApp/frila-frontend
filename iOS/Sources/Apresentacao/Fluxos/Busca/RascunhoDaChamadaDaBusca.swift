@@ -45,7 +45,7 @@ public final class RascunhoDaChamadaDaBusca: Identifiable {
         if responsavel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return TextosChamadaDireta.faltaResponsavel }
         if inicio.timeIntervalSince(agora()) < Self.antecedenciaMinima { return TextosChamadaDireta.faltaAntecedencia }
         if !(Self.duracaoMinima...Self.duracaoMaxima).contains(fim.timeIntervalSince(inicio)) { return TextosChamadaDireta.faltaDuracao }
-        if recado.count > Self.tamanhoDoRecado { return TextosChamadaDireta.recadoLongo }
+        if recado.tamanhoNoServidor > Self.tamanhoDoRecado { return TextosChamadaDireta.recadoLongo }
         return nil
     }
 

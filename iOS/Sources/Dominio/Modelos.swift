@@ -234,8 +234,8 @@ public struct ServicoOferecido: Codable, Hashable, Sendable {
         try exigir(duracaoTipicaH == nil || (unidade == .evento && duracaoTipicaH.map { (1...24).contains($0) } == true), "duracao_tipica_h")
         try exigir(atePessoas == nil || (unidade == .evento && atePessoas.map { (1...2000).contains($0) } == true), "ate_pessoas")
         try exigir(unidade == .porPessoa ? minimoPessoas.map { (1...2000).contains($0) } == true : minimoPessoas == nil, "minimo_pessoas")
-        try exigir(unidade == .pacote ? descricaoPacote.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 120 } == true : descricaoPacote == nil, "descricao_pacote")
-        try exigir((itensInclusos?.count ?? 0) <= 300, "inclui")
+        try exigir(unidade == .pacote ? descricaoPacote.map { !$0.aparadoParaEnvio.isEmpty && $0.tamanhoNoServidor <= 120 } == true : descricaoPacote == nil, "descricao_pacote")
+        try exigir((itensInclusos?.tamanhoNoServidor ?? 0) <= 300, "inclui")
         let ids = especialidadeIDs ?? []
         try exigir(ids.count <= 8 && Set(ids).count == ids.count, "especialidade_ids")
     }

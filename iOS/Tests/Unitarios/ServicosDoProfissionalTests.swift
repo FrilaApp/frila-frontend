@@ -48,7 +48,8 @@ struct ServicosDoProfissionalTests {
             (.init(funcaoID: funcaoID, unidade: .evento, valorCentavos: 1000, atePessoas: 0), "ate_pessoas"),
             (.init(funcaoID: funcaoID, unidade: .pacote, valorCentavos: 1000), "descricao_pacote"),
             (.init(funcaoID: funcaoID, unidade: .porPessoa, valorCentavos: 1000), "minimo_pessoas"),
-            (.init(funcaoID: funcaoID, unidade: .aCombinar, itensInclusos: String(repeating: "a", count: 301)), "inclui")
+            (.init(funcaoID: funcaoID, unidade: .aCombinar, itensInclusos: String(repeating: "a", count: 301)), "inclui"),
+            (.init(funcaoID: funcaoID, unidade: .aCombinar, itensInclusos: String(repeating: "a", count: 299) + "🇧🇷"), "inclui")
         ]
         for (servico, campo) in invalidos {
             #expect(throws: ErroDaApi(codigo: .campoInvalido, detalhes: campo)) { try servico.validar() }
