@@ -16,7 +16,7 @@ final class ValorDigitadoUITests: XCTestCase {
     private func digitar(_ digitos: String, em app: XCUIApplication) -> XCUIElement {
         let campo = app.textFields["valor-vaga-campo"]
         trazerParaAJanela(campo, em: app, tentativas: 12)
-        esperarEstabilizacaoDeFrame(campo, timeout: 3)
+        esperarQuadroParado(campo, timeout: 3)
         campo.tap()
         XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 3))
         campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + digitos)
@@ -45,6 +45,37 @@ final class ValorDigitadoUITests: XCTestCase {
         }, object: elemento)
         XCTAssertEqual(XCTWaiter.wait(for: [aVista], timeout: 5), .completed,
                        "\(nome) fica à vista, entre o cabeçalho e o teclado: \(elemento.frame), cabeçalho \(fimDoCabecalho(app)), fim \(fimDaAreaVisivel(app))", line: line)
+    }
+
+    /// Mais rígida que `esperarEstabilizacaoDeFrame`: o elemento tem de ficar tocável e depois parar (três quadros
+    /// seguidos iguais), os dois no prazo, e a falha diz qual faltou. É a prova de que o "+" e o "-" são tocados parados.
+    private func esperarQuadroParado(_ elemento: XCUIElement, timeout: TimeInterval = 3,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        let prazo = Date().addingTimeInterval(timeout)
+        guard elemento.waitForExistence(timeout: timeout) else {
+            XCTFail("o elemento que devia parar não apareceu: \(elemento)", file: file, line: line)
+            return
+        }
+        // Consulta direta: a expectativa do XCTest só olha de tempos em tempos.
+        var ficouTocavel = elemento.isHittable
+        var consultas = 1
+        while !ficouTocavel, consultas < 3 || Date() < prazo {
+            Thread.sleep(forTimeInterval: 0.1)
+            ficouTocavel = elemento.isHittable
+            consultas += 1
+        }
+        var anterior = elemento.frame
+        var iguais = 0
+        var leituras = 0
+        while iguais < 2, leituras < 3 || Date() < prazo {
+            Thread.sleep(forTimeInterval: 0.1)
+            let atual = elemento.frame
+            iguais = atual == anterior ? iguais + 1 : 0
+            anterior = atual
+            leituras += 1
+        }
+        XCTAssertTrue(ficouTocavel, "o elemento não ficou tocável no prazo (quadro \(anterior))", file: file, line: line)
+        XCTAssertEqual(iguais, 2, "o quadro não parou no prazo: \(anterior)", file: file, line: line)
     }
 
     private func capturar(_ nome: String, em app: XCUIApplication) {
@@ -120,7 +151,7 @@ final class ValorDigitadoUITests: XCTestCase {
                              withVelocity: .slow, thenHoldForDuration: 0.2)
             }
             // Só depois de o trazer: fora da tela ele não é tocável, e a espera falharia.
-            esperarEstabilizacaoDeFrame(botao, timeout: 3)
+            esperarQuadroParado(botao, timeout: 3)
             let quadro = botao.frame
             XCTAssertTrue(quadro.minY >= fimDoCabecalho(app) && quadro.maxY <= publicar.frame.minY,
                           "\(identificador) à vista: \(quadro), cabeçalho \(fimDoCabecalho(app)), rodapé \(publicar.frame.minY)")
@@ -152,7 +183,7 @@ final class ValorDigitadoUITests: XCTestCase {
         let campo = app.textFields["valor-vaga-campo"]
         let topo = fimDoCabecalho(app)
         let rodape = app.buttons["publicar-vaga-botao"].frame.minY
-        esperarEstabilizacaoDeFrame(campo, timeout: 3)
+        esperarQuadroParado(campo, timeout: 3)
         XCTAssertTrue(campo.frame.minY >= topo && erro.frame.maxY <= rodape,
                       "o campo e o erro à vista: campo \(campo.frame), erro \(erro.frame), cabeçalho \(topo), rodapé \(rodape)")
     }
@@ -169,7 +200,7 @@ final class ValorDigitadoUITests: XCTestCase {
         conferirAVista(aviso, em: app, "o aviso")
         // Assentada a tela, os dois seguem lá: passar pelo lugar certo no meio da rolagem não serve.
         Thread.sleep(forTimeInterval: 1.5)
-        esperarEstabilizacaoDeFrame(aviso, timeout: 3)
+        esperarQuadroParado(aviso, timeout: 3)
         let fim = fimDaAreaVisivel(app)
         XCTAssertTrue(campo.frame.minY >= fimDoCabecalho(app) && aviso.frame.maxY <= fim,
                       "parados: campo \(campo.frame), aviso \(aviso.frame), cabeçalho \(fimDoCabecalho(app)), fim \(fim), barra \(app.toolbars.firstMatch.frame), teclado \(app.keyboards.firstMatch.frame)")
@@ -179,7 +210,7 @@ final class ValorDigitadoUITests: XCTestCase {
         fecharTecladoPeloOk(app)
         let publicar = app.buttons["publicar-vaga-botao"]
         XCTAssertTrue(publicar.waitForExistence(timeout: Espera.aparecer), "o rodapé volta")
-        esperarEstabilizacaoDeFrame(campo, timeout: 3)
+        esperarQuadroParado(campo, timeout: 3)
         XCTAssertTrue(campo.frame.minY >= fimDoCabecalho(app) && campo.frame.maxY <= publicar.frame.minY,
                       "depois do OK o valor segue à vista: \(campo.frame), cabeçalho \(fimDoCabecalho(app)), rodapé \(publicar.frame.minY)")
         capturar("depois-do-ok-ax5", em: app)
@@ -193,7 +224,7 @@ final class ValorDigitadoUITests: XCTestCase {
                          withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         Thread.sleep(forTimeInterval: 1.5)
-        esperarEstabilizacaoDeFrame(aviso, timeout: 3)
+        esperarQuadroParado(aviso, timeout: 3)
         print("MEDIDA ax5 depois do ok: faltava \(antes), aviso \(aviso.frame) cabecalho \(fimDoCabecalho(app)) rodape \(publicar.frame.minY)")
         capturar("depois-do-ok-ax5-aviso", em: app)
         XCTAssertTrue(aviso.frame.minY >= fimDoCabecalho(app) && aviso.frame.maxY <= publicar.frame.minY,
