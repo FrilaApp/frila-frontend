@@ -3,7 +3,7 @@ import { redirect } from "react-router";
 import { contextoDaSessao, contextoDoAuth } from "../contexto";
 import { apagarPedidoDaExclusao } from "../servidor/conta/apple";
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
-import { cookieDoAparelho, lerTokenDoAparelho, removerAparelho } from "../servidor/push";
+import { cookieDoAparelho, cookieDoAparelhoCancelado, cookieDoAparelhoSolto, removerAparelho, situacaoDoAparelho } from "../servidor/push";
 import { cookiesDeSaida, ehPedidoSeguro } from "../servidor/sessao";
 import type { Route } from "./+types/sair";
 
@@ -17,8 +17,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   const respostaDoAuth = context.get(contextoDoAuth);
   // Push na web (RN15): antes de encerrar, o token deste navegador deixa de ser da conta. Se isso falhar, o Sair falha
   // como na falha do Auth (achado A4 do Juiz): não diz que saiu com o aparelho ainda registrado para a conta.
-  const tokenDoAparelho = lerTokenDoAparelho(request);
-  if (sessao && tokenDoAparelho && !(await removerAparelho(apiDoUsuario(sessao), tokenDoAparelho))) {
+  const situacao = await situacaoDoAparelho(request, sessao?.usuarioId ?? null);
+  if (sessao && situacao.token && !(await removerAparelho(apiDoUsuario(sessao), situacao.token))) {
     throw redirect("/?sair=falhou");
   }
   const encerrada = sessao
@@ -27,9 +27,15 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (!encerrada) {
     throw redirect("/?sair=falhou");
   }
+  const seguro = ehPedidoSeguro(request);
   const cabecalhos = new Headers();
-  for (const linha of cookiesDeSaida(ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);
-  if (tokenDoAparelho) cabecalhos.append("Set-Cookie", cookieDoAparelho(null, ehPedidoSeguro(request)));
+  for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
+  if (situacao.marca) {
+    cabecalhos.append("Set-Cookie", cookieDoAparelhoCancelado(situacao.marca, seguro));
+    cabecalhos.append("Set-Cookie", cookieDoAparelhoSolto(situacao.marca, seguro));
+  } else if (situacao.token) {
+    cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
+  }
   throw redirect("/entrar", { headers: apagarPedidoDaExclusao(request, cabecalhos) });
 }
 

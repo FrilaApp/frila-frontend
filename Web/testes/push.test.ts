@@ -1,12 +1,14 @@
+import { readFileSync } from "node:fs";
 import { RouterContextProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao, contextoDoAuth } from "../app/contexto";
-import { estadoDosAvisos } from "../app/pwa/avisos";
+import { estadoDosAvisos, navegadorSuportaPush } from "../app/pwa/avisos";
 import { action as avisos } from "../app/rotas/avisos";
+import { loader as carregarEntrar } from "../app/rotas/entrar";
 import { action as sair } from "../app/rotas/sair";
 import { criarApi } from "../app/servidor/api";
-import { cookieDoAparelho, lerConfigDoPush, lerTokenDoAparelho, registrarAparelho, tokenValido } from "../app/servidor/push";
+import { cookieDoAparelho, cookiesDoRegistroDoAparelho, lerConfigDoPush, lerTokenDoAparelho, registrarAparelho, situacaoDoAparelho, tokenValido } from "../app/servidor/push";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const TOKEN = "fcm-token_de:teste-com-mais-de-vinte";
@@ -18,7 +20,8 @@ const simulado = vi.hoisted(() => ({
   encerrar: async () => ({ ok: true }),
 }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
-vi.mock("../app/servidor/deste-ambiente", () => ({
+vi.mock("../app/servidor/deste-ambiente", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../app/servidor/deste-ambiente")>()),
   apiDoUsuario: () =>
     criarApi(ambiente, {
       token: "t",
@@ -37,9 +40,13 @@ beforeEach(() => {
   simulado.encerrar = async () => ({ ok: true });
 });
 
-function contexto() {
+function juntarCookies(linhas: string[]): string {
+  return linhas.map((linha) => linha.split(";")[0] ?? "").join("; ");
+}
+
+function contexto(usuarioId = "u-1") {
   const ctx = new RouterContextProvider();
-  ctx.set(contextoDaSessao, { acesso: "acesso", usuarioId: "u-1", email: "pessoa@exemplo.com" } as never);
+  ctx.set(contextoDaSessao, { acesso: "acesso", usuarioId, email: "pessoa@exemplo.com" } as never);
   ctx.set(contextoDoAuth, "ok" as never);
   return ctx;
 }
@@ -148,16 +155,53 @@ describe("desligar com o servidor fora do ar", () => {
     expect(cabecalhos.getSetCookie()).toEqual([]);
   });
 
-  it("o servidor não achou o aparelho nesta conta (ele pode ser da anterior): só diz que desligou com o token apagado no Firebase", async () => {
+  it("o servidor não achou o aparelho nesta conta: ainda confirma e marca o cancelamento local", async () => {
     simulado.responder = () => Response.json({ removido: false });
     const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
-    const desligar = (mais: Record<string, string>) => resultado(avisos({ request: envio("avisos", { intencao: "desligar", ...mais }, cookie), context: contexto() } as never));
-    const sem = await desligar({});
-    expect(sem.dados).toEqual({ ok: false, motivo: "sem_vinculo" });
-    expect(sem.cabecalhos.getSetCookie()).toEqual([]);
-    const com = await desligar({ token_apagado: "sim" });
+    const com = await resultado(avisos({ request: envio("avisos", { intencao: "desligar" }, cookie), context: contexto() } as never));
     expect(com.dados).toEqual({ ok: true });
     expect(com.cabecalhos.get("Set-Cookie")).toContain("Max-Age=0");
+  });
+
+  it("remoção pendente por marca velha não toca no cookie de uma marca nova já gravada por cima", async () => {
+    const cookiesB = await cookiesDoRegistroDoAparelho({ token: TOKEN, marca: "marca-conta-b", usuarioId: "u-b", seguro: true });
+    const { dados, cabecalhos } = await resultado(
+      avisos({ request: envio("avisos", { intencao: "remover_pendente", marca: "marca-conta-a" }, juntarCookies(cookiesB)), context: contexto("u-b") } as never),
+    );
+    expect(dados).toEqual({ ok: true });
+    expect(simulado.pedidos).toHaveLength(0);
+    expect(cabecalhos.getSetCookie()).toEqual([]);
+  });
+
+  it("sair com marca emite apenas marcador de cancelamento e limpeza na entrada, sem apagar cookie novo", async () => {
+    const cookiesA = await cookiesDoRegistroDoAparelho({ token: TOKEN, marca: "marca-conta-a", usuarioId: "u-a", seguro: true });
+    const { cabecalhos } = await resultado(sair({ request: envio("sair", {}, juntarCookies(cookiesA)), context: contexto("u-a") } as never));
+    expect(cabecalhos.get("Location")).toBe("/entrar");
+    const definidos = cabecalhos.getSetCookie();
+    expect(definidos.some((l) => l.startsWith("frila_aparelho_cancelado=marca-conta-a"))).toBe(true);
+    expect(definidos.some((l) => l.startsWith("frila_aparelho_solto=marca-conta-a"))).toBe(true);
+    expect(definidos.some((l) => l.startsWith("frila_aparelho=;"))).toBe(false);
+
+    const ctxAnonimo = new RouterContextProvider();
+    const entrarRes = await resultado(
+      Promise.resolve(
+        carregarEntrar({
+          request: new Request("https://frilabr.com/app/entrar", { headers: { Cookie: "frila_aparelho_solto=marca-conta-a" } }),
+          context: ctxAnonimo,
+        } as never),
+      ),
+    );
+    expect(entrarRes.dados).toMatchObject({ soltarAvisos: "marca-conta-a" });
+    expect(entrarRes.cabecalhos.get("Set-Cookie")).toContain("frila_aparelho_solto=; Path=/; Max-Age=0");
+  });
+
+  it("troca de conta sem sair: servidor detecta que a marca pertence a outra conta", async () => {
+    const cookiesA = await cookiesDoRegistroDoAparelho({ token: TOKEN, marca: "marca-conta-a", usuarioId: "u-a", seguro: true });
+    const cookieHeader = juntarCookies(cookiesA);
+    const mesma = await situacaoDoAparelho(new Request("https://frilabr.com/app/", { headers: { Cookie: cookieHeader } }), "u-a");
+    expect(mesma).toMatchObject({ ativo: true, trocarConta: false, marca: "marca-conta-a" });
+    const outra = await situacaoDoAparelho(new Request("https://frilabr.com/app/", { headers: { Cookie: cookieHeader } }), "u-b");
+    expect(outra).toMatchObject({ ativo: false, trocarConta: true, marca: "marca-conta-a" });
   });
 
   it("sem registro neste navegador, já está desligado", async () => {
@@ -202,5 +246,76 @@ describe("o que a tela de avisos mostra", () => {
     expect(estadoDosAvisos({ ...base, permissao: "denied" })).toBe("negado");
     expect(estadoDosAvisos({ ...base, permissao: "granted" })).toBe("desligado");
     expect(estadoDosAvisos({ ...base, permissao: "granted", registrado: true })).toBe("ligado");
+    expect(estadoDosAvisos({ ...base, permissao: "granted", registrado: false, pendencia: "desligar" })).toBe("ligado");
+  });
+
+  it("navegador sem Web Locks ou IndexedDB não oferece Ligar", () => {
+    vi.stubGlobal("navigator", { serviceWorker: {} });
+    vi.stubGlobal("window", { PushManager: {}, Notification: {} });
+    vi.stubGlobal("indexedDB", undefined);
+    expect(navegadorSuportaPush()).toBe(false);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("entrega no service worker (sw.js) obedece o estado local no IndexedDB", () => {
+  it("desligado por padrão e bloqueia quando geração é invalidada; só exibe com ligado=true e geração>0", async () => {
+    const codigo = readFileSync(new URL("../public/app/sw.js", import.meta.url), "utf8");
+    const estadoBanco: { atual: unknown } = { atual: undefined };
+    const idb = {
+      open: () => {
+        const banco = {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => ({}),
+          close: () => {},
+          transaction: () => ({
+            objectStore: () => ({
+              get: () => {
+                const req: Record<string, unknown> = {};
+                queueMicrotask(() => {
+                  req.result = estadoBanco.atual;
+                  (req.onsuccess as (() => void) | undefined)?.();
+                });
+                return req;
+              },
+            }),
+          }),
+        };
+        const req: Record<string, unknown> = { result: banco };
+        queueMicrotask(() => (req.onsuccess as (() => void) | undefined)?.());
+        return req;
+      },
+    };
+    const ouvintes: Record<string, (e: unknown) => void> = {};
+    const mostrar = vi.fn(async () => {});
+    const selfStub = {
+      indexedDB: idb,
+      addEventListener: (tipo: string, fn: (e: unknown) => void) => {
+        ouvintes[tipo] = fn;
+      },
+      registration: { showNotification: mostrar },
+      clients: { matchAll: async () => [], openWindow: async () => null },
+    };
+    const cachesStub = {
+      match: async () => Response.json({ titulo: "Frila", corpo: "Confira." }),
+    };
+    new Function("self", "caches", "fetch", "Request", "Response", codigo)(selfStub, cachesStub, fetch, Request, Response);
+
+    const disparar = async () => {
+      const esperas: Promise<unknown>[] = [];
+      ouvintes.push?.({ data: { json: () => ({ data: { tipo: "vaga_nova" } }) }, waitUntil: (p: Promise<unknown>) => esperas.push(p) });
+      await Promise.all(esperas);
+    };
+
+    await disparar();
+    expect(mostrar).not.toHaveBeenCalled();
+
+    estadoBanco.atual = { ligado: true, geracao: 1 };
+    await disparar();
+    expect(mostrar).toHaveBeenCalledTimes(1);
+
+    estadoBanco.atual = { ligado: false, geracao: 2 };
+    await disparar();
+    expect(mostrar).toHaveBeenCalledTimes(1);
   });
 });
