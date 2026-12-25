@@ -151,7 +151,14 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
 
     const concluido = await local.concluirPendenciaDesligar(geracao);
     clearTimeout(prazo.current);
-    if (!concluido) return;
+    if (!concluido) {
+      const atual = await local.lerEstadoLocal();
+      if (!ativo.current) return;
+      ultimaGeracaoLocal.current = atual.geracao;
+      setLocal(atual);
+      if (atual.pendencia !== "desligar") setFazendo((f) => (f === "desligar" ? null : f));
+      return;
+    }
     local.avisarAbas();
     if (!ativo.current) return;
     ultimaGeracaoLocal.current = concluido.geracao;
@@ -167,11 +174,16 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     const { lerEstadoLocal } = await carregarLocal();
     const lido = await lerEstadoLocal();
     if (!ativo.current) return;
+    const geracaoMudou = lido.geracao !== ultimaGeracaoLocal.current;
     ultimaGeracaoLocal.current = lido.geracao;
     setLocal(lido);
     setPermissao(Notification.permission);
     if (lido.pendencia === "desligar") void concluirCancelamento(lido.geracao, lido.remocaoPendente);
-    else if (lido.remocaoPendente && !emVooRemocao.current) enviarRemocao(lido.remocaoPendente);
+    else {
+      if (lido.ligado || geracaoMudou) setFazendo(null);
+      else setFazendo((f) => (f === "desligar" ? null : f));
+      if (lido.remocaoPendente && !emVooRemocao.current) enviarRemocao(lido.remocaoPendente);
+    }
   }
 
   useEffect(() => {
@@ -355,7 +367,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
           <p>{t.desligados}</p>
           <p>
             <button type="button" disabled={ocupado} onClick={() => void ligar()} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
-              {ocupado ? t.ligando : falha === "demorou" ? t.tentarDeNovo : t.ligar}
+              {fazendo === "ligar" ? t.ligando : falha === "demorou" ? t.tentarDeNovo : t.ligar}
             </button>
           </p>
         </>

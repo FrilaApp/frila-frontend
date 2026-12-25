@@ -561,3 +561,23 @@ it("migração de usuário legado: primeira entrada com assinatura ativa inicial
   const depoisDeDesligar = await acertarAvisosNaEntrada({ migrarLegado: true });
   expect(depoisDeDesligar).toMatchObject({ ligado: false, geracao: 2 });
 });
+
+it("corrida entre abas ao desligar: segunda aba libera o botão como 'Ligar avisos' quando outra aba conclui antes", async () => {
+  const nav = criarNavegador();
+  const cancelarPreso = depois<boolean>();
+  nav.registration.pushManager.getSubscription = async () => ({ unsubscribe: () => cancelarPreso.promessa }) as never;
+  await nav.gravarIdb({ ligado: true, geracao: 1, marca: "marca-corrida", pendencia: null, remocaoPendente: null });
+
+  const tela = await montarTab(nav, { registrado: true });
+  await tela.tocar();
+  expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
+
+  // Enquanto esta aba ainda espera unsubscribe(), outra aba já concluiu a mesma geração no IndexedDB.
+  await nav.gravarIdb({ ligado: false, geracao: 2, marca: null, pendencia: null, remocaoPendente: null });
+  nav.registration.pushManager.getSubscription = async () => null;
+  await cancelarPreso.soltar(true);
+  await tela.passar(0);
+
+  expect(tela.texto()).toContain(DESLIGADOS);
+  expect(tela.botao()).toEqual({ nome: "Ligar avisos", apagado: false });
+});
