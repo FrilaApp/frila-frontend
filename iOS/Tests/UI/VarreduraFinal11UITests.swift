@@ -54,6 +54,7 @@ final class VarreduraFinal11UITests: XCTestCase {
         XCTAssertEqual(sobreAFoto.value as? String, "0", "a denúncia começa sobre o perfil")
         sobreAFoto.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertEqual(sobreAFoto.value as? String, "1")
+        app.buttons["motivo-denuncia-outro"].tap()
 
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         relato.tap()
