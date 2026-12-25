@@ -422,7 +422,7 @@ final class SegurancaUITests: XCTestCase {
         let alerta = app.alerts.firstMatch
         XCTAssertTrue(alerta.waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(texto(Self.antesDeBloquear, em: alerta).exists, "a mesma confirmação do bloqueio normal")
-        tocar(alerta.buttons["confirmar-bloqueio-de-novo"])
+        tocar(alerta.buttons["confirmar-bloqueio-de-novo"].firstMatch)
         XCTAssertTrue(app.buttons[Self.idDoBloqueado].waitForExistence(timeout: Espera.aparecer), "voltou para a lista")
         XCTAssertFalse(recado.exists)
     }
