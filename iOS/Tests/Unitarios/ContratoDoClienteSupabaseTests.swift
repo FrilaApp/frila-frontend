@@ -84,7 +84,8 @@ struct ContratoDoClienteSupabaseTests {
             chavePublicavel: "sb_publishable_teste",
             telemetria: TelemetryNula(),
             sessaoHTTP: URLSession(configuration: configuracao),
-            armazenamentoDaSessao: armazenamento
+            armazenamentoDaSessao: armazenamento,
+            fimDaExclusaoNoServidor: .zero
         )
     }
 
@@ -710,9 +711,50 @@ struct ContratoDoClienteSupabaseTests {
         let resposta = #"{"perfil_removido_em":"2026-10-04T03:00:00Z","dados_apagados_ate":"03/11/2026","turnos_cancelados":0}"#
         let cliente = try await clienteNaContaA()
         BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 202, corpo: Data(resposta.utf8))])
-        await #expect(throws: ErroDaApi(codigo: .respostaInvalida, detalhes: "dados_apagados_ate")) {
-            try await cliente.excluirConta()
+        // O servidor aceitou: sem conseguir conferir a conta, a tela não pode dizer que ela continua.
+        await #expect(throws: ExclusaoNaoConfirmada()) { try await cliente.excluirConta() }
+        #expect(await cliente.contaDaSessao() == Self.contaA)
+    }
+
+    @Test("Falha que pode ter excluído: a conta é conferida antes de a tela dizer qualquer coisa", arguments: [500, 502, 401])
+    func excluirContaConfereDepoisDaFalha(status: Int) async throws {
+        let falha = BackendDeContrato.Resposta(status: status, corpo: Data("{}".utf8))
+        let cliente = try await clienteNaContaA()
+
+        // A conta já não existe: é sucesso, e a sessão fica para a saída da exclusão encerrar.
+        BackendDeContrato.preparar([
+            "/functions/v1/excluir-conta": falha,
+            "/auth/v1/user": .init(status: 403, corpo: Data(#"{"code":403,"error_code":"user_not_found","msg":"x"}"#.utf8)),
+        ])
+        await #expect(throws: ContaJaExcluida()) { try await cliente.excluirConta() }
+        #expect(await cliente.contaDaSessao() == Self.contaA)
+        let conferencia = try #require(BackendDeContrato.requisicoes.last)
+        #expect(conferencia.rota == "/auth/v1/user")
+        #expect(conferencia.autorizacao == "Bearer \(Self.token(de: Self.contaA))", "confere a conta que pediu")
+
+        // Sessão recusada não prova exclusão.
+        BackendDeContrato.preparar([
+            "/functions/v1/excluir-conta": falha,
+            "/auth/v1/user": .init(status: 403, corpo: Data(#"{"code":403,"error_code":"bad_jwt","msg":"x"}"#.utf8)),
+        ])
+        if status == 401 {
+            await #expect(throws: ErroDaApi.self) { try await cliente.excluirConta() }
+        } else {
+            await #expect(throws: ExclusaoNaoConfirmada()) { try await cliente.excluirConta() }
         }
+
+        // A conta continua de pé: vale o erro do servidor.
+        try await entrar(cliente, como: Self.contaA)
+        BackendDeContrato.preparar(["/functions/v1/excluir-conta": falha, "/auth/v1/user": .init(corpo: Self.usuario(Self.contaA))])
+        await #expect(throws: ErroDaApi.self) { try await cliente.excluirConta() }
+    }
+
+    @Test("Recusa clara não pergunta pela conta")
+    func excluirContaRecusadaNaoConfere() async throws {
+        let cliente = try await clienteNaContaA()
+        BackendDeContrato.preparar(["/functions/v1/excluir-conta": .init(status: 409, corpo: Data(#"{"code":"administrador_unico","message":"x"}"#.utf8))])
+        await #expect(throws: ErroDaApi.self) { try await cliente.excluirConta() }
+        #expect(BackendDeContrato.requisicoes.map(\.rota) == ["/functions/v1/excluir-conta"])
     }
 
     @Test("excluir-conta com 409 administrador_unico chega como erro tipado do contrato")

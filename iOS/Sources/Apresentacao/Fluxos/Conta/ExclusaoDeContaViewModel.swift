@@ -200,7 +200,7 @@ public final class ExclusaoDeContaViewModel {
             avisoListaTurnos = consulta.limitada ? TextosExclusaoDeConta.listaLimitada : nil
             let agora = relogio.agora
             turnosFuturos = consulta.turnos
-                .filter { $0.vaga.periodo.inicio > agora }
+                .filter { $0.vaga.periodo.inicio > agora && !$0.cancelado }
                 .sorted { $0.vaga.periodo.inicio < $1.vaga.periodo.inicio }
         } catch {
             listaTurnosIndisponivel = true
@@ -231,6 +231,8 @@ public final class ExclusaoDeContaViewModel {
                 : TextosExclusaoDeConta.erroDaApple
         } catch is SessaoDaExclusaoMudou {
             mensagemErro = TextosExclusaoDeConta.avisoSessaoMudou
+        } catch is ExclusaoNaoConfirmada {
+            mensagemErro = TextosExclusaoDeConta.naoConfirmada
         } catch let erroApi as ErroDaApi {
             switch erroApi.codigo {
             case .administradorUnico:
@@ -275,7 +277,11 @@ public final class ExclusaoDeContaViewModel {
         contaComFalhaDaApple = nil
         let codigo = escolheuSemApple ? nil : try await codigoDaApple(de: conta, porta: porta, apple: apple)
         guard await porta.contaDaSessao() == conta else { throw SessaoDaExclusaoMudou() }
-        turnosCancelados = try await porta.excluirConta(conta: conta, codigoDaApple: codigo).turnosCancelados
+        do {
+            turnosCancelados = try await porta.excluirConta(conta: conta, codigoDaApple: codigo).turnosCancelados
+        } catch is ContaJaExcluida {
+            // Excluída, mas o resumo se perdeu: a entrada avisa sem o número de turnos.
+        }
         trava.concluir(conta)
         await sair(de: conta, porta: porta, saida: saida)
     }

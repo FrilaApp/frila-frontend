@@ -143,6 +143,17 @@
         }
       }
     },
+    "Não deu para confirmar se a sua conta foi excluída. Espere um minuto e tente de novo: se ela já tiver sido excluída, você volta para a tela de entrada.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não deu para confirmar se a sua conta foi excluída. Espere um minuto e tente de novo: se ela já tiver sido excluída, você volta para a tela de entrada."
+          }
+        }
+      }
+    },
     "Sua conta foi excluída.": {
       "extractionState": "manual",
       "localizations": {
