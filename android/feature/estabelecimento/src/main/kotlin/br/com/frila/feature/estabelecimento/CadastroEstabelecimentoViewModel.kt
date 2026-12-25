@@ -48,6 +48,8 @@ data class EstadoCadastroEstabelecimento(
     val enderecoDoPonto: String? = null,
     /** A pessoa disse que o endereço dela não aparece na busca e vai digitar a coordenada. */
     val pontoNaMao: Boolean = false,
+    /** O ponto saiu porque o complemento passou do limite. Vale até escolher de novo ou ir para a coordenada à mão. */
+    val complementoPassouDoLimite: Boolean = false,
     val buscando: Boolean = false,
     val resultadosDaBusca: List<EnderecoEncontrado> = emptyList(),
     /** A busca terminou e não achou nada. */
@@ -113,7 +115,10 @@ class CadastroEstabelecimentoViewModel(
             if (enderecoDoPonto == null || soGanhouComplemento(endereco, enderecoDoPonto)) {
                 novo
             } else {
-                novo.copy(enderecoDoPonto = null, latitude = "", longitude = "", regiaoAdministrativa = "")
+                novo.copy(
+                    enderecoDoPonto = null, latitude = "", longitude = "", regiaoAdministrativa = "",
+                    complementoPassouDoLimite = passouDoComplemento(endereco, enderecoDoPonto),
+                )
             }
         }
     }
@@ -151,6 +156,7 @@ class CadastroEstabelecimentoViewModel(
                 latitude = encontrado.latitude.toString(),
                 longitude = encontrado.longitude.toString(),
                 enderecoDoPonto = encontrado.texto,
+                complementoPassouDoLimite = false,
                 regiaoAdministrativa = encontrado.regiaoAdministrativa?.takeIf { regiao -> regiao in REGIOES_ADMINISTRATIVAS_DF }.orEmpty(),
                 buscando = false,
                 resultadosDaBusca = emptyList(),
@@ -166,7 +172,7 @@ class CadastroEstabelecimentoViewModel(
     fun escolherRegiao(regiao: String) = editar(CampoCadastro.REGIAO_ADMINISTRATIVA) { copy(regiaoAdministrativa = regiao) }
 
     /** "Meu endereço não aparece na busca": abre latitude e longitude. O aviso de escolher na busca deixa de valer. */
-    fun informarPontoNaMao() = editar(CampoCadastro.ENDERECO) { copy(pontoNaMao = true) }
+    fun informarPontoNaMao() = editar(CampoCadastro.ENDERECO) { copy(pontoNaMao = true, complementoPassouDoLimite = false) }
 
     fun editarLatitude(texto: String) = editar(CampoCadastro.LATITUDE) { copy(latitude = texto, enderecoDoPonto = null) }
 
@@ -294,6 +300,11 @@ internal fun soGanhouComplemento(texto: String, escolhido: String): Boolean {
     val sobra = texto.substring(escolhido.length)
     return sobra.isEmpty() || ((sobra.first() == ',' || sobra.first() == ' ') && complementoDe(texto, escolhido).length <= MAIOR_COMPLEMENTO)
 }
+
+/** Só o tamanho tirou o ponto: o resto do texto é o [escolhido], e o complemento, bem separado, ficou grande demais. */
+private fun passouDoComplemento(texto: String, escolhido: String): Boolean =
+    texto.startsWith(escolhido) && texto.substring(escolhido.length).firstOrNull() in listOf(',', ' ') &&
+        complementoDe(texto, escolhido).length > MAIOR_COMPLEMENTO
 
 /** O que foi escrito depois do endereço [escolhido], sem as vírgulas e os espaços das pontas: é o que conta para o limite. */
 internal fun complementoDe(texto: String, escolhido: String): String = texto.removePrefix(escolhido).trim(' ', ',')

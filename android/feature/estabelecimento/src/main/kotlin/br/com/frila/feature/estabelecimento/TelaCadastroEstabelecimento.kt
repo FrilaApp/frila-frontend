@@ -178,6 +178,13 @@ fun ConteudoCadastroEstabelecimento(
                 habilitado = estado.podeEditar,
             )
 
+            if (estado.complementoPassouDoLimite) {
+                AvisoFrila(
+                    tom = TomAviso.ALERTA,
+                    mensagem = TextosCadastroEstabelecimento.COMPLEMENTO_PASSOU_DO_LIMITE.format(MAIOR_COMPLEMENTO),
+                )
+            }
+
             BuscaDeEnderecoNaTela(estado = estado, aoBuscar = aoBuscarEndereco, aoEscolher = aoEscolherEndereco, aoInformarPontoNaMao = aoInformarPontoNaMao)
 
             CampoDeSelecao(

@@ -207,4 +207,36 @@ class TelaBuscaDeEnderecoTest {
                 "Se passar disso ou mudar o resto, o ponto no mapa sai e é preciso buscar de novo.",
         ).performScrollTo().assertIsDisplayed()
     }
+
+    private val porQueOPontoSaiu = "O complemento passou de 30 caracteres, e o ponto no mapa saiu. " +
+        "Busque o endereço de novo e escreva um complemento mais curto."
+
+    private fun viewModelComEnderecoEscolhido() = CadastroEstabelecimentoViewModel(
+        cadastrar = { error("não cadastra") },
+        escopo = CoroutineScope(Dispatchers.Unconfined),
+    ).apply { escolherEndereco(asaSul) }
+
+    @Test
+    fun complementoAlemDoLimiteDizPorQueOPontoSaiuEOAvisoFicaEnquantoSeEdita() {
+        val vm = viewModelComEnderecoEscolhido()
+        vm.editarEndereco(asaSul.texto + ", " + "a".repeat(31))
+        // Encurtar não devolve o ponto, então o motivo continua na tela.
+        vm.editarEndereco(asaSul.texto + ", loja 1")
+
+        montar(vm.estado.value.copy(buscaDisponivel = true))
+
+        rule.onNodeWithText(porQueOPontoSaiu, substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun oAvisoSoApareceQuandoFoiOLimiteESomeAoEscolherDeNovo() {
+        val outroEndereco = viewModelComEnderecoEscolhido().apply { editarEndereco("Rua Qualquer, 10") }
+        val deNovo = viewModelComEnderecoEscolhido().apply {
+            editarEndereco(asaSul.texto + ", " + "a".repeat(31))
+            escolherEndereco(asaSul)
+        }
+
+        assertEquals(false, outroEndereco.estado.value.complementoPassouDoLimite)
+        assertEquals(false, deNovo.estado.value.complementoPassouDoLimite)
+    }
 }
