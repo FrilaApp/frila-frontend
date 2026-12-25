@@ -206,7 +206,8 @@ final class SegurancaUITests: XCTestCase {
 
         // Sem fechar o teclado dá para chegar ao botão e enviar.
         for n in 0..<6 {
-            print("ARRASTO \(n) ax5=\(ax5): \(enviar.frame)")
+            print("ARRASTO \(n) ax5=\(ax5): envio \(enviar.frame), relato \(relato.frame), contagem \(contagem.frame), teclado \(teclado.exists ? teclado.frame : .zero)")
+            capturar("\(nome)-arrasto-\(n)", em: app)
             trazerAcimaDoRodape(enviar, rodape: teclado, em: app, tentativas: 1)
         }
         trazerAcimaDoRodape(enviar, rodape: teclado, em: app, tentativas: 15)
