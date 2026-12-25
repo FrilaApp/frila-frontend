@@ -109,7 +109,7 @@ Dossiê técnico consolidado para o Cartão do Trello [#81](https://trello.com/c
 
 1. **Localização Estritamente Pontual e Sem Coordenadas no Servidor:**
    - O aplicativo solicita exclusivamente autorização "Ao Usar o App" (`requestWhenInUseAuthorization()`). Não existe solicitação de localização em segundo plano ("Sempre" / `Always`) nem monitoramento de geofencing permanente no sistema (`LeitorDeLocalizacaoDoSistema.swift:5-7`).
-   - A leitura do GPS no check-in e check-out é pontual (`lerUmaVez`). A coordenada geográfica do dispositivo (latitude/longitude) é processada **apenas localmente** para calcular a distância física até o estabelecimento contratante.
+   - A leitura do GPS no check-in, na confirmação pelo código da casa e no check-out é pontual (`lerUmaVez`). A coordenada geográfica do dispositivo (latitude/longitude) é processada **apenas localmente** para calcular a distância física até o estabelecimento contratante.
    - Para o backend Supabase, o app envia somente `distanciaMetros` (`SupabaseApiCliente.swift:521-524`). Nenhuma coordenada crua do aparelho trafega pela rede ou fica armazenada no banco para comprovação de presença.
    - O feed de vagas não lê a localização do aparelho: as oportunidades são consultadas contra o `ponto_base` fixado no perfil (`FeedVagasViewModel.swift:100`), evitando qualquer coleta de localização aproximada em tempo real (`Coarse Location: Não coletada`).
 

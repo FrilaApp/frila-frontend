@@ -1,5 +1,6 @@
 package br.com.frila.core.rede
 
+import br.com.frila.core.dominio.regra.motivoSemDadoDeSaude
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -15,6 +16,22 @@ data class FuncaoDto(
     @SerialName("id") val id: String,
     @SerialName("nome") val nome: String,
     @SerialName("categoria") val categoria: String,
+)
+
+/**
+ * Uma função da tabela da convenção coletiva (`ValorParaComparar`, `/rpc/valores_para_comparar`, contrato 0.2.142). Tudo
+ * pode faltar aqui para uma linha incompleta não derrubar as outras: quem mostra descarta a linha.
+ */
+@Serializable
+data class ValorParaCompararDto(
+    @SerialName("funcao_id") val funcaoId: String? = null,
+    @SerialName("titulo") val titulo: String? = null,
+    @SerialName("valor_no_estabelecimento_centavos") val valorNoEstabelecimentoCentavos: Long? = null,
+    @SerialName("valor_fora_centavos") val valorForaCentavos: Long? = null,
+    @SerialName("horas_limite") val horasLimite: Int? = null,
+    @SerialName("fonte_url") val fonteUrl: String? = null,
+    /** Só a data (`AAAA-MM-DD`). */
+    @SerialName("valido_ate") val validoAte: String? = null,
 )
 
 @Serializable
@@ -74,6 +91,8 @@ data class VagaAbertaDto(
     @SerialName("posicoes_abertas") val posicoesAbertas: Int,
     @SerialName("inclusos") val inclusos: InclusosDto,
     @SerialName("modo") val modo: String,
+    /** 0.2.131. `false`: [local] traz um texto no lugar do endereço e [distanciaKm] vai até o centro da região. Ausente vale `true`. */
+    @SerialName("endereco_liberado") val enderecoLiberado: Boolean? = null,
 )
 
 /** Corpo de `POST /auth/v1/otp`: solicitação de código por e-mail (`create_user: false` na recuperação). */
@@ -320,6 +339,10 @@ data class ResultadoRegistroDto(
     @SerialName("verificacao") val verificacao: String,
     @SerialName("registrado_em") val registradoEm: String,
     @SerialName("distancia_m") val distanciaM: Int? = null,
+    /** Só em `fazer_checkin`, desde a 0.2.68. `true` com a chave `checkin_por_codigo` ligada, em que o toque nunca verifica sozinho. */
+    @SerialName("codigo_exigido") val codigoExigido: Boolean? = null,
+    /** Só em `fazer_checkin`, desde a 0.2.68. `true` quando a casa já pode gerar o código; senão vem `false` ou ausente. */
+    @SerialName("codigo_disponivel") val codigoDisponivel: Boolean? = null,
 )
 
 /** Coordenada geográfica de rede (schema `Coordenada`, MEDIDO em `iOS/Contrato/openapi.yaml:3825`). */
@@ -437,42 +460,6 @@ data class ItemBloqueioDto(
     @SerialName("alvo_id") val alvoId: String,
     @SerialName("nome") val nome: String,
     @SerialName("criado_em") val criadoEm: String,
-)
-
-/**
- * Resposta de `/rpc/minha_identidade_status` e de `/rpc/confirmar_envio_verificacao` (schema
- * `StatusVerificacao`, RN14, contrato 0.2.50). `motivo` e `prazo_envio_ate` são nulos sem exigência
- * aberta; o cliente não decide nada a partir do prazo (VP-72).
- */
-@Serializable
-data class StatusVerificacaoDto(
-    @SerialName("status_verificacao") val statusVerificacao: String,
-    @SerialName("motivo") val motivo: String? = null,
-    @SerialName("prazo_envio_ate") val prazoEnvioAte: String? = null,
-    @SerialName("identidade_verificada") val identidadeVerificada: Boolean,
-)
-
-/** Corpo de `POST /rest/v1/rpc/solicitar_upload_verificacao` (RN14): `rg` ou `cnh`. */
-@Serializable
-data class SolicitarUploadVerificacaoDto(
-    @SerialName("documento_tipo") val documentoTipo: String,
-)
-
-/** Uma URL assinada de upload, por parte do documento (`frente`, `verso` ou `selfie`). */
-@Serializable
-data class ParteUploadDto(
-    @SerialName("parte") val parte: String,
-    @SerialName("url") val url: String,
-)
-
-/**
- * Resposta de `/rpc/solicitar_upload_verificacao` (schema `UploadVerificacao`, RN14): URLs
- * assinadas válidas por 2 horas (`expira_em`). A URL é opaca para o cliente (VP-71).
- */
-@Serializable
-data class UploadVerificacaoDto(
-    @SerialName("expira_em") val expiraEm: String,
-    @SerialName("partes") val partes: List<ParteUploadDto>,
 )
 
 /**
@@ -817,6 +804,8 @@ data class PainelDto(
 /**
  * Uma vaga no painel (schema `VagaNoPainel`). `modo` vale `urgencia` ou `selecao`; `estado`, `publicada`,
  * `preenchida`, `encerrada` ou `cancelada`. `republicavel_em_urgencia` (0.2.41) ausente vale nulo.
+ * `busca_encerrada_em` (0.2.138) é a hora em que a casa parou de procurar; nulo ou ausente, ainda procura. `posicoes_abertas`
+ * (0.2.138) são os lugares em oferta agora, pela regra do servidor; ausente é servidor anterior.
  */
 @Serializable
 data class VagaNoPainelDto(
@@ -828,6 +817,8 @@ data class VagaNoPainelDto(
     @SerialName("alerta_vaga_vazia") val alertaVagaVazia: Boolean,
     @SerialName("candidatos_pendentes") val candidatosPendentes: Int,
     @SerialName("posicoes") val posicoes: List<PosicaoNoPainelDto>,
+    @SerialName("busca_encerrada_em") val buscaEncerradaEm: String? = null,
+    @SerialName("posicoes_abertas") val posicoesAbertas: Int? = null,
 )
 
 /**
@@ -849,14 +840,22 @@ data class PosicaoNoPainelDto(
     @SerialName("cancelamento") val cancelamento: CancelamentoDaPosicaoDto? = null,
 )
 
-/** Por que uma posição que tinha profissional foi cancelada (schema `CancelamentoDaPosicao`, RN12). */
+/**
+ * Por que uma posição que tinha profissional foi cancelada (schema `CancelamentoDaPosicao`, RN12). O [motivo] é o que a casa lê e nunca traz
+ * o antigo "Problema de saúde": a troca é feita aqui, ao nascer, para o que vem do servidor, o que estiver guardado e o que se copia. É `var`
+ * só por isso; ninguém mais o muda.
+ */
 @Serializable
 data class CancelamentoDaPosicaoDto(
     @SerialName("causa") val causa: String,
     @SerialName("falta") val falta: Boolean,
-    @SerialName("motivo") val motivo: String? = null,
+    @SerialName("motivo") var motivo: String? = null,
     @SerialName("cancelada_em") val canceladaEm: String,
-)
+) {
+    init {
+        motivo = motivoSemDadoDeSaude(motivo)
+    }
+}
 
 /** Corpo de `POST /rest/v1/rpc/confirmar_checkin_manual` (RF13/RN22): o turno cujo check-in manual a casa confirma. */
 @Serializable
@@ -1250,6 +1249,20 @@ data class VagaCanceladaDto(
     @SerialName("posicoes_canceladas") val posicoesCanceladas: Int,
 )
 
+/** Corpo de `POST /rest/v1/rpc/parar_de_procurar` (0.2.138). */
+@Serializable
+data class PararDeProcurarDto(
+    @SerialName("vaga_id") val vagaId: String,
+)
+
+/** Resposta de `parar_de_procurar`: o `estado` da vaga agora (`preenchida` ou `encerrada`) e a hora em que a busca parou. */
+@Serializable
+data class BuscaEncerradaDto(
+    @SerialName("vaga_id") val vagaId: String,
+    @SerialName("estado") val estado: String,
+    @SerialName("busca_encerrada_em") val buscaEncerradaEm: String,
+)
+
 /**
  * Corpo de `POST /rest/v1/rpc/republicar_vaga` (RF05): copia a vaga de origem e muda só início e fim, em
  * UTC ISO-8601 (RN18). `chave` é a de idempotência, gerada uma vez por republicação.
@@ -1295,6 +1308,8 @@ data class VagaDto(
     @SerialName("regiao_administrativa") val regiaoAdministrativa: String,
     @SerialName("ponto") val ponto: CoordenadaDto,
     @SerialName("distancia_km") val distanciaKm: Double? = null,
+    /** 0.2.131. `false`: [local] traz um texto no lugar do endereço, e [ponto] e [distanciaKm] são os do centro da região. Ausente vale `true`. */
+    @SerialName("endereco_liberado") val enderecoLiberado: Boolean? = null,
     @SerialName("valor_centavos") val valorCentavos: Long,
     @SerialName("posicoes") val posicoes: Int,
     @SerialName("posicoes_abertas") val posicoesAbertas: Int,

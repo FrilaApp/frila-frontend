@@ -13,6 +13,7 @@ import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.TipoAcaoPendente
 import kotlinx.coroutines.CancellationException
@@ -66,11 +67,13 @@ class CheckinViewModel(
     private val contaAtual: () -> String? = { null },
     /** Pede uma passada do reenvio: o check-out guardado atrás de um check-in com rede não espera a rede cair e voltar. */
     private val pedirReenvio: () -> Unit = {},
+    /** Onde fica o código liberado deste turno: a tela criada de novo, ou o app reaberto, continua sabendo. */
+    private val marcas: MarcasDaConta? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(EstadoCheckin())
+    private val _estado = MutableStateFlow(EstadoCheckin(codigoLiberadoEm = marcas?.codigoLiberadoEm(turnoId)))
     val estado: StateFlow<EstadoCheckin> = _estado.asStateFlow()
 
     /** C0-7: o pedido de permissão do sistema já foi respondido; depois dele, sem permissão, vem o diálogo das Configurações. */
@@ -270,6 +273,8 @@ class CheckinViewModel(
         }
     }
 
+    fun codigoDaCasaLiberado(): Boolean = _estado.value.codigoLiberado(instanteAtual())
+
     /** O servidor recusa a chegada recebida depois do fim previsto. Sem o fim, ele decide. */
     fun podeRegistrarChegadaDeNovo(fim: Instant?): Boolean = fim == null || !instanteAtual().isAfter(fim)
 
@@ -312,6 +317,8 @@ class CheckinViewModel(
     private suspend fun enviarNovaChegada(distanciaMetros: Int, toque: Instant) {
         val resultado = servicoTurnos.fazerCheckin(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
         val tipo = mapearTipoVerificacaoCheckin(verificacao = resultado.verificacao, checkinTipo = resultado.tipo)
+        val liberado = resultado.codigoDisponivel == true
+        val liberadoEm = guardarCodigoLiberado(liberado)
         // O servidor mantém a hora da primeira chegada: é a que vale no comprovante.
         val hora = runCatching { instanteDoServidor(resultado.registradoEm) }.getOrDefault(toque)
         _estado.update {
@@ -319,7 +326,11 @@ class CheckinViewModel(
                 status = statusDoCheckin(tipo),
                 comprovante = GeradorComprovanteCheckin.gerar(turnoId, hora, tipo),
                 registrandoDeNovo = false,
-                avisoDaNovaChegada = AvisoDaNovaChegada(TextosCheckin.NOVA_CHEGADA_REGISTRADA, ehErro = false),
+                codigoLiberadoEm = liberadoEm,
+                avisoDaNovaChegada = AvisoDaNovaChegada(
+                    if (resultado.codigoExigido == true && !liberado) TextosCheckin.NOVA_CHEGADA_SEM_CODIGO else TextosCheckin.NOVA_CHEGADA_REGISTRADA,
+                    ehErro = false,
+                ),
             )
         }
     }
@@ -380,8 +391,17 @@ class CheckinViewModel(
             tipoVerificacao = tipoVerificacao,
         )
 
-        _estado.update { it.copy(status = statusDoCheckin(tipoVerificacao), comprovante = comprovante, checkinNaFila = null) }
+        val liberadoEm = guardarCodigoLiberado(resultado.codigoDisponivel == true)
+        _estado.update {
+            it.copy(
+                status = statusDoCheckin(tipoVerificacao), comprovante = comprovante, checkinNaFila = null,
+                codigoLiberadoEm = liberadoEm,
+            )
+        }
     }
+
+    private fun guardarCodigoLiberado(liberado: Boolean): Instant? =
+        instanteAtual().takeIf { liberado }.also { marcas?.guardarCodigoLiberado(turnoId, it) }
 
     private fun statusDoCheckin(tipoVerificacao: TipoVerificacaoCheckin): StatusCheckin = when (tipoVerificacao) {
         TipoVerificacaoCheckin.GEOLOCALIZADO,
@@ -432,7 +452,13 @@ class CheckinViewModel(
         val entrada = pendentes.firstOrNull { it.tipo == TipoAcaoPendente.CHECKIN }
         val saida = pendentes.firstOrNull { it.tipo == TipoAcaoPendente.CHECKOUT }
         val recusouEntrada = recusadas.any { it.tipo == TipoAcaoPendente.CHECKIN }
-        val recusouSaida = recusadas.any { it.tipo == TipoAcaoPendente.CHECKOUT }
+        val saidaRecusada = recusadas.lastOrNull { it.tipo == TipoAcaoPendente.CHECKOUT }
+        val recusouSaida = saidaRecusada != null
+        val avisoDaSaida = if (saidaRecusada?.antesDoInicio == true) {
+            TextosDaFilaDePresenca.CHECKOUT_RECUSADO_ANTES_DO_INICIO
+        } else {
+            TextosDaFilaDePresenca.CHECKOUT_RECUSADO
+        }
         var entradaEnviadaEm: Instant? = null
         var saidaEnviada = false
         _estado.update { e ->
@@ -457,13 +483,13 @@ class CheckinViewModel(
                 saida != null && livreSaida ->
                     novo = novo.copy(checkout = StatusCheckout.NA_FILA, checkoutNaFila = saida.registroNaFila(), mensagemErroCheckout = null, avisoCheckout = null)
                 saida == null && e.checkout == StatusCheckout.NA_FILA && recusouSaida ->
-                    novo = novo.copy(checkout = StatusCheckout.OCIOSO, checkoutNaFila = null, avisoCheckout = TextosDaFilaDePresenca.CHECKOUT_RECUSADO)
+                    novo = novo.copy(checkout = StatusCheckout.OCIOSO, checkoutNaFila = null, avisoCheckout = avisoDaSaida)
                 saida == null && e.checkout == StatusCheckout.NA_FILA -> {
                     saidaEnviada = true
                     novo = novo.copy(checkout = StatusCheckout.FEITO, checkoutNaFila = null)
                 }
                 saida == null && recusouSaida && e.checkout == StatusCheckout.OCIOSO && e.avisoCheckout == null ->
-                    novo = novo.copy(avisoCheckout = TextosDaFilaDePresenca.CHECKOUT_RECUSADO)
+                    novo = novo.copy(avisoCheckout = avisoDaSaida)
             }
             novo
         }
@@ -486,7 +512,11 @@ class CheckinViewModel(
                 checkinConcluidoEmitido = true
                 registrarEvento(EventoDeTelemetria.CHECKIN_CONCLUIDO, null, turnoId)
             }
-            _estado.update { it.copy(status = statusDoCheckin(comprovante.tipoVerificacao), comprovante = comprovante) }
+            // Quem enviou foi a fila, e ela guardou se a casa já pode gerar o código.
+            val liberadoEm = marcas?.codigoLiberadoEm(turnoId)
+            _estado.update {
+                it.copy(status = statusDoCheckin(comprovante.tipoVerificacao), comprovante = comprovante, codigoLiberadoEm = liberadoEm)
+            }
         }
     }
 

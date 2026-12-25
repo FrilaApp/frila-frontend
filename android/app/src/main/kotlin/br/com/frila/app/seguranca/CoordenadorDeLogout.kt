@@ -243,11 +243,13 @@ class CoordenadorDeLogout(
                 removidos++
             }
         }
-        diretorioArquivos?.listFiles { arquivo ->
-            arquivo.name.startsWith(CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR) ||
-                arquivo.name.endsWith(".tmp") ||
-                arquivo.name.startsWith("avatar_")
-        }?.forEach { arquivo ->
+        diretorioArquivos?.let(CompressorDeFotoPerfil::pastasDaFoto).orEmpty().flatMap { pasta ->
+            pasta.listFiles { arquivo ->
+                arquivo.name.startsWith(CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR) ||
+                    arquivo.name.endsWith(".tmp") ||
+                    arquivo.name.startsWith("avatar_")
+            }.orEmpty().asList()
+        }.forEach { arquivo ->
             // Que não pôde ser apagado é esvaziado (descartar): a foto de quem saiu não pode seguir legível para a próxima conta.
             if (CompressorDeFotoPerfil.descartar(arquivo)) {
                 removidos++

@@ -76,13 +76,15 @@ export async function registrarAparelho(api: Api | null, token: string): Promise
   }
 }
 
-export async function removerAparelho(api: Api | null, token: string): Promise<boolean> {
-  if (!api) return false;
+/** `sem_vinculo`: o token não estava nesta conta (pode estar na que usou este navegador antes). `null`: o servidor não confirmou. */
+export async function removerAparelho(api: Api | null, token: string): Promise<"removido" | "sem_vinculo" | null> {
+  if (!api) return null;
   try {
     const { data } = await api.POST("/rpc/remover_dispositivo", { body: { token_fcm: token }, signal: AbortSignal.timeout(5000) });
-    return Boolean(data);
+    if (!data) return null;
+    return data.removido === false ? "sem_vinculo" : "removido";
   } catch {
-    return false;
+    return null;
   }
 }
 

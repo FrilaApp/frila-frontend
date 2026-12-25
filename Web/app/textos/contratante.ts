@@ -1,19 +1,37 @@
+import { semDadoDeSaude } from "./sem-dado-de-saude";
+
 /** Textos do lado do contratante (fase 2C). Entra no catálogo único por `textos.contratante`. */
 export const contratante = {
   painel: {
     tituloDaAba: "Painel da casa · Frila",
     titulo: "Painel",
-    subtitulo: "O que acontece hoje e nas próximas duas semanas.",
+    subtitulo: "O que acontece hoje e nos próximos dias.",
     publicar: "Publicar vaga",
     trocarDeCasa: "Outras casas",
+    verMais: "Ver mais {n}",
+    verMenos: "Ver menos",
+    mostrar: "Mostrar",
+    esconder: "Esconder",
     publicada: "Vaga publicada. Os profissionais são avisados em até 30 segundos.",
-    vazio: "Nenhuma vaga neste período. Publique uma para começar.",
+    vazio: "Nenhuma vaga por aqui. Publique uma para começar.",
     checkinsPendentes: "Presenças esperando a sua confirmação: {n}",
     posicoes: "{ocupadas} de {total} confirmados",
     candidatos: "Candidatos esperando: {n}",
+    atrasados: "Profissionais atrasados: {n}",
+    republicar: "Lugares para republicar: {n}",
+    // Só no "Ver mais" e no grupo recolhido: no cartão, a frase é `alertaVagaVazia` ou a da chamada.
+    vazias: "Vagas começando com lugar vazio: {n}",
+    semNinguemVendo: "Vagas que ninguém está vendo: {n}",
     alertaVagaVazia: "Começa em breve e ainda tem lugar vazio",
+    // Sem a causa: o lugar comum sai no início do turno, e o reaberto por atraso, 1 hora antes do fim. A mesma do Android.
+    naoOferecida: "Esta vaga não está mais sendo oferecida.",
+    // Com gente no turno, quem saiu de oferta foi o lugar, e não a vaga.
+    lugarNaoOferecido: "O lugar vazio não está mais sendo oferecido.",
+    lugaresNaoOferecidos: "Os lugares vazios não estão mais sendo oferecidos.",
+    buscaEncerrada: "A casa parou de procurar gente para esta vaga.",
     oculta: "Oculta pela Equipe Frila",
     situacao: {
+      em_andamento: "Em andamento",
       publicada: "Abertas",
       por_chamada: "Só por chamada",
       preenchida: "Completas",
@@ -21,6 +39,7 @@ export const contratante = {
       cancelada: "Canceladas",
     },
     estado: {
+      em_andamento: "Em andamento",
       publicada: "Aberta",
       preenchida: "Completa",
       encerrada: "Encerrada",
@@ -33,6 +52,19 @@ export const contratante = {
       recusada: "{nomes} recusou a chamada.",
       expirada: "{nomes} não respondeu a tempo.",
       cancelada: "A chamada para {nomes} foi cancelada.",
+      // Quem aceitou e depois saiu, pela causa que o servidor informa. O nome fica na lista de lugares.
+      // "A pessoa saiu do turno" e `chameOuPublique` são os mesmos do aviso que o celular da casa recebe.
+      saiu: {
+        profissional: "A pessoa saiu do turno.",
+        estabelecimento: "A casa tirou a pessoa deste turno.",
+        reabertura_por_atraso: "A pessoa não chegou, e a casa reabriu a vaga.",
+        no_show_sem_checkin: "A pessoa não registrou a chegada.",
+        outro: "A pessoa saiu do turno.",
+      },
+      chameOuPublique: "Ninguém está vendo esta vaga. Chame outra pessoa ou publique para todos.",
+      // A menos de 2 horas do início o servidor não aceita chamada nova; perto do fim, nem publicar.
+      publique: "Ninguém está vendo esta vaga. Publique para todos: já não dá tempo de chamar outra pessoa.",
+      ninguemVe: "Ninguém está vendo esta vaga, e já não dá tempo de chamar nem de publicar.",
       semNinguem: "Ninguém confirmado.",
       explicacao: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.",
     },
@@ -61,6 +93,18 @@ export const contratante = {
       valorBaixo: "Valor muito baixo.",
       valorAlto: "Valor muito alto, confira.",
     },
+    // Texto fechado, o mesmo dos apps, caractere por caractere: não mude só aqui. O título vem do servidor.
+    paraComparar: {
+      valores: "{dentro} no próprio estabelecimento ou {fora} fora dele, por até {limite} horas, antes dos descontos.",
+      paragrafo: "A tabela é da convenção coletiva 2026/2028 e vale para empregados. Não é piso nem preço para autônomo. Você e o profissional combinam o valor.",
+      turnoLongo: "Seu turno tem {duracao}. A tabela vale para até {limite}.",
+      hora: "{n} hora",
+      horas: "{n} horas",
+      minuto: "{n} minuto",
+      minutos: "{n} minutos",
+      e: " e ",
+      verAFonte: "Ver a fonte",
+    },
     posicoes: "Quantas pessoas",
     modo: "Como preencher",
     modos: {
@@ -73,6 +117,7 @@ export const contratante = {
     exigeMaterialProprio: "O profissional leva o próprio material",
     traje: "Traje (opcional)",
     observacoes: "Observações (opcional)",
+    ajudaDasObservacoes: "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.",
     publicar: "Publicar",
     publicando: "Publicando…",
     funcoesIndisponiveis: "Não deu para carregar as funções agora. Recarregue a página.",
@@ -86,7 +131,7 @@ export const contratante = {
       modo: "Escolha como preencher a vaga.",
       responsavel_local: "Diga quem recebe o profissional no local.",
       // O servidor não publica contato: a casa e o profissional se falam pelo Frila.
-      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @ ou Pix.",
+      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @, Pix nem termos que não podem ser publicados.",
       traje: "Este texto não pode ser publicado. Reescreva o traje.",
       observacoes: "Este texto não pode ser publicado. Reescreva as observações.",
       horarioInvalido: "O turno precisa ser no futuro, e o fim depois do início.",
@@ -133,7 +178,7 @@ export const contratante = {
     escolher: "Escolher",
     escolhendo: "Escolhendo…",
     escolhido: "Profissional confirmado. Ele recebe o aviso agora.",
-    naoEncontrada: "Esta vaga não está no painel das próximas duas semanas.",
+    naoEncontrada: "Esta vaga não está no painel. Ela pode já ter acabado ou ser de outra casa.",
     erros: {
       posicao_ja_preenchida: "Todos os lugares já foram preenchidos.",
       candidatura_indisponivel: "Esta candidatura não está mais disponível: a pessoa desistiu ou ela expirou.",
@@ -150,9 +195,17 @@ export const contratante = {
     cancelarAjuda: "Os lugares abertos e os confirmados são cancelados, e quem estava confirmado é avisado. Ninguém leva falta.",
     // O profissional não lê este texto: o contrato não o devolve ("sem texto livre, para os dois lados").
     motivo: "Motivo do cancelamento",
+    semDadoDeSaude,
     cancelar: "Cancelar a vaga",
     cancelando: "Cancelando…",
     cancelada: "Vaga cancelada. Quem estava confirmado foi avisado.",
+    // Os textos de parar e das recusas de cancelar são os mesmos dos apps.
+    parar: "Parar de procurar",
+    pararPergunta: "Parar de procurar?",
+    pararEfeito: "Os lugares vazios fecham e não abrem de novo. Quem já aceitou continua.",
+    pararAgora: "Sim, parar de procurar",
+    parando: "Parando…",
+    podeParar: "Você pode parar de procurar gente para os lugares vazios.",
     repetirTitulo: "Repetir em outro dia",
     repetirAjuda: "Copia a vaga inteira (função, valor, lugares e textos) e muda só o dia e o horário.",
     repetir: "Publicar a cópia",
@@ -164,7 +217,11 @@ export const contratante = {
     erros: {
       motivo_curto: "Escreva o motivo, com pelo menos 3 letras.",
       motivo_recusado: "Este motivo não pode ser publicado. Reescreva.",
-      vaga_encerrada: "A vaga já começou ou foi cancelada por outra pessoa da casa.",
+      // Texto exato: não mude sem pedir. A mesma recusa vale com a saída registrada sem presença confirmada.
+      presenca_confirmada: "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada.",
+      vaga_encerrada: "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.",
+      ja_acabou: "Esta vaga já acabou.",
+      perfil_incompativel: "Esta área é de quem contrata. A sua conta é de profissional.",
       nao_encontrada: "Esta vaga não existe mais.",
       horario_invalido: "O turno precisa ser no futuro, e o fim depois do início.",
       selecao_sem_antecedencia: "A vaga é de seleção e precisa de mais de 24 horas até o início. Escolha outro dia.",

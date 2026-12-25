@@ -25,11 +25,12 @@ function leituraRecusada(status: number, erro: Erro): Leitura {
 
 export type LeituraDasChamadas = { estado: "ok"; itens: ChamadaResumo[]; proximoCursor: string | null } | { estado: Leitura };
 
-export async function listarChamadas(api: Api | null, cursor: string | null): Promise<LeituraDasChamadas> {
+/** Da mais nova para a mais antiga, de 20 em 20. Com `estado`, só as que estão nele. */
+export async function listarChamadas(api: Api | null, cursor: string | null, estado?: ChamadaResumo["estado"]): Promise<LeituraDasChamadas> {
   if (!api) return { estado: "indisponivel" };
   try {
     const { data, error, response } = await api.GET("/rpc/minhas_chamadas", {
-      params: { query: cursor ? { cursor } : {} },
+      params: { query: { ...(cursor ? { cursor } : {}), ...(estado ? { estado } : {}) } },
       signal: AbortSignal.timeout(5000),
     });
     if (data) return { estado: "ok", itens: data.itens, proximoCursor: data.proximo_cursor ?? null };

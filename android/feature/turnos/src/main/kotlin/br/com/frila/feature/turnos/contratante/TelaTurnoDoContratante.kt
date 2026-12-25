@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
+import br.com.frila.core.dominio.regra.enderecoNaTela
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
@@ -40,6 +41,7 @@ import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeOpcao
 import br.com.frila.core.dominio.modelo.MotivoDeCancelamentoDaCasa
+import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.EstiloDoSelo
 import br.com.frila.core.designsystem.componentes.FrilaBarraDeTopo
@@ -54,6 +56,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.modelo.TextosDoCancelamento
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -105,6 +108,8 @@ fun TelaTurnoDoContratante(
      * ações de risco; o app traz o conteúdo. Com ele, some o "Denunciar" avulso, e o rótulo de bloqueado é o dele.
      */
     acoesDeSeguranca: (@Composable (PerfilPublicoDto) -> Unit)? = null,
+    /** A casa deste turno, quando não é a casa em uso (aviso de outra casa da conta): a tela a diz logo abaixo do título. */
+    nomeDaOutraCasa: String? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
     ConteudoTurnoDoContratante(
@@ -129,6 +134,7 @@ fun TelaTurnoDoContratante(
         depoisDaChegada = depoisDaChegada,
         profissionalBloqueado = profissionalBloqueado,
         acoesDeSeguranca = acoesDeSeguranca,
+        nomeDaOutraCasa = nomeDaOutraCasa,
     )
 }
 
@@ -148,13 +154,14 @@ fun ConteudoTurnoDoContratante(
     depoisDaChegada: (@Composable () -> Unit)? = null,
     profissionalBloqueado: Boolean = false,
     acoesDeSeguranca: (@Composable (PerfilPublicoDto) -> Unit)? = null,
+    nomeDaOutraCasa: String? = null,
 ) {
     // A folha de motivos substitui o corpo (como a tela de cancelar a vaga) em vez de abrir uma janela: assim a tela de baixo não fica
     // focável por baixo da folha, e o campo do detalhe vive na mesma composição.
     if (estado.pedindoCancelamento) {
         FolhaDeMotivosDoCancelamento(estado, acoes, modifier)
     } else {
-        CorpoDoTurnoDoContratante(estado, acoes, modifier, cartaoDoCodigo, depoisDaChegada, profissionalBloqueado, acoesDeSeguranca)
+        CorpoDoTurnoDoContratante(estado, acoes, modifier, cartaoDoCodigo, depoisDaChegada, profissionalBloqueado, acoesDeSeguranca, nomeDaOutraCasa)
     }
 }
 
@@ -167,6 +174,7 @@ private fun CorpoDoTurnoDoContratante(
     depoisDaChegada: (@Composable () -> Unit)? = null,
     profissionalBloqueado: Boolean = false,
     acoesDeSeguranca: (@Composable (PerfilPublicoDto) -> Unit)? = null,
+    nomeDaOutraCasa: String? = null,
 ) {
     val contexto = estado.contexto
     val pendente = estado.presenca == PresencaDoTurno.CHECKIN_MANUAL_PENDENTE && contexto.estadoDaPosicao != "cancelada"
@@ -200,6 +208,9 @@ private fun CorpoDoTurnoDoContratante(
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
         ) {
             TituloDaTela(TextosTurnoDoContratante.TITULO)
+            nomeDaOutraCasa?.let {
+                AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = TextosTurnoDoContratante.TURNO_DE_OUTRA_CASA.format(it))
+            }
             CartaoDeStatus(estado)
 
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
@@ -292,7 +303,7 @@ private fun CorpoDoTurnoDoContratante(
                     Text(if (estado.cancelando) "Cancelando…" else "Cancelar posição")
                 }
             }
-            if (!estado.pedindoCancelamento) estado.avisoDoCancelamento?.let { Text(it) }
+            if (!estado.pedindoCancelamento && estado.presenca != PresencaDoTurno.CANCELADA) estado.avisoDoCancelamento?.let { Text(it) }
 
             // Ações de risco no fim da tela, uma por linha.
             val reabrirVisivel = estado.presenca == PresencaDoTurno.EM_ATRASO &&
@@ -317,7 +328,12 @@ private fun CorpoDoTurnoDoContratante(
                 }
                 if (reabrirVisivel) {
                     AcaoDiscreta(
-                        texto = if (estado.reabrindo) TextosTurnoDoContratante.REABRINDO else TextosTurnoDoContratante.REABRIR_VAGA,
+                        texto = when {
+                            contexto.buscaEncerrada && estado.reabrindo -> TextosTurnoDoContratante.ENCERRANDO
+                            contexto.buscaEncerrada -> TextosTurnoDoContratante.ENCERRAR_TURNO
+                            estado.reabrindo -> TextosTurnoDoContratante.REABRINDO
+                            else -> TextosTurnoDoContratante.REABRIR_VAGA
+                        },
                         aoClicar = acoes.aoPedirReabertura,
                         habilitado = estado.podeReabrir,
                     )
@@ -349,7 +365,7 @@ private fun CorpoDoTurnoDoContratante(
             containerColor = FrilaTema.cores.superficie,
             title = {
                 Text(
-                    text = TextosTurnoDoContratante.REABRIR_PERGUNTA,
+                    text = if (contexto.buscaEncerrada) TextosTurnoDoContratante.ENCERRAR_PERGUNTA else TextosTurnoDoContratante.REABRIR_PERGUNTA,
                     style = FrilaTipo.nome,
                     color = FrilaTema.cores.tinta,
                     modifier = Modifier.semantics { heading() },
@@ -357,15 +373,18 @@ private fun CorpoDoTurnoDoContratante(
             },
             text = {
                 Text(
-                    text = (if (contexto.ehChamadaDireta) TextosTurnoDoContratante.REABRIR_AVISO_DIRETA else TextosTurnoDoContratante.REABRIR_AVISO)
-                        .format(contexto.profissional?.nome ?: "o profissional"),
+                    text = when {
+                        contexto.buscaEncerrada -> TextosTurnoDoContratante.ENCERRAR_AVISO
+                        contexto.ehChamadaDireta -> TextosTurnoDoContratante.REABRIR_AVISO_DIRETA
+                        else -> TextosTurnoDoContratante.REABRIR_AVISO
+                    }.format(contexto.profissional?.nome ?: "o profissional"),
                     style = FrilaTipo.corpo,
                     color = FrilaTema.cores.tinta,
                 )
             },
             confirmButton = {
                 TextButton(onClick = acoes.aoConfirmarReabertura, modifier = Modifier.heightIn(min = FrilaMetricas.alvoMinimo)) {
-                    Text(TextosTurnoDoContratante.REABRIR_CONFIRMAR, style = FrilaTipo.rotuloSecundario, color = FrilaTema.cores.tinta)
+                    Text(if (contexto.buscaEncerrada) TextosTurnoDoContratante.ENCERRAR_TURNO else TextosTurnoDoContratante.REABRIR_CONFIRMAR, style = FrilaTipo.rotuloSecundario, color = FrilaTema.cores.tinta)
                 }
             },
             dismissButton = {
@@ -378,7 +397,7 @@ private fun CorpoDoTurnoDoContratante(
 }
 
 /** O selo e a etapa do cartão de status, pelo que o painel sabe da chegada. */
-private data class EtapaDoTurno(val selo: String, val estilo: EstiloDoSelo, val atual: Int)
+private data class EtapaDoTurno(val selo: String, val estilo: EstiloDoSelo, /** `null`: sem linha de etapas (posição cancelada). */ val atual: Int?)
 
 private fun etapaDe(presenca: PresencaDoTurno): EtapaDoTurno = when (presenca) {
     PresencaDoTurno.AGUARDANDO, PresencaDoTurno.EM_ATRASO ->
@@ -388,6 +407,7 @@ private fun etapaDe(presenca: PresencaDoTurno): EtapaDoTurno = when (presenca) {
         EtapaDoTurno(TextosTurnoDoContratante.SELO_PRESENCA_MARCADA, EstiloDoSelo.ANDAMENTO, 2)
     PresencaDoTurno.VERIFICADA -> EtapaDoTurno(TextosTurnoDoContratante.VERIFICADA, EstiloDoSelo.ANDAMENTO, 2)
     PresencaDoTurno.NAO_VERIFICADA -> EtapaDoTurno(TextosTurnoDoContratante.NAO_VERIFICADA, EstiloDoSelo.CONTORNO, 2)
+    PresencaDoTurno.CANCELADA -> EtapaDoTurno(TextosTurnoDoContratante.SELO_CANCELADA, EstiloDoSelo.ENCERRADO, null)
 }
 
 /** Cartão de status do turno: selo, função, horário, local e a linha de etapas (como T4 e T8 do profissional). */
@@ -401,10 +421,10 @@ private fun CartaoDeStatus(estado: EstadoTurnoDoContratante) {
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
                 Text(text = contexto.funcao, style = FrilaTipo.nome, color = FrilaTema.cores.tinta)
                 horario(contexto.inicio, contexto.fim)?.let { Text(text = it, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) }
-                Text(text = contexto.local, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
+                Text(text = enderecoNaTela(contexto.local), style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
             }
-            Spacer(Modifier.height(FrilaEspacamento.item))
-            LinhaDeEtapas(
+            if (etapa.atual != null) Spacer(Modifier.height(FrilaEspacamento.item))
+            if (etapa.atual != null) LinhaDeEtapas(
                 etapas = listOf(
                     TextosTurnoDoContratante.ETAPA_CONFIRMADO,
                     TextosTurnoDoContratante.ETAPA_A_CAMINHO,
@@ -417,11 +437,34 @@ private fun CartaoDeStatus(estado: EstadoTurnoDoContratante) {
     }
 }
 
+/** No lugar de "Chegada" quando a posição foi cancelada: quem cancelou, se contou falta, o motivo e quando (como o iOS). */
+@Composable
+private fun Cancelamento(estado: EstadoTurnoDoContratante) {
+    val cancelamento = estado.contexto.cancelamento
+    Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+        RotuloDeGrupo(TextosTurnoDoContratante.CANCELAMENTO)
+        estado.avisoDoCancelamento?.let { AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = it) }
+        CorpoDaChegada(TextosTurnoDoContratante.POSICAO_CANCELADA)
+        if (cancelamento != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
+                TextosTurnoDoContratante.causaDoCancelamento(cancelamento.causa)?.let { CorpoDaChegada(it) }
+                listOfNotNull(
+                    if (cancelamento.falta) TextosTurnoDoContratante.CONTOU_FALTA else TextosTurnoDoContratante.NAO_CONTOU_FALTA,
+                    cancelamento.motivo?.takeIf { it.isNotBlank() }?.let { TextosTurnoDoContratante.MOTIVO_DO_CANCELAMENTO.format(it) },
+                    runCatching { instanteDoServidor(cancelamento.canceladaEm) }.getOrNull()
+                        ?.let { TextosTurnoDoContratante.CANCELADA_EM.format(it.atZone(FUSO).format(FORMATO_DATA_E_HORA)) },
+                ).forEach { Text(text = it, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave) }
+            }
+        }
+    }
+}
+
 /** O bloco "Chegada". Presença verificada ou não verificada já está dita no selo do cartão de status. */
 @Composable
 private fun Chegada(estado: EstadoTurnoDoContratante, cartaoDoCodigo: (@Composable () -> Unit)?) {
     val contexto = estado.contexto
     val nome = contexto.profissional?.nome ?: ""
+    if (estado.presenca == PresencaDoTurno.CANCELADA) return Cancelamento(estado)
     if (estado.presenca == PresencaDoTurno.VERIFICADA || estado.presenca == PresencaDoTurno.NAO_VERIFICADA) return
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         RotuloDeGrupo(TextosTurnoDoContratante.CHEGADA)
@@ -429,7 +472,7 @@ private fun Chegada(estado: EstadoTurnoDoContratante, cartaoDoCodigo: (@Composab
             PresencaDoTurno.AGUARDANDO -> CorpoDaChegada(TextosTurnoDoContratante.AGUARDANDO)
             PresencaDoTurno.A_CAMINHO ->
                 CorpoDaChegada(TextosTurnoDoContratante.A_CAMINHO.format(nome, contexto.aCaminhoEm?.let(::hora).orEmpty()))
-            PresencaDoTurno.EM_ATRASO -> AvisoFrila(tom = TomAviso.ALERTA, mensagem = TextosTurnoDoContratante.EM_ATRASO)
+            PresencaDoTurno.EM_ATRASO -> AvisoFrila(tom = TomAviso.ALERTA, mensagem = if (contexto.buscaEncerrada) TextosTurnoDoContratante.EM_ATRASO_SEM_REABRIR else TextosTurnoDoContratante.EM_ATRASO)
             PresencaDoTurno.CHECKIN_MANUAL_PENDENTE -> {
                 CorpoDaChegada(
                     contexto.checkinEm
@@ -438,7 +481,7 @@ private fun Chegada(estado: EstadoTurnoDoContratante, cartaoDoCodigo: (@Composab
                 )
                 cartaoDoCodigo?.invoke()
             }
-            PresencaDoTurno.VERIFICADA, PresencaDoTurno.NAO_VERIFICADA -> Unit
+            PresencaDoTurno.VERIFICADA, PresencaDoTurno.NAO_VERIFICADA, PresencaDoTurno.CANCELADA -> Unit
         }
     }
 }
@@ -451,6 +494,7 @@ private fun CorpoDaChegada(texto: String) {
 private val FUSO = ZoneId.of("America/Sao_Paulo")
 private val FORMATO_HORA = DateTimeFormatter.ofPattern("HH:mm")
 private val FORMATO_DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+private val FORMATO_DATA_E_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy, HH:mm")
 
 private fun hora(instante: Instant): String = instante.atZone(FUSO).format(FORMATO_HORA)
 
@@ -474,6 +518,7 @@ internal object TextosCancelarPosicao {
     const val JA_COMECOU = "O turno já começou."
     const val REABRE = "A posição volta a ser oferecida a outros profissionais, e quem estava confirmado será avisado."
     const val NAO_REABRE = "A posição não será reaberta: o turno fica descoberto, e quem estava confirmado será avisado."
+    const val BUSCA_ENCERRADA = "A casa parou de procurar gente, então o lugar não reabre. Quem estava confirmado será avisado."
     const val SEM_FALTA = "Não conta como falta para o profissional."
     /** Sem o início do turno não dá para dizer se reabre: só o que vale nos dois casos. */
     const val SEM_INICIO = "Quem estava confirmado será avisado. $SEM_FALTA"
@@ -515,7 +560,7 @@ private fun FolhaDeMotivosDoCancelamento(estado: EstadoTurnoDoContratante, acoes
         ) {
             TituloDaTela(TextosCancelarPosicao.TITULO)
             Text(
-                text = avisoDoEfeitoDoCancelamento(estado.contexto.inicio, estado.agora()),
+                text = avisoDoEfeitoDoCancelamento(estado.contexto.inicio, estado.agora(), estado.contexto.buscaEncerrada),
                 style = FrilaTipo.corpo,
                 color = FrilaTema.cores.tinta,
                 modifier = Modifier.testTag("efeito-do-cancelamento"),
@@ -531,17 +576,20 @@ private fun FolhaDeMotivosDoCancelamento(estado: EstadoTurnoDoContratante, acoes
                     }
                 }
             }
-            CampoDeTexto(
-                valor = estado.detalhesDoCancelamento,
-                aoMudar = acoes.aoMudarDetalhesDoCancelamento,
-                rotulo = if (estado.motivoDoCancelamento?.exigeDetalhes == true) {
-                    TextosCancelarPosicao.DETALHES_OBRIGATORIOS
-                } else {
-                    TextosCancelarPosicao.DETALHES_OPCIONAIS
-                },
-                umaLinha = false,
-                linhasMinimas = 3,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                Text(text = TextosDoCancelamento.SEM_DADOS_DE_SAUDE, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+                CampoDeTexto(
+                    valor = estado.detalhesDoCancelamento,
+                    aoMudar = acoes.aoMudarDetalhesDoCancelamento,
+                    rotulo = if (estado.motivoDoCancelamento?.exigeDetalhes == true) {
+                        TextosCancelarPosicao.DETALHES_OBRIGATORIOS
+                    } else {
+                        TextosCancelarPosicao.DETALHES_OPCIONAIS
+                    },
+                    umaLinha = false,
+                    linhasMinimas = 3,
+                )
+            }
         }
     }
 }
@@ -563,7 +611,7 @@ internal object TextosDaAvaliacaoDaCasa {
  * o turno fica descoberto. Nos dois, quem estava confirmado é avisado e a casa não gera falta para o profissional. É a leitura local da regra
  * pelo relógio: quem decide é o servidor, e o desfecho de verdade vem no `ResultadoCancelamento.reaberta`. Sem o início, só o que vale sempre.
  */
-internal fun avisoDoEfeitoDoCancelamento(inicio: Instant?, agora: Instant): String {
+internal fun avisoDoEfeitoDoCancelamento(inicio: Instant?, agora: Instant, buscaEncerrada: Boolean = false): String {
     if (inicio == null) return TextosCancelarPosicao.SEM_INICIO
     val antecedencia = java.time.Duration.between(agora, inicio)
     if (antecedencia <= java.time.Duration.ZERO) {
@@ -574,5 +622,5 @@ internal fun avisoDoEfeitoDoCancelamento(inicio: Instant?, agora: Instant): Stri
     } else {
         TextosCancelarPosicao.HORAS.format(antecedencia.toHours())
     }
-    return "${TextosCancelarPosicao.FALTAM_PARA_O_INICIO.format(tempo)} ${TextosCancelarPosicao.REABRE} ${TextosCancelarPosicao.SEM_FALTA}"
+    return "${TextosCancelarPosicao.FALTAM_PARA_O_INICIO.format(tempo)} ${if (buscaEncerrada) TextosCancelarPosicao.BUSCA_ENCERRADA else TextosCancelarPosicao.REABRE} ${TextosCancelarPosicao.SEM_FALTA}"
 }

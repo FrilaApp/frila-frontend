@@ -19,15 +19,36 @@ extension EnvironmentValues {
 public struct TelaExclusaoDeConta: View {
     @State private var viewModel: ExclusaoDeContaViewModel
     @State private var mostrarDialogoConfirmacao = false
+    @State private var confirmouNoDialogo = false
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
     @Environment(\.saidaDaContaExcluida) private var saidaDaContaExcluida
+    @Environment(AvisoDeContaExcluida.self) private var avisoDaEntrada: AvisoDeContaExcluida?
     private let formatador = FormatadorFrila()
 
     public init(viewModel: ExclusaoDeContaViewModel) {
         _viewModel = State(initialValue: viewModel)
     }
 
+    private static let idDoAviso = "aviso-erro-exclusao"
+
     public var body: some View {
+        ScrollViewReader { leitor in
+            conteudo
+                // O aviso nasce no fim do conteúdo, fora da vista de quem voltou da janela da Apple: a tela vai até ele.
+                .onChange(of: viewModel.excluindo) { _, excluindo in
+                    guard !excluindo, viewModel.mensagemErro != nil else { return }
+                    Task { @MainActor in
+                        await Task.yield()
+                        withAnimation(FrilaMovimento.animacao(.default, reduzir: reduzirMovimento)) {
+                            leitor.scrollTo(Self.idDoAviso, anchor: .top)
+                        }
+                    }
+                }
+        }
+    }
+
+    private var conteudo: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                 Text(verbatim: TextosExclusaoDeConta.titulo)
@@ -53,7 +74,8 @@ public struct TelaExclusaoDeConta: View {
         .toolbarBackground(FrilaCor.fundo, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task { await viewModel.carregar() }
-        .sheet(isPresented: $mostrarDialogoConfirmacao) { confirmacaoFinal }
+        // A exclusão só começa com a folha já fechada: a janela da Apple não é pedida durante a transição.
+        .sheet(isPresented: $mostrarDialogoConfirmacao, onDismiss: excluirSeConfirmou) { confirmacaoFinal }
         .accessibilityIdentifier("tela-exclusao-de-conta")
     }
 
@@ -99,8 +121,8 @@ public struct TelaExclusaoDeConta: View {
             .accessibilityIdentifier("botao-cancelar-exclusao-dialogo")
 
             Button(role: .destructive) {
+                confirmouNoDialogo = true
                 mostrarDialogoConfirmacao = false
-                Task { await viewModel.confirmarExclusao(saindoPor: saidaDaContaExcluida) }
             } label: {
                 Text(verbatim: TextosExclusaoDeConta.dialogoConfirmar)
                     .capsulaDestrutiva()
@@ -113,6 +135,23 @@ public struct TelaExclusaoDeConta: View {
         .presentationDetents([.large])
         .presentationCornerRadius(FrilaRaio.folha)
         .presentationDragIndicator(.visible)
+    }
+
+    /// A saída do app, deixando na entrada o aviso de que a conta foi excluída.
+    private var saidaComAviso: SaidaDaContaExcluida? {
+        guard let saidaDaContaExcluida else { return nil }
+        return { [viewModel, avisoDaEntrada] conta in
+            avisoDaEntrada?.texto = TextosExclusaoDeConta.contaExcluida(turnosCancelados: viewModel.turnosCancelados)
+            let saiu = await saidaDaContaExcluida(conta)
+            if !saiu { avisoDaEntrada?.texto = nil }
+            return saiu
+        }
+    }
+
+    private func excluirSeConfirmou() {
+        guard confirmouNoDialogo else { return }
+        confirmouNoDialogo = false
+        Task { await viewModel.confirmarExclusao(saindoPor: saidaComAviso) }
     }
 
     /// Em texto grande a palavra mais longa do título não cabe na linha e quebrava no meio, sem hífen. O hífen
@@ -131,7 +170,7 @@ public struct TelaExclusaoDeConta: View {
             rotuloDeSecao(TextosExclusaoDeConta.secaoOQueAcontece)
 
             FrilaLinhaDeDado(icone: "person.crop.circle.badge.minus") {
-                Text(verbatim: TextosExclusaoDeConta.consequenciaAnonimizacao)
+                Text(verbatim: TextosExclusaoDeConta.consequenciaDados)
             }
             FrilaLinhaDeDado(icone: "calendar.badge.minus") {
                 Text(verbatim: TextosExclusaoDeConta.consequenciaTurnos)
@@ -221,11 +260,25 @@ public struct TelaExclusaoDeConta: View {
     private var acaoDeExcluir: some View {
         VStack(spacing: FrilaEspaco.item) {
             if let erro = viewModel.mensagemErro {
-                MensagemJuntoAoBotao(verbatim: erro)
-                    .accessibilityIdentifier("aviso-erro-exclusao")
+                AvisoFrila(verbatim: erro, tom: .alerta)
+                    .accessibilityIdentifier(Self.idDoAviso)
+                    .id(Self.idDoAviso)
             }
             botaoExcluir
+            if viewModel.podeExcluirSemApple {
+                BotaoSecundario(verbatim: TextosExclusaoDeConta.excluirMesmoAssim) {
+                    Task { await viewModel.confirmarExclusao(saindoPor: saidaComAviso, semApple: true) }
+                }
+                .disabled(!viewModel.confirmouConsequencias || viewModel.excluindo)
+                .accessibilityIdentifier("botao-excluir-mesmo-assim")
+            }
         }
+    }
+
+    /// Com "Excluir mesmo assim" ao lado, o botão principal diz o que ele faz: pede a Apple outra vez.
+    private var rotuloDoBotaoExcluir: String {
+        if viewModel.excluindo { return TextosExclusaoDeConta.excluindo }
+        return viewModel.podeExcluirSemApple ? TextosExclusaoDeConta.tentarDeNovo : TextosExclusaoDeConta.botaoExcluir
     }
 
     /// Ação de risco: sem laranja e sem vermelho, no desenho do botão secundário. Desligado (sem a confirmação ou
@@ -236,7 +289,7 @@ public struct TelaExclusaoDeConta: View {
         return Button(role: .destructive) {
             mostrarDialogoConfirmacao = true
         } label: {
-            Text(verbatim: viewModel.excluindo ? TextosExclusaoDeConta.excluindo : TextosExclusaoDeConta.botaoExcluir)
+            Text(verbatim: rotuloDoBotaoExcluir)
                 .font(FrilaTipo.rotuloSecundario)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(habilitado ? FrilaCor.texto : FrilaCor.textoSecundario)

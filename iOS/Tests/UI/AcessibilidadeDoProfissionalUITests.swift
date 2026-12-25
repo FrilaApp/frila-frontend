@@ -352,10 +352,23 @@ final class AcessibilidadeDoProfissionalUITests: XCTestCase {
             let altura = medida.sizeThatFits(CGSize(width: texto.frame.width, height: .greatestFiniteMagnitude)).height
             XCTAssertGreaterThanOrEqual(texto.frame.height, altura - 2, "todo o texto tem espaço para suas linhas")
         }
-        XCTAssertTrue(endereco.isHittable, "o endereço deve estar acessível na área visível inicial")
-        XCTAssertTrue(mapa.isHittable, "o atalho de mapas deve estar acessível na área visível inicial")
+        // Em AX5 o título, o estado e a data do turno ocupam a primeira dobra: endereço e mapa vêm rolando, com
+        // arrasto medido e pausa no fim, para nenhum dos dois passar da barra do topo.
+        let barraDoTopo = app.navigationBars["Meu turno"]
+        let abas = app.tabBars.firstMatch
+        for _ in 0..<6 where max(endereco.frame.maxY, mapa.frame.maxY) > abas.frame.minY {
+            let falta = max(endereco.frame.maxY, mapa.frame.maxY) - abas.frame.minY + 24
+            let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: -min(falta, 300))),
+                         withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        for (elemento, nome) in [(endereco, "o endereço"), (mapa, "o atalho de mapas")] {
+            XCTAssertTrue(elemento.isHittable, "\(nome) deve ficar acessível após a rolagem")
+            XCTAssertGreaterThanOrEqual(elemento.frame.minY, barraDoTopo.frame.maxY, "\(nome) aparece inteiro abaixo da barra do topo")
+            XCTAssertLessThanOrEqual(elemento.frame.maxY, abas.frame.minY, "\(nome) aparece inteiro acima das abas")
+        }
 
-        // O título do turno ocupa a primeira dobra no SE em AX5: traz quem recebe para a área visível.
+        // Quem recebe vem logo depois.
         for _ in 0..<6 where quemRecebe.frame.maxY > app.tabBars.firstMatch.frame.minY {
             app.swipeUp(velocity: .slow)
         }

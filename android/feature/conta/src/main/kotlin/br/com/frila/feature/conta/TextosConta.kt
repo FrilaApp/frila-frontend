@@ -2,14 +2,19 @@ package br.com.frila.feature.conta
 
 /** Textos normativos em português brasileiro (paridade com `TextosExclusaoDeConta.swift` e `TextosContaSuspensa.swift`). */
 object TextosExclusaoDeConta {
+    // Texto exato aprovado pelo Jurídico (pedidos 18 e 19).
     const val TITULO = "Excluir conta"
     const val ROTULO_VOLTAR = "Voltar"
     const val AVISO = "Atenção: a exclusão da sua conta é permanente e não poderá ser desfeita."
     const val SECAO_O_QUE_ACONTECE = "O que acontece ao excluir sua conta:"
-    const val CONSEQUENCIA_ANONIMIZACAO = "Seus dados pessoais cadastrados serão anonimizados definitivamente."
+    const val CONSEQUENCIA_ANONIMIZACAO =
+        "Seu acesso e seu e-mail são apagados na hora, e seu nome vira \"Conta encerrada\". Depois de 15 dias, na rotina " +
+            "diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns " +
+            "registros ficam: veja a seção 6 da Política de Privacidade."
     const val CONSEQUENCIA_TURNOS =
-        "Os turnos futuros do profissional são cancelados sem falta. Para contratantes, o cancelamento " +
-            "ocorre quando a conta é o único membro do estabelecimento. Turnos em andamento seguem até o fim."
+        "Os turnos futuros do profissional são cancelados, sem contar como falta. Para quem contrata, as vagas " +
+            "abertas e os turnos futuros são cancelados quando a conta é a única com acesso ao estabelecimento. Turnos em " +
+            "andamento seguem até o fim."
     const val TITULO_TURNOS_FUTUROS = "Turnos futuros vinculados à conta"
     const val CARREGANDO_TURNOS = "Verificando turnos futuros…"
 
@@ -22,36 +27,43 @@ object TextosExclusaoDeConta {
     const val LISTA_TURNOS_INDISPONIVEL =
         "A lista de turnos está indisponível ou desatualizada. Você pode continuar com a exclusão."
     const val CONSEQUENCIA_PRAZO =
-        "O prazo para a exclusão completa das cópias de backup é de até 15 dias."
+        "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da " +
+            "equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas."
     const val CONFIRMACAO_CHECK =
         "Estou ciente das consequências e confirmo a exclusão definitiva da minha conta"
     const val BOTAO_EXCLUIR = "Excluir minha conta definitivamente"
     const val EXCLUINDO = "Excluindo conta…"
     const val DIALOGO_TITULO = "Excluir conta definitivamente?"
     const val DIALOGO_MENSAGEM =
-        "Esta ação é irreversível. Seus dados pessoais serão anonimizados. O cancelamento de turnos " +
-            "segue as condições informadas acima."
+        "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições " +
+            "informadas antes desta confirmação."
     const val DIALOGO_CONFIRMAR = "Sim, excluir minha conta"
     const val CANCELAR = "Cancelar"
     const val CONCLUIDA_TITULO = "Conta excluída"
+    const val CONCLUIDA_VOLTAR = "Voltar para a entrada"
     const val ERRO_ADMIN_UNICO =
-        "Você é o único administrador deste estabelecimento. Não é possível excluir a conta enquanto houver outros membros."
+        "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou " +
+            "retire os outros membros e tente de novo. Se não conseguir, escreva para suporte@frilabr.com."
     const val ERRO_SEM_REDE =
         "A conta não foi excluída por falta de conexão. Verifique sua internet e tente novamente."
     const val ERRO_SESSAO = "Sua sessão expirou. Entre de novo."
     /** A resposta se perdeu e a conferência também falhou (o texto da web, `conta-dados.ts`, no jeito do app). */
     const val NAO_CONFIRMADA =
         "Não deu para confirmar se a sua conta foi excluída. Espere um minuto e tente de novo: se ela já tiver sido excluída, " +
-            "você volta para a tela de entrada."
+            "aparece \"Conta excluída\"."
     /** Excluída, mas a resposta com o resumo se perdeu. */
-    const val CONCLUIDA_SEM_RESUMO = "Sua conta foi excluída. As cópias de backup são apagadas em até 15 dias."
+    const val CONCLUIDA_SEM_RESUMO =
+        "Sua conta foi excluída. Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de " +
+            "Privacidade."
     const val SESSAO_MUDOU =
         "A conta deste aparelho mudou ou a sessão terminou. Nada foi excluído. Entre na conta que quer excluir e tente de novo."
     const val EXCLUIDA_COM_OUTRA_CONTA = "A conta foi excluída. O aparelho já está em outra conta, e nada dela foi apagado."
     const val ERRO_GENERICO = "Não foi possível concluir a exclusão da conta. Tente novamente."
 
-    fun concluidaResumo(turnosCancelados: Int, dadosApagadosAte: String): String =
-        "Turnos cancelados: $turnosCancelados. Seus dados serão apagados por completo até $dadosApagadosAte."
+    /** Os turnos só entram quando algum foi cancelado, como na web. */
+    fun concluidaResumo(turnosCancelados: Int): String =
+        (if (turnosCancelados > 0) "Turnos cancelados: $turnosCancelados. " else "") + "Seu acesso foi apagado. " +
+            "Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade."
 }
 
 object TextosContaSuspensa {

@@ -45,13 +45,19 @@
 		// solicitar_upload_midia_v2 estar lá e a análise das fotos ter voltado (senão a foto ficaria presa).
 		// Ver e remover não dependem disto (testes/profissional-foto.test.ts confere).
 		"FOTO_ENVIAR": "ligado",
-		// "ligado" mostra a tela "Profissionais" da casa e o link no painel. SÓ no dev: no env "producao" a variável não
-		// existe, o link some e o endereço volta ao painel (testes/contratante-profissionais.test.ts confere).
+		// "ligado" mostra a tela "Profissionais" da casa e o link no painel. Sem ela, o link some e o endereço volta ao
+		// painel. Ligada também no env "producao" (testes/contratante-profissionais.test.ts confere).
 		"PROFISSIONAIS_DA_CASA": "ligado",
 		// "ligado" avisa, antes de bloquear, que o turno confirmado continua valendo. SÓ no dev: o servidor do Prod ainda não
 		// segue essa regra (depois do bloqueio, a casa não gera o código). Ausente no env "producao"
 		// (testes/bloquear-com-turno.test.ts confere).
-		"AVISO_BLOQUEIO_COM_TURNO": "ligado"
+		"AVISO_BLOQUEIO_COM_TURNO": "ligado",
+		// "ligado" mostra "Parar de procurar" na vaga da casa e esconde "Cancelar a vaga" com alguém de presença confirmada.
+		// Ligada também no env "producao" (testes/contratante-parar-de-procurar.test.ts confere).
+		"PARAR_DE_PROCURAR": "ligado",
+		// "ligado" deixa aparecer o texto "Para comparar" ao publicar vaga e escala, se o recurso `valor_sugerido` também
+		// estiver ligado no servidor. SÓ no dev. Ausente no env "producao" (testes/valor-para-comparar.test.ts confere).
+		"VALOR_PARA_COMPARAR": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
 	"secrets": {
@@ -99,6 +105,10 @@
 				// Ligada no Prod em 17/11/2026 (pedido 2026-11-17-02). Para desligar: "0" (mostra a página "em breve").
 				"WEB_LIGADA": "1",
 				"VAGA_PUBLICA_NO_INDICE": "0",
+				// Tela "Profissionais" da casa, ligada no Prod em 24/12/2026. Para desligar: tire a linha.
+				"PROFISSIONAIS_DA_CASA": "ligado",
+				// "Parar de procurar" na vaga da casa, ligada no Prod em 24/12/2026. Para desligar: tire a linha.
+				"PARAR_DE_PROCURAR": "ligado",
 				// Id da chave do secret IP_VISITANTE_HMAC (^[a-z0-9]{1,16}$): vai no cabeçalho de assinatura do IP do visitante.
 				"IP_VISITANTE_HMAC_ID": "a1"
 			}

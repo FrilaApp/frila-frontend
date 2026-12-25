@@ -2,6 +2,7 @@ import { RouterContextProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
+import { enderecoDaVaga } from "../app/rotas/contratante/comum";
 import { loader as carregarPerfil } from "../app/rotas/contratante/profissional";
 import { criarApi } from "../app/servidor/api";
 import { lerPerfilDoProfissional } from "../app/servidor/contratante/perfil-profissional";
@@ -105,6 +106,9 @@ describe("tela do perfil do profissional, do lado da casa", () => {
     api.GET.mockResolvedValue(ok(perfil()));
     const volta = (busca: string) => async () => ((await carregarPerfil(argumentos(busca))) as { volta: string }).volta;
     expect(await volta(`?volta=${encodeURIComponent("/painel/vagas/abc?casa=x")}`)()).toBe("/painel/vagas/abc?casa=x");
+    // O endereço que a tela da vaga manda, com a hora em que ela começa.
+    const comHora = enderecoDaVaga("x", { id: "abc", inicioEm: "2027-01-14T03:26:00.000Z" });
+    expect(await volta(`?volta=${encodeURIComponent(comHora)}`)()).toBe(comHora);
     for (const ruim of ["//evil.example", "https://evil.example", "/\\evil", "javascript:alert(1)"]) {
       expect(await volta(`?volta=${encodeURIComponent(ruim)}`)(), ruim).toBe("/painel");
     }

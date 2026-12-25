@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.navOptions
+import androidx.navigation.NavDeepLinkRequest
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -63,6 +65,7 @@ import br.com.frila.feature.conta.ContestarDespachoViewModel
 import br.com.frila.feature.conta.TelaContaSuspensaComContestacao
 import br.com.frila.feature.conta.TelaContestarDespacho
 import br.com.frila.feature.conta.TextosContestarDespacho
+import br.com.frila.feature.conta.TelaContaExcluida
 import br.com.frila.feature.conta.TelaExclusaoDeConta
 import br.com.frila.feature.entrada.cadastro.CadastroViewModel
 import br.com.frila.feature.entrada.cadastro.PerfilDaConta
@@ -110,6 +113,7 @@ import br.com.frila.feature.vagas.feed.TelaFeedVagas
 import br.com.frila.feature.vagas.escala.TextosEscala
 import br.com.frila.feature.vagas.painel.CancelarVagaViewModel
 import br.com.frila.feature.vagas.painel.ItemMinhaVaga
+import br.com.frila.feature.vagas.painel.ListaMinhasVagas
 import br.com.frila.feature.vagas.painel.MinhasVagasViewModel
 import br.com.frila.feature.vagas.painel.RepublicarPosicoesRestantesViewModel
 import br.com.frila.feature.vagas.painel.RepublicarVagaViewModel
@@ -145,9 +149,7 @@ import br.com.frila.feature.perfil.TelaFotoDePerfilConectada
 import br.com.frila.feature.perfil.TelaAjudaPerfil
 import br.com.frila.feature.perfil.TelaLicencas
 import br.com.frila.feature.perfil.TelaPerfil
-import br.com.frila.feature.perfil.TelaVerificacaoDocumento
 import br.com.frila.feature.perfil.TextosHistoricoDeTurnos
-import br.com.frila.feature.perfil.VerificacaoIdentidadeViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
 import br.com.frila.feature.suporte.DenunciaViewModel
 import br.com.frila.feature.suporte.TelaBloqueios
@@ -204,7 +206,6 @@ object Rotas {
     const val HISTORICO_TURNOS = "perfil_historico_turnos"
     const val POR_QUE_RECEBO_VAGAS = "por_que_recebo_vagas"
     const val FOTO_DE_PERFIL = "perfil_foto"
-    const val SELO_CONFIANCA = "selo_confianca"
     const val OCORRENCIA = "ocorrencia/{turnoId}"
     const val DESBLOQUEIO = "desbloqueio"
     const val APARENCIA = "aparencia"
@@ -218,6 +219,7 @@ object Rotas {
     const val TURNO_NAO_ENCONTRADO = "turno_nao_encontrado"
     const val TURNO_AVISO = "meus_turnos/{turnoId}"
     const val EXCLUSAO_DE_CONTA = "exclusao_de_conta"
+    const val CONTA_EXCLUIDA = "conta_excluida?turnos={turnos}"
     const val CONTA_SUSPENSA = "conta_suspensa?motivo={motivo}&desde={desde}"
     const val DENUNCIA = "denuncia/{alvoTipo}/{alvoId}?turnoId={turnoId}&chamadaId={chamadaId}&fotoId={fotoId}"
     const val EQUIPE = "equipe/{estabelecimentoId}"
@@ -235,7 +237,7 @@ object Rotas {
     const val CANDIDATOS_DA_VAGA = "candidatos_da_vaga/{vagaId}?posicoesAbertas={posicoesAbertas}&inicioDaVaga={inicioDaVaga}&estabelecimentoId={estabelecimentoId}"
 
     // Lote 2 do Android (L2-8).
-    const val CANCELAR_VAGA = "cancelar_vaga/{vagaId}?inicioDaVaga={inicioDaVaga}"
+    const val CANCELAR_VAGA = "cancelar_vaga/{vagaId}?inicioDaVaga={inicioDaVaga}&podeParar={podeParar}"
     const val REPUBLICAR_VAGA = "republicar_vaga/{vagaId}?selecao={selecao}&duracaoMin={duracaoMin}"
     const val MINHAS_CANDIDATURAS = "minhas_candidaturas"
     const val BLOQUEIOS = "bloqueios"
@@ -308,6 +310,9 @@ object Rotas {
         return if (parametros.isEmpty()) "conta_suspensa" else "conta_suspensa?" + parametros.joinToString("&")
     }
 
+    /** [turnosCancelados] nulo: a conta foi excluída e a resposta do servidor se perdeu. */
+    fun contaExcluida(turnosCancelados: Int?): String = if (turnosCancelados == null) "conta_excluida" else "conta_excluida?turnos=$turnosCancelados"
+
     /**
      * `alvoId` é o `id` do `PerfilPublico`; `turnoId` e `chamadaId` só associam a denúncia (contrato 0.2.71). `fotoId` é o
      * `foto_id` do perfil, quando ele veio com foto: só com ele a tela oferece denunciar a foto (`midia_id`, 0.2.54).
@@ -331,10 +336,17 @@ object Rotas {
     fun equipe(estabelecimentoId: String) = "equipe/$estabelecimentoId"
 
     /** `inicioDaVaga` (ISO-8601 UTC) só serve ao aviso do que o cancelamento causa; sem ele a tela fica sem o aviso de prazo. */
-    fun cancelarVaga(vagaId: String, inicioDaVaga: Instant? = null): String {
-        val base = "cancelar_vaga/${Uri.encode(vagaId)}"
-        return inicioDaVaga?.let { "$base?inicioDaVaga=${Uri.encode(it.toString())}" } ?: base
+    /** `podeParar`: a vaga tem lugar em oferta, então a recusa de cancelar oferece "Parar de procurar". */
+    fun cancelarVaga(vagaId: String, inicioDaVaga: Instant? = null, podeParar: Boolean = false): String {
+        val parametros = listOfNotNull(
+            inicioDaVaga?.let { "inicioDaVaga=${Uri.encode(it.toString())}" },
+            "podeParar=true".takeIf { podeParar },
+        )
+        return "cancelar_vaga/${Uri.encode(vagaId)}" + if (parametros.isEmpty()) "" else parametros.joinToString("&", prefix = "?")
     }
+
+    /** O id da vaga que a tela de cancelar devolve a Minhas vagas para ela abrir a pergunta "Parar de procurar?". */
+    const val PARAR_DE_PROCURAR = "parar_de_procurar"
 
     /** `duracaoMin` é a duração da vaga de origem, em minutos: o novo horário sugerido a mantém. */
     fun republicarVaga(vagaId: String, selecao: Boolean, duracaoMin: Long) =
@@ -414,12 +426,6 @@ fun AppNavegacao(
     navController: NavHostController = rememberNavController(),
     aoPronto: (() -> Unit)? = null,
     /**
-     * Trava do selo de confiança (RN14): desligada por padrão até a moderação e os termos serem
-     * validados pelos sócios. Desligada, a rota [Rotas.SELO_CONFIANCA] nem existe no grafo e o
-     * perfil não consulta o estado do selo.
-     */
-    recursoSeloHabilitado: Boolean = false,
-    /**
      * Chave `chamada_direta` (`configuracao_do_app`): desligada, "Chamar de novo" nem aparece na equipe de
      * confiança. Ligada, a equipe leva à folha de chamar do lado da casa.
      */
@@ -443,6 +449,9 @@ fun AppNavegacao(
     /** O toque num push (`frila://aviso`), pendente até a navegação escolher a tela pelo papel ([rotaDoAviso]). */
     avisoDoToque: StateFlow<AvisoDoToque?>? = null,
     aoConsumirAvisoDoToque: () -> Unit = {},
+    /** O `frila://` de fora que chegou com o app aberto, pendente até a navegação decidir ([podeSeguirLinkComAppAberto]). */
+    linkComAppAberto: StateFlow<Uri?>? = null,
+    aoConsumirLinkComAppAberto: () -> Unit = {},
     /**
      * Quem é membro de um estabelecimento ganha no perfil os atalhos da equipe de confiança e da
      * publicação de vaga; contratante sem casa ganha o do cadastro. Nulo (grafo sem o serviço) esconde
@@ -515,7 +524,7 @@ fun AppNavegacao(
 
     // C0-8: toda saída da sessão (Sair, exclusão, 401 na abertura, outra conta, sessão que caiu) termina aqui, numa
     // navegação só: quem chega com a pilha já reduzida à entrada não navega de novo.
-    fun irParaEntrada() {
+    fun sairPara(rota: String) {
         guardaBiometrico.liberarAposLimparSessao()
         papelDaRaiz = null
         papelConfirmadoNoServidor = false
@@ -523,11 +532,17 @@ fun AppNavegacao(
         aoConsumirAvisoDoToque()
         // A casa escolhida em "Trocar de casa" é da conta que saiu: a próxima abertura vale a padrão do servidor.
         casaEscolhidaId = null
-        if (navController.currentDestination?.route == Rotas.ENTRADA && navController.previousBackStackEntry == null) return
-        navController.navigate(Rotas.ENTRADA) {
+        if (navController.currentDestination?.route == rota && navController.previousBackStackEntry == null) return
+        navController.navigate(rota) {
             popUpTo(0) { inclusive = true }
         }
     }
+
+    fun irParaEntrada() = sairPara(Rotas.ENTRADA)
+
+    // A tela de exclusão aberta, enquanto há um pedido no ar ou um recado dele: a sessão cai no meio (a conta deixou de existir), e
+    // levar à entrada nessa hora esconderia o que aconteceu.
+    val exclusaoTemRecado = remember { mutableStateOf<(() -> Boolean)?>(null) }
 
     fun sairDaConta() {
         val coordenador = armazenamentoDeSessao as? CoordenadorDeLogout
@@ -552,13 +567,16 @@ fun AppNavegacao(
     val pedirSuporte: (String) -> Unit = { turnoId -> navController.navigate(Rotas.ocorrencia(turnoId)) }
 
     // O toque num push escolhe a tela pelo tipo e pelo papel confirmado no servidor, como o `RoteadorDePush` do iOS.
-    // Enquanto a abertura decide, o aviso espera; sem papel confirmado, o app fica na raiz que a abertura escolheu.
+    // Enquanto a abertura decide, ou a trava está fechada, o aviso espera; sem papel confirmado, o app fica na raiz que a abertura escolheu.
     val avisoPendente = avisoDoToque?.collectAsStateWithLifecycle()?.value
+    val abrindo = padraoAtual == null || padraoAtual == Rotas.ABERTURA || padraoAtual == Rotas.DESBLOQUEIO
+    val papelPorConfirmar = !papelConfirmadoNoServidor && avaliadorDeDestino != null && !abrindo && armazenamentoDeSessao.estaAutenticado()
     LaunchedEffect(avisoPendente, papelDaRaiz, papelConfirmadoNoServidor, padraoAtual) {
         val aviso = avisoPendente ?: return@LaunchedEffect
         val papel = papelDaRaiz?.takeIf { papelConfirmadoNoServidor }
-        val abrindo = padraoAtual == null || padraoAtual == Rotas.ABERTURA
         if (papel == null && abrindo && armazenamentoDeSessao.estaAutenticado()) return@LaunchedEffect
+        // Com o papel ainda por confirmar, o aviso espera a pergunta ao servidor, logo abaixo.
+        if (papelPorConfirmar) return@LaunchedEffect
         aoConsumirAvisoDoToque()
         val rota = papel?.let { rotaDoAviso(aviso, it) } ?: return@LaunchedEffect
         if (rota == Rotas.ABERTURA) {
@@ -571,6 +589,52 @@ fun AppNavegacao(
         navController.navigate(rota) { launchSingleTop = true }
     }
 
+    val linkPendente = linkComAppAberto?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(linkPendente, papelDaRaiz, padraoAtual) {
+        val link = linkPendente ?: return@LaunchedEffect
+        // A abertura ainda está decidindo quem é a conta: o link espera.
+        if (padraoAtual == null || padraoAtual == Rotas.ABERTURA) return@LaunchedEffect
+        aoConsumirLinkComAppAberto()
+        if (!podeSeguirLinkComAppAberto(papelDaRaiz, padraoAtual) || !navController.graph.hasDeepLink(link)) return@LaunchedEffect
+        // Por cima do que está aberto, como o toque num aviso: "voltar" devolve a tela de antes.
+        navController.navigate(
+            NavDeepLinkRequest.Builder.fromUri(link).build(),
+            navOptions { launchSingleTop = true },
+        )
+    }
+
+    // O app abriu sem o servidor (sem rede, rede lenta) ou por um link, e ninguém confirmou o papel desde então: pergunta uma vez por
+    // aviso tocado, com um sinal enquanto houver aviso à espera.
+    val abrindoPeloAviso = avisoPendente != null && papelPorConfirmar
+    var avisoNaoAbriu by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(avisoPendente, papelPorConfirmar) {
+        if (!abrindoPeloAviso || avaliadorDeDestino == null) return@LaunchedEffect
+        val raiz = papelDaRaiz
+        val decisao = decidirPeloAviso(raiz, avaliadorDeDestino::avaliar) { navController.currentBackStackEntry?.id }
+        withContext(Dispatchers.Main.immediate) {
+            when (decisao) {
+                is DecisaoPeloAviso.Abrir -> {
+                    if (papelDaRaiz == null) papelDaRaiz = decisao.papel
+                    papelConfirmadoNoServidor = true
+                }
+                DecisaoPeloAviso.ContaMudou -> {
+                    aoConsumirAvisoDoToque()
+                    navController.navigate(Rotas.ABERTURA) { popUpTo(0) { inclusive = true } }
+                }
+                is DecisaoPeloAviso.SaiuDaTela -> {
+                    aoConsumirAvisoDoToque()
+                    // Sem raiz antes, quem diz o papel é a tela para onde a pessoa foi, e o próximo aviso pergunta de novo.
+                    if (raiz != null && decisao.papelConfirmado) papelConfirmadoNoServidor = true
+                }
+                DecisaoPeloAviso.SemPapel -> aoConsumirAvisoDoToque()
+                DecisaoPeloAviso.SemResposta -> {
+                    aoConsumirAvisoDoToque()
+                    avisoNaoAbriu = true
+                }
+            }
+        }
+    }
+
     // N3 e N16: confere ao abrir (link frila:// sem sessão, pilha restaurada) e a cada sessão apagada. O cliente de
     // rede apaga fora da thread principal quando o Auth recusa o token, e a navegação só anda na principal.
     // Sem sessão, tela de dentro só falha.
@@ -578,7 +642,8 @@ fun AppNavegacao(
         encerramentosDaSessao?.collect {
             withContext(Dispatchers.Main.immediate) {
                 val rota = navController.currentDestination?.route
-                if (rota != null && rota !in GuardaBiometrico.ROTAS_SEM_GATE && !armazenamentoDeSessao.estaAutenticado()) {
+                val recadoDaExclusao = rota == Rotas.EXCLUSAO_DE_CONTA && exclusaoTemRecado.value?.invoke() == true
+                if (rota != null && rota !in GuardaBiometrico.ROTAS_SEM_GATE && !recadoDaExclusao && !armazenamentoDeSessao.estaAutenticado()) {
                     irParaEntrada()
                 }
             }
@@ -867,8 +932,7 @@ fun AppNavegacao(
                                     navController.navigate(destino.rota())
                                 } else {
                                     // Profissional e casa abrem na primeira aba; a Conta (Sair, Equipe) é a última aba.
-                                    if (destino == DestinoDaConta.Profissional) papelDaRaiz = PapelDaRaiz.Profissional
-                                    if (casa != null) papelDaRaiz = PapelDaRaiz.Contratante(casa.id, Rotas.minhasVagas(casa.id, casa.nome))
+                                    destino.papelDaRaiz()?.let { papelDaRaiz = it }
                                     navController.navigate(destino.rota()) {
                                         popUpTo(Rotas.ABERTURA) { inclusive = true }
                                     }
@@ -987,11 +1051,12 @@ fun AppNavegacao(
                     if (vaga != null && bloqueadosDaSessao.bloqueia(vaga.estabelecimento)) {
                         // A casa foi bloqueada com a vaga da lista aberta: a mesma troca do detalhe aberto pelo id, logo abaixo.
                         TelaVagaIndisponivel(
-                            motivo = MotivoIndisponibilidadeVaga.NAO_ENCONTRADA,
+                            motivo = MotivoIndisponibilidadeVaga.CASA_BLOQUEADA,
                             aoVoltarParaFeed = { navController.navigate(Rotas.FEED) { popUpTo(Rotas.FEED) { inclusive = true } } },
                         )
                     } else if (vaga != null) {
                         val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(vaga) })
+                        AoVoltarAInternet(statusConectividade) { viewModel.relerSeFaltou() }
                         Column {
                             if (estadoFeed.emCache) Text(
                                 "Disponibilidade não confirmada. Conecte-se e atualize o feed antes de se candidatar.",
@@ -1045,7 +1110,7 @@ fun AppNavegacao(
                             // a leitura é estado, então bloquear com o detalhe aberto também o troca.
                             if (bloqueadosDaSessao.bloqueia(detalhe.estabelecimento)) {
                                 TelaVagaIndisponivel(
-                                    motivo = MotivoIndisponibilidadeVaga.NAO_ENCONTRADA,
+                                    motivo = MotivoIndisponibilidadeVaga.CASA_BLOQUEADA,
                                     aoVoltarParaFeed = {
                                         navController.navigate(Rotas.FEED) { popUpTo(Rotas.FEED) { inclusive = true } }
                                     },
@@ -1117,13 +1182,15 @@ fun AppNavegacao(
                     val vaga = vagaDaPilha(navController, entrada, vagaId)
                     // Quem recebe no local (`responsavel_local`), pelo cache do detalhe da vaga (o contato da candidatura é descontinuado).
                     // Falhou ou veio em branco: a tela mostra o nome da casa, como o iOS.
-                    val quemRecebe by produceState(initialValue = quemRecebeDasVagas?.noCache(vagaId)?.valor, vagaId, quemRecebeDasVagas) {
-                        quemRecebeDasVagas?.de(vagaId)?.let { value = it.valor }
+                    // O endereço da casa sem CNPJ só vem depois da confirmação: é nesta mesma leitura que ele chega.
+                    val lidoDaVaga by produceState(initialValue = quemRecebeDasVagas?.noCache(vagaId), vagaId, quemRecebeDasVagas) {
+                        quemRecebeDasVagas?.de(vagaId)?.let { value = it }
                     }
                     if (vaga != null) {
                         TelaTurnoConfirmado(
                             vaga = vaga,
-                            quemRecebe = quemRecebe,
+                            quemRecebe = lidoDaVaga?.valor,
+                            enderecoLiberado = lidoDaVaga?.endereco,
                             aoVerMeusTurnos = {
                                 navController.navigate(Rotas.MEUS_TURNOS) {
                                     popUpTo(Rotas.FEED) { saveState = true }
@@ -1447,11 +1514,6 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: PerfilViewModel = koinViewModel()
                     LaunchedEffect(viewModel) { viewModel.carregar() }
-                    val viewModelSelo: VerificacaoIdentidadeViewModel? =
-                        if (recursoSeloHabilitado) koinViewModel() else null
-                    val estadoSelo = viewModelSelo?.estado?.collectAsStateWithLifecycle()?.value
-                    // Ao voltar do fluxo do selo a rota entra de novo em composição e relê o estado.
-                    LaunchedEffect(viewModelSelo) { viewModelSelo?.carregar() }
                     var casasConsultadas by remember { mutableStateOf<CasasDaConta>(CasasDaConta.Desconhecidas) }
                     // Refaz a consulta das casas sem esperar a rota ser recriada (Tentar novamente, retomada e volta da rede).
                     var tentativaDasCasas by remember { mutableIntStateOf(0) }
@@ -1530,10 +1592,6 @@ fun AppNavegacao(
                         manterAtalhosDeContratanteNoErro = primeiraCasa != null,
                         atalhosIndisponiveis = casas == CasasDaConta.Indisponivel,
                         aoTentarNovamente = recarregarPerfilECasas,
-                        recursoSeloHabilitado = recursoSeloHabilitado,
-                        verificacaoIdentidade = estadoSelo?.verificacao,
-                        podeSolicitarSelo = estadoSelo?.podeSolicitar == true,
-                        aoAbrirSelo = { navController.navigate(Rotas.SELO_CONFIANCA) },
                         relatoriosDeFalhasAtivados = if (gerenciadorConsentimento.recursoHabilitado) relatoriosDeFalhasAtivados else false,
                         aoAlternarRelatoriosDeFalhas = if (gerenciadorConsentimento.recursoHabilitado) {
                             { ligado ->
@@ -1567,9 +1625,14 @@ fun AppNavegacao(
                         } else {
                             null
                         },
-                        // Preferências de chamada são do profissional (como `suportaChamadaDireta` no iOS): quem tem
-                        // casa, ou pode cadastrar uma, é contratante e não vê o atalho. Só `Desconhecidas` (conta de
-                        // profissional recebe `perfil_incompativel` da lista de casas) o mostra.
+                        // Chamadas recebidas e preferências de chamada são do profissional (como `suportaChamadaDireta` no iOS): quem tem
+                        // casa, ou pode cadastrar uma, é contratante e não vê os atalhos. Só `Desconhecidas` (conta de
+                        // profissional recebe `perfil_incompativel` da lista de casas) os mostra.
+                        aoAbrirChamadasRecebidas = if (chamadaDiretaHabilitada && casas == CasasDaConta.Desconhecidas) {
+                            { navController.navigate(RotasChamadaProfissional.RECEBIDAS) }
+                        } else {
+                            null
+                        },
                         aoAbrirChamadasDiretas = if (chamadaDiretaHabilitada && casas == CasasDaConta.Desconhecidas) {
                             { navController.navigate(RotasChamadaProfissional.PREFERENCIAS) }
                         } else {
@@ -1711,16 +1774,32 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: ExclusaoDeContaViewModel = koinViewModel()
                     val estado by viewModel.estado.collectAsStateWithLifecycle()
-                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada como o logout faz. Se outra conta entrou com o
-                    // pedido no ar, a sessão é dela e ninguém é levado à entrada: a tela só avisa.
+                    DisposableEffect(viewModel) {
+                        val temRecado = { viewModel.estado.value.let { it.excluindo || it.concluida || it.mensagemErro != null } }
+                        exclusaoTemRecado.value = temRecado
+                        onDispose { if (exclusaoTemRecado.value === temRecado) exclusaoTemRecado.value = null }
+                    }
+                    // Sessão já limpa por `aoConcluir`; sai da árvore autenticada para a tela que conta o que aconteceu. Se outra conta
+                    // entrou com o pedido no ar, a sessão é dela e ninguém é tirado de onde está: esta tela só avisa.
                     LaunchedEffect(estado.concluida) {
-                        if (estado.concluida && !estado.outraContaNoAparelho) irParaEntrada()
+                        if (estado.concluida && !estado.outraContaNoAparelho) sairPara(Rotas.contaExcluida(estado.resultado?.turnosCancelados))
                     }
                     TelaExclusaoDeConta(
                         viewModel = viewModel,
-                        aoVoltar = { navController.popBackStack() },
+                        // Sem sessão, embaixo só há tela que falha.
+                        aoVoltar = { if (armazenamentoDeSessao.estaAutenticado()) navController.popBackStack() else irParaEntrada() },
                     )
                 }
+            }
+
+            composable(
+                route = Rotas.CONTA_EXCLUIDA,
+                arguments = listOf(navArgument("turnos") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { entrada ->
+                TelaContaExcluida(
+                    turnosCancelados = entrada.arguments?.getString("turnos")?.toIntOrNull(),
+                    aoVoltarParaEntrada = ::irParaEntrada,
+                )
             }
 
             composable(
@@ -1866,6 +1945,7 @@ fun AppNavegacao(
                         estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty(),
                         servicoMembros = servicoMembros,
                         aoVoltar = { navController.popBackStack() },
+                        aoAbrirFonte = { url -> abrirForaDoApp(intentParaPagina(url), AvisoDeAberturaExterna.semNavegador(url)) },
                     )
                 }
             }
@@ -1925,6 +2005,7 @@ fun AppNavegacao(
                         estabelecimentoId = estabelecimentoId,
                         servicoMembros = servicoMembros,
                         aoVoltar = { navController.popBackStack() },
+                        aoAbrirFonte = { url -> abrirForaDoApp(intentParaPagina(url), AvisoDeAberturaExterna.semNavegador(url)) },
                         // "Ver em Minhas vagas" abre Minhas vagas sempre, também quando a escala veio do Perfil: com a lista na
                         // pilha, volta até ela; sem a lista (rota aberta direto), abre a da casa no lugar da escala.
                         aoConcluir = {
@@ -1957,13 +2038,20 @@ fun AppNavegacao(
                     getKoin().getOrNull<AtualizacaoAutomatica>()?.let { atualizacao ->
                         AtualizacaoAutomaticaDaLista(ListaAtualizavel.MINHAS_VAGAS, atualizacao) { viewModel.atualizarEmSilencio().join() }
                     }
+                    val pararDeProcurar by entrada.savedStateHandle.getStateFlow<String?>(Rotas.PARAR_DE_PROCURAR, null).collectAsStateWithLifecycle()
+                    LaunchedEffect(pararDeProcurar) {
+                        pararDeProcurar?.let {
+                            viewModel.perguntarSeParaDeProcurar(it)
+                            entrada.savedStateHandle[Rotas.PARAR_DE_PROCURAR] = null
+                        }
+                    }
                     // L2-3: "Republicar posições em urgência" é uma confirmação na própria lista; cancelar e republicar são telas.
                     var restantesDe by remember { mutableStateOf<ItemMinhaVaga?>(null) }
                     TelaMinhasVagas(
                         viewModel = viewModel,
                         // Com as abas da casa, Minhas vagas é raiz: sem voltar. Sem elas (aberta pelo Perfil), volta.
                         aoVoltar = if (papelDaRaiz is PapelDaRaiz.Contratante) null else ({ navController.popBackStack() }),
-                        aoCancelarVaga = { item -> navController.navigate(Rotas.cancelarVaga(item.id, item.inicio)) },
+                        aoCancelarVaga = { item -> navController.navigate(Rotas.cancelarVaga(item.id, item.inicio, item.podePararDeProcurar)) },
                         aoRepublicarVaga = { item ->
                             navController.navigate(Rotas.republicarVaga(item.id, item.selecao, duracaoDaVagaEmMinutos(item.inicio, item.fim)))
                         },
@@ -1975,7 +2063,11 @@ fun AppNavegacao(
                         aoPublicarEscala = { id -> navController.navigate(Rotas.publicarEscala(id)) },
                         // CD-RF09: da vaga que nasceu de uma chamada direta a casa acompanha as chamadas; só com a chave `chamada_direta` ligada.
                         aoAcompanharChamadas = if (chamadaDiretaHabilitada) {
-                            { vagaId -> navController.navigate(RotasChamadaCasa.acompanhar(vagaId)) }
+                            { vagaId ->
+                                val parou = (viewModel.estado.value.lista as? ListaMinhasVagas.Sucesso)?.itens
+                                    ?.any { it.id == vagaId && it.buscaEncerrada } == true
+                                navController.navigate(RotasChamadaCasa.acompanhar(vagaId, parou))
+                            }
                         } else {
                             null
                         },
@@ -1998,13 +2090,23 @@ fun AppNavegacao(
                 arguments = listOf(
                     navArgument("vagaId") { type = NavType.StringType },
                     navArgument("inicioDaVaga") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("podeParar") { type = NavType.BoolType; defaultValue = false },
                 ),
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
                     val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
                     val inicioDaVaga = entrada.arguments?.getString("inicioDaVaga")?.let { runCatching { Instant.parse(it) }.getOrNull() }
                     val viewModel: CancelarVagaViewModel = koinViewModel(parameters = { parametersOf(vagaId, inicioDaVaga) })
-                    TelaCancelarVaga(viewModel = viewModel, aoFechar = { navController.popBackStack() })
+                    val pararDeProcurar = {
+                        navController.previousBackStackEntry?.savedStateHandle?.set(Rotas.PARAR_DE_PROCURAR, vagaId)
+                        navController.popBackStack()
+                        Unit
+                    }
+                    TelaCancelarVaga(
+                        viewModel = viewModel,
+                        aoFechar = { navController.popBackStack() },
+                        aoPararDeProcurar = pararDeProcurar.takeIf { entrada.arguments?.getBoolean("podeParar") == true },
+                    )
                 }
             }
 
@@ -2087,8 +2189,8 @@ fun AppNavegacao(
                 }
             }
 
-            // O toque num push da casa: o turno é achado pelo `turno_id` no painel da casa em uso. Fora dele (aviso de outra
-            // casa), a entrada dá lugar a Minhas vagas, e o que estava embaixo fica.
+            // O toque num push da casa: o turno é achado pelo `turno_id` no painel da casa em uso e, fora dele, no das outras casas da
+            // conta (D50). A casa em uso não muda, e o que estava embaixo fica. Turno que nenhuma casa tem dá lugar a Minhas vagas.
             composable(
                 route = Rotas.TURNO_DO_CONTRATANTE_AVISO,
                 arguments = listOf(
@@ -2097,12 +2199,16 @@ fun AppNavegacao(
                 ),
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
-                    val estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty()
+                    val casaEmUso = entrada.arguments?.getString("estabelecimentoId").orEmpty()
+                    val turnoDoAviso = entrada.arguments?.getString("turnoId").orEmpty()
+                    var estabelecimentoId by rememberSaveable { mutableStateOf(casaEmUso) }
+                    var nomeDaOutraCasa by rememberSaveable { mutableStateOf<String?>(null) }
                     RotaTurnoDoContratante(
                         estabelecimentoId = estabelecimentoId,
                         vagaId = "",
                         posicaoId = "",
-                        turnoId = entrada.arguments?.getString("turnoId").orEmpty(),
+                        turnoId = turnoDoAviso,
+                        nomeDaOutraCasa = nomeDaOutraCasa,
                         buscarPainel = servicoVagas?.let { servico -> servico::painelEstabelecimento },
                         aoVoltar = { navController.popBackStack() },
                         checkinPorCodigoHabilitado = checkinPorCodigoHabilitado,
@@ -2114,10 +2220,23 @@ fun AppNavegacao(
                             navController.navigate(Rotas.avaliacaoDoContratante(turnoId, estabelecimentoId))
                         },
                         aoNaoEncontrar = {
-                            val minhasVagas = (papelDaRaiz as? PapelDaRaiz.Contratante)?.rotaDeMinhasVagas ?: Rotas.minhasVagas(estabelecimentoId)
-                            navController.navigate(minhasVagas) {
-                                popUpTo(Rotas.TURNO_DO_CONTRATANTE_AVISO) { inclusive = true }
-                                launchSingleTop = true
+                            val buscarPainel = servicoVagas?.let { servico -> servico::painelEstabelecimento }
+                            when (val casa = acharCasaDoTurno(servicoMembros, buscarPainel, turnoDoAviso, menos = estabelecimentoId)) {
+                                is CasaDoTurnoDoAviso.Achada -> {
+                                    nomeDaOutraCasa = casa.nome.takeIf { casa.id != casaEmUso }
+                                    estabelecimentoId = casa.id
+                                    null
+                                }
+                                CasaDoTurnoDoAviso.SemResposta ->
+                                    EstadoDoTurnoDaRota.Falha(TextosTurnoDoContratanteDaRota.FALHA, podeTentarDeNovo = true)
+                                CasaDoTurnoDoAviso.Nenhuma -> {
+                                    val minhasVagas = (papelDaRaiz as? PapelDaRaiz.Contratante)?.rotaDeMinhasVagas ?: Rotas.minhasVagas(casaEmUso)
+                                    navController.navigate(minhasVagas) {
+                                        popUpTo(Rotas.TURNO_DO_CONTRATANTE_AVISO) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                    null
+                                }
                             }
                         },
                     )
@@ -2162,18 +2281,6 @@ fun AppNavegacao(
                             null
                         },
                     )
-                }
-            }
-
-            if (recursoSeloHabilitado) {
-                composable(Rotas.SELO_CONFIANCA) {
-                    RotaProtegida(guardaBiometrico) {
-                        val viewModel: VerificacaoIdentidadeViewModel = koinViewModel()
-                        TelaVerificacaoDocumento(
-                            viewModel = viewModel,
-                            aoVoltar = { navController.popBackStack() },
-                        )
-                    }
                 }
             }
 
@@ -2250,6 +2357,10 @@ fun AppNavegacao(
             status = statusConectividade,
             modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
         )
+        if (abrindoPeloAviso) SinalDeAbrindoPeloAviso(Modifier.align(Alignment.BottomCenter))
+        if (avisoNaoAbriu) {
+            DialogoDeAberturaExterna(aviso = AvisoDeAberturaExterna.semRespostaAoAviso, aoFechar = { avisoNaoAbriu = false })
+        }
         avisoDeAberturaExterna?.let { aviso ->
             DialogoDeAberturaExterna(aviso = aviso, aoFechar = { avisoDeAberturaExterna = null })
         }
@@ -2269,6 +2380,21 @@ private fun duracaoDaVagaEmMinutos(inicio: Instant?, fim: Instant?): Long {
 }
 
 private const val CHAVE_VAGA_SALVA = "vaga_aberta_json"
+
+/** Chama [aoVoltar] na passagem de "sem conexão" para "conectado", só enquanto a tela está aberta. */
+@Composable
+private fun AoVoltarAInternet(status: StatusConectividade, aoVoltar: () -> Unit) {
+    val acao by rememberUpdatedState(aoVoltar)
+    var estavaSemConexao by remember { mutableStateOf(status == StatusConectividade.SEM_CONEXAO) }
+    LaunchedEffect(status) {
+        if (status == StatusConectividade.SEM_CONEXAO) {
+            estavaSemConexao = true
+        } else if (estavaSemConexao) {
+            estavaSemConexao = false
+            acao()
+        }
+    }
+}
 
 /**
  * Navega para uma rota de desfecho do detalhe levando a [VagaAbertaDto] serializada no `SavedStateHandle`

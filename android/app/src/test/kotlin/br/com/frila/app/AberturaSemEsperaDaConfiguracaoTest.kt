@@ -3,6 +3,7 @@ package br.com.frila.app
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
@@ -34,6 +35,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.AfterClass
 import org.junit.BeforeClass
@@ -60,10 +62,16 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h2400dp")
+@OptIn(ExperimentalTestApi::class)
 class AberturaSemEsperaDaConfiguracaoTest {
 
+    /**
+     * Com o dispatcher padrão da regra (`UnconfinedTestDispatcher`), o efeito que espera a resposta retoma na thread do Ktor e muda o
+     * estado da tela fora da principal ("Detected multithreaded access to SnapshotStateObserver" na CI). Este entrega o efeito à
+     * thread principal, como o app faz no aparelho.
+     */
     @get:Rule
-    val rule = createEmptyComposeRule()
+    val rule = createEmptyComposeRule(effectContext = StandardTestDispatcher())
 
     private var cena: ActivityScenario<MainActivity>? = null
 

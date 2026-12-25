@@ -51,7 +51,7 @@ public struct FrilaOpportunityItem: Identifiable, Hashable, Sendable {
         rateHourly: Int = 20,
         totalBudget: Int = 140,
         escrowVerified: Bool = true,
-        tags: [String] = ["Pagamento Garantido", "Sem Desconto de Taxa"],
+        tags: [String] = ["Pago direto pela casa", "Sem desconto de taxa"],
         imageUrl: String = "https://images.unsplash.com/photo-1554118811-1e0d58224f24",
         role: String = "",
         shiftDate: String = "Sex, 25/09",

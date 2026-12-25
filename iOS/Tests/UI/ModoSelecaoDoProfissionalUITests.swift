@@ -235,6 +235,40 @@ final class ModoSelecaoDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10))
     }
 
+    // MARK: Vaga que encerrou depois de a lista ser lida
+
+    /// O detalhe aberto pela lista confere o que o servidor diz, como o do aviso: encerrada não oferece a candidatura.
+    func testDetalheAbertoPelaListaNaoOfereceAceitarVagaEncerrada() {
+        let app = abrir("vaga-fechou-depois-da-lista")
+        let vaga = app.buttons["vaga-\(vagaID)"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 15))
+        vaga.tap()
+
+        let indisponivel = elemento("vaga-indisponivel", em: app)
+        XCTAssertTrue(indisponivel.waitForExistence(timeout: 10), "a vaga encerrada abre a explicação, e não o detalhe")
+        XCTAssertTrue(indisponivel.label.contains("Vaga encerrada"), indisponivel.label)
+        XCTAssertFalse(app.buttons["candidatar"].exists)
+
+        app.buttons["voltar-para-lista"].tap()
+        XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10))
+    }
+
+    /// `409 vaga_encerrada`: a lista do servidor ainda traz a vaga (o cenário a mantém nela), e o app já não a mostra.
+    func testVagaRecusadaComoEncerradaSaiDaListaAoVoltar() {
+        let app = abrir("vaga-encerrada")
+        let vaga = app.buttons["vaga-\(vagaID)"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 15))
+        vaga.tap()
+        let candidatar = app.buttons["candidatar"]
+        XCTAssertTrue(candidatar.waitForExistence(timeout: 10))
+        candidatar.tap()
+
+        XCTAssertTrue(elemento("resultado-vaga-encerrada", em: app).waitForExistence(timeout: 10))
+        app.buttons["voltar-para-lista"].tap()
+        XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10))
+        XCTAssertTrue(vaga.waitForNonExistence(timeout: 5), "a vaga encerrada não volta para a lista")
+    }
+
     // MARK: Critério 2: a seleção fechou sem escolha
 
     func testPushDeSelecaoEncerradaDizQueAVagaFechouSemEscolherACandidatura() {

@@ -11,8 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
 import br.com.frila.core.designsystem.componentes.DialogoConfirmarSaida
 import br.com.frila.core.designsystem.componentes.EscopoDoGrupoDeLinhas
@@ -29,7 +26,6 @@ import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeNavegacao
-import br.com.frila.core.designsystem.tema.FrilaRaios
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -80,31 +76,24 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
-import br.com.frila.core.designsystem.componentes.CampoDeTexto
 import br.com.frila.core.designsystem.componentes.CartaoFrila
-import br.com.frila.core.designsystem.componentes.ChipFrila
-import br.com.frila.core.designsystem.componentes.EstiloDoSelo
 import br.com.frila.core.designsystem.componentes.FrilaDivisoria
 import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import br.com.frila.core.designsystem.componentes.LinkFrila
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
-import br.com.frila.core.designsystem.componentes.SeloDeStatus
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import androidx.core.content.FileProvider
-import br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade
-import br.com.frila.core.dominio.modelo.VerificacaoIdentidade
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.ReputacaoDto
 import kotlin.math.roundToInt
 
 /**
  * Perfil do profissional (RF02/RF03/RF16/RF25/RN15/RNF08, UC09/UC16):
- * - RF02: Bio profissional limitada a 280 caracteres com contador e especialidades em FlowRow com ChipFrila.
  * - Reputação sempre com denominador (RN08), nunca uma média sem contexto (RN07).
  * - Logout e exclusão de conta locais primeiro (RN15) — a sessão só é limpa depois da confirmação
  *   (logout) ou do sucesso da Edge Function (exclusão), nunca antes.
@@ -141,10 +130,11 @@ fun TelaPerfil(
     /** Refaz o perfil e as casas. Sem ele, "Tentar novamente" refaz só o perfil. */
     aoTentarNovamente: (() -> Unit)? = null,
     /**
-     * Chamada direta, lado do profissional (contrato 0.2.88): nulo esconde o atalho "Preferências de chamadas". O
-     * chamador só informa com `recursos.chamada_direta` ligado (RN46) e para quem é profissional.
+     * Chamada direta, lado do profissional (contrato 0.2.88): nulo esconde os atalhos "Preferências de chamadas" e
+     * "Chamadas recebidas". O chamador só informa com `recursos.chamada_direta` ligado (RN46) e para quem é profissional.
      */
     aoAbrirChamadasDiretas: (() -> Unit)? = null,
+    aoAbrirChamadasRecebidas: (() -> Unit)? = null,
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
@@ -166,15 +156,6 @@ fun TelaPerfil(
      * O erro e a tentativa novamente continuam visíveis; esta flag nunca transforma falha em sucesso.
      */
     manterAtalhosDeContratanteNoErro: Boolean = false,
-    /**
-     * Trava do selo (RN14): desligada por padrão até a moderação e os termos serem validados pelos
-     * sócios. Desligada, badge e convite não aparecem, qualquer que seja o estado recebido.
-     */
-    recursoSeloHabilitado: Boolean = false,
-    /** Selo "Identidade Verificada" (RN14): estado já lido pelo chamador; nulo esconde o bloco. */
-    verificacaoIdentidade: VerificacaoIdentidade? = null,
-    podeSolicitarSelo: Boolean = false,
-    aoAbrirSelo: () -> Unit = {},
     /**
      * C0-11 (decisão de 16/11/2026: o Android fica só com o que o iOS tem). O iOS não tem desbloqueio por
      * biometria: desligado, o interruptor não aparece. Desligar a entrada, sem apagar o código.
@@ -342,17 +323,6 @@ fun TelaPerfil(
                             contexto.startActivity(Intent.createChooser(intent, TextosRelatorioDosTurnos.COMPARTILHAR))
                         }
                     },
-                    bio = estado.bio,
-                    bioEmEdicao = estado.bioEmEdicao,
-                    estaEditandoBio = estado.estaEditandoBio,
-                    caracteresRestantesBio = estado.caracteresRestantesBio,
-                    especialidadesDisponiveis = estado.especialidadesDisponiveis,
-                    especialidadesSelecionadas = estado.especialidadesSelecionadas,
-                    aoIniciarEdicaoBio = viewModel::iniciarEdicaoBio,
-                    aoAtualizarBioEmEdicao = viewModel::atualizarBioEmEdicao,
-                    aoSalvarBio = viewModel::salvarBio,
-                    aoCancelarEdicaoBio = viewModel::cancelarEdicaoBio,
-                    aoAlternarEspecialidade = viewModel::alternarEspecialidade,
                     aoDeslogar = {
                         viewModel.aoDeslogar()
                         aoDeslogar()
@@ -376,6 +346,7 @@ fun TelaPerfil(
                     aoMinhasVagas = aoMinhasVagas,
                     aoCadastrarEstabelecimento = aoCadastrarEstabelecimento,
                     aoAbrirChamadasDiretas = aoAbrirChamadasDiretas,
+                    aoAbrirChamadasRecebidas = aoAbrirChamadasRecebidas,
                     aoAbrirApresentacao = aoAbrirApresentacao,
                     aoAbrirFotoDePerfil = aoAbrirFotoDePerfil,
                     aoAbrirPontoBase = aoAbrirPontoBase,
@@ -383,9 +354,6 @@ fun TelaPerfil(
                     aoAbrirHistoricoTurnos = aoAbrirHistoricoTurnos,
                     aoAbrirPorQueReceboVagas = aoAbrirPorQueReceboVagas,
                     aoEncontrarProfissional = aoEncontrarProfissional,
-                    verificacaoIdentidade = verificacaoIdentidade.takeIf { recursoSeloHabilitado },
-                    podeSolicitarSelo = podeSolicitarSelo && recursoSeloHabilitado,
-                    aoAbrirSelo = aoAbrirSelo,
                     relatoriosDeFalhasAtivados = relatoriosDeFalhasAtivados,
                     aoAlternarRelatoriosDeFalhas = aoAlternarRelatoriosDeFalhas,
                     modifier = Modifier.weight(1f),
@@ -447,17 +415,6 @@ private fun ConteudoDoPerfil(
     reputacao: ReputacaoDto?,
     resumoFinanceiro: ResumoFinanceiroPerfil?,
     aoExportarExtrato: () -> Unit,
-    bio: String,
-    bioEmEdicao: String,
-    estaEditandoBio: Boolean,
-    caracteresRestantesBio: Int,
-    especialidadesDisponiveis: List<String>,
-    especialidadesSelecionadas: Set<String>,
-    aoIniciarEdicaoBio: () -> Unit,
-    aoAtualizarBioEmEdicao: (String) -> Unit,
-    aoSalvarBio: () -> Unit,
-    aoCancelarEdicaoBio: () -> Unit,
-    aoAlternarEspecialidade: (String) -> Unit,
     aoDeslogar: () -> Unit,
     aoAbrirExclusao: () -> Unit,
     biometriaAtivada: Boolean,
@@ -478,6 +435,7 @@ private fun ConteudoDoPerfil(
     aoMinhasVagas: (() -> Unit)? = null,
     aoCadastrarEstabelecimento: (() -> Unit)? = null,
     aoAbrirChamadasDiretas: (() -> Unit)? = null,
+    aoAbrirChamadasRecebidas: (() -> Unit)? = null,
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
@@ -487,9 +445,6 @@ private fun ConteudoDoPerfil(
     aoAbrirHistoricoTurnos: (() -> Unit)? = null,
     aoAbrirPorQueReceboVagas: (() -> Unit)? = null,
     aoEncontrarProfissional: (() -> Unit)? = null,
-    verificacaoIdentidade: VerificacaoIdentidade? = null,
-    podeSolicitarSelo: Boolean = false,
-    aoAbrirSelo: () -> Unit = {},
     atalhosExtras: List<AtalhoDaConta> = emptyList(),
     itemExportarDados: @Composable () -> Unit = {},
     relatoriosDeFalhasAtivados: Boolean = false,
@@ -513,24 +468,8 @@ private fun ConteudoDoPerfil(
         // E-mail da conta com copiar; editar o contato fica de fora.
         BlocoDeContato(email = email, aoCopiar = aoCopiarContato)
         BlocoDeReputacao(reputacao)
-        BlocoDeSeloConfianca(verificacaoIdentidade, podeSolicitarSelo, aoAbrirSelo)
         // C0-11: o iOS não tem; só aparece com a trava ligada, que nada no app liga.
         if (mostrarRemuneracoes) BlocoDeRemuneracoes(resumoFinanceiro, aoExportarExtrato)
-        BlocoDeBioProfissional(
-            bio = bio,
-            bioEmEdicao = bioEmEdicao,
-            estaEditandoBio = estaEditandoBio,
-            caracteresRestantes = caracteresRestantesBio,
-            aoIniciarEdicao = aoIniciarEdicaoBio,
-            aoAtualizarBio = aoAtualizarBioEmEdicao,
-            aoSalvar = aoSalvarBio,
-            aoCancelar = aoCancelarEdicaoBio,
-        )
-        BlocoDeEspecialidades(
-            especialidades = especialidadesDisponiveis,
-            selecionadas = especialidadesSelecionadas,
-            aoAlternar = aoAlternarEspecialidade,
-        )
         BlocoDeFuncoes(funcoes)
         BlocoDeNotificacoes(
             urgenciaAtivada = notificacaoUrgenciaAtivada,
@@ -554,6 +493,7 @@ private fun ConteudoDoPerfil(
             aoMinhasVagas = aoMinhasVagas,
             aoCadastrarEstabelecimento = aoCadastrarEstabelecimento,
             aoAbrirChamadasDiretas = aoAbrirChamadasDiretas,
+            aoAbrirChamadasRecebidas = aoAbrirChamadasRecebidas,
             aoAbrirApresentacao = aoAbrirApresentacao,
             aoAbrirFotoDePerfil = aoAbrirFotoDePerfil,
             aoAbrirPontoBase = aoAbrirPontoBase,
@@ -838,52 +778,6 @@ private fun BlocoDeReputacao(reputacao: ReputacaoDto?) {
     }
 }
 
-/**
- * Selo voluntário "Identidade Verificada" (RN14). Aprovada: selo discreto. Em análise: só o aviso.
- * Elegível (nunca verificou, exigência aberta ou rejeitada): convite para obter o selo. Sem estado
- * (ainda não lido ou falhou): nada, o perfil não depende dele.
- */
-@Composable
-private fun BlocoDeSeloConfianca(
-    verificacao: VerificacaoIdentidade?,
-    podeSolicitar: Boolean,
-    aoAbrirSelo: () -> Unit,
-) {
-    if (verificacao == null) return
-    when {
-        verificacao.status == StatusVerificacaoIdentidade.APROVADA -> SeloDeStatus(
-            texto = "Identidade Verificada",
-            estilo = EstiloDoSelo.CONFIRMADO,
-            modifier = Modifier.testTag("selo-identidade-verificada"),
-        )
-        verificacao.status == StatusVerificacaoIdentidade.EM_ANALISE -> SeloDeStatus(
-            texto = "Verificação de identidade em análise",
-            estilo = EstiloDoSelo.CONTORNO,
-            modifier = Modifier.testTag("selo-em-analise"),
-        )
-        podeSolicitar -> CartaoFrila(modifier = Modifier.fillMaxWidth().testTag("selo-convite")) {
-            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                Text(
-                    text = "Selo de confiança",
-                    style = FrilaTipo.nome,
-                    color = FrilaTema.cores.tinta,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = "Verifique sua identidade, se quiser, e mostre o selo \"Identidade Verificada\" no seu perfil.",
-                    style = FrilaTipo.corpo,
-                    color = FrilaTema.cores.tinta,
-                )
-                BotaoSecundario(
-                    texto = "Obter selo de confiança",
-                    aoClicar = aoAbrirSelo,
-                    modifier = Modifier.fillMaxWidth().testTag("selo-obter"),
-                )
-            }
-        }
-    }
-}
-
 private fun formatarTaxa(taxa: Double?): String =
     if (taxa == null) "Sem histórico" else "${(taxa * 100).roundToInt()}%"
 
@@ -927,96 +821,6 @@ private fun BlocoDeRemuneracoes(resumo: ResumoFinanceiroPerfil?, aoExportarExtra
                         modifier = Modifier.padding(top = FrilaEspacamento.item),
                     )
                 }
-            }
-        }
-    }
-}
-
-/**
- * RF02: Biografia profissional com limite estrito de 280 caracteres e contador acessível. Edição no lugar: "Editar"
- * troca o texto pelo campo, e "Salvar"/"Cancelar" aparecem só enquanto se edita.
- */
-@Composable
-private fun BlocoDeBioProfissional(
-    bio: String,
-    bioEmEdicao: String,
-    estaEditandoBio: Boolean,
-    caracteresRestantes: Int,
-    aoIniciarEdicao: () -> Unit,
-    aoAtualizarBio: (String) -> Unit,
-    aoSalvar: () -> Unit,
-    aoCancelar: () -> Unit,
-) {
-    val cores = FrilaTema.cores
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-        if (estaEditandoBio) {
-            CampoDeTexto(
-                valor = bioEmEdicao,
-                aoMudar = aoAtualizarBio,
-                rotulo = "Biografia profissional",
-                dica = "Ex.: Bartender com 5 anos de experiência em coquetelaria e grandes eventos no DF.",
-                apoio = "$caracteresRestantes caracteres restantes",
-                umaLinha = false,
-                linhasMinimas = 3,
-                modifier = Modifier.semantics {
-                    contentDescription = "Campo de edição da biografia profissional. Limite de 280 caracteres."
-                },
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = FrilaEspacamento.item),
-                horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
-            ) {
-                BotaoPrimario(texto = "Salvar", aoClicar = aoSalvar, modifier = Modifier.weight(1f))
-                BotaoSecundario(texto = "Cancelar", aoClicar = aoCancelar, modifier = Modifier.weight(1f))
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RotuloDeGrupo("Biografia profissional", modifier = Modifier.weight(1f).padding(end = FrilaEspacamento.item))
-                LinkFrila(texto = if (bio.isBlank()) "Adicionar" else "Editar", aoClicar = aoIniciarEdicao)
-            }
-            CartaoFrila(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = bio.ifBlank { "Nenhuma biografia cadastrada ainda. Apresente sua trajetória aos estabelecimentos." },
-                    style = FrilaTipo.corpo,
-                    color = if (bio.isBlank()) cores.tintaSuave else cores.tinta,
-                )
-            }
-        }
-    }
-}
-
-/** RF02: seleção de especialidades em chips (seleção múltipla), com a escolha dita ao leitor de tela. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BlocoDeEspecialidades(
-    especialidades: List<String>,
-    selecionadas: Set<String>,
-    aoAlternar: (String) -> Unit,
-) {
-    SecaoDoPerfil("Especialidades") {
-        Text(
-            text = "Destaque suas habilidades para estabelecimentos parceiros:",
-            style = FrilaTipo.apoio,
-            color = FrilaTema.cores.tintaSuave,
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
-        ) {
-            especialidades.forEach { especialidade ->
-                val selecionada = selecionadas.contains(especialidade)
-                ChipFrila(
-                    texto = especialidade,
-                    selecionado = selecionada,
-                    aoClicar = { aoAlternar(especialidade) },
-                    modifier = Modifier.semantics {
-                        stateDescription = if (selecionada) "selecionada" else "não selecionada"
-                    },
-                )
             }
         }
     }
@@ -1105,7 +909,7 @@ private fun AcoesDeEncerrarConta(
             text = LEGENDA_EXCLUIR_CONTA,
             style = FrilaTipo.apoio,
             color = FrilaTema.cores.tintaSuave,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.item).testTag("perfil-excluir-conta-legenda"),
+            modifier = Modifier.fillMaxWidth().testTag("perfil-excluir-conta-legenda"),
         )
     }
 
@@ -1162,6 +966,7 @@ private fun BlocoDeConta(
     aoMinhasVagas: (() -> Unit)? = null,
     aoCadastrarEstabelecimento: (() -> Unit)? = null,
     aoAbrirChamadasDiretas: (() -> Unit)? = null,
+    aoAbrirChamadasRecebidas: (() -> Unit)? = null,
     /** L1-7c: atalhos do profissional para "Apresentação e regiões" e "Foto de perfil". Nulo esconde o atalho (chaves `perfil_rico` e `foto_de_perfil`). */
     aoAbrirApresentacao: (() -> Unit)? = null,
     aoAbrirFotoDePerfil: (() -> Unit)? = null,
@@ -1224,6 +1029,9 @@ private fun BlocoDeConta(
                 }
                 if (aoAbrirFotoDePerfil != null) {
                     linha { FrilaLinhaDeNavegacao(TextosDaFotoDePerfil.TITULO, aoAbrirFotoDePerfil, Modifier.testTag("perfil-foto")) }
+                }
+                if (aoAbrirChamadasRecebidas != null) {
+                    linha { FrilaLinhaDeNavegacao("Chamadas recebidas", aoAbrirChamadasRecebidas, Modifier.testTag("perfil-chamadas-recebidas")) }
                 }
                 if (aoAbrirChamadasDiretas != null) {
                     linha { FrilaLinhaDeNavegacao("Preferências de chamadas", aoAbrirChamadasDiretas, Modifier.testTag("perfil-chamadas-diretas")) }
@@ -1344,7 +1152,7 @@ private fun Erro(
                     }
                 }
             }
-            itemExportarDados()
+            FrilaGrupoDeLinhas { linha { itemExportarDados() } }
             // Sair e excluir não dependem do perfil: sem estes dois, uma conta em erro (casa sem rede, por exemplo) ficava presa.
             AcoesDeEncerrarConta(aoDeslogar = aoDeslogar, aoAbrirExclusao = aoAbrirExclusao, sairDeTodos = sairDeTodos)
         }

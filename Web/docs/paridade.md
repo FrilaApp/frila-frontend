@@ -30,7 +30,7 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 1.8 | Aviso para sair do navegador embutido de rede social | — | | 4 |
 | 1.9 | Instalar na tela de início (PWA), com guia no iPhone | — | | 4 |
 | 1.10 | Casca mínima sem internet (abre e avisa que está sem conexão) | — | | 4 |
-| 1.11 | Passeio guiado na primeira vez | — | esperando a tela (Fabrício) e os textos (CMO) | 5 |
+| 1.11 | Passeio guiado na primeira vez | — | esperando a tela e os textos | 5 |
 
 ## 2. Acesso e conta
 
@@ -59,7 +59,7 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 3.4 | Lista das vagas por situação e detalhe da vaga | `painel_estabelecimento`, `detalhe_vaga` | | 2C |
 | 3.5 | Ver candidatos e escolher | `candidatos_da_vaga`, `escolher_candidato` | | 2C |
 | 3.6 | Repetir uma vaga (duplicar, republicar o que sobrou) | `republicar_vaga`, `republicar_posicoes_restantes` | | 2C |
-| 3.7 | Cancelar vaga | `cancelar_vaga` | | 2C |
+| 3.7 | Cancelar vaga e parar de procurar gente | `cancelar_vaga`, `parar_de_procurar` | parar de procurar fica atrás da chave `PARAR_DE_PROCURAR` (ligada no dev e no Prod) | 2C |
 | 3.8 | Buscar profissionais e chamar direto | `buscar_profissionais`, `chamar_profissional`, `minhas_chamadas`, `detalhe_chamada`, `cancelar_chamada`, `publicar_a_partir_da_chamada` | | 2C |
 | 3.9 | Guardar quem já trabalhou bem | `equipe_de_confianca`, `incluir_na_equipe`, `remover_da_equipe` | | 2C |
 | 3.10 | Ver o perfil de um profissional | `perfil_publico`, `ler-midia` | | 2C |
@@ -72,7 +72,7 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 3.17 | Relatório dos turnos para baixar | `exportar-turnos` | | 5 |
 | 3.18 | Denunciar e bloquear | `denunciar`, `bloquear`, `listar_bloqueios`, `desbloquear` | o aviso do turno confirmado e o cancelamento de um profissional só (`cancelar_posicao`, na tela do turno) ficam atrás da chave `AVISO_BLOQUEIO_COM_TURNO` (só no dev) | 2C |
 | 3.19 | Mapa com quem está a caminho | `avisar_a_caminho` (sem posição ao vivo) | decisão de produto e contrato | D |
-| 3.20 | Ver numa lista só quem já trabalhou na casa | `meus_turnos`, `equipe_de_confianca`, `listar_bloqueios` (a web soma) | atrás da chave `PROFISSIONAIS_DA_CASA` (só no dev) | 2C |
+| 3.20 | Ver numa lista só quem já trabalhou na casa | `meus_turnos`, `equipe_de_confianca`, `listar_bloqueios` (a web soma) | atrás da chave `PROFISSIONAIS_DA_CASA` (ligada no dev e no Prod) | 2C |
 
 ## 4. Profissional
 

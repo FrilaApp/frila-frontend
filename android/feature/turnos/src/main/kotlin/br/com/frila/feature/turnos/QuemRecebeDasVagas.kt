@@ -1,6 +1,8 @@
 package br.com.frila.feature.turnos
 
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.regra.nomeNaTela
+import br.com.frila.core.dominio.regra.semMarca
 import br.com.frila.core.rede.ErroDaApi
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -22,13 +24,13 @@ import kotlinx.coroutines.CompletableDeferred
 class QuemRecebeDasVagas(private val ler: suspend (vagaId: String) -> DetalheDoLocal) {
 
     /** O que o `detalhe_vaga` diz do local e que o cartão do turno mostra: o responsável (`responsavel_local`) e as observações da casa. */
-    class DetalheDoLocal(val responsavel: String?, val observacoes: String? = null)
+    class DetalheDoLocal(val responsavel: String?, val observacoes: String? = null, /** `null` se o endereço não foi liberado. */ val endereco: String? = null)
 
     /**
      * O que se sabe de uma vaga: o responsável e as observações, `null` quando a vaga não tem (em branco, ou o servidor não a mostra a este
      * profissional). Vêm da mesma leitura do `detalhe_vaga`: as observações (fatia 2) não custam uma leitura a mais.
      */
-    class Lido(val valor: String?, val observacoes: String? = null)
+    class Lido(val valor: String?, val observacoes: String? = null, val endereco: String? = null)
 
     private val guardados = ConcurrentHashMap<String, Lido>()
     private val emVoo = ConcurrentHashMap<String, CompletableDeferred<Lido?>>()
@@ -47,7 +49,11 @@ class QuemRecebeDasVagas(private val ler: suspend (vagaId: String) -> DetalheDoL
         try {
             resultado = try {
                 val detalhe = ler(vagaId)
-                Lido(detalhe.responsavel?.trim()?.takeIf { it.isNotEmpty() }, detalhe.observacoes?.trim()?.takeIf { it.isNotEmpty() })
+                Lido(
+                    detalhe.responsavel?.trim()?.takeIf { it.isNotEmpty() }?.let(::nomeNaTela),
+                    semMarca(detalhe.observacoes)?.trim()?.takeIf { it.isNotEmpty() },
+                    detalhe.endereco?.trim()?.takeIf { it.isNotEmpty() },
+                )
             } catch (cancelada: CancellationException) {
                 throw cancelada
             } catch (erro: ErroDaApi) {

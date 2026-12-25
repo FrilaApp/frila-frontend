@@ -21,6 +21,11 @@ struct ChamadaDiretaTests {
         return (api, model)
     }
 
+    @Test("A chamada recebida diz que o pagamento é direto entre as partes, fora do Frila")
+    func avisoDePagamentoDaChamadaRecebida() {
+        #expect(TextosChamadaDireta.avisoSeguranca == "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.")
+    }
+
     @Test("Sem confirmar o total, nenhuma chamada é enviada; a alteração do valor pede nova confirmação")
     func totalExplicito() async throws {
         let (api, model) = try await preparar()

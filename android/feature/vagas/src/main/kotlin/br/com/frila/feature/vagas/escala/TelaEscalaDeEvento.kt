@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
+import br.com.frila.core.designsystem.componentes.FrilaSeletorDeDataDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,11 +50,14 @@ import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.regra.ValorParaComparar
 import br.com.frila.feature.vagas.publicacao.BarraDeTopoDoFormulario
 import br.com.frila.feature.vagas.publicacao.CampoDeSelecao
 import br.com.frila.feature.vagas.publicacao.FUSO_DA_VAGA
 import br.com.frila.feature.vagas.publicacao.ModoDaVaga
+import br.com.frila.feature.vagas.publicacao.ParaComparar
 import br.com.frila.feature.vagas.publicacao.SeletorDeInstante
+import br.com.frila.feature.vagas.publicacao.AvisoDasObservacoes
 import br.com.frila.feature.vagas.publicacao.TextosPublicarVaga
 import br.com.frila.feature.vagas.publicacao.avisoValorDiaria
 import br.com.frila.feature.vagas.publicacao.formatarDataEHora
@@ -87,6 +88,8 @@ data class AcoesEscala(
     val aoVoltar: () -> Unit = {},
     /** Depois de publicada: sai da tela para a lista de vagas. */
     val aoConcluir: () -> Unit = {},
+    /** Abre a convenção coletiva no navegador ("Ver a fonte"). */
+    val aoAbrirFonte: (String) -> Unit = {},
 )
 
 /** Liga o [EscalaDeEventoViewModel] ao [ConteudoEscalaDeEvento]. */
@@ -96,9 +99,14 @@ fun TelaEscalaDeEvento(
     aoConcluir: () -> Unit,
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
+    aoAbrirFonte: (String) -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsState()
-    LaunchedEffect(Unit) { viewModel.carregarFuncoes() }
+    val tabelaParaComparar by viewModel.paraComparar.tabela.collectAsState()
+    LaunchedEffect(Unit) {
+        viewModel.carregarFuncoes()
+        viewModel.paraComparar.carregar()
+    }
     ConteudoEscalaDeEvento(
         estado = estado,
         enderecoDoEvento = viewModel.enderecoDoEvento,
@@ -123,8 +131,10 @@ fun TelaEscalaDeEvento(
             aoPublicar = { viewModel.publicar() },
             aoVoltar = aoVoltar,
             aoConcluir = aoConcluir,
+            aoAbrirFonte = aoAbrirFonte,
         ),
         modifier = modifier,
+        tabelaParaComparar = tabelaParaComparar,
     )
 }
 
@@ -141,6 +151,8 @@ fun ConteudoEscalaDeEvento(
     enderecoDoEvento: String,
     acoes: AcoesEscala,
     modifier: Modifier = Modifier,
+    /** A tabela da convenção coletiva, para o bloco "Para comparar" de cada vaga; vazia, a tela não muda. */
+    tabelaParaComparar: List<ValorParaComparar> = emptyList(),
 ) {
     val cores = FrilaTema.cores
     // Qual vaga está escolhendo a função na folha; o id da vaga sobrevive à rotação.
@@ -242,6 +254,7 @@ fun ConteudoEscalaDeEvento(
                     item = item,
                     estado = estado,
                     acoes = acoes,
+                    tabelaParaComparar = tabelaParaComparar,
                     aoEscolherFuncao = { escolhendoFuncaoDe = item.id },
                 )
             }
@@ -324,6 +337,7 @@ private fun CartaoDaVaga(
     item: ItemDaEscala,
     estado: EstadoEscalaDeEvento,
     acoes: AcoesEscala,
+    tabelaParaComparar: List<ValorParaComparar>,
     aoEscolherFuncao: () -> Unit,
 ) {
     val cores = FrilaTema.cores
@@ -419,6 +433,7 @@ private fun CartaoDaVaga(
                 avisoValorDiaria(item.valorCentavos)?.let { aviso ->
                     Text(text = aviso, style = FrilaTipo.apoio, color = cores.tintaSuave)
                 }
+                ParaComparar(tabelaParaComparar, item.funcaoId, item.inicio, item.fim, acoes.aoAbrirFonte)
             }
             CampoDeTexto(
                 valor = item.posicoes,
@@ -474,6 +489,7 @@ private fun CartaoDaVaga(
                     erro = erros[CampoDoItem.TRAJE],
                     habilitado = estado.podeEditar,
                 )
+                AvisoDasObservacoes()
                 CampoDeTexto(
                     valor = item.observacoes,
                     aoMudar = { acoes.aoEditarObservacoes(id, it) },
@@ -528,25 +544,18 @@ private fun ConfirmacaoDaEscala(vagas: Int, aoConcluir: () -> Unit, modifier: Mo
     }
 }
 
-/** O dia do evento no seletor nativo do Material 3. */
+/** O dia do evento no seletor de data do design system. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeletorDeDia(dia: LocalDate, aoEscolher: (LocalDate) -> Unit, aoFechar: () -> Unit) {
-    val estadoDoSeletor = rememberDatePickerState(initialSelectedDateMillis = dia.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    DatePickerDialog(
-        onDismissRequest = aoFechar,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val escolhido = estadoDoSeletor.selectedDateMillis
-                    if (escolhido == null) aoFechar() else aoEscolher(Instant.ofEpochMilli(escolhido).atZone(ZoneOffset.UTC).toLocalDate())
-                },
-            ) { Text(TextosPublicarVaga.CONFIRMAR) }
-        },
-        dismissButton = { TextButton(onClick = aoFechar) { Text(TextosPublicarVaga.CANCELAR) } },
-    ) {
-        DatePicker(state = estadoDoSeletor, title = { Text(TextosEscala.DATA_DO_EVENTO, modifier = Modifier.padding(FrilaEspacamento.bloco)) })
-    }
+    FrilaSeletorDeDataDialog(
+        dataInicialUtcMs = dia.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        aoConfirmar = { aoEscolher(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) },
+        aoFechar = aoFechar,
+        textoDeConfirmar = TextosPublicarVaga.CONFIRMAR,
+        textoDeCancelar = TextosPublicarVaga.CANCELAR,
+        titulo = TextosEscala.DATA_DO_EVENTO,
+    )
 }
 
 /** "12/12/2026": o mesmo formato das datas da publicação de vaga. */

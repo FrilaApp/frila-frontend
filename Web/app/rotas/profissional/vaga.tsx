@@ -4,9 +4,10 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
 import { candidatar, listarMinhasCandidaturas, retirarCandidatura, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
-import { formatarDistancia, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { aceitaCandidatura, lerVaga } from "../../servidor/profissional/vagas";
+import { enderecoNaTela, nomeNaTela, semMarca } from "../../servidor/removido";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
 
@@ -62,12 +63,12 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       casaId: vaga.estabelecimento.id,
       periodo: formatarPeriodo(vaga.inicio_em, vaga.fim_em),
       valor: formatarValor(vaga.valor_centavos),
-      local: vaga.local,
+      local: enderecoNaTela(vaga.local),
       regiao: vaga.regiao_administrativa,
-      distancia: vaga.distancia_km === null || vaga.distancia_km === undefined ? null : formatarDistancia(vaga.distancia_km),
-      responsavel: vaga.responsavel_local,
-      traje: vaga.traje ?? null,
-      observacoes: vaga.observacoes ?? null,
+      distancia: vaga.distancia_km === null || vaga.distancia_km === undefined ? null : formatarDistanciaDaVaga(vaga.distancia_km, vaga.endereco_liberado),
+      responsavel: nomeNaTela(vaga.responsavel_local),
+      traje: semMarca(vaga.traje),
+      observacoes: semMarca(vaga.observacoes),
       inclusos,
       modo: vaga.modo,
       posicoes: vaga.posicoes_abertas,
@@ -107,11 +108,14 @@ const AVISO_DO_ESTADO = {
   indisponivel: tv.indisponivel,
 } as const;
 
-function Linha({ rotulo, valor }: { rotulo: string; valor: string }) {
+function Linha({ rotulo, valor, ajuda }: { rotulo: string; valor: string; ajuda?: string }) {
   return (
     <>
       <dt className="font-semibold">{rotulo}</dt>
-      <dd className="mb-2">{valor}</dd>
+      <dd className="mb-2">
+        {valor}
+        {ajuda ? <span className="block text-sm text-tinta-suave">{ajuda}</span> : null}
+      </dd>
     </>
   );
 }
@@ -146,11 +150,11 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
             <Linha rotulo={t.casa} valor={vaga.casa} />
             <Linha
               rotulo={t.onde}
-              valor={[vaga.local, vaga.regiao, vaga.distancia ? tv.distanciaDaVaga.replace("{distancia}", vaga.distancia) : null]
+              valor={[vaga.local, vaga.regiao, vaga.distancia]
                 .filter(Boolean)
                 .join(" · ")}
             />
-            <Linha rotulo={t.valor} valor={vaga.valor} />
+            <Linha rotulo={t.valor} valor={vaga.valor} ajuda={t.valorIntegral} />
             <Linha rotulo={t.inclusos} valor={vaga.inclusos.length > 0 ? vaga.inclusos.join(", ") : t.nadaIncluso} />
             <Linha rotulo={t.responsavel} valor={vaga.responsavel} />
             {vaga.traje ? <Linha rotulo={t.traje} valor={vaga.traje} /> : null}

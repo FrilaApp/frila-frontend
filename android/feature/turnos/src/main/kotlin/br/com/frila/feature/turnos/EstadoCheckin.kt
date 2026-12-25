@@ -1,6 +1,8 @@
 package br.com.frila.feature.turnos
 
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
+import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
+import java.time.Instant
 
 /** Status do check-in presencial de um turno (RF13/RN06/RN22). */
 /** `NA_FILA`: sem rede, o toque ficou guardado no aparelho e sai quando a rede voltar (A6.2). */
@@ -44,6 +46,22 @@ data class EstadoCheckin(
     /** Registrar a chegada de novo, com o check-in ainda pendente: em voo, e o que dizer junto ao botão. */
     val registrandoDeNovo: Boolean = false,
     val avisoDaNovaChegada: AvisoDaNovaChegada? = null,
-)
+    /** Quando o servidor disse que a casa pode gerar o código (`codigo_disponivel`). Vale [RegraDePresenca.VALIDADE_DA_CHEGADA]. */
+    val codigoLiberadoEm: Instant? = null,
+) {
+    /** Com o código da casa liberado, a tela oferece um caminho só: digitá-lo. Vencida a chegada, registrar de novo volta. */
+    fun codigoLiberado(agora: Instant): Boolean =
+        codigoLiberadoEm != null && agora.isBefore(codigoLiberadoEm.plus(RegraDePresenca.VALIDADE_DA_CHEGADA))
+
+    /**
+     * A presença pode ter sido confirmada depois do check-in feito aqui (código aceito, ou a casa confirmou): o turno relido já vem
+     * verificado, e é ele que vale, não o "pendente" que este aparelho guardou.
+     */
+    internal fun comOServidor(turno: ItemTurno): EstadoCheckin {
+        val tipo = turno.comprovante?.tipoVerificacao
+        val verificado = tipo == TipoVerificacaoCheckin.GEOLOCALIZADO || tipo == TipoVerificacaoCheckin.MANUAL_CONFIRMADO
+        return if (verificado && status == StatusCheckin.MANUAL_PENDENTE) copy(status = StatusCheckin.OCIOSO, comprovante = null) else this
+    }
+}
 
 data class AvisoDaNovaChegada(val texto: String, val ehErro: Boolean)

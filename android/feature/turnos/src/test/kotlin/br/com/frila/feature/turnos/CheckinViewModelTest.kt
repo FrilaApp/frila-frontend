@@ -665,4 +665,38 @@ class CheckinViewModelTest {
             assertEquals(mensagem, viewModel.estado.value.mensagemErro, codigo)
         }
     }
+
+    // ---- O código da casa liberado ou não (`codigo_disponivel`) ----
+
+    private fun respostaDoCodigo(disponivel: Boolean) = resultadoJson("manual", "pendente", distanciaM = "20")
+        .replace("\"distancia_m\": 20", "\"distancia_m\": 20, \"codigo_exigido\": true, \"codigo_disponivel\": $disponivel")
+
+    @Test
+    fun `o codigo liberado vale 15 minutos, como no servidor`() = runBlocking {
+        var agora = java.time.Instant.parse("2026-11-01T21:05:00Z")
+        val vm = CheckinViewModel(
+            turnoId = turnoId, coordenadaDaVaga = coordenadaDaVaga, servicoTurnos = servicoComResposta(respostaDoCodigo(true)),
+            provedorDeLocalizacao = provedorComPermissaoEGps(coordenadaDaVaga), instanteAtual = { agora },
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        assertEquals(false, vm.codigoDaCasaLiberado())
+
+        vm.fazerCheckin().join()
+        assertTrue(vm.codigoDaCasaLiberado())
+        agora = agora.plusSeconds(899)
+        assertTrue(vm.codigoDaCasaLiberado())
+        agora = agora.plusSeconds(1)
+        assertEquals(false, vm.codigoDaCasaLiberado())
+    }
+
+    @Test
+    fun `nova chegada que nao libera o codigo nao manda digitar o codigo`() = runBlocking {
+        val vm = criarViewModel(provedorComPermissaoEGps(coordenadaDaVaga), servicoComResposta(respostaDoCodigo(false)))
+        vm.prosseguirCheckinManual().join()
+
+        vm.registrarChegadaDeNovo().join()
+
+        assertEquals(TextosCheckin.NOVA_CHEGADA_SEM_CODIGO, vm.estado.value.avisoDaNovaChegada!!.texto)
+        assertEquals(false, vm.codigoDaCasaLiberado())
+    }
 }
