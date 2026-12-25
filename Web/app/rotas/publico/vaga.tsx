@@ -1,10 +1,13 @@
 import { env } from "cloudflare:workers";
-import { data, Link } from "react-router";
+import { data, Link, redirect } from "react-router";
 
 import { contextoDaSessao } from "../../contexto";
 import { ambienteDoSupabase } from "../../servidor/ambiente";
 import { criarApi } from "../../servidor/api";
+import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import type { SessaoAtual } from "../../servidor/sessao";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { dadosEstruturados, lerVagaPublica, podeIndexar, vagaEncerrada, vagaRemovida } from "../../servidor/vaga-publica";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
@@ -15,15 +18,32 @@ const t = textos.vagaPublica;
  * A vaga pelo link, sem login. Lida SEM o token de quem entrou (só a chave publicável). Fora do índice dos
  * buscadores até VAGA_PUBLICA_NO_INDICE = "1" (portão: as frases da Política, seção 4, item 1, e seção 2).
  */
+async function redirecionarSeTemTurno(sessao: SessaoAtual, vagaId: string) {
+  const meus = await listarMeusTurnos(apiDoUsuario(sessao));
+  if (meus.estado !== "ok") return;
+  const nesta = meus.turnos.filter((turno) => turno.vaga.id === vagaId);
+  const turno = nesta.find(({ estado }) => estado === "confirmada") ?? nesta.find(({ estado }) => estado === "cumprida") ?? nesta[0];
+  if (turno) throw redirect(`/turnos/${turno.id}`);
+}
+
 export async function loader({ context, params }: Route.LoaderArgs) {
   const ambiente = ambienteDoSupabase(env);
   const leitura = await lerVagaPublica(ambiente ? criarApi(ambiente) : null, params.vagaId);
-  const entrou = context.get(contextoDaSessao) !== null;
-  if (leitura.estado === "nao_encontrada") return data({ estado: "nao_encontrada" as const, vaga: null, entrou }, { status: 404 });
+  const sessao = context.get(contextoDaSessao);
+  const entrou = sessao !== null;
+  if (leitura.estado === "nao_encontrada") {
+    if (sessao) await redirecionarSeTemTurno(sessao, params.vagaId);
+    return data({ estado: "nao_encontrada" as const, vaga: null, entrou }, { status: 404 });
+  }
   if (leitura.estado !== "ok") return { estado: "indisponivel" as const, vaga: null, entrou };
   const v = leitura.vaga;
   // Cancelada, encerrada ou já começada: 410, para o buscador tirar o link (e quem chega vê que não está mais disponível).
-  if (vagaRemovida(v)) return data({ estado: "removida" as const, vaga: null, entrou }, { status: 410 });
+  if (vagaRemovida(v)) {
+    if (sessao) await redirecionarSeTemTurno(sessao, params.vagaId);
+    return data({ estado: "removida" as const, vaga: null, entrou }, { status: 410 });
+  }
+  const encerrada = vagaEncerrada(v);
+  if (encerrada && sessao) await redirecionarSeTemTurno(sessao, params.vagaId);
   const inclusos: Array<string | null> = [
     v.inclusos.inclui_refeicao ? t.refeicao : null,
     v.inclusos.inclui_transporte ? t.transporte : null,
@@ -47,7 +67,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       // Sem nome quando o contrato manda nulo (CPF, ou vaga que não está aberta).
       casa: v.estabelecimento_nome,
       inclusos: inclusos.filter((item): item is string => item !== null),
-      encerrada: vagaEncerrada(v),
+      encerrada,
       indexar,
     },
   };

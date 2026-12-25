@@ -226,12 +226,13 @@ describe("service worker: o toque no aviso", () => {
     return abertas[0];
   };
 
-  it("abre a página do aviso (que exige sessão), só com id no formato certo", async () => {
-    expect(await tocar({ tipo: "chamada_direta", chamada_id: ID })).toBe(`/app/chamadas/${ID}`);
-    expect(await tocar({ tipo: "vaga", vaga_id: ID })).toBe(`/app/vagas/${ID}`);
-    expect(await tocar({ tipo: "lembrete_3h", turno_id: ID })).toBe(`/app/turnos/${ID}`);
-    expect(await tocar({ tipo: "vaga", vaga_id: "../../sair" })).toBe("/app/");
-    expect(await tocar({ tipo: "suspensao" })).toBe("/app/");
+  // A tela de cada tipo, para cada papel, está em testes/destino-do-aviso.test.ts.
+  it("abre a rota de entrada (que exige sessão e escolhe a tela), só com id no formato certo", async () => {
+    expect(await tocar({ tipo: "chamada_recebida", chamada_id: ID })).toBe(`/app/aviso?tipo=chamada_recebida&chamada_id=${ID}`);
+    expect(await tocar({ tipo: "vaga", vaga_id: ID })).toBe(`/app/aviso?tipo=vaga&vaga_id=${ID}`);
+    expect(await tocar({ tipo: "vaga", vaga_id: "../../sair" })).toBe("/app/aviso?tipo=vaga");
+    expect(await tocar({ tipo: "vaga&x=1", vaga_id: ID })).toBe("/app/");
+    expect(await tocar({})).toBe("/app/");
   });
 
   it("com o Frila já aberto, leva a janela até a página do aviso", async () => {

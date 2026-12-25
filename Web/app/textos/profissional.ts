@@ -1,3 +1,6 @@
+import { semDadoDeSaude } from "./sem-dado-de-saude";
+import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
+
 /**
  * Textos do lado do profissional (vagas, candidaturas, turnos). Ligados ao catálogo em `textos.profissional`.
  * Textos de interface provisórios, até o high-fi do Fabrício.
@@ -20,6 +23,8 @@ export const profissional = {
     mais: "Ver mais vagas",
     voltarAoComeco: "Voltar às primeiras",
     distanciaDaVaga: "a {distancia}",
+    // Mesma frase do Android (DistanciaDaVaga.kt): com endereco_liberado = false (casa sem CNPJ), nunca dizer só "até X km".
+    distanciaAteCentroDaRegiao: "até {distancia} do centro da região",
     posicoes: "{n} lugar(es)",
     urgencia: "Entra quem aceitar primeiro",
     selecao: "A casa escolhe entre os candidatos",
@@ -35,6 +40,8 @@ export const profissional = {
     quando: "Quando",
     onde: "Onde",
     valor: "Valor",
+    // A mesma frase do iPhone e do Android, no mesmo lugar: mudou numa, muda nas três.
+    valorIntegral: "O valor é integral: o Frila não desconta taxa do turno.",
     casa: "Casa",
     responsavel: "Quem recebe no local",
     traje: "Traje",
@@ -48,7 +55,7 @@ export const profissional = {
     fechada: "Esta vaga não recebe mais candidaturas.",
     oculta: "Esta vaga foi tirada da lista pela Equipe Frila.",
     naoEncontradaTitulo: "Vaga não encontrada",
-    naoEncontradaCorpo: "Ela pode ter sido cancelada ou não está mais disponível para você.",
+    naoEncontradaCorpo: "Ela pode ter sido cancelada ou não está mais disponível.",
     candidatarUrgencia: "Quero este turno",
     candidatarSelecao: "Candidatar-me",
     enviando: "Enviando…",
@@ -63,7 +70,7 @@ export const profissional = {
       turno_sobreposto: "Você já tem um turno nesse horário.",
       perfil_suspenso: "A sua conta está suspensa e não pode se candidatar agora.",
       funcao_incompativel: "Esta vaga é para uma função que não está no seu perfil.",
-      nao_encontrada: "Esta vaga não está mais disponível para você.",
+      nao_encontrada: "Esta vaga não está mais disponível.",
       ja_decidida: "A casa já decidiu esta candidatura.",
       perfil_incompativel: "Esta área é de quem trabalha nos turnos. A sua conta é de contratante.",
       conta_suspensa: "A sua conta está suspensa. Fale com o suporte para saber mais.",
@@ -138,6 +145,7 @@ export const profissional = {
     motivo: "Por que você vai desistir?",
     // O motivo sai no painel da casa (contrato, `PosicaoNoPainel.cancelamento.motivo`): quem escreve precisa saber.
     quemLeOMotivo: "A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só \"motivo pessoal\" e conte o caso em",
+    semDadoDeSaude,
     denunciar: "Denunciar",
     desistir: "Desistir deste turno",
     resultado: {
@@ -146,25 +154,54 @@ export const profissional = {
       desistiu: "Você desistiu do turno.",
       desistiu_com_falta: "Você desistiu do turno. Como faltavam menos de 24 horas, contou como falta.",
       motivo_curto: "Escreva o motivo com pelo menos 3 letras.",
-      motivo_recusado: "Esse motivo não pode ser enviado. Reescreva com outras palavras.",
+      motivo_recusado: TEXTO_RECUSADO_ENVIAR,
+      // Texto exato: não mude sem pedir. A mesma recusa vale com a saída registrada sem presença confirmada.
+      presenca_confirmada:
+        "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.",
       nao_cancelavel: "Este turno não pode mais ser desistido por aqui.",
-      nao_encontrada: "Este turno não está mais disponível para você.",
+      nao_encontrada: "Este turno não está mais disponível.",
       sem_permissao: "Só quem está confirmado no turno pode fazer isso.",
       indisponivel: "Não deu para enviar agora. Tente de novo em instantes.",
     },
     presencaTitulo: "Presença",
     sobreALocalizacao: "Neste toque, a web lê a sua localização para medir a distância até o local. Vai só a distância, nunca a sua posição.",
     lendoLocalizacao: "Lendo a sua localização…",
+    cancelarLeitura: "Cancelar",
     cheguei: "Cheguei",
+    // Nada saiu: diz o motivo, o que fazer e a saída de quem já está no local com o GPS ruim.
+    chegadaNaoEnviada: {
+      longe: "O GPS indica que você está a cerca de {metros} m do endereço da vaga, e a chegada não foi enviada. Quando chegar, toque em Cheguei de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      permissao: "O Frila está sem permissão para usar a sua localização, e a chegada não foi enviada. Libere a localização no navegador e toque em Cheguei de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      sem_sinal: "Não deu para ler a sua localização, e a chegada não foi enviada. Toque em Cheguei de novo e, se o navegador perguntar, permita. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      imprecisa: "O sinal da localização está fraco demais para medir a distância, e a chegada não foi enviada. Espere um pouco e toque em Cheguei de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a chegada não foi enviada. Recarregue a página e tente de novo. Se já está no local, você também pode registrar a chegada sem localização: ela fica pendente até a casa confirmar.",
+    },
+    registrarSemLocalizacao: "Registrar sem localização",
+    novaChegadaNaoEnviada: {
+      longe: "Você está a cerca de {metros} m do local, e a chegada não foi enviada. Chegue mais perto e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+      permissao: "O Frila está sem permissão para usar a sua localização, e a chegada não foi enviada. Libere a localização no navegador e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+      sem_sinal: "Não deu para ler a sua localização, e a chegada não foi enviada. Tente de novo e, se o navegador perguntar, permita. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+      imprecisa: "O sinal da localização está fraco demais para medir a distância, e a chegada não foi enviada. Espere um pouco e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a chegada não foi enviada. Recarregue a página e tente de novo. Se já está no local, peça à casa para confirmar a sua presença e recarregue a página para ver se ela já confirmou.",
+    },
     codigo: "Código da casa",
     ajudaDoCodigo: "Os 6 números que a casa mostra na tela de presença.",
     confirmarPresenca: "Confirmar presença",
     semCodigo: "Sem localização ou sem o código? Peça à casa para confirmar a sua presença.",
     ajudaDaNovaChegada: "Tocou em Cheguei longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código.",
+    // A casa pode ter gerado o código antes do prazo, e aí ele ainda vale.
+    chegadaVencida: "Passaram 15 minutos desde a chegada. Se a casa ainda não gerou o código, registre a chegada de novo, já no local, ou peça à casa para confirmar a sua presença.",
     chegarDeNovo: "Registrar a chegada de novo",
     encerrar: "Encerrar o turno",
     regraDoEncerrar: "Registra a sua saída agora. Não dá para desfazer.",
     encerrarAgora: "Sim, encerrar agora",
+    saidaNaoEnviada: {
+      permissao: "O Frila está sem permissão para usar a sua localização, e a saída não foi enviada. Libere a localização no navegador e toque em \"Sim, encerrar agora\" de novo. Você também pode registrar a saída sem localização.",
+      sem_sinal: "Não deu para ler a sua localização, e a saída não foi enviada. Toque em \"Sim, encerrar agora\" de novo e, se o navegador perguntar, permita. Você também pode registrar a saída sem localização.",
+      imprecisa: "O sinal da localização está fraco demais para medir a distância, e a saída não foi enviada. Espere um pouco e toque em \"Sim, encerrar agora\" de novo. Você também pode registrar a saída sem localização.",
+      sem_endereco: "Não deu para carregar o endereço da vaga para medir a distância, e a saída não foi enviada. Você pode registrar a saída sem localização.",
+    },
+    registrarSaidaSemLocalizacao: "Registrar saída sem localização",
     encerrarDepois: "O turno ainda não começou. Depois do início, abra esta tela de novo para encerrar.",
     presencaConfirmada: "Presença confirmada.",
     saidaRegistrada: "Saída registrada.",
@@ -177,12 +214,13 @@ export const profissional = {
       saida_antes_do_inicio: "O turno ainda não começou. Você pode encerrar a partir do horário de início.",
       saida_fora_da_janela: "Fora do horário: a saída vale do início do turno até 1 hora depois do fim.",
       turno_cancelado: "Este turno foi cancelado.",
-      sem_localizacao: "Não deu para ler a sua localização. Libere a localização e tente de novo, ou peça à casa para confirmar a sua presença.",
+      // Não afirma a causa: pode ser a permissão, o sinal, a vaga sem ponto no mapa ou o envio sem JavaScript.
+      sem_localizacao: "Não deu para conferir a sua posição, e a presença não foi confirmada. Veja se a localização está liberada no navegador, espere um pouco e tente de novo. Se não resolver, peça à casa para confirmar a sua presença.",
       fora_do_raio: "Você ainda está longe do local. Chegue mais perto e tente de novo.",
       codigo_invalido: "Código errado ou vencido. Confira com a casa e digite de novo.",
       codigo_bloqueado: "Muitas tentativas erradas. Espere alguns minutos ou peça à casa para confirmar a sua presença.",
       checkin_pendente: "Primeiro registre a chegada.",
-      nao_encontrado: "Este turno não está mais disponível para você.",
+      nao_encontrado: "Este turno não está mais disponível.",
       sem_permissao: "Só quem está confirmado no turno pode fazer isso.",
       indisponivel: "Não deu para enviar agora. Tente de novo em instantes.",
     },
@@ -223,7 +261,7 @@ export const profissional = {
     semPerfil: "O seu perfil de profissional ainda não foi criado. Crie o perfil para continuar.",
     resultado: {
       salvo: "Perfil salvo.",
-      campo_recusado: "Esse texto não pode ser publicado. Tire telefone, e-mail, link, @ ou Pix e tente de novo.",
+      campo_recusado: TEXTO_RECUSADO_PUBLICAR,
       longo_demais: "Texto longo demais. Encurte e tente de novo.",
       recurso_desligado: "Esta parte do perfil ainda não está disponível.",
       indisponivel: "Não deu para salvar agora. Tente de novo em instantes.",
@@ -307,6 +345,8 @@ export const profissional = {
     situacao: "Situação",
     distancia: { ate_5_km: "Até 5 km do seu ponto base", de_5_a_15_km: "De 5 a 15 km do seu ponto base", mais_de_15_km: "Mais de 15 km do seu ponto base" },
     enderecoDepois: "O endereço aparece quando você aceita.",
+    // Texto exato, o mesmo dos apps (Termos, seção 6): não reescreva só aqui.
+    pagamentoDireto: "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.",
     aceitar: "Aceitar o turno",
     recusar: "Recusar",
     motivo: "Por que você vai recusar? (opcional)",
@@ -322,7 +362,7 @@ export const profissional = {
       encerrada: "Esta chamada já foi respondida ou encerrada.",
       turno_sobreposto: "Você já tem um turno nesse horário.",
       funcao_incompativel: "Esta chamada é para uma função que não está mais no seu perfil.",
-      nao_encontrada: "Esta chamada não está mais disponível para você.",
+      nao_encontrada: "Esta chamada não está mais disponível.",
       recurso_desligado: "As chamadas diretas ainda não estão ligadas na web.",
       perfil_incompativel: "Esta área é de quem trabalha nos turnos. A sua conta é de contratante.",
       conta_suspensa: "A sua conta está suspensa. Fale com o suporte para saber mais.",
@@ -335,24 +375,38 @@ export const profissional = {
     titulo: "Denunciar ou bloquear a casa",
     // Os mesmos textos do app (iOS, TextosDaSeguranca.swift).
     emergencia: "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)",
+    // Texto exato, sempre à vista antes do envio: não mude sem pedir.
+    violenciaContraAMulher: "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora.",
     ligar190: "Ligar 190 — Polícia Militar",
     ligar180: "Ligar 180 — Central de Atendimento à Mulher",
     motivo: "O que aconteceu?",
     motivos: { assedio: "Assédio", discriminacao: "Discriminação", risco_seguranca: "Risco à segurança", outro: "Outro (fraude, documento falso…)" },
     relato: "Conte o que aconteceu",
-    ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail em até 5 dias úteis.",
+    ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail.",
+    // Só sem JavaScript, quando o envio falha.
+    relatoDeNovo: "Por segurança, o relato não volta para a tela. Escreva de novo antes de enviar.",
     bloquearJunto: "Bloquear esta casa também",
     enviar: "Enviar denúncia",
     soBloquear: "Só bloquear, sem denunciar",
     sobreBloquear: "Bloquear vale na hora e nos dois sentidos: você não vê mais as vagas dela, e ela não vê você.",
     enviando: "Enviando…",
-    // "{protocolo}" é trocado pelo protocolo curto.
-    denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila responde por e-mail em até 5 dias úteis.",
+    // "{protocolo}" é trocado pelo protocolo curto; quando vem `prazo_resposta_ate`, mostra a data do servidor.
+    denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila vai analisar.",
+    denunciaEnviadaComPrazo: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila responde por e-mail até {prazo}.",
+    // A denúncia foi, e só o bloqueio falhou: vêm logo abaixo de `denunciaEnviada`. Frases finais do Design.
+    bloqueioFalhou: {
+      indisponivel: "Só o bloqueio não foi confirmado. Tente bloquear de novo.",
+      conta_suspensa: "O bloqueio não foi feito, porque a sua conta está suspensa. Fale com o suporte para saber mais.",
+      nao_encontrado: "O bloqueio não foi feito, porque esta casa não está mais disponível.",
+      sem_sessao: "O bloqueio não foi feito, porque a sua sessão acabou. Entre de novo para bloquear esta casa.",
+    },
+    // O nome do botão depois da denúncia enviada: "sem denunciar" pareceria desfazê-la.
+    bloquearDepois: "Bloquear esta casa",
     bloqueada: "Casa bloqueada.",
     alvoInvalido: "Não deu para saber qual casa denunciar. Volte e abra pela vaga ou pelo turno.",
     resultado: {
       relato_curto: "Conte com pelo menos 10 letras o que aconteceu.",
-      nao_encontrado: "Esta casa não está mais disponível para você.",
+      nao_encontrado: "Esta casa não está mais disponível.",
       conta_suspensa: "A sua conta está suspensa. Fale com o suporte para saber mais.",
       indisponivel: "Não deu para enviar agora. Tente de novo em instantes.",
     },
@@ -362,6 +416,15 @@ export const profissional = {
     desbloquear: "Desbloquear",
     desbloqueada: "Casa desbloqueada.",
     voltar: "Voltar ao início",
+    turnoMarcado: "Você tem um turno confirmado com esta casa: {periodo}. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.",
+    turnoEmAndamento: "O seu turno com esta casa já está em andamento: {periodo}. Ele continua normalmente, mesmo com o bloqueio.",
+    maisTurnos: "Outros turnos confirmados depois desses: {n}.",
+    comoCancelar:
+      "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com.",
+    verTurno: "Ver o turno de {periodo}",
+    // Quando não deu para ler os turnos a tempo.
+    talvezHajaTurno: "Se houver turno confirmado com esta casa, ele continua valendo. Veja nos seus turnos.",
+    verTurnos: "Ver os turnos",
   },
   preferencias: {
     tituloDaAba: "Preferências de chamadas · Frila",
@@ -372,6 +435,9 @@ export const profissional = {
     aceitoChamadasExplicacao: "Quem contrata pode te achar na busca e te chamar direto, sem publicar uma vaga.",
     // À parte da frase acima, que tem versão. Muda quando os avisos do navegador passarem a contar para a busca.
     semAparelho: "Por enquanto, só aparece na busca quem usa o app do Frila no iPhone, com as notificações ligadas. Usando só a web, você ainda não aparece.",
+    // A web só pede serviço e região ao criar o perfil, e quem está nesta tela já o criou.
+    semServicoComPreco: "Para aparecer na busca, falta cadastrar ao menos um serviço com preço. Com o perfil já criado, isso se faz só no app do Frila no iPhone.",
+    semRegiao: "Para aparecer na busca, falta marcar as regiões onde você atende. Com o perfil já criado, isso se faz só no app do Frila no iPhone.",
     // Os rótulos abaixo são os do iOS (TextosChamadaDireta.swift).
     deQuemJaTrabalhou: "Receber de quem já trabalhou comigo",
     deQuemJaTrabalhouSubtitulo: "Permite que contratantes onde você já realizou turnos te chamem diretamente.",

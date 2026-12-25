@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.rede.AcaoPendente
+import br.com.frila.core.rede.AcaoRecusada
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.EventoDeTelemetria
@@ -34,12 +35,17 @@ data class EstadoCancelarVaga(
     val concluida: Boolean = false,
     val erro: String? = null,
     val naFila: Boolean = false,
+    /** O início já passou: não há o que confirmar, e o [aviso] diz por quê. */
+    val jaComecou: Boolean = false,
 ) {
     /** O texto que vai ao servidor: o motivo e, se houver, o detalhe depois de dois pontos. `null` enquanto não dá para enviar. */
     val motivoCompleto: String? get() = motivo?.textoParaOServidor(detalhes)
 
-    /** Sem motivo não se cancela. Depois de uma falha dá para tentar de novo; depois de concluído, não. */
-    val podeConfirmar: Boolean get() = !enviando && !concluida && !naFila && motivoCompleto != null
+    /** O servidor não vai aceitar cancelar esta vaga: é quando vale lembrar que dá para parar de procurar. */
+    val semVolta: Boolean get() = jaComecou || erro == TextosCancelarVaga.PRESENCA_CONFIRMADA || erro == TextosCancelarVaga.VAGA_JA_FECHADA
+
+    /** Sem motivo não se cancela. Depois de uma falha dá para tentar de novo; depois de concluído ou de uma recusa sem volta, não. */
+    val podeConfirmar: Boolean get() = !enviando && !concluida && !naFila && !semVolta && motivoCompleto != null
 }
 
 /**
@@ -51,7 +57,7 @@ data class EstadoCancelarVaga(
  */
 class CancelarVagaViewModel(
     val vagaId: String,
-    inicioDaVaga: Instant?,
+    private val inicioDaVaga: Instant?,
     private val cancelar: suspend (vagaId: String, motivo: String) -> VagaCanceladaDto,
     private val relogio: () -> Instant = Instant::now,
     escopo: CoroutineScope? = null,
@@ -62,8 +68,13 @@ class CancelarVagaViewModel(
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(EstadoCancelarVaga(aviso = avisoDoCancelamento(inicioDaVaga, relogio())))
+    private val _estado = MutableStateFlow(estadoInicial())
     val estado: StateFlow<EstadoCancelarVaga> = _estado.asStateFlow()
+
+    private fun estadoInicial(): EstadoCancelarVaga {
+        val agora = relogio()
+        return EstadoCancelarVaga(aviso = avisoDoCancelamento(inicioDaVaga, agora), jaComecou = vagaJaComecou(inicioDaVaga, agora))
+    }
 
     private var contaObservada = contaAtual()
     init {
@@ -76,16 +87,18 @@ class CancelarVagaViewModel(
         val conta = contaAtual()
         if (conta != contaObservada) {
             contaObservada = conta
-            _estado.update { EstadoCancelarVaga(aviso = it.aviso) }
+            _estado.update { estadoInicial() }
         }
         if (conta == null) return
         synchronized(fila) {
             val pendente = fila.pendentes().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.alvoId == vagaId && it.contaId == conta }
-            val recusada = fila.recusadas().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.vagaId == vagaId && it.contaId == conta }
+            val recusa = fila.recusadas().lastOrNull { it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.vagaId == vagaId && it.contaId == conta }
+            val recusada = recusa != null
+            val motivoDaRecusa = recusa?.let(::textoDaRecusaDeCancelarVaga)
             _estado.update { e -> when {
                 pendente -> e.copy(naFila = true, enviando = false, erro = TextosCancelarVaga.NA_FILA)
-                recusada && e.naFila -> EstadoCancelarVaga(aviso = e.aviso, erro = TextosCancelarVaga.RECUSADA)
-                recusada -> e.copy(erro = TextosCancelarVaga.RECUSADA)
+                recusada && e.naFila -> estadoInicial().copy(erro = motivoDaRecusa)
+                recusada -> e.copy(erro = motivoDaRecusa)
                 e.naFila -> e.copy(naFila = false, concluida = true, erro = null)
                 else -> e
             } }
@@ -110,9 +123,9 @@ class CancelarVagaViewModel(
 
     val motivos: List<MotivoDeCancelamentoDaVaga> = MotivoDeCancelamentoDaVaga.entries
 
-    fun escolherMotivo(motivo: MotivoDeCancelamentoDaVaga) = _estado.update { if (it.naFila) it else it.copy(motivo = motivo, erro = null) }
+    fun escolherMotivo(motivo: MotivoDeCancelamentoDaVaga) = _estado.update { if (it.naFila || it.semVolta) it else it.copy(motivo = motivo, erro = null) }
 
-    fun mudarDetalhes(texto: String) = _estado.update { if (it.naFila) it else it.copy(detalhes = texto, erro = null) }
+    fun mudarDetalhes(texto: String) = _estado.update { if (it.naFila || it.semVolta) it else it.copy(detalhes = texto, erro = null) }
 
     /** Envia o cancelamento. `null` se não há o que enviar (sem motivo, já enviando ou já concluído). */
     fun confirmar(): Job? {
@@ -121,6 +134,11 @@ class CancelarVagaViewModel(
         val motivo = atual.motivoCompleto
         if (!atual.podeConfirmar || motivo == null) return null
         val toque = relogio()
+        // A vaga pode começar com a tela aberta: o que vale é a hora do toque.
+        if (vagaJaComecou(inicioDaVaga, toque)) {
+            _estado.update { estadoInicial() }
+            return null
+        }
         val conta = contaAtual()
         filaDeAcoes?.let { fila -> runCatching { fila.recusadas().filter {
             it.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA && it.vagaId == vagaId && it.contaId == conta
@@ -144,6 +162,8 @@ class CancelarVagaViewModel(
         val sobreOMotivo = daApi.detalhes == "motivo"
         return when (daApi.codigo) {
             CodigoErroAPI.VAGA_ENCERRADA -> TextosCancelarVaga.VAGA_JA_FECHADA
+            CodigoErroAPI.POSICAO_NAO_CANCELAVEL ->
+                if (daApi.detalhes == "presenca_confirmada") TextosCancelarVaga.PRESENCA_CONFIRMADA else TextosCancelarVaga.FALHA_GENERICA
             CodigoErroAPI.CAMPO_INVALIDO -> if (sobreOMotivo) TextosCancelarVaga.MOTIVO_RECUSADO else TextosCancelarVaga.FALHA_GENERICA
             CodigoErroAPI.CAMPO_OBRIGATORIO -> if (sobreOMotivo) TextosCancelarVaga.DETALHES_OBRIGATORIOS else TextosCancelarVaga.FALHA_GENERICA
             CodigoErroAPI.SEM_REDE -> TextosCancelarVaga.SEM_REDE
@@ -154,15 +174,24 @@ class CancelarVagaViewModel(
     }
 }
 
+internal fun vagaJaComecou(inicio: Instant?, agora: Instant): Boolean = inicio != null && !inicio.isAfter(agora)
+
+/** O que dizer do cancelamento que esperou a internet e o servidor recusou. Um texto só para a tela de cancelar e para o cartão da vaga. */
+internal fun textoDaRecusaDeCancelarVaga(recusa: AcaoRecusada): String = when {
+    recusa.presencaConfirmada -> TextosCancelarVaga.PRESENCA_CONFIRMADA
+    recusa.codigo == CodigoErroAPI.VAGA_ENCERRADA -> TextosCancelarVaga.VAGA_JA_FECHADA
+    else -> TextosCancelarVaga.RECUSADA
+}
+
 /**
  * "Faltam 5 h para o início." mais o efeito de cancelar a vaga inteira. Horas inteiras para baixo; abaixo de uma
- * hora, "menos de 1 h"; depois do início, "O turno já começou." (`TextosDoCancelamento.aviso` do iOS). Sem início
+ * hora, "menos de 1 h"; depois do início, que a vaga não pode mais ser cancelada. Sem início
  * legível, só o efeito.
  */
 internal fun avisoDoCancelamento(inicio: Instant?, agora: Instant): String {
     if (inicio == null) return TextosCancelarVaga.EFEITO
     val antecedencia = Duration.between(agora, inicio)
-    if (antecedencia <= Duration.ZERO) return "${TextosCancelarVaga.JA_COMECOU} ${TextosCancelarVaga.EFEITO_COMECADA}"
+    if (vagaJaComecou(inicio, agora)) return TextosCancelarVaga.VAGA_JA_FECHADA
     val tempo = if (antecedencia < Duration.ofHours(1)) TextosCancelarVaga.MENOS_DE_UMA_HORA else TextosCancelarVaga.HORAS.format(antecedencia.toHours())
     return "${TextosCancelarVaga.FALTAM_PARA_O_INICIO.format(tempo)} ${TextosCancelarVaga.EFEITO}"
 }

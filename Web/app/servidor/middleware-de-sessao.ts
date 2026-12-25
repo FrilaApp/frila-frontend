@@ -1,6 +1,6 @@
 import type { MiddlewareFunction } from "react-router";
 
-import { contextoDaSessao, contextoDoAuth } from "../contexto";
+import { contextoDaSessao, contextoDoAuth, contextoDoEnvio } from "../contexto";
 import { destinoDocumentoPendente } from "./pendencia-documento";
 import { apiDoUsuario, authDesteAmbiente } from "./deste-ambiente";
 import { BASE } from "./porteiro";
@@ -26,6 +26,7 @@ export const middlewareDeSessao: MiddlewareFunction<Response> = async ({ request
   const { sessao, cookies, auth: respostaDoAuth } = await resolverSessao(request, auth);
   context.set(contextoDaSessao, sessao);
   context.set(contextoDoAuth, respostaDoAuth);
+  context.set(contextoDoEnvio, request.method === "POST");
 
   if (sessao && lerClaimsDoToken(sessao.acesso).precisaDefinirSenha) {
     const url = new URL(request.url);

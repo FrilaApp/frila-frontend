@@ -41,5 +41,5 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   const exclusao = await excluirContaDaSessao(funcoesDoUsuario(sessao.acesso), authDesteAmbiente(), sessao.acesso, codigo);
   if (!exclusao.ok) return voltar(exclusao.motivo);
-  return ir("/entrar", cabecalhosDaContaExcluida(request));
+  return ir("/entrar", cabecalhosDaContaExcluida(request, exclusao.turnosCancelados));
 }

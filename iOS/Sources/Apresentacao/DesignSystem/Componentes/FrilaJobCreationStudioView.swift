@@ -712,6 +712,8 @@ public struct FrilaJobCreationStudioView: View {
                 materialOpacity: headerOverhangFraction
             ) {
                 continuousFormHeader(scrollProxy: scrollProxy)
+                    // Cabeçalho fixo: sem teto, num iPhone SE ele tomava a tela e empurrava o rodapé para fora.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .padding(.top, FrilaGeometry.space8)
                     .frilaRevealHeader()
             }
@@ -817,6 +819,9 @@ public struct FrilaJobCreationStudioView: View {
                 }
             }
         }
+        // Rodapé fixo, como as barras do sistema: o texto para de crescer aqui. Acima disso o rótulo passava da borda do
+        // botão num iPhone SE.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, FrilaGeometry.space20)
         .padding(.top, FrilaGeometry.space12)
         .padding(.bottom, FrilaGeometry.space8)

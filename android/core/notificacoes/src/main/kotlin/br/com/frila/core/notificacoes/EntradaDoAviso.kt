@@ -1,6 +1,7 @@
 package br.com.frila.core.notificacoes
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +34,11 @@ class EntradaDoAvisoActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent?.dataString?.takeIf { it.startsWith(PREFIXO_DO_LINK) }?.let(CaixaDoAvisoDoToque::entregar)
-        packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
+        // A `MainActivity` que já está aberta é a que atende. Sem estas flags, o app aberto por outro caminho que não o ícone (link, volta
+        // do login pelo navegador, "Abrir" da loja) ganhava uma segunda por cima: a de baixo atendia o aviso, e a pessoa via a lista.
+        packageManager.getLaunchIntentForPackage(packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            ?.let(::startActivity)
         finish()
     }
 

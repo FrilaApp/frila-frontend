@@ -30,7 +30,6 @@ class TextosRelatorioDosTurnosTest {
     fun `nenhum texto do app fala em repasse, remuneracao, extrato ou saldo`() {
         val raiz = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val textoEntreAspas = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
-        val proibido = Regex("repasses?\\b|remuneraç|\\bextrato|\\bsaldo\\b", RegexOption.IGNORE_CASE)
         val achados = raiz.walkTopDown()
             .onEnter { it.name != "build" && it.name != "test" && it.name != "androidTest" }
             .filter { it.extension == "kt" && "/src/main/" in it.path }
@@ -43,5 +42,40 @@ class TextosRelatorioDosTurnosTest {
             }
             .toList()
         assertTrue("Textos que sugerem dinheiro passando pelo Frila: $achados", achados.isEmpty())
+
+        val arquivosXml = raiz.walkTopDown()
+            .onEnter { it.name != "build" && it.name != "test" && it.name != "androidTest" }
+            .filter { it.name == "strings.xml" && "/src/main/res/" in it.path }
+            .toList()
+        assertTrue("nenhum strings.xml lido: a varredura não prova nada", arquivosXml.isNotEmpty())
+        val achadosNoXml = arquivosXml.flatMap { arquivo -> proibidosNoXml(arquivo.readText()).map { "${arquivo.path}: $it" } }
+        assertTrue("Textos que sugerem dinheiro passando pelo Frila: $achadosNoXml", achadosNoXml.isEmpty())
     }
+
+    @Test
+    fun `a varredura do strings xml pega o texto e ignora o comentario e o nome do recurso`() {
+        val xml = """
+            <resources>
+                <!-- Histórico de turnos e extrato -->
+                <string name="extrato_titulo">Relatório dos turnos</string>
+                <string name="a">Seu <b>saldo</b> do mês</string>
+                <plurals name="b"><item quantity="one">Repasse</item></plurals>
+                <string name="c"><![CDATA[Baixe o <b>extrato</b> do mês]]></string>
+                <string name="d"><![CDATA[Sua remuneração]]></string>
+            </resources>
+        """
+        assertEquals(listOf("saldo", "Repasse", "extrato", "Sua remuneração"), proibidosNoXml(xml))
+    }
+
+    private val proibido = Regex("repasses?\\b|remuneraç|\\bextrato|\\bsaldo\\b", RegexOption.IGNORE_CASE)
+
+    private val comentario = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
+    private val cdata = Regex("<!\\[CDATA\\[(.*?)]]>", RegexOption.DOT_MATCHES_ALL)
+
+    /** Os textos proibidos entre as marcas de um strings.xml, sem os comentários nem os atributos. O texto em CDATA também conta. */
+    private fun proibidosNoXml(xml: String): List<String> =
+        Regex(">([^<]+)<").findAll(xml.replace(comentario, "").replace(cdata) { it.groupValues[1] })
+            .map { it.groupValues[1].trim() }
+            .filter { proibido.containsMatchIn(it) }
+            .toList()
 }

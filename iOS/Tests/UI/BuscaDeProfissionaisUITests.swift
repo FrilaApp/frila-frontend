@@ -127,6 +127,17 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertTrue(procurar(confirmo, em: app))
         // Depois da auditoria a folha ainda pode estar se ajustando: só toca com a chave parada.
         XCTAssertTrue(esperarParar(confirmo), "a folha assenta antes do toque em Confirmo")
+        // Em AX5 a linha é mais alta que o espaço entre o cabeçalho e o teclado, e o `procurar` a aceita com o meio atrás
+        // do cabeçalho, onde o toque não chega. Arrasta a folha até o meio dela, que é onde se toca, ficar à vista.
+        func meioAVista() -> Bool { confirmo.frame.midY > 160 && confirmo.frame.midY < limite() - 8 }
+        for _ in 0..<10 where !meioAVista() {
+            let descer = confirmo.frame.midY <= 160
+            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: descer ? 0.30 : 0.45))
+            de.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: descer ? 0.45 : 0.30)))
+            _ = esperarParar(confirmo)
+        }
+        XCTAssertTrue(meioAVista(), "o meio da linha Confirmo fica à vista: \(confirmo.frame)")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "o teclado segue aberto para o 1º toque")
         ligarConfirmo(confirmo)
         let tecladoFechou = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"),

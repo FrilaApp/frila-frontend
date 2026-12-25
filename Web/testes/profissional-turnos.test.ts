@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { contextoDaSessao } from "../app/contexto";
 import DetalheDoTurno, { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/profissional/turno";
 import MeusTurnos, { loader as carregarTurnos } from "../app/rotas/profissional/turnos";
+import { detalheDaVaga } from "../app/servidor/contratante/painel";
 import { criarApi } from "../app/servidor/api";
 import { avisarACaminho, desistirDoTurno, listarMeusTurnos } from "../app/servidor/profissional/turnos";
 import { textos } from "../app/textos/pt-BR";
@@ -77,6 +78,7 @@ describe("turnos do profissional (servidor)", () => {
       [recusa(422, "campo_invalido", "motivo"), "motivo_recusado"],
       [recusa(422, "campo_obrigatorio", "motivo"), "motivo_curto"],
       [recusa(409, "posicao_nao_cancelavel"), "nao_cancelavel"],
+      [recusa(409, "posicao_nao_cancelavel", "presenca_confirmada"), "presenca_confirmada"],
       [recusa(404, "nao_encontrado"), "nao_encontrada"],
       [recusa(503, "x"), "indisponivel"],
     ];
@@ -195,6 +197,72 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     expect(tela.split(aviso)).toHaveLength(2);
     expect(/<input[^>]*id="codigo"[^>]*>/.exec(tela)?.[0]).toMatch(/aria-invalid="true".*aria-describedby="erro-do-codigo ajuda-do-codigo"/);
     expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*>${aviso}</p><button`));
+  });
+
+  it.each(["sem_localizacao", "fora_do_raio"] as const)("%s: recusa do código também fica junto do campo, sem marcar o código como errado", async (presenca) => {
+    const tela = await html(chegou, { presenca });
+    const aviso = textos.profissional.turno.presenca[presenca];
+    expect(tela.split(aviso)).toHaveLength(2);
+    const campo = /<input[^>]*id="codigo"[^>]*>/.exec(tela)?.[0];
+    expect(campo).toContain('aria-describedby="erro-do-codigo ajuda-do-codigo"');
+    expect(campo).not.toContain("aria-invalid");
+    expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*>${aviso}</p><button`));
+  });
+
+  it("sem JavaScript, a nova chegada recusada volta ao topo da página: o aviso dela fica lá", async () => {
+    const tela = await html(chegou, { presenca: "sem_localizacao", deNovo: true });
+    expect(tela.indexOf(textos.profissional.turno.presenca.sem_localizacao)).toBeLessThan(tela.indexOf("<dl"));
+    expect(tela).not.toContain("erro-do-codigo");
+  });
+
+  it("chegada sem posição que voltou do servidor: o aviso e a escolha já vêm na página, sem depender de JavaScript", async () => {
+    const t = textos.profissional.turno;
+    const tela = await html({}, { semPosicao: "chegar", presenca: "indisponivel" });
+    const formulario = tela.split("</form>").find((parte) => parte.includes('name="intencao" value="chegar"')) ?? "";
+    expect(formulario).toContain(t.chegadaNaoEnviada.sem_sinal);
+    // `presenca` vai para a tela da versão anterior; nesta, seria um segundo aviso, dizendo outra coisa.
+    expect(tela).not.toContain(t.presenca.indisponivel);
+    // O navegador leva a pessoa ao aviso, que no celular está abaixo do que aparece primeiro.
+    expect(formulario).toMatch(/<div role="alert"[^>]*tabindex="-1"[^>]*autofocus=""/i);
+    const escolher = new RegExp(`<button([^>]*)>${t.registrarSemLocalizacao}</button>`).exec(formulario)?.[1] ?? "";
+    for (const atributo of ['type="submit"', 'name="sem_localizacao"', 'value="sim"']) expect(escolher).toContain(atributo);
+    expect(await html({})).not.toContain("sem_localizacao");
+  });
+
+  it("saída sem posição que voltou do servidor: a confirmação já vem aberta, com o aviso dentro", async () => {
+    const t = textos.profissional.turno;
+    const comecou = { ...chegou, verificacao: "verificado", vaga: { ...turno.vaga, inicio_em: new Date(Date.now() - 3_600_000).toISOString(), fim_em: new Date(Date.now() + 3_600_000).toISOString() } };
+    const tela = await html(comecou, { semPosicao: "encerrar", presenca: "indisponivel" });
+    expect(tela).not.toContain(t.presenca.indisponivel);
+    expect(tela).toMatch(/<details open=""/);
+    expect(tela).toContain(t.registrarSaidaSemLocalizacao);
+    expect(await html(comecou)).toMatch(/<details>/);
+  });
+
+  it("desistência recusada porque a presença foi confirmada: diz por quê, com a ajuda logo abaixo", async () => {
+    const tela = await html(chegou, { resultado: "presenca_confirmada" });
+    // Frases exatas, inteiras: não mudam sozinhas.
+    const recusa =
+      "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.";
+    expect(tela).toMatch(new RegExp(`role="status"[^>]*>${recusa}</p><p>Se houve um problema, toque em &quot;Ajuda no turno&quot;\\.</p><a[^>]*href="/suporte/[^"]*"[^>]*>Ajuda no turno</a>`));
+  });
+
+  it("no motivo da desistência: quem lê, o que não escrever e o campo, nessa ordem, ligados para o leitor de tela", async () => {
+    const tela = await html({});
+    const formulario = tela.slice(tela.indexOf('id="desistir"'));
+    // Textos fechados: não mudam sozinhos.
+    expect(formulario).toContain('A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só &quot;motivo pessoal&quot; e conte o caso em');
+    expect(formulario).toMatch(/<p id="sem-dado-de-saude"[^>]*>Não escreva dados de saúde\.<\/p><textarea/);
+    expect(formulario).toMatch(/<textarea[^>]*aria-describedby="regra-da-desistencia quem-le-o-motivo sem-dado-de-saude"/);
+  });
+
+  it("a casa não recebe na tela o texto do motivo, nem o de antes: só a causa", async () => {
+    const posicao = { id: "p", estado: "cancelada", profissional: { nome: "Ana" }, turno_id: null, verificacao: null, em_atraso: false, a_caminho_em: null, cancelamento: { causa: "profissional", falta: false, motivo: "Problema de saúde: detalhe sintético", cancelada_em: "2026-11-17T06:31:00Z" } };
+    const vaga = { id: "v", funcao: "garçom", local: "Rua 1", regiao_administrativa: "Gama", inicio_em: "2099-11-21T21:00:00Z", fim_em: "2099-11-22T01:00:00Z", valor_centavos: 15000 };
+    for (const origem of ["publicacao", "chamada_direta"]) {
+      const painel = { estabelecimento_id: "c", checkins_pendentes: [], vagas: [{ vaga: { ...vaga, origem }, modo: "urgencia", estado: "publicada", oculta: false, alerta_vaga_vazia: false, candidatos_pendentes: 0, posicoes: [posicao] }] };
+      expect(JSON.stringify(detalheDaVaga(painel as never, "v"))).not.toMatch(/saúde|sintético/);
+    }
   });
 
   it("os outros avisos continuam no topo; sem o campo do código na tela, o erro dele também", async () => {

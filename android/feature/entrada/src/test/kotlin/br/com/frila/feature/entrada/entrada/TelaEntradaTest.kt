@@ -89,6 +89,10 @@ class TelaEntradaTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
+
+        rule.onNodeWithText("Só para maiores de 18 anos")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test

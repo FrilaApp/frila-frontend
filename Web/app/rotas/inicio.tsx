@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { Form, Link } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
+import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { lerConfiguracaoDesteAmbiente, lerLinkDaAppStore } from "../servidor/abertura";
 import { lerMinhaConta } from "../servidor/conta";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
@@ -110,6 +111,9 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
               </Link>{" "}
               <Link to="/chamadas" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
                 {textos.profissional.chamadas.titulo}
+              </Link>{" "}
+              <Link to="/bloqueados" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
+                {textos.profissional.moderacao.bloqueados}
               </Link>
             </p>
           ) : null}
@@ -132,11 +136,11 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
               <input type="hidden" name="termos_versao" value={loaderData.termosVersao} />
               <p>{textos.conta.termosMudaram}</p>
               <p className="text-sm text-tinta-suave">
-                <a href="https://frilabr.com/termos" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                <a href={TERMOS} target="_blank" rel="noreferrer" className="underline underline-offset-4">
                   {textos.entrar.linkDosTermos}
                 </a>{" "}
                 ·{" "}
-                <a href="https://frilabr.com/privacidade" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                <a href={PRIVACIDADE} target="_blank" rel="noreferrer" className="underline underline-offset-4">
                   {textos.entrar.linkDaPrivacidade}
                 </a>
               </p>

@@ -9,7 +9,7 @@ import VagaDaCasa, { loader as carregarVaga } from "../app/rotas/contratante/vag
 import { argumentos, CASA, ok } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
 
 const VAGA = "b027f000-0000-4000-8000-0000000000d1";
 const lugar = (estado: string, nome?: string) => ({ id: crypto.randomUUID(), estado, profissional: nome ? { nome } : null, turno_id: nome ? crypto.randomUUID() : null, verificacao: null, em_atraso: false, a_caminho_em: null });
@@ -47,4 +47,10 @@ it("a vaga encerrada em que todos caíram mostra quem caiu, sem dizer '0 de 0 co
   const { vaga, painel } = await telas("encerrada", [lugar("cancelada", "Ana")]);
   for (const tela of [vaga, painel]) expect(tela).not.toMatch(/0 de 0|confirmados/);
   expect(vaga).toMatch(/Ana.*Cancelado/);
+});
+
+it("sem lugar nenhum para mostrar, o título 'Lugares' também some", async () => {
+  const { vaga } = await telas("encerrada", [lugar("cancelada")]);
+  expect(vaga).toContain("Encerrada");
+  expect(vaga).not.toContain('id="titulo-lugares"');
 });

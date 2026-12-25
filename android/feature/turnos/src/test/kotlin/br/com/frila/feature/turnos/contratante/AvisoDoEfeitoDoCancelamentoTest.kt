@@ -64,4 +64,13 @@ class AvisoDoEfeitoDoCancelamentoTest {
             assertTrue(aviso(it).endsWith(semFalta), aviso(it))
         }
     }
+
+    @Test
+    fun `com a busca encerrada, antes do inicio, o aviso nao promete oferecer a posicao de novo`() {
+        assertEquals(
+            "Faltam 5 h para o início. A casa parou de procurar gente, então o lugar não reabre. Quem estava confirmado será avisado. " +
+                "Não conta como falta para o profissional.",
+            avisoDoEfeitoDoCancelamento(agora.plusSeconds(5 * 3_600), agora, buscaEncerrada = true),
+        )
+    }
 }

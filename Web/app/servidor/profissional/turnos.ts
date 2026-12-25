@@ -49,7 +49,7 @@ export type ResultadoDaDesistencia =
   | { ok: true; falta: boolean }
   | {
       ok: false;
-      motivo: "motivo_curto" | "motivo_recusado" | "nao_cancelavel" | "nao_encontrada" | "sem_permissao" | "sem_sessao" | "indisponivel";
+      motivo: "motivo_curto" | "motivo_recusado" | "presenca_confirmada" | "nao_cancelavel" | "nao_encontrada" | "sem_permissao" | "sem_sessao" | "indisponivel";
     };
 
 /** Desistir de um turno confirmado. Com menos de 24 h do início, conta como falta (regra do servidor, mostrada antes). */
@@ -66,7 +66,7 @@ export async function desistirDoTurno(api: Api | null, posicaoId: string, motivo
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: "sem_permissao" };
     if (response.status === 404) return { ok: false, motivo: "nao_encontrada" };
-    if (response.status === 409) return { ok: false, motivo: "nao_cancelavel" };
+    if (response.status === 409) return { ok: false, motivo: error?.details === "presenca_confirmada" ? "presenca_confirmada" : "nao_cancelavel" };
     if (response.status === 422 && error?.details === "motivo") {
       return { ok: false, motivo: error.code === "campo_invalido" ? "motivo_recusado" : "motivo_curto" };
     }

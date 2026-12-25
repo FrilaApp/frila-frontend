@@ -2,6 +2,7 @@ package br.com.frila.app
 
 import android.util.Log
 import br.com.frila.core.rede.FilaDeAcoes
+import br.com.frila.core.rede.MarcasDaConta
 import br.com.frila.core.rede.RepositorioTurnos
 import br.com.frila.core.rede.RepositorioVagas
 import br.com.frila.core.rede.TurnoDto
@@ -28,7 +29,7 @@ internal class FotoDaContaAnteriorNaoSaiuException : IOException("Não foi poss�
 internal class CacheVagasDaSessao(
     private val raiz: File?,
     private val limparTelemetria: () -> Unit = {},
-    /** `filesDir`, onde ficam os arquivos `avatar_perfil_*`: a foto é da conta que saiu e não pode sobrar para a próxima (#793). */
+    /** `filesDir`, onde ficam os arquivos `avatar_perfil_*` (ver [CompressorDeFotoPerfil.pastasDaFoto]): a foto é da conta que saiu e não pode sobrar para a próxima (#793). */
     private val diretorioDosAvatares: File? = null,
     /** Esvazia o que vive acima das telas e é da conta que saiu (a escala pendente de cada casa): nunca impede encerrar a sessão. */
     private val limparGuardas: () -> Unit = {},
@@ -38,6 +39,9 @@ internal class CacheVagasDaSessao(
 
     /** A fila de ações sem rede (A6) é da conta que saiu: sai junto com o cache, em logout, troca e expiração. */
     val filaDeAcoes = FilaDeAcoes(raiz?.resolve("acoes/fila.json"))
+
+    /** O código liberado de cada turno e a exclusão sem confirmação: também são da conta, e saem com ela. */
+    val marcas = MarcasDaConta(raiz?.resolve("acoes/marcas.json"))
 
     @Synchronized fun criar(
         armazenamento: ArmazenamentoDeSessao,
@@ -75,6 +79,7 @@ internal class CacheVagasDaSessao(
             if (it.exists() && !it.deleteRecursively()) falha = IOException("Não foi possível apagar o cache de turnos")
         }
         try { filaDeAcoes.limpar() } catch (erro: IOException) { falha = erro }
+        try { marcas.limpar() } catch (erro: IOException) { falha = erro }
         raiz?.resolve("acoes")?.let {
             if (it.exists() && !it.deleteRecursively()) falha = IOException("Não foi possível apagar a fila de ações")
         }
@@ -82,9 +87,11 @@ internal class CacheVagasDaSessao(
         raiz?.resolve(DestinoGuardadoEmArquivo.PASTA)?.let {
             if (it.exists() && !it.deleteRecursively()) falha = IOException("Não foi possível apagar o destino guardado")
         }
-        diretorioDosAvatares?.listFiles { arquivo ->
-            arquivo.isFile && (arquivo.name.startsWith(CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR) || arquivo.name == CompressorDeFotoPerfil.NOME_ARQUIVO_TEMPORARIO)
-        }?.forEach {
+        diretorioDosAvatares?.let(CompressorDeFotoPerfil::pastasDaFoto).orEmpty().flatMap { pasta ->
+            pasta.listFiles { arquivo ->
+                arquivo.isFile && (arquivo.name.startsWith(CompressorDeFotoPerfil.PREFIXO_ARQUIVO_AVATAR) || arquivo.name == CompressorDeFotoPerfil.NOME_ARQUIVO_TEMPORARIO)
+            }.orEmpty().asList()
+        }.forEach {
             // Sem apagar, o avatar é esvaziado (descartar), e então nada trava: a falha de apagar do caso comum não aborta o Sair
             // (CoordenadorDeLogout) nem impede o login da conta nova. Só se a foto continuar legível (nem apagar nem esvaziar
             // funcionou) a falha sobe: sem isso a foto de A seguiria legível para B, e a troca é barrada, como antes (revisão do #1087).

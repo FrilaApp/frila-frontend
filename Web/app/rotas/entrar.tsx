@@ -2,6 +2,9 @@ import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
 import { contextoDaSessao } from "../contexto";
+import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
+import { apagarCookiesDeExcluida, lerExcluida } from "../servidor/conta/aviso-de-excluida";
+import type { SessaoAcabou } from "../servidor/guarda";
 import {
   appleEntrarLigado,
   authDesteAmbiente,
@@ -17,6 +20,7 @@ import {
   lerCookieDoDispositivo,
   visitanteDoPedido,
 } from "../servidor/sessao";
+import { entrarEVoltar, voltaDepoisDeEntrar } from "../servidor/volta-para-bloquear";
 import { textos } from "../textos/pt-BR";
 import { CampoDeSenha } from "../componentes/campo-de-senha";
 import { PassoCodigoOtp } from "./passo-codigo-otp";
@@ -37,28 +41,34 @@ type Passo = (
     }) & { porDocumento?: boolean };
 
 const FORMATO_DO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TERMOS = "https://frilabr.com/termos";
-const PRIVACIDADE = "https://frilabr.com/privacidade";
 
 export function meta() {
   return [{ title: textos.entrar.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
 export function loader({ request, context }: Route.LoaderArgs) {
+  const volta = voltaDepoisDeEntrar(request);
   if (context.get(contextoDaSessao)) {
-    throw redirect("/");
+    throw redirect(volta ?? "/");
   }
+  const acabou = new URL(request.url).searchParams.get("sessao");
   const erroParam = new URL(request.url).searchParams.get("erro");
   const erroUrl: Erro | undefined =
     erroParam && Object.prototype.hasOwnProperty.call(textos.entrar.erros, erroParam)
       ? (erroParam as Erro)
       : undefined;
-  return {
+  const excluida = lerExcluida(request);
+  const dados = {
     ...(authDesteAmbiente()?.documentoLigado === true ? { documentoLigado: true as const } : {}),
     appleLigado: appleEntrarLigado(),
     googleLigado: googleLigadoNesteAmbiente(),
     erroUrl,
+    ...(volta ? { volta } : {}),
+    ...(acabou && Object.hasOwn(textos.entrar.sessaoAcabou, acabou) ? { sessaoAcabou: acabou as SessaoAcabou } : {}),
   };
+  if (excluida === null) return dados;
+  // Uma vez só: quem entrar e sair com outra conta neste navegador não pode ler isto.
+  return data({ ...dados, excluida }, { headers: apagarCookiesDeExcluida(request).map((linha): [string, string] => ["Set-Cookie", linha]) });
 }
 
 function lerEsperaDoFormulario(formulario: FormData): number | undefined {
@@ -90,6 +100,8 @@ export async function action({ request }: Route.ActionArgs) {
   if (porDocumento || (auth?.documentoLigado && !email.includes("@"))) email = ""; // não ecoar documento no retorno
   const comTentativa = <T extends Passo>(passo: T): T => ({ ...passo, ...(tentativaId ? { tentativaId } : {}), ...(porDocumento ? { porDocumento: true } : {}) });
   const seguro = ehPedidoSeguro(request);
+  // O formulário envia para o próprio endereço, e o `volta` segue nele até o fim da entrada.
+  const depois = voltaDepoisDeEntrar(request) ?? "/";
   const visitante = visitanteDoPedido(request);
   if (porDocumento && !desafioDocumento && !formatoDocumentoValido(bruto)) {
     return comTentativa({ passo: "email", email, erro: "documento_invalido" }) satisfies Passo;
@@ -139,7 +151,7 @@ export async function action({ request }: Route.ActionArgs) {
 
     const cabecalhos = new Headers();
     for (const linha of cookiesDaSessao(entrada.sessao, seguro)) cabecalhos.append("Set-Cookie", linha);
-    throw redirect("/", { headers: cabecalhos });
+    throw redirect(depois, { headers: cabecalhos });
   }
 
   if (intencao === "confirmar_desafio") {
@@ -180,7 +192,7 @@ export async function action({ request }: Route.ActionArgs) {
     const cabecalhos = new Headers();
     for (const linha of cookiesDaSessao(res.sessao, seguro)) cabecalhos.append("Set-Cookie", linha);
     if (res.deviceToken) cabecalhos.append("Set-Cookie", cookieDoDispositivo(res.deviceToken, seguro));
-    throw redirect(res.precisaDefinirSenha ? "/definir-senha?origem=pendente" : "/", { headers: cabecalhos });
+    throw redirect(res.precisaDefinirSenha ? "/definir-senha?origem=pendente" : depois, { headers: cabecalhos });
   }
 
   if (intencao === "reenviar_desafio") {
@@ -239,7 +251,7 @@ export async function action({ request }: Route.ActionArgs) {
 
   const cabecalhos = new Headers();
   for (const linha of cookiesDaSessao(entrada.sessao, seguro)) cabecalhos.append("Set-Cookie", linha);
-  throw redirect(entrada.precisaDefinirSenha ? "/definir-senha?origem=pendente" : "/", { headers: cabecalhos });
+  throw redirect(entrada.precisaDefinirSenha ? "/definir-senha?origem=pendente" : depois, { headers: cabecalhos });
 }
 
 const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg";
@@ -265,6 +277,19 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
       {estado.passo === "email" ? (
         <Form method="post" className="flex flex-col gap-4" noValidate>
           <h1 className="font-titulo text-3xl font-bold">{textos.entrar.titulo}</h1>
+          {loaderData && "excluida" in loaderData && !actionData ? (
+            <div role="status" className="flex flex-col gap-1">
+              <p className="font-semibold">{textos.entrar.contaExcluida.titulo}</p>
+              <p>
+                {loaderData.excluida > 0 ? `${textos.entrar.contaExcluida.turnos.replace("{n}", String(loaderData.excluida))} ` : ""}
+                {textos.entrar.contaExcluida.corpo}
+              </p>
+            </div>
+          ) : loaderData?.sessaoAcabou && !actionData ? (
+            <p role="status" className="font-semibold">
+              {textos.entrar.sessaoAcabou[loaderData.sessaoAcabou]}
+            </p>
+          ) : null}
           <p className="text-tinta-suave">{documentoLigado ? textos.documento.loginCorpo : textos.entrar.corpo}</p>
           <label className="flex flex-col gap-2 font-semibold" htmlFor="email">
             {documentoLigado ? textos.documento.identificador : textos.entrar.rotuloDoEmail}
@@ -385,7 +410,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
           mostrarLembrarDispositivo
           textoLembrarDispositivo={textos.entrar.lembrarDispositivo}
           acaoVoltar={
-            <Link to="/entrar" className={`${classeDoLink} inline-flex items-center`}>
+            <Link to={entrarEVoltar(loaderData?.volta)} className={`${classeDoLink} inline-flex items-center`}>
               {textos.entrar.voltarAoLogin}
             </Link>
           }
@@ -417,7 +442,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
             }
           />
           <div className="pt-2">
-            <Link to="/entrar" className={`${classeDoLink} text-sm`}>
+            <Link to={entrarEVoltar(loaderData?.volta)} className={`${classeDoLink} text-sm`}>
               {textos.entrar.voltarAoLogin}
             </Link>
           </div>

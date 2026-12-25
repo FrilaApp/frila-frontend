@@ -53,6 +53,13 @@ private actor ListaRetida {
     }
 }
 
+private final class RelogioQueAvanca: Relogio, @unchecked Sendable {
+    private let trava = NSLock()
+    private var instante = Date(timeIntervalSince1970: 1_900_000_000)
+    var agora: Date { trava.withLock { instante } }
+    func avancar(_ segundos: TimeInterval) { trava.withLock { instante += segundos } }
+}
+
 private func vagasDoDuble() async throws -> [VagaNaLista] {
     try await ApiClienteEmMemoria().vagasAbertas(.todas)
 }
@@ -165,6 +172,25 @@ struct FeedVagasViewModelTests {
         sinal.yield()
         await carga.value
         #expect(vm.estado == .carregada([]))
+    }
+
+    @Test("Recusada como encerrada: sai da lista na hora, a releitura que ainda a traz não a devolve, e depois do prazo vale o servidor")
+    func encerradaSaiDaLista() async throws {
+        let vaga = try #require(try await vagasDoDuble().first)
+        let outra = clonarComOutroID(vaga)
+        let relogio = RelogioQueAvanca()
+        let vm = FeedVagasViewModel(buscarVagas: { _ in [vaga, outra] }, buscarFuncoes: { [] }, relogio: relogio)
+        await vm.carregar()
+        #expect(vm.estado == .carregada([vaga, outra]))
+
+        vm.retirarEncerrada(id: vaga.id)
+        #expect(vm.estado == .carregada([outra]))
+        await vm.atualizar()
+        #expect(vm.estado == .carregada([outra]))
+
+        relogio.avancar(FeedVagasViewModel.prazoForaDaLista)
+        await vm.atualizar()
+        #expect(vm.estado == .carregada([vaga, outra]))
     }
 
     @Test("Vazia não é falha: é a lista carregada sem itens")

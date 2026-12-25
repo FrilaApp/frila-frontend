@@ -1,5 +1,7 @@
 package br.com.frila.feature.estabelecimento
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -44,6 +46,14 @@ data class EstadoCadastroEstabelecimento(
     val enviando: Boolean = false,
     /** O aparelho tem serviço de busca de endereço. Sem ele, as coordenadas digitadas são o único caminho. */
     val buscaDisponivel: Boolean = false,
+    /** De que endereço da busca saiu o ponto. `null` sem ponto, ou com a coordenada digitada. */
+    val enderecoDoPonto: String? = null,
+    /** A pessoa disse que o endereço dela não aparece na busca e vai digitar a coordenada. */
+    val pontoNaMao: Boolean = false,
+    /** O ponto saiu porque o complemento passou do limite. Vale até escolher de novo ou ir para a coordenada à mão. */
+    val complementoPassouDoLimite: Boolean = false,
+    /** O ponto saiu porque um complemento curto entrou sem separar do endereço. Vale o mesmo tempo que o de cima. */
+    val complementoSemSeparar: Boolean = false,
     val buscando: Boolean = false,
     val resultadosDaBusca: List<EnderecoEncontrado> = emptyList(),
     /** A busca terminou e não achou nada. */
@@ -57,11 +67,14 @@ data class EstadoCadastroEstabelecimento(
 ) {
     val concluido: Boolean get() = estabelecimentoCriado != null
     val podeEditar: Boolean get() = !enviando && !concluido
+
+    /** Latitude e longitude só aparecem para quem não tem como escolher o endereço na busca. */
+    val mostraCoordenadas: Boolean get() = !buscaDisponivel || pontoNaMao
 }
 
 /**
  * Cadastro do estabelecimento do contratante (RF02, RN25, UC10; paridade com
- * `CadastroEstabelecimentoViewModel.swift`, sem mapa: o ponto vem de coordenadas digitadas). Valida
+ * `CadastroEstabelecimentoViewModel.swift`, sem mapa: o ponto vem do endereço escolhido na busca, ou da coordenada digitada). Valida
  * tudo o que o contrato exige antes de chamar a rede e mostra todos os campos errados de uma vez.
  * Cada recusa do servidor vira mensagem própria, e nenhuma falha, inclusive resposta que não é JSON,
  * deixa o botão preso em "Cadastrando…".
@@ -95,11 +108,23 @@ class CadastroEstabelecimentoViewModel(
 
     fun escolherTipo(tipo: TipoEstabelecimento) = editar(null) { copy(tipo = tipo) }
 
-    /** Mudar o texto joga fora a busca em andamento e os resultados: eles eram de outro texto. */
+    /**
+     * Mudar o texto joga fora a busca em andamento e os resultados: eles eram de outro texto. O ponto e a região que vieram da busca também
+     * saem, porque é o ponto que mede a distância e o check-in; só ficam quando a pessoa acrescentou o complemento ([soGanhouComplemento]).
+     */
     fun editarEndereco(endereco: String) {
         buscaEmAndamento?.cancel()
         editar(CampoCadastro.ENDERECO) {
-            copy(endereco = endereco, buscando = false, resultadosDaBusca = emptyList(), buscaSemResultado = false, erroDaBusca = false)
+            val novo = copy(endereco = endereco, buscando = false, resultadosDaBusca = emptyList(), buscaSemResultado = false, erroDaBusca = false)
+            if (enderecoDoPonto == null || soGanhouComplemento(endereco, enderecoDoPonto)) {
+                novo
+            } else {
+                novo.copy(
+                    enderecoDoPonto = null, latitude = "", longitude = "", regiaoAdministrativa = "",
+                    complementoPassouDoLimite = passouDoComplemento(endereco, enderecoDoPonto),
+                    complementoSemSeparar = ficouSemSeparar(endereco, enderecoDoPonto),
+                )
+            }
         }
     }
 
@@ -133,8 +158,13 @@ class CadastroEstabelecimentoViewModel(
         _estado.update {
             if (!it.podeEditar) it else it.copy(
                 endereco = encontrado.texto,
-                latitude = encontrado.latitude.toString(),
-                longitude = encontrado.longitude.toString(),
+                latitude = escreverGrau(encontrado.latitude),
+                longitude = escreverGrau(encontrado.longitude),
+                // Quem tinha aberto a coordenada à mão e achou o endereço na busca não precisa mais dela.
+                pontoNaMao = false,
+                enderecoDoPonto = encontrado.texto,
+                complementoPassouDoLimite = false,
+                complementoSemSeparar = false,
                 regiaoAdministrativa = encontrado.regiaoAdministrativa?.takeIf { regiao -> regiao in REGIOES_ADMINISTRATIVAS_DF }.orEmpty(),
                 buscando = false,
                 resultadosDaBusca = emptyList(),
@@ -149,9 +179,12 @@ class CadastroEstabelecimentoViewModel(
 
     fun escolherRegiao(regiao: String) = editar(CampoCadastro.REGIAO_ADMINISTRATIVA) { copy(regiaoAdministrativa = regiao) }
 
-    fun editarLatitude(texto: String) = editar(CampoCadastro.LATITUDE) { copy(latitude = texto) }
+    /** "Meu endereço não aparece na busca": abre latitude e longitude. O aviso de escolher na busca deixa de valer. */
+    fun informarPontoNaMao() = editar(CampoCadastro.ENDERECO) { copy(pontoNaMao = true, complementoPassouDoLimite = false, complementoSemSeparar = false) }
 
-    fun editarLongitude(texto: String) = editar(CampoCadastro.LONGITUDE) { copy(longitude = texto) }
+    fun editarLatitude(texto: String) = editar(CampoCadastro.LATITUDE) { copy(latitude = texto, enderecoDoPonto = null) }
+
+    fun editarLongitude(texto: String) = editar(CampoCadastro.LONGITUDE) { copy(longitude = texto, enderecoDoPonto = null) }
 
     /** Sem efeito durante o envio ou depois de concluído: o segundo toque não cria dois estabelecimentos. */
     fun cadastrar(): Job {
@@ -199,8 +232,14 @@ class CadastroEstabelecimentoViewModel(
         } else if (estado.regiaoAdministrativa !in REGIOES_ADMINISTRATIVAS_DF) {
             put(CampoCadastro.REGIAO_ADMINISTRATIVA, TextosCadastroEstabelecimento.REGIAO_INVALIDA)
         }
-        validarGrau(estado.latitude, 90.0)?.let { put(CampoCadastro.LATITUDE, it) }
-        validarGrau(estado.longitude, 180.0)?.let { put(CampoCadastro.LONGITUDE, it) }
+        val latitude = validarGrau(estado.latitude, 90.0)
+        val longitude = validarGrau(estado.longitude, 180.0)
+        if (estado.mostraCoordenadas) {
+            latitude?.let { put(CampoCadastro.LATITUDE, it) }
+            longitude?.let { put(CampoCadastro.LONGITUDE, it) }
+        } else if ((latitude ?: longitude) != null && estado.endereco.isNotBlank()) {
+            put(CampoCadastro.ENDERECO, TextosCadastroEstabelecimento.ENDERECO_ESCOLHER_NA_BUSCA)
+        }
     }
 
     private fun validarGrau(texto: String, limite: Double): String? {
@@ -222,7 +261,13 @@ class CadastroEstabelecimentoViewModel(
                     TextosCadastroEstabelecimento.CAMPO_INVALIDO
                 }
                 val campos = camposDaRecusa(erro.detalhes)
-                if (campos.isEmpty()) {
+                if (CampoCadastro.LATITUDE in campos && !estado.mostraCoordenadas) {
+                    // Os campos do ponto não estão na tela: o que a pessoa pode fazer é escolher outro endereço na busca.
+                    estado.copy(
+                        errosDeCampo = mapOf(CampoCadastro.ENDERECO to TextosCadastroEstabelecimento.ENDERECO_ESCOLHER_NA_BUSCA),
+                        erro = ErroGlobalCadastro.CONFIRA_CAMPOS,
+                    )
+                } else if (campos.isEmpty()) {
                     estado.copy(erro = ErroGlobalCadastro.CONFIRA_CAMPOS)
                 } else {
                     estado.copy(errosDeCampo = campos.associateWith { mensagem }, erro = ErroGlobalCadastro.CONFIRA_CAMPOS)
@@ -250,7 +295,42 @@ class CadastroEstabelecimentoViewModel(
 }
 
 /** Aceita "-15,78" e "-15.78"; `null` se não for um número finito. */
+/** Como a dica da tela pede: vírgula, e até seis casas (cerca de 11 cm). [lerGrau] lê de volta. */
+internal fun escreverGrau(grau: Double): String =
+    BigDecimal.valueOf(grau).setScale(6, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')
+
 internal fun lerGrau(texto: String): Double? =
     texto.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+
+/**
+ * O texto é o endereço [escolhido] na busca, inteiro, e o que veio a mais está no fim, separado por vírgula ou espaço ("…, loja 12"). A
+ * busca do aparelho não conhece loja nem sala, por isso o complemento é escrito à mão. Qualquer outra mudança, até um algarismo colado
+ * ("Quadra 1" virando "Quadra 10"), é outro endereço, e um texto maior que [MAIOR_COMPLEMENTO] também: aí cabe um segundo endereço inteiro.
+ */
+internal fun soGanhouComplemento(texto: String, escolhido: String): Boolean {
+    if (!texto.startsWith(escolhido)) return false
+    val sobra = texto.substring(escolhido.length)
+    return sobra.isEmpty() || ((sobra.first() == ',' || sobra.first() == ' ') && complementoDe(texto, escolhido).length <= MAIOR_COMPLEMENTO)
+}
+
+/**
+ * O endereço [escolhido] continua lá e o que veio depois passa do limite: a tela diz por que o ponto saiu,
+ * com ou sem vírgula antes (quem cola nem sempre separa). A regra do ponto é a de [soGanhouComplemento].
+ */
+private fun passouDoComplemento(texto: String, escolhido: String): Boolean =
+    texto.startsWith(escolhido) && complementoDe(texto, escolhido).length > MAIOR_COMPLEMENTO
+
+/** Cabia no limite, mas veio grudado no endereço [escolhido], sem vírgula nem espaço: aí o ponto sai. */
+private fun ficouSemSeparar(texto: String, escolhido: String): Boolean {
+    if (!texto.startsWith(escolhido)) return false
+    val primeiro = texto.substring(escolhido.length).firstOrNull() ?: return false
+    return primeiro != ',' && primeiro != ' ' && complementoDe(texto, escolhido).length <= MAIOR_COMPLEMENTO
+}
+
+/** O que foi escrito depois do endereço [escolhido], sem as vírgulas e os espaços das pontas: é o que conta para o limite. */
+internal fun complementoDe(texto: String, escolhido: String): String = texto.removePrefix(escolhido).trim(' ', ',')
+
+/** "loja 12, bloco B, 2º andar" cabe. */
+internal const val MAIOR_COMPLEMENTO = 30
 
 private const val MAXIMO_DE_RESULTADOS = 5

@@ -12,7 +12,7 @@ const TURNO = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
 const CHAVE = "3f2e1d0c-9b8a-4765-8432-10fedcba9876";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false }));
 const argumentos = (caminho: string, dados: Record<string, string> | null = null, logado = true) => {
   const context = new RouterContextProvider();
   context.set(contextoDaSessao, logado ? { acesso: "token-sintetico", usuarioId: "u1", email: "c@example.com", visitante: null } : null);
@@ -31,8 +31,7 @@ beforeEach(() => {
 
 describe("a casa denuncia e bloqueia o profissional (3.18)", () => {
   it("sem sessão, manda entrar sem consultar o servidor", async () => {
-    // O loader é síncrono: o "manda entrar" sai como exceção, então vai embrulhado numa função assíncrona.
-    await expect((async () => carregarDenuncia(argumentos(`/casa/denunciar?alvo=${PRO}`, null, false)))()).rejects.toHaveProperty("status", 302);
+    await expect(carregarDenuncia(argumentos(`/casa/denunciar?alvo=${PRO}`, null, false))).rejects.toHaveProperty("status", 302);
     await expect(denunciarNaCasa(argumentos("/casa/denunciar", { alvo: PRO, chave: CHAVE }, false))).rejects.toHaveProperty("status", 302);
     await expect(carregarBloqueados(argumentos("/casa/bloqueados", null, false))).rejects.toHaveProperty("status", 302);
     expect(api.POST).not.toHaveBeenCalled();
@@ -69,8 +68,9 @@ describe("a casa denuncia e bloqueia o profissional (3.18)", () => {
   });
 
   it("o lado do profissional continua desbloqueando casa (estabelecimento)", async () => {
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Casa S.", criado_em: "x" }]));
     api.POST.mockResolvedValueOnce(ok({}));
-    await bloquearNoProfissional(argumentos("/bloqueados", { alvo: CASA }));
+    await bloquearNoProfissional(argumentos("/bloqueados", { alvo: CASA, intencao: "confirmar_desbloqueio" }));
     expect(api.POST.mock.calls[0]).toMatchObject(["/rpc/desbloquear", { body: { alvo_tipo: "estabelecimento", alvo_id: CASA } }]);
   });
 });

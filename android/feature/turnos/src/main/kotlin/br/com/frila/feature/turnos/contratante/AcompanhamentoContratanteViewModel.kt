@@ -10,6 +10,7 @@ import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.AcaoPendente
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.TipoAcaoPendente
+import br.com.frila.core.rede.CancelamentoDaPosicaoDto
 import br.com.frila.core.rede.EventoDeTelemetria
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PerfilPublicoDto
@@ -29,7 +30,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 /** Em que pé está a chegada do profissional ao turno, pelo que o painel diz dela. */
-enum class PresencaDoTurno { AGUARDANDO, A_CAMINHO, EM_ATRASO, CHECKIN_MANUAL_PENDENTE, VERIFICADA, NAO_VERIFICADA }
+enum class PresencaDoTurno { AGUARDANDO, A_CAMINHO, EM_ATRASO, CHECKIN_MANUAL_PENDENTE, VERIFICADA, NAO_VERIFICADA, CANCELADA }
 
 /**
  * O turno como a casa o vê: a vaga e a posição do painel (`painel_estabelecimento`). O Android não tem
@@ -56,13 +57,19 @@ data class ContextoDoTurnoContratante(
     val estabelecimentoId: String? = null,
     /** `VagaResumo.origem` do painel (0.2.55): `chamada_direta` na vaga criada por `chamar_profissional`; `null` vale `publicacao`. */
     val origem: String? = null,
+    /** Quem cancelou a posição, se contou falta, o motivo e quando (`posicao.cancelamento`); `null` com a posição de pé. */
+    val cancelamento: CancelamentoDaPosicaoDto? = null,
+    /** A casa parou de procurar gente para a vaga (0.2.138): nenhum lugar dela reabre. */
+    val buscaEncerrada: Boolean = false,
 ) {
+    val posicaoCancelada: Boolean get() = estadoDaPosicao == "cancelada"
+
     /** A vaga nasceu de uma chamada direta: reabrir por atraso não a oferece a outros profissionais (RN35). */
     val ehChamadaDireta: Boolean get() = origem == "chamada_direta"
 
     companion object {
         /** `null` se a posição ainda não tem turno (aberta, ou cancelada sem profissional). */
-        fun dePainel(vaga: VagaResumoDto, posicao: PosicaoNoPainelDto, estabelecimentoId: String? = null): ContextoDoTurnoContratante? {
+        fun dePainel(vaga: VagaResumoDto, posicao: PosicaoNoPainelDto, estabelecimentoId: String? = null, buscaEncerrada: Boolean = false): ContextoDoTurnoContratante? {
             val turnoId = posicao.turnoId ?: return null
             return ContextoDoTurnoContratante(
                 turnoId = turnoId,
@@ -80,16 +87,19 @@ data class ContextoDoTurnoContratante(
                 estadoDaPosicao = posicao.estado,
                 estabelecimentoId = estabelecimentoId,
                 origem = vaga.origem,
+                cancelamento = posicao.cancelamento,
+                buscaEncerrada = buscaEncerrada,
             )
         }
     }
 }
 
 /**
- * A presença a mostrar, por prioridade: verificada; check-in feito e ainda pendente (a casa confirma);
+ * A presença a mostrar, por prioridade: posição cancelada (como o iOS, `chegada`); verificada; check-in feito e ainda pendente (a casa confirma);
  * não verificada; atraso de 15 minutos sem check-in; a caminho; aguardando.
  */
 fun presencaDe(contexto: ContextoDoTurnoContratante): PresencaDoTurno = when {
+    contexto.posicaoCancelada -> PresencaDoTurno.CANCELADA
     contexto.verificacao == "verificado" -> PresencaDoTurno.VERIFICADA
     contexto.verificacao == "pendente" && contexto.checkinTipo != null -> PresencaDoTurno.CHECKIN_MANUAL_PENDENTE
     contexto.verificacao == "nao_verificado" -> PresencaDoTurno.NAO_VERIFICADA
@@ -118,6 +128,7 @@ enum class AvisoDaReabertura(val mensagem: String, val erro: Boolean) {
     REABERTA(TextosTurnoDoContratante.VAGA_REABERTA, false),
     REABERTA_DIRETA(TextosTurnoDoContratante.VAGA_REABERTA_DIRETA, false),
     FALTA_SEM_REABERTURA(TextosTurnoDoContratante.FALTA_SEM_REABERTURA, false),
+    FALTA_BUSCA_ENCERRADA(TextosTurnoDoContratante.FALTA_BUSCA_ENCERRADA, false),
     ANTES_DA_TOLERANCIA(TextosTurnoDoContratante.ERRO_ANTES_DA_TOLERANCIA, true),
     CHECKIN_REGISTRADO(TextosTurnoDoContratante.ERRO_CHECKIN_REGISTRADO, true),
     SITUACAO_MUDOU(TextosTurnoDoContratante.ERRO_SITUACAO_MUDOU, true),
@@ -125,6 +136,9 @@ enum class AvisoDaReabertura(val mensagem: String, val erro: Boolean) {
     SESSAO_EXPIRADA(TextosTurnoDoContratante.ERRO_SESSAO, true),
     RESULTADO_INCERTO(TextosTurnoDoContratante.ERRO_REABRIR_RESULTADO_INCERTO, true),
 }
+
+/** O que a casa lê do turno e o painel não traz. */
+data class LidoDoTurnoDaCasa(val avaliacao: Boolean?, val saiu: Boolean)
 
 data class EstadoTurnoDoContratante(
     val contexto: ContextoDoTurnoContratante,
@@ -153,10 +167,14 @@ data class EstadoTurnoDoContratante(
     val avaliacaoDoServidor: Boolean? = null,
     /** A avaliação da casa que ainda está na fila offline: vale até o servidor trazer a dele (o registro local do iOS). */
     val avaliacaoNaFila: Boolean? = null,
+    /** O profissional já registrou a saída, ou o servidor já respondeu `presenca_confirmada` a um cancelamento desta posição. */
+    val naoCancelaMais: Boolean = false,
     val agora: () -> Instant = Instant::now,
 ) {
+    /** Com a presença confirmada ou a saída registrada o servidor recusa o cancelamento: o botão nem aparece. */
     val podeCancelar: Boolean
         get() = cancelamentoDisponivel && contexto.posicaoId != null && contexto.estadoDaPosicao == "confirmada" &&
+            presenca != PresencaDoTurno.VERIFICADA && !naoCancelaMais &&
             contexto.fim?.isAfter(agora()) == true && !cancelando && !reabrindo && !enviando &&
             !cancelamentoNaFila && !cancelamentoRecusado && cancelamento == null
 
@@ -222,7 +240,8 @@ class AcompanhamentoContratanteViewModel(
      * A avaliação que a casa já deu a este turno (`meus_turnos` da casa, `Turno.avaliacao.resposta`), ou `null`. O painel da casa
      * não a traz (`PosicaoNoPainel` não tem `avaliacao`). Nulo (o padrão) não lê.
      */
-    private val lerAvaliacaoDaCasa: (suspend (turnoId: String, estabelecimentoId: String) -> Boolean?)? = null,
+    /** O turno lido pela casa: a avaliação que ela já deu e se o profissional já saiu (o painel não diz nenhum dos dois). */
+    private val lerTurnoDaCasa: (suspend (turnoId: String, estabelecimentoId: String) -> LidoDoTurnoDaCasa?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -242,20 +261,25 @@ class AcompanhamentoContratanteViewModel(
 
     /** Uma falha ou um turno sem avaliação deixa como está: a avaliação não se desfaz, então o servidor nunca "apaga" o que já se soube. */
     private fun lerAvaliacaoDoServidor() {
-        val ler = lerAvaliacaoDaCasa ?: return
+        val ler = lerTurnoDaCasa ?: return
         val contexto = _estado.value.contexto
         val turnoId = contexto.turnoId ?: return
         val casa = contexto.estabelecimentoId ?: return
         if (leituraDaAvaliacao?.isActive == true) return
         leituraDaAvaliacao = escopoDeTrabalho.launch {
-            val resposta = try {
+            val lido = try {
                 ler(turnoId, casa)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (_: Exception) {
                 null
             }
-            if (resposta != null) _estado.update { if (it.contexto.turnoId == turnoId) it.copy(avaliacaoDoServidor = resposta) else it }
+            if (lido != null) {
+                _estado.update {
+                    if (it.contexto.turnoId != turnoId) return@update it
+                    it.copy(avaliacaoDoServidor = lido.avaliacao ?: it.avaliacaoDoServidor, naoCancelaMais = it.naoCancelaMais || lido.saiu)
+                }
+            }
         }
     }
 
@@ -277,12 +301,15 @@ class AcompanhamentoContratanteViewModel(
         }
         if (conta == null) return
         var enviado = false
+        var presencaNaRecusa = false
         synchronized(fila) {
             val pendente = fila.pendentes().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO &&
                 it.alvoId == _estado.value.contexto.posicaoId && it.contaId == conta }
             val recusas = fila.recusadas().filter { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO &&
                 it.turnoId == _estado.value.contexto.turnoId && it.contaId == conta }
             val recusada = recusas.isNotEmpty()
+            val jaTrabalhou = recusas.any { it.presencaConfirmada }
+            presencaNaRecusa = jaTrabalhou && !_estado.value.naoCancelaMais
             val turnoId = _estado.value.contexto.turnoId
             val avaliacaoPendente = turnoId?.let { id ->
                 fila.pendentes().firstOrNull { it.tipo == TipoAcaoPendente.AVALIACAO && it.turnoId == id && it.contaId == conta }?.resposta
@@ -305,16 +332,33 @@ class AcompanhamentoContratanteViewModel(
                 enviado = it.cancelamentoNaFila && !pendente && !recusada
                 when {
                     pendente -> it.copy(cancelamentoNaFila = true, avisoDoCancelamento = TextosDoCancelamento.NA_FILA_SEM_CONEXAO)
-                    recusada -> it.copy(cancelamentoNaFila = false, cancelamentoRecusado = true,
-                        avisoDoCancelamento = "O cancelamento não foi aceito. Atualize a tela e tente de novo.")
+                    recusada -> it.copy(cancelamentoNaFila = false, cancelamentoRecusado = true, naoCancelaMais = it.naoCancelaMais || jaTrabalhou,
+                        avisoDoCancelamento = if (jaTrabalhou) TextosTurnoDoContratante.CANCELAR_PRESENCA_CONFIRMADA
+                        else if (it.contexto.posicaoCancelada) porQueNaoCancela(it)
+                        else "O cancelamento não foi aceito. Atualize a tela e tente de novo.")
                     enviado -> it.copy(cancelamentoNaFila = false, contexto = it.contexto.copy(estadoDaPosicao = "cancelada"),
                         avisoDoCancelamento = "Cancelamento enviado.")
                     else -> it
                 }
             }
         }
-        if (enviado) escopoDeTrabalho.launch { relerAposCancelamento(conta) }
+        if (enviado || presencaNaRecusa) escopoDeTrabalho.launch { relerAposCancelamento(conta) }
     }
+
+    /** Por que a posição não se cancela mais, para quem estava com a folha aberta ou acabou de ter o cancelamento recusado. */
+    private fun porQueNaoCancela(estado: EstadoTurnoDoContratante): String? = when {
+        estado.contexto.posicaoCancelada ->
+            TextosTurnoDoContratante.PROFISSIONAL_DESISTIU.takeIf { estado.contexto.cancelamento?.causa == "profissional" }
+        estado.presenca == PresencaDoTurno.VERIFICADA || estado.naoCancelaMais -> TextosTurnoDoContratante.CANCELAR_PRESENCA_CONFIRMADA
+        estado.cancelamentoNaFila || estado.cancelamentoRecusado -> estado.avisoDoCancelamento
+        else -> TextosTurnoDoContratante.NAO_CANCELA_MAIS
+    }
+
+    /** A folha aberta sobre um turno que já não se cancela fecha e diz por quê: o botão dela não teria o que fazer. */
+    private fun fecharFolhaSemUso(estado: EstadoTurnoDoContratante): EstadoTurnoDoContratante =
+        if (!estado.pedindoCancelamento || estado.podeCancelar) estado
+        else estado.copy(pedindoCancelamento = false, motivoDoCancelamento = null, detalhesDoCancelamento = "",
+            avisoDoCancelamento = porQueNaoCancela(estado))
 
     fun pedirCancelamento() {
         reconciliarComAFila()
@@ -344,7 +388,11 @@ class AcompanhamentoContratanteViewModel(
         reconciliarComAFila()
         val atual = _estado.value
         val chamada = cancelar ?: return null
-        if (!atual.pedindoCancelamento || !atual.podeCancelar) return null
+        if (!atual.pedindoCancelamento) return null
+        if (!atual.podeCancelar) {
+            _estado.update(::fecharFolhaSemUso)
+            return null
+        }
         val texto = motivo.trim()
         if (texto.length < 3) {
             _estado.update { it.copy(avisoDoCancelamento = "Informe um motivo com pelo menos 3 caracteres.") }
@@ -385,11 +433,17 @@ class AcompanhamentoContratanteViewModel(
                 }
                 donaDoBloqueio(conta)
                 val definitiva = (erro as? ErroDaApi)?.codigo?.recusaDefinitivaDeCancelamento == true
-                _estado.update { it.copy(cancelando = false, cancelamentoRecusado = true,
-                    avisoDoCancelamento = if (definitiva) "Não foi possível cancelar a posição. Atualize a tela e tente de novo."
-                    else "Não deu para confirmar o cancelamento. Atualize a tela para ver se a posição foi cancelada.") }
-                // Resultado incerto: o servidor pode ter gravado. Relê o painel já, para a tela se resolver sem sair e voltar.
-                if (!definitiva) relerAposCancelamento(conta)
+                val jaTrabalhou = (erro as? ErroDaApi)?.detalhes == "presenca_confirmada"
+                _estado.update { it.copy(cancelando = false, cancelamentoRecusado = true, naoCancelaMais = it.naoCancelaMais || jaTrabalhou,
+                    avisoDoCancelamento = when {
+                        jaTrabalhou -> TextosTurnoDoContratante.CANCELAR_PRESENCA_CONFIRMADA
+                        definitiva -> "Não foi possível cancelar a posição. Atualize a tela e tente de novo."
+                        else -> "Não deu para confirmar o cancelamento. Atualize a tela para ver se a posição foi cancelada."
+                    }) }
+                // Resultado incerto (o servidor pode ter gravado) ou posição que mudou sem a tela saber (presença confirmada, o
+                // profissional desistiu): relê o painel já, para a tela se resolver sem sair e voltar.
+                val situacaoMudou = (erro as? ErroDaApi)?.codigo == CodigoErroAPI.POSICAO_NAO_CANCELAVEL
+                if (!definitiva || jaTrabalhou || situacaoMudou) relerAposCancelamento(conta)
             }
         }
     }
@@ -415,9 +469,16 @@ class AcompanhamentoContratanteViewModel(
             // Uma releitura iniciada antes da confirmação pode chegar depois dela.
             if (atual.contexto.turnoId == contexto.turnoId &&
                 (atual.contexto.estadoDaPosicao == "cancelada" && contexto.estadoDaPosicao == "confirmada" ||
-                atual.presenca == PresencaDoTurno.VERIFICADA &&
-                presencaDe(contexto) != PresencaDoTurno.VERIFICADA)
-            ) atual else atual.copy(contexto = contexto, reaberturaRecusada = false)
+                atual.presenca == PresencaDoTurno.VERIFICADA && contexto.verificacao != "verificado")
+            ) atual else {
+                val novo = atual.copy(contexto = contexto, reaberturaRecusada = false,
+                    pedindoReabertura = atual.pedindoReabertura && !contexto.posicaoCancelada)
+                val cancelaramAgora = !atual.contexto.posicaoCancelada && contexto.posicaoCancelada
+                // O aviso de uma tentativa ("Atualize a tela…") deixa de valer quando a releitura mostra a posição já cancelada.
+                if (cancelaramAgora && !atual.pedindoCancelamento && atual.avisoDoCancelamento != null) {
+                    novo.copy(avisoDoCancelamento = porQueNaoCancela(novo))
+                } else fecharFolhaSemUso(novo)
+            }
         }
         if (atualizado.contexto != contexto) return
         filaDeAcoes?.let { fila ->
@@ -495,6 +556,7 @@ class AcompanhamentoContratanteViewModel(
                         reabertura = ResultadoDaReabertura(cancelamento.reaberta),
                         contexto = it.contexto.copy(estadoDaPosicao = "cancelada"),
                         avisoDaReabertura = when {
+                            !cancelamento.reaberta && it.contexto.buscaEncerrada -> AvisoDaReabertura.FALTA_BUSCA_ENCERRADA
                             !cancelamento.reaberta -> AvisoDaReabertura.FALTA_SEM_REABERTURA
                             it.contexto.ehChamadaDireta -> AvisoDaReabertura.REABERTA_DIRETA
                             else -> AvisoDaReabertura.REABERTA

@@ -4,6 +4,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { lerChamada, MOTIVOS_DA_RECUSA, type MotivoDaRecusa, responderChamada } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { enderecoNaTela } from "../../servidor/removido";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/chamada";
 
@@ -38,7 +39,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       valor: formatarValor(c.valor_centavos),
       regiao: c.regiao_administrativa,
       distancia: c.distancia_faixa ?? null,
-      local: c.local ?? null,
+      local: c.local ? enderecoNaTela(c.local) : null,
       recado: c.recado ?? null,
       inclusos: inclusos.filter((item): item is string => item !== null),
       estado: c.estado,
@@ -123,6 +124,7 @@ export default function DetalheDaChamada({ loaderData, actionData }: Route.Compo
             <>
               <p>{t.respondaAte.replace("{hora}", chamada.respondaAte)}</p>
               {chamada.local ? null : <p className="text-sm text-tinta-suave">{t.enderecoDepois}</p>}
+              <p>{t.pagamentoDireto}</p>
               <Form method="post">
                 <input type="hidden" name="resposta" value="aceitar" />
                 <button type="submit" disabled={enviando} className={classeDoBotao}>

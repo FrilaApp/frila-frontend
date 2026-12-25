@@ -12,6 +12,7 @@ import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.NovaVagaDto
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaPublicadaDto
+import br.com.frila.core.rede.ValorParaCompararDto
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -164,9 +165,14 @@ class PublicarVagaViewModel(
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
+    lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+
+    /** A tabela da convenção coletiva desta visita, fora do estado do formulário ([LeituraParaComparar]). */
+    val paraComparar = LeituraParaComparar(escopoDeTrabalho, lerValoresParaComparar)
 
     private val _estado = MutableStateFlow(estadoInicial())
     val estado: StateFlow<EstadoPublicarVaga> = _estado.asStateFlow()
@@ -271,6 +277,12 @@ class PublicarVagaViewModel(
         val movido = copy(inicio = inicio, fim = inicio.plus(duracao), agora = relogio())
         // A seleção deixou de caber com o novo início: volta para urgência, que é o que a tela oferece.
         if (movido.modo == ModoDaVaga.SELECAO && !movido.selecaoDisponivel) movido.copy(modo = ModoDaVaga.URGENCIA) else movido
+    }.also { avisarInicioPassado() }
+
+    /** Data que já passou é avisada ao escolher; o publicar e o servidor continuam recusando. */
+    private fun avisarInicioPassado() = _estado.update {
+        if (!it.podeEditar || it.inicio.isAfter(it.agora)) it
+        else it.copy(errosDeCampo = it.errosDeCampo + (CampoPublicacao.INICIO to TextosPublicarVaga.HORARIO_INICIO_CAMPO))
     }
 
     fun editarFim(fim: Instant) = editar(CampoPublicacao.FIM) { copy(fim = fim) }

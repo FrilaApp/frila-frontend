@@ -113,6 +113,9 @@ public struct TelaCodigo: View {
                     }
                 }
                 .navigationBarBackButtonHidden(true)
+                // Com texto grande a tela rola ao abrir o teclado: sem fundo, o texto passa por baixo da seta.
+                .toolbarBackground(FrilaCor.fundo, for: .navigationBar)
+                .toolbarBackground(tamanhoDoTexto.isAccessibilitySize ? .visible : .automatic, for: .navigationBar)
                 // O erro, o aviso da colagem e o resultado do reenvio ficam junto do botão; sem nenhum deles, enquanto
                 // faltam números, o que falta para entrar.
                 .rodapeAncoradoQuando(!tamanhoDoTexto.isAccessibilitySize) { rodape }

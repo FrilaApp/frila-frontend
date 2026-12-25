@@ -53,7 +53,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Frila usa sua localização só quando você toca em fazer check-in ou check-out, para medir a distância até o endereço da vaga. Só a distância é enviada."
+            "value" : "O Frila usa sua localização só quando você faz check-in, confirma o código da casa ou faz check-out, para medir a distância até o endereço da vaga. Só a distância é enviada."
           }
         }
       }

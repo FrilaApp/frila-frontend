@@ -83,6 +83,37 @@ class ServicoVagasLote2Test {
         ) { ServicoVagas(it).cancelarVaga(vaga, "ok") }
     }
 
+    // ---- parar_de_procurar ----
+
+    @Test
+    fun `pararDeProcurar faz POST so com vaga_id e decodifica o estado e a hora`() = runTest {
+        val visto = PedidoVisto()
+        val servico = ServicoVagas(
+            clienteDeTeste(visto, """{"vaga_id":"$vaga","estado":"preenchida","busca_encerrada_em":"2026-12-24T15:00:00Z"}"""),
+        )
+
+        val resultado = servico.pararDeProcurar(vaga)
+
+        visto.conferirPost("parar_de_procurar")
+        assertEquals(setOf("vaga_id"), visto.corpo!!.keys)
+        assertEquals(vaga, visto.corpo!!["vaga_id"]!!.jsonPrimitive.content)
+        assertEquals("preenchida", resultado.estado)
+        assertEquals("2026-12-24T15:00:00Z", resultado.buscaEncerradaEm)
+    }
+
+    @Test
+    fun `pararDeProcurar lanca o codigo de cada recusa do contrato`() = runTest {
+        conferirRecusas(
+            listOf(
+                Recusa(HttpStatusCode.Conflict, "vaga_encerrada", CodigoErroAPI.VAGA_ENCERRADA),
+                naoEncontrado,
+                perfilIncompativel,
+                CONTA_SUSPENSA,
+                TOKEN_VENCIDO,
+            ),
+        ) { ServicoVagas(it).pararDeProcurar(vaga) }
+    }
+
     // ---- republicar_vaga ----
 
     @Test

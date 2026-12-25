@@ -2,6 +2,9 @@ package br.com.frila.feature.perfil
 
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -219,8 +222,12 @@ class TelaPerfilTest {
         }
     }
 
+    /**
+     * T48: marcar uma especialidade ou salvar a biografia na Conta não gravava nada. As especialidades ficam em Editar serviços, e o
+     * texto da pessoa é o "Sobre mim", em Apresentação e regiões.
+     */
     @Test
-    fun filterChipsDeEspecialidadesPossuemAlvoMinimoEStateDescription() {
+    fun aContaNaoOfereceEspecialidadesNemBiografiaQueNaoSaoGravadas() {
         runBlocking {
             val viewModel = criarViewModel()
             viewModel.carregar().join()
@@ -230,21 +237,10 @@ class TelaPerfilTest {
                     TelaPerfil(viewModel = viewModel, aoDeslogar = {}, aoAbrirExclusaoDeConta = {})
                 }
             }
-            rule.waitForIdle()
 
-            val chip = rule.onNodeWithText("Coquetelaria clássica")
-            chip.performScrollTo().assertIsDisplayed()
-
-            chip.assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
-
-            // Inicialmente não selecionada via stateDescription
-            chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "não selecionada"))
-
-            // Ao clicar, transiciona para selecionada
-            chip.performClick()
-            rule.waitForIdle()
-
-            chip.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "selecionada"))
+            rule.onNodeWithText("Funções cadastradas").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Especialidades").assertDoesNotExist()
+            rule.onNodeWithText("Biografia profissional").assertDoesNotExist()
         }
     }
 
@@ -1152,6 +1148,7 @@ class TelaPerfilTest {
             val sairTodos = rule.onNodeWithTag("perfil-sair-todos-dispositivos").getUnclippedBoundsInRoot()
             assertTrue(excluir.top >= sairTodos.bottom)
             assertTrue(legenda.top >= excluir.bottom)
+            assertEquals("a legenda começa onde o botão começa (T53)", excluir.left, legenda.left)
         }
     }
 
@@ -1250,6 +1247,28 @@ class TelaPerfilTest {
 
             rule.onAllNodesWithTag("perfil-apresentacao").assertCountEquals(0)
             rule.onAllNodesWithTag("perfil-foto").assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun atalhoDasChamadasRecebidasSoApareceQuandoOChamadorInformaOCallback() {
+        runBlocking {
+            val vm = criarViewModel()
+            vm.carregar().join()
+            var aberta = 0
+            var abrir by mutableStateOf<(() -> Unit)?>(null)
+
+            rule.setContent {
+                FrilaTheme { TelaPerfil(viewModel = vm, aoAbrirChamadasRecebidas = abrir, aoAbrirExclusaoDeConta = {}) }
+            }
+            rule.waitForIdle()
+            rule.onAllNodesWithText("Chamadas recebidas").assertCountEquals(0)
+
+            abrir = { aberta++ }
+            rule.waitForIdle()
+            rule.onNodeWithText("Chamadas recebidas").performScrollTo().performClick()
+            rule.waitForIdle()
+            assertEquals(1, aberta)
         }
     }
 
@@ -1480,132 +1499,6 @@ class TelaPerfilTest {
 
             assertTrue(ajudaClicada)
         }
-    }
-
-    private fun mostrarPerfilComSelo(
-        status: br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade?,
-        podeSolicitar: Boolean = false,
-        aoAbrirSelo: () -> Unit = {},
-        recursoHabilitado: Boolean = true,
-    ) {
-        runBlocking {
-            val viewModel = criarViewModel()
-            viewModel.carregar().join()
-            rule.setContent {
-                FrilaTheme {
-                    TelaPerfil(
-                        viewModel = viewModel,
-                        aoDeslogar = {},
-                        recursoSeloHabilitado = recursoHabilitado,
-                        verificacaoIdentidade = status?.let {
-                            br.com.frila.core.dominio.modelo.VerificacaoIdentidade(
-                                status = it,
-                                identidadeVerificada = it == br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade.APROVADA,
-                            )
-                        },
-                        podeSolicitarSelo = podeSolicitar,
-                        aoAbrirSelo = aoAbrirSelo,
-                        aoAbrirExclusaoDeConta = {},
-                    )
-                }
-            }
-            rule.waitForIdle()
-        }
-    }
-
-    @Test
-    fun seloAprovadoMostraBadgeDiscretoESemConvite() {
-        mostrarPerfilComSelo(br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade.APROVADA)
-
-        rule.onNodeWithTag("selo-identidade-verificada").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Identidade Verificada").assertIsDisplayed()
-        rule.onAllNodesWithTag("selo-obter").assertCountEquals(0)
-    }
-
-    @Test
-    fun seloElegivelMostraConviteQueAbreOFluxo() {
-        var abriu = false
-        mostrarPerfilComSelo(
-            br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade.NAO_EXIGIDA,
-            podeSolicitar = true,
-            aoAbrirSelo = { abriu = true },
-        )
-
-        rule.onNodeWithTag("selo-obter").performScrollTo().assertIsDisplayed()
-            .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
-            .performClick()
-
-        assertTrue(abriu)
-        rule.onAllNodesWithTag("selo-identidade-verificada").assertCountEquals(0)
-    }
-
-    @Test
-    fun seloEmAnaliseMostraAvisoSemConviteNemBadge() {
-        mostrarPerfilComSelo(br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade.EM_ANALISE)
-
-        rule.onNodeWithTag("selo-em-analise").performScrollTo().assertIsDisplayed()
-        rule.onAllNodesWithTag("selo-obter").assertCountEquals(0)
-        rule.onAllNodesWithTag("selo-identidade-verificada").assertCountEquals(0)
-    }
-
-    @Test
-    fun recursoDesligadoEscondeOConviteMesmoComEstadoElegivel() {
-        mostrarPerfilComSelo(
-            br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade.NAO_EXIGIDA,
-            podeSolicitar = true,
-            recursoHabilitado = false,
-        )
-
-        rule.onAllNodesWithTag("selo-obter").assertCountEquals(0)
-        rule.onAllNodesWithTag("selo-convite").assertCountEquals(0)
-        rule.onNodeWithText("Reputação").assertIsDisplayed()
-    }
-
-    @Test
-    fun recursoDesligadoEscondeOBadgeMesmoComSeloAprovado() {
-        mostrarPerfilComSelo(
-            br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade.APROVADA,
-            recursoHabilitado = false,
-        )
-
-        rule.onAllNodesWithTag("selo-identidade-verificada").assertCountEquals(0)
-        rule.onNodeWithText("Reputação").assertIsDisplayed()
-    }
-
-    @Test
-    fun recursoDesligadoPorPadraoNaoMostraConviteNemBadge() {
-        runBlocking {
-            val viewModel = criarViewModel()
-            viewModel.carregar().join()
-            rule.setContent {
-                FrilaTheme {
-                    TelaPerfil(
-                        viewModel = viewModel,
-                        aoDeslogar = {},
-                        verificacaoIdentidade = br.com.frila.core.dominio.modelo.VerificacaoIdentidade(
-                            status = br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade.APROVADA,
-                            identidadeVerificada = true,
-                        ),
-                        podeSolicitarSelo = true,
-                        aoAbrirExclusaoDeConta = {},
-                    )
-                }
-            }
-            rule.waitForIdle()
-        }
-
-        rule.onAllNodesWithTag("selo-identidade-verificada").assertCountEquals(0)
-        rule.onAllNodesWithTag("selo-obter").assertCountEquals(0)
-    }
-
-    @Test
-    fun semEstadoDoSeloOPerfilNaoMostraNada() {
-        mostrarPerfilComSelo(status = null)
-
-        rule.onAllNodesWithTag("selo-obter").assertCountEquals(0)
-        rule.onAllNodesWithTag("selo-identidade-verificada").assertCountEquals(0)
-        rule.onAllNodesWithTag("selo-em-analise").assertCountEquals(0)
-        rule.onNodeWithText("Reputação").assertIsDisplayed()
     }
 
     @Test

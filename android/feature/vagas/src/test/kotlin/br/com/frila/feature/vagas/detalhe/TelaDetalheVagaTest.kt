@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -31,6 +32,7 @@ import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.rede.ReputacaoDto
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaAbertaDto
+import br.com.frila.core.rede.VagaDto
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -38,6 +40,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -112,8 +116,16 @@ class TelaDetalheVagaTest {
         return DetalheVagaViewModel(
             vaga = vaga,
             servicoVagas = ServicoVagas(cliente),
-            escopo = CoroutineScope(Dispatchers.Unconfined),
+            // `Dispatchers.Main`, como no app: a resposta do Ktor muda a tela na thread principal, não na dele.
+            escopo = CoroutineScope(Dispatchers.Main),
         )
+    }
+
+    /** Espera o trabalho terminar com a fila da thread principal andando (`join()` a prenderia). */
+    private fun esperar(trabalho: Job) {
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { compose.waitForIdle(); trabalho.isCompleted }
+        compose.waitForIdle()
     }
 
     @Test
@@ -182,7 +194,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             // Mensagem de sucesso com LiveRegionMode.Polite para TalkBack
@@ -223,7 +235,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithText("Candidatura confirmada!").assertExists()
@@ -254,7 +266,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithText("Candidatura enviada. Aguarde a escolha do contratante.")
@@ -282,7 +294,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithText("Que pena, a vaga acabou de ser preenchida.")
@@ -316,7 +328,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             // Diálogo contextual com explicação clara
@@ -375,7 +387,7 @@ class TelaDetalheVagaTest {
                     }
                 }
             }
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
             compose.onNodeWithTag("botao-ativar-notificacoes").performClick()
             compose.waitForIdle()
@@ -441,7 +453,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithTag("botao-agora-nao-notificacoes").performClick()
@@ -482,13 +494,13 @@ class TelaDetalheVagaTest {
                     }
                 }
             }
-            vm1.candidatar().join()
+            esperar(vm1.candidatar())
             compose.waitForIdle()
             compose.onNodeWithTag("botao-agora-nao-notificacoes").performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
             compose.runOnIdle { tela.intValue = 1 }
-            vm2.candidatar().join()
+            esperar(vm2.candidatar())
             compose.waitForIdle()
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
         }
@@ -513,7 +525,7 @@ class TelaDetalheVagaTest {
                     TelaDetalheVaga(viewModel = vm)
                 }
             }
-            vm.candidatar().join()
+            esperar(vm.candidatar())
             compose.waitForIdle()
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
             compose.onNodeWithText("Candidatura confirmada!").assertExists()
@@ -544,7 +556,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertDoesNotExist()
@@ -569,7 +581,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             org.junit.Assert.assertEquals(vaga.id, vagaPreenchidaNavegada?.id)
@@ -593,7 +605,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             org.junit.Assert.assertEquals(vaga.id, vagaEncerradaNavegada?.id)
@@ -617,7 +629,7 @@ class TelaDetalheVagaTest {
                 }
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             org.junit.Assert.assertTrue("Deveria acionar navegação para conta suspensa", contaSuspensaNavegada)
@@ -653,7 +665,7 @@ class TelaDetalheVagaTest {
                 if (passo < 0) Unit
             }
 
-            viewModel.candidatar().join()
+            esperar(viewModel.candidatar())
             compose.waitForIdle()
 
             assertEquals(1, navegacoesConfirmadas)
@@ -686,6 +698,15 @@ class TelaDetalheVagaTest {
         assertEquals("geo:0,0?q=Bar%20do%20Z%C3%A9%2C%20SQN%20108", aberto.dataString)
     }
 
+    @Test
+    fun `endereco removido por exclusao de conta aparece em palavras e sem o mapa`() {
+        val viewModel = criarViewModel(criarVaga().copy(local = "[removido por exclusão de conta]"))
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModel) } }
+
+        compose.onNodeWithText("Endereço removido, por exclusão de conta · Asa Norte", substring = true).assertExists()
+        compose.onNodeWithTag(TextosVerNoMapa.TAG).assertDoesNotExist()
+    }
+
     // ── A reputação da casa (DLjTVc2e, item 149) ──────────────────────────────────────────────────────────────────────
 
     private fun textoDaReputacaoNaTela(positivas: Int, total: Int): String {
@@ -710,13 +731,26 @@ class TelaDetalheVagaTest {
 
     // ── A leitura de detalhe_vaga ao abrir pelo feed (DLjTVc2e) ───────────────────────────────────────────────────────
 
+    @Volatile private var leituraRespondida = false
+
     private fun viewModelQueLeODetalhe(resposta: String, status: HttpStatusCode = HttpStatusCode.OK): DetalheVagaViewModel {
         val cliente = ClienteSupabase(
             baseUrl = "https://frila.supabase.co",
             apiKey = "chave-teste",
-            engine = MockEngine { respond(resposta, status, headersOf(HttpHeaders.ContentType, "application/json")) },
+            engine = MockEngine { leituraRespondida = true; respond(resposta, status, headersOf(HttpHeaders.ContentType, "application/json")) },
         )
-        return DetalheVagaViewModel(vaga = criarVaga(), servicoVagas = ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Unconfined))
+        return DetalheVagaViewModel(vaga = criarVaga(), servicoVagas = ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Main + leitura))
+    }
+
+    /** O trabalho do view model, em `Dispatchers.Main` como no app: a resposta do Ktor muda a tela na thread principal, não na dele. */
+    private val leitura = SupervisorJob()
+
+    /** Espera a leitura terminar, com ou sem erro, em vez de esperar um texto ou um tempo fixo. */
+    private fun esperarALeitura() {
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { compose.waitForIdle(); leitura.children.none() }
+        assertTrue("a leitura do detalhe não chegou ao servidor", leituraRespondida)
+        compose.waitForIdle()
     }
 
     @Test
@@ -727,7 +761,7 @@ class TelaDetalheVagaTest {
         // Na hora: o que o feed trouxe.
         compose.onNodeWithText("Bar do Zé").assertIsDisplayed()
         // Depois da leitura: o que a lista não traz.
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        esperarALeitura()
         compose.onNode(hasText("Quem recebe: Procure a gerente no balcão")).performScrollTo().assertIsDisplayed()
         compose.onNode(hasText("Observações: Chegar 15 minutos antes")).performScrollTo().assertIsDisplayed()
         compose.onNode(hasText("Traje: Camisa preta")).assertExists()
@@ -740,9 +774,7 @@ class TelaDetalheVagaTest {
             // Falha de rede/servidor (um 404 agora diz que a vaga não está mais disponível: item 160).
             FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"erro_interno","message":"x"}""", HttpStatusCode.InternalServerError)) }
         }
-        compose.waitForIdle()
-        Thread.sleep(300)
-        compose.waitForIdle()
+        esperarALeitura()
 
         compose.onNodeWithText("Bar do Zé").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().size)
@@ -757,7 +789,7 @@ class TelaDetalheVagaTest {
             vaga = criarVaga(),
             servicoVagas = ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("") })),
             detalhe = vagaDoServidor(participaRateio = participaRateio),
-            escopo = CoroutineScope(Dispatchers.Unconfined),
+            escopo = CoroutineScope(Dispatchers.Main),
         )
         compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = vm) } }
     }
@@ -825,7 +857,7 @@ class TelaDetalheVagaTest {
         compose.setContent {
             FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"nao_encontrado","message":"x"}""", HttpStatusCode.NotFound)) }
         }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().isNotEmpty() }
+        esperarALeitura()
 
         compose.onNodeWithText("Esta vaga não está mais disponível.").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
@@ -835,8 +867,9 @@ class TelaDetalheVagaTest {
     fun `200 com a vaga encerrada mostra o aviso e esconde o botao`() {
         val json = ClienteSupabase.jsonFrila.encodeToString(br.com.frila.core.rede.VagaDto.serializer(), vagaDoServidor(estado = "encerrada"))
         compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe(json)) } }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().isNotEmpty() }
+        esperarALeitura()
 
+        compose.onNodeWithText("Esta vaga não está mais disponível.").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
 
@@ -845,9 +878,7 @@ class TelaDetalheVagaTest {
         compose.setContent {
             FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe("""{"code":"erro_interno","message":"x"}""", HttpStatusCode.InternalServerError)) }
         }
-        compose.waitForIdle()
-        Thread.sleep(300)
-        compose.waitForIdle()
+        esperarALeitura()
 
         assertEquals(0, compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().size)
         compose.onNodeWithText("Candidatar-se").assertExists()
@@ -857,8 +888,9 @@ class TelaDetalheVagaTest {
     fun `vaga disponivel (publicada com posicao aberta) nao mostra o aviso e o botao segue`() {
         val json = ClienteSupabase.jsonFrila.encodeToString(br.com.frila.core.rede.VagaDto.serializer(), vagaDoServidor())
         compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = viewModelQueLeODetalhe(json)) } }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        esperarALeitura()
 
+        assertTrue(compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty())
         assertEquals(0, compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().size)
         compose.onNodeWithText("Candidatar-se").assertExists()
     }
@@ -886,7 +918,7 @@ class TelaDetalheVagaTest {
     @Test
     fun `por selecao, depois de candidatar com candidatura pendente o selo diz Aguardando resposta e a frase Voce se candidatou`() {
         val viewModel = candidatarEm("selecao", respostaPendente)
-        runBlocking { viewModel.candidatar().join() }
+        esperar(viewModel.candidatar())
         compose.waitForIdle()
 
         compose.onNodeWithText("Aguardando resposta").assertIsDisplayed()
@@ -898,7 +930,7 @@ class TelaDetalheVagaTest {
     @Test
     fun `em urgencia o selo nunca vira Aguardando resposta`() {
         val viewModel = candidatarEm("urgencia", respostaConfirmada)
-        runBlocking { viewModel.candidatar().join() }
+        esperar(viewModel.candidatar())
         compose.waitForIdle()
 
         compose.onNodeWithText("Urgência").assertIsDisplayed()
@@ -909,7 +941,7 @@ class TelaDetalheVagaTest {
     @Test
     fun `em urgencia, mesmo com uma resposta pendente, o selo segue Urgencia (o Aguardando resposta e so do modo selecao)`() {
         val viewModel = candidatarEm("urgencia", respostaPendente)
-        runBlocking { viewModel.candidatar().join() }
+        esperar(viewModel.candidatar())
         compose.waitForIdle()
 
         compose.onNodeWithText("Urgência").assertIsDisplayed()
@@ -920,7 +952,7 @@ class TelaDetalheVagaTest {
     @Test
     fun `por selecao, uma candidatura recusada pelo servidor nao vira Aguardando resposta`() {
         val viewModel = candidatarEm("selecao", """{"code":"vaga_encerrada","message":"x"}""")
-        runBlocking { viewModel.candidatar().join() }
+        esperar(viewModel.candidatar())
         compose.waitForIdle()
 
         assertEquals(0, compose.onAllNodesWithText("Aguardando resposta").fetchSemanticsNodes().size)
@@ -995,5 +1027,307 @@ class TelaDetalheVagaTest {
         notaDoModo("selecao")
         assertEquals(0, compose.onAllNodesWithText("Modo seleção", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Modo urgência", substring = true).fetchSemanticsNodes().size)
+    }
+
+    // ── O endereço que só vem depois da confirmação (0.2.131) ─────────────────────────────────────────────────────────
+
+    @Test
+    fun `sem o endereco liberado nao ha mapa, e a distancia diz que vai ate o centro da regiao`() {
+        val vaga = criarVaga().copy(local = "Endereço após a confirmação", distanciaKm = 5.0, enderecoLiberado = false)
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(vaga)) } }
+
+        compose.onNode(hasText("Endereço após a confirmação · Asa Norte\naté 5 km do centro da região")).performScrollTo().assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Ver no mapa").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("de distância", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `com o endereco liberado, ou o campo ausente, o mapa e a distancia seguem como antes`() {
+        val liberado = androidx.compose.runtime.mutableStateOf<Boolean?>(true)
+        compose.setContent {
+            androidx.compose.runtime.key(liberado.value) {
+                FrilaTheme { TelaDetalheVaga(viewModel = criarViewModel(criarVaga().copy(enderecoLiberado = liberado.value))) }
+            }
+        }
+        for (valor in listOf(true, null)) {
+            compose.runOnIdle { liberado.value = valor }
+            compose.waitForIdle()
+
+            compose.onNodeWithText("Ver no mapa").assertExists()
+            compose.onNode(hasText("SQN 108, Asa Norte\n4,2 km de distância")).assertExists()
+        }
+    }
+
+    /** A lista [daLista] foi lida antes, e o detalhe [doServidor] depois: a tela só pode falar do endereço pela leitura mais nova. */
+    private fun montarListaEDetalhe(daLista: VagaAbertaDto, doServidor: VagaDto) {
+        val vm = DetalheVagaViewModel(
+            vaga = daLista,
+            servicoVagas = ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("") })),
+            detalhe = doServidor,
+            escopo = CoroutineScope(Dispatchers.Main),
+        )
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = vm) } }
+    }
+
+    private val fraseDoServidor = "Endereço após a confirmação"
+
+    @Test
+    fun `lista de antes da confirmacao e detalhe liberado mostram o endereco, a distancia e o mapa do detalhe`() {
+        montarListaEDetalhe(
+            daLista = criarVaga(estabelecimentoNome = "Bar do Zé").copy(local = fraseDoServidor, distanciaKm = 5.0, enderecoLiberado = false),
+            doServidor = vagaDoServidor().copy(local = "SQN 210 Bloco C", regiaoAdministrativa = "Asa Norte", distanciaKm = 2.3, enderecoLiberado = true),
+        )
+
+        compose.onNode(hasText("SQN 210 Bloco C, Asa Norte\n2,3 km de distância")).performScrollTo().assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText(fraseDoServidor, substring = true).fetchSemanticsNodes().size)
+        compose.onNodeWithTag(TextosVerNoMapa.TAG).performScrollTo().performClick()
+        compose.waitForIdle()
+        val aberto = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals("geo:0,0?q=Bar%20do%20Z%C3%A9%2C%20SQN%20210%20Bloco%20C", aberto.dataString)
+    }
+
+    @Test
+    fun `lista com o endereco e detalhe que ja nao o libera mostram a frase do servidor, sem mapa`() {
+        montarListaEDetalhe(
+            daLista = criarVaga(),
+            doServidor = vagaDoServidor().copy(local = fraseDoServidor, regiaoAdministrativa = "Asa Norte", distanciaKm = 5.0, enderecoLiberado = false),
+        )
+
+        compose.onNode(hasText("$fraseDoServidor · Asa Norte\naté 5 km do centro da região")).performScrollTo().assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("SQN 108", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Ver no mapa").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `o conflito de horario recebe a vaga com o endereco do detalhe, e nao com o da lista`() {
+        val recusa = """{"code":"inelegivel","message":"inelegivel","details":"turno_sobreposto"}"""
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase(
+                    "https://frila.supabase.co",
+                    "chave-teste",
+                    engine = MockEngine { respond(recusa, HttpStatusCode.UnprocessableEntity, headersOf(HttpHeaders.ContentType, "application/json")) },
+                ),
+            ),
+            detalhe = vagaDoServidor().copy(local = fraseDoServidor, regiaoAdministrativa = "Asa Sul", enderecoLiberado = false),
+            escopo = CoroutineScope(Dispatchers.Main),
+        )
+        var recebida: VagaAbertaDto? = null
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = vm, aoNavegarParaConflito = { recebida = it }) } }
+
+        esperar(vm.candidatar())
+
+        assertEquals(Triple(fraseDoServidor, "Asa Sul", false), recebida?.let { Triple(it.local, it.regiaoAdministrativa, it.enderecoLiberado) })
+    }
+
+    @Test
+    fun `quem ja tem turno confirmado ve Voce esta confirmado e Ver meu turno sem botao de candidatar nem recado do modo`() {
+        var chamadasTurno = 0
+        var turnoAberto: String? = null
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("{}", HttpStatusCode.OK) }),
+            ),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = {
+                chamadasTurno++
+                "turno-77"
+            },
+        )
+        compose.setContent {
+            FrilaTheme {
+                TelaDetalheVaga(
+                    viewModel = vm,
+                    aoVerMeuTurno = { turnoAberto = it },
+                )
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaFaixaDoModo.CONFIRMADO).fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithTag("selo-ja-confirmado").assertIsDisplayed()
+        compose.onNodeWithText(TextosDaFaixaDoModo.CONFIRMADO).assertIsDisplayed()
+        compose.onAllNodesWithText(TextosDaFaixaDoModo.SE_ACEITAR).fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        assertEquals(0, compose.onAllNodesWithText(TextosDaFaixaDoModo.NOTA_URGENCIA).fetchSemanticsNodes().size)
+
+        compose.onNodeWithText(TextosDaFaixaDoModo.VER_MEU_TURNO).assertIsDisplayed().performClick()
+        assertEquals("turno-77", turnoAberto)
+        assertEquals(1, chamadasTurno)
+    }
+
+    @Test
+    fun `rotacao da tela mantem Voce esta confirmado e Ver meu turno sem reler meus_turnos`() {
+        var chamadasTurno = 0
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "selecao"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("{}", HttpStatusCode.OK) }),
+            ),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = {
+                chamadasTurno++
+                "turno-rot"
+            },
+        )
+        val restauracao = StateRestorationTester(compose)
+        restauracao.setContent {
+            FrilaTheme {
+                TelaDetalheVaga(viewModel = vm)
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaFaixaDoModo.CONFIRMADO).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, chamadasTurno)
+
+        restauracao.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+
+        compose.onNodeWithText(TextosDaFaixaDoModo.CONFIRMADO).assertIsDisplayed()
+        compose.onNodeWithText(TextosDaFaixaDoModo.VER_MEU_TURNO).assertIsDisplayed()
+        assertEquals("recomposicao e rotacao não repetem meus_turnos em estado terminal", 1, chamadasTurno)
+    }
+
+    private fun servicoFechado(portaoDetalhe: kotlinx.coroutines.CompletableDeferred<Unit>? = null) = ServicoVagas(
+        ClienteSupabase(
+            "https://frila.supabase.co",
+            "chave-teste",
+            engine = MockEngine {
+                portaoDetalhe?.await()
+                val json = ClienteSupabase.jsonFrila.encodeToString(
+                    VagaDto.serializer(),
+                    vagaDoServidor().copy(estado = "preenchida", posicoesAbertas = 0),
+                )
+                respond(json, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            },
+        ),
+    )
+
+    @Test
+    fun `vaga fechada com turno CONFERINDO e depois NAO_SEI oculta aceitar e oferece Ver meus turnos`() {
+        val portaoTurno = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = servicoFechado(),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = { portaoTurno.await() },
+        )
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = vm) } }
+        compose.waitUntil(5_000) { vm.estado.value.detalheIndisponivel }
+        compose.waitForIdle()
+
+        // CONFERINDO com vaga fechada: sem botão de aceitar e ainda sem aviso de indisponível.
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText(TextosDaVagaIndisponivel.MENSAGEM).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText(TextosDaFaixaDoModo.SE_ACEITAR).fetchSemanticsNodes().size)
+
+        // Resolve CONFERINDO -> NAO_SEI: texto neutro e botão Ver meus turnos.
+        portaoTurno.completeExceptionally(java.io.IOException("sem rede"))
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(TextosDaVagaIndisponivel.FECHADA_TURNO_NAO_SEI).assertIsDisplayed()
+        compose.onNodeWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText(TextosDaVagaIndisponivel.MENSAGEM).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `vaga fechada depois de NAO_SEI mostra texto neutro e abre Meus turnos`() {
+        var turnoDestino: String? = "nao-tocado"
+        val portaoDet = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "selecao"),
+            servicoVagas = servicoFechado(portaoDet),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = { throw java.io.IOException("sem rede") },
+        )
+        compose.setContent { FrilaTheme { TelaDetalheVaga(viewModel = vm, aoVerMeuTurno = { turnoDestino = it }) } }
+        compose.waitUntil(5_000) { vm.estado.value.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI }
+        portaoDet.complete(Unit)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithText(TextosDaVagaIndisponivel.FECHADA_TURNO_NAO_SEI).assertIsDisplayed()
+        compose.onNodeWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).performClick()
+        assertEquals(null, turnoDestino)
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `vaga fechada com SIM mostra confirmado e com NAO mostra indisponivel sem aceitar`() {
+        val vmSim = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = servicoFechado(),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = { "turno-55" },
+        )
+        val vmNao = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = servicoFechado(),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = { null },
+        )
+        val mostrarNao = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            FrilaTheme {
+                if (!mostrarNao.value) TelaDetalheVaga(viewModel = vmSim) else TelaDetalheVaga(viewModel = vmNao)
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaFaixaDoModo.CONFIRMADO).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(TextosDaFaixaDoModo.VER_MEU_TURNO).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
+
+        compose.runOnIdle { mostrarNao.value = true }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaVagaIndisponivel.MENSAGEM).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `409 com releitura de turno em NAO_SEI mostra texto neutro e Ver meus turnos sem anunciar erro`() {
+        var fase = 0
+        var navegouParaVagaPreenchida = 0
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase(
+                    "https://frila.supabase.co",
+                    "chave-teste",
+                    engine = MockEngine { req ->
+                        if (req.url.encodedPath.endsWith("/candidatar")) {
+                            respond("""{"code":"posicao_ja_preenchida","message":"x"}""", HttpStatusCode.Conflict, headersOf(HttpHeaders.ContentType, "application/json"))
+                        } else {
+                            respond(
+                                ClienteSupabase.jsonFrila.encodeToString(VagaDto.serializer(), vagaDoServidor()),
+                                HttpStatusCode.OK,
+                                headersOf(HttpHeaders.ContentType, "application/json"),
+                            )
+                        }
+                    },
+                ),
+            ),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = {
+                fase++
+                if (fase == 1) null else throw java.io.IOException("sem rede")
+            },
+        )
+        compose.setContent {
+            FrilaTheme {
+                TelaDetalheVaga(
+                    viewModel = vm,
+                    aoNavegarParaVagaPreenchida = { navegouParaVagaPreenchida++ },
+                )
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().isNotEmpty() }
+
+        esperar(vm.candidatar())
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithText(TextosDaVagaIndisponivel.FECHADA_TURNO_NAO_SEI).assertIsDisplayed()
+        compose.onNodeWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).assertIsDisplayed()
+        assertEquals(0, navegouParaVagaPreenchida)
+        assertEquals(0, compose.onAllNodesWithText("Que pena", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
 }

@@ -9,7 +9,7 @@ import type { Api } from "../api";
 export type MotivoDaDenuncia = components["schemas"]["MotivoDenuncia"];
 export type ItemBloqueio = components["schemas"]["ItemBloqueio"];
 export type TipoDeAlvo = components["schemas"]["TipoDeAlvo"];
-export const MOTIVOS_DA_DENUNCIA: readonly MotivoDaDenuncia[] = ["assedio", "discriminacao", "risco_seguranca", "outro"];
+export const MOTIVOS_DA_DENUNCIA = ["assedio", "discriminacao", "risco_seguranca", "outro"] as const satisfies readonly MotivoDaDenuncia[];
 export const MINIMO_DO_RELATO = 10;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,12 +22,25 @@ export function protocoloCurto(ocorrenciaId: string): string {
 }
 
 export type Falha = "relato_curto" | "nao_encontrado" | "sem_sessao" | "conta_suspensa" | "indisponivel";
-export type ResultadoDaDenuncia = { ok: true; protocolo: string } | { ok: false; motivo: Falha };
+export type ResultadoDaDenuncia = { ok: true; protocolo: string; prazoRespostaAte: string | null } | { ok: false; motivo: Falha };
 
+/** Valida `prazo_resposta_ate` estrito em `AAAA-MM-DD` como data de calendário. */
+export function prazoDaDenuncia(bruto: unknown): string | null {
+  if (typeof bruto !== "string") return null;
+  const limpo = bruto.trim();
+  const achado = /^(\d{4})-(\d{2})-(\d{2})$/.exec(limpo);
+  if (!achado) return null;
+  const [, ano, mes, dia] = achado;
+  const d = new Date(`${ano}-${mes}-${dia}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.getUTCFullYear() !== Number(ano) || d.getUTCMonth() + 1 !== Number(mes) || d.getUTCDate() !== Number(dia)) return null;
+  return limpo;
+}
+
+/** O motivo sai do código da recusa, não só do número: um 404 de função que falta não quer dizer que o alvo deixou de existir. */
 function falha(status: number, erro: { code?: string; details?: string | null } | undefined): Falha {
   if (status === 401) return "sem_sessao";
-  if (status === 403) return "conta_suspensa";
-  if (status === 404) return "nao_encontrado";
+  if (status === 403 && erro?.details === "conta_suspensa") return "conta_suspensa";
+  if (status === 404 && erro?.code === "nao_encontrado") return "nao_encontrado";
   if (status === 422 && erro?.details === "relato") return "relato_curto";
   return "indisponivel";
 }
@@ -52,7 +65,7 @@ export async function denunciarCasa(
       },
       signal: prazo(),
     });
-    if (data) return { ok: true, protocolo: protocoloCurto(data.ocorrencia_id) };
+    if (data) return { ok: true, protocolo: protocoloCurto(data.ocorrencia_id), prazoRespostaAte: prazoDaDenuncia(data.prazo_resposta_ate) };
     return { ok: false, motivo: falha(response.status, error) };
   } catch {
     return { ok: false, motivo: "indisponivel" };
@@ -78,14 +91,15 @@ export async function bloquearCasa(
   }
 }
 
-export type LeituraDosBloqueios = { estado: "ok"; bloqueios: ItemBloqueio[] } | { estado: "conta_suspensa" | "indisponivel" };
+export type LeituraDosBloqueios = { estado: "ok"; bloqueios: ItemBloqueio[] } | { estado: "conta_suspensa" | "sem_sessao" | "indisponivel" };
 
 export async function listarBloqueios(api: Api | null): Promise<LeituraDosBloqueios> {
   if (!api) return { estado: "indisponivel" };
   try {
-    const { data, response } = await api.GET("/rpc/listar_bloqueios", { signal: AbortSignal.timeout(5000) });
+    const { data, error, response } = await api.GET("/rpc/listar_bloqueios", { signal: AbortSignal.timeout(5000) });
     if (data) return { estado: "ok", bloqueios: data };
-    return { estado: response.status === 403 ? "conta_suspensa" : "indisponivel" };
+    const motivo = falha(response.status, error);
+    return { estado: motivo === "conta_suspensa" || motivo === "sem_sessao" ? motivo : "indisponivel" };
   } catch {
     return { estado: "indisponivel" };
   }
