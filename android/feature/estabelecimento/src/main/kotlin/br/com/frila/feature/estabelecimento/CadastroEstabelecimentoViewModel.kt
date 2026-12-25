@@ -292,10 +292,13 @@ internal fun lerGrau(texto: String): Double? =
 internal fun soGanhouComplemento(texto: String, escolhido: String): Boolean {
     if (!texto.startsWith(escolhido)) return false
     val sobra = texto.substring(escolhido.length)
-    return sobra.isEmpty() || ((sobra.first() == ',' || sobra.first() == ' ') && sobra.trim(' ', ',').length <= MAIOR_COMPLEMENTO)
+    return sobra.isEmpty() || ((sobra.first() == ',' || sobra.first() == ' ') && complementoDe(texto, escolhido).length <= MAIOR_COMPLEMENTO)
 }
 
+/** O que foi escrito depois do endereço [escolhido], sem as vírgulas e os espaços das pontas: é o que conta para o limite. */
+internal fun complementoDe(texto: String, escolhido: String): String = texto.removePrefix(escolhido).trim(' ', ',')
+
 /** "loja 12, bloco B, 2º andar" cabe. */
-private const val MAIOR_COMPLEMENTO = 30
+internal const val MAIOR_COMPLEMENTO = 30
 
 private const val MAXIMO_DE_RESULTADOS = 5
