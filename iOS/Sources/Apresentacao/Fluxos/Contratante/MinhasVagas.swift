@@ -650,7 +650,7 @@ public struct TelaMinhasVagas: View {
     @ViewBuilder
     private func cartao(_ vaga: VagaNoPainel, secao: SecaoMinhasVagas) -> some View {
         let confirmadas = viewModel.confirmadas(vaga)
-        let total = vaga.posicoesNaoCanceladas.count
+        let total = vaga.posicoesNaContagem.count
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             if secao == .emAlerta {
                 let tempo = String(format: TextosMinhasVagas.alertaComeca, viewModel.tempoAteInicio(vaga))
@@ -666,7 +666,7 @@ public struct TelaMinhasVagas: View {
             FrilaLinhaDeDado(icone: "banknote") {
                 Text(verbatim: formatador.dinheiro(vaga.vaga.valor)).font(FrilaTipo.rotuloSecundario)
             }
-            BarraProgressoPosicoes(posicoes: vaga.posicoesNaoCanceladas)
+            BarraProgressoPosicoes(posicoes: vaga.posicoesNaContagem)
                 .padding(.top, FrilaEspaco.junto)
             Text(verbatim: textoConfirmadas(confirmadas: confirmadas, total: total))
                 .font(FrilaTipo.rotuloSecundario)
@@ -747,7 +747,7 @@ private struct CartaoEstadoVaga: View {
                     .foregroundStyle(FrilaCor.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            BarraProgressoPosicoes(posicoes: vaga.posicoesNaoCanceladas)
+            BarraProgressoPosicoes(posicoes: vaga.posicoesNaContagem)
                 .padding(.top, FrilaEspaco.junto)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -758,7 +758,7 @@ private struct CartaoEstadoVaga: View {
 
     private var selo: (estilo: SeloDeStatus.Estilo, icone: String?)? {
         if vaga.estado == .cancelada || vaga.estado == .encerrada { return (.encerrado, nil) }
-        if vaga.posicoesNaoCanceladas.count > 0, vaga.posicoesNaoCanceladas.allSatisfy({ $0.estado == .confirmada || $0.estado == .cumprida }) {
+        if vaga.posicoesNaContagem.count > 0, vaga.posicoesNaContagem.allSatisfy({ $0.estado == .confirmada || $0.estado == .cumprida }) {
             return (.destaque, "checkmark")
         }
         return nil
@@ -768,7 +768,7 @@ private struct CartaoEstadoVaga: View {
 extension TextosMinhasVagas {
     /// Título e corpo do cartão de estado no detalhe da vaga.
     static func estadoDoDetalhe(_ vaga: VagaNoPainel) -> (String, String?) {
-        let total = vaga.posicoesNaoCanceladas.count
+        let total = vaga.posicoesNaContagem.count
         let confirmadas = vaga.posicoes.filter { $0.estado == .confirmada || $0.estado == .cumprida }.count
 
         if vaga.estado == .cancelada {
@@ -943,9 +943,9 @@ private struct TelaDetalheVagaContratante: View {
 
                     VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                         FrilaLinhaDeDado(icone: "person.2") {
-                            Text(verbatim: vaga.posicoesNaoCanceladas.count == 1
+                            Text(verbatim: vaga.posicoesNaContagem.count == 1
                                  ? String(localized: "1 posição", bundle: bundleMinhasVagas)
-                                 : String(format: TextosMinhasVagas.vagas, vaga.posicoesNaoCanceladas.count))
+                                 : String(format: TextosMinhasVagas.vagas, vaga.posicoesNaContagem.count))
                         }
                         FrilaLinhaDeDado(icone: "banknote") {
                             (Text(verbatim: formatador.dinheiro(vaga.vaga.valor)).font(FrilaTipo.rotuloSecundario)

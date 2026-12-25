@@ -279,7 +279,7 @@ class MeusTurnosViewModelTest {
     }
 
     @Test
-    fun `confirmar cancelamento direto sem preencher motivo envia motivo padrao e cancela com sucesso (contrato sem motivo)`() = runBlocking {
+    fun `sem motivo nao ha envio, e o motivo da lista vai como a casa vai ler`() = runBlocking {
         var corpoCancelamento: String? = null
         val engine = MockEngine { request ->
             if (request.url.encodedPath.endsWith("meus_turnos")) {
@@ -301,11 +301,14 @@ class MeusTurnosViewModelTest {
         viewModel.carregar().join()
         viewModel.abrirCancelamento(viewModel.estado.value.agendados.first())
 
-        // Confirmação direta sem selecionar motivo (modal sem campos de motivo)
+        assertEquals(null, viewModel.confirmarCancelamento())
+        assertEquals(null, corpoCancelamento)
+
+        viewModel.selecionarMotivo(MotivoCancelamento.IMPREVISTO_PESSOAL)
         viewModel.confirmarCancelamento()!!.join()
 
         assertTrue(corpoCancelamento!!.contains("\"posicao_id\":\"posicao-a\""))
-        assertTrue(corpoCancelamento!!.contains("\"motivo\":\"Cancelamento pelo profissional\""))
+        assertTrue(corpoCancelamento!!.contains("\"motivo\":\"Imprevisto pessoal\""))
         assertTrue(viewModel.estado.value.agendados.isEmpty())
         assertEquals("cancelada", viewModel.estado.value.historicoCompleto.first().estado)
         assertEquals("Turno cancelado sem penalidade de reputação.", viewModel.estado.value.mensagemFeedback)
@@ -332,7 +335,7 @@ class MeusTurnosViewModelTest {
         val viewModel = viewModelComEngine(engine)
         viewModel.carregar().join()
         viewModel.abrirCancelamento(viewModel.estado.value.agendados.first())
-        viewModel.selecionarMotivo(MotivoCancelamento.SAUDE)
+        viewModel.selecionarMotivo(MotivoCancelamento.IMPREVISTO_PESSOAL)
 
         viewModel.confirmarCancelamento()!!.join()
 
@@ -357,6 +360,7 @@ class MeusTurnosViewModelTest {
         viewModel.carregar().join()
         viewModel.abrirCancelamento(viewModel.estado.value.agendados.first())
 
+        viewModel.selecionarMotivo(MotivoCancelamento.IMPREVISTO_PESSOAL)
         viewModel.confirmarCancelamento()!!.join()
 
         val mensagem = viewModel.estado.value.cancelamento!!.mensagemErro!!
@@ -694,7 +698,7 @@ class MeusTurnosViewModelTest {
             val viewModel = viewModelComEngine(engine)
             viewModel.carregar().join()
             viewModel.abrirCancelamento(viewModel.estado.value.agendados.first())
-            viewModel.selecionarMotivo(MotivoCancelamento.SAUDE)
+            viewModel.selecionarMotivo(MotivoCancelamento.IMPREVISTO_PESSOAL)
 
             viewModel.confirmarCancelamento()!!.join()
 

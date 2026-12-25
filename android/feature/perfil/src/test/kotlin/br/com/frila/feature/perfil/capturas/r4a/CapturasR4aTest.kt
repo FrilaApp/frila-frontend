@@ -3,8 +3,6 @@ package br.com.frila.feature.perfil.capturas.r4a
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import br.com.frila.core.designsystem.tema.FrilaTheme
-import br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade
-import br.com.frila.core.dominio.modelo.VerificacaoIdentidade
 import br.com.frila.core.notificacoes.GerenciadorPreferenciasNotificacaoEmMemoria
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ServicoConta
@@ -104,8 +102,6 @@ class CapturasR4aTest {
     @Composable
     private fun Perfil(
         viewModel: PerfilViewModel,
-        verificacao: VerificacaoIdentidade? = null,
-        podeSolicitarSelo: Boolean = false,
     ) {
         TelaPerfil(
             viewModel = viewModel,
@@ -116,16 +112,11 @@ class CapturasR4aTest {
             aoAbrirApresentacao = {},
             aoAbrirFotoDePerfil = {},
             aoAbrirPontoBase = {},
-            recursoSeloHabilitado = true,
-            verificacaoIdentidade = verificacao,
-            podeSolicitarSelo = podeSolicitarSelo,
             verificarDisponibilidadeBiometrica = { DisponibilidadeBiometrica.SEM_HARDWARE },
             verificarNotificacoesDoSistema = { true },
             aoAbrirExclusaoDeConta = {},
         )
     }
-
-    private fun aprovada() = VerificacaoIdentidade(StatusVerificacaoIdentidade.APROVADA, identidadeVerificada = true)
 
     @Test
     fun `perfil - carregando`() {
@@ -146,7 +137,7 @@ class CapturasR4aTest {
     fun `perfil - com dados`() {
         val viewModel = criarViewModel()
         runBlocking { viewModel.carregar().join() }
-        compose.setContent { FrilaTheme(temaEscuro = false) { Perfil(viewModel, verificacao = aprovada()) } }
+        compose.setContent { FrilaTheme(temaEscuro = false) { Perfil(viewModel) } }
         compose.capturar("r4a-perfil-03-com-dados")
     }
 
@@ -155,25 +146,8 @@ class CapturasR4aTest {
     fun `perfil - completo`() {
         val viewModel = criarViewModel()
         runBlocking { viewModel.carregar().join() }
-        compose.setContent { FrilaTheme(temaEscuro = false) { Perfil(viewModel, verificacao = aprovada()) } }
+        compose.setContent { FrilaTheme(temaEscuro = false) { Perfil(viewModel) } }
         compose.capturar("r4a-perfil-04-completo")
-    }
-
-    @Test
-    @Config(sdk = [34], qualifiers = "w411dp-h2600dp-xxhdpi")
-    fun `perfil - convite do selo`() {
-        val viewModel = criarViewModel()
-        runBlocking { viewModel.carregar().join() }
-        compose.setContent {
-            FrilaTheme(temaEscuro = false) {
-                Perfil(
-                    viewModel,
-                    verificacao = VerificacaoIdentidade(StatusVerificacaoIdentidade.NAO_EXIGIDA, identidadeVerificada = false),
-                    podeSolicitarSelo = true,
-                )
-            }
-        }
-        compose.capturar("r4a-perfil-05-convite-do-selo")
     }
 
     @Test
@@ -181,7 +155,7 @@ class CapturasR4aTest {
     fun `perfil - fonte 2x`() {
         val viewModel = criarViewModel()
         runBlocking { viewModel.carregar().join() }
-        compose.setContent { FrilaTheme(temaEscuro = false) { Perfil(viewModel, verificacao = aprovada()) } }
+        compose.setContent { FrilaTheme(temaEscuro = false) { Perfil(viewModel) } }
         compose.capturar("r4a-perfil-06-fonte-2x")
     }
 
@@ -190,7 +164,7 @@ class CapturasR4aTest {
     fun `perfil - escuro`() {
         val viewModel = criarViewModel()
         runBlocking { viewModel.carregar().join() }
-        compose.setContent { FrilaTheme(temaEscuro = true) { Perfil(viewModel, verificacao = aprovada()) } }
+        compose.setContent { FrilaTheme(temaEscuro = true) { Perfil(viewModel) } }
         compose.capturar("r4a-perfil-07-escuro")
     }
 

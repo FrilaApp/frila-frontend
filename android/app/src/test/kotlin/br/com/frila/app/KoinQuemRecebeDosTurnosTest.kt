@@ -35,6 +35,8 @@ class KoinQuemRecebeDosTurnosTest {
         val detalhe = mockk<VagaDto> {
             every { responsavelLocal } returns "Carlos Silva"
             every { observacoes } returns "Chegar 15 min antes"
+            every { enderecoLiberado } returns null
+            every { local } returns "SQN 108"
         }
         return mockk { coEvery { detalheVaga("v1") } returns detalhe }
     }

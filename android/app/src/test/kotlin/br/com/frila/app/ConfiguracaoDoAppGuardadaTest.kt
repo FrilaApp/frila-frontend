@@ -1,5 +1,13 @@
 package br.com.frila.app
 
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CompletableDeferred
+import io.ktor.http.headersOf
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.HttpHeaders
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import br.com.frila.core.designsystem.componentes.ComparadorDeVersao
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -335,6 +343,136 @@ class ConfiguracaoDoAppGuardadaTest {
             abertura.estado,
         )
         abertura.job.join()
+    }
+
+    // ---- O servidor não respondeu na abertura ----
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `sem resposta na abertura o app tenta de novo sozinho e so liga as chaves quando a resposta chega`() = runTest {
+        var perguntas = 0
+        val abertura = AberturaSimulada(this, testScheduler) {
+            perguntas++
+            if (perguntas < 3) throw IOException("sem rede")
+            ConfiguracaoDoAppDto("android", "1.0.0", recursos = todasChaves(true))
+        }
+        advanceTimeBy(ESPERAS_DA_CONFIGURACAO_MS[0] + ESPERAS_DA_CONFIGURACAO_MS[1])
+        assertEquals(2, perguntas)
+        assertFalse("a falha não segura a abertura", abertura.verificando)
+        assertEquals("sem resposta, tudo segue desligado", EstadoDaConfiguracaoDoApp(), abertura.estado)
+
+        advanceUntilIdle()
+
+        assertEquals("a primeira resposta encerra as tentativas", 3, perguntas)
+        assertTrue(abertura.estado.checkinPorCodigo)
+        assertTrue("a resposta fica guardada para a próxima abertura", abertura.cache.ler("android", "1.2.0")!!.recursos.checkinPorCodigo)
+        assertTrue(abertura.job.isCompleted)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `sem resposta nenhuma as tentativas acabam, com espera crescente, e nada liga`() = runTest {
+        val momentos = mutableListOf<Long>()
+        val abertura = AberturaSimulada(this, testScheduler) {
+            momentos += testScheduler.currentTime
+            throw IOException("sem rede")
+        }
+
+        advanceUntilIdle()
+
+        assertTrue(abertura.job.isCompleted)
+        assertEquals(1 + ESPERAS_DA_CONFIGURACAO_MS.size, momentos.size)
+        assertEquals(ESPERAS_DA_CONFIGURACAO_MS, momentos.zipWithNext { antes, depois -> depois - antes })
+        assertEquals("cada espera é maior que a anterior", ESPERAS_DA_CONFIGURACAO_MS.sorted().distinct(), ESPERAS_DA_CONFIGURACAO_MS)
+        assertEquals(EstadoDaConfiguracaoDoApp(), abertura.estado)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `resposta na abertura nao pergunta de novo`() = runTest {
+        var perguntas = 0
+        AberturaSimulada(this, testScheduler) { perguntas++; ConfiguracaoDoAppDto("android", "1.0.0") }
+
+        advanceUntilIdle()
+
+        assertEquals(1, perguntas)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `sem resposta a guardada segue valendo, e a minima que chega depois bloqueia a versao antiga`() = runTest {
+        var perguntas = 0
+        val abertura = AberturaSimulada(
+            this, testScheduler, guardada = ConfiguracaoDoAppDto("android", "1.0.0", recursos = RecursosDoAppDto(chamadaDireta = true)),
+        ) {
+            if (++perguntas == 1) throw IOException("sem rede")
+            ConfiguracaoDoAppDto("android", "99.0.0", recursos = todasChaves(false))
+        }
+        advanceTimeBy(ESPERAS_DA_CONFIGURACAO_MS[0])
+        assertEquals("1.0.0", abertura.estado.versaoMinima)
+        assertTrue(abertura.estado.chamadaDireta)
+
+        advanceUntilIdle()
+
+        assertEquals("99.0.0", abertura.estado.versaoMinima)
+        assertFalse("a chave que o servidor desligou sai", abertura.estado.chamadaDireta)
+    }
+
+    /** O servidor de mentira segue o contrato: cada recurso só vem ligado para a versão que o suporta, e sem `versao_app` nada liga. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a resposta atrasada nao liga o que esta versao do app nao suporta`() = runTest {
+        val versoes = mutableListOf<String?>()
+        val cliente = clienteSupabaseDeTeste(
+            baseUrl = "https://frila.supabase.co",
+            apiKey = "chave-teste",
+            engine = MockEngine { pedido ->
+                val versao = pedido.url.parameters["versao_app"]
+                versoes += versao
+                // Falha que o cliente HTTP não repete por conta própria: quem tenta de novo é a abertura.
+                if (versoes.size == 1) return@MockEngine respond("", HttpStatusCode.BadRequest)
+                val suporta = { minima: String -> versao != null && !ComparadorDeVersao.precisaAtualizar(versao, minima) }
+                respond(
+                    """{"plataforma":"android","versao_minima":"1.0.0","recursos":{"chamada_direta":${suporta("1.2.0")},"checkin_por_codigo":${suporta("1.3.0")}}}""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            },
+        )
+        try {
+            val abertura = AberturaSimulada(this, testScheduler) {
+                runBlocking { consultarConfiguracaoDoApp(cliente, versaoApp = "1.2.0") }
+            }
+
+            advanceUntilIdle()
+
+            assertEquals("toda tentativa diz a versão do app", listOf<String?>("1.2.0", "1.2.0"), versoes)
+            assertTrue("a versão 1.2.0 suporta a chamada direta", abertura.estado.chamadaDireta)
+            assertFalse("o check-in por código pede a 1.3.0", abertura.estado.checkinPorCodigo)
+        } finally {
+            encerrarOsClientesDoTeste()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `com o app em segundo plano a nova tentativa espera ele voltar`() = runTest {
+        val naTela = CompletableDeferred<Unit>()
+        var perguntas = 0
+        val job = launch {
+            carregarConfiguracaoNaAbertura(
+                cache = CacheEmMemoria(), versaoApp = "1.2.0", aoAplicar = {}, aoLiberarAbertura = {},
+                dispatcherIo = StandardTestDispatcher(testScheduler), esperarAppNaTela = { naTela.await() },
+            ) { if (++perguntas == 1) throw IOException("sem rede") else ConfiguracaoDoAppDto("android", "1.0.0") }
+        }
+        advanceUntilIdle()
+        assertEquals(1, perguntas)
+
+        naTela.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(2, perguntas)
+        assertTrue(job.isCompleted)
     }
 
     @Test

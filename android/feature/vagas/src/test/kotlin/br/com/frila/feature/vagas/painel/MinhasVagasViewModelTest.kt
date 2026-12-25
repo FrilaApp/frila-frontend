@@ -58,10 +58,11 @@ class MinhasVagasViewModelTest {
         posicoes: List<String> = listOf("aberta"),
         emAtraso: Boolean = false,
         origem: String? = null,
+        buscaEncerradaEm: String? = null,
     ) = """
         {"vaga":{"id":"$id","funcao":"$funcao","local":"SQN 108","regiao_administrativa":"Asa Norte",
                  "inicio_em":"$inicio","fim_em":"$fim","valor_centavos":16000${origem?.let { ",\"origem\":\"$it\"" } ?: ""}},
-         "modo":"$modo","estado":"$estado","oculta":$oculta,"alerta_vaga_vazia":$alerta,"candidatos_pendentes":$pendentes,
+         "modo":"$modo","estado":"$estado","oculta":$oculta,"alerta_vaga_vazia":$alerta,"candidatos_pendentes":$pendentes,${buscaEncerradaEm?.let { "\"busca_encerrada_em\":\"$it\"," } ?: ""}
          "posicoes":[${posicoes.joinToString(",") { posicao(it, emAtraso) }}]}
     """.trimIndent()
 
@@ -365,6 +366,28 @@ class MinhasVagasViewModelTest {
     }
 
     @Test
+    fun `nas encerradas a que terminou por ultimo vem primeiro, e as canceladas de dias futuros ficam no fim`() = runBlocking {
+        val vm = viewModelCom(
+            redeCom(
+                painel(
+                    vaga("semana-passada", inicio = "2026-11-03T18:00:00Z", fim = "2026-11-03T21:00:00Z", estado = "encerrada"),
+                    vaga("cancelada-depois", inicio = "2026-11-20T18:00:00Z", fim = "2026-11-20T21:00:00Z", estado = "cancelada"),
+                    vaga("cancelada-amanha", inicio = "2026-11-11T18:00:00Z", fim = "2026-11-11T21:00:00Z", estado = "cancelada"),
+                    vaga("agora-ha-pouco", inicio = "2026-11-10T10:00:00Z", fim = "2026-11-10T14:30:00Z", estado = "preenchida"),
+                    vaga("ontem", inicio = "2026-11-09T18:00:00Z", fim = "2026-11-09T21:00:00Z", estado = "preenchida"),
+                ),
+            ),
+        )
+
+        vm.carregar().join()
+
+        assertEquals(
+            listOf("agora-ha-pouco", "ontem", "semana-passada", "cancelada-amanha", "cancelada-depois"),
+            (vm.estado.value.lista as ListaMinhasVagas.Sucesso).daSecao(SecaoMinhasVagas.ENCERRADAS).map { it.id },
+        )
+    }
+
+    @Test
     fun `conta confirmadas, cumpridas, abertas e atrasos por vaga`() = runBlocking {
         val vm = viewModelCom(
             redeCom(
@@ -403,6 +426,28 @@ class MinhasVagasViewModelTest {
         vm.carregar().join()
 
         assertEquals(mapOf("reaberta" to 1, "sem-reabrir" to 1), vm.itens().associate { it.id to it.totalPosicoes })
+    }
+
+    @Test
+    fun `parar de procurar e reabertura juntas contam so o que resta, e sem resto conta o que havia`() = runBlocking {
+        val parou = "2026-11-09T12:00:00Z"
+        val vm = viewModelCom(
+            redeCom(
+                painel(
+                    // Um cancelou e o lugar reabriu, outro aceitou; depois a casa parou de procurar e fechou o reaberto.
+                    vaga("parou", inicio = "2026-11-11T18:00:00Z", fim = "2026-11-11T21:00:00Z", estado = "preenchida",
+                        posicoes = listOf("cancelada", "confirmada", "cancelada"), buscaEncerradaEm = parou),
+                    vaga("sem-ninguem", inicio = "2026-11-11T18:00:00Z", fim = "2026-11-11T21:00:00Z", estado = "encerrada",
+                        posicoes = listOf("cancelada", "cancelada"), buscaEncerradaEm = parou),
+                    vaga("cancelada", inicio = "2026-11-11T18:00:00Z", fim = "2026-11-11T21:00:00Z", estado = "cancelada",
+                        posicoes = listOf("cancelada", "cancelada")),
+                ),
+            ),
+        )
+
+        vm.carregar().join()
+
+        assertEquals(mapOf("parou" to 1, "sem-ninguem" to 2, "cancelada" to 2), vm.itens().associate { it.id to it.totalPosicoes })
     }
 
     @ParameterizedTest

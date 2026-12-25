@@ -2,7 +2,7 @@
 import { act, createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, createRoutesStub, RouterProvider } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import DenunciarOProfissional, { action as enviarDaCasa } from "../app/rotas/contratante/moderacao/denunciar";
 import DenunciarACasa, { action as enviarDoProfissional } from "../app/rotas/profissional/denunciar";
@@ -16,6 +16,9 @@ vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avis
 const CHAVE = "3f2e1d0c-9b8a-4765-8432-10fedcba9876";
 const loaderData = { alvo: "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d", turno: null, casa: null, chave: CHAVE, marcados: { turnos: [], completa: true } };
 const falha = (erro: string, protocolo: string | null = null) => ({ protocolo, bloqueada: false, erro, chave: CHAVE, bloqueioPendente: protocolo !== null });
+// Frases finais do Design (lista das telas), inteiras: não mudam sozinhas.
+const TENTE = "Só o bloqueio não foi confirmado. Tente bloquear de novo.";
+const SUSPENSA = "O bloqueio não foi feito, porque a sua conta está suspensa. Fale com o suporte para saber mais.";
 let desmontar = () => {};
 afterEach(() => {
   desmontar();
@@ -75,8 +78,77 @@ it.each(LADOS)("%s: a denúncia foi, mas o bloqueio falhou: o foco vai a um avis
   const enviada = t.denunciaEnviada.replace("{protocolo}", "6F1C2A4E");
   expect(enviada).toContain("6F1C2A4E");
   // Quem só ouve precisa saber, no mesmo anúncio, que a denúncia foi: ela vem primeiro.
-  expect(focados.map((no) => [no.getAttribute("role"), no.textContent])).toEqual([["alert", `${enviada}${t.resultado.indisponivel}`]]);
+  expect(focados.map((no) => [no.getAttribute("role"), no.textContent])).toEqual([["alert", `${enviada}${TENTE}`]]);
   expect(trazidos).toEqual(focados);
+});
+
+describe("D54: a denúncia foi e o bloqueio falhou", () => {
+  const DE_CADA_LADO = [
+    ["o profissional", DenunciarACasa, enviarDoProfissional, "/denunciar", "Bloquear esta casa", "O bloqueio não foi feito, porque esta casa não está mais disponível."],
+    ["a casa", DenunciarOProfissional, enviarDaCasa, "/casa/denunciar", "Bloquear este profissional", "O bloqueio não foi feito, porque este profissional não está mais disponível."],
+  ] as const;
+  const botoes = (html: string) => [...html.matchAll(/<button type="submit"[^>]*>([^<]*)<\/button>/g)].map(([, nome]) => nome);
+  /** O que vem logo abaixo de "Denúncia enviada. Protocolo…", no mesmo aviso. */
+  const abaixo = (html: string) => /<p>Denúncia enviada\. Protocolo 6F1C2A4E\.[^<]*<\/p><p>([^<]*)<\/p><\/div>/.exec(html)?.[1];
+
+  it.each(DE_CADA_LADO)("%s: dá para tentar de novo, com um botão que não parece desfazer a denúncia", (_lado, tela, _enviar, _caminho, botao) => {
+    const pagina = semJavaScript(tela, falha("indisponivel", "6F1C2A4E"));
+    expect(abaixo(pagina)).toBe(TENTE);
+    expect(botoes(pagina)).toEqual([botao]);
+    expect(pagina).toContain('name="protocolo" value="6F1C2A4E"');
+  });
+
+  it.each(DE_CADA_LADO)("%s: conta suspensa ou alvo que não existe mais: diz o motivo, sem o botão e sem trazer o formulário de volta", (_lado, tela, _enviar, _caminho, _botao, indisponivel) => {
+    for (const [erro, frase] of [["conta_suspensa", SUSPENSA], ["nao_encontrado", indisponivel]] as const) {
+      const pagina = semJavaScript(tela, falha(erro, "6F1C2A4E"));
+      expect(abaixo(pagina)).toBe(frase);
+      expect(botoes(pagina)).toEqual([]);
+      expect(pagina).not.toMatch(/<form|name="relato"|name="motivo"/);
+    }
+  });
+
+  it.each(DE_CADA_LADO)("%s: antes da denúncia, e quando ela é que falha, o botão guarda o nome de sempre", (_lado, tela, _enviar, _caminho, botao) => {
+    for (const resposta of [undefined, falha("indisponivel"), { ...falha("indisponivel"), bloqueioPendente: true }]) {
+      const pagina = semJavaScript(tela, resposta);
+      expect(botoes(pagina)).toContain("Só bloquear, sem denunciar");
+      expect(botoes(pagina)).not.toContain(botao);
+      expect(pagina).not.toMatch(/bloqueio não foi/);
+    }
+  });
+
+  it.each(DE_CADA_LADO)("%s: só o 'não encontrado' do servidor diz que o alvo não existe mais; outro 404 é falha, e dá para tentar de novo", async (_lado, tela, enviar, caminho, _botao, indisponivel) => {
+    const frase = async (resposta: unknown) => {
+      api.POST.mockReset();
+      api.POST.mockResolvedValueOnce(ok({ ocorrencia_id: "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88" })).mockResolvedValueOnce(resposta);
+      return abaixo(semJavaScript(tela, await enviar(argumentos(caminho, { alvo: loaderData.alvo, chave: CHAVE, motivo: "assedio", relato: RELATO, bloquear: "sim" }))));
+    };
+    expect(await frase(recusa(404, "nao_encontrado"))).toBe(indisponivel);
+    // A função que falta no servidor também responde 404.
+    expect(await frase(recusa(404, "PGRST202"))).toBe(TENTE);
+    expect(await frase(recusa(403, "sem_permissao", "conta_suspensa"))).toBe(SUSPENSA);
+    expect(await frase(recusa(403, "42501"))).toBe(TENTE);
+    expect(await frase(recusa(500))).toBe(TENTE);
+  });
+
+  it.each(DE_CADA_LADO)("%s: a sessão acaba entre a denúncia e o bloqueio: o protocolo fica na tela, com o caminho para entrar", async (_lado, tela, enviar, caminho, _botao, indisponivel) => {
+    const alvo = /esta casa|este profissional/.exec(indisponivel)?.[0];
+    const dados = { alvo: loaderData.alvo, chave: CHAVE, motivo: "assedio", relato: RELATO, bloquear: "sim" };
+    api.POST.mockReset();
+    api.POST.mockResolvedValueOnce(ok({ ocorrencia_id: "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88" })).mockResolvedValue(recusa(401, "nao_autenticado"));
+    // Na primeira vez e ao repetir só o bloqueio.
+    for (const envio of [dados, { alvo: loaderData.alvo, chave: CHAVE, intencao: "bloquear", protocolo: "6F1C2A4E" }]) {
+      const resposta = (await enviar(argumentos(caminho, envio))) as unknown as { data: object; init: ResponseInit };
+      // Com 401, o React Router não relê a página; a releitura, sem sessão, levaria a pessoa embora antes de ela ler o protocolo.
+      expect(resposta.init).toEqual({ status: 401 });
+      const pagina = semJavaScript(tela, resposta.data);
+      expect(abaixo(pagina)).toBe(`O bloqueio não foi feito, porque a sua sessão acabou. Entre de novo para bloquear ${alvo}.`);
+      expect(pagina).toMatch(/<a [^>]*href="\/entrar\?volta=[^"]*"[^>]*>Entrar<\/a>/);
+      expect(botoes(pagina)).toEqual([]);
+      expect(pagina).not.toMatch(/<form|name="relato"/);
+    }
+    // Sem denúncia enviada, não há protocolo a perder: vai direto para Entrar, como sempre.
+    for (const envio of [dados, { alvo: loaderData.alvo, chave: CHAVE, intencao: "bloquear" }]) await expect(enviar(argumentos(caminho, envio))).rejects.toMatchObject({ status: 302 });
+  });
 });
 
 /** O HTML que o servidor devolve depois do envio: é tudo o que tem quem está sem JavaScript. */

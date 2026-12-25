@@ -12,6 +12,7 @@ import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.NovaVagaDto
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaPublicadaDto
+import br.com.frila.core.rede.ValorParaCompararDto
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -164,9 +165,14 @@ class PublicarVagaViewModel(
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
+    lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+
+    /** A tabela da convenção coletiva desta visita, fora do estado do formulário ([LeituraParaComparar]). */
+    val paraComparar = LeituraParaComparar(escopoDeTrabalho, lerValoresParaComparar)
 
     private val _estado = MutableStateFlow(estadoInicial())
     val estado: StateFlow<EstadoPublicarVaga> = _estado.asStateFlow()

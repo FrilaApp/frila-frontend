@@ -13,11 +13,13 @@ import {
   type ValoresDaVaga,
   valoresDoFormulario,
 } from "../../servidor/contratante/publicar-vaga";
-import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { lerValoresParaComparar } from "../../servidor/contratante/valores-para-comparar";
+import { apiDoUsuario, valorParaCompararLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-vaga";
 import { avisoDoValor, textoDoCampoRecusado } from "./comum";
+import { ParaComparar, useTurnoEscolhido } from "./para-comparar";
 
 const t = textos.contratante.publicar;
 type Erros = Partial<Record<CampoDaVaga, string>> & { geral?: string };
@@ -36,7 +38,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, new URL(request.url).searchParams.get("casa")) : null;
   if (!casa) throw redirect("/painel");
 
-  const [cadastro, funcoes] = await Promise.all([lerCadastroDaCasa(api, casa.id), lerFuncoes(api)]);
+  const [cadastro, funcoes, paraComparar] = await Promise.all([lerCadastroDaCasa(api, casa.id), lerFuncoes(api), lerValoresParaComparar(api, valorParaCompararLigado())]);
   if (cadastro.estado === "sem_sessao") throw redirect("/entrar");
   if (cadastro.estado !== "ok") throw redirect(`/painel?casa=${casa.id}`);
 
@@ -44,6 +46,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     casa: { id: casa.id, nome: casa.nome, endereco: cadastro.casa.endereco, regiao: cadastro.casa.regiao_administrativa },
     grupos: funcoes.estado === "ok" ? porCategoria(funcoes.funcoes) : [],
     funcoesIndisponiveis: funcoes.estado !== "ok",
+    // Sem tabela, a página é a mesma de sempre, sem nem o campo vazio.
+    ...(paraComparar.length > 0 ? { paraComparar } : {}),
     // Uma chave por formulário: reenviar (clique duplo, rede que caiu) devolve a mesma vaga, sem criar outra.
     chave: crypto.randomUUID(),
   };
@@ -134,6 +138,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
     setValorDigitado(valores.valor);
   }
   const avisoValor = avisoDoValor(valorDigitado);
+  const { turno, aoMudar } = useTurnoEscolhido(formulario, valores);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
@@ -145,7 +150,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate onChange={aoMudar}>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
         <Aviso id="erro-geral" texto={erros.geral} />
@@ -211,6 +216,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
           ) : null}
           <Aviso id="erro-valor" texto={erros.valor} />
         </label>
+        <ParaComparar tabela={loaderData.paraComparar} turno={turno} />
 
         <label className={classeDoRotulo}>
           {t.posicoes}

@@ -242,13 +242,16 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
               <p id="efeito-do-cancelar">{turno.reaberturaIncerta ? t.cancelar.explicacaoIncerta : turno.buscaEncerrada ? t.cancelar.explicacaoSemReabrir : t.cancelar.explicacao}</p>
               <input type="hidden" name="intencao" value="cancelar" />
               <input type="hidden" name="posicao_id" value={turno.posicaoId} />
-              <label className="flex flex-col gap-2 font-semibold">
+              <label className="font-semibold" htmlFor="motivo">
                 {t.cancelar.motivo}
-                <span id="ajuda-do-motivo" className="text-sm font-normal text-tinta-suave">
-                  {t.cancelar.ajudaDoMotivo}
-                </span>
-                <input name="motivo" type="text" required minLength={3} aria-describedby="ajuda-do-motivo" className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
               </label>
+              <p id="ajuda-do-motivo" className="text-sm text-tinta-suave">
+                {t.cancelar.ajudaDoMotivo}
+              </p>
+              <p id="sem-dado-de-saude" className="font-semibold">
+                {t.cancelar.semDadoDeSaude}
+              </p>
+              <input id="motivo" name="motivo" type="text" required minLength={3} aria-describedby="ajuda-do-motivo sem-dado-de-saude" className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
               <button type="submit" disabled={enviando} aria-describedby="efeito-do-cancelar" className={classeDoBotaoSecundario}>
                 {enviando ? t.turno.enviando : t.cancelar.botao}
               </button>

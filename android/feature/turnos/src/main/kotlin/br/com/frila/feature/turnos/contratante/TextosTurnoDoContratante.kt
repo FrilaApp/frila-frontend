@@ -4,6 +4,8 @@ package br.com.frila.feature.turnos.contratante
 object TextosTurnoDoContratante {
     const val TITULO = "Turno"
     const val ROTULO_VOLTAR = "Voltar"
+    /** O aviso do celular abriu o turno de outra casa da conta. */
+    const val TURNO_DE_OUTRA_CASA = "Este turno é de %s, outra casa da sua conta."
     const val PROFISSIONAL = "Profissional"
     const val SEM_PROFISSIONAL = "Posição sem profissional confirmado."
     const val FUNCOES = "Funções: %s"
@@ -27,12 +29,41 @@ object TextosTurnoDoContratante {
     const val A_CAMINHO = "%s está a caminho desde as %s."
     /** iOS `TelaTurnoDoContratante.swift:14` (`emAtraso`), usado em :446. */
     const val EM_ATRASO = "Passaram 15 minutos do início e não há check-in. Você pode esperar ou reabrir a vaga."
+    /** A casa parou de procurar: o lugar não reabre, então a tela fala em encerrar o turno, e não em reabrir a vaga. */
+    const val EM_ATRASO_SEM_REABRIR = "Passaram 15 minutos do início e não há check-in. Você pode esperar ou encerrar o turno."
+    const val ENCERRAR_PERGUNTA = "Encerrar o turno?"
+    const val ENCERRAR_AVISO = "Conta como falta para %s. A casa parou de procurar gente, então o lugar não reabre."
+    const val ENCERRAR_TURNO = "Encerrar o turno"
+    const val ENCERRANDO = "Encerrando…"
+    const val FALTA_BUSCA_ENCERRADA = "Falta registrada. A casa parou de procurar gente, e o lugar não reabriu."
     const val CHECKIN_PENDENTE_COM_HORA = "%s fez o check-in às %s. Confirme a presença para ela contar."
     const val CHECKIN_PENDENTE = "%s fez o check-in. Confirme a presença para ela contar."
     const val CONFIRMAR_PRESENCA = "Confirmar presença"
     const val CONFIRMANDO = "Confirmando…"
     const val VERIFICADA = "Presença verificada"
     const val NAO_VERIFICADA = "Presença não verificada"
+
+    /** A posição cancelada, com os textos do iOS (`TelaTurnoDoContratante.swift`, `TextosDoAcompanhamento`). */
+    const val SELO_CANCELADA = "Cancelada"
+    const val CANCELAMENTO = "Cancelamento"
+    const val POSICAO_CANCELADA = "Esta posição foi cancelada."
+    const val CONTOU_FALTA = "Contou como falta para o profissional."
+    const val NAO_CONTOU_FALTA = "Não contou como falta."
+    const val MOTIVO_DO_CANCELAMENTO = "Motivo: %s"
+    const val CANCELADA_EM = "Cancelada em %s."
+    /** O profissional desistiu enquanto a casa cancelava: a folha fecha e a tela diz isto. */
+    const val PROFISSIONAL_DESISTIU = "O profissional cancelou este turno. Você não precisa cancelar."
+    const val NAO_CANCELA_MAIS = "Esta posição não pode mais ser cancelada."
+
+    /** Causa que o app não conhece fica só com [POSICAO_CANCELADA]. */
+    fun causaDoCancelamento(causa: String): String? = when (causa) {
+        "profissional" -> "Cancelado pelo profissional."
+        "estabelecimento" -> "Cancelado pelo estabelecimento."
+        "reabertura_por_atraso" -> "Reabertura por atraso."
+        "no_show_sem_checkin" -> "Turno encerrado sem check-in."
+        else -> null
+    }
+
     const val CONFIRMADA_AGORA = "Presença confirmada."
     const val JA_CONFIRMADA = "Essa presença já estava confirmada."
 

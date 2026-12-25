@@ -20,6 +20,7 @@ import {
   lerCookieDoDispositivo,
   visitanteDoPedido,
 } from "../servidor/sessao";
+import { entrarEVoltar, voltaDepoisDeEntrar } from "../servidor/volta-para-bloquear";
 import { textos } from "../textos/pt-BR";
 import { CampoDeSenha } from "../componentes/campo-de-senha";
 import { PassoCodigoOtp } from "./passo-codigo-otp";
@@ -46,8 +47,9 @@ export function meta() {
 }
 
 export function loader({ request, context }: Route.LoaderArgs) {
+  const volta = voltaDepoisDeEntrar(request);
   if (context.get(contextoDaSessao)) {
-    throw redirect("/");
+    throw redirect(volta ?? "/");
   }
   const acabou = new URL(request.url).searchParams.get("sessao");
   const erroParam = new URL(request.url).searchParams.get("erro");
@@ -61,6 +63,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
     appleLigado: appleEntrarLigado(),
     googleLigado: googleLigadoNesteAmbiente(),
     erroUrl,
+    ...(volta ? { volta } : {}),
     ...(acabou && Object.hasOwn(textos.entrar.sessaoAcabou, acabou) ? { sessaoAcabou: acabou as SessaoAcabou } : {}),
   };
   if (excluida === null) return dados;
@@ -97,6 +100,8 @@ export async function action({ request }: Route.ActionArgs) {
   if (porDocumento || (auth?.documentoLigado && !email.includes("@"))) email = ""; // não ecoar documento no retorno
   const comTentativa = <T extends Passo>(passo: T): T => ({ ...passo, ...(tentativaId ? { tentativaId } : {}), ...(porDocumento ? { porDocumento: true } : {}) });
   const seguro = ehPedidoSeguro(request);
+  // O formulário envia para o próprio endereço, e o `volta` segue nele até o fim da entrada.
+  const depois = voltaDepoisDeEntrar(request) ?? "/";
   const visitante = visitanteDoPedido(request);
   if (porDocumento && !desafioDocumento && !formatoDocumentoValido(bruto)) {
     return comTentativa({ passo: "email", email, erro: "documento_invalido" }) satisfies Passo;
@@ -146,7 +151,7 @@ export async function action({ request }: Route.ActionArgs) {
 
     const cabecalhos = new Headers();
     for (const linha of cookiesDaSessao(entrada.sessao, seguro)) cabecalhos.append("Set-Cookie", linha);
-    throw redirect("/", { headers: cabecalhos });
+    throw redirect(depois, { headers: cabecalhos });
   }
 
   if (intencao === "confirmar_desafio") {
@@ -187,7 +192,7 @@ export async function action({ request }: Route.ActionArgs) {
     const cabecalhos = new Headers();
     for (const linha of cookiesDaSessao(res.sessao, seguro)) cabecalhos.append("Set-Cookie", linha);
     if (res.deviceToken) cabecalhos.append("Set-Cookie", cookieDoDispositivo(res.deviceToken, seguro));
-    throw redirect(res.precisaDefinirSenha ? "/definir-senha?origem=pendente" : "/", { headers: cabecalhos });
+    throw redirect(res.precisaDefinirSenha ? "/definir-senha?origem=pendente" : depois, { headers: cabecalhos });
   }
 
   if (intencao === "reenviar_desafio") {
@@ -246,7 +251,7 @@ export async function action({ request }: Route.ActionArgs) {
 
   const cabecalhos = new Headers();
   for (const linha of cookiesDaSessao(entrada.sessao, seguro)) cabecalhos.append("Set-Cookie", linha);
-  throw redirect(entrada.precisaDefinirSenha ? "/definir-senha?origem=pendente" : "/", { headers: cabecalhos });
+  throw redirect(entrada.precisaDefinirSenha ? "/definir-senha?origem=pendente" : depois, { headers: cabecalhos });
 }
 
 const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg";
@@ -405,7 +410,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
           mostrarLembrarDispositivo
           textoLembrarDispositivo={textos.entrar.lembrarDispositivo}
           acaoVoltar={
-            <Link to="/entrar" className={`${classeDoLink} inline-flex items-center`}>
+            <Link to={entrarEVoltar(loaderData?.volta)} className={`${classeDoLink} inline-flex items-center`}>
               {textos.entrar.voltarAoLogin}
             </Link>
           }
@@ -437,7 +442,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
             }
           />
           <div className="pt-2">
-            <Link to="/entrar" className={`${classeDoLink} text-sm`}>
+            <Link to={entrarEVoltar(loaderData?.volta)} className={`${classeDoLink} text-sm`}>
               {textos.entrar.voltarAoLogin}
             </Link>
           </div>

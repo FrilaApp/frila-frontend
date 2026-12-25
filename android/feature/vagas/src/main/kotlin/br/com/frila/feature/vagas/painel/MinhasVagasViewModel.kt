@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.AcaoRecusada
+import br.com.frila.core.rede.BuscaEncerradaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.PainelDto
@@ -78,6 +79,14 @@ data class ItemMinhaVaga(
     val podeRepublicar: Boolean = false,
     /** Quantas posições a seleção deixou vazias e dá para republicar em urgência (0.2.41). Zero esconde o atalho. */
     val republicavelEmUrgencia: Int = 0,
+    /** A casa parou de procurar: os lugares vazios fecharam, e nenhum reabre. */
+    val buscaEncerrada: Boolean = false,
+    /** Ainda há lugar em oferta, pela conta do servidor (`posicoes_abertas`), e quem abriu a tela sabe parar a busca. */
+    val podePararDeProcurar: Boolean = false,
+    /** O turno começou, ainda não acabou, há gente nele e nenhum lugar é mais oferecido. */
+    val emAndamento: Boolean = false,
+    /** A frase da vaga, ou dos lugares vazios dela, que ninguém mais consegue pegar; `null` se ainda há oferta. */
+    val foraDeOferta: String? = null,
 )
 
 /**
@@ -115,6 +124,9 @@ sealed interface ListaMinhasVagas {
     data class Erro(val erro: ErroMinhasVagas) : ListaMinhasVagas
 }
 
+/** A pergunta "Parar de procurar?" aberta para uma vaga. */
+data class PerguntaDePararDeProcurar(val vagaId: String, val enviando: Boolean = false, val erro: String? = null)
+
 /** [semVolta]: a vaga não pode mais ser cancelada, então o cartão também não oferece cancelar de novo. */
 data class RecusaDeCancelarVaga(val mensagem: String, val semVolta: Boolean)
 
@@ -131,8 +143,11 @@ data class EstadoMinhasVagas(
     /** Turnos que o servidor recusou desde a última leitura do painel: sem botão até o painel ser relido (como o iOS). */
     val recusadas: Set<String> = emptySet(),
     val avisoDaPresenca: AvisoDaPresenca? = null,
+    /** Vagas com recusa sem volta desde a última leitura do painel: fechar o aviso não devolve o "Cancelar vaga" antes de o servidor falar. */
+    val semCancelar: Set<String> = emptySet(),
     /** Cancelamentos da vaga inteira que esperaram a internet e o servidor recusou, por id da vaga: o cartão mostra o aviso até a casa dispensar. */
     val recusasDeCancelar: Map<String, RecusaDeCancelarVaga> = emptyMap(),
+    val pararDeProcurar: PerguntaDePararDeProcurar? = null,
 ) {
     /** O botão "Confirmar presença" só existe para o pendente que o servidor não recusou desde a última leitura. */
     fun podeConfirmar(turnoId: String): Boolean =
@@ -165,6 +180,8 @@ class MinhasVagasViewModel(
     /** A fila das ações sem internet, de onde vem a recusa do cancelamento da vaga. Nula: a lista não mostra recusa. */
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
+    /** `ServicoVagas.pararDeProcurar`. Nulo (a chave desligada): a lista não oferece parar de procurar. */
+    private val pararDeProcurar: (suspend (vagaId: String) -> BuscaEncerradaDto)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -192,7 +209,23 @@ class MinhasVagasViewModel(
                 )
             }
         }.toMap()
-        _estado.update { it.copy(recusasDeCancelar = recusas) }
+        var recusaNova = false
+        _estado.update {
+            recusaNova = recusas.keys.any { vaga -> vaga !in it.recusasDeCancelar }
+            it.copy(recusasDeCancelar = recusas, semCancelar = it.semCancelar + recusas.filterValues { r -> r.semVolta }.keys)
+        }
+        // A vaga mudou no servidor enquanto o pedido esperava a internet: relê, como nos turnos do profissional.
+        if (recusaNova) relerDepoisDaRecusa()
+    }
+
+    /** A primeira carga não é cancelada (a tela ficaria em "Carregando"): espera por ela, que pode ter saído antes da mudança, e lê de novo. */
+    private fun relerDepoisDaRecusa() {
+        val lista = _estado.value.lista
+        if (lista is ListaMinhasVagas.Sucesso || lista == ListaMinhasVagas.Vazio) {
+            relerSemALeituraEmVoo()
+        } else {
+            leitura?.takeIf { it.isActive }?.let { carga -> escopoDeTrabalho.launch { carga.join(); atualizarEmSilencio() } }
+        }
     }
 
     /** Fecha o aviso da recusa no cartão da vaga. A ação não volta aos reenvios. */
@@ -259,7 +292,9 @@ class MinhasVagasViewModel(
         val itens = painel.vagas
             .map { it.paraItem(agora) }
             .sortedWith(
-                compareBy<ItemMinhaVaga> { !it.recemPublicada }
+                compareBy<ItemMinhaVaga>({ !it.recemPublicada }, { it.secao }, { !it.jaTerminou(agora) })
+                    // Entre as que já terminaram, a mais recente primeiro: é dali que a casa avalia. O resto, pela ordem em que começa.
+                    .thenByDescending { if (it.jaTerminou(agora)) it.fim else null }
                     .thenBy(nullsLast()) { it.inicio },
             )
         _estado.update {
@@ -269,6 +304,7 @@ class MinhasVagasViewModel(
                 desatualizada = false,
                 presencasAConfirmar = presencasAConfirmar(painel),
                 recusadas = emptySet(),
+                semCancelar = emptySet(),
             )
         }
     }
@@ -330,7 +366,7 @@ class MinhasVagasViewModel(
                             avisoDaPresenca = AvisoDaPresenca.CONFIRMADA,
                         )
                     }
-                    relerDepoisDaConfirmacao().join()
+                    relerSemALeituraEmVoo().join()
                 }
                 .onFailure { erro ->
                     val codigo = (erro as? ErroDaApi)?.codigo
@@ -350,16 +386,76 @@ class MinhasVagasViewModel(
                             },
                         )
                     }
-                    if (situacaoMudou) relerDepoisDaConfirmacao().join()
+                    if (situacaoMudou) relerSemALeituraEmVoo().join()
                 }
         }
     }
 
+    /** Parar de procurar não tem volta: a tela pergunta antes. Sem efeito se a vaga não tem lugar em oferta. */
+    fun perguntarSeParaDeProcurar(vagaId: String) = _estado.update { atual ->
+        val pode = (atual.lista as? ListaMinhasVagas.Sucesso)?.itens?.any { it.id == vagaId && it.podePararDeProcurar } == true
+        if (pode && atual.pararDeProcurar?.enviando != true) atual.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId)) else atual
+    }
+
+    fun desistirDePararDeProcurar() = _estado.update { if (it.pararDeProcurar?.enviando == true) it else it.copy(pararDeProcurar = null) }
+
     /**
-     * Relê o painel depois de uma confirmação (ou da recusa dela). Uma leitura que já estava em voo começou antes e traria o
+     * Manda a busca parar e relê o painel. `null` sem pergunta aberta ou com um envio em voo. Uma falha fica escrita na pergunta, e
+     * tentar de novo não faz mal: o servidor devolve a hora da primeira vez.
+     */
+    fun confirmarPararDeProcurar(): Job? {
+        val parar = pararDeProcurar ?: return null
+        val vagaId = _estado.value.pararDeProcurar?.takeUnless { it.enviando }?.vagaId ?: return null
+        _estado.update { it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, enviando = true)) }
+        return escopoDeTrabalho.launch {
+            val erro = try {
+                parar(vagaId)
+                null
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                erro
+            }
+            _estado.update {
+                if (erro == null) {
+                    it.copy(pararDeProcurar = null, lista = it.lista.comABuscaEncerrada(vagaId))
+                } else {
+                    it.copy(pararDeProcurar = PerguntaDePararDeProcurar(vagaId, erro = mensagemDaFalhaAoParar(erro)))
+                }
+            }
+            // A vaga já tinha acabado, ou acabou de fechar os lugares: o painel na tela ficou velho.
+            if (erro == null || (erro as? ErroDaApi)?.codigo == CodigoErroAPI.VAGA_ENCERRADA) relerSemALeituraEmVoo().join()
+        }
+    }
+
+    /** Já mostra o resultado, sem esperar a releitura do painel (que pode falhar). */
+    private fun ListaMinhasVagas.comABuscaEncerrada(vagaId: String): ListaMinhasVagas =
+        if (this !is ListaMinhasVagas.Sucesso) {
+            this
+        } else {
+            copy(itens = itens.map { if (it.id == vagaId) it.copy(buscaEncerrada = true, podePararDeProcurar = false, posicoesAbertas = 0) else it })
+        }
+
+    private fun mensagemDaFalhaAoParar(erro: Exception): String {
+        val daApi = erro as? ErroDaApi ?: return TextosPararDeProcurar.INDISPONIVEL
+        return when (daApi.codigo) {
+            CodigoErroAPI.VAGA_ENCERRADA -> TextosPararDeProcurar.JA_ACABOU
+            CodigoErroAPI.NAO_ENCONTRADO -> TextosPararDeProcurar.NAO_ENCONTRADA
+            CodigoErroAPI.PERFIL_INCOMPATIVEL -> TextosPararDeProcurar.PERFIL_INCOMPATIVEL
+            CodigoErroAPI.CONTA_SUSPENSA -> TextosPararDeProcurar.CONTA_SUSPENSA
+            CodigoErroAPI.SEM_PERMISSAO ->
+                if (daApi.detalhes == "conta_suspensa") TextosPararDeProcurar.CONTA_SUSPENSA else TextosPararDeProcurar.SEM_PERMISSAO
+            CodigoErroAPI.NAO_AUTENTICADO -> TextosPararDeProcurar.SESSAO_EXPIRADA
+            CodigoErroAPI.SEM_REDE -> TextosPararDeProcurar.SEM_REDE
+            else -> TextosPararDeProcurar.INDISPONIVEL
+        }
+    }
+
+    /**
+     * Relê o painel depois de uma confirmação ou de uma recusa. Uma leitura que já estava em voo começou antes e traria o
      * pendente de volta: é cancelada e dá lugar a esta (o `geracao` do iOS). Falhar aqui deixa a lista como está.
      */
-    private fun relerDepoisDaConfirmacao(): Job {
+    private fun relerSemALeituraEmVoo(): Job {
         leitura?.cancel()
         _estado.update { it.copy(atualizando = false) }
         return escopoDeTrabalho.launch { ler(silencioso = true) }.also { leitura = it }
@@ -385,7 +481,12 @@ class MinhasVagasViewModel(
     private fun VagaNoPainelDto.paraItem(agora: Instant): ItemMinhaVaga {
         val inicio = lerInstante(vaga.inicioEm)
         val fim = lerInstante(vaga.fimEm)
-        val secao = classificarVaga(estado, inicio, fim, alertaVagaVazia, agora, zona)
+        val ocupadas = posicoes.count { it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA }
+        val total = posicoes.count { it.estado != POSICAO_CANCELADA }
+        val fora = foraDeOferta(inicio, fim, ocupadas, agora)
+        // Pedir atenção para um lugar que ninguém consegue pegar não ajuda; e a vaga sem ninguém e sem oferta acabou.
+        val alerta = alertaVagaVazia && !fora && buscaEncerradaEm == null
+        val secao = if (fora && ocupadas == 0) SecaoMinhasVagas.ENCERRADAS else classificarVaga(estado, inicio, fim, alerta, agora, zona)
         return ItemMinhaVaga(
             id = vaga.id,
             funcao = vaga.funcao,
@@ -395,11 +496,12 @@ class MinhasVagasViewModel(
             valorCentavos = vaga.valorCentavos,
             selecao = modo == MODO_SELECAO,
             oculta = oculta,
-            alertaVagaVazia = alertaVagaVazia,
+            alertaVagaVazia = alerta,
             candidatosPendentes = candidatosPendentes,
-            // O painel traz também o lugar cancelado (para dizer a causa); reaberto, o mesmo lugar viria duas vezes.
-            totalPosicoes = posicoes.count { it.estado != POSICAO_CANCELADA },
-            confirmadas = posicoes.count { it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA },
+            // O lugar cancelado sai da conta: o reaberto viria duas vezes, e quem parou de procurar fechou os vazios ("1 de 1").
+            // Sem nenhum que reste (vaga cancelada, ou parou sem ninguém), conta os que havia: "0 posições" não diz nada.
+            totalPosicoes = if (total > 0) total else posicoes.size,
+            confirmadas = ocupadas,
             posicoesAbertas = posicoes.count { it.estado == POSICAO_ABERTA },
             emAtraso = posicoes.count { it.emAtraso },
             secao = secao,
@@ -415,6 +517,11 @@ class MinhasVagasViewModel(
             podeRepublicar = inicio != null && fim != null &&
                 (estado == VAGA_ENCERRADA || estado == VAGA_CANCELADA || !fim.isAfter(agora)),
             republicavelEmUrgencia = (republicavelEmUrgencia ?: 0).coerceAtLeast(0),
+            emAndamento = (estado == VAGA_PREENCHIDA || fora) && ocupadas > 0 && inicio != null && fim != null &&
+                !agora.isBefore(inicio) && agora.isBefore(fim),
+            foraDeOferta = fraseForaDeOferta(fora, ocupadas, total),
+            buscaEncerrada = buscaEncerradaEm != null && estado != VAGA_CANCELADA,
+            podePararDeProcurar = pararDeProcurar != null && buscaEncerradaEm == null && (posicoesAbertas ?: 0) > 0,
         )
     }
 
@@ -424,6 +531,7 @@ class MinhasVagasViewModel(
         private const val MODO_SELECAO = "selecao"
         private const val ORIGEM_CHAMADA_DIRETA = "chamada_direta"
         private const val VAGA_PUBLICADA = "publicada"
+        private const val VAGA_PREENCHIDA = "preenchida"
         private const val VAGA_ENCERRADA = "encerrada"
         private const val VAGA_CANCELADA = "cancelada"
         private const val POSICAO_ABERTA = "aberta"
@@ -433,6 +541,9 @@ class MinhasVagasViewModel(
         private const val PRESENCA_VERIFICADA = "verificado"
     }
 }
+
+/** Em Encerradas há também as canceladas de dias que ainda não chegaram. */
+private fun ItemMinhaVaga.jaTerminou(agora: Instant): Boolean = secao == SecaoMinhasVagas.ENCERRADAS && fim != null && !fim.isAfter(agora)
 
 private fun lerInstante(texto: String): Instant? = runCatching { instanteDoServidor(texto) }.getOrNull()
 

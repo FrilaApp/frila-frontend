@@ -77,21 +77,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CartaoFrila
-import br.com.frila.core.designsystem.componentes.EstiloDoSelo
 import br.com.frila.core.designsystem.componentes.FrilaDivisoria
 import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import br.com.frila.core.designsystem.componentes.LinkFrila
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
-import br.com.frila.core.designsystem.componentes.SeloDeStatus
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import androidx.core.content.FileProvider
-import br.com.frila.core.dominio.modelo.StatusVerificacaoIdentidade
-import br.com.frila.core.dominio.modelo.VerificacaoIdentidade
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.ReputacaoDto
 import kotlin.math.roundToInt
@@ -160,15 +156,6 @@ fun TelaPerfil(
      * O erro e a tentativa novamente continuam visíveis; esta flag nunca transforma falha em sucesso.
      */
     manterAtalhosDeContratanteNoErro: Boolean = false,
-    /**
-     * Trava do selo (RN14): desligada por padrão até a moderação e os termos serem validados pelos
-     * sócios. Desligada, badge e convite não aparecem, qualquer que seja o estado recebido.
-     */
-    recursoSeloHabilitado: Boolean = false,
-    /** Selo "Identidade Verificada" (RN14): estado já lido pelo chamador; nulo esconde o bloco. */
-    verificacaoIdentidade: VerificacaoIdentidade? = null,
-    podeSolicitarSelo: Boolean = false,
-    aoAbrirSelo: () -> Unit = {},
     /**
      * C0-11 (decisão de 16/11/2026: o Android fica só com o que o iOS tem). O iOS não tem desbloqueio por
      * biometria: desligado, o interruptor não aparece. Desligar a entrada, sem apagar o código.
@@ -367,9 +354,6 @@ fun TelaPerfil(
                     aoAbrirHistoricoTurnos = aoAbrirHistoricoTurnos,
                     aoAbrirPorQueReceboVagas = aoAbrirPorQueReceboVagas,
                     aoEncontrarProfissional = aoEncontrarProfissional,
-                    verificacaoIdentidade = verificacaoIdentidade.takeIf { recursoSeloHabilitado },
-                    podeSolicitarSelo = podeSolicitarSelo && recursoSeloHabilitado,
-                    aoAbrirSelo = aoAbrirSelo,
                     relatoriosDeFalhasAtivados = relatoriosDeFalhasAtivados,
                     aoAlternarRelatoriosDeFalhas = aoAlternarRelatoriosDeFalhas,
                     modifier = Modifier.weight(1f),
@@ -461,9 +445,6 @@ private fun ConteudoDoPerfil(
     aoAbrirHistoricoTurnos: (() -> Unit)? = null,
     aoAbrirPorQueReceboVagas: (() -> Unit)? = null,
     aoEncontrarProfissional: (() -> Unit)? = null,
-    verificacaoIdentidade: VerificacaoIdentidade? = null,
-    podeSolicitarSelo: Boolean = false,
-    aoAbrirSelo: () -> Unit = {},
     atalhosExtras: List<AtalhoDaConta> = emptyList(),
     itemExportarDados: @Composable () -> Unit = {},
     relatoriosDeFalhasAtivados: Boolean = false,
@@ -487,7 +468,6 @@ private fun ConteudoDoPerfil(
         // E-mail da conta com copiar; editar o contato fica de fora.
         BlocoDeContato(email = email, aoCopiar = aoCopiarContato)
         BlocoDeReputacao(reputacao)
-        BlocoDeSeloConfianca(verificacaoIdentidade, podeSolicitarSelo, aoAbrirSelo)
         // C0-11: o iOS não tem; só aparece com a trava ligada, que nada no app liga.
         if (mostrarRemuneracoes) BlocoDeRemuneracoes(resumoFinanceiro, aoExportarExtrato)
         BlocoDeFuncoes(funcoes)
@@ -793,52 +773,6 @@ private fun BlocoDeReputacao(reputacao: ReputacaoDto?) {
                         color = cores.tintaSuave,
                     )
                 }
-            }
-        }
-    }
-}
-
-/**
- * Selo voluntário "Identidade Verificada" (RN14). Aprovada: selo discreto. Em análise: só o aviso.
- * Elegível (nunca verificou, exigência aberta ou rejeitada): convite para obter o selo. Sem estado
- * (ainda não lido ou falhou): nada, o perfil não depende dele.
- */
-@Composable
-private fun BlocoDeSeloConfianca(
-    verificacao: VerificacaoIdentidade?,
-    podeSolicitar: Boolean,
-    aoAbrirSelo: () -> Unit,
-) {
-    if (verificacao == null) return
-    when {
-        verificacao.status == StatusVerificacaoIdentidade.APROVADA -> SeloDeStatus(
-            texto = "Identidade Verificada",
-            estilo = EstiloDoSelo.CONFIRMADO,
-            modifier = Modifier.testTag("selo-identidade-verificada"),
-        )
-        verificacao.status == StatusVerificacaoIdentidade.EM_ANALISE -> SeloDeStatus(
-            texto = "Verificação de identidade em análise",
-            estilo = EstiloDoSelo.CONTORNO,
-            modifier = Modifier.testTag("selo-em-analise"),
-        )
-        podeSolicitar -> CartaoFrila(modifier = Modifier.fillMaxWidth().testTag("selo-convite")) {
-            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                Text(
-                    text = "Selo de confiança",
-                    style = FrilaTipo.nome,
-                    color = FrilaTema.cores.tinta,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = "Verifique sua identidade, se quiser, e mostre o selo \"Identidade Verificada\" no seu perfil.",
-                    style = FrilaTipo.corpo,
-                    color = FrilaTema.cores.tinta,
-                )
-                BotaoSecundario(
-                    texto = "Obter selo de confiança",
-                    aoClicar = aoAbrirSelo,
-                    modifier = Modifier.fillMaxWidth().testTag("selo-obter"),
-                )
             }
         }
     }

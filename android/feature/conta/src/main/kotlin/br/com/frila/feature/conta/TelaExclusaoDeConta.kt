@@ -51,6 +51,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.regra.enderecoNaTela
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -310,7 +311,7 @@ private fun SecaoTurnosFuturos(turnos: TurnosFuturosDaExclusao) {
                             Text(turno.funcao, style = FrilaTipo.nome, color = cores.tinta)
                             Text(turno.contraparte, style = FrilaTipo.apoio, color = cores.tintaSuave)
                             Text(intervaloDoTurno(turno.inicio, turno.fim), style = FrilaTipo.apoio, color = cores.tintaSuave)
-                            Text(turno.local, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                            Text(enderecoNaTela(turno.local), style = FrilaTipo.apoio, color = cores.tintaSuave)
                         }
                     }
                 }

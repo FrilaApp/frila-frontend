@@ -133,7 +133,7 @@ fun ConteudoCandidatosDaVaga(
     val cores = FrilaTema.cores
     val mensagemDaAcao = estado.falha?.let(::mensagemDaFalha)
         ?: estado.resultado?.let { resultado ->
-            (if (resultado.vagaPreenchida) TextosCandidatosDaVaga.CONFIRMADO_E_VAGA_PREENCHIDA else TextosCandidatosDaVaga.CONFIRMADO)
+            (if (resultado.avisouOutros) TextosCandidatosDaVaga.CONFIRMADO_E_VAGA_PREENCHIDA else TextosCandidatosDaVaga.CONFIRMADO)
                 .format(resultado.nome)
         }
     Scaffold(
@@ -181,12 +181,19 @@ fun ConteudoCandidatosDaVaga(
                         )
                     }
                     EstadoDosCandidatos.Vazio -> {
-                        item { Avisos(estado) }
-                        item {
-                            EstadoVazio(
-                                titulo = TextosCandidatosDaVaga.VAZIO_TITULO,
-                                mensagem = TextosCandidatosDaVaga.VAZIO_MENSAGEM,
-                            )
+                        // A lista também esvazia quando a casa confirma o último ou quando a escolha falha e o candidato sai:
+                        // o resultado ou a falha no rodapé diz o que aconteceu. Quando não há mais escolha, os avisos também saem.
+                        val semEscolha = estado.resultado?.vagaPreenchida == true ||
+                            estado.falha is FalhaDaEscolha.PosicaoJaPreenchida ||
+                            estado.falha is FalhaDaEscolha.SelecaoEncerrada
+                        if (!semEscolha) item { Avisos(estado) }
+                        if (estado.resultado == null && estado.falha == null) {
+                            item {
+                                EstadoVazio(
+                                    titulo = TextosCandidatosDaVaga.VAZIO_TITULO,
+                                    mensagem = TextosCandidatosDaVaga.VAZIO_MENSAGEM,
+                                )
+                            }
                         }
                     }
                     is EstadoDosCandidatos.Carregados -> {

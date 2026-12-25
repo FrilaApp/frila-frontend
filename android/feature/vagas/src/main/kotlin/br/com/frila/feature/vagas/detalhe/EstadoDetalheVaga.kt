@@ -26,9 +26,28 @@ data class EstadoDetalheVaga(
     /** 422 `inelegivel` com `funcao_incompativel`: a tela de resultado oferece ajustar as funções (paridade iOS). */
     val ehFuncaoIncompativel: Boolean = false,
 ) {
+    /*
+     * Onde é: tudo da mesma leitura. O turno pode ter sido confirmado (ou desfeito) entre a lista e o detalhe, e misturar as duas mostraria
+     * a frase do servidor como se fosse endereço. O detalhe é o mais novo; sem ele, vale a lista.
+     */
+    val local: String get() = detalhe?.local ?: vaga.local
+    val regiaoAdministrativa: String get() = detalhe?.regiaoAdministrativa ?: vaga.regiaoAdministrativa
+
     /** A lista sempre traz a distância; o detalhe pode não trazer, e aí a tela não a mostra. */
-    val mostraDistancia: Boolean
-        get() = detalhe == null || detalhe.distanciaKm != null
+    val distanciaKm: Double? get() = if (detalhe != null) detalhe.distanciaKm else vaga.distanciaKm
+
+    /** `false`: o servidor pôs um texto no lugar do endereço, então não há mapa nem rota, e a distância vai até o centro da região. */
+    val enderecoLiberado: Boolean
+        get() = (if (detalhe != null) detalhe.enderecoLiberado else vaga.enderecoLiberado) != false
+
+    /** A vaga da lista com o lugar da leitura mais nova, para a tela seguinte dizer o mesmo endereço que esta. */
+    val vagaComOLugarLido: VagaAbertaDto
+        get() = vaga.copy(
+            local = local,
+            regiaoAdministrativa = regiaoAdministrativa,
+            distanciaKm = distanciaKm ?: vaga.distanciaKm,
+            enderecoLiberado = enderecoLiberado,
+        )
 
     /** Modo urgência (RN19): primeiro elegível confirma na hora. Modo seleção: fica pendente. */
     val ehModoUrgencia: Boolean

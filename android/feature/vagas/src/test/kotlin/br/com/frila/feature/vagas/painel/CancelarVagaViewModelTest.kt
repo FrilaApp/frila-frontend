@@ -102,7 +102,7 @@ class CancelarVagaViewModelTest {
     }
 
     @Test
-    fun `cada recusa do contrato vira texto do Frila e da para tentar de novo`() {
+    fun `cada recusa do contrato vira texto do Frila, e so a sem volta impede tentar de novo`() {
         val casos = listOf(
             erro(CodigoErroAPI.VAGA_ENCERRADA) to TextosCancelarVaga.VAGA_JA_FECHADA,
             erro(CodigoErroAPI.POSICAO_NAO_CANCELAVEL, "presenca_confirmada") to PRESENCA_CONFIRMADA,
@@ -128,7 +128,9 @@ class CancelarVagaViewModelTest {
             assertEquals(texto, estado.erro, falha.toString())
             assertFalse(estado.concluida)
             assertFalse(estado.enviando)
-            assertTrue(estado.podeConfirmar, "depois da falha dá para tentar de novo")
+            val semVolta = texto == TextosCancelarVaga.VAGA_JA_FECHADA || texto == PRESENCA_CONFIRMADA
+            assertEquals(semVolta, estado.semVolta, falha.toString())
+            assertEquals(!semVolta, estado.podeConfirmar, "só a recusa sem volta tira o Confirmar: $falha")
         }
     }
 
@@ -178,6 +180,7 @@ class CancelarVagaViewModelTest {
 
                 assertEquals(texto, vm.estado.value.erro)
                 assertFalse(vm.estado.value.naFila)
+                assertEquals(presenca, vm.estado.value.semVolta)
             } finally {
                 escopo.cancel()
             }
