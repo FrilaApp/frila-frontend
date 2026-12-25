@@ -309,10 +309,12 @@ internal fun soGanhouComplemento(texto: String, escolhido: String): Boolean {
     return sobra.isEmpty() || ((sobra.first() == ',' || sobra.first() == ' ') && complementoDe(texto, escolhido).length <= MAIOR_COMPLEMENTO)
 }
 
-/** Só o tamanho tirou o ponto: o resto do texto é o [escolhido], e o complemento, bem separado, ficou grande demais. */
+/**
+ * O endereço [escolhido] continua lá e o que veio depois passa do limite: a tela diz por que o ponto saiu,
+ * com ou sem vírgula antes (quem cola nem sempre separa). A regra do ponto é a de [soGanhouComplemento].
+ */
 private fun passouDoComplemento(texto: String, escolhido: String): Boolean =
-    texto.startsWith(escolhido) && texto.substring(escolhido.length).firstOrNull() in listOf(',', ' ') &&
-        complementoDe(texto, escolhido).length > MAIOR_COMPLEMENTO
+    texto.startsWith(escolhido) && complementoDe(texto, escolhido).length > MAIOR_COMPLEMENTO
 
 /** O que foi escrito depois do endereço [escolhido], sem as vírgulas e os espaços das pontas: é o que conta para o limite. */
 internal fun complementoDe(texto: String, escolhido: String): String = texto.removePrefix(escolhido).trim(' ', ',')
