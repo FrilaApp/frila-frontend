@@ -46,9 +46,13 @@ class DetalheVagaViewModelTest {
         modo = modo,
     )
 
-    private fun viewModelComEngine(vaga: VagaAbertaDto, engine: MockEngine): DetalheVagaViewModel {
+    private fun viewModelComEngine(
+        vaga: VagaAbertaDto,
+        engine: MockEngine,
+        detalhe: br.com.frila.core.rede.VagaDto? = null,
+    ): DetalheVagaViewModel {
         val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
-        return DetalheVagaViewModel(vaga, ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Default))
+        return DetalheVagaViewModel(vaga, ServicoVagas(cliente), detalhe = detalhe, escopo = CoroutineScope(Dispatchers.Default))
     }
 
     @Test
@@ -172,6 +176,9 @@ class DetalheVagaViewModelTest {
     }
 
     private fun mensagemAposErro(status: HttpStatusCode, corpo: String): String? = runBlocking {
+        // Passa o detalhe já lido para o `init` não disparar `/rpc/detalhe_vaga` em `Dispatchers.Default` contra
+        // este MockEngine cego à URL: num 404, a leitura paralela marcava `detalheIndisponivel = true` antes de
+        // `candidatar()` e abortava o envio (corrida pré-existente vista no #1706).
         val viewModel = viewModelComEngine(
             vaga = vagaDe("urgencia"),
             engine = MockEngine {
@@ -181,6 +188,7 @@ class DetalheVagaViewModelTest {
                     headers = headersOf(HttpHeaders.ContentType, "application/json"),
                 )
             },
+            detalhe = vagaDoServidor(),
         )
         viewModel.candidatar().join()
         assertEquals(StatusCandidatura.ERRO, viewModel.estado.value.statusCandidatura)
@@ -1381,7 +1389,9 @@ class DetalheVagaViewModelTest {
                 },
                 prazoEsperaTurnoMs = prazo,
             )
-            esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+            // Espera também a leitura inicial de `detalhe_vaga` terminar antes do `candidatar()`, para não sobrescrever
+            // `detalheIndisponivel = true` (marcado pelo 409) com `false` se o worker de `Dispatchers.Default` atrasar.
+            esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO && it.detalhe != null }
 
             vm.candidatar().join()
 
