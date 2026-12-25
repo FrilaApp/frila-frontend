@@ -603,6 +603,8 @@ private extension String {
 /// Máscara de valor em reais (UIKit) usada pelos formulários de publicar.
 struct CampoValorVaga: UIViewRepresentable {
     @Binding var texto: String
+    /// Para a tela que precisa saber que este campo está com o teclado (o Estúdio).
+    var emEdicao: Binding<Bool>? = nil
     @Environment(\.isEnabled) private var habilitado
 
     func makeCoordinator() -> Coordenador { Coordenador(texto: $texto) }
@@ -626,6 +628,7 @@ struct CampoValorVaga: UIViewRepresentable {
 
     func updateUIView(_ campo: UITextField, context: Context) {
         context.coordinator.texto = $texto
+        context.coordinator.emEdicao = emEdicao
         campo.isEnabled = habilitado
         let formatado = Self.formatarCentavos(Int(texto.filter(\.isNumber)) ?? 0)
         if campo.text != formatado { campo.text = formatado }
@@ -634,8 +637,12 @@ struct CampoValorVaga: UIViewRepresentable {
     @MainActor
     final class Coordenador: NSObject, UITextFieldDelegate {
         var texto: Binding<String>
+        var emEdicao: Binding<Bool>?
 
         init(texto: Binding<String>) { self.texto = texto }
+
+        func textFieldDidBeginEditing(_ campo: UITextField) { emEdicao?.wrappedValue = true }
+        func textFieldDidEndEditing(_ campo: UITextField) { emEdicao?.wrappedValue = false }
 
         // O campo sempre mostra "R$ 0,00"; um toque à esquerda deixa o cursor antes do "R$".
         // Dígito novo entra sempre no fim e apagar tira sempre o último, onde quer que esteja o cursor.

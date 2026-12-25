@@ -783,6 +783,7 @@ struct FrilaJobFormValorSection: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var valorEmEdicao = false
 
     // TELA PROVISÓRIA: falta o desenho final. Nas letras de acessibilidade as linhas viram coluna, e o
     // texto dentro de controle de altura fixa para de crescer antes de cortar.
@@ -827,6 +828,9 @@ struct FrilaJobFormValorSection: View {
                         .accessibilityIdentifier("aviso-valor-vaga")
                 }
             }
+            // O Estúdio só trata o teclado de campo registrado: sem isto o rodapé subia junto e cobria o campo e o
+            // aviso. O registro abraça os dois, para os dois ficarem à vista.
+            .frilaFormField(id: "job_form_value", isFocused: valorEmEdicao, onDismiss: { valorEmEdicao = false })
 
             positionsStepper
 
@@ -841,7 +845,7 @@ struct FrilaJobFormValorSection: View {
                 .frilaType(FrilaFormType.fieldLabel, dynamic: true)
                 .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
             // O campo é um UITextField, que não encolhe abaixo do texto: cresce até AX2, como na escala.
-            CampoValorVaga(texto: $draft.valorDigitado)
+            CampoValorVaga(texto: $draft.valorDigitado, emEdicao: $valorEmEdicao)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .caixaDoCampoFrila()
             if showsMissing && draft.payPerPositionCents == 0 {
