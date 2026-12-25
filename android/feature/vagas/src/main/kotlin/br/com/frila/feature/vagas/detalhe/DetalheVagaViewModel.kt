@@ -172,7 +172,8 @@ class DetalheVagaViewModel(
         var iniciou = false
         _estado.update {
             iniciou = it.statusCandidatura != StatusCandidatura.ENVIANDO &&
-                it.situacaoTurno != SituacaoTurnoDaVaga.SIM
+                it.situacaoTurno != SituacaoTurnoDaVaga.SIM &&
+                !it.detalheIndisponivel
             if (!iniciou) {
                 it
             } else {
@@ -205,11 +206,11 @@ class DetalheVagaViewModel(
                     }
                 }
             }
-            if (_estado.value.situacaoTurno == SituacaoTurnoDaVaga.SIM) {
+            if (_estado.value.situacaoTurno == SituacaoTurnoDaVaga.SIM || _estado.value.detalheIndisponivel) {
                 _estado.update {
                     it.copy(
                         statusCandidatura = StatusCandidatura.NENHUMA,
-                        indisponivel = false,
+                        indisponivel = it.detalheIndisponivel && !it.temCandidatura() && it.situacaoTurno == SituacaoTurnoDaVaga.NAO,
                         mensagem = null,
                     )
                 }

@@ -65,4 +65,7 @@ data class EstadoDetalheVaga(
 /** O aviso de uma vaga que já não está disponível (paridade com `TextosDoProfissional.Detalhe.naoEncontrada` do iOS). */
 internal object TextosDaVagaIndisponivel {
     const val MENSAGEM = "Esta vaga não está mais disponível."
+    const val FECHADA_TURNO_NAO_SEI =
+        "Esta vaga não aceita mais candidatura. Se você já foi confirmado, o turno está em Meus turnos."
+    const val VER_MEUS_TURNOS = "Ver meus turnos"
 }

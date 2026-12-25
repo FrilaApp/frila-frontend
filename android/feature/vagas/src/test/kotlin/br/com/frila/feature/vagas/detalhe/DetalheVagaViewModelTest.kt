@@ -1256,4 +1256,94 @@ class DetalheVagaViewModelTest {
         kotlinx.coroutines.delay(100)
         assertEquals(1, chamadasNao)
     }
+
+    @Test
+    fun `vaga fechada nao envia candidatar em CONFERINDO, SIM, NAO ou NAO_SEI nas duas ordens de chegada`() = runBlocking {
+        var envios = 0
+        fun servico(portaoDetalhe: kotlinx.coroutines.CompletableDeferred<Unit>? = null) = ServicoVagas(
+            ClienteSupabase(
+                "https://frila.supabase.co",
+                "chave-teste",
+                engine = MockEngine { req ->
+                    if (req.url.encodedPath.endsWith("/candidatar")) {
+                        envios++
+                        respond("{}", HttpStatusCode.OK, cabecalhoJson)
+                    } else {
+                        portaoDetalhe?.await()
+                        respond(vagaJson("preenchida", 0), HttpStatusCode.OK, cabecalhoJson)
+                    }
+                },
+            ),
+        )
+
+        // Ordem 1: detalhe fechada chega antes de meus_turnos responder (CONFERINDO -> nao envia).
+        val portaoTurno = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vmConferindo = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            servico(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { portaoTurno.await() },
+            prazoEsperaTurnoMs = 200L,
+        )
+        esperarALeitura(vmConferindo) { it.detalheIndisponivel }
+        assertEquals(SituacaoTurnoDaVaga.CONFERINDO, vmConferindo.estado.value.situacaoTurno)
+        assertEquals(false, vmConferindo.estado.value.indisponivel)
+        vmConferindo.candidatar().join()
+        assertEquals(0, envios)
+        portaoTurno.complete(null)
+        esperarALeitura(vmConferindo) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+
+        // Ordem 1 e 2 para SIM, NAO e NAO_SEI: candidatar() nunca envia quando detalheIndisponivel == true.
+        val cenarios: List<Pair<SituacaoTurnoDaVaga, suspend () -> String?>> = listOf(
+            SituacaoTurnoDaVaga.SIM to { "turno-99" },
+            SituacaoTurnoDaVaga.NAO to { null },
+            SituacaoTurnoDaVaga.NAO_SEI to { throw java.io.IOException("sem rede") },
+        )
+        for ((esperado, busca) in cenarios) {
+            // Ordem 1: detalhe chega antes do turno.
+            val liberarTurno = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val vm1 = DetalheVagaViewModel(
+                vagaDe("urgencia"),
+                servico(),
+                escopo = CoroutineScope(Dispatchers.Default),
+                buscarTurnoConfirmado = { liberarTurno.await(); busca() },
+            )
+            esperarALeitura(vm1) { it.detalheIndisponivel }
+            liberarTurno.complete(Unit)
+            esperarALeitura(vm1) { it.situacaoTurno == esperado }
+            vm1.candidatar().join()
+            assertEquals(0, envios, "nao envia para $esperado na ordem 1")
+
+            // Ordem 2: turno chega antes do detalhe fechada.
+            val liberarDetalhe = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val vm2 = DetalheVagaViewModel(
+                vagaDe("urgencia"),
+                servico(liberarDetalhe),
+                escopo = CoroutineScope(Dispatchers.Default),
+                buscarTurnoConfirmado = { busca() },
+            )
+            esperarALeitura(vm2) { it.situacaoTurno == esperado }
+            liberarDetalhe.complete(Unit)
+            esperarALeitura(vm2) { it.detalheIndisponivel }
+            vm2.candidatar().join()
+            assertEquals(0, envios, "nao envia para $esperado na ordem 2")
+        }
+
+        // Toque em aceitar durante CONFERINDO antes de o detalhe fechado chegar: quando o detalhe fecha no meio, aborta envio.
+        val portaoDet = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val portaoTrn = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vmCorrida = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            servico(portaoDet),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { portaoTrn.await() },
+        )
+        val envio = vmCorrida.candidatar()
+        portaoDet.complete(Unit)
+        esperarALeitura(vmCorrida) { it.detalheIndisponivel }
+        portaoTrn.complete(null)
+        envio.join()
+        assertEquals(0, envios)
+        assertEquals(true, vmCorrida.estado.value.indisponivel)
+    }
 }

@@ -204,27 +204,40 @@ fun TelaDetalheVaga(
         containerColor = FrilaTema.cores.fundo,
         topBar = { if (aoVoltar != null) FrilaBarraDeTopo(aoVoltar = aoVoltar) },
         bottomBar = {
-            // Vaga que já não está disponível: sem botão (iOS `rodapeAtivo`).
+            // Vaga fechada: com turno SIM vai ao turno, com NAO_SEI vai a Meus turnos; em CONFERINDO ou NAO, sem botão de aceitar.
             val jaConfirmado = estado.situacaoTurno == SituacaoTurnoDaVaga.SIM
-            if (!estado.indisponivel) RodapeDoDetalheDaVaga(
+            val fechadaTurnoIncerto = estado.detalheIndisponivel &&
+                !candidaturaJaEnviada &&
+                estado.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI
+            val mostrarRodape = when {
+                jaConfirmado -> true
+                fechadaTurnoIncerto -> true
+                estado.indisponivel -> false
+                estado.detalheIndisponivel -> candidaturaJaEnviada
+                else -> true
+            }
+            if (mostrarRodape) RodapeDoDetalheDaVaga(
                 valor = Dinheiro(vaga.valorCentavos).formatado(),
                 periodo = periodoDoRodape(duracao, inicio.hour),
                 noFim = noFim,
                 textoDoBotao = when {
                     jaConfirmado -> TextosDaFaixaDoModo.VER_MEU_TURNO
+                    fechadaTurnoIncerto -> TextosDaVagaIndisponivel.VER_MEUS_TURNOS
                     estado.statusCandidatura == StatusCandidatura.ENVIANDO -> "Enviando…"
                     estado.statusCandidatura == StatusCandidatura.CONFIRMADA -> "Candidatura confirmada"
                     estado.statusCandidatura == StatusCandidatura.PENDENTE -> "Candidatura enviada"
                     else -> "Candidatar-se"
                 },
                 aoClicar = {
-                    if (jaConfirmado) {
-                        aoVerMeuTurno?.invoke(estado.turnoConfirmadoId)
-                    } else {
-                        viewModel.candidatar()
+                    when {
+                        jaConfirmado -> aoVerMeuTurno?.invoke(estado.turnoConfirmadoId)
+                        fechadaTurnoIncerto -> aoVerMeuTurno?.invoke(null)
+                        else -> viewModel.candidatar()
                     }
                 },
-                habilitado = jaConfirmado || (estado.statusCandidatura != StatusCandidatura.ENVIANDO && !candidaturaJaEnviada),
+                habilitado = jaConfirmado ||
+                    fechadaTurnoIncerto ||
+                    (estado.statusCandidatura != StatusCandidatura.ENVIANDO && !candidaturaJaEnviada && !estado.detalheIndisponivel),
                 mensagem = estado.mensagem?.let { mensagem ->
                     {
                         MensagemJuntoAoBotao(
@@ -265,6 +278,12 @@ fun TelaDetalheVaga(
                     mensagem = TextosDaVagaIndisponivel.MENSAGEM,
                     modifier = Modifier.testTag("detalhe-nao-encontrada"),
                 )
+            } else if (estado.detalheIndisponivel && !candidaturaJaEnviada && estado.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI) {
+                AvisoFrila(
+                    tom = TomAviso.ALERTA,
+                    mensagem = TextosDaVagaIndisponivel.FECHADA_TURNO_NAO_SEI,
+                    modifier = Modifier.testTag("detalhe-fechada-turno-incerto"),
+                )
             }
 
             // A reputação da casa, logo abaixo do nome (iOS `reputacaoDaCasa`): quantas avaliações indicam que trabalhariam lá de novo.
@@ -283,7 +302,7 @@ fun TelaDetalheVaga(
                     estilo = EstiloDoSelo.CONFIRMADO,
                     modifier = Modifier.testTag("selo-ja-confirmado"),
                 )
-            } else {
+            } else if (!estado.detalheIndisponivel || candidaturaJaEnviada) {
                 Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                     if (estado.ehModoUrgencia) {
                         SeloDeStatus(texto = "Urgência", estilo = EstiloDoSelo.URGENCIA)
