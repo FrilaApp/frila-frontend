@@ -253,7 +253,8 @@ export function detalheDaVaga(painel: Painel, vagaId: string, agora = new Date()
       estado: posicao.estado,
       profissional: posicao.profissional?.nome ?? null,
       turnoId: posicao.turno_id,
-      verificacao: posicao.verificacao,
+      // Lugar vazio não tem presença a confirmar, mesmo que o banco devolva verificacao = "pendente".
+      verificacao: posicao.profissional ? posicao.verificacao : null,
       emAtraso: posicao.em_atraso,
       aCaminho: posicao.a_caminho_em != null,
     })),
