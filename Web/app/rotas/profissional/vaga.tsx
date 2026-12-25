@@ -57,6 +57,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const situacao = candidatura ? (await situacoesDasCandidaturas(api, [candidatura])).get(candidatura.id) : undefined;
   const aberta = aceitaCandidatura(vaga);
   let turnoId: string | null = situacao === "aceita" ? (candidatura?.turno_id ?? null) : null;
+  let turnoCanceladoId: string | null = situacao?.startsWith("cancelada") ? (candidatura?.turno_id ?? null) : null;
   // Quando não há candidatura pendente nem aceita, confere se a pessoa já tem turno confirmado/cumprido nesta vaga
   // (ex.: urgência, chamada direta, ou candidatura anterior retirada seguida de chamada direta).
   if (candidatura?.estado !== "pendente" && candidatura?.estado !== "aceita") {
@@ -66,6 +67,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     if (turno) {
       if (!aberta || vaga.origem === "chamada_direta") throw redirect(`/turnos/${turno.id}`);
       turnoId = turno.id;
+    } else if (!aberta) {
+      turnoCanceladoId = nesta.find(({ estado }) => estado === "cancelada")?.id ?? null;
     }
   }
   return {
@@ -91,6 +94,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     },
     candidatura: candidatura ? { id: candidatura.id, estado: candidatura.estado, situacao: situacao ?? candidatura.estado } : null,
     turnoId,
+    turnoCanceladoId,
   };
 }
 
@@ -143,6 +147,7 @@ function Linha({ rotulo, valor, ajuda }: { rotulo: string; valor: string; ajuda?
 export default function DetalheDaVaga({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, vaga, candidatura } = loaderData;
   const turnoId = "turnoId" in loaderData ? loaderData.turnoId : null;
+  const turnoCanceladoId = "turnoCanceladoId" in loaderData ? loaderData.turnoCanceladoId : null;
   const enviando = useNavigation().state !== "idle";
   const pendente = candidatura?.estado === "pendente";
   // Pode se candidatar: a vaga aceita e não há candidatura de pé nem turno confirmado (retirada pode voltar, como diz o contrato).
@@ -197,7 +202,14 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               </Link>
             </>
           ) : candidatura ? (
-            <p>{t.suaCandidatura[candidatura.situacao]}</p>
+            <>
+              <p>{t.suaCandidatura[candidatura.situacao]}</p>
+              {turnoCanceladoId ? (
+                <Link to={`/turnos/${turnoCanceladoId}`} className={classeDoLink}>
+                  {textos.profissional.chamadas.verTurno}
+                </Link>
+              ) : null}
+            </>
           ) : null}
           {podeCandidatar ? (
             <Form method="post">
@@ -216,7 +228,16 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               </button>
             </Form>
           ) : null}
-          {vaga.aceitaCandidatura || candidatura ? null : <p role="status">{t.fechada}</p>}
+          {vaga.aceitaCandidatura || candidatura ? null : (
+            <>
+              <p role="status">{t.fechada}</p>
+              {turnoCanceladoId ? (
+                <Link to={`/turnos/${turnoCanceladoId}`} className={classeDoLink}>
+                  {textos.profissional.chamadas.verTurno}
+                </Link>
+              ) : null}
+            </>
+          )}
           <Link to={`/denunciar?alvo=${vaga.casaId}`} className={classeDoLink}>
             {textos.profissional.moderacao.link}
           </Link>
