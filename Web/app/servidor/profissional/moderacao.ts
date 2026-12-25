@@ -9,7 +9,7 @@ import type { Api } from "../api";
 export type MotivoDaDenuncia = components["schemas"]["MotivoDenuncia"];
 export type ItemBloqueio = components["schemas"]["ItemBloqueio"];
 export type TipoDeAlvo = components["schemas"]["TipoDeAlvo"];
-export const MOTIVOS_DA_DENUNCIA: readonly MotivoDaDenuncia[] = ["assedio", "discriminacao", "risco_seguranca", "outro"];
+export const MOTIVOS_DA_DENUNCIA = ["assedio", "discriminacao", "risco_seguranca", "outro"] as const satisfies readonly MotivoDaDenuncia[];
 export const MINIMO_DO_RELATO = 10;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
 import DetalheDaVaga, { loader as carregarVaga } from "../app/rotas/profissional/vaga";
-import { loader as carregarVagas } from "../app/rotas/profissional/vagas";
+import Vagas, { loader as carregarVagas } from "../app/rotas/profissional/vagas";
 import { criarApi } from "../app/servidor/api";
-import { formatarDistancia, formatarPeriodo, formatarValor } from "../app/servidor/profissional/formato";
+import { formatarDistancia, formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../app/servidor/profissional/formato";
 import { aceitaCandidatura, filtrosDaUrl, listarVagasAbertas, lerVaga, type Vaga, type VagaNaLista } from "../app/servidor/profissional/vagas";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
@@ -129,6 +129,11 @@ describe("formatação no fuso de Brasília", () => {
     expect(formatarValor(15000).replace(/\s/g, " ")).toBe("R$ 150,00");
     expect(formatarPeriodo("2026-11-21T22:00:00Z", "2026-11-22T05:00:00Z")).toBe("sáb., 21/11 · 19:00 às 02:00");
     expect(formatarDistancia(3.25)).toBe("3,3 km");
+    expect(formatarDistanciaDaVaga(3.25)).toBe("a 3,3 km");
+    expect(formatarDistanciaDaVaga(3.25, true)).toBe("a 3,3 km");
+    expect(formatarDistanciaDaVaga(35, false)).toBe("até 35 km do centro da região");
+    expect(formatarDistanciaDaVaga(5, false)).toBe("até 5 km do centro da região");
+    expect(formatarDistanciaDaVaga(7.5, false)).toBe("até 7,5 km do centro da região");
   });
 });
 
@@ -197,5 +202,61 @@ describe("telas do profissional (loaders)", () => {
     };
     expect(resposta.init?.status).toBe(404);
     expect(resposta.data.estado).toBe("nao_encontrada");
+  });
+
+  it("D62: casa sem CNPJ (endereco_liberado: false) mostra 'até X km do centro da região' na lista e no detalhe, sem mapa e com local como veio", async () => {
+    const semCnpjNaLista: VagaNaLista = {
+      ...naLista,
+      local: "Endereço após a confirmação",
+      distancia_km: 35,
+      endereco_liberado: false,
+    };
+    const semCnpjNoDetalhe: Vaga = {
+      ...detalhe,
+      local: "Endereço após a confirmação",
+      distancia_km: 35,
+      endereco_liberado: false,
+    };
+
+    api.GET.mockResolvedValueOnce({ data: [semCnpjNaLista, naLista], response: new Response(null, { status: 200 }) });
+    const dadosLista = await carregarVagas(argumentos("https://frilabr.com/app/vagas"));
+    const TelaLista = createRoutesStub([{ path: "/", Component: () => createElement(Vagas as never, { loaderData: dadosLista } as never) }]);
+    const htmlLista = renderToStaticMarkup(createElement(TelaLista, { initialEntries: ["/"] }));
+    expect(htmlLista).toContain("Casa Sintética · Plano Piloto · até 35 km do centro da região");
+    expect(htmlLista).not.toContain("a 35 km");
+    expect(htmlLista).toContain("Casa Sintética · Plano Piloto · a 3,3 km");
+
+    api.GET.mockImplementation(async (rota: string) => ({
+      data: rota === "/rpc/detalhe_vaga" ? semCnpjNoDetalhe : [],
+      response: new Response(null, { status: 200 }),
+    }));
+    const dadosDetalhe = await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID }));
+    const TelaDetalhe = createRoutesStub([{ path: "/", Component: () => createElement(DetalheDaVaga as never, { loaderData: dadosDetalhe } as never) }]);
+    const htmlDetalhe = renderToStaticMarkup(createElement(TelaDetalhe, { initialEntries: ["/"] }));
+    expect(htmlDetalhe).toContain("Endereço após a confirmação · Plano Piloto · até 35 km do centro da região");
+    expect(htmlDetalhe).not.toContain("a 35 km");
+    expect(htmlDetalhe).not.toMatch(/maps\.google|google\.com\/maps|<iframe/i);
+
+    api.GET.mockImplementation(async (rota: string) => ({
+      data: rota === "/rpc/detalhe_vaga" ? { ...semCnpjNoDetalhe, distancia_km: null } : [],
+      response: new Response(null, { status: 200 }),
+    }));
+    const dadosSemKm = await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID }));
+    const TelaSemKm = createRoutesStub([{ path: "/", Component: () => createElement(DetalheDaVaga as never, { loaderData: dadosSemKm } as never) }]);
+    const htmlSemKm = renderToStaticMarkup(createElement(TelaSemKm, { initialEntries: ["/"] }));
+    expect(htmlSemKm).toContain("Endereço após a confirmação · Plano Piloto");
+    expect(htmlSemKm).not.toContain("do centro da região");
+    expect(htmlSemKm).not.toContain("a 35 km");
+
+    api.GET.mockImplementation(async (rota: string) => ({
+      data: rota === "/rpc/detalhe_vaga" ? { ...detalhe, endereco_liberado: true } : [],
+      response: new Response(null, { status: 200 }),
+    }));
+    const dadosComEndereco = await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID }));
+    const TelaComEndereco = createRoutesStub([
+      { path: "/", Component: () => createElement(DetalheDaVaga as never, { loaderData: dadosComEndereco } as never) },
+    ]);
+    const htmlComEndereco = renderToStaticMarkup(createElement(TelaComEndereco, { initialEntries: ["/"] }));
+    expect(htmlComEndereco).toContain("Asa Norte · Plano Piloto · a 3,3 km");
   });
 });
