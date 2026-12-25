@@ -197,6 +197,13 @@ public final class CandidatosDaVagaViewModel {
         await ler()
     }
 
+    /// O toque em "Atualizar candidatos" ou "Tentar de novo": quem pede a lista de novo não precisa mais do aviso da
+    /// escolha que falhou. A releitura que a tela faz sozinha usa `carregar()`, e nela o aviso fica.
+    public func atualizarPorPedido() async {
+        falha = nil
+        await carregar()
+    }
+
     /// Lê os candidatos e só aplica a resposta se nenhuma escolha respondeu enquanto a leitura
     /// estava em voo: a leitura que saiu antes traria de volta quem acabou de ser confirmado.
     @discardableResult
@@ -489,7 +496,7 @@ public struct SecaoDeCandidatos: View {
     }
 
     private func botaoDeAtualizar(_ titulo: String) -> some View {
-        BotaoSecundario(verbatim: titulo) { Task { await viewModel.carregar() } }
+        BotaoSecundario(verbatim: titulo) { Task { await viewModel.atualizarPorPedido() } }
             .accessibilityIdentifier("atualizar-candidatos")
     }
 
