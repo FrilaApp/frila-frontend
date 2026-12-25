@@ -32,13 +32,19 @@ final class ValorDigitadoUITests: XCTestCase {
         return publicar.exists ? min(publicar.frame.minY, teclado.frame.minY) : teclado.frame.minY
     }
 
+    /// O pé do cabeçalho fixo inteiro: a etapa, a pergunta e o apoio, que com o teclado na letra máxima saem.
+    private func fimDoCabecalho(_ app: XCUIApplication) -> CGFloat {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Publicar vaga, etapa' OR label CONTAINS 'vagas disponíveis'"))
+            .allElementsBoundByIndex.map(\.frame.maxY).max() ?? 0
+    }
+
     private func conferirAVista(_ elemento: XCUIElement, em app: XCUIApplication, _ nome: String, line: UInt = #line) {
-        let pergunta = app.staticTexts["Quanto paga o turno?"]
         let aVista = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            elemento.exists && elemento.frame.maxY <= self.fimDaAreaVisivel(app) && elemento.frame.minY >= pergunta.frame.maxY
+            elemento.exists && elemento.frame.maxY <= self.fimDaAreaVisivel(app) && elemento.frame.minY >= self.fimDoCabecalho(app)
         }, object: elemento)
         XCTAssertEqual(XCTWaiter.wait(for: [aVista], timeout: 5), .completed,
-                       "\(nome) fica à vista, entre o cabeçalho e o rodapé: \(elemento.frame), cabeçalho \(pergunta.frame.maxY), fim \(fimDaAreaVisivel(app))", line: line)
+                       "\(nome) fica à vista, entre o cabeçalho e o teclado: \(elemento.frame), cabeçalho \(fimDoCabecalho(app)), fim \(fimDaAreaVisivel(app))", line: line)
     }
 
     private func capturar(_ nome: String, em app: XCUIApplication) {
@@ -82,6 +88,35 @@ final class ValorDigitadoUITests: XCTestCase {
         capturar("valor-com-centavos", em: app)
     }
 
+    /// Depois do "OK" o "+" e o "-" seguem à vista: quem toca logo em seguida muda as vagas, e nada é publicado. Sem a
+    /// espera de rolagem dos outros testes, que esconderia a tela descendo para trás do rodapé.
+    func testDepoisDoOkOsBotoesDeVagasSeguemAVistaENadaEPublicado() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "contratante", "-FRILA_CACHE_VAZIO_UI_TEST"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["minhas-vagas"].waitForExistence(timeout: 15))
+        tocar(app.buttons["publicar-vaga-entrada"], timeout: 15)
+        XCTAssertTrue(esperarFormularioDePublicarVaga(app))
+
+        ajustarValorPorTurno(app, para: 160)
+
+        let contador = app.descendants(matching: .any)["posicoes-vaga-campo"]
+        let total = app.descendants(matching: .any).matching(identifier: "total-vaga-calculado").firstMatch
+        for (identificador, vagas, soma) in [("posicoes-vaga-mais", "2", "320"), ("posicoes-vaga-menos", "1", "160")] {
+            let botao = app.buttons[identificador]
+            esperarEstabilizacaoDeFrame(botao, timeout: 3)
+            let rodape = app.buttons["publicar-vaga-botao"].frame.minY
+            XCTAssertTrue(botao.frame.minY >= fimDoCabecalho(app) && botao.frame.maxY <= rodape,
+                          "\(identificador) à vista: \(botao.frame), cabeçalho \(fimDoCabecalho(app)), rodapé \(rodape)")
+            capturar("depois-do-ok-\(identificador)", em: app)
+            botao.tap()
+            XCTAssertTrue(contador.label.hasPrefix(vagas), contador.label)
+            XCTAssertTrue(total.label.contains(soma), total.label)
+        }
+        XCTAssertFalse(app.alerts.firstMatch.exists, "o toque não caiu em Publicar vaga")
+        XCTAssertFalse(app.buttons["celebracao-concluir"].exists, "nada foi publicado")
+    }
+
     func testPublicarSemValorMarcaOCampo() {
         let app = abrirFormulario()
         let responsavel = app.textFields["responsavel-local-campo"]
@@ -99,7 +134,7 @@ final class ValorDigitadoUITests: XCTestCase {
         capturar("valor-faltando", em: app)
         // A tela vai até o campo: ele e o erro ficam inteiros entre o cabeçalho e o rodapé, pela posição.
         let campo = app.textFields["valor-vaga-campo"]
-        let topo = app.staticTexts["Quanto paga o turno?"].frame.maxY
+        let topo = fimDoCabecalho(app)
         let rodape = app.buttons["publicar-vaga-botao"].frame.minY
         esperarEstabilizacaoDeFrame(campo, timeout: 3)
         XCTAssertTrue(campo.frame.minY >= topo && erro.frame.maxY <= rodape,

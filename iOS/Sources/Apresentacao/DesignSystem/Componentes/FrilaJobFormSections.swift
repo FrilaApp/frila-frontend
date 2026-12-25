@@ -780,6 +780,8 @@ struct FrilaJobFormValorSection: View {
     let isDark: Bool
     /// Depois de tentar publicar incompleto, "Escolha um valor" ganha a cor de erro.
     var showsMissing: Bool = false
+    /// O "OK" do teclado do valor: o Estúdio mantém a pessoa nesta página.
+    var aoConfirmarValor: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -845,7 +847,7 @@ struct FrilaJobFormValorSection: View {
                 .frilaType(FrilaFormType.fieldLabel, dynamic: true)
                 .foregroundColor(FrilaColor.dynamicTextPrimary(isDark: isDark))
             // O campo é um UITextField, que não encolhe abaixo do texto: cresce até AX2, como na escala.
-            CampoValorVaga(texto: $draft.valorDigitado, emEdicao: $valorEmEdicao)
+            CampoValorVaga(texto: $draft.valorDigitado, emEdicao: $valorEmEdicao, aoConfirmar: aoConfirmarValor)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .caixaDoCampoFrila()
             if showsMissing && draft.payPerPositionCents == 0 {

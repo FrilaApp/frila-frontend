@@ -605,6 +605,8 @@ struct CampoValorVaga: UIViewRepresentable {
     @Binding var texto: String
     /// Para a tela que precisa saber que este campo está com o teclado (o Estúdio).
     var emEdicao: Binding<Bool>? = nil
+    /// Chamado no toque do "OK", antes de o teclado sair.
+    var aoConfirmar: (() -> Void)? = nil
     @Environment(\.isEnabled) private var habilitado
 
     func makeCoordinator() -> Coordenador { Coordenador(texto: $texto) }
@@ -620,7 +622,9 @@ struct CampoValorVaga: UIViewRepresentable {
         campo.accessibilityLabel = TextosPublicarVaga.valor
         campo.accessibilityIdentifier = "valor-vaga-campo"
         campo.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        campo.inputAccessoryView = CampoMascara.barraOk(para: campo)
+        campo.inputAccessoryView = CampoMascara.barraOk(para: campo) { [weak coordenador = context.coordinator] in
+            coordenador?.aoConfirmar?()
+        }
         campo.addTarget(context.coordinator, action: #selector(Coordenador.editar(_:)), for: .editingChanged)
         campo.delegate = context.coordinator
         return campo
@@ -629,6 +633,7 @@ struct CampoValorVaga: UIViewRepresentable {
     func updateUIView(_ campo: UITextField, context: Context) {
         context.coordinator.texto = $texto
         context.coordinator.emEdicao = emEdicao
+        context.coordinator.aoConfirmar = aoConfirmar
         campo.isEnabled = habilitado
         let formatado = Self.formatarCentavos(Int(texto.filter(\.isNumber)) ?? 0)
         if campo.text != formatado { campo.text = formatado }
@@ -638,6 +643,7 @@ struct CampoValorVaga: UIViewRepresentable {
     final class Coordenador: NSObject, UITextFieldDelegate {
         var texto: Binding<String>
         var emEdicao: Binding<Bool>?
+        var aoConfirmar: (() -> Void)?
 
         init(texto: Binding<String>) { self.texto = texto }
 

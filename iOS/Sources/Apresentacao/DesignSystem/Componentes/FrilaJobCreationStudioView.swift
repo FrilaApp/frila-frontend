@@ -277,6 +277,8 @@ struct FrilaStudioHostHooks {
 public struct FrilaJobCreationStudioView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Ligado pelo "OK" do teclado do valor, até o teclado terminar de sair.
+    @State private var voltarAoValor = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public let isDark: Bool
@@ -681,6 +683,16 @@ public struct FrilaJobCreationStudioView: View {
                 )
             )
             .sensoryFeedback(.selection, trigger: activeSection)
+            #if os(iOS)
+            // Ao sair o teclado do valor, o sistema às vezes desce a rolagem pela altura dele, e o "+" das vagas vai
+            // para trás do rodapé, onde o toque cai em "Publicar vaga". A pessoa fica na página do valor, onde estava
+            // lendo. Só pelo "OK": quem fecha arrastando já está rolando.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                guard voltarAoValor else { return }
+                voltarAoValor = false
+                scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top)
+            }
+            #endif
             .frilaFieldReveal(
                 scrollProxy: scrollProxy,
                 keyboardObserver: keyboardObserver,
@@ -739,7 +751,7 @@ public struct FrilaJobCreationStudioView: View {
                 switch section {
                 case .vaga: FrilaJobFormVagaSection(draft: $draft, isDark: isDark, groupStyle: pickerGroupStyle, showsMissing: showsMissingFields)
                 case .turno: FrilaJobFormTurnoSection(draft: $draft, editingShift: $editingShift, isDark: isDark, navigationStyle: shiftNavigationStyle, showsMissing: showsMissingFields)
-                case .valor: FrilaJobFormValorSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields)
+                case .valor: FrilaJobFormValorSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields, aoConfirmarValor: { voltarAoValor = true })
                 }
             }
             // Enxerto: com publicação pendente na fila, os campos ficam travados até ela concluir
@@ -769,11 +781,24 @@ public struct FrilaJobCreationStudioView: View {
                 }
             )
 
-            FrilaJobFormHeaderQuestion(
-                section: FrilaJobFormSection(rawValue: activeSection - 1) ?? .vaga,
-                draft: draft,
-                isDark: isDark
-            )
+            // Na letra de acessibilidade a pergunta e o apoio tomam meia tela pequena: com o teclado aberto eles saem, para o
+            // campo e o aviso dele caberem acima do teclado. As barras de etapa ficam.
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    FrilaJobFormHeaderQuestion(
+                        section: FrilaJobFormSection(rawValue: activeSection - 1) ?? .vaga,
+                        draft: draft,
+                        isDark: isDark
+                    )
+                    .frilaCollapseOnKeyboard()
+                } else {
+                    FrilaJobFormHeaderQuestion(
+                        section: FrilaJobFormSection(rawValue: activeSection - 1) ?? .vaga,
+                        draft: draft,
+                        isDark: isDark
+                    )
+                }
+            }
             .padding(.bottom, FrilaGeometry.space12)
         }
         .padding(.horizontal, FrilaGeometry.space20)
