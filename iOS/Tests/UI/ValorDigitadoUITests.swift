@@ -96,8 +96,14 @@ final class ValorDigitadoUITests: XCTestCase {
         let erro = app.staticTexts["erro-valor-vaga"]
         XCTAssertTrue(erro.waitForExistence(timeout: Espera.aparecer))
         XCTAssertEqual(erro.label, "Informe um valor maior que zero.")
-        XCTAssertTrue(app.textFields["valor-vaga-campo"].isHittable, "a tela vai até o campo")
         capturar("valor-faltando", em: app)
+        // A tela vai até o campo: ele e o erro ficam inteiros entre o cabeçalho e o rodapé, pela posição.
+        let campo = app.textFields["valor-vaga-campo"]
+        let topo = app.staticTexts["Quanto paga o turno?"].frame.maxY
+        let rodape = app.buttons["publicar-vaga-botao"].frame.minY
+        esperarEstabilizacaoDeFrame(campo, timeout: 3)
+        XCTAssertTrue(campo.frame.minY >= topo && erro.frame.maxY <= rodape,
+                      "o campo e o erro à vista: campo \(campo.frame), erro \(erro.frame), cabeçalho \(topo), rodapé \(rodape)")
     }
 
     func testCampoDoValorEmAX5ComOTecladoAberto() {
