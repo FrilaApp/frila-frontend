@@ -12,7 +12,15 @@ object TextosCadastroEstabelecimento {
     const val ENDERECO = "Endereço"
     const val ENDERECO_AJUDA = "Logradouro, número e complemento."
     /** Com o endereço escolhido na busca: mudar outra parte do texto desmarca o ponto. */
-    const val ENDERECO_COMPLEMENTO_AJUDA = "Falta loja, bloco ou sala? Escreva no fim. Se mudar o resto, busque de novo."
+    const val ENDERECO_COMPLEMENTO_AJUDA =
+        "Loja, bloco ou sala: escreva no fim, depois de uma vírgula (%d de %d caracteres). " +
+            "Se passar disso ou mudar o resto, o ponto no mapa sai e é preciso buscar de novo."
+    const val COMPLEMENTO_PASSOU_DO_LIMITE =
+        "O complemento passou de %d caracteres, e o ponto no mapa saiu. " +
+            "Busque o endereço de novo e escreva um complemento mais curto."
+    const val COMPLEMENTO_SEM_SEPARAR =
+        "O texto acrescentado ficou grudado no endereço, e o ponto no mapa saiu. Busque o endereço de novo, " +
+            "escolha o resultado e escreva o complemento depois de uma vírgula (até %d caracteres)."
     const val BUSCAR_ENDERECO = "Buscar endereço"
     const val BUSCANDO_ENDERECO = "Buscando…"
     const val ENDERECOS_ENCONTRADOS = "Endereços encontrados"

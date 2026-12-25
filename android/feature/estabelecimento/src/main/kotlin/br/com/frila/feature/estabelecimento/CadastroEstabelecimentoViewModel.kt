@@ -1,5 +1,7 @@
 package br.com.frila.feature.estabelecimento
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -48,6 +50,10 @@ data class EstadoCadastroEstabelecimento(
     val enderecoDoPonto: String? = null,
     /** A pessoa disse que o endereço dela não aparece na busca e vai digitar a coordenada. */
     val pontoNaMao: Boolean = false,
+    /** O ponto saiu porque o complemento passou do limite. Vale até escolher de novo ou ir para a coordenada à mão. */
+    val complementoPassouDoLimite: Boolean = false,
+    /** O ponto saiu porque um complemento curto entrou sem separar do endereço. Vale o mesmo tempo que o de cima. */
+    val complementoSemSeparar: Boolean = false,
     val buscando: Boolean = false,
     val resultadosDaBusca: List<EnderecoEncontrado> = emptyList(),
     /** A busca terminou e não achou nada. */
@@ -113,7 +119,11 @@ class CadastroEstabelecimentoViewModel(
             if (enderecoDoPonto == null || soGanhouComplemento(endereco, enderecoDoPonto)) {
                 novo
             } else {
-                novo.copy(enderecoDoPonto = null, latitude = "", longitude = "", regiaoAdministrativa = "")
+                novo.copy(
+                    enderecoDoPonto = null, latitude = "", longitude = "", regiaoAdministrativa = "",
+                    complementoPassouDoLimite = passouDoComplemento(endereco, enderecoDoPonto),
+                    complementoSemSeparar = ficouSemSeparar(endereco, enderecoDoPonto),
+                )
             }
         }
     }
@@ -148,9 +158,13 @@ class CadastroEstabelecimentoViewModel(
         _estado.update {
             if (!it.podeEditar) it else it.copy(
                 endereco = encontrado.texto,
-                latitude = encontrado.latitude.toString(),
-                longitude = encontrado.longitude.toString(),
+                latitude = escreverGrau(encontrado.latitude),
+                longitude = escreverGrau(encontrado.longitude),
+                // Quem tinha aberto a coordenada à mão e achou o endereço na busca não precisa mais dela.
+                pontoNaMao = false,
                 enderecoDoPonto = encontrado.texto,
+                complementoPassouDoLimite = false,
+                complementoSemSeparar = false,
                 regiaoAdministrativa = encontrado.regiaoAdministrativa?.takeIf { regiao -> regiao in REGIOES_ADMINISTRATIVAS_DF }.orEmpty(),
                 buscando = false,
                 resultadosDaBusca = emptyList(),
@@ -166,7 +180,7 @@ class CadastroEstabelecimentoViewModel(
     fun escolherRegiao(regiao: String) = editar(CampoCadastro.REGIAO_ADMINISTRATIVA) { copy(regiaoAdministrativa = regiao) }
 
     /** "Meu endereço não aparece na busca": abre latitude e longitude. O aviso de escolher na busca deixa de valer. */
-    fun informarPontoNaMao() = editar(CampoCadastro.ENDERECO) { copy(pontoNaMao = true) }
+    fun informarPontoNaMao() = editar(CampoCadastro.ENDERECO) { copy(pontoNaMao = true, complementoPassouDoLimite = false, complementoSemSeparar = false) }
 
     fun editarLatitude(texto: String) = editar(CampoCadastro.LATITUDE) { copy(latitude = texto, enderecoDoPonto = null) }
 
@@ -281,6 +295,10 @@ class CadastroEstabelecimentoViewModel(
 }
 
 /** Aceita "-15,78" e "-15.78"; `null` se não for um número finito. */
+/** Como a dica da tela pede: vírgula, e até seis casas (cerca de 11 cm). [lerGrau] lê de volta. */
+internal fun escreverGrau(grau: Double): String =
+    BigDecimal.valueOf(grau).setScale(6, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')
+
 internal fun lerGrau(texto: String): Double? =
     texto.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 
@@ -292,10 +310,27 @@ internal fun lerGrau(texto: String): Double? =
 internal fun soGanhouComplemento(texto: String, escolhido: String): Boolean {
     if (!texto.startsWith(escolhido)) return false
     val sobra = texto.substring(escolhido.length)
-    return sobra.isEmpty() || ((sobra.first() == ',' || sobra.first() == ' ') && sobra.trim(' ', ',').length <= MAIOR_COMPLEMENTO)
+    return sobra.isEmpty() || ((sobra.first() == ',' || sobra.first() == ' ') && complementoDe(texto, escolhido).length <= MAIOR_COMPLEMENTO)
 }
 
+/**
+ * O endereço [escolhido] continua lá e o que veio depois passa do limite: a tela diz por que o ponto saiu,
+ * com ou sem vírgula antes (quem cola nem sempre separa). A regra do ponto é a de [soGanhouComplemento].
+ */
+private fun passouDoComplemento(texto: String, escolhido: String): Boolean =
+    texto.startsWith(escolhido) && complementoDe(texto, escolhido).length > MAIOR_COMPLEMENTO
+
+/** Cabia no limite, mas veio grudado no endereço [escolhido], sem vírgula nem espaço: aí o ponto sai. */
+private fun ficouSemSeparar(texto: String, escolhido: String): Boolean {
+    if (!texto.startsWith(escolhido)) return false
+    val primeiro = texto.substring(escolhido.length).firstOrNull() ?: return false
+    return primeiro != ',' && primeiro != ' ' && complementoDe(texto, escolhido).length <= MAIOR_COMPLEMENTO
+}
+
+/** O que foi escrito depois do endereço [escolhido], sem as vírgulas e os espaços das pontas: é o que conta para o limite. */
+internal fun complementoDe(texto: String, escolhido: String): String = texto.removePrefix(escolhido).trim(' ', ',')
+
 /** "loja 12, bloco B, 2º andar" cabe. */
-private const val MAIOR_COMPLEMENTO = 30
+internal const val MAIOR_COMPLEMENTO = 30
 
 private const val MAXIMO_DE_RESULTADOS = 5
