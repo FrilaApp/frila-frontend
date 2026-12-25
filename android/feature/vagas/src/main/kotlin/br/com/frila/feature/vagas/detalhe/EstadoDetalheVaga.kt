@@ -6,10 +6,16 @@ import br.com.frila.core.rede.VagaDto
 /** Status da candidatura nesta tela. */
 enum class StatusCandidatura { NENHUMA, ENVIANDO, CONFIRMADA, PENDENTE, ERRO }
 
+/** Resposta de `meus_turnos` dizendo se a conta já tem turno confirmado nesta vaga. */
+enum class SituacaoTurnoDaVaga { CONFERINDO, SIM, NAO, NAO_SEI }
+
 /** Estado da tela de detalhe da vaga. */
 data class EstadoDetalheVaga(
     val vaga: VagaAbertaDto,
     val statusCandidatura: StatusCandidatura = StatusCandidatura.NENHUMA,
+    val situacaoTurno: SituacaoTurnoDaVaga = SituacaoTurnoDaVaga.NAO,
+    /** Id do turno confirmado desta conta na vaga, quando [situacaoTurno] == [SituacaoTurnoDaVaga.SIM]. */
+    val turnoConfirmadoId: String? = null,
     val mensagem: String? = null,
     /** O detalhe lido do servidor (`detalhe_vaga`), quando a vaga foi aberta pelo id; nulo quando veio da lista. */
     val detalhe: VagaDto? = null,
@@ -18,9 +24,11 @@ data class EstadoDetalheVaga(
     val ehVagaPreenchida: Boolean = false,
     val ehVagaEncerrada: Boolean = false,
     val ehContaSuspensa: Boolean = false,
+    /** `detalhe_vaga` respondeu `404` ou `200` sem posição aberta; só fecha a tela quando não há turno confirmado. */
+    val detalheIndisponivel: Boolean = false,
     /**
-     * A vaga aberta pelo feed já não está disponível: o `detalhe_vaga` respondeu `404`, ou `200` com a vaga encerrada ou preenchida. A
-     * tela diz isso e esconde o botão. Falha de rede não marca (fica o que veio do feed).
+     * A vaga aberta pelo feed já não está disponível: o `detalhe_vaga` respondeu `404`, ou `200` com a vaga encerrada ou preenchida,
+     * e `meus_turnos` não apontou turno confirmado nem está em conferência. A tela diz isso e esconde o botão.
      */
     val indisponivel: Boolean = false,
     /** 422 `inelegivel` com `funcao_incompativel`: a tela de resultado oferece ajustar as funções (paridade iOS). */
@@ -57,4 +65,7 @@ data class EstadoDetalheVaga(
 /** O aviso de uma vaga que já não está disponível (paridade com `TextosDoProfissional.Detalhe.naoEncontrada` do iOS). */
 internal object TextosDaVagaIndisponivel {
     const val MENSAGEM = "Esta vaga não está mais disponível."
+    const val FECHADA_TURNO_NAO_SEI =
+        "Esta vaga não aceita mais candidatura. Se você já foi confirmado, o turno está em Meus turnos."
+    const val VER_MEUS_TURNOS = "Ver meus turnos"
 }
