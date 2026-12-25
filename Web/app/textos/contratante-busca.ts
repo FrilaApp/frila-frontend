@@ -1,3 +1,5 @@
+import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
+
 /** Textos da busca de profissionais do lado da casa (3.8). As frases seguem as do app (TextosBuscaDeProfissionais). */
 export const contratanteBusca = {
   tituloDaAba: "Encontrar profissional · Frila",
@@ -74,8 +76,9 @@ export const contratanteBusca = {
       dia: "Informe o dia, o início e o término do trabalho.",
       valor: "Informe o valor total em reais, como 150 ou 150,50.",
       responsavel_local: "Para enviar, informe o responsável no local.",
-      responsavel: "Em Responsável no local, escreva só o nome, sem telefone, e-mail, link, @, Pix nem termos que não podem ser publicados.",
-      recado: "O recado deve ter até 300 caracteres, sem contato nem termos que não podem ser publicados.",
+      responsavel: TEXTO_RECUSADO_PUBLICAR,
+      recado: TEXTO_RECUSADO_ENVIAR,
+      recadoLongo: "O recado deve ter até 300 caracteres.",
       total: "Para enviar, confirme que este é o valor total.",
       // O servidor responde igual nos dois casos, e quem saiu da vaga não é chamado de novo para ela.
       ja_aberta: "Este profissional já foi chamado para esta vaga ou tem uma chamada sua em aberto. Escolha outra pessoa.",

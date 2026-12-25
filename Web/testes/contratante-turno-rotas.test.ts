@@ -279,18 +279,18 @@ describe("cancelar só este profissional", () => {
   });
 
   it.each([
-    [422, { code: "campo_invalido", details: "motivo" }, "motivo_recusado"],
-    [409, { code: "posicao_nao_cancelavel" }, "nao_cancelavel"],
-    [403, {}, "sem_permissao"],
-    [404, {}, "nao_encontrada"],
-    [500, {}, "indisponivel"],
+    [422, { code: "campo_invalido", details: "motivo" }, { cancelamento: "motivo_recusado", motivo: "Mudou a escala" }],
+    [409, { code: "posicao_nao_cancelavel" }, { cancelamento: "nao_cancelavel" }],
+    [403, {}, { cancelamento: "sem_permissao" }],
+    [404, {}, { cancelamento: "nao_encontrada" }],
+    [500, {}, { cancelamento: "indisponivel" }],
   ])("recusa %i do servidor vira a frase certa", async (status, corpo, esperado) => {
     api.POST.mockResolvedValue(resposta(status, corpo));
-    expect(await cancelar("Mudou a escala")).toEqual({ cancelamento: esperado });
+    expect(await cancelar("Mudou a escala")).toEqual(esperado);
   });
 
   it("motivo curto nem vai ao servidor; sessão vencida manda entrar", async () => {
-    expect(await cancelar(" a ")).toEqual({ cancelamento: "motivo_curto" });
+    expect(await cancelar(" a ")).toEqual({ cancelamento: "motivo_curto", motivo: " a " });
     expect(api.POST).not.toHaveBeenCalled();
     api.POST.mockResolvedValue(resposta(401, {}));
     await expect(cancelar("Mudou a escala")).rejects.toHaveProperty("status", 302);

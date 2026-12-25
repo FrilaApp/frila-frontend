@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
+import { focarNoPrimeiroErro } from "../../componentes/foco-no-erro";
+
 import { lerMinhaConta } from "../../servidor/conta";
 import { lerRegioes } from "../../servidor/contratante/busca";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
@@ -54,7 +56,7 @@ export async function loader({ context }: Route.LoaderArgs) {
   };
 }
 
-type Retorno = { passo: Passo; erro: string | null; valores: Valores };
+type Retorno = { passo: Passo; erro: string | null; valores: Valores; campo?: "pacote" };
 type Lido = { funcoes: string[]; pontoBase: Coordenada | null; atendidas: RegioesAtendidas | null; servicos: Servico[] };
 type Conferencia = { ok: true; lido: Lido } | { ok: false; passo: Passo; erro: string };
 
@@ -102,7 +104,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
   const formulario = await request.formData();
   const passo = passoDoFormulario(formulario);
   let valores = valoresDoFormulario(formulario);
-  const fica = (onde: Passo, erro: string | null): Retorno => ({ passo: onde, erro, valores });
+  const fica = (onde: Passo, erro: string | null, campo?: "pacote"): Retorno => ({ passo: onde, erro, valores, ...(campo ? { campo } : {}) });
   const posicao = PASSOS.indexOf(passo);
   const ir = formulario.get("ir");
 
@@ -148,7 +150,9 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
   if (servicos.length > 0) {
     const salvos = await definirServicos(api, servicos);
     if (!salvos.ok && salvos.motivo === "sem_sessao") throw redirect("/entrar");
-    if (!salvos.ok && salvos.motivo === "campo") return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.servico[salvos.campo]}`);
+    if (!salvos.ok && salvos.motivo === "campo") {
+      return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.servico[salvos.campo]}`, salvos.campo === "pacoteRecusado" ? "pacote" : undefined);
+    }
     if (!salvos.ok && salvos.motivo === "indisponivel") return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`);
   }
   throw redirect("/vagas");
@@ -253,7 +257,7 @@ function PassoDosHorarios({ valores, enviando }: { valores: Valores; enviando: b
   );
 }
 
-function PassoDosServicos({ funcoes, servicos }: { funcoes: Array<{ id: string; nome: string }>; servicos: Valores["servicos"] }) {
+function PassoDosServicos({ funcoes, servicos, pacoteRecusado }: { funcoes: Array<{ id: string; nome: string }>; servicos: Valores["servicos"]; pacoteRecusado?: boolean }) {
   const s = t.servicos;
   return (
     <div className="flex flex-col gap-4">
@@ -290,7 +294,14 @@ function PassoDosServicos({ funcoes, servicos }: { funcoes: Array<{ id: string; 
             </label>
             <label className={`${classeDoRotulo} ${SO_NO_PACOTE}`}>
               {s.pacote}
-              <input type="text" maxLength={120} name={`pacote:${id}`} defaultValue={servico?.pacote ?? ""} className={classeDoCampo} />
+              <input
+                type="text"
+                maxLength={120}
+                name={`pacote:${id}`}
+                defaultValue={servico?.pacote ?? ""}
+                aria-invalid={pacoteRecusado && servico?.unidade === "pacote" && Boolean(servico.pacote.trim()) ? true : undefined}
+                className={classeDoCampo}
+              />
             </label>
           </fieldset>
         );
@@ -307,11 +318,13 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
   const valores = actionData?.valores ?? VAZIO;
   const erro = actionData?.erro ?? null;
   const tituloDoPasso = useRef<HTMLHeadingElement>(null);
+  const formulario = useRef<HTMLFormElement>(null);
 
-  // A cada resposta (passo novo ou aviso), o foco vai ao título do passo: quem usa teclado ou leitor de tela
-  // recomeça do começo do passo, e a página rola até ele.
+  // A cada resposta (passo novo ou aviso), o foco vai ao título do passo — ou ao campo recusado quando há erro nele.
   useEffect(() => {
-    if (actionData) tituloDoPasso.current?.focus();
+    if (!actionData) return;
+    if (actionData.campo === "pacote" && focarNoPrimeiroErro(formulario.current)) return;
+    tituloDoPasso.current?.focus();
   }, [actionData]);
 
   // Depois de um envio, a tela é a do passo (o perfil pode ter sido criado e faltar só salvar regiões ou serviços).
@@ -339,7 +352,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {semCatalogo ? <p role="alert">{t.erros.catalogo}</p> : null}
 
-      <Form method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         {/* A tecla Enter aciona o primeiro botão de envio do formulário. Nos horários ele seria um "Remover":
             este, fora da vista e do teclado, faz o Enter adicionar o horário. */}
         {passo === "horarios" ? <button type="submit" name="ir" value="adicionar_horario" tabIndex={-1} aria-hidden="true" className="sr-only" /> : null}
@@ -362,7 +375,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
           </h2>
         </div>
         {erro ? (
-          <p role="alert" className="font-semibold">
+          <p id={actionData?.campo === "pacote" ? "erro-geral" : undefined} role="alert" className="font-semibold">
             {erro}
           </p>
         ) : null}
@@ -422,7 +435,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
           </div>
         ) : null}
 
-        {passo === "servicos" ? <PassoDosServicos key="servicos" funcoes={funcoesMarcadas} servicos={valores.servicos} /> : null}
+        {passo === "servicos" ? <PassoDosServicos key="servicos" funcoes={funcoesMarcadas} servicos={valores.servicos} pacoteRecusado={actionData?.campo === "pacote"} /> : null}
 
         {/* O botão de seguir vem antes do de voltar: fora dos horários, é ele que a tecla Enter aciona. */}
         <button type="submit" name="ir" value="avancar" disabled={enviando} className={classeDoBotao}>

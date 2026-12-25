@@ -1,4 +1,5 @@
 import { semDadoDeSaude } from "./sem-dado-de-saude";
+import { TEXTO_RECUSADO_ENVIAR } from "./texto-recusado";
 
 /**
  * Textos do dia do turno do lado da casa (lista dos turnos, código de chegada, confirmação manual, atraso e falta, avaliação).
@@ -94,7 +95,7 @@ export const contratanteTurno = {
     resultado: {
       cancelado: "Turno cancelado. O profissional foi avisado, e não conta como falta.",
       motivo_curto: "Escreva o motivo com pelo menos 3 letras.",
-      motivo_recusado: "Este motivo não pode ser gravado. Reescreva com outras palavras.",
+      motivo_recusado: TEXTO_RECUSADO_ENVIAR,
       // Texto exato: não mude sem pedir. A mesma recusa vale com a saída registrada sem presença confirmada.
       presenca_confirmada:
         "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Em caso de perigo, ligue 190.",

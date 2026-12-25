@@ -40,6 +40,7 @@ export type TextosDaModeracao = {
   sobreBloquear: string;
   enviando: string;
   denunciaEnviada: string;
+  denunciaEnviadaComPrazo: string;
   bloqueioFalhou: Record<Exclude<Falha, "relato_curto">, string>;
   bloquearDepois: string;
   bloqueada: string;
@@ -108,9 +109,11 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
   // A chave desta submissão volta para a tela: um novo envio (depois de erro) usa a MESMA, e o servidor não duplica.
   const chave = String(formulario.get("chave") ?? "");
   const bloquear = formulario.get("intencao") === "bloquear" || formulario.get("bloquear") === "sim";
-  // Repetir só o bloqueio: o protocolo já confirmado volta do formulário e continua na tela, mesmo se falhar de novo.
+  // Repetir só o bloqueio: o protocolo já confirmado e o prazo (se veio) voltam do formulário e continuam na tela.
   const protocoloAnterior = String(formulario.get("protocolo") ?? "");
   let protocolo: string | null = /^[0-9A-F]{8}$/.test(protocoloAnterior) ? protocoloAnterior : null;
+  const prazoAnterior = String(formulario.get("prazo") ?? "");
+  let prazoRespostaAte: string | null = /^\d{2}\/\d{2}\/\d{4}$/.test(prazoAnterior) ? prazoAnterior : null;
   if (formulario.get("intencao") !== "bloquear") {
     const motivo = String(formulario.get("motivo") ?? "");
     const denuncia = await denunciarCasa(api, {
@@ -123,26 +126,27 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
     });
     if (!denuncia.ok) {
       if (denuncia.motivo === "sem_sessao") throw redirect("/entrar");
-      const recusada = { protocolo: null, bloqueada: false, erro: denuncia.motivo, chave, bloqueioPendente: false };
+      const recusada = { protocolo: null, prazoRespostaAte: null, bloqueada: false, erro: denuncia.motivo, chave, bloqueioPendente: false };
       // Com JavaScript (`.data`), o navegador ainda tem o que a pessoa preencheu. Sem ele, a página vem inteira de novo: voltam
       // o motivo e a caixa. O relato nunca volta (revisão de segurança do #848): a tela pede para escrever de novo.
       return new URL(request.url).pathname.endsWith(".data") ? recusada : { ...recusada, campos: { motivo, bloquear } };
     }
     protocolo = denuncia.protocolo;
+    prazoRespostaAte = denuncia.prazoRespostaAte;
   }
   if (bloquear) {
     const bloqueio = await bloquearCasa(api, alvoId, false, alvoTipo);
     if (!bloqueio.ok && bloqueio.motivo === "sem_sessao") {
       if (!protocolo) throw redirect("/entrar");
       // A denúncia foi: a pessoa lê o protocolo antes de entrar de novo. Com 401, a página não é relida; sem sessão, a releitura a levaria embora.
-      return data({ protocolo, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true }, { status: 401 });
+      return data({ protocolo, prazoRespostaAte, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true }, { status: 401 });
     }
     if (!bloqueio.ok) {
       // A denúncia (se houve) já está salva: a tela mostra o protocolo e só oferece repetir o bloqueio.
-      return { protocolo, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true };
+      return { protocolo, prazoRespostaAte, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true };
     }
   }
-  return { protocolo, bloqueada: bloquear, erro: null, chave, bloqueioPendente: false };
+  return { protocolo, prazoRespostaAte, bloqueada: bloquear, erro: null, chave, bloqueioPendente: false };
 }
 
 type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { marcados: LeituraDosMarcados };
@@ -214,6 +218,7 @@ export function BlocoSoBloquear({
   descricao,
   chave,
   protocolo,
+  prazoRespostaAte,
   intencao = "bloquear",
   nome,
 }: {
@@ -225,6 +230,7 @@ export function BlocoSoBloquear({
   descricao: string | undefined;
   chave?: string;
   protocolo?: string;
+  prazoRespostaAte?: string | null;
   intencao?: string;
   nome?: string;
 }) {
@@ -234,6 +240,7 @@ export function BlocoSoBloquear({
       <input type="hidden" name="alvo" value={alvo} />
       {chave !== undefined ? <input type="hidden" name="chave" value={chave} /> : null}
       {protocolo !== undefined ? <input type="hidden" name="protocolo" value={protocolo} /> : null}
+      {prazoRespostaAte ? <input type="hidden" name="prazo" value={prazoRespostaAte} /> : null}
       {nome !== undefined ? <input type="hidden" name="nome" value={nome} /> : null}
       <input type="hidden" name="intencao" value={intencao} />
       <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
@@ -241,6 +248,12 @@ export function BlocoSoBloquear({
       </button>
     </Form>
   );
+}
+
+function textoDaDenunciaEnviada(t: TextosDaModeracao, protocolo: string, prazoRespostaAte?: string | null): string {
+  return prazoRespostaAte
+    ? t.denunciaEnviadaComPrazo.replace("{protocolo}", protocolo).replace("{prazo}", prazoRespostaAte)
+    : t.denunciaEnviada.replace("{protocolo}", protocolo);
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -316,7 +329,7 @@ export function TelaDeDenuncia({
       {resposta?.erro ? (
         // Se a denúncia foi e só o bloqueio falhou, as duas frases vão no mesmo aviso: quem só ouve não acha que não denunciou.
         <div key={envios.vez} ref={aviso} tabIndex={-1} role="alert" className="flex flex-col gap-2 font-semibold">
-          {resposta.protocolo ? <p>{t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}</p> : null}
+          {resposta.protocolo ? <p>{textoDaDenunciaEnviada(t, resposta.protocolo, resposta.prazoRespostaAte)}</p> : null}
           <p>{falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : resposta.erro === "sem_sessao" ? null : t.resultado[resposta.erro]}</p>
           {campos ? <p>{t.relatoDeNovo}</p> : null}
         </div>
@@ -332,6 +345,7 @@ export function TelaDeDenuncia({
           alvo={alvo}
           chave={chave}
           protocolo={resposta?.protocolo ?? ""}
+          prazoRespostaAte={resposta?.prazoRespostaAte}
           sobreBloquear={sobreBloquearNaCaixa ? t.sobreBloquear : undefined}
           rotulo={falhaDoBloqueio || dados.soBloquear ? t.bloquearDepois : t.soBloquear}
           enviando={enviando}
@@ -340,7 +354,7 @@ export function TelaDeDenuncia({
         />
       ) : concluiu ? (
         <div role="status" className="flex flex-col gap-2 font-semibold">
-          {resposta.protocolo ? <p>{t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}</p> : null}
+          {resposta.protocolo ? <p>{textoDaDenunciaEnviada(t, resposta.protocolo, resposta.prazoRespostaAte)}</p> : null}
           {resposta.bloqueada ? <p>{t.bloqueada}</p> : null}
         </div>
       ) : !alvo ? (

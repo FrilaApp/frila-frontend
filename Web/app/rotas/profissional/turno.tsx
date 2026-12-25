@@ -125,10 +125,11 @@ export async function action({ context, request }: Route.ActionArgs) {
     return { presenca, ...deNovo };
   }
   if (intencao === "desistir") {
-    const desistencia = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), String(formulario.get("motivo") ?? ""));
+    const motivo = String(formulario.get("motivo") ?? "");
+    const desistencia = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), motivo);
     const resultado = desistencia.ok ? (desistencia.falta ? ("desistiu_com_falta" as const) : ("desistiu" as const)) : desistencia.motivo;
     if (resultado === "sem_sessao") throw redirect("/entrar");
-    return { resultado };
+    return resultado === "motivo_curto" || resultado === "motivo_recusado" ? { resultado, motivo } : { resultado };
   }
   const aviso = await avisarACaminho(api, String(formulario.get("turno_id") ?? ""));
   const resultado = aviso.ok ? ("a_caminho" as const) : aviso.motivo;
@@ -190,15 +191,19 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   if (recusas.ultima !== actionData) setRecusas({ ultima: actionData, vez: recusas.vez + 1 });
   const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : undefined;
   const resultado = actionData && "resultado" in actionData ? actionData.resultado : undefined;
+  const erroDoMotivo = resultado === "motivo_recusado";
+  const motivoDigitado = actionData && "motivo" in actionData ? actionData.motivo : "";
   const avisoDoTopo =
-    erroDoCodigo || chegadaVencida ? null : presenca ? t.presenca[presenca] : avaliacao ? t.avaliacao[avaliacao] : resultado ? t.resultado[resultado] : null;
+    erroDoCodigo || chegadaVencida || erroDoMotivo ? null : presenca ? t.presenca[presenca] : avaliacao ? t.avaliacao[avaliacao] : resultado ? t.resultado[resultado] : null;
   // Os formulários ficam abaixo do aviso, e a página mantém a rolagem: sem isto, no celular o toque parecia não responder.
   const aviso = useRef<HTMLParagraphElement>(null);
+  const campoMotivo = useRef<HTMLTextAreaElement>(null);
   // Na nova chegada, o botão tocado some, e o campo do código fica acima dele.
   const jaAparece = !deNovo && JA_APARECE_ONDE_TOCOU.has(presenca ?? avaliacao ?? "");
   useEffect(() => {
-    if (actionData && !jaAparece && aviso.current) focarNoMeioDaTela(aviso.current);
-  }, [actionData, jaAparece]);
+    const alvo = erroDoMotivo ? campoMotivo.current : !jaAparece ? aviso.current : null;
+    if (actionData && alvo) focarNoMeioDaTela(alvo);
+  }, [actionData, erroDoMotivo, jaAparece]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -382,14 +387,22 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 {t.semDadoDeSaude}
               </p>
               <textarea
+                ref={campoMotivo}
                 id="motivo"
                 name="motivo"
                 required
                 minLength={3}
                 rows={3}
+                defaultValue={motivoDigitado}
+                aria-invalid={erroDoMotivo ? true : undefined}
                 aria-describedby="regra-da-desistencia quem-le-o-motivo sem-dado-de-saude"
                 className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
               />
+              {erroDoMotivo ? (
+                <p id="erro-do-motivo" role="alert" className="font-semibold">
+                  {t.resultado.motivo_recusado}
+                </p>
+              ) : null}
               <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>
                 {enviando ? t.enviando : t.desistir}
               </button>
