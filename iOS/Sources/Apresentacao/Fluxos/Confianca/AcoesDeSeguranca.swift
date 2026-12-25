@@ -302,27 +302,45 @@ public struct FolhaDeDenuncia: View {
                         .id(Alvo.ultimaLinha)
                 }
 
-            HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: TextosDaSeguranca.relatoMinimo)
-                    .font(FrilaTipo.legenda)
-                    .foregroundStyle(FrilaCor.textoSecundario)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: FrilaEspaco.item)
-                if model.relatoValido {
-                    // O visto de "relato válido", em tinta (sem verde): decorativo, o estado também vai no rótulo do contador.
-                    Image(systemName: "checkmark")
-                        .font(FrilaTipo.legenda.weight(.semibold))
-                        .foregroundStyle(FrilaCor.texto)
-                        .accessibilityHidden(true)
-                        .accessibilityIdentifier("icone-relato-valido-denuncia")
+            // Na letra de acessibilidade a frase vai embaixo da contagem: ao lado, vira uma coluna alta, e com o teclado aberto
+            // a folha não rola até o envio.
+            if tamanhoDoTexto.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
+                    HStack(alignment: .firstTextBaseline) { contador(contagem) }
+                    relatoMinimo
                 }
-                Text(verbatim: "\(contagem)/10")
-                    .font(FrilaTipo.legenda.monospacedDigit())
-                    .foregroundStyle(model.relatoValido ? FrilaCor.texto : FrilaCor.textoSecundario)
-                    .accessibilityIdentifier("contador-relato-denuncia")
-                    .accessibilityLabel(Text(verbatim: model.relatoValido ? TextosDaSeguranca.relatoValidoAcessibilidade : "\(contagem)/10"))
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    relatoMinimo
+                    Spacer(minLength: FrilaEspaco.item)
+                    contador(contagem)
+                }
             }
         }
+    }
+
+    private var relatoMinimo: some View {
+        Text(verbatim: TextosDaSeguranca.relatoMinimo)
+            .font(FrilaTipo.legenda)
+            .foregroundStyle(FrilaCor.textoSecundario)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func contador(_ contagem: Int) -> some View {
+        if model.relatoValido {
+            // O visto de "relato válido", em tinta (sem verde): decorativo, o estado também vai no rótulo do contador.
+            Image(systemName: "checkmark")
+                .font(FrilaTipo.legenda.weight(.semibold))
+                .foregroundStyle(FrilaCor.texto)
+                .accessibilityHidden(true)
+                .accessibilityIdentifier("icone-relato-valido-denuncia")
+        }
+        Text(verbatim: "\(contagem)/10")
+            .font(FrilaTipo.legenda.monospacedDigit())
+            .foregroundStyle(model.relatoValido ? FrilaCor.texto : FrilaCor.textoSecundario)
+            .accessibilityIdentifier("contador-relato-denuncia")
+            .accessibilityLabel(Text(verbatim: model.relatoValido ? TextosDaSeguranca.relatoValidoAcessibilidade : "\(contagem)/10"))
     }
 
     // MARK: - Confirmação
