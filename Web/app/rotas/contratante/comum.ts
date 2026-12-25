@@ -14,6 +14,7 @@ export function avisoDoValor(bruto: string): string | undefined {
 /** O texto do campo que faltou ou que o servidor recusou. O nome com telefone não é falta: a pessoa precisa saber o que tirar. */
 export function textoDoCampoRecusado(campo: CampoDaVaga, problema: ProblemaDoCampo): string {
   const { erros } = textos.contratante.publicar;
+  if (campo === "dia" && problema === "alem_do_limite") return erros.diaAlemDoLimite;
   return campo === "responsavel_local" && problema === "invalido" ? erros.responsavelRecusado : erros[campo];
 }
 

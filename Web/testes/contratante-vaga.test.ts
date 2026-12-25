@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { action, loader } from "../app/rotas/contratante/vaga";
 import { textos } from "../app/textos/pt-BR";
-import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-apoio";
+import { argumentos, CASA, CHAVE, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api }));
@@ -109,5 +109,32 @@ describe("vaga da casa: escolher (action)", () => {
   it("formulário sem candidatura válida não chega ao servidor", async () => {
     expect(await escolher({ casa: CASA, candidatura_id: "x" })).toEqual({ erro: t.erros.formularioVelho, onde: "escolher" });
     expect(api.POST).not.toHaveBeenCalled();
+  });
+});
+
+describe("vaga da casa: republicar (limite de 60 dias)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const repetir = (dia: string, inicio = "22:00", fim = "04:00") =>
+    action(comVaga(argumentos(`/painel/vagas/${VAGA}`, { intencao: "repetir", casa: CASA, chave: CHAVE, dia, inicio, fim })));
+
+  it("aceita republicar no dia 60 (mesmo terminando no dia 61) e recusa no dia 61 sem chamar o servidor", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-26T01:30:00.000Z")); // 2026-12-25 22:30 em Brasília -> dia 60 = 2027-02-23
+
+    api.POST.mockResolvedValue(ok({ vaga_id: "v-nova", posicoes: ["p1"] }));
+    expect(await redirecionamento(repetir("2027-02-23"))).toBe(`/painel?casa=${CASA}&publicada=1`);
+    expect(api.POST).toHaveBeenCalledTimes(1);
+
+    api.POST.mockReset();
+    const recusado = await repetir("2027-02-24", "18:00", "22:00");
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(recusado).toEqual({
+      erro: "Escolha uma data em até 60 dias.",
+      onde: "repetir",
+      chave: CHAVE,
+    });
   });
 });
