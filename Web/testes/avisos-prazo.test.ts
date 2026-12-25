@@ -15,6 +15,9 @@ vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 const DEMOROU = "Não deu para ligar os avisos a tempo. Tente de novo. Se não resolver, confira a internet ou tente mais tarde.";
 const nunca = () => new Promise<never>(() => {});
 const enviados: string[] = [];
+/** O que fica no navegador entre uma página e outra. */
+const guardado = new Map<string, string>();
+const armazenamento = { getItem: (nome: string) => guardado.get(nome) ?? null, setItem: (nome: string, valor: string) => void guardado.set(nome, valor), removeItem: (nome: string) => void guardado.delete(nome) };
 let responder: () => Promise<unknown> = async () => ({ ok: true });
 let desmontar = () => {};
 
@@ -24,10 +27,11 @@ beforeEach(async () => {
   // A tela guarda, fora do componente, o que ainda está a caminho: cada teste começa com a página recém-aberta.
   vi.resetModules();
   Avisos = (await import("../app/rotas/avisos")).default;
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   firebase.tirarToken.mockReset();
   firebase.apagarToken.mockReset().mockResolvedValue(true);
   enviados.length = 0;
+  guardado.clear();
   responder = async () => ({ ok: true });
 });
 afterEach(() => {
@@ -36,11 +40,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function montar({ registrado = false, permissao = "granted" as NotificationPermission, pedir = async () => "granted" } = {}) {
+async function montar({ registrado = false, permissao = "granted" as NotificationPermission, pedir = async () => "granted", serviceWorker = {} } = {}) {
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/avisos", vi.fn());
   const Notification = { permission: permissao, requestPermission: async () => ((Notification.permission = (await pedir()) as NotificationPermission), Notification.permission) };
   Object.assign(janela, { PushManager: {}, Notification });
-  for (const [nome, valor] of Object.entries({ window: janela, document: documento, navigator: { serviceWorker: {}, userAgent: "Chrome" }, Notification, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(nome, valor);
+  for (const [nome, valor] of Object.entries({ window: janela, document: documento, navigator: { serviceWorker, userAgent: "Chrome" }, localStorage: armazenamento, Notification, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(nome, valor);
   const { createRoot } = await import("react-dom/client");
   // O que o servidor sabe deste navegador: a tela relê depois de cada envio.
   let noServidor = registrado;
@@ -384,6 +388,7 @@ it("a renovação ainda no servidor é de outra visita: o desligar também esper
   await tela.ir("/");
   await tela.ir("/avisos");
   await tela.tocar();
+  await tela.passar(15_000);
   expect(enviados).toEqual(["renovado"]);
   await registro.soltar({ ok: true });
   expect(enviados).toEqual(["renovado", "desligar"]);
@@ -461,4 +466,81 @@ it("ligar logo depois de desligar espera o Firebase acabar de apagar: o token no
   await apagar.soltar(true);
   expect(enviados).toEqual(["desligar", "token-novo"]);
   expect(tela.texto()).toContain("Os avisos estão ligados neste aparelho.");
+});
+
+it("a renovação responde depois do prazo do desligar, e a remoção falha: a frase do prazo fica", async () => {
+  for (const ok of [true, false]) {
+    enviados.length = 0;
+    const { tela, registro } = await renovacaoNoServidor();
+    await tela.passar(20_000);
+    await tela.tocar();
+    await tela.passar(20_000);
+    responder = async () => ({ ok: false });
+    await registro.soltar({ ok });
+    expect(enviados).toEqual(["renovado", "desligar"]);
+    expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
+    expect(tela.botao()).toEqual(DESLIGAR);
+    desmontar();
+  }
+});
+
+it("a renovação responde no meio do desligar: ele continua, e termina pela remoção", async () => {
+  const token = depois<string>();
+  const registro = depois<{ ok: boolean }>();
+  firebase.tirarToken.mockReturnValueOnce(token.promessa).mockImplementation(nunca);
+  const tela = await montar({ registrado: true });
+  await tela.passar(15_000);
+  responder = () => registro.promessa;
+  await token.soltar("renovado");
+  await tela.passar(5_000);
+  await tela.tocar();
+  responder = async () => ({ ok: false });
+  await registro.soltar({ ok: true });
+  expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
+  await tela.passar(5_000);
+  expect(enviados).toEqual(["renovado", "desligar"]);
+  expect(tela.avisos()).toEqual([FALHOU_AO_DESLIGAR]);
+  expect(tela.botao()).toEqual(DESLIGAR);
+});
+
+it("recarregar a página com a renovação no servidor: a remoção espera o tempo de ela terminar", async () => {
+  await renovacaoNoServidor();
+  desmontar();
+  vi.resetModules();
+  Avisos = (await import("../app/rotas/avisos")).default;
+  const tela = await montar({ registrado: true });
+  await tela.tocar();
+  await tela.passar(9_900);
+  expect(enviados).toEqual(["renovado"]);
+  expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
+  await tela.passar(100);
+  expect(enviados).toEqual(["renovado", "desligar"]);
+  expect(tela.texto()).toContain(DESLIGADOS);
+});
+
+it("com a renovação já respondida, a página seguinte não espera nada; e sem armazenamento a tela funciona igual", async () => {
+  firebase.tirarToken.mockResolvedValueOnce("renovado").mockImplementation(nunca);
+  const tela = await montar({ registrado: true });
+  expect(enviados).toEqual(["renovado"]);
+  expect(guardado.size).toBe(0);
+  const proibido = () => {
+    throw new Error("bloqueado");
+  };
+  vi.stubGlobal("localStorage", { getItem: proibido, setItem: proibido, removeItem: proibido });
+  await tela.tocar();
+  expect(enviados).toEqual(["renovado", "desligar"]);
+  expect(tela.texto()).toContain(DESLIGADOS);
+});
+
+it("o registro é de outra conta e o navegador cancela a assinatura: desligado, mesmo com o Firebase calado", async () => {
+  firebase.apagarToken.mockImplementation(nunca);
+  const unsubscribe = vi.fn(async () => true);
+  firebase.tirarToken.mockImplementation(nunca);
+  const tela = await montar({ registrado: true, serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => ({ unsubscribe }) } }) } });
+  let vez = 0;
+  responder = async () => (vez++ === 0 ? { ok: false, motivo: "sem_vinculo" } : { ok: true });
+  await tela.tocar();
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+  expect(enviados).toEqual(["desligar", "desligar com o token apagado"]);
+  expect(tela.texto()).toContain(DESLIGADOS);
 });
