@@ -21,6 +21,8 @@ final class AvisosDoDetalhe {
     var noFim = true
     /// A pessoa já se candidatou a esta vaga de seleção (a candidatura espera a escolha da casa).
     var candidaturaEnviada = false
+    /// A pessoa já tem o turno desta vaga.
+    var confirmado = false
     @ObservationIgnored private var donos: [String] = []
 
     /// Cada dono tem no máximo um aviso; `nil` tira o dele.
@@ -43,6 +45,7 @@ private enum TextosDoDetalheDaVaga {
     static let denunciarOuBloquear = String(localized: "Denunciar ou bloquear a casa", bundle: bundleApresentacao)
     static let seAceitar = String(localized: "Se aceitar, o turno é seu.", bundle: bundleApresentacao)
     static let casaEscolhe = String(localized: "O estabelecimento escolhe entre os interessados.", bundle: bundleApresentacao)
+    static let confirmado = String(localized: "Você está confirmado", bundle: bundleApresentacao)
     static let voceSeCandidatou = String(localized: "Você se candidatou.", bundle: bundleApresentacao)
 }
 
@@ -281,7 +284,17 @@ public struct TelaDetalheVaga<Acao: View>: View {
 
     /// A faixa do modo, sobre o fundo e sem cartão: o que o toque no botão vai fazer. Depois de enviada a candidatura,
     /// o selo diz que a casa ainda não respondeu.
+    @ViewBuilder
     private func faixaDoModo(_ vaga: Vaga) -> some View {
+        if avisosDaAcao.confirmado {
+            SeloDeStatus(verbatim: TextosDoDetalheDaVaga.confirmado, estilo: .destaque, icone: "checkmark")
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            faixaDeQuemAindaNaoTemOTurno(vaga)
+        }
+    }
+
+    private func faixaDeQuemAindaNaoTemOTurno(_ vaga: Vaga) -> some View {
         let urgencia = vaga.modoEfetivo(em: .now) == .urgencia
         let enviada = !urgencia && avisosDaAcao.candidaturaEnviada
         return VStack(alignment: .leading, spacing: FrilaEspaco.item) {
