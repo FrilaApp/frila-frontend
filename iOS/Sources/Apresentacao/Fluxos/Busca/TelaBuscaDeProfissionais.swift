@@ -115,19 +115,25 @@ public struct TelaBuscaDeProfissionais: View {
                 .font(FrilaTipo.rotuloDeGrupo)
                 .foregroundStyle(FrilaCor.textoSecundario)
                 .accessibilityAddTraits(.isHeader)
-            campoDeEscolha(TextosBuscaDeProfissionais.servico) {
+            campoDeEscolha(
+                TextosBuscaDeProfissionais.servico,
+                escolhido: funcoes.first { $0.id == viewModel.funcaoID }?.nome ?? TextosBuscaDeProfissionais.escolhaOServico,
+                id: "busca-servico"
+            ) {
                 Picker(selection: $viewModel.funcaoID) {
                     Text(verbatim: TextosBuscaDeProfissionais.escolhaOServico).tag(UUID?.none)
                     ForEach(funcoes) { funcao in Text(verbatim: funcao.nome).tag(UUID?.some(funcao.id)) }
                 } label: { Text(verbatim: TextosBuscaDeProfissionais.servico) }
-                    .accessibilityIdentifier("busca-servico")
             }
-            campoDeEscolha(TextosBuscaDeProfissionais.regiao) {
+            campoDeEscolha(
+                TextosBuscaDeProfissionais.regiao,
+                escolhido: regioes.first { $0.id == viewModel.regiaoID }?.nome ?? TextosBuscaDeProfissionais.regiaoDoEstabelecimento,
+                id: "busca-regiao"
+            ) {
                 Picker(selection: $viewModel.regiaoID) {
                     Text(verbatim: TextosBuscaDeProfissionais.regiaoDoEstabelecimento).tag(Int?.none)
                     ForEach(regioes) { regiao in Text(verbatim: regiao.nome).tag(Int?.some(regiao.id)) }
                 } label: { Text(verbatim: TextosBuscaDeProfissionais.regiao) }
-                    .accessibilityIdentifier("busca-regiao")
             }
             FrilaGrupoDeLinhas(linhasComIcone: false) {
                 Toggle(isOn: $usarHorario) {
@@ -148,20 +154,44 @@ public struct TelaBuscaDeProfissionais: View {
         }
     }
 
-    /// Escolha única por menu do sistema, na caixa do campo, com o rótulo visível acima.
-    private func campoDeEscolha<Conteudo: View>(_ nome: String, @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
+    /// Escolha única por menu do sistema, com o rótulo visível acima. A caixa inteira é o rótulo do menu: abre com o toque
+    /// em qualquer ponto dela, e não só em cima da palavra.
+    private func campoDeEscolha<Opcoes: View>(
+        _ nome: String, escolhido: String, id: String, @ViewBuilder _ opcoes: () -> Opcoes
+    ) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             Text(verbatim: nome)
                 .font(FrilaTipo.rotuloDeGrupo)
                 .foregroundStyle(FrilaCor.textoSecundario)
                 .accessibilityHidden(true)
-            conteudo()
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(FrilaCor.texto)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Menu {
+                opcoes().pickerStyle(.inline).labelsHidden()
+            } label: {
+                HStack {
+                    Text(verbatim: escolhido)
+                        .font(FrilaTipo.corpo)
+                        .foregroundStyle(FrilaCor.texto)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: FrilaEspaco.item)
+                    Image(systemName: "chevron.down")
+                        .font(FrilaTipo.apoio)
+                        .foregroundStyle(FrilaCor.textoSecundario)
+                        .accessibilityHidden(true)
+                }
                 .caixaDoCampoFrila()
+            }
+            // Perto do rodapé o menu abre para cima, e o sistema inverteria a ordem alfabética.
+            .menuOrder(.fixed)
+            .accessibilityLabel(Text(verbatim: nome))
+            .accessibilityValue(Text(verbatim: escolhido))
+            .accessibilityIdentifier(id)
         }
+    }
+
+    /// Ordem alfabética como a pessoa espera: sem diferença de maiúscula nem de acento.
+    static func emOrdemAlfabetica(_ funcoes: [Funcao]) -> [Funcao] {
+        funcoes.sorted { $0.nome.localizedStandardCompare($1.nome) == .orderedAscending }
     }
 
     // MARK: Avisos que travam a busca
@@ -356,10 +386,10 @@ public struct TelaBuscaDeProfissionais: View {
             catalogoComErro = true
             return
         }
-        funcoes = dados.0
+        funcoes = Self.emOrdemAlfabetica(dados.0)
         regioes = dados.1.filter { $0.ativo != false }
         casa = dados.2
-        if viewModel.funcaoID == nil { viewModel.funcaoID = funcoes.first?.id }
+        if viewModel.funcaoID == nil { viewModel.funcaoID = dados.0.first?.id }
         catalogoCarregado = true
     }
 

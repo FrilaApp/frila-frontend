@@ -197,9 +197,11 @@ final class CapturasR7UITests: XCTestCase {
 
         let relato = app.descendants(matching: .any)["relato-denuncia"].firstMatch
         rolarAteVer(relato, em: app)
+        rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
         relato.tap()
         relato.typeText("Relato de risco ocorrido no estabelecimento.")
-        tocarFechandoTeclado(enviar, em: app)
+        app.buttons["recolher-teclado"].tap()
+        tocar(enviar)
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
         conferirBotao(app.buttons["concluir-denuncia"], "Concluir")
         capturar("r7-denuncia-enviada", ax5: ax5)
@@ -239,9 +241,10 @@ final class CapturasR7UITests: XCTestCase {
         capturar("r7-bloqueados-lista", ax5: ax5)
 
         desbloquear.tap()
-        let confirmarDesbloqueio = app.alerts.buttons["confirmar-desbloqueio"].firstMatch
+        let confirmarDesbloqueio = app.buttons["confirmar-desbloqueio"]
         XCTAssertTrue(confirmarDesbloqueio.waitForExistence(timeout: Espera.aparecer))
-        capturar("r7-desbloquear-alerta", ax5: ax5)
+        capturar("r7-desbloquear-folha", ax5: ax5)
+        rolarAteVer(confirmarDesbloqueio, em: app)
         confirmarDesbloqueio.tap()
         XCTAssertTrue(app.descendants(matching: .any)["bloqueios-vazio"].waitForExistence(timeout: Espera.aparecer))
         capturar("r7-bloqueados-vazio", ax5: ax5)

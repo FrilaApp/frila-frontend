@@ -18,13 +18,24 @@ public final class BloqueiosViewModel {
     public private(set) var desbloqueandoID: UUID?
     public private(set) var mensagemErro: String?
     public private(set) var aviso: String?
+    /// O estabelecimento que o servidor acabou de desbloquear, conferido na lista relida: é dele o recado e o
+    /// "Bloquear de novo". Fica até a pessoa bloquear de novo, desbloquear outro ou ele voltar à lista.
+    public private(set) var desbloqueado: ItemBloqueio?
+    public private(set) var bloqueandoDeNovo = false
 
-    private let api: any ApiCliente
+    let api: any ApiCliente
     private let bloqueiosDaSessao: BloqueiosDaSessao?
+    private let cacheEquipe: CacheEquipeDeConfianca
+    /// Só a leitura mais nova vale: uma resposta atrasada não traz de volta o que já saiu.
+    private var leitura = 0
+    /// Alvos que o servidor pode já ter desbloqueado, com o número da última leitura pedida quando a dúvida surgiu.
+    /// Enquanto o alvo está aqui, a tela não afirma que o bloqueio continua: só uma lista pedida depois o tira.
+    private var emDuvida: [Alvo: Int] = [:]
 
-    public init(api: any ApiCliente, bloqueiosDaSessao: BloqueiosDaSessao? = nil) {
+    public init(api: any ApiCliente, bloqueiosDaSessao: BloqueiosDaSessao? = nil, cacheEquipe: CacheEquipeDeConfianca = .compartilhado) {
         self.api = api
         self.bloqueiosDaSessao = bloqueiosDaSessao
+        self.cacheEquipe = cacheEquipe
     }
 
     public func carregar() async {
@@ -33,15 +44,14 @@ public final class BloqueiosViewModel {
         }
         mensagemErro = nil
         aviso = nil
+        leitura += 1
+        let desta = leitura
         do {
             let resultado = try await api.bloqueios()
-            itens = resultado
-            if resultado.isEmpty {
-                estado = .vazio
-            } else {
-                estado = .conteudo(resultado)
-            }
+            guard desta == leitura else { return }
+            mostrar(resultado, lidaEm: desta)
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
+            guard desta == leitura else { return }
             if !itens.isEmpty {
                 estado = .offline(itens)
                 aviso = TextosBloqueios.avisoOffline
@@ -49,6 +59,7 @@ public final class BloqueiosViewModel {
                 estado = .erro(TextosBloqueios.semRede)
             }
         } catch {
+            guard desta == leitura else { return }
             if !itens.isEmpty {
                 mensagemErro = TextosBloqueios.erroCarregar
             } else {
@@ -58,24 +69,93 @@ public final class BloqueiosViewModel {
     }
 
     public func desbloquear(_ item: ItemBloqueio) async {
-        guard desbloqueandoID == nil else { return }
+        guard desbloqueandoID == nil, !bloqueandoDeNovo else { return }
         desbloqueandoID = item.id
         mensagemErro = nil
+        desbloqueado = nil
         defer { desbloqueandoID = nil }
         do {
             _ = try await api.desbloquear(item.alvo)
-            bloqueiosDaSessao?.remover(item.alvo)
+        } catch let erro as ErroDaApi where erro.nadaFoiEnviado {
+            // Nada saiu desta vez, mas um pedido anterior pode ter chegado.
+            mensagemErro = emDuvida[item.alvo] == nil ? TextosBloqueios.bloqueioContinua : TextosBloqueios.desbloqueioNaoConfirmado
+            return
+        } catch {
+            emDuvida[item.alvo] = leitura
+            mensagemErro = TextosBloqueios.desbloqueioNaoConfirmado
+            return
+        }
+        bloqueiosDaSessao?.remover(item.alvo)
+        // Desbloquear um estabelecimento pode soltar outros: quem diz o que sobrou é o servidor.
+        if item.alvo.tipo == .estabelecimento {
+            // O servidor disse que soltou: até a lista ser lida, a tela não volta a afirmar que o bloqueio continua.
+            emDuvida[item.alvo] = leitura
+            await conferirDesbloqueio(de: item)
+        } else {
+            emDuvida[item.alvo] = nil
+            leitura += 1
             itens.removeAll { $0.id == item.id }
-            switch estado {
-            case .offline:
-                estado = itens.isEmpty ? .vazio : .offline(itens)
-            default:
+            if case .offline = estado, !itens.isEmpty {
+                estado = .offline(itens)
+            } else {
                 estado = itens.isEmpty ? .vazio : .conteudo(itens)
             }
-        } catch let erro as ErroDaApi where erro.codigo == .semRede {
-            mensagemErro = TextosBloqueios.semRede
-        } catch {
-            mensagemErro = TextosBloqueios.erroDesbloquear
         }
+    }
+
+    private func conferirDesbloqueio(de item: ItemBloqueio) async {
+        leitura += 1
+        let desta = leitura
+        let lida = try? await api.bloqueios()
+        // Superada por uma atualização da pessoa: quem fala é a leitura mais nova, e esta não deixa recado.
+        guard desta == leitura else { return }
+        guard let lista = lida else {
+            mensagemErro = TextosBloqueios.desbloqueioNaoConfirmado
+            return
+        }
+        aviso = nil
+        mostrar(lista, lidaEm: desta)
+        if lista.contains(where: { $0.alvo == item.alvo }) {
+            emDuvida[item.alvo] = leitura
+            mensagemErro = TextosBloqueios.desbloqueioNaoConfirmado
+        } else {
+            desbloqueado = item
+        }
+    }
+
+    /// A lista que o servidor mandou. O que saiu dela sai também da sessão, que esconde vaga e perfil do bloqueado.
+    private func mostrar(_ lista: [ItemBloqueio], lidaEm numero: Int) {
+        // Só tira a dúvida a lista pedida depois dela.
+        emDuvida = emDuvida.filter { $0.value >= numero }
+        for saiu in itens where !lista.contains(where: { $0.alvo == saiu.alvo }) {
+            bloqueiosDaSessao?.remover(saiu.alvo)
+        }
+        itens = lista
+        estado = lista.isEmpty ? .vazio : .conteudo(lista)
+        if let desbloqueado, lista.contains(where: { $0.alvo == desbloqueado.alvo }) {
+            self.desbloqueado = nil
+        }
+    }
+
+    public func bloquearDeNovo(_ item: ItemBloqueio) async {
+        guard desbloqueandoID == nil, !bloqueandoDeNovo else { return }
+        bloqueandoDeNovo = true
+        mensagemErro = nil
+        defer { bloqueandoDeNovo = false }
+        do {
+            _ = try await api.bloquear(item.alvo)
+        } catch let erro as ErroDaApi where erro.codigo == .semRede {
+            mensagemErro = TextosDaSeguranca.semRede
+            return
+        } catch {
+            mensagemErro = TextosDaSeguranca.erro
+            return
+        }
+        emDuvida[item.alvo] = nil
+        bloqueiosDaSessao?.registrar(item.alvo)
+        // B-022: o servidor tira o par bloqueado da equipe de confiança.
+        cacheEquipe.limpar()
+        desbloqueado = nil
+        await carregar()
     }
 }

@@ -300,12 +300,35 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         // Espera a opção no menu do seletor, sem perguntar isHittable a cada botão enquanto ele abre: no dublê todos
         // oferecem Garçom (o selecionado), e "Bartender" só existe no menu.
         let outroServico = app.collectionViews.buttons["Bartender"]
-        XCTAssertTrue(outroServico.waitForExistence(timeout: 10), "o seletor de serviço lista o catálogo")
+        // Em ordem alfabética e na letra máxima, ele fica abaixo do que o menu mostra de uma vez.
+        XCTAssertTrue(app.collectionViews.buttons.firstMatch.waitForExistence(timeout: 10), "o seletor de serviço abre")
+        for _ in 0..<6 where !(outroServico.exists && outroServico.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(outroServico.exists, "o seletor de serviço lista o catálogo")
         outroServico.tap()
         buscar(app)
         let vazia = app.descendants(matching: .any)["busca-vazia"]
         XCTAssertTrue(vazia.waitForExistence(timeout: 15) || procurar(vazia, em: app), "sem ninguém, a busca fica vazia")
         salvar(app, "busca-vazia-\(sufixo)")
+    }
+
+    /// O campo Serviço tem cara de botão inteiro: abre com o toque no lado direito, longe da palavra, e a lista vem em
+    /// ordem alfabética.
+    func testCampoServicoAbreEmQualquerPontoComAListaEmOrdem() {
+        let app = abrir(cenario)
+        abrirABusca(app)
+        let servico = app.buttons["busca-servico"]
+        XCTAssertTrue(procurar(servico, em: app, paraBaixo: false), "o filtro de serviço aparece")
+        let janela = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(servico.frame.width, janela.width * 0.8, "o campo inteiro é o botão")
+        servico.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+
+        let opcoes = app.collectionViews.buttons
+        XCTAssertTrue(opcoes["Bartender"].waitForExistence(timeout: 10), "o toque na direita abre a lista")
+        let nomes = opcoes.allElementsBoundByIndex.map(\.label).filter { $0 != "Escolha um serviço" }
+        XCTAssertGreaterThan(nomes.count, 2)
+        XCTAssertEqual(nomes, nomes.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        opcoes["Bartender"].tap()
+        XCTAssertEqual(servico.value as? String, "Bartender")
     }
 
     func testCapturaPadrao() { capturar(ax5: false) }

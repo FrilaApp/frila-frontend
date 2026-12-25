@@ -237,7 +237,10 @@ final class CapturasR6UITests: XCTestCase {
         rolarAte(servico, em: app)
         servico.tap()
         let outro = app.collectionViews.buttons["Bartender"]
-        XCTAssertTrue(outro.waitForExistence(timeout: 10), "o seletor de serviço lista o catálogo")
+        // Em ordem alfabética e na letra máxima, ele fica abaixo do que o menu mostra de uma vez.
+        XCTAssertTrue(app.collectionViews.buttons.firstMatch.waitForExistence(timeout: 10), "o seletor de serviço abre")
+        for _ in 0..<6 where !(outro.exists && outro.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(outro.exists, "o seletor de serviço lista o catálogo")
         outro.tap()
         buscar(app)
         let vazia = qualquer(app, "busca-vazia")

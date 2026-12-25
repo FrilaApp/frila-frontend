@@ -17,6 +17,12 @@ func tocar(_ elemento: XCUIElement, timeout: TimeInterval = Espera.aparecer, fil
     elemento.tap()
 }
 
+/// Rola até o elemento ficar inteiro acima do botão preso embaixo: numa tela pequena ele pode "existir" atrás do rodapé, e o
+/// toque cairia no botão.
+func rolarAcimaDoRodape(_ elemento: XCUIElement, rodape: XCUIElement, em app: XCUIApplication) {
+    for _ in 0..<8 where !(elemento.isHittable && elemento.frame.maxY <= rodape.frame.minY) { app.swipeUp(velocity: .slow) }
+}
+
 /// Toca uma única vez em um botão quando um campo pode estar com o teclado aberto.
 ///
 /// Regra atual (M21): o toque no botão age já no 1º toque e fecha o teclado sem necessidade de segundo tap.
