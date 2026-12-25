@@ -358,6 +358,7 @@ public struct TelaPublicarEscala: View {
         } else {
             DatePicker(TextosDaEscala.data, selection: $modelo.data, displayedComponents: .date)
                 .labelsHidden()
+                .environment(\.locale, FormatadorFrila.locale)
                 .environment(\.timeZone, FormatadorFrila.fuso)
                 .accessibilityIdentifier("escala-dia")
         }
@@ -423,6 +424,7 @@ public struct TelaPublicarEscala: View {
             linhaDeSeletor(titulo) {
                 DatePicker(titulo, selection: data, displayedComponents: [.date, .hourAndMinute])
                     .labelsHidden()
+                    .environment(\.locale, FormatadorFrila.locale)
                     .environment(\.timeZone, FormatadorFrila.fuso)
                     .disabled(modelo.camposBloqueados)
                     .accessibilityIdentifier(id)
@@ -634,12 +636,14 @@ public struct TelaPublicarEscala: View {
                 DatePicker(titulo, selection: data, displayedComponents: .date)
                     .labelsHidden()
                     .datePickerStyle(.wheel)
+                    .environment(\.locale, FormatadorFrila.locale)
                     .environment(\.timeZone, FormatadorFrila.fuso)
                     .accessibilityIdentifier("escala-seletor-data")
                 if comHora {
                     DatePicker(titulo, selection: data, displayedComponents: .hourAndMinute)
                         .labelsHidden()
                         .datePickerStyle(.wheel)
+                        .environment(\.locale, FormatadorFrila.locale)
                         .environment(\.timeZone, FormatadorFrila.fuso)
                         .accessibilityIdentifier("escala-seletor-hora")
                 }

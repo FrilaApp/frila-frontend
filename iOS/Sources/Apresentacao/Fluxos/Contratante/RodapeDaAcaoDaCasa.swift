@@ -1,3 +1,4 @@
+import FrilaDominio
 import SwiftUI
 
 extension View {
@@ -65,6 +66,7 @@ struct LinhaDeDataDaCasa: View {
                 DatePicker(selection: $data, in: faixa) { Text(verbatim: rotulo).font(FrilaTipo.corpo) }
             }
         }
+        .environment(\.locale, FormatadorFrila.locale)
         .modifier(LinhaDeControleDaCasa())
     }
 }

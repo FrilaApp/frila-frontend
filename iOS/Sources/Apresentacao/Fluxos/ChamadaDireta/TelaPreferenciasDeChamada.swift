@@ -6,6 +6,7 @@ import SwiftUI
 public struct TelaPreferenciasDeChamada: View {
     @State private var viewModel: PreferenciasChamadaViewModel
     @Environment(\.dismiss) private var fechar
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
     public init(api: any ApiCliente) {
         _viewModel = State(initialValue: PreferenciasChamadaViewModel(api: api))
@@ -131,12 +132,31 @@ public struct TelaPreferenciasDeChamada: View {
                 linhaDeInterruptor(TextosChamadaDireta.pausarChamadas, ligado: $viewModel.pausarChamadas)
                     .accessibilityIdentifier("toggle-pausa-chamadas")
                 if viewModel.pausarChamadas {
-                    DatePicker(
-                        TextosChamadaDireta.pausarAteData,
-                        selection: $viewModel.pausadoAte,
-                        displayedComponents: .date
-                    )
-                    .font(FrilaTipo.rotuloSecundario)
+                    Group {
+                        if tamanhoDoTexto.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                                Text(verbatim: TextosChamadaDireta.pausarAteData)
+                                    .font(FrilaTipo.rotuloSecundario)
+                                    .foregroundStyle(FrilaCor.texto)
+                                DatePicker(
+                                    TextosChamadaDireta.pausarAteData,
+                                    selection: $viewModel.pausadoAte,
+                                    displayedComponents: .date
+                                )
+                                .labelsHidden()
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            DatePicker(
+                                TextosChamadaDireta.pausarAteData,
+                                selection: $viewModel.pausadoAte,
+                                displayedComponents: .date
+                            )
+                            .font(FrilaTipo.rotuloSecundario)
+                        }
+                    }
+                    .environment(\.locale, FormatadorFrila.locale)
                     .padding(.horizontal, FrilaMedidaDeLinha.margem)
                     .padding(.vertical, FrilaEspaco.item)
                     .frame(minHeight: FrilaMetrica.alvo)
