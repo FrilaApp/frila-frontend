@@ -1,127 +1,156 @@
-# Mapa de Paridade Android × iOS (v1.0 → v1.2)
+# Mapa de Paridade Android × iOS (1.3.0)
 
-**Documento Normativo de Roadmap:** Cartão v1.2 ("App Android completo com paridade da v1.0")  
-**Data da Auditoria Atualizada:** 19/11/2026 (auditado contra a `main`, commit `b7ad4248`)  
-**Fontes Canônicas do iOS:** `iOS/Docs/Acessibilidade.md` (§ Checklist central de telas da v1.0, 46 telas/fluxos), `iOS/Docs/HiFi/REFERENCIA.md` e `iOS/Docs/PadroesDeEstado.md`.  
-**Ambiente Android Alvo:** `android/` (Jetpack Compose, Material 3, Clean Architecture + Koin, minSdk 28).  
-**Diretriz de Design (Regras 16-11 e 16-14):** Nenhuma frente espera tela do Fabrício. Telas novas são implementadas como **PROVISÓRIAS de baixíssima fidelidade** (`// TELA PROVISÓRIA`), com componentes nativos existentes, prontas para substituição posterior pelo High-Fi.
+**Conferido em:** 25/12/2026, pelo código da `main` dos dois apps. É leitura de código, tela por tela: o que a pessoa **consegue fazer** nos dois. Diferença de aparência não conta. Não é comparação lado a lado em aparelho.
 
----
+- **Igual:** faz o mesmo que o iPhone.
+- **Provisória:** faz o mesmo; falta o desenho final.
+- **Falta:** existe algo no iPhone que a pessoa não consegue fazer no Android. Cada falta tem um código (F2 a F13), explicado na seção 3.
 
-## 1. Resumo Executivo da Paridade
+## 1. Resumo
 
-O Frila iOS v1.0 possui **46 superfícies de interface** catalogadas (43 telas catalogadas na auditoria de acessibilidade mais 3 fluxos/folhas integrados de sistema e suporte).
+| Estado | Das 46 telas e fluxos |
+|---|:---:|
+| Igual | 23 |
+| Provisória | 4 |
+| Falta | 19 |
 
-A auditoria anterior (02/11/2026) reportava apenas 17 telas existentes e 22 faltantes. A auditoria minuciosa do código da `main` em **19/11/2026** comprova que a ampla maioria das telas já foi implementada (incluindo todo o módulo do contratante, painel de vagas, publicação, cancelamento, triagem de candidatos, equipe de confiança, denúncia/bloqueio, conta suspensa e check-in/check-out).
-
-| Situação no Android | Quantidade | Percentual | Descrição |
-|---|:---:|:---:|---|
-| **Existe** | **38** | **82,6%** | Telas e fluxos plenamente funcionais com ViewModel, regras de domínio e cobertura de testes unitários/Compose na `main` |
-| **Existe (provisória)** | **6** | **13,0%** | Telas completas e ativas, com `// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício` (desenho final é do Fabrício) |
-| **Parcial aceito** | **2** | **4,3%** | Itens 13 (Meu turno) e 23 (Detalhe da vaga do contratante): cobertos por `CartaoDoTurno` e `CartaoDaVaga`; extração de rota opcional, decidido em 20/11/2026 |
-| **Falta** | **0** | **0,0%** | Nenhuma tela sem interface no Android |
-| **Total** | **46** | **100,0%** | **Cobertura integral da camada de apresentação da v1.0** |
+Quase toda "falta" é uma ação dentro de uma tela que já existe, não uma tela inteira.
 
 ---
 
 ## 2. Tabela Geral de Paridade (46 Telas e Fluxos)
 
-> [!NOTE]
-> Conforme as regras permanentes 16-11 e 16-14 da orquestração, **nenhuma implementação nova espera tela do Fabrício**. Telas faltantes utilizam componentes nativos do Design System Android (`FrilaTema`, `BotaoPrimario`, `BotaoSecundario`, `AvisoFrila`, `EstadoErro`) marcadas no topo com o comentário normativo `// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício`.
+| # | Tela / Fluxo no iOS | View / Rota no iOS | Estado Android | Arquivo no Android | O que falta ou difere |
+|---|---|---|:---:|---|---|
+| 1 | Entrada ("Frila") | `TelaEntrada` | **Falta** | `feature/entrada/src/main/kotlin/br/com/frila/feature/entrada/entrada/TelaEntrada.kt:52` | Sugestão de domínio no e-mail (F2) |
+| 2 | Código de verificação ("Digite o código") | `TelaCodigo` | **Igual** | `feature/entrada/src/main/kotlin/br/com/frila/feature/entrada/codigo/TelaCodigo.kt:64` | — |
+| 3 | Cadastro ("Como você vai usar o Frila?") | `TelaCadastro` | **Provisória** | `feature/entrada/src/main/kotlin/br/com/frila/feature/entrada/cadastro/TelaCadastro.kt:64` | — |
+| 4 | Vagas no DF (Feed de vagas abertas) | `TelaVagas` | **Falta** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/feed/TelaFeedVagas.kt:61` | Filtro por data e filtros sobre a lista inteira (F3). Em PR aberto: "Limpar filtros" (#1225) e tirar da lista a vaga recusada como encerrada (#1714) |
+| 5 | Detalhe da vaga | `TelaDetalheVaga` | **Falta** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaDetalheVaga.kt:94` | Candidatura pendente ao reabrir a vaga e retirar dali (F4) |
+| 6 | Turno confirmado! (Sucesso candidatura) | `TurnoConfirmado` | **Provisória** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaTurnoConfirmado.kt:47` | — |
+| 7 | Vaga preenchida (Resultado candidatura) | `TelaResultadoDaCandidatura` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaVagaIndisponivel.kt:120` | — |
+| 8 | Vaga encerrada (Resultado candidatura) | `TelaResultadoDaCandidatura` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaVagaIndisponivel.kt:120` | — |
+| 9 | Conflito de horário (Resultado candidatura) | `TelaResultadoDaCandidatura` | **Provisória** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaConflitoHorario.kt:44` | — |
+| 10 | Conta suspensa (Resultado candidatura) | `TelaResultadoDaCandidatura` | **Igual** | `feature/conta/src/main/kotlin/br/com/frila/feature/conta/TelaContaSuspensa.kt:48` | — |
+| 11 | Candidaturas (Aba Minhas Candidaturas) | `TelaMinhasCandidaturas` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/candidaturas/TelasCandidaturas.kt:74` | — |
+| 12 | Meus turnos (Lista de turnos aceitos) | `TelaMeusTurnos` | **Igual** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:89` | — |
+| 13 | Meu turno (Acompanhamento individual) | `TelaMeuTurno` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:368` | Dentro do cartão, sem tela cheia (parcial aceita). No turno cancelado, quem cancelou e se contou falta (F8) |
+| 14 | Presença no turno (Check-in/Check-out) | `SecaoDePresenca` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:662` | Avisar da saída sem localização e perguntar quando o GPS não responde (F5) |
+| 15 | Avaliação do turno (Profissional → Local) | `TelaAvaliacao` | **Igual** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaAvaliacao.kt:43` | O primeiro toque já envia; o iPhone pede "Concluir" |
+| 16 | Meu perfil (Visão geral da conta) | `TelaMeuPerfilProfissional` | **Igual** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPerfil.kt:105` | — |
+| 17 | Funções e horários (Disponibilidade) | `TelaPerfilProfissional` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaFuncoesEHorarios.kt:59` | Desenho provisório. Ponto base só por região; sem busca de função nem edição de horário (F10) |
+| 18 | Exclusão de conta (Direito LGPD) | `TelaExclusaoDeConta` | **Falta** | `feature/conta/src/main/kotlin/br/com/frila/feature/conta/TelaExclusaoDeConta.kt:61` | Só o "Tentar novamente" da lista de turnos (F12) |
+| 19 | Conta suspensa (Punição e contestação) | `TelaContaSuspensa` | **Falta** | `feature/conta/src/main/kotlin/br/com/frila/feature/conta/TelaContaSuspensa.kt:48` | Só o "Exportar meus dados" (F12) |
+| 20 | Cadastro do estabelecimento | `TelaCadastroEstabelecimento` | **Falta** | `feature/estabelecimento/src/main/kotlin/br/com/frila/feature/estabelecimento/TelaCadastroEstabelecimento.kt:43` | Mapa para ajustar o ponto e cadastro de endereço fora do DF (F11). A busca de endereço já existe |
+| 21 | Publicar vaga (Contratante) | `TelaPublicarVaga` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/publicacao/TelaPublicarVaga.kt:97` | Mesmos campos |
+| 22 | Minhas vagas (Painel do contratante) | `TelaMinhasVagas` | **Falta** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelaMinhasVagas.kt:105` | Aviso fixo de notificações desligadas (F12). O pedido depois de publicar já existe |
+| 23 | Detalhe da vaga do contratante | `TelaDetalheVagaContratante` | **Falta** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelaMinhasVagas.kt:359` | Dentro do cartão, sem tela cheia (parcial aceita). Perfil do confirmado (F7), abrir o turno cancelado (F8) e as saídas da vaga de chamada sem ninguém (F13) |
+| 24 | Candidatos da vaga (Modo Seleção) | `SecaoDeCandidatos` | **Falta** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/candidatos/TelaCandidatosDaVaga.kt:90` | "Ver perfil" do candidato só com a chave `chamada_direta` (F7) |
+| 25 | Republicar vaga | `TelaRepublicarVaga` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelasRepublicarVaga.kt:33` | — |
+| 26 | Acompanhamento do turno (Contratante) | `TelaTurnoDoContratante` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/contratante/TelaTurnoDoContratante.kt:93` | "Chamar de novo" (F6) e hora e tipo do check-in verificado (F8) |
+| 27 | Avaliação do profissional (Contratante) | `DestinoAvaliacaoDoContratante` | **Provisória** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/contratante/TelaAvaliacaoDoContratante.kt:46` | O primeiro toque já envia; o iPhone pede "Concluir" |
+| 28 | Perfil do estabelecimento | `TelaPerfilEstabelecimento` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPerfil.kt:105` | Tipo, acesso e reputação da casa (F12) |
+| 29 | Perfil público (Consulta mútua segura) | `TelaPerfilPublico` | **Igual** | `feature/chamadas/src/main/kotlin/br/com/frila/feature/chamadas/casa/TelaPerfilPublico.kt:35` | — |
+| 30 | Publicar vaga: erro ao ler casa | `TelaPublicarVaga (estado erro)` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/publicacao/TelaPublicarVaga.kt:97` | — |
+| 31 | Folha de cancelamento (Contratante) | `FolhaDeCancelamento` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelaCancelarVaga.kt:31` | — |
+| 32 | Histórico de turnos e extrato | `TelaHistoricoDeTurnos` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaHistoricoDeTurnos.kt:55` | PDF do histórico da casa: o Android oferece só CSV (F12) |
+| 33 | Confirmação de exclusão de conta | `TelaExclusaoDeConta (modal)` | **Igual** | `feature/conta/src/main/kotlin/br/com/frila/feature/conta/TelaExclusaoDeConta.kt:194` | — |
+| 34 | Por que recebo vagas (Transparência) | `TelaPorQueReceboVagas` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPorQueReceboVagas.kt:40` | "Sair da equipe" (F12) |
+| 35 | Equipe de confiança (Favoritos) | `TelaEquipeDeConfianca` | **Igual** | `feature/equipe/src/main/kotlin/br/com/frila/feature/equipe/TelaEquipeDeConfianca.kt:46` | — |
+| 36 | Folha de suporte no turno | `FolhaSuporteTurno` | **Falta** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaOcorrencia.kt:45` | "Copiar dados" do turno (F12) |
+| 37 | Folha de denúncia / bloqueio | `FolhaDeDenuncia` | **Igual** | `feature/suporte/src/main/kotlin/br/com/frila/feature/suporte/TelaDenuncia.kt:51` | — |
+| 38 | Ajuda do perfil (Canais / Termos) | `TelaAjudaPerfil` | **Falta** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaAjudaPerfil.kt:66` | Só copiar o endereço do suporte (F12) |
+| 39 | Licenças de código aberto | `TelaLicencas` | **Igual** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaLicencas.kt:467` | — |
+| 40 | Detalhe da licença | `TelaDetalheLicenca` | **Igual** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaLicencas.kt:521` | — |
+| 41 | Explicação de notificações push | `TelaExplicacaoDoPush` | **Igual** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/DialogoPermissaoNotificacao.kt:23` | Vale para o profissional; para a casa, ver o item 22 |
+| 42 | Vaga indisponível (Aviso Push) | `TelaVagaIndisponivel` | **Falta** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaAberturaDeVaga.kt` | Pelo aviso ou link, abrir o turno de quem já ficou com a vaga (F4). Em PR aberto: #1716 |
+| 43 | Turno do aviso não encontrado (Push) | `TelaTurnoNaoEncontrado` | **Igual** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaTurnoNaoEncontrado.kt:36` | — |
+| 44 | Atualização obrigatória (Portão versão) | `TelaAtualizacaoObrigatoria` | **Igual** | `core/designsystem/src/main/kotlin/br/com/frila/core/designsystem/componentes/TelaAtualizacaoObrigatoria.kt:62` | — |
+| 45 | Compartilhamento / exportação | `FolhaCompartilhamento` | **Igual** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPerfil.kt:316` | — |
+| 46 | Compositor de e-mail nativo | `CompositorDeEmailNativo` | **Igual** | `app/src/main/kotlin/br/com/frila/app/EmailDeSuporte.kt:13` | — |
 
-| # | Tela / Fluxo no iOS | View / Rota no iOS | Estado Android | Arquivo / Linha no Android | Esforço | Dependências / Observações | Lote |
-|---|---|---|:---:|---|:---:|---|:---:|
-| 1 | Entrada ("Frila") | `TelaEntrada` | **Existe** | `feature/entrada/src/main/kotlin/br/com/frila/feature/entrada/entrada/TelaEntrada.kt:52` | P | Nenhuma | Concluído |
-| 2 | Código de verificação ("Digite o código") | `TelaCodigo` | **Existe** | `feature/entrada/src/main/kotlin/br/com/frila/feature/entrada/codigo/TelaCodigo.kt:51` | P | Nenhuma | Concluído |
-| 3 | Cadastro ("Como você vai usar o Frila?") | `TelaCadastro` | **Existe** | `feature/entrada/src/main/kotlin/br/com/frila/feature/entrada/cadastro/TelaCadastro.kt:57` | P | Nenhuma | Concluído |
-| 4 | Vagas no DF (Feed de vagas abertas) | `TelaVagas` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/feed/TelaFeedVagas.kt:54` | P | Nenhuma | Concluído |
-| 5 | Detalhe da vaga | `TelaDetalheVaga` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaDetalheVaga.kt:69` | P | Nenhuma | Concluído |
-| 6 | Turno confirmado! (Sucesso candidatura) | `TurnoConfirmado` | **Existe (provisória)** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaTurnoConfirmado.kt:54` | P | Nenhuma | Concluído |
-| 7 | Vaga preenchida (Resultado candidatura) | `TelaResultadoDaCandidatura` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaVagaIndisponivel.kt:108` | P | Transição direta da candidatura via DetalheVagaViewModel e TelaVagaIndisponivel | Concluído |
-| 8 | Vaga encerrada (Resultado candidatura) | `TelaResultadoDaCandidatura` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaVagaIndisponivel.kt:108` | P | Transição direta da candidatura via DetalheVagaViewModel e TelaVagaIndisponivel | Concluído |
-| 9 | Conflito de horário (Resultado candidatura) | `TelaResultadoDaCandidatura` | **Existe (provisória)** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaConflitoHorario.kt:52` | P | Nenhuma | Concluído |
-| 10 | Conta suspensa (Resultado candidatura) | `TelaResultadoDaCandidatura` | **Existe** | `feature/conta/src/main/kotlin/br/com/frila/feature/conta/TelaContaSuspensa.kt:42` | P | Transição direta da candidatura via DetalheVagaViewModel e TelaContaSuspensaComContestacao | Concluído |
-| 11 | Candidaturas (Aba Minhas Candidaturas) | `TelaMinhasCandidaturas` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/candidaturas/TelasCandidaturas.kt:73` | M | Fiação em `AppNavegacao.kt:1215` | Concluído |
-| 12 | Meus turnos (Lista de turnos aceitos) | `TelaMeusTurnos` | **Existe** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:86` | P | Nenhuma | Concluído |
-| 13 | Meu turno (Acompanhamento individual) | `TelaMeuTurno` | **Parcial aceito: coberto por CartaoDoTurno (13) / CartaoDaVaga (23); extração de rota opcional, decidido em 20/11** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:314` | M | Detalhes consolidados em `CartaoDoTurno`; sem tela cheia isolada | Lote C |
-| 14 | Presença no turno (Check-in/Check-out) | `SecaoDePresenca` | **Existe** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaMeusTurnos.kt:360` | P | `SecaoDeCheckout.kt:36` e `DialogoComprovanteCheckin.kt:35` implementados | Concluído |
-| 15 | Avaliação do turno (Profissional → Local) | `TelaAvaliacao` | **Existe** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaAvaliacao.kt:42` | P | Nenhuma | Concluído |
-| 16 | Meu perfil (Visão geral da conta) | `TelaMeuPerfilProfissional` | **Existe** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPerfil.kt:111` | P | Nenhuma | Concluído |
-| 17 | Funções e horários (Disponibilidade) | `TelaPerfilProfissional` | **Existe (provisória)** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaFuncoesEHorarios.kt:45` | M | Nenhuma | Concluído |
-| 18 | Exclusão de conta (Direito LGPD) | `TelaExclusaoDeConta` | **Existe** | `feature/conta/src/main/kotlin/br/com/frila/feature/conta/TelaExclusaoDeConta.kt:55` | M | Fiação em `AppNavegacao.kt:700` | Concluído |
-| 19 | Conta suspensa (Punição e contestação) | `TelaContaSuspensa` | **Existe** | `feature/conta/src/main/kotlin/br/com/frila/feature/conta/TelaContaSuspensa.kt:42` | M | `TelasContestacao.kt:48,139` (fiação em `AppNavegacao.kt:931`) | Concluído |
-| 20 | Cadastro do estabelecimento | `TelaCadastroEstabelecimento` | **Existe** | `feature/estabelecimento/src/main/kotlin/br/com/frila/feature/estabelecimento/TelaCadastroEstabelecimento.kt:39` | G | Fiação em `AppNavegacao.kt:1034` | Concluído |
-| 21 | Publicar vaga (Contratante) | `TelaPublicarVaga` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/publicacao/TelaPublicarVaga.kt:91` | G | Fiação em `AppNavegacao.kt:1133` | Concluído |
-| 22 | Minhas vagas (Painel do contratante) | `TelaMinhasVagas` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelaMinhasVagas.kt:86` | G | Fiação em `AppNavegacao.kt:1149` | Concluído |
-| 23 | Detalhe da vaga do contratante | `TelaDetalheVagaContratante` | **Parcial aceito: coberto por CartaoDoTurno (13) / CartaoDaVaga (23); extração de rota opcional, decidido em 20/11** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelaMinhasVagas.kt:223` | M | Detalhes em `CartaoDaVaga` e `TelaCandidatosDaVaga.kt:87` | Lote C |
-| 24 | Candidatos da vaga (Modo Seleção) | `SecaoDeCandidatos` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/candidatos/TelaCandidatosDaVaga.kt:87` | G | Fiação em `AppNavegacao.kt:1200` | Concluído |
-| 25 | Republicar vaga | `TelaRepublicarVaga` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelasRepublicarVaga.kt:33` | M | Linhas 33 e 130; fiação em `AppNavegacao.kt:1172,1198` | Concluído |
-| 26 | Acompanhamento do turno (Contratante) | `TelaTurnoDoContratante` | **Existe** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/contratante/TelaTurnoDoContratante.kt:64` | G | Fiação em `ContratanteNavegacao.kt:70` | Concluído |
-| 27 | Avaliação do profissional (Contratante) | `DestinoAvaliacaoDoContratante` | **Existe (provisória)** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/contratante/TelaAvaliacaoDoContratante.kt:44` | M | Nenhuma | Concluído |
-| 28 | Perfil do estabelecimento | `TelaPerfilEstabelecimento` | **Existe** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPerfil.kt:531` | M | `ConteudoDaCasa` com ações, atalhos administrativos e encerramento | Concluído |
-| 29 | Perfil público (Consulta mútua segura) | `TelaPerfilPublico` | **Existe** | `feature/chamadas/src/main/kotlin/br/com/frila/feature/chamadas/casa/TelaPerfilPublico.kt:35` | P | Fiação em `RotasChamadaCasa.kt:105` | Concluído |
-| 30 | Publicar vaga: erro ao ler casa | `TelaPublicarVaga (estado erro)` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/publicacao/TelaPublicarVaga.kt:159` | P | Tratamento inline via `AvisoFrila` e `MensagemJuntoAoBotao` | Concluído |
-| 31 | Folha de cancelamento (Contratante) | `FolhaDeCancelamento` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/painel/TelaCancelarVaga.kt:30` | M | `TelaCancelarVaga.kt:30` e `DialogoCancelamentoTurno.kt:441` | Concluído |
-| 32 | Histórico de turnos e extrato | `TelaHistoricoDeTurnos` | **Existe (provisória)** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaHistoricoDeTurnos.kt:45` | M | Tela dedicada com período, formato CSV/PDF e compartilhamento | Concluído |
-| 33 | Confirmação de exclusão de conta | `TelaExclusaoDeConta (modal)` | **Existe** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPerfil.kt:1123` | P | `DialogoConfirmarExclusao` em `TelaPerfil.kt:1123` | Concluído |
-| 34 | Por que recebo vagas (Transparência) | `TelaPorQueReceboVagas` | **Existe (provisória)** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPorQueReceboVagas.kt:40` | P | Nenhuma | Concluído |
-| 35 | Equipe de confiança (Favoritos) | `TelaEquipeDeConfianca` | **Existe** | `feature/equipe/src/main/kotlin/br/com/frila/feature/equipe/TelaEquipeDeConfianca.kt:46` | M | `TelaEquipeDeConfianca.kt:46` e `TelaEquipeDaCasa.kt:48` | Concluído |
-| 36 | Folha de suporte no turno | `FolhaSuporteTurno` | **Existe** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaOcorrencia.kt:45` | P | Fiação em `AppNavegacao.kt:1316` | Concluído |
-| 37 | Folha de denúncia / bloqueio | `FolhaDeDenuncia` | **Existe** | `feature/suporte/src/main/kotlin/br/com/frila/feature/suporte/TelaDenuncia.kt:42` | M | `TelaDenuncia.kt:42` e `TelaBloqueios.kt:42` (`AppNavegacao.kt:985`) | Concluído |
-| 38 | Ajuda do perfil (Canais / Termos) | `TelaAjudaPerfil` | **Existe** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaAjudaPerfil.kt:66` | P | Fiação em `AppNavegacao.kt:856` | Concluído |
-| 39 | Licenças de código aberto | `TelaLicencas` | **Existe** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaLicencas.kt:467` | P | Fiação em `AppNavegacao.kt:863` | Concluído |
-| 40 | Detalhe da licença | `TelaDetalheLicenca` | **Existe** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaLicencas.kt:521` | P | Fiação em `AppNavegacao.kt:869` | Concluído |
-| 41 | Explicação de notificações push | `TelaExplicacaoDoPush` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/DialogoPermissaoNotificacao.kt:23` | P | Integrado em `TelaDetalheVaga.kt:104` | Concluído |
-| 42 | Vaga indisponível (Aviso Push) | `TelaVagaIndisponivel` | **Existe** | `feature/vagas/src/main/kotlin/br/com/frila/feature/vagas/detalhe/TelaVagaIndisponivel.kt:108` | P | Fiação em `AppNavegacao.kt:1232` | Concluído |
-| 43 | Turno do aviso não encontrado (Push) | `TelaTurnoNaoEncontrado` | **Existe** | `feature/turnos/src/main/kotlin/br/com/frila/feature/turnos/TelaTurnoNaoEncontrado.kt:36` | P | Fiação em `AppNavegacao.kt:1270` | Concluído |
-| 44 | Atualização obrigatória (Portão versão) | `TelaAtualizacaoObrigatoria` | **Existe** | `core/designsystem/src/main/kotlin/br/com/frila/core/designsystem/componentes/TelaAtualizacaoObrigatoria.kt:62` | P | Nenhuma | Concluído |
-| 45 | Compartilhamento / exportação | `FolhaCompartilhamento` | **Existe** | `feature/perfil/src/main/kotlin/br/com/frila/feature/perfil/TelaPerfil.kt:301` | P | `Intent.ACTION_SEND` nativo via FileProvider | Concluído |
-| 46 | Compositor de e-mail nativo | `CompositorDeEmailNativo` | **Existe** | `app/src/main/kotlin/br/com/frila/app/EmailDeSuporte.kt:14` | P | `Intent.ACTION_SENDTO` nativo com mailto e fallback | Concluído |
+### Superfícies que a tabela de 46 não tinha
+
+| Superfície | Estado Android | Arquivo no Android | O que falta ou difere |
+|---|:---:|---|---|
+| Chamar direto, acompanhar chamadas, chamada recebida, preferências | **Falta** | `feature/chamadas` | Na vaga de chamada que ficou sem ninguém, "Chamar outra pessoa" e a confirmação de "Publicar para todos" (F13) |
+| Chamadas recebidas (lista na Conta) | **Igual** | `feature/chamadas/.../profissional/TelaChamadasRecebidas.kt:47` | — |
+| Busca de profissionais e termos | **Igual** | `feature/chamadas/.../casa/TelaBuscaDeProfissionais.kt` | A entrada é pela Conta |
+| Editar serviços | **Igual** | `feature/chamadas/.../profissional/TelaEditarServicos.kt` | Depende da chave `chamada_direta`; no iPhone, da `perfil_rico` |
+| Apresentação e regiões | **Igual** | `feature/perfil/.../TelaApresentacaoERegioes.kt` | — |
+| Foto de perfil | **Falta** | `feature/perfil/.../TelaFotoDePerfil.kt` | Câmera (F2); remover, ajustar o corte, "publicada" e "oculta" (F9) |
+| Equipe da casa, convite, trocar de casa | **Igual** | `feature/equipe/.../casa` | — |
+| Escala de evento | **Igual** | `feature/vagas/.../escala/TelaEscalaDeEvento.kt` | — |
+| Check-in por código | **Igual** | `feature/turnos/.../SecaoDeCheckout.kt` | — |
+| Documento pendente | **Provisória** | `feature/conta/.../TelaDocumentoPendente.kt` | — |
+| Aparência | **Provisória** | `feature/perfil/.../TelaAparencia.kt` | — |
+| Bloqueios | **Igual** | `feature/suporte/.../TelaBloqueios.kt` | — |
+| Entrar com senha | **Falta** | `feature/entrada/.../senha/TelaEntradaComSenha.kt` | Só o texto da senha errada, que no iPhone aponta "Esqueci minha senha" (F12) |
+| Recuperar senha | **Igual** | `feature/entrada/.../recuperacao/TelaRecuperacaoSenha.kt` | A sugestão de domínio é a F2 |
+| Definir senha obrigatória | **Falta** | `feature/entrada/.../senha/TelaDefinirSenha.kt` | "Sair" (F12) |
+| Entrar com Google e Apple | **Igual** | `feature/entrada/.../senha` | Pelo navegador, atrás de chave, com os botões oficiais |
 
 ---
 
-## Fora do ecossistema: verificação de identidade (decisão do Cauê, 19/11/2026)
+## 3. O que falta
 
-A verificação de identidade (envio de RG/CNH e selfie, o selo "Identidade Verificada" e a exigência depois de denúncia grave) está **fora do Frila nas três plataformas**: sem análise, sem verba, com jurídico trabalhoso e telas faltando. Não é falta de paridade: o iOS e a web não a terão, e o Android já não a tem.
+Caminhos do Android a partir de `android/`; do iPhone, a partir de `iOS/Sources/Apresentacao/`. O código F1 não é mais usado.
 
-- **Android:** o código foi **removido** em 24/12/2026 (cartão gb3P1s8w): serviço, repositório, modelos, regra, telas, view model, rota e testes. O servidor e o contrato não mudaram; os códigos de erro da verificação seguem mapeados porque o contrato os lista. Voltar atrás é recuperar do git e passar de novo por parecer, Política e telas.
-- **iOS e web:** não há código de verificação; só o espelho do contrato (`/rpc/solicitar_upload_verificacao` e `/rpc/confirmar_envio_verificacao` em `iOS/Contrato/openapi.yaml` e `Web/contrato/openapi.yaml`).
+**F2. Foto pela câmera e sugestão de domínio no e-mail.** A foto só vem da galeria (`TelaFotoDePerfil.kt:154`, `TelaPerfil.kt:670`; iPhone: `SeletorDeCamera.swift`). O campo de e-mail não sugere o domínio nas telas de entrada, senha e recuperação (iPhone: `CampoEmailComDominio.swift`).
 
-## 3. O Que Faltava (Organização em Lotes, concluídos)
+**F3. Filtros da lista de vagas.** Falta filtrar por Hoje ou Amanhã. Função e distância filtram só as vagas já baixadas (`ServicoVagas.kt:33`, `FeedVagasViewModel.kt:373`); no iPhone o servidor filtra a lista inteira (`FeedVagasViewModel.swift:124`).
 
-**Estado em 21/11/2026: os três lotes estão concluídos** (#1018, #1019, #1020, #1021 e #1025). Restam 0 telas faltando e 2 parciais aceitas (itens 13 e 23). A organização abaixo fica como histórico do que foi feito em cada lote.
+**F4. Candidatura já feita, ao abrir a vaga.** O iPhone reconhece a candidatura pendente e deixa retirar ali (`CandidaturaViewModel.swift:90`); o Android oferece "Candidatar-se" de novo (`DetalheVagaViewModel.kt`), e retirar só na aba Candidaturas. Quem já está confirmado vê "Ver meu turno" quando abre pela lista (`TelaDetalheVaga.kt:233`); pelo aviso ou link, ainda vê "Vaga preenchida" (em PR aberto: #1716).
 
-Antes (auditoria de 19/11/2026): restavam **4 telas totalmente não iniciadas** e **7 superfícies parciais** (que funcionavam inline ou em componentes compartilhados, mas careciam de transição dedicada ou tela cheia independente).
+**F5. Presença no turno.** O check-out sem localização é enviado sem avisar (`CheckinViewModel.kt:168`), e o check-in vira manual sozinho quando o GPS não responde (`CheckinViewModel.kt:133`). O iPhone diz o motivo e pergunta antes, nos dois casos (`SecaoDePresenca.swift:176`).
 
-Seguindo as regras permanentes 16-11 e 16-14 (telas novas com `// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício`, sem esperar design), o trabalho foi organizado em 3 lotes objetivos:
+**F6. "Chamar de novo" no turno da casa.** O iPhone oferece a chamada direta ao mesmo profissional no fim do turno (`TelaTurnoDoContratante.swift:605`); o Android, só na equipe de confiança.
 
-### Lote A: Desfechos de Candidatura e Avaliação pelo Contratante
-1. **Turno confirmado! (`TurnoConfirmado`) — Item 6 (Falta):**
-   - Criação da tela provisória de desfecho positivo após candidatura bem-sucedida em vaga urgente.
-   - Apresenta: celebração ("Turno confirmado!"), função, dia, horário, endereço, quem recebe e botão "Ver meus turnos" navegando para a aba de Meus Turnos.
-2. **Desfechos de candidatura (`TelaResultadoDaCandidatura`) — Itens 7, 8, 9, 10 (Falta / Parcial):**
-   - Transições de tela dedicada para:
-     - Conflito de horário (Item 9, Falta) — `422 conflito_horario`;
-     - Vaga preenchida (Item 7, Parcial) — `409 posicao_ja_preenchida`;
-     - Vaga encerrada (Item 8, Parcial) — `409 vaga_encerrada`;
-     - Conta suspensa (Item 10, Parcial) — `403 conta_suspensa` com atalho para `TelaContaSuspensa`.
-3. **Avaliação do profissional pelo contratante (`DestinoAvaliacaoDoContratante`) — Item 27 (Falta):**
-   - Adaptação/extensão de `TelaAvaliacao` para suportar o fluxo da casa: pergunta ("Você contrataria/chamaria esse profissional de novo?"), registro binário e envio para `/rpc/avaliar_turno`.
+**F7. Perfil público.** A casa não abre o perfil do profissional confirmado (`TelaTurnoDoContratante.kt:224`; iPhone: `MinhasVagas.swift:1121`), e o do candidato só com a chave `chamada_direta` (`AppNavegacao.kt:2302`).
 
-### Lote B: Disponibilidade do Profissional e Transparência de Vagas
-1. **Funções e horários / Disponibilidade semanal (`TelaPerfilProfissional`) — Item 17 (Falta):**
-   - Tela provisória para visualização e edição de:
-     - Funções exercidas pelo profissional (seleção via catálogo);
-     - Grade de disponibilidade semanal (matriz dos 7 dias com horários de início e fim).
-   - O contrato e a camada de rede já possuem suporte completo (`DtosPerfil.kt:14-34`).
-2. **Por que recebo vagas / Transparência explicativa (`TelaPorQueReceboVagas`) — Item 34 (Parcial):**
-   - Tela explicativa com os critérios algorítmicos que levaram o profissional a receber a vaga (distância, função, reputação e disponibilidade).
-   - A contestação de despacho já está implementada (`TelaContestarDespacho.kt:139` e `ServicoConta.kt:62`), bastando ligá-la como ação secundária desta tela.
+**F8. Turno cancelado e check-in verificado.** O profissional não vê quem cancelou nem se contou falta (iPhone: `MeuTurnoViewModel.swift:114`). A tela do turno da casa já mostra quem cancelou, a falta, o motivo e a data (`TelaTurnoDoContratante.kt:442`), mas Minhas vagas não leva ao turno cancelado (`MinhasVagasViewModel.kt:521`; iPhone: `MinhasVagas.swift`, posição cancelada). Também falta para a casa a hora e o tipo do check-in já verificado (iPhone: `TelaTurnoDoContratante.swift:456-469`).
 
-### Lote C: Telas Cheias Dedicadas (Refinamento de Apresentação)
-1. **Acompanhamento individual do turno (`TelaMeuTurno`) — Item 13 (Parcial):**
-   - O acompanhamento já funciona integralmente dentro de `CartaoDoTurno` em `TelaMeusTurnos.kt:314`. Este item consiste na extração opcional para uma tela cheia dedicada com rota própria `meu_turno/{turnoId}`.
-2. **Detalhe da vaga do contratante (`TelaDetalheVagaContratante`) — Item 23 (Parcial):**
-   - Os detalhes já são exibidos no `CartaoDaVaga` de `TelaMinhasVagas.kt:223` e na `TelaCandidatosDaVaga.kt:87`. Este item consiste na rota isolada caso necessária.
-3. **Histórico de turnos com filtros de período e exportação CSV/PDF (`TelaHistoricoDeTurnos`) — Item 32 (Parcial):**
-   - A listagem com paginação infinita já funciona na aba Histórico de `TelaMeusTurnos.kt:153` e o PDF é gerado via `TelaPerfil.kt:298`. Este item consiste em adicionar seletor de datas e formato (CSV/PDF) numa tela dedicada.
+**F9. Foto de perfil depois de enviada.** Remover, ajustar o corte e os estados "publicada" e "oculta" (`TelaFotoDePerfil.kt`; iPhone: `SecaoFotoDePerfil.swift`). A chamada que remove já existe em `ServicoMidia.kt:87`, sem tela.
+
+**F10. Funções e horários.** Ponto base por endereço (o Android escolhe uma região do DF, `TelaFuncoesEHorarios.kt:384` e `TelaPontoBase.kt`), busca de função (iPhone: `SelecaoDeFuncoes.swift`) e edição de um horário que já existe (iPhone: `HorariosDaSemana.swift:502`; o Android só adiciona e remove).
+
+**F11. Cadastro da casa.** Mapa com o marcador para ajustar o ponto, e o aviso de endereço fora do Distrito Federal, que no iPhone não impede o cadastro (`CadastroEstabelecimento.swift:259`) e no Android é recusado na região (`CadastroEstabelecimentoViewModel.kt:232`).
+
+**F12. Ajustes pequenos (cada um cabe em meio dia).**
+
+- "Sair da equipe" em "Por que recebo vagas" (`TelaPorQueReceboVagas.kt`; a chamada já existe em `ServicoConfianca.kt:75`).
+- "Exportar meus dados" na conta suspensa (`TelaContaSuspensa.kt:115`).
+- "Tentar novamente" na lista de turnos da exclusão (`TelaExclusaoDeConta.kt:297`).
+- "Sair" na definição de senha obrigatória (`TelaDefinirSenha.kt`).
+- O texto da senha errada, que no iPhone aponta "Esqueci minha senha" (`EntradaComSenhaViewModel.kt:391`).
+- Aviso fixo de notificações desligadas em Minhas vagas (`TelaMinhasVagas.kt:105`).
+- Tipo, acesso e reputação da casa na Conta (`TelaPerfil.kt:105`; iPhone: `PerfisDaConta.swift`).
+- PDF do histórico da casa: o Android oferece só CSV (`HistoricoDeTurnosViewModel.kt:117`).
+- "Copiar dados" do turno no suporte (`TelaOcorrencia.kt:45`; iPhone: `FolhaSuporteTurno.swift:227`).
+- Copiar o endereço do suporte na Ajuda: no iPhone o texto é selecionável (`PerfisDaConta.swift:939-945`); no Android o toque só abre o app de e-mail (`TelaAjudaPerfil.kt:96-100`).
+
+**F13. Vaga de chamada direta que ficou sem ninguém.** No detalhe da vaga, o iPhone diz se quem aceitou saiu ou se ninguém confirmou, e oferece "Chamar outra pessoa" e "Publicar para todos", com confirmação (`SaidasDaVagaPorChamada.swift`). No Android, "Publicar para todos" existe só em Acompanhar chamadas, sai no primeiro toque e some quando alguém aceitou e depois saiu (`AcompanharChamadasViewModel.kt:46`); "Chamar outra pessoa" não existe.
+
+### Diferenças que não são falta
+
+- **O Android tem e o iPhone não:** busca, ordenação e filtros de valor e período na lista de vagas; "Parar de procurar"; a tabela da convenção ao publicar; denunciar e bloquear a casa no detalhe da vaga; o aviso de que a casa lê o motivo ao desistir do turno (os dois últimos em PR aberto no iPhone: #1705).
+- **Avaliação (15 e 27):** no Android o primeiro toque já envia; o iPhone pede "Concluir".
+- **Cancelar o acesso na Apple ao excluir a conta:** fora do Android por enquanto.
+- **Nome vindo da Apple no cadastro:** o iPhone já preenche; no Android a pessoa digita.
+- **Ilustrações nas telas de entrada:** em PR aberto para as três plataformas (#1339).
+
+### A fazer depois do servidor
+
+- **Bloqueio com turno confirmado:** o bloqueio não mexe no turno já confirmado. A tela de bloquear avisa que o turno continua e mostra como cancelar. No iPhone está no #1705, desligado na versão da loja.
+
+### Fora dos três apps
+
+A verificação de identidade (envio de documento e selfie, e o selo) não existe em nenhuma das três plataformas. Não é falta de paridade.
+
+### Nome do arquivo do relatório
+
+Pelo Histórico, o arquivo se chama `frila-turnos-<de>_<até>`, em CSV ou PDF.
+
+### Não conferido
+
+O valor das chaves no servidor (com elas desligadas, parte das telas não aparece em nenhum dos dois) e a comparação lado a lado em aparelho.
