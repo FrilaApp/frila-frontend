@@ -443,9 +443,9 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [aVista], timeout: 5), .completed, "o começo do recado fica à vista: \(recado.frame)")
         capturar("bloqueio-depois-de-desbloquear-ax5", em: app)
         let deNovo = app.buttons["bloquear-de-novo"]
-        trazerParaATela(deNovo, em: app, tentativas: 20)
+        trazerAcimaDoRodape(deNovo, rodape: app.tabBars.firstMatch, em: app, tentativas: 20)
         capturar("bloqueio-bloquear-de-novo-ax5", em: app)
-        XCTAssertTrue(deNovo.isHittable)
+        XCTAssertTrue(deNovo.isHittable && deNovo.frame.maxY <= app.tabBars.firstMatch.frame.minY, "o botão fica ao alcance: \(deNovo.frame)")
         tocar(deNovo)
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: Espera.aparecer))
         capturar("bloqueio-de-novo-confirmacao-ax5", em: app)
