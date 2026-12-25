@@ -525,7 +525,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func meusEstabelecimentosConferidos() async throws -> ListaConferida<EstabelecimentoDaConta> {
-        try await listaConferida("meus_estabelecimentos") { (item: ContratoAPI.EstabelecimentoDaContaDTO) in item.dominio() }
+        try await lista("meus_estabelecimentos") { (item: ContratoAPI.EstabelecimentoDaContaDTO) in item.dominio() }
     }
 
     public func meuEstabelecimento(id: UUID) async throws -> Estabelecimento {
@@ -845,7 +845,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func meusTurnosConferidos() async throws -> ListaConferida<Turno> {
-        try await listaConferida("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
+        try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
     }
 
     public func turnosDaCasa(estabelecimentoID: UUID) async throws -> [Turno] {
@@ -853,7 +853,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func turnosDaCasaConferidos(estabelecimentoID: UUID) async throws -> ListaConferida<Turno> {
-        try await listaConferida("meus_turnos", params: ContratoAPI.ID("estabelecimento_id", estabelecimentoID)) {
+        try await lista("meus_turnos", params: ContratoAPI.ID("estabelecimento_id", estabelecimentoID)) {
             (item: ContratoAPI.TurnoDTO) in try item.dominio()
         }
     }
@@ -1285,10 +1285,13 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     private func lista<Item: Decodable, Dominio: Sendable>(
         _ nome: String, params: some Encodable = SemParametros(), converter: (Item) throws -> Dominio
     ) async throws -> [Dominio] {
-        try await listaConferida(nome, params: params, converter: converter).itens
+        let conferida: ListaConferida<Dominio> = try await lista(nome, params: params, converter: converter)
+        return conferida.itens
     }
 
-    private func listaConferida<Item: Decodable, Dominio: Sendable>(
+    /// A mesma leitura, dizendo quantos itens ficaram de fora. Chama-se `lista` também: é por esse nome, com a RPC escrita
+    /// no primeiro argumento, que o conferidor de contrato da CI sabe que o app a usa.
+    private func lista<Item: Decodable, Dominio: Sendable>(
         _ nome: String, params: some Encodable = SemParametros(), converter: (Item) throws -> Dominio
     ) async throws -> ListaConferida<Dominio> {
         let resposta: [ItemTolerante<Item>] = try await rpc(nome, params: params)
