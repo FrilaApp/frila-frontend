@@ -11,7 +11,8 @@ public struct TelaBloqueios: View {
     @State private var itemABloquearDeNovo: ItemBloqueio?
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
 
-    private static let topo = "topo-bloqueios"
+    private static let idDoRecado = "recado-desbloqueio"
+    private static let idDaFalha = "erro-bloqueios"
 
     public init(viewModel: BloqueiosViewModel) {
         _viewModel = State(initialValue: viewModel)
@@ -24,19 +25,22 @@ public struct TelaBloqueios: View {
     public var body: some View {
         ScrollViewReader { rolagem in
             conteudoRolavel
-                // O recado e a falha nascem no alto: quem desbloqueou no fim de uma lista longa precisa vê-los.
+                // O recado e a falha nascem acima da lista: quem desbloqueou no fim dela, ou com letra grande, não os veria.
                 .onChange(of: viewModel.desbloqueado?.id) { _, id in
-                    if id != nil { irAoTopo(rolagem) }
+                    if id != nil { mostrar(Self.idDoRecado, rolagem) }
                 }
                 .onChange(of: viewModel.mensagemErro) { _, erro in
-                    if erro != nil { irAoTopo(rolagem) }
+                    if erro != nil { mostrar(Self.idDaFalha, rolagem) }
                 }
         }
     }
 
-    private func irAoTopo(_ rolagem: ScrollViewProxy) {
-        withAnimation(FrilaMovimento.animacao(.default, reduzir: reduzirMovimento)) {
-            rolagem.scrollTo(Self.topo, anchor: .top)
+    private func mostrar(_ id: String, _ rolagem: ScrollViewProxy) {
+        Task { @MainActor in
+            await Task.yield()
+            withAnimation(FrilaMovimento.animacao(.default, reduzir: reduzirMovimento)) {
+                rolagem.scrollTo(id, anchor: .top)
+            }
         }
     }
 
@@ -44,7 +48,6 @@ public struct TelaBloqueios: View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
                 paragrafo(TextosBloqueios.explicacao, id: "bloqueios-explicacao")
-                    .id(Self.topo)
 
                 // Na lista do profissional: um estabelecimento que ele não bloqueou pode estar ali (T13).
                 if viewModel.itens.contains(where: { $0.alvo.tipo == .estabelecimento }) {
@@ -53,6 +56,7 @@ public struct TelaBloqueios: View {
 
                 if let item = viewModel.desbloqueado {
                     recado(item)
+                        .id(Self.idDoRecado)
                 }
 
                 if let aviso = viewModel.aviso {
@@ -61,7 +65,8 @@ public struct TelaBloqueios: View {
                 }
                 if let erro = viewModel.mensagemErro {
                     AvisoFrila(verbatim: erro, tom: .erro)
-                        .accessibilityIdentifier("erro-bloqueios")
+                        .accessibilityIdentifier(Self.idDaFalha)
+                        .id(Self.idDaFalha)
                 }
 
                 conteudo
@@ -120,7 +125,7 @@ public struct TelaBloqueios: View {
     private func recado(_ item: ItemBloqueio) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             AvisoFrila(verbatim: TextosBloqueios.foiDesbloqueado(item.nome), tom: .informativo)
-                .accessibilityIdentifier("recado-desbloqueio")
+                .accessibilityIdentifier(Self.idDoRecado)
             BotaoSecundario(verbatim: TextosBloqueios.bloquearDeNovo(item.nome)) {
                 itemABloquearDeNovo = item
             }

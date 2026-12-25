@@ -434,7 +434,13 @@ final class SegurancaUITests: XCTestCase {
         capturar("bloqueio-antes-de-desbloquear-ax5", em: app)
         XCTAssertTrue(app.alerts.buttons["Manter bloqueio"].isHittable, "manter o bloqueio fica ao alcance")
         tocar(app.alerts.buttons["confirmar-desbloqueio"].firstMatch)
-        XCTAssertTrue(app.descendants(matching: .any)["recado-desbloqueio"].waitForExistence(timeout: Espera.aparecer))
+        let recado = app.descendants(matching: .any)["recado-desbloqueio"].firstMatch
+        XCTAssertTrue(recado.waitForExistence(timeout: Espera.aparecer))
+        // A tela vai até o recado: o começo dele fica à vista, abaixo da barra, sem a pessoa procurar.
+        let barra = app.navigationBars.firstMatch.frame.maxY
+        let meio = app.windows.firstMatch.frame.midY
+        let aVista = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in recado.frame.minY >= barra - 1 && recado.frame.minY < meio }, object: recado)
+        XCTAssertEqual(XCTWaiter.wait(for: [aVista], timeout: 5), .completed, "o começo do recado fica à vista: \(recado.frame)")
         capturar("bloqueio-depois-de-desbloquear-ax5", em: app)
         let deNovo = app.buttons["bloquear-de-novo"]
         trazerParaATela(deNovo, em: app, tentativas: 20)
