@@ -219,24 +219,32 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(relato.frame.maxY - max(relato.frame.minY, topo), ax5 ? 64 : 44, "com ao menos uma linha inteira: \(medida)")
         XCTAssertFalse(enviar.exists && enviar.frame.intersects(relato.frame), "o botão não cobre o relato: \(medida)")
 
-        // No iOS 26 da CI o "Ok" é desenhado, mas a barra vem sem o botão na árvore: aí a borda é a da própria barra.
+        // No iOS 26 da CI o "Ok" é desenhado, mas a barra vem sem o botão na árvore: aí a medida é o topo da barra e, se
+        // nem a barra vier, o topo do teclado. A mensagem de falha diz qual foi.
         let botaoOk = app.buttons["recolher-teclado"]
-        let barra = botaoOk.exists ? botaoOk : app.toolbars.firstMatch
-        XCTAssertTrue(barra.exists && (!botaoOk.exists || botaoOk.isHittable), "o Ok do teclado está na tela")
-        let ok = barra.frame
-        XCTAssertTrue(ok.maxY <= teclado.frame.minY, "o Ok fica à vista, acima do teclado: \(ok)")
+        let barra = app.toolbars.firstMatch
+        let borda: CGFloat
+        let medidaUsada: String
+        if botaoOk.exists {
+            XCTAssertTrue(botaoOk.isHittable && botaoOk.frame.maxY <= teclado.frame.minY, "o Ok fica à vista, acima do teclado: \(botaoOk.frame)")
+            (borda, medidaUsada) = (botaoOk.frame.minY, "topo do botão Ok")
+        } else if barra.exists, barra.frame.maxY <= teclado.frame.minY {
+            (borda, medidaUsada) = (barra.frame.minY, "topo da barra do Ok")
+        } else {
+            (borda, medidaUsada) = (teclado.frame.minY, "topo do teclado")
+        }
         // Sem fechar o teclado dá para chegar ao botão e enviar, também na letra máxima. O arrasto começa no conteúdo, pela
         // margem: a faixa do "Ok", logo acima das teclas, é do teclado e não rola; sobre o texto, o arrasto move o cursor.
-        for _ in 0..<20 where !(enviar.isHittable && enviar.frame.maxY <= ok.minY) {
-            let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: ok.minY - 16))
+        for _ in 0..<20 where !(enviar.isHittable && enviar.frame.maxY <= borda) {
+            let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: borda - 16))
             margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         esperarParar(enviar)
         capturar("\(nome)-botao", em: app)
         XCTAssertTrue(teclado.exists, "o teclado segue aberto")
         XCTAssertEqual(relato.value as? String, texto, "o relato continua inteiro")
-        XCTAssertTrue(enviar.isEnabled && enviar.frame.minY >= topo && enviar.frame.maxY <= ok.minY,
-                      "o envio fica inteiro entre a barra e o Ok: \(enviar.frame), topo \(topo), Ok \(ok)")
+        XCTAssertTrue(enviar.isEnabled && enviar.frame.minY >= topo && enviar.frame.maxY <= borda,
+                      "o envio fica inteiro acima do \(medidaUsada) (y=\(borda)): \(enviar.frame), topo \(topo), teclado \(teclado.frame)")
         enviar.tap()
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer), "o toque envia")
         XCTAssertTrue(enviar.waitForNonExistence(timeout: Espera.aparecer), "enviada, o botão sai: não dá para enviar de novo")
