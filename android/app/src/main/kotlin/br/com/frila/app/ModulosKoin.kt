@@ -986,6 +986,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         BloqueiosViewModel(
             listar = confianca::listarBloqueios,
             desfazer = { tipo, id -> bloqueios.removendoAposSucesso(tipo, id) { confianca.desbloquear(tipo, id) } },
+            bloquear = { tipo, id -> bloqueios.registrandoAposSucesso(tipo, id) { confianca.bloquear(tipo, id) } },
         )
     }
     viewModel { (estabelecimentoId: String, profissionalId: String) ->

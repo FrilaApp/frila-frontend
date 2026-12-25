@@ -524,7 +524,7 @@ class AppNavegacaoLote2Test {
         esperarTag(ENTRADA_BLOQUEIOS)
         rule.onNodeWithTag(ENTRADA_BLOQUEIOS).performClick()
 
-        esperarTexto(TextosBloqueios.EXPLICACAO)
+        esperarTexto(TextosBloqueios.VAZIO_TITULO)
         rule.runOnIdle {
             assertEquals(Rotas.BLOQUEIOS, rotaAtual())
             assertTrue(bloqueiosLidos >= 1)

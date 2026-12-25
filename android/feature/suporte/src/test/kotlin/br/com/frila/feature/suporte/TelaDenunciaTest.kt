@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performTextInput
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
+import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.ProtocoloDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -57,6 +58,7 @@ class TelaDenunciaTest {
         turno: Boolean = false,
         chamada: Boolean = false,
         comFoto: Boolean = false,
+        alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
     ): Chamadas {
         rule.setContent {
             var estado by mutableStateOf(inicial)
@@ -75,6 +77,7 @@ class TelaDenunciaTest {
                     aoConfirmarBloqueio = { chamadas.confirmouBloqueio++; estado = estado.copy(dialogoBloqueioAberto = false) },
                     aoFechar = { chamadas.fechou++ },
                     aoLigar = { chamadas.ligacoes += it },
+                    alvoTipo = alvoTipo,
                 )
             }
         }
@@ -286,5 +289,14 @@ class TelaDenunciaTest {
         montar(EstadoDenuncia(erroBloqueio = TextosSuporte.ERRO_GENERICO))
 
         rule.onNodeWithText(TextosSuporte.ERRO_GENERICO).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aoDenunciarEstabelecimentoOBloqueioMostraOTextoDaEquipe() {
+        montar(alvoTipo = TipoDeAlvo.ESTABELECIMENTO)
+
+        rule.onNodeWithText(TextosSuporte.BLOQUEAR).performScrollTo().performClick()
+
+        rule.onNodeWithText(TextosSuporte.BLOQUEIO_EFEITO_ESTABELECIMENTO).assertIsDisplayed()
     }
 }

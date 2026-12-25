@@ -1,6 +1,7 @@
 package br.com.frila.feature.suporte
 
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
+import br.com.frila.core.dominio.modelo.TipoDeAlvo
 
 /** Textos em português brasileiro (paridade com `TextosDaSeguranca.swift`). */
 object TextosSuporte {
@@ -44,6 +45,14 @@ object TextosSuporte {
     const val BLOQUEIO_EFEITO =
         "Vocês não voltam a se cruzar em notificações, listas ou candidaturas. " +
             "O bloqueio vale para todo o estabelecimento e você pode desfazer quando quiser no seu perfil."
+    /** T13 (profissional, estabelecimento): texto exato de `frila-docs/design/o-que-nao-pode-sumir-das-telas.md`. */
+    const val BLOQUEIO_EFEITO_ESTABELECIMENTO =
+        "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. " +
+            "Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. " +
+            "Você pode desfazer quando quiser no seu perfil."
+
+    fun efeitoBloqueio(alvoTipo: TipoDeAlvo): String =
+        if (alvoTipo == TipoDeAlvo.ESTABELECIMENTO) BLOQUEIO_EFEITO_ESTABELECIMENTO else BLOQUEIO_EFEITO
     const val CANCELAR = "Cancelar"
     const val INDISPONIVEL = "Perfil indisponível"
     const val ERRO_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
