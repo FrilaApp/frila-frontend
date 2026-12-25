@@ -229,7 +229,7 @@ fun ConteudoCandidatosDaVaga(
                 verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
             ) {
                 Text(
-                    text = if (estado.ultimaPosicao) {
+                    text = if (estado.ultimaPosicao && estado.candidatos.any { it.candidaturaId != candidato.candidaturaId }) {
                         TextosCandidatosDaVaga.AVISO_DA_ULTIMA_POSICAO.format(nome)
                     } else {
                         TextosCandidatosDaVaga.AVISO_DA_ESCOLHA.format(nome)

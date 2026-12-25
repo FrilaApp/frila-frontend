@@ -257,6 +257,22 @@ class TelaCandidatosDaVagaTest {
     }
 
     @Test
+    fun `na ultima posicao com um so candidato, a pergunta nao fala de outros`() {
+        montar(estado(lista = EstadoDosCandidatos.Carregados(listOf(ana))) { copy(emConfirmacao = ana, posicoesAbertas = 1) })
+
+        rule.onNodeWithText("Você vai confirmar Ana nesta vaga.").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount("outros candidatos"))
+    }
+
+    @Test
+    fun `a folha da pergunta fecha em portugues no leitor de tela`() {
+        montar(estado { copy(emConfirmacao = ana, posicoesAbertas = 1) })
+
+        assertEquals(0, rule.onAllNodes(hasContentDescription("Close sheet")).fetchSemanticsNodes().size)
+        rule.onNode(hasContentDescription("Fechar")).assertExists()
+    }
+
+    @Test
     fun `lista vazia nao afirma que ninguem se candidatou`() {
         // Vale para a vaga reaberta depois de confirmar quem havia: sem resultado na tela, mas houve candidato.
         montar(estado(lista = EstadoDosCandidatos.Vazio))

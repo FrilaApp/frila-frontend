@@ -441,7 +441,12 @@ class TelaMeusTurnosTest {
             compose.onNodeWithText("Fazer check-in").performScrollTo().performClick()
             compose.waitForIdle()
 
-            // C0-7: o toque pede a permissão ao sistema uma vez; só a recusa leva ao diálogo das Configurações.
+            // Explica a localização antes do pedido do sistema; ao confirmar, pede uma vez e a recusa leva às Configurações.
+            assertEquals(0, pedidos)
+            compose.onNodeWithText(TextosCheckin.EXPLICACAO_LOCALIZACAO).assertIsDisplayed()
+            compose.onNodeWithText(TextosCheckin.BOTAO_CONTINUAR_EXPLICACAO_LOCALIZACAO).performClick()
+            compose.waitForIdle()
+
             assertEquals(1, pedidos)
             compose.onNodeWithText("Permissão de localização").assertIsDisplayed()
             compose.onNodeWithText("Abrir configurações").assertIsDisplayed().assertHasClickAction()
@@ -516,6 +521,9 @@ class TelaMeusTurnosTest {
             }
             compose.waitForIdle()
             compose.onNodeWithText("Fazer check-in").performScrollTo().performClick()
+            compose.waitForIdle()
+
+            compose.onNodeWithText(TextosCheckin.BOTAO_CONTINUAR_EXPLICACAO_LOCALIZACAO).performClick()
             compose.waitForIdle()
 
             compose.onNodeWithText("Continuar manual").performClick()

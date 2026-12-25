@@ -20,6 +20,20 @@ struct RegrasDeVagaEmMemoriaTests {
     private static let hora: TimeInterval = 3_600
     private let agora = Date(timeIntervalSince1970: 1_800_000_000)
 
+    /// Os testes de tela que abrem "hoje às 18h" rodam a qualquer hora: à noite a vaga já teria começado.
+    @Test("A vaga de hoje às 18h segue aberta a qualquer hora do dia", arguments: [1, 12, 17, 18, 19, 23])
+    func vagaDeHojeAs18hAQualquerHora(hora: Int) async throws {
+        var calendario = Calendar(identifier: .gregorian)
+        calendario.timeZone = FormatadorFrila.fuso
+        let agora = try #require(calendario.date(bySettingHour: hora, minute: 30, second: 0, of: Date(timeIntervalSince1970: 1_800_000_000)))
+        let api = ApiClienteEmMemoria.pelosArgumentos(["-FRILA_SCENARIO", "success", "-FRILA_HORARIO_VAGA", "hoje-18h"], agora: agora)
+        let naLista = try #require(try await api.vagasAbertas(.todas).first)
+        let vaga = try await api.detalheDaVaga(id: naLista.id)
+        #expect(vaga.posicoesAbertas > 0)
+        #expect(calendario.isDate(vaga.periodo.inicio, inSameDayAs: agora))
+        #expect(calendario.component(.hour, from: vaga.periodo.inicio) == 18)
+    }
+
     /// Publica, pela casa da fixture, uma vaga que começa `horas` depois do relógio.
     private func publicar(
         _ api: ApiClienteEmMemoria, emHoras horas: Double, relogio: RelogioDeTeste, modo: ModoPreenchimento = .urgencia,

@@ -161,6 +161,11 @@ class CheckinViewModelTest {
         val viewModel = criarViewModel(provedor, servicoQueGrava(corpos))
 
         viewModel.registrarChegadaDeNovo().join()
+        assertTrue(viewModel.estado.value.explicarLocalizacao)
+        assertTrue(!viewModel.estado.value.pedirPermissao)
+
+        viewModel.confirmarExplicacaoDeLocalizacao()
+        assertTrue(!viewModel.estado.value.explicarLocalizacao)
         assertTrue(viewModel.estado.value.pedirPermissao)
 
         viewModel.respostaDaPermissao(concedida = false).join()
@@ -441,7 +446,7 @@ class CheckinViewModelTest {
     }
 
     @Test
-    fun `sem permissao, o 1o toque pede a permissao do sistema, sem dialogo e sem chamar a API (C0-7)`() = runBlocking {
+    fun `sem permissao, o 1o toque explica a localizacao antes de pedir ao sistema e nao chama a API (C0-7)`() = runBlocking {
         val provedor = mockk<ProvedorDeLocalizacao>()
         every { provedor.temPermissaoDeLocalizacao() } returns false
         val corpos = mutableListOf<String>()
@@ -449,10 +454,15 @@ class CheckinViewModelTest {
 
         viewModel.fazerCheckin().join()
 
-        assertTrue(viewModel.estado.value.pedirPermissao)
+        assertTrue(viewModel.estado.value.explicarLocalizacao)
+        assertTrue(!viewModel.estado.value.pedirPermissao)
         assertEquals(null, viewModel.estado.value.dialogoDefensivo)
         assertEquals(StatusCheckin.OCIOSO, viewModel.estado.value.status)
         assertTrue(corpos.isEmpty(), "a API não deveria ser chamada antes da resposta da permissão")
+
+        viewModel.confirmarExplicacaoDeLocalizacao()
+        assertTrue(!viewModel.estado.value.explicarLocalizacao)
+        assertTrue(viewModel.estado.value.pedirPermissao)
         // A tela abre o pedido do sistema uma vez só.
         viewModel.pedidoDePermissaoAberto()
         assertTrue(!viewModel.estado.value.pedirPermissao)
@@ -465,10 +475,12 @@ class CheckinViewModelTest {
         val corpos = mutableListOf<String>()
         val viewModel = criarViewModel(provedor, servicoQueGrava(corpos))
         viewModel.fazerCheckin().join()
+        viewModel.confirmarExplicacaoDeLocalizacao()
 
         viewModel.respostaDaPermissao(concedida = false).join()
 
         assertEquals(DialogoDefensivoLocalizacao.PERMISSAO_NEGADA, viewModel.estado.value.dialogoDefensivo)
+        assertTrue(!viewModel.estado.value.explicarLocalizacao)
         assertTrue(!viewModel.estado.value.pedirPermissao)
         assertEquals(StatusCheckin.OCIOSO, viewModel.estado.value.status)
         assertTrue(corpos.isEmpty(), "a API não deveria ser chamada sem permissão de localização")
@@ -477,6 +489,7 @@ class CheckinViewModelTest {
         viewModel.dispensarDialogoDefensivo()
         viewModel.fazerCheckin().join()
         assertEquals(DialogoDefensivoLocalizacao.PERMISSAO_NEGADA, viewModel.estado.value.dialogoDefensivo)
+        assertTrue(!viewModel.estado.value.explicarLocalizacao)
         assertTrue(!viewModel.estado.value.pedirPermissao)
     }
 
@@ -489,6 +502,8 @@ class CheckinViewModelTest {
         val corpos = mutableListOf<String>()
         val viewModel = criarViewModel(provedor, servicoQueGrava(corpos, resultadoJson("geolocalizado", "verificado", distanciaM = "111")))
         viewModel.fazerCheckin().join()
+        assertTrue(viewModel.estado.value.explicarLocalizacao)
+        viewModel.confirmarExplicacaoDeLocalizacao()
         assertTrue(viewModel.estado.value.pedirPermissao)
 
         viewModel.respostaDaPermissao(concedida = true).join()

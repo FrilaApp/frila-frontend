@@ -38,7 +38,11 @@ class AcoesDeSegurancaTest {
         var cancelarBloqueio = 0
     }
 
-    private fun montar(estado: EstadoBloqueioDeAlvo = EstadoBloqueioDeAlvo(), rotulo: String = TextosSuporte.BLOQUEADO): Eventos {
+    private fun montar(
+        estado: EstadoBloqueioDeAlvo = EstadoBloqueioDeAlvo(),
+        rotulo: String = TextosSuporte.BLOQUEADO,
+        alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
+    ): Eventos {
         val eventos = Eventos()
         rule.setContent {
             FrilaTheme {
@@ -50,6 +54,7 @@ class AcoesDeSegurancaTest {
                     aoConfirmarBloqueio = { eventos.confirmarBloqueio++ },
                     aoCancelarBloqueio = { eventos.cancelarBloqueio++ },
                     rotuloBloqueado = rotulo,
+                    alvoTipo = alvoTipo,
                 )
             }
         }
@@ -145,5 +150,16 @@ class AcoesDeSegurancaTest {
 
         assertEquals(listOf("estabelecimento" to "casa-9"), pedidos)
         rule.onNodeWithText("Você bloqueou este estabelecimento").assertIsDisplayed()
+    }
+
+    @Test
+    fun `para estabelecimento, o dialogo mostra o efeito da equipe e de outros estabelecimentos`() {
+        montar(EstadoBloqueioDeAlvo(dialogoAberto = true), alvoTipo = TipoDeAlvo.ESTABELECIMENTO)
+
+        rule.onNodeWithText(
+            "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. " +
+                "Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. " +
+                "Você pode desfazer quando quiser no seu perfil.",
+        ).assertIsDisplayed()
     }
 }

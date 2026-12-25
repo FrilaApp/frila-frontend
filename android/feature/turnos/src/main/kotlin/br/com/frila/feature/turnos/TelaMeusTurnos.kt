@@ -636,6 +636,11 @@ object TextosCheckin {
     const val BOTAO_FAZER_CHECKIN = "Fazer check-in"
     const val BOTAO_TENTAR_NOVAMENTE = "Tentar novamente"
     const val ERRO_PADRAO = "Não foi possível registrar o check-in."
+    const val TITULO_EXPLICACAO_LOCALIZACAO = "Localização para o check-in"
+    const val EXPLICACAO_LOCALIZACAO =
+        "Usamos sua localização só neste momento, para medir a distância até o endereço da vaga. Só a distância é enviada."
+    const val BOTAO_CONTINUAR_EXPLICACAO_LOCALIZACAO = "Continuar"
+    const val BOTAO_AGORA_NAO = "Agora não"
 }
 
 /** Fina ou aproximada: o Android deixa a pessoa escolher, e a aproximada cai na regra dos 100 m. */
@@ -686,6 +691,28 @@ private fun SecaoDeCheckin(
                 lancadorDePermissao.launch(PERMISSOES_DE_LOCALIZACAO)
             }
         }
+    }
+
+    if (estado.explicarLocalizacao) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dispensarExplicacaoDeLocalizacao() },
+            title = { Text(TextosCheckin.TITULO_EXPLICACAO_LOCALIZACAO, modifier = Modifier.semantics { heading() }) },
+            text = { Text(TextosCheckin.EXPLICACAO_LOCALIZACAO, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) },
+            confirmButton = {
+                BotoesDoDialogo {
+                    BotaoPrimario(
+                        texto = TextosCheckin.BOTAO_CONTINUAR_EXPLICACAO_LOCALIZACAO,
+                        aoClicar = { viewModel.confirmarExplicacaoDeLocalizacao() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    BotaoSecundario(
+                        texto = TextosCheckin.BOTAO_AGORA_NAO,
+                        aoClicar = { viewModel.dispensarExplicacaoDeLocalizacao() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+        )
     }
 
     estado.dialogoDefensivo?.let { dialogo ->

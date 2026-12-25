@@ -1046,7 +1046,30 @@ fun AppNavegacao(
                     }
                     val bloqueadosDaSessao = alvosBloqueadosDaSessao()
                     val estadoFeed = feedAnterior?.estado?.collectAsStateWithLifecycle()?.value
-                    val vaga: VagaAbertaDto? = estadoFeed?.let { feedAnterior.encontrarVagaPorId(vagaId) }
+                    // Mantém a vaga inicial na entrada: getStateFlow acompanha a escrita no savedStateHandle se o feed a remover depois.
+                    val jsonVagaSalva by entrada.savedStateHandle.getStateFlow<String?>(CHAVE_VAGA_SALVA, null)
+                        .collectAsStateWithLifecycle()
+                    val vagaSalva = remember(jsonVagaSalva) {
+                        jsonVagaSalva?.let {
+                            runCatching { ClienteSupabase.jsonFrila.decodeFromString(VagaAbertaDto.serializer(), it) }.getOrNull()
+                        }
+                    }
+                    val vagaDaLista = estadoFeed?.let { feedAnterior.encontrarVagaPorId(vagaId) }
+                    if (vagaSalva == null && vagaDaLista != null) {
+                        entrada.savedStateHandle[CHAVE_VAGA_SALVA] =
+                            ClienteSupabase.jsonFrila.encodeToString(VagaAbertaDto.serializer(), vagaDaLista)
+                    }
+                    val vaga: VagaAbertaDto? = vagaSalva ?: vagaDaLista
+                    val aoVerMeuTurnoNoDetalhe: (String?) -> Unit = { turnoId ->
+                        if (!turnoId.isNullOrBlank()) {
+                            navController.navigate(Rotas.turnoAviso(turnoId))
+                        } else {
+                            navController.navigate(Rotas.MEUS_TURNOS) {
+                                popUpTo(Rotas.FEED) { saveState = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
 
                     if (vaga != null && bloqueadosDaSessao.bloqueia(vaga.estabelecimento)) {
                         // A casa foi bloqueada com a vaga da lista aberta: a mesma troca do detalhe aberto pelo id, logo abaixo.
@@ -1056,8 +1079,9 @@ fun AppNavegacao(
                         )
                     } else if (vaga != null) {
                         val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(vaga) })
+                        AoVoltarAInternet(statusConectividade) { viewModel.relerSeFaltou() }
                         Column {
-                            if (estadoFeed.emCache) Text(
+                            if (estadoFeed?.emCache == true) Text(
                                 "Disponibilidade não confirmada. Conecte-se e atualize o feed antes de se candidatar.",
                                 modifier = Modifier.padding(16.dp),
                             )
@@ -1083,6 +1107,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                aoVerMeuTurno = aoVerMeuTurnoNoDetalhe,
                                 acoesDeSeguranca = { SegurancaDaCasa(vaga.estabelecimento, "vaga-$vagaId", navController) },
                             )
                         }
@@ -1116,6 +1141,7 @@ fun AppNavegacao(
                                 )
                             } else {
                             val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(detalhe.paraVagaAberta(), detalhe) })
+                            AoVoltarAInternet(statusConectividade) { viewModel.relerSeFaltou() }
                             TelaDetalheVaga(
                                 viewModel = viewModel,
                                 aoVoltar = voltarDoDetalhe,
@@ -1138,6 +1164,7 @@ fun AppNavegacao(
                                 aoNavegarParaFuncaoIncompativel = { vagaRecusada ->
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
+                                aoVerMeuTurno = aoVerMeuTurnoNoDetalhe,
                                 acoesDeSeguranca = { SegurancaDaCasa(detalhe.estabelecimento, "vaga-$vagaId", navController) },
                             )
                             }
@@ -2379,6 +2406,21 @@ private fun duracaoDaVagaEmMinutos(inicio: Instant?, fim: Instant?): Long {
 }
 
 private const val CHAVE_VAGA_SALVA = "vaga_aberta_json"
+
+/** Chama [aoVoltar] na passagem de "sem conexão" para "conectado", só enquanto a tela está aberta. */
+@Composable
+private fun AoVoltarAInternet(status: StatusConectividade, aoVoltar: () -> Unit) {
+    val acao by rememberUpdatedState(aoVoltar)
+    var estavaSemConexao by remember { mutableStateOf(status == StatusConectividade.SEM_CONEXAO) }
+    LaunchedEffect(status) {
+        if (status == StatusConectividade.SEM_CONEXAO) {
+            estavaSemConexao = true
+        } else if (estavaSemConexao) {
+            estavaSemConexao = false
+            acao()
+        }
+    }
+}
 
 /**
  * Navega para uma rota de desfecho do detalhe levando a [VagaAbertaDto] serializada no `SavedStateHandle`

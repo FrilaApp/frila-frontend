@@ -108,7 +108,7 @@ class CheckinViewModel(
                     if (permissaoJaPedida) {
                         it.copy(status = StatusCheckin.OCIOSO, dialogoDefensivo = DialogoDefensivoLocalizacao.PERMISSAO_NEGADA)
                     } else {
-                        it.copy(status = StatusCheckin.OCIOSO, pedirPermissao = true)
+                        it.copy(status = StatusCheckin.OCIOSO, explicarLocalizacao = true)
                     }
                 }
                 return@launch
@@ -233,6 +233,17 @@ class CheckinViewModel(
         else -> TextosCheckoutECodigo.CHECKOUT_ERRO_PADRAO
     }
 
+    /** A pessoa leu a explicação prévia e escolheu continuar: agora a tela abre o pedido do sistema. */
+    fun confirmarExplicacaoDeLocalizacao() {
+        _estado.update { it.copy(explicarLocalizacao = false, pedirPermissao = true) }
+    }
+
+    /** A pessoa fechou a explicação prévia sem pedir permissão ao sistema. */
+    fun dispensarExplicacaoDeLocalizacao() {
+        permissaoParaANovaChegada = false
+        _estado.update { it.copy(explicarLocalizacao = false) }
+    }
+
     /** A tela abriu o pedido de permissão do sistema: não abre de novo a cada recomposição. */
     fun pedidoDePermissaoAberto() {
         _estado.update { it.copy(pedirPermissao = false) }
@@ -295,7 +306,7 @@ class CheckinViewModel(
         return escopoDeTrabalho.launch {
             if (!provedorDeLocalizacao.temPermissaoDeLocalizacao() && !permissaoJaPedida) {
                 permissaoParaANovaChegada = true
-                _estado.update { it.copy(registrandoDeNovo = false, pedirPermissao = true) }
+                _estado.update { it.copy(registrandoDeNovo = false, explicarLocalizacao = true) }
                 return@launch
             }
             try {

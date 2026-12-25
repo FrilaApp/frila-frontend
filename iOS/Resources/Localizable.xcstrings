@@ -1,6 +1,127 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Chamar %@ para esta vaga?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chamar %@ para esta vaga?"
+          }
+        }
+      }
+    },
+    "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga."
+          }
+        }
+      }
+    },
+    "Ninguém confirmado": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguém confirmado"
+          }
+        }
+      }
+    },
+    "Ninguém da equipe de confiança para esta vaga": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguém da equipe de confiança para esta vaga"
+          }
+        }
+      }
+    },
+    "Não foi possível carregar a equipe de confiança. Tente novamente.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar a equipe de confiança. Tente novamente."
+          }
+        }
+      }
+    },
+    "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os outros profissionais não veem esta vaga: ela só existe para quem você chama."
+          }
+        }
+      }
+    },
+    "Para outros profissionais verem a vaga, use Publicar para todos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para outros profissionais verem a vaga, use Publicar para todos."
+          }
+        }
+      }
+    },
+    "Publicar para todos?": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publicar para todos?"
+          }
+        }
+      }
+    },
+    "A vaga vai para todos os profissionais, e as chamadas abertas se encerram.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A vaga vai para todos os profissionais, e as chamadas abertas se encerram."
+          }
+        }
+      }
+    },
+    "Quem aceitou a chamada saiu do turno": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quem aceitou a chamada saiu do turno"
+          }
+        }
+      }
+    },
+    "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As cópias de segurança são cifradas. Seus dados saem do armazenamento externo em 14 dias e, do computador da equipe, quando as cópias que ainda os têm forem trocadas pelas mais novas."
+          }
+        }
+      }
+    },
     "Documento inválido. Confira o CPF ou CNPJ informado.": {
       "localizations": {
         "pt-BR": {
@@ -11,12 +132,100 @@
         }
       }
     },
+    "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas antes desta confirmação.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas antes desta confirmação."
+          }
+        }
+      }
+    },
+    "Não deu para confirmar se a sua conta foi excluída. Espere um minuto e tente de novo: se ela já tiver sido excluída, você volta para a tela de entrada.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não deu para confirmar se a sua conta foi excluída. Espere um minuto e tente de novo: se ela já tiver sido excluída, você volta para a tela de entrada."
+          }
+        }
+      }
+    },
+    "Sua conta foi excluída.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua conta foi excluída."
+          }
+        }
+      }
+    },
+    "Turnos cancelados: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turnos cancelados: %lld."
+          }
+        }
+      }
+    },
+    "Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade."
+          }
+        }
+      }
+    },
+    "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas acima.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta ação é irreversível. O que é apagado, o que fica e o cancelamento de turnos seguem as condições informadas acima."
+          }
+        }
+      }
+    },
     "Informe seu documento": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Informe seu documento"
+          }
+        }
+      }
+    },
+    "Os turnos futuros do profissional são cancelados, sem contar como falta. Para quem contrata, as vagas abertas e os turnos futuros são cancelados quando a conta é a única com acesso ao estabelecimento. Turnos em andamento seguem até o fim.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os turnos futuros do profissional são cancelados, sem contar como falta. Para quem contrata, as vagas abertas e os turnos futuros são cancelados quando a conta é a única com acesso ao estabelecimento. Turnos em andamento seguem até o fim."
+          }
+        }
+      }
+    },
+    "Os turnos futuros do profissional são cancelados sem contar como falta. Para contratantes, o cancelamento ocorre quando a conta é o único membro do estabelecimento. Turnos em andamento seguem até o fim.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os turnos futuros do profissional são cancelados sem contar como falta. Para contratantes, o cancelamento ocorre quando a conta é o único membro do estabelecimento. Turnos em andamento seguem até o fim."
           }
         }
       }
@@ -1040,6 +1249,17 @@
         }
       }
     },
+    "A avaliação libera em %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A avaliação libera em %@"
+          }
+        }
+      }
+    },
     "A avaliação libera às %@": {
       "localizations": {
         "pt-BR": {
@@ -1210,12 +1430,43 @@
         }
       }
     },
+    "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple."
+          }
+        }
+      }
+    },
     "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple. Fechar essa janela não cancela a exclusão.": {
+      "extractionState": "manual",
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "A Apple vai pedir sua confirmação para o Frila retirar o acesso à sua conta Apple. Fechar essa janela não cancela a exclusão."
+          }
+        }
+      }
+    },
+    "A janela da Apple foi fechada e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A janela da Apple foi fechada e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple."
+          }
+        }
+      }
+    },
+    "A Apple não confirmou o pedido e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Apple não confirmou o pedido e a sua conta não foi excluída. Tente de novo para desligar o Frila da sua Conta Apple. Se excluir mesmo assim, o Frila pode continuar na lista do Iniciar sessão com a Apple. Para tirar: Ajustes, seu nome, Iniciar sessão com a Apple."
           }
         }
       }
@@ -6223,6 +6474,16 @@
         }
       }
     },
+    "Excluir mesmo assim": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluir mesmo assim"
+          }
+        }
+      }
+    },
     "Excluir minha conta definitivamente": {
       "extractionState": "stale",
       "localizations": {
@@ -7985,13 +8246,13 @@
         }
       }
     },
-    "Nenhum pagamento é feito por fora. O valor combinado é o valor pago no aplicativo.": {
+    "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.": {
       "extractionState": "manual",
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nenhum pagamento é feito por fora. O valor combinado é o valor pago no aplicativo."
+            "value": "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor."
           }
         }
       }
@@ -12459,6 +12720,17 @@
         }
       }
     },
+    "Seu acesso e seu e-mail são apagados na hora, e seu nome vira \"Conta encerrada\". Depois de 15 dias, na rotina diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns registros ficam: veja a seção 6 da Política de Privacidade.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu acesso e seu e-mail são apagados na hora, e seu nome vira \"Conta encerrada\". Depois de 15 dias, na rotina diária seguinte, saem a foto e o resto do perfil. Turnos, avaliações, dados do estabelecimento e alguns registros ficam: veja a seção 6 da Política de Privacidade."
+          }
+        }
+      }
+    },
     "Seu histórico": {
       "localizations": {
         "pt-BR": {
@@ -14664,6 +14936,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Você vai confirmar %@ nesta vaga. É a última posição: os outros candidatos serão avisados de que não foram escolhidos."
+          }
+        }
+      }
+    },
+    "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou retire os outros membros e tente de novo. Se não conseguir, escreva para %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você é o único administrador de um estabelecimento com outros membros. Torne outra pessoa administradora ou retire os outros membros e tente de novo. Se não conseguir, escreva para %@."
           }
         }
       }

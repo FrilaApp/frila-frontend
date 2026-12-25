@@ -33,6 +33,8 @@ data class EstadoCheckin(
     val mensagemErro: String? = null,
     val comprovante: ComprovanteCheckin? = null,
     val dialogoDefensivo: DialogoDefensivoLocalizacao? = null,
+    /** Explica o uso da localização antes do pedido do sistema, só quando a permissão ainda não foi dada. */
+    val explicarLocalizacao: Boolean = false,
     /** C0-7: a tela abre o pedido de permissão do sistema (o diálogo das Configurações só vem depois da recusa). */
     val pedirPermissao: Boolean = false,
     /** A6.2: o que ficou na fila, para a tela dizer o horário do toque (`status`/`checkout` valem `NA_FILA`). */
