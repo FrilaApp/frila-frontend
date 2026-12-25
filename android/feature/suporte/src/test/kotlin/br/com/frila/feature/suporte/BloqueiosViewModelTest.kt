@@ -768,4 +768,50 @@ class BloqueiosViewModelTest {
                 liberarBloquear.complete(Unit)
             }
         }
+
+    @Test
+    fun `cancelar desbloquear ou bloquearDeNovo durante o envio nao deixa a acao presa`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        var listaAtual = listOf(barA)
+        val enviosBloqueio = CompletableDeferred<Unit>()
+        val enviosDesbloqueio = CompletableDeferred<Unit>()
+        var desfez = false
+        val vm = BloqueiosViewModel(
+            listar = { listaAtual },
+            desfazer = { t, id ->
+                if (!desfez) {
+                    enviosDesbloqueio.await()
+                }
+                listaAtual = emptyList()
+                BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+            },
+            bloquear = { t, id ->
+                enviosBloqueio.await()
+                BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+            },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        try {
+            vm.carregar().join()
+
+            val jobDesbloquear = vm.desbloquear(barA)
+            assertEquals("estabelecimento:b1", vm.estado.value.desbloqueando)
+            jobDesbloquear.cancel()
+            jobDesbloquear.join()
+            assertNull(vm.estado.value.desbloqueando)
+
+            desfez = true
+            vm.desbloquear(barA).join()
+            assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+
+            val jobBloquear = vm.bloquearDeNovo()
+            assertEquals(true, vm.estado.value.bloqueandoDeNovo)
+            jobBloquear.cancel()
+            jobBloquear.join()
+            assertFalse(vm.estado.value.bloqueandoDeNovo)
+        } finally {
+            enviosDesbloqueio.complete(Unit)
+            enviosBloqueio.complete(Unit)
+        }
+    }
 }

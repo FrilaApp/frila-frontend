@@ -174,48 +174,50 @@ class BloqueiosViewModel(
         }
         return escopoDeTrabalho.launch {
             try {
-                desfazer(item.alvoTipo, item.alvoId)
-            } catch (erro: CancellationException) {
-                throw erro
-            } catch (erro: Exception) {
-                val mensagem = mensagemAoDesbloquear(erro)
-                _estado.update { it.copy(desbloqueando = null, mensagemErro = mensagem) }
-                return@launch
-            }
-            // O servidor aceitou desfazer: nenhum item da lista velha recebe confirmação de que continua bloqueado até nova lista chegar.
-            duvidaDesdeLeitura = leitura
-            var numero = 0
-            try {
-                val (n, restantes) = lerListaComNumero()
-                numero = n
-                if (leituraAtual(n)) {
-                    val aindaPresente = restantes.any { chaveDoBloqueio(it) == chave }
-                    if (aindaPresente) {
-                        duvidaDesdeLeitura = n
-                    } else {
-                        resolverDuvidaDaLista(n)
-                    }
-                    _estado.update { tela ->
-                        tela.copy(
-                            desbloqueando = null,
-                            estado = estadoDe(restantes),
-                            desbloqueadoRecente = item.takeIf { !aindaPresente && it.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave },
-                            bloqueioDeNovoEmDuvida = false,
-                            mensagemErro = if (aindaPresente) TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO else null,
-                        )
-                    }
+                try {
+                    desfazer(item.alvoTipo, item.alvoId)
+                } catch (erro: CancellationException) {
+                    throw erro
+                } catch (erro: Exception) {
+                    val mensagem = mensagemAoDesbloquear(erro)
+                    _estado.update { it.copy(desbloqueando = null, mensagemErro = mensagem) }
+                    return@launch
                 }
-            } catch (erro: CancellationException) {
-                throw erro
-            } catch (_: Exception) {
-                if (numero == 0 || leituraAtual(numero)) {
-                    _estado.update {
-                        it.copy(
-                            desbloqueando = null,
-                            desbloqueadoRecente = null,
-                            bloqueioDeNovoEmDuvida = false,
-                            mensagemErro = TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO,
-                        )
+                // O servidor aceitou desfazer: nenhum item da lista velha recebe confirmação de que continua bloqueado até nova lista chegar.
+                duvidaDesdeLeitura = leitura
+                var numero = 0
+                try {
+                    val (n, restantes) = lerListaComNumero()
+                    numero = n
+                    if (leituraAtual(n)) {
+                        val aindaPresente = restantes.any { chaveDoBloqueio(it) == chave }
+                        if (aindaPresente) {
+                            duvidaDesdeLeitura = n
+                        } else {
+                            resolverDuvidaDaLista(n)
+                        }
+                        _estado.update { tela ->
+                            tela.copy(
+                                desbloqueando = null,
+                                estado = estadoDe(restantes),
+                                desbloqueadoRecente = item.takeIf { !aindaPresente && it.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave },
+                                bloqueioDeNovoEmDuvida = false,
+                                mensagemErro = if (aindaPresente) TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO else null,
+                            )
+                        }
+                    }
+                } catch (erro: CancellationException) {
+                    throw erro
+                } catch (_: Exception) {
+                    if (numero == 0 || leituraAtual(numero)) {
+                        _estado.update {
+                            it.copy(
+                                desbloqueando = null,
+                                desbloqueadoRecente = null,
+                                bloqueioDeNovoEmDuvida = false,
+                                mensagemErro = TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO,
+                            )
+                        }
                     }
                 }
             } finally {
@@ -236,47 +238,49 @@ class BloqueiosViewModel(
         _estado.update { it.copy(bloqueandoDeNovo = true, mensagemErro = null) }
         return escopoDeTrabalho.launch {
             try {
-                acaoBloquear(item.alvoTipo, item.alvoId)
-            } catch (erro: CancellationException) {
-                throw erro
-            } catch (erro: Exception) {
-                val (mensagem, emDuvida) = mensagemAoBloquear(erro, _estado.value.bloqueioDeNovoEmDuvida)
-                _estado.update {
-                    it.copy(
-                        bloqueandoDeNovo = false,
-                        bloqueioDeNovoEmDuvida = emDuvida,
-                        mensagemErro = mensagem,
-                    )
-                }
-                return@launch
-            }
-            var numero = 0
-            try {
-                val (n, itens) = lerListaComNumero()
-                numero = n
-                if (leituraAtual(n)) {
-                    resolverDuvidaDaLista(n)
-                    val presente = itens.any { chaveDoBloqueio(it) == chave }
+                try {
+                    acaoBloquear(item.alvoTipo, item.alvoId)
+                } catch (erro: CancellationException) {
+                    throw erro
+                } catch (erro: Exception) {
+                    val (mensagem, emDuvida) = mensagemAoBloquear(erro, _estado.value.bloqueioDeNovoEmDuvida)
                     _estado.update {
                         it.copy(
                             bloqueandoDeNovo = false,
-                            desbloqueadoRecente = if (presente) null else item,
-                            bloqueioDeNovoEmDuvida = !presente,
-                            estado = estadoDe(itens),
-                            mensagemErro = if (presente) null else TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO,
+                            bloqueioDeNovoEmDuvida = emDuvida,
+                            mensagemErro = mensagem,
                         )
                     }
+                    return@launch
                 }
-            } catch (erro: CancellationException) {
-                throw erro
-            } catch (_: Exception) {
-                if (numero == 0 || leituraAtual(numero)) {
-                    _estado.update {
-                        it.copy(
-                            bloqueandoDeNovo = false,
-                            bloqueioDeNovoEmDuvida = true,
-                            mensagemErro = TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO,
-                        )
+                var numero = 0
+                try {
+                    val (n, itens) = lerListaComNumero()
+                    numero = n
+                    if (leituraAtual(n)) {
+                        resolverDuvidaDaLista(n)
+                        val presente = itens.any { chaveDoBloqueio(it) == chave }
+                        _estado.update {
+                            it.copy(
+                                bloqueandoDeNovo = false,
+                                desbloqueadoRecente = if (presente) null else item,
+                                bloqueioDeNovoEmDuvida = !presente,
+                                estado = estadoDe(itens),
+                                mensagemErro = if (presente) null else TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO,
+                            )
+                        }
+                    }
+                } catch (erro: CancellationException) {
+                    throw erro
+                } catch (_: Exception) {
+                    if (numero == 0 || leituraAtual(numero)) {
+                        _estado.update {
+                            it.copy(
+                                bloqueandoDeNovo = false,
+                                bloqueioDeNovoEmDuvida = true,
+                                mensagemErro = TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO,
+                            )
+                        }
                     }
                 }
             } finally {
