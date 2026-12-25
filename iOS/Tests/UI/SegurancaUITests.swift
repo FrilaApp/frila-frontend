@@ -456,7 +456,13 @@ final class SegurancaUITests: XCTestCase {
         trazerParaATela(bloquear, em: app, tentativas: 20)
         tocar(bloquear)
         tocar(app.alerts.buttons["confirmar-bloqueio"].firstMatch)
-        tocar(app.tabBars.buttons["Conta"])
+        // A tela do turno esconde as abas: volta até elas aparecerem.
+        let conta = app.tabBars.buttons["Conta"]
+        for _ in 0..<3 where !(conta.exists && conta.isHittable) {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            _ = conta.waitForExistence(timeout: 2)
+        }
+        tocar(conta)
         let lista = app.buttons["estabelecimento-bloqueios"]
         trazerParaATela(lista, em: app, tentativas: 20)
         tocar(lista)
