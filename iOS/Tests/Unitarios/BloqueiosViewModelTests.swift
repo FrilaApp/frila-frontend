@@ -476,6 +476,64 @@ struct BloqueiosViewModelTests {
         #expect(vm.desbloqueado == nil)
     }
 
+    @Test("A dúvida sobre uma casa vale para as outras: desbloquear a primeira pode tê-las soltado", arguments: [true, false])
+    func duvidaDeUmaCasaValeParaAsOutras(aRespostaSePerde: Bool) async {
+        let bar = itemExemplo(nome: "Bar do Lago")
+        let buffet = itemExemplo(nome: "Buffet do Lago")
+        let api = ApiDeBloqueiosMock(itensMockados: [bar, buffet])
+        api.soltaJunto = [bar.alvo: [buffet.alvo]]
+        if aRespostaSePerde {
+            api.falhaDesbloquear = ErroDaApi(codigo: .respostaInvalida)
+        } else {
+            api.falhaAoReler = ErroDaApi(codigo: .semRede)
+        }
+        let vm = BloqueiosViewModel(api: api)
+        await vm.carregar()
+        await vm.desbloquear(bar)
+
+        api.falhaDesbloquear = Self.nadaSaiu
+        await vm.desbloquear(buffet)
+
+        #expect(vm.mensagemErro == TextosBloqueios.desbloqueioNaoConfirmado)
+    }
+
+    @Test("Um profissional desbloqueado sem releitura não tira a dúvida das casas")
+    func sucessoSemLeituraNaoTiraADuvida() async {
+        let bar = itemExemplo(nome: "Bar do Lago")
+        let buffet = itemExemplo(nome: "Buffet do Lago")
+        let pessoa = itemExemplo(tipo: .profissional, nome: "Carlos Barman")
+        let api = ApiDeBloqueiosMock(falhaDesbloquear: ErroDaApi(codigo: .desconhecido), itensMockados: [bar, buffet, pessoa])
+        let vm = BloqueiosViewModel(api: api)
+        await vm.carregar()
+        await vm.desbloquear(bar)
+
+        api.falhaDesbloquear = nil
+        await vm.desbloquear(pessoa)
+        api.falhaDesbloquear = Self.nadaSaiu
+        await vm.desbloquear(buffet)
+
+        #expect(vm.mensagemErro == TextosBloqueios.desbloqueioNaoConfirmado)
+    }
+
+    @Test("Bloqueou de novo e a releitura se perdeu: sem recado de desbloqueado e sem lista vazia", arguments: [
+        ErroDaApi(codigo: .semRede), ErroDaApi(codigo: .respostaInvalida),
+    ])
+    func bloquearDeNovoComReleituraPerdida(falha: ErroDaApi) async {
+        let item = itemExemplo()
+        let api = ApiDeBloqueiosMock(itensMockados: [item])
+        let vm = BloqueiosViewModel(api: api)
+        await vm.carregar()
+        await vm.desbloquear(item)
+        #expect(vm.estado == .vazio && vm.desbloqueado == item)
+
+        api.falhaBloqueios = falha
+        await vm.bloquearDeNovo(item)
+
+        #expect(vm.desbloqueado == nil)
+        #expect(vm.mensagemErro == nil)
+        #expect(vm.estado == .erro(falha.codigo == .semRede ? TextosBloqueios.semRede : TextosBloqueios.erroCarregar))
+    }
+
     @Test("A confirmação de bloqueio do estabelecimento é a do alcance entre estabelecimentos; a de profissional fica")
     func textoAntesDeBloquear() {
         #expect(TextosDaSeguranca.efeitoDoBloqueio(de: .estabelecimento) == "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. Você pode desfazer quando quiser no seu perfil.")

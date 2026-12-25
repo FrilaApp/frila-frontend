@@ -28,9 +28,10 @@ public final class BloqueiosViewModel {
     private let cacheEquipe: CacheEquipeDeConfianca
     /// Só a leitura mais nova vale: uma resposta atrasada não traz de volta o que já saiu.
     private var leitura = 0
-    /// Alvos que o servidor pode já ter desbloqueado, com o número da última leitura pedida quando a dúvida surgiu.
-    /// Enquanto o alvo está aqui, a tela não afirma que o bloqueio continua: só uma lista pedida depois o tira.
-    private var emDuvida: [Alvo: Int] = [:]
+    /// O número da última leitura pedida quando surgiu dúvida sobre o que o servidor desbloqueou. Vale para a tela toda,
+    /// e não para um alvo: desbloquear um estabelecimento pode soltar outros. Enquanto há dúvida, a tela não afirma que
+    /// bloqueio nenhum continua; só uma lista pedida depois a tira.
+    private var duvidaDesde: Int?
 
     public init(api: any ApiCliente, bloqueiosDaSessao: BloqueiosDaSessao? = nil, cacheEquipe: CacheEquipeDeConfianca = .compartilhado) {
         self.api = api
@@ -78,10 +79,10 @@ public final class BloqueiosViewModel {
             _ = try await api.desbloquear(item.alvo)
         } catch let erro as ErroDaApi where erro.nadaFoiEnviado {
             // Nada saiu desta vez, mas um pedido anterior pode ter chegado.
-            mensagemErro = emDuvida[item.alvo] == nil ? TextosBloqueios.bloqueioContinua : TextosBloqueios.desbloqueioNaoConfirmado
+            mensagemErro = duvidaDesde == nil ? TextosBloqueios.bloqueioContinua : TextosBloqueios.desbloqueioNaoConfirmado
             return
         } catch {
-            emDuvida[item.alvo] = leitura
+            duvidaDesde = leitura
             mensagemErro = TextosBloqueios.desbloqueioNaoConfirmado
             return
         }
@@ -89,10 +90,9 @@ public final class BloqueiosViewModel {
         // Desbloquear um estabelecimento pode soltar outros: quem diz o que sobrou é o servidor.
         if item.alvo.tipo == .estabelecimento {
             // O servidor disse que soltou: até a lista ser lida, a tela não volta a afirmar que o bloqueio continua.
-            emDuvida[item.alvo] = leitura
+            duvidaDesde = leitura
             await conferirDesbloqueio(de: item)
         } else {
-            emDuvida[item.alvo] = nil
             leitura += 1
             itens.removeAll { $0.id == item.id }
             if case .offline = estado, !itens.isEmpty {
@@ -116,7 +116,7 @@ public final class BloqueiosViewModel {
         aviso = nil
         mostrar(lista, lidaEm: desta)
         if lista.contains(where: { $0.alvo == item.alvo }) {
-            emDuvida[item.alvo] = leitura
+            duvidaDesde = leitura
             mensagemErro = TextosBloqueios.desbloqueioNaoConfirmado
         } else {
             desbloqueado = item
@@ -126,7 +126,7 @@ public final class BloqueiosViewModel {
     /// A lista que o servidor mandou. O que saiu dela sai também da sessão, que esconde vaga e perfil do bloqueado.
     private func mostrar(_ lista: [ItemBloqueio], lidaEm numero: Int) {
         // Só tira a dúvida a lista pedida depois dela.
-        emDuvida = emDuvida.filter { $0.value >= numero }
+        if let duvidaDesde, numero > duvidaDesde { self.duvidaDesde = nil }
         for saiu in itens where !lista.contains(where: { $0.alvo == saiu.alvo }) {
             bloqueiosDaSessao?.remover(saiu.alvo)
         }
@@ -151,7 +151,6 @@ public final class BloqueiosViewModel {
             mensagemErro = TextosDaSeguranca.erro
             return
         }
-        emDuvida[item.alvo] = nil
         bloqueiosDaSessao?.registrar(item.alvo)
         // B-022: o servidor tira o par bloqueado da equipe de confiança.
         cacheEquipe.limpar()
