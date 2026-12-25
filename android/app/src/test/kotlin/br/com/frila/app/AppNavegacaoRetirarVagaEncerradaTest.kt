@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -131,7 +132,7 @@ class AppNavegacaoRetirarVagaEncerradaTest {
             // se a navegação destruir Rotas.FEED com popUpTo(inclusive = true), cria uma nova instância e perde `retiradas`.
             viewModel { FeedVagasViewModel(servicoVagas = servico, escopo = escopo) }
             viewModel { (vagaId: String) ->
-                AberturaDeVagaViewModel(vagaId, buscarDetalhe = { error("o teste abre a partir do feed") }, escopo = escopo)
+                AberturaDeVagaViewModel(vagaId, buscarDetalhe = { vagaDoServidor(vagaId) }, escopo = escopo)
             }
             bloqueioDeAlvoDeTeste()
             viewModel { params ->
@@ -225,6 +226,34 @@ class AppNavegacaoRetirarVagaEncerradaTest {
 
         rule.onAllNodesWithText(VAGA_ENCERRADA.estabelecimento.nome, substring = true).assertCountEquals(0)
         rule.onNodeWithText(VAGA_ABERTA.estabelecimento.nome, substring = true).assertExists()
+    }
+
+    @Test
+    fun `voltar ao feed sem feed na pilha por deep link nao deixa detalhe nem vaga encerrada embaixo`() {
+        val nav = montarFeedReal { HttpStatusCode.Conflict to ERRO_ENCERRADA }
+
+        // Simula abertura por deep link direto no detalhe, sem Rotas.FEED na pilha.
+        rule.runOnIdle {
+            nav.navigate(Rotas.detalhe(VAGA_ENCERRADA.id)) {
+                popUpTo(nav.graph.id) { inclusive = true }
+            }
+        }
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Candidatar-se").performClick()
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.VAGA_ENCERRADA }
+
+        rule.onNodeWithTag("voltar-para-lista").performClick()
+        rule.waitUntil(5_000) { nav.currentDestination?.route == Rotas.FEED }
+        rule.waitForIdle()
+
+        rule.runOnIdle {
+            val rotas = nav.currentBackStack.value.mapNotNull { it.destination.route }
+            assertEquals(Rotas.FEED, nav.currentDestination?.route)
+            assertTrue("VAGA_ENCERRADA não pode ficar embaixo do feed: $rotas", Rotas.VAGA_ENCERRADA !in rotas)
+            assertTrue("DETALHE não pode ficar embaixo do feed: $rotas", Rotas.DETALHE !in rotas)
+        }
     }
 
     private companion object {

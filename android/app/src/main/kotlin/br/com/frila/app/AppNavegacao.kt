@@ -2442,7 +2442,8 @@ internal fun FallbackVoltarAoFeed(
 private fun voltarParaOFeed(navController: NavHostController) {
     if (!navController.popBackStack(Rotas.FEED, inclusive = false)) {
         navController.navigate(Rotas.FEED) {
-            popUpTo(Rotas.FEED) { inclusive = true }
+            popUpTo(navController.graph.id) { inclusive = true }
+            launchSingleTop = true
         }
     }
 }
