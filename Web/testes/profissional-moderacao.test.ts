@@ -122,15 +122,14 @@ describe("telas de denúncia e bloqueio", () => {
     expect(api.POST).not.toHaveBeenCalled();
 
     api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Casa", criado_em: "x" }, { alvo_tipo: "profissional", alvo_id: TURNO, nome: "P", criado_em: "x" }]));
-    api.GET.mockResolvedValueOnce(ok([]));
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA, criado_em: "x" }));
     const resposta = await desbloquear(argumentos("https://frilabr.com/app/bloqueados", { alvo: CASA, intencao: "confirmar_desbloqueio" }));
     expect(resposta).toEqual({
       acao: "desbloquear",
+      fase: "enviar",
       erro: null,
       alvoId: CASA,
       nome: "Casa",
-      lista: { estado: "ok", bloqueios: [], seq: expect.any(Number) },
       marcados: { turnos: [], completa: true },
     });
     expect(api.POST.mock.calls[0]?.[0]).toBe("/rpc/desbloquear");

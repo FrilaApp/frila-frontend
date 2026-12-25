@@ -61,16 +61,22 @@ describe("Lince #848: denúncia e bloqueios",()=>{
  });
  // Ajustado no #1687: /bloqueados passou a exigir intencao="confirmar_desbloqueio" e conferência da sessão antes de chamar
  // /rpc/desbloquear. Mantém a proteção do teste: com casa da sessão de A (CASA) o pedido sai com o token de A ignorando
- // autor forjado; com alvo só de B (INTERNO) não sai desbloqueio nem revela "Casa de B" ou que existe.
+ // autor forjado; com alvo só de B (INTERNO), exige 1 conferência Auth, só leituras com token de A, zero escritas e resposta
+ // igual à de um id inexistente (sem vazar "Casa de B" ou existência de INTERNO).
  it("lista/desbloquear usam token próprio e não aceitam autor forjado; não desfazem bloqueio de B",async()=>{
+  const semNonce=(s:string)=>s.replaceAll(/nonce="[A-Za-z0-9+/=_-]+"/g,'nonce="N"').replaceAll(/nonce=\\"[A-Za-z0-9+/=_-]+\\"/g,'nonce=\\"N\\"');
   for(const sufixo of ["",".data"]){
    listas.get(A)!.add(CASA);
    const txt=await (await pedir("bloqueados"+sufixo)).text();expect(txt).toContain("Casa de A");expect(txt).not.toContain("Casa de B");expect(txt).not.toContain("PRIVADO-EXTRA");
    pedidos=[];await pedir("bloqueados"+sufixo,{alvo:CASA,intencao:"confirmar_desbloqueio",usuario_id:B,autor_id:B});
    expect(listas.get(A)!.has(CASA)).toBe(false);expect(listas.get(B)!.has(INTERNO)).toBe(true);
    expect(await envios()[0]!.json()).toEqual({alvo_tipo:"estabelecimento",alvo_id:CASA});expect(envios()[0]!.headers.get("Authorization")).toBe(`Bearer ${token(A)}`);expect(conferencias()).toHaveLength(1);
-   pedidos=[];const txtB=await (await pedir("bloqueados"+sufixo,{alvo:INTERNO,intencao:"confirmar_desbloqueio",usuario_id:B,autor_id:B})).text();
-   expect(envios()).toHaveLength(0);expect(listas.get(B)!.has(INTERNO)).toBe(true);expect(txtB).not.toContain("Casa de B");expect(txtB).not.toContain("PRIVADO-EXTRA");
+   pedidos=[];const rB=await pedir("bloqueados"+sufixo,{alvo:INTERNO,intencao:"confirmar_desbloqueio",usuario_id:B,autor_id:B}),txtB=await rB.text();
+   expect(envios()).toHaveLength(0);expect(conferencias()).toHaveLength(1);
+   const leiturasB=pedidos.filter(p=>p.method==="GET");expect(leiturasB.length).toBeGreaterThan(0);expect(leiturasB.every(p=>p.headers.get("Authorization")===`Bearer ${token(A)}`)).toBe(true);
+   expect(listas.get(B)!.has(INTERNO)).toBe(true);expect(txtB).not.toContain("Casa de B");expect(txtB).not.toContain("PRIVADO-EXTRA");
+   pedidos=[];const rInex=await pedir("bloqueados"+sufixo,{alvo:"99999999-9999-4999-8999-999999999999",intencao:"confirmar_desbloqueio",usuario_id:B,autor_id:B}),txtInex=await rInex.text();
+   expect(rB.status).toBe(rInex.status);expect(semNonce(txtB)).toBe(semNonce(txtInex));
   }
  });
  it("chave de formulários distintos é nova; reenviar mesma chave conserva ocorrência; GET não escreve",async()=>{

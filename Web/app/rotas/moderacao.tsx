@@ -204,7 +204,7 @@ export function AvisoDeTurnosConfirmados({
   );
 }
 
-/** Bloco único de só bloquear (frase do alcance + envio + referência ao aviso de turnos confirmados). */
+/** Bloco único de só bloquear (frase do alcance quando aplicável + envio + referência ao aviso de turnos). */
 export function BlocoSoBloquear({
   alvo,
   sobreBloquear,
@@ -218,23 +218,23 @@ export function BlocoSoBloquear({
   nome,
 }: {
   alvo: string;
-  sobreBloquear: string;
+  sobreBloquear?: string;
   rotulo: string;
   enviando: boolean;
   enviandoTexto: string;
   descricao: string | undefined;
   chave?: string;
-  protocolo?: string | null;
+  protocolo?: string;
   intencao?: string;
   nome?: string;
 }) {
   return (
     <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
-      <p>{sobreBloquear}</p>
+      {sobreBloquear ? <p>{sobreBloquear}</p> : null}
       <input type="hidden" name="alvo" value={alvo} />
-      {chave ? <input type="hidden" name="chave" value={chave} /> : null}
-      {protocolo ? <input type="hidden" name="protocolo" value={protocolo} /> : null}
-      {nome ? <input type="hidden" name="nome" value={nome} /> : null}
+      {chave !== undefined ? <input type="hidden" name="chave" value={chave} /> : null}
+      {protocolo !== undefined ? <input type="hidden" name="protocolo" value={protocolo} /> : null}
+      {nome !== undefined ? <input type="hidden" name="nome" value={nome} /> : null}
       <input type="hidden" name="intencao" value={intencao} />
       <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
         {enviando ? enviandoTexto : rotulo}
@@ -332,7 +332,7 @@ export function TelaDeDenuncia({
           alvo={alvo}
           chave={chave}
           protocolo={resposta?.protocolo ?? ""}
-          sobreBloquear={t.sobreBloquear}
+          sobreBloquear={sobreBloquearNaCaixa ? t.sobreBloquear : undefined}
           rotulo={falhaDoBloqueio || dados.soBloquear ? t.bloquearDepois : t.soBloquear}
           enviando={enviando}
           enviandoTexto={t.enviando}

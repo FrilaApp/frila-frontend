@@ -38,7 +38,7 @@ describe("telas do bloqueio (profissional)", () => {
     const html = renderizar(Denunciar, `/denunciar?alvo=${CASA}`, loaderData);
     // Aparece junto da caixa "Bloquear esta casa também" no formulário da denúncia E no bloco "Só bloquear, sem denunciar".
     expect(html.split(esperado)).toHaveLength(3);
-    // O lado da casa segue separado, sem a frase de estabelecimento e sem mexer na altura da caixa nem pôr div extra.
+    // O lado da casa segue separado, sem a frase de estabelecimento e sem mexer na altura da caixa nem no reenvio após denúncia.
     const htmlCasa = renderizar(
       DenunciarDaCasa,
       `/casa/denunciar?alvo=${CASA}`,
@@ -48,6 +48,15 @@ describe("telas do bloqueio (profissional)", () => {
     expect(htmlCasa).toContain(textos.contratanteModeracao.sobreBloquear);
     expect(htmlCasa).toContain('<label class="flex min-h-12 items-center gap-3"><input type="checkbox" class="size-5" name="bloquear" value="sim"/><span>Bloquear este profissional também</span></label>');
     expect(htmlCasa).not.toContain("sobre-bloquear");
+
+    const htmlCasaReenvio = renderizar(
+      DenunciarDaCasa,
+      `/casa/denunciar?alvo=${CASA}`,
+      { alvo: CASA, turno: null, casa: null, volta: null, chave: CHAVE, marcados: { turnos: [], completa: true } },
+      { protocolo: "", bloqueada: false, erro: "indisponivel", chave: CHAVE, bloqueioPendente: true },
+    );
+    expect(htmlCasaReenvio).not.toContain(textos.contratanteModeracao.sobreBloquear);
+    expect(htmlCasaReenvio).toContain('<input type="hidden" name="protocolo" value=""/>');
   });
 
   it("item 2: frase exata T13 no alto da lista de bloqueados aparece só quando a lista não está vazia", async () => {
@@ -88,10 +97,9 @@ describe("telas do bloqueio (profissional)", () => {
     api.GET.mockResolvedValueOnce(ok(lista));
     await carregarBloqueados(argumentos("/bloqueados"));
 
-    // Confirmar desbloqueio lê lista da sessão, chama /rpc/desbloquear com o ID exato e relê do servidor.
+    // Confirmar desbloqueio lê lista da sessão e chama /rpc/desbloquear com o ID exato; a lista nova vem só do loader depois.
     api.GET.mockResolvedValueOnce(ok(lista));
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
-    api.GET.mockResolvedValueOnce(ok([]));
     const context = new (await import("react-router")).RouterContextProvider();
     context.set(contextoDaSessao, { acesso: "t", usuarioId: "u1", email: "p@example.com", visitante: null });
     const req = new Request("https://frilabr.com/app/bloqueados", {
@@ -103,7 +111,7 @@ describe("telas do bloqueio (profissional)", () => {
     expect(api.POST).toHaveBeenCalledTimes(1);
     expect(api.POST.mock.calls[0]?.[0]).toBe("/rpc/desbloquear");
     expect(api.POST.mock.calls[0]?.[1]).toMatchObject({ body: { alvo_tipo: "estabelecimento", alvo_id: CASA } });
-    expect(api.GET.mock.calls.map((c) => c[0])).toEqual(["/rpc/listar_bloqueios", "/rpc/listar_bloqueios", "/rpc/listar_bloqueios"]);
+    expect(api.GET.mock.calls.map((c) => c[0])).toEqual(["/rpc/listar_bloqueios", "/rpc/listar_bloqueios"]);
 
     api.GET.mockResolvedValueOnce(ok([]));
     const loaderDepois = await carregarBloqueados(argumentos("/bloqueados"));
@@ -112,9 +120,8 @@ describe("telas do bloqueio (profissional)", () => {
     expect(htmlDepois).toContain("Bar Alfa foi desbloqueado. Confira a lista: outros estabelecimentos podem ter sido desbloqueados junto.");
     expect(htmlDepois).toContain("Bloquear Bar Alfa de novo");
 
-    // Tocar em "Bloquear Bar Alfa de novo" chama /rpc/bloquear com o ID exato e relê a lista.
+    // Tocar em "Bloquear Bar Alfa de novo" chama /rpc/bloquear com o ID exato; loader relê depois.
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
-    api.GET.mockResolvedValueOnce(ok([lista[0]]));
     const reqRebloquear = new Request("https://frilabr.com/app/bloqueados", {
       method: "POST",
       headers: { Origin: "https://frilabr.com" },
@@ -128,26 +135,40 @@ describe("telas do bloqueio (profissional)", () => {
     expect(htmlRebloqueado).toContain("Bar Alfa");
   });
 
-  it("falha de rede ao reler depois de desbloquear não diz que desbloqueou o que não sabe", async () => {
-    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" }]));
-    api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
-    api.GET.mockRejectedValueOnce(new TypeError("rede"));
-    const req = new Request("https://frilabr.com/app/bloqueados", {
-      method: "POST",
-      headers: { Origin: "https://frilabr.com" },
-      body: new URLSearchParams({ alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }),
-    });
+  it("mensagem (b): pedido enviado e resposta perdida ou falha ao reler no loader fecha a confirmação, mantém o nome na lista e mostra a frase (b)", async () => {
+    const req = () =>
+      new Request(`https://frilabr.com/app/bloqueados?confirmar=${CASA}`, {
+        method: "POST",
+        headers: { Origin: "https://frilabr.com" },
+        body: new URLSearchParams({ alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }),
+      });
     const context = new (await import("react-router")).RouterContextProvider();
     context.set(contextoDaSessao, { acesso: "t", usuarioId: "u1", email: "p@example.com", visitante: null });
-    const actionData = await agirNosBloqueados({ request: req, context, params: {}, url: new URL(req.url), matches: [] } as never);
+
+    // 1) POST concluído e falha na releitura do loader: frase prudente (b).
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" }]));
+    api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
+    const actionData = await agirNosBloqueados({ request: req(), context, params: {}, url: new URL(req().url), matches: [] } as never);
 
     api.GET.mockRejectedValueOnce(new TypeError("rede"));
-    const loaderFalho = await carregarBloqueados(argumentos("/bloqueados"));
-    const html = renderizar(Bloqueados, "/bloqueados", loaderFalho, actionData);
+    const loaderFalho = await carregarBloqueados(argumentos(`/bloqueados?confirmar=${CASA}`));
+    const html = renderizar(Bloqueados, `/bloqueados?confirmar=${CASA}`, loaderFalho, actionData);
     expect(html).not.toContain("foi desbloqueado");
-    expect(html).not.toContain("outros estabelecimentos podem ter sido desbloqueados junto");
-    expect(html).not.toContain("Casa desbloqueada.");
-    expect(html).toMatch(/role="alert"[^>]*>.*lista atualizada/i);
+    expect(html).not.toContain("Manter bloqueio");
+    expect(html).not.toContain("bloqueio continua valendo");
+    expect(html).toContain("Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir.");
+
+    // 2) Resposta perdida do próprio POST (/rpc/desbloquear falhou): mostra (b) junto da lista, com confirmação fechada e o nome ainda na lista.
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" }]));
+    api.POST.mockRejectedValueOnce(new TypeError("rede"));
+    const envioPerdido = await agirNosBloqueados({ request: req(), context, params: {}, url: new URL(req().url), matches: [] } as never);
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" }]));
+    const htmlPerdido = renderizar(Bloqueados, `/bloqueados?confirmar=${CASA}`, await carregarBloqueados(argumentos(`/bloqueados?confirmar=${CASA}`)), envioPerdido);
+    expect(htmlPerdido).not.toContain("foi desbloqueado");
+    expect(htmlPerdido).not.toContain("Manter bloqueio");
+    expect(htmlPerdido).not.toContain("bloqueio continua valendo");
+    expect(htmlPerdido).toContain("Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir.");
+    expect(htmlPerdido).toContain("Bar Alfa");
   });
 
   it("item 1 (revisão): formulário antigo só com alvo e confirmação fora da lista da sessão não desbloqueiam", async () => {
@@ -203,7 +224,7 @@ describe("telas do bloqueio (profissional)", () => {
     // Caminho 3 ("Bloquear {nome} de novo" depois de desbloquear).
     api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" }]));
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
-    api.GET.mockResolvedValueOnce(ok([turnoFuturo])).mockResolvedValueOnce(ok([]));
+    api.GET.mockResolvedValueOnce(ok([turnoFuturo]));
     const acao = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }));
     api.GET.mockResolvedValueOnce(ok([]));
     const htmlRebloquear = renderizar(Bloqueados, "/bloqueados", await carregarBloqueados(argumentos("/bloqueados")), acao);
@@ -212,14 +233,50 @@ describe("telas do bloqueio (profissional)", () => {
     expect(htmlRebloquear).toContain('aria-describedby="aviso-do-turno"');
   });
 
-  it("item 3 (revisão): usa a última leitura e não diz que desbloqueou se outra aba rebloqueou antes dela", async () => {
+  it("ação e loader em instâncias separadas do módulo (workers distintos): só o loader decide a lista final", async () => {
+    const { RouterContextProvider } = await import("react-router");
+    const casa = { alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" };
+    const argsDaInstancia = async (dados: Record<string, string> | null) => {
+      const { contextoDaSessao: ctxSessao } = await import("../app/contexto");
+      const context = new RouterContextProvider();
+      context.set(ctxSessao, { acesso: "t", usuarioId: "u1", email: "p@example.com", visitante: null });
+      const request = dados
+        ? new Request("https://frilabr.com/app/bloqueados", { method: "POST", headers: { Origin: "https://frilabr.com" }, body: new URLSearchParams(dados) })
+        : new Request("https://frilabr.com/app/bloqueados");
+      return { request, context, params: {}, url: new URL(request.url), matches: [] } as never;
+    };
+
+    // Instância 1 carrega a lista antes do envio.
+    vi.resetModules();
+    const mLoaderAntes = await import("../app/rotas/profissional/bloqueados");
+    api.GET.mockResolvedValueOnce(ok([casa]));
+    await mLoaderAntes.loader(await argsDaInstancia(null));
+
+    // Instância 2 (outro Worker) executa a action.
+    vi.resetModules();
+    const mAction = await import("../app/rotas/profissional/bloqueados");
+    api.GET.mockResolvedValueOnce(ok([casa]));
+    api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
+    const actionData = await mAction.action(await argsDaInstancia({ alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }));
+
+    // Instância 3 executa o loader depois da ação e renderiza a tela: lista vazia => desbloqueado; sem contador local.
+    vi.resetModules();
+    const mTela = await import("../app/rotas/profissional/bloqueados");
+    api.GET.mockResolvedValueOnce(ok([]));
+    const loaderDepois = await mTela.loader(await argsDaInstancia(null));
+    const htmlDepois = renderizar(mTela.default, "/bloqueados", loaderDepois, actionData);
+    expect(htmlDepois).toContain("Bar Alfa foi desbloqueado. Confira a lista: outros estabelecimentos podem ter sido desbloqueados junto.");
+    expect("shouldRevalidate" in mTela).toBe(false);
+    expect(loaderDepois).not.toHaveProperty("seq");
+  });
+
+  it("item 3 (revisão): usa a leitura do loader depois da ação e não diz que desbloqueou se outra aba rebloqueou antes dela", async () => {
     const casa = { alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" };
     api.GET.mockResolvedValueOnce(ok([casa]));
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA }));
-    api.GET.mockResolvedValueOnce(ok([]));
     const actionData = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }));
 
-    // Sem JavaScript, o loader roda DEPOIS da action; outra aba rebloqueou no meio.
+    // O loader roda DEPOIS da action; outra aba rebloqueou no meio.
     api.GET.mockResolvedValueOnce(ok([casa]));
     const ultimaLeitura = await carregarBloqueados(argumentos("/bloqueados"));
     const html = renderizar(Bloqueados, "/bloqueados", ultimaLeitura, actionData);
@@ -228,15 +285,17 @@ describe("telas do bloqueio (profissional)", () => {
     expect(html).toContain("Bar Alfa");
   });
 
-  it("falha ao ler a lista da sessão antes de confirmar não desbloqueia, avisa e mantém o bloqueio", async () => {
+  it("mensagem (a): nada foi enviado ao falhar antes de confirmar => fecha confirmação, mantém nome na lista e diz que o bloqueio continua", async () => {
     api.GET.mockRejectedValueOnce(new TypeError("rede"));
-    const acao = await agirNosBloqueados(argumentos("/bloqueados", { alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }));
-    expect(acao).toMatchObject({ erro: "indisponivel" });
+    const acao = await agirNosBloqueados(argumentos(`/bloqueados?confirmar=${CASA}`, { alvo: CASA, nome: "Bar Alfa", intencao: "confirmar_desbloqueio" }));
+    expect(acao).toMatchObject({ fase: "conferir", erro: "indisponivel" });
     expect(api.POST).not.toHaveBeenCalled();
 
     api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Bar Alfa", criado_em: "x" }]));
-    const html = renderizar(Bloqueados, "/bloqueados", await carregarBloqueados(argumentos("/bloqueados")), acao);
-    expect(html).toMatch(/role="alert"/);
+    const html = renderizar(Bloqueados, `/bloqueados?confirmar=${CASA}`, await carregarBloqueados(argumentos(`/bloqueados?confirmar=${CASA}`)), acao);
+    expect(html).toContain("O bloqueio continua valendo. Não deu para desbloquear agora. Tente de novo em instantes.");
+    expect(html).not.toContain("Manter bloqueio");
+    expect(html).not.toContain("Atualize a lista para conferir");
     expect(html).not.toContain("foi desbloqueado");
     expect(html).toContain("Bar Alfa");
   });
