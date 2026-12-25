@@ -192,18 +192,19 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : undefined;
   const resultado = actionData && "resultado" in actionData ? actionData.resultado : undefined;
   const erroDoMotivo = resultado === "motivo_recusado";
+  const mostrarMotivoNoCampo = erroDoMotivo && Boolean(turno?.podeDesistir);
   const motivoDigitado = actionData && "motivo" in actionData ? actionData.motivo : "";
   const avisoDoTopo =
-    erroDoCodigo || chegadaVencida || erroDoMotivo ? null : presenca ? t.presenca[presenca] : avaliacao ? t.avaliacao[avaliacao] : resultado ? t.resultado[resultado] : null;
+    erroDoCodigo || chegadaVencida || mostrarMotivoNoCampo ? null : presenca ? t.presenca[presenca] : avaliacao ? t.avaliacao[avaliacao] : resultado ? t.resultado[resultado] : null;
   // Os formulários ficam abaixo do aviso, e a página mantém a rolagem: sem isto, no celular o toque parecia não responder.
   const aviso = useRef<HTMLParagraphElement>(null);
   const campoMotivo = useRef<HTMLTextAreaElement>(null);
   // Na nova chegada, o botão tocado some, e o campo do código fica acima dele.
   const jaAparece = !deNovo && JA_APARECE_ONDE_TOCOU.has(presenca ?? avaliacao ?? "");
   useEffect(() => {
-    const alvo = erroDoMotivo ? campoMotivo.current : !jaAparece ? aviso.current : null;
+    const alvo = mostrarMotivoNoCampo ? campoMotivo.current : !jaAparece ? aviso.current : null;
     if (actionData && alvo) focarNoMeioDaTela(alvo);
-  }, [actionData, erroDoMotivo, jaAparece]);
+  }, [actionData, mostrarMotivoNoCampo, jaAparece]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -218,7 +219,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
         <>
           <h1 className="font-titulo text-3xl font-bold">{turno.funcao}</h1>
           {avisoDoTopo ? (
-            <p key={recusas.vez} ref={aviso} tabIndex={-1} role="status" className="font-semibold">
+            <p key={recusas.vez} ref={aviso} tabIndex={-1} role={erroDoMotivo ? "alert" : "status"} className="font-semibold">
               {avisoDoTopo}
             </p>
           ) : null}
@@ -394,11 +395,11 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 minLength={3}
                 rows={3}
                 defaultValue={motivoDigitado}
-                aria-invalid={erroDoMotivo ? true : undefined}
+                aria-invalid={mostrarMotivoNoCampo ? true : undefined}
                 aria-describedby="regra-da-desistencia quem-le-o-motivo sem-dado-de-saude"
                 className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
               />
-              {erroDoMotivo ? (
+              {mostrarMotivoNoCampo ? (
                 <p id="erro-do-motivo" role="alert" className="font-semibold">
                   {t.resultado.motivo_recusado}
                 </p>

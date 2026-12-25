@@ -14,8 +14,10 @@ import {
   MINIMO_DO_RELATO,
   MOTIVOS_DA_DENUNCIA,
   type MotivoDaDenuncia,
+  prazoDaDenuncia,
   type TipoDeAlvo,
 } from "../servidor/profissional/moderacao";
+import { dataCivil } from "../servidor/protocolo";
 import { entrarEVoltar } from "../servidor/volta-para-bloquear";
 import { textos } from "../textos/pt-BR";
 
@@ -112,8 +114,7 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
   // Repetir só o bloqueio: o protocolo já confirmado e o prazo (se veio) voltam do formulário e continuam na tela.
   const protocoloAnterior = String(formulario.get("protocolo") ?? "");
   let protocolo: string | null = /^[0-9A-F]{8}$/.test(protocoloAnterior) ? protocoloAnterior : null;
-  const prazoAnterior = String(formulario.get("prazo") ?? "");
-  let prazoRespostaAte: string | null = /^\d{2}\/\d{2}\/\d{4}$/.test(prazoAnterior) ? prazoAnterior : null;
+  let prazoRespostaAte: string | null = prazoDaDenuncia(formulario.get("prazo"));
   if (formulario.get("intencao") !== "bloquear") {
     const motivo = String(formulario.get("motivo") ?? "");
     const denuncia = await denunciarCasa(api, {
@@ -251,8 +252,9 @@ export function BlocoSoBloquear({
 }
 
 function textoDaDenunciaEnviada(t: TextosDaModeracao, protocolo: string, prazoRespostaAte?: string | null): string {
-  return prazoRespostaAte
-    ? t.denunciaEnviadaComPrazo.replace("{protocolo}", protocolo).replace("{prazo}", prazoRespostaAte)
+  const prazo = prazoDaDenuncia(prazoRespostaAte);
+  return prazo
+    ? t.denunciaEnviadaComPrazo.replace("{protocolo}", protocolo).replace("{prazo}", dataCivil(prazo))
     : t.denunciaEnviada.replace("{protocolo}", protocolo);
 }
 

@@ -13,8 +13,7 @@ import {
 import { PRIVACIDADE, SUPORTE, TERMOS } from "../../paginas-publicas";
 import { cabecalhosDaContaExcluida, excluirContaDaSessao } from "../../servidor/conta/dados";
 import { assinar, confere } from "../../servidor/conta/prova";
-import { lerMinhaConta } from "../../servidor/conta";
-import { apiDoUsuario, appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../servidor/deste-ambiente";
+import { appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { cookieDoAparelho } from "../../servidor/push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro } from "../../servidor/sessao";
@@ -39,13 +38,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const servicesId = appleServicesId();
   // Pedido em aberto ao chegar aqui (botão Voltar, tela de erro da Apple, outra aba): ele morre agora. O aviso vai no
   // endereço, e só para quem fez o pedido.
-  const [daSessao, comApple, conta] = await Promise.all([
-    servicesId && temPedidoDaExclusao(request) ? stateDoPedido(request, sessao) : Promise.resolve(null),
-    servicesId ? authDesteAmbiente()?.temIdentidadeApple(sessao.acesso) : Promise.resolve(false),
-    lerMinhaConta(apiDoUsuario(sessao)).catch(() => null),
-  ]);
   if (servicesId && temPedidoDaExclusao(request)) {
-    throw redirect(daSessao !== null ? "/conta?apple=falhou#excluir" : "/conta", { headers: apagarPedidoDaExclusao(request, new Headers()) });
+    const daSessao = (await stateDoPedido(request, sessao)) !== null;
+    throw redirect(daSessao ? "/conta?apple=falhou#excluir" : "/conta", { headers: apagarPedidoDaExclusao(request, new Headers()) });
   }
   const apple = servicesId ? parametros.get("apple") : null;
   return {
@@ -57,8 +52,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     // Vai escondida no formulário que exclui: diz para qual conta e sessão esta tela foi montada.
     tela: await assinar(sessao, "tela"),
     // Só para avisar, antes de confirmar, que a Apple vem no meio. Quem decide é a action.
-    comApple: comApple === true,
-    ehProfissional: conta?.estado === "ok" && conta.perfil === "profissional",
+    comApple: servicesId ? (await authDesteAmbiente()?.temIdentidadeApple(sessao.acesso)) === true : false,
   };
 }
 
@@ -202,12 +196,6 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
       <Link to="/conta/relatorio" className={classeDoLink}>
         {textos.relatorioTurnos.abrir}
       </Link>
-
-      {loaderData.ehProfissional ? (
-        <Link to="/bloqueados" className={classeDoLink}>
-          {textos.profissional.moderacao.bloqueados}
-        </Link>
-      ) : null}
 
       <section className="flex flex-col gap-1" aria-labelledby="titulo-ajuda">
         <h2 id="titulo-ajuda" className="font-titulo text-xl font-bold">

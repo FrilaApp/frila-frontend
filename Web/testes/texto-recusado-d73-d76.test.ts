@@ -5,7 +5,6 @@ import { createMemoryRouter, createRoutesStub, RouterContextProvider, RouterProv
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
-import MinhaConta, { loader as carregarConta } from "../app/rotas/conta/dados";
 import BuscaDaCasa, { action as agirNaBusca } from "../app/rotas/contratante/busca";
 import TurnoDaCasa, { action as agirNoTurnoDaCasa } from "../app/rotas/contratante/turno/detalhe";
 import VagaDaCasa, { action as agirNaVaga } from "../app/rotas/contratante/vaga";
@@ -39,6 +38,7 @@ const TURNO_ID = "44444444-4444-4444-8444-444444444444";
 const POSICAO_ID = "55555555-5555-4555-8555-555555555555";
 const VAGA_ID = "66666666-6666-4666-8666-666666666666";
 const CHAVE = "77777777-7777-4777-8777-777777777777";
+const BARTENDER = "88888888-8888-4888-8888-888888888888";
 
 function args(caminho: string, dados?: Record<string, string>) {
   const context = new RouterContextProvider();
@@ -185,6 +185,39 @@ describe("PR 2 (a): frase única, preservação no campo, foco e turno", () => {
     expect(mCasa.focados.at(-1)?.getAttribute("id")).toBe("motivo");
   });
 
+  it("motivo_recusado quando o formulário de cancelar/desistir sumiu: mostra recusa no topo com foco e nunca diz cancelado", async () => {
+    const loaderTurnoProSemForm = {
+      estado: "ok" as const,
+      turno: {
+        id: TURNO_ID, posicaoId: POSICAO_ID, funcao: "Garçom", casa: "Bar", casaId: CASA, periodo: "Hoje", fim: "2099-12-20T23:00:00Z",
+        local: "Rua 1", valor: "R$ 150", estado: "confirmada" as const, cancelamento: null, aCaminho: false, presenca: false,
+        podeAvisar: false, podeDesistir: false, ponto: null, podeChegar: false, precisaDoCodigo: false, podeChegarDeNovo: false,
+        verificado: false, podeEncerrar: false, encerraDepois: false, saiu: false, podeAvaliar: false, respostaDada: null,
+      },
+    };
+    const mPro = await montarComFoco(TurnoDoProfissional, loaderTurnoProSemForm);
+    await mPro.responder({ resultado: "motivo_recusado", motivo: "Zap 6199" });
+    expect(mPro.corpo.textContent).toContain(TEXTO_RECUSADO_ENVIAR);
+    expect(mPro.corpo.textContent).not.toContain("Você desistiu");
+    expect(mPro.focados.at(-1)?.getAttribute("role")).toBe("alert");
+    desmontar();
+
+    const loaderTurnoCasaSemForm = {
+      estado: "ok" as const, casaId: CASA,
+      turno: {
+        id: TURNO_ID, posicaoId: POSICAO_ID, funcao: "Garçom", vagaDireta: false, profissional: "João", periodo: "Hoje",
+        valor: "R$ 150", estado: "confirmada" as const, chegada: "em_curso" as const, podeVerCodigo: false, podeConfirmar: false,
+        atraso: { pode: false, reabre: false, desdeOAceite: false }, buscaEncerrada: false, reaberturaIncerta: false, podeCancelar: false,
+        podeAvaliar: false, respostaDada: null, profissionalId: TURNO_ID, podeIncluirNaEquipe: false,
+      },
+    };
+    const mCasa = await montarComFoco(TurnoDaCasa, loaderTurnoCasaSemForm);
+    await mCasa.responder({ cancelamento: "motivo_recusado", motivo: "Zap 6199" });
+    expect(mCasa.corpo.textContent).toContain(TEXTO_RECUSADO_ENVIAR);
+    expect(mCasa.corpo.textContent).not.toContain("Turno cancelado.");
+    expect(mCasa.focados.at(-1)?.getAttribute("role")).toBe("alert");
+  });
+
   it("cancelar vaga (/painel/vagas/:id): motivo_recusado preserva motivo e foca em #motivo sem cancelar", async () => {
     api.POST.mockResolvedValueOnce(recusa(422, "campo_invalido", "motivo"));
     const acao = await agirNaVaga(args(`/painel/vagas/${VAGA_ID}?casa=${CASA}`, { casa: CASA, intencao: "cancelar", motivo: "Link http://x.test" }));
@@ -211,7 +244,11 @@ describe("PR 2 (a): frase única, preservação no campo, foco e turno", () => {
   it("serviços (/perfil/cadastro): pacote recusado mostra frase única de publicar e foca no campo do pacote", async () => {
     api.GET.mockImplementation(async (rota: string) => {
       if (rota === "/rpc/meu_perfil_detalhado") return recusa(404, "nao_encontrado");
-      if (rota === "/funcao") return ok([{ id: GARCOM, nome: "Garçom", categoria: "Salão", permite_hora: true, permite_diaria: true, permite_evento: true, permite_pacote: true, permite_por_pessoa: true, permite_a_combinar: true }]);
+      if (rota === "/funcao")
+        return ok([
+          { id: GARCOM, nome: "Garçom", categoria: "Salão", permite_hora: true, permite_diaria: true, permite_evento: true, permite_pacote: true, permite_por_pessoa: true, permite_a_combinar: true },
+          { id: BARTENDER, nome: "Bartender", categoria: "Salão", permite_hora: true, permite_diaria: true, permite_evento: true, permite_pacote: true, permite_por_pessoa: true, permite_a_combinar: true },
+        ]);
       if (rota === "/regiao_administrativa") return ok([{ id: 1, numero: "I", nome: "Plano Piloto" }]);
       return ok({});
     });
@@ -231,6 +268,44 @@ describe("PR 2 (a): frase única, preservação no campo, foco e turno", () => {
     await responder(acao);
     const focado = focados.at(-1) as unknown as { name?: string; getAttribute(k: string): string | null } | undefined;
     expect(focado?.name ?? focado?.getAttribute("name")).toBe(`pacote:${GARCOM}`);
+    const htmlUm = renderToStaticMarkup(createElement(createRoutesStub([{ path: "*", Component: () => createElement(CadastroDoProfissional as never, { loaderData: loaderCad, actionData: acao } as never) }])));
+    expect(htmlUm).not.toContain("Confira a descrição de cada pacote.");
+    expect(htmlUm).toContain('aria-invalid="true"');
+    desmontar();
+
+    // Com 2 ou mais pacotes preenchidos: nenhum campo marcado como errado, aviso acima dos pacotes com "Confira a descrição de cada pacote." + foco no aviso.
+    api.POST
+      .mockResolvedValueOnce(ok({ id: "p1" }))
+      .mockResolvedValueOnce(ok({}))
+      .mockResolvedValueOnce(recusa(422, "campo_invalido", "descricao_pacote"));
+    const formVarios = new URLSearchParams([
+      ["passo", "servicos"], ["ir", "avancar"], ["funcoes", GARCOM], ["funcoes", BARTENDER], ["ponto_regiao", "1"],
+      ["janelas", "5-18:00-02:00"], ["regioes", "1"],
+      [`unidade:${GARCOM}`, "pacote"], [`valor:${GARCOM}`, "500"], [`pacote:${GARCOM}`, "Combo 1"],
+      [`unidade:${BARTENDER}`, "pacote"], [`valor:${BARTENDER}`, "600"], [`pacote:${BARTENDER}`, "Combo 2"],
+    ]);
+    const ctxVarios = new RouterContextProvider();
+    ctxVarios.set(contextoDaSessao, { acesso: "token-sintetico", usuarioId: "u1", email: "p@frila.test", visitante: null });
+    const acaoDois = await agirNoCadastro({
+      request: new Request("https://frilabr.com/app/perfil/cadastro", { method: "POST", headers: { Origin: "https://frilabr.com" }, body: formVarios }),
+      context: ctxVarios, params: {}, url: new URL("https://frilabr.com/app/perfil/cadastro"), matches: [],
+    } as never);
+    const loaderDois = {
+      situacao: "pode_criar" as const,
+      funcoes: [{ categoria: "Salão", funcoes: [{ id: GARCOM, nome: "Garçom" }, { id: BARTENDER, nome: "Bartender" }] }],
+      regioes: [{ id: 1, nome: "Plano Piloto", comCentro: true }],
+    };
+    const mDois = await montarComFoco(CadastroDoProfissional, loaderDois);
+    await mDois.responder(acaoDois);
+    const focadoDois = mDois.focados.at(-1);
+    expect(focadoDois?.getAttribute("id")).toBe("erro-geral");
+    expect(focadoDois?.getAttribute("role")).toBe("alert");
+    const htmlDois = renderToStaticMarkup(createElement(createRoutesStub([{ path: "*", Component: () => createElement(CadastroDoProfissional as never, { loaderData: loaderDois, actionData: acaoDois } as never) }])));
+    expect(htmlDois).toContain("Confira a descrição de cada pacote.");
+    expect(htmlDois).toContain(TEXTO_RECUSADO_PUBLICAR);
+    expect(htmlDois).not.toContain('aria-invalid="true"');
+    expect(htmlDois.indexOf("Confira a descrição de cada pacote.")).toBeLessThan(htmlDois.indexOf(TEXTO_RECUSADO_PUBLICAR));
+    expect(htmlDois.indexOf("Confira a descrição de cada pacote.")).toBeLessThan(htmlDois.indexOf("Garçom"));
   });
 
   it("publicar escala (/painel/escala): nome do evento (3-100 usa 'publicado', tamanho errado mantém tamanho) e traje/observações/responsável das vagas mantêm valor e focam no campo", async () => {
@@ -293,7 +368,7 @@ describe("PR 2 (a): frase única, preservação no campo, foco e turno", () => {
 });
 
 describe("PR 2 (b) D73: prazo_resposta_ate da denúncia", () => {
-  it("mostra a data enviada pelo servidor (sem '5 dias úteis' fixo) e, sem data, diz só que vai analisar", async () => {
+  it("mostra a data enviada pelo servidor (sem '5 dias úteis' fixo) e recusa qualquer coisa além de AAAA-MM-DD válida", async () => {
     api.POST
       .mockResolvedValueOnce(ok({ ocorrencia_id: "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88", tipo: "denuncia", criada_em: "2026-12-25T10:00:00Z", prazo_resposta_ate: "2026-12-26" }))
       .mockResolvedValueOnce(ok({}));
@@ -303,40 +378,33 @@ describe("PR 2 (b) D73: prazo_resposta_ate da denúncia", () => {
     expect(htmlComData).toContain("até 26/12/2026.");
     expect(htmlComData).not.toContain("5 dias úteis");
 
-    api.POST.mockResolvedValueOnce(ok({ ocorrencia_id: "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88", tipo: "denuncia", criada_em: "2026-12-25T10:00:00Z", prazo_resposta_ate: "" }));
-    const semData = await enviarDenuncia(args("/denunciar", { alvo: CASA, chave: CHAVE, motivo: "outro", relato: "Relato sintético longo" }));
-    const htmlSemData = renderToStaticMarkup(createElement(createRoutesStub([{ path: "*", Component: () => createElement(DenunciarACasa as never, { loaderData: loader, actionData: semData } as never) }])));
-    expect(htmlSemData).toContain("A Equipe Frila vai analisar.");
-    expect(htmlSemData).not.toContain("5 dias úteis");
+    // Rejeita extras após AAAA-MM-DD e datas impossíveis no calendário; repetir bloqueio valida o campo escondido com a mesma regra.
+    for (const prazoInvalido of ["", "2026-12-26T00:00:00Z", "2026-12-26x", "2026-02-30", "2026-13-01"]) {
+      api.POST.mockResolvedValueOnce(ok({ ocorrencia_id: "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88", tipo: "denuncia", criada_em: "2026-12-25T10:00:00Z", prazo_resposta_ate: prazoInvalido }));
+      const invalida = await enviarDenuncia(args("/denunciar", { alvo: CASA, chave: CHAVE, motivo: "outro", relato: "Relato sintético longo" }));
+      const html = renderToStaticMarkup(createElement(createRoutesStub([{ path: "*", Component: () => createElement(DenunciarACasa as never, { loaderData: loader, actionData: invalida } as never) }])));
+      expect(html).toContain("A Equipe Frila vai analisar.");
+      expect(html).not.toContain("5 dias úteis");
+      expect(html).not.toContain("26/12/2026");
+    }
+
+    api.POST.mockResolvedValueOnce(ok({}));
+    const reenvioValido = await enviarDenuncia(args("/denunciar", { intencao: "bloquear", alvo: CASA, chave: CHAVE, protocolo: "6F1C2A4E", prazo: "2026-12-26" }));
+    expect("prazoRespostaAte" in reenvioValido ? reenvioValido.prazoRespostaAte : reenvioValido.data.prazoRespostaAte).toBe("2026-12-26");
+    api.POST.mockResolvedValueOnce(ok({}));
+    const reenvioAdulterado = await enviarDenuncia(args("/denunciar", { intencao: "bloquear", alvo: CASA, chave: CHAVE, protocolo: "6F1C2A4E", prazo: "2026-02-30" }));
+    expect("prazoRespostaAte" in reenvioAdulterado ? reenvioAdulterado.prazoRespostaAte : reenvioAdulterado.data.prazoRespostaAte).toBeNull();
   });
 });
 
-describe("PR 2 (c) D76: foco na confirmação ao abrir desbloqueio e link na conta do profissional", () => {
+describe("PR 2 (c) D76: foco na confirmação ao abrir desbloqueio e link 'Casas bloqueadas' no início", () => {
   it("leva o foco para a confirmação de desbloquear quando ?confirmar= abre", async () => {
     const loaderLista = { estado: "ok" as const, bloqueios: [{ alvoId: CASA, nome: "Bar Alfa" }], confirmar: null };
     const { focados } = await montarComFoco(Bloqueados, { ...loaderLista, confirmar: CASA });
     expect(focados.at(-1)?.getAttribute("aria-labelledby")).toBe("confirmar-desbloqueio");
   });
 
-  it("link 'Casas bloqueadas' aparece em /conta só para profissional (e também em /perfil e /app do profissional)", async () => {
-    api.GET.mockResolvedValueOnce(ok({ perfil: "profissional", nome: "João", email: "p@frila.test", termos_versao: "2026-01-01" }));
-    const dadosPro = await carregarConta(args("/conta"));
-    expect(dadosPro.ehProfissional).toBe(true);
-    const htmlPro = renderToStaticMarkup(createElement(createRoutesStub([{ path: "*", Component: () => createElement(MinhaConta as never, { loaderData: dadosPro } as never) }])));
-    expect(htmlPro).toMatch(/<a[^>]*href="\/bloqueados"[^>]*>Casas bloqueadas<\/a>/);
-
-    api.GET.mockResolvedValueOnce(ok({ perfil: "contratante", nome: "Bar", email: "c@frila.test", termos_versao: "2026-01-01" }));
-    const dadosCasa = await carregarConta(args("/conta"));
-    expect(dadosCasa.ehProfissional).toBe(false);
-    const htmlCasa = renderToStaticMarkup(createElement(createRoutesStub([{ path: "*", Component: () => createElement(MinhaConta as never, { loaderData: dadosCasa } as never) }])));
-    expect(htmlCasa).not.toContain("/bloqueados");
-
-    api.GET.mockRejectedValueOnce(new Error("rede"));
-    const dadosFalha = await carregarConta(args("/conta"));
-    expect(dadosFalha.ehProfissional).toBe(false);
-    const htmlFalha = renderToStaticMarkup(createElement(createRoutesStub([{ path: "*", Component: () => createElement(MinhaConta as never, { loaderData: dadosFalha } as never) }])));
-    expect(htmlFalha).not.toContain("/bloqueados");
-
+  it("link 'Casas bloqueadas' aparece no início do profissional", async () => {
     const htmlInicio = renderToStaticMarkup(createElement(createRoutesStub([{
       path: "*",
       Component: () => createElement(Inicio as never, {

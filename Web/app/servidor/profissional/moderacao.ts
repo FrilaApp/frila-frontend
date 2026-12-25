@@ -5,7 +5,6 @@
  */
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
-import { dataCivil } from "../protocolo";
 
 export type MotivoDaDenuncia = components["schemas"]["MotivoDenuncia"];
 export type ItemBloqueio = components["schemas"]["ItemBloqueio"];
@@ -25,15 +24,16 @@ export function protocoloCurto(ocorrenciaId: string): string {
 export type Falha = "relato_curto" | "nao_encontrado" | "sem_sessao" | "conta_suspensa" | "indisponivel";
 export type ResultadoDaDenuncia = { ok: true; protocolo: string; prazoRespostaAte: string | null } | { ok: false; motivo: Falha };
 
-/** Extrai DD/MM/AAAA de `prazo_resposta_ate`; se vier ausente ou sem data válida, volta nulo para a tela omitir o prazo. */
+/** Valida `prazo_resposta_ate` estrito em `AAAA-MM-DD` como data de calendário. */
 export function prazoDaDenuncia(bruto: unknown): string | null {
   if (typeof bruto !== "string") return null;
-  const achado = /^(\d{4})-(\d{2})-(\d{2})/.exec(bruto.trim());
+  const limpo = bruto.trim();
+  const achado = /^(\d{4})-(\d{2})-(\d{2})$/.exec(limpo);
   if (!achado) return null;
   const [, ano, mes, dia] = achado;
   const d = new Date(`${ano}-${mes}-${dia}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.getUTCFullYear() !== Number(ano) || d.getUTCMonth() + 1 !== Number(mes) || d.getUTCDate() !== Number(dia)) return null;
-  return dataCivil(`${ano}-${mes}-${dia}`);
+  return limpo;
 }
 
 /** O motivo sai do código da recusa, não só do número: um 404 de função que falta não quer dizer que o alvo deixou de existir. */

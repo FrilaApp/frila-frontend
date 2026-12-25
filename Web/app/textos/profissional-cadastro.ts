@@ -94,6 +94,7 @@ export const profissionalCadastro = {
       pessoas: "Confira o mínimo de pessoas: de 1 a 2.000.",
       pacote: "Escreva a descrição do pacote com até 120 letras.",
       pacoteRecusado: TEXTO_RECUSADO_PUBLICAR,
+      variosPacotes: "Confira a descrição de cada pacote.",
       muitos: "Dá para oferecer até 10 serviços. Deixe os outros como \"Não oferecer por enquanto\".",
       outro: "Revise os serviços selecionados.",
     },

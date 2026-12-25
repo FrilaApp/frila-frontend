@@ -318,12 +318,19 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
   const valores = actionData?.valores ?? VAZIO;
   const erro = actionData?.erro ?? null;
   const tituloDoPasso = useRef<HTMLHeadingElement>(null);
+  const avisoDosPacotes = useRef<HTMLParagraphElement>(null);
   const formulario = useRef<HTMLFormElement>(null);
 
-  // A cada resposta (passo novo ou aviso), o foco vai ao título do passo — ou ao campo recusado quando há erro nele.
+  // A cada resposta (passo novo ou aviso), o foco vai ao título do passo — ou ao campo/aviso dos pacotes recusados.
   useEffect(() => {
     if (!actionData) return;
-    if (actionData.campo === "pacote" && focarNoPrimeiroErro(formulario.current)) return;
+    if (actionData.campo === "pacote") {
+      if (avisoDosPacotes.current) {
+        avisoDosPacotes.current.focus();
+        return;
+      }
+      if (focarNoPrimeiroErro(formulario.current)) return;
+    }
     tituloDoPasso.current?.focus();
   }, [actionData]);
 
@@ -347,6 +354,12 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
 
   const semCatalogo = loaderData.funcoes.length === 0 || loaderData.regioes.length === 0;
   const funcoesMarcadas = loaderData.funcoes.flatMap((grupo) => grupo.funcoes).filter((funcao) => valores.funcoes.includes(funcao.id));
+  const pacotesPreenchidos = funcoesMarcadas.filter(({ id }) => {
+    const servico = valores.servicos[id];
+    return servico?.unidade === "pacote" && Boolean(servico.pacote.trim());
+  }).length;
+  const umPacoteRecusado = actionData?.campo === "pacote" && pacotesPreenchidos === 1;
+  const variosPacotesRecusados = actionData?.campo === "pacote" && pacotesPreenchidos >= 2;
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
@@ -374,7 +387,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
             {t[passo].titulo}
           </h2>
         </div>
-        {erro ? (
+        {erro && !variosPacotesRecusados ? (
           <p id={actionData?.campo === "pacote" ? "erro-geral" : undefined} role="alert" className="font-semibold">
             {erro}
           </p>
@@ -435,7 +448,12 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
           </div>
         ) : null}
 
-        {passo === "servicos" ? <PassoDosServicos key="servicos" funcoes={funcoesMarcadas} servicos={valores.servicos} pacoteRecusado={actionData?.campo === "pacote"} /> : null}
+        {variosPacotesRecusados && erro ? (
+          <p id="erro-geral" ref={avisoDosPacotes} tabIndex={-1} role="alert" className="font-semibold">
+            {t.erros.servico.variosPacotes} {erro}
+          </p>
+        ) : null}
+        {passo === "servicos" ? <PassoDosServicos key="servicos" funcoes={funcoesMarcadas} servicos={valores.servicos} pacoteRecusado={umPacoteRecusado} /> : null}
 
         {/* O botão de seguir vem antes do de voltar: fora dos horários, é ele que a tecla Enter aciona. */}
         <button type="submit" name="ir" value="avancar" disabled={enviando} className={classeDoBotao}>

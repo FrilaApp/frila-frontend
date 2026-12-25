@@ -146,18 +146,19 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
   const resultado = actionData && "resultado" in actionData ? actionData.resultado : null;
   const cancelamento = actionData && "cancelamento" in actionData ? actionData.cancelamento : null;
   const erroDoMotivo = cancelamento === "motivo_recusado";
+  const mostrarMotivoNoCampo = erroDoMotivo && Boolean(turno?.podeCancelar);
   const motivoDigitado = actionData && "motivo" in actionData ? actionData.motivo : "";
   const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : null;
-  // O botão de cancelar fica embaixo e a resposta sai no topo: leva a pessoa até ela (ou ao campo quando o motivo foi recusado).
+  // O botão de cancelar fica embaixo e a resposta sai no topo: leva a pessoa até ela (ou ao campo quando o formulário ainda existe).
   const avisoDoCancelamento = useRef<HTMLParagraphElement>(null);
   const campoMotivo = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (erroDoMotivo && campoMotivo.current) {
+    if (mostrarMotivoNoCampo && campoMotivo.current) {
       focarNoMeioDaTela(campoMotivo.current);
       return;
     }
     if (cancelamento && avisoDoCancelamento.current) focarNoMeioDaTela(avisoDoCancelamento.current);
-  }, [actionData, cancelamento, erroDoMotivo]);
+  }, [actionData, cancelamento, mostrarMotivoNoCampo]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -168,7 +169,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
           {t.resultado[resultado]}
         </p>
       ) : null}
-      {cancelamento && !erroDoMotivo ? (
+      {cancelamento && !mostrarMotivoNoCampo ? (
         <p ref={avisoDoCancelamento} tabIndex={-1} role={cancelamento === "cancelado" ? "status" : "alert"} className="font-semibold">
           {t.cancelar.resultado[cancelamento]}
         </p>
@@ -267,11 +268,11 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
                 required
                 minLength={3}
                 defaultValue={motivoDigitado}
-                aria-invalid={erroDoMotivo ? true : undefined}
+                aria-invalid={mostrarMotivoNoCampo ? true : undefined}
                 aria-describedby="ajuda-do-motivo sem-dado-de-saude"
                 className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg"
               />
-              {erroDoMotivo && cancelamento ? (
+              {mostrarMotivoNoCampo && cancelamento ? (
                 <p id="erro-cancelar" role="alert" className="font-semibold">
                   {t.cancelar.resultado[cancelamento]}
                 </p>

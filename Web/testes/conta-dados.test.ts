@@ -7,7 +7,6 @@ import { argumentos, argumentosDaExclusao, ok, recusa, redirecionamento } from "
 
 const funcoes = vi.hoisted(() => ({ POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({
-  apiDoUsuario: () => null,
   funcoesDoUsuario: () => funcoes,
   appleServicesId: () => null,
   authDesteAmbiente: () => ({ conferir: async () => ({ ok: true }) }),
