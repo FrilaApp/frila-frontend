@@ -123,7 +123,7 @@ final class SegurancaUITests: XCTestCase {
         let bloquear = app.buttons["bloquear"]
         trazerParaATela(bloquear, em: app)
         bloquear.tap()
-        XCTAssertTrue(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Vocês não voltam a se cruzar'")).firstMatch.exists)
+        XCTAssertTrue(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'vocês não se cruzam em novas vagas'")).firstMatch.exists)
         app.alerts.buttons["Cancelar"].tap()
         XCTAssertTrue(bloquear.exists)
         bloquear.tap()
@@ -229,7 +229,7 @@ final class SegurancaUITests: XCTestCase {
         let bloquear = app.buttons["bloquear"]
         trazerParaATela(bloquear, em: app)
         tocar(bloquear)
-        XCTAssertTrue(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Vocês não voltam a se cruzar'")).firstMatch.exists)
+        XCTAssertTrue(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'vocês não se cruzam em novas vagas'")).firstMatch.exists)
         tocar(app.alerts.buttons["Cancelar"])
         esperarHabilitado(bloquear, true)
         XCTAssertTrue(bloquear.isEnabled)
@@ -443,7 +443,7 @@ final class SegurancaUITests: XCTestCase {
         tocar(deNovo)
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: Espera.aparecer))
         capturar("bloqueio-de-novo-confirmacao-ax5", em: app)
-        tocar(app.alerts.buttons["confirmar-bloqueio-de-novo"])
+        tocar(app.alerts.buttons["confirmar-bloqueio-de-novo"].firstMatch)
         XCTAssertTrue(app.buttons[Self.idDoBloqueado].waitForExistence(timeout: Espera.aparecer))
     }
 
