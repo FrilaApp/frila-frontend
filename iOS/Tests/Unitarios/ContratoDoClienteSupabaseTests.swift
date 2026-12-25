@@ -295,6 +295,26 @@ struct ContratoDoClienteSupabaseTests {
 
     // MARK: Turnos, vagas e painel
 
+    @Test("As leituras conferidas dizem quantos itens ficaram de fora por não seguirem o contrato")
+    func leiturasConferidas() async throws {
+        func comUmItemTorto(_ nome: String) throws -> Data {
+            var itens = try #require(JSONSerialization.jsonObject(with: FixturesDoContrato.dados(nome)) as? [Any])
+            itens.append(["id": "torto"])
+            return try JSONSerialization.data(withJSONObject: itens)
+        }
+        BackendDeContrato.preparar(["/rest/v1/rpc/meus_turnos": .init(corpo: try comUmItemTorto("turnos"))])
+        let turnos = try await cliente().meusTurnosConferidos()
+        #expect(turnos.descartados == 1)
+        #expect(!turnos.itens.isEmpty)
+        let daCasa = try await cliente().turnosDaCasaConferidos(estabelecimentoID: UUID())
+        #expect(daCasa.descartados == 1)
+
+        BackendDeContrato.preparar(["/rest/v1/rpc/meus_estabelecimentos": .init(corpo: try comUmItemTorto("meus-estabelecimentos"))])
+        let casas = try await cliente().meusEstabelecimentosConferidos()
+        #expect(casas.descartados == 1)
+        #expect(!casas.itens.isEmpty)
+    }
+
     @Test("meus_turnos lê a lista do contrato com o contato dentro do prazo")
     func meusTurnos() async throws {
         try rpc("meus_turnos", "turnos")

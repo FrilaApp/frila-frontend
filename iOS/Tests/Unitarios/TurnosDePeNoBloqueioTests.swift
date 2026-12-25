@@ -10,6 +10,8 @@ private final class ApiDosTurnosDePe: ApiClienteEncaminhador, @unchecked Sendabl
     var porCasa: [UUID: [Turno]] = [:]
     var falha: ErroDaApi?
     var demora: Duration?
+    var descartados = 0
+    var casasDescartadas = 0
 
     override func meusTurnos() async throws -> [Turno] {
         if let demora { try await Task.sleep(for: demora) }
@@ -18,6 +20,18 @@ private final class ApiDosTurnosDePe: ApiClienteEncaminhador, @unchecked Sendabl
     }
 
     override func meusEstabelecimentos() async throws -> [EstabelecimentoDaConta] { casas }
+
+    override func meusTurnosConferidos() async throws -> ListaConferida<Turno> {
+        ListaConferida(try await meusTurnos(), descartados: descartados)
+    }
+
+    override func turnosDaCasaConferidos(estabelecimentoID: UUID) async throws -> ListaConferida<Turno> {
+        ListaConferida(try await turnosDaCasa(estabelecimentoID: estabelecimentoID), descartados: descartados)
+    }
+
+    override func meusEstabelecimentosConferidos() async throws -> ListaConferida<EstabelecimentoDaConta> {
+        ListaConferida(casas, descartados: casasDescartadas)
+    }
 
     override func turnosDaCasa(estabelecimentoID: UUID) async throws -> [Turno] {
         guard let turnos = porCasa[estabelecimentoID] else { throw ErroDaApi(codigo: .semRede) }
@@ -132,6 +146,32 @@ struct TurnosDePeNoBloqueioTests {
         #expect(leitura.turnos.map(\.id) == [marcado.id])
         #expect(leitura.turnos.map(\.casa) == [casa.nome])
         #expect(!leitura.completa, "a segunda casa não respondeu")
+    }
+
+    @Test("Item descartado numa resposta é leitura incompleta, mesmo sem nenhum turno à mostra")
+    func itemDescartado() async throws {
+        let modelo = try await modelo()
+        let doProfissional = ApiDosTurnosDePe()
+        doProfissional.descartados = 1
+        let pro = await LeituraDosTurnosDePe.ler(alvo: Alvo(modelo.contraparte), api: doProfissional, agora: agora)
+        #expect(!pro.completa)
+        #expect(pro.pedeAviso)
+
+        let api = ApiClienteEmMemoria(cenario: .painelContratante)
+        let casa = try #require(try await api.meusEstabelecimentos().first)
+        let marcado = try #require(try await api.turnosDaCasa(estabelecimentoID: casa.id).first)
+        for (turnos, casas) in [(1, 0), (0, 1)] {
+            let daCasa = ApiDosTurnosDePe()
+            daCasa.casas = [casa]
+            daCasa.porCasa = [casa.id: [marcado]]
+            daCasa.descartados = turnos
+            daCasa.casasDescartadas = casas
+            let leitura = await LeituraDosTurnosDePe.ler(
+                alvo: Alvo(marcado.contraparte), api: daCasa, agora: marcado.vaga.periodo.inicio.addingTimeInterval(-3600)
+            )
+            #expect(leitura.turnos.map(\.id) == [marcado.id], "o que veio inteiro segue à mostra")
+            #expect(!leitura.completa)
+        }
     }
 
     @Test("Os textos são os da web, com o período e a casa no lugar")

@@ -521,7 +521,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func meusEstabelecimentos() async throws -> [EstabelecimentoDaConta] {
-        try await lista("meus_estabelecimentos") { (item: ContratoAPI.EstabelecimentoDaContaDTO) in item.dominio() }
+        try await meusEstabelecimentosConferidos().itens
+    }
+
+    public func meusEstabelecimentosConferidos() async throws -> ListaConferida<EstabelecimentoDaConta> {
+        try await listaConferida("meus_estabelecimentos") { (item: ContratoAPI.EstabelecimentoDaContaDTO) in item.dominio() }
     }
 
     public func meuEstabelecimento(id: UUID) async throws -> Estabelecimento {
@@ -837,11 +841,19 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     // MARK: Turno
 
     public func meusTurnos() async throws -> [Turno] {
-        try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
+        try await meusTurnosConferidos().itens
+    }
+
+    public func meusTurnosConferidos() async throws -> ListaConferida<Turno> {
+        try await listaConferida("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
     }
 
     public func turnosDaCasa(estabelecimentoID: UUID) async throws -> [Turno] {
-        try await lista("meus_turnos", params: ContratoAPI.ID("estabelecimento_id", estabelecimentoID)) {
+        try await turnosDaCasaConferidos(estabelecimentoID: estabelecimentoID).itens
+    }
+
+    public func turnosDaCasaConferidos(estabelecimentoID: UUID) async throws -> ListaConferida<Turno> {
+        try await listaConferida("meus_turnos", params: ContratoAPI.ID("estabelecimento_id", estabelecimentoID)) {
             (item: ContratoAPI.TurnoDTO) in try item.dominio()
         }
     }
@@ -1270,13 +1282,19 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     /// Lista do contrato em que um item com valor que este app não conhece (enum novo, campo fora
     /// do formato ou do domínio) sai da lista em vez de derrubar a resposta inteira. A resposta que
     /// não é uma lista continua falhando por inteiro: `respostaInvalida`.
-    private func lista<Item: Decodable, Dominio>(
+    private func lista<Item: Decodable, Dominio: Sendable>(
         _ nome: String, params: some Encodable = SemParametros(), converter: (Item) throws -> Dominio
     ) async throws -> [Dominio] {
+        try await listaConferida(nome, params: params, converter: converter).itens
+    }
+
+    private func listaConferida<Item: Decodable, Dominio: Sendable>(
+        _ nome: String, params: some Encodable = SemParametros(), converter: (Item) throws -> Dominio
+    ) async throws -> ListaConferida<Dominio> {
         let resposta: [ItemTolerante<Item>] = try await rpc(nome, params: params)
         let (itens, descartados) = resposta.validos(converter)
         Self.registrarDescartados(descartados, rpc: nome)
-        return itens
+        return ListaConferida(itens, descartados: descartados)
     }
 
     private static func registrarDescartados(_ quantidade: Int, rpc: String) {
