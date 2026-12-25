@@ -107,6 +107,128 @@ function lerEstadoLocalDosAvisos() {
   });
 }
 
+function gravarEstadoLocalDosAvisos(estado) {
+  const idb = self.indexedDB ?? null;
+  if (!idb) return Promise.resolve();
+  return new Promise((resolver) => {
+    try {
+      const pedido = idb.open(BANCO_AVISOS, 1);
+      pedido.onupgradeneeded = () => {
+        const banco = pedido.result;
+        if (!banco.objectStoreNames.contains(LOJA_AVISOS)) banco.createObjectStore(LOJA_AVISOS);
+      };
+      pedido.onerror = () => resolver();
+      pedido.onsuccess = () => {
+        const banco = pedido.result;
+        try {
+          const tx = banco.transaction(LOJA_AVISOS, "readwrite");
+          tx.objectStore(LOJA_AVISOS).put(estado, CHAVE_AVISOS);
+          tx.oncomplete = () => {
+            banco.close();
+            resolver();
+          };
+          tx.onerror = () => {
+            banco.close();
+            resolver();
+          };
+        } catch {
+          banco.close();
+          resolver();
+        }
+      };
+    } catch {
+      resolver();
+    }
+  });
+}
+
+function comTravaSw(fn) {
+  if (self.navigator?.locks?.request) return self.navigator.locks.request(BANCO_AVISOS, fn);
+  return fn();
+}
+
+self.addEventListener("message", (evento) => {
+  if (evento.origin && self.location?.origin && evento.origin !== self.location.origin) return;
+  const dados = evento.data;
+  if (!dados || dados.tipo !== "frila-avisos") return;
+  evento.waitUntil(
+    (async () => {
+      if (dados.soltar || dados.trocarConta) {
+        const alvo = dados.trocarConta || dados.soltar;
+        const geracao = await comTravaSw(async () => {
+          const atual = await lerEstadoLocalDosAvisos();
+          if (!atual) return null;
+          if (!dados.trocarConta && atual.marca && atual.marca !== alvo) return null;
+          const proximo = {
+            ligado: false,
+            geracao: (atual.geracao || 0) + 1,
+            marca: null,
+            pendencia: "desligar",
+            remocaoPendente: null,
+          };
+          await gravarEstadoLocalDosAvisos(proximo);
+          return proximo.geracao;
+        });
+        if (geracao === null) return;
+        try {
+          const abertas = (await self.registration.getNotifications?.()) ?? [];
+          for (const aviso of abertas) aviso.close();
+          const sub = await self.registration.pushManager?.getSubscription?.();
+          if (sub && !(await sub.unsubscribe())) return;
+          if ((await self.registration.pushManager?.getSubscription?.()) !== null) return;
+          await comTravaSw(async () => {
+            const atual = await lerEstadoLocalDosAvisos();
+            if (atual && atual.geracao === geracao && atual.pendencia === "desligar") {
+              await gravarEstadoLocalDosAvisos({ ...atual, ligado: false, pendencia: null });
+            }
+          });
+        } catch {
+          // Fica pendencia="desligar" para retomar na tela /avisos.
+        }
+        return;
+      }
+      if (dados.migrarLegado) {
+        const sub = await self.registration.pushManager?.getSubscription?.();
+        if (!sub) return;
+        await comTravaSw(async () => {
+          const idb = self.indexedDB ?? null;
+          if (!idb) return;
+          const jaTem = await new Promise((resolver) => {
+            const pedido = idb.open(BANCO_AVISOS, 1);
+            pedido.onupgradeneeded = () => {
+              const banco = pedido.result;
+              if (!banco.objectStoreNames.contains(LOJA_AVISOS)) banco.createObjectStore(LOJA_AVISOS);
+            };
+            pedido.onerror = () => resolver(true);
+            pedido.onsuccess = () => {
+              const banco = pedido.result;
+              const req = banco.transaction(LOJA_AVISOS, "readonly").objectStore(LOJA_AVISOS).get(CHAVE_AVISOS);
+              req.onsuccess = () => {
+                banco.close();
+                resolver(req.result != null);
+              };
+              req.onerror = () => {
+                banco.close();
+                resolver(true);
+              };
+            };
+          });
+          if (!jaTem) {
+            await gravarEstadoLocalDosAvisos({
+              ligado: true,
+              geracao: 1,
+              marca: null,
+              pendencia: null,
+              remocaoPendente: null,
+              legadoInicializado: true,
+            });
+          }
+        });
+      }
+    })(),
+  );
+});
+
 self.addEventListener("push", (evento) => {
   evento.waitUntil(
     (async () => {

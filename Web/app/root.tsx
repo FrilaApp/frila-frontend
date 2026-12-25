@@ -6,7 +6,7 @@ import "./app.css";
 import "./navegadores.css";
 import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
-import { comecarNoNavegador } from "./pwa/navegador";
+import { comecarNoNavegador, sincronizarPushNoSw } from "./pwa/navegador";
 import { AvisoSemInternet, segurarQuedaDaRede } from "./pwa/sem-internet";
 import { contextoDaSessao } from "./contexto";
 import "./letra-grande.css";
@@ -78,9 +78,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
   useEffect(() => comecarNoNavegador(), []);
   useEffect(() => {
     if (!trocarContaAvisos && !migrarAvisoLegado) return;
-    void import("./pwa/avisos").then(({ acertarAvisosNaEntrada }) =>
-      acertarAvisosNaEntrada({ trocarConta: trocarContaAvisos, migrarLegado: migrarAvisoLegado }),
-    );
+    sincronizarPushNoSw({ trocarConta: trocarContaAvisos, migrarLegado: migrarAvisoLegado });
   }, [trocarContaAvisos, migrarAvisoLegado]);
   return (
     <>

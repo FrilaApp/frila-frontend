@@ -2,25 +2,8 @@ import { env } from "cloudflare:workers";
 import { useEffect, useRef, useState } from "react";
 import { data, Link, redirect, useFetcher } from "react-router";
 
-import {
-  acertarAvisosNaEntrada,
-  avisarAbas,
-  BANCO_AVISOS,
-  cancelarAssinaturaLocal,
-  concluirPendenciaDesligar,
-  concluirRemocaoLocal,
-  confirmarLigado,
-  estadoDosAvisos,
-  type EstadoDosAvisos,
-  type EstadoLocalDosAvisos,
-  geracaoAindaValida,
-  iniciarDesligar,
-  iniciarGeracaoParaLigar,
-  lerEstadoLocal,
-  marcarRemocaoTardia,
-  navegadorSuportaPush,
-  prepararRenovacao,
-} from "../pwa/avisos";
+import { estadoDosAvisos, type EstadoDosAvisos, navegadorSuportaPush } from "../pwa/avisos";
+import type { EstadoLocalDosAvisos } from "../pwa/avisos-local";
 import { usePlataforma } from "../pwa/navegador";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
@@ -43,6 +26,7 @@ import type { Route } from "./+types/avisos";
 const t = textos.pwa.avisos;
 const PRAZO_MS = 20_000;
 const ENVIO = { method: "post", action: "/avisos" } as const;
+const carregarLocal = () => import("../pwa/avisos-local");
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -154,7 +138,8 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       setFalha("demorouDesligar");
     }, PRAZO_MS);
 
-    const cancelou = await cancelarAssinaturaLocal();
+    const local = await carregarLocal();
+    const cancelou = await local.cancelarAssinaturaLocal();
     if (!cancelou) {
       clearTimeout(prazo.current);
       if (ativo.current && !expirou && ultimaGeracaoLocal.current === geracao) {
@@ -164,10 +149,10 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       return;
     }
 
-    const concluido = await concluirPendenciaDesligar(geracao);
+    const concluido = await local.concluirPendenciaDesligar(geracao);
     clearTimeout(prazo.current);
     if (!concluido) return;
-    avisarAbas();
+    local.avisarAbas();
     if (!ativo.current) return;
     ultimaGeracaoLocal.current = concluido.geracao;
     setLocal(concluido);
@@ -179,6 +164,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
 
   async function sincronizarDaIdb() {
     if (!esperaLocal) return;
+    const { lerEstadoLocal } = await carregarLocal();
     const lido = await lerEstadoLocal();
     if (!ativo.current) return;
     ultimaGeracaoLocal.current = lido.geracao;
@@ -191,8 +177,19 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   useEffect(() => {
     if (!esperaLocal) return;
     let cancelado = false;
+    let canal: BroadcastChannel | null = null;
     setPermissao(Notification.permission);
-    void acertarAvisosNaEntrada({ trocarConta: trocarConta ?? undefined, migrarLegado: legado }).then((lido) => {
+    void carregarLocal().then(({ acertarAvisosNaEntrada, BANCO_AVISOS }) => {
+      if (!cancelado && typeof BroadcastChannel === "function") {
+        try {
+          canal = new BroadcastChannel(BANCO_AVISOS);
+          canal.onmessage = () => void sincronizarDaIdb();
+        } catch {
+          canal = null;
+        }
+      }
+      return acertarAvisosNaEntrada({ trocarConta: trocarConta ?? undefined, migrarLegado: legado });
+    }).then((lido) => {
       if (cancelado || !lido) return;
       ultimaGeracaoLocal.current = lido.geracao;
       setLocal(lido);
@@ -206,15 +203,6 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     };
     window.addEventListener("focus", aoFocar);
     document.addEventListener("visibilitychange", aoFocar);
-    let canal: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel === "function") {
-      try {
-        canal = new BroadcastChannel(BANCO_AVISOS);
-        canal.onmessage = () => void sincronizarDaIdb();
-      } catch {
-        canal = null;
-      }
-    }
     return () => {
       cancelado = true;
       window.removeEventListener("focus", aoFocar);
@@ -229,10 +217,11 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     emVooRegistro.current = null;
     const resposta = envioRegistro.data;
     void (async () => {
+      const local = await carregarLocal();
       if (resposta?.ok) {
-        const confirmado = await confirmarLigado(envio.geracao, envio.marca);
+        const confirmado = await local.confirmarLigado(envio.geracao, envio.marca);
         if (confirmado) {
-          avisarAbas();
+          local.avisarAbas();
           if (!ativo.current) return;
           ultimaGeracaoLocal.current = confirmado.geracao;
           setLocal(confirmado);
@@ -245,14 +234,14 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
           return;
         }
         // Geração mudou enquanto a rede respondia: limpa no servidor pela marca e mantém desligado no navegador.
-        const marcado = await marcarRemocaoTardia(envio.marca);
-        const lido = await lerEstadoLocal();
-        if (!lido.ligado && lido.marca === null) void cancelarAssinaturaLocal();
+        const marcado = await local.marcarRemocaoTardia(envio.marca);
+        const lido = await local.lerEstadoLocal();
+        if (!lido.ligado && lido.marca === null) void local.cancelarAssinaturaLocal();
         if (ativo.current && marcado) setLocal(marcado);
         enviarRemocao(envio.marca);
         return;
       }
-      if (envio.renovando || !ativo.current || !(await geracaoAindaValida(envio.geracao))) return;
+      if (envio.renovando || !ativo.current || !(await local.geracaoAindaValida(envio.geracao))) return;
       clearTimeout(prazo.current);
       setFazendo((atual) => (atual === "ligar" ? null : atual));
       setFalha((atual) => (atual === "demorou" ? "demorou" : "falhou"));
@@ -264,9 +253,11 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     const marca = emVooRemocao.current;
     emVooRemocao.current = null;
     if (!envioRemocao.data?.ok) return;
-    void concluirRemocaoLocal(marca).then((atualizado) => {
-      if (ativo.current && atualizado) setLocal(atualizado);
-    });
+    void carregarLocal()
+      .then(({ concluirRemocaoLocal }) => concluirRemocaoLocal(marca))
+      .then((atualizado) => {
+        if (ativo.current && atualizado) setLocal(atualizado);
+      });
   }, [envioRemocao.state, envioRemocao.data]);
 
   async function ligar() {
@@ -277,7 +268,8 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       setPermissao(escolha);
       if (escolha !== "granted") return;
     }
-    const inicio = await iniciarGeracaoParaLigar();
+    const local = await carregarLocal();
+    const inicio = await local.iniciarGeracaoParaLigar();
     if (!inicio) return void sincronizarDaIdb();
     ultimaGeracaoLocal.current = inicio.geracao;
     setFazendo("ligar");
@@ -291,15 +283,15 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     try {
       const { tirarToken } = await import("../pwa/token-do-push");
       const token = await tirarToken(config);
-      if (!(await geracaoAindaValida(inicio.geracao))) {
-        const lido = await lerEstadoLocal();
-        if (!lido.ligado && lido.marca === null) void cancelarAssinaturaLocal();
+      if (!(await local.geracaoAindaValida(inicio.geracao))) {
+        const lido = await local.lerEstadoLocal();
+        if (!lido.ligado && lido.marca === null) void local.cancelarAssinaturaLocal();
         return;
       }
       emVooRegistro.current = { geracao: inicio.geracao, marca: inicio.marca, renovando: false };
       void envioRegistro.submit({ intencao: "ligar", token_fcm: token, marca: inicio.marca }, ENVIO);
     } catch {
-      if (!ativo.current || ultimaGeracaoLocal.current !== inicio.geracao || !(await geracaoAindaValida(inicio.geracao))) return;
+      if (!ativo.current || ultimaGeracaoLocal.current !== inicio.geracao || !(await local.geracaoAindaValida(inicio.geracao))) return;
       clearTimeout(prazo.current);
       setFazendo(null);
       setFalha("falhou");
@@ -309,14 +301,15 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   async function renovar() {
     if (!config || !suporta || renovou.current) return;
     renovou.current = true;
-    const preparo = await prepararRenovacao();
+    const local = await carregarLocal();
+    const preparo = await local.prepararRenovacao();
     if (!preparo) return;
     try {
       const { tirarToken } = await import("../pwa/token-do-push");
       const token = await tirarToken(config);
-      if (!(await geracaoAindaValida(preparo.geracao, true))) {
-        const lido = await lerEstadoLocal();
-        if (!lido.ligado && lido.marca === null) void cancelarAssinaturaLocal();
+      if (!(await local.geracaoAindaValida(preparo.geracao, true))) {
+        const lido = await local.lerEstadoLocal();
+        if (!lido.ligado && lido.marca === null) void local.cancelarAssinaturaLocal();
         return;
       }
       emVooRegistro.current = { geracao: preparo.geracao, marca: preparo.marca, renovando: true };
@@ -329,6 +322,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
   async function desligar() {
     if (!config || !suporta) return;
     setFalha(null);
+    const { iniciarDesligar, avisarAbas } = await carregarLocal();
     const { geracao, remocao } = await iniciarDesligar(legado);
     ultimaGeracaoLocal.current = geracao;
     avisarAbas();

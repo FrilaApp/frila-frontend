@@ -13,6 +13,7 @@ import {
   googleLigadoNesteAmbiente,
   lerEsperaOtpDiretoDesteAmbiente,
 } from "../servidor/deste-ambiente";
+import { sincronizarPushNoSw } from "../pwa/navegador";
 import { BASE } from "../servidor/porteiro";
 import { cookieDoAparelhoSolto, lerSoltoDoAparelho } from "../servidor/push";
 import {
@@ -282,7 +283,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
 
   useEffect(() => {
     if (!soltarAvisos) return;
-    void import("../pwa/avisos").then(({ acertarAvisosNaEntrada }) => acertarAvisosNaEntrada({ soltar: soltarAvisos }));
+    sincronizarPushNoSw({ soltar: soltarAvisos });
   }, [soltarAvisos]);
 
   return (

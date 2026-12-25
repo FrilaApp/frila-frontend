@@ -177,14 +177,14 @@ function criarNavegador({ permissao = "granted" as NotificationPermission, pedir
 
 const desmontagens: Array<() => void> = [];
 let Avisos: unknown;
-let acertarAvisosNaEntrada: typeof import("../app/pwa/avisos")["acertarAvisosNaEntrada"];
+let acertarAvisosNaEntrada: typeof import("../app/pwa/avisos-local")["acertarAvisosNaEntrada"];
 
 beforeEach(async () => {
   vi.resetModules();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   firebase.tirarToken.mockReset();
   Avisos = (await import("../app/rotas/avisos")).default;
-  ({ acertarAvisosNaEntrada } = await import("../app/pwa/avisos"));
+  ({ acertarAvisosNaEntrada } = await import("../app/pwa/avisos-local"));
 });
 
 afterEach(() => {

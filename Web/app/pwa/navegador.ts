@@ -79,3 +79,18 @@ export function useAgente(): string | null {
 export function useOrigem(): string | null {
   return useSyncExternalStore(nada, () => window.location.origin, () => null);
 }
+
+/** Avisa o service worker em entrada/saída ou troca de conta sem pesar o pacote das rotas. */
+export function sincronizarPushNoSw(dados: { soltar?: string; trocarConta?: string; migrarLegado?: boolean }): void {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  if (dados.migrarLegado && (typeof Notification === "undefined" || Notification.permission !== "granted")) return;
+  void navigator.serviceWorker.ready
+    .then((reg) => reg.active?.postMessage({ tipo: "frila-avisos", ...dados }))
+    .catch(() => {});
+  if (dados.trocarConta && typeof fetch === "function") {
+    void fetch("/app/avisos", {
+      method: "POST",
+      body: new URLSearchParams({ intencao: "soltar_conta", marca: dados.trocarConta }),
+    }).catch(() => {});
+  }
+}
