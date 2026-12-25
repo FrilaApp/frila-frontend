@@ -48,6 +48,7 @@ import br.com.frila.core.rede.ReputacaoDto
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -364,20 +365,41 @@ private fun LinhaDeTexto(rotulo: String, valor: String) {
     Text(text = "$rotulo: $valor", style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
 }
 
-/** Uma linha de "O que está incluso": o rótulo à esquerda e o valor à direita, lidos juntos ("Refeição: Sim"). */
+/**
+ * Uma linha de "O que está incluso": o rótulo à esquerda e o valor à direita; com fonte grande (130%+), um sobre o
+ * outro (paridade com `LinhaDeItemIncluso` do iOS). Os dois são lidos juntos ("Refeição: Sim").
+ */
 @Composable
 private fun LinhaDeItemIncluso(rotulo: String, valor: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = FrilaMetricas.alvoMinimo)
-            .padding(horizontal = FrilaEspacamento.bloco, vertical = FrilaEspacamento.item)
-            .clearAndSetSemantics { text = AnnotatedString("$rotulo: $valor") },
-        horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = rotulo, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta, modifier = Modifier.weight(1f))
-        Text(text = valor, style = FrilaTipo.corpo, color = FrilaTema.cores.tintaSuave, textAlign = TextAlign.End)
+    val empilhada = LocalDensity.current.fontScale >= 1.3f
+    val modificadorDaLinha = Modifier
+        .fillMaxWidth()
+        .heightIn(min = FrilaMetricas.alvoMinimo)
+        .padding(horizontal = FrilaEspacamento.bloco, vertical = FrilaEspacamento.item)
+        .clearAndSetSemantics { text = AnnotatedString("$rotulo: $valor") }
+    if (empilhada) {
+        Column(
+            modifier = modificadorDaLinha,
+            verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto, Alignment.CenterVertically),
+        ) {
+            Text(text = rotulo, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+            Text(text = valor, style = FrilaTipo.corpo, color = FrilaTema.cores.tintaSuave)
+        }
+    } else {
+        Row(
+            modifier = modificadorDaLinha,
+            horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = rotulo, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+            Text(
+                text = valor,
+                style = FrilaTipo.corpo,
+                color = FrilaTema.cores.tintaSuave,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
