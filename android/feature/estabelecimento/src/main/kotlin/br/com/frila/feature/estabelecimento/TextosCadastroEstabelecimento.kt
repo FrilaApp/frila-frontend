@@ -18,6 +18,9 @@ object TextosCadastroEstabelecimento {
     const val COMPLEMENTO_PASSOU_DO_LIMITE =
         "O complemento passou de %d caracteres, e o ponto no mapa saiu. " +
             "Busque o endereço de novo e escreva um complemento mais curto."
+    const val COMPLEMENTO_SEM_SEPARAR =
+        "O texto acrescentado ficou grudado no endereço, e o ponto no mapa saiu. Busque o endereço de novo, " +
+            "escolha o resultado e escreva o complemento depois de uma vírgula (até %d caracteres)."
     const val BUSCAR_ENDERECO = "Buscar endereço"
     const val BUSCANDO_ENDERECO = "Buscando…"
     const val ENDERECOS_ENCONTRADOS = "Endereços encontrados"

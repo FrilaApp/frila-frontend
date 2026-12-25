@@ -253,4 +253,21 @@ class TelaBuscaDeEnderecoTest {
         assertEquals(true, comQuebraDeLinha.estado.value.complementoPassouDoLimite)
         assertEquals(false, curto.estado.value.complementoPassouDoLimite)
     }
+
+    @Test
+    fun complementoCurtoColadoNoEnderecoDizComoRecuperarOPonto() {
+        val vm = viewModelComEnderecoEscolhido()
+        vm.editarEndereco(asaSul.texto + "loja 1")
+        // Pôr a vírgula depois não devolve o ponto: o aviso continua, e manda buscar de novo.
+        vm.editarEndereco(asaSul.texto + ", loja 1")
+
+        montar(vm.estado.value.copy(buscaDisponivel = true))
+
+        assertEquals("", vm.estado.value.latitude)
+        rule.onNodeWithText(
+            "O texto acrescentado ficou grudado no endereço, e o ponto no mapa saiu. Busque o endereço de novo, " +
+                "escolha o resultado e escreva o complemento depois de uma vírgula (até 30 caracteres).",
+            substring = true,
+        ).performScrollTo().assertIsDisplayed()
+    }
 }
