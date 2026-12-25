@@ -229,15 +229,17 @@ func esperarSelecionado(_ elemento: XCUIElement, _ selecionado: Bool = true, tim
     return XCTWaiter.wait(for: [espera], timeout: timeout) == .completed
 }
 
-/// Espera o elemento parar: três quadros seguidos iguais. Falha se ele não aparecer ou não parar no prazo.
-/// `isHittable` não serve para isto: é verdadeiro no meio de uma rolagem.
+/// Espera o elemento ficar tocável e depois parar (três quadros seguidos iguais), os dois dentro do prazo, e falha
+/// dizendo qual faltou. `isHittable` sozinho não basta: é verdadeiro no meio de uma rolagem.
 func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval = 2.0,
                                  file: StaticString = #filePath, line: UInt = #line) {
+    let prazo = Date().addingTimeInterval(timeout)
     guard elemento.waitForExistence(timeout: timeout) else {
         XCTFail("o elemento que devia parar não apareceu: \(elemento)", file: file, line: line)
         return
     }
-    let prazo = Date().addingTimeInterval(timeout)
+    let tocavel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: elemento)
+    let ficouTocavel = XCTWaiter.wait(for: [tocavel], timeout: max(1, prazo.timeIntervalSinceNow)) == .completed
     var anterior = elemento.frame
     var iguais = 0
     var leituras = 0
@@ -249,6 +251,7 @@ func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval 
         anterior = atual
         leituras += 1
     }
+    XCTAssertTrue(ficouTocavel, "o elemento não ficou tocável no prazo (quadro \(anterior))", file: file, line: line)
     XCTAssertEqual(iguais, 2, "o quadro não parou no prazo: \(anterior)", file: file, line: line)
 }
 

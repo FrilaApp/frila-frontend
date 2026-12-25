@@ -101,6 +101,8 @@ final class EscalaDeEventoUITests: XCTestCase {
     /// (a marca é parte do valor para o leitor de tela), por isso a conferência é pelo começo do valor e não pela igualdade
     /// do `substituirTexto` compartilhado.
     private func digitarNoCampo(_ campo: XCUIElement, por texto: String, file: StaticString = #filePath, line: UInt = #line) {
+        // Com a letra máxima, o campo pode estar parado e coberto pelo rodapé: o toque cairia em "Publicar escala".
+        trazer(campo, em: XCUIApplication())
         var focado = false
         for _ in 0..<4 where !focado {
             esperarEstabilizacaoDeFrame(campo, timeout: 3)

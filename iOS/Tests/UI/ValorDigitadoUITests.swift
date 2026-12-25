@@ -112,14 +112,15 @@ final class ValorDigitadoUITests: XCTestCase {
         for (identificador, vagas, soma) in [("posicoes-vaga-mais", "2", somas.mais), ("posicoes-vaga-menos", "1", somas.menos)] {
             let botao = app.buttons[identificador]
             let publicar = app.buttons["publicar-vaga-botao"]
-            esperarEstabilizacaoDeFrame(botao, timeout: 3)
+            XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer))
             for _ in 0..<8 where rolando && (botao.frame.maxY > publicar.frame.minY || botao.frame.minY < fimDoCabecalho(app)) {
                 let sobe = botao.frame.maxY > publicar.frame.minY
                 let margem = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.65))
                 margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: sobe ? -90 : 90)),
                              withVelocity: .slow, thenHoldForDuration: 0.2)
-                esperarEstabilizacaoDeFrame(botao, timeout: 3)
             }
+            // Só depois de o trazer: fora da tela ele não é tocável, e a espera falharia.
+            esperarEstabilizacaoDeFrame(botao, timeout: 3)
             let quadro = botao.frame
             XCTAssertTrue(quadro.minY >= fimDoCabecalho(app) && quadro.maxY <= publicar.frame.minY,
                           "\(identificador) à vista: \(quadro), cabeçalho \(fimDoCabecalho(app)), rodapé \(publicar.frame.minY)")
