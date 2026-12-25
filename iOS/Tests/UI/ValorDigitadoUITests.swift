@@ -58,13 +58,13 @@ final class ValorDigitadoUITests: XCTestCase {
         let app = abrirFormulario()
         let campo = app.textFields["valor-vaga-campo"]
         trazerParaAJanela(campo, em: app, tentativas: 12)
-        XCTAssertEqual(campo.value as? String, "R$ 0,00")
+        XCTAssertEqual(valorMostrado(campo), "R$ 0,00")
         XCTAssertFalse(app.sliders["valor-vaga-campo"].exists, "sem a barra")
         XCTAssertFalse(app.buttons["preset-valor-140"].exists, "sem os botões de valor pronto")
         capturar("valor-vazio", em: app)
 
         _ = digitar("4999", em: app)
-        XCTAssertEqual(campo.value as? String, "R$ 49,99")
+        XCTAssertEqual(valorMostrado(campo), "R$ 49,99")
         let aviso = app.staticTexts["aviso-valor-vaga"]
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
         XCTAssertEqual(aviso.label, "Valor muito baixo.")
@@ -73,7 +73,7 @@ final class ValorDigitadoUITests: XCTestCase {
         conferirAVista(aviso, em: app, "o aviso")
 
         _ = digitar("17850", em: app)
-        XCTAssertEqual(campo.value as? String, "R$ 178,50")
+        XCTAssertEqual(valorMostrado(campo), "R$ 178,50")
         XCTAssertTrue(aviso.waitForNonExistence(timeout: Espera.aparecer))
         fecharTecladoPeloOk(app)
 
@@ -84,7 +84,7 @@ final class ValorDigitadoUITests: XCTestCase {
         XCTAssertFalse(app.textFields["valor-vaga-campo"].exists)
         tocar(app.buttons["Por turno"])
         XCTAssertTrue(campo.waitForExistence(timeout: Espera.aparecer))
-        XCTAssertEqual(campo.value as? String, "R$ 178,50", "cada modo guarda o seu valor")
+        XCTAssertEqual(valorMostrado(campo), "R$ 178,50", "cada modo guarda o seu valor")
         capturar("valor-com-centavos", em: app)
     }
 
@@ -100,19 +100,33 @@ final class ValorDigitadoUITests: XCTestCase {
 
         ajustarValorPorTurno(app, para: 160)
 
+        tocarNasVagas(em: app, somas: ("320", "160"), rolando: false)
+    }
+
+    /// Toca no "+" e depois no "-", cada um medido com a tela parada e no ponto medido, e confere a conta e que nada
+    /// foi publicado: publicar não pede confirmação. `rolando`: quando os botões não estão na tela, uma rolagem curta
+    /// pela margem os traz.
+    private func tocarNasVagas(em app: XCUIApplication, somas: (mais: String, menos: String), rolando: Bool) {
         let contador = app.descendants(matching: .any)["posicoes-vaga-campo"]
         let total = app.descendants(matching: .any).matching(identifier: "total-vaga-calculado").firstMatch
-        for (identificador, vagas, soma) in [("posicoes-vaga-mais", "2", "320"), ("posicoes-vaga-menos", "1", "160")] {
+        for (identificador, vagas, soma) in [("posicoes-vaga-mais", "2", somas.mais), ("posicoes-vaga-menos", "1", somas.menos)] {
             let botao = app.buttons[identificador]
+            let publicar = app.buttons["publicar-vaga-botao"]
             esperarEstabilizacaoDeFrame(botao, timeout: 3)
-            let rodape = app.buttons["publicar-vaga-botao"].frame.minY
-            XCTAssertTrue(botao.frame.minY >= fimDoCabecalho(app) && botao.frame.maxY <= rodape,
-                          "\(identificador) à vista: \(botao.frame), cabeçalho \(fimDoCabecalho(app)), rodapé \(rodape)")
+            for _ in 0..<8 where rolando && (botao.frame.maxY > publicar.frame.minY || botao.frame.minY < fimDoCabecalho(app)) {
+                let sobe = botao.frame.maxY > publicar.frame.minY
+                let margem = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.65))
+                margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: sobe ? -90 : 90)),
+                             withVelocity: .slow, thenHoldForDuration: 0.2)
+                esperarEstabilizacaoDeFrame(botao, timeout: 3)
+            }
+            let quadro = botao.frame
+            XCTAssertTrue(quadro.minY >= fimDoCabecalho(app) && quadro.maxY <= publicar.frame.minY,
+                          "\(identificador) à vista: \(quadro), cabeçalho \(fimDoCabecalho(app)), rodapé \(publicar.frame.minY)")
             capturar("depois-do-ok-\(identificador)", em: app)
-            botao.tap()
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: quadro.midX, dy: quadro.midY)).tap()
             XCTAssertTrue(contador.label.hasPrefix(vagas), contador.label)
             XCTAssertTrue(total.label.contains(soma), total.label)
-            // Depois de cada toque: publicar não pede confirmação, e a folha de "Vaga publicada" demora um instante.
             XCTAssertFalse(app.buttons["celebracao-concluir"].waitForExistence(timeout: 3), "\(identificador): nada foi publicado")
             XCTAssertFalse(app.alerts.firstMatch.exists, "\(identificador): o toque não caiu em Publicar vaga")
         }
@@ -145,7 +159,7 @@ final class ValorDigitadoUITests: XCTestCase {
     func testCampoDoValorEmAX5ComOTecladoAberto() {
         let app = abrirFormulario(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         let campo = digitar("500000", em: app)
-        XCTAssertEqual(campo.value as? String, "R$ 5000,00")
+        XCTAssertEqual(valorMostrado(campo), "R$ 5.000,00")
         XCTAssertAlvoMinimo(campo.frame.height)
         XCTAssertLessThanOrEqual(campo.frame.maxX, app.windows.firstMatch.frame.width)
         let aviso = app.staticTexts["aviso-valor-vaga"]
@@ -183,5 +197,7 @@ final class ValorDigitadoUITests: XCTestCase {
         capturar("depois-do-ok-ax5-aviso", em: app)
         XCTAssertTrue(aviso.frame.minY >= fimDoCabecalho(app) && aviso.frame.maxY <= publicar.frame.minY,
                       "o aviso inteiro e parado: \(aviso.frame), cabeçalho \(fimDoCabecalho(app)), rodapé \(publicar.frame.minY)")
+
+        tocarNasVagas(em: app, somas: ("10.000", "5.000"), rolando: true)
     }
 }

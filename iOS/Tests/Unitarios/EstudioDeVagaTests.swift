@@ -2,6 +2,7 @@ import Foundation
 @testable import FrilaApresentacao
 import FrilaDados
 import FrilaDominio
+import SwiftUI
 import Testing
 
 private actor FilaDoEstudio: FilaDeAcoes {
@@ -18,6 +19,12 @@ private actor FilaDoEstudio: FilaDeAcoes {
 private actor ValoresPublicados {
     private(set) var centavos: [Int] = []
     func guardar(_ valor: Int) { centavos.append(valor) }
+}
+
+@MainActor
+private final class CaixaDoRascunho {
+    var rascunho: FrilaJobCreationDraft
+    init(_ rascunho: FrilaJobCreationDraft) { self.rascunho = rascunho }
 }
 
 private struct RelogioDoEstudio: Relogio {
@@ -157,6 +164,86 @@ struct EstudioDeVagaTests {
 
         #expect(resultado == .published)
         #expect(await enviados.centavos == [reais * 100])
+    }
+
+    enum Gesto: Sendable {
+        case digitar(String), apagar, selecionar(Int, Int), selecionarTudo, colar(String)
+    }
+
+    struct Caso: CustomTestStringConvertible, Sendable {
+        let testDescription: String
+        var antes = 14_000
+        let gestos: [Gesto]
+        let centavos: Int
+    }
+
+    // "R$ 140,00": o "1" está na posição 3, o "4" na 4 e o "0" na 5.
+    nonisolated static let casos: [Caso] = [
+        Caso(testDescription: "digitar pelo fim", antes: 0, gestos: [.digitar("17850")], centavos: 17_850),
+        Caso(testDescription: "apagar sem seleção tira o último", gestos: [.apagar], centavos: 1_400),
+        Caso(testDescription: "selecionar tudo e digitar troca", gestos: [.selecionarTudo, .digitar("5")], centavos: 5),
+        Caso(testDescription: "selecionar tudo e apagar zera", gestos: [.selecionarTudo, .apagar], centavos: 0),
+        Caso(testDescription: "selecionar um dígito e digitar", gestos: [.selecionar(4, 1), .digitar("9")], centavos: 19_000),
+        Caso(testDescription: "selecionar parte e apagar", gestos: [.selecionar(4, 2), .apagar], centavos: 100),
+        Caso(testDescription: "colar R$ 178,50", gestos: [.colar("R$ 178,50")], centavos: 17_850),
+        Caso(testDescription: "colar com espaço inseparável", gestos: [.colar("R$\u{00A0}178,50")], centavos: 17_850),
+        Caso(testDescription: "colar 178,50", gestos: [.colar("178,50")], centavos: 17_850),
+        Caso(testDescription: "colar 178.50", gestos: [.colar("178.50")], centavos: 17_850),
+        Caso(testDescription: "colar 1.500", gestos: [.colar("1.500")], centavos: 150_000),
+        Caso(testDescription: "colar 1500", gestos: [.colar("1500")], centavos: 150_000),
+        Caso(testDescription: "colar 200", gestos: [.colar("200")], centavos: 20_000),
+        Caso(testDescription: "colar o máximo", gestos: [.colar("R$ 999.999,99")], centavos: 99_999_999),
+        Caso(testDescription: "colar acima do máximo não muda", gestos: [.colar("R$ 1.000.000,00")], centavos: 14_000),
+        Caso(testDescription: "colar número que não cabe num inteiro não muda", gestos: [.colar("99999999999999999999")], centavos: 14_000),
+        Caso(testDescription: "colar letras não muda", gestos: [.colar("cento e oitenta")], centavos: 14_000),
+        Caso(testDescription: "colar dois números não muda", gestos: [.colar("100 200")], centavos: 14_000),
+        Caso(testDescription: "colar negativo não muda", gestos: [.colar("-50")], centavos: 14_000),
+        Caso(testDescription: "colar 1,500 não é um valor", gestos: [.colar("1,500")], centavos: 14_000),
+        Caso(testDescription: "digitar além do máximo é ignorado", antes: 99_999_999, gestos: [.digitar("9")], centavos: 99_999_999),
+        Caso(testDescription: "rascunho antigo acima do máximo é o mesmo número", antes: 3_000_000_000, gestos: [], centavos: 3_000_000_000),
+        Caso(testDescription: "rascunho antigo não cresce", antes: 3_000_000_000, gestos: [.digitar("1")], centavos: 3_000_000_000),
+        Caso(testDescription: "rascunho antigo pode ser apagado", antes: 3_000_000_000, gestos: [.apagar], centavos: 300_000_000),
+    ]
+
+    @Test("No campo do valor, o que se mostra, o total e o que se envia são o mesmo número", arguments: casos)
+    func campoDoValor(caso: Caso) async throws {
+        let enviados = ValoresPublicados()
+        let formulario = try formulario { publicacao in
+            await enviados.guardar(publicacao.valor.centavos)
+            return VagaPublicada(vagaID: UUID(), posicoes: [UUID()])
+        }
+        let caixa = CaixaDoRascunho(rascunhoCompleto(formulario))
+        caixa.rascunho.payPerPositionCents = caso.antes
+        caixa.rascunho.recalculateTotalBudget()
+        let tela = try #require(CampoDoValorEmJanela(Binding(
+            get: { caixa.rascunho.valorDigitado }, set: { caixa.rascunho.valorDigitado = $0 }
+        )))
+        defer { tela.fechar() }
+
+        for gesto in caso.gestos {
+            switch gesto {
+            case let .digitar(digitos): for digito in digitos { tela.tecla(String(digito)) }
+            case .apagar: tela.tecla("")
+            case let .selecionar(inicio, tamanho): tela.selecionar(inicio, tamanho)
+            case .selecionarTudo: tela.selecionarTudo()
+            case let .colar(texto): tela.colar(texto)
+            }
+        }
+
+        #expect(tela.campo.text == CampoValorVaga.formatarCentavos(caso.centavos))
+        #expect(caixa.rascunho.payPerPositionCents == caso.centavos)
+        #expect(caixa.rascunho.totalBudgetCents == caso.centavos * 2)
+        if caso.centavos > 0 {
+            #expect(await formulario.publicar(caixa.rascunho) == .published)
+            #expect(await enviados.centavos == [caso.centavos])
+        }
+    }
+
+    @Test("O valor aparece com ponto de milhar e não dá a volta num inteiro de 32 bits")
+    func formatoDoValor() {
+        #expect(CampoValorVaga.formatarCentavos(500_000) == "R$\u{00A0}5.000,00")
+        #expect(CampoValorVaga.formatarCentavos(99_999_999) == "R$\u{00A0}999.999,99")
+        #expect(CampoValorVaga.formatarCentavos(300_000_000_000) == "R$\u{00A0}3.000.000.000,00")
     }
 
     @Test("Os centavos digitados chegam iguais ao aviso, ao total, à prévia e à publicação")

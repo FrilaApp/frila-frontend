@@ -24,7 +24,6 @@ enum TextosPublicarVaga {
     static let enderecoAjuda = String(localized: "Ponto confirmado no mapa no cadastro. O check-in dos profissionais usa este ponto.", bundle: bundleApresentacao)
     static let valor = String(localized: "Valor por pessoa", bundle: bundleApresentacao)
     static let valorExemplo = String(localized: "R$ 0,00", bundle: bundleApresentacao)
-    static let formatoValor = String(localized: "R$ %d,%02d", bundle: bundleApresentacao)
     static let valorAjuda = String(localized: "O profissional recebe o valor integral", bundle: bundleApresentacao)
     static let posicoes = String(localized: "Posições", bundle: bundleApresentacao)
     static let ajustarPosicoes = String(localized: "Ajustar posições", bundle: bundleApresentacao)
@@ -609,10 +608,17 @@ struct CampoValorVaga: UIViewRepresentable {
     var aoConfirmar: (() -> Void)? = nil
     @Environment(\.isEnabled) private var habilitado
 
+    /// R$ 999.999,99. O que passar disso é ignorado e o valor que estava continua.
+    static let maximoEmCentavos = 99_999_999
+
     func makeCoordinator() -> Coordenador { Coordenador(texto: $texto) }
 
     func makeUIView(context: Context) -> UITextField {
-        let campo = UITextField()
+        let campo = CampoDeValor()
+        campo.aoColar = { [weak coordenador = context.coordinator, weak campo] colado in
+            guard let campo else { return }
+            coordenador?.colar(colado, em: campo)
+        }
         campo.keyboardType = .numberPad
         campo.borderStyle = .none
         campo.font = .preferredFont(forTextStyle: .body)
@@ -650,22 +656,40 @@ struct CampoValorVaga: UIViewRepresentable {
         func textFieldDidBeginEditing(_ campo: UITextField) { emEdicao?.wrappedValue = true }
         func textFieldDidEndEditing(_ campo: UITextField) { emEdicao?.wrappedValue = false }
 
-        // O campo sempre mostra "R$ 0,00"; um toque à esquerda deixa o cursor antes do "R$".
-        // Dígito novo entra sempre no fim e apagar tira sempre o último, onde quer que esteja o cursor.
+        // O campo sempre mostra "R$ 0,00"; um toque à esquerda deixa o cursor antes do "R$". Sem seleção, dígito novo
+        // entra no fim e apagar tira o último, onde quer que esteja o cursor; com texto selecionado, valem para ele.
         func textField(_ campo: UITextField, shouldChangeCharactersIn intervalo: NSRange, replacementString novo: String) -> Bool {
-            var digitos = (campo.text ?? "").filter(\.isNumber)
-            if novo.isEmpty {
-                digitos = String(digitos.dropLast())
+            let atual = campo.text ?? ""
+            if let selecao = campo.selectedTextRange, !selecao.isEmpty {
+                aplicar((atual as NSString).replacingCharacters(in: intervalo, with: novo).filter(\.isNumber), em: campo)
+            } else if novo.isEmpty {
+                aplicar(String(atual.filter(\.isNumber).dropLast()), em: campo)
             } else {
-                digitos += novo.filter(\.isNumber)
+                aplicar(atual.filter(\.isNumber) + novo.filter(\.isNumber), em: campo)
             }
-            campo.text = digitos
-            editar(campo)
             return false
         }
 
         @objc func editar(_ campo: UITextField) {
-            let centavos = Int((campo.text ?? "").filter(\.isNumber)) ?? 0
+            aplicar((campo.text ?? "").filter(\.isNumber), em: campo)
+        }
+
+        /// Colar troca o valor inteiro. Texto que não é um valor, ou acima do máximo, não muda nada.
+        func colar(_ colado: String, em campo: UITextField) {
+            guard let centavos = CampoValorVaga.centavos(colado: colado), centavos <= CampoValorVaga.maximoEmCentavos
+            else { return }
+            escrever(centavos, em: campo)
+        }
+
+        private func aplicar(_ digitos: String, em campo: UITextField) {
+            let anterior = Int(texto.wrappedValue.filter(\.isNumber)) ?? 0
+            // Um rascunho antigo acima do máximo ainda pode ser apagado: diminuir sempre vale.
+            let lido = digitos.isEmpty ? 0 : Int(digitos)
+            let aceito = lido.flatMap { $0 <= CampoValorVaga.maximoEmCentavos || $0 < anterior ? $0 : nil }
+            escrever(aceito ?? anterior, em: campo)
+        }
+
+        private func escrever(_ centavos: Int, em campo: UITextField) {
             // Reescreve no próprio evento, antes da próxima tecla. Um binding formatado depende
             // da renderização do SwiftUI e pode sobrescrever teclas rápidas com um valor antigo.
             campo.text = CampoValorVaga.formatarCentavos(centavos)
@@ -674,9 +698,34 @@ struct CampoValorVaga: UIViewRepresentable {
         }
     }
 
+    /// Lê o texto colado como dinheiro em reais: "R$ 178,50", "178,50" e "178.50" são o mesmo valor; "1.500" e "1500",
+    /// mil e quinhentos. `nil` para o que não é um valor só: letras, dois números, negativo.
+    static func centavos(colado: String) -> Int? {
+        let limpo = colado.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Com ponto de milhar, os centavos só vêm depois de vírgula.
+        let formato = /(?:R\$[\s\u{00A0}]*)?(?:(\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?|(\d+)(?:[.,](\d{1,2}))?)/
+        guard let partes = limpo.wholeMatch(of: formato)?.output,
+              let inteiro = partes.1 ?? partes.3,
+              let reais = Int(inteiro.replacingOccurrences(of: ".", with: "")), reais <= maximoEmCentavos / 100
+        else { return nil }
+        let fracao = String(partes.2 ?? partes.4 ?? "")
+        return reais * 100 + (Int(fracao.padding(toLength: 2, withPad: "0", startingAt: 0)) ?? 0)
+    }
+
     static func formatarCentavos(_ centavos: Int) -> String {
-        let reais = centavos / 100
-        let resto = centavos % 100
-        return String(format: TextosPublicarVaga.formatoValor, reais, resto)
+        FormatadorFrila().dinheiro(Dinheiro(centavos: max(0, centavos)))
+    }
+}
+
+/// O campo trata a colagem à parte: pelo tamanho do texto, uma digitação rápida pareceria colagem.
+final class CampoDeValor: UITextField {
+    var aoColar: ((String) -> Void)?
+
+    override func paste(_ sender: Any?) { colar() }
+    override func pasteAndMatchStyle(_ sender: Any?) { colar() }
+
+    private func colar() {
+        guard let colado = UIPasteboard.general.string else { return }
+        aoColar?(colado)
     }
 }

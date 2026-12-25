@@ -127,7 +127,8 @@ final class EscalaDeEventoUITests: XCTestCase {
     /// "16000" -> "R$ 160,00", como o campo mostra (o espaço pode vir inseparável).
     private func textoDoValor(_ centavos: String) -> String {
         let n = Int(centavos) ?? 0
-        return String(format: "R$ %d,%02d", n / 100, n % 100)
+        let reais = (n / 100).formatted(.number.locale(Locale(identifier: "pt_BR")))
+        return "R$ \(reais),\(String(format: "%02d", n % 100))"
     }
 
     private func normalizado(_ texto: String?) -> String {

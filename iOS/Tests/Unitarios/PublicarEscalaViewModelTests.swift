@@ -2,6 +2,7 @@
 @testable import FrilaDados
 import Foundation
 import FrilaDominio
+import SwiftUI
 import Testing
 
 /// O que a API de mentira recebeu e o que ela vai responder, na ordem das chamadas.
@@ -109,6 +110,29 @@ struct PublicarEscalaViewModelTests {
         #expect(await servidor.recebidas.map { $0.vagas.first?.valor.centavos } == [Int(centavos)])
         #expect(vm.erros.vazio)
         #expect(vm.resultado != nil)
+    }
+
+    @Test("Na escala, o mesmo campo: colar troca o valor, o que passa do máximo não entra, e é esse o enviado")
+    func campoDoValorNaEscala() async throws {
+        let servidor = ServidorDeEscala([.success(publicada())])
+        let vm = try modelo(servidor)
+        preenchido(vm)
+        let primeira = vm.vagas[0].id
+        let tela = try #require(CampoDoValorEmJanela(Binding(
+            get: { vm.vagas[0].valorTexto }, set: { novo in vm.atualizar(primeira) { $0.valorTexto = novo } }
+        )))
+        defer { tela.fechar() }
+
+        tela.colar("R$ 1.500,00")
+        tela.colar("R$ 1.000.000,00")
+        tela.selecionarTudo()
+        tela.tecla("5")
+        tela.colar("178.50")
+
+        #expect(tela.campo.text == "R$\u{00A0}178,50")
+        #expect(vm.vagas[0].valorCentavos == 17_850)
+        await vm.publicar()
+        #expect(await servidor.recebidas.map { $0.vagas.first?.valor.centavos } == [17_850])
     }
 
     @Test("B-124: zero não ganha aviso novo; a regra do valor obrigatório continua, e nada vai ao servidor")

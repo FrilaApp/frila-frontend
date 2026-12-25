@@ -108,7 +108,8 @@ func ajustarValorPorTurno(_ app: XCUIApplication, para valor: Int, file: StaticS
     XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 3), "o campo do valor deveria receber o teclado", file: file, line: line)
     campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + "\(valor)00")
     fecharTecladoPeloOk(app)
-    XCTAssertEqual(campo.value as? String, "R$ \(valor),00", file: file, line: line)
+    let comMilhar = valor.formatted(.number.locale(Locale(identifier: "pt_BR")))
+    XCTAssertEqual(valorMostrado(campo), "R$ \(comMilhar),00", file: file, line: line)
 }
 
 /// Fecha o teclado se ele estiver aberto: Return encerra a edição do campo de texto focado; se o
@@ -228,11 +229,32 @@ func esperarSelecionado(_ elemento: XCUIElement, _ selecionado: Bool = true, tim
     return XCTWaiter.wait(for: [espera], timeout: timeout) == .completed
 }
 
-/// Aguarda a estabilização do frame do elemento (cessar momentum de rolagem).
-func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval = 2.0) {
-    let predicado = NSPredicate(format: "isHittable == true")
-    let espera = XCTNSPredicateExpectation(predicate: predicado, object: elemento)
-    _ = XCTWaiter.wait(for: [espera], timeout: timeout)
+/// Espera o elemento parar: três quadros seguidos iguais. Falha se ele não aparecer ou não parar no prazo.
+/// `isHittable` não serve para isto: é verdadeiro no meio de uma rolagem.
+func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval = 2.0,
+                                 file: StaticString = #filePath, line: UInt = #line) {
+    guard elemento.waitForExistence(timeout: timeout) else {
+        XCTFail("o elemento que devia parar não apareceu: \(elemento)", file: file, line: line)
+        return
+    }
+    let prazo = Date().addingTimeInterval(timeout)
+    var anterior = elemento.frame
+    var iguais = 0
+    var leituras = 0
+    // As primeiras leituras valem mesmo com o prazo gasto: consultar a tela custa tempo numa máquina carregada.
+    while iguais < 2, leituras < 3 || Date() < prazo {
+        Thread.sleep(forTimeInterval: 0.1)
+        let atual = elemento.frame
+        iguais = atual == anterior ? iguais + 1 : 0
+        anterior = atual
+        leituras += 1
+    }
+    XCTAssertEqual(iguais, 2, "o quadro não parou no prazo: \(anterior)", file: file, line: line)
+}
+
+/// O que o campo do valor mostra, com o espaço inseparável do formatador trocado por um comum.
+func valorMostrado(_ campo: XCUIElement) -> String {
+    ((campo.value as? String) ?? "").replacingOccurrences(of: "\u{00A0}", with: " ")
 }
 
 /// Rola pelo meio da tela até o elemento ficar tocável e acima de um rodapé ancorado (AX5).

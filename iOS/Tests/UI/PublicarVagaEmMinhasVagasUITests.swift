@@ -200,7 +200,7 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
 
         // O campo do Estúdio mostra o valor restaurado da fila.
         XCTAssertTrue(app.textFields["valor-vaga-campo"].exists)
-        XCTAssertEqual(app.textFields["valor-vaga-campo"].value as? String, "R$ 160,00", "o campo restaura o valor da fila")
+        XCTAssertEqual(valorMostrado(app.textFields["valor-vaga-campo"]), "R$ 160,00", "o campo restaura o valor da fila")
         XCTAssertTrue(mostraDinheiro(app, 160))
     }
 
