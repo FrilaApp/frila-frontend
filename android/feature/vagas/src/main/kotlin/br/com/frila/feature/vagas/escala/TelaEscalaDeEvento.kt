@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
+import br.com.frila.core.designsystem.componentes.FrilaSeletorDeDataDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -546,25 +544,18 @@ private fun ConfirmacaoDaEscala(vagas: Int, aoConcluir: () -> Unit, modifier: Mo
     }
 }
 
-/** O dia do evento no seletor nativo do Material 3. */
+/** O dia do evento no seletor de data do design system. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeletorDeDia(dia: LocalDate, aoEscolher: (LocalDate) -> Unit, aoFechar: () -> Unit) {
-    val estadoDoSeletor = rememberDatePickerState(initialSelectedDateMillis = dia.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    DatePickerDialog(
-        onDismissRequest = aoFechar,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val escolhido = estadoDoSeletor.selectedDateMillis
-                    if (escolhido == null) aoFechar() else aoEscolher(Instant.ofEpochMilli(escolhido).atZone(ZoneOffset.UTC).toLocalDate())
-                },
-            ) { Text(TextosPublicarVaga.CONFIRMAR) }
-        },
-        dismissButton = { TextButton(onClick = aoFechar) { Text(TextosPublicarVaga.CANCELAR) } },
-    ) {
-        DatePicker(state = estadoDoSeletor, title = { Text(TextosEscala.DATA_DO_EVENTO, modifier = Modifier.padding(FrilaEspacamento.bloco)) })
-    }
+    FrilaSeletorDeDataDialog(
+        dataInicialUtcMs = dia.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        aoConfirmar = { aoEscolher(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) },
+        aoFechar = aoFechar,
+        textoDeConfirmar = TextosPublicarVaga.CONFIRMAR,
+        textoDeCancelar = TextosPublicarVaga.CANCELAR,
+        titulo = TextosEscala.DATA_DO_EVENTO,
+    )
 }
 
 /** "12/12/2026": o mesmo formato das datas da publicação de vaga. */
