@@ -1,5 +1,7 @@
+import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { bloquearCasa, ehUuid, listarBloqueios } from "../../servidor/profissional/moderacao";
@@ -139,6 +141,10 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
     : null;
   const alvoConfirmado =
     !actionData && loaderData.estado === "ok" && loaderData.confirmar ? bloqueios.find((b) => b.alvoId === loaderData.confirmar) ?? null : null;
+  const confirmacao = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (alvoConfirmado && confirmacao.current) focarNoMeioDaTela(confirmacao.current);
+  }, [alvoConfirmado]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -178,6 +184,8 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
 
           {alvoConfirmado ? (
             <section
+              ref={confirmacao}
+              tabIndex={-1}
               aria-labelledby="confirmar-desbloqueio"
               className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4"
             >

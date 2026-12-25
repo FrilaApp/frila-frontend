@@ -231,6 +231,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     corpo = pedidoDoTrabalho(cadastro.casa, cartao.id, filtros.funcao_id, lido.termos, cartao.chave, confirmo);
   }
 
+  let erroDosTermos: Partial<Record<CampoDosTermos, true>> = {};
   const resultado = await chamarProfissional(api, corpo);
   if (resultado.ok) {
     cartao.situacao = { tipo: "enviada" };
@@ -244,8 +245,10 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     cartao.situacao = { tipo: "recorrencia" };
   } else {
     cartao.situacao = { tipo: "falha", motivo: resultado.motivo };
+    if (resultado.motivo === "recado") erroDosTermos = { recado: true };
+    if (resultado.motivo === "responsavel" || resultado.motivo === "responsavel_local") erroDosTermos = { responsavel_local: true };
   }
-  return lista();
+  return lista(Object.keys(erroDosTermos).length > 0 ? { errosDosTermos: erroDosTermos } : {});
 }
 
 const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg";
@@ -311,7 +314,11 @@ function TermosDaChamada({ termos, erros }: { termos: TermosDigitados; erros: Pa
     "aria-invalid": erros[campo] ? true : undefined,
     "aria-describedby": [erros[campo] ? `erro-${campo}` : null, ajuda].filter(Boolean).join(" ") || undefined,
   });
-  const erro = (campo: CampoDosTermos) => (erros[campo] ? tc.erros[campo] : undefined);
+  const erro = (campo: CampoDosTermos) => {
+    if (!erros[campo]) return undefined;
+    if (campo === "responsavel_local" && termos.responsavel_local) return tc.erros.responsavel;
+    return tc.erros[campo];
+  };
   return (
     <fieldset className="flex flex-col gap-4 rounded-cartao border border-borda p-4">
       <legend className="px-1 font-titulo text-xl font-bold">{tc.titulo}</legend>
@@ -394,7 +401,7 @@ function Recado({ valor, errado }: { valor: string; errado?: true }) {
         aria-invalid={errado}
         aria-describedby={errado ? "erro-recado" : undefined}
       />
-      <Aviso id="erro-recado" texto={errado ? tc.erros.recado : undefined} />
+      <Aviso id="erro-recado" texto={errado ? (valor.length > RECADO_MAXIMO ? tc.erros.recadoLongo : tc.erros.recado) : undefined} />
     </label>
   );
 }

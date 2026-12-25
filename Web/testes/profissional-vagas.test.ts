@@ -259,4 +259,67 @@ describe("telas do profissional (loaders)", () => {
     const htmlComEndereco = renderToStaticMarkup(createElement(TelaComEndereco, { initialEntries: ["/"] }));
     expect(htmlComEndereco).toContain("Asa Norte · Plano Piloto · a 3,3 km");
   });
+
+  it("oOHEhZjh: quem já tem turno confirmado na vaga (sem candidatura) abre /vagas/:id com 200 e vai para /turnos/:id", async () => {
+    const turno = { id: "turno-confirmado", estado: "confirmada", vaga: { id: VAGA_ID } };
+    api.GET.mockImplementation(async (rota: string) => {
+      if (rota === "/rpc/detalhe_vaga") return { data: { ...detalhe, estado: "preenchida", posicoes_abertas: 0 }, response: new Response(null, { status: 200 }) };
+      if (rota === "/rpc/meus_turnos") return { data: [turno], response: new Response(null, { status: 200 }) };
+      return { data: [], response: new Response(null, { status: 200 }) };
+    });
+    const destino = await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID })).then(
+      () => "ficou",
+      (resposta: Response) => resposta.headers.get("Location"),
+    );
+    expect(destino).toBe("/turnos/turno-confirmado");
+  });
+
+  it("oOHEhZjh: quem foi escolhido na seleção vê o aviso e o link para o turno em /vagas/:id", async () => {
+    const TURNO = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
+    api.GET.mockImplementation(async (rota: string) => {
+      if (rota === "/rpc/detalhe_vaga") return { data: { ...detalhe, modo: "selecao", estado: "preenchida", posicoes_abertas: 0 }, response: new Response(null, { status: 200 }) };
+      if (rota === "/rpc/minhas_candidaturas") {
+        return { data: [{ id: "c1", vaga: { id: VAGA_ID }, estado: "aceita", criada_em: "2026-12-20T12:00:00Z", turno_id: TURNO }], response: new Response(null, { status: 200 }) };
+      }
+      if (rota === "/rpc/meus_turnos") return { data: [{ id: TURNO, estado: "confirmada", vaga: { id: VAGA_ID } }], response: new Response(null, { status: 200 }) };
+      return { data: [], response: new Response(null, { status: 200 }) };
+    });
+    const loaderData = await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID }));
+    const Tela = createRoutesStub([{ path: "/", Component: () => createElement(DetalheDaVaga as never, { loaderData } as never) }]);
+    const html = renderToStaticMarkup(createElement(Tela, { initialEntries: ["/"] }));
+    expect(html).toContain("Você foi escolhido para este turno.");
+    expect(html).toContain(`/turnos/${TURNO}`);
+  });
+
+  it("oOHEhZjh (Lupa a): chamada direta ainda com lugar aberto e turno confirmado redireciona para /turnos/:id", async () => {
+    const TURNO = "turno-chamada-aberta";
+    api.GET.mockImplementation(async (rota: string) => {
+      if (rota === "/rpc/detalhe_vaga") return { data: { ...detalhe, origem: "chamada_direta", estado: "publicada", posicoes_abertas: 1 }, response: new Response(null, { status: 200 }) };
+      if (rota === "/rpc/meus_turnos") return { data: [{ id: TURNO, estado: "confirmada", vaga: { id: VAGA_ID } }], response: new Response(null, { status: 200 }) };
+      return { data: [], response: new Response(null, { status: 200 }) };
+    });
+    const destino = await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID })).then(
+      () => "ficou",
+      (resposta: Response) => resposta.headers.get("Location"),
+    );
+    expect(destino).toBe(`/turnos/${TURNO}`);
+  });
+
+  it("oOHEhZjh (Lupa b): candidatura retirada mas turno confirmado na vaga aberta mostra escolhido e link Ver turno sem oferecer Candidatar-me", async () => {
+    const TURNO = "turno-apos-retirada";
+    api.GET.mockImplementation(async (rota: string) => {
+      if (rota === "/rpc/detalhe_vaga") return { data: { ...detalhe, modo: "selecao", estado: "publicada", posicoes_abertas: 1 }, response: new Response(null, { status: 200 }) };
+      if (rota === "/rpc/minhas_candidaturas") {
+        return { data: [{ id: "c1", vaga: { id: VAGA_ID }, estado: "retirada", criada_em: "2026-12-20T12:00:00Z", turno_id: null }], response: new Response(null, { status: 200 }) };
+      }
+      if (rota === "/rpc/meus_turnos") return { data: [{ id: TURNO, estado: "confirmada", vaga: { id: VAGA_ID } }], response: new Response(null, { status: 200 }) };
+      return { data: [], response: new Response(null, { status: 200 }) };
+    });
+    const loaderData = await carregarVaga(argumentos(`https://frilabr.com/app/vagas/${VAGA_ID}`, true, { vagaId: VAGA_ID }));
+    const Tela = createRoutesStub([{ path: "/", Component: () => createElement(DetalheDaVaga as never, { loaderData } as never) }]);
+    const html = renderToStaticMarkup(createElement(Tela, { initialEntries: ["/"] }));
+    expect(html).toContain("Você foi escolhido para este turno.");
+    expect(html).toContain(`/turnos/${TURNO}`);
+    expect(html).not.toContain('name="intencao" value="candidatar"');
+  });
 });

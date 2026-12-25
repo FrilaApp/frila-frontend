@@ -11,7 +11,7 @@ export const contratanteModeracao = {
   motivo: "Motivo da denúncia",
   motivos: { assedio: "Assédio", discriminacao: "Discriminação", risco_seguranca: "Risco à segurança", outro: "Outro (fraude, documento falso…)" },
   relato: "Conte o que aconteceu",
-  ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail em até 5 dias úteis.",
+  ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail.",
   // Só sem JavaScript, quando o envio falha.
   relatoDeNovo: "Por segurança, o relato não volta para a tela. Escreva de novo antes de enviar.",
   bloquearJunto: "Bloquear este profissional também",
@@ -20,8 +20,9 @@ export const contratanteModeracao = {
   sobreBloquear:
     "Vocês não voltam a se cruzar em notificações, listas ou candidaturas. O bloqueio vale para todo o estabelecimento e você pode desfazer quando quiser.",
   enviando: "Enviando…",
-  // "{protocolo}" é trocado pelo protocolo curto.
-  denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila responde por e-mail em até 5 dias úteis.",
+  // "{protocolo}" é trocado pelo protocolo curto; quando vem `prazo_resposta_ate`, mostra a data do servidor.
+  denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila vai analisar.",
+  denunciaEnviadaComPrazo: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila responde por e-mail até {prazo}.",
   // A denúncia foi, e só o bloqueio falhou: vêm logo abaixo de `denunciaEnviada`. Frases finais do Design.
   bloqueioFalhou: {
     indisponivel: "Só o bloqueio não foi confirmado. Tente bloquear de novo.",

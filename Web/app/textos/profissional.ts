@@ -1,4 +1,5 @@
 import { semDadoDeSaude } from "./sem-dado-de-saude";
+import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
 
 /**
  * Textos do lado do profissional (vagas, candidaturas, turnos). Ligados ao catálogo em `textos.profissional`.
@@ -153,7 +154,7 @@ export const profissional = {
       desistiu: "Você desistiu do turno.",
       desistiu_com_falta: "Você desistiu do turno. Como faltavam menos de 24 horas, contou como falta.",
       motivo_curto: "Escreva o motivo com pelo menos 3 letras.",
-      motivo_recusado: "Esse motivo não pode ser enviado. Reescreva com outras palavras.",
+      motivo_recusado: TEXTO_RECUSADO_ENVIAR,
       // Texto exato: não mude sem pedir. A mesma recusa vale com a saída registrada sem presença confirmada.
       presenca_confirmada:
         "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.",
@@ -260,7 +261,7 @@ export const profissional = {
     semPerfil: "O seu perfil de profissional ainda não foi criado. Crie o perfil para continuar.",
     resultado: {
       salvo: "Perfil salvo.",
-      campo_recusado: "Esse texto não pode ser publicado. Tire telefone, e-mail, link, @, Pix e termos que não podem ser publicados, e tente de novo.",
+      campo_recusado: TEXTO_RECUSADO_PUBLICAR,
       longo_demais: "Texto longo demais. Encurte e tente de novo.",
       recurso_desligado: "Esta parte do perfil ainda não está disponível.",
       indisponivel: "Não deu para salvar agora. Tente de novo em instantes.",
@@ -381,7 +382,7 @@ export const profissional = {
     motivo: "O que aconteceu?",
     motivos: { assedio: "Assédio", discriminacao: "Discriminação", risco_seguranca: "Risco à segurança", outro: "Outro (fraude, documento falso…)" },
     relato: "Conte o que aconteceu",
-    ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail em até 5 dias úteis.",
+    ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail.",
     // Só sem JavaScript, quando o envio falha.
     relatoDeNovo: "Por segurança, o relato não volta para a tela. Escreva de novo antes de enviar.",
     bloquearJunto: "Bloquear esta casa também",
@@ -389,8 +390,9 @@ export const profissional = {
     soBloquear: "Só bloquear, sem denunciar",
     sobreBloquear: "Bloquear vale na hora e nos dois sentidos: você não vê mais as vagas dela, e ela não vê você.",
     enviando: "Enviando…",
-    // "{protocolo}" é trocado pelo protocolo curto.
-    denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila responde por e-mail em até 5 dias úteis.",
+    // "{protocolo}" é trocado pelo protocolo curto; quando vem `prazo_resposta_ate`, mostra a data do servidor.
+    denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila vai analisar.",
+    denunciaEnviadaComPrazo: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila responde por e-mail até {prazo}.",
     // A denúncia foi, e só o bloqueio falhou: vêm logo abaixo de `denunciaEnviada`. Frases finais do Design.
     bloqueioFalhou: {
       indisponivel: "Só o bloqueio não foi confirmado. Tente bloquear de novo.",

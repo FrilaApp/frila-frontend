@@ -169,7 +169,7 @@ describe("serviços e preço: o último passo cria o perfil, grava as regiões e
       return action(envio([...FINAL, ...SERVICOS]));
     };
     expect(await tentar(recusa(422, "campo_invalido", "valor_centavos"))).toMatchObject({ passo: "servicos", erro: `${t.servicosNaoSalvos} ${t.servico.valor}` });
-    expect(await tentar(recusa(422, "campo_invalido", "descricao_pacote"))).toMatchObject({ passo: "servicos", erro: `${t.servicosNaoSalvos} ${t.servico.pacote}` });
+    expect(await tentar(recusa(422, "campo_invalido", "descricao_pacote"))).toMatchObject({ passo: "servicos", erro: `${t.servicosNaoSalvos} ${t.servico.pacoteRecusado}`, campo: "pacote" });
     expect(await tentar(recusa(422, "funcao_nao_marcada", GARCOM))).toMatchObject({ passo: "servicos", erro: `${t.servicosNaoSalvos} ${t.servico.outro}` });
     expect(await tentar(recusa(500))).toMatchObject({ passo: "servicos", erro: `${t.servicosNaoSalvos} ${t.tenteDeNovo}` });
     servidor({ servicos: recusa(401) });

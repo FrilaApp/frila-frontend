@@ -108,6 +108,7 @@ describe("tela do perfil", () => {
     expect(await salvarPerfil(argumentos({ apresentacao: "me chama no zap", onde_trabalhei: "" }))).toEqual({
       resultado: "campo_recusado",
       campo: "apresentacao",
+      valores: { apresentacao: "me chama no zap", ondeTrabalhei: "" },
     });
   });
 });

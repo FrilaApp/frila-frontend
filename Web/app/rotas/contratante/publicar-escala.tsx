@@ -119,7 +119,10 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     case "sem_sessao":
       throw redirect("/entrar");
     case "evento":
-      erros.evento[resultado.campo] = t.erros[resultado.campo];
+      erros.evento[resultado.campo] =
+        resultado.campo === "nome" && resultado.tipo === "invalido" && valores.nome.length >= 3 && valores.nome.length <= 100
+          ? t.erros.nomeRecusado
+          : t.erros[resultado.campo];
       return volta({ ...erros, geral: t.erros.temErro });
     case "item":
       erros.itens[resultado.indice] = { [resultado.campo]: textoDoItem(resultado.campo, resultado.tipo) };

@@ -4,6 +4,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
 import { exigirSessao } from "../../servidor/guarda";
 import { candidatar, listarMinhasCandidaturas, retirarCandidatura, situacoesDasCandidaturas } from "../../servidor/profissional/candidaturas";
+import { cookieVagaEncerrada } from "../../servidor/profissional/vagas-encerradas";
 import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { aceitaCandidatura, lerVaga } from "../../servidor/profissional/vagas";
@@ -54,6 +55,22 @@ export async function loader({ context, params }: Route.LoaderArgs) {
           .sort((a, b) => b.criada_em.localeCompare(a.criada_em))[0] ?? null)
       : null;
   const situacao = candidatura ? (await situacoesDasCandidaturas(api, [candidatura])).get(candidatura.id) : undefined;
+  const aberta = aceitaCandidatura(vaga);
+  let turnoId: string | null = situacao === "aceita" ? (candidatura?.turno_id ?? null) : null;
+  let turnoCanceladoId: string | null = situacao?.startsWith("cancelada") ? (candidatura?.turno_id ?? null) : null;
+  // Quando não há candidatura pendente nem aceita, confere se a pessoa já tem turno confirmado/cumprido nesta vaga
+  // (ex.: urgência, chamada direta, ou candidatura anterior retirada seguida de chamada direta).
+  if (candidatura?.estado !== "pendente" && candidatura?.estado !== "aceita") {
+    const meus = await listarMeusTurnos(api);
+    const nesta = meus.estado === "ok" ? meus.turnos.filter((turno) => turno.vaga.id === vaga.id) : [];
+    const turno = nesta.find(({ estado }) => estado === "confirmada") ?? nesta.find(({ estado }) => estado === "cumprida");
+    if (turno) {
+      if (!aberta || vaga.origem === "chamada_direta") throw redirect(`/turnos/${turno.id}`);
+      turnoId = turno.id;
+    } else if (!aberta) {
+      turnoCanceladoId = nesta.find(({ estado }) => estado === "cancelada")?.id ?? null;
+    }
+  }
   return {
     estado: "ok" as const,
     vaga: {
@@ -73,9 +90,11 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       modo: vaga.modo,
       posicoes: vaga.posicoes_abertas,
       oculta: vaga.oculta,
-      aceitaCandidatura: aceitaCandidatura(vaga),
+      aceitaCandidatura: aberta,
     },
     candidatura: candidatura ? { id: candidatura.id, estado: candidatura.estado, situacao: situacao ?? candidatura.estado } : null,
+    turnoId,
+    turnoCanceladoId,
   };
 }
 
@@ -95,6 +114,10 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   const resultado = candidatura.ok ? candidatura.estado : candidatura.motivo;
   if (candidatura.ok) registrarEvento(sessao, "candidatura_enviada", { vaga_id: params.vagaId });
   if (resultado === "sem_sessao") throw redirect("/entrar");
+  if (resultado === "encerrada") {
+    const cookie = cookieVagaEncerrada(request, params.vagaId);
+    if (cookie) return data({ resultado }, { headers: { "Set-Cookie": cookie } });
+  }
   return { resultado };
 }
 
@@ -123,11 +146,13 @@ function Linha({ rotulo, valor, ajuda }: { rotulo: string; valor: string; ajuda?
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function DetalheDaVaga({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, vaga, candidatura } = loaderData;
+  const turnoId = "turnoId" in loaderData ? loaderData.turnoId : null;
+  const turnoCanceladoId = "turnoCanceladoId" in loaderData ? loaderData.turnoCanceladoId : null;
   const enviando = useNavigation().state !== "idle";
   const pendente = candidatura?.estado === "pendente";
-  // Pode se candidatar: a vaga aceita e não há candidatura de pé (retirada pode voltar, como diz o contrato).
+  // Pode se candidatar: a vaga aceita e não há candidatura de pé nem turno confirmado (retirada pode voltar, como diz o contrato).
   const podeCandidatar =
-    vaga?.aceitaCandidatura === true && (!candidatura || candidatura.estado === "retirada" || candidatura.estado === "expirada");
+    !turnoId && vaga?.aceitaCandidatura === true && (!candidatura || candidatura.estado === "retirada" || candidatura.estado === "expirada");
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -169,7 +194,23 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               {t.resultado[actionData.resultado]}
             </p>
           ) : null}
-          {candidatura ? <p>{t.suaCandidatura[candidatura.situacao]}</p> : null}
+          {turnoId ? (
+            <>
+              <p>{t.suaCandidatura.aceita}</p>
+              <Link to={`/turnos/${turnoId}`} className={classeDoLink}>
+                {textos.profissional.chamadas.verTurno}
+              </Link>
+            </>
+          ) : candidatura ? (
+            <>
+              <p>{t.suaCandidatura[candidatura.situacao]}</p>
+              {turnoCanceladoId ? (
+                <Link to={`/turnos/${turnoCanceladoId}`} className={classeDoLink}>
+                  {textos.profissional.chamadas.verTurno}
+                </Link>
+              ) : null}
+            </>
+          ) : null}
           {podeCandidatar ? (
             <Form method="post">
               <input type="hidden" name="intencao" value="candidatar" />
@@ -187,7 +228,16 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               </button>
             </Form>
           ) : null}
-          {vaga.aceitaCandidatura || candidatura ? null : <p role="status">{t.fechada}</p>}
+          {vaga.aceitaCandidatura || candidatura ? null : (
+            <>
+              <p role="status">{t.fechada}</p>
+              {turnoCanceladoId ? (
+                <Link to={`/turnos/${turnoCanceladoId}`} className={classeDoLink}>
+                  {textos.profissional.chamadas.verTurno}
+                </Link>
+              ) : null}
+            </>
+          )}
           <Link to={`/denunciar?alvo=${vaga.casaId}`} className={classeDoLink}>
             {textos.profissional.moderacao.link}
           </Link>

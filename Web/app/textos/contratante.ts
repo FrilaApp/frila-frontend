@@ -1,4 +1,5 @@
 import { semDadoDeSaude } from "./sem-dado-de-saude";
+import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
 
 /** Textos do lado do contratante (fase 2C). Entra no catálogo único por `textos.contratante`. */
 export const contratante = {
@@ -131,9 +132,9 @@ export const contratante = {
       modo: "Escolha como preencher a vaga.",
       responsavel_local: "Diga quem recebe o profissional no local.",
       // O servidor não publica contato: a casa e o profissional se falam pelo Frila.
-      responsavelRecusado: "Escreva só o nome de quem recebe, sem telefone, e-mail, link, @, Pix nem termos que não podem ser publicados.",
-      traje: "Este texto não pode ser publicado. Reescreva o traje.",
-      observacoes: "Este texto não pode ser publicado. Reescreva as observações.",
+      responsavelRecusado: TEXTO_RECUSADO_PUBLICAR,
+      traje: TEXTO_RECUSADO_PUBLICAR,
+      observacoes: TEXTO_RECUSADO_PUBLICAR,
       horarioInvalido: "O turno precisa ser no futuro, e o fim depois do início.",
       selecaoSemAntecedencia: "O modo seleção precisa de mais de 24 horas até o início. Use urgência ou mude o dia.",
       cadastroDaCasa: "O endereço da casa não pôde ser usado. Confira o cadastro da casa no app.",
@@ -216,7 +217,7 @@ export const contratante = {
     restantesAjuda: "Mesmo dia, horário e valor. Quem aceitar primeiro fica com o lugar.",
     erros: {
       motivo_curto: "Escreva o motivo, com pelo menos 3 letras.",
-      motivo_recusado: "Este motivo não pode ser publicado. Reescreva.",
+      motivo_recusado: TEXTO_RECUSADO_ENVIAR,
       // Texto exato: não mude sem pedir. A mesma recusa vale com a saída registrada sem presença confirmada.
       presenca_confirmada: "Esta vaga não pode mais ser cancelada pelo aplicativo, porque alguém já teve a presença confirmada ou a saída registrada.",
       vaga_encerrada: "Esta vaga já começou, já acabou ou já foi cancelada, e não pode mais ser cancelada.",

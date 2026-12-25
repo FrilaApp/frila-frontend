@@ -48,7 +48,7 @@ Os documentos 01 a 05 e o do dispositivo de referência nasceram como a especifi
 | [05 — Pipeline de CI](05-ci-pipeline.md) | O desenho inicial da CI; a CI que vale é o `.github/workflows/android.yml` |
 | [06 — Dispositivo de Referência](06-dispositivo-referencia.md) | Perfil mínimo de prova (Android 9, 2 GB de RAM, tela 720p) e como medir abertura e rolagem |
 | [06 — Anotações de TalkBack](06-anotacoes-talkback-telas.md) | Leitura de tela em Entrada, Cadastro e lista de vagas |
-| [Mapa de paridade com o iOS](PARIDADE-IOS.md) | Tela por tela, o que o Android tem do iPhone (auditoria de 19/11/2026) |
+| [Mapa de paridade com o iOS](PARIDADE-IOS.md) | Tela por tela, o que o Android tem do iPhone (conferido em 25/12/2026) |
 | [Diagnóstico do `testReleaseUnitTest`](diagnostico-test-release-unit-test.md) | Por que esse teste falhava em módulos Compose (01/11/2026) |
 
 ## Épicos da especificação inicial

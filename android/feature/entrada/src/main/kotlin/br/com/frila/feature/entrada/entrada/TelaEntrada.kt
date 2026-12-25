@@ -154,7 +154,7 @@ fun TelaEntrada(
             )
 
             Text(
-                text = "Classificação indicativa: 18 anos",
+                text = "Só para maiores de 18 anos",
                 style = FrilaTipo.legenda,
                 color = cores.tintaSuave,
             )

@@ -147,7 +147,11 @@ describe("escala em lote: action", () => {
     expect((await com(recusa(422, "campo_invalido", "vagas[1].responsavel_local"))).itens[1]).toEqual({ responsavel_local: tv.responsavelRecusado });
     expect((await com(recusa(422, "horario_invalido", "vagas[0]"))).itens[0]).toEqual({ dia: tv.horarioInvalido });
     expect((await com(recusa(422, "selecao_sem_antecedencia", "vagas[1]"))).itens[1]).toEqual({ modo: tv.selecaoSemAntecedencia });
-    expect((await com(recusa(422, "campo_invalido", "evento.nome"))).evento).toEqual({ nome: te.nome });
+    expect((await com(recusa(422, "campo_invalido", "evento.nome"))).evento).toEqual({ nome: te.nomeRecusado });
+    servidor(casaOk, recusa(422, "campo_invalido", "evento.nome"));
+    const curto = await action(argumentos("/painel/escala", { ...formulario, nome: "Oi" }));
+    if (curto.publicada !== undefined) throw new Error("não devia publicar");
+    expect(curto.erros.evento).toEqual({ nome: te.nome });
     expect((await com(recusa(422, "campo_invalido", "evento.local"))).geral).toBe(tv.cadastroDaCasa);
     expect((await com(recusa(422, "campo_invalido", "vagas"))).geral).toBe(te.quantidade);
     expect((await com(recusa(422, "campo_invalido", "posicoes"))).geral).toBe(te.somaDePosicoes);

@@ -159,12 +159,14 @@ class TelasSenhaComposeTest {
             }
         }
 
+        rule.onNodeWithText("Entrar com senha").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("E-mail").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Senha").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Entrar").assertIsDisplayed()
         rule.onNodeWithText("Esqueci minha senha").performScrollTo().performClick()
         rule.onNodeWithText("Criar conta").performScrollTo().performClick()
         rule.onNodeWithText("Entrar em modo demonstração").performScrollTo().performClick()
+        rule.onNodeWithText("Só para maiores de 18 anos").performScrollTo().assertIsDisplayed()
 
         assertTrue(clicouRecuperar)
         assertTrue(clicouCriar)

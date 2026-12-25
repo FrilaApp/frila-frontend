@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { apiDoUsuario, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -58,14 +59,20 @@ export async function loader({ context }: Route.LoaderArgs) {
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
+  const apresentacao = String(formulario.get("apresentacao") ?? "");
+  const ondeTrabalhei = String(formulario.get("onde_trabalhei") ?? "");
   const resultado = await salvarApresentacao(apiDoUsuario(sessao), {
-    apresentacao: String(formulario.get("apresentacao") ?? ""),
-    onde_trabalhei: String(formulario.get("onde_trabalhei") ?? ""),
+    apresentacao,
+    onde_trabalhei: ondeTrabalhei,
   });
   if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
   return resultado.ok
     ? { resultado: "salvo" as const, campo: null }
-    : { resultado: resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo, campo: "campo" in resultado ? resultado.campo : null };
+    : {
+        resultado: resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo,
+        campo: "campo" in resultado ? resultado.campo : null,
+        valores: { apresentacao, ondeTrabalhei },
+      };
 }
 
 const classeDoCampo = "w-full rounded-controle border border-borda bg-superficie p-3 text-lg";
@@ -81,6 +88,7 @@ const AVISO_DO_ESTADO = {
 export default function Perfil({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, perfil, linkDaAppStore, mostrarFoto } = loaderData;
   const salvando = useNavigation().state !== "idle";
+  const formulario = useFocoNoErro(actionData && actionData.resultado !== "salvo" ? actionData : null);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -119,9 +127,9 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
               {textos.profissional.foto.link}
             </Link>
           ) : null}
-          <Form method="post" className="flex flex-col gap-4">
+          <Form ref={formulario} method="post" className="flex flex-col gap-4">
             {actionData ? (
-              <p role={actionData.resultado === "salvo" ? "status" : "alert"} className="font-semibold">
+              <p id={actionData.resultado === "salvo" ? undefined : "erro-geral"} role={actionData.resultado === "salvo" ? "status" : "alert"} className="font-semibold">
                 {t.resultado[actionData.resultado]}
               </p>
             ) : null}
@@ -135,7 +143,7 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
                 name="apresentacao"
                 rows={5}
                 maxLength={LIMITE_DA_APRESENTACAO}
-                defaultValue={perfil.apresentacao}
+                defaultValue={actionData?.valores?.apresentacao ?? perfil.apresentacao}
                 aria-invalid={actionData?.campo === "apresentacao" ? true : undefined}
                 aria-describedby="ajuda-sobre-mim"
                 className={classeDoCampo}
@@ -151,7 +159,7 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
                 name="onde_trabalhei"
                 rows={4}
                 maxLength={LIMITE_DE_ONDE_TRABALHEI}
-                defaultValue={perfil.ondeTrabalhei}
+                defaultValue={actionData?.valores?.ondeTrabalhei ?? perfil.ondeTrabalhei}
                 aria-invalid={actionData?.campo === "onde_trabalhei" ? true : undefined}
                 aria-describedby="ajuda-onde-trabalhei"
                 className={classeDoCampo}
@@ -165,6 +173,9 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
       )}
       <Link to="/por-que-recebo-vagas" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
         {textos.profissional.porQueRecebo.link}
+      </Link>
+      <Link to="/bloqueados" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+        {textos.profissional.moderacao.bloqueados}
       </Link>
       <Link to="/" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
         {tv.voltarAoInicio}
