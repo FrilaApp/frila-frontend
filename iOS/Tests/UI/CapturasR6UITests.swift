@@ -180,12 +180,10 @@ final class CapturasR6UITests: XCTestCase {
         let app = abrir(["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "chamadas-enviadas"], ax5: ax5)
         let cartao = app.buttons["vaga-contratante-\(vaga)"]
         XCTAssertTrue(cartao.waitForExistence(timeout: 25), "a vaga direta aparece em Minhas vagas")
-        rolarAte(cartao, em: app)
-        cartao.tap()
+        tocarNoVisivel(cartao, em: app)
         let acompanhar = app.buttons["acompanhar-chamadas-\(vaga)"]
         XCTAssertTrue(acompanhar.waitForExistence(timeout: 15))
-        rolarAte(acompanhar, em: app)
-        acompanhar.tap()
+        tocarNoVisivel(acompanhar, em: app)
         XCTAssertTrue(app.navigationBars["Acompanhar chamadas"].waitForExistence(timeout: 15))
         capturar("\(nome)-\(sufixo(ax5))")
     }

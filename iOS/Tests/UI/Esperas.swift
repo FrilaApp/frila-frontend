@@ -248,6 +248,32 @@ func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval 
     _ = XCTWaiter.wait(for: [espera], timeout: timeout)
 }
 
+/// Toca num ponto do elemento que está mesmo à vista, entre a barra de cima e a de baixo (ou o `acimaDe`), rolando
+/// até lá. Com a letra máxima, `isHittable` aceita o que está coberto e o toque no centro cai fora do elemento.
+func tocarNoVisivel(_ elemento: XCUIElement, em app: XCUIApplication, acimaDe rodape: XCUIElement? = nil, dx: CGFloat = 0.5,
+                    tentativas: Int = 20, file: StaticString = #filePath, line: UInt = #line) {
+    let janela = app.windows.firstMatch.frame
+    let origem = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+    for _ in 0..<tentativas {
+        let topo = app.navigationBars.allElementsBoundByIndex.map { $0.frame.maxY }.filter { $0 < janela.midY }.max() ?? 60
+        var base = janela.maxY - 34
+        if app.tabBars.firstMatch.exists { base = min(base, app.tabBars.firstMatch.frame.minY) }
+        if let rodape, rodape.exists { base = min(base, rodape.frame.minY) }
+        let quadro = elemento.exists ? elemento.frame : nil
+        // 22 pt de folga de cada lado: metade do alvo de toque mínimo.
+        if let quadro, quadro.midY >= topo + 22, quadro.midY <= base - 22 {
+            origem.withOffset(CGVector(dx: quadro.minX + quadro.width * dx, dy: quadro.midY)).tap()
+            return
+        }
+        // Arrasto curto e lento pela margem: a rolagem rápida passa do elemento na letra máxima.
+        let sobe = quadro.map { $0.midY > (topo + base) / 2 } ?? true
+        let inicio = origem.withOffset(CGVector(dx: 8, dy: (topo + base) / 2))
+        inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: sobe ? -150 : 150)),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+    XCTFail("o elemento não ficou à vista para o toque: \(elemento.exists ? "\(elemento.frame)" : "inexistente")", file: file, line: line)
+}
+
 /// O que o campo do valor mostra, com o espaço inseparável do formatador trocado por um comum.
 func valorMostrado(_ campo: XCUIElement) -> String {
     ((campo.value as? String) ?? "").replacingOccurrences(of: "\u{00A0}", with: " ")

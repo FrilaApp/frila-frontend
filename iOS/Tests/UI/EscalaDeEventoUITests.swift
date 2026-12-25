@@ -218,10 +218,13 @@ final class EscalaDeEventoUITests: XCTestCase {
 
         let mensagem = elemento("escala-mensagem", em: app)
         XCTAssertTrue(mensagem.waitForExistence(timeout: Espera.aparecer))
-        let janela = app.windows.firstMatch.frame
+        // Entre a barra e o botão de publicar, onde quer que fiquem no aparelho: no telefone sem ilha a barra acaba
+        // mais alto, e uma margem fixa reprovava o aviso inteiro à vista.
+        let publicar = app.buttons["escala-publicar"]
         let visivel = NSPredicate { _, _ in
+            guard mensagem.exists, let topo = app.navigationBars.allElementsBoundByIndex.map({ $0.frame.maxY }).max() else { return false }
             let quadro = mensagem.frame
-            return mensagem.exists && quadro.minY >= 100 && quadro.maxY <= janela.height - 100
+            return quadro.minY >= topo && quadro.maxY <= publicar.frame.minY
         }
         expectation(for: visivel, evaluatedWith: nil)
         waitForExpectations(timeout: 5)

@@ -299,9 +299,8 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         try auditarSo("aviso-valor-chamada", em: app)
 
         let total = app.switches["confirmar-total-chamada"]
-        rolarAte(total, em: app)
-        total.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         let enviar = app.buttons["enviar-chamada"]
+        tocarNoVisivel(total, em: app, acimaDe: enviar, dx: 0.93)
         rolarAte(enviar, em: app)
         XCTAssertTrue(enviar.isEnabled, "com o aviso na tela, o Enviar segue ligado")
         enviar.tap()
