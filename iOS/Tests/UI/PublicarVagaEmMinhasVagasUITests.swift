@@ -198,9 +198,9 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
         XCTAssertTrue(campoResponsavel.exists)
         XCTAssertEqual(campoResponsavel.value as? String, "Marina")
 
-        // A régua do Estúdio mostra o valor restaurado da fila.
-        XCTAssertTrue(app.sliders["valor-vaga-campo"].exists)
-        XCTAssertEqual(app.sliders["valor-vaga-campo"].value as? String, "160", "a régua restaura o valor da fila")
+        // O campo do Estúdio mostra o valor restaurado da fila.
+        XCTAssertTrue(app.textFields["valor-vaga-campo"].exists)
+        XCTAssertEqual(app.textFields["valor-vaga-campo"].value as? String, "R$ 160,00", "o campo restaura o valor da fila")
         XCTAssertTrue(mostraDinheiro(app, 160))
     }
 
@@ -215,7 +215,7 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["publicar-vaga-formulario"].waitForExistence(timeout: 10))
 
-        let campoValor = app.sliders["valor-vaga-campo"]
+        let campoValor = app.textFields["valor-vaga-campo"]
         let campoPosicoes = app.descendants(matching: .any)["posicoes-vaga-campo"]
         rolarAte(campoValor, em: app)
         XCTAssertTrue(campoValor.waitForExistence(timeout: Espera.aparecer))
@@ -295,7 +295,7 @@ final class PublicarVagaEmMinhasVagasUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["publicar-vaga-formulario"].waitForExistence(timeout: 10))
 
-        let valor = app.sliders["valor-vaga-campo"]
+        let valor = app.textFields["valor-vaga-campo"]
         rolarAte(valor, em: app)
         ajustarValorPorTurno(app, para: 160)
 

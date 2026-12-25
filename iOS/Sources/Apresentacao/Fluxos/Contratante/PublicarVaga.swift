@@ -371,7 +371,10 @@ public final class PublicarVagaViewModel {
                 if funcaoID == nil, let primeira = funcoes.first {
                     funcaoID = primeira.id
                 }
-                if valorTexto.isEmpty { valorTexto = "14000" }
+                // `-FRILA_PUBLICAR_SEM_VALOR`: o campo do valor como a casa o vê, vazio.
+                if valorTexto.isEmpty, !ProcessInfo.processInfo.arguments.contains("-FRILA_PUBLICAR_SEM_VALOR") {
+                    valorTexto = "14000"
+                }
                 if responsavelLocal.isEmpty { responsavelLocal = "Gerente de Teste" }
                 // `-FRILA_PUBLICAR_INICIO_EM_HORAS <n>`: o início daqui a n horas, para o teste de
                 // interface ver a opção Seleção com e sem as 24 horas.

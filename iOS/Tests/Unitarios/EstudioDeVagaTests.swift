@@ -52,7 +52,7 @@ struct EstudioDeVagaTests {
         rascunho.shiftDate = FrilaJobShiftFormat.dateLabel(agora.addingTimeInterval(2 * 86_400))
         rascunho.startTime = "18:00"
         rascunho.endTime = "02:00"
-        rascunho.payPerPosition = 140
+        rascunho.payPerPositionCents = 14_000
         rascunho.positionsCount = 2
         rascunho.mealIncluded = true
         rascunho.contactPerson = "Renata no balcão"
@@ -68,7 +68,7 @@ struct EstudioDeVagaTests {
         #expect(rascunho.address == "CLS 405, Asa Sul, Brasília - DF")
         #expect(rascunho.paymentMode == .perShift)
         #expect(rascunho.role.isEmpty)
-        #expect(rascunho.payPerPosition == 0)
+        #expect(rascunho.payPerPositionCents == 0)
         // O horário padrão do app (daqui a 3 h, por 3 h) já vem marcado, no passo de 30 min da roleta.
         #expect(rascunho.shiftDate == FrilaJobShiftFormat.dateLabel(agora.addingTimeInterval(3 * 3_600)))
         #expect(rascunho.startTime == FormularioEstudioDeVaga.relogio(de: agora.addingTimeInterval(3 * 3_600)).fieldLabel)
@@ -90,9 +90,9 @@ struct EstudioDeVagaTests {
         let rascunho = formulario.rascunhoInicial
         #expect(rascunho.role == "Garçom")
         #expect(rascunho.roleOrigin == .catalog)
-        #expect(rascunho.payPerPosition == 140)
+        #expect(rascunho.payPerPositionCents == 14_000)
         #expect(rascunho.positionsCount == 3)
-        #expect(rascunho.totalBudget == 420)
+        #expect(rascunho.totalBudgetCents == 42_000)
         #expect(rascunho.contactPerson == "Gerente de Teste")
         #expect(rascunho.dressCode == "Camisa preta")
         #expect(rascunho.mealIncluded)
@@ -148,7 +148,7 @@ struct EstudioDeVagaTests {
             return VagaPublicada(vagaID: UUID(), posicoes: [UUID()])
         }
         var rascunho = rascunhoCompleto(formulario)
-        rascunho.payPerPosition = reais
+        rascunho.payPerPositionCents = reais * 100
 
         #expect(rascunho.avisoDoValor == aviso)
         #expect(FrilaJobFormSection.firstIncomplete(in: rascunho) == nil, "o aviso não deixa o formulário incompleto")
@@ -159,15 +159,58 @@ struct EstudioDeVagaTests {
         #expect(await enviados.centavos == [reais * 100])
     }
 
+    @Test("Os centavos digitados chegam iguais ao aviso, ao total, à prévia e à publicação")
+    func centavosDigitados() async throws {
+        let enviados = ValoresPublicados()
+        let formulario = try formulario { publicacao in
+            await enviados.guardar(publicacao.valor.centavos)
+            return VagaPublicada(vagaID: UUID(), posicoes: [UUID()])
+        }
+        var rascunho = rascunhoCompleto(formulario)
+        rascunho.positionsCount = 2
+
+        rascunho.valorDigitado = "17850"
+
+        #expect(rascunho.payPerPositionCents == 17_850)
+        #expect(rascunho.totalBudgetCents == 35_700)
+        #expect(rascunho.avisoDoValor == nil)
+        #expect(rascunho.toOpportunityItem().payPerPositionCents == 17_850)
+        #expect(rascunho.toOpportunityItem().totalBudgetCents == 35_700)
+        #expect(await formulario.publicar(rascunho) == .published)
+        #expect(await enviados.centavos == [17_850])
+        #expect(formulario.rascunhoInicial.payPerPositionCents == 17_850, "voltar à tela mantém o que a casa digitou")
+    }
+
+    @Test("Campo vazio não é valor, e qualquer valor digitado só avisa, sem derrubar a conta")
+    func valorVazioEForaDaFaixa() throws {
+        var rascunho = rascunhoCompleto(try formulario { _ in throw ErroDaApi(codigo: .desconhecido) })
+
+        rascunho.valorDigitado = ""
+        #expect(!rascunho.hasValue)
+        #expect(rascunho.avisoDoValor == nil)
+        #expect(FrilaJobFormSection.missingFields(in: rascunho) == [.value])
+
+        rascunho.valorDigitado = "4999"
+        #expect(rascunho.avisoDoValor == AvisoDoValorDaDiaria.muitoBaixo)
+        #expect(rascunho.hasValue)
+
+        rascunho.valorDigitado = "200001"
+        #expect(rascunho.avisoDoValor == AvisoDoValorDaDiaria.muitoAlto)
+
+        rascunho.positionsCount = 3
+        rascunho.valorDigitado = "9000000000000000000"
+        #expect(rascunho.totalBudgetCents == .max)
+    }
+
     @Test("B-124: dentro da faixa e no valor por hora o Estúdio não avisa nada")
     func estudioSemAviso() throws {
         var rascunho = rascunhoCompleto(try formulario { _ in throw ErroDaApi(codigo: .desconhecido) })
         for reais in [0, 50, 140, 2_000] {
-            rascunho.payPerPosition = reais
+            rascunho.payPerPositionCents = reais * 100
             #expect(rascunho.avisoDoValor == nil, "\(reais)")
         }
         rascunho.paymentMode = .hourly
-        rascunho.payPerPosition = 10
+        rascunho.payPerPositionCents = 1_000
         rascunho.rateHourly = 20
         #expect(rascunho.avisoDoValor == nil)
     }
@@ -231,7 +274,7 @@ struct EstudioDeVagaTests {
         #expect(FrilaJobFormSection.missingFields(in: rascunho).isEmpty)
         rascunho.contactPerson = "  "
         #expect(FrilaJobFormSection.missingFields(in: rascunho) == [.contactPerson])
-        rascunho.payPerPosition = 0
+        rascunho.payPerPositionCents = 0
         #expect(FrilaJobFormSection.missingFields(in: rascunho) == [.contactPerson, .value])
         // A lista vazia é o mesmo que "nenhuma seção incompleta".
         #expect((FrilaJobFormSection.firstIncomplete(in: rascunho) == nil) == FrilaJobFormSection.missingFields(in: rascunho).isEmpty)
@@ -249,7 +292,7 @@ struct EstudioDeVagaTests {
         var rascunho = formulario.rascunhoInicial
         // Só o que a pessoa precisa escolher: função, valor e quem recebe. Data, Início e Fim ficam como vieram.
         rascunho.role = "garcom"
-        rascunho.payPerPosition = 140
+        rascunho.payPerPositionCents = 14_000
         rascunho.contactPerson = "Renata no balcão"
         #expect(!rascunho.startTime.isEmpty && !rascunho.endTime.isEmpty && !rascunho.shiftDate.isEmpty)
         #expect(FrilaJobFormSection.missingFields(in: rascunho).isEmpty)
@@ -263,7 +306,7 @@ struct EstudioDeVagaTests {
         let formulario = try formulario { _ in throw ErroDaApi(codigo: .desconhecido) }
         var rascunho = formulario.rascunhoInicial
         #expect(!rascunho.hasValue)
-        rascunho.payPerPosition = 140
+        rascunho.payPerPositionCents = 14_000
         #expect(rascunho.hasValue)
         rascunho.paymentMode = .hourly
         #expect(!rascunho.hasValue)

@@ -96,26 +96,19 @@ func concluirCelebracao(_ app: XCUIApplication, file: StaticString = #filePath, 
     tocar(app.buttons["celebracao-concluir"], file: file, line: line)
 }
 
-/// Escolhe o valor por turno pelos atalhos do estúdio (R$ 100, 120, 140, 160 e 200): a régua do SwiftUI
-/// não obedece ao `adjust(toNormalizedSliderPosition:)` do XCUITest, e os atalhos são o caminho que a
-/// origem oferece. O texto do valor vem do `pt_BR` (espaço inseparável depois de "R$").
-///
-/// Com o teclado do campo anterior aberto, o atalho existe mas fica coberto (na CI: "Failed to not
-/// hittable: Button 'R$ 160'"), e nenhum swipe o descobre. Por isso o teclado fecha primeiro e a
-/// rolagem é pelo quadro do atalho, sem laço cego nem toque repetido.
+/// Digita o valor por turno no campo do estúdio, como a casa: os números entram pelos centavos. Apaga o que
+/// houver antes e fecha o teclado numérico pelo "OK".
 func ajustarValorPorTurno(_ app: XCUIApplication, para valor: Int, file: StaticString = #filePath, line: UInt = #line) {
     fecharTeclado(app)
-    let atalho = app.buttons.matching(textoDeDinheiro(valor)).firstMatch
-    XCTAssertTrue(atalho.waitForExistence(timeout: Espera.aparecer), "o atalho R$ \(valor) deve existir", file: file, line: line)
-    trazerParaAJanela(atalho, em: app)
-    atalho.tap()
-    let mostrado = app.descendants(matching: .any).matching(textoDoPreco(valor)).firstMatch
-    XCTAssertTrue(mostrado.waitForExistence(timeout: Espera.aparecer), "o estúdio deveria mostrar R$ \(valor)", file: file, line: line)
-    // O preço é um elemento só, lido em bloco; a régua confirma que o valor mudou de fato.
-    let regua = app.sliders["valor-vaga-campo"]
-    if regua.exists {
-        XCTAssertEqual(regua.value as? String, "\(valor)", "a régua do estúdio deveria estar em \(valor)", file: file, line: line)
-    }
+    let campo = app.textFields["valor-vaga-campo"]
+    XCTAssertTrue(campo.waitForExistence(timeout: Espera.aparecer), "o campo do valor deve existir", file: file, line: line)
+    trazerParaAJanela(campo, em: app)
+    esperarEstabilizacaoDeFrame(campo, timeout: 3)
+    campo.tap()
+    XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 3), "o campo do valor deveria receber o teclado", file: file, line: line)
+    campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + "\(valor)00")
+    fecharTecladoPeloOk(app)
+    XCTAssertEqual(campo.value as? String, "R$ \(valor),00", file: file, line: line)
 }
 
 /// Fecha o teclado se ele estiver aberto: Return encerra a edição do campo de texto focado; se o
@@ -160,18 +153,6 @@ func trazerParaAJanela(_ elemento: XCUIElement, em app: XCUIApplication, tentati
             app.swipeUp(velocity: .slow)
         }
     }
-}
-
-/// "R$ 180" como o `pt_BR` escreve (com espaço inseparável) ou com espaço comum,
-/// além do rótulo fonético do VoiceOver ("180 reais por turno/hora") e do identificador do preset.
-func textoDeDinheiro(_ valor: Int) -> NSPredicate {
-    NSPredicate(
-        format: "label == %@ OR label == %@ OR label BEGINSWITH %@ OR identifier == %@",
-        "R$\u{00A0}\(valor)",
-        "R$ \(valor)",
-        "\(valor) reais",
-        "preset-valor-\(valor)"
-    )
 }
 
 /// O preço composto (`FrilaPriceTag`: moeda na marca, Prodigy Sans, leitura em bloco) chega ao XCUITest como um

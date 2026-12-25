@@ -41,7 +41,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
     public var duration: String
     public var location: String
     public var rateHourly: Int
-    public var totalBudget: Int
+    public var totalBudgetCents: Int
     public var title: String
     public var scopeDescription: String
     public var imageUrl: String
@@ -54,7 +54,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
     public var endTime: String
     public var address: String
     public var addressNote: String
-    public var payPerPosition: Int
+    public var payPerPositionCents: Int
     public var positionsCount: Int
     public var positionsOpen: Int
     public var mealIncluded: Bool
@@ -78,7 +78,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         duration: String = "1 Mês",
         location: String = "Presencial (São Paulo, SP)",
         rateHourly: Int = 35,
-        totalBudget: Int = 5600,
+        totalBudgetCents: Int = 560_000,
         title: String = "",
         scopeDescription: String = "",
         imageUrl: String = "https://images.unsplash.com/photo-1554118811-1e0d58224f24",
@@ -89,7 +89,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         endTime: String = "02:00",
         address: String = "CLN 408, Bloco B, Asa Norte",
         addressNote: String = "Vem do cadastro do estabelecimento; dá para trocar.",
-        payPerPosition: Int = 140,
+        payPerPositionCents: Int = 14_000,
         positionsCount: Int = 2,
         positionsOpen: Int = 1,
         mealIncluded: Bool = true,
@@ -112,7 +112,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         self.duration = duration
         self.location = location
         self.rateHourly = rateHourly
-        self.totalBudget = totalBudget
+        self.totalBudgetCents = totalBudgetCents
         self.title = title
         self.scopeDescription = scopeDescription
         self.imageUrl = imageUrl
@@ -123,7 +123,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         self.endTime = endTime
         self.address = address
         self.addressNote = addressNote
-        self.payPerPosition = payPerPosition
+        self.payPerPositionCents = payPerPositionCents
         self.positionsCount = positionsCount
         self.positionsOpen = positionsOpen
         self.mealIncluded = mealIncluded
@@ -165,7 +165,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         } else {
             finalHours = duration
         }
-        let finalBudget = totalBudget > 0 ? totalBudget : (payPerPosition * max(1, positionsCount))
+        let finalBudget = totalBudgetCents > 0 ? totalBudgetCents : Self.total(payPerPositionCents, por: max(1, positionsCount))
 
         let finalScope: String
         if !trimmedCraft.isEmpty && !protocolType.isEmpty {
@@ -199,7 +199,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
             duration: duration,
             seniority: seniority,
             rateHourly: rateHourly,
-            totalBudget: finalBudget,
+            totalBudgetCents: finalBudget,
             escrowVerified: true,
             tags: finalTags,
             imageUrl: imageUrl,
@@ -210,7 +210,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
             endTime: endTime,
             address: finalAddress,
             distanceText: distanceText,
-            payPerPosition: payPerPosition,
+            payPerPositionCents: payPerPositionCents,
             positionsTotal: positionsCount,
             positionsOpen: positionsOpen,
             mealIncluded: mealIncluded,
@@ -909,7 +909,7 @@ public struct FrilaJobCelebrationSheet: View {
                         timeAgo: "agora",
                         // Enxerto: sem "começa em menos de 2 h" nem a distância fixa de 3,2 km da origem; só dados da vaga.
                         title: "\(item.role.isEmpty ? item.title : item.role), \(item.shiftDate), \(item.shiftHours)",
-                        subtitle: "\(item.client), \(item.location), \(FrilaMoney.total(item.payPerPosition))",
+                        subtitle: "\(item.client), \(item.location), \(FrilaMoney.total(cents: item.payPerPositionCents))",
                         isDark: isDark,
                         forceLockScreenTheme: false,
                         // Enxerto: a origem passava ação vazia; o toque faz o mesmo que "Ver Detalhes da Vaga"
@@ -933,7 +933,7 @@ public struct FrilaJobCelebrationSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     FrilaLinhaDeDado(icone: "banknote") {
-                        Text(verbatim: "\(FrilaMoney.total(item.payPerPosition)) \(item.paymentUnitLabel)")
+                        Text(verbatim: "\(FrilaMoney.total(cents: item.payPerPositionCents)) \(item.paymentUnitLabel)")
                             .font(FrilaTipo.rotuloSecundario)
                     }
                     FrilaLinhaDeDado(icone: "calendar") { Text(verbatim: item.shiftDate) }
