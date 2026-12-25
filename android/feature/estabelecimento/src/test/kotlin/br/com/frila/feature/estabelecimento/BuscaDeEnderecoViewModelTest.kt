@@ -49,6 +49,26 @@ class BuscaDeEnderecoViewModelTest {
     }
 
     @Test
+    fun `escolher na busca fecha latitude e longitude que a pessoa tinha aberto`() {
+        val vm = viewModel(BuscadorFalso(resposta = { listOf(asaSul) }))
+        vm.informarPontoNaMao()
+
+        vm.escolherEndereco(asaSul)
+
+        assertFalse(vm.estado.value.mostraCoordenadas)
+    }
+
+    @Test
+    fun `a coordenada da busca vem com virgula e no maximo seis casas`() {
+        val vm = viewModel(BuscadorFalso(resposta = { listOf(asaSul) }))
+
+        vm.escolherEndereco(EnderecoEncontrado("Rua 1", -15.8, -47.883856099999996, null))
+
+        assertEquals("-15,8", vm.estado.value.latitude)
+        assertEquals("-47,883856", vm.estado.value.longitude)
+    }
+
+    @Test
     fun `escolher preenche endereco, latitude, longitude e a regiao do casamento`() = runBlocking {
         val vm = viewModel(BuscadorFalso(resposta = { listOf(asaSul) }))
         vm.editarEndereco("CLS 408")
@@ -58,8 +78,8 @@ class BuscaDeEnderecoViewModelTest {
 
         val e = vm.estado.value
         assertEquals("CLS 408, Asa Sul, Brasília", e.endereco)
-        assertEquals("-15.815", e.latitude)
-        assertEquals("-47.915", e.longitude)
+        assertEquals("-15,815", e.latitude)
+        assertEquals("-47,915", e.longitude)
         assertEquals("Plano Piloto", e.regiaoAdministrativa)
         assertTrue(e.resultadosDaBusca.isEmpty())
         // O ponto escolhido é lido como o digitado: o plano B e a busca chegam ao mesmo lugar.
@@ -74,7 +94,7 @@ class BuscaDeEnderecoViewModelTest {
         vm.escolherEndereco(semRegiao)
 
         assertEquals("", vm.estado.value.regiaoAdministrativa)
-        assertEquals("-15.9", vm.estado.value.latitude)
+        assertEquals("-15,9", vm.estado.value.latitude)
     }
 
     @Test
