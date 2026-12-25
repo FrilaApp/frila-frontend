@@ -73,10 +73,12 @@ class DetalheVagaViewModel(
     fun relerSeFaltou() {
         val atual = _estado.value
         if (atual.ehTerminal()) return
-        if (atual.detalhe == null && !atual.detalheIndisponivel && leitura?.isActive != true) {
+        if (atual.detalhe == null && !atual.detalheIndisponivel) {
+            leitura?.cancel()
             leitura = completarComODetalhe(atual.vaga.id)
         }
-        if (buscarTurnoConfirmado != null && atual.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI && leituraTurno?.isActive != true) {
+        if (buscarTurnoConfirmado != null && atual.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI) {
+            leituraTurno?.cancel()
             _estado.update {
                 if (it.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI && !it.ehTerminal()) {
                     it.copy(situacaoTurno = SituacaoTurnoDaVaga.CONFERINDO)
