@@ -84,6 +84,9 @@ public struct FolhaDeDenuncia: View {
     @Bindable var model: SegurancaViewModel
     @AccessibilityFocusState private var protocoloEmFoco: Bool
     @FocusState private var focoNoRelato: Bool
+    /// Uma vez por foco: em telefone grande o sistema repete o aviso de teclado aberto a cada arrasto, e sem isto a folha
+    /// puxaria de volta quem está rolando até o botão.
+    @State private var ajustarAoAbrirOTeclado = false
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
 
@@ -118,8 +121,11 @@ public struct FolhaDeDenuncia: View {
                 .background(FrilaCor.fundo.ignoresSafeArea())
                 .rodapeAncoradoSe(rodapePreso) { rodape }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    if focoNoRelato { mostrarOndeSeEscreve(rolagem) }
+                    guard ajustarAoAbrirOTeclado else { return }
+                    ajustarAoAbrirOTeclado = false
+                    mostrarOndeSeEscreve(rolagem)
                 }
+                .onChange(of: focoNoRelato) { ajustarAoAbrirOTeclado = focoNoRelato }
                 // Só ao escrever no fim do texto: corrigir uma palavra no meio não tira a pessoa de lá.
                 .onChange(of: model.relato) { antes, depois in
                     if focoNoRelato, depois.hasPrefix(antes) { mostrarOndeSeEscreve(rolagem) }
