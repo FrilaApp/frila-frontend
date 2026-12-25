@@ -150,9 +150,16 @@ final class ValorDigitadoUITests: XCTestCase {
         XCTAssertLessThanOrEqual(campo.frame.maxX, app.windows.firstMatch.frame.width)
         let aviso = app.staticTexts["aviso-valor-vaga"]
         XCTAssertEqual(aviso.label, "Valor muito alto, confira.")
-        capturar("valor-alto-ax5-com-teclado", em: app)
         conferirAVista(campo, em: app, "o campo")
         conferirAVista(aviso, em: app, "o aviso")
+        // Assentada a tela, os dois seguem lá: passar pelo lugar certo no meio da rolagem não serve.
+        Thread.sleep(forTimeInterval: 1.5)
+        esperarEstabilizacaoDeFrame(aviso, timeout: 3)
+        let fim = fimDaAreaVisivel(app)
+        XCTAssertTrue(campo.frame.minY >= fimDoCabecalho(app) && aviso.frame.maxY <= fim,
+                      "parados: campo \(campo.frame), aviso \(aviso.frame), cabeçalho \(fimDoCabecalho(app)), fim \(fim), barra \(app.toolbars.firstMatch.frame), teclado \(app.keyboards.firstMatch.frame)")
+        print("MEDIDA ax5 parada: campo \(campo.frame) aviso \(aviso.frame) cabecalho \(fimDoCabecalho(app)) barra \(app.toolbars.firstMatch.frame) teclado \(app.keyboards.firstMatch.frame)")
+        capturar("valor-alto-ax5-com-teclado", em: app)
 
         fecharTecladoPeloOk(app)
         let publicar = app.buttons["publicar-vaga-botao"]
