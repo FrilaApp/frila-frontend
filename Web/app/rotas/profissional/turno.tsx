@@ -12,7 +12,7 @@ import { avisarACaminho, cancelamentoDoTurno, desistirDoTurno, listarMeusTurnos 
 import { enderecoNaTela } from "../../servidor/removido";
 import { textos } from "../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../avaliacao-do-turno";
-import { digitoSobrando, normalizarCodigoOtp } from "../passo-codigo-otp";
+import { digitoSobrando, normalizarCodigoOtp } from "../../componentes/codigo-otp";
 import type { Route } from "./+types/turno";
 import { FormularioDePresenca } from "./localizacao";
 
