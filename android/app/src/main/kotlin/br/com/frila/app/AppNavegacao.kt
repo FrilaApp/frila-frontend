@@ -1046,9 +1046,11 @@ fun AppNavegacao(
                     }
                     val bloqueadosDaSessao = alvosBloqueadosDaSessao()
                     val estadoFeed = feedAnterior?.estado?.collectAsStateWithLifecycle()?.value
-                    // Mantém a vaga inicial na entrada: se o feed atualizar e removê-la, rotação/voltar não trocam de ViewModel.
-                    val vagaSalva = remember(entrada.id) {
-                        entrada.savedStateHandle.get<String>(CHAVE_VAGA_SALVA)?.let {
+                    // Mantém a vaga inicial na entrada: getStateFlow acompanha a escrita no savedStateHandle se o feed a remover depois.
+                    val jsonVagaSalva by entrada.savedStateHandle.getStateFlow<String?>(CHAVE_VAGA_SALVA, null)
+                        .collectAsStateWithLifecycle()
+                    val vagaSalva = remember(jsonVagaSalva) {
+                        jsonVagaSalva?.let {
                             runCatching { ClienteSupabase.jsonFrila.decodeFromString(VagaAbertaDto.serializer(), it) }.getOrNull()
                         }
                     }

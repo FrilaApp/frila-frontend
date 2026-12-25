@@ -59,6 +59,7 @@ class AppNavegacaoListaAntigaTest {
     private val estadoDoFeed = MutableStateFlow(EstadoFeed(status = StatusFeed.SUCESSO))
     @Volatile private var semRede = false
     @Volatile private var naLista = true
+    private var aberturasPorId = 0
     private val sessao = mockk<ArmazenamentoDeSessao>(relaxed = true) {
         every { estaAutenticado() } returns false
         every { isBiometriaAtivada() } returns false
@@ -68,6 +69,7 @@ class AppNavegacaoListaAntigaTest {
         detalhe: VagaDto,
         buscarTurnoConfirmado: (suspend (String) -> String?)? = null,
     ) {
+        aberturasPorId = 0
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         val feed = mockk<FeedVagasViewModel>(relaxed = true) {
             every { estado } returns estadoDoFeed
@@ -97,6 +99,7 @@ class AppNavegacaoListaAntigaTest {
                         viewModel { feed }
                         viewModel { turnos }
                         viewModel { (vagaId: String) ->
+                            aberturasPorId++
                             AberturaDeVagaViewModel(vagaId, buscarDetalhe = { detalhe }, escopo = escopo)
                         }
                         viewModel { params ->
@@ -197,6 +200,26 @@ class AppNavegacaoListaAntigaTest {
         rule.runOnIdle { monitor.definirStatus(StatusConectividade.CONECTADO) }
         rule.waitUntil(5_000) { aparece("Você está confirmado") && aparece("Ver meu turno") }
         assertEquals(2, chamadasTurno)
+    }
+
+    @Test
+    fun `remover a vaga do feed com o detalhe aberto nao cai na abertura por id`() {
+        abrirPelaLista(
+            detalhe = vagaDoServidor(VAGA_ID, estado = "publicada", posicoesAbertas = 1),
+            buscarTurnoConfirmado = { null },
+        )
+        rule.waitUntil(5_000) { aparece("CLS 405 Bloco C") && aparece("Candidatar-se") }
+        assertEquals(0, aberturasPorId)
+
+        // Feed remove a vaga com o detalhe ainda em tela (recomposicao na mesma entrada): segue no DetalheVagaViewModel.
+        rule.runOnIdle {
+            naLista = false
+            estadoDoFeed.value = EstadoFeed(status = StatusFeed.SUCESSO, emCache = true)
+        }
+        rule.waitForIdle()
+
+        assertEquals(0, aberturasPorId)
+        assertEquals(true, aparece("CLS 405 Bloco C"))
     }
 
     private companion object {

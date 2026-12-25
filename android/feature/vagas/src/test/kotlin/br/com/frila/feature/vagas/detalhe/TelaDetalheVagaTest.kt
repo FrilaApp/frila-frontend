@@ -1281,4 +1281,53 @@ class TelaDetalheVagaTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaVagaIndisponivel.MENSAGEM).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
+
+    @Test
+    fun `409 com releitura de turno em NAO_SEI mostra texto neutro e Ver meus turnos sem anunciar erro`() {
+        var fase = 0
+        var navegouParaVagaPreenchida = 0
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase(
+                    "https://frila.supabase.co",
+                    "chave-teste",
+                    engine = MockEngine { req ->
+                        if (req.url.encodedPath.endsWith("/candidatar")) {
+                            respond("""{"code":"posicao_ja_preenchida","message":"x"}""", HttpStatusCode.Conflict, headersOf(HttpHeaders.ContentType, "application/json"))
+                        } else {
+                            respond(
+                                ClienteSupabase.jsonFrila.encodeToString(VagaDto.serializer(), vagaDoServidor()),
+                                HttpStatusCode.OK,
+                                headersOf(HttpHeaders.ContentType, "application/json"),
+                            )
+                        }
+                    },
+                ),
+            ),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = {
+                fase++
+                if (fase == 1) null else throw java.io.IOException("sem rede")
+            },
+        )
+        compose.setContent {
+            FrilaTheme {
+                TelaDetalheVaga(
+                    viewModel = vm,
+                    aoNavegarParaVagaPreenchida = { navegouParaVagaPreenchida++ },
+                )
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().isNotEmpty() }
+
+        esperar(vm.candidatar())
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithText(TextosDaVagaIndisponivel.FECHADA_TURNO_NAO_SEI).assertIsDisplayed()
+        compose.onNodeWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).assertIsDisplayed()
+        assertEquals(0, navegouParaVagaPreenchida)
+        assertEquals(0, compose.onAllNodesWithText("Que pena", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
+    }
 }

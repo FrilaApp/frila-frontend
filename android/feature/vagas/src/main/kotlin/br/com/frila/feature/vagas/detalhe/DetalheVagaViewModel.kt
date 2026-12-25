@@ -59,6 +59,8 @@ class DetalheVagaViewModel(
 
     private var leitura: Job? = null
     private var leituraTurno: Job? = null
+    private var ultimaLeituraTurnoPedida = 0
+    private var ultimaLeituraTurnoAplicada = 0
 
     init {
         registrarEvento(EventoDeTelemetria.VAGA_DETALHE_ABERTO, vaga.id, null)
@@ -68,11 +70,11 @@ class DetalheVagaViewModel(
 
     /**
      * A internet voltou: relê `detalhe_vaga` se ainda não chegou e `meus_turnos` se ficou em `NAO_SEI`.
-     * Estados terminais (`SIM`, `NAO`, candidatura enviada/confirmada ou indisponível) nunca são relidos.
+     * Estados terminais (`SIM`, `NAO`, candidatura enviada/confirmada ou indisponível) ou envio em curso nunca disparam releitura.
      */
     fun relerSeFaltou() {
         val atual = _estado.value
-        if (atual.ehTerminal()) return
+        if (atual.ehTerminal() || atual.statusCandidatura == StatusCandidatura.ENVIANDO) return
         if (atual.detalhe == null && !atual.detalheIndisponivel) {
             leitura?.cancel()
             leitura = completarComODetalhe(atual.vaga.id)
@@ -80,7 +82,7 @@ class DetalheVagaViewModel(
         if (buscarTurnoConfirmado != null && atual.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI) {
             leituraTurno?.cancel()
             _estado.update {
-                if (it.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI && !it.ehTerminal()) {
+                if (it.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI && !it.ehTerminal() && it.statusCandidatura != StatusCandidatura.ENVIANDO) {
                     it.copy(situacaoTurno = SituacaoTurnoDaVaga.CONFERINDO)
                 } else {
                     it
@@ -90,11 +92,13 @@ class DetalheVagaViewModel(
         }
     }
 
-    private fun conferirTurno(vagaId: String): Job =
-        escopoDeTrabalho.launch {
+    private fun conferirTurno(vagaId: String): Job {
+        val numero = ++ultimaLeituraTurnoPedida
+        return escopoDeTrabalho.launch {
             val (situacao, turnoId) = consultarTurnoAtual(vagaId)
-            aplicarResultadoDoTurno(situacao, turnoId)
+            aplicarResultadoDoTurno(numero, situacao, turnoId)
         }
+    }
 
     private suspend fun consultarTurnoAtual(vagaId: String): Pair<SituacaoTurnoDaVaga, String?> {
         val consultar = buscarTurnoConfirmado ?: return SituacaoTurnoDaVaga.NAO to null
@@ -108,8 +112,15 @@ class DetalheVagaViewModel(
         }
     }
 
-    private fun aplicarResultadoDoTurno(situacao: SituacaoTurnoDaVaga, turnoId: String?) {
+    private fun aplicarResultadoDoTurno(numero: Int, situacao: SituacaoTurnoDaVaga, turnoId: String?) {
         _estado.update { atual ->
+            if (numero < ultimaLeituraTurnoPedida || numero < ultimaLeituraTurnoAplicada) {
+                return@update atual
+            }
+            if (atual.situacaoTurno == SituacaoTurnoDaVaga.SIM && situacao != SituacaoTurnoDaVaga.SIM) {
+                return@update atual
+            }
+            ultimaLeituraTurnoAplicada = numero
             when (situacao) {
                 SituacaoTurnoDaVaga.SIM -> atual.copy(
                     situacaoTurno = SituacaoTurnoDaVaga.SIM,
@@ -237,8 +248,12 @@ class DetalheVagaViewModel(
                 val ehPreenchida = erro.codigo == CodigoErroAPI.POSICAO_JA_PREENCHIDA
                 val ehEncerrada = erro.codigo == CodigoErroAPI.VAGA_ENCERRADA
                 if ((ehPreenchida || ehEncerrada) && buscarTurnoConfirmado != null) {
-                    val (situacaoApos409, turnoIdApos409) = consultarTurnoAtual(_estado.value.vaga.id)
+                    val numero409 = ++ultimaLeituraTurnoPedida
+                    val (situacaoApos409, turnoIdApos409) = withTimeoutOrNull(prazoEsperaTurnoMs) {
+                        consultarTurnoAtual(_estado.value.vaga.id)
+                    } ?: (SituacaoTurnoDaVaga.NAO_SEI to null)
                     if (situacaoApos409 == SituacaoTurnoDaVaga.SIM) {
+                        ultimaLeituraTurnoAplicada = maxOf(ultimaLeituraTurnoAplicada, numero409)
                         _estado.update {
                             it.copy(
                                 situacaoTurno = SituacaoTurnoDaVaga.SIM,
@@ -250,12 +265,27 @@ class DetalheVagaViewModel(
                         }
                         return@launch
                     }
-                    _estado.update {
-                        it.copy(
-                            situacaoTurno = situacaoApos409,
-                            turnoConfirmadoId = null,
-                        )
+                    if (situacaoApos409 == SituacaoTurnoDaVaga.NAO_SEI) {
+                        _estado.update {
+                            if (it.situacaoTurno == SituacaoTurnoDaVaga.SIM) {
+                                it
+                            } else {
+                                ultimaLeituraTurnoAplicada = maxOf(ultimaLeituraTurnoAplicada, numero409)
+                                it.copy(
+                                    situacaoTurno = SituacaoTurnoDaVaga.NAO_SEI,
+                                    turnoConfirmadoId = null,
+                                    detalheIndisponivel = true,
+                                    indisponivel = false,
+                                    statusCandidatura = StatusCandidatura.NENHUMA,
+                                    mensagem = null,
+                                    ehVagaPreenchida = false,
+                                    ehVagaEncerrada = false,
+                                )
+                            }
+                        }
+                        return@launch
                     }
+                    aplicarResultadoDoTurno(numero409, SituacaoTurnoDaVaga.NAO, null)
                 }
                 val ehConflito = erro.codigo == CodigoErroAPI.INELEGIVEL && erro.detalhes == "turno_sobreposto"
                 val ehSuspensa = erro.codigo == CodigoErroAPI.CONTA_SUSPENSA ||
