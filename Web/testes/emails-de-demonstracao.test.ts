@@ -2,10 +2,15 @@
  * A lista de e-mails de demonstração é segredo OPCIONAL do Worker: o repositório é público, então ela não pode ficar no
  * wrangler.jsonc, e o Prod não a tem (sem ela a lista é vazia). Estes testes garantem as duas coisas.
  */
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { unstable_getVarsForDev } from "wrangler";
 
 import { listaDeEmailsDeDemonstracao } from "~/servidor/ambiente";
 import textoDoWrangler from "../wrangler.jsonc?raw";
+import { configurarProvaLocal } from "../scripts/prova-local.mjs";
 
 /** Tira os comentários do JSONC sem mexer no que está dentro de aspas. */
 function semComentarios(texto: string): string {
@@ -34,6 +39,29 @@ const config = JSON.parse(semComentarios(textoDoWrangler)) as Bloco & { env?: Re
 const ambientes: Array<[string, Bloco]> = [["dev", config], ...Object.entries(config.env ?? {})];
 
 describe("e-mails de demonstração", () => {
+  it("o Wrangler só carrega os dois valores adicionais na prova local de dev", () => {
+    const pasta = mkdtempSync(join(tmpdir(), "frila-prova-"));
+    const extras = ["EMAILS_DE_DEMONSTRACAO", "IP_VISITANTE_HMAC"];
+    try {
+      const nomes = [...(config.secrets?.required ?? []), ...extras];
+      writeFileSync(join(pasta, ".dev.vars"), nomes.map(nome => nome + "=ficticio").join("\n"));
+      for (const [ambiente, bloco] of ambientes) {
+        for (const ativa of [false, true]) {
+          vi.stubEnv("FRILA_PROVA_LOCAL", ativa ? "1" : undefined);
+          const worker = structuredClone(bloco);
+          configurarProvaLocal(worker);
+          const vars = unstable_getVarsForDev(join(pasta, "wrangler.jsonc"), undefined, {}, undefined, true, worker.secrets);
+          const esperadas = [...(bloco.secrets?.required ?? [])];
+          if (ativa && ambiente === "dev") esperadas.push(...extras);
+          expect(Object.keys(vars).sort()).toEqual(esperadas.sort());
+        }
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(pasta, { recursive: true });
+    }
+  });
+
   it("sem o segredo, a lista é vazia", () => {
     expect(listaDeEmailsDeDemonstracao(undefined).size).toBe(0);
     expect(listaDeEmailsDeDemonstracao("").size).toBe(0);

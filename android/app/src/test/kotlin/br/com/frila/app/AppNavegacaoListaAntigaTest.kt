@@ -14,6 +14,9 @@ import br.com.frila.core.rede.VagaDto
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.feature.entrada.entrada.EntradaViewModel
 import br.com.frila.feature.entrada.entrada.EstadoEntrada
+import br.com.frila.feature.turnos.EstadoMeusTurnos
+import br.com.frila.feature.turnos.MeusTurnosViewModel
+import br.com.frila.feature.turnos.StatusMeusTurnos
 import br.com.frila.feature.vagas.detalhe.AberturaDeVagaViewModel
 import br.com.frila.feature.vagas.detalhe.DetalheVagaViewModel
 import br.com.frila.feature.vagas.feed.EstadoFeed
@@ -55,16 +58,25 @@ class AppNavegacaoListaAntigaTest {
     private val monitor = MonitorDeConectividadeFalso()
     private val estadoDoFeed = MutableStateFlow(EstadoFeed(status = StatusFeed.SUCESSO))
     @Volatile private var semRede = false
+    @Volatile private var naLista = true
+    private var aberturasPorId = 0
     private val sessao = mockk<ArmazenamentoDeSessao>(relaxed = true) {
         every { estaAutenticado() } returns false
         every { isBiometriaAtivada() } returns false
     }
 
-    private fun abrirPelaLista(detalhe: VagaDto) {
+    private fun abrirPelaLista(
+        detalhe: VagaDto,
+        buscarTurnoConfirmado: (suspend (String) -> String?)? = null,
+    ) {
+        aberturasPorId = 0
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         val feed = mockk<FeedVagasViewModel>(relaxed = true) {
             every { estado } returns estadoDoFeed
-            every { encontrarVagaPorId(VAGA_ID) } answers { vagaDaLista(VAGA_ID) }
+            every { encontrarVagaPorId(VAGA_ID) } answers { if (naLista) vagaDaLista(VAGA_ID) else null }
+        }
+        val turnos = mockk<MeusTurnosViewModel>(relaxed = true) {
+            every { estado } returns MutableStateFlow(EstadoMeusTurnos(status = StatusMeusTurnos.VAZIO))
         }
         val json = ClienteSupabase.jsonFrila.encodeToString(VagaDto.serializer(), detalhe)
         val servico = ServicoVagas(
@@ -85,11 +97,19 @@ class AppNavegacaoListaAntigaTest {
                         single { BloqueiosDaSessao() }
                         viewModel { entrada }
                         viewModel { feed }
+                        viewModel { turnos }
                         viewModel { (vagaId: String) ->
+                            aberturasPorId++
                             AberturaDeVagaViewModel(vagaId, buscarDetalhe = { detalhe }, escopo = escopo)
                         }
                         viewModel { params ->
-                            DetalheVagaViewModel(params.get(), servico, detalhe = params.getOrNull(), escopo = escopo)
+                            DetalheVagaViewModel(
+                                params.get(),
+                                servico,
+                                detalhe = params.getOrNull(),
+                                escopo = escopo,
+                                buscarTurnoConfirmado = buscarTurnoConfirmado,
+                            )
                         }
                         bloqueioDeAlvoDeTeste()
                     },
@@ -116,6 +136,90 @@ class AppNavegacaoListaAntigaTest {
         semRede = false
         rule.runOnIdle { monitor.definirStatus(StatusConectividade.CONECTADO) }
         rule.waitUntil(5_000) { aparece("Procure a gerente no balcão") && aparece("CLS 405 Bloco C") }
+    }
+
+    @Test
+    fun `quem ja foi confirmado na vaga da lista antiga ve Voce esta confirmado e voltar nao troca nem rele`() {
+        var chamadasTurno = 0
+        abrirPelaLista(
+            detalhe = vagaDoServidor(VAGA_ID, estado = "preenchida", posicoesAbertas = 0),
+            buscarTurnoConfirmado = {
+                chamadasTurno++
+                "turno-1"
+            },
+        )
+        rule.waitUntil(5_000) { aparece("Você está confirmado") && aparece("Ver meu turno") && aparece("CLS 405 Bloco C") }
+        assertEquals(false, aparece("não está mais disponível"))
+        assertEquals(1, chamadasTurno)
+
+        // Navega para Meus turnos e atualiza a lista tirando a vaga do feed; voltar mantém o detalhe confirmado sem reler.
+        rule.runOnIdle {
+            nav.navigate(Rotas.turnoAviso("turno-1"))
+            naLista = false
+            estadoDoFeed.value = EstadoFeed(status = StatusFeed.SUCESSO, emCache = true)
+        }
+        rule.waitUntil(5_000) { nav.currentBackStackEntry?.destination?.route == Rotas.TURNO_AVISO }
+
+        rule.runOnIdle { nav.popBackStack() }
+        rule.waitUntil(5_000) { nav.currentBackStackEntry?.destination?.route == Rotas.DETALHE && aparece("Você está confirmado") }
+        assertEquals(false, aparece("não está mais disponível"))
+        assertEquals(1, chamadasTurno)
+    }
+
+    @Test
+    fun `aberta pelo id com vaga publicada tambem confere meus_turnos uma vez pelo DetalheVagaViewModel`() {
+        naLista = false
+        var chamadasTurno = 0
+        abrirPelaLista(
+            detalhe = vagaDoServidor(VAGA_ID, estado = "publicada", posicoesAbertas = 1).copy(modo = "urgencia"),
+            buscarTurnoConfirmado = {
+                chamadasTurno++
+                "turno-id"
+            },
+        )
+        rule.waitUntil(5_000) { aparece("Você está confirmado") && aparece("Ver meu turno") }
+        assertEquals(false, aparece("Se aceitar, o turno é seu."))
+        assertEquals(1, chamadasTurno)
+    }
+
+    @Test
+    fun `com consulta de turno em NAO_SEI por falta de rede, reler ao voltar a internet confirma`() {
+        var falharTurno = true
+        var chamadasTurno = 0
+        monitor.definirStatus(StatusConectividade.SEM_CONEXAO)
+        abrirPelaLista(
+            detalhe = vagaDoServidor(VAGA_ID, estado = "publicada", posicoesAbertas = 1),
+            buscarTurnoConfirmado = {
+                chamadasTurno++
+                if (falharTurno) throw IOException("sem rede") else "turno-voltou"
+            },
+        )
+        rule.waitUntil(5_000) { aparece("Candidatar-se") && chamadasTurno == 1 }
+
+        falharTurno = false
+        rule.runOnIdle { monitor.definirStatus(StatusConectividade.CONECTADO) }
+        rule.waitUntil(5_000) { aparece("Você está confirmado") && aparece("Ver meu turno") }
+        assertEquals(2, chamadasTurno)
+    }
+
+    @Test
+    fun `remover a vaga do feed com o detalhe aberto nao cai na abertura por id`() {
+        abrirPelaLista(
+            detalhe = vagaDoServidor(VAGA_ID, estado = "publicada", posicoesAbertas = 1),
+            buscarTurnoConfirmado = { null },
+        )
+        rule.waitUntil(5_000) { aparece("CLS 405 Bloco C") && aparece("Candidatar-se") }
+        assertEquals(0, aberturasPorId)
+
+        // Feed remove a vaga com o detalhe ainda em tela (recomposicao na mesma entrada): segue no DetalheVagaViewModel.
+        rule.runOnIdle {
+            naLista = false
+            estadoDoFeed.value = EstadoFeed(status = StatusFeed.SUCESSO, emCache = true)
+        }
+        rule.waitForIdle()
+
+        assertEquals(0, aberturasPorId)
+        assertEquals(true, aparece("CLS 405 Bloco C"))
     }
 
     private companion object {

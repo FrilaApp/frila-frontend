@@ -16,13 +16,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Detalhe de uma vaga e candidatura (RF08/RF09/RN10/RN19/RN21). `vaga` chega inteira da tela de
  * feed, que já tem o DTO carregado: a tela mostra isso na hora e, como o iOS, uma única leitura de `detalhe_vaga` por abertura
  * (feita pela pessoa; a lista não lê nada a mais) completa o que a lista não traz (responsável, observações, traje, rateio), sem piscar.
  * Se a leitura falhar, fica o que veio do feed, sem erro de tela. Aberta pelo id, quem a leu foi o `AberturaDeVagaViewModel`, e o
- * `detalhe` já vem pronto: não há segunda leitura.
+ * `detalhe` já vem pronto: não há segunda leitura de `detalhe_vaga`.
+ *
+ * Também é o único dono da consulta "tem turno?" (`meus_turnos`) e do envio da candidatura: a consulta corre em paralelo sem atrasar
+ * o detalhe, espera até 3 s se a pessoa tocar em candidatar enquanto ainda está em voo, impede segundo envio quando já há turno e
+ * confere `meus_turnos` antes de anunciar/navegar em recusa 409.
  *
  * `escopo`: ver nota em `br.com.frila.feature.entrada.entrada.EntradaViewModel`.
  */
@@ -33,25 +38,108 @@ class DetalheVagaViewModel(
     detalhe: VagaDto? = null,
     escopo: CoroutineScope? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /**
+     * Consulta `meus_turnos` pelo id do turno confirmado da conta nesta vaga (se houver). `null` mantém comportamento
+     * legado em testes sem `ServicoTurnos`.
+     */
+    private val buscarTurnoConfirmado: (suspend (vagaId: String) -> String?)? = null,
+    private val prazoEsperaTurnoMs: Long = PRAZO_ESPERA_TURNO_MS,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(EstadoDetalheVaga(vaga = vaga, detalhe = detalhe))
+    private val _estado = MutableStateFlow(
+        EstadoDetalheVaga(
+            vaga = vaga,
+            detalhe = detalhe,
+            situacaoTurno = if (buscarTurnoConfirmado != null) SituacaoTurnoDaVaga.CONFERINDO else SituacaoTurnoDaVaga.NAO,
+        ),
+    )
     val estado: StateFlow<EstadoDetalheVaga> = _estado.asStateFlow()
 
     private var leitura: Job? = null
+    private var leituraTurno: Job? = null
+    private var ultimaLeituraTurnoPedida = 0
+    private var ultimaLeituraTurnoAplicada = 0
 
     init {
         registrarEvento(EventoDeTelemetria.VAGA_DETALHE_ABERTO, vaga.id, null)
         if (detalhe == null) leitura = completarComODetalhe(vaga.id)
+        if (buscarTurnoConfirmado != null) leituraTurno = conferirTurno(vaga.id)
     }
 
-    /** A internet voltou: se o detalhe ainda não chegou, lê de novo, no lugar da leitura que ficou presa sem ela. */
+    /**
+     * A internet voltou: relê `detalhe_vaga` se ainda não chegou e `meus_turnos` se ficou em `NAO_SEI`.
+     * Estados terminais (`SIM`, `NAO`, candidatura enviada/confirmada ou indisponível) ou envio em curso nunca disparam releitura.
+     */
     fun relerSeFaltou() {
-        if (_estado.value.detalhe != null) return
-        leitura?.cancel()
-        leitura = completarComODetalhe(_estado.value.vaga.id)
+        val atual = _estado.value
+        if (atual.ehTerminal() || atual.statusCandidatura == StatusCandidatura.ENVIANDO) return
+        if (atual.detalhe == null && !atual.detalheIndisponivel) {
+            leitura?.cancel()
+            leitura = completarComODetalhe(atual.vaga.id)
+        }
+        if (buscarTurnoConfirmado != null && atual.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI) {
+            leituraTurno?.cancel()
+            _estado.update {
+                if (it.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI && !it.ehTerminal() && it.statusCandidatura != StatusCandidatura.ENVIANDO) {
+                    it.copy(situacaoTurno = SituacaoTurnoDaVaga.CONFERINDO)
+                } else {
+                    it
+                }
+            }
+            leituraTurno = conferirTurno(atual.vaga.id)
+        }
+    }
+
+    private fun conferirTurno(vagaId: String): Job {
+        val numero = ++ultimaLeituraTurnoPedida
+        return escopoDeTrabalho.launch {
+            val (situacao, turnoId) = consultarTurnoAtual(vagaId)
+            aplicarResultadoDoTurno(numero, situacao, turnoId)
+        }
+    }
+
+    private suspend fun consultarTurnoAtual(vagaId: String): Pair<SituacaoTurnoDaVaga, String?> {
+        val consultar = buscarTurnoConfirmado ?: return SituacaoTurnoDaVaga.NAO to null
+        return try {
+            val turnoId = consultar(vagaId)
+            if (turnoId != null) SituacaoTurnoDaVaga.SIM to turnoId else SituacaoTurnoDaVaga.NAO to null
+        } catch (erro: CancellationException) {
+            throw erro
+        } catch (_: Exception) {
+            SituacaoTurnoDaVaga.NAO_SEI to null
+        }
+    }
+
+    private fun aplicarResultadoDoTurno(numero: Int, situacao: SituacaoTurnoDaVaga, turnoId: String?) {
+        _estado.update { atual ->
+            if (numero < ultimaLeituraTurnoPedida || numero < ultimaLeituraTurnoAplicada) {
+                return@update atual
+            }
+            if (atual.situacaoTurno == SituacaoTurnoDaVaga.SIM && situacao != SituacaoTurnoDaVaga.SIM) {
+                return@update atual
+            }
+            ultimaLeituraTurnoAplicada = numero
+            when (situacao) {
+                SituacaoTurnoDaVaga.SIM -> atual.copy(
+                    situacaoTurno = SituacaoTurnoDaVaga.SIM,
+                    turnoConfirmadoId = turnoId,
+                    indisponivel = false,
+                )
+                SituacaoTurnoDaVaga.NAO -> atual.copy(
+                    situacaoTurno = SituacaoTurnoDaVaga.NAO,
+                    turnoConfirmadoId = null,
+                    indisponivel = atual.detalheIndisponivel && !atual.temCandidatura(),
+                )
+                SituacaoTurnoDaVaga.NAO_SEI -> atual.copy(
+                    situacaoTurno = SituacaoTurnoDaVaga.NAO_SEI,
+                    turnoConfirmadoId = null,
+                    indisponivel = false,
+                )
+                SituacaoTurnoDaVaga.CONFERINDO -> atual
+            }
+        }
     }
 
     /** Uma leitura, ao abrir pelo feed. Falhar (rede, 404, conta suspensa...) não é erro da tela: ela segue com o que a lista trouxe. */
@@ -60,18 +148,25 @@ class DetalheVagaViewModel(
             try {
                 val lido = servicoVagas.detalheVaga(vagaId)
                 val aberta = lido.estado == AberturaDeVagaViewModel.ESTADO_PUBLICADA && lido.posicoesAbertas > 0
-                // Só deixa de marcar como indisponível quem já tem candidatura confirmada ou pendente por seleção: a que confirma antes desta
-                // leitura voltar deixa a vaga sem posição aberta por causa dela, e o aviso "não está mais disponível" mentiria. ENVIANDO e ERRO
-                // são "sem candidatura" (nada foi obtido nem confirmado); se o envio em voo confirmar depois, `candidatar` desfaz o aviso.
+                // Só deixa de marcar como indisponível quem já tem candidatura confirmada/pendente ou turno confirmado/em dúvida.
                 _estado.update {
-                    if (it.detalhe == null) it.copy(detalhe = lido, indisponivel = !aberta && !it.temCandidatura()) else it
+                    if (it.detalhe == null) {
+                        val detalheIndisp = !aberta
+                        val marcarIndisp = detalheIndisp && !it.temCandidatura() && it.situacaoTurno == SituacaoTurnoDaVaga.NAO
+                        it.copy(detalhe = lido, detalheIndisponivel = detalheIndisp, indisponivel = marcarIndisp)
+                    } else {
+                        it
+                    }
                 }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
                 // `404`: a vaga não existe mais para esta pessoa (iOS `.naoEncontrada`). Qualquer outra falha (rede, 5xx...) fica silenciosa.
                 if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO) {
-                    _estado.update { if (!it.temCandidatura()) it.copy(indisponivel = true) else it }
+                    _estado.update {
+                        val marcarIndisp = !it.temCandidatura() && it.situacaoTurno == SituacaoTurnoDaVaga.NAO
+                        it.copy(detalheIndisponivel = true, indisponivel = marcarIndisp)
+                    }
                 }
             } catch (_: Exception) {
                 // Fica o que veio do feed.
@@ -80,14 +175,16 @@ class DetalheVagaViewModel(
 
     /**
      * Uma candidatura por vez: a trava é do estado e atômica (como `ValidacaoDoCodigoViewModel.validar`), não só do botão, que só se
-     * desliga depois de a tela redesenhar. O segundo toque com a primeira em voo não manda outra requisição, não repete o evento
-     * `CANDIDATURA_ENVIADA` e não deixa o 409 `posicao_ja_preenchida` de um segundo pedido trocar a confirmada por erro. Depois de uma
-     * falha o toque seguinte candidata de novo.
+     * desliga depois de a tela redesenhar. Se `meus_turnos` ainda estiver conferindo, espera até 3 s com o botão ocupado; se confirmar
+     * turno, mostra que já está confirmada sem enviar `candidatar`. Em recusa 409 (`posicao_ja_preenchida` / `vaga_encerrada`),
+     * relê `meus_turnos` antes de anunciar ou navegar.
      */
     fun candidatar(): Job {
         var iniciou = false
         _estado.update {
-            iniciou = it.statusCandidatura != StatusCandidatura.ENVIANDO
+            iniciou = it.statusCandidatura != StatusCandidatura.ENVIANDO &&
+                it.situacaoTurno != SituacaoTurnoDaVaga.SIM &&
+                !it.detalheIndisponivel
             if (!iniciou) {
                 it
             } else {
@@ -106,6 +203,30 @@ class DetalheVagaViewModel(
         if (!iniciou) return escopoDeTrabalho.launch { }
 
         return escopoDeTrabalho.launch {
+            val turnoEmVoo = leituraTurno
+            if (_estado.value.situacaoTurno == SituacaoTurnoDaVaga.CONFERINDO && turnoEmVoo != null) {
+                val terminouNoPrazo = withTimeoutOrNull(prazoEsperaTurnoMs) { turnoEmVoo.join() } != null
+                if (!terminouNoPrazo) {
+                    turnoEmVoo.cancel()
+                    _estado.update {
+                        if (it.situacaoTurno == SituacaoTurnoDaVaga.CONFERINDO) {
+                            it.copy(situacaoTurno = SituacaoTurnoDaVaga.NAO_SEI)
+                        } else {
+                            it
+                        }
+                    }
+                }
+            }
+            if (_estado.value.situacaoTurno == SituacaoTurnoDaVaga.SIM || _estado.value.detalheIndisponivel) {
+                _estado.update {
+                    it.copy(
+                        statusCandidatura = StatusCandidatura.NENHUMA,
+                        indisponivel = it.detalheIndisponivel && !it.temCandidatura() && it.situacaoTurno == SituacaoTurnoDaVaga.NAO,
+                        mensagem = null,
+                    )
+                }
+                return@launch
+            }
             try {
                 val resultado = servicoVagas.candidatar(_estado.value.vaga.id)
                 registrarEvento(EventoDeTelemetria.CANDIDATURA_ENVIADA, _estado.value.vaga.id, resultado.turnoId)
@@ -124,9 +245,49 @@ class DetalheVagaViewModel(
                     )
                 }
             } catch (erro: ErroDaApi) {
-                val ehConflito = erro.codigo == CodigoErroAPI.INELEGIVEL && erro.detalhes == "turno_sobreposto"
                 val ehPreenchida = erro.codigo == CodigoErroAPI.POSICAO_JA_PREENCHIDA
                 val ehEncerrada = erro.codigo == CodigoErroAPI.VAGA_ENCERRADA
+                if ((ehPreenchida || ehEncerrada) && buscarTurnoConfirmado != null) {
+                    val numero409 = ++ultimaLeituraTurnoPedida
+                    val (situacaoApos409, turnoIdApos409) = withTimeoutOrNull(prazoEsperaTurnoMs) {
+                        consultarTurnoAtual(_estado.value.vaga.id)
+                    } ?: (SituacaoTurnoDaVaga.NAO_SEI to null)
+                    if (situacaoApos409 == SituacaoTurnoDaVaga.SIM) {
+                        ultimaLeituraTurnoAplicada = maxOf(ultimaLeituraTurnoAplicada, numero409)
+                        _estado.update {
+                            it.copy(
+                                situacaoTurno = SituacaoTurnoDaVaga.SIM,
+                                turnoConfirmadoId = turnoIdApos409,
+                                statusCandidatura = StatusCandidatura.NENHUMA,
+                                indisponivel = false,
+                                mensagem = null,
+                            )
+                        }
+                        return@launch
+                    }
+                    if (situacaoApos409 == SituacaoTurnoDaVaga.NAO_SEI) {
+                        _estado.update {
+                            if (it.situacaoTurno == SituacaoTurnoDaVaga.SIM) {
+                                it
+                            } else {
+                                ultimaLeituraTurnoAplicada = maxOf(ultimaLeituraTurnoAplicada, numero409)
+                                it.copy(
+                                    situacaoTurno = SituacaoTurnoDaVaga.NAO_SEI,
+                                    turnoConfirmadoId = null,
+                                    detalheIndisponivel = true,
+                                    indisponivel = false,
+                                    statusCandidatura = StatusCandidatura.NENHUMA,
+                                    mensagem = null,
+                                    ehVagaPreenchida = false,
+                                    ehVagaEncerrada = false,
+                                )
+                            }
+                        }
+                        return@launch
+                    }
+                    aplicarResultadoDoTurno(numero409, SituacaoTurnoDaVaga.NAO, null)
+                }
+                val ehConflito = erro.codigo == CodigoErroAPI.INELEGIVEL && erro.detalhes == "turno_sobreposto"
                 val ehSuspensa = erro.codigo == CodigoErroAPI.CONTA_SUSPENSA ||
                     (erro.codigo == CodigoErroAPI.SEM_PERMISSAO && erro.detalhes == "conta_suspensa") ||
                     (erro.codigo == CodigoErroAPI.INELEGIVEL && erro.detalhes == "perfil_suspenso")
@@ -212,6 +373,7 @@ class DetalheVagaViewModel(
     }
 
     private companion object {
+        const val PRAZO_ESPERA_TURNO_MS = 3_000L
         const val MENSAGEM_SUSPENSAO =
             "Enquanto a suspensão durar, você não pode se candidatar a vagas. " +
                 "O motivo e o caminho para contestar ficam na área da sua conta."
@@ -221,3 +383,10 @@ class DetalheVagaViewModel(
 /** Candidatura obtida: confirmada, ou pendente de seleção. `NENHUMA`, `ENVIANDO` e `ERRO` não obtiveram nada. */
 private fun EstadoDetalheVaga.temCandidatura() =
     statusCandidatura == StatusCandidatura.CONFIRMADA || statusCandidatura == StatusCandidatura.PENDENTE
+
+/** Estados que não precisam de nova leitura automática ao retomar a conexão. */
+private fun EstadoDetalheVaga.ehTerminal() =
+    situacaoTurno == SituacaoTurnoDaVaga.SIM ||
+        (situacaoTurno == SituacaoTurnoDaVaga.NAO && detalhe != null) ||
+        temCandidatura() ||
+        indisponivel
