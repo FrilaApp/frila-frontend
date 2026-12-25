@@ -444,7 +444,8 @@ final class SegurancaUITests: XCTestCase {
         let app = XCUIApplication()
         let turnoID = "82000000-0000-0000-0000-000000000001"
         let posicaoID = "82000000-0000-0000-0000-000000000002"
-        app.launchArguments = ["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "checkin-confirmado", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        // Sem o atalho de "Minhas vagas": é preciso a casa inteira, com as abas.
+        app.launchArguments = ["-FRILA_SCENARIO", "checkin-confirmado", "-FRILA_CACHE_VAZIO_UI_TEST", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
         app.launch()
         let vaga = app.buttons["vaga-contratante-40000000-0000-0000-0000-000000000001"]
         XCTAssertTrue(vaga.waitForExistence(timeout: 15))
