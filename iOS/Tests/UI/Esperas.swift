@@ -49,7 +49,8 @@ extension XCUIElement {
 func fecharTecladoPeloOk(_ app: XCUIApplication) -> Bool {
     let teclado = app.keyboards.firstMatch
     guard teclado.exists else { return true }
-    let ok = app.toolbars.buttons.matching(NSPredicate(format: "label ==[c] %@", "ok")).firstMatch
+    // O "Ok" da folha da denúncia tem outro rótulo ("Recolher teclado") e o identificador `recolher-teclado`.
+    let ok = app.toolbars.buttons.matching(NSPredicate(format: "label ==[c] %@ OR identifier == %@", "ok", "recolher-teclado")).firstMatch
     if ok.exists, ok.isHittable {
         ok.tap()
         let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
@@ -60,7 +61,12 @@ func fecharTecladoPeloOk(_ app: XCUIApplication) -> Bool {
     if app.toolbars.firstMatch.exists {
         let quadroDoTeclado = teclado.frame
         let origem = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-        for recuo in [41.0, 30.0, 52.0] where teclado.exists {
+        // Primeiro o meio da própria barra, que é onde o botão é desenhado; depois as alturas já usadas.
+        let barra = app.toolbars.firstMatch.frame
+        // Só vale se a barra estiver logo acima do teclado; outra barra da tela não é a do "Ok".
+        let recuoDaBarra = quadroDoTeclado.minY - barra.midY
+        let recuos = (20.0...100.0).contains(recuoDaBarra) ? [recuoDaBarra, 41.0, 30.0, 52.0] : [41.0, 30.0, 52.0]
+        for recuo in recuos where teclado.exists {
             origem.withOffset(CGVector(dx: quadroDoTeclado.maxX - 46, dy: quadroDoTeclado.minY - recuo)).tap()
             let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
             if XCTWaiter.wait(for: [sumiu], timeout: 2) == .completed { return true }

@@ -123,7 +123,7 @@ final class SegurancaUITests: XCTestCase {
         rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
         relato.tap()
         relato.typeText("Relato de risco ocorrido no estabelecimento.")
-        app.buttons["recolher-teclado"].tap()
+        XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
         tocar(enviar)
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(app.descendants(matching: .any)["prazo-denuncia"].exists)
@@ -219,20 +219,24 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(relato.frame.maxY - max(relato.frame.minY, topo), ax5 ? 64 : 44, "com ao menos uma linha inteira: \(medida)")
         XCTAssertFalse(enviar.exists && enviar.frame.intersects(relato.frame), "o botão não cobre o relato: \(medida)")
 
-        let ok = app.buttons["recolher-teclado"]
-        XCTAssertTrue(ok.isHittable && ok.frame.maxY <= teclado.frame.minY, "o Ok fica à vista, acima do teclado: \(ok.frame)")
+        // No iOS 26 da CI o "Ok" é desenhado, mas a barra vem sem o botão na árvore: aí a borda é a da própria barra.
+        let botaoOk = app.buttons["recolher-teclado"]
+        let barra = botaoOk.exists ? botaoOk : app.toolbars.firstMatch
+        XCTAssertTrue(barra.exists && (!botaoOk.exists || botaoOk.isHittable), "o Ok do teclado está na tela")
+        let ok = barra.frame
+        XCTAssertTrue(ok.maxY <= teclado.frame.minY, "o Ok fica à vista, acima do teclado: \(ok)")
         // Sem fechar o teclado dá para chegar ao botão e enviar, também na letra máxima. O arrasto começa no conteúdo, pela
         // margem: a faixa do "Ok", logo acima das teclas, é do teclado e não rola; sobre o texto, o arrasto move o cursor.
-        for _ in 0..<20 where !(enviar.isHittable && enviar.frame.maxY <= ok.frame.minY) {
-            let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: ok.frame.minY - 16))
+        for _ in 0..<20 where !(enviar.isHittable && enviar.frame.maxY <= ok.minY) {
+            let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: ok.minY - 16))
             margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         esperarParar(enviar)
         capturar("\(nome)-botao", em: app)
         XCTAssertTrue(teclado.exists, "o teclado segue aberto")
         XCTAssertEqual(relato.value as? String, texto, "o relato continua inteiro")
-        XCTAssertTrue(enviar.isEnabled && enviar.frame.minY >= topo && enviar.frame.maxY <= ok.frame.minY,
-                      "o envio fica inteiro entre a barra e o Ok: \(enviar.frame), topo \(topo), Ok \(ok.frame)")
+        XCTAssertTrue(enviar.isEnabled && enviar.frame.minY >= topo && enviar.frame.maxY <= ok.minY,
+                      "o envio fica inteiro entre a barra e o Ok: \(enviar.frame), topo \(topo), Ok \(ok)")
         enviar.tap()
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer), "o toque envia")
         XCTAssertTrue(enviar.waitForNonExistence(timeout: Espera.aparecer), "enviada, o botão sai: não dá para enviar de novo")
@@ -260,7 +264,7 @@ final class SegurancaUITests: XCTestCase {
         rolarAcimaDoRodape(relato, rodape: enviar, em: app)
         relato.tap()
         relato.typeText("Relato de teste com mais de dez letras.")
-        app.buttons["recolher-teclado"].tap()
+        XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: Espera.aparecer))
         esperarParar(enviar)
         XCTAssertEqual(enviar.frame.minY, preso.minY, accuracy: 1, "o botão volta ao lugar")
@@ -380,7 +384,7 @@ final class SegurancaUITests: XCTestCase {
             XCTAssertTrue(recolherTeclado.isHittable)
         }
         relato.typeText("Relato de incidente durante o turno.")
-        app.buttons["recolher-teclado"].tap()
+        XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
         tocar(enviar)
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(app.descendants(matching: .any)["prazo-denuncia"].exists)
@@ -454,7 +458,7 @@ final class SegurancaUITests: XCTestCase {
             XCTAssertTrue(recolherTeclado.isHittable)
         }
         relato.typeText("Relato de conduta durante o atendimento.")
-        app.buttons["recolher-teclado"].tap()
+        XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
         tocar(enviar)
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(app.descendants(matching: .any)["prazo-denuncia"].exists)

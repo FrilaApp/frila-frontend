@@ -200,7 +200,7 @@ final class CapturasR7UITests: XCTestCase {
         rolarAcimaDoRodape(relato, rodape: app.buttons["enviar-denuncia"], em: app)
         relato.tap()
         relato.typeText("Relato de risco ocorrido no estabelecimento.")
-        app.buttons["recolher-teclado"].tap()
+        XCTAssertTrue(fecharTecladoPeloOk(app), "o teclado fecha pelo Ok")
         tocar(enviar)
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer))
         conferirBotao(app.buttons["concluir-denuncia"], "Concluir")
