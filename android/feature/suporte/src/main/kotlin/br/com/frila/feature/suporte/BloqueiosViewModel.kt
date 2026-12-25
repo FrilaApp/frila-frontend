@@ -3,9 +3,11 @@ package br.com.frila.feature.suporte
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ItemBloqueioDto
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,6 +33,10 @@ data class EstadoTelaBloqueios(
     val mensagemErro: String? = null,
     /** CLD9Yg3e: uma recarga em curso com a lista na tela (o indicador do puxar para atualizar). A carga de abertura não conta. */
     val atualizando: Boolean = false,
+    /** T13 (profissional): o estabelecimento recém-desbloqueado cuja releitura confirmou a nova lista. */
+    val desbloqueadoRecente: ItemBloqueioDto? = null,
+    /** Bloqueando novamente [desbloqueadoRecente] após o desbloqueio. */
+    val bloqueandoDeNovo: Boolean = false,
 )
 
 /** O par (tipo, id) é o que identifica um bloqueio; o id sozinho pode se repetir entre profissional e estabelecimento. */
@@ -38,14 +44,16 @@ fun chaveDoBloqueio(item: ItemBloqueioDto): String = "${item.alvoTipo}:${item.al
 
 /**
  * "Pessoas e locais bloqueados" (RF26, decisão A8; paridade com `BloqueiosViewModel.swift`): lista os bloqueios que a
- * pessoa criou e desfaz um por vez. O servidor decide: cada recusa (conta suspensa, sem rede) vira uma mensagem própria,
- * e nenhuma falha deixa a tela em "carregando" ou "desbloqueando". Uma recarga que falha com a lista na tela mantém a lista.
+ * pessoa criou, desfaz um por vez e relê a lista no servidor para refletir estabelecimentos ligados às mesmas pessoas.
+ * O servidor decide: cada recusa (conta suspensa, sem rede) vira uma mensagem própria, e nenhuma falha deixa a tela em
+ * "carregando", "desbloqueando" ou "bloqueando". Uma recarga que falha mantém a lista atual sem afirmar desbloqueios.
  *
- * [listar] e [desfazer] são as chamadas de `ServicoConfianca`. `escopo`: mesma razão do `EquipeDeConfiancaViewModel`.
+ * [listar], [desfazer] e [bloquear] são as chamadas de `ServicoConfianca`. `escopo`: mesma razão do `EquipeDeConfiancaViewModel`.
  */
 class BloqueiosViewModel(
     private val listar: suspend () -> List<ItemBloqueioDto>,
     private val desfazer: suspend (alvoTipo: String, alvoId: String) -> BloqueioDto,
+    private val bloquear: (suspend (alvoTipo: String, alvoId: String) -> BloqueioDto)? = null,
     escopo: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -72,14 +80,11 @@ class BloqueiosViewModel(
         return escopoDeTrabalho.launch {
             try {
                 val itens = listar()
-                _estado.update { it.copy(estado = if (itens.isEmpty()) EstadoBloqueios.Vazio else EstadoBloqueios.Conteudo(itens)) }
+                _estado.update { it.copy(estado = estadoDe(itens)) }
             } catch (erro: CancellationException) {
                 throw erro
-            } catch (erro: ErroDaApi) {
+            } catch (erro: Exception) {
                 falhouAoCarregar(itensAtuais, erro)
-            } catch (_: Exception) {
-                // Corpo não-JSON de gateway ou campo ausente escapam do ErroDaApi; sem isto a tela ficaria em "Carregando".
-                falhouAoCarregar(itensAtuais, null)
             } finally {
                 carregando = false
                 _estado.update { it.copy(atualizando = false) }
@@ -88,60 +93,132 @@ class BloqueiosViewModel(
     }
 
     /**
-     * Puxar para atualizar (iOS `.refreshable`). Sem efeito com um desbloqueio em voo: a lista lida antes dele traria de volta quem acabou
-     * de sair. O contrário vale em [desbloquear]: sem desbloqueio durante a recarga, pelo mesmo motivo.
+     * Puxar para atualizar (iOS `.refreshable`). Sem efeito com um desbloqueio ou novo bloqueio em voo: a lista lida antes dele
+     * traria de volta quem acabou de sair. O contrário vale em [desbloquear]: sem desbloqueio durante a recarga, pelo mesmo motivo.
      */
     fun atualizar(): Job {
-        if (_estado.value.desbloqueando != null) return escopoDeTrabalho.launch { }
+        val atual = _estado.value
+        if (atual.desbloqueando != null || atual.bloqueandoDeNovo) return escopoDeTrabalho.launch { }
         return carregar()
     }
 
-    /** Sem efeito com outro desbloqueio em voo, com a lista sendo atualizada ou fora da lista: o segundo toque não dispara outro pedido. */
+    /**
+     * Sem efeito com outro desbloqueio em voo, com a lista sendo atualizada, com novo bloqueio em curso ou fora da lista: o segundo
+     * toque não dispara outro pedido. Depois de desfazer no servidor, relê a lista para remover também os outros estabelecimentos
+     * ligados às mesmas pessoas; se a releitura falhar, não afirma o desbloqueio nem mostra o recado pós-desbloqueio.
+     */
     fun desbloquear(item: ItemBloqueioDto): Job {
         val atual = _estado.value
-        if (atual.desbloqueando != null || atual.atualizando || atual.estado !is EstadoBloqueios.Conteudo) return escopoDeTrabalho.launch { }
+        if (atual.desbloqueando != null || atual.atualizando || atual.bloqueandoDeNovo || atual.estado !is EstadoBloqueios.Conteudo) {
+            return escopoDeTrabalho.launch { }
+        }
         val chave = chaveDoBloqueio(item)
-        _estado.update { it.copy(desbloqueando = chave, mensagemErro = null) }
+        _estado.update { it.copy(desbloqueando = chave, mensagemErro = null, desbloqueadoRecente = null) }
         return escopoDeTrabalho.launch {
             try {
                 desfazer(item.alvoTipo, item.alvoId)
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                _estado.update { it.copy(desbloqueando = null, mensagemErro = mensagemAoDesbloquear(erro)) }
+                return@launch
+            }
+            try {
+                val restantes = listar()
+                val aindaPresente = restantes.any { chaveDoBloqueio(it) == chave }
                 _estado.update { tela ->
-                    val restantes = (tela.estado as? EstadoBloqueios.Conteudo)?.itens.orEmpty().filter { chaveDoBloqueio(it) != chave }
                     tela.copy(
                         desbloqueando = null,
-                        estado = if (restantes.isEmpty()) EstadoBloqueios.Vazio else EstadoBloqueios.Conteudo(restantes),
+                        estado = estadoDe(restantes),
+                        desbloqueadoRecente = item.takeIf { !aindaPresente && it.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave },
+                        mensagemErro = if (aindaPresente) TextosBloqueios.ERRO_DESBLOQUEAR else null,
                     )
                 }
             } catch (erro: CancellationException) {
                 throw erro
-            } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(desbloqueando = null, mensagemErro = mensagemAoDesbloquear(erro)) }
-            } catch (_: Exception) {
-                _estado.update { it.copy(desbloqueando = null, mensagemErro = TextosBloqueios.ERRO_DESBLOQUEAR) }
+            } catch (erro: Exception) {
+                _estado.update { it.copy(desbloqueando = null, desbloqueadoRecente = null, mensagemErro = mensagemAoCarregar(erro)) }
             }
         }
     }
 
-    private fun falhouAoCarregar(itensAtuais: List<ItemBloqueioDto>, erro: ErroDaApi?) {
-        val mensagem = when {
-            erro?.codigo == CodigoErroAPI.SEM_REDE -> TextosBloqueios.SEM_REDE
-            erro != null && ehContaSuspensa(erro) -> TextosBloqueios.CONTA_SUSPENSA
-            else -> TextosBloqueios.ERRO_CARREGAR
+    /** T13 (profissional): bloqueia de novo o estabelecimento recém-desbloqueado e relê a lista no servidor. */
+    fun bloquearDeNovo(): Job {
+        val atual = _estado.value
+        val item = atual.desbloqueadoRecente ?: return escopoDeTrabalho.launch { }
+        val acaoBloquear = bloquear ?: return escopoDeTrabalho.launch { }
+        if (atual.bloqueandoDeNovo || atual.desbloqueando != null || atual.atualizando) {
+            return escopoDeTrabalho.launch { }
         }
+        _estado.update { it.copy(bloqueandoDeNovo = true, mensagemErro = null) }
+        return escopoDeTrabalho.launch {
+            try {
+                acaoBloquear(item.alvoTipo, item.alvoId)
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                _estado.update { it.copy(bloqueandoDeNovo = false, mensagemErro = mensagemAoBloquear(erro)) }
+                return@launch
+            }
+            try {
+                val itens = listar()
+                _estado.update {
+                    it.copy(
+                        bloqueandoDeNovo = false,
+                        desbloqueadoRecente = null,
+                        estado = estadoDe(itens),
+                    )
+                }
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                _estado.update { it.copy(bloqueandoDeNovo = false, desbloqueadoRecente = null, mensagemErro = mensagemAoCarregar(erro)) }
+            }
+        }
+    }
+
+    private fun estadoDe(itens: List<ItemBloqueioDto>): EstadoBloqueios =
+        if (itens.isEmpty()) EstadoBloqueios.Vazio else EstadoBloqueios.Conteudo(itens)
+
+    private fun falhouAoCarregar(itensAtuais: List<ItemBloqueioDto>, erro: Exception) {
+        val api = erro as? ErroDaApi
+        val mensagem = mensagemAoCarregar(erro)
         _estado.update {
             when {
                 itensAtuais.isNotEmpty() -> it.copy(mensagemErro = mensagem)
-                erro?.codigo == CodigoErroAPI.SEM_REDE -> it.copy(estado = EstadoBloqueios.SemRede)
+                erro is IOException || api?.codigo == CodigoErroAPI.SEM_REDE -> it.copy(estado = EstadoBloqueios.SemRede)
                 else -> it.copy(estado = EstadoBloqueios.Erro(mensagem))
             }
         }
     }
 
+    private fun mensagemAoCarregar(erro: Exception): String {
+        val api = erro as? ErroDaApi
+        return when {
+            erro is IOException || api?.codigo == CodigoErroAPI.SEM_REDE -> TextosBloqueios.SEM_REDE
+            api != null && ehContaSuspensa(api) -> TextosBloqueios.CONTA_SUSPENSA
+            else -> TextosBloqueios.ERRO_CARREGAR
+        }
+    }
+
     /** `desbloquear`: `403 conta_suspensa` e sem rede têm texto próprio; `404` e `422` ficam no genérico, sem o corpo cru (RN15). */
-    private fun mensagemAoDesbloquear(erro: ErroDaApi): String = when {
-        erro.codigo == CodigoErroAPI.SEM_REDE -> TextosBloqueios.SEM_REDE
-        ehContaSuspensa(erro) -> TextosBloqueios.CONTA_SUSPENSA
-        else -> TextosBloqueios.ERRO_DESBLOQUEAR
+    private fun mensagemAoDesbloquear(erro: Exception): String {
+        val api = erro as? ErroDaApi
+        return when {
+            erro is IOException || api?.codigo == CodigoErroAPI.SEM_REDE -> TextosBloqueios.SEM_REDE
+            api != null && ehContaSuspensa(api) -> TextosBloqueios.CONTA_SUSPENSA
+            else -> TextosBloqueios.ERRO_DESBLOQUEAR
+        }
+    }
+
+    private fun mensagemAoBloquear(erro: Exception): String {
+        val api = erro as? ErroDaApi
+        return when {
+            erro is IOException || api?.codigo == CodigoErroAPI.SEM_REDE -> TextosSuporte.ERRO_SEM_REDE
+            api != null && ehContaSuspensa(api) -> TextosBloqueios.CONTA_SUSPENSA
+            api?.codigo == CodigoErroAPI.NAO_ENCONTRADO -> TextosSuporte.INDISPONIVEL
+            else -> TextosSuporte.ERRO_GENERICO
+        }
     }
 
     private fun ehContaSuspensa(erro: ErroDaApi): Boolean =

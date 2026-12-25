@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
+import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
@@ -40,6 +41,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.ItemBloqueioDto
 
 /** Liga o [BloqueiosViewModel] ao [ConteudoBloqueios]. */
@@ -58,6 +60,7 @@ fun TelaBloqueios(
         aoVoltar = aoVoltar,
         modifier = modifier,
         aoAtualizar = { viewModel.atualizar() },
+        aoBloquearDeNovo = { viewModel.bloquearDeNovo() },
     )
 }
 
@@ -79,8 +82,11 @@ fun ConteudoBloqueios(
     modifier: Modifier = Modifier,
     /** CLD9Yg3e: puxar para atualizar, como o `.refreshable` do iOS. */
     aoAtualizar: () -> Unit = {},
+    /** T13 (profissional): bloqueia de novo o estabelecimento recém-desbloqueado. */
+    aoBloquearDeNovo: () -> Unit = {},
 ) {
     var chaveParaDesbloquear by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmarBloquearDeNovo by rememberSaveable { mutableStateOf(false) }
     val itens = (tela.estado as? EstadoBloqueios.Conteudo)?.itens.orEmpty()
     val paraDesbloquear = itens.firstOrNull { chaveDoBloqueio(it) == chaveParaDesbloquear }
     val cores = FrilaTema.cores
@@ -112,7 +118,36 @@ fun ConteudoBloqueios(
                     verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                 ) {
                     TituloDaTela(TextosBloqueios.TITULO)
-                    Text(text = TextosBloqueios.EXPLICACAO, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                    val temEstabelecimento = itens.any { it.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave }
+                    if (temEstabelecimento) {
+                        Text(text = TextosBloqueios.EXPLICACAO_ESTABELECIMENTO, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                    } else if (itens.isNotEmpty()) {
+                        Text(text = TextosBloqueios.EXPLICACAO, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                    }
+                }
+            }
+            tela.desbloqueadoRecente?.let { recente ->
+                item {
+                    CartaoFrila(modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.grupo)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                            Text(
+                                text = TextosBloqueios.recadoDesbloqueado(recente.nome),
+                                style = FrilaTipo.corpo,
+                                color = cores.tinta,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            BotaoSecundario(
+                                texto = if (tela.bloqueandoDeNovo) {
+                                    TextosBloqueios.BLOQUEANDO_DE_NOVO
+                                } else {
+                                    TextosBloqueios.rotuloBloquearDeNovo(recente.nome)
+                                },
+                                aoClicar = { confirmarBloquearDeNovo = true },
+                                habilitado = !tela.bloqueandoDeNovo && tela.desbloqueando == null && !tela.atualizando,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
             }
             tela.mensagemErro?.let { erro ->
@@ -146,7 +181,7 @@ fun ConteudoBloqueios(
                                 LinhaDoBloqueio(
                                     item = item,
                                     desbloqueando = tela.desbloqueando == chave,
-                                    bloqueado = tela.desbloqueando != null || tela.atualizando,
+                                    bloqueado = tela.desbloqueando != null || tela.atualizando || tela.bloqueandoDeNovo,
                                     aoDesbloquear = { chaveParaDesbloquear = chave },
                                 )
                             }
@@ -158,17 +193,37 @@ fun ConteudoBloqueios(
         }
     }
 
+    if (confirmarBloquearDeNovo && tela.desbloqueadoRecente != null) {
+        DialogoDeConfirmacao(
+            titulo = TextosSuporte.BLOQUEIO_TITULO,
+            mensagem = TextosSuporte.BLOQUEIO_EFEITO_ESTABELECIMENTO,
+            textoConfirmar = TextosSuporte.BLOQUEIO_CONFIRMAR,
+            aoConfirmar = {
+                confirmarBloquearDeNovo = false
+                aoBloquearDeNovo()
+            },
+            textoCancelar = TextosSuporte.CANCELAR,
+            aoCancelar = { confirmarBloquearDeNovo = false },
+        )
+    }
+
     if (paraDesbloquear != null) {
+        val ehEstabelecimento = paraDesbloquear.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave
         DialogoDeConfirmacao(
             titulo = TextosBloqueios.CONFIRMAR_DESBLOQUEIO,
-            mensagem = TextosBloqueios.efeitoDesbloqueio(paraDesbloquear.nome),
+            mensagem = if (ehEstabelecimento) {
+                TextosBloqueios.efeitoDesbloqueioEstabelecimento(paraDesbloquear.nome)
+            } else {
+                TextosBloqueios.efeitoDesbloqueio(paraDesbloquear.nome)
+            },
             textoConfirmar = TextosBloqueios.DESBLOQUEAR,
             aoConfirmar = {
                 chaveParaDesbloquear = null
                 aoDesbloquear(paraDesbloquear)
             },
-            textoCancelar = TextosBloqueios.CANCELAR,
+            textoCancelar = if (ehEstabelecimento) TextosBloqueios.MANTER_BLOQUEIO else TextosBloqueios.CANCELAR,
             aoCancelar = { chaveParaDesbloquear = null },
+            destaqueNoCancelar = ehEstabelecimento,
         )
     }
 }
