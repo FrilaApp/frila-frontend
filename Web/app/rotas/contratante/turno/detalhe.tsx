@@ -38,7 +38,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   // Nasce junto com o aviso do bloqueio, que leva para cá, e atrás da mesma chave.
   const podeCancelar = avisoDoBloqueioLigado() && turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em);
   // Só para não prometer que o lugar reabre: quem não vai ver essas frases não paga a leitura.
-  const buscaEncerrada = pararDeProcurarLigado() && (podeCancelar || atraso.pode) && (await buscaEncerradaNaVaga(api, casa.id, turno.vaga));
+  const buscaEncerrada = !pararDeProcurarLigado() || !(podeCancelar || atraso.pode) ? false : await buscaEncerradaNaVaga(api, casa.id, turno.vaga);
+  // Não deu para saber se a busca parou: a tela não promete que o lugar reabre.
+  const reaberturaIncerta = buscaEncerrada === null && (podeCancelar || atraso.reabre);
   return {
     estado: "ok" as const,
     casaId: casa.id,
@@ -56,8 +58,9 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
       // O código e a confirmação manual só fazem sentido com a chegada registrada e a presença em aberto.
       podeVerCodigo: presencaPendente,
       podeConfirmar: presencaPendente,
-      atraso: { ...atraso, reabre: atraso.reabre && !buscaEncerrada },
-      buscaEncerrada,
+      atraso: { ...atraso, reabre: atraso.reabre && buscaEncerrada === false },
+      buscaEncerrada: buscaEncerrada === true,
+      reaberturaIncerta,
       podeCancelar,
       // Avaliar abre depois do fim, com presença verificada (o servidor diz em pode_avaliar). Ausente não é nulo.
       podeAvaliar: turno.pode_avaliar,
@@ -123,8 +126,10 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold disabled:opacity-60";
 
+type Atraso = { atraso: { semFalta: boolean; reabre: boolean }; vagaDireta: boolean; buscaEncerrada: boolean; reaberturaIncerta: boolean };
 /** O que acontece se a casa tocar: se conta como falta e para onde vai a vaga. */
-function regraDoAtraso({ atraso, vagaDireta, buscaEncerrada }: { atraso: { semFalta: boolean; reabre: boolean }; vagaDireta: boolean; buscaEncerrada: boolean }): string {
+function regraDoAtraso({ atraso, vagaDireta, buscaEncerrada, reaberturaIncerta }: Atraso): string {
+  if (reaberturaIncerta) return atraso.semFalta ? t.atraso.encerrar.regra_incerta_sem_falta : t.atraso.encerrar.regra_incerta;
   if (buscaEncerrada) return atraso.semFalta ? t.atraso.encerrar.regra_busca_sem_falta : t.atraso.encerrar.regra_busca;
   if (!atraso.reabre) return atraso.semFalta ? t.atraso.encerrar.regra_sem_falta : t.atraso.encerrar.regra;
   if (vagaDireta) return atraso.semFalta ? t.atraso.regra_direta_sem_falta : t.atraso.regra_direta;
@@ -234,16 +239,19 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
           {turno.podeCancelar ? (
             <Form id="cancelar" method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
               <h2 className="font-semibold">{t.cancelar.titulo}</h2>
-              <p id="efeito-do-cancelar">{turno.buscaEncerrada ? t.cancelar.explicacaoSemReabrir : t.cancelar.explicacao}</p>
+              <p id="efeito-do-cancelar">{turno.reaberturaIncerta ? t.cancelar.explicacaoIncerta : turno.buscaEncerrada ? t.cancelar.explicacaoSemReabrir : t.cancelar.explicacao}</p>
               <input type="hidden" name="intencao" value="cancelar" />
               <input type="hidden" name="posicao_id" value={turno.posicaoId} />
-              <label className="flex flex-col gap-2 font-semibold">
+              <label className="font-semibold" htmlFor="motivo">
                 {t.cancelar.motivo}
-                <span id="ajuda-do-motivo" className="text-sm font-normal text-tinta-suave">
-                  {t.cancelar.ajudaDoMotivo}
-                </span>
-                <input name="motivo" type="text" required minLength={3} aria-describedby="ajuda-do-motivo" className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
               </label>
+              <p id="ajuda-do-motivo" className="text-sm text-tinta-suave">
+                {t.cancelar.ajudaDoMotivo}
+              </p>
+              <p id="sem-dado-de-saude" className="font-semibold">
+                {t.cancelar.semDadoDeSaude}
+              </p>
+              <input id="motivo" name="motivo" type="text" required minLength={3} aria-describedby="ajuda-do-motivo sem-dado-de-saude" className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
               <button type="submit" disabled={enviando} aria-describedby="efeito-do-cancelar" className={classeDoBotaoSecundario}>
                 {enviando ? t.turno.enviando : t.cancelar.botao}
               </button>
@@ -258,7 +266,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
               <input type="hidden" name="posicao_id" value={turno.posicaoId} />
               {turno.vagaDireta ? <input type="hidden" name="vaga_direta" value="sim" /> : null}
               {/* O que a tela disse antes do toque: o aviso de depois não pode dar outro motivo. */}
-              {turno.buscaEncerrada ? <input type="hidden" name="busca_encerrada" value="sim" /> : turno.atraso.reabre ? <input type="hidden" name="reabria" value="sim" /> : null}
+              {turno.buscaEncerrada ? <input type="hidden" name="busca_encerrada" value="sim" /> : turno.atraso.reabre || turno.reaberturaIncerta ? <input type="hidden" name="reabria" value="sim" /> : null}
               <button type="submit" disabled={enviando} aria-describedby="regra-da-reabertura" className={classeDoBotaoSecundario}>
                 {enviando ? t.turno.enviando : turno.atraso.reabre ? t.atraso.reabrir : t.atraso.encerrar.botao}
               </button>

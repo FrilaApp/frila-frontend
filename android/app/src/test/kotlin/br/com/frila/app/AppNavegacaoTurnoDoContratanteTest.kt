@@ -13,12 +13,14 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.feature.suporte.DenunciaViewModel
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.EstabelecimentoDaContaDto
 import br.com.frila.core.rede.MonitorDeConectividadeFalso
 import br.com.frila.core.rede.PainelDto
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.rede.PosicaoNoPainelDto
 import br.com.frila.core.rede.ReputacaoDto
 import br.com.frila.core.rede.ResultadoRegistroDto
+import br.com.frila.core.rede.ServicoMembros
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaNoPainelDto
 import br.com.frila.core.rede.VagaResumoDto
@@ -31,6 +33,7 @@ import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
 import br.com.frila.feature.turnos.contratante.TextosTurnoDoContratante
 import br.com.frila.feature.vagas.painel.MinhasVagasViewModel
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -103,6 +106,18 @@ class AppNavegacaoTurnoDoContratanteTest {
     private val pedidos = mutableListOf<String>()
     private val janelas = mutableListOf<Pair<java.time.Instant, java.time.Instant>>()
 
+    /** O painel de cada casa, pelo id. */
+    private fun servicoPorCasa(resposta: (String) -> Result<PainelDto>): ServicoVagas = mockk {
+        coEvery { painelEstabelecimento(any(), any(), any()) } answers {
+            pedidos += firstArg<String>()
+            resposta(firstArg())
+        }
+    }
+
+    private fun membrosDe(vararg casas: Pair<String, String>): ServicoMembros = mockk {
+        coEvery { listarMeusEstabelecimentos() } returns casas.map { (id, nome) -> EstabelecimentoDaContaDto(id, nome, "administrador") }
+    }
+
     private fun servicoCom(resposta: () -> Result<PainelDto>): ServicoVagas = mockk {
         coEvery { painelEstabelecimento(any(), any(), any()) } answers {
             pedidos += firstArg<String>()
@@ -111,7 +126,7 @@ class AppNavegacaoTurnoDoContratanteTest {
         }
     }
 
-    private fun montar(servicoVagas: ServicoVagas?, inicio: String? = null) {
+    private fun montar(servicoVagas: ServicoVagas?, inicio: String? = null, servicoMembros: ServicoMembros? = null) {
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         rule.setContent {
             KoinApplication(application = {
@@ -164,7 +179,7 @@ class AppNavegacaoTurnoDoContratanteTest {
                     monitorDeConectividade = MonitorDeConectividadeFalso(),
                     navController = nav,
                     biometriaHabilitada = true, // C0-11: a trava desligada é o padrão; aqui se testa o código dormente
-                    servicoMembros = null,
+                    servicoMembros = servicoMembros,
                     servicoVagas = servicoVagas,
                 )
             }
@@ -403,6 +418,71 @@ class AppNavegacaoTurnoDoContratanteTest {
         esperar(TextosTurnoDoContratanteDaRota.FALHA)
 
         rule.runOnIdle { assertEquals(Rotas.TURNO_DO_CONTRATANTE_AVISO, rotaAtual()) }
+    }
+
+    @Test
+    fun `D50 - o aviso de outra casa da conta abre o turno dela e diz de que casa e`() {
+        montar(
+            servicoPorCasa { casa -> Result.success(painel(casa, turnoId = if (casa == "est-3") "t1" else "outro-de-$casa")) },
+            Rotas.turnoDoContratanteAviso("est-1", "t1"),
+            membrosDe("est-1" to "Bar da Lia", "est-2" to "Café do Norte", "est-3" to "Empório Sul"),
+        )
+
+        esperar(TextosTurnoDoContratante.CONFIRMAR_PRESENCA)
+
+        rule.onNodeWithText("Este turno é de Empório Sul, outra casa da sua conta.").assertExists()
+        rule.runOnIdle {
+            assertEquals(Rotas.TURNO_DO_CONTRATANTE_AVISO, rotaAtual())
+            val contexto = contextos.single()
+            assertEquals("t1", contexto.turnoId)
+            assertEquals("est-3", contexto.estabelecimentoId)
+            assertEquals(listOf("est-1", "est-2", "est-3", "est-3"), pedidos)
+        }
+    }
+
+    @Test
+    fun `D50 - turno da casa em uso nao procura nas outras nem fala de outra casa`() {
+        val membros = membrosDe("est-1" to "Bar da Lia", "est-2" to "Café do Norte")
+        montar(servicoPorCasa { Result.success(painel(it)) }, Rotas.turnoDoContratanteAviso("est-1", "t1"), membros)
+
+        esperar(TextosTurnoDoContratante.CONFIRMAR_PRESENCA)
+
+        rule.runOnIdle { assertEquals(listOf("est-1"), pedidos) }
+        assertEquals(0, rule.onAllNodesWithText("outra casa da sua conta", substring = true).fetchSemanticsNodes().size)
+        coVerify(exactly = 0) { membros.listarMeusEstabelecimentos() }
+    }
+
+    @Test
+    fun `D50 - turno que nenhuma casa tem segue indo a Minhas vagas`() {
+        montar(
+            servicoPorCasa { Result.success(painel(it, turnoId = "outro")) },
+            Rotas.turnoDoContratanteAviso("est-1", "t1"),
+            membrosDe("est-1" to "Bar da Lia", "est-2" to "Café do Norte"),
+        )
+
+        rule.waitUntil(5_000) { rotaAtual() == Rotas.MINHAS_VAGAS }
+        rule.runOnIdle { assertTrue(contextos.isEmpty()) }
+    }
+
+    @Test
+    fun `D50 - falha ao ler a outra casa mostra a falha, e tentar de novo abre o turno`() {
+        var semRede = true
+        montar(
+            servicoPorCasa { casa ->
+                if (casa == "est-2" && semRede) Result.failure(RuntimeException("rede"))
+                else Result.success(painel(casa, turnoId = if (casa == "est-2") "t1" else "outro"))
+            },
+            Rotas.turnoDoContratanteAviso("est-1", "t1"),
+            membrosDe("est-1" to "Bar da Lia", "est-2" to "Café do Norte"),
+        )
+        esperar(TextosTurnoDoContratanteDaRota.FALHA)
+        rule.runOnIdle { assertEquals(Rotas.TURNO_DO_CONTRATANTE_AVISO, rotaAtual()) }
+
+        semRede = false
+        rule.onNodeWithText("Tentar novamente").performClick()
+        esperar(TextosTurnoDoContratante.CONFIRMAR_PRESENCA)
+
+        rule.runOnIdle { assertEquals("est-2", contextos.single().estabelecimentoId) }
     }
 
     @Test

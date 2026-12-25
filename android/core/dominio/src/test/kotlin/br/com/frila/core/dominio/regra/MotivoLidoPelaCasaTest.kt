@@ -1,0 +1,23 @@
+package br.com.frila.core.dominio.regra
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class MotivoLidoPelaCasaTest {
+
+    @Test
+    fun `o motivo antigo de saude vira Imprevisto pessoal, sem o detalhe`() {
+        for (antigo in listOf(
+            "Problema de saúde", "Problema de saúde: Febre desde ontem", "  problema de saude : gripe", "PROBLEMA DE SAÚDE",
+            "Problema de sau\u0301de: exame", "\nProblema de saúde.",
+        )) assertEquals("Imprevisto pessoal", motivoSemDadoDeSaude(antigo), antigo)
+    }
+
+    @Test
+    fun `os outros motivos passam iguais`() {
+        for (motivo in listOf("Imprevisto pessoal: Mudança", "Não consigo chegar ao local", " Outro ", "", "Problema de transporte",
+            "Imprevisto: problema de saúde do carro")) assertEquals(motivo, motivoSemDadoDeSaude(motivo))
+        assertNull(motivoSemDadoDeSaude(null))
+    }
+}

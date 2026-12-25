@@ -2,6 +2,7 @@ import type { Api } from "../../servidor/api";
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
+import { enderecoDeBloquear } from "../../servidor/volta-para-bloquear";
 import { textos } from "../../textos/pt-BR";
 import { agirNaDenuncia, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../moderacao";
 import type { Route } from "./+types/denunciar";
@@ -28,9 +29,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  return agirNaDenuncia(apiDoUsuario(sessao), await request.formData(), "estabelecimento");
+  return agirNaDenuncia(apiDoUsuario(sessao), request, "estabelecimento");
 }
 
 export default function Denunciar({ loaderData, actionData }: Route.ComponentProps) {
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={t} bloqueadosEm="/bloqueados" turnosEm="/turnos" voltarPara="/" />;
+  const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/denunciar", loaderData.alvo) : null;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={t} bloqueadosEm="/bloqueados" turnosEm="/turnos" voltarPara="/" bloquearEm={bloquearEm} />;
 }

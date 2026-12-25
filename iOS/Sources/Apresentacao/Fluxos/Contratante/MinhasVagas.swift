@@ -652,7 +652,7 @@ public struct TelaMinhasVagas: View {
     @ViewBuilder
     private func cartao(_ vaga: VagaNoPainel, secao: SecaoMinhasVagas) -> some View {
         let confirmadas = viewModel.confirmadas(vaga)
-        let total = vaga.posicoes.count
+        let total = vaga.posicoesNaContagem.count
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             if secao == .emAlerta {
                 let tempo = String(format: TextosMinhasVagas.alertaComeca, viewModel.tempoAteInicio(vaga))
@@ -668,12 +668,16 @@ public struct TelaMinhasVagas: View {
             FrilaLinhaDeDado(icone: "banknote") {
                 Text(verbatim: formatador.dinheiro(vaga.vaga.valor)).font(FrilaTipo.rotuloSecundario)
             }
-            BarraProgressoPosicoes(posicoes: vaga.posicoes)
-                .padding(.top, FrilaEspaco.junto)
-            Text(verbatim: textoConfirmadas(confirmadas: confirmadas, total: total))
-                .font(FrilaTipo.rotuloSecundario)
-                .foregroundStyle(FrilaCor.texto)
-                .fixedSize(horizontal: false, vertical: true)
+            if total > 0 {
+                BarraProgressoPosicoes(posicoes: vaga.posicoesNaContagem)
+                    .padding(.top, FrilaEspaco.junto)
+            }
+            if let linha = total > 0 ? textoConfirmadas(confirmadas: confirmadas, total: total) : TextosMinhasVagas.estadoSemLugar(vaga) {
+                Text(verbatim: linha)
+                    .font(FrilaTipo.rotuloSecundario)
+                    .foregroundStyle(FrilaCor.texto)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if confirmadas > 0 {
                 let nomes = nomesConfirmados(vaga)
                 if !nomes.isEmpty {
@@ -751,8 +755,10 @@ private struct CartaoEstadoVaga: View {
                     .foregroundStyle(FrilaCor.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            BarraProgressoPosicoes(posicoes: vaga.posicoes)
-                .padding(.top, FrilaEspaco.junto)
+            if !vaga.posicoesNaContagem.isEmpty {
+                BarraProgressoPosicoes(posicoes: vaga.posicoesNaContagem)
+                    .padding(.top, FrilaEspaco.junto)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cartaoFrila()
@@ -762,7 +768,7 @@ private struct CartaoEstadoVaga: View {
 
     private var selo: (estilo: SeloDeStatus.Estilo, icone: String?)? {
         if vaga.estado == .cancelada || vaga.estado == .encerrada { return (.encerrado, nil) }
-        if vaga.posicoes.count > 0, vaga.posicoes.allSatisfy({ $0.estado == .confirmada || $0.estado == .cumprida }) {
+        if vaga.posicoesNaContagem.count > 0, vaga.posicoesNaContagem.allSatisfy({ $0.estado == .confirmada || $0.estado == .cumprida }) {
             return (.destaque, "checkmark")
         }
         return nil
@@ -770,9 +776,18 @@ private struct CartaoEstadoVaga: View {
 }
 
 extension TextosMinhasVagas {
+    /// O que o cartão da lista diz no lugar da contagem quando não sobra lugar.
+    static func estadoSemLugar(_ vaga: VagaNoPainel) -> String? {
+        switch vaga.estado {
+        case .cancelada: vagaCancelada
+        case .encerrada: vagaEncerrada
+        default: nil
+        }
+    }
+
     /// Título e corpo do cartão de estado no detalhe da vaga.
     static func estadoDoDetalhe(_ vaga: VagaNoPainel, esperandoResposta: Bool = false) -> (String, String?) {
-        let total = vaga.posicoes.count
+        let total = vaga.posicoesNaContagem.count
         let confirmadas = vaga.posicoes.filter { $0.estado == .confirmada || $0.estado == .cumprida }.count
 
         if vaga.estado == .cancelada {
@@ -981,10 +996,12 @@ private struct TelaDetalheVagaContratante: View {
                         .accessibilityAddTraits(.isHeader)
 
                     VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                        FrilaLinhaDeDado(icone: "person.2") {
-                            Text(verbatim: vaga.posicoes.count == 1
-                                 ? String(localized: "1 posição", bundle: bundleMinhasVagas)
-                                 : String(format: TextosMinhasVagas.vagas, vaga.posicoes.count))
+                        if !vaga.posicoesNaContagem.isEmpty {
+                            FrilaLinhaDeDado(icone: "person.2") {
+                                Text(verbatim: vaga.posicoesNaContagem.count == 1
+                                     ? String(localized: "1 posição", bundle: bundleMinhasVagas)
+                                     : String(format: TextosMinhasVagas.vagas, vaga.posicoesNaContagem.count))
+                            }
                         }
                         FrilaLinhaDeDado(icone: "banknote") {
                             (Text(verbatim: formatador.dinheiro(vaga.vaga.valor)).font(FrilaTipo.rotuloSecundario)

@@ -1309,6 +1309,11 @@ extension VagaNoPainel {
         return republicavelEmUrgencia > 0
     }
 
+    /// As posições que contam no total da vaga. O painel traz também a cancelada (para dizer a causa):
+    /// reaberta, o mesmo lugar viria duas vezes, e quem parou de procurar fechou os vazios. Vazia (vaga
+    /// cancelada, ou parou sem ninguém), a tela não mostra contagem: diz só o estado.
+    public var posicoesNaContagem: [PosicaoNoPainel] { posicoes.filter { $0.estado != .cancelada } }
+
     /// Quantas posições ainda esperam alguém.
     public var posicoesAbertas: Int { posicoes.count { $0.estado == .aberta } }
 

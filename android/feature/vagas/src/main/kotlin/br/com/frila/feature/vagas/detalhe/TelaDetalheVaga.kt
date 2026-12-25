@@ -16,6 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.tema.FrilaMetricas
+import br.com.frila.core.dominio.regra.enderecoComRegiao
+import br.com.frila.feature.vagas.feed.distanciaDaVaga
+import br.com.frila.core.dominio.regra.foiRemovido
+import br.com.frila.core.dominio.regra.nomeNaTela
+import br.com.frila.core.dominio.regra.semMarca
 import br.com.frila.core.rede.InclusosDto
 import br.com.frila.core.rede.VagaDto
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +48,7 @@ import br.com.frila.core.rede.ReputacaoDto
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -147,7 +153,7 @@ fun TelaDetalheVaga(
             }
         }
         if (estado.ehConflitoHorario && viewModel.consumirNavegacaoParaConflitoHorario()) {
-            aoNavegarParaConflito?.invoke(estado.vaga)
+            aoNavegarParaConflito?.invoke(estado.vagaComOLugarLido)
         }
         if (estado.ehVagaPreenchida && viewModel.consumirNavegacaoParaVagaPreenchida()) {
             aoNavegarParaVagaPreenchida?.invoke(estado.vaga)
@@ -300,17 +306,15 @@ fun TelaDetalheVaga(
                         valor = dataPorExtenso(inicio.toLocalDate()) + "\ndas ${FORMATO_HORA.format(inicio)} às ${FORMATO_HORA.format(fim)}",
                         qualificador = "(${duracaoCurta(duracao)} de turno)",
                     )
+                    val distancia = estado.distanciaKm?.let { distanciaDaVaga(it, estado.enderecoLiberado) }
+                    val endereco = enderecoComRegiao(estado.local, estado.regiaoAdministrativa, estado.enderecoLiberado)
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Place,
-                        valor = if (estado.mostraDistancia) {
-                            "${vaga.local}, ${vaga.regiaoAdministrativa}\n${"%.1f km".format(PT_BR, vaga.distanciaKm)}"
-                        } else {
-                            "${vaga.local}, ${vaga.regiaoAdministrativa}"
-                        },
-                        qualificador = if (estado.mostraDistancia) "de distância" else null,
+                        valor = if (distancia == null) endereco else "$endereco\n${distancia.valor}",
+                        qualificador = distancia?.medida,
                     )
-                    BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${vaga.local}"))
-                    estado.detalhe?.traje?.takeIf { it.isNotBlank() }?.let { traje ->
+                    if (estado.enderecoLiberado && !foiRemovido(estado.local)) BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${estado.local}"))
+                    semMarca(estado.detalhe?.traje)?.takeIf { it.isNotBlank() }?.let { traje ->
                         FrilaLinhaDeDado(icone = IconeCamisa, valor = "${TextosAberturaDeVaga.TRAJE}: $traje")
                     }
                 }
@@ -361,20 +365,41 @@ private fun LinhaDeTexto(rotulo: String, valor: String) {
     Text(text = "$rotulo: $valor", style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
 }
 
-/** Uma linha de "O que está incluso": o rótulo à esquerda e o valor à direita, lidos juntos ("Refeição: Sim"). */
+/**
+ * Uma linha de "O que está incluso": o rótulo à esquerda e o valor à direita; com fonte grande (130%+), um sobre o
+ * outro (paridade com `LinhaDeItemIncluso` do iOS). Os dois são lidos juntos ("Refeição: Sim").
+ */
 @Composable
 private fun LinhaDeItemIncluso(rotulo: String, valor: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = FrilaMetricas.alvoMinimo)
-            .padding(horizontal = FrilaEspacamento.bloco, vertical = FrilaEspacamento.item)
-            .clearAndSetSemantics { text = AnnotatedString("$rotulo: $valor") },
-        horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = rotulo, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta, modifier = Modifier.weight(1f))
-        Text(text = valor, style = FrilaTipo.corpo, color = FrilaTema.cores.tintaSuave, textAlign = TextAlign.End)
+    val empilhada = LocalDensity.current.fontScale >= 1.3f
+    val modificadorDaLinha = Modifier
+        .fillMaxWidth()
+        .heightIn(min = FrilaMetricas.alvoMinimo)
+        .padding(horizontal = FrilaEspacamento.bloco, vertical = FrilaEspacamento.item)
+        .clearAndSetSemantics { text = AnnotatedString("$rotulo: $valor") }
+    if (empilhada) {
+        Column(
+            modifier = modificadorDaLinha,
+            verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto, Alignment.CenterVertically),
+        ) {
+            Text(text = rotulo, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+            Text(text = valor, style = FrilaTipo.corpo, color = FrilaTema.cores.tintaSuave)
+        }
+    } else {
+        Row(
+            modifier = modificadorDaLinha,
+            horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = rotulo, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+            Text(
+                text = valor,
+                style = FrilaTipo.corpo,
+                color = FrilaTema.cores.tintaSuave,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -394,9 +419,9 @@ internal fun itensInclusos(inclusos: InclusosDto, detalhe: VagaDto?): List<ItemI
         ),
     )
     if (detalhe != null) {
-        add(ItemIncluso(TextosAberturaDeVaga.QUEM_RECEBE, detalhe.responsavelLocal))
+        add(ItemIncluso(TextosAberturaDeVaga.QUEM_RECEBE, nomeNaTela(detalhe.responsavelLocal)))
         detalhe.participaRateio?.let { add(ItemIncluso(TextosAberturaDeVaga.RATEIO, simNao(it))) }
-        detalhe.observacoes?.takeIf { it.isNotBlank() }?.let { add(ItemIncluso(TextosAberturaDeVaga.OBSERVACOES, it)) }
+        semMarca(detalhe.observacoes)?.takeIf { it.isNotBlank() }?.let { add(ItemIncluso(TextosAberturaDeVaga.OBSERVACOES, it)) }
     }
 }
 
@@ -407,9 +432,10 @@ private fun dataPorExtenso(data: java.time.LocalDate): String =
     FORMATO_DATA_POR_EXTENSO.format(data).replaceFirstChar { it.titlecase(PT_BR) }
 
 /** "6 h" ou "6 h 30 min". */
-private fun duracaoCurta(duracao: Duration): String {
+internal fun duracaoCurta(duracao: Duration): String {
     val horas = duracao.toHours()
-    val minutos = duracao.toMinutesPart()
+    // Não usar `Duration.toMinutesPart()`: só existe na API 31, e o app roda desde a 28.
+    val minutos = (duracao.toMinutes() % 60).toInt()
     return if (minutos == 0) "$horas h" else "$horas h $minutos min"
 }
 

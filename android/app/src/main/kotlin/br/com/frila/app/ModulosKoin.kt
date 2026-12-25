@@ -54,8 +54,6 @@ import br.com.frila.core.rede.RegistroDeErroDaApi
 import br.com.frila.core.rede.ServicoMidia
 import br.com.frila.core.rede.ServicoPerfil
 import br.com.frila.core.rede.ServicoTurnos
-import br.com.frila.core.rede.ServicoVerificacaoIdentidade
-import br.com.frila.core.rede.RepositorioVerificacaoIdentidade
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.RepositorioVagas
 import br.com.frila.core.rede.MarcasDaConta
@@ -132,7 +130,6 @@ import br.com.frila.feature.perfil.FluxoDaFotoDePerfil
 import br.com.frila.feature.perfil.FotoDePerfilViewModel
 import br.com.frila.feature.perfil.PerfilViewModel
 import br.com.frila.feature.perfil.PreparadorDeJpegDoAparelho
-import br.com.frila.feature.perfil.VerificacaoIdentidadeViewModel
 import br.com.frila.feature.suporte.BloqueioDeAlvoViewModel
 import br.com.frila.feature.suporte.BloqueiosViewModel
 import br.com.frila.feature.suporte.DenunciaViewModel
@@ -363,8 +360,6 @@ val moduloRede = module {
     single { ServicoPerfil { get<GestorClienteKtor>().clienteAtual } }
     /** Foto de perfil (contrato 0.2.54): pedir o envio, PUT na URL assinada, confirmar, remover e listar. */
     single { ServicoMidia { get<GestorClienteKtor>().clienteAtual } }
-    single { ServicoVerificacaoIdentidade { get<GestorClienteKtor>().clienteAtual } }
-    single { RepositorioVerificacaoIdentidade(get()) }
     /** Denúncia, bloqueio e equipe de confiança (RF26/RF18); membros do estabelecimento (RF21). */
     single { ServicoConfianca { get<GestorClienteKtor>().clienteAtual } }
     single { ServicoMembros { get<GestorClienteKtor>().clienteAtual } }
@@ -495,7 +490,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     single {
         QuemRecebeDasVagas { vagaId ->
             val vaga = get<ServicoVagas>().detalheVaga(vagaId)
-            QuemRecebeDasVagas.DetalheDoLocal(vaga.responsavelLocal, vaga.observacoes)
+            QuemRecebeDasVagas.DetalheDoLocal(vaga.responsavelLocal, vaga.observacoes, vaga.local.takeIf { vaga.enderecoLiberado != false })
         }
     }
     viewModel {
@@ -542,7 +537,6 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             sairDaConta = coordenadorDeLogout::sairDaConta,
         )
     }
-    viewModel { VerificacaoIdentidadeViewModel(get()) }
     viewModel { (turnoId: String) -> OcorrenciaTurnoViewModel(turnoId, get()) }
     /**
      * Exclusão de conta (RF25, UC16): só depois do sucesso do servidor a sessão local é limpa; uma
@@ -559,6 +553,9 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         val coordenadorDeLogout = get<CoordenadorDeLogout>()
         val contaAtual = { contaDaSessaoParaTelemetria(coordenadorDeLogout.obterSessao()) }
         val conta = contaAtual()
+        // Lido já: quando a exclusão termina, a sessão pode não estar mais aqui (o 401 de uma conta excluída a apaga).
+        val emailDaConta = coordenadorDeLogout.obterSessao()?.accessToken?.let(ServicoAutenticacao::extrairEmailDoJwt)
+        val aparelhosLembrados = get<ArmazenamentoDeDispositivo>()
         val marcas = get<MarcasDaConta>()
         // O 401 de uma conta já excluída apaga a sessão guardada antes de a conferência rodar: o token do envio fica para ela.
         var tokenDoEnvio: String? = null
@@ -570,7 +567,11 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
                 servicoPerfil.excluirConta(conta ?: throw SessaoDaExclusaoMudou())
             },
             conferirConta = { (tokenDaConta() ?: tokenDoEnvio)?.let { servicoPerfil.conferirConta(it) } ?: SituacaoDaConta.DESCONHECIDA },
-            aoConcluir = { conta?.let(coordenadorDeLogout::encerrarContaExcluida) },
+            aoConcluir = {
+                // Nada da conta excluída fica no aparelho, nem o "lembrar este aparelho", que a saída comum preserva. Só o dela.
+                emailDaConta?.let(aparelhosLembrados::removerToken)
+                conta?.let(coordenadorDeLogout::encerrarContaExcluida)
+            },
             outraContaNoAparelho = { contaAtual().let { it != null && it != conta } },
             // Só lê, para a tela listar os turnos futuros que a exclusão cancela: do profissional, ou das casas do contratante.
             consultarTurnos = { consultarTurnosDaConta(servicoConta, servicoTurnos, servicoMembros, servicoVagas) },
@@ -632,6 +633,9 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             estabelecimento = estabelecimento,
             buscarFuncoes = vagas::listarFuncoes,
             enviarVaga = vagas::publicarVaga,
+            lerValoresParaComparar = {
+                if (consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.valorSugerido) vagas.valoresParaComparar() else emptyList()
+            },
             filaDeAcoes = get(),
             contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
@@ -667,6 +671,9 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             estabelecimento = estabelecimento,
             buscarFuncoes = vagas::listarFuncoes,
             enviarEscala = vagas::publicarEscala,
+            lerValoresParaComparar = {
+                if (consultarConfiguracaoDoApp(get<GestorClienteKtor>().clienteAtual).recursos.valorSugerido) vagas.valoresParaComparar() else emptyList()
+            },
             guarda = get(),
         )
     }
@@ -696,12 +703,16 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
      */
     viewModel { (estabelecimentoId: String, nomeEstabelecimento: String?, vagaRecemPublicadaId: String?) ->
         val vagas = get<ServicoVagas>()
+        val armazenamento = get<ArmazenamentoDeSessao>()
         MinhasVagasViewModel(
             estabelecimentoId = estabelecimentoId,
             nomeEstabelecimento = nomeEstabelecimento,
             vagaRecemPublicadaId = vagaRecemPublicadaId,
             buscarPainel = vagas::painelEstabelecimento,
             confirmarCheckin = get<ServicoTurnos>()::confirmarCheckinManual,
+            pararDeProcurar = if (BuildConfig.PARAR_DE_PROCURAR) vagas::pararDeProcurar else null,
+            filaDeAcoes = get(),
+            contaAtual = { contaDaSessaoParaTelemetria(armazenamento.obterSessao()) },
         )
     }
     /**
@@ -733,7 +744,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
                 if (casa == null || inicio == null || fim == null) null else {
                     vagas.painelEstabelecimento(casa, inicio, fim).getOrNull()?.vagas
                         ?.firstNotNullOfOrNull { vaga -> vaga.posicoes.firstOrNull { it.id == atual.posicaoId }
-                            ?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, casa) } }
+                            ?.let { ContextoDoTurnoContratante.dePainel(vaga.vaga, it, casa, vaga.buscaEncerradaEm != null) } }
                 }
             },
         )
@@ -760,13 +771,17 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             regiaoId = regiaoId,
         )
     }
-    viewModel { (vagaId: String) ->
+    viewModel { parametros ->
+        val vagaId: String = parametros[0]
+        // Aberta por um aviso, a rota só sabe a vaga: sem o segundo, vale o que o servidor responder.
+        val buscaEncerrada = parametros.values.getOrNull(1) as? Boolean ?: false
         val chamadas = get<ServicoChamadaDireta>()
         AcompanharChamadasViewModel(
             vagaId = vagaId,
             listar = chamadas::minhasChamadas,
             cancelarChamada = chamadas::cancelarChamada,
             publicarAPartirDaChamada = chamadas::publicarAPartirDaChamada,
+            buscaEncerrada = buscaEncerrada,
         )
     }
     /** O envio pendente da busca de cada casa, acima da tela; o logout o esvazia pelo [CacheVagasDaSessao], como a guarda da escala. */

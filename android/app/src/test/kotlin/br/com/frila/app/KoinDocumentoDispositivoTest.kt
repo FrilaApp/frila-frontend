@@ -44,6 +44,6 @@ class KoinDocumentoDispositivoTest {
             assertTrue(vm.estado.value.autenticado)
             assertEquals("token-sintetico", dispositivos.obterToken(chave.valor))
             assertNull(dispositivos.obterToken("11144477735")); assertNull(sessao.obterSessao()?.email)
-        } finally { app.close(); cliente.close(); Dispatchers.resetMain() }
+        } finally { app.close(); cliente.encerrarEEsperar(); Dispatchers.resetMain() }
     }
 }

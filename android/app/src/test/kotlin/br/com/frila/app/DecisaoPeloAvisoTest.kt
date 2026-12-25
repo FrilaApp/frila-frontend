@@ -25,16 +25,30 @@ class DecisaoPeloAvisoTest {
         sessaoGuardada = { true },
     )
 
-    private suspend fun decidir(raiz: PapelDaRaiz = PapelDaRaiz.Profissional, descobrir: suspend () -> DestinoDaConta) =
+    private suspend fun decidir(raiz: PapelDaRaiz? = PapelDaRaiz.Profissional, descobrir: suspend () -> DestinoDaConta) =
         decidirPeloAviso(raiz, avaliador(descobrir)::avaliar) { tela }
 
     @Test
     fun `papel confirmado abre, e conta mudada vai para a abertura`() = runTest {
-        assertEquals(DecisaoPeloAviso.Abrir, decidir { DestinoDaConta.Profissional })
+        assertEquals(DecisaoPeloAviso.Abrir(PapelDaRaiz.Profissional), decidir { DestinoDaConta.Profissional })
         assertEquals(DecisaoPeloAviso.ContaMudou, decidir { DestinoDaConta.ContaSuspensa })
         val casa = PapelDaRaiz.Contratante("casa-1", "rota")
-        assertEquals(DecisaoPeloAviso.Abrir, decidir(casa) { DestinoDaConta.Contratante(CasaDoContratante("casa-2", "Outra")) })
+        assertEquals(DecisaoPeloAviso.Abrir(casa), decidir(casa) { DestinoDaConta.Contratante(CasaDoContratante("casa-2", "Outra")) })
         assertEquals(DecisaoPeloAviso.ContaMudou, decidir(casa) { DestinoDaConta.Contratante(casa = null) })
+    }
+
+    @Test
+    fun `sem papel ainda, o servidor diz qual e, e a conta sem perfil nem casa segue onde esta`() = runTest {
+        assertEquals(DecisaoPeloAviso.Abrir(PapelDaRaiz.Profissional), decidir(raiz = null) { DestinoDaConta.Profissional })
+        assertEquals(
+            DecisaoPeloAviso.Abrir(PapelDaRaiz.Contratante("casa-2", Rotas.minhasVagas("casa-2", "Outra"))),
+            decidir(raiz = null) { DestinoDaConta.Contratante(CasaDoContratante("casa-2", "Outra")) },
+        )
+        assertEquals(DecisaoPeloAviso.ContaMudou, decidir(raiz = null) { DestinoDaConta.ContaSuspensa })
+        listOf(DestinoDaConta.Contratante(casa = null), DestinoDaConta.Cadastro, DestinoDaConta.FuncoesEHorarios).forEach { destino ->
+            assertEquals(DecisaoPeloAviso.SemPapel, decidir(raiz = null) { destino })
+        }
+        assertEquals(DecisaoPeloAviso.SemResposta, decidir(raiz = null) { throw ErroDaApi(CodigoErroAPI.SEM_REDE, "x", null, "x") })
     }
 
     @Test

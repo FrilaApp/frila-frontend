@@ -1,13 +1,14 @@
-import { Link, redirect } from "react-router";
+import { type ReactNode, useEffect, useState } from "react";
+import { Link, redirect, useLocation } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada } from "../../servidor/contratante/chamadas";
-import { lerPainel, porSituacao, vagasParaATela } from "../../servidor/contratante/painel";
+import { lerPainel, porSituacao, type Situacao, type VagaNaTela, vagasParaATela } from "../../servidor/contratante/painel";
 import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/painel";
-import { fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher } from "./comum";
+import { comDobras, dobrasDoEndereco, enderecoDaVaga, fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher } from "./comum";
 
 const t = textos.contratante.painel;
 
@@ -40,6 +41,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     porChamada: await lerVagasPorChamada(api, vagas, agora),
     checkinsPendentes: painel.painel.checkins_pendentes.length,
     publicada: endereco.searchParams.get("publicada") === "1",
+    abertas: dobrasDoEndereco(endereco.searchParams.get("abertas")),
     profissionaisLigado: profissionaisDaCasaLigado(),
   } as const;
 }
@@ -53,6 +55,146 @@ const MENSAGEM = {
 } as const;
 
 const classeDoBotao = "inline-flex min-h-12 items-center justify-center rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao";
+
+const classeDoSumario = "flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 [&::-webkit-details-marker]:hidden";
+
+/** O que já passou nasce recolhido: o número do grupo fica à vista, e o toque abre. */
+const RECOLHIDAS: ReadonlySet<Situacao> = new Set(["encerrada", "cancelada"]);
+const VAGAS_A_VISTA = 10;
+
+type PorChamada = Extract<Route.ComponentProps["loaderData"], { estado: "ok" }>["porChamada"];
+
+/** O que a casa precisa fazer nas vagas de um grupo fechado. Fechar a lista não pode esconder um pedido de ação. */
+function sinaisDe(vagas: VagaNaTela[], porChamada: PorChamada): string[] {
+  const soma = (quanto: (vaga: VagaNaTela) => number) => vagas.reduce((total, vaga) => total + quanto(vaga), 0);
+  return (
+    [
+      [t.candidatos, soma((vaga) => vaga.candidatosPendentes)],
+      [t.checkinsPendentes, soma((vaga) => vaga.presencasPendentes)],
+      [t.atrasados, soma((vaga) => vaga.atrasados)],
+      [t.republicar, soma((vaga) => vaga.republicavelEmUrgencia)],
+      [t.vazias, soma((vaga) => Number(vaga.alertaVagaVazia))],
+      [t.semNinguemVendo, soma((vaga) => Number(porChamada[vaga.id]?.ninguemVe && porChamada[vaga.id]?.podePublicar))],
+    ] as const
+  ).flatMap(([frase, n]) => (n > 0 ? [preencher(frase, { n })] : []));
+}
+
+type Dobras = { abertas: ReadonlySet<string>; aoAlternar: (dobra: string, aberta: boolean) => void };
+
+/** Um `<details>`: abre com o toque ou o teclado, sem JavaScript. `grupo` é só para quem ouve saber de que grupo é o botão. */
+function Dobra({ nome, grupo, fechado, aberto, sinais, dobras, children }: { nome: string; grupo: string; fechado: string; aberto: string; sinais: string[]; dobras: Dobras; children: ReactNode }) {
+  const aberta = dobras.abertas.has(nome);
+  return (
+    <details open={aberta} onToggle={(evento) => dobras.aoAlternar(nome, evento.currentTarget.open)}>
+      <summary className={classeDoSumario}>
+        <span className="font-semibold underline underline-offset-4 [details[open]>summary_&]:hidden">{fechado}</span>
+        <span className="hidden font-semibold underline underline-offset-4 [details[open]>summary_&]:inline">{aberto}</span>
+        <span className="sr-only">{grupo}</span>
+        {sinais.map((sinal) => (
+          <span key={sinal}>{sinal}</span>
+        ))}
+      </summary>
+      <div className="flex flex-col gap-3 pt-3">{children}</div>
+    </details>
+  );
+}
+
+/** As vagas por situação. O que está aberto fica no endereço (nada no aparelho), e volta com a pessoa da página da vaga. */
+function Grupos({ grupos, casaId, porChamada, abertasNoEndereco }: { grupos: Array<{ situacao: Situacao; vagas: VagaNaTela[] }>; casaId: string; porChamada: PorChamada; abertasNoEndereco: string[] }) {
+  const [abertas, setAbertas] = useState<ReadonlySet<string>>(() => new Set(abertasNoEndereco));
+  // Muda a cada navegação, também para este mesmo painel: um link sem `abertas` troca o endereço com os grupos ainda abertos.
+  const { key: navegacao } = useLocation();
+  const aoAlternar = (dobra: string, aberta: boolean) =>
+    setAbertas((antes) => {
+      if (antes.has(dobra) === aberta) return antes;
+      const depois = new Set(antes);
+      if (aberta) depois.add(dobra);
+      else depois.delete(dobra);
+      return depois;
+    });
+  useEffect(() => {
+    const endereco = new URL(window.location.href);
+    const agora = dobrasDoEndereco([...abertas].sort().join(",")).join(",");
+    if ((endereco.searchParams.get("abertas") ?? "") === agora) return;
+    if (agora) endereco.searchParams.set("abertas", agora);
+    else endereco.searchParams.delete("abertas");
+    // Sem navegar: abrir um grupo não pode ler o painel de novo. O "voltar" do navegador relê este endereço.
+    window.history.replaceState(window.history.state, "", endereco);
+  }, [abertas, navegacao]);
+  const dobras = { abertas, aoAlternar };
+  return grupos.map(({ situacao, vagas }) => {
+    const titulo = t.situacao[situacao];
+    const recolhida = RECOLHIDAS.has(situacao);
+    const lista = <ListaDeVagas vagas={vagas} situacao={situacao} casaId={casaId} porChamada={porChamada} dobras={dobras} />;
+    return (
+      <section key={situacao} className="flex flex-col gap-3" aria-labelledby={`situacao-${situacao}`}>
+        <h2 id={`situacao-${situacao}`} className="font-titulo text-xl font-bold">
+          {titulo} ({vagas.length})
+        </h2>
+        {recolhida ? (
+          <Dobra nome={situacao} grupo={titulo} fechado={t.mostrar} aberto={t.esconder} sinais={sinaisDe(vagas, porChamada)} dobras={dobras}>
+            {lista}
+          </Dobra>
+        ) : (
+          lista
+        )}
+      </section>
+    );
+  });
+}
+
+/** As primeiras à vista e o resto no "Ver mais". O link de cada vaga leva o que está aberto e o que foi preciso abrir para chegar nela. */
+function ListaDeVagas({ vagas, situacao, casaId, porChamada, dobras }: { vagas: VagaNaTela[]; situacao: Situacao; casaId: string; porChamada: PorChamada; dobras: Dobras }) {
+  const doGrupo = RECOLHIDAS.has(situacao) ? [situacao] : [];
+  const lista = (quais: VagaNaTela[], caminho: string[]) => (
+    <ul className="flex flex-col gap-3">
+      {quais.map((vaga) => (
+        <CartaoDaVaga key={vaga.id} vaga={vaga} casaId={casaId} porChamada={porChamada} abertas={comDobras([...dobras.abertas, ...caminho])} />
+      ))}
+    </ul>
+  );
+  const resto = vagas.slice(VAGAS_A_VISTA);
+  const mais = `${situacao}-mais`;
+  return (
+    <>
+      {lista(vagas.slice(0, VAGAS_A_VISTA), doGrupo)}
+      {resto.length > 0 ? (
+        <Dobra nome={mais} grupo={t.situacao[situacao]} fechado={preencher(t.verMais, { n: resto.length })} aberto={t.verMenos} sinais={sinaisDe(resto, porChamada)} dobras={dobras}>
+          {lista(resto, [...doGrupo, mais])}
+        </Dobra>
+      ) : null}
+    </>
+  );
+}
+
+/** `abertas`: o pedaço do endereço que faz o painel voltar como estava. */
+function CartaoDaVaga({ vaga, casaId, porChamada, abertas }: { vaga: VagaNaTela; casaId: string; porChamada: PorChamada; abertas: string }) {
+  return (
+    <li className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
+      <p className="flex flex-wrap items-baseline justify-between gap-2">
+        <Link to={`${enderecoDaVaga(casaId, vaga)}${abertas}`} className="-my-2 py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
+          {vaga.funcao}
+        </Link>
+        <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.rotulo]}</span>
+      </p>
+      <p>
+        {vaga.dia} · {vaga.horario} · {vaga.valor}
+      </p>
+      {vaga.estado === "cancelada" || ((vaga.posicoes === 0 || (vaga.naoOferecida && vaga.ocupadas === 0)) && !vaga.soPorChamada) ? null : (
+        <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(porChamada[vaga.id] ?? null, vaga.saida) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
+      )}
+      {vaga.soPorChamada && oQueFazerSemNinguem(porChamada[vaga.id] ?? null) ? <p>{oQueFazerSemNinguem(porChamada[vaga.id] ?? null)}</p> : null}
+      {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
+      {vaga.presencasPendentes > 0 ? <p>{preencher(t.checkinsPendentes, { n: vaga.presencasPendentes })}</p> : null}
+      {vaga.atrasados > 0 ? <p>{preencher(t.atrasados, { n: vaga.atrasados })}</p> : null}
+      {vaga.republicavelEmUrgencia > 0 ? <p>{preencher(t.republicar, { n: vaga.republicavelEmUrgencia })}</p> : null}
+      {fraseForaDeOferta(vaga) ? <p>{fraseForaDeOferta(vaga)}</p> : null}
+      {vaga.buscaEncerrada && vaga.estado !== "cancelada" ? <p>{t.buscaEncerrada}</p> : null}
+      {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
+      {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}
+    </li>
+  );
+}
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
@@ -116,37 +258,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
       </Link>
 
       {grupos.length === 0 ? <p>{t.vazio}</p> : null}
-      {grupos.map((grupo) => (
-        <section key={grupo.situacao} className="flex flex-col gap-3" aria-labelledby={`situacao-${grupo.situacao}`}>
-          <h2 id={`situacao-${grupo.situacao}`} className="font-titulo text-xl font-bold">
-            {t.situacao[grupo.situacao]} ({grupo.vagas.length})
-          </h2>
-          <ul className="flex flex-col gap-3">
-            {grupo.vagas.map((vaga) => (
-              <li key={vaga.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
-                <p className="flex flex-wrap items-baseline justify-between gap-2">
-                  <Link to={`/painel/vagas/${vaga.id}?casa=${casa.id}`} className="-my-2 py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
-                    {vaga.funcao}
-                  </Link>
-                  <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.rotulo]}</span>
-                </p>
-                <p>
-                  {vaga.dia} · {vaga.horario} · {vaga.valor}
-                </p>
-                {vaga.estado === "cancelada" || ((vaga.posicoes === 0 || (vaga.naoOferecida && vaga.ocupadas === 0)) && !vaga.soPorChamada) ? null : (
-                  <p className="text-tinta-suave">{vaga.soPorChamada ? fraseDaChamada(porChamada[vaga.id] ?? null, vaga.saida) : preencher(t.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}</p>
-                )}
-                {vaga.soPorChamada && oQueFazerSemNinguem(porChamada[vaga.id] ?? null) ? <p>{oQueFazerSemNinguem(porChamada[vaga.id] ?? null)}</p> : null}
-                {vaga.candidatosPendentes > 0 ? <p>{preencher(t.candidatos, { n: vaga.candidatosPendentes })}</p> : null}
-                {fraseForaDeOferta(vaga) ? <p>{fraseForaDeOferta(vaga)}</p> : null}
-                {vaga.buscaEncerrada && vaga.estado !== "cancelada" ? <p>{t.buscaEncerrada}</p> : null}
-                {vaga.alertaVagaVazia ? <p className="font-semibold">{t.alertaVagaVazia}</p> : null}
-                {vaga.oculta ? <p className="font-semibold">{t.oculta}</p> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <Grupos key={casa.id} grupos={grupos} casaId={casa.id} porChamada={porChamada} abertasNoEndereco={loaderData.abertas} />
 
       {outrasCasas.length > 0 ? (
         <nav aria-label={t.trocarDeCasa} className="flex flex-col gap-2">

@@ -108,7 +108,7 @@ class LoginDocumentoTest {
     }
 
     @Test
-    fun cadastroOnRecusaDigitosUnicodeSemRedeEOffPreservaLegado() = runTest {
+    fun cadastroOnRecusaDigitosUnicodeSemRedeEOffNaoPedeCpf() = runTest {
         var envios = 0
         val cliente = ClienteSupabase("https://sintetico.test", "chave", engine = MockEngine { req ->
             envios++
@@ -120,12 +120,11 @@ class LoginDocumentoTest {
                 val vm = CadastroViewModel(ServicoConta(cliente), escopo = this, loginDocumentoAtivo = ativo)
                 vm.aoMudarNome("Pessoa Sintética"); vm.aoMudarNascimento(DataCivil.de(1990, 1, 1)); vm.aoMudarAceiteDeTermos(true)
                 vm.aoMudarCpf("１１１４４４７７７３５")
+                assertEquals("", vm.estado.value.cpf)
                 if (ativo) {
-                    assertEquals("", vm.estado.value.cpf)
                     assertNull(vm.concluirCadastro())
                     assertEquals(0, envios)
                 } else {
-                    assertEquals("１１１４４４７７７３５", vm.estado.value.cpf)
                     vm.concluirCadastro()!!.join()
                     assertEquals(1, envios)
                 }
@@ -134,7 +133,7 @@ class LoginDocumentoTest {
     }
 
     @Test
-    fun cadastroOffPreservaPayloadEOnEnviaCpfSoDoProfissional() = runTest {
+    fun cadastroOffNaoPedeCpfEOnEnviaCpfSoDoProfissional() = runTest {
         val corpos = mutableListOf<String>()
         val cliente = ClienteSupabase("https://sintetico.test", "chave", engine = MockEngine { req ->
             corpos += (req.body as TextContent).text
@@ -144,7 +143,7 @@ class LoginDocumentoTest {
             for ((ativo, perfil) in listOf(false to PerfilDaConta.PROFISSIONAL, true to PerfilDaConta.PROFISSIONAL, true to PerfilDaConta.CONTRATANTE)) {
                 val vm = CadastroViewModel(ServicoConta(cliente), escopo = this, loginDocumentoAtivo = ativo, versaoApp = "1.2.0")
                 vm.aoMudarNome("Pessoa Sintética"); vm.aoMudarNascimento(DataCivil.de(1990, 1, 1)); vm.aoMudarAceiteDeTermos(true); vm.aoEscolherPerfil(perfil)
-                assertEquals(!ativo || perfil == PerfilDaConta.PROFISSIONAL, vm.estado.value.exigeCpf)
+                assertEquals(ativo && perfil == PerfilDaConta.PROFISSIONAL, vm.estado.value.exigeCpf)
                 if (vm.estado.value.exigeCpf) {
                     assertNull(vm.concluirCadastro())
                     vm.aoMudarCpf("111.444.777-35")

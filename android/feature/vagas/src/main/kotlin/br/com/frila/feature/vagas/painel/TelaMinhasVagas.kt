@@ -41,9 +41,11 @@ import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.EstiloDoSelo
 import br.com.frila.core.designsystem.componentes.FrilaBarraDeTopo
+import br.com.frila.core.designsystem.componentes.FrilaBottomSheet
 import br.com.frila.core.designsystem.componentes.FrilaDivisoria
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeDado
 import br.com.frila.core.designsystem.componentes.LinkFrila
+import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
 import br.com.frila.core.designsystem.componentes.SeloDeStatus
@@ -52,6 +54,7 @@ import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.regra.enderecoNaTela
 import br.com.frila.feature.vagas.publicacao.formatarData
 import br.com.frila.feature.vagas.escala.TextosEscala
 import br.com.frila.feature.vagas.publicacao.formatarHora
@@ -81,6 +84,12 @@ data class AcoesMinhasVagas(
      * navegação só a passa com a funcionalidade de chamada direta ligada (a chave `chamada_direta`).
      */
     val aoAcompanharChamadas: ((vagaId: String) -> Unit)? = null,
+    /** Fecha, no cartão da vaga, o aviso de que o cancelamento guardado sem internet foi recusado. */
+    val aoDispensarRecusa: (vagaId: String) -> Unit = {},
+    /** "Parar de procurar": abrir a pergunta, confirmar e desistir. O botão só existe na vaga com lugar em oferta. */
+    val aoPararDeProcurar: (vagaId: String) -> Unit = {},
+    val aoConfirmarParada: () -> Unit = {},
+    val aoDesistirDaParada: () -> Unit = {},
 )
 
 /**
@@ -122,6 +131,10 @@ fun TelaMinhasVagas(
             aoRepublicarVaga = aoRepublicarVaga,
             aoAcompanharChamadas = aoAcompanharChamadas,
             aoRepublicarPosicoesRestantes = aoRepublicarPosicoesRestantes,
+            aoDispensarRecusa = viewModel::dispensarRecusaDeCancelar,
+            aoPararDeProcurar = viewModel::perguntarSeParaDeProcurar,
+            aoConfirmarParada = { viewModel.confirmarPararDeProcurar() },
+            aoDesistirDaParada = viewModel::desistirDePararDeProcurar,
         ),
         modifier = modifier,
     )
@@ -142,6 +155,9 @@ fun ConteudoMinhasVagas(
     modifier: Modifier = Modifier,
 ) {
     val cores = FrilaTema.cores
+    estado.pararDeProcurar?.let {
+        FolhaDePararDeProcurar(pergunta = it, aoConfirmar = acoes.aoConfirmarParada, aoFechar = acoes.aoDesistirDaParada)
+    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = cores.fundo,
@@ -246,12 +262,42 @@ fun ConteudoMinhasVagas(
                                 item(key = "secao-${secao.name}") {
                                     RotuloDeGrupo(texto = secao.titulo, modifier = Modifier.padding(top = FrilaEspacamento.bloco))
                                 }
-                                items(itens, key = { it.id }) { item -> CartaoDaVaga(item, acoes) }
+                                items(itens, key = { it.id }) { item ->
+                                    CartaoDaVaga(
+                                        item = if (item.id in estado.semCancelar || estado.recusasDeCancelar[item.id]?.semVolta == true) item.copy(podeCancelar = false) else item,
+                                        acoes = acoes,
+                                        recusa = estado.recusasDeCancelar[item.id],
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** A pergunta antes de parar a busca: diz o efeito, que não tem volta. A recusa do servidor fica logo acima do botão. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FolhaDePararDeProcurar(pergunta: PerguntaDePararDeProcurar, aoConfirmar: () -> Unit, aoFechar: () -> Unit) {
+    FrilaBottomSheet(onDismissRequest = aoFechar, titulo = TextosPararDeProcurar.PERGUNTA, aoFechar = null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.bloco),
+            verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
+        ) {
+            Text(text = TextosPararDeProcurar.EFEITO, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+            pergunta.erro?.let { MensagemJuntoAoBotao(it) }
+            BotaoSecundario(
+                texto = if (pergunta.enviando) TextosPararDeProcurar.PARANDO else TextosPararDeProcurar.CONFIRMAR,
+                aoClicar = aoConfirmar,
+                habilitado = !pergunta.enviando,
+                modifier = Modifier.fillMaxWidth().testTag("confirmar-parar-de-procurar"),
+            )
+            AcaoDiscreta(texto = TextosPararDeProcurar.VOLTAR, aoClicar = aoFechar, habilitado = !pergunta.enviando)
         }
     }
 }
@@ -298,11 +344,11 @@ private fun CartaoDePresencaAConfirmar(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas) {
+private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas, recusa: RecusaDeCancelarVaga? = null) {
     val cores = FrilaTema.cores
     val aoVerCandidatos = acoes.aoVerCandidatos
     val aoAcompanharTurno = acoes.aoAcompanharTurno
-    val temSelo = item.recemPublicada || item.oculta || item.selecao || item.comecaEm != null
+    val temSelo = item.recemPublicada || item.oculta || item.selecao || item.comecaEm != null || item.emAndamento
     CartaoFrila(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco)) {
             if (temSelo) {
@@ -311,21 +357,50 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas) {
                     verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                 ) {
                     item.comecaEm?.let { SeloDeStatus(texto = textoDoInicio(it), estilo = EstiloDoSelo.URGENCIA) }
+                    if (item.emAndamento) SeloDeStatus(texto = TextosMinhasVagas.EM_ANDAMENTO, estilo = EstiloDoSelo.ANDAMENTO)
                     if (item.recemPublicada) SeloDeStatus(texto = TextosMinhasVagas.RECEM_PUBLICADA, estilo = EstiloDoSelo.CONFIRMADO)
                     if (item.oculta) SeloDeStatus(texto = TextosMinhasVagas.OCULTA, estilo = EstiloDoSelo.ENCERRADO)
                     if (item.selecao) SeloDeStatus(texto = TextosMinhasVagas.MODO_SELECAO, estilo = EstiloDoSelo.CONTORNO)
                 }
             }
             Text(text = item.funcao, style = FrilaTipo.nome, color = cores.tinta)
+            // O pedido de cancelar esperou a internet e foi recusado depois: a tela de cancelar pode já estar fechada, então o aviso fica aqui.
+            recusa?.let {
+                AvisoFrila(
+                    tom = TomAviso.ERRO,
+                    mensagem = it.mensagem,
+                    modifier = Modifier.testTag("recusa-de-cancelar-${item.id}"),
+                    aoDispensar = { acoes.aoDispensarRecusa(item.id) },
+                )
+                if (it.semVolta && item.podePararDeProcurar) {
+                    Text(text = TextosPararDeProcurar.PODE_PARAR, style = FrilaTipo.corpo, color = cores.tinta)
+                }
+            }
+            item.foraDeOferta?.let {
+                Text(
+                    text = it,
+                    style = FrilaTipo.corpo,
+                    color = cores.tinta,
+                    modifier = Modifier.testTag("fora-de-oferta-${item.id}"),
+                )
+            }
+            if (item.buscaEncerrada) {
+                Text(
+                    text = TextosPararDeProcurar.BUSCA_ENCERRADA,
+                    style = FrilaTipo.corpo,
+                    color = cores.tinta,
+                    modifier = Modifier.testTag("busca-encerrada-${item.id}"),
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 periodo(item.inicio, item.fim).takeIf { it.isNotBlank() }?.let {
                     FrilaLinhaDeDado(icone = Icons.Default.DateRange, valor = it)
                 }
-                FrilaLinhaDeDado(icone = Icons.Default.Place, valor = item.local)
-                FrilaLinhaDeDado(
-                    icone = Icons.Default.Person,
-                    valor = "${posicoes(item.totalPosicoes)} · ${confirmadas(item.confirmadas, item.totalPosicoes)}",
-                )
+                FrilaLinhaDeDado(icone = Icons.Default.Place, valor = enderecoNaTela(item.local))
+                val lugares = item.totalPosicoes
+                    ?.let { "${posicoes(it)} · ${confirmadas(item.confirmadas, it)}" }
+                    ?: item.estadoSemLugar
+                lugares?.let { FrilaLinhaDeDado(icone = Icons.Default.Person, valor = it) }
                 if (item.candidatosPendentes > 0) {
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Notifications,
@@ -388,12 +463,12 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas) {
 }
 
 /**
- * Republicar posições vazias e republicar com outro horário (links: abrem outra tela ou uma confirmação) e
- * cancelar (ação discreta, no fim). Cada uma só aparece se a vaga permite e há quem atenda.
+ * Republicar posições vazias e republicar com outro horário (links: abrem outra tela ou uma confirmação),
+ * parar de procurar e cancelar (ações discretas, no fim). Cada uma só aparece se a vaga permite e há quem atenda.
  */
 @Composable
 private fun AcoesDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas) {
-    val temAlguma = (acoes.aoRepublicarPosicoesRestantes != null && item.republicavelEmUrgencia > 0) ||
+    val temAlguma = item.podePararDeProcurar || (acoes.aoRepublicarPosicoesRestantes != null && item.republicavelEmUrgencia > 0) ||
         (acoes.aoRepublicarVaga != null && item.podeRepublicar) ||
         (acoes.aoCancelarVaga != null && item.podeCancelar)
     if (temAlguma) {
@@ -414,6 +489,13 @@ private fun AcoesDaVagaEmLinhas(item: ItemMinhaVaga, acoes: AcoesMinhasVagas) {
             texto = TextosRepublicarVaga.TITULO,
             aoClicar = { aoTocar(item) },
             modifier = Modifier.semantics { contentDescription = TextosRepublicarVaga.REPUBLICAR_VAGA_DE.format(item.funcao) },
+        )
+    }
+    if (item.podePararDeProcurar) {
+        AcaoDiscreta(
+            texto = TextosPararDeProcurar.BOTAO,
+            aoClicar = { acoes.aoPararDeProcurar(item.id) },
+            modifier = Modifier.semantics { contentDescription = TextosPararDeProcurar.BOTAO_DE.format(item.funcao) },
         )
     }
     acoes.aoCancelarVaga?.takeIf { item.podeCancelar }?.let { aoTocar ->

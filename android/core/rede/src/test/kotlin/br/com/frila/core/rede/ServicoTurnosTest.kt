@@ -420,12 +420,12 @@ class ServicoTurnosTest {
 
         val resultado = servico.cancelarPosicao(
             posicaoId = "33333333-3333-3333-3333-333333333333",
-            motivo = "Problema de saúde",
+            motivo = "Imprevisto pessoal",
         )
 
         assertEquals("/rest/v1/rpc/cancelar_posicao", caminhoChamado)
         assertTrue(corpoChamado!!.contains("\"posicao_id\":\"33333333-3333-3333-3333-333333333333\""))
-        assertTrue(corpoChamado!!.contains("\"motivo\":\"Problema de saúde\""))
+        assertTrue(corpoChamado!!.contains("\"motivo\":\"Imprevisto pessoal\""))
         assertTrue(resultado.falta)
         assertTrue(resultado.reaberta)
         assertEquals("44444444-4444-4444-4444-444444444444", resultado.novaPosicaoId)
@@ -471,7 +471,7 @@ class ServicoTurnosTest {
             ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine),
         )
 
-        val excecao = runCatching { servico.cancelarPosicao("p1", "Problema de saúde") }.exceptionOrNull()
+        val excecao = runCatching { servico.cancelarPosicao("p1", "Imprevisto pessoal") }.exceptionOrNull()
 
         assertTrue(excecao is ErroDaApi)
         assertEquals(CodigoErroAPI.POSICAO_NAO_CANCELAVEL, (excecao as ErroDaApi).codigo)

@@ -28,6 +28,7 @@ export async function tirarToken(config: ConfigDoPush): Promise<string> {
   return getToken(mensageria(config), { ...(config.vapidKey ? { vapidKey: config.vapidKey } : {}), serviceWorkerRegistration: registro });
 }
 
-export async function apagarToken(config: ConfigDoPush): Promise<void> {
-  await deleteToken(mensageria(config));
+/** `false`: o navegador não cancelou a assinatura, e o token pode seguir valendo. */
+export async function apagarToken(config: ConfigDoPush): Promise<boolean> {
+  return deleteToken(mensageria(config));
 }

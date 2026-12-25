@@ -33,6 +33,10 @@ import kotlinx.coroutines.launch
 internal fun intentParaLigar(numero: String): Intent =
     Intent(Intent.ACTION_DIAL, Uri.parse("tel:$numero")).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
 
+/** Abre [url] no navegador do aparelho. */
+internal fun intentParaPagina(url: String): Intent =
+    Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+
 /**
  * Abre [intent] em outro app (e-mail, discador, navegador). Devolve `false` quando o aparelho não tem quem o trate
  * (`ActivityNotFoundException`) ou o sistema recusa: quem chama avisa a pessoa, nunca engole a falha em silêncio.
@@ -74,7 +78,7 @@ data class AvisoDeAberturaExterna(val mensagem: String, val paraCopiar: String? 
         )
 
         /** O toque num aviso com o app aberto sem o servidor, e ele seguiu sem responder. */
-        val semRespostaAoAviso = AvisoDeAberturaExterna("Não deu para abrir agora. Abra pelo app.")
+        val semRespostaAoAviso = AvisoDeAberturaExterna("Não deu para abrir agora. Tente de novo pela lista.")
 
         /** Sobrevive à rotação e à morte do processo com o diálogo aberto. */
         val Salvador: Saver<AvisoDeAberturaExterna?, Any> = Saver(

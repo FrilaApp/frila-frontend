@@ -383,6 +383,8 @@ class AcompanhamentoContratanteViewModelTest {
         assertEquals(Instant.parse("2026-11-12T21:02:00Z"), contexto.checkinEm)
         assertEquals("manual", contexto.checkinTipo)
         assertEquals("chamada_direta", contexto.origem)
+        assertFalse(contexto.buscaEncerrada)
+        assertTrue(ContextoDoTurnoContratante.dePainel(vaga, posicao, buscaEncerrada = true)!!.buscaEncerrada)
         assertEquals(PresencaDoTurno.CHECKIN_MANUAL_PENDENTE, presencaDe(contexto))
         assertNull(ContextoDoTurnoContratante.dePainel(vaga, posicao.copy(turnoId = null)))
     }

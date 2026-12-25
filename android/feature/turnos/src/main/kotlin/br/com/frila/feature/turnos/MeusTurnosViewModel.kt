@@ -8,6 +8,7 @@ import br.com.frila.core.dominio.modelo.RegraCancelamentoTurno
 import br.com.frila.core.dominio.modelo.TextosDoCancelamento
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.AcaoPendente
+import br.com.frila.core.rede.AcaoRecusada
 import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.EventoDeTelemetria
@@ -83,24 +84,49 @@ class MeusTurnosViewModel(
         val conta = contaAtual()
         if (conta != contaObservada) {
             contaObservada = conta
-            _estado.update { it.copy(cancelamento = null, mensagemFeedback = null) }
+            _estado.update { it.copy(cancelamento = null, mensagemFeedback = null, recusasDeCancelar = emptyMap()) }
         }
         if (conta == null) return
+        var recusaNova = false
         synchronized(fila) {
-            _estado.update { e ->
+            val recusas = fila.recusadas()
+                .filter { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.contaId == conta }
+                .mapNotNull { r -> r.turnoId?.let { it to RecusaDeCancelarTurno(textoDaRecusa(r), semVolta = r.presencaConfirmada) } }
+                .toMap()
+            _estado.update { anterior ->
+                recusaNova = recusas.keys.any { it !in anterior.recusasDeCancelar }
+                val e = anterior.copy(recusasDeCancelar = recusas)
                 val c = e.cancelamento ?: return@update e
                 val pendente = fila.pendentes().any { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.alvoId == c.turno.posicaoId && it.contaId == conta }
-                val recusa = fila.recusadas().lastOrNull { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.turnoId == c.turno.turnoId && it.contaId == conta }
+                val recusa = recusas[c.turno.turnoId]
+                val motivo = recusa?.mensagem
                 val recusada = recusa != null
-                val motivo = if (recusa?.presencaConfirmada == true) CANCELAMENTO_PRESENCA_CONFIRMADA else CANCELAMENTO_RECUSADO
+                val semVolta = recusa?.semVolta == true
                 when {
                     pendente -> e.copy(cancelamento = c.copy(naFila = true, enviando = false, mensagemErro = CANCELAMENTO_NA_FILA))
-                    recusada && c.naFila -> e.copy(cancelamento = EstadoCancelamentoTurno(c.turno, c.contaComoFalta, mensagemErro = motivo))
-                    recusada -> e.copy(cancelamento = c.copy(mensagemErro = motivo))
+                    recusada && c.naFila -> e.copy(cancelamento = EstadoCancelamentoTurno(c.turno, c.contaComoFalta, mensagemErro = motivo, semVolta = semVolta))
+                    recusada -> e.copy(cancelamento = c.copy(mensagemErro = motivo, semVolta = semVolta))
                     c.naFila -> e.copy(cancelamento = null, mensagemFeedback = "Cancelamento enviado.")
                     else -> e
                 }
             }
+        }
+        // O turno mudou no servidor enquanto o pedido esperava a internet: relê, como na recusa direta, para o cartão mostrar a chegada.
+        if (recusaNova) atualizarSemPiscar()
+    }
+
+    private fun textoDaRecusa(recusa: AcaoRecusada): String =
+        if (recusa.presencaConfirmada) CANCELAMENTO_PRESENCA_CONFIRMADA else CANCELAMENTO_RECUSADO
+
+    /** Fecha o aviso da recusa no cartão do turno. A ação não volta aos reenvios. */
+    fun dispensarRecusaDeCancelar(turnoId: String) = reconhecerRecusas(turnoId, contaAtual())
+
+    private fun reconhecerRecusas(turnoId: String, conta: String?) {
+        val fila = filaDeAcoes ?: return
+        // A memória muda antes do disco: se a gravação falhar, o aviso some do mesmo jeito.
+        runCatching {
+            fila.recusadas().filter { it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.turnoId == turnoId && it.contaId == conta }
+                .forEach { fila.reconhecerRecusa(it.id) }
         }
     }
 
@@ -315,7 +341,6 @@ class MeusTurnosViewModel(
             atual.copy(
                 cancelamento = cancelamento.copy(
                     motivoSelecionado = motivo,
-                    detalhes = if (motivo.exigeDetalhes) cancelamento.detalhes else "",
                     mensagemErro = null,
                 ),
             )
@@ -338,13 +363,11 @@ class MeusTurnosViewModel(
     fun confirmarCancelamento(): Job? {
         reconciliarComAFila()
         val cancelamento = _estado.value.cancelamento ?: return null
-        if (!cancelamento.podeConfirmar) return null
-        val motivo = cancelamento.motivoCompleto ?: "Cancelamento pelo profissional"
+        val motivo = cancelamento.motivoCompleto
+        if (!cancelamento.podeConfirmar || motivo == null) return null
         val toque = relogio.instant()
         val conta = contaAtual()
-        filaDeAcoes?.let { fila -> runCatching { fila.recusadas().filter {
-            it.tipo == TipoAcaoPendente.CANCELAMENTO_POSICAO && it.turnoId == cancelamento.turno.turnoId && it.contaId == conta
-        }.forEach { fila.reconhecerRecusa(it.id) } } }
+        reconhecerRecusas(cancelamento.turno.turnoId, conta)
         _estado.update { it.copy(cancelamento = cancelamento.copy(enviando = true, mensagemErro = null)) }
 
         return escopoDeTrabalho.launch {
@@ -370,6 +393,7 @@ class MeusTurnosViewModel(
                         cancelamento = atual.cancelamento?.copy(
                             enviando = false,
                             mensagemErro = mensagemDeErroCancelamento(erro),
+                            semVolta = erro.detalhes == "presenca_confirmada",
                         ),
                     )
                 }
