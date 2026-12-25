@@ -888,6 +888,7 @@ private struct TelaDetalheVagaContratante: View {
     }
     @State private var perfilSelecionado: PerfilPublico?
     @State private var vagaParaRepublicar: VagaNoPainel?
+    @State private var memoriaDoPagamento = MemoriaDoPagamento()
     @State private var republicacaoConcluida = false
     @State private var cancelamento: CancelamentoViewModel?
     /// A chave `chamada_direta` do servidor (RN46), como nas outras entradas da chamada direta.
@@ -996,6 +997,11 @@ private struct TelaDetalheVagaContratante: View {
                         } else {
                             cartaoPosicao(posicao, bloqueado: bloqueado)
                         }
+                        // A cobrança nasce antes do turno, e o bloqueio entre as partes não esconde o dinheiro.
+                        if !temBotaoDeTurno(posicao) {
+                            PagamentoDaPosicaoSemTurno(posicaoID: posicao.id, nomeNaVaga: posicao.profissional?.nome,
+                                                       ocultarNome: bloqueado, memoria: memoriaDoPagamento)
+                        }
                     }
                 }
 
@@ -1035,6 +1041,7 @@ private struct TelaDetalheVagaContratante: View {
             .padding(.vertical, FrilaEspaco.bloco)
         }
         .background(FrilaCor.fundo.ignoresSafeArea())
+        .esquecendoPagamento(memoriaDoPagamento, ao: vaga)
         .sheet(item: $vagaParaRepublicar) { vaga in
             NavigationStack {
                 TelaRepublicarVaga(
@@ -1063,6 +1070,11 @@ private struct TelaDetalheVagaContratante: View {
             Task { await acompanhamento?.carregarRecusasDaFila() }
         }
         .accessibilityIdentifier("detalhe-vaga-contratante")
+    }
+
+    /// Sem o botão do turno (sem turno, ou cancelada), o pagamento aparece na própria posição.
+    private func temBotaoDeTurno(_ posicao: PosicaoNoPainel) -> Bool {
+        posicao.turnoID != nil && (posicao.estado == .confirmada || posicao.estado == .cumprida)
     }
 
     @ViewBuilder private func cartaoPosicao(_ posicao: PosicaoNoPainel, bloqueado: Bool = false) -> some View {

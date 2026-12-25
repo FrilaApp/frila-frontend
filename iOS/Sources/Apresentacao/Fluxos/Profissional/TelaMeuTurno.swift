@@ -11,6 +11,7 @@ public struct TelaMeuTurno: View {
     @Bindable private var viewModel: MeuTurnoViewModel
     @State private var cancelamento: CancelamentoViewModel?
     @State private var suporteModel: SuporteTurnoViewModel?
+    @State private var temPagamento = false
     @Environment(BloqueiosDaSessao.self) private var bloqueiosDaSessao: BloqueiosDaSessao?
     @State private var bloqueiosLocais = BloqueiosDaSessao()
     private var bloqueios: BloqueiosDaSessao { bloqueiosDaSessao ?? bloqueiosLocais }
@@ -64,6 +65,7 @@ public struct TelaMeuTurno: View {
                     }
                     blocoComoChegar
                 }
+                if temPagamento { EntradaDoPagamento(posicaoID: viewModel.turno.posicaoID, lado: .profissional) }
                 if viewModel.podeAvaliar {
                     blocoAvaliacao
                 } else if let liberacao = viewModel.liberacaoDaAvaliacao {
@@ -83,6 +85,7 @@ public struct TelaMeuTurno: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await medirAbertura(.meuTurno, carregar: viewModel.carregar, pronto: detalheNaTela) }
         .task { await viewModel.aguardarLiberacaoDaAvaliacao() }
+        .procurandoPagamento(posicaoID: viewModel.turno.posicaoID, lado: .profissional, tem: $temPagamento)
         .onReceive(NotificationCenter.default.publisher(for: .filaDeAcoesAtualizada)) { _ in
             Task { await viewModel.carregarRecusasDaFila() }
         }
