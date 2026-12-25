@@ -55,12 +55,17 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       : null;
   const situacao = candidatura ? (await situacoesDasCandidaturas(api, [candidatura])).get(candidatura.id) : undefined;
   const aberta = aceitaCandidatura(vaga);
-  // Quem já foi confirmado sem candidatura listada (ex.: modo urgência ou chamada direta) em vaga fechada vai direto ao turno.
-  if (!candidatura && !aberta) {
+  let turnoId: string | null = situacao === "aceita" ? (candidatura?.turno_id ?? null) : null;
+  // Quando não há candidatura pendente nem aceita, confere se a pessoa já tem turno confirmado/cumprido nesta vaga
+  // (ex.: urgência, chamada direta, ou candidatura anterior retirada seguida de chamada direta).
+  if (candidatura?.estado !== "pendente" && candidatura?.estado !== "aceita") {
     const meus = await listarMeusTurnos(api);
     const nesta = meus.estado === "ok" ? meus.turnos.filter((turno) => turno.vaga.id === vaga.id) : [];
     const turno = nesta.find(({ estado }) => estado === "confirmada") ?? nesta.find(({ estado }) => estado === "cumprida");
-    if (turno) throw redirect(`/turnos/${turno.id}`);
+    if (turno) {
+      if (!aberta || vaga.origem === "chamada_direta") throw redirect(`/turnos/${turno.id}`);
+      turnoId = turno.id;
+    }
   }
   return {
     estado: "ok" as const,
@@ -84,7 +89,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
       aceitaCandidatura: aberta,
     },
     candidatura: candidatura ? { id: candidatura.id, estado: candidatura.estado, situacao: situacao ?? candidatura.estado } : null,
-    turnoId: situacao === "aceita" ? (candidatura?.turno_id ?? null) : null,
+    turnoId,
   };
 }
 
@@ -135,9 +140,9 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
   const turnoId = "turnoId" in loaderData ? loaderData.turnoId : null;
   const enviando = useNavigation().state !== "idle";
   const pendente = candidatura?.estado === "pendente";
-  // Pode se candidatar: a vaga aceita e não há candidatura de pé (retirada pode voltar, como diz o contrato).
+  // Pode se candidatar: a vaga aceita e não há candidatura de pé nem turno confirmado (retirada pode voltar, como diz o contrato).
   const podeCandidatar =
-    vaga?.aceitaCandidatura === true && (!candidatura || candidatura.estado === "retirada" || candidatura.estado === "expirada");
+    !turnoId && vaga?.aceitaCandidatura === true && (!candidatura || candidatura.estado === "retirada" || candidatura.estado === "expirada");
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -179,11 +184,15 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               {t.resultado[actionData.resultado]}
             </p>
           ) : null}
-          {candidatura ? <p>{t.suaCandidatura[candidatura.situacao]}</p> : null}
           {turnoId ? (
-            <Link to={`/turnos/${turnoId}`} className={classeDoLink}>
-              {textos.profissional.chamadas.verTurno}
-            </Link>
+            <>
+              <p>{t.suaCandidatura.aceita}</p>
+              <Link to={`/turnos/${turnoId}`} className={classeDoLink}>
+                {textos.profissional.chamadas.verTurno}
+              </Link>
+            </>
+          ) : candidatura ? (
+            <p>{t.suaCandidatura[candidatura.situacao]}</p>
           ) : null}
           {podeCandidatar ? (
             <Form method="post">
