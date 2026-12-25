@@ -127,12 +127,13 @@ class TelaBloqueiosTest {
     }
 
     @Test
-    fun `cabecalho tem titulo como heading, explicacao e voltar com alvo minimo`() {
+    fun `cabecalho tem titulo como heading, voltar com alvo minimo e sem paragrafo antigo na lista so com pessoas`() {
         val c = montar(comItens(ana))
 
         rule.onNodeWithText(TextosBloqueios.TITULO).assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        rule.onNodeWithText(TextosBloqueios.EXPLICACAO).assertIsDisplayed()
+        rule.onAllNodesWithText(TextosBloqueios.EXPLICACAO).assertCountEquals(0)
+        rule.onAllNodesWithText(TextosBloqueios.EXPLICACAO_ESTABELECIMENTO).assertCountEquals(0)
         rule.onNodeWithContentDescription(TextosBloqueios.ROTULO_VOLTAR)
             .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
             .performClick()
@@ -316,14 +317,14 @@ class TelaBloqueiosTest {
         rule.onNodeWithContentDescription("Desbloquear Bar do Zé").performClick()
         rule.onNode(hasText("Desbloquear") and hasAnyAncestor(isDialog())).performClick()
 
-        rule.onNodeWithText(TextosBloqueios.SEM_REDE).assertIsDisplayed()
+        rule.onNodeWithText(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO).assertIsDisplayed()
         rule.onAllNodesWithText("foi desbloqueado", substring = true).assertCountEquals(0)
         rule.onAllNodesWithText("Bloquear Bar do Zé de novo").assertCountEquals(0)
     }
 
     @Test
     @Config(sdk = [35], fontScale = 2f)
-    fun `com letra grande, dialogo de desbloqueio e recado com Bloquear de novo ficam visiveis e acionaveis`() {
+    fun `com letra grande, folha de desbloqueio e recado com Bloquear de novo ficam legiveis e acionaveis`() {
         val c = montar(
             EstadoTelaBloqueios(
                 estado = EstadoBloqueios.Conteudo(listOf(bar)),
@@ -342,10 +343,15 @@ class TelaBloqueiosTest {
         assertEquals(1, c.bloqueouDeNovo)
 
         rule.onNodeWithContentDescription("Desbloquear Bar do Zé").performScrollTo().performClick()
-        rule.onNodeWithText(TextosBloqueios.MANTER_BLOQUEIO)
+        rule.onNodeWithText(TextosBloqueios.efeitoDesbloqueioEstabelecimento("Bar do Zé"))
+            .performScrollTo()
+            .assertIsDisplayed()
+        rule.onNode(hasText(TextosBloqueios.MANTER_BLOQUEIO) and androidx.compose.ui.test.hasTestTag("dialogo-destaque"))
+            .performScrollTo()
             .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
             .assertIsDisplayed()
-        rule.onNode(hasText(TextosBloqueios.DESBLOQUEAR) and hasAnyAncestor(isDialog()))
+        rule.onNode(hasText(TextosBloqueios.DESBLOQUEAR) and androidx.compose.ui.test.hasTestTag("dialogo-discreto") and hasAnyAncestor(isDialog()))
+            .performScrollTo()
             .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
             .assertIsDisplayed()
     }

@@ -8,12 +8,14 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -258,7 +260,7 @@ class BloqueiosViewModelTest {
         recusaAoDesbloquear(HttpStatusCode.UnprocessableEntity, "campo_invalido", "alvo_tipo", TextosBloqueios.ERRO_DESBLOQUEAR)
 
     @Test
-    fun `sem rede ao desbloquear mostra a mensagem de conexao e tentar de novo funciona`() = runBlocking {
+    fun `sem rede antes de enviar ao desbloquear diz que o bloqueio continua valendo e tentar de novo funciona`() = runBlocking {
         var offline = true
         var desbloqueou = false
         val vm = viewModelCom(
@@ -277,13 +279,41 @@ class BloqueiosViewModelTest {
         val primeiro = (vm.estado.value.estado as EstadoBloqueios.Conteudo).itens.first()
 
         vm.desbloquear(primeiro).join()
-        assertEquals(TextosBloqueios.SEM_REDE, vm.estado.value.mensagemErro)
+        assertEquals(
+            "O bloqueio continua valendo. Não deu para desbloquear agora. Tente de novo em instantes.",
+            vm.estado.value.mensagemErro,
+        )
         assertNull(vm.estado.value.desbloqueando)
 
         offline = false
         vm.desbloquear(primeiro).join()
         assertEquals(listOf("Bar do Zé"), vm.nomes())
         assertNull(vm.estado.value.mensagemErro)
+    }
+
+    @Test
+    fun `quando o pedido e enviado e a resposta se perdeu, orienta a atualizar a lista`() = runBlocking {
+        val causas: List<MockRequestHandleScope.() -> HttpResponseData> = listOf(
+            { throw SocketTimeoutException("tempo esgotado", null) },
+            { throw IOException("unexpected end of stream") },
+            { recusa(HttpStatusCode.InternalServerError, "erro_interno", null) },
+        )
+        for (causa in causas) {
+            val vm = viewModelCom(
+                Rede { request ->
+                    if (request.url.encodedPath.endsWith("/desbloquear")) causa() else ok(doisBloqueios)
+                },
+            )
+            vm.carregar().join()
+            vm.desbloquear((vm.estado.value.estado as EstadoBloqueios.Conteudo).itens.first()).join()
+
+            assertEquals(
+                "Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir.",
+                vm.estado.value.mensagemErro,
+            )
+            assertNull(vm.estado.value.desbloqueando)
+            assertNull(vm.estado.value.desbloqueadoRecente)
+        }
     }
 
     @Test
@@ -302,7 +332,7 @@ class BloqueiosViewModelTest {
         vm.desbloquear((vm.estado.value.estado as EstadoBloqueios.Conteudo).itens.first()).join()
 
         assertFalse(vm.estado.value.desbloqueando != null)
-        assertEquals(TextosBloqueios.ERRO_DESBLOQUEAR, vm.estado.value.mensagemErro)
+        assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
     }
 
     // ── T13 (profissional): releitura da lista, casas da mesma pessoa, falha ao reler e bloquear de novo ─────────────
@@ -352,7 +382,7 @@ class BloqueiosViewModelTest {
 
         assertNull(vm.estado.value.desbloqueadoRecente)
         assertNull(vm.estado.value.desbloqueando)
-        assertEquals(TextosBloqueios.SEM_REDE, vm.estado.value.mensagemErro)
+        assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
         assertEquals(listOf("Bar A"), vm.nomes())
     }
 
@@ -394,7 +424,7 @@ class BloqueiosViewModelTest {
         vm.desbloquear(barA).join()
 
         assertNull(vm.estado.value.desbloqueadoRecente)
-        assertEquals(TextosBloqueios.ERRO_DESBLOQUEAR, vm.estado.value.mensagemErro)
+        assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
         assertEquals(listOf("Bar A"), vm.nomes())
     }
 

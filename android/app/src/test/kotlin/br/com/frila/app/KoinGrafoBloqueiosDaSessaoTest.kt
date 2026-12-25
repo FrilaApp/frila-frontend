@@ -198,7 +198,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
         servidorRecusa = false
         lista.desbloquear(item)
-        esperar { !sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa) }
+        esperar { !sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa) && lista.estado.value.desbloqueadoRecente != null }
         assertFalse(sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa))
 
         lista.bloquearDeNovo()

@@ -28,6 +28,10 @@ object TextosBloqueios {
     const val CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, os bloqueios não mudam."
     const val ERRO_CARREGAR = "Não foi possível carregar os bloqueios. Tente novamente."
     const val ERRO_DESBLOQUEAR = "Não foi possível desfazer o bloqueio. Tente novamente."
+    const val BLOQUEIO_CONTINUA =
+        "O bloqueio continua valendo. Não deu para desbloquear agora. Tente de novo em instantes."
+    const val DESBLOQUEIO_NAO_CONFIRMADO =
+        "Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir."
 
     fun efeitoDesbloqueio(nome: String): String =
         "Ao desbloquear $nome, vocês voltam a se cruzar em notificações, listas e candidaturas."

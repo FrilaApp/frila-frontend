@@ -8,6 +8,9 @@ import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ItemBloqueioDto
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -131,13 +134,19 @@ class BloqueiosViewModel(
                         desbloqueando = null,
                         estado = estadoDe(restantes),
                         desbloqueadoRecente = item.takeIf { !aindaPresente && it.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave },
-                        mensagemErro = if (aindaPresente) TextosBloqueios.ERRO_DESBLOQUEAR else null,
+                        mensagemErro = if (aindaPresente) TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO else null,
                     )
                 }
             } catch (erro: CancellationException) {
                 throw erro
-            } catch (erro: Exception) {
-                _estado.update { it.copy(desbloqueando = null, desbloqueadoRecente = null, mensagemErro = mensagemAoCarregar(erro)) }
+            } catch (_: Exception) {
+                _estado.update {
+                    it.copy(
+                        desbloqueando = null,
+                        desbloqueadoRecente = null,
+                        mensagemErro = TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO,
+                    )
+                }
             }
         }
     }
@@ -201,14 +210,32 @@ class BloqueiosViewModel(
         }
     }
 
-    /** `desbloquear`: `403 conta_suspensa` e sem rede têm texto próprio; `404` e `422` ficam no genérico, sem o corpo cru (RN15). */
+    /**
+     * `desbloquear`: só diz que o bloqueio continua valendo quando nada saiu do aparelho; se o pedido foi enviado e a resposta
+     * se perdeu (timeout, queda no meio, 5xx/gateway ilegível), orienta a atualizar a lista. `403 conta_suspensa` e recusas
+     * claras 4xx seguem com o aviso próprio.
+     */
     private fun mensagemAoDesbloquear(erro: Exception): String {
         val api = erro as? ErroDaApi
         return when {
-            erro is IOException || api?.codigo == CodigoErroAPI.SEM_REDE -> TextosBloqueios.SEM_REDE
             api != null && ehContaSuspensa(api) -> TextosBloqueios.CONTA_SUSPENSA
-            else -> TextosBloqueios.ERRO_DESBLOQUEAR
+            nadaFoiEnviado(erro, api) -> TextosBloqueios.BLOQUEIO_CONTINUA
+            api != null && api.codigo in setOf(
+                CodigoErroAPI.NAO_ENCONTRADO,
+                CodigoErroAPI.CAMPO_INVALIDO,
+                CodigoErroAPI.CAMPO_OBRIGATORIO,
+                CodigoErroAPI.SEM_PERMISSAO,
+                CodigoErroAPI.PERFIL_INCOMPATIVEL,
+            ) -> TextosBloqueios.ERRO_DESBLOQUEAR
+            else -> TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO
         }
+    }
+
+    private fun nadaFoiEnviado(erro: Exception, api: ErroDaApi?): Boolean = when {
+        api != null -> api.codigo == CodigoErroAPI.SEM_REDE && !api.podeTerChegado
+        erro is ConnectException || erro is NoRouteToHostException || erro is UnknownHostException -> true
+        erro is IOException && erro::class.simpleName == "ConnectTimeoutException" -> true
+        else -> false
     }
 
     private fun mensagemAoBloquear(erro: Exception): String {

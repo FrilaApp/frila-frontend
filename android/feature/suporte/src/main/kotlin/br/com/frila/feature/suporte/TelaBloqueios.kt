@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -23,17 +25,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import br.com.frila.core.designsystem.componentes.AvisoFrila
+import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.FrilaBarraDeTopo
+import br.com.frila.core.designsystem.componentes.FrilaBottomSheet
 import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.componentes.TomAviso
@@ -118,11 +123,8 @@ fun ConteudoBloqueios(
                     verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                 ) {
                     TituloDaTela(TextosBloqueios.TITULO)
-                    val temEstabelecimento = itens.any { it.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave }
-                    if (temEstabelecimento) {
+                    if (itens.any { it.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave }) {
                         Text(text = TextosBloqueios.EXPLICACAO_ESTABELECIMENTO, style = FrilaTipo.apoio, color = cores.tintaSuave)
-                    } else if (itens.isNotEmpty()) {
-                        Text(text = TextosBloqueios.EXPLICACAO, style = FrilaTipo.apoio, color = cores.tintaSuave)
                     }
                 }
             }
@@ -208,23 +210,75 @@ fun ConteudoBloqueios(
     }
 
     if (paraDesbloquear != null) {
-        val ehEstabelecimento = paraDesbloquear.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave
-        DialogoDeConfirmacao(
-            titulo = TextosBloqueios.CONFIRMAR_DESBLOQUEIO,
-            mensagem = if (ehEstabelecimento) {
-                TextosBloqueios.efeitoDesbloqueioEstabelecimento(paraDesbloquear.nome)
-            } else {
-                TextosBloqueios.efeitoDesbloqueio(paraDesbloquear.nome)
-            },
-            textoConfirmar = TextosBloqueios.DESBLOQUEAR,
-            aoConfirmar = {
-                chaveParaDesbloquear = null
-                aoDesbloquear(paraDesbloquear)
-            },
-            textoCancelar = if (ehEstabelecimento) TextosBloqueios.MANTER_BLOQUEIO else TextosBloqueios.CANCELAR,
-            aoCancelar = { chaveParaDesbloquear = null },
-            destaqueNoCancelar = ehEstabelecimento,
-        )
+        if (paraDesbloquear.alvoTipo == TipoDeAlvo.ESTABELECIMENTO.chave) {
+            FolhaDeDesbloqueio(
+                nome = paraDesbloquear.nome,
+                aoManter = { chaveParaDesbloquear = null },
+                aoDesbloquear = {
+                    chaveParaDesbloquear = null
+                    aoDesbloquear(paraDesbloquear)
+                },
+            )
+        } else {
+            DialogoDeConfirmacao(
+                titulo = TextosBloqueios.CONFIRMAR_DESBLOQUEIO,
+                mensagem = TextosBloqueios.efeitoDesbloqueio(paraDesbloquear.nome),
+                textoConfirmar = TextosBloqueios.DESBLOQUEAR,
+                aoConfirmar = {
+                    chaveParaDesbloquear = null
+                    aoDesbloquear(paraDesbloquear)
+                },
+                textoCancelar = TextosBloqueios.CANCELAR,
+                aoCancelar = { chaveParaDesbloquear = null },
+            )
+        }
+    }
+}
+
+/**
+ * T13 (profissional): folha de confirmação ao desbloquear estabelecimento (paridade com `FolhaDeDesbloqueio.swift`).
+ * "Manter bloqueio" recebe [BotaoPrimario] (letra branca sobre a cor da marca), e todo o conteúdo rola quando a fonte está a 200%.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FolhaDeDesbloqueio(
+    nome: String,
+    aoManter: () -> Unit,
+    aoDesbloquear: () -> Unit,
+) {
+    val cores = FrilaTema.cores
+    FrilaBottomSheet(
+        onDismissRequest = aoManter,
+        titulo = null,
+        aoFechar = null,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = FrilaEspacamento.grupo)
+                .padding(bottom = FrilaEspacamento.grupo),
+            verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
+        ) {
+            TituloDaTela(TextosBloqueios.CONFIRMAR_DESBLOQUEIO)
+            Text(
+                text = TextosBloqueios.efeitoDesbloqueioEstabelecimento(nome),
+                style = FrilaTipo.corpo,
+                color = cores.tinta,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                BotaoPrimario(
+                    texto = TextosBloqueios.MANTER_BLOQUEIO,
+                    aoClicar = aoManter,
+                    modifier = Modifier.fillMaxWidth().testTag("dialogo-destaque"),
+                )
+                BotaoSecundario(
+                    texto = TextosBloqueios.DESBLOQUEAR,
+                    aoClicar = aoDesbloquear,
+                    modifier = Modifier.fillMaxWidth().testTag("dialogo-discreto"),
+                )
+            }
+        }
     }
 }
 
