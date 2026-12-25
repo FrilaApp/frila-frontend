@@ -136,8 +136,9 @@ public struct FolhaDeDenuncia: View {
                         }
                         if !rodapePreso {
                             VStack(spacing: FrilaEspaco.item) { rodape }
-                                // Folga para o "Ok" do teclado, que flutua sobre o fim da folha.
-                                .padding(.bottom, focoNoRelato ? FrilaMetrica.alvo : 0)
+                                // Folga para o "Ok" do teclado, que flutua sobre o fim da folha. Na letra de acessibilidade, mais: no
+                                // iOS 26 a rolagem acabava com o botão ainda atrás do teclado, e ele voltava para lá ao soltar o dedo.
+                                .padding(.bottom, focoNoRelato ? FrilaMetrica.alvo * (tamanhoDoTexto.isAccessibilitySize ? 4 : 1) : 0)
                                 .id(Alvo.fim)
                         }
                     }
