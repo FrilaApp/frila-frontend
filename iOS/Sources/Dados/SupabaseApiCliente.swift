@@ -66,7 +66,11 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     /// A sessão compartilhada espera 60 s por resposta; com 4G ruim a tela ficava esse tempo girando.
     /// Aqui cada pedido tem 15 s e o conjunto 60 s. Sem rede, a falha vem na hora (não espera conectar).
     public static func sessaoComPrazo() -> URLSession {
+        #if DEBUG
+        URLSession(configuration: configuracaoComPrazo(), delegate: RegistroDeRotasComErro(), delegateQueue: nil)
+        #else
         URLSession(configuration: configuracaoComPrazo())
+        #endif
     }
 
     // MARK: Entrada
