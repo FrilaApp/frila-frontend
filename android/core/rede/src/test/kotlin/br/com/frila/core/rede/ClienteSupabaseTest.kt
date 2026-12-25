@@ -149,6 +149,25 @@ class ClienteSupabaseTest {
     }
 
     @Test
+    fun `410 contato_descontinuado mapeia para CodigoErroAPI CONTATO_DESCONTINUADO`() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = """{"code":"contato_descontinuado","message":"contato_descontinuado"}""",
+                status = HttpStatusCode.Gone,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val cliente = clienteCom(engine)
+        val resposta = cliente.http.get(cliente.urlRpc("contato_do_turno"))
+
+        val erro = runCatching { cliente.corpoOuErro<ContatoDto>(resposta) }
+            .exceptionOrNull() as? ErroDaApi
+
+        assertEquals(CodigoErroAPI.CONTATO_DESCONTINUADO, erro?.codigo)
+        assertEquals("contato_descontinuado", erro?.codigoOriginal)
+    }
+
+    @Test
     fun `422 perfil_incompativel mapeia para CodigoErroAPI PERFIL_INCOMPATIVEL`() = runTest {
         val engine = MockEngine {
             respond(
@@ -278,6 +297,8 @@ class ClienteSupabaseTest {
             .exceptionOrNull() as? ErroDaApi
 
         assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo)
+        assertEquals("sem_rede", erro?.codigoOriginal)
+        assertEquals(false, erro?.foiTempoEsgotado)
     }
 
     @Test
@@ -289,6 +310,8 @@ class ClienteSupabaseTest {
             .exceptionOrNull() as? ErroDaApi
 
         assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo)
+        assertEquals("tempo_esgotado", erro?.codigoOriginal)
+        assertEquals(true, erro?.foiTempoEsgotado)
     }
 
     @Test
@@ -300,6 +323,8 @@ class ClienteSupabaseTest {
             .exceptionOrNull() as? ErroDaApi
 
         assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo)
+        assertEquals("tempo_esgotado", erro?.codigoOriginal)
+        assertEquals(true, erro?.foiTempoEsgotado)
     }
 
     @Test
@@ -311,6 +336,47 @@ class ClienteSupabaseTest {
             .exceptionOrNull() as? ErroDaApi
 
         assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo)
+        assertEquals("sem_rede", erro?.codigoOriginal)
+        assertEquals(false, erro?.foiTempoEsgotado)
+    }
+
+    @Test
+    fun `conexao que cai no meio pode ter entregado o pedido, e a que nem abriu nao`() = runTest {
+        val casos = listOf(
+            java.io.IOException("unexpected end of stream") to true,
+            HttpRequestTimeoutException("https://frila.supabase.co", 15_000) to true,
+            java.net.ConnectException("recusada") to false,
+            UnknownHostException("frila.supabase.co") to false,
+        )
+        casos.forEach { (causa, podeTerChegado) ->
+            val cliente = clienteCom(MockEngine { throw causa })
+            val erro = runCatching { cliente.http.post(cliente.urlFunction("excluir-conta")) }.exceptionOrNull() as? ErroDaApi
+            assertEquals(CodigoErroAPI.SEM_REDE, erro?.codigo, "$causa")
+            assertEquals(podeTerChegado, erro?.podeTerChegado, "$causa")
+        }
+    }
+
+    @Test
+    fun `conferirConta so diz apagada quando o Auth nao acha a pessoa`() = runTest {
+        val casos = listOf(
+            Triple(HttpStatusCode.OK, """{"id":"11111111-1111-4111-8111-111111111111"}""", SituacaoDaConta.ATIVA),
+            Triple(HttpStatusCode.Forbidden, """{"code":403,"error_code":"user_not_found","msg":"x"}""", SituacaoDaConta.APAGADA),
+            Triple(HttpStatusCode.Forbidden, """{"code":403,"error_code":"session_not_found","msg":"x"}""", SituacaoDaConta.DESCONHECIDA),
+            Triple(HttpStatusCode.Forbidden, """{"code":403,"error_code":"bad_jwt","msg":"x"}""", SituacaoDaConta.DESCONHECIDA),
+            Triple(HttpStatusCode.InternalServerError, "<html>", SituacaoDaConta.DESCONHECIDA),
+        )
+        casos.forEach { (status, corpo, esperada) ->
+            var autorizacao: String? = null
+            val cliente = clienteCom(
+                MockEngine { pedido ->
+                    autorizacao = pedido.headers[HttpHeaders.Authorization]
+                    respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json"))
+                },
+            )
+            assertEquals(esperada, cliente.conferirConta("token-do-envio"), corpo)
+            assertEquals("Bearer token-do-envio", autorizacao)
+        }
+        assertEquals(SituacaoDaConta.DESCONHECIDA, clienteCom(MockEngine { throw UnknownHostException("x") }).conferirConta("t"))
     }
 
     @Test

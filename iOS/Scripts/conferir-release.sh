@@ -206,6 +206,7 @@ ganchos_de_desenvolvimento=(
   '-FRILA_PERMISSAO_PUSH'
   '-FRILA_DECLARED_AGE_RANGE'
   '-FRILA_VERIFICADOR_IDADE'
+  '-FRILA_APPLE_DE_TESTE'
   'forcar-falha-crashlytics'
 )
 
@@ -226,6 +227,7 @@ simbolos_de_desenvolvimento=(
   'CatalogoDesignSystem'
   'AbridorDeURLParaTeste'
   'CapturaDeAberturaDeURLParaTeste'
+  'AppleDeTesteSemFolha'
 )
 
 # A medição de desempenho (#73) só pode estar no build de medição, que o enviar-testflight.sh

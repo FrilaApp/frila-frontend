@@ -1,6 +1,6 @@
 # 04 — Segurança e Sessão (Android v1.1)
 
-**Status:** Normativo · **Fonte:** `docs/proposta-android.md` §5, RN15, LGPD
+**Status:** Normativo · **Fonte:** RN15, LGPD
 
 ---
 
@@ -46,10 +46,16 @@ Dois arquivos de regra, declarados no `AndroidManifest.xml` com `android:allowBa
 <data-extraction-rules>
     <cloud-backup disableIfNoEncryptionCapability="true">
         <exclude domain="sharedpref" path="sessao_segura.xml"/>
+        <exclude domain="sharedpref" path="dispositivo_confiavel_seguro.xml"/>
+        <exclude domain="sharedpref" path="oauth_pendente_seguro.xml"/>
+        <exclude domain="file" path="foto_de_perfil"/>
         <exclude domain="database"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="sessao_segura.xml"/>
+        <exclude domain="sharedpref" path="dispositivo_confiavel_seguro.xml"/>
+        <exclude domain="sharedpref" path="oauth_pendente_seguro.xml"/>
+        <exclude domain="file" path="foto_de_perfil"/>
         <exclude domain="database"/>
     </device-transfer>
 </data-extraction-rules>
@@ -59,6 +65,9 @@ Dois arquivos de regra, declarados no `AndroidManifest.xml` com `android:allowBa
 <!-- res/xml/backup_rules.xml -->
 <full-backup-content>
     <exclude domain="sharedpref" path="sessao_segura.xml"/>
+    <exclude domain="sharedpref" path="dispositivo_confiavel_seguro.xml"/>
+    <exclude domain="sharedpref" path="oauth_pendente_seguro.xml"/>
+    <exclude domain="file" path="foto_de_perfil"/>
     <exclude domain="database"/>
 </full-backup-content>
 ```

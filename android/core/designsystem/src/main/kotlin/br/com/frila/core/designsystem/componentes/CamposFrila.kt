@@ -259,7 +259,8 @@ fun CampoDeBusca(
                     tint = cores.tinta,
                     modifier = Modifier.size(24.dp),
                 )
-                Box(modifier = Modifier.weight(1f)) {
+                // A margem é do texto, e não da linha: com uma linha só a caixa segue na altura mínima (T51).
+                Box(modifier = Modifier.weight(1f).padding(vertical = FrilaEspacamento.item)) {
                     if (texto.isEmpty()) {
                         Text(text = dica, style = FrilaTipo.corpo, color = cores.tintaSuave)
                     }
@@ -290,6 +291,8 @@ fun CaixasDeCodigo(
     habilitado: Boolean = true,
     rotulo: String = "Código de acesso",
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    /** `true`: [aoMudar] recebe o texto como veio (colagem inclusa) e quem chama decide; o padrão filtra para dígitos. */
+    repassaTextoBruto: Boolean = false,
 ) {
     val cores = FrilaTema.cores
     val interacao = remember { MutableInteractionSource() }
@@ -298,7 +301,7 @@ fun CaixasDeCodigo(
 
     BasicTextField(
         value = codigo,
-        onValueChange = { novo -> aoMudar(novo.filter(Char::isDigit).take(quantidade)) },
+        onValueChange = { novo -> aoMudar(if (repassaTextoBruto) novo else novo.filter(Char::isDigit).take(quantidade)) },
         modifier = modifier
             .fillMaxWidth()
             .semantics { contentDescription = rotulo },

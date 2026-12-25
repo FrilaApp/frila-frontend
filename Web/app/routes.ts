@@ -4,6 +4,7 @@ export default [
   index("rotas/inicio.tsx"),
   route("entrar", "rotas/entrar.tsx"),
   // Login social (OAuth PKCE via autenticar-social). Só funciona no DEV com APPLE_ENTRAR / GOOGLE_ENTRAR = "ligado".
+  // Com GOOGLE_DIRETO_CLIENT_ID, o Google vai e volta direto, sem o endereço do Supabase (servidor/google-direto.ts).
   route("entrar/apple", "rotas/entrar-apple.ts"),
   route("entrar/apple/retorno", "rotas/entrar-apple-retorno.ts"),
   route("entrar/google", "rotas/entrar-google.ts"),
@@ -20,15 +21,20 @@ export default [
   route("sem-conexao", "rotas/sem-conexao.ts"),
   route("avisos", "rotas/avisos.tsx"),
   route("avisos/texto-neutro", "rotas/avisos-texto-neutro.ts"),
+  // O toque num aviso: escolhe a tela pelo papel de quem está na sessão
+  route("aviso", "rotas/aviso.ts"),
   // A vaga pelo link, sem login (para compartilhar)
   route("v/:vagaId", "rotas/publico/vaga.tsx"),
 
   // Conta suspensa, contestação e suporte (os dois lados)
   route("conta/suspensa", "rotas/conta/suspensa.tsx"),
   // Minha conta: exportar os dados e excluir a conta (2.11)
+  route("conta/documento", "rotas/conta/documento.tsx"),
   route("conta", "rotas/conta/dados.tsx"),
   route("conta/aparencia", "rotas/conta/aparencia.tsx"),
   route("conta/meus-dados", "rotas/conta/meus-dados.ts"),
+  // Volta da Apple na exclusão de quem tem "Entrar com a Apple": o endereço está cadastrado na Apple
+  route("conta/apple-exclusao", "rotas/conta/apple-exclusao.ts"),
   // Relatório dos turnos para baixar (3.17)
   route("conta/relatorio", "rotas/conta/relatorio.tsx"),
   route("conta/relatorio/arquivo", "rotas/conta/relatorio-arquivo.ts"),
@@ -48,6 +54,8 @@ export default [
   route("turnos", "rotas/profissional/turnos.tsx"),
   route("turnos/:turnoId", "rotas/profissional/turno.tsx"),
   route("perfil", "rotas/profissional/perfil.tsx"),
+  // A própria foto de perfil: ver, enviar, trocar e remover (RN37)
+  route("perfil/foto", "rotas/profissional/foto-de-perfil.tsx"),
   route("chamadas", "rotas/profissional/chamadas.tsx"),
   route("chamadas/:chamadaId", "rotas/profissional/chamada.tsx"),
   route("denunciar", "rotas/profissional/denunciar.tsx"),
@@ -70,6 +78,8 @@ export default [
   // Dia do turno da casa (C4 e C5): bloco próprio, fora do prefixo do painel e das vagas
   route("casa/turnos", "rotas/contratante/turno/lista.tsx"),
   route("casa/turnos/:turnoId", "rotas/contratante/turno/detalhe.tsx"),
+  // Quem já trabalhou na casa, uma linha por pessoa. Só com PROFISSIONAIS_DA_CASA = "ligado"; sem ela, volta ao painel.
+  route("casa/profissionais", "rotas/contratante/profissionais.tsx"),
   route("casa/profissionais/:profissionalId", "rotas/contratante/profissional.tsx"),
   route("casa/denunciar", "rotas/contratante/moderacao/denunciar.tsx"),
   route("casa/bloqueados", "rotas/contratante/moderacao/bloqueados.tsx"),

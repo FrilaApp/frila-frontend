@@ -8,12 +8,14 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +59,7 @@ class BloqueiosViewModelTest {
         return BloqueiosViewModel(
             listar = servico::listarBloqueios,
             desfazer = servico::desbloquear,
+            bloquear = servico::bloquear,
             escopo = CoroutineScope(Dispatchers.Unconfined),
         )
     }
@@ -140,8 +143,16 @@ class BloqueiosViewModelTest {
     }
 
     @Test
-    fun `desbloquear manda POST desbloquear com o par tipo e id e tira o item da lista`() = runBlocking {
-        val rede = Rede { request -> if (request.url.encodedPath.endsWith("/desbloquear")) ok(desbloqueioOk) else ok(doisBloqueios) }
+    fun `desbloquear manda POST desbloquear com o par tipo e id e rele a lista no servidor`() = runBlocking {
+        var desbloqueou = false
+        val rede = Rede { request ->
+            if (request.url.encodedPath.endsWith("/desbloquear")) {
+                desbloqueou = true
+                ok(desbloqueioOk)
+            } else {
+                ok(if (desbloqueou) "[${item("estabelecimento", bar, "Bar do Zé")}]" else doisBloqueios)
+            }
+        }
         val vm = viewModelCom(rede)
         vm.carregar().join()
 
@@ -149,6 +160,7 @@ class BloqueiosViewModelTest {
 
         assertEquals("/rest/v1/rpc/desbloquear", rede.desbloqueios().single().caminho)
         assertEquals(mapOf("alvo_tipo" to "profissional", "alvo_id" to ana), rede.desbloqueios().single().corpo)
+        assertEquals(2, rede.pedidos.count { it.caminho.endsWith("/listar_bloqueios") })
         assertEquals(listOf("Bar do Zé"), vm.nomes())
         assertNull(vm.estado.value.desbloqueando)
         assertNull(vm.estado.value.mensagemErro)
@@ -156,9 +168,15 @@ class BloqueiosViewModelTest {
 
     @Test
     fun `desbloquear o ultimo item leva ao estado Vazio`() = runBlocking {
+        var desbloqueou = false
         val vm = viewModelCom(
             Rede { request ->
-                if (request.url.encodedPath.endsWith("/desbloquear")) ok(desbloqueioOk) else ok("[${item("profissional", ana, "Ana Souza")}]")
+                if (request.url.encodedPath.endsWith("/desbloquear")) {
+                    desbloqueou = true
+                    ok(desbloqueioOk)
+                } else {
+                    ok(if (desbloqueou) "[]" else "[${item("profissional", ana, "Ana Souza")}]")
+                }
             },
         )
         vm.carregar().join()
@@ -171,10 +189,15 @@ class BloqueiosViewModelTest {
     @Test
     fun `profissional e estabelecimento com o mesmo id sao itens diferentes`() = runBlocking {
         val mesmo = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+        var desbloqueou = false
         val vm = viewModelCom(
             Rede { request ->
-                if (request.url.encodedPath.endsWith("/desbloquear")) ok(desbloqueioOk)
-                else ok("[${item("profissional", mesmo, "Pessoa")},${item("estabelecimento", mesmo, "Casa")}]")
+                if (request.url.encodedPath.endsWith("/desbloquear")) {
+                    desbloqueou = true
+                    ok(desbloqueioOk)
+                } else {
+                    ok(if (desbloqueou) "[${item("estabelecimento", mesmo, "Casa")}]" else "[${item("profissional", mesmo, "Pessoa")},${item("estabelecimento", mesmo, "Casa")}]")
+                }
             },
         )
         vm.carregar().join()
@@ -188,13 +211,14 @@ class BloqueiosViewModelTest {
     fun `um desbloqueio por vez - o segundo toque com o primeiro em voo nao dispara outro pedido`() = runBlocking {
         val solta = CompletableDeferred<Unit>()
         var envios = 0
+        var desfez = false
         val itens = listOf(
             ItemBloqueioDto("profissional", ana, "Ana Souza", "2026-11-10T12:00:00Z"),
             ItemBloqueioDto("estabelecimento", bar, "Bar do Zé", "2026-11-10T12:00:00Z"),
         )
         val vm = BloqueiosViewModel(
-            listar = { itens },
-            desfazer = { tipo, id -> envios++; solta.await(); BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
+            listar = { if (desfez) listOf(itens[1]) else itens },
+            desfazer = { tipo, id -> envios++; solta.await(); desfez = true; BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
             escopo = CoroutineScope(Dispatchers.Unconfined),
         )
         vm.carregar().join()
@@ -237,26 +261,60 @@ class BloqueiosViewModelTest {
         recusaAoDesbloquear(HttpStatusCode.UnprocessableEntity, "campo_invalido", "alvo_tipo", TextosBloqueios.ERRO_DESBLOQUEAR)
 
     @Test
-    fun `sem rede ao desbloquear mostra a mensagem de conexao e tentar de novo funciona`() = runBlocking {
+    fun `sem rede antes de enviar ao desbloquear diz que o bloqueio continua valendo e tentar de novo funciona`() = runBlocking {
         var offline = true
+        var desbloqueou = false
         val vm = viewModelCom(
             Rede { request ->
-                if (!request.url.encodedPath.endsWith("/desbloquear")) ok(doisBloqueios)
-                else if (offline) throw ConnectTimeoutException("sem rota", null)
-                else ok(desbloqueioOk)
+                if (!request.url.encodedPath.endsWith("/desbloquear")) {
+                    ok(if (desbloqueou) "[${item("estabelecimento", bar, "Bar do Zé")}]" else doisBloqueios)
+                } else if (offline) {
+                    throw ConnectTimeoutException("sem rota", null)
+                } else {
+                    desbloqueou = true
+                    ok(desbloqueioOk)
+                }
             },
         )
         vm.carregar().join()
         val primeiro = (vm.estado.value.estado as EstadoBloqueios.Conteudo).itens.first()
 
         vm.desbloquear(primeiro).join()
-        assertEquals(TextosBloqueios.SEM_REDE, vm.estado.value.mensagemErro)
+        assertEquals(
+            "O bloqueio continua valendo. Não deu para desbloquear agora. Tente de novo em instantes.",
+            vm.estado.value.mensagemErro,
+        )
         assertNull(vm.estado.value.desbloqueando)
 
         offline = false
         vm.desbloquear(primeiro).join()
         assertEquals(listOf("Bar do Zé"), vm.nomes())
         assertNull(vm.estado.value.mensagemErro)
+    }
+
+    @Test
+    fun `quando o pedido e enviado e a resposta se perdeu, orienta a atualizar a lista`() = runBlocking {
+        val causas: List<MockRequestHandleScope.() -> HttpResponseData> = listOf(
+            { throw SocketTimeoutException("tempo esgotado", null) },
+            { throw IOException("unexpected end of stream") },
+            { recusa(HttpStatusCode.InternalServerError, "erro_interno", null) },
+        )
+        for (causa in causas) {
+            val vm = viewModelCom(
+                Rede { request ->
+                    if (request.url.encodedPath.endsWith("/desbloquear")) causa() else ok(doisBloqueios)
+                },
+            )
+            vm.carregar().join()
+            vm.desbloquear((vm.estado.value.estado as EstadoBloqueios.Conteudo).itens.first()).join()
+
+            assertEquals(
+                "Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir.",
+                vm.estado.value.mensagemErro,
+            )
+            assertNull(vm.estado.value.desbloqueando)
+            assertNull(vm.estado.value.desbloqueadoRecente)
+        }
     }
 
     @Test
@@ -275,6 +333,485 @@ class BloqueiosViewModelTest {
         vm.desbloquear((vm.estado.value.estado as EstadoBloqueios.Conteudo).itens.first()).join()
 
         assertFalse(vm.estado.value.desbloqueando != null)
-        assertEquals(TextosBloqueios.ERRO_DESBLOQUEAR, vm.estado.value.mensagemErro)
+        assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+    }
+
+    // ── T13 (profissional): releitura da lista, casas da mesma pessoa, falha ao reler e bloquear de novo ─────────────
+
+    @Test
+    fun `desbloquear uma casa ligada a outra pela mesma pessoa rele a lista e tira as duas`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        val barB = ItemBloqueioDto("estabelecimento", "b2", "Bar B", "2026-11-10T12:00:00Z")
+        val outra = ItemBloqueioDto("estabelecimento", "b3", "Café C", "2026-11-10T12:00:00Z")
+        var listaAtual = listOf(barA, barB, outra)
+        val desfeitos = mutableListOf<String>()
+        val vm = BloqueiosViewModel(
+            listar = { listaAtual },
+            desfazer = { tipo, id ->
+                desfeitos += "$tipo:$id"
+                // No servidor, desbloquear Bar A solta também Bar B porque compartilham a mesma pessoa na equipe.
+                listaAtual = listOf(outra)
+                BloqueioDto(tipo, id, "2026-11-10T12:00:00Z")
+            },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+        assertEquals(listOf("Bar A", "Bar B", "Café C"), vm.nomes())
+
+        vm.desbloquear(barA).join()
+
+        assertEquals(listOf("estabelecimento:b1"), desfeitos)
+        assertEquals(listOf("Café C"), vm.nomes())
+        assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+    }
+
+    @Test
+    fun `falha de rede ao reler depois de desbloquear nao diz que desbloqueou e nao mostra o recado`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        var leituras = 0
+        val vm = BloqueiosViewModel(
+            listar = {
+                leituras++
+                if (leituras == 1) listOf(barA) else throw ConnectTimeoutException("sem rota", null)
+            },
+            desfazer = { tipo, id -> BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.desbloquear(barA).join()
+
+        assertNull(vm.estado.value.desbloqueadoRecente)
+        assertNull(vm.estado.value.desbloqueando)
+        assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+        assertEquals(listOf("Bar A"), vm.nomes())
+    }
+
+    @Test
+    fun `bloquear de novo reenvia o bloqueio do estabelecimento e rele a lista`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        val barB = ItemBloqueioDto("estabelecimento", "b2", "Bar B", "2026-11-10T12:00:00Z")
+        var listaAtual = listOf(barA, barB)
+        val bloqueados = mutableListOf<Pair<String, String>>()
+        val vm = BloqueiosViewModel(
+            listar = { listaAtual },
+            desfazer = { tipo, id -> listaAtual = emptyList(); BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
+            bloquear = { tipo, id -> bloqueados += tipo to id; listaAtual = listOf(barA, barB); BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+        vm.desbloquear(barA).join()
+        assertEquals(EstadoBloqueios.Vazio, vm.estado.value.estado)
+        assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+
+        vm.bloquearDeNovo().join()
+
+        assertEquals(listOf("estabelecimento" to "b1"), bloqueados)
+        assertEquals(listOf("Bar A", "Bar B"), vm.nomes())
+        assertNull(vm.estado.value.desbloqueadoRecente)
+        assertFalse(vm.estado.value.bloqueandoDeNovo)
+    }
+
+    @Test
+    fun `se a lista relida ainda contiver o id, nao afirma que foi desbloqueado`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        val vm = BloqueiosViewModel(
+            listar = { listOf(barA) },
+            desfazer = { tipo, id -> BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.desbloquear(barA).join()
+
+        assertNull(vm.estado.value.desbloqueadoRecente)
+        assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+        assertEquals(listOf("Bar A"), vm.nomes())
+    }
+
+    @Test
+    fun `falha ao bloquear de novo mantem o recado para tentar outra vez`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        var listaAtual = listOf(barA)
+        val vm = BloqueiosViewModel(
+            listar = { listaAtual },
+            desfazer = { tipo, id -> listaAtual = emptyList(); BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
+            bloquear = { _, _ -> throw ConnectTimeoutException("sem rota", null) },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+        vm.desbloquear(barA).join()
+
+        vm.bloquearDeNovo().join()
+
+        assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+        assertEquals(TextosSuporte.ERRO_SEM_REDE, vm.estado.value.mensagemErro)
+        assertFalse(vm.estado.value.bloqueandoDeNovo)
+    }
+
+    @Test
+    fun `bloquear de novo quando pedido se perde ou falha a releitura diz nao deu para confirmar e mantem a opcao`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        val blocoJson = "[${item("estabelecimento", "b1", "Bar A")}]"
+        val causas: List<Pair<String, MockRequestHandleScope.(HttpRequestData, Int) -> HttpResponseData>> = listOf(
+            "timeout no bloquear" to { req, _ ->
+                if (req.url.encodedPath.endsWith("/bloquear")) throw SocketTimeoutException("tempo esgotado", null)
+                ok("[]")
+            },
+            "queda no meio no bloquear" to { req, _ ->
+                if (req.url.encodedPath.endsWith("/bloquear")) throw IOException("unexpected end of stream")
+                ok("[]")
+            },
+            "500 no bloquear" to { req, _ ->
+                if (req.url.encodedPath.endsWith("/bloquear")) recusa(HttpStatusCode.InternalServerError, "erro_interno", null)
+                else ok("[]")
+            },
+            "releitura sem rede depois de bloquear" to { req, n ->
+                when {
+                    req.url.encodedPath.endsWith("/bloquear") -> ok("""{"alvo_tipo":"estabelecimento","alvo_id":"b1","criado_em":"2026-11-10T12:00:00Z"}""")
+                    n <= 2 -> ok(if (n == 1) blocoJson else "[]")
+                    else -> throw ConnectTimeoutException("sem rota", null)
+                }
+            },
+            "releitura falhou com 500 depois de bloquear" to { req, n ->
+                when {
+                    req.url.encodedPath.endsWith("/bloquear") -> ok("""{"alvo_tipo":"estabelecimento","alvo_id":"b1","criado_em":"2026-11-10T12:00:00Z"}""")
+                    n <= 2 -> ok(if (n == 1) blocoJson else "[]")
+                    else -> recusa(HttpStatusCode.InternalServerError, "erro_interno", null)
+                }
+            },
+        )
+        for ((_, handler) in causas) {
+            var leituras = 0
+            var desfez = false
+            val vm = viewModelCom(
+                Rede { req ->
+                    when {
+                        req.url.encodedPath.endsWith("/desbloquear") -> {
+                            desfez = true
+                            ok("""{"alvo_tipo":"estabelecimento","alvo_id":"b1","criado_em":"2026-11-10T12:00:00Z"}""")
+                        }
+                        req.url.encodedPath.endsWith("/listar_bloqueios") -> {
+                            leituras++
+                            if (leituras == 1 && !desfez) ok(blocoJson)
+                            else if (leituras == 2 && desfez) ok("[]")
+                            else handler(req, leituras)
+                        }
+                        else -> handler(req, leituras)
+                    }
+                },
+            )
+            vm.carregar().join()
+            vm.desbloquear(barA).join()
+            assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+
+            vm.bloquearDeNovo().join()
+
+            assertEquals(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+            assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+            assertFalse(vm.estado.value.bloqueandoDeNovo)
+            assertEquals(true, vm.estado.value.bloqueioDeNovoEmDuvida)
+        }
+    }
+
+    @Test
+    fun `bloquear de novo quando a releitura volta sem o id nao afirma bloqueio e mantem a opcao`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        val outro = ItemBloqueioDto("profissional", "p1", "Ana Souza", "2026-11-10T12:00:00Z")
+        var listaAtual = listOf(barA, outro)
+        val vm = BloqueiosViewModel(
+            listar = { listaAtual },
+            desfazer = { tipo, id -> listaAtual = listOf(outro); BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
+            bloquear = { tipo, id -> BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") }, // servidor não devolveu na releitura seguinte
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+        vm.desbloquear(barA).join()
+        assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+
+        vm.bloquearDeNovo().join()
+
+        assertEquals(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+        assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+        assertFalse(vm.estado.value.bloqueandoDeNovo)
+        assertEquals(true, vm.estado.value.bloqueioDeNovoEmDuvida)
+        assertEquals(listOf("Ana Souza"), vm.nomes())
+
+        // Rebloqueio falho sem rede depois de dúvida não volta a afirmar que foi desbloqueado.
+        var online = true
+        val barB = ItemBloqueioDto("estabelecimento", "b2", "Bar B", "2026-11-10T12:00:00Z")
+        var listaB = listOf(barB)
+        var leituraB = 0
+        val vmDuvida = BloqueiosViewModel(
+            listar = {
+                leituraB++
+                if (!online && leituraB >= 3) throw SocketTimeoutException("tempo esgotado", null)
+                listaB
+            },
+            desfazer = { t, id -> listaB = emptyList(); BloqueioDto(t, id, "2026-11-10T12:00:00Z") },
+            bloquear = { _, _ ->
+                if (!online) throw ConnectTimeoutException("sem rota", null)
+                throw SocketTimeoutException("tempo esgotado", null)
+            },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vmDuvida.carregar().join()
+        vmDuvida.desbloquear(barB).join()
+        vmDuvida.bloquearDeNovo().join()
+        assertEquals(true, vmDuvida.estado.value.bloqueioDeNovoEmDuvida)
+
+        online = false
+        vmDuvida.bloquearDeNovo().join()
+        assertEquals(true, vmDuvida.estado.value.bloqueioDeNovoEmDuvida)
+        assertEquals(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO, vmDuvida.estado.value.mensagemErro)
+
+        // Atualizar com rede confirmando o bloqueio limpa a dúvida; confirmando ausência, volta ao recado normal.
+        online = true
+        vmDuvida.atualizar().join()
+        assertFalse(vmDuvida.estado.value.bloqueioDeNovoEmDuvida)
+        assertEquals(barB, vmDuvida.estado.value.desbloqueadoRecente)
+    }
+
+    @Test
+    fun `desbloquear repetido sem rede depois de duvida ou releitura perdida nao afirma bloqueio ate lista pedida depois encerrar`() =
+        runBlocking {
+            val perfis = listOf(
+                Triple("profissional", ana, "Ana Souza"),
+                Triple("estabelecimento", bar, "Bar do Zé"),
+            )
+            for ((tipo, id, nome) in perfis) {
+                // Caso A: primeira tentativa perde a resposta; tentativa repetida sem rede segue em dúvida.
+                var fase = 0
+                val vmRespostaPerdida = viewModelCom(
+                    Rede { req ->
+                        if (req.url.encodedPath.endsWith("/desbloquear")) {
+                            when (fase) {
+                                0 -> throw SocketTimeoutException("tempo esgotado", null)
+                                else -> throw ConnectTimeoutException("sem rota", null)
+                            }
+                        } else {
+                            if (fase == 2) throw ConnectTimeoutException("sem rede no atualizar", null)
+                            ok("[${item(tipo, id, nome)}]")
+                        }
+                    },
+                )
+                vmRespostaPerdida.carregar().join()
+                val alvoA = (vmRespostaPerdida.estado.value.estado as EstadoBloqueios.Conteudo).itens.single()
+
+                vmRespostaPerdida.desbloquear(alvoA).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmRespostaPerdida.estado.value.mensagemErro)
+
+                fase = 1
+                vmRespostaPerdida.desbloquear(alvoA).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmRespostaPerdida.estado.value.mensagemErro)
+
+                // Atualizar que falha não encerra a dúvida.
+                fase = 2
+                vmRespostaPerdida.atualizar().join()
+                fase = 1
+                vmRespostaPerdida.desbloquear(alvoA).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmRespostaPerdida.estado.value.mensagemErro)
+
+                // Lista pedida depois da dúvida e recebida encerra a dúvida.
+                fase = 3
+                vmRespostaPerdida.atualizar().join()
+                vmRespostaPerdida.desbloquear(alvoA).join()
+                assertEquals(TextosBloqueios.BLOQUEIO_CONTINUA, vmRespostaPerdida.estado.value.mensagemErro)
+
+                // Caso B: servidor desbloqueia 200 OK, releitura se perde; tentativa repetida sem rede também não afirma bloqueio.
+                var leiturasB = 0
+                var desbloqueiosB = 0
+                val vmReleituraPerdida = viewModelCom(
+                    Rede { req ->
+                        if (req.url.encodedPath.endsWith("/desbloquear")) {
+                            desbloqueiosB++
+                            if (desbloqueiosB == 1) ok("""{"alvo_tipo":"$tipo","alvo_id":"$id","criado_em":"2026-11-10T12:00:00Z"}""")
+                            else throw ConnectTimeoutException("sem rota", null)
+                        } else {
+                            leiturasB++
+                            if (leiturasB == 1 || leiturasB == 4) ok("[${item(tipo, id, nome)}]")
+                            else throw ConnectTimeoutException("sem rede na releitura", null)
+                        }
+                    },
+                )
+                vmReleituraPerdida.carregar().join()
+                val alvoB = (vmReleituraPerdida.estado.value.estado as EstadoBloqueios.Conteudo).itens.single()
+
+                vmReleituraPerdida.desbloquear(alvoB).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmReleituraPerdida.estado.value.mensagemErro)
+
+                vmReleituraPerdida.desbloquear(alvoB).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmReleituraPerdida.estado.value.mensagemErro)
+
+                // Recarga que falha (leitura 3) mantém a dúvida; recarga que retorna (leitura 4) encerra.
+                vmReleituraPerdida.atualizar().join()
+                vmReleituraPerdida.desbloquear(alvoB).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmReleituraPerdida.estado.value.mensagemErro)
+
+                vmReleituraPerdida.atualizar().join()
+                vmReleituraPerdida.desbloquear(alvoB).join()
+                assertEquals(TextosBloqueios.BLOQUEIO_CONTINUA, vmReleituraPerdida.estado.value.mensagemErro)
+            }
+        }
+
+    @Test
+    fun `duvida da lista inteira - desbloquear A com releitura perdida impede dizer que bloqueio de B continua ate atualizar`() =
+        runBlocking {
+            val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+            val barB = ItemBloqueioDto("estabelecimento", "b2", "Bar B", "2026-11-10T12:00:00Z")
+            var semRede = false
+            var faseListar = 0
+            val vm = BloqueiosViewModel(
+                listar = {
+                    faseListar++
+                    when (faseListar) {
+                        1 -> listOf(barA, barB)
+                        2 -> throw ConnectTimeoutException("sem rota na releitura", null)
+                        else -> listOf(barB)
+                    }
+                },
+                desfazer = { t, id ->
+                    if (semRede) throw ConnectTimeoutException("sem rota", null)
+                    BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+                },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+            )
+            vm.carregar().join()
+
+            // Desbloquear A teve sucesso no servidor, mas a releitura se perdeu: toda a lista fica em dúvida.
+            vm.desbloquear(barA).join()
+            assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+
+            // Tentar B sem rede NÃO pode dizer "O bloqueio continua valendo" (A pode ter soltado B na mesma equipe).
+            semRede = true
+            vm.desbloquear(barB).join()
+            assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+
+            // Só uma lista pedida depois da dúvida (e recebida) encerra a dúvida.
+            vm.atualizar().join()
+            vm.desbloquear(barB).join()
+            assertEquals(TextosBloqueios.BLOQUEIO_CONTINUA, vm.estado.value.mensagemErro)
+        }
+
+    @Test
+    fun `carregar na abertura e recarga durante desbloqueio ou rebloqueio nao disparam leitura paralela nem superada`() =
+        runBlocking {
+            val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+            var listaAtual = listOf(barA)
+            var leituras = 0
+            val liberarDesfazer = CompletableDeferred<Unit>()
+            val leituraAntesDoDesfazer = CompletableDeferred<Unit>()
+            val liberarBloquear = CompletableDeferred<Unit>()
+
+            var reterLeitura = false
+            val vm = BloqueiosViewModel(
+                listar = {
+                    val n = ++leituras
+                    if (reterLeitura && n > 1 && !liberarDesfazer.isCompleted) {
+                        // Caso uma leitura paralela vaze antes de desfazer terminar, ela ficaria retida para responder fora de ordem.
+                        leituraAntesDoDesfazer.await()
+                        listOf(barA)
+                    } else {
+                        listaAtual
+                    }
+                },
+                desfazer = { t, id ->
+                    liberarDesfazer.await()
+                    listaAtual = emptyList()
+                    BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+                },
+                bloquear = { t, id ->
+                    liberarBloquear.await()
+                    listaAtual = listOf(barA)
+                    BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+                },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+            )
+            try {
+                vm.carregarNaAbertura().join()
+                assertEquals(1, leituras)
+
+                // Na abertura com lista já carregada (como ao girar a tela), não repete a leitura.
+                vm.carregarNaAbertura().join()
+                assertEquals(1, leituras)
+
+                // Durante o desbloqueio, carregarNaAbertura() e carregar() não disparam leitura antes de desfazer.
+                val desbloqueio = vm.desbloquear(barA)
+                reterLeitura = true
+                val cargaNaAbertura = vm.carregarNaAbertura()
+                val cargaDuranteDesbloqueio = vm.carregar()
+                assertEquals(1, leituras)
+
+                liberarDesfazer.complete(Unit)
+                desbloqueio.join()
+                leituraAntesDoDesfazer.complete(Unit)
+                cargaNaAbertura.join()
+                cargaDuranteDesbloqueio.join()
+
+                assertEquals(2, leituras)
+                assertEquals(EstadoBloqueios.Vazio, vm.estado.value.estado)
+                assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+
+                // Durante bloquearDeNovo(), carregar() também não dispara leitura paralela nem com estado Vazio.
+                val rebloqueio = vm.bloquearDeNovo()
+                vm.carregar().join()
+                assertEquals(2, leituras)
+
+                liberarBloquear.complete(Unit)
+                rebloqueio.join()
+                assertEquals(3, leituras)
+                assertEquals(listOf("Bar A"), vm.nomes())
+                assertNull(vm.estado.value.desbloqueadoRecente)
+            } finally {
+                liberarDesfazer.complete(Unit)
+                leituraAntesDoDesfazer.complete(Unit)
+                liberarBloquear.complete(Unit)
+            }
+        }
+
+    @Test
+    fun `cancelar desbloquear ou bloquearDeNovo durante o envio nao deixa a acao presa`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        var listaAtual = listOf(barA)
+        val enviosBloqueio = CompletableDeferred<Unit>()
+        val enviosDesbloqueio = CompletableDeferred<Unit>()
+        var desfez = false
+        val vm = BloqueiosViewModel(
+            listar = { listaAtual },
+            desfazer = { t, id ->
+                if (!desfez) {
+                    enviosDesbloqueio.await()
+                }
+                listaAtual = emptyList()
+                BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+            },
+            bloquear = { t, id ->
+                enviosBloqueio.await()
+                BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+            },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        try {
+            vm.carregar().join()
+
+            val jobDesbloquear = vm.desbloquear(barA)
+            assertEquals("estabelecimento:b1", vm.estado.value.desbloqueando)
+            jobDesbloquear.cancel()
+            jobDesbloquear.join()
+            assertNull(vm.estado.value.desbloqueando)
+
+            desfez = true
+            vm.desbloquear(barA).join()
+            assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+
+            val jobBloquear = vm.bloquearDeNovo()
+            assertEquals(true, vm.estado.value.bloqueandoDeNovo)
+            jobBloquear.cancel()
+            jobBloquear.join()
+            assertFalse(vm.estado.value.bloqueandoDeNovo)
+        } finally {
+            enviosDesbloqueio.complete(Unit)
+            enviosBloqueio.complete(Unit)
+        }
     }
 }

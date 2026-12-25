@@ -44,6 +44,19 @@ public struct SaidaDaConta: ContaRepositorio {
         await apagarDadosLocais()
     }
 
+    /// A saída depois de excluir `conta`: encerra a sessão dela e apaga o que ela deixou. Com outra
+    /// conta no aparelho, mesmo que entre no meio do caminho, a sessão e os dados dela ficam.
+    /// Devolve `false` se a sessão da excluída continua guardada, para a saída poder ser repetida.
+    public func sair(contaExcluida conta: UUID, porta: any ExclusaoDeContaPorta) async -> Bool {
+        // Sem token: o servidor já removeu os aparelhos da conta excluída.
+        await porta.encerrarSessao(de: conta)
+        await apagarDadosLocais { @Sendable in
+            let atual = await porta.contaDaSessao()
+            return atual == nil || atual == conta
+        }
+        return await porta.contaDaSessao() != conta
+    }
+
     /// Exclusão definitiva de conta (S2, RF25): chama a exclusão na porta informada e,
     /// somente após a confirmação do servidor (202), apaga o cache, a fila, o destino guardado
     /// e a sessão no Keychain. Se a porta falhar (sem rede, administrador_unico, etc.),
@@ -73,16 +86,21 @@ public struct SaidaDaConta: ContaRepositorio {
         }
     }
 
-    private func apagarDadosLocais() async {
+    /// `podeApagar` é conferido de novo depois de cada espera, em que outra conta pode ter entrado.
+    private func apagarDadosLocais(enquanto podeApagar: @Sendable () async -> Bool = { true }) async {
+        guard await podeApagar() else { return }
         limparAvaliacoes()
         // Sessão que acabou sem saída pedida não tem mais como tirar o token do servidor: a conta
         // excluída já teve os aparelhos removidos por lá, e a outra só deixa de ser a dona na
         // próxima entrada neste aparelho. Aqui o aparelho deixa de ser dela.
         await aparelho?.desvincular()
+        guard await podeApagar() else { return }
         // De novo aqui, depois do servidor: um registro que estava em voo na saída pode ter
         // reativado a entrega. O que a conta recebeu não fica na central para quem pegar o aparelho.
         await canal?.suspenderEntrega()
+        guard await podeApagar() else { return }
         await canal?.limparEntregues()
+        guard await podeApagar() else { return }
         if let armazenamento {
             // `ArmazenamentoSwiftData.limpar` apaga turnos, funções, sessão e fila de uma vez; as duas
             // chamadas mantêm a regra certa se as portas passarem a ter implementações separadas.
@@ -91,12 +109,14 @@ public struct SaidaDaConta: ContaRepositorio {
             } catch {
                 Self.log.error("[cache] falha ao limpar CacheLocal na saída da conta tipo=\(String(reflecting: type(of: error)), privacy: .public)")
             }
+            guard await podeApagar() else { return }
             do {
                 try await (armazenamento as any FilaDeAcoes).limpar()
             } catch {
                 Self.log.error("[cache] falha ao limpar FilaDeAcoes na saída da conta tipo=\(String(reflecting: type(of: error)), privacy: .public)")
             }
         }
+        guard await podeApagar() else { return }
         limparDestino()
         URLCache.shared.removeAllCachedResponses()
     }

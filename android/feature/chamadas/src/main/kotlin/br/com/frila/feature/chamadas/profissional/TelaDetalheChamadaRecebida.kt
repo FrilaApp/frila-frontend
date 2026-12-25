@@ -45,6 +45,8 @@ import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.regra.enderecoNaTela
+import br.com.frila.core.dominio.regra.nomeNaTela
 import br.com.frila.core.rede.ChamadaDetalheDto
 import br.com.frila.core.rede.PerfilPublicoDto
 
@@ -165,7 +167,10 @@ fun ConteudoDaChamadaRecebida(
                     aoTentarNovamente = aoTentarNovamente,
                     modifierDoBotao = Modifier.testTag("tentar-novamente-chamada"),
                 )
-                aceita -> Aceita(resultado?.local ?: detalhe.local, resultado?.responsavelLocal ?: detalhe.responsavelLocal)
+                aceita -> Aceita(
+                    (resultado?.local ?: detalhe.local)?.let(::enderecoNaTela),
+                    (resultado?.responsavelLocal ?: detalhe.responsavelLocal)?.let(::nomeNaTela),
+                )
                 recusada -> {
                     AvisoFrila(
                         tom = TomAviso.INFORMATIVO,
@@ -317,6 +322,7 @@ private fun FolhaDeRecusa(
             .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.bloco),
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
     ) {
+        Text(text = TextosChamadaProfissional.MOTIVO_QUEM_LE, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
         EscolhaUnica(
             titulo = TextosChamadaProfissional.MOTIVO_TITULO,
             opcoes = listOf<Pair<String?, String>>(null to TextosChamadaProfissional.MOTIVO_NENHUM) +

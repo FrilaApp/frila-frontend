@@ -11,3 +11,10 @@ SWIFT_COMPILATION_MODE = wholemodule
 SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) FRILA_BETA
 FRILA_BUNDLE_DISPLAY_NAME = Frila Beta
 FRILA_APS_ENVIRONMENT = production
+// Botões "Entrar com a Apple" e Google no app de teste (servidor frila-dev). Só a Beta liga: Shared e
+// Prod seguem NO (ConformidadeReleaseTests reprova).
+FRILA_LOGIN_SOCIAL_RELEASE = YES
+// Entrada com o Google sem passar pelo endereço do Supabase: só no app de teste (ConformidadeReleaseTests reprova
+// fora daqui). Identificador público do cliente "Frila iOS (com.frila.org.app)"; cliente iOS não tem segredo. A volta
+// é capturada pelo ASWebAuthenticationSession, então o esquema dele NÃO precisa entrar em CFBundleURLTypes.
+FRILA_GOOGLE_CLIENT_ID_IOS = 949809644766-vhebboq8at80j8p2eti0kgslvk2d1ikh.apps.googleusercontent.com

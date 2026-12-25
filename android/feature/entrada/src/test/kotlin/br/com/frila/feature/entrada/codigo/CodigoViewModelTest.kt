@@ -45,17 +45,95 @@ class CodigoViewModelTest {
             aoEntrar = aoEntrar,
             permitirDominioDeTeste = permitirDominioDeTeste,
             modo = modo,
+            aguardarResposta = { it.join() },
         )
         return viewModel to armazenamento
     }
 
-    @Test
-    fun `aoMudarCodigo so aceita digitos e limita a 6 caracteres`() {
-        val (viewModel, _) = viewModelComEngine(MockEngine { respond("{}", HttpStatusCode.OK) })
+    private fun viewModelSemRede() = viewModelComEngine(MockEngine { respond("{}", HttpStatusCode.OK) }).first
 
-        viewModel.aoMudarCodigo("1a2b3c4d5e6f7g")
+    @Test
+    fun `digitar um digito por vez monta o codigo e o setimo digito e ignorado`() {
+        val viewModel = viewModelSemRede()
+        var campo = ""
+        for (digito in "1234567") {
+            viewModel.aoMudarCodigo(campo + digito)
+            campo = viewModel.estado.value.codigo
+        }
 
         assertEquals("123456", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar so o codigo preenche o campo`() {
+        val viewModel = viewModelSemRede()
+
+        viewModel.aoMudarCodigo("482913")
+
+        assertEquals("482913", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar o codigo no meio de um texto com outros numeros pega so o grupo de 6`() {
+        val viewModel = viewModelSemRede()
+
+        viewModel.aoMudarCodigo("Pedido 12, seu código Frila: 482913. Não compartilhe")
+
+        assertEquals("482913", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar dois grupos de 6 diferentes nao preenche e avisa`() {
+        val viewModel = viewModelSemRede()
+        viewModel.aoMudarCodigo("12")
+
+        viewModel.aoMudarCodigo("123456 ou 654321")
+
+        assertEquals("12", viewModel.estado.value.codigo)
+        assertEquals(AVISO_NAO_ENCONTRAMOS_CODIGO, viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar texto sem grupo de 6 nao preenche e avisa`() {
+        val viewModel = viewModelSemRede()
+
+        viewModel.aoMudarCodigo("sem código aqui, 12345")
+
+        assertEquals("", viewModel.estado.value.codigo)
+        assertEquals(AVISO_NAO_ENCONTRAMOS_CODIGO, viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `colar 7 digitos seguidos nao preenche e avisa`() {
+        val viewModel = viewModelSemRede()
+
+        viewModel.aoMudarCodigo("1234567")
+
+        assertEquals("", viewModel.estado.value.codigo)
+        assertEquals(AVISO_NAO_ENCONTRAMOS_CODIGO, viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `um codigo bom depois do aviso limpa o aviso`() {
+        val viewModel = viewModelSemRede()
+        viewModel.aoMudarCodigo("nada por aqui")
+
+        viewModel.aoMudarCodigo("Código 654321")
+
+        assertEquals("654321", viewModel.estado.value.codigo)
+        assertNull(viewModel.estado.value.avisoDeColagem)
+    }
+
+    @Test
+    fun `o aviso manda usar o Colar do menu do campo, que o Android tem, e nao um botao Colar`() {
+        // O iOS (CodigoViewModel.swift:122) fala em "toque em Colar", um botão que só existe lá.
+        assertEquals(
+            "Não encontramos um código no que você copiou. Copie os 6 números do e-mail, toque e segure as caixas do código e escolha Colar.",
+            AVISO_DE_COLAGEM,
+        )
     }
 
     @Test
@@ -225,32 +303,32 @@ class CodigoViewModelTest {
     }
 
     @Test
-    fun `na recuperacao o reenvio com conta, sem conta e sem OTP mostra exatamente o mesmo estado`() {
-        val comConta = reenviarNaRecuperacao(HttpStatusCode.OK, "{}")
+    fun `na recuperacao o reenvio mostra sempre o mesmo estado`() {
+        val primeiro = reenviarNaRecuperacao(HttpStatusCode.OK, "{}")
         val otpDesligado = reenviarNaRecuperacao(
             HttpStatusCode.UnprocessableEntity,
             """{"code":422,"error_code":"otp_disabled","msg":"Signups not allowed for otp"}""",
         )
-        val semConta = reenviarNaRecuperacao(
+        val terceiro = reenviarNaRecuperacao(
             HttpStatusCode.NotFound,
             """{"code":404,"error_code":"user_not_found","msg":"User not found"}""",
         )
 
-        assertEquals("Se houver uma conta com este e-mail, enviamos um novo código.", comConta.estado.mensagemReenvio)
-        assertTrue(comConta.estado.reenviado)
-        assertNull(comConta.estado.erro)
-        assertEquals("", comConta.estado.codigo)
-        assertEquals(1, comConta.estado.reenviosFeitos)
-        assertEquals(60L, comConta.segundosParaReenviar)
-        assertEquals(comConta, otpDesligado)
-        assertEquals(comConta, semConta)
+        assertEquals("Se houver uma conta com este e-mail, enviamos um novo código.", primeiro.estado.mensagemReenvio)
+        assertTrue(primeiro.estado.reenviado)
+        assertNull(primeiro.estado.erro)
+        assertEquals("", primeiro.estado.codigo)
+        assertEquals(1, primeiro.estado.reenviosFeitos)
+        assertEquals(60L, primeiro.segundosParaReenviar)
+        assertEquals(primeiro, otpDesligado)
+        assertEquals(primeiro, terceiro)
     }
 
     @Test
-    fun `na recuperacao 429, 5xx e sem rede continuam como erro e nao viram o aviso neutro`() {
+    fun `na recuperacao o limite geral, o servico fora do ar e sem rede sao erro e nao viram o aviso neutro`() {
         listOf(
-            HttpStatusCode.TooManyRequests to """{"code":429,"error_code":"over_email_send_rate_limit"}""",
-            HttpStatusCode.InternalServerError to """{"code":500,"error_code":"unexpected_failure"}""",
+            HttpStatusCode.TooManyRequests to """{"code":429,"error_code":"over_request_rate_limit"}""",
+            HttpStatusCode.InternalServerError to """{"message":"upstream"}""",
         ).map { (status, corpo) -> status.toString() to reenviarNaRecuperacao(status, corpo) }
             .plus("sem rede" to reenviarNaRecuperacao(MockEngine { throw java.io.IOException("sem rede") }))
             .forEach { (cenario, visivel) ->
@@ -260,6 +338,17 @@ class CodigoViewModelTest {
             assertEquals("123", visivel.estado.codigo)
             assertEquals(0L, visivel.segundosParaReenviar)
         }
+    }
+
+    @Test
+    fun `na recuperacao o reenvio com limite por e-mail segue com o texto neutro`() {
+        val enviado = reenviarNaRecuperacao(HttpStatusCode.OK, "{}")
+
+        assertEquals(
+            enviado,
+            reenviarNaRecuperacao(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_email_send_rate_limit"}"""),
+        )
+        assertEquals(enviado, reenviarNaRecuperacao(HttpStatusCode.InternalServerError, """{"code":500,"error_code":"unexpected_failure"}"""))
     }
 
     @Test
@@ -362,7 +451,8 @@ class CodigoViewModelTest {
         )
 
         // Erro ao completar 6 digitos -> repetir a mesma string nao dispara nova chamada
-        viewModel.aoMudarCodigo("123456")?.join()
+        viewModel.aoMudarCodigo("123456")
+        viewModel.confirmarCodigo()?.join()
         assertEquals(1, chamadas.get())
         assertNotNull(viewModel.estado.value.erro)
         assertNull(viewModel.aoMudarCodigo("123456"))
@@ -393,7 +483,8 @@ class CodigoViewModelTest {
     fun `codigo errado dentro da validade mostra Codigo incorreto, como no iOS`() = runBlocking {
         val (viewModel, armazenamento) = viewModelComEngine(motorComCodigoRecusadoPeloAuth())
 
-        viewModel.aoMudarCodigo("000000")?.join()
+        viewModel.aoMudarCodigo("000000")
+        viewModel.confirmarCodigo()?.join()
 
         assertEquals("Código incorreto. Confira os números e tente novamente.", viewModel.estado.value.erro)
         assertFalse(armazenamento.estaAutenticado())
@@ -405,7 +496,8 @@ class CodigoViewModelTest {
         val (viewModel, _) = viewModelComEngine(motorComCodigoRecusadoPeloAuth(), agora = { agora })
         agora = agora.plusSeconds(600)
 
-        viewModel.aoMudarCodigo("000000")?.join()
+        viewModel.aoMudarCodigo("000000")
+        viewModel.confirmarCodigo()?.join()
 
         assertEquals("Código expirado. Peça um novo código para continuar.", viewModel.estado.value.erro)
     }
@@ -417,7 +509,8 @@ class CodigoViewModelTest {
 
         viewModel.aoMudarCodigo("12345")
         assertEquals(0, chamadas.get())
-        viewModel.aoMudarCodigo("123456")?.join()
+        viewModel.aoMudarCodigo("123456")
+        viewModel.confirmarCodigo()?.join()
 
         assertEquals(1, chamadas.get())
     }
@@ -437,7 +530,8 @@ class CodigoViewModelTest {
             },
         )
 
-        val primeiro = viewModel.aoMudarCodigo("123456")
+        viewModel.aoMudarCodigo("123456")
+        val primeiro = viewModel.confirmarCodigo()
         val segundo = viewModel.confirmarCodigo()
         val terceiro = viewModel.confirmarCodigo()
         primeiro?.join()
@@ -463,7 +557,8 @@ class CodigoViewModelTest {
             email = "  Profissional@Exemplo.COM ",
         )
 
-        viewModel.aoMudarCodigo("123456")?.join()
+        viewModel.aoMudarCodigo("123456")
+        viewModel.confirmarCodigo()?.join()
 
         assertEquals("profissional@exemplo.com", viewModel.estado.value.email)
         assertTrue(corpo!!.contains("\"profissional@exemplo.com\""))
@@ -481,7 +576,8 @@ class CodigoViewModelTest {
             },
         )
 
-        viewModel.aoMudarCodigo("123456")?.join()
+        viewModel.aoMudarCodigo("123456")
+        viewModel.confirmarCodigo()?.join()
 
         assertFalse(viewModel.estado.value.carregando)
         assertEquals("Não foi possível confirmar o código. Tente de novo em instantes.", viewModel.estado.value.erro)
@@ -510,7 +606,8 @@ class CodigoViewModelTest {
             agora = { relogio },
             permitirDominioDeTeste = permitirDominioDeTeste,
         )
-        vm.aoMudarCodigo("123456")?.join()
+        vm.aoMudarCodigo("123456")
+        vm.confirmarCodigo()?.join()
         assertTrue(vm.estado.value.autenticado)
         assertTrue(armazenamento.estaAutenticado())
         relogio = relogio.plusSeconds(60)
@@ -555,7 +652,8 @@ class CodigoViewModelTest {
         )
 
         // 1) Erro em confirmarCodigo trava repetir o mesmo codigo sem nova digitacao
-        vm.aoMudarCodigo("123456")?.join()
+        vm.aoMudarCodigo("123456")
+        vm.confirmarCodigo()?.join()
         assertEquals(1, chamadas.get())
         assertTrue(vm.estado.value.codigoBloqueadoPorErro)
         assertNull(vm.confirmarCodigo())
@@ -670,4 +768,8 @@ class CodigoViewModelTest {
         }
     }
 
+    private companion object {
+        const val AVISO_NAO_ENCONTRAMOS_CODIGO =
+            "Não encontramos um código no que você copiou. Copie os 6 números do e-mail, toque e segure as caixas do código e escolha Colar."
+    }
 }

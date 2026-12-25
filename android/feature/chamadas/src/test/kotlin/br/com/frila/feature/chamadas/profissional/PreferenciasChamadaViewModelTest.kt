@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -51,6 +50,34 @@ class PreferenciasChamadaViewModelTest {
         assertEquals("so_cnpj", tela.aceitaDe)
         assertEquals(listOf("sem_regiao"), tela.pendencias)
         assertEquals("/rest/v1/rpc/meu_perfil_detalhado", rede.pedidos.single().caminho)
+    }
+
+    // ---- djhyFA5Z (item 237): "Você aparece na busca" só com a lista presente e vazia (o backend #660 ainda não manda o campo) ----
+
+    private suspend fun apareceNaBuscaCom(aceitaChamadas: Boolean, pendencias: List<String>?): EstadoPreferenciasChamada {
+        val vm = viewModelCom(rede(Fixtures.preferenciaJson(aceitaChamadas = aceitaChamadas, pendencias = pendencias)))
+        vm.carregar().join()
+        return vm.estado.value
+    }
+
+    @Test
+    fun `sem o campo pendencias_para_busca nao se sabe se aparece na busca`() = runBlocking {
+        val tela = apareceNaBuscaCom(aceitaChamadas = true, pendencias = null)
+        assertNull(tela.pendencias, "campo ausente não é lista vazia")
+        assertFalse(tela.apareceNaBusca)
+    }
+
+    @Test
+    fun `com a lista presente e vazia e a chave ligada aparece na busca`() = runBlocking {
+        assertTrue(apareceNaBuscaCom(aceitaChamadas = true, pendencias = emptyList()).apareceNaBusca)
+    }
+
+    @Test
+    fun `com pendencia, ou com a chave desligada, nao aparece na busca`() = runBlocking {
+        assertFalse(apareceNaBuscaCom(aceitaChamadas = true, pendencias = listOf("sem_regiao")).apareceNaBusca)
+        // Um código que o app ainda não conhece também é pendência: o servidor diz que falta algo.
+        assertFalse(apareceNaBuscaCom(aceitaChamadas = true, pendencias = listOf("codigo_novo")).apareceNaBusca)
+        assertFalse(apareceNaBuscaCom(aceitaChamadas = false, pendencias = emptyList()).apareceNaBusca)
     }
 
     @Test
@@ -262,7 +289,7 @@ class PreferenciasChamadaViewModelTest {
             Triple(HttpStatusCode.Forbidden, Fixtures.erro("sem_permissao", "conta_suspensa"), TextosChamadaProfissional.CONTA_SUSPENSA),
             Triple(HttpStatusCode.UnprocessableEntity, Fixtures.erro("perfil_incompativel"), TextosChamadaProfissional.SO_PROFISSIONAL),
             Triple(HttpStatusCode.UnprocessableEntity, Fixtures.erro("campo_invalido", "pausado_ate"), TextosChamadaProfissional.DATA_DA_PAUSA_INVALIDA),
-            Triple(HttpStatusCode.UnprocessableEntity, Fixtures.erro("campo_obrigatorio", "versao_texto_busca"), TextosChamadaProfissional.ERRO),
+            Triple(HttpStatusCode.UnprocessableEntity, Fixtures.erro("campo_obrigatorio", "versao_texto_busca"), TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_SALVAR),
         )
         for ((status, corpo, esperado) in casos) {
             val rede = rede()
@@ -287,7 +314,7 @@ class PreferenciasChamadaViewModelTest {
         vm.carregar().join()
         vm.alternarAceitaChamadas(true)
         vm.salvar().join()
-        assertEquals(TextosChamadaProfissional.ERRO, vm.estado.value.erro)
+        assertEquals(TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_SALVAR, vm.estado.value.erro)
         assertFalse(vm.estado.value.salvando)
 
         val corrompida = rede()
@@ -296,7 +323,7 @@ class PreferenciasChamadaViewModelTest {
         vm2.carregar().join()
         vm2.alternarAceitaChamadas(true)
         vm2.salvar().join()
-        assertEquals(TextosChamadaProfissional.ERRO, vm2.estado.value.erro)
+        assertEquals(TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_SALVAR, vm2.estado.value.erro)
         assertFalse(vm2.estado.value.salvando)
     }
 
@@ -322,15 +349,30 @@ class PreferenciasChamadaViewModelTest {
     }
 
     @Test
-    fun `perfil sem preferencia (conta que nao e profissional) mostra erro e nao quebra`() = runBlocking {
+    fun `quem nunca salvou abre com os valores padrao e consegue ligar as chamadas (D36)`() = runBlocking {
         val rede = RedeDeTeste()
         rede.ok("/rpc/meu_perfil_detalhado", Fixtures.perfilDetalhadoJson(preferencia = null))
+        rede.ok("/rpc/definir_preferencia_chamadas", Fixtures.preferenciaJson(aceitaChamadas = true))
         val vm = viewModelCom(rede)
 
         vm.carregar().join()
 
-        assertFalse(vm.estado.value.carregou)
-        assertNotNull(vm.estado.value.erro)
+        val aberta = vm.estado.value
+        assertTrue(aberta.carregou)
+        assertNull(aberta.erro)
+        assertFalse(aberta.aceitaChamadas)
+        assertTrue(aberta.aceitaDeQuemJaTrabalhou)
+        assertFalse(aberta.pausar)
+        assertEquals(6, aberta.antecedenciaMinimaH)
+        assertEquals("todos", aberta.aceitaDe)
+
+        vm.alternarAceitaChamadas(true)
+        vm.salvar().join()
+
+        val corpo = rede.doCaminho("/rpc/definir_preferencia_chamadas").single().corpo!!
+        assertEquals(setOf("aceita_chamadas", "versao_texto_busca"), corpo.keys, "só o que a pessoa mudou")
+        assertTrue(vm.estado.value.sucesso)
+        assertTrue(vm.estado.value.aceitaChamadas)
     }
 
     @Test
@@ -389,5 +431,17 @@ class PreferenciasChamadaViewModelTest {
         assertEquals(setOf("aceita_de_quem_ja_trabalhou"), corpo.keys)
         assertEquals("false", corpo["aceita_de_quem_ja_trabalhou"]!!.jsonPrimitive.content)
         assertFalse(vm.estado.value.aceitaDeQuemJaTrabalhou)
+    }
+
+    @Test
+    fun `falha ao abrir diz o que nao carregou, e nao fala em chamada (T54)`() = runBlocking {
+        val rede = rede()
+        rede.recusa("/rpc/meu_perfil_detalhado", HttpStatusCode.BadGateway, "<html>502</html>")
+        val vm = viewModelCom(rede)
+
+        vm.carregar().join()
+
+        assertEquals(TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_CARREGAR, vm.estado.value.erro)
+        assertFalse(vm.estado.value.carregou)
     }
 }

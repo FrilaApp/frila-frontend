@@ -13,11 +13,11 @@ struct PerfisDaContaTests {
         let copia = CopiaDeContato(escrever: { escritos.append($0) })
         let agora = Date()
 
-        copia.copiar(.telefone, valor: "+5561988887777", agora: agora)
-        copia.copiar(.telefone, valor: "+5561988887777", agora: agora.addingTimeInterval(0.05))
+        copia.copiar(.email, valor: "ana.cunha@frila.app", agora: agora)
+        copia.copiar(.email, valor: "ana.cunha@frila.app", agora: agora.addingTimeInterval(0.05))
         copia.copiar(.email, valor: "ana@frila.app", agora: agora.addingTimeInterval(0.5))
 
-        #expect(escritos == ["+5561988887777", "+5561988887777", "ana@frila.app"])
+        #expect(escritos == ["ana.cunha@frila.app", "ana.cunha@frila.app", "ana@frila.app"])
         #expect(copia.copias == 2)
         #expect(copia.tipVisivel == .email)
     }
@@ -28,12 +28,12 @@ struct PerfisDaContaTests {
         let copia = CopiaDeContato(escrever: { escritos.append($0) })
 
         copia.copiar(.email, valor: "  ")
-        copia.abrir(.telefone)
+        copia.abrir(.email)
 
         #expect(escritos.isEmpty)
         #expect(copia.copias == 0)
         #expect(copia.aberturas == 1)
-        #expect(copia.pilulaAberta == .telefone)
+        #expect(copia.pilulaAberta == .email)
     }
 
     @Test("Cada travessia pulsa uma vez, a faixa de histerese não pulsa e nada é escrito até soltar")
@@ -173,7 +173,7 @@ struct PerfisDaContaTests {
     @Test("Os dois links de termos e privacidade existem em Meu perfil e apontam para a constante (#54)")
     func linksDeTermosEPrivacidadeEmMeuPerfil() {
         let api = ApiClienteEmMemoria()
-        let tela = TelaMeuPerfilProfissional(api: api, sair: {})
+        let tela = TelaMeuPerfilProfissional(api: api, chamadasRecebidas: ChamadasRecebidasViewModel(api: api), sair: {})
 
         #expect(tela.enderecos == EnderecosOficiais.padrao)
         #expect(tela.enderecos.termosDeUso.absoluteString == "https://frilabr.com/termos")

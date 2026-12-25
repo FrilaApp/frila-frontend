@@ -2,28 +2,31 @@ import Foundation
 
 public struct CadastroConta: Codable, Equatable, Sendable {
     public let nome: String
-    public let telefone: String
     public let nascimento: DataCivil
     public let perfil: PerfilConta
     /// Versão dos termos que a tela exibiu. O instante do aceite é carimbado pelo servidor.
     public let versaoTermos: String
     /// Faixa etária aferida via Declared Age Range (contrato 0.2.45, Lei 15.211/2025).
     public let sinalIdade: SinalIdade?
+    public let documento: String?
+    public let documentoProfissionalObrigatorio: Bool
 
     public init(
         nome: String,
-        telefone: String,
         nascimento: DataCivil,
         perfil: PerfilConta,
         versaoTermos: String,
-        sinalIdade: SinalIdade? = nil
+        sinalIdade: SinalIdade? = nil,
+        documento: String? = nil,
+        documentoProfissionalObrigatorio: Bool = false
     ) {
         self.nome = nome
-        self.telefone = telefone
         self.nascimento = nascimento
         self.perfil = perfil
         self.versaoTermos = versaoTermos
         self.sinalIdade = sinalIdade
+        self.documento = documento
+        self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
     }
 }
 
@@ -459,6 +462,7 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     func solicitarCodigoDeRecuperacao(email: String) async throws
     func verificarCodigo(email: String, codigo: String) async throws
     func entrarComSenha(email: String, senha: String) async throws -> ResultadoEntradaComSenha
+    func entrarComSenha(identificador: String, senha: String) async throws -> ResultadoEntradaComSenha
     func confirmarDispositivoOTP(
         origem: OrigemConfirmacaoDispositivoOTP,
         codigo: String,
@@ -483,11 +487,16 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
         codigo: String,
         verifier: String
     ) async throws -> ResultadoEntradaSocial
+    /// Cliente do Google deste build. `nil`: a entrada com o Google segue pelo endereço do Supabase.
+    var clienteGoogleDireto: ClienteGoogleIOS? { get }
+    /// Troca o código por `id_token` com o Google, confere e entrega à `autenticar-social`.
+    func entrarComGoogleDireto(codigo: String, transacao: TransacaoGoogleDireta) async throws -> ResultadoEntradaSocial
     /// Se há sessão guardada neste aparelho (válida ou renovável), sem expor e-mail nem token.
     func possuiSessao() async -> Bool
 
     // Conta e perfil
     /// `ErroDaApi.naoEncontrado` quando há sessão e ainda não há conta: é o primeiro acesso.
+    func informarDocumento(_ documento: String) async throws -> Conta
     func minhaConta() async throws -> Conta
     func criarConta(_ cadastro: CadastroConta) async throws -> Conta
     func criarPerfilProfissional(_ dados: DadosPerfilProfissional) async throws -> PerfilProfissional
@@ -500,7 +509,7 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     func meuPerfilDetalhado() async throws -> PerfilProfissionalDetalhado
     func atualizarApresentacaoProfissional(_ apresentacao: ApresentacaoDoProfissional) async throws -> PerfilProfissionalDetalhado
     func definirRegioesAtendidas(_ regioes: RegioesAtendidas) async throws -> PerfilProfissionalDetalhado
-    /// Troca telefone e/ou e-mail da conta. O backend ainda não oferece a operação (ver o handoff em
+    /// Troca o e-mail da conta. O backend ainda não oferece a operação (ver o handoff em
     /// `operacao/conta-editar-contato-handoff-backend.md`): `suportaEdicaoDeContato` diz se este cliente a
     /// atende, e a interface só oferece Editar quando diz que sim. O padrão é não suportar.
     var suportaEdicaoDeContato: Bool { get }
@@ -555,6 +564,10 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     func incluirNaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe
     /// Só o administrador. Sem penalidade nem aviso ao profissional (RN16). Idempotente.
     func removerDaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe
+    /// `sair_da_equipe` (0.2.72): o profissional sai por vontade própria, sem penalidade nem aviso à casa. Quem não está
+    /// na equipe recebe `campoInvalido` em `estabelecimento_id`; conta suspensa, `semPermissao` com `conta_suspensa`; quem
+    /// não é profissional, `semPermissao`.
+    func sairDaEquipe(estabelecimentoID: UUID) async throws
 
     // Catálogo e vagas
     func funcoes() async throws -> [Funcao]
@@ -619,7 +632,6 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 
     // Turno
     func meusTurnos() async throws -> [Turno]
-    func contatoDoTurno(id: UUID) async throws -> Contato
     /// "Estou a caminho" (contrato 0.2.25): de 3 h antes até 15 min depois do início, e idempotente
     /// pelo turno. Não é presença. A porta existe; o botão fica para a v1.1 (decisão de produto).
     func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho
@@ -722,6 +734,10 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 }
 
 public extension ApiCliente {
+    func informarDocumento(_ documento: String) async throws -> Conta {
+        throw ErroDaApi(codigo: .respostaInvalida)
+    }
+
     /// Quem não conhece os sinais manda o check-in de antes (sem `sinais`).
     func fazerCheckin(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date, sinais: SinaisDoCheckin?) async throws -> ResultadoRegistro {
         try await fazerCheckin(turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)
@@ -733,6 +749,7 @@ public extension ApiCliente {
     }
     func aceitarConviteDeMembro(token: String) async throws -> MembroAdicionado { throw ErroDaApi(codigo: .respostaInvalida) }
     func removerMembro(estabelecimentoID: UUID, membroID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }
+    func sairDaEquipe(estabelecimentoID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }
     func transferirAdministracao(estabelecimentoID: UUID, novoAdministradorID: UUID) async throws { throw ErroDaApi(codigo: .respostaInvalida) }
     func gerarCodigoCheckin(turnoID: UUID) async throws -> CodigoDeCheckin { throw ErroDaApi(codigo: .respostaInvalida) }
     func validarCodigoCheckin(turnoID: UUID, codigo: String, distanciaMetros: Int?) async throws -> ResultadoRegistro {
@@ -766,6 +783,10 @@ public extension ApiCliente {
         codigo: String,
         verifier: String
     ) async throws -> ResultadoEntradaSocial {
+        throw ErroEntradaSocial.provedorIndisponivel
+    }
+    var clienteGoogleDireto: ClienteGoogleIOS? { nil }
+    func entrarComGoogleDireto(codigo: String, transacao: TransacaoGoogleDireta) async throws -> ResultadoEntradaSocial {
         throw ErroEntradaSocial.provedorIndisponivel
     }
     func atualizarContato(_ alteracao: AlteracaoDeContato) async throws -> Conta {
@@ -872,6 +893,10 @@ public extension ApiCliente {
 
     func entrarComSenha(email: String, senha: String) async throws -> ResultadoEntradaComSenha {
         throw ErroDaApi(codigo: .respostaInvalida)
+    }
+
+    func entrarComSenha(identificador: String, senha: String) async throws -> ResultadoEntradaComSenha {
+        try await entrarComSenha(email: identificador, senha: senha)
     }
 
     func confirmarDispositivoOTP(

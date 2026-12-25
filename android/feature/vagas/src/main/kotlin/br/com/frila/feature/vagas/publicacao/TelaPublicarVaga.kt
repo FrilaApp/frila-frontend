@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +62,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.regra.ValorParaComparar
 import br.com.frila.core.rede.VagaPublicadaDto
 import java.time.Instant
 
@@ -86,6 +88,8 @@ data class AcoesPublicarVaga(
     val aoEscolherAlertaAntecedencia: (Int) -> Unit = {},
     val aoPublicar: () -> Unit = {},
     val aoVoltar: () -> Unit = {},
+    /** Abre a convenção coletiva no navegador ("Ver a fonte"). */
+    val aoAbrirFonte: (String) -> Unit = {},
 )
 
 /** Liga o [PublicarVagaViewModel] ao [ConteudoPublicarVaga]. */
@@ -95,9 +99,14 @@ fun TelaPublicarVaga(
     aoPublicar: (VagaPublicadaDto) -> Unit,
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
+    aoAbrirFonte: (String) -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsState()
-    LaunchedEffect(Unit) { viewModel.carregarFuncoes() }
+    val tabelaParaComparar by viewModel.paraComparar.tabela.collectAsState()
+    LaunchedEffect(Unit) {
+        viewModel.carregarFuncoes()
+        viewModel.paraComparar.carregar()
+    }
     LaunchedEffect(estado.publicada) {
         estado.publicada?.let(aoPublicar)
     }
@@ -124,8 +133,10 @@ fun TelaPublicarVaga(
             aoEscolherAlertaAntecedencia = viewModel::escolherAlertaAntecedencia,
             aoPublicar = { viewModel.publicar() },
             aoVoltar = aoVoltar,
+            aoAbrirFonte = aoAbrirFonte,
         ),
         modifier = modifier,
+        tabelaParaComparar = tabelaParaComparar,
     )
 }
 
@@ -142,6 +153,8 @@ fun ConteudoPublicarVaga(
     estado: EstadoPublicarVaga,
     acoes: AcoesPublicarVaga,
     modifier: Modifier = Modifier,
+    /** A tabela da convenção coletiva, para o bloco "Para comparar"; vazia, a tela não muda. */
+    tabelaParaComparar: List<ValorParaComparar> = emptyList(),
 ) {
     var seletorDeFuncaoAberto by rememberSaveable { mutableStateOf(false) }
     var maisOpcoesAberto by rememberSaveable { mutableStateOf(false) }
@@ -281,6 +294,22 @@ fun ConteudoPublicarVaga(
                     }
                 }
                 estado.errosDeCampo[CampoPublicacao.MODO]?.let { Text(text = it, style = FrilaTipo.apoio, color = cores.tinta) }
+                // D2 (cHT8Zvtw): o prazo exato de escolha e, abaixo de 12 h, o aviso de prazo curto, como o iOS.
+                estado.prazoDeEscolha?.let { prazo ->
+                    Text(
+                        text = TextosPublicarVaga.modoSelecaoPrazo(formatarDataEHora(prazo)),
+                        style = FrilaTipo.apoio,
+                        color = cores.tinta,
+                        modifier = Modifier.testTag("prazo-de-escolha-publicacao"),
+                    )
+                    if (estado.janelaDeEscolhaCurta) {
+                        AvisoFrila(
+                            tom = TomAviso.ALERTA,
+                            mensagem = TextosPublicarVaga.MODO_SELECAO_PRAZO_CURTO,
+                            modifier = Modifier.testTag("prazo-de-escolha-curto"),
+                        )
+                    }
+                }
             }
 
             // Local, valor e posições
@@ -305,6 +334,7 @@ fun ConteudoPublicarVaga(
                 avisoValorDiaria(estado.valorCentavos)?.let { aviso ->
                     Text(text = aviso, style = FrilaTipo.apoio, color = cores.tintaSuave)
                 }
+                ParaComparar(tabelaParaComparar, estado.funcaoId, estado.inicio, estado.fim, acoes.aoAbrirFonte)
             }
             // Os botões − e + descem até a caixa do campo (a altura do rótulo acompanha a fonte do sistema).
             val alturaDoRotulo = with(LocalDensity.current) { FrilaTipo.rotuloDeGrupo.lineHeight.toDp() }
@@ -452,6 +482,7 @@ fun ConteudoPublicarVaga(
                         }
                     }
                 }
+                AvisoDasObservacoes()
                 CampoDeTexto(
                     valor = estado.observacoes,
                     aoMudar = acoes.aoEditarObservacoes,
@@ -506,4 +537,10 @@ private fun totalDaVaga(reais: String): AnnotatedString {
         append(frase)
         if (frase.endsWith(reais)) addStyle(apoio, 0, frase.length - reais.length)
     }
+}
+
+/** Quem lê as observações, acima do campo: o texto de apoio do campo some quando há erro, e este aviso não pode sumir. */
+@Composable
+internal fun AvisoDasObservacoes() {
+    Text(text = TextosPublicarVaga.OBSERVACOES_AVISO, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
 }

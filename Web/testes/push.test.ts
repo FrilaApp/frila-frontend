@@ -139,6 +139,34 @@ describe("registrar o aparelho web", () => {
   });
 });
 
+describe("desligar com o servidor fora do ar", () => {
+  it("não diz que desligou, e guarda o registro deste navegador para tentar de novo", async () => {
+    simulado.responder = () => Response.json({ code: "x" }, { status: 503 });
+    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
+    const { dados, cabecalhos } = await resultado(avisos({ request: envio("avisos", { intencao: "desligar" }, cookie), context: contexto() } as never));
+    expect(dados).toEqual({ ok: false });
+    expect(cabecalhos.getSetCookie()).toEqual([]);
+  });
+
+  it("o servidor não achou o aparelho nesta conta (ele pode ser da anterior): só diz que desligou com o token apagado no Firebase", async () => {
+    simulado.responder = () => Response.json({ removido: false });
+    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
+    const desligar = (mais: Record<string, string>) => resultado(avisos({ request: envio("avisos", { intencao: "desligar", ...mais }, cookie), context: contexto() } as never));
+    const sem = await desligar({});
+    expect(sem.dados).toEqual({ ok: false, motivo: "sem_vinculo" });
+    expect(sem.cabecalhos.getSetCookie()).toEqual([]);
+    const com = await desligar({ token_apagado: "sim" });
+    expect(com.dados).toEqual({ ok: true });
+    expect(com.cabecalhos.get("Set-Cookie")).toContain("Max-Age=0");
+  });
+
+  it("sem registro neste navegador, já está desligado", async () => {
+    const { dados } = await resultado(avisos({ request: envio("avisos", { intencao: "desligar" }), context: contexto() } as never));
+    expect(dados).toEqual({ ok: true });
+    expect(simulado.pedidos).toHaveLength(0);
+  });
+});
+
 describe("sair tira o aparelho web da conta (RN15)", () => {
   it("com avisos ligados: remover_dispositivo antes de encerrar, e o cookie do aparelho some", async () => {
     const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
@@ -146,6 +174,13 @@ describe("sair tira o aparelho web da conta (RN15)", () => {
     expect(new URL(simulado.pedidos[0]?.url ?? "").pathname).toBe("/rest/v1/rpc/remover_dispositivo");
     expect(cabecalhos.get("Location")).toBe("/entrar");
     expect(cabecalhos.getSetCookie().some((linha) => linha.startsWith("frila_aparelho=;") && linha.includes("Max-Age=0"))).toBe(true);
+  });
+
+  it("o aparelho não estava nesta conta: sai do mesmo jeito", async () => {
+    simulado.responder = () => Response.json({ removido: false });
+    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
+    const { cabecalhos } = await resultado(sair({ request: envio("sair", {}, cookie), context: contexto() } as never));
+    expect(cabecalhos.get("Location")).toBe("/entrar");
   });
 
   it("sem avisos ligados: nada muda no sair", async () => {

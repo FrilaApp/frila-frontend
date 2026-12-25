@@ -16,13 +16,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.ImeAction
+import br.com.frila.core.rede.DocumentoLogin
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -65,9 +71,11 @@ fun TelaEntradaComSenha(
     aoExigirDesafioOtp: (String, String) -> Unit = { _, _ -> },
     aoExigirDesafioOtpComEspera: ((String, String, Int?) -> Unit)? = null,
     aoExigirDefinirSenha: () -> Unit = aoAutenticar,
+    aoExigirDesafioDocumento: ((DesafioOtpPendente) -> Unit)? = null,
     aoAbrirLoginSocial: (String) -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
+    var identificadorComFoco by remember { mutableStateOf(false) }
     val cores = FrilaTema.cores
     val erroEmail = estado.erro?.takeIf { it == ERRO_EMAIL_INVALIDO }
     val erroSenha = estado.erro?.takeIf { it == ERRO_SENHA_VAZIA }
@@ -87,7 +95,9 @@ fun TelaEntradaComSenha(
     LaunchedEffect(estado.desafioOtp) {
         estado.desafioOtp?.let { desafio ->
             val comEspera = aoExigirDesafioOtpComEspera
-            if (comEspera != null) {
+            if (desafio.chaveDocumento != null && aoExigirDesafioDocumento != null) {
+                aoExigirDesafioDocumento(desafio)
+            } else if (comEspera != null) {
                 comEspera(desafio.email, desafio.desafioId, desafio.reenviarEmSegundos)
             } else {
                 aoExigirDesafioOtp(desafio.email, desafio.desafioId)
@@ -169,7 +179,7 @@ fun TelaEntradaComSenha(
                 Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                     TituloDaTela("Entrar com senha")
                     Text(
-                        text = "Entre com seu e-mail e senha.",
+                        text = if (estado.loginDocumentoAtivo) "Entre com CPF/CNPJ ou e-mail e senha." else "Entre com seu e-mail e senha.",
                         style = FrilaTipo.apoio,
                         color = cores.tintaSuave,
                     )
@@ -180,15 +190,21 @@ fun TelaEntradaComSenha(
                 CampoDeTexto(
                     valor = estado.email,
                     aoMudar = viewModel::aoMudarEmail,
-                    rotulo = "E-mail",
+                    rotulo = if (estado.loginDocumentoAtivo) DocumentoLogin.ROTULO else "E-mail",
+                    dica = if (estado.loginDocumentoAtivo) DocumentoLogin.ROTULO else null,
+                    visualTransformation = if (estado.loginDocumentoAtivo && !identificadorComFoco) DocumentoVisualTransformation else VisualTransformation.None,
                     erro = erroEmail,
                     habilitado = !estado.carregando,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                    modifier = Modifier.semantics {
+                    keyboardOptions = KeyboardOptions(keyboardType = if (estado.loginDocumentoAtivo) KeyboardType.Text else KeyboardType.Email, imeAction = ImeAction.Next),
+                    modifier = Modifier.onFocusChanged { identificadorComFoco = it.isFocused }.semantics {
                         contentType = ContentType.Username
                         if (erroEmail != null) liveRegion = LiveRegionMode.Assertive
                     },
                 )
+
+                if (estado.loginDocumentoAtivo) {
+                    Text(DocumentoLogin.AVISO_EMAIL, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                }
 
                 CampoDeSenhaComRevelacaoBreve(
                     valor = estado.senha,
@@ -214,7 +230,7 @@ fun TelaEntradaComSenha(
                     texto = "Esqueci minha senha",
                     aoClicar = {
                         viewModel.cancelarTentativaAtual()
-                        aoRecuperarSenha(estado.email.trim().lowercase())
+                        aoRecuperarSenha(estado.email.trim().lowercase().let { if (estado.loginDocumentoAtivo && !it.contains("@")) "" else it })
                     },
                     habilitado = !estado.carregando,
                 )
@@ -225,14 +241,14 @@ fun TelaEntradaComSenha(
                     texto = "Criar conta",
                     aoClicar = {
                         viewModel.cancelarTentativaAtual()
-                        aoCriarConta(estado.email.trim().lowercase())
+                        aoCriarConta(estado.email.trim().lowercase().let { if (estado.loginDocumentoAtivo && !it.contains("@")) "" else it })
                     },
                     habilitado = !estado.carregando,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
                 if (estado.mostrarLoginSocial) {
-                    BotaoSecundario(
+                    BotaoGoogleOficial(
                         texto = "Continuar com o Google",
                         aoClicar = {
                             viewModel.iniciarEntradaSocial(ProvedorSocial.GOOGLE, aoAbrirLoginSocial)
@@ -240,16 +256,22 @@ fun TelaEntradaComSenha(
                         habilitado = !estado.carregando,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    BotaoSecundario(
-                        texto = "Continuar com a Apple",
-                        aoClicar = {
-                            viewModel.iniciarEntradaSocial(ProvedorSocial.APPLE, aoAbrirLoginSocial)
-                        },
-                        habilitado = !estado.carregando,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (estado.mostrarApple) {
+                        BotaoAppleOficial(
+                            texto = "Continuar com a Apple",
+                            aoClicar = {
+                                viewModel.iniciarEntradaSocial(ProvedorSocial.APPLE, aoAbrirLoginSocial)
+                            },
+                            habilitado = !estado.carregando,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Text(
-                        text = "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta. Se escolher Ocultar Meu E-mail na Apple (Private Relay), pode criar uma conta separada.",
+                        text = if (estado.mostrarApple) {
+                            "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta. Se escolher Ocultar Meu E-mail na Apple (Private Relay), pode criar uma conta separada."
+                        } else {
+                            "Se você usar o mesmo e-mail verificado da sua conta Frila, o acesso entra na mesma conta."
+                        },
                         style = FrilaTipo.legenda,
                         color = cores.tintaSuave,
                     )

@@ -437,6 +437,16 @@ class TelaTurnoDoContratanteTest {
     }
 
     @Test
+    fun `a folha da casa pede para nao escrever dados de saude, logo acima do campo livre`() {
+        rule.setContent { FrilaTheme { ConteudoTurnoDoContratante(estadoComFolha(motivo = null), AcoesTurnoDoContratante()) } }
+
+        val aviso = rule.onNodeWithText("Não escreva dados de saúde.").performScrollTo().assertIsDisplayed()
+        val campo = rule.onNodeWithText("Quer explicar melhor? (opcional)").performScrollTo().assertIsDisplayed()
+        assertTrue(aviso.getUnclippedBoundsInRoot().bottom <= campo.getUnclippedBoundsInRoot().top)
+        assertEquals(0, contar("A casa vê o motivo que você escolher e o que você escrever."))
+    }
+
+    @Test
     fun `de ponta a ponta com o ViewModel real - escolher o motivo na folha e confirmar manda o texto do motivo`() {
         val enviados = mutableListOf<Pair<String, String>>()
         val viewModel = AcompanhamentoContratanteViewModel(

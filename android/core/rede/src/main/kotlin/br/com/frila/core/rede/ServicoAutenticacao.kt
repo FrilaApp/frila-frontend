@@ -3,12 +3,17 @@ package br.com.frila.core.rede
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.seguranca.ArmazenamentoDeDispositivo
 import br.com.frila.core.seguranca.ArmazenamentoDeDispositivoEmMemoria
+import io.ktor.client.call.body
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -78,7 +83,7 @@ sealed interface ResultadoEntradaComSenha {
 }
 
 sealed interface OrigemConfirmacaoDispositivoOtp {
-    data class LoginDispositivo(val desafioId: String, val email: String) : OrigemConfirmacaoDispositivoOtp
+    data class LoginDispositivo(val desafioId: String, val email: String, val chaveDocumento: ChaveDispositivoDocumento? = null) : OrigemConfirmacaoDispositivoOtp
     data class Cadastro(val email: String) : OrigemConfirmacaoDispositivoOtp
     data class Recuperacao(val email: String) : OrigemConfirmacaoDispositivoOtp
 }
@@ -131,13 +136,28 @@ class ServicoAutenticacao(
     /**
      * Solicita OTP exclusivamente para recuperação/migração de conta existente (`create_user: false`).
      * Nunca cria usuário novo no Supabase Auth.
+     * A resposta é a mesma para qualquer e-mail, como na Web (`pedirCodigoRecuperacao`): o que o Auth responde com código próprio
+     * retorna de forma neutra, e a pessoa segue para a tela do código. Sobem como erro o limite geral de pedidos e o que nem chegou
+     * ao Auth: sem rede, 429 e 5xx sem o código dele.
      */
     suspend fun solicitarOtpRecuperacao(email: String) {
         val resposta = cliente.http.post(cliente.urlCompleta("/auth/v1/otp")) {
             contentType(ContentType.Application.Json)
             setBody(EntrarOtpDto(email = email, createUser = false))
         }
-        cliente.corpoOuErro<Unit>(resposta)
+        if (resposta.status.isSuccess()) return
+        val codigo = codigoDoAuth(resposta)
+        val antesDoAuth = codigo == null && (resposta.status == HttpStatusCode.TooManyRequests || resposta.status.value >= 500)
+        if (codigo == LIMITE_GERAL_DO_AUTH || antesDoAuth) throw cliente.erroDaResposta(resposta)
+    }
+
+    /** O `error_code` do Auth, ou `null` se quem respondeu não foi ele. Sem o cabeçalho de versão da API, o código só vem ali. */
+    private suspend fun codigoDoAuth(resposta: HttpResponse): String? = try {
+        resposta.body<ErroPostgrestDto>().errorCode
+    } catch (cancelamento: CancellationException) {
+        throw cancelamento
+    } catch (_: Exception) {
+        null
     }
 
     suspend fun verificarOtp(email: String, codigo: String): SessaoDto {
@@ -149,13 +169,15 @@ class ServicoAutenticacao(
     }
 
     /** Login rotineiro por e-mail e senha via Edge Function (`POST /functions/v1/autenticar-senha`). */
-    suspend fun entrarComSenha(email: String, senha: String): ResultadoEntradaComSenha {
-        val deviceToken = armazenamentoDeDispositivo.obterToken(email)
+    suspend fun entrarComSenha(email: String, senha: String, porDocumento: Boolean = false): ResultadoEntradaComSenha {
+        val chaveDispositivo = if (porDocumento) DocumentoLogin.chaveDispositivo(email).valor else email
+        val deviceToken = armazenamentoDeDispositivo.obterToken(chaveDispositivo)
         val resposta = cliente.http.post(cliente.urlCompleta("/functions/v1/autenticar-senha")) {
             contentType(ContentType.Application.Json)
             setBody(
                 AutenticarSenhaRequisicaoDto(
-                    email = email,
+                    email = if (porDocumento) null else email,
+                    identificador = if (porDocumento) DocumentoLogin.normalizar(email) else null,
                     senha = senha,
                     plataforma = "android",
                     deviceToken = deviceToken,
@@ -173,7 +195,7 @@ class ServicoAutenticacao(
             }
             "desafio_otp" -> {
                 if (dto.descartarDeviceToken == true) {
-                    armazenamentoDeDispositivo.removerToken(email)
+                    armazenamentoDeDispositivo.removerToken(chaveDispositivo)
                 }
                 val desafioId = dto.desafioId?.takeIf { it.isNotBlank() }
                     ?: throw ErroDaApi(CodigoErroAPI.RESPOSTA_INVALIDA, "resposta_invalida", null, "Desafio ausente")
@@ -201,7 +223,7 @@ class ServicoAutenticacao(
                 codigo = codigo,
                 plataforma = "android",
                 lembrarDispositivo = lembrarDispositivo,
-            ) to origem.email
+            ) to (origem.chaveDocumento?.valor ?: origem.email)
             is OrigemConfirmacaoDispositivoOtp.Cadastro -> ConfirmarDispositivoOtpRequisicaoDto(
                 tipo = "cadastro",
                 desafioId = null,
@@ -437,6 +459,9 @@ class ServicoAutenticacao(
     }
 
     companion object {
+        /** Código do Auth para o limite geral de pedidos. */
+        private const val LIMITE_GERAL_DO_AUTH = "over_request_rate_limit"
+
         fun extrairEmailDoJwt(jwt: String): String? = runCatching {
             val partes = jwt.split('.')
             if (partes.size < 2) return null

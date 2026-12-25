@@ -73,11 +73,14 @@ public enum TextosChamadaDireta {
     public static let chamadaAceitaTitulo = String(localized: "Chamada aceita!", bundle: bundleApresentacao)
     public static let chamadaAceitaMensagem = String(localized: "Você aceitou a chamada. O local e o responsável já estão liberados.", bundle: bundleApresentacao)
     public static let verTurno = String(localized: "Ver meu turno", bundle: bundleApresentacao)
-    public static let avisoSeguranca = String(localized: "Nenhum pagamento é feito por fora. O valor combinado é o valor pago no aplicativo.", bundle: bundleApresentacao)
+    // O pagamento é entre as partes (Termos de Uso, seção 6): o Frila não o processa.
+    public static let avisoSeguranca = String(localized: "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.", bundle: bundleApresentacao)
     public static let contaNovaBadge = String(localized: "Conta nova", bundle: bundleApresentacao)
     public static let contaNovaAviso = String(localized: "Este estabelecimento ainda não tem turnos concluídos no Frila.", bundle: bundleApresentacao)
     public static let responderAte = String(localized: "Responda até", bundle: bundleApresentacao)
     public static let chamadaEncerradaAviso = String(localized: "Esta vaga foi preenchida ou encerrada. Nada muda para você e não há nenhuma penalidade.", bundle: bundleApresentacao)
+    public static let responderContaSuspensa = String(localized: "Sua conta está suspensa. Enquanto a suspensão durar, não é possível responder a chamadas.", bundle: bundleApresentacao)
+    public static let chamadaJaAceitaAviso = String(localized: "Você já aceitou esta chamada. O turno está em Meus turnos.", bundle: bundleApresentacao)
     public static let chamadaExpiradaAviso = String(localized: "O prazo para aceitar esta chamada expirou.", bundle: bundleApresentacao)
     public static let chamadaCanceladaAviso = String(localized: "O contratante cancelou esta chamada. Nada muda para você.", bundle: bundleApresentacao)
 
@@ -88,6 +91,20 @@ public enum TextosChamadaDireta {
     public static let confirmarCancelamento = String(localized: "Deseja cancelar esta chamada? O profissional não poderá mais aceitá-la.", bundle: bundleApresentacao)
     public static let publicarParaTodos = String(localized: "Publicar para todos", bundle: bundleApresentacao)
     public static let chamarOutraPessoa = String(localized: "Chamar outra pessoa", bundle: bundleApresentacao)
+    public static let confirmarPublicacaoTitulo = String(localized: "Publicar para todos?", bundle: bundleApresentacao)
+    public static let confirmarPublicacaoMensagem = String(localized: "A vaga vai para todos os profissionais, e as chamadas abertas se encerram.", bundle: bundleApresentacao)
+    /// A vaga de chamada direta sem ninguém (D30): o fato, e que ninguém mais a vê. Aqui só se fala da saída de quem
+    /// aceitou; a web diz "A pessoa saiu do turno." e dá a causa também quando foi a casa ou o atraso.
+    public static let quemAceitouSaiu = String(localized: "Quem aceitou a chamada saiu do turno", bundle: bundleApresentacao)
+    public static let ninguemConfirmado = String(localized: "Ninguém confirmado", bundle: bundleApresentacao)
+    public static let soQuemFoiChamadoVe = String(localized: "Os outros profissionais não veem esta vaga: ela só existe para quem você chama.", bundle: bundleApresentacao)
+    public static let chamarOutraExplicacao = String(localized: "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga.", bundle: bundleApresentacao)
+    public static let chamarOutraVazioTitulo = String(localized: "Ninguém da equipe de confiança para esta vaga", bundle: bundleApresentacao)
+    public static let chamarOutraVazioMensagem = String(localized: "Para outros profissionais verem a vaga, use Publicar para todos.", bundle: bundleApresentacao)
+    public static let chamarOutraErro = String(localized: "Não foi possível carregar a equipe de confiança. Tente novamente.", bundle: bundleApresentacao)
+    public static func confirmarChamada(_ nome: String) -> String {
+        String(format: String(localized: "Chamar %@ para esta vaga?", bundle: bundleApresentacao), nome)
+    }
     public static let chamadaCanceladaSucesso = String(localized: "Chamada cancelada com sucesso.", bundle: bundleApresentacao)
     /// `chamada_indisponivel` ao cancelar: a chamada já foi respondida (mesmo texto do Android). Texto provisório; a redação final é do Fabrício.
     public static let chamadaJaRespondida = String(localized: "A chamada já foi respondida ou não pode mais ser cancelada.", bundle: bundleApresentacao)
@@ -100,6 +117,17 @@ public enum TextosChamadaDireta {
     public static let statusExpirada = String(localized: "Expirada", bundle: bundleApresentacao)
     public static let statusCancelada = String(localized: "Cancelada", bundle: bundleApresentacao)
     public static let statusEncerrada = String(localized: "Encerrada", bundle: bundleApresentacao)
+
+    // Chamadas recebidas (profissional). Textos provisórios; a redação final é do Fabrício.
+    public static let recebidasTitulo = String(localized: "Chamadas recebidas", bundle: bundleApresentacao)
+    public static let recebidasVazioTitulo = String(localized: "Nenhuma chamada recebida", bundle: bundleApresentacao)
+    public static let recebidasVazioMensagem = String(localized: "Quando um estabelecimento chamar você direto, a chamada aparece aqui.", bundle: bundleApresentacao)
+    public static let recebidasSemRede = String(localized: "Sem conexão. Verifique sua internet e tente novamente.", bundle: bundleApresentacao)
+    public static let recebidasErro = String(localized: "Não foi possível carregar suas chamadas. Tente novamente.", bundle: bundleApresentacao)
+    public static let recebidasContaSuspensa = String(localized: "Sua conta está suspensa. Enquanto a suspensão durar, não é possível ver as chamadas.", bundle: bundleApresentacao)
+    public static let recebidasDesatualizada = String(localized: "Não foi possível atualizar. A lista de chamadas pode estar desatualizada.", bundle: bundleApresentacao)
+    public static let recebidasCarregarMais = String(localized: "Carregar mais chamadas", bundle: bundleApresentacao)
+    public static let recebidasErroAoCarregarMais = String(localized: "Não foi possível carregar mais chamadas.", bundle: bundleApresentacao)
 
     // I5d: Preferências
     public static let preferenciasTitulo = String(localized: "Preferências de chamadas", bundle: bundleApresentacao)

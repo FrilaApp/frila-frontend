@@ -159,6 +159,40 @@ class TelasDoProfissionalTest {
         rule.onNodeWithText("• ${TextosChamadaProfissional.PENDENCIA_SEM_REGIAO}").performScrollTo().assertIsDisplayed()
     }
 
+    // ---- djhyFA5Z (item 237) ----
+
+    @Test
+    fun preferenciasComAceitoLigadoEListaVaziaDizQueApareceNaBusca() {
+        montarPreferencias(preferencias { copy(aceitaChamadas = true, pendencias = emptyList()) })
+
+        rule.onNodeWithTag("aparece-na-busca").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosChamadaProfissional.APARECE_NA_BUSCA).assertExists()
+        rule.onNodeWithTag("pendencias-busca").assertDoesNotExist()
+    }
+
+    @Test
+    fun preferenciasSemOCampoDePendenciasNaoDizNada() {
+        montarPreferencias(preferencias { copy(aceitaChamadas = true, pendencias = null) })
+
+        rule.onNodeWithTag("aparece-na-busca").assertDoesNotExist()
+        rule.onNodeWithTag("pendencias-busca").assertDoesNotExist()
+    }
+
+    @Test
+    fun preferenciasComPendenciaMostraAPendenciaENaoDizQueAparece() {
+        montarPreferencias(preferencias { copy(aceitaChamadas = true, pendencias = listOf("sem_regiao")) })
+
+        rule.onNodeWithTag("pendencias-busca").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("aparece-na-busca").assertDoesNotExist()
+    }
+
+    @Test
+    fun preferenciasComAChaveDesligadaNaoDizQueAparece() {
+        montarPreferencias(preferencias { copy(aceitaChamadas = false, pendencias = emptyList()) })
+
+        rule.onNodeWithTag("aparece-na-busca").assertDoesNotExist()
+    }
+
     @Test
     fun preferenciasSemAceitoLigadoNaoMostraPendencias() {
         montarPreferencias(preferencias { copy(aceitaChamadas = false, pendencias = listOf("sem_regiao")) })
@@ -285,7 +319,10 @@ class TelasDoProfissionalTest {
         rule.onNodeWithText("Plano Piloto • De 5 a 15 km").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Traga avental").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosChamadaProfissional.REFEICAO_INCLUSA).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(TextosChamadaProfissional.AVISO_SEGURANCA).performScrollTo().assertIsDisplayed()
+        // O texto por extenso, e não a constante: o Frila não processa pagamento (Termos, seção 6), e a tela não pode prometer isso.
+        rule.onNodeWithText(
+            "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor.",
+        ).performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("responder-ate").performScrollTo()
         rule.onNodeWithText("${TextosChamadaProfissional.RESPONDER_ATE} 09:00").assertExists()
     }
@@ -358,6 +395,7 @@ class TelasDoProfissionalTest {
     fun recebidaFolhaDeRecusaListaOsMotivosDoContratoEConfirma() {
         val r = montarRecebida(recebida { copy(mostrarRecusa = true) })
 
+        rule.onNodeWithText("A casa vê o motivo que você escolher.").assertIsDisplayed()
         rule.onNodeWithTag("motivos-recusa").assertIsDisplayed()
         listOf(
             TextosChamadaProfissional.MOTIVO_NENHUM,

@@ -40,7 +40,8 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 5. Marca a confirmação explícita das consequências
         let toggle = app.switches["toggle-confirmar-consequencias"]
         if toggle.waitForExistence(timeout: 5) {
-            toggle.tap()
+            // No SE o meio da linha é texto: o toque vai no interruptor.
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         } else {
             app.descendants(matching: .any)["toggle-confirmar-consequencias"].firstMatch.tap()
         }
@@ -65,6 +66,15 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 8. A exclusão é concluída e o app volta para a tela de entrada
         let campoEmail = app.textFields["entrada-senha-email"]
         XCTAssertTrue(campoEmail.waitForExistence(timeout: 15))
+
+        // A entrada diz que a conta foi excluída, à vista, sem a pessoa rolar.
+        let avisoNaEntrada = app.descendants(matching: .any)["aviso-conta-excluida"].firstMatch
+        XCTAssertTrue(avisoNaEntrada.waitForExistence(timeout: Espera.aparecer), "a entrada diz que a conta foi excluída")
+        XCTAssertTrue(avisoNaEntrada.isHittable)
+        let texto = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS 'Sua conta foi excluída.' AND label CONTAINS 'Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.'"
+        )).firstMatch
+        XCTAssertTrue(texto.exists)
 
         let capturaEntrada = XCTAttachment(screenshot: app.screenshot())
         capturaEntrada.name = "VoltaParaEntrada"
@@ -123,7 +133,7 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 5. Aciona o interruptor de consentimento das consequências
         let toggle = app.switches["toggle-confirmar-consequencias"]
         if toggle.waitForExistence(timeout: 5) {
-            toggle.tap()
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         } else {
             app.descendants(matching: .any)["toggle-confirmar-consequencias"].firstMatch.tap()
         }
@@ -175,7 +185,7 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 5. Aciona o toggle de confirmação de consequências
         let toggle = app.switches["toggle-confirmar-consequencias"]
         if toggle.waitForExistence(timeout: 5) {
-            toggle.tap()
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         } else {
             app.descendants(matching: .any)["toggle-confirmar-consequencias"].firstMatch.tap()
         }
@@ -249,7 +259,7 @@ final class ExclusaoDeContaUITests: XCTestCase {
         // 4. Confirma consequências e executa a exclusão
         let toggle = app.switches["toggle-confirmar-consequencias"]
         if toggle.waitForExistence(timeout: 5) {
-            toggle.tap()
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
         } else {
             app.descendants(matching: .any)["toggle-confirmar-consequencias"].firstMatch.tap()
         }
@@ -427,8 +437,17 @@ final class ExclusaoDeContaUITests: XCTestCase {
     }
 
     private func rolarAte(_ elemento: XCUIElement, em app: XCUIApplication) {
-        for _ in 0..<10 where !elemento.isHittable { app.swipeUp() }
+        // Na tela pequena a rolagem anterior pode ter passado do elemento: aí é voltar.
+        for _ in 0..<10 where !elemento.isHittable {
+            elemento.exists && elemento.frame.minY < 60 ? app.swipeDown(velocity: .slow) : app.swipeUp()
+        }
         XCTAssertTrue(elemento.isHittable, "\(elemento) não ficou tocável")
+        // Com a rolagem ainda parando, o toque só a freia e não chega ao elemento.
+        for _ in 0..<10 {
+            let antes = elemento.frame
+            Thread.sleep(forTimeInterval: 0.5)
+            if elemento.frame == antes { return }
+        }
     }
 
     private func anexar(_ app: XCUIApplication, _ nome: String) {
@@ -437,6 +456,168 @@ final class ExclusaoDeContaUITests: XCTestCase {
         anexo.lifetime = .keepAlways
         add(anexo)
     }
+
+    func testQuemParaNoCadastroConsegueExcluirAContaEVoltaParaAEntrada() {
+        let app = abrirCadastroDeConta()
+
+        // Fica depois do aceite dos Termos, abaixo da dobra: o rodapé ancorado cobre o fim da tela.
+        app.swipeUp()
+        anexarCaptura("CadastroComExcluirConta", de: app)
+        app.buttons["cadastro-excluir-conta"].tap()
+
+        excluirEVoltarParaAEntrada(app)
+    }
+
+    func testQuemParaNaCriacaoDoPerfilConsegueExcluirAContaPelaSaida() {
+        let app = abrirCadastroDeConta()
+
+        let nome = app.textFields["cadastro-nome"]
+        nome.tap()
+        nome.digitarEEsperar("Profissional que desistiu")
+        fecharTecladoSeVisivel(app: app)
+        let nascimento = app.textFields["cadastro-nascimento"]
+        if !nascimento.isHittable {
+            app.swipeUp()
+        }
+        nascimento.tap()
+        nascimento.digitarEEsperar("15/05/1995", esperado: "15/05/1995")
+        fecharTecladoSeVisivel(app: app)
+        app.swipeUp()
+        tocarFechandoTeclado(app.buttons["cadastro-termos"], em: app)
+        tocarFechandoTeclado(app.buttons["cadastro-continuar"], em: app)
+
+        let sair = app.buttons["criacao-perfil-sair"]
+        XCTAssertTrue(sair.waitForExistence(timeout: 15), "deve abrir a criação do perfil profissional")
+        sair.tap()
+        let excluir = app.buttons["cadastro-excluir-conta"]
+        XCTAssertTrue(excluir.waitForExistence(timeout: Espera.aparecer))
+        anexarCaptura("SaidaDaCriacaoDoPerfil", de: app)
+        excluir.tap()
+
+        excluirEVoltarParaAEntrada(app)
+    }
+
+    /// Entra com um e-mail sem cadastro e para na tela em que a conta é criada.
+    private func abrirCadastroDeConta() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ENTRADA", "-FRILA_SCENARIO", "primeiro-acesso"]
+        AjudanteDeLancamentoUITests.preparar(app)
+        app.launch()
+
+        abrirCriarContaPelaEntrada(app)
+        let email = app.textFields["entrada-email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        email.digitarEEsperar("desistiu@frila.app")
+        tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
+        let codigo = app.textFields["Código de acesso"]
+        XCTAssertTrue(codigo.waitForExistence(timeout: 10))
+        codigo.tap()
+        codigo.typeText("123456")
+        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
+            app.buttons["codigo-entrar"].tap()
+        }
+        definirSenhaObrigatoria(app)
+        XCTAssertTrue(app.textFields["cadastro-nome"].waitForExistence(timeout: 10))
+        return app
+    }
+
+    private func excluirEVoltarParaAEntrada(_ app: XCUIApplication) {
+        let toggle = app.switches["toggle-confirmar-consequencias"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: Espera.aparecer))
+        toggle.tap()
+        let definitivo = app.buttons["botao-excluir-conta-definitivo"]
+        let habilitado = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: definitivo)
+        XCTAssertEqual(XCTWaiter.wait(for: [habilitado], timeout: Espera.aparecer), .completed)
+        if !definitivo.isHittable {
+            app.swipeUp()
+        }
+        definitivo.tap()
+        confirmarExclusaoNoDialogo(no: app)
+
+        XCTAssertTrue(app.textFields["entrada-senha-email"].waitForExistence(timeout: 15))
+    }
+
+    private func fecharTecladoSeVisivel(app: XCUIApplication) {
+        if fecharTecladoPeloOk(app) { return }
+        if app.keyboards.element.exists {
+            let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+            let fim = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            inicio.press(forDuration: 0.05, thenDragTo: fim)
+        }
+    }
+
+    private func anexarCaptura(_ nome: String, de app: XCUIApplication) {
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = nome
+        captura.lifetime = .keepAlways
+        add(captura)
+    }
+
+    /// A janela da Apple só pode ser pedida com a folha de confirmação já fechada: o dublê de teste falha se não.
+    func testAAppleSoEPedidaDepoisDeAFolhaDeConfirmacaoFechar() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ABRIR_EXCLUSAO_CONTA", "-FRILA_CONTA_COM_APPLE", "-FRILA_APPLE_DE_TESTE"]
+        app.launch()
+
+        let toggle = app.switches["toggle-confirmar-consequencias"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: Espera.aparecer))
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        let excluir = app.buttons["botao-excluir-conta-definitivo"]
+        let habilitado = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: excluir)
+        XCTAssertEqual(XCTWaiter.wait(for: [habilitado], timeout: Espera.aparecer), .completed)
+        excluir.tap()
+        confirmarExclusaoNoDialogo(no: app)
+
+        XCTAssertFalse(app.descendants(matching: .any)["aviso-erro-exclusao"].waitForExistence(timeout: 5),
+                       "A Apple foi pedida com a folha ainda na frente")
+        XCTAssertFalse(excluir.isEnabled, "A exclusão deve ter sido concluída")
+    }
+
+    /// Fechada a janela da Apple, o aviso aparece à vista, sem a pessoa rolar, e o botão principal diz "Tentar de novo".
+    private func avisoDaAppleFicaVisivel(letraMaxima: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ABRIR_EXCLUSAO_CONTA", "-FRILA_CONTA_COM_APPLE", "-FRILA_APPLE_DE_TESTE_FECHADA"]
+            + (letraMaxima ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
+        app.launch()
+
+        let toggle = app.switches["toggle-confirmar-consequencias"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: Espera.aparecer))
+        rolarAte(toggle, em: app)
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        let excluir = app.buttons["botao-excluir-conta-definitivo"]
+        rolarAte(excluir, em: app)
+        XCTAssertEqual(excluir.label, "Excluir minha conta definitivamente")
+        excluir.tap()
+        confirmarExclusaoNoDialogo(no: app)
+
+        let aviso = app.descendants(matching: .any)["aviso-erro-exclusao"].firstMatch
+        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
+        let janela = app.windows.firstMatch.frame
+        let barra = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : janela.minY
+        // Na letra comum o aviso fica inteiro na tela e termina antes dos dois botões, em qualquer altura de aparelho:
+        // em tela alta a rolagem acaba antes de levá-lo para cima. Na letra máxima ele é maior que a tela: vale o começo.
+        let semApple = app.buttons["botao-excluir-mesmo-assim"]
+        let aVista = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                let quadro = aviso.frame
+                guard quadro.minY >= barra - 1 else { return false }
+                if letraMaxima { return quadro.minY < janela.midY + janela.height * 0.1 }
+                guard excluir.exists, semApple.exists else { return false }
+                return quadro.maxY <= janela.maxY && quadro.maxY <= min(excluir.frame.minY, semApple.frame.minY)
+            },
+            object: aviso
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [aVista], timeout: 5), .completed,
+                       "o aviso fica à vista, antes dos botões: \(aviso.frame), botões \(excluir.frame) e \(semApple.frame), em \(janela)")
+        anexarCaptura(letraMaxima ? "exclusao-aviso-apple-ax5" : "exclusao-aviso-apple", de: app)
+
+        XCTAssertEqual(excluir.label, "Tentar de novo")
+        XCTAssertTrue(app.buttons["botao-excluir-mesmo-assim"].exists)
+    }
+
+    func testAvisoDaAppleFicaVisivel() { avisoDaAppleFicaVisivel(letraMaxima: false) }
+    func testAvisoDaAppleFicaVisivelComALetraMaxima() { avisoDaAppleFicaVisivel(letraMaxima: true) }
 
     private func confirmarExclusaoNoDialogo(no app: XCUIApplication) {
         let botaoConfirmar = app.buttons.matching(identifier: "botao-confirmar-exclusao-dialogo").firstMatch

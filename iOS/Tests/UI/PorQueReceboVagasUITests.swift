@@ -30,6 +30,54 @@ final class PorQueReceboVagasUITests: XCTestCase {
         for _ in 0..<8 where !elemento.isHittable { app.swipeUp() }
     }
 
+    private func guardarCaptura(_ nome: String) {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        let anexo = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        anexo.name = nome
+        anexo.lifetime = .keepAlways
+        add(anexo)
+    }
+
+    func testSairDaEquipePedeConfirmacaoEACasaSome() {
+        let app = abrirFolha(argumentos: ["-FRILA_MODO_CLARO", "-FRILA_SEM_ANIMACOES"])
+        let sair = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sair-da-equipe-")).firstMatch
+        XCTAssertTrue(sair.waitForExistence(timeout: 5), "cada casa da equipe tem o botão de sair")
+        rolarAte(sair, em: app)
+        XCTAssertEqual(sair.label, "Sair da equipe de Bistrô Ipê")
+        XCTAssertGreaterThanOrEqual(sair.frame.height, 44)
+
+        sair.tap()
+        let alerta = app.alerts["Sair da equipe de Bistrô Ipê?"]
+        XCTAssertTrue(alerta.waitForExistence(timeout: 5), "sair pede confirmação")
+        guardarCaptura("equipe-confirmar-saida")
+        alerta.buttons["Cancelar"].tap()
+        XCTAssertTrue(app.staticTexts["Bistrô Ipê"].exists, "cancelar não muda nada")
+
+        sair.tap()
+        app.alerts.buttons["Sair da equipe"].firstMatch.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["aviso-da-equipe"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Bistrô Ipê"].exists, "a casa some da lista")
+        XCTAssertFalse(sair.exists)
+        rolarAte(app.descendants(matching: .any)["criterios-frequencia"], em: app)
+        guardarCaptura("equipe-depois-de-sair")
+    }
+
+    func testSairDaEquipeEmAX5() {
+        let app = abrirFolha(argumentos: ["-FRILA_MODO_CLARO", "-FRILA_SEM_ANIMACOES",
+                                          "-UIPreferredContentSizeCategoryName", Self.ax5])
+        let sair = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sair-da-equipe-")).firstMatch
+        for _ in 0..<20 where !(sair.exists && sair.isHittable && sair.frame.maxY < app.windows.firstMatch.frame.height - 40) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(sair.isHittable, "em AX5 o botão continua alcançável")
+        XCTAssertGreaterThanOrEqual(sair.frame.height, 44)
+        guardarCaptura("equipe-ax5")
+        sair.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        guardarCaptura("equipe-ax5-confirmar")
+    }
+
     func testMostraCriteriosReaisEContestaComProtocolo() {
         let app = abrirFolha()
 
@@ -52,7 +100,7 @@ final class PorQueReceboVagasUITests: XCTestCase {
         let equipes = app.descendants(matching: .any)["criterios-equipes"]
         rolarAte(equipes, em: app)
         XCTAssertTrue(equipes.exists)
-        XCTAssertTrue(equipes.label.contains("Bistrô Ipê"), "a equipe de confiança deve aparecer: \(equipes.label)")
+        XCTAssertTrue(app.staticTexts["Bistrô Ipê"].exists, "a equipe de confiança deve aparecer")
 
         // 2. Contestar pede o relato e mostra o protocolo com o prazo (critério 2)
         let contestar = app.buttons["botao-contestar-despacho"]

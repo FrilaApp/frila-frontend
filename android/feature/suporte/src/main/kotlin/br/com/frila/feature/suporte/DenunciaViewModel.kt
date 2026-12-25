@@ -22,11 +22,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** O relato mínimo vale no contrato: `relato` com menos de 10 caracteres recebe `422 campo_invalido`. */
+/**
+ * O relato mínimo vale no contrato: `relato` com menos de 10 caracteres recebe `422 campo_invalido`. O servidor conta caracteres
+ * (`char_length` depois de `btrim`), não unidades UTF-16: um emoji vale 1.
+ */
 const val RELATO_MINIMO_CARACTERES = 10
 
 data class EstadoDenuncia(
-    val motivo: MotivoDenuncia = MotivoDenuncia.ASSEDIO,
+    /** Nulo até a pessoa escolher: um motivo já marcado sairia errado de quem não reparou nele. */
+    val motivo: MotivoDenuncia? = null,
     val relato: String = "",
     /** CD-RF12: a denúncia é sobre a foto de perfil que a tela mostrou (`midia_id`), não sobre o perfil. */
     val sobreAFoto: Boolean = false,
@@ -38,8 +42,8 @@ data class EstadoDenuncia(
     val bloqueado: Boolean = false,
     val erroBloqueio: String? = null,
 ) {
-    val relatoValido: Boolean get() = relato.trim().length >= RELATO_MINIMO_CARACTERES
-    val podeEnviar: Boolean get() = relatoValido && !enviando && protocolo == null
+    val relatoValido: Boolean get() = relato.trim().let { it.codePointCount(0, it.length) } >= RELATO_MINIMO_CARACTERES
+    val podeEnviar: Boolean get() = motivo != null && relatoValido && !enviando && protocolo == null
 }
 
 /**
@@ -58,7 +62,7 @@ data class EstadoDenuncia(
  * `escopo`: mesma razão do `PerfilViewModel` (teste injeta um escopo próprio).
  */
 class DenunciaViewModel(
-    private val alvoTipo: TipoDeAlvo,
+    val alvoTipo: TipoDeAlvo,
     private val alvoId: String,
     private val denunciar: suspend (DenunciarDto) -> ProtocoloDto,
     private val bloquear: suspend (alvoTipo: String, alvoId: String) -> BloqueioDto,
@@ -86,7 +90,7 @@ class DenunciaViewModel(
     val podeDenunciarFoto: Boolean get() = fotoId != null
 
     fun escolherMotivo(motivo: MotivoDenuncia) {
-        _estado.update { if (it.enviando || it.protocolo != null) it else it.copy(motivo = motivo) }
+        _estado.update { if (it.enviando || it.protocolo != null) it else it.copy(motivo = motivo, erroDenuncia = null) }
     }
 
     fun marcarSobreAFoto(sobreAFoto: Boolean) {
@@ -104,11 +108,15 @@ class DenunciaViewModel(
     fun enviarDenuncia(): Job {
         val atual = _estado.value
         if (atual.enviando || atual.protocolo != null) return escopoDeTrabalho.launch { }
+        if (atual.motivo == null) {
+            _estado.update { it.copy(erroDenuncia = TextosSuporte.MOTIVO_OBRIGATORIO) }
+            return escopoDeTrabalho.launch { }
+        }
         if (!atual.relatoValido) {
             _estado.update { it.copy(erroDenuncia = TextosSuporte.RELATO_MINIMO) }
             return escopoDeTrabalho.launch { }
         }
-        val corpo = corpoDe(atual)
+        val corpo = corpoDe(atual, atual.motivo)
         _estado.update { it.copy(enviando = true, erroDenuncia = null) }
         return escopoDeTrabalho.launch {
             try {
@@ -126,11 +134,11 @@ class DenunciaViewModel(
         }
     }
 
-    private fun corpoDe(atual: EstadoDenuncia): DenunciarDto {
+    private fun corpoDe(atual: EstadoDenuncia, motivo: MotivoDenuncia): DenunciarDto {
         val relato = atual.relato.trim()
         val midiaId = if (atual.sobreAFoto) fotoId else null
         val anterior = tentativa
-        val mesmoCorpo = anterior != null && anterior.motivo == atual.motivo.chave && anterior.relato == relato &&
+        val mesmoCorpo = anterior != null && anterior.motivo == motivo.chave && anterior.relato == relato &&
             anterior.midiaId == midiaId
         val chave = if (anterior != null && mesmoCorpo) {
             anterior.chave
@@ -141,7 +149,7 @@ class DenunciaViewModel(
             alvoTipo = alvoTipo.chave,
             alvoId = alvoId,
             turnoId = turnoId,
-            motivo = atual.motivo.chave,
+            motivo = motivo.chave,
             relato = relato,
             chave = chave,
             chamadaId = chamadaId,

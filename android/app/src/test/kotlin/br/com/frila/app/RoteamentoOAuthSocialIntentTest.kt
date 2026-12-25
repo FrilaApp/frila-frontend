@@ -3,12 +3,17 @@ package br.com.frila.app
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import br.com.frila.core.notificacoes.RegistradorDeDispositivo
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ProvedorSocial
 import br.com.frila.core.rede.SegurancaOAuthSocial
 import br.com.frila.core.rede.ServicoAutenticacao
+import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.seguranca.ArmazenamentoDeSessaoEmMemoria
+import br.com.frila.core.seguranca.ArmazenamentoOAuthPendente
+import br.com.frila.core.seguranca.ArmazenamentoOAuthPendenteEmMemoria
 import br.com.frila.feature.entrada.senha.EntradaComSenhaViewModel
+import io.mockk.mockk
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
@@ -19,11 +24,17 @@ import io.ktor.http.headersOf
 import java.net.URI
 import java.net.URLDecoder
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -36,15 +47,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.stopKoin
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+// Robolectric rodando contra SDK 36 exige JDK 21; o projeto e a CI seguem em JDK 17 (paridade com os demais testes do :app).
+@Config(sdk = [35], application = Application::class)
 class RoteamentoOAuthSocialIntentTest {
+
+    private val escoposDeTrabalho = mutableListOf<CoroutineScope>()
+
+    private fun novoEscopoDeTrabalho(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).also(escoposDeTrabalho::add)
 
     @After
     fun depois() {
+        runBlocking {
+            escoposDeTrabalho.forEach { escopo ->
+                escopo.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+            }
+            escoposDeTrabalho.clear()
+        }
         runCatching { stopKoin() }
     }
 
@@ -105,7 +130,7 @@ class RoteamentoOAuthSocialIntentTest {
         val vm = EntradaComSenhaViewModel(
             servicoAutenticacao = ServicoAutenticacao(ClienteSupabase("https://dev.supabase.co", "anon", engine = engine)),
             armazenamentoDeSessao = armazenamento,
-            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            escopo = novoEscopoDeTrabalho(),
             mostrarLoginSocial = true,
         )
         val canalCallback = MutableStateFlow<String?>(null)
@@ -162,7 +187,7 @@ class RoteamentoOAuthSocialIntentTest {
         val vmAntes = EntradaComSenhaViewModel(
             servicoAutenticacao = servicoAuth,
             armazenamentoDeSessao = armazenamentoSessao,
-            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            escopo = novoEscopoDeTrabalho(),
             mostrarLoginSocial = true,
             armazenamentoOAuthPendente = armazenamentoOAuth,
         )
@@ -181,7 +206,7 @@ class RoteamentoOAuthSocialIntentTest {
         val vmNovoProcesso = EntradaComSenhaViewModel(
             servicoAutenticacao = servicoAuth,
             armazenamentoDeSessao = armazenamentoSessao,
-            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            escopo = novoEscopoDeTrabalho(),
             mostrarLoginSocial = true,
             armazenamentoOAuthPendente = armazenamentoOAuth,
         )
@@ -207,29 +232,12 @@ class RoteamentoOAuthSocialIntentTest {
         assertNotNull(extrairCallbackOAuthSocialDoIntent(customDev, permitirCustomSchemeDev = true))
 
         // Fluxo completo com urlCallbackOAuth = URL_CALLBACK_APP_LINK e permitirCustomSchemeDev = false
-        val engine = MockEngine { request ->
-            val corpo = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
-            val json = Json.parseToJsonElement(corpo).jsonObject
-            if (json["fluxo"]?.jsonPrimitive?.content == "iniciar_pkce") {
-                respond(
-                    content = """{"transacao_id":"tx-applink-1","url_autorizacao":"https://accounts.google.com/o/oauth2/v2/auth?redirect_to=${json["redirect_to"]?.jsonPrimitive?.content}","expira_em":"2099-01-01T00:00:00Z"}""",
-                    status = HttpStatusCode.OK,
-                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                )
-            } else {
-                respond(
-                    content = """{"sessao":{"access_token":"${fakeJwt("applink@frila.test")}","refresh_token":"ref-al","token_type":"bearer","expires_in":3600},"provedor":"google","precisa_definir_senha":false}""",
-                    status = HttpStatusCode.OK,
-                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                )
-            }
-        }
-        val servicoAuth = ServicoAutenticacao(ClienteSupabase("https://supabase.test", "sb_publishable_teste", engine = engine))
+        val servicoAuth = servicoOAuthDeTeste()
         val armazenamentoSessao = ArmazenamentoDeSessaoEmMemoria()
         val vm = EntradaComSenhaViewModel(
             servicoAutenticacao = servicoAuth,
             armazenamentoDeSessao = armazenamentoSessao,
-            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            escopo = novoEscopoDeTrabalho(),
             mostrarLoginSocial = true,
             urlCallbackOAuth = SegurancaOAuthSocial.URL_CALLBACK_APP_LINK,
             permitirCustomSchemeDev = false,
@@ -253,5 +261,127 @@ class RoteamentoOAuthSocialIntentTest {
         vm.aoReceberCallbackOAuth(retorno!!)?.join()
         assertTrue(vm.estado.value.autenticado)
         assertEquals("applink@frila.test", armazenamentoSessao.obterSessao()?.email)
+    }
+
+    private fun servicoOAuthDeTeste(aoRequisitar: () -> Unit = {}): ServicoAutenticacao {
+        val engine = MockEngine { request ->
+            aoRequisitar()
+            val corpo = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            val json = Json.parseToJsonElement(corpo).jsonObject
+            if (json["fluxo"]?.jsonPrimitive?.content == "iniciar_pkce") {
+                respond(
+                    content = """{"transacao_id":"tx-applink-1","url_autorizacao":"https://accounts.google.com/o/oauth2/v2/auth?redirect_to=${json["redirect_to"]?.jsonPrimitive?.content}","expira_em":"2099-01-01T00:00:00Z"}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            } else {
+                respond(
+                    content = """{"sessao":{"access_token":"${fakeJwt("applink@frila.test")}","refresh_token":"ref-al","token_type":"bearer","expires_in":3600},"provedor":"google","precisa_definir_senha":false}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            }
+        }
+        val servicoAuth = ServicoAutenticacao(ClienteSupabase("https://supabase.test", "sb_publishable_teste", engine = engine))
+        return servicoAuth
+    }
+
+    @Test
+    fun `opt-in de release liga Google sem habilitar Apple no ViewModel do Koin`() {
+        val botoes = botoesSociais(debug = false, optInRelease = true)
+        assertTrue(botoes.mostrarGoogle)
+        assertFalse(botoes.mostrarApple)
+        val aplicacao = koinApplication {
+            modules(moduloFeaturesCom(botoes), module {
+                single { servicoOAuthDeTeste { error("Não deveria chamar a rede") } }
+                single<ArmazenamentoDeSessao> { ArmazenamentoDeSessaoEmMemoria() }
+                single<ArmazenamentoOAuthPendente> { ArmazenamentoOAuthPendenteEmMemoria() }
+            })
+        }
+        try {
+            val vm = aplicacao.koin.get<EntradaComSenhaViewModel>()
+            assertTrue(vm.estado.value.mostrarLoginSocial)
+            assertFalse(vm.estado.value.mostrarApple)
+            assertNull(vm.iniciarEntradaSocial(ProvedorSocial.APPLE) {})
+        } finally {
+            aplicacao.close()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a variante real liga o OAuth conforme o BuildConfig e escolhe o callback do ambiente`() = runBlocking {
+        // O job de PR roda sem opt-in. A validação local com opt-in informa a expectativa
+        // separadamente para que o teste falhe se o Gradle gerar false por engano.
+        val optInEsperado = System.getenv("FRILA_TESTE_LOGIN_SOCIAL_RELEASE_ESPERADO")
+            ?.toBooleanStrict() ?: false
+        assertEquals(!BuildConfig.DEBUG && optInEsperado, BuildConfig.LOGIN_SOCIAL_RELEASE_ATIVO)
+        val habilitado = BuildConfig.DEBUG || optInEsperado
+
+        val sessao = ArmazenamentoDeSessaoEmMemoria()
+        val pendencia = ArmazenamentoOAuthPendenteEmMemoria()
+        val requisicoes = AtomicInteger()
+        val servico = servicoOAuthDeTeste { requisicoes.incrementAndGet() }
+        val aplicacao = koinApplication {
+            modules(moduloFeatures, module {
+                single { servico }
+                single<ArmazenamentoDeSessao> { sessao }
+                single<ArmazenamentoOAuthPendente> { pendencia }
+                single { mockk<RegistradorDeDispositivo>(relaxed = true) }
+            })
+        }
+
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val vm = aplicacao.koin.get<EntradaComSenhaViewModel>()
+            assertEquals(habilitado, vm.estado.value.mostrarLoginSocial)
+            assertEquals(BuildConfig.DEBUG, vm.estado.value.mostrarApple)
+            if (!BuildConfig.DEBUG) {
+                assertNull(vm.iniciarEntradaSocial(ProvedorSocial.APPLE) {})
+                assertEquals(0, requisicoes.get())
+            }
+
+            val appLink = Intent(Intent.ACTION_VIEW, Uri.parse("https://frilabr.com/app/auth/callback?code=fixture&tx=fixture"))
+            val custom = Intent(Intent.ACTION_VIEW, Uri.parse("frila-auth://auth/callback?code=fixture&tx=fixture"))
+            assertNotNull(extrairCallbackOAuthSocialDoIntent(appLink))
+            assertEquals(BuildConfig.DEBUG, extrairCallbackOAuthSocialDoIntent(custom) != null)
+            assertNull(extrairCallbackOAuthSocialDoIntent(Intent(Intent.ACTION_VIEW, Uri.parse("http://frilabr.com/app/auth/callback?code=fixture&tx=fixture"))))
+
+            var urlAberta: String? = null
+            val inicio = vm.iniciarEntradaSocial(ProvedorSocial.GOOGLE) { urlAberta = it }
+            if (!habilitado) {
+                assertNull(inicio)
+                assertEquals(0, requisicoes.get())
+                assertNull(pendencia.obter())
+                assertNull(urlAberta)
+                assertFalse(vm.estado.value.autenticado)
+                return@runBlocking
+            }
+
+            assertNotNull(inicio)
+            inicio!!.join()
+            val redirect = extrairParam(checkNotNull(urlAberta), "redirect_to")!!
+            val callback = if (BuildConfig.DEBUG) "frila-auth://auth/callback" else "https://frilabr.com/app/auth/callback"
+            assertTrue(redirect.startsWith("$callback?tx="))
+            val tx = extrairParam(redirect, "tx")!!
+
+            if (!BuildConfig.DEBUG) {
+                val forjado = "frila-auth://auth/callback?code=cod-forjado&tx=$tx"
+                assertNull(extrairCallbackOAuthSocialDoIntent(Intent(Intent.ACTION_VIEW, Uri.parse(forjado))))
+                assertNull(vm.aoReceberCallbackOAuth(forjado))
+                assertEquals(1, requisicoes.get())
+                assertNotNull(pendencia.obter())
+            }
+
+            val retorno = Intent(Intent.ACTION_VIEW, Uri.parse("$callback?code=cod-valido&tx=$tx"))
+            vm.aoReceberCallbackOAuth(checkNotNull(extrairCallbackOAuthSocialDoIntent(retorno)))?.join()
+            assertEquals(2, requisicoes.get())
+            assertTrue(vm.estado.value.autenticado)
+            assertEquals("applink@frila.test", sessao.obterSessao()?.email)
+            assertNull(pendencia.obter())
+        } finally {
+            aplicacao.close()
+            Dispatchers.resetMain()
+        }
     }
 }

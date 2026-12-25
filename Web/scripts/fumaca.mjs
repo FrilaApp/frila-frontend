@@ -78,6 +78,12 @@ try {
   const entrar = await fetch(`${BASE}/app/entrar`);
   const htmlDoEntrar = await entrar.text();
   confere("GET /app/entrar mostra o formulário e não vai para buscador", entrar.status === 200 && htmlDoEntrar.includes('name="email"') && htmlDoEntrar.includes('content="noindex"'));
+  const retorno = await fetch(`${BASE}/app/auth/callback?code=fixture-do-codigo&tx=fixture-da-transacao`, { redirect: "manual" });
+  const retornoHtml = await retorno.text();
+  confere("callback do Android responde no Worker sem repassar parâmetros", retorno.status === 200 &&
+    retornoHtml.includes('href="/app/entrar"') && !retornoHtml.includes("fixture-") && !retorno.headers.has("location"));
+  confere("callback do Android exclui cache, referência e indexação", retorno.headers.get("cache-control") === "no-store" &&
+    retorno.headers.get("referrer-policy") === "no-referrer" && retorno.headers.get("x-robots-tag") === "noindex, nofollow");
   const forjado = await fetch(`${BASE}/app/entrar`, { method: "POST", redirect: "manual", headers: { Origin: "https://outro.example" }, body: new URLSearchParams({ email: "a@b.co", intencao: "pedir" }) });
   confere("envio vindo de outro site é recusado (403)", forjado.status === 403, String(forjado.status));
   const semOrigem = await fetch(`${BASE}/app/sair`, { method: "POST", redirect: "manual" });
@@ -92,7 +98,7 @@ try {
   const cadastroSemSessao = await fetch(`${BASE}/app/cadastro`, { redirect: "manual" });
   confere("cadastro sem sessão manda entrar", cadastroSemSessao.status === 302 && (cadastroSemSessao.headers.get("location") ?? "").endsWith("/app/entrar"));
   const aceiteSemSessao = await fetch(`${BASE}/app/aceitar-termos`, { method: "POST", redirect: "manual", headers: { Origin: BASE } });
-  confere("aceite dos termos sem sessão manda entrar", aceiteSemSessao.status === 302 && (aceiteSemSessao.headers.get("location") ?? "").endsWith("/app/entrar"));
+  confere("aceite dos termos sem sessão manda entrar e diz que o envio não foi feito", aceiteSemSessao.status === 302 && (aceiteSemSessao.headers.get("location") ?? "").endsWith("/app/entrar?sessao=envio"));
   const semCookie = await fetch(`${BASE}/app/`);
   confere("sem sessão, a página não grava cookie nenhum", semCookie.headers.getSetCookie().length === 0);
 
@@ -142,6 +148,33 @@ try {
     (estatico?.headers.get("cache-control") ?? "").includes("immutable"),
     String(estatico?.headers.get("cache-control")),
   );
+
+  // Volta direta do Google (variáveis do ambiente de teste): o POST de outro site tem de atravessar o porteiro, o React
+  // Router e a rota até ser recusado pela própria rota (303). 403 seria o porteiro; 400, o React Router; 500, um erro.
+  const state = "s".repeat(43);
+  const voltaDoGoogle = async (caminho, corpo) => {
+    const resposta = await fetch(`${BASE}${caminho}`, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        Origin: "https://accounts.google.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: `__Host-frila-google-direto=${state}.${"n".repeat(43)}`,
+      },
+      body: corpo,
+    });
+    return `${resposta.status} ${resposta.headers.get("location") ?? ""} ${/__Host-frila-google-direto=;/.test(resposta.headers.get("set-cookie") ?? "") ? "apagou" : "manteve"}`;
+  };
+  for (const [nome, corpo, esperado] of [
+    ["cancelamento com o state certo volta com a mensagem e encerra", `state=${state}&error=access_denied`, "303 /app/entrar?erro=google_cancelado apagou"],
+    ["state errado é recusado sem apagar a transação", "state=outro&error=access_denied", "303 /app/entrar?erro=google_recusado manteve"],
+    ["corpo acima do limite é recusado", `state=${state}&error=access_denied&x=${"a".repeat(200_000)}`, "303 /app/entrar?erro=google_recusado manteve"],
+  ]) {
+    const veio = await voltaDoGoogle("/app/entrar/google/retorno", corpo);
+    confere(`volta do Google: ${nome}`, veio === esperado, veio);
+  }
+  const outraRota = await voltaDoGoogle("/app/entrar", "email=x");
+  confere("POST de outro site em outra rota continua barrado", outraRota.startsWith("403"), outraRota);
 } catch (erro) {
   confere("teste de fumaça rodou até o fim", false, String(erro));
 } finally {

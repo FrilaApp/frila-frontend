@@ -51,6 +51,7 @@ import br.com.frila.core.designsystem.componentes.EstiloDoSelo
 import br.com.frila.core.designsystem.componentes.FrilaBarraDeTopo
 import br.com.frila.core.designsystem.componentes.FrilaBottomSheet
 import br.com.frila.core.designsystem.componentes.FrilaLinhaDeDado
+import br.com.frila.core.designsystem.componentes.LinkFrila
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.SeloDeStatus
@@ -76,6 +77,8 @@ data class AcoesCandidatosDaVaga(
     val aoVoltar: () -> Unit = {},
     /** Denunciar quem se candidatou (id do perfil público no [PerfilPublicoDto]). `null` esconde a ação. */
     val aoDenunciar: ((PerfilPublicoDto) -> Unit)? = null,
+    /** "Ver perfil público" de quem se candidatou, com o id do profissional (como o iOS). `null` esconde o link. */
+    val aoVerPerfil: ((profissionalId: String) -> Unit)? = null,
 )
 
 /**
@@ -90,6 +93,7 @@ fun TelaCandidatosDaVaga(
     modifier: Modifier = Modifier,
     carregarFoto: suspend (String) -> ImageBitmap? = { null },
     aoDenunciar: ((PerfilPublicoDto) -> Unit)? = null,
+    aoVerPerfil: ((profissionalId: String) -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
     LaunchedEffect(viewModel) { viewModel.carregar() }
@@ -103,6 +107,7 @@ fun TelaCandidatosDaVaga(
             aoConfirmarEscolha = { viewModel.confirmarEscolha() },
             aoVoltar = aoVoltar,
             aoDenunciar = aoDenunciar,
+            aoVerPerfil = aoVerPerfil,
         ),
         carregarFoto = carregarFoto,
         modifier = modifier,
@@ -128,7 +133,7 @@ fun ConteudoCandidatosDaVaga(
     val cores = FrilaTema.cores
     val mensagemDaAcao = estado.falha?.let(::mensagemDaFalha)
         ?: estado.resultado?.let { resultado ->
-            (if (resultado.vagaPreenchida) TextosCandidatosDaVaga.CONFIRMADO_E_VAGA_PREENCHIDA else TextosCandidatosDaVaga.CONFIRMADO)
+            (if (resultado.avisouOutros) TextosCandidatosDaVaga.CONFIRMADO_E_VAGA_PREENCHIDA else TextosCandidatosDaVaga.CONFIRMADO)
                 .format(resultado.nome)
         }
     Scaffold(
@@ -176,12 +181,19 @@ fun ConteudoCandidatosDaVaga(
                         )
                     }
                     EstadoDosCandidatos.Vazio -> {
-                        item { Avisos(estado) }
-                        item {
-                            EstadoVazio(
-                                titulo = TextosCandidatosDaVaga.VAZIO_TITULO,
-                                mensagem = TextosCandidatosDaVaga.VAZIO_MENSAGEM,
-                            )
+                        // A lista também esvazia quando a casa confirma o último ou quando a escolha falha e o candidato sai:
+                        // o resultado ou a falha no rodapé diz o que aconteceu. Quando não há mais escolha, os avisos também saem.
+                        val semEscolha = estado.resultado?.vagaPreenchida == true ||
+                            estado.falha is FalhaDaEscolha.PosicaoJaPreenchida ||
+                            estado.falha is FalhaDaEscolha.SelecaoEncerrada
+                        if (!semEscolha) item { Avisos(estado) }
+                        if (estado.resultado == null && estado.falha == null) {
+                            item {
+                                EstadoVazio(
+                                    titulo = TextosCandidatosDaVaga.VAZIO_TITULO,
+                                    mensagem = TextosCandidatosDaVaga.VAZIO_MENSAGEM,
+                                )
+                            }
                         }
                     }
                     is EstadoDosCandidatos.Carregados -> {
@@ -193,6 +205,7 @@ fun ConteudoCandidatosDaVaga(
                                 podeEscolher = estado.escolhendo == null,
                                 aoEscolher = { acoes.aoPedirEscolha(candidato) },
                                 aoDenunciar = acoes.aoDenunciar?.let { denunciar -> { denunciar(candidato.profissional) } },
+                                aoVerPerfil = acoes.aoVerPerfil?.let { ver -> { ver(candidato.profissional.id) } },
                                 carregarFoto = carregarFoto,
                             )
                         }
@@ -216,7 +229,7 @@ fun ConteudoCandidatosDaVaga(
                 verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
             ) {
                 Text(
-                    text = if (estado.ultimaPosicao) {
+                    text = if (estado.ultimaPosicao && estado.candidatos.any { it.candidaturaId != candidato.candidaturaId }) {
                         TextosCandidatosDaVaga.AVISO_DA_ULTIMA_POSICAO.format(nome)
                     } else {
                         TextosCandidatosDaVaga.AVISO_DA_ESCOLHA.format(nome)
@@ -282,6 +295,7 @@ private fun CartaoDoCandidato(
     aoEscolher: () -> Unit,
     aoDenunciar: (() -> Unit)?,
     carregarFoto: suspend (String) -> ImageBitmap?,
+    aoVerPerfil: (() -> Unit)? = null,
 ) {
     val perfil = candidato.profissional
     val cores = FrilaTema.cores
@@ -312,6 +326,16 @@ private fun CartaoDoCandidato(
                 }
                 FrilaLinhaDeDado(icone = Icons.Filled.Star, valor = textoDaReputacao(candidato))
             }
+            PerfilRicoDoCandidato(perfil = perfil, candidaturaId = candidato.candidaturaId)
+            if (aoVerPerfil != null) {
+                LinkFrila(
+                    texto = TextosCandidatosDaVaga.VER_PERFIL,
+                    aoClicar = aoVerPerfil,
+                    modifier = Modifier
+                        .testTag("perfil-do-candidato-${candidato.candidaturaId}")
+                        .semantics { contentDescription = TextosCandidatosDaVaga.VER_PERFIL_DE.format(perfil.nome) },
+                )
+            }
             BotaoSecundario(
                 texto = if (escolhendoEste) TextosCandidatosDaVaga.ESCOLHENDO else TextosCandidatosDaVaga.ESCOLHER,
                 aoClicar = aoEscolher,
@@ -333,7 +357,7 @@ private fun CartaoDoCandidato(
 
 private fun textoDaReputacao(candidato: CandidatoDto): String {
     val reputacao = candidato.profissional.reputacao
-    if (reputacao.total == 0) return TextosCandidatosDaVaga.SEM_AVALIACOES
+    if (reputacao.total <= 0) return TextosCandidatosDaVaga.SEM_HISTORICO
     val avaliacoes = TextosCandidatosDaVaga.AVALIACOES.format(reputacao.positivas, reputacao.total)
     val comparecimento = reputacao.taxaComparecimento
         ?.let { TextosCandidatosDaVaga.COMPARECIMENTO.format(Math.round(it * 100).toInt()) }

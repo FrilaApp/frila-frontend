@@ -40,6 +40,8 @@ data class ItemTurno(
     val checkoutDistanciaM: Int? = null,
     /** L2-1 (US14): quando o profissional avisou "Estou a caminho" (`Turno.a_caminho_em`); `null` enquanto não avisou. */
     val aCaminhoEm: Instant? = null,
+    /** Cil1zc0C (contrato 0.2.106): quando a posição foi confirmada (`Turno.confirmado_em`); `null` em servidor anterior. */
+    val confirmadoEm: Instant? = null,
     /** A vaga do turno (`Turno.vaga.id`): é por ela que se lê o responsável do local (`detalhe_vaga`). */
     val vagaId: String = "",
     /** Quem recebe o profissional no local (`Vaga.responsavel_local`, lido do `detalhe_vaga`); `null` até a leitura, ou sem ela. */
@@ -75,20 +77,23 @@ data class EstadoCancelamentoTurno(
     val enviando: Boolean = false,
     val mensagemErro: String? = null,
     val naFila: Boolean = false,
+    /** O servidor recusou porque a presença já foi confirmada: não há o que confirmar, nem falta a avisar. */
+    val semVolta: Boolean = false,
 ) {
-    val motivoCompleto: String?
-        get() {
-            val motivo = motivoSelecionado ?: return null
-            if (!motivo.exigeDetalhes) return motivo.descricao
-            return detalhes.trim().takeIf { it.length >= 3 }
-        }
+    val motivoCompleto: String? get() = motivoSelecionado?.textoParaOServidor(detalhes)
 
-    val podeConfirmar: Boolean
-        get() = !enviando && !naFila && (motivoSelecionado?.exigeDetalhes != true || motivoCompleto != null)
+    /** Sem motivo não se desiste: é ele que a casa lê. */
+    val podeConfirmar: Boolean get() = !enviando && !naFila && !semVolta && motivoCompleto != null
 }
 
 /** RF16: tamanho de cada fatia da paginação progressiva do histórico. */
 const val TAMANHO_PAGINA_HISTORICO = 10
+
+/** T-008: texto do aviso de dado guardado, idêntico ao iPhone (`TextosDoProfissional.Turnos.avisoCache`). */
+const val AVISO_CACHE_MEUS_TURNOS = "Modo offline: exibindo dados salvos anteriormente."
+
+/** [semVolta]: a presença já foi confirmada, então o cartão também não oferece cancelar de novo. */
+data class RecusaDeCancelarTurno(val mensagem: String, val semVolta: Boolean)
 
 /** Estado da tela de meus turnos: listas já separadas por aba, prontas para a `LazyColumn`. */
 data class EstadoMeusTurnos(
@@ -104,6 +109,8 @@ data class EstadoMeusTurnos(
     val carregandoMaisHistorico: Boolean = false,
     /** Verdadeiro durante o pull-to-refresh (`PullToRefreshBox.isRefreshing`). */
     val atualizando: Boolean = false,
+    /** T-008: verdadeiro quando os turnos exibidos vieram do cache local (sem rede). */
+    val emCache: Boolean = false,
     val mensagemErro: String? = null,
     val cancelamento: EstadoCancelamentoTurno? = null,
     val mensagemFeedback: String? = null,
@@ -111,6 +118,8 @@ data class EstadoMeusTurnos(
     val avisandoACaminho: String? = null,
     /** L2-1: a recusa do último "Estou a caminho", já em texto do Frila, com o turno a que se refere. */
     val erroACaminho: ErroDoACaminho? = null,
+    /** Cancelamentos que esperaram a internet e o servidor recusou, por `turnoId`: o cartão do turno mostra o aviso até a pessoa dispensar. */
+    val recusasDeCancelar: Map<String, RecusaDeCancelarTurno> = emptyMap(),
 ) {
     /** Fatia do histórico já liberada para a UI (RF16: paginação progressiva de 10 em 10). */
     val historicoPaginado: List<ItemTurno>

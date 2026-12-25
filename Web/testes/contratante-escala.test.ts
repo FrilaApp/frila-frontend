@@ -9,7 +9,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, GARCOM, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, valorParaCompararLigado: () => false }));
 
 const te = textos.contratanteEscala.erros;
 const tv = textos.contratante.publicar.erros;
@@ -144,6 +144,7 @@ describe("escala em lote: action", () => {
     expect((await com(recusa(422, "campo_invalido", "vagas[1].valor_centavos"))).itens[1]).toEqual({ valor: tv.valor });
     expect((await com(recusa(422, "campo_invalido", "vagas[0].observacoes"))).itens[0]).toEqual({ observacoes: tv.observacoes });
     expect((await com(recusa(422, "campo_invalido", "vagas[1].posicoes"))).itens[1]).toEqual({ posicoes: te.posicoes });
+    expect((await com(recusa(422, "campo_invalido", "vagas[1].responsavel_local"))).itens[1]).toEqual({ responsavel_local: tv.responsavelRecusado });
     expect((await com(recusa(422, "horario_invalido", "vagas[0]"))).itens[0]).toEqual({ dia: tv.horarioInvalido });
     expect((await com(recusa(422, "selecao_sem_antecedencia", "vagas[1]"))).itens[1]).toEqual({ modo: tv.selecaoSemAntecedencia });
     expect((await com(recusa(422, "campo_invalido", "evento.nome"))).evento).toEqual({ nome: te.nome });

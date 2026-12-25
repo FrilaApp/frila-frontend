@@ -28,10 +28,21 @@ val releaseKeystorePath: String? = System.getenv("FRILA_RELEASE_KEYSTORE_PATH")
 val releaseKeystorePassword: String? = System.getenv("FRILA_RELEASE_KEYSTORE_PASSWORD")
 val releaseKeyAlias: String? = System.getenv("FRILA_RELEASE_KEY_ALIAS")
 val releaseKeyPassword: String? = System.getenv("FRILA_RELEASE_KEY_PASSWORD")
-val temKeystoreDeRelease: Boolean = !releaseKeystorePath.isNullOrBlank() &&
-    !releaseKeystorePassword.isNullOrBlank() &&
-    !releaseKeyAlias.isNullOrBlank() &&
-    !releaseKeyPassword.isNullOrBlank()
+val variaveisAssinaturaRelease: Map<String, String?> = linkedMapOf(
+    "FRILA_RELEASE_KEYSTORE_PATH" to releaseKeystorePath,
+    "FRILA_RELEASE_KEYSTORE_PASSWORD" to releaseKeystorePassword,
+    "FRILA_RELEASE_KEY_ALIAS" to releaseKeyAlias,
+    "FRILA_RELEASE_KEY_PASSWORD" to releaseKeyPassword,
+)
+val variaveisAssinaturaFaltando: List<String> =
+    variaveisAssinaturaRelease.filterValues { it.isNullOrBlank() }.keys.toList()
+val assinaturaReleaseParcial: Boolean =
+    variaveisAssinaturaFaltando.isNotEmpty() && variaveisAssinaturaFaltando.size < variaveisAssinaturaRelease.size
+val exigeAssinaturaRelease: Boolean = (
+    project.findProperty("frila.exigeAssinaturaRelease") as? String
+        ?: System.getenv("FRILA_EXIGE_ASSINATURA_RELEASE")
+)?.trim()?.equals("true", ignoreCase = true) == true
+val temKeystoreDeRelease: Boolean = variaveisAssinaturaFaltando.isEmpty()
 
 // Smoke test no emulador na CI (Cartão 7ekYEzOl): para poder instalar e executar o APK de release
 // minificado no emulador Linux da CI sem expor keystore oficial de produção, permitimos assinar com debug
@@ -40,6 +51,22 @@ val temKeystoreDeRelease: Boolean = !releaseKeystorePath.isNullOrBlank() &&
 val assinarReleaseComDebugParaSmoke: Boolean = (
     project.findProperty("frila.smoke.release") as? String ?: System.getenv("FRILA_SMOKE_RELEASE")
 )?.toBoolean() == true
+
+// Login por documento só em build explicitamente habilitado; OFF por padrão.
+val loginDocumentoAtivo: Boolean = (
+    project.findProperty("frila.loginDocumento") as? String ?: System.getenv("FRILA_LOGIN_DOCUMENTO")
+)?.trim()?.equals("true", ignoreCase = true) == true
+
+// Coleta de relatórios de falha (Crashlytics + tela de consentimento) desligada por padrão até a Política 1.8.
+val crashlyticsAtivo: Boolean = (
+    project.findProperty("frila.crashlyticsAtivo") as? String ?: System.getenv("FRILA_CRASHLYTICS_ATIVO")
+)?.trim()?.equals("true", ignoreCase = true) == true
+
+// Opt-in exclusivo do Google em Release (distinta de flag remota; OFF por padrão).
+val loginSocialReleaseAtivo: Boolean = (
+    project.findProperty("frila.loginSocialRelease") as? String
+        ?: System.getenv("FRILA_LOGIN_SOCIAL_RELEASE")
+)?.trim()?.equals("true", ignoreCase = true) == true
 
 // Supabase (pedido 16-26): a URL e a chave PUBLICÁVEL vão para o BuildConfig. Debug = par DEV,
 // release = par PROD. Fonte: variável de ambiente ou android/local.properties (ignorado pelo Git).
@@ -117,21 +144,44 @@ val conferirSupabaseDoRelease = tasks.register("conferirSupabaseDoRelease") {
         }
     }
 }
+val conferirAssinaturaDoRelease = tasks.register("conferirAssinaturaDoRelease") {
+    description = "Impede AAB/APK de release silenciosamente sem assinatura quando há configuração parcial ou assinatura obrigatória."
+    val parcial = assinaturaReleaseParcial
+    val exige = exigeAssinaturaRelease
+    val faltando = variaveisAssinaturaFaltando
+    val caminhoKeystore = releaseKeystorePath?.trim().orEmpty()
+    val temKeystore = temKeystoreDeRelease
+    doLast {
+        if (parcial || (exige && !temKeystore)) {
+            val motivo = if (parcial) "configuração parcial de assinatura" else "FRILA_EXIGE_ASSINATURA_RELEASE=true"
+            throw GradleException(
+                "Assinatura de release incompleta ($motivo). Faltam: ${faltando.joinToString(", ")}.",
+            )
+        }
+        if (temKeystore && !file(caminhoKeystore).isFile) {
+            throw GradleException(
+                "Assinatura de release inválida: arquivo apontado por FRILA_RELEASE_KEYSTORE_PATH não encontrado.",
+            )
+        }
+    }
+}
 tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(conferirSupabaseDoDebug) }
 // Inclui os tipos de release do plugin de baseline profile (nonMinifiedRelease, benchmarkRelease).
 tasks.matching { it.name.startsWith("pre") && it.name.endsWith("ReleaseBuild") }
     .configureEach { dependsOn(conferirSupabaseDoRelease) }
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }
+    .configureEach { dependsOn(conferirAssinaturaDoRelease) }
 
 android {
     namespace = "br.com.frila.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "br.com.frila.app"
         minSdk = 28
-        targetSdk = 35
-        versionCode = 2
-        versionName = "1.2.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -183,11 +233,20 @@ android {
             }
             buildConfigField("String", "SUPABASE_URL", literalJava(supabaseProdUrl))
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseProdChave))
+            buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", loginSocialReleaseAtivo.toString())
+            buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            // "Parar de procurar" (contrato 0.2.138): só funciona com a operação no servidor que esta versão usa.
+            buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
+            buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
         }
         debug {
             isMinifyEnabled = false
             buildConfigField("String", "SUPABASE_URL", literalJava(supabaseDevUrl.ifEmpty { urlSupabaseSemConfiguracao }))
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseDevChave))
+            buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", "false")
+            buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
+            buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
         }
     }
 
@@ -222,9 +281,9 @@ android {
 
 configurations.all {
     resolutionStrategy {
-        // AGP 8.5.2 (compileSdk 35) não suporta várias versões mais novas puxadas
-        // transitivamente por navigation-compose / koin-androidx-compose. Força a linha
-        // compatível em vez de brigar com o catálogo de versões.
+        // Fixação herdada da linha AGP 8.5.2/compileSdk 35 para não puxar versões mais novas
+        // transitivamente por navigation-compose / koin-androidx-compose fora de um PR dedicado.
+        // Mantida na subida mínima para compileSdk/targetSdk 36 (AGP 8.10.1).
         force(
             "androidx.activity:activity:1.9.3",
             "androidx.activity:activity-ktx:1.9.3",

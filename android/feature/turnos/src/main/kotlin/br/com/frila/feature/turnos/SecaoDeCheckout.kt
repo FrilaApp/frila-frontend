@@ -3,22 +3,31 @@ package br.com.frila.feature.turnos
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
+import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.CaixasDeCodigo
+import br.com.frila.core.designsystem.componentes.LinkFrila
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -27,25 +36,45 @@ import java.time.Instant
  */
 val LocalCriarValidacaoDoCodigo = staticCompositionLocalOf<(@Composable (turno: ItemTurno) -> ValidacaoDoCodigoViewModel)?> { null }
 
+private const val PASSO_DA_ESPERA_MS = 30_000L
+
 /** Como o iOS (`podeFazerCheckout`: `checkin != .naoFeito`): o check-in já feito, ou guardado na fila, libera o check-out. */
 internal fun checkinFeitoOuNaFila(turno: ItemTurno, estado: EstadoCheckin): Boolean =
     estado.comprovante != null || turno.comprovante != null || estado.status == StatusCheckin.NA_FILA
 
 /**
- * O check-out do turno (L1-4). Aparece com o check-in feito e o check-out ainda não, até 60 min depois do fim; feito,
- * só diz que foi registrado. O botão é o primário só quando [destaque] (nenhum outro laranja no cartão); enquanto o
+ * O check-out do turno (L1-4). Aparece com o check-in feito e o check-out ainda não, do início do turno até 60 min
+ * depois do fim; feito, só diz que foi registrado. O toque pede confirmação, porque o check-out não tem volta; o
+ * "tentar de novo" depois de um erro não pergunta outra vez. Com a tela aberta antes do início, [esperar] segura até a
+ * hora e o botão aparece sozinho. O botão é o primário só quando [destaque] (nenhum outro laranja no cartão); enquanto o
  * check-out é registrado, fica no lugar, desligado, sem indicador girando. O erro vem logo acima do botão.
  */
 @Composable
 internal fun SecaoDeCheckout(
     turno: ItemTurno,
     viewModel: CheckinViewModel,
-    agora: Instant,
+    relogio: () -> Instant,
+    esperar: suspend (milissegundos: Long) -> Unit,
     destaque: Boolean = true,
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val feito = turno.checkoutEm != null || estado.checkout == StatusCheckout.FEITO
     val checkinFeito = checkinFeitoOuNaFila(turno, estado)
+    var comecou by remember(turno.inicio) { mutableStateOf(!relogio().isBefore(turno.inicio)) }
+    LaunchedEffect(turno.inicio) {
+        // Em passos curtos, relendo o relógio: a espera não conta o tempo com o aparelho dormindo, e uma só, até o início,
+        // deixaria o botão escondido depois da hora.
+        while (relogio().isBefore(turno.inicio)) {
+            esperar(Duration.between(relogio(), turno.inicio).toMillis().coerceIn(1, PASSO_DA_ESPERA_MS))
+        }
+        comecou = true
+    }
+    // Quem bloqueou o celular e voltou depois do início vê o botão na hora, sem esperar o passo terminar.
+    LifecycleResumeEffect(turno.inicio) {
+        if (!relogio().isBefore(turno.inicio)) comecou = true
+        onPauseOrDispose { }
+    }
+    var confirmando by rememberSaveable(turno.turnoId) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         when {
             feito -> Text(
@@ -65,7 +94,9 @@ internal fun SecaoDeCheckout(
                 style = FrilaTipo.corpo,
                 color = FrilaTema.cores.tinta,
             )
-            RegraDePresenca.podeFazerCheckout(checkinFeito, checkoutFeito = false, fim = turno.fim, agora = agora) -> {
+            comecou && RegraDePresenca.podeFazerCheckout(
+                checkinFeito, checkoutFeito = false, inicio = turno.inicio, fim = turno.fim, agora = relogio(),
+            ) -> {
                 val comErro = estado.checkout == StatusCheckout.ERRO
                 if (comErro) {
                     MensagemDeAcao(texto = estado.mensagemErroCheckout ?: TextosCheckoutECodigo.CHECKOUT_ERRO_PADRAO)
@@ -73,12 +104,32 @@ internal fun SecaoDeCheckout(
                 estado.avisoCheckout?.let { MensagemDeAcao(texto = it) }
                 BotaoDeAcaoDoTurno(
                     texto = if (comErro) TextosCheckoutECodigo.BOTAO_CHECKOUT_TENTAR_DE_NOVO else TextosCheckoutECodigo.BOTAO_CHECKOUT,
-                    aoClicar = { viewModel.fazerCheckout() },
+                    aoClicar = { if (comErro) viewModel.fazerCheckout() else confirmando = true },
                     destaque = destaque,
                 )
+                if (confirmando) {
+                    DialogoConfirmarCheckout(
+                        aoConfirmar = {
+                            confirmando = false
+                            viewModel.fazerCheckout()
+                        },
+                        aoVoltar = { confirmando = false },
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun DialogoConfirmarCheckout(aoConfirmar: () -> Unit, aoVoltar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = aoVoltar,
+        title = { Text(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT_TITULO, modifier = Modifier.semantics { heading() }) },
+        text = { Text(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT_MENSAGEM, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) },
+        confirmButton = { BotaoSecundario(texto = TextosCheckoutECodigo.CONFIRMAR_CHECKOUT, aoClicar = aoConfirmar) },
+        dismissButton = { LinkFrila(texto = TextosCheckoutECodigo.CONFIRMAR_CHECKOUT_VOLTAR, aoClicar = aoVoltar) },
+    )
 }
 
 /**

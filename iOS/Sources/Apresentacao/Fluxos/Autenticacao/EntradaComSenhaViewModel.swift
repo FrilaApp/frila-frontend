@@ -10,19 +10,37 @@ public final class EntradaComSenhaViewModel {
     public var senha: String = ""
     public var carregando: Bool = false
     public var erro: String?
+    public var documentoAtivo: Bool
 
     /// Identifica a tentativa corrente para que uma chamada cancelada ou atrasada nunca sobrescreva
     /// o estado nem entregue um destino obsoleto para uma tentativa posterior.
     private var tentativaAtual: UUID?
 
+    /// O nome que a Apple entregou nesta entrada, só em memória, para preencher o cadastro. Não vai ao servidor
+    /// por aqui: a pessoa vê, pode mudar e manda no próprio cadastro.
+    private var nomeDaApple: (email: String, nome: String)?
+
+    /// Só para a mesma conta. Sem e-mail não há como saber de quem é o nome: não sugere.
+    public func nomeSugerido(para email: String) -> String? {
+        let procurado = Self.normalizar(email)
+        guard !procurado.isEmpty, let nomeDaApple, Self.normalizar(nomeDaApple.email) == procurado else { return nil }
+        return nomeDaApple.nome
+    }
+
+    private static func normalizar(_ email: String) -> String {
+        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     public init(
         api: any ApiCliente,
         emailInicial: String = "",
-        provedorSocial: (any ProvedorUIAutenticacaoSocial)? = nil
+        provedorSocial: (any ProvedorUIAutenticacaoSocial)? = nil,
+        documentoAtivo: Bool = false
     ) {
         self.api = api
         self.email = emailInicial
         self.provedorSocial = provedorSocial ?? AutenticadorSocialNativo()
+        self.documentoAtivo = documentoAtivo
     }
 
     /// Apple e Google aparecem sempre juntos (diretriz 4.8 da App Store), somente quando habilitados no build.
@@ -31,7 +49,7 @@ public final class EntradaComSenhaViewModel {
     }
 
     public var emailNormalizado: String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        Self.normalizar(email)
     }
 
     public var emailValido: Bool {
@@ -42,6 +60,26 @@ public final class EntradaComSenhaViewModel {
         return true
     }
 
+    public var entradaEhEmail: Bool { emailNormalizado.contains("@") }
+    public var identificadorParaCodigo: String { documentoAtivo && !entradaEhEmail ? "" : email }
+
+    private var documentoDeLoginTemFormato: Bool {
+        let escalares = email.unicodeScalars
+        var normalizados: [UInt32] = []
+        for escalar in escalares {
+            switch escalar.value {
+            case 32, 45, 46, 47: continue
+            case 48...57, 65...90: normalizados.append(escalar.value)
+            case 97...122: normalizados.append(escalar.value - 32)
+            default: return false
+            }
+        }
+        guard normalizados.count == 11 || normalizados.count == 14 else { return false }
+        if normalizados.count == 11 { return normalizados.allSatisfy { (48...57).contains($0) } }
+        return normalizados.prefix(12).allSatisfy { (48...57).contains($0) || (65...90).contains($0) }
+            && normalizados.suffix(2).allSatisfy { (48...57).contains($0) }
+    }
+
     public func cancelarTentativaAtual() {
         tentativaAtual = nil
         carregando = false
@@ -49,16 +87,17 @@ public final class EntradaComSenhaViewModel {
 
     public func entrar() async -> DestinoCodigo? {
         guard !carregando else { return nil }
-        let limpo = emailNormalizado
-        guard emailValido else {
-            erro = String(localized: "Informe um e-mail válido.", bundle: bundleApresentacao)
+        let limpo = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ehEmail = emailValido
+        guard ehEmail || (documentoAtivo && documentoDeLoginTemFormato) else {
+            erro = String(localized: documentoAtivo ? "Informe um CPF, CNPJ ou e-mail válido." : "Informe um e-mail válido.", bundle: bundleApresentacao)
             return nil
         }
         guard !senha.isEmpty else {
             erro = String(localized: "Digite sua senha para entrar.", bundle: bundleApresentacao)
             return nil
         }
-        if DemonstracaoContas.ehEmailDeDemonstracao(limpo) {
+        if ehEmail, DemonstracaoContas.ehEmailDeDemonstracao(emailNormalizado) {
             erro = String(localized: "Esta conta entra apenas com código por e-mail.", bundle: bundleApresentacao)
             return nil
         }
@@ -77,16 +116,17 @@ public final class EntradaComSenhaViewModel {
 
         let resultado: ResultadoEntradaComSenha
         do {
-            resultado = try await api.entrarComSenha(email: limpo, senha: senhaEnviada)
+            resultado = try await api.entrarComSenha(identificador: ehEmail ? emailNormalizado : limpo, senha: senhaEnviada)
         } catch is CancellationError {
             return nil
         } catch let erroApi as ErroDaApi {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-            tratarErroDeEntrada(erroApi)
+            tratarErroDeEntrada(erroApi, avisoDocumento: !ehEmail)
             return nil
         } catch {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-            erro = String(localized: "Não foi possível entrar agora. Tente novamente.", bundle: bundleApresentacao)
+            let texto = String(localized: "Não foi possível entrar agora. Tente novamente.", bundle: bundleApresentacao)
+            erro = ehEmail ? texto : comAvisoDeDocumento(texto)
             return nil
         }
 
@@ -95,16 +135,16 @@ public final class EntradaComSenhaViewModel {
         switch resultado {
         case let .desafioOTP(desafioID, _, reenviarEmSegundos):
             senha = ""
-            return .desafioOTP(email: limpo, desafioID: desafioID, reenviarEmSegundos: reenviarEmSegundos)
+            return .desafioOTP(email: ehEmail ? emailNormalizado : "", desafioID: desafioID, reenviarEmSegundos: reenviarEmSegundos)
         case let .autenticado(precisaDefinirSenha):
             do {
-                let destino = try await DestinoDaConta.avaliar(api: api, emailParaCadastro: limpo)
+                let destino = try await DestinoDaConta.avaliar(api: api, emailParaCadastro: ehEmail ? emailNormalizado : "")
                 guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
                 senha = ""
                 let proximo: DestinoCodigo
                 switch destino {
                 case let .cadastro(emailCad):
-                    proximo = .cadastro(email: emailCad ?? limpo)
+                    proximo = .cadastro(email: emailCad ?? (ehEmail ? emailNormalizado : ""))
                 case .profissional:
                     DestinoGuardado.salvar(.profissional)
                     proximo = .destino(.profissional)
@@ -117,7 +157,7 @@ public final class EntradaComSenhaViewModel {
                 case let .contaSuspensa(situacao):
                     proximo = .destino(.contaSuspensa(situacao))
                 case .definirSenhaObrigatoria:
-                    proximo = .cadastro(email: limpo)
+                    proximo = .cadastro(email: ehEmail ? emailNormalizado : "")
                 }
                 return precisaDefinirSenha ? .definirSenha(proximo) : proximo
             } catch is CancellationError {
@@ -157,6 +197,10 @@ public final class EntradaComSenhaViewModel {
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
 
             let emailResolvido = resultado.email ?? credencial.email ?? ""
+            // A Apple só manda o nome na primeira autorização: uma nova tentativa sem ele não apaga o recebido.
+            if let nome = credencial.nome {
+                nomeDaApple = (emailResolvido, nome)
+            }
             return await resolverDestinoAposSocial(
                 email: emailResolvido,
                 precisaDefinirSenha: resultado.precisaDefinirSenha,
@@ -189,38 +233,11 @@ public final class EntradaComSenhaViewModel {
         }
 
         do {
-            let verifier = try SegurancaOAuthSocial.gerarVerifierPKCE()
-            let challenge = SegurancaOAuthSocial.desafioPKCES256(verifier)
-            let txLocal = try SegurancaOAuthSocial.gerarState()
-            var redirectComps = URLComponents(url: SegurancaOAuthSocial.urlCallbackPadrao, resolvingAgainstBaseURL: false)
-            redirectComps?.queryItems = [URLQueryItem(name: "tx", value: txLocal)]
-            let redirectTo = redirectComps?.url ?? SegurancaOAuthSocial.urlCallbackPadrao
-
-            let inicio = try await api.iniciarLoginSocialPKCE(
-                provedor: .google,
-                redirectTo: redirectTo,
-                codeChallenge: challenge
-            )
-            guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-
-            let callbackURL = try await provedorSocial.abrirSessaoWebOAuth(
-                url: inicio.urlAutorizacao,
-                esquemaCallback: SegurancaOAuthSocial.esquemaCallbackPadrao
-            )
-            guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-
-            let codigo = try SegurancaOAuthSocial.extrairCodigoDoCallback(
-                url: callbackURL,
-                esquemaEsperado: SegurancaOAuthSocial.esquemaCallbackPadrao,
-                stateEsperado: txLocal
-            ).get()
-
-            let resultado = try await api.concluirLoginSocialPKCE(
-                provedor: .google,
-                transacaoID: inicio.transacaoID,
-                codigo: codigo,
-                verifier: verifier
-            )
+            let resultado = if let cliente = api.clienteGoogleDireto {
+                try await concluirGoogleDireto(cliente: cliente, tentativa: tentativa)
+            } else {
+                try await concluirGooglePeloSupabase(tentativa: tentativa)
+            }
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
 
             return await resolverDestinoAposSocial(
@@ -239,6 +256,56 @@ public final class EntradaComSenhaViewModel {
             erro = String(localized: "Não foi possível entrar agora. Tente novamente.", bundle: bundleApresentacao)
             return nil
         }
+    }
+
+    /// O app fala direto com o Google; o endereço do Supabase não aparece para a pessoa.
+    private func concluirGoogleDireto(cliente: ClienteGoogleIOS, tentativa: UUID) async throws -> ResultadoEntradaSocial {
+        let transacao = try TransacaoGoogleDireta(cliente: cliente)
+        let volta = try await provedorSocial.abrirSessaoWebOAuth(
+            url: transacao.urlDeAutorizacao,
+            esquemaCallback: cliente.esquemaDeVolta
+        )
+        try conferirTentativa(tentativa)
+        return try await api.entrarComGoogleDireto(codigo: transacao.codigo(daVolta: volta), transacao: transacao)
+    }
+
+    private func concluirGooglePeloSupabase(tentativa: UUID) async throws -> ResultadoEntradaSocial {
+        let verifier = try SegurancaOAuthSocial.gerarVerifierPKCE()
+        let challenge = SegurancaOAuthSocial.desafioPKCES256(verifier)
+        let txLocal = try SegurancaOAuthSocial.gerarState()
+        var redirectComps = URLComponents(url: SegurancaOAuthSocial.urlCallbackPadrao, resolvingAgainstBaseURL: false)
+        redirectComps?.queryItems = [URLQueryItem(name: "tx", value: txLocal)]
+        let redirectTo = redirectComps?.url ?? SegurancaOAuthSocial.urlCallbackPadrao
+
+        let inicio = try await api.iniciarLoginSocialPKCE(
+            provedor: .google,
+            redirectTo: redirectTo,
+            codeChallenge: challenge
+        )
+        try conferirTentativa(tentativa)
+
+        let callbackURL = try await provedorSocial.abrirSessaoWebOAuth(
+            url: inicio.urlAutorizacao,
+            esquemaCallback: SegurancaOAuthSocial.esquemaCallbackPadrao
+        )
+        try conferirTentativa(tentativa)
+
+        let codigo = try SegurancaOAuthSocial.extrairCodigoDoCallback(
+            url: callbackURL,
+            esquemaEsperado: SegurancaOAuthSocial.esquemaCallbackPadrao,
+            stateEsperado: txLocal
+        ).get()
+
+        return try await api.concluirLoginSocialPKCE(
+            provedor: .google,
+            transacaoID: inicio.transacaoID,
+            codigo: codigo,
+            verifier: verifier
+        )
+    }
+
+    private func conferirTentativa(_ tentativa: UUID) throws {
+        guard tentativaAtual == tentativa, !Task.isCancelled else { throw CancellationError() }
     }
 
     private func resolverDestinoAposSocial(
@@ -305,7 +372,7 @@ public final class EntradaComSenhaViewModel {
                 localized: "Sem conexão no momento. Tente novamente em instantes.",
                 bundle: bundleApresentacao
             )
-        case .callbackInvalido, .provedorIndisponivel:
+        case .callbackInvalido, .tokenRecusadoNoAparelho, .provedorIndisponivel:
             erro = String(
                 localized: "Não foi possível concluir a entrada agora. Tente novamente ou use e-mail e senha.",
                 bundle: bundleApresentacao
@@ -313,11 +380,22 @@ public final class EntradaComSenhaViewModel {
         }
     }
 
-    private func tratarErroDeEntrada(_ erroApi: ErroDaApi) {
+    /// A mensagem sai do código do erro, como no login por e-mail. No login por documento o aviso fixo do contrato
+    /// (0.2.124: "em toda falha de login por documento") é ACRESCENTADO, como no Android e na Web, e não no lugar:
+    /// o 401 segue idêntico para documento inexistente, senha errada e empate (anti-enumeração), e 429, sem rede e
+    /// 5xx continuam dizendo o que são.
+    private func tratarErroDeEntrada(_ erroApi: ErroDaApi, avisoDocumento: Bool = false) {
+        let texto: String
         if erroApi.codigo == .naoAutenticado {
-            erro = String(localized: "E-mail ou senha incorretos. Confira os dados ou entre com código.", bundle: bundleApresentacao)
+            texto = String(localized: "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\".", bundle: bundleApresentacao)
         } else {
-            erro = MensagemDoErroAPI.texto(erroApi)
+            texto = MensagemDoErroAPI.texto(erroApi)
         }
+        erro = avisoDocumento ? comAvisoDeDocumento(texto) : texto
+    }
+
+    private func comAvisoDeDocumento(_ texto: String) -> String {
+        let aviso = String(localized: "Se mais de uma conta usa este documento, entre com o e-mail.", bundle: bundleApresentacao)
+        return texto + " " + aviso
     }
 }

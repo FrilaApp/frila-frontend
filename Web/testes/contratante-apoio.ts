@@ -2,6 +2,7 @@
 import { RouterContextProvider } from "react-router";
 
 import { contextoDaSessao } from "../app/contexto";
+import { assinar } from "../app/servidor/conta/prova";
 
 export const CASA = "b027f000-0000-4000-8000-0000000000c1";
 export const OUTRA_CASA = "b027f000-0000-4000-8000-0000000000c2";
@@ -23,6 +24,15 @@ export function argumentos(caminho: string, dados?: Record<string, string>, comS
     body: dados ? new URLSearchParams(dados) : undefined,
   });
   return { request, context, params: {}, url: new URL(request.url), matches: [] } as never;
+}
+
+/** O envio que exclui a conta, com a prova da tela desta conta e sessão (o que o formulário leva escondido). */
+export async function argumentosDaExclusao(dados: Record<string, string>) {
+  const acesso = `cabecalho.${btoa(JSON.stringify({ sub: "u1", session_id: "s1" }))}.assinatura`;
+  const sessao = { acesso, usuarioId: "u1", email: "casa@example.com", visitante: null };
+  const pedido = argumentos("/conta", { ...dados, tela: await assinar(sessao, "tela") }) as { context: RouterContextProvider };
+  pedido.context.set(contextoDaSessao, sessao);
+  return pedido as never;
 }
 
 export async function redirecionamento(promessa: Promise<unknown>): Promise<string> {

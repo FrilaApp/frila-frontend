@@ -43,7 +43,7 @@ import org.robolectric.annotation.Config
 
 /**
  * #784: o cadastro de casa termina no cadastro do estabelecimento (com o Perfil por baixo, como na abertura de quem ainda
- * não tem casa) e o de profissional na lista de vagas. Nos dois casos o destino fica guardado, como o iOS faz.
+ * não tem casa) e o de profissional em "Funções e horários" (#1434). Nos dois casos o destino fica guardado, como o iOS faz.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -109,6 +109,11 @@ class AppNavegacaoCadastroPorPapelTest {
                         viewModel { feed }
                         viewModel { casa }
                         viewModel { cadastro }
+                        viewModel {
+                            mockk<br.com.frila.feature.perfil.FuncoesEHorariosViewModel>(relaxed = true) {
+                                every { estado } returns MutableStateFlow(br.com.frila.feature.perfil.EstadoFuncoesEHorarios())
+                            }
+                        }
                     },
                 )
             }) {
@@ -128,8 +133,6 @@ class AppNavegacaoCadastroPorPapelTest {
         rule.runOnIdle {
             cadastro.aoEscolherPerfil(perfil)
             cadastro.aoMudarNome("Conta de Teste")
-            cadastro.aoMudarCpf("52998224725")
-            cadastro.aoMudarTelefone("11987654321")
             cadastro.aoMudarNascimento(DataCivil.de(2000, 6, 15))
             cadastro.aoMudarAceiteDeTermos(true)
             cadastro.concluirCadastro()
@@ -155,13 +158,14 @@ class AppNavegacaoCadastroPorPapelTest {
     }
 
     @Test
-    fun `cadastro de profissional termina na lista de vagas`() {
+    fun `cadastro de profissional termina em Funcoes e horarios, e nao na lista de vagas`() {
         montar(perfilDaResposta = "profissional")
 
         concluirComo(PerfilDaConta.PROFISSIONAL)
 
-        rule.runOnIdle { assertEquals(Rotas.FEED, nav.currentDestination?.route) }
+        rule.runOnIdle { assertEquals(Rotas.CRIAR_PERFIL, nav.currentDestination?.route) }
+        assertTrue("a lista de vagas não fica por baixo", Rotas.FEED !in rotasNaPilha())
         assertTrue("o cadastro concluído não fica na pilha", Rotas.CADASTRO !in rotasNaPilha())
-        assertEquals(listOf<DestinoDaConta>(DestinoDaConta.Profissional), destinosGuardados)
+        assertEquals(listOf<DestinoDaConta>(DestinoDaConta.FuncoesEHorarios), destinosGuardados)
     }
 }

@@ -210,9 +210,10 @@ final class AuditoriaDeAcessibilidadeUITests: XCTestCase {
 
         codigo.tap()
         codigo.typeText("123456")
-        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            tocar(app.buttons["codigo-entrar"], em: app)
+        if ax5 {
+            fecharTecladoERolarAteCodigoEntrar(app)
         }
+        tocar(app.buttons["codigo-entrar"], em: app)
         definirSenhaObrigatoria(app)
 
         guard esperar(app.buttons["cadastro-termos"], "O cadastro deve abrir") else { return }
@@ -379,6 +380,21 @@ final class AuditoriaDeAcessibilidadeUITests: XCTestCase {
 
     func testPerfilEExclusaoDeConta() { perfilEExclusaoDeConta(ax5: false) }
     func testPerfilEExclusaoDeContaEmAX5() { perfilEExclusaoDeConta(ax5: true) }
+
+    private func chamadasRecebidas(ax5: Bool) {
+        // Um cartão só: com a lista comprida, o que a simulação de Dynamic Type empurra para fora da tela é apontado como
+        // fonte que não cresce (os quatro estados em AX5 ficam em `testChamadasRecebidasEmAX5` da chamada direta).
+        let app = abrir(["-FRILA_SCENARIO", "chamada-recebida"], ax5: ax5)
+        let perfil = app.tabBars.buttons["Conta"]
+        guard esperar(perfil, "O botão do perfil deve existir") else { return }
+        perfil.tap()
+        tocar(app.buttons["perfil-chamadas-recebidas"], em: app)
+        guard esperar(elemento("chamada-recebida-C2000000-0000-0000-0000-000000000001", em: app), "A lista deve carregar") else { return }
+        auditar(app, tela: "chamadas-recebidas")
+    }
+
+    func testChamadasRecebidas() { chamadasRecebidas(ax5: false) }
+    func testChamadasRecebidasEmAX5() { chamadasRecebidas(ax5: true) }
 
     private func contaSuspensa(ax5: Bool) {
         let app = abrir(["-FRILA_SCENARIO", "conta-suspensa"], ax5: ax5)

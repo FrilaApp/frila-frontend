@@ -1,8 +1,9 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
-import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { apiDoUsuario, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { temFoto } from "../../servidor/profissional/foto";
 import { LIMITE_DA_APRESENTACAO, LIMITE_DE_ONDE_TRABALHEI, lerMeuPerfil, salvarApresentacao } from "../../servidor/profissional/perfil";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/perfil";
@@ -12,6 +13,18 @@ const tv = textos.profissional.vagas;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
+}
+
+/**
+ * O caminho para a foto só aparece se há o que fazer lá: enviar (recurso ligado para a web e envio liberado neste
+ * Worker) ou ver e remover uma foto que já existe.
+ */
+async function temPaginaDaFoto(api: ReturnType<typeof apiDoUsuario>): Promise<boolean> {
+  if (fotoEnviarLigado()) {
+    const leitura = await lerConfiguracaoDoApp(api);
+    if (leitura.estado === "ok" && leitura.configuracao.recursos?.foto_de_perfil === true) return true;
+  }
+  return temFoto(api);
 }
 
 export async function loader({ context }: Route.LoaderArgs) {
@@ -30,6 +43,7 @@ export async function loader({ context }: Route.LoaderArgs) {
   return {
     estado: "ok" as const,
     linkDaAppStore: null,
+    mostrarFoto: await temPaginaDaFoto(api),
     perfil: {
       funcoes: perfil.funcoes.map((funcao) => funcao.nome),
       regioes: perfil.atende_todo_df ? null : perfil.regioes.map((regiao) => regiao.nome),
@@ -65,7 +79,7 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Perfil({ loaderData, actionData }: Route.ComponentProps) {
-  const { estado, perfil, linkDaAppStore } = loaderData;
+  const { estado, perfil, linkDaAppStore, mostrarFoto } = loaderData;
   const salvando = useNavigation().state !== "idle";
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -100,6 +114,11 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
             </dd>
           </dl>
           <p className="text-sm text-tinta-suave">{t.noApp}</p>
+          {mostrarFoto ? (
+            <Link to="/perfil/foto" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+              {textos.profissional.foto.link}
+            </Link>
+          ) : null}
           <Form method="post" className="flex flex-col gap-4">
             {actionData ? (
               <p role={actionData.resultado === "salvo" ? "status" : "alert"} className="font-semibold">

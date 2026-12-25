@@ -6,7 +6,6 @@ enum TextosPerfilConta {
     static let meuPerfil = String(localized: "Meu perfil", bundle: bundleApresentacao)
     static let perfilEstabelecimento = String(localized: "Perfil do estabelecimento", bundle: bundleApresentacao)
     static let nome = String(localized: "Nome", bundle: bundleApresentacao)
-    static let telefone = String(localized: "Telefone", bundle: bundleApresentacao)
     static let email = String(localized: "E-mail", bundle: bundleApresentacao)
     static let funcoesHorarios = String(localized: "Funções e horários", bundle: bundleApresentacao)
     static let porQueRecebo = String(localized: "Por que recebo vagas", bundle: bundleApresentacao)
@@ -259,7 +258,7 @@ private struct LinhaDeValorDaConta: View {
 
 /// O destino de cada linha da Conta do profissional que abre outra tela (um por vez, no `navigationDestination(item:)`).
 private enum DestinoDoPerfil: Hashable {
-    case historico, apresentacao, preferenciasDeChamada, aparencia, bloqueios, senha
+    case historico, apresentacao, chamadasRecebidas, preferenciasDeChamada, aparencia, bloqueios, senha
 }
 
 /// O mesmo, na Conta do estabelecimento.
@@ -304,6 +303,7 @@ public struct TelaMeuPerfilProfissional: View {
     @State private var despachoModel: PorQueReceboVagasViewModel
     @State private var model: MeuPerfilProfissionalViewModel
     @State private var exportarModel: ExportarDadosViewModel
+    private let chamadasRecebidas: ChamadasRecebidasViewModel
     private let api: any ApiCliente
     private let sair: () -> Void
     public let enderecos: EnderecosOficiais
@@ -313,8 +313,10 @@ public struct TelaMeuPerfilProfissional: View {
     @State private var copiaDeContato = CopiaDeContato()
     @State private var edicao = EdicaoDeContato()
 
-    public init(api: any ApiCliente, enderecos: EnderecosOficiais = .padrao, sair: @escaping () -> Void) {
+    public init(api: any ApiCliente, chamadasRecebidas: ChamadasRecebidasViewModel,
+                enderecos: EnderecosOficiais = .padrao, sair: @escaping () -> Void) {
         self.api = api
+        self.chamadasRecebidas = chamadasRecebidas
         self.enderecos = enderecos
         self.sair = sair
         _despachoModel = State(initialValue: PorQueReceboVagasViewModel(api: api))
@@ -388,6 +390,8 @@ public struct TelaMeuPerfilProfissional: View {
             TelaHistoricoDeTurnos(api: api)
         case .apresentacao:
             TelaApresentacaoERegioes(api: api)
+        case .chamadasRecebidas:
+            TelaChamadasRecebidas(viewModel: chamadasRecebidas, api: api)
         case .preferenciasDeChamada:
             TelaPreferenciasDeChamada(api: api)
         case .aparencia:
@@ -416,13 +420,10 @@ public struct TelaMeuPerfilProfissional: View {
     private func confirmarEdicao() {
         guard let campo = edicao.campo, !edicao.salvando, let conta = model.conta,
               let novo = EdicaoDeContato.normalizar(campo, edicao.rascunho) else { return }
-        guard novo != (campo == .telefone ? conta.telefone : conta.email) else { return edicao.encerrar() }
+        guard novo != conta.email else { return edicao.encerrar() }
         edicao.comecarASalvar()
         Task {
-            await model.atualizarContato(AlteracaoDeContato(
-                telefone: campo == .telefone ? novo : nil,
-                email: campo == .email ? novo : nil
-            ))
+            await model.atualizarContato(AlteracaoDeContato(email: novo))
             edicao.encerrar()
         }
     }
@@ -454,12 +455,9 @@ public struct TelaMeuPerfilProfissional: View {
                 .foregroundStyle(FrilaCor.texto)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            // Áreas de toque encostadas: nenhuma faixa morta entre os dois contatos. A área passa 8 pt para cada lado (sangria).
-            VStack(alignment: .leading, spacing: 0) {
-                contato(TextosPerfilConta.telefone, FormatoDeTelefone.paraExibir(conta.telefone), id: "perfil-telefone", campo: .telefone)
-                contato(TextosPerfilConta.email, conta.email, id: "perfil-email", campo: .email)
-            }
-            .padding(.horizontal, -FrilaEspaco.item)
+            // A área de toque passa 8 pt para cada lado (sangria).
+            contato(TextosPerfilConta.email, conta.email, id: "perfil-email", campo: .email)
+                .padding(.horizontal, -FrilaEspaco.item)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -523,6 +521,8 @@ public struct TelaMeuPerfilProfissional: View {
             }
 
             if model.suportaChamadaDireta {
+                FrilaLinhaDeOpcao(titulo: TextosChamadaDireta.recebidasTitulo, remate: .navega) { destino = .chamadasRecebidas }
+                    .accessibilityIdentifier("perfil-chamadas-recebidas")
                 FrilaLinhaDeOpcao(titulo: TextosChamadaDireta.preferenciasTitulo, remate: .navega) { destino = .preferenciasDeChamada }
                     .accessibilityIdentifier("perfil-preferencias-chamada")
             }

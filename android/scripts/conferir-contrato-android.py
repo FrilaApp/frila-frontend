@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Portão de paridade de contrato entre Android e OpenAPI (android/contrato/openapi.yaml).
 
-Compara os DTOs Kotlin de todos os arquivos `Dtos*.kt` em android/core/rede/src/main/kotlin/br/com/frila/core/rede/
-(`Dtos.kt`, `DtosCheckin.kt`, `DtosPerfil.kt`...) com os schemas da especificação OpenAPI. Um DTO novo em arquivo próprio
-precisa começar com `Dtos` para entrar no portão; a mesma classe em dois arquivos reprova.
+Compara os DTOs Kotlin de android/core/rede/src/main/kotlin/br/com/frila/core/rede/ com os schemas da especificação OpenAPI:
+toda `data class` dos `Dtos*.kt` e, nos outros arquivos da pasta (`ServicoConta.kt`...), toda classe terminada em `Dto`. A mesma
+classe em dois arquivos reprova, e também a classe escrita num formato que este leitor não entende (genérica, `internal constructor`).
 
 Verificações:
 1. Todos os campos required e properties de cada schema OpenAPI mapeado estão presentes no DTO correspondente.
@@ -86,44 +86,95 @@ def achatar(schema: dict, schemas: dict) -> dict:
     return {"properties": propriedades, "required": obrigatorios}
 
 
-def extrair_dtos_kotlin(arquivo: pathlib.Path) -> dict[str, set[str]]:
-    if not arquivo.is_file():
-        return {}
-    texto = arquivo.read_text(encoding="utf-8")
-    dtos: dict[str, set[str]] = {}
-
-    padrao = re.compile(
-        r"data\s+class\s+([A-Za-z0-9_]+)\s*\((.*?)\)(?:\s*:\s*[^{]*)?(?:\{|\n|$)",
-        re.DOTALL,
+def sem_comentarios(texto: str) -> str:
+    """Tira `/* */` e `//` do Kotlin, sem mexer no que está entre aspas: um "):" num comentário parecia o fim de uma classe."""
+    return re.sub(
+        r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*',
+        lambda achado: achado.group(0) if achado.group(0).startswith('"') else " ",
+        texto,
+        flags=re.DOTALL,
     )
-    for m in padrao.finditer(texto):
-        nome_classe = m.group(1)
-        corpo = m.group(2)
-        props: set[str] = set()
 
-        for sn in re.finditer(r'@SerialName\("([^"]+)"\)', corpo):
-            props.add(sn.group(1))
 
-        for linha in corpo.split("\n"):
-            linha = linha.strip()
-            if "@SerialName" not in linha:
-                vm = re.search(r"(?:val|var)\s+([A-Za-z0-9_]+)", linha)
-                if vm:
-                    props.add(vm.group(1))
+def fim_do_parentese(texto: str, abre: int) -> int | None:
+    """A posição do `)` que fecha o `(` em [abre], contando os de dentro e pulando o que está entre aspas. `None` se não fecha."""
+    fundo = 0
+    i = abre
+    while i < len(texto):
+        aspas = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'').match(texto, i)
+        if aspas:
+            i = aspas.end()
+            continue
+        if texto[i] == "(":
+            fundo += 1
+        elif texto[i] == ")":
+            fundo -= 1
+            if fundo == 0:
+                return i
+        i += 1
+    return None
 
-        dtos[nome_classe] = props
-    return dtos
+
+def campos_do_construtor(corpo: str) -> set[str] | None:
+    """Os nomes no JSON de cada `val`/`var` do construtor: o do `@SerialName` ou, sem ele, o do Kotlin. `None` se algum não dá para ler."""
+    campos: set[str] = set()
+    inicio = 0
+    propriedades = list(re.finditer(r"\b(?:val|var)\s+([A-Za-z0-9_]+)\s*:", corpo))
+    if not propriedades and corpo.strip():
+        return None
+    for propriedade in propriedades:
+        # As anotações de um campo vêm entre o campo anterior e o `val` dele.
+        anotacoes = corpo[inicio:propriedade.start()]
+        inicio = propriedade.end()
+        nomes = re.findall(r'@(?:[A-Za-z0-9_.]+\.)?SerialName\(\s*"([^"]+)"\s*\)', anotacoes)
+        if len(nomes) != len(re.findall(r"\bSerialName\b", anotacoes)) or len(nomes) > 1:
+            return None
+        campos.add(nomes[0] if nomes else propriedade.group(1))
+    return campos
+
+
+def extrair_dtos_kotlin(arquivo: pathlib.Path) -> tuple[dict[str, set[str]], list[str]]:
+    """Devolve (DTOs, nomes das classes que o conferidor não soube ler).
+
+    Em `Dtos*.kt` entra toda `data class` e toda classe terminada em `Dto`; nos outros arquivos da pasta, só as terminadas em `Dto`.
+    """
+    texto = sem_comentarios(arquivo.read_text(encoding="utf-8"))
+    arquivo_de_dtos = arquivo.name.startswith("Dtos")
+    dtos: dict[str, set[str]] = {}
+    ilegiveis: list[str] = []
+    for m in re.finditer(r"((?:\b[a-z]+\s+)*)\bclass\s+([A-Za-z0-9_]+)[ \t]*", texto):
+        modificadores, nome = m.group(1).split(), m.group(2)
+        if "enum" in modificadores or not (nome.endswith("Dto") or (arquivo_de_dtos and "data" in modificadores)):
+            continue
+        resto = texto[m.end():]
+        if re.match(r"\(", resto):
+            fim = fim_do_parentese(texto, m.end())
+            campos = campos_do_construtor(texto[m.end() + 1:fim]) if fim is not None else None
+        elif "data" not in modificadores and re.match(r"(?:\n|$)", resto) and not re.match(r"\s*(?:\(|<|constructor\b|[a-z]+\s+constructor\b)", resto):
+            campos = set()  # classe sem construtor: corpo vazio
+        else:
+            campos = None  # genérica, `internal constructor`, herança sem construtor: formato que este leitor não entende
+        if campos is None:
+            ilegiveis.append(nome)
+        else:
+            dtos[nome] = campos
+    return dtos, ilegiveis
 
 
 def extrair_dtos_de_todos(pasta: pathlib.Path) -> tuple[dict[str, set[str]], list[str], list[str]]:
-    """Lê todos os `Dtos*.kt` da pasta. Devolve (DTOs, nomes dos arquivos lidos, erros de classe repetida)."""
+    """Lê os `*.kt` da pasta. Devolve (DTOs, nomes dos arquivos com DTO, erros de classe repetida ou não lida)."""
     dtos: dict[str, set[str]] = {}
     origem: dict[str, str] = {}
     arquivos: list[str] = []
     erros: list[str] = []
-    for arquivo in sorted(pasta.glob("Dtos*.kt")):
-        arquivos.append(arquivo.name)
-        for nome, props in extrair_dtos_kotlin(arquivo).items():
+    for arquivo in sorted(pasta.glob("*.kt")):
+        lidos, ilegiveis = extrair_dtos_kotlin(arquivo)
+        if lidos or ilegiveis or arquivo.name.startswith("Dtos"):
+            arquivos.append(arquivo.name)
+        # Classe declarada e não lida sairia da conferência em silêncio, com o portão verde.
+        for nome in ilegiveis:
+            erros.append(f"DTO '{nome}' está em {arquivo.name}, mas o conferidor não conseguiu ler a classe")
+        for nome, props in lidos.items():
             if nome in dtos:
                 erros.append(f"DTO '{nome}' declarado em mais de um arquivo: {origem[nome]} e {arquivo.name}")
                 continue
@@ -157,7 +208,7 @@ def main() -> None:
 
     dtos, arquivos_lidos, erros_de_leitura = extrair_dtos_de_todos(dtos_dir)
     if not args.silencioso:
-        print(f"==> Extraindo DTOs Kotlin de {dtos_dir} ({len(arquivos_lidos)} arquivo(s) Dtos*.kt: {', '.join(arquivos_lidos)})")
+        print(f"==> Extraindo DTOs Kotlin de {dtos_dir} ({len(arquivos_lidos)} arquivo(s) com DTO: {', '.join(arquivos_lidos)})")
 
     # DTOs com nomes alternativos em relação aos schemas OpenAPI
     ALIAS_DTO = {
@@ -188,6 +239,7 @@ def main() -> None:
         "ConfirmarCheckinManualDto": "/rpc/confirmar_checkin_manual",
         "RemoverDispositivoDto": "/rpc/remover_dispositivo",
         "CriarContaDto": "/rpc/criar_conta",
+        "InformarDocumentoDto": "/rpc/informar_documento",
         "DefinirServicosDto": "/rpc/definir_servicos",
         "DefinirPreferenciaChamadasDto": "/rpc/definir_preferencia_chamadas",
         "BuscarProfissionaisDto": "/rpc/buscar_profissionais",
@@ -202,6 +254,7 @@ def main() -> None:
         "AvisarACaminhoDto": "/rpc/avisar_a_caminho",
         "ReabrirPorAtrasoDto": "/rpc/reabrir_por_atraso",
         "CancelarVagaDto": "/rpc/cancelar_vaga",
+        "PararDeProcurarDto": "/rpc/parar_de_procurar",
         "RepublicarVagaDto": "/rpc/republicar_vaga",
         "RepublicarPosicoesRestantesDto": "/rpc/republicar_posicoes_restantes",
         "RetirarCandidaturaDto": "/rpc/retirar_candidatura",
@@ -221,6 +274,7 @@ def main() -> None:
         "PaginaDeChamadasDto": "/rpc/minhas_chamadas",
         "AceiteDeTermosDto": "/rpc/aceitar_termos",
         "VagaCanceladaDto": "/rpc/cancelar_vaga",
+        "BuscaEncerradaDto": "/rpc/parar_de_procurar",
     }
 
     # Leituras que o contrato descreve em GET com parâmetros de query, mas que o app envia em POST
@@ -270,6 +324,16 @@ def main() -> None:
         "DefinirSenhaRespostaDto",
         "RevogarDispositivosRequisicaoDto",
         "RevogarDispositivosRespostaDto",
+        "AtualizarSenhaDto",
+    }
+
+    # `/autenticar-social` declara cada fluxo como uma opção de `oneOf`: DTO -> (lado, campo que só existe naquela opção)
+    OPCOES_DO_LOGIN_SOCIAL = {
+        "IniciarLoginSocialPkceDto": ("requestBody", "code_challenge"),
+        "ConcluirLoginSocialPkceDto": ("requestBody", "code_verifier"),
+        "ConcluirLoginSocialIdTokenDto": ("requestBody", "id_token"),
+        "InicioLoginSocialPkceDto": ("resposta 200", "url_autorizacao"),
+        "RespostaLoginSocialDto": ("resposta 200", "sessao"),
     }
 
     erros: list[str] = list(erros_de_leitura)
@@ -289,6 +353,26 @@ def main() -> None:
                 verificados += 1
                 if not args.silencioso:
                     print(f"  [OK] {dto_name} <-> Edge Function (campos: {sorted(dto_props)})")
+            continue
+
+        if dto_name in OPCOES_DO_LOGIN_SOCIAL:
+            lado, marca = OPCOES_DO_LOGIN_SOCIAL[dto_name]
+            operacao = paths.get("/autenticar-social", {}).get("post", {})
+            origem = operacao.get("requestBody", {}) if lado == "requestBody" else operacao.get("responses", {}).get("200", {})
+            opcoes = origem.get("content", {}).get("application/json", {}).get("schema", {}).get("oneOf", [])
+            opcao = next((o for o in opcoes if marca in o.get("properties", {})), None)
+            if opcao is None:
+                erros.append(f"DTO '{dto_name}' referencia '/autenticar-social', mas nenhuma opção de {lado} tem '{marca}' no OpenAPI")
+                continue
+            faltando_required = set(opcao.get("required", [])) - dto_props
+            if faltando_required:
+                erros.append(f"DTO '{dto_name}' não mapeia campos obrigatórios (required) de '/autenticar-social': {sorted(faltando_required)}")
+            extras = dto_props - set(opcao["properties"])
+            if extras:
+                erros.append(f"DTO '{dto_name}' possui campos extras ausentes em '/autenticar-social': {sorted(extras)}")
+            verificados += 1
+            if not args.silencioso:
+                print(f"  [OK] {dto_name} <-> {lado} /autenticar-social ({len(dto_props)} campos)")
             continue
 
         if dto_name in ITENS_ANINHADOS:

@@ -74,29 +74,37 @@ enum ContratoAPI {
         let id: UUID
         let perfil: PerfilConta
         let nome: String
-        let telefone: String
+        let telefone: String?
         let email: String
         let nascimento: String
         let estado: EstadoConta
         /// 0.2.90. Opcional: ausente, o app trata como não aceita.
+        let faltaDocumento: Bool?
+        let documentoMascarado: String?
         let termosVersao: String?
         /// 0.2.112. Opcional: indica se a conta ainda precisa definir senha.
         let precisaDefinirSenha: Bool?
 
         func dominio() throws -> Conta {
             guard let data = try? DataCivil(nascimento) else { throw ErroDeConversao(campo: "nascimento") }
-            return Conta(id: id, perfil: perfil, nome: nome, telefone: telefone, email: email, nascimento: data,
-                         estado: estado, termosVersao: termosVersao)
+            // Sem telefone, o servidor manda texto vazio (compatível com os apps da loja); aqui é o mesmo que ausente.
+            return Conta(id: id, perfil: perfil, nome: nome, telefone: telefone.flatMap { $0.isEmpty ? nil : $0 },
+                         email: email, nascimento: data,
+                         estado: estado, termosVersao: termosVersao, faltaDocumento: faltaDocumento, documentoMascarado: documentoMascarado)
         }
 
         enum CodingKeys: String, CodingKey {
             case id, perfil, nome, telefone, email, nascimento, estado
+            case faltaDocumento = "falta_documento"
+            case documentoMascarado = "documento_mascarado"
             case termosVersao = "termos_versao"
             case precisaDefinirSenha = "precisa_definir_senha"
         }
     }
 
     /// Corpo de `aceitar_termos` (0.2.90). O instante do aceite é do servidor: o cliente só manda a versão.
+    struct InformarDocumento: Encodable { let documento: String }
+
     struct AceitarTermos: Encodable {
         let termosVersao: String
 
@@ -119,24 +127,33 @@ enum ContratoAPI {
     struct CriarConta: Encodable {
         let perfil: PerfilConta
         let nome: String
-        let telefone: String
         let nascimento: String
         let termosVersao: String
         let sinalIdade: SinalIdade?
+        let documento: String?
+        let plataforma: String?
+        let versaoApp: String?
 
         init(_ cadastro: CadastroConta) {
             perfil = cadastro.perfil
             nome = cadastro.nome
-            telefone = cadastro.telefone
             nascimento = cadastro.nascimento.contrato
             termosVersao = cadastro.versaoTermos
             sinalIdade = cadastro.sinalIdade
+            documento = cadastro.documento
+            // Os metadados só acompanham o cadastro quando a coleta de documento está ativa.
+            // Com o recurso desligado, omiti-los preserva a assinatura legada de seis argumentos da RPC.
+            plataforma = cadastro.documentoProfissionalObrigatorio ? "ios" : nil
+            versaoApp = !cadastro.documentoProfissionalObrigatorio
+                ? nil
+                : Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         }
 
         enum CodingKeys: String, CodingKey {
-            case perfil, nome, telefone, nascimento
+            case perfil, nome, nascimento, documento, plataforma
             case termosVersao = "termos_versao"
             case sinalIdade = "sinal_idade"
+            case versaoApp = "versao_app"
         }
     }
 
@@ -160,13 +177,21 @@ enum ContratoAPI {
     }
 
     struct AutenticarSenhaRequisicao: Encodable {
-        let email: String
+        let email: String?
+        let identificador: String?
         let senha: String
         let plataforma: String = "ios"
         let deviceToken: String?
 
+        init(email: String? = nil, identificador: String? = nil, senha: String, deviceToken: String?) {
+            self.email = email
+            self.identificador = identificador
+            self.senha = senha
+            self.deviceToken = deviceToken
+        }
+
         enum CodingKeys: String, CodingKey {
-            case email, senha, plataforma
+            case email, identificador, senha, plataforma
             case deviceToken = "device_token"
         }
     }
@@ -1554,40 +1579,6 @@ enum ContratoAPI {
         }
     }
 
-    struct ContatoDTO: Codable {
-        let nome: String
-        let telefone: String
-        let whatsappURL: URL
-        let visivelAte: Date
-        enum CodingKeys: String, CodingKey {
-            case nome, telefone
-            case whatsappURL = "whatsapp_url"
-            case visivelAte = "visivel_ate"
-        }
-        /// O app abre o `whatsapp_url` como vem; por isso só passa o link do WhatsApp em https
-        /// (auditoria de 03/10/2026, A5). Outro esquema ou host é trocado pelo `wa.me` montado do
-        /// telefone, sem erro: `candidatar` e `escolher_candidato` já gravaram no servidor quando a
-        /// resposta chega, e um erro aqui faria a ação bem-sucedida parecer falha (e a repetição, 409).
-        static let hostsDoWhatsApp: Set<String> = ["wa.me", "api.whatsapp.com"]
-        private static let log = Logger(subsystem: "com.frila.org.app", category: "contrato")
-
-        func dominio() -> Contato {
-            Contato(nome: nome, telefone: telefone, whatsappURL: Self.linkSeguro(whatsappURL, telefone: telefone), visivelAte: visivelAte)
-        }
-
-        /// O link como veio, se é do WhatsApp em https; senão, `https://wa.me/` + os dígitos do
-        /// telefone E.164 (`+5561999990000` → `https://wa.me/5561999990000`, como no contrato).
-        static func linkSeguro(_ url: URL, telefone: String) -> URL {
-            if url.scheme?.lowercased() == "https", let host = url.host()?.lowercased(), hostsDoWhatsApp.contains(host) {
-                return url
-            }
-            // Só o fato, nunca o link nem o número.
-            log.notice("whatsapp_url_saneado")
-            let digitos = telefone.filter(\.isNumber)
-            return URL(string: "https://wa.me/\(digitos)") ?? URL(string: "https://wa.me/")!
-        }
-    }
-
     // MARK: Modo seleção (0.2.24)
 
     /// `Candidatura` do contrato: o que `minhas_candidaturas` lista e `retirar_candidatura` devolve.
@@ -1669,7 +1660,7 @@ enum ContratoAPI {
         let posicaoID: UUID
         let vaga: VagaResumoDTO
         let contraparte: PerfilPublicoDTO
-        let contatoVisivelAte: Date
+        let contatoVisivelAte: Date?
         let aCaminhoEm: Date?
         let checkinEm: Date?
         let checkinTipo: TipoRegistro?
@@ -1708,8 +1699,9 @@ enum ContratoAPI {
             posicaoID = try container.decode(UUID.self, forKey: .posicaoID)
             vaga = try container.decode(VagaResumoDTO.self, forKey: .vaga)
             contraparte = try container.decode(PerfilPublicoDTO.self, forKey: .contraparte)
-            // Ausente ou nulo (o servidor deixa de mandar o prazo do contato): sem prazo, o turno segue.
-            contatoVisivelAte = try container.decodeIfPresent(Date.self, forKey: .contatoVisivelAte) ?? .distantFuture
+            // Desde a 0.2.122 vem `null`. O servidor anterior à Fase 2 ainda manda uma data, que o app não
+            // usa: ilegível, ausente ou nula, o turno segue sem prazo.
+            contatoVisivelAte = try? container.decodeIfPresent(Date.self, forKey: .contatoVisivelAte)
             aCaminhoEm = try container.decodeIfPresent(Date.self, forKey: .aCaminhoEm)
             checkinEm = try container.decodeIfPresent(Date.self, forKey: .checkinEm)
             // Como no painel: um tipo de check-in novo fica sem valor, e o turno segue.
@@ -2457,6 +2449,7 @@ enum ContratoAPI {
         let checkinPorCodigo: Bool?
         /// 0.2.88. Só vale `true` com `chamada_direta` também `true` (o domínio confere).
         let buscaProfissionais: Bool?
+        let documentoProfissionalObrigatorio: Bool?
 
         enum CodingKeys: String, CodingKey {
             case fotoDePerfil = "foto_de_perfil"
@@ -2464,6 +2457,7 @@ enum ContratoAPI {
             case perfilRico = "perfil_rico"
             case checkinPorCodigo = "checkin_por_codigo"
             case buscaProfissionais = "busca_profissionais"
+            case documentoProfissionalObrigatorio = "documento_profissional_obrigatorio"
         }
 
         func dominio() -> RecursosDoApp {
@@ -2472,7 +2466,8 @@ enum ContratoAPI {
                 chamadaDireta: chamadaDireta ?? false,
                 perfilRico: perfilRico ?? false,
                 checkinPorCodigo: checkinPorCodigo ?? false,
-                buscaProfissionais: buscaProfissionais ?? false
+                buscaProfissionais: buscaProfissionais ?? false,
+                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio ?? false
             )
         }
     }

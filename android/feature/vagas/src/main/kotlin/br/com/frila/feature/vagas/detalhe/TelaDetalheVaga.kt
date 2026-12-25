@@ -10,8 +10,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import br.com.frila.core.designsystem.componentes.FrilaGrupoDeLinhas
+import br.com.frila.core.designsystem.tema.FrilaMetricas
+import br.com.frila.core.dominio.regra.enderecoComRegiao
+import br.com.frila.feature.vagas.feed.distanciaDaVaga
+import br.com.frila.core.dominio.regra.foiRemovido
+import br.com.frila.core.dominio.regra.nomeNaTela
+import br.com.frila.core.dominio.regra.semMarca
+import br.com.frila.core.rede.InclusosDto
+import br.com.frila.core.rede.VagaDto
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,11 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.rede.ReputacaoDto
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -51,7 +63,6 @@ import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoVerNoMapa
 import br.com.frila.core.designsystem.componentes.linkDoMapa
-import br.com.frila.core.rede.ContatoDto
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.core.designsystem.componentes.CartaoFrila
 import br.com.frila.core.designsystem.componentes.EstiloDoSelo
@@ -103,12 +114,16 @@ fun TelaDetalheVaga(
     aoResultadoPermissao: (Boolean) -> Unit = {},
     /** Nulo (o padrão) deixa a tela sem a barra de topo: quem a abre ainda volta pelo gesto do sistema. */
     aoVoltar: (() -> Unit)? = null,
-    aoNavegarParaConfirmada: ((VagaAbertaDto, ContatoDto?) -> Unit)? = null,
+    aoNavegarParaConfirmada: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaConflito: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaVagaPreenchida: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaVagaEncerrada: ((VagaAbertaDto) -> Unit)? = null,
     aoNavegarParaContaSuspensa: (() -> Unit)? = null,
     aoNavegarParaFuncaoIncompativel: ((VagaAbertaDto) -> Unit)? = null,
+    /** Tocar em "Ver meu turno" quando a conta já tem turno confirmado nesta vaga (paridade iOS #1635). */
+    aoVerMeuTurno: ((turnoId: String?) -> Unit)? = null,
+    /** "Denunciar" e "Bloquear" a casa, no fim da tela, longe do botão de candidatar. Quem monta a rota decide o destino. */
+    acoesDeSeguranca: @Composable () -> Unit = {},
 ) {
     val contexto = LocalContext.current
     val estado by viewModel.estado.collectAsStateWithLifecycle()
@@ -131,7 +146,7 @@ fun TelaDetalheVaga(
         estado.ehFuncaoIncompativel,
     ) {
         if (estado.navegarParaConfirmada && viewModel.consumirNavegacaoParaConfirmada()) {
-            aoNavegarParaConfirmada?.invoke(estado.vaga, estado.contato)
+            aoNavegarParaConfirmada?.invoke(estado.vagaComOLugarLido)
             if (!jaPediuNaSessao()) {
                 if (!verificarPermissaoNotificacao(contexto)) {
                     marcarPediuNaSessao()
@@ -140,13 +155,13 @@ fun TelaDetalheVaga(
             }
         }
         if (estado.ehConflitoHorario && viewModel.consumirNavegacaoParaConflitoHorario()) {
-            aoNavegarParaConflito?.invoke(estado.vaga)
+            aoNavegarParaConflito?.invoke(estado.vagaComOLugarLido)
         }
         if (estado.ehVagaPreenchida && viewModel.consumirNavegacaoParaVagaPreenchida()) {
-            aoNavegarParaVagaPreenchida?.invoke(estado.vaga)
+            aoNavegarParaVagaPreenchida?.invoke(estado.vagaComOLugarLido)
         }
         if (estado.ehVagaEncerrada && viewModel.consumirNavegacaoParaVagaEncerrada()) {
-            aoNavegarParaVagaEncerrada?.invoke(estado.vaga)
+            aoNavegarParaVagaEncerrada?.invoke(estado.vagaComOLugarLido)
         }
         if (estado.ehContaSuspensa && viewModel.consumirNavegacaoParaContaSuspensa()) {
             aoNavegarParaContaSuspensa?.invoke()
@@ -189,19 +204,40 @@ fun TelaDetalheVaga(
         containerColor = FrilaTema.cores.fundo,
         topBar = { if (aoVoltar != null) FrilaBarraDeTopo(aoVoltar = aoVoltar) },
         bottomBar = {
-            // Vaga que já não está disponível: sem botão (iOS `rodapeAtivo`).
-            if (!estado.indisponivel) RodapeDoDetalheDaVaga(
+            // Vaga fechada: com turno SIM vai ao turno, com NAO_SEI vai a Meus turnos; em CONFERINDO ou NAO, sem botão de aceitar.
+            val jaConfirmado = estado.situacaoTurno == SituacaoTurnoDaVaga.SIM
+            val fechadaTurnoIncerto = estado.detalheIndisponivel &&
+                !candidaturaJaEnviada &&
+                estado.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI
+            val mostrarRodape = when {
+                jaConfirmado -> true
+                fechadaTurnoIncerto -> true
+                estado.indisponivel -> false
+                estado.detalheIndisponivel -> candidaturaJaEnviada
+                else -> true
+            }
+            if (mostrarRodape) RodapeDoDetalheDaVaga(
                 valor = Dinheiro(vaga.valorCentavos).formatado(),
                 periodo = periodoDoRodape(duracao, inicio.hour),
                 noFim = noFim,
-                textoDoBotao = when (estado.statusCandidatura) {
-                    StatusCandidatura.ENVIANDO -> "Enviando…"
-                    StatusCandidatura.CONFIRMADA -> "Candidatura confirmada"
-                    StatusCandidatura.PENDENTE -> "Candidatura enviada"
+                textoDoBotao = when {
+                    jaConfirmado -> TextosDaFaixaDoModo.VER_MEU_TURNO
+                    fechadaTurnoIncerto -> TextosDaVagaIndisponivel.VER_MEUS_TURNOS
+                    estado.statusCandidatura == StatusCandidatura.ENVIANDO -> "Enviando…"
+                    estado.statusCandidatura == StatusCandidatura.CONFIRMADA -> "Candidatura confirmada"
+                    estado.statusCandidatura == StatusCandidatura.PENDENTE -> "Candidatura enviada"
                     else -> "Candidatar-se"
                 },
-                aoClicar = viewModel::candidatar,
-                habilitado = estado.statusCandidatura != StatusCandidatura.ENVIANDO && !candidaturaJaEnviada,
+                aoClicar = {
+                    when {
+                        jaConfirmado -> aoVerMeuTurno?.invoke(estado.turnoConfirmadoId)
+                        fechadaTurnoIncerto -> aoVerMeuTurno?.invoke(null)
+                        else -> viewModel.candidatar()
+                    }
+                },
+                habilitado = jaConfirmado ||
+                    fechadaTurnoIncerto ||
+                    (estado.statusCandidatura != StatusCandidatura.ENVIANDO && !candidaturaJaEnviada && !estado.detalheIndisponivel),
                 mensagem = estado.mensagem?.let { mensagem ->
                     {
                         MensagemJuntoAoBotao(
@@ -233,7 +269,7 @@ fun TelaDetalheVaga(
                 .padding(top = FrilaEspacamento.item, bottom = FrilaEspacamento.grupo),
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
-            // A casa em caixa alta; o leitor de tela lê o nome como ele é. Com o caminho do perfil, o nome é o botão que o abre.
+            // O nome da casa como foi cadastrado. Com o caminho do perfil, o nome é o botão que o abre.
             CabecalhoDaCasa(nome = vaga.estabelecimento.nome, aoAbrir = aoAbrirPerfilDaCasa?.let { abrir -> { abrir(vaga.estabelecimento.id) } })
 
             if (estado.indisponivel) {
@@ -241,6 +277,12 @@ fun TelaDetalheVaga(
                     tom = TomAviso.ALERTA,
                     mensagem = TextosDaVagaIndisponivel.MENSAGEM,
                     modifier = Modifier.testTag("detalhe-nao-encontrada"),
+                )
+            } else if (estado.detalheIndisponivel && !candidaturaJaEnviada && estado.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI) {
+                AvisoFrila(
+                    tom = TomAviso.ALERTA,
+                    mensagem = TextosDaVagaIndisponivel.FECHADA_TURNO_NAO_SEI,
+                    modifier = Modifier.testTag("detalhe-fechada-turno-incerto"),
                 )
             }
 
@@ -252,29 +294,42 @@ fun TelaDetalheVaga(
                 modifier = Modifier.fillMaxWidth().testTag("detalhe-reputacao"),
             )
 
-            // A faixa do modo, sobre o fundo, sem cartão: o que o toque no botão vai fazer.
-            // Depois de enviada a candidatura numa vaga por seleção, o selo diz que a casa ainda não respondeu (iOS `faixaDoModo`). A urgência
-            // vem primeiro nas duas cadeias abaixo, então ela nunca vira "Aguardando resposta".
+            // A faixa do modo, sobre o fundo, sem cartão: o que o toque no botão vai fazer (ou confirmação já obtida).
             val candidaturaEnviada = estado.statusCandidatura == StatusCandidatura.PENDENTE
-            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                if (estado.ehModoUrgencia) {
-                    SeloDeStatus(texto = "Urgência", estilo = EstiloDoSelo.URGENCIA)
-                } else if (candidaturaEnviada) {
-                    SeloDeStatus(texto = TextosDaFaixaDoModo.AGUARDANDO_RESPOSTA, estilo = EstiloDoSelo.CONTORNO)
-                } else {
-                    SeloDeStatus(texto = "Por seleção", estilo = EstiloDoSelo.CONTORNO)
-                }
-                Text(
-                    text = if (estado.ehModoUrgencia) {
-                        "Modo urgência: confirmação na hora"
-                    } else if (candidaturaEnviada) {
-                        TextosDaFaixaDoModo.VOCE_SE_CANDIDATOU
-                    } else {
-                        "Modo seleção: contratante escolhe depois"
-                    },
-                    style = FrilaTipo.fraseDoModo,
-                    color = FrilaTema.cores.tinta,
+            if (estado.situacaoTurno == SituacaoTurnoDaVaga.SIM) {
+                SeloDeStatus(
+                    texto = TextosDaFaixaDoModo.CONFIRMADO,
+                    estilo = EstiloDoSelo.CONFIRMADO,
+                    modifier = Modifier.testTag("selo-ja-confirmado"),
                 )
+            } else if (!estado.detalheIndisponivel || candidaturaJaEnviada) {
+                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                    if (estado.ehModoUrgencia) {
+                        SeloDeStatus(texto = "Urgência", estilo = EstiloDoSelo.URGENCIA)
+                    } else if (candidaturaEnviada) {
+                        SeloDeStatus(texto = TextosDaFaixaDoModo.AGUARDANDO_RESPOSTA, estilo = EstiloDoSelo.CONTORNO)
+                    } else {
+                        SeloDeStatus(texto = "Por seleção", estilo = EstiloDoSelo.CONTORNO)
+                    }
+                    Text(
+                        text = if (estado.ehModoUrgencia) {
+                            TextosDaFaixaDoModo.SE_ACEITAR
+                        } else if (candidaturaEnviada) {
+                            TextosDaFaixaDoModo.VOCE_SE_CANDIDATOU
+                        } else {
+                            TextosDaFaixaDoModo.CASA_ESCOLHE
+                        },
+                        style = FrilaTipo.fraseDoModo,
+                        color = FrilaTema.cores.tinta,
+                    )
+                    // A nota do modo, em texto de apoio (iOS `notaUrgencia` / `notaSelecao`).
+                    Text(
+                        text = if (estado.ehModoUrgencia) TextosDaFaixaDoModo.NOTA_URGENCIA else TextosDaFaixaDoModo.NOTA_SELECAO,
+                        style = FrilaTipo.corpo,
+                        color = FrilaTema.cores.tintaSuave,
+                        modifier = Modifier.testTag("nota-do-modo"),
+                    )
+                }
             }
 
             CartaoFrila(modifier = Modifier.fillMaxWidth()) {
@@ -286,17 +341,15 @@ fun TelaDetalheVaga(
                         valor = dataPorExtenso(inicio.toLocalDate()) + "\ndas ${FORMATO_HORA.format(inicio)} às ${FORMATO_HORA.format(fim)}",
                         qualificador = "(${duracaoCurta(duracao)} de turno)",
                     )
+                    val distancia = estado.distanciaKm?.let { distanciaDaVaga(it, estado.enderecoLiberado) }
+                    val endereco = enderecoComRegiao(estado.local, estado.regiaoAdministrativa, estado.enderecoLiberado)
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Place,
-                        valor = if (estado.mostraDistancia) {
-                            "${vaga.local}, ${vaga.regiaoAdministrativa}\n${"%.1f km".format(PT_BR, vaga.distanciaKm)}"
-                        } else {
-                            "${vaga.local}, ${vaga.regiaoAdministrativa}"
-                        },
-                        qualificador = if (estado.mostraDistancia) "de distância" else null,
+                        valor = if (distancia == null) endereco else "$endereco\n${distancia.valor}",
+                        qualificador = distancia?.medida,
                     )
-                    BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${vaga.local}"))
-                    estado.detalhe?.traje?.takeIf { it.isNotBlank() }?.let { traje ->
+                    if (estado.enderecoLiberado && !foiRemovido(estado.local)) BotaoVerNoMapa(link = linkDoMapa("${vaga.estabelecimento.nome}, ${estado.local}"))
+                    semMarca(estado.detalhe?.traje)?.takeIf { it.isNotBlank() }?.let { traje ->
                         FrilaLinhaDeDado(icone = IconeCamisa, valor = "${TextosAberturaDeVaga.TRAJE}: $traje")
                     }
                 }
@@ -310,10 +363,16 @@ fun TelaDetalheVaga(
                         style = FrilaTipo.valorEmDestaque,
                         color = FrilaTema.cores.tinta,
                     )
-                    RotuloDeGrupo(texto = "Inclui", modifier = Modifier.padding(top = FrilaEspacamento.item))
-                    LinhaBeneficio("Refeição", vaga.inclusos.incluiRefeicao)
-                    LinhaBeneficio("Transporte", vaga.inclusos.incluiTransporte)
-                    LinhaBeneficio("Material próprio exigido", vaga.inclusos.exigeMaterialProprio)
+                    // O valor é por pessoa e integral, e a tela diz isso (iOS `porPessoa` e `valorIntegral`).
+                    Text(text = TextosDoValor.POR_PESSOA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave, modifier = Modifier.testTag("valor-por-pessoa"))
+                    Text(text = TextosDoValor.VALOR_INTEGRAL, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave, modifier = Modifier.testTag("valor-integral"))
+                }
+            }
+
+            // "O que está incluso": uma linha por item (iOS `inclusos`). Quem recebe, o rateio e as observações vêm do detalhe (`detalhe_vaga`).
+            FrilaGrupoDeLinhas(titulo = TextosAberturaDeVaga.INCLUSO) {
+                itensInclusos(vaga.inclusos, estado.detalhe).forEach { item ->
+                    linha { LinhaDeItemIncluso(item.rotulo, item.valor) }
                 }
             }
 
@@ -326,30 +385,12 @@ fun TelaDetalheVaga(
                                 TextosAberturaDeVaga.POSICOES_ABERTAS,
                                 TextosAberturaDeVaga.POSICOES_DE.format(detalhe.posicoesAbertas, detalhe.posicoes),
                             )
-                            LinhaDeTexto(TextosAberturaDeVaga.RESPONSAVEL_NO_LOCAL, detalhe.responsavelLocal)
-                            // O rateio dos 10% (Lei 13.419/2017) vem só do detalhe, e só quando a casa disse (iOS: `if let rateio`).
-                            detalhe.participaRateio?.let { rateio ->
-                                LinhaDeTexto(TextosAberturaDeVaga.RATEIO, if (rateio) TextosAberturaDeVaga.SIM else TextosAberturaDeVaga.NAO)
-                            }
-                            detalhe.observacoes?.takeIf { it.isNotBlank() }?.let {
-                                LinhaDeTexto(TextosAberturaDeVaga.OBSERVACOES, it)
-                            }
                         }
                     }
                 }
             }
 
-            estado.contato?.let { contato ->
-                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                    RotuloDeGrupo(texto = "Contato confirmado")
-                    CartaoFrila(modifier = Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                            LinhaDeTexto("Nome", contato.nome)
-                            LinhaDeTexto("Telefone", contato.telefone)
-                        }
-                    }
-                }
-            }
+            acoesDeSeguranca()
         }
     }
 }
@@ -359,27 +400,77 @@ private fun LinhaDeTexto(rotulo: String, valor: String) {
     Text(text = "$rotulo: $valor", style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
 }
 
+/**
+ * Uma linha de "O que está incluso": o rótulo à esquerda e o valor à direita; com fonte grande (130%+), um sobre o
+ * outro (paridade com `LinhaDeItemIncluso` do iOS). Os dois são lidos juntos ("Refeição: Sim").
+ */
 @Composable
-private fun LinhaBeneficio(rotulo: String, incluido: Boolean) {
-    val estado = if (incluido) "incluído" else "não incluído"
-    Text(
-        text = "${if (incluido) "✓" else "—"} $rotulo",
-        style = FrilaTipo.corpo,
-        color = if (incluido) FrilaTema.cores.tinta else FrilaTema.cores.tintaSuave,
-        modifier = Modifier.clearAndSetSemantics {
-            contentDescription = "$rotulo: $estado"
-        },
-    )
+private fun LinhaDeItemIncluso(rotulo: String, valor: String) {
+    val empilhada = LocalDensity.current.fontScale >= 1.3f
+    val modificadorDaLinha = Modifier
+        .fillMaxWidth()
+        .heightIn(min = FrilaMetricas.alvoMinimo)
+        .padding(horizontal = FrilaEspacamento.bloco, vertical = FrilaEspacamento.item)
+        .clearAndSetSemantics { text = AnnotatedString("$rotulo: $valor") }
+    if (empilhada) {
+        Column(
+            modifier = modificadorDaLinha,
+            verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto, Alignment.CenterVertically),
+        ) {
+            Text(text = rotulo, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+            Text(text = valor, style = FrilaTipo.corpo, color = FrilaTema.cores.tintaSuave)
+        }
+    } else {
+        Row(
+            modifier = modificadorDaLinha,
+            horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.bloco),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = rotulo, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+            Text(
+                text = valor,
+                style = FrilaTipo.corpo,
+                color = FrilaTema.cores.tintaSuave,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
+
+internal data class ItemIncluso(val rotulo: String, val valor: String)
+
+/**
+ * Os itens de "O que está incluso", na ordem do iOS (`itensInclusos`): refeição, transporte, material, quem recebe, o rateio dos 10% (só se a
+ * casa disse) e as observações (só se houver). Os três últimos vêm do detalhe; sem ele, a lista tem só os três primeiros.
+ */
+internal fun itensInclusos(inclusos: InclusosDto, detalhe: VagaDto?): List<ItemIncluso> = buildList {
+    add(ItemIncluso(TextosAberturaDeVaga.REFEICAO, simNao(inclusos.incluiRefeicao)))
+    add(ItemIncluso(TextosAberturaDeVaga.TRANSPORTE, simNao(inclusos.incluiTransporte)))
+    add(
+        ItemIncluso(
+            TextosAberturaDeVaga.MATERIAL,
+            if (inclusos.exigeMaterialProprio) TextosAberturaDeVaga.PRECISA_LEVAR else TextosAberturaDeVaga.NAO_PRECISA_LEVAR,
+        ),
+    )
+    if (detalhe != null) {
+        add(ItemIncluso(TextosAberturaDeVaga.QUEM_RECEBE, nomeNaTela(detalhe.responsavelLocal)))
+        detalhe.participaRateio?.let { add(ItemIncluso(TextosAberturaDeVaga.RATEIO, simNao(it))) }
+        semMarca(detalhe.observacoes)?.takeIf { it.isNotBlank() }?.let { add(ItemIncluso(TextosAberturaDeVaga.OBSERVACOES, it)) }
+    }
+}
+
+private fun simNao(valor: Boolean) = if (valor) TextosAberturaDeVaga.SIM else TextosAberturaDeVaga.NAO
 
 /** "Sábado, 21 de novembro de 2026". */
 private fun dataPorExtenso(data: java.time.LocalDate): String =
     FORMATO_DATA_POR_EXTENSO.format(data).replaceFirstChar { it.titlecase(PT_BR) }
 
 /** "6 h" ou "6 h 30 min". */
-private fun duracaoCurta(duracao: Duration): String {
+internal fun duracaoCurta(duracao: Duration): String {
     val horas = duracao.toHours()
-    val minutos = duracao.toMinutesPart()
+    // Não usar `Duration.toMinutesPart()`: só existe na API 31, e o app roda desde a 28.
+    val minutos = (duracao.toMinutes() % 60).toInt()
     return if (minutos == 0) "$horas h" else "$horas h $minutos min"
 }
 
@@ -425,7 +516,7 @@ private fun CabecalhoDaCasa(nome: String, aoAbrir: (() -> Unit)?) {
         }
     }
     TituloDaTela(
-        texto = nome.uppercase(PT_BR),
+        texto = nome,
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -458,6 +549,19 @@ internal const val TEXTO_VER_PERFIL_DA_CASA = "Ver perfil público"
 
 /** Os textos da faixa do modo no detalhe da vaga (paridade com `TelaDetalheVaga.swift`, `faixaDoModo`). */
 internal object TextosDaFaixaDoModo {
+    const val CONFIRMADO = "Você está confirmado"
+    const val VER_MEU_TURNO = "Ver meu turno"
     const val AGUARDANDO_RESPOSTA = "Aguardando resposta"
     const val VOCE_SE_CANDIDATOU = "Você se candidatou."
+    const val SE_ACEITAR = "Se aceitar, o turno é seu."
+    const val CASA_ESCOLHE = "O estabelecimento escolhe entre os interessados."
+    const val NOTA_URGENCIA =
+        "Se houver uma posição disponível e sua candidatura for válida, o turno é confirmado na hora, sem aprovação do contratante."
+    const val NOTA_SELECAO = "O estabelecimento escolhe entre os candidatos. Enviar a candidatura não confirma o turno."
+}
+
+/** Os textos que acompanham o valor no detalhe da vaga (paridade com `TextosDoProfissional.Detalhe` do iOS). */
+internal object TextosDoValor {
+    const val POR_PESSOA = "por pessoa"
+    const val VALOR_INTEGRAL = "O valor é integral: o Frila não desconta taxa do turno."
 }

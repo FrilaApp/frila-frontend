@@ -84,7 +84,9 @@ class KoinDemonstracaoSoDebugTest : KoinTest {
         entrada.solicitarCodigo()?.join()
         assertTrue(pedidos.isEmpty(), "debug não solicita OTP para o domínio de teste: $pedidos")
 
-        get<CodigoViewModel> { parametersOf(email) }.aoMudarCodigo("123456")?.join()
+        val codigo = get<CodigoViewModel> { parametersOf(email) }
+        codigo.aoMudarCodigo("123456")
+        codigo.confirmarCodigo()?.join()
         assertEquals(listOf("/functions/v1/entrar-demonstracao"), pedidos)
     }
 
@@ -100,8 +102,38 @@ class KoinDemonstracaoSoDebugTest : KoinTest {
         assertTrue(entrada.estado.value.otpSolicitado)
 
         val codigo = get<CodigoViewModel> { parametersOf(email) }
-        codigo.aoMudarCodigo("123456")?.join()
+        codigo.aoMudarCodigo("123456")
+        codigo.confirmarCodigo()?.join()
         assertEquals(listOf("/auth/v1/otp", "/functions/v1/confirmar-dispositivo-otp"), pedidos)
         assertFalse(pedidos.any { it.contains("entrar-demonstracao") }, "release não chama a demonstração: $pedidos")
+    }
+
+    // Sem `assume`: as contas de revisão valem igual no debug e no release.
+    @Test
+    fun `conta de revisao da lista entra pela demonstracao e nao pede OTP`() = runBlocking {
+        val daLista = listOf("frilabr.com", "frila.app")
+            .flatMap { listOf("revisao-profissional@$it", "revisao-contratante@$it") }
+        for (revisao in daLista) {
+            pedidos.clear()
+            val entrada = get<EntradaViewModel>()
+            entrada.aoMudarEmail(revisao)
+            assertTrue(entrada.estado.value.ehContaDeDemonstracao, revisao)
+            entrada.solicitarCodigo()?.join()
+            assertTrue(pedidos.isEmpty(), "$revisao não pede OTP: $pedidos")
+
+            val codigo = get<CodigoViewModel> { parametersOf(revisao) }
+            codigo.aoMudarCodigo("123456")
+            codigo.confirmarCodigo()?.join()
+            assertEquals(listOf("/functions/v1/entrar-demonstracao"), pedidos, revisao)
+        }
+    }
+
+    @Test
+    fun `email do mesmo dominio fora da lista segue o OTP normal`() = runBlocking {
+        val entrada = get<EntradaViewModel>()
+        entrada.aoMudarEmail("revisao-outro@frilabr.com")
+        assertFalse(entrada.estado.value.ehContaDeDemonstracao)
+        entrada.solicitarCodigo()?.join()
+        assertEquals(listOf("/auth/v1/otp"), pedidos)
     }
 }

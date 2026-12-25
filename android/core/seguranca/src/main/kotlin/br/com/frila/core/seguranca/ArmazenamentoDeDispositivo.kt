@@ -2,10 +2,11 @@ package br.com.frila.core.seguranca
 
 /**
  * Porta de domínio para persistência segura do token opaco de confiança de dispositivo (30 dias).
+ * A chave é o e-mail normalizado ou `doc:` + SHA-256 do documento normalizado; nunca o documento em claro.
  *
  * Contrato 0.2.112 §4: deve permanecer em armazenamento separado da sessão ([ArmazenamentoDeSessao])
  * para que o logout normal preserve a confiança de dispositivo e só a apague em troca/reset de senha,
- * "Sair de todos os dispositivos" ou resposta `descartar_device_token: true`.
+ * "Sair de todos os dispositivos", exclusão da conta ou resposta `descartar_device_token: true`.
  */
 interface ArmazenamentoDeDispositivo {
     fun salvarToken(email: String, token: String)

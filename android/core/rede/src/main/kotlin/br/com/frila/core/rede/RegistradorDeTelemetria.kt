@@ -123,8 +123,11 @@ class RegistradorDeTelemetria(
 }
 
 /** O sub serve só para isolar a fila; autenticação continua sendo responsabilidade do cliente. */
-fun contaDaSessaoParaTelemetria(sessao: Sessao?): String? = try {
-    val corpo = sessao?.accessToken?.split('.')?.takeIf { it.size == 3 }?.get(1)
+fun contaDaSessaoParaTelemetria(sessao: Sessao?): String? = contaDoToken(sessao?.accessToken)
+
+/** O `sub` de um token de acesso; `null` se ele não é um JWT legível. Não confere a assinatura: isso é do servidor. */
+internal fun contaDoToken(token: String?): String? = try {
+    val corpo = token?.split('.')?.takeIf { it.size == 3 }?.get(1)
     corpo?.let {
         val sujeito = Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(it)))
             .jsonObject["sub"]?.jsonPrimitive

@@ -80,6 +80,134 @@ struct LimpezaAposExclusaoTests {
         #expect(await !api.possuiSessao())
     }
 
+    /// A sessão é a do `ApiClienteEmMemoria`; `conta` diz de quem ela é.
+    private final class PortaDeDuasContas: ExclusaoDeContaPorta, @unchecked Sendable {
+        let api: ApiClienteEmMemoria
+        var conta: UUID?
+        var falhaAoEncerrar = false
+        let travaDeExclusao = TravaDeExclusaoDeConta()
+
+        init(api: ApiClienteEmMemoria, conta: UUID) {
+            self.api = api
+            self.conta = conta
+        }
+
+        func contaDaSessao() async -> UUID? { conta }
+        func temIdentidadeApple() async -> Bool { false }
+        func excluirConta(conta: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta {
+            ExclusaoDeConta(perfilRemovidoEm: .now, dadosApagadosAte: try DataCivil("2026-10-16"), turnosCancelados: 0)
+        }
+        func encerrarSessao(de encerrada: UUID) async {
+            guard conta == encerrada, !falhaAoEncerrar else { return }
+            conta = nil
+            await api.sair(tokenFCM: nil)
+        }
+    }
+
+    /// Segura a primeira saída no meio da limpeza até o teste soltar.
+    private final class CanalQueSegura: CanalDePush, @unchecked Sendable {
+        let parou: AsyncStream<Void>
+        private let sinal: AsyncStream<Void>.Continuation
+        private var continuacao: CheckedContinuation<Void, Never>?
+        private(set) var limpezas = 0
+
+        init() { (parou, sinal) = AsyncStream<Void>.makeStream() }
+
+        func ativar() async {}
+        func limparEntregues() async { limpezas += 1 }
+        func descartarEntregues(antesDe instante: Date) async {}
+        func suspenderEntrega() async {
+            await withCheckedContinuation {
+                continuacao = $0
+                sinal.yield()
+            }
+        }
+        func soltar() { continuacao?.resume() }
+    }
+
+    private func contaAExcluida() async throws -> (PortaDeDuasContas, UUID) {
+        let api = ApiClienteEmMemoria()
+        try await api.verificarCodigo(email: "a@exemplo.test", codigo: "123456")
+        let contaA = UUID()
+        return (PortaDeDuasContas(api: api, conta: contaA), contaA)
+    }
+
+    @Test("B entra antes do fim da saída da excluída: segue dentro, com os dados dela")
+    func bEntraNoMeioDaSaidaDaExcluida() async throws {
+        let (defaults, suiteName) = criarUserDefaultsIsolado()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let local = try criarArmazenamentoLocal()
+        let instante = Date(timeIntervalSince1970: 1_800_000_000)
+        let (porta, _) = try await contaAExcluida()
+        let canal = CanalQueSegura()
+        let saida = SaidaDaConta(api: porta.api, armazenamento: local, canal: canal, limparDestino: {
+            UserDefaults(suiteName: suiteName).map { DestinoGuardado.limpar(em: $0) }
+        })
+        let viewModel = ExclusaoDeContaViewModel(porta: porta)
+        viewModel.confirmouConsequencias = true
+        let emCurso = Task {
+            await viewModel.confirmarExclusao(saindoPor: { await saida.sair(contaExcluida: $0, porta: porta) })
+        }
+        for await _ in canal.parou { break }
+
+        let contaB = UUID()
+        porta.conta = contaB
+        try await porta.api.verificarCodigo(email: "b@exemplo.test", codigo: "123456")
+        _ = try await popularDadosLocais(no: local, instante: instante, defaults: defaults)
+        canal.soltar()
+        await emCurso.value
+
+        #expect(porta.conta == contaB)
+        #expect(await porta.api.possuiSessao())
+        #expect(try await local.sessao() != nil)
+        #expect(try await !local.turnosValidos(em: instante).isEmpty)
+        #expect(try await !local.pendentes().isEmpty)
+        #expect(DestinoGuardado.obter(de: defaults) == .profissional)
+        #expect(canal.limpezas == 0)
+    }
+
+    @Test("Saída da excluída com B já no aparelho não mexe em nada")
+    func saidaDaExcluidaComOutraContaNaoFazNada() async throws {
+        let (defaults, suiteName) = criarUserDefaultsIsolado()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let local = try criarArmazenamentoLocal()
+        let instante = Date(timeIntervalSince1970: 1_800_000_000)
+        _ = try await popularDadosLocais(no: local, instante: instante, defaults: defaults)
+        let (porta, contaA) = try await contaAExcluida()
+        porta.conta = UUID()
+        let saida = SaidaDaConta(api: porta.api, armazenamento: local, limparDestino: {
+            UserDefaults(suiteName: suiteName).map { DestinoGuardado.limpar(em: $0) }
+        })
+
+        #expect(await saida.sair(contaExcluida: contaA, porta: porta))
+
+        #expect(await porta.api.possuiSessao())
+        #expect(try await !local.pendentes().isEmpty)
+        #expect(DestinoGuardado.obter(de: defaults) == .profissional)
+    }
+
+    @Test("Sessão da excluída que não sai avisa a falha, apaga os dados dela e pode ser repetida")
+    func saidaDaExcluidaQueFalha() async throws {
+        let (defaults, suiteName) = criarUserDefaultsIsolado()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let local = try criarArmazenamentoLocal()
+        let instante = Date(timeIntervalSince1970: 1_800_000_000)
+        _ = try await popularDadosLocais(no: local, instante: instante, defaults: defaults)
+        let (porta, contaA) = try await contaAExcluida()
+        porta.falhaAoEncerrar = true
+        let saida = SaidaDaConta(api: porta.api, armazenamento: local, limparDestino: {
+            UserDefaults(suiteName: suiteName).map { DestinoGuardado.limpar(em: $0) }
+        })
+
+        #expect(await !saida.sair(contaExcluida: contaA, porta: porta))
+        #expect(try await local.pendentes().isEmpty)
+
+        porta.falhaAoEncerrar = false
+        #expect(await saida.sair(contaExcluida: contaA, porta: porta))
+        #expect(porta.conta == nil)
+        #expect(await !porta.api.possuiSessao())
+    }
+
     @Test("Cuidado crítico: Erro de rede na exclusão NÃO limpa cache, fila nem sessão")
     func erroDeRedeNaoLimpaAparelho() async throws {
         let (defaults, suiteName) = criarUserDefaultsIsolado()
@@ -177,7 +305,11 @@ struct LimpezaAposExclusaoTests {
     @Test("Cuidado crítico: Chamada direta com porta lançando 401 NÃO limpa cache nem fila")
     func portaCom401NaoLimpaAparelho() async throws {
         struct Porta401: ExclusaoDeContaPorta {
-            func excluirConta() async throws -> ExclusaoDeConta {
+            let travaDeExclusao = TravaDeExclusaoDeConta()
+            func contaDaSessao() async -> UUID? { UUID() }
+            func temIdentidadeApple() async -> Bool { false }
+            func encerrarSessao(de conta: UUID) async {}
+            func excluirConta(conta: UUID, codigoDaApple: String?) async throws -> ExclusaoDeConta {
                 throw ErroDaApi(codigo: .naoAutenticado)
             }
         }

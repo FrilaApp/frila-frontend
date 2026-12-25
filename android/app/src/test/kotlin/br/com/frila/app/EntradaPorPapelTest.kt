@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -89,6 +90,13 @@ class EntradaPorPapelTest {
     /** Quando não nulo, a abertura decide este destino em vez de perguntar ao servidor (a conta mudou do outro lado). */
     @Volatile private var destinoForcado: DestinoDaConta? = null
 
+    /** Com `semRedeComGuardado`: a rede voltou depois de o app abrir. */
+    @Volatile private var redeDeVolta = false
+
+    /** Quando não nulo, o servidor só responde depois de liberado: o teste age durante a espera, sem depender do relógio. */
+    @Volatile private var servidorPreso: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    private val perguntas = java.util.concurrent.atomic.AtomicInteger()
+
     /** As vagas com que a tela de acompanhar chamadas foi aberta. */
     private val vagasDasChamadas = CopyOnWriteArrayList<String>()
 
@@ -165,9 +173,11 @@ class EntradaPorPapelTest {
                             val perfil = ServicoPerfil(cliente)
                             AvaliadorDeDestino(
                                 descobrir = {
-                                    if (semRedeComGuardado != null) {
+                                    if (semRedeComGuardado != null && !redeDeVolta) {
                                         throw br.com.frila.core.rede.ErroDaApi(br.com.frila.core.dominio.modelo.CodigoErroAPI.SEM_REDE, "sem_rede", null, "sem rede")
                                     }
+                                    perguntas.incrementAndGet()
+                                    servidorPreso?.await()
                                     val doServidor = avaliarDestinoDaConta(conta::minhaConta, perfil::obterMeuPerfilProfissional, servicoMembros::listarMeusEstabelecimentos)
                                     destinoForcado ?: doServidor
                                 },
@@ -220,6 +230,13 @@ class EntradaPorPapelTest {
                             )
                         }
                         viewModel { FeedVagasViewModel(ServicoVagas(cliente)) }
+                        viewModel { (vagaId: String) ->
+                            br.com.frila.feature.vagas.detalhe.AberturaDeVagaViewModel(
+                                vagaId,
+                                buscarDetalhe = { error("o teste de navegação não lê a vaga") },
+                                escopo = CoroutineScope(Dispatchers.Unconfined),
+                            )
+                        }
                         viewModel { br.com.frila.feature.turnos.MeusTurnosViewModel(br.com.frila.core.rede.ServicoTurnos { cliente }) }
                         viewModel { (id: String, nome: String?, recente: String?) ->
                             MinhasVagasViewModel(
@@ -265,8 +282,10 @@ class EntradaPorPapelTest {
     /** Entra pela tela de código, como a pessoa faz, e espera o app sair dela. */
     private fun entrarComCodigo(): String? {
         rule.runOnIdle { nav.navigate(Rotas.codigo("conta@exemplo.com")) }
-        // Completar os 6 dígitos confirma sozinho (como o iOS): sem toque em "Confirmar código".
+        // Envio manual: após os 6 dígitos a pessoa confirma no botão "Confirmar código".
         rule.onNodeWithContentDescription("Código de 6 dígitos").performTextInput("123456")
+        rule.waitForIdle()
+        rule.onNodeWithText("Confirmar código").performClick()
         aguardar { rotaAtual() != Rotas.CODIGO && rotaAtual() != Rotas.ABERTURA }
         // Dá tempo de uma decisão que dependa do servidor terminar de rotear.
         aguardar(1_500) { rotaAtual() !in listOf(Rotas.CADASTRO, Rotas.CODIGO, Rotas.ABERTURA) }
@@ -516,6 +535,153 @@ class EntradaPorPapelTest {
 
         assertNull("o aviso ficou pendurado (rota: ${rotaAtual()})", avisoDoToque.value)
         assertEquals(Rotas.FEED, rotaAtual())
+    }
+
+    @Test
+    fun `D38 - aberto sem internet, com a rede de volta o aviso tocado abre o turno`() {
+        montar(Papel.PROFISSIONAL, comSessaoGuardada = true, semRedeComGuardado = DestinoDaConta.Profissional)
+        assertTrue(aguardar(8_000) { rotaAtual() == Rotas.FEED })
+        redeDeVolta = true
+
+        avisoDoToque.value = confirmacao
+
+        assertTrue("o aviso não abriu o turno (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.TURNO_AVISO })
+        assertEquals(Rotas.FEED, rotaAbaixo())
+        assertNull(avisoDoToque.value)
+    }
+
+    @Test
+    fun `D38 - a casa aberta sem internet, com a rede de volta, abre os candidatos pelo aviso`() {
+        val casaGuardada = DestinoDaConta.Contratante(CasaDoContratante("33333333-3333-4333-8333-333333333333", "Bar Teste"))
+        montar(Papel.CONTRATANTE, comSessaoGuardada = true, semRedeComGuardado = casaGuardada)
+        assertTrue(aguardar(8_000) { rotaAtual() == Rotas.MINHAS_VAGAS })
+        redeDeVolta = true
+
+        avisoDoToque.value = AvisoDoToque("selecao_lembrete", vagaId = vagaDoAviso)
+
+        assertTrue("o aviso não abriu os candidatos (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.CANDIDATOS_DA_VAGA })
+        assertNull(avisoDoToque.value)
+    }
+
+    private fun abertoSemInternetComServidorPreso(): kotlinx.coroutines.CompletableDeferred<Unit> {
+        montar(Papel.PROFISSIONAL, comSessaoGuardada = true, semRedeComGuardado = DestinoDaConta.Profissional)
+        assertTrue(aguardar(8_000) { rotaAtual() == Rotas.FEED })
+        redeDeVolta = true
+        return kotlinx.coroutines.CompletableDeferred<Unit>().also { servidorPreso = it }
+    }
+
+    /** O link frila:// de uma vaga abre o detalhe direto, sem passar pela abertura: ninguém disse o papel da conta. */
+    private fun abertoPorLinkDeVaga(papel: Papel) {
+        val abertura = kotlinx.coroutines.CompletableDeferred<Unit>().also { servidorPreso = it }
+        montar(papel, comSessaoGuardada = true)
+        rule.runOnIdle {
+            val link = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("frila://vagas/$vagaDoAviso"))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            assertTrue(nav.handleDeepLink(link))
+        }
+        assertTrue("o link não abriu a vaga (rota: ${rotaAtual()})", aguardar { rotaAtual() == Rotas.DETALHE })
+        // O Navigation põe a tela inicial embaixo da do link, mas ela não chega a compor: ninguém perguntou o papel até o fim.
+        assertEquals(Rotas.ABERTURA, rotaAbaixo())
+        servidorPreso = null
+        abertura.complete(Unit)
+    }
+
+    @Test
+    fun `D38 - aberto por link de vaga, o aviso abre o turno`() {
+        abertoPorLinkDeVaga(Papel.PROFISSIONAL)
+
+        avisoDoToque.value = confirmacao
+
+        assertTrue("o aviso não abriu o turno (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.TURNO_AVISO })
+        assertEquals("voltar leva à vaga do link", Rotas.DETALHE, rotaAbaixo())
+        assertNull(avisoDoToque.value)
+    }
+
+    @Test
+    fun `D38 - a casa aberta por link de vaga abre os candidatos pelo aviso`() {
+        abertoPorLinkDeVaga(Papel.CONTRATANTE)
+
+        avisoDoToque.value = AvisoDoToque("selecao_lembrete", vagaId = vagaDoAviso)
+
+        assertTrue("o aviso não abriu os candidatos (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.CANDIDATOS_DA_VAGA })
+        assertNull(avisoDoToque.value)
+    }
+
+    @Test
+    fun `D38 - durante a espera ha um sinal, e quem muda de tela nao e levado ao aviso`() {
+        val servidor = abertoSemInternetComServidorPreso()
+        avisoDoToque.value = confirmacao
+        assertTrue("sem sinal de carregando", aguardar { rule.onAllNodesWithText(TEXTO_ABRINDO_PELO_AVISO).fetchSemanticsNodes().isNotEmpty() })
+
+        rule.runOnIdle { nav.navigate(Rotas.MEUS_TURNOS) }
+        assertTrue(aguardar { rotaAtual() == Rotas.MEUS_TURNOS })
+        servidor.complete(Unit)
+
+        assertTrue("o aviso ficou pendurado", aguardar { avisoDoToque.value == null })
+        assertTrue(aguardar { rule.onAllNodesWithText(TEXTO_ABRINDO_PELO_AVISO).fetchSemanticsNodes().isEmpty() })
+        assertEquals(Rotas.MEUS_TURNOS, rotaAtual())
+        assertEquals("trocar de tela não pergunta de novo", 1, perguntas.get())
+    }
+
+    @Test
+    fun `D38 - dois avisos tocados na espera, vale o ultimo`() {
+        val servidor = abertoSemInternetComServidorPreso()
+        avisoDoToque.value = confirmacao
+        assertTrue(aguardar { perguntas.get() == 1 })
+        avisoDoToque.value = AvisoDoToque("cancelamento", vagaId = vagaDoAviso, posicaoId = "50000000-0000-0000-0000-000000000001")
+        assertTrue(aguardar { perguntas.get() == 2 })
+        rule.onNodeWithText(TEXTO_ABRINDO_PELO_AVISO).assertExists("o sinal sumiu com o segundo aviso ainda à espera")
+        servidor.complete(Unit)
+
+        assertTrue("não abriu o último (rota: ${rotaAtual()})", aguardar { rotaAtual() == Rotas.MEUS_TURNOS })
+        assertEquals("só uma tela por cima do feed", Rotas.FEED, rotaAbaixo())
+        assertNull(avisoDoToque.value)
+    }
+
+    @Test
+    fun `D38 - sem resposta do servidor, o app diz que nao deu para abrir`() {
+        montar(Papel.PROFISSIONAL, comSessaoGuardada = true, semRedeComGuardado = DestinoDaConta.Profissional)
+        assertTrue(aguardar(8_000) { rotaAtual() == Rotas.FEED })
+
+        avisoDoToque.value = confirmacao
+
+        assertTrue(aguardar { rule.onAllNodesWithText("Não deu para abrir agora. Tente de novo pela lista.").fetchSemanticsNodes().isNotEmpty() })
+        assertEquals(Rotas.FEED, rotaAtual())
+        assertNull(avisoDoToque.value)
+    }
+
+    @Test
+    fun `D38 - quem acabou de entrar na conta abre o turno pelo aviso`() {
+        montar(Papel.PROFISSIONAL, comSessaoGuardada = false)
+        assertEquals(Rotas.FEED, entrarComCodigo())
+
+        avisoDoToque.value = confirmacao
+
+        assertTrue("o aviso não abriu o turno (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.TURNO_AVISO })
+    }
+
+    @Test
+    fun `D38 - a casa que acabou de entrar abre o turno pelo aviso`() {
+        montar(Papel.CONTRATANTE, comSessaoGuardada = false)
+        assertEquals(Rotas.MINHAS_VAGAS, entrarComCodigo())
+
+        avisoDoToque.value = confirmacao
+
+        assertTrue("o aviso não abriu o turno (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.TURNO_DO_CONTRATANTE_AVISO })
+    }
+
+    @Test
+    fun `D38 - se a conta foi suspensa enquanto o app estava sem internet, o aviso leva a tela da suspensao`() {
+        montar(Papel.PROFISSIONAL, comSessaoGuardada = true, semRedeComGuardado = DestinoDaConta.Profissional)
+        assertTrue(aguardar(8_000) { rotaAtual() == Rotas.FEED })
+        redeDeVolta = true
+        destinoForcado = DestinoDaConta.ContaSuspensa
+
+        avisoDoToque.value = confirmacao
+
+        assertTrue("não foi à conta suspensa (rota: ${rotaAtual()})", aguardar(8_000) { rotaAtual() == Rotas.CONTA_SUSPENSA })
+        assertNull(rotaAbaixo())
+        assertNull(avisoDoToque.value)
     }
 
     @Test

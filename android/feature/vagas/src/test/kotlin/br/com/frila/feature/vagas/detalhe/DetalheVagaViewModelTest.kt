@@ -2,7 +2,6 @@ package br.com.frila.feature.vagas.detalhe
 
 import br.com.frila.core.rede.EventoDeTelemetria
 import br.com.frila.core.rede.ClienteSupabase
-import br.com.frila.core.rede.ContatoDto
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.InclusosDto
 import br.com.frila.core.rede.PerfilPublicoDto
@@ -70,7 +69,7 @@ class DetalheVagaViewModelTest {
     }
 
     @Test
-    fun `candidatar no modo urgencia confirma e expoe o contato`() = runBlocking {
+    fun `candidatar no modo urgencia com contato nulo confirma e nao promete contato`() = runBlocking {
         val viewModel = viewModelComEngine(
             vaga = vagaDe("urgencia"),
             engine = MockEngine {
@@ -81,7 +80,7 @@ class DetalheVagaViewModelTest {
                           "candidatura_id": "c1",
                           "posicao_id": "p1",
                           "turno_id": "t1",
-                          "contato": {"nome": "Bar do Zé", "telefone": "+5561999990000"}
+                          "contato": null
                         }
                     """.trimIndent(),
                     status = HttpStatusCode.OK,
@@ -93,11 +92,12 @@ class DetalheVagaViewModelTest {
         viewModel.candidatar().join()
 
         assertEquals(StatusCandidatura.CONFIRMADA, viewModel.estado.value.statusCandidatura)
-        assertEquals(ContatoDto(nome = "Bar do Zé", telefone = "+5561999990000"), viewModel.estado.value.contato)
+        assertEquals("Candidatura confirmada!", viewModel.estado.value.mensagem)
+        assertTrue(viewModel.estado.value.navegarParaConfirmada)
     }
 
     @Test
-    fun `candidatar no modo selecao fica pendente sem contato`() = runBlocking {
+    fun `candidatar no modo selecao fica pendente`() = runBlocking {
         val viewModel = viewModelComEngine(
             vaga = vagaDe("selecao"),
             engine = MockEngine {
@@ -112,7 +112,6 @@ class DetalheVagaViewModelTest {
         viewModel.candidatar().join()
 
         assertEquals(StatusCandidatura.PENDENTE, viewModel.estado.value.statusCandidatura)
-        assertNull(viewModel.estado.value.contato)
     }
 
     @Test
@@ -284,14 +283,14 @@ class DetalheVagaViewModelTest {
     }
 
     @Test
-    fun `consumirNavegacaoParaConfirmada desliga o evento e mantem status CONFIRMADA contato e mensagem`() = runBlocking {
+    fun `consumirNavegacaoParaConfirmada desliga o evento e mantem status CONFIRMADA e mensagem`() = runBlocking {
         val corpoConfirmada = """
             {
               "estado": "confirmada",
               "candidatura_id": "c1",
               "posicao_id": "p1",
               "turno_id": "t1",
-              "contato": {"nome": "Bar do Zé", "telefone": "+5561999990000"}
+              "contato": null
             }
         """.trimIndent()
         val viewModel = viewModelComEngine(
@@ -305,8 +304,7 @@ class DetalheVagaViewModelTest {
             },
         )
         viewModel.candidatar().join()
-        val contatoEsperado = ContatoDto(nome = "Bar do Zé", telefone = "+5561999990000")
-        val mensagemEsperada = "Candidatura confirmada! Confira o contato abaixo."
+        val mensagemEsperada = "Candidatura confirmada!"
 
         assertTrue(viewModel.estado.value.navegarParaConfirmada)
         assertTrue(viewModel.consumirNavegacaoParaConfirmada(), "o primeiro consumo recebe o evento")
@@ -314,7 +312,6 @@ class DetalheVagaViewModelTest {
 
         assertFalse(viewModel.estado.value.navegarParaConfirmada)
         assertEquals(StatusCandidatura.CONFIRMADA, viewModel.estado.value.statusCandidatura)
-        assertEquals(contatoEsperado, viewModel.estado.value.contato)
         assertEquals(mensagemEsperada, viewModel.estado.value.mensagem)
 
         viewModel.candidatar().join()
@@ -549,7 +546,7 @@ class DetalheVagaViewModelTest {
     // ---- Toque duplo em "Candidatar-se" (cartão LJpa8DDy): uma requisição e um evento só ----
 
     private val confirmadaJson =
-        """{"estado":"confirmada","candidatura_id":"c1","posicao_id":"p1","turno_id":"t1","contato":{"nome":"Bar do Zé","telefone":"+5561999990000"}}"""
+        """{"estado":"confirmada","candidatura_id":"c1","posicao_id":"p1","turno_id":"t1","contato":null}"""
     private val cabecalhoJson = headersOf(HttpHeaders.ContentType, "application/json")
 
     @Test
@@ -584,7 +581,7 @@ class DetalheVagaViewModelTest {
         assertEquals(StatusCandidatura.CONFIRMADA, tela.statusCandidatura)
         assertEquals(true, tela.navegarParaConfirmada)
         assertEquals(false, tela.ehVagaPreenchida)
-        assertEquals("Candidatura confirmada! Confira o contato abaixo.", tela.mensagem)
+        assertEquals("Candidatura confirmada!", tela.mensagem)
     }
 
     @Test
@@ -805,5 +802,695 @@ class DetalheVagaViewModelTest {
         val vm = DetalheVagaViewModel(vagaDe("selecao"), ServicoVagas(cliente), detalhe = vagaDoServidor(), escopo = CoroutineScope(Dispatchers.Default))
         runBlocking { kotlinx.coroutines.delay(300) }
         assertEquals(false, vm.estado.value.indisponivel)
+    }
+
+    // ── A candidatura que confirma antes de detalhe_vaga voltar (item 174) ──────────────────────────────────────────
+
+    /** O `detalhe_vaga` só responde quando o teste soltar; a candidatura responde na hora com [confirmadaJson]. */
+    private fun viewModelComDetalheSegurado(
+        portao: kotlinx.coroutines.CompletableDeferred<Unit>,
+        modo: String = "urgencia",
+        respostaDaCandidatura: String = confirmadaJson,
+        statusDaCandidatura: HttpStatusCode = HttpStatusCode.OK,
+        portaoDaCandidatura: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
+        detalhe: () -> Pair<String, HttpStatusCode>,
+    ): DetalheVagaViewModel {
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("/detalhe_vaga")) {
+                portao.await()
+                val (corpo, status) = detalhe()
+                respond(corpo, status, cabecalhoJson)
+            } else {
+                portaoDaCandidatura?.await()
+                respond(respostaDaCandidatura, statusDaCandidatura, cabecalhoJson)
+            }
+        }
+        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
+        return DetalheVagaViewModel(vagaDe(modo), ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Default))
+    }
+
+    @Test
+    fun `a candidatura que confirma antes da leitura voltar com a vaga sem posicao aberta nao marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao) { vagaJson("publicada", 0) to HttpStatusCode.OK }
+
+        vm.candidatar().join()
+        assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+
+        assertEquals(false, vm.estado.value.indisponivel, "quem acabou de conseguir o turno não vê 'não está mais disponível'")
+        assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
+    }
+
+    @Test
+    fun `a candidatura que confirma antes de um 404 do detalhe tambem nao marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao) { """{"code":"nao_encontrado","message":"x"}""" to HttpStatusCode.NotFound }
+
+        vm.candidatar().join()
+        portao.complete(Unit)
+        kotlinx.coroutines.delay(300)
+
+        assertEquals(false, vm.estado.value.indisponivel)
+        assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
+    }
+
+    @Test
+    fun `sem candidatura, a mesma leitura (sem posicao aberta) marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao) { vagaJson("publicada", 0) to HttpStatusCode.OK }
+
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+
+        assertEquals(true, vm.estado.value.indisponivel)
+    }
+
+    @Test
+    fun `a candidatura pendente por selecao antes da leitura voltar sem posicao aberta tambem nao marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val pendente = """{"estado": "pendente", "candidatura_id": "c1", "posicao_id": null, "turno_id": null, "contato": null}"""
+        val vm = viewModelComDetalheSegurado(portao, modo = "selecao", respostaDaCandidatura = pendente) { vagaJson("publicada", 0) to HttpStatusCode.OK }
+
+        vm.candidatar().join()
+        assertEquals(StatusCandidatura.PENDENTE, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+
+        assertEquals(false, vm.estado.value.indisponivel)
+    }
+
+    private val vagaEncerradaJson = """{"code":"vaga_encerrada","message":"fechou 24h antes do inicio"}"""
+
+    @Test
+    fun `candidatura com erro e vaga encerrada no 200 marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao, respostaDaCandidatura = vagaEncerradaJson, statusDaCandidatura = HttpStatusCode.Conflict) {
+            vagaJson("encerrada", 2) to HttpStatusCode.OK
+        }
+
+        vm.candidatar().join()
+        assertEquals(StatusCandidatura.ERRO, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+
+        assertEquals(true, vm.estado.value.indisponivel, "quem só tentou e falhou não tem candidatura: a vaga fechada é indisponível")
+        assertEquals(StatusCandidatura.ERRO, vm.estado.value.statusCandidatura)
+    }
+
+    @Test
+    fun `candidatura com erro e 404 do detalhe marca indisponivel`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao, respostaDaCandidatura = vagaEncerradaJson, statusDaCandidatura = HttpStatusCode.Conflict) {
+            """{"code":"nao_encontrado","message":"x"}""" to HttpStatusCode.NotFound
+        }
+
+        vm.candidatar().join()
+        assertEquals(StatusCandidatura.ERRO, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.indisponivel }
+
+        assertEquals(true, vm.estado.value.indisponivel)
+    }
+
+    @Test
+    fun `candidatura em voo e 404 do detalhe marca indisponivel, como o iOS`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val portaoDaCandidatura = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao, portaoDaCandidatura = portaoDaCandidatura) {
+            """{"code":"nao_encontrado","message":"x"}""" to HttpStatusCode.NotFound
+        }
+
+        val envio = vm.candidatar()
+        assertEquals(StatusCandidatura.ENVIANDO, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.indisponivel }
+        assertEquals(true, vm.estado.value.indisponivel)
+
+        portaoDaCandidatura.complete(Unit)
+        envio.join()
+    }
+
+    @Test
+    fun `candidatura em voo e vaga sem posicao aberta no 200 marca indisponivel, e a confirmacao que chega depois desfaz o aviso`() = runBlocking {
+        val portao = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val portaoDaCandidatura = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = viewModelComDetalheSegurado(portao, portaoDaCandidatura = portaoDaCandidatura) { vagaJson("publicada", 0) to HttpStatusCode.OK }
+
+        val envio = vm.candidatar()
+        assertEquals(StatusCandidatura.ENVIANDO, vm.estado.value.statusCandidatura)
+        portao.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null }
+        assertEquals(true, vm.estado.value.indisponivel, "ENVIANDO ainda não obteve a vaga")
+
+        portaoDaCandidatura.complete(Unit)
+        envio.join()
+
+        assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
+        assertEquals(false, vm.estado.value.indisponivel, "quem acabou de conseguir o turno não vê 'não está mais disponível'")
+    }
+
+    @Test
+    fun `quando a internet volta, le o detalhe que faltou, e nao repete o que ja leu`() {
+        val semRede = java.util.concurrent.atomic.AtomicBoolean(true)
+        val pedidos = java.util.concurrent.atomic.AtomicInteger(0)
+        val engine = MockEngine {
+            pedidos.incrementAndGet()
+            if (semRede.get()) throw java.io.IOException("sem rede")
+            respond(vagaJson("publicada", 2), HttpStatusCode.OK, cabecalhoJson)
+        }
+        val vm = DetalheVagaViewModel(
+            vagaDe("selecao"), ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine)),
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        esperarALeitura(vm) { pedidos.get() > 0 }
+        semRede.set(false)
+        vm.relerSeFaltou()
+        esperarALeitura(vm) { it.detalhe != null }
+
+        val feitos = pedidos.get()
+        vm.relerSeFaltou()
+        runBlocking { kotlinx.coroutines.delay(200) }
+        assertEquals(feitos, pedidos.get())
+    }
+
+    // ── D63: quem já tem turno confirmado na vaga (DetalheVagaViewModel é o único dono) ───────────────────────────
+
+    @Test
+    fun `detalhe aparece na hora enquanto meus_turnos ainda esta conferindo`() = runBlocking {
+        val portaoTurno = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vm = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                respond(vagaJson("publicada", 2), HttpStatusCode.OK, cabecalhoJson)
+            })),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { portaoTurno.await() },
+        )
+
+        esperarALeitura(vm) { it.detalhe != null }
+        assertEquals(SituacaoTurnoDaVaga.CONFERINDO, vm.estado.value.situacaoTurno)
+        assertEquals(false, vm.estado.value.indisponivel)
+        assertEquals("Bar do Zé", vm.estado.value.vaga.estabelecimento.nome)
+        portaoTurno.complete(null)
+        esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+    }
+
+    @Test
+    fun `vaga preenchida ou 404 com turno confirmado mostra confirmado nas duas ordens de chegada`() = runBlocking {
+        // Ordem 1: detalhe_vaga (preenchida e 404) chega antes de meus_turnos (SIM).
+        for ((detalheResposta, detalheStatus) in listOf(
+            vagaJson("preenchida", 0) to HttpStatusCode.OK,
+            """{"code":"nao_encontrado","message":"x"}""" to HttpStatusCode.NotFound,
+        )) {
+            val portaoDetalhe = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val portaoTurno = kotlinx.coroutines.CompletableDeferred<String?>()
+            val vm = DetalheVagaViewModel(
+                vagaDe("urgencia"),
+                ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                    portaoDetalhe.await()
+                    respond(detalheResposta, detalheStatus, cabecalhoJson)
+                })),
+                escopo = CoroutineScope(Dispatchers.Default),
+                buscarTurnoConfirmado = { portaoTurno.await() },
+            )
+            portaoDetalhe.complete(Unit)
+            esperarALeitura(vm) { it.detalheIndisponivel }
+            assertEquals(false, vm.estado.value.indisponivel, "enquanto meus_turnos confere não marca indisponivel")
+            portaoTurno.complete("turno-1")
+            esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.SIM }
+            assertEquals("turno-1", vm.estado.value.turnoConfirmadoId)
+            assertEquals(false, vm.estado.value.indisponivel)
+        }
+
+        // Ordem 2: meus_turnos (SIM) chega antes de detalhe_vaga (preenchida e 404).
+        for ((detalheResposta, detalheStatus) in listOf(
+            vagaJson("preenchida", 0) to HttpStatusCode.OK,
+            """{"code":"nao_encontrado","message":"x"}""" to HttpStatusCode.NotFound,
+        )) {
+            val portaoDetalhe = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val vm = DetalheVagaViewModel(
+                vagaDe("urgencia"),
+                ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                    portaoDetalhe.await()
+                    respond(detalheResposta, detalheStatus, cabecalhoJson)
+                })),
+                escopo = CoroutineScope(Dispatchers.Default),
+                buscarTurnoConfirmado = { "turno-1" },
+            )
+            esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.SIM }
+            portaoDetalhe.complete(Unit)
+            esperarALeitura(vm) { it.detalheIndisponivel }
+            assertEquals(SituacaoTurnoDaVaga.SIM, vm.estado.value.situacaoTurno)
+            assertEquals(false, vm.estado.value.indisponivel)
+        }
+    }
+
+    @Test
+    fun `vaga preenchida sem turno marca indisponivel nas duas ordens de chegada`() = runBlocking {
+        // Ordem 1: detalhe_vaga primeiro, depois meus_turnos devolvendo null.
+        val portaoTurno = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vm1 = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                respond(vagaJson("preenchida", 0), HttpStatusCode.OK, cabecalhoJson)
+            })),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { portaoTurno.await() },
+        )
+        esperarALeitura(vm1) { it.detalheIndisponivel }
+        assertEquals(false, vm1.estado.value.indisponivel)
+        portaoTurno.complete(null)
+        esperarALeitura(vm1) { it.indisponivel }
+        assertEquals(SituacaoTurnoDaVaga.NAO, vm1.estado.value.situacaoTurno)
+
+        // Ordem 2: meus_turnos null primeiro, depois detalhe_vaga preenchida.
+        val portaoDetalhe = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm2 = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                portaoDetalhe.await()
+                respond(vagaJson("preenchida", 0), HttpStatusCode.OK, cabecalhoJson)
+            })),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { null },
+        )
+        esperarALeitura(vm2) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+        portaoDetalhe.complete(Unit)
+        esperarALeitura(vm2) { it.indisponivel }
+        assertEquals(true, vm2.estado.value.indisponivel)
+    }
+
+    @Test
+    fun `tocar em Aceitar com turno conferindo espera resposta e com SIM mostra confirmada sem enviar candidatar`() = runBlocking {
+        val envios = java.util.concurrent.atomic.AtomicInteger(0)
+        val portaoTurno = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vm = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { req ->
+                if (req.url.encodedPath.endsWith("/candidatar")) {
+                    envios.incrementAndGet()
+                    respond(confirmadaJson, HttpStatusCode.OK, cabecalhoJson)
+                } else {
+                    respond(vagaJson("publicada", 2), HttpStatusCode.OK, cabecalhoJson)
+                }
+            })),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { portaoTurno.await() },
+        )
+
+        val job = vm.candidatar()
+        assertEquals(StatusCandidatura.ENVIANDO, vm.estado.value.statusCandidatura)
+        assertEquals(0, envios.get())
+
+        portaoTurno.complete("turno-99")
+        job.join()
+
+        assertEquals(0, envios.get(), "com SIM, não envia candidatar")
+        assertEquals(SituacaoTurnoDaVaga.SIM, vm.estado.value.situacaoTurno)
+        assertEquals("turno-99", vm.estado.value.turnoConfirmadoId)
+        assertEquals(StatusCandidatura.NENHUMA, vm.estado.value.statusCandidatura)
+        assertEquals(false, vm.estado.value.navegarParaConfirmada)
+    }
+
+    @Test
+    fun `tocar em Aceitar com turno conferindo e resposta NAO ou prazo esgotado envia candidatar`() = runBlocking {
+        // Caso NAO antes do prazo: envia candidatar.
+        val enviosNao = java.util.concurrent.atomic.AtomicInteger(0)
+        val portaoNao = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vmNao = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                enviosNao.incrementAndGet()
+                respond(confirmadaJson, HttpStatusCode.OK, cabecalhoJson)
+            })),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { portaoNao.await() },
+        )
+        val jobNao = vmNao.candidatar()
+        assertEquals(0, enviosNao.get())
+        portaoNao.complete(null)
+        jobNao.join()
+        assertEquals(1, enviosNao.get())
+        assertEquals(StatusCandidatura.CONFIRMADA, vmNao.estado.value.statusCandidatura)
+
+        // Caso prazo esgotado (timeout curto no teste): segue para enviar candidatar.
+        val enviosTimeout = java.util.concurrent.atomic.AtomicInteger(0)
+        val portaoPreso = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vmTimeout = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                enviosTimeout.incrementAndGet()
+                respond(confirmadaJson, HttpStatusCode.OK, cabecalhoJson)
+            })),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { portaoPreso.await() },
+            prazoEsperaTurnoMs = 40L,
+        )
+        vmTimeout.candidatar().join()
+        assertEquals(1, enviosTimeout.get())
+        assertEquals(StatusCandidatura.CONFIRMADA, vmTimeout.estado.value.statusCandidatura)
+    }
+
+    @Test
+    fun `recusa 409 nao navega nem anuncia antes de reler meus_turnos e com turno mostra confirmada`() = runBlocking {
+        var leiturasTurno = 0
+        val portaoReleitura = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vm = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                respond("""{"code":"posicao_ja_preenchida","message":"x"}""", HttpStatusCode.Conflict, cabecalhoJson)
+            })),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = {
+                leiturasTurno++
+                if (leiturasTurno == 1) null else portaoReleitura.await()
+            },
+        )
+        esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+
+        val envio = vm.candidatar()
+        while (leiturasTurno < 2) kotlinx.coroutines.delay(5)
+        // Durante a releitura de meus_turnos após o 409: nenhuma navegação nem anúncio de recusa!
+        assertEquals(false, vm.estado.value.ehVagaPreenchida)
+        assertEquals(false, vm.estado.value.ehVagaEncerrada)
+        assertEquals(null, vm.estado.value.mensagem)
+        assertEquals(StatusCandidatura.ENVIANDO, vm.estado.value.statusCandidatura)
+
+        portaoReleitura.complete("turno-409")
+        envio.join()
+        assertEquals(SituacaoTurnoDaVaga.SIM, vm.estado.value.situacaoTurno)
+        assertEquals("turno-409", vm.estado.value.turnoConfirmadoId)
+        assertEquals(false, vm.estado.value.ehVagaPreenchida)
+        assertEquals(null, vm.estado.value.mensagem)
+
+        // Sem turno na releitura após 409 vaga_encerrada: aí sim anuncia e navega.
+        var leiturasSemTurno = 0
+        val vmSemTurno = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                respond("""{"code":"vaga_encerrada","message":"x"}""", HttpStatusCode.Conflict, cabecalhoJson)
+            })),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = {
+                leiturasSemTurno++
+                null
+            },
+        )
+        esperarALeitura(vmSemTurno) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+        vmSemTurno.candidatar().join()
+        assertEquals(2, leiturasSemTurno)
+        assertEquals(true, vmSemTurno.estado.value.ehVagaEncerrada)
+        assertEquals(StatusCandidatura.ERRO, vmSemTurno.estado.value.statusCandidatura)
+    }
+
+    @Test
+    fun `com NAO_SEI rele ao voltar a rede, e estado terminal nao e relido`() = runBlocking {
+        var chamadasTurno = 0
+        var falharTurno = true
+        val vm = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                respond(vagaJson("preenchida", 0), HttpStatusCode.OK, cabecalhoJson)
+            })),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = {
+                chamadasTurno++
+                if (falharTurno) throw java.io.IOException("sem rede") else "turno-voltou"
+            },
+        )
+
+        esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI }
+        assertEquals(false, vm.estado.value.indisponivel, "sem conseguir ler turnos, não afirma que a vaga acabou")
+
+        // Rede volta -> relerSeFaltou consulta novamente meus_turnos.
+        falharTurno = false
+        vm.relerSeFaltou()
+        esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.SIM }
+        assertEquals(2, chamadasTurno)
+
+        // Estado terminal SIM: relerSeFaltou nunca repete leitura.
+        vm.relerSeFaltou()
+        kotlinx.coroutines.delay(100)
+        assertEquals(2, chamadasTurno)
+
+        // Estado terminal NAO com detalhe já carregado: relerSeFaltou nunca repete leitura.
+        var chamadasNao = 0
+        val vmNao = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine {
+                respond(vagaJson("publicada", 2), HttpStatusCode.OK, cabecalhoJson)
+            })),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { chamadasNao++; null },
+        )
+        esperarALeitura(vmNao) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+        vmNao.relerSeFaltou()
+        kotlinx.coroutines.delay(100)
+        assertEquals(1, chamadasNao)
+    }
+
+    @Test
+    fun `vaga fechada nao envia candidatar em CONFERINDO, SIM, NAO ou NAO_SEI nas duas ordens de chegada`() = runBlocking {
+        var envios = 0
+        fun servico(portaoDetalhe: kotlinx.coroutines.CompletableDeferred<Unit>? = null) = ServicoVagas(
+            ClienteSupabase(
+                "https://frila.supabase.co",
+                "chave-teste",
+                engine = MockEngine { req ->
+                    if (req.url.encodedPath.endsWith("/candidatar")) {
+                        envios++
+                        respond("{}", HttpStatusCode.OK, cabecalhoJson)
+                    } else {
+                        portaoDetalhe?.await()
+                        respond(vagaJson("preenchida", 0), HttpStatusCode.OK, cabecalhoJson)
+                    }
+                },
+            ),
+        )
+
+        // Ordem 1: detalhe fechada chega antes de meus_turnos responder (CONFERINDO -> nao envia).
+        val portaoTurno = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vmConferindo = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            servico(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { portaoTurno.await() },
+            prazoEsperaTurnoMs = 200L,
+        )
+        esperarALeitura(vmConferindo) { it.detalheIndisponivel }
+        assertEquals(SituacaoTurnoDaVaga.CONFERINDO, vmConferindo.estado.value.situacaoTurno)
+        assertEquals(false, vmConferindo.estado.value.indisponivel)
+        vmConferindo.candidatar().join()
+        assertEquals(0, envios)
+        portaoTurno.complete(null)
+        esperarALeitura(vmConferindo) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+
+        // Ordem 1 e 2 para SIM, NAO e NAO_SEI: candidatar() nunca envia quando detalheIndisponivel == true.
+        val cenarios: List<Pair<SituacaoTurnoDaVaga, suspend () -> String?>> = listOf(
+            SituacaoTurnoDaVaga.SIM to { "turno-99" },
+            SituacaoTurnoDaVaga.NAO to { null },
+            SituacaoTurnoDaVaga.NAO_SEI to { throw java.io.IOException("sem rede") },
+        )
+        for ((esperado, busca) in cenarios) {
+            // Ordem 1: detalhe chega antes do turno.
+            val liberarTurno = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val vm1 = DetalheVagaViewModel(
+                vagaDe("urgencia"),
+                servico(),
+                escopo = CoroutineScope(Dispatchers.Default),
+                buscarTurnoConfirmado = { liberarTurno.await(); busca() },
+            )
+            esperarALeitura(vm1) { it.detalheIndisponivel }
+            liberarTurno.complete(Unit)
+            esperarALeitura(vm1) { it.situacaoTurno == esperado }
+            vm1.candidatar().join()
+            assertEquals(0, envios, "nao envia para $esperado na ordem 1")
+
+            // Ordem 2: turno chega antes do detalhe fechada.
+            val liberarDetalhe = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val vm2 = DetalheVagaViewModel(
+                vagaDe("urgencia"),
+                servico(liberarDetalhe),
+                escopo = CoroutineScope(Dispatchers.Default),
+                buscarTurnoConfirmado = { busca() },
+            )
+            esperarALeitura(vm2) { it.situacaoTurno == esperado }
+            liberarDetalhe.complete(Unit)
+            esperarALeitura(vm2) { it.detalheIndisponivel }
+            vm2.candidatar().join()
+            assertEquals(0, envios, "nao envia para $esperado na ordem 2")
+        }
+
+        // Toque em aceitar durante CONFERINDO antes de o detalhe fechado chegar: quando o detalhe fecha no meio, aborta envio.
+        val portaoDet = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val portaoTrn = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vmCorrida = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            servico(portaoDet),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { portaoTrn.await() },
+        )
+        val envio = vmCorrida.candidatar()
+        portaoDet.complete(Unit)
+        esperarALeitura(vmCorrida) { it.detalheIndisponivel }
+        portaoTrn.complete(null)
+        envio.join()
+        assertEquals(0, envios)
+        assertEquals(true, vmCorrida.estado.value.indisponivel)
+    }
+
+    @Test
+    fun `409 com releitura NAO_SEI ou prazo esgotado nao navega nem anuncia recusa`() = runBlocking {
+        val prazo = 120L
+        for (estourarPrazo in listOf(false, true)) {
+            var fase = 0
+            val vm = DetalheVagaViewModel(
+                vagaDe("urgencia"),
+                ServicoVagas(
+                    ClienteSupabase(
+                        "https://frila.supabase.co",
+                        "chave-teste",
+                        engine = MockEngine { req ->
+                            if (req.url.encodedPath.endsWith("/candidatar")) {
+                                respond("""{"code":"posicao_ja_preenchida","message":"x"}""", HttpStatusCode.Conflict, cabecalhoJson)
+                            } else {
+                                respond(vagaJson("publicada", 1), HttpStatusCode.OK, cabecalhoJson)
+                            }
+                        },
+                    ),
+                ),
+                escopo = CoroutineScope(Dispatchers.Default),
+                buscarTurnoConfirmado = {
+                    fase++
+                    if (fase == 1) {
+                        null
+                    } else if (estourarPrazo) {
+                        kotlinx.coroutines.delay(5_000)
+                        "turno-tarde-demais"
+                    } else {
+                        throw java.io.IOException("sem rede")
+                    }
+                },
+                prazoEsperaTurnoMs = prazo,
+            )
+            esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+
+            vm.candidatar().join()
+
+            val estado = vm.estado.value
+            assertEquals(SituacaoTurnoDaVaga.NAO_SEI, estado.situacaoTurno)
+            assertEquals(true, estado.detalheIndisponivel)
+            assertEquals(false, estado.indisponivel)
+            assertEquals(false, estado.ehVagaPreenchida)
+            assertEquals(false, estado.ehVagaEncerrada)
+            assertNull(estado.mensagem)
+            assertEquals(StatusCandidatura.NENHUMA, estado.statusCandidatura)
+        }
+    }
+
+    @Test
+    fun `releitura de turno nao dispara com envio em curso e resposta velha NAO nao apaga SIM`() = runBlocking {
+        // Parte A: NAO_SEI -> envio em curso -> relerSeFaltou() não dispara outra leitura; sem o conserto disparava e apagava SIM.
+        val liberarEnvio = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val soltarLeituraNaRede = kotlinx.coroutines.CompletableDeferred<String?>()
+        var chamadas = 0
+        val vmA = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(
+                ClienteSupabase(
+                    "https://frila.supabase.co",
+                    "chave-teste",
+                    engine = MockEngine { req ->
+                        if (req.url.encodedPath.endsWith("/candidatar")) {
+                            liberarEnvio.await()
+                            respond("""{"code":"posicao_ja_preenchida","message":"x"}""", HttpStatusCode.Conflict, cabecalhoJson)
+                        } else {
+                            respond(vagaJson("publicada", 1), HttpStatusCode.OK, cabecalhoJson)
+                        }
+                    },
+                ),
+            ),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = {
+                chamadas++
+                when (chamadas) {
+                    1 -> throw java.io.IOException("sem rede")
+                    2 -> if (!liberarEnvio.isCompleted) soltarLeituraNaRede.await() else "turno-409"
+                    else -> "turno-409"
+                }
+            },
+            prazoEsperaTurnoMs = 150L,
+        )
+        try {
+            esperarALeitura(vmA) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO_SEI }
+            val envio = vmA.candidatar()
+            esperarALeitura(vmA) { it.statusCandidatura == StatusCandidatura.ENVIANDO }
+
+            vmA.relerSeFaltou()
+            assertEquals(1, chamadas, "relerSeFaltou não pode disparar leitura com envio em curso")
+
+            liberarEnvio.complete(Unit)
+            envio.join()
+            soltarLeituraNaRede.complete(null)
+            kotlinx.coroutines.delay(50)
+
+            assertEquals(SituacaoTurnoDaVaga.SIM, vmA.estado.value.situacaoTurno)
+            assertEquals("turno-409", vmA.estado.value.turnoConfirmadoId)
+        } finally {
+            liberarEnvio.complete(Unit)
+            soltarLeituraNaRede.complete(null)
+        }
+
+        // Parte B: leitura antiga não cancelável que retorna tarde com NAO nunca rebaixa SIM confirmado pelo 409.
+        val soltarLeitura1 = kotlinx.coroutines.CompletableDeferred<String?>()
+        var seq = 0
+        val vmB = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(
+                ClienteSupabase(
+                    "https://frila.supabase.co",
+                    "chave-teste",
+                    engine = MockEngine { req ->
+                        if (req.url.encodedPath.endsWith("/candidatar")) {
+                            respond("""{"code":"posicao_ja_preenchida","message":"x"}""", HttpStatusCode.Conflict, cabecalhoJson)
+                        } else {
+                            respond(vagaJson("publicada", 1), HttpStatusCode.OK, cabecalhoJson)
+                        }
+                    },
+                ),
+            ),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = {
+                seq++
+                if (seq == 1) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { soltarLeitura1.await() }
+                } else {
+                    "turno-409-b"
+                }
+            },
+            prazoEsperaTurnoMs = 100L,
+        )
+        try {
+            vmB.candidatar().join()
+            assertEquals(SituacaoTurnoDaVaga.SIM, vmB.estado.value.situacaoTurno)
+            assertEquals("turno-409-b", vmB.estado.value.turnoConfirmadoId)
+
+            soltarLeitura1.complete(null)
+            kotlinx.coroutines.delay(50)
+            assertEquals(SituacaoTurnoDaVaga.SIM, vmB.estado.value.situacaoTurno)
+            assertEquals("turno-409-b", vmB.estado.value.turnoConfirmadoId)
+        } finally {
+            soltarLeitura1.complete(null)
+        }
     }
 }

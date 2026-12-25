@@ -3,6 +3,7 @@ import Foundation
 @testable import FrilaDados
 import FrilaDominio
 import Testing
+import UIKit
 
 @Suite("Autenticação com senha")
 struct AutenticacaoComSenhaTests {
@@ -230,22 +231,22 @@ struct AutenticacaoComSenhaTests {
 
     // MARK: - RecuperacaoSenhaViewModel (recovery-only)
 
-    @Test("Recuperação apresenta estado neutro para identidade inexistente/social-only sem avançar nem criar conta")
+    @Test("Recuperação abre a mesma tela do código para qualquer e-mail")
     @MainActor
-    func recuperacaoIdentidadeInexistenteMostraEstadoNeutro() async {
+    func recuperacaoIdentidadeInexistenteAvancaParaCodigo() async {
         let api = ApiClienteEmMemoria(cenario: .identidadeInexistenteNaRecuperacao, sessaoAtivaInicial: false)
         let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "naoexiste@exemplo.test")
 
         let resultado = await vm.solicitarRecuperacao()
 
-        #expect(resultado == .estadoNeutro)
-        #expect(vm.mensagemNeutra != nil)
+        #expect(resultado == .avancarParaCodigo(email: "naoexiste@exemplo.test"))
+        #expect(vm.mensagemNeutra == nil)
         #expect(vm.erro == nil)
         #expect(await api.possuiSessao() == false)
         #expect(await api.chamadasASolicitarRecuperacao == 1)
     }
 
-    @Test("Recuperação não esconde 429 nem falta de rede e não usa fallback de demonstração")
+    @Test("Recuperação avisa falta de rede e limite geral, e não usa fallback de demonstração")
     @MainActor
     func recuperacaoPreserva429RedeEBloqueiaDemo() async {
         let apiDemo = ApiClienteEmMemoria(cenario: .sucesso, sessaoAtivaInicial: false)
@@ -261,11 +262,123 @@ struct AutenticacaoComSenhaTests {
         #expect(vmSemRede.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede)))
         #expect(vmSemRede.mensagemNeutra == nil)
 
-        let api429 = ApiComErroDeSenha(erro: ErroDaApi(codigo: .limiteExcedido, codigoOriginal: "over_email_send_rate_limit"))
-        let vm429 = RecuperacaoSenhaViewModel(api: api429, emailInicial: "prof@exemplo.test")
-        #expect(await vm429.solicitarRecuperacao() == nil)
-        #expect(vm429.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
-        #expect(vm429.mensagemNeutra == nil)
+        // O limite geral avisa, com ou sem identificação, no pedido e no reenvio.
+        for original in ["over_request_rate_limit", "unknown", nil] {
+            let apiLimite = ApiComErroDeSenha(erro: ErroDaApi(codigo: .limiteExcedido, codigoOriginal: original))
+            let vmLimite = RecuperacaoSenhaViewModel(api: apiLimite, emailInicial: "prof@exemplo.test")
+            vmLimite.tempoDeResposta = .milliseconds(200)
+            #expect(await vmLimite.solicitarRecuperacao() == nil)
+            #expect(vmLimite.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
+            #expect(vmLimite.mensagemNeutra == nil)
+
+            let codigo = CodigoViewModel(api: apiLimite, email: "prof@exemplo.test", modo: .recuperacao)
+            codigo.tempoDeResposta = .milliseconds(200)
+            codigo.segundosRestantes = 0
+            await codigo.reenviarCodigo()
+            #expect(codigo.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
+            #expect(codigo.mensagemInformativa == nil)
+        }
+    }
+
+    @Test("Recuperação: pedido e reenvio dão a mesma resposta para qualquer e-mail", arguments: 0..<3)
+    @MainActor
+    func recuperacaoRespondeIgual(caso: Int) async {
+        let erros: [ErroDaApi?] = [nil, ErroDaApi(codigo: .naoEncontrado), ErroDaApi(codigo: .limiteExcedido, codigoOriginal: "over_email_send_rate_limit")]
+        let api: any ApiCliente = if let erro = erros[caso] { ApiComErroDeSenha(erro: erro) } else {
+            ApiClienteEmMemoria(cenario: .sucesso, sessaoAtivaInicial: false)
+        }
+        await conferirRespostaNeutra(api)
+    }
+
+    @MainActor
+    private func conferirRespostaNeutra(_ api: any ApiCliente, tempo: Duration = .milliseconds(300)) async {
+        let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "prof@exemplo.test")
+        vm.tempoDeResposta = tempo
+        let gasto = await ContinuousClock().measure {
+            #expect(await vm.solicitarRecuperacao() == .avancarParaCodigo(email: "prof@exemplo.test"))
+        }
+        #expect(gasto >= tempo)
+        #expect(vm.erro == nil)
+        #expect(!vm.carregando)
+
+        let codigo = CodigoViewModel(api: api, email: "prof@exemplo.test", modo: .recuperacao)
+        codigo.tempoDeResposta = tempo
+        codigo.segundosRestantes = 0
+        await codigo.reenviarCodigo()
+        #expect(codigo.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
+        #expect(codigo.erro == nil)
+        #expect(codigo.segundosRestantes > 0)
+    }
+
+    @MainActor
+    private func conferirAviso(_ api: any ApiCliente, _ esperado: ErroDaApi, tempo: Duration) async {
+        let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "prof@exemplo.test")
+        vm.tempoDeResposta = tempo
+        #expect(await vm.solicitarRecuperacao() == nil)
+        #expect(vm.erro == MensagemDoErroAPI.texto(esperado))
+
+        let codigo = CodigoViewModel(api: api, email: "prof@exemplo.test", modo: .recuperacao)
+        codigo.tempoDeResposta = tempo
+        codigo.segundosRestantes = 0
+        await codigo.reenviarCodigo()
+        #expect(codigo.erro == MensagemDoErroAPI.texto(esperado))
+        #expect(codigo.mensagemInformativa == nil)
+    }
+
+    @Test("Recuperação com o cliente de verdade: o serviço de contas responde neutro; servidor fora e limite geral avisam")
+    @MainActor
+    func recuperacaoComOClienteDeVerdade() async throws {
+        // A biblioteca repete sozinha o pedido que recebe 5xx, 1 s depois: a espera cobre a repetição, para a resposta
+        // chegar antes da conferência. Um cliente por caso, todos ao mesmo tempo.
+        let tempo = Duration.seconds(4)
+        let nova = "2024-01-01"
+        let casos: [(status: Int, corpo: String, versao: String?, aviso: CodigoErroAPI?)] = [
+            (200, "{}", nil, nil),
+            // O serviço de contas, no formato que o SDK pede e no antigo.
+            (422, #"{"code":"otp_disabled","message":"x"}"#, nova, nil),
+            (422, #"{"code":422,"error_code":"otp_disabled","msg":"x"}"#, nil, nil),
+            (429, #"{"code":"over_email_send_rate_limit","message":"x"}"#, nova, nil),
+            (429, #"{"code":429,"error_code":"over_email_send_rate_limit","msg":"x"}"#, nil, nil),
+            (500, #"{"code":"unexpected_failure","message":"x"}"#, nova, nil),
+            (500, #"{"code":500,"error_code":"unexpected_failure","msg":"x"}"#, nil, nil),
+            (429, #"{"code":"over_request_rate_limit","message":"x"}"#, nova, .limiteExcedido),
+            (429, #"{"code":429,"error_code":"over_request_rate_limit","msg":"x"}"#, nil, .limiteExcedido),
+            // Outra camada, ou o serviço fora do ar.
+            (503, "<html>fora do ar</html>", nil, .desconhecido),
+            (503, #"{"message":"no Route matched"}"#, nil, .desconhecido),
+            (503, #"{"code":503,"msg":"x"}"#, nil, .desconhecido),
+            (503, #"{"code":"BOOT_ERROR","message":"x"}"#, nil, .desconhecido),
+            (503, "", nil, .desconhecido),
+            (429, #"{"code":"muitos_pedidos","message":"x"}"#, nil, .limiteExcedido),
+            (429, #"{"code":429}"#, nil, .limiteExcedido),
+            (429, "{}", nil, .limiteExcedido),
+        ]
+        let conferencias = casos.map { caso in
+            Task {
+                let roteiro = RoteiroDeSenha()
+                roteiro.respostaOTP = .http(caso.status, caso.corpo, versao: caso.versao)
+                let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
+                if let aviso = caso.aviso {
+                    await conferirAviso(cliente, ErroDaApi(codigo: aviso), tempo: tempo)
+                } else {
+                    await conferirRespostaNeutra(cliente, tempo: tempo)
+                }
+                #expect(roteiro.corposDoOTP.count >= 2, "os dois pedidos chegaram ao serviço: \(caso.status) \(caso.corpo)")
+            }
+        }
+        for conferencia in conferencias { await conferencia.value }
+    }
+
+    @Test("Recuperação segue sem esperar o fim do pedido, que continua no ar")
+    @MainActor
+    func recuperacaoNaoEsperaOEnvio() async {
+        let api = ApiSenhaLentaControlada()
+        let vm = RecuperacaoSenhaViewModel(api: api, emailInicial: "prof@exemplo.test")
+        vm.tempoDeResposta = .milliseconds(100)
+        let resultado = await vm.solicitarRecuperacao()
+        #expect(resultado == .avancarParaCodigo(email: "prof@exemplo.test"))
+        await api.concluirComSucesso()
+        #expect(vm.erro == nil)
     }
 
     @Test("Retorno tardio ou cancelado na recuperação não muta estado nem entrega avanço obsoleto")
@@ -308,27 +421,38 @@ struct AutenticacaoComSenhaTests {
         #expect(await recuperacaoVM.solicitarRecuperacao() == .avancarParaCodigo(email: "prof@exemplo.test"))
         #expect(roteiro.corposDoOTP.last?["create_user"] as? Bool == false)
 
-        // 3. Reenvio na tela de código em modo .recuperacao também envia create_user: false
+        // 3. Reenvio na tela de código em modo .recuperacao também envia create_user: false e usa cópia neutra
         let codigoVM = CodigoViewModel(api: cliente, email: "prof@exemplo.test", modo: .recuperacao)
         codigoVM.segundosRestantes = 0
         await codigoVM.reenviarCodigo()
         #expect(roteiro.corposDoOTP.count == 3)
         #expect(roteiro.corposDoOTP.last?["create_user"] as? Bool == false)
+        #expect(codigoVM.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
 
-        // 4. Quando GoTrue recusa criação (422 otp_disabled), RecuperacaoSenhaViewModel mostra estado neutro sem avançar
+        // 4. Quando GoTrue recusa criação (422 otp_disabled ou 422 genérico), avança para código com o mesmo comportamento
         roteiro.respostaOTP = .http(422, #"{"error_code":"otp_disabled","msg":"Signups not allowed for otp"}"#)
         let vmInexistente = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "socialonly@exemplo.test")
-        #expect(await vmInexistente.solicitarRecuperacao() == .estadoNeutro)
-        #expect(vmInexistente.mensagemNeutra != nil)
+        #expect(await vmInexistente.solicitarRecuperacao() == .avancarParaCodigo(email: "socialonly@exemplo.test"))
+        #expect(vmInexistente.mensagemNeutra == nil)
         #expect(vmInexistente.erro == nil)
         #expect(cliente.haSessaoGuardada == false)
 
-        // 5. 429 no GoTrue não é escondido pelo estado neutro
-        roteiro.respostaOTP = .http(429, #"{"error_code":"over_email_send_rate_limit","msg":"Rate limit exceeded"}"#)
-        let vm429 = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
-        #expect(await vm429.solicitarRecuperacao() == nil)
-        #expect(vm429.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
-        #expect(vm429.mensagemNeutra == nil)
+        roteiro.respostaOTP = .http(422, #"{"error_code":"signup_disabled","msg":"Signups not allowed"}"#)
+        let vm422Generico = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "semconta@exemplo.test")
+        #expect(await vm422Generico.solicitarRecuperacao() == .avancarParaCodigo(email: "semconta@exemplo.test"))
+        #expect(vm422Generico.mensagemNeutra == nil)
+        #expect(vm422Generico.erro == nil)
+
+        codigoVM.segundosRestantes = 0
+        await codigoVM.reenviarCodigo()
+        #expect(codigoVM.mensagemInformativa == "Se houver uma conta com este e-mail, enviamos um novo código.")
+
+        // 5. O limite do aparelho continua avisando.
+        roteiro.respostaOTP = .http(429, #"{"error_code":"over_request_rate_limit","msg":"Rate limit exceeded"}"#)
+        let vmLimite = RecuperacaoSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
+        #expect(await vmLimite.solicitarRecuperacao() == nil)
+        #expect(vmLimite.erro == MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido)))
+        #expect(vmLimite.mensagemNeutra == nil)
     }
 
     @Test("SupabaseApiCliente.entrarComSenha chama autenticar-senha, guarda sessão e mapeia credenciais_invalidas")
@@ -438,6 +562,29 @@ struct AutenticacaoComSenhaTests {
 
         storage.removerTodos()
         #expect(storage.obter(email: "bob@exemplo.test") == nil)
+    }
+
+    @Test("Token de dispositivo por documento usa SHA-256 namespaced e a normalização do servidor")
+    func dispositivoKeychainDocumentoHashEIsolamento() throws {
+        let documento = "12abc34501de35"
+        let mascarado = "12.ABC.345/01DE-35"
+        let chave = try #require(DispositivoNoKeychainDoAparelho.chaveDoDocumento(documento))
+        #expect(DispositivoNoKeychainDoAparelho.chaveDoDocumento(mascarado) == chave)
+        #expect(chave.contains(documento) == false)
+        #expect(chave.contains("12ABC34501DE35") == false)
+        #expect(DispositivoNoKeychainDoAparelho.chaveDoDocumento("12ABC34501DE3\n") == nil)
+        #expect(DispositivoNoKeychainDoAparelho.chaveDaConta(email: documento) != chave)
+
+        let storage = ArmazenamentoDeDeviceTokenEmMemoria()
+        try storage.salvar(token: "token-30d", documento: mascarado)
+        #expect(storage.obter(documento: documento) == "token-30d")
+        let usuarioID = UUID()
+        storage.associar(documento: documento, usuarioID: usuarioID)
+        storage.removerDocumento(usuarioID: usuarioID)
+        #expect(storage.obter(documento: mascarado) == nil)
+        try storage.salvar(token: "token-30d", documento: mascarado)
+        storage.remover(documento: documento)
+        #expect(storage.obter(documento: mascarado) == nil)
     }
 
     @Test("Confiança 30d: desafio OTP, opt-in Keychain, logout normal preserva e revogar-dispositivos limpa")
@@ -604,6 +751,123 @@ struct AutenticacaoComSenhaTests {
         #expect(armazenamentoDispositivo.obter(email: "prof@exemplo.test") == "tok-vm-30d")
     }
 
+    @Test("Documento: flag OFF recusa entrada; Unicode não vira ASCII nem segue para OTP/recuperação")
+    @MainActor
+    func documentoFlagEUnicode() async {
+        let api = ApiClienteEmMemoria(cenario: .sucesso)
+        let vm = EntradaComSenhaViewModel(api: api, emailInicial: "52998224725")
+        vm.senha = "SenhaSintetica#2026"
+        #expect(await vm.entrar() == nil)
+        #expect(vm.identificadorParaCodigo == "52998224725")
+        vm.documentoAtivo = true
+        for invalido in ["５２９９８２２４７２５", "12АBC34501DE35", "5299822472\n"] {
+            vm.email = invalido
+            #expect(await vm.entrar() == nil)
+            #expect(vm.identificadorParaCodigo.isEmpty)
+        }
+        #expect(await api.chamadasAEntrarComSenha == 0)
+    }
+
+    @Test("Documento: desafio não carrega documento na rota; erro OTP e reenvio preservam a confiança")
+    @MainActor
+    func documentoDesafioReenvioERevogacao() async throws {
+        let roteiro = RoteiroDeSenha()
+        let storage = ArmazenamentoDeDeviceTokenEmMemoria()
+        let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro, armazenamentoDeDispositivo: storage)
+        roteiro.respostaAutenticarSenha = .http(200, #"{"status":"desafio_otp","desafio_id":"doc-1","descartar_device_token":false}"#)
+        let vm = EntradaComSenhaViewModel(api: cliente, emailInicial: "12.ABC.345/01DE-35", documentoAtivo: true)
+        vm.senha = "SenhaSintetica#2026"
+        #expect(await vm.entrar() == .desafioOTP(email: "", desafioID: "doc-1"))
+        #expect(roteiro.corposAutenticarSenha.last?["email"] == nil)
+        #expect(roteiro.corposAutenticarSenha.last?["identificador"] as? String == "12.ABC.345/01DE-35")
+        roteiro.respostaConfirmarOTP = .http(422, #"{"code":"codigo_invalido","message":"codigo_invalido"}"#)
+        do {
+            _ = try await cliente.confirmarDispositivoOTP(origem: .loginDispositivo(desafioID: "doc-1"), codigo: "000000", lembrarDispositivo: true)
+            Issue.record("Código errado deveria falhar")
+        } catch {}
+        roteiro.respostaReenviarOTP = .http(200, #"{"ok":true,"desafio_id":"doc-2","reenviar_em_segundos":30}"#)
+        _ = try await cliente.reenviarDispositivoOTP(desafioID: "doc-1")
+        roteiro.respostaConfirmarOTP = .http(200, #"{"sessao":\#(RoteiroDeSenha.sessao("token-doc")),"precisa_definir_senha":false,"device_token":"tok-doc"}"#)
+        _ = try await cliente.confirmarDispositivoOTP(origem: .loginDispositivo(desafioID: "doc-2"), codigo: "123456", lembrarDispositivo: true)
+        #expect(storage.obter(documento: "12abc34501de35") == "tok-doc")
+        await cliente.sair(tokenFCM: nil)
+        #expect(storage.obter(documento: "12abc34501de35") == "tok-doc")
+        _ = try await cliente.entrarComSenha(identificador: "12abc34501de35", senha: "SenhaSintetica#2026")
+        #expect(roteiro.corposAutenticarSenha.last?["device_token"] as? String == "tok-doc")
+        roteiro.respostaConfirmarOTP = .http(200, #"{"sessao":\#(RoteiroDeSenha.sessao("token-doc-2")),"precisa_definir_senha":false,"device_token":"tok-doc-2"}"#)
+        _ = try await cliente.confirmarDispositivoOTP(origem: .loginDispositivo(desafioID: "doc-1"), codigo: "123456", lembrarDispositivo: true)
+        roteiro.respostaRevogarDispositivos = .http(200, #"{"ok":true,"dispositivos_revogados":2}"#)
+        _ = try await cliente.revogarDispositivos()
+        #expect(storage.obter(documento: "12abc34501de35") == nil)
+    }
+
+    // MARK: - Login por documento: mensagem pelo código + aviso fixo acrescentado
+
+    private static let avisoDeDocumento = "Se mais de uma conta usa este documento, entre com o e-mail."
+    private static let credenciaisIncorretas = "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\"."
+
+    @Test("Documento: 401 credenciais_invalidas mostra o texto de credenciais + aviso; por e-mail segue só o texto de credenciais")
+    @MainActor
+    func documento401TextoDeCredenciaisMaisAviso() async {
+        let roteiro = RoteiroDeSenha()
+        let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
+        roteiro.respostaAutenticarSenha = .http(401, #"{"code":"credenciais_invalidas","message":"credenciais_invalidas"}"#)
+
+        let porDocumento = EntradaComSenhaViewModel(api: cliente, emailInicial: "12.ABC.345/01DE-35", documentoAtivo: true)
+        porDocumento.senha = "SenhaSintetica#2026"
+        #expect(await porDocumento.entrar() == nil)
+        #expect(porDocumento.erro == Self.credenciaisIncorretas + " " + Self.avisoDeDocumento)
+
+        let porEmail = EntradaComSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
+        porEmail.senha = "SenhaSintetica#2026"
+        #expect(await porEmail.entrar() == nil)
+        #expect(porEmail.erro == Self.credenciaisIncorretas)
+    }
+
+    @Test("Documento: 429 limite_excedido diz que são muitas tentativas e acrescenta o aviso; por e-mail só o texto do limite")
+    @MainActor
+    func documento429DizOLimiteMaisAviso() async {
+        let roteiro = RoteiroDeSenha()
+        let (cliente, _) = Self.criarClienteSupabase(roteiro: roteiro)
+        roteiro.respostaAutenticarSenha = .http(429, #"{"code":"limite_excedido","message":"limite_excedido"}"#)
+        let limite = MensagemDoErroAPI.texto(ErroDaApi(codigo: .limiteExcedido))
+
+        let porDocumento = EntradaComSenhaViewModel(api: cliente, emailInicial: "12.ABC.345/01DE-35", documentoAtivo: true)
+        porDocumento.senha = "SenhaSintetica#2026"
+        #expect(await porDocumento.entrar() == nil)
+        #expect(porDocumento.erro == limite + " " + Self.avisoDeDocumento)
+        #expect(porDocumento.erro?.contains("muitas tentativas") == true)
+
+        let porEmail = EntradaComSenhaViewModel(api: cliente, emailInicial: "prof@exemplo.test")
+        porEmail.senha = "SenhaSintetica#2026"
+        #expect(await porEmail.entrar() == nil)
+        #expect(porEmail.erro == limite)
+    }
+
+    @Test("Documento: sem rede diz que está sem conexão e acrescenta o aviso; erro que não é da API usa o texto genérico + aviso")
+    @MainActor
+    func documentoSemRedeMaisAviso() async {
+        let semRede = MensagemDoErroAPI.texto(ErroDaApi(codigo: .semRede))
+        let vm = EntradaComSenhaViewModel(
+            api: ApiComErroDeSenha(erro: ErroDaApi(codigo: .semRede)),
+            emailInicial: "12.ABC.345/01DE-35",
+            documentoAtivo: true
+        )
+        vm.senha = "SenhaSintetica#2026"
+        #expect(await vm.entrar() == nil)
+        #expect(vm.erro == semRede + " " + Self.avisoDeDocumento)
+
+        struct FalhaQualquer: Error {}
+        let generico = EntradaComSenhaViewModel(
+            api: ApiQueFalhaSemTipo(erro: FalhaQualquer()),
+            emailInicial: "12.ABC.345/01DE-35",
+            documentoAtivo: true
+        )
+        generico.senha = "SenhaSintetica#2026"
+        #expect(await generico.entrar() == nil)
+        #expect(generico.erro == "Não foi possível entrar agora. Tente novamente. " + Self.avisoDeDocumento)
+    }
+
     private static func criarClienteSupabase(
         roteiro: RoteiroDeSenha,
         armazenamentoDeDispositivo: ArmazenamentoDeDeviceTokenEmMemoria = ArmazenamentoDeDeviceTokenEmMemoria()
@@ -644,6 +908,18 @@ private final class ApiComErroDeSenha: ApiClienteEncaminhador, @unchecked Sendab
     }
 
     override func solicitarCodigoDeRecuperacao(email: String) async throws {
+        throw erro
+    }
+}
+
+private final class ApiQueFalhaSemTipo: ApiClienteEncaminhador, @unchecked Sendable {
+    private let erro: Error
+    init(erro: Error) {
+        self.erro = erro
+        super.init(base: ApiClienteEmMemoria(cenario: .sucesso, sessaoAtivaInicial: false))
+    }
+
+    override func entrarComSenha(email: String, senha: String) async throws -> ResultadoEntradaComSenha {
         throw erro
     }
 }
@@ -697,7 +973,8 @@ private final class ApiSenhaLentaControlada: ApiClienteEncaminhador, @unchecked 
 
 private final class RoteiroDeSenha: @unchecked Sendable {
     enum Resposta: Sendable {
-        case http(Int, String)
+        /// `versao`: o cabeçalho que o Auth repete quando o SDK pede a versão nova da API.
+        case http(Int, String, versao: String? = nil)
     }
 
     private let trava = NSLock()
@@ -923,12 +1200,12 @@ private final class StubDeAuthSenha: URLProtocol {
 
     static func responder(_ protocolo: URLProtocol, com resposta: RoteiroDeSenha.Resposta) {
         switch resposta {
-        case let .http(status, corpo):
+        case let .http(status, corpo, versao):
             let http = HTTPURLResponse(
                 url: protocolo.request.url!,
                 statusCode: status,
                 httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"]
+                headerFields: ["Content-Type": "application/json"].merging(versao.map { ["X-Supabase-Api-Version": $0] } ?? [:]) { $1 }
             )!
             protocolo.client?.urlProtocol(protocolo, didReceive: http, cacheStoragePolicy: .notAllowed)
             protocolo.client?.urlProtocol(protocolo, didLoad: Data(corpo.utf8))
@@ -1061,5 +1338,39 @@ struct EstadoVisibilidadeDeSenhaTests {
         #expect(coord.evaluateTouch(at: pontoOlhoNova) == .protectedInside)
         // Tocar fora do campo focado e fora do olho continua fechando o teclado.
         #expect(coord.evaluateTouch(at: pontoFora) == .outsideCandidate)
+    }
+
+    @Test("reconhecedor passivo de teclado não consome nem atrasa toques e preserva consumo para âncora inline")
+    @MainActor
+    func reconhecedorPassivoNaoConsomeControlesComTecladoAtivoEMantemConsumoParaRoleta() {
+        let coord = FrilaOutsideTapCoordinator()
+        let escopo = UIView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let grInline = FrilaOutsideTapGestureRecognizer(coordinator: coord, scopeView: escopo)
+        let grPassivo = FrilaPassiveKeyboardTapRecognizer(coordinator: coord, scopeView: escopo)
+        let outroTap = UITapGestureRecognizer()
+
+        coord.setKeyboardVisible(true)
+        coord.setActiveKeyboard(
+            fieldID: "definir-senha-nova",
+            fieldFrame: CGRect(x: 20, y: 240, width: 350, height: 48),
+            onDismiss: {}
+        )
+        #expect(coord.hasActiveKeyboardOnly == true)
+        #expect(coord.hasActiveInlineAnchors == false)
+        #expect(grPassivo.delaysTouchesBegan == false)
+        #expect(grPassivo.delaysTouchesEnded == false)
+        #expect(grPassivo.cancelsTouchesInView == false)
+        #expect(grPassivo.gestureRecognizer(grPassivo, shouldRecognizeSimultaneouslyWith: outroTap) == true)
+        #expect(grPassivo.canPrevent(outroTap) == false)
+        #expect(grPassivo.gestureRecognizer(grPassivo, shouldBeRequiredToFailBy: outroTap) == false)
+
+        coord.clearActiveKeyboard()
+        coord.setKeyboardVisible(false)
+        coord.registerAnchor(id: "roleta", frame: CGRect(x: 20, y: 300, width: 350, height: 200), isOpen: true, onClose: {})
+        #expect(coord.hasActiveInlineAnchors == true)
+        #expect(coord.hasActiveKeyboardOnly == false)
+        #expect(grInline.gestureRecognizer(grInline, shouldRecognizeSimultaneouslyWith: outroTap) == false)
+        #expect(grInline.canPrevent(outroTap) == true)
+        #expect(grInline.gestureRecognizer(grInline, shouldBeRequiredToFailBy: outroTap) == true)
     }
 }

@@ -1,19 +1,23 @@
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { useEffect, useRef } from "react";
+import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
+import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { detalheDaVaga, lerPainel, podeCancelarVaga } from "../../servidor/contratante/painel";
+import { lerVagasPorChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { detalheDaVaga, lerPainelDaVaga, podeCancelarVaga, podePararDeProcurar } from "../../servidor/contratante/painel";
 import { ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
-import { cancelarVaga, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
-import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { cancelarVaga, chaveDaCopia, pararDeProcurar, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
+import { apiDoUsuario, pararDeProcurarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
-import { enviandoEste, preencher, rotuloDosRestantes } from "./comum";
+import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
 
 const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
 const ta = textos.contratante.acoes;
+const tc = textos.contratanteChamadas;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -30,10 +34,10 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (!casa) throw redirect("/painel");
 
   const agora = new Date();
-  const painel = await lerPainel(api, casa.id, agora);
+  const painel = await lerPainelDaVaga(api, casa.id, params.vagaId, instanteDoEndereco(endereco.searchParams.get("inicio")), agora);
   if (painel.estado === "sem_sessao") throw redirect("/entrar");
   if (painel.estado !== "ok") return { estado: painel.estado, casaId: casa.id } as const;
-  const vaga = detalheDaVaga(painel.painel, params.vagaId);
+  const vaga = detalheDaVaga(painel.painel, params.vagaId, agora);
   if (!vaga) return { estado: "nao_encontrada", casaId: casa.id } as const;
 
   // Candidatos só no modo seleção e com a vaga aberta: no urgência quem aceita primeiro já fica com o lugar.
@@ -45,20 +49,23 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     estado: "ok",
     casaId: casa.id,
     vaga,
+    porChamada: (await lerVagasPorChamada(api, [vaga], agora))[vaga.id] ?? null,
     candidatos: candidatos?.estado === "ok" ? candidatosParaATela(candidatos.candidatos) : null,
     candidatosIndisponiveis: comCandidatos && candidatos?.estado !== "ok",
     escolhido: endereco.searchParams.get("escolhido") === "1",
+    // Só vira link se for um turno desta vaga: o endereço pode ter sido escrito à mão.
+    turnoEscolhido: vaga.lista.find((posicao) => posicao.turnoId !== null && posicao.turnoId === endereco.searchParams.get("turno"))?.turnoId ?? null,
     cancelada: endereco.searchParams.get("cancelada") === "1",
-    podeCancelar: podeCancelarVaga(vaga, agora),
+    // Com a presença de alguém confirmada, o servidor que tem "Parar de procurar" recusa cancelar a vaga inteira.
+    podeCancelar: podeCancelarVaga(vaga, agora) && !(pararDeProcurarLigado() && vaga.lista.some((posicao) => posicao.verificacao === "verificado")),
+    podeParar: pararDeProcurarLigado() && podePararDeProcurar(vaga),
     // Uma chave por formulário de republicação: o reenvio devolve a mesma vaga nova.
-    chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID() },
+    chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID(), publicar: crypto.randomUUID() },
   } as const;
 }
 
-type Onde = "escolher" | "cancelar" | "repetir" | "restantes";
-// `campos` é o dia e o horário que a `chave` levou ao servidor: se a casa mudar um deles depois de um "indisponível",
-// a chave antiga já pode ter gravado a vaga com o horário velho, e reenviá-la devolveria aquela cópia.
-type Retorno = { erro: string; onde: Onde; chave?: string; campos?: string; motivo?: string };
+type Onde = "escolher" | "cancelar" | "parar" | "repetir" | "restantes" | "publicar";
+type Retorno = { erro: string; onde: Onde; chave?: string; motivo?: string };
 
 export async function action({ request, params, context }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
@@ -69,7 +76,9 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   const intencao = campo("intencao") as Onde;
   const chave = campo("chave");
   const vaga = params.vagaId;
-  const aqui = `/painel/vagas/${vaga}?casa=${casaId}`;
+  const endereco = new URL(request.url).searchParams;
+  const dobras = comDobras(dobrasDoEndereco(endereco.get("abertas")));
+  const aqui = `${enderecoDaVaga(casaId, { id: vaga, inicioEm: endereco.get("inicio") })}${dobras}`;
   if (!ehUuid(casaId) || !ehUuid(vaga)) return { erro: ta.erros.formularioVelho, onde: intencao };
 
   if (intencao === "cancelar") {
@@ -81,21 +90,35 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
     return { erro: ta.erros[cancelamento.motivo], onde: "cancelar", motivo };
   }
 
+  if (intencao === "parar") {
+    // Esconder o botão não basta: sem a chave, o envio feito à mão também não sai.
+    if (!pararDeProcurarLigado()) return { erro: ta.erros.indisponivel, onde: "parar" };
+    const parada = await pararDeProcurar(api, vaga);
+    if (parada.ok) throw redirect(aqui);
+    if (parada.motivo === "sem_sessao") throw redirect("/entrar");
+    return { erro: ta.erros[parada.motivo], onde: "parar" };
+  }
+
+  if (intencao === "publicar") {
+    // Repetir devolve a mesma vaga nova: o servidor a reconhece pela vaga da chamada.
+    const publicacao = await publicarParaTodos(api, vaga, chave);
+    if (publicacao.ok) throw redirect(`/painel?casa=${casaId}${dobras}&publicada=1`);
+    if (publicacao.motivo === "sem_sessao") throw redirect("/entrar");
+    return { erro: tc.erros[publicacao.motivo], onde: "publicar", chave };
+  }
+
   if (intencao === "repetir" || intencao === "restantes") {
     if (!ehUuid(chave)) return { erro: ta.erros.formularioVelho, onde: intencao };
     let resultado;
     if (intencao === "repetir") {
-      const campos = [campo("dia"), campo("inicio"), campo("fim")].join("|");
-      const anteriores = campo("campos_da_chave");
-      const horario = horarioEmUtc(campo("dia"), campo("inicio"), campo("fim"));
-      if (!horario) return { erro: ta.erros.dia, onde: "repetir", chave, campos: anteriores || undefined };
-      const chaveDoEnvio = anteriores && anteriores !== campos ? crypto.randomUUID() : chave;
-      resultado = await republicarVaga(api, { vaga_id: vaga, ...horario, chave: chaveDoEnvio });
-      if (!resultado.ok && resultado.motivo !== "sem_sessao") return { erro: ta.erros[resultado.motivo], onde: "repetir", chave: chaveDoEnvio, campos };
+      const quando = [campo("dia"), campo("inicio"), campo("fim")] as const;
+      const horario = horarioEmUtc(...quando);
+      if (!horario) return { erro: ta.erros.dia, onde: "repetir", chave };
+      resultado = await republicarVaga(api, { vaga_id: vaga, ...horario, chave: await chaveDaCopia(chave, ...quando) });
     } else {
       resultado = await republicarRestantes(api, vaga, chave);
     }
-    if (resultado.ok) throw redirect(`/painel?casa=${casaId}&publicada=1`);
+    if (resultado.ok) throw redirect(`/painel?casa=${casaId}${dobras}&publicada=1`);
     if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
     // A mesma chave volta para o formulário: o reenvio depois de uma queda não publica duas cópias.
     return { erro: ta.erros[resultado.motivo], onde: intencao, chave };
@@ -104,7 +127,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   const candidatura = campo("candidatura_id");
   if (!ehUuid(candidatura)) return { erro: t.erros.formularioVelho, onde: "escolher" };
   const escolha = await escolherCandidato(api, candidatura);
-  if (escolha.ok) throw redirect(`${aqui}&escolhido=1`);
+  if (escolha.ok) throw redirect(`${aqui}&escolhido=1${ehUuid(escolha.turnoId) ? `&turno=${escolha.turnoId}` : ""}`);
   if (escolha.motivo === "sem_sessao") throw redirect("/entrar");
   return { erro: t.erros[escolha.motivo], onde: "escolher" };
 }
@@ -115,8 +138,11 @@ const MENSAGEM = { sem_permissao: tp.semPermissao, indisponivel: tp.indisponivel
 export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentProps) {
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
+  const [busca] = useSearchParams();
+  // Os grupos que estavam abertos no painel voltam com a pessoa.
+  const dobras = comDobras(dobrasDoEndereco(busca.get("abertas")));
   const voltar = (
-    <Link to={`/painel?casa=${loaderData.casaId}`} className="min-h-11 font-semibold underline underline-offset-4">
+    <Link to={`/painel?casa=${loaderData.casaId}${dobras}`} className="min-h-11 font-semibold underline underline-offset-4">
       {t.voltar}
     </Link>
   );
@@ -129,7 +155,10 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
     );
   }
 
-  const { vaga, candidatos, casaId } = loaderData;
+  const { vaga, porChamada, candidatos, casaId } = loaderData;
+  // Com gente no turno, a frase vai no lugar vazio; sem ninguém, ou se o servidor já tirou o lugar, no alto.
+  const fraseNoLugar = vaga.naoOferecida && vaga.ocupadas > 0;
+  const fraseNoAlto = vaga.naoOferecida && !(fraseNoLugar && vaga.lista.some((posicao) => posicao.estado === "aberta"));
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
       {voltar}
@@ -139,34 +168,90 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           {vaga.dia} · {vaga.horario} · {vaga.valor}
         </p>
         <p className="text-tinta-suave">
-          {tp.estado[vaga.estado]} · {t.modo[vaga.modo]} · {t.onde}: {vaga.local}, {vaga.regiao}
+          {vaga.soPorChamada ? tp.porChamada.rotulo : `${tp.estado[vaga.rotulo]} · ${t.modo[vaga.modo]}`} · {t.onde}: {vaga.local}, {vaga.regiao}
         </p>
+        {fraseNoAlto && fraseForaDeOferta(vaga) ? <p className="font-semibold">{fraseForaDeOferta(vaga)}</p> : null}
+        {vaga.buscaEncerrada && vaga.estado !== "cancelada" ? (
+          <p role="status" className="font-semibold">
+            {tp.buscaEncerrada}
+          </p>
+        ) : null}
         {vaga.oculta ? <p className="font-semibold">{tp.oculta}</p> : null}
         {vaga.alertaVagaVazia ? <p className="font-semibold">{tp.alertaVagaVazia}</p> : null}
       </header>
 
+      {vaga.soPorChamada ? (
+        <section className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4" aria-labelledby="titulo-chamada">
+          <h2 id="titulo-chamada" className="font-titulo text-xl font-bold">
+            {fraseDaChamada(porChamada, vaga.saida)}
+          </h2>
+          <p>{oQueFazerSemNinguem(porChamada) ?? tp.porChamada.explicacao}</p>
+          {porChamada?.podePublicar ? (
+            <Form method="post" className="flex flex-col gap-3">
+              <input type="hidden" name="intencao" value="publicar" />
+              <input type="hidden" name="casa" value={casaId} />
+              <input type="hidden" name="chave" value={(actionData?.onde === "publicar" && actionData.chave) || loaderData.chaves.publicar} />
+              <p id="efeito-publicar" className="text-sm text-tinta-suave">
+                {tc.efeitoDoPublicar}
+              </p>
+              <button type="submit" disabled={enviando} aria-describedby="efeito-publicar" className={classeDoBotaoLaranja}>
+                {enviandoEste(navegacao, "publicar") ? tc.publicando : tc.publicar}
+              </button>
+            </Form>
+          ) : null}
+          <Erro actionData={actionData} onde="publicar" />
+          {porChamada?.podeChamar ? (
+            <Link to={`/casa/busca?casa=${casaId}&vaga=${vaga.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+              {tc.chamarOutra}
+            </Link>
+          ) : null}
+          <Link to={`/casa/chamadas?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+            {tc.abrir}
+          </Link>
+        </section>
+      ) : null}
       {loaderData.escolhido ? <p role="status" className="font-semibold">{t.escolhido}</p> : null}
+      {loaderData.escolhido && loaderData.turnoEscolhido ? (
+        <Link to={`/casa/turnos/${loaderData.turnoEscolhido}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+          {textos.contratanteTurno.turno.titulo}
+        </Link>
+      ) : null}
       {loaderData.cancelada ? <p role="status" className="font-semibold">{ta.cancelada}</p> : null}
       {actionData?.onde === "escolher" ? <p role="alert" className="font-semibold">{actionData.erro}</p> : null}
 
-      <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
-        <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
-          {t.posicoes} · {preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}
-        </h2>
-        <ul className="flex flex-col gap-2">
-          {vaga.lista.map((posicao) => (
-            <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
-              <p className="flex flex-wrap justify-between gap-2">
-                <strong>{posicao.profissional ?? t.vazia}</strong>
-                <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>
-              </p>
-              {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
-              {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
-              {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {/* Vaga cancelada não tem lugar valendo: seria "0 de 0 confirmados". Quem estava nela segue em Turnos da casa. */}
+      {vaga.estado === "cancelada" || vaga.lista.length === 0 ? null : (
+        <section className="flex flex-col gap-3" aria-labelledby="titulo-lugares">
+          <h2 id="titulo-lugares" className="font-titulo text-xl font-bold">
+            {t.posicoes}
+            {vaga.posicoes === 0 || (vaga.naoOferecida && vaga.ocupadas === 0) ? null : ` · ${preencher(tp.posicoes, { ocupadas: vaga.ocupadas, total: vaga.posicoes })}`}
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {vaga.lista.map((posicao) => (
+              <li key={posicao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
+                <p className="flex flex-wrap justify-between gap-2">
+                  {posicao.profissional && posicao.turnoId ? (
+                    <Link to={`/casa/turnos/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
+                      {posicao.profissional}
+                    </Link>
+                  ) : (
+                    <strong>{posicao.profissional ?? t.vazia}</strong>
+                  )}
+                  {vaga.naoOferecida && posicao.estado === "aberta" ? null : <span className="text-sm font-semibold">{t.posicao[posicao.estado]}</span>}
+                </p>
+                {fraseNoLugar && posicao.estado === "aberta" ? <p>{tp.lugarNaoOferecido}</p> : null}
+                {posicao.aCaminho ? <p>{t.aCaminho}</p> : null}
+                {posicao.emAtraso ? <p className="font-semibold">{t.emAtraso}</p> : null}
+                {posicao.verificacao ? <p className="text-tinta-suave">{t.verificacao[posicao.verificacao]}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Recusado o cancelamento, o botão vai para junto da frase que o sugere. */}
+      {loaderData.podeParar && !cancelamentoRecusado(actionData, loaderData.podeCancelar) ? <PararDeProcurar casaId={casaId} actionData={actionData} navegacao={navegacao} /> : null}
+      {loaderData.podeParar ? null : <Recusa actionData={actionData} onde="parar" />}
 
       {candidatos || loaderData.candidatosIndisponiveis ? (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-candidatos">
@@ -181,7 +266,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
               <li key={candidato.candidaturaId} className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
                 <p className="flex flex-wrap items-baseline justify-between gap-2">
                   <Link
-                    to={`/casa/profissionais/${candidato.profissionalId}?volta=${encodeURIComponent(`/painel/vagas/${vaga.id}?casa=${casaId}`)}`}
+                    to={`/casa/profissionais/${candidato.profissionalId}?volta=${encodeURIComponent(`${enderecoDaVaga(casaId, vaga)}${dobras}`)}`}
                     className="text-lg font-bold underline underline-offset-4"
                   >
                     {candidato.nome}
@@ -192,7 +277,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
                 <p className="text-tinta-suave">
                   {preencher(t.turnosRealizados, { n: candidato.turnosRealizados })}
                   {candidato.comparecimento
-                    ? ` · ${preencher(t.comparecimento, { porcento: candidato.comparecimento.porcento, n: candidato.comparecimento.considerados })}`
+                    ? ` · ${preencher(candidato.comparecimento.considerados === 1 ? t.comparecimentoUm : t.comparecimento, { porcento: candidato.comparecimento.porcento, n: candidato.comparecimento.considerados })}`
                     : null}
                 </p>
                 <p className="text-sm text-tinta-suave">{preencher(t.chegouEm, { quando: candidato.chegouEm })}</p>
@@ -228,9 +313,61 @@ function Erro({ actionData, onde }: { actionData: Retorno | undefined; onde: Ond
   ) : null;
 }
 
+/** A recusa de um envio cujo botão pode ter sumido quando a tela releu a vaga: leva a pessoa até ela. */
+function Recusa({ actionData, onde }: { actionData: Retorno | undefined; onde: Onde }) {
+  const aviso = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (actionData && aviso.current) focarNoMeioDaTela(aviso.current);
+  }, [actionData]);
+  return actionData?.onde === onde ? (
+    <p ref={aviso} tabIndex={-1} role="alert" className="font-semibold">
+      {actionData.erro}
+    </p>
+  ) : null;
+}
+
+/** A vaga não se cancela mais, por qualquer dos dois motivos: não adianta mostrar o formulário de novo. */
+const semVolta = (actionData: Retorno | undefined) =>
+  actionData?.onde === "cancelar" && (actionData.erro === ta.erros.presenca_confirmada || actionData.erro === ta.erros.vaga_encerrada);
+const cancelamentoRecusado = (actionData: Retorno | undefined, podeCancelar: boolean) => actionData?.onde === "cancelar" && (!podeCancelar || semVolta(actionData));
+
+/** A ajuda é por turno: um botão para cada pessoa confirmada, com o nome quando há mais de uma. Sem ninguém, não há botão a citar. */
+function AjudaDepoisDaRecusa({ vaga, casaId }: { vaga: Dados["vaga"]; casaId: string }) {
+  const comTurno = vaga.lista.filter((posicao) => posicao.turnoId && posicao.estado !== "cancelada");
+  return comTurno.length > 0 ? (
+    <>
+      <p>{textos.suporte.depoisDaRecusa}</p>
+      {comTurno.map((posicao) => (
+        <Link key={posicao.id} to={`/suporte/${posicao.turnoId}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+          {comTurno.length > 1 && posicao.profissional ? `${textos.suporte.link} · ${posicao.profissional}` : textos.suporte.link}
+        </Link>
+      ))}
+    </>
+  ) : null;
+}
+
+/** `<details>` pede a confirmação também sem JavaScript: abrir mostra o que acontece, fechar desiste. */
+function PararDeProcurar({ casaId, actionData, navegacao }: { casaId: string; actionData: Retorno | undefined; navegacao: ReturnType<typeof useNavigation> }) {
+  return (
+    <details open={actionData?.onde === "parar" || undefined}>
+      <summary className={`flex cursor-pointer list-none items-center justify-center [&::-webkit-details-marker]:hidden ${classeDoBotaoDeBorda}`}>{ta.parar}</summary>
+      <Form method="post" className="flex flex-col gap-3 pt-3">
+        <h2 className="font-titulo text-xl font-bold">{ta.pararPergunta}</h2>
+        <p id="efeito-de-parar">{ta.pararEfeito}</p>
+        <input type="hidden" name="intencao" value="parar" />
+        <input type="hidden" name="casa" value={casaId} />
+        <button type="submit" disabled={navegacao.state !== "idle"} aria-describedby="efeito-de-parar" className={classeDoBotaoDeBorda}>
+          {enviandoEste(navegacao, "parar") ? ta.parando : ta.pararAgora}
+        </button>
+        <Recusa actionData={actionData} onde="parar" />
+      </Form>
+    </details>
+  );
+}
+
 function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actionData: Retorno | undefined; navegacao: ReturnType<typeof useNavigation> }) {
   const enviando = navegacao.state !== "idle";
-  const { vaga, casaId, chaves, podeCancelar } = loaderData;
+  const { vaga, casaId, chaves, podeCancelar, podeParar } = loaderData;
   const chaveDe = (onde: "repetir" | "restantes") => (actionData?.onde === onde && actionData.chave) || chaves[onde];
   return (
     <>
@@ -261,7 +398,6 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
           <input type="hidden" name="intencao" value="repetir" />
           <input type="hidden" name="casa" value={casaId} />
           <input type="hidden" name="chave" value={chaveDe("repetir")} />
-          {actionData?.onde === "repetir" && actionData.campos ? <input type="hidden" name="campos_da_chave" value={actionData.campos} /> : null}
           <label className="flex flex-col gap-2 font-semibold">
             {textos.contratante.publicar.dia}
             <input name="dia" type="date" required className={classeDoCampo} />
@@ -284,7 +420,17 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
         <Erro actionData={actionData} onde="repetir" />
       </section>
 
-      {podeCancelar ? (
+      {cancelamentoRecusado(actionData, podeCancelar) ? (
+        <section className="flex flex-col gap-3" aria-labelledby="titulo-cancelar">
+          <h2 id="titulo-cancelar" className="font-titulo text-xl font-bold">
+            {ta.cancelarTitulo}
+          </h2>
+          <Recusa actionData={actionData} onde="cancelar" />
+          {actionData?.erro === ta.erros.presenca_confirmada ? <AjudaDepoisDaRecusa vaga={vaga} casaId={casaId} /> : null}
+          {podeParar && semVolta(actionData) ? <p>{ta.podeParar}</p> : null}
+          {podeParar ? <PararDeProcurar casaId={casaId} actionData={actionData} navegacao={navegacao} /> : null}
+        </section>
+      ) : podeCancelar ? (
         <section className="flex flex-col gap-3" aria-labelledby="titulo-cancelar">
           <h2 id="titulo-cancelar" className="font-titulo text-xl font-bold">
             {ta.cancelarTitulo}
@@ -293,10 +439,13 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
           <Form method="post" className="flex flex-col gap-3">
             <input type="hidden" name="intencao" value="cancelar" />
             <input type="hidden" name="casa" value={casaId} />
-            <label className="flex flex-col gap-2 font-semibold">
+            <label className="font-semibold" htmlFor="motivo">
               {ta.motivo}
-              <input name="motivo" type="text" required minLength={3} defaultValue={actionData?.motivo ?? ""} className={classeDoCampo} />
             </label>
+            <p id="sem-dado-de-saude" className="font-semibold">
+              {ta.semDadoDeSaude}
+            </p>
+            <input id="motivo" name="motivo" type="text" required minLength={3} defaultValue={actionData?.motivo ?? ""} aria-describedby="sem-dado-de-saude" className={classeDoCampo} />
             <button type="submit" disabled={enviando} className={classeDoBotaoDeBorda}>
               {enviandoEste(navegacao, "cancelar") ? ta.cancelando : ta.cancelar}
             </button>

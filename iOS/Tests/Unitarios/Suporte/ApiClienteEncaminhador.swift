@@ -58,9 +58,14 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     ) async throws -> ResultadoEntradaSocial {
         try await base.concluirLoginSocialPKCE(provedor: provedor, transacaoID: transacaoID, codigo: codigo, verifier: verifier)
     }
+    var clienteGoogleDireto: ClienteGoogleIOS? { base.clienteGoogleDireto }
+    func entrarComGoogleDireto(codigo: String, transacao: TransacaoGoogleDireta) async throws -> ResultadoEntradaSocial {
+        try await base.entrarComGoogleDireto(codigo: codigo, transacao: transacao)
+    }
     func possuiSessao() async -> Bool { await base.possuiSessao() }
 
     // Conta e perfil
+    func informarDocumento(_ documento: String) async throws -> Conta { try await base.informarDocumento(documento) }
     func minhaConta() async throws -> Conta { try await base.minhaConta() }
     func criarConta(_ cadastro: CadastroConta) async throws -> Conta { try await base.criarConta(cadastro) }
     func criarPerfilProfissional(_ dados: DadosPerfilProfissional) async throws -> PerfilProfissional { try await base.criarPerfilProfissional(dados) }
@@ -97,6 +102,7 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func equipeDeConfianca(estabelecimentoID: UUID) async throws -> [PerfilPublico] { try await base.equipeDeConfianca(estabelecimentoID: estabelecimentoID) }
     func incluirNaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe { try await base.incluirNaEquipe(membro) }
     func removerDaEquipe(_ membro: MembroDaEquipe) async throws -> MembroDaEquipe { try await base.removerDaEquipe(membro) }
+    func sairDaEquipe(estabelecimentoID: UUID) async throws { try await base.sairDaEquipe(estabelecimentoID: estabelecimentoID) }
 
     // Catálogo e vagas
     func funcoes() async throws -> [Funcao] { try await base.funcoes() }
@@ -104,6 +110,13 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     func cancelarChamada(id: UUID) async throws -> Chamada { try await base.cancelarChamada(id: id) }
     func minhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> [ChamadaResumo] {
         try await base.minhasChamadas(estado: estado, cursor: cursor, limite: limite)
+    }
+    func detalheChamada(id: UUID) async throws -> ChamadaDetalhe { try await base.detalheChamada(id: id) }
+    func responderChamada(id: UUID, resposta: RespostaChamada, motivoRecusa: MotivoRecusaChamada?) async throws -> ResultadoChamada {
+        try await base.responderChamada(id: id, resposta: resposta, motivoRecusa: motivoRecusa)
+    }
+    func paginaDeMinhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> PaginaChamadas {
+        try await base.paginaDeMinhasChamadas(estado: estado, cursor: cursor, limite: limite)
     }
     func publicarAPartirDaChamada(vagaID: UUID, chave: UUID, modo: ModoPreenchimento?) async throws -> VagaPublicada {
         try await base.publicarAPartirDaChamada(vagaID: vagaID, chave: chave, modo: modo)
@@ -128,7 +141,6 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
     /// A `ler` da porta tem implementação padrão, que não é despachada pela subclasse: fica aqui para
     /// poder ser sobrescrita. Chama o `meusTurnos` deste objeto, e não o da base.
     func ler() async throws -> LeituraDeTurnos { LeituraDeTurnos(turnos: try await meusTurnos(), origem: .rede) }
-    func contatoDoTurno(id: UUID) async throws -> Contato { try await base.contatoDoTurno(id: id) }
     func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho { try await base.avisarACaminho(turnoID: turnoID) }
     func fazerCheckin(turnoID: UUID, distanciaMetros: Int?, registradoEm: Date) async throws -> ResultadoRegistro {
         try await base.fazerCheckin(turnoID: turnoID, distanciaMetros: distanciaMetros, registradoEm: registradoEm)

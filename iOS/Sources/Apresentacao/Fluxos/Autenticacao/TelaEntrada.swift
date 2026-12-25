@@ -113,6 +113,7 @@ public struct TelaEntrada: View {
             }
         }
         .frilaKeyboardDismissScope()
+        .frilaRegistrarAberturaDeLinkUITest()
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in tecladoAberto = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in tecladoAberto = false }
         #if DEBUG || FRILA_BETA
@@ -171,7 +172,7 @@ public struct TelaEntrada: View {
                 .foregroundStyle(FrilaCor.textoSecundario)
 
             CampoEmailComDominio(texto: $viewModel.email, habilitado: !viewModel.carregando, aoEnviar: executarEnvio, controle: controleDoCampo)
-                .frame(height: FrilaMetrica.alturaDoCampo)
+                .frame(minHeight: FrilaMetrica.alturaDoCampo)
                 .zIndex(1)
                 .overlay(
                     // O que falta no campo vira o contorno de 2 pt em tinta, como o foco: problema não tem cor.

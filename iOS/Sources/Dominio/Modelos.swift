@@ -22,11 +22,9 @@ public struct SessaoUsuario: Codable, Equatable, Sendable {
 
 /// Troca de contato da conta. O que vem nulo não muda.
 public struct AlteracaoDeContato: Equatable, Sendable {
-    public let telefone: String?
     public let email: String?
 
-    public init(telefone: String? = nil, email: String? = nil) {
-        self.telefone = telefone
+    public init(email: String? = nil) {
         self.email = email
     }
 }
@@ -36,16 +34,20 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
     public let id: UUID
     public let perfil: PerfilConta
     public let nome: String
-    public let telefone: String
+    /// O cadastro não pede telefone; quem já tinha continua com ele no servidor. O app não o mostra.
+    public let telefone: String?
     public let email: String
     public let nascimento: DataCivil
     public let estado: EstadoConta
     /// 0.2.90. A última versão dos Termos e da Política que a conta aceitou (`Usuario.termos_versao`). Ausente, o app
     /// trata como não aceita.
     public let termosVersao: String?
+    public let faltaDocumento: Bool?
+    /// Máscara totalmente redigida do servidor; nunca contém o documento original.
+    public let documentoMascarado: String?
 
-    public init(id: UUID, perfil: PerfilConta, nome: String, telefone: String, email: String, nascimento: DataCivil,
-                estado: EstadoConta, termosVersao: String? = nil) {
+    public init(id: UUID, perfil: PerfilConta, nome: String, telefone: String? = nil, email: String, nascimento: DataCivil,
+                estado: EstadoConta, termosVersao: String? = nil, faltaDocumento: Bool? = nil, documentoMascarado: String? = nil) {
         self.id = id
         self.perfil = perfil
         self.nome = nome
@@ -53,6 +55,8 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
         self.email = email
         self.nascimento = nascimento
         self.estado = estado
+        self.faltaDocumento = faltaDocumento
+        self.documentoMascarado = documentoMascarado
         self.termosVersao = termosVersao
     }
 
@@ -61,7 +65,7 @@ public struct Conta: Codable, Hashable, Identifiable, Sendable {
     /// A mesma conta com outra versão de termos aceita.
     public func comTermosVersao(_ versao: String?) -> Conta {
         Conta(id: id, perfil: perfil, nome: nome, telefone: telefone, email: email, nascimento: nascimento,
-              estado: estado, termosVersao: versao)
+              estado: estado, termosVersao: versao, faltaDocumento: faltaDocumento, documentoMascarado: documentoMascarado)
     }
 }
 
@@ -955,7 +959,9 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
     public let posicaoID: UUID
     public let vaga: VagaResumo
     public let contraparte: PerfilPublico
-    public let contatoVisivelAte: Date
+    /// Desde o contrato 0.2.122 o servidor manda `null`: o Frila não troca contato entre as partes. Fica
+    /// opcional só para ler o servidor anterior à Fase 2 e os caches antigos; o app não o usa.
+    public let contatoVisivelAte: Date?
     /// Quando o profissional avisou que está a caminho (contrato 0.2.25). Não é presença: o
     /// check-in continua sendo o registro que vale.
     public let aCaminhoEm: Date?
@@ -975,8 +981,8 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
     public let cancelamento: CancelamentoDoTurno?
     public var servidorInformaAvaliacao: Bool { avaliacaoInformada == true || avaliacao != nil }
     public var cancelado: Bool { estado == .cancelada }
-    /// O contrato não traz o contato em `meus_turnos`: o app o anexa depois de `contato_do_turno`
-    /// ou da candidatura, e o esconde depois de `contatoVisivelAte` mesmo sem rede (RN10).
+    /// Sempre `nil` desde o contrato 0.2.122: o Frila não troca contato entre as partes. Fica para ler
+    /// caches de versões antigas, que o cache esvazia na leitura.
     public let contato: Contato?
 
     public init(
@@ -984,7 +990,7 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
         posicaoID: UUID,
         vaga: VagaResumo,
         contraparte: PerfilPublico,
-        contatoVisivelAte: Date,
+        contatoVisivelAte: Date? = nil,
         aCaminhoEm: Date? = nil,
         checkin: Presenca? = nil,
         checkout: Presenca? = nil,
@@ -1031,8 +1037,6 @@ public struct Turno: Codable, Hashable, Identifiable, Sendable {
     public func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }
-
-    public func contatoVisivel(em instante: Date) -> Bool { instante <= contatoVisivelAte }
 
     public func com(contato: Contato?) -> Turno {
         Turno(
@@ -1305,8 +1309,25 @@ extension VagaNoPainel {
         return republicavelEmUrgencia > 0
     }
 
+    /// As posições que contam no total da vaga. O painel traz também a cancelada (para dizer a causa):
+    /// reaberta, o mesmo lugar viria duas vezes, e quem parou de procurar fechou os vazios. Vazia (vaga
+    /// cancelada, ou parou sem ninguém), a tela não mostra contagem: diz só o estado.
+    public var posicoesNaContagem: [PosicaoNoPainel] { posicoes.filter { $0.estado != .cancelada } }
+
     /// Quantas posições ainda esperam alguém.
     public var posicoesAbertas: Int { posicoes.count { $0.estado == .aberta } }
+
+    /// Nasceu de uma chamada direta e está sem ninguém: o servidor não a mostra a mais ninguém (0.2.55), e só chamar outra
+    /// pessoa ou publicar para todos a preenche.
+    public var soPorChamada: Bool {
+        vaga.origem == .chamadaDireta && estado == .publicada
+            && !posicoes.contains { $0.estado == .confirmada || $0.estado == .cumprida }
+    }
+
+    /// Por que caiu a última posição que alguém ocupou; `nil` se ninguém chegou a ocupar.
+    public var causaDaUltimaSaida: CausaDoCancelamento? {
+        posicoes.filter { $0.estado == .cancelada }.compactMap(\.cancelamento).max { $0.canceladaEm < $1.canceladaEm }?.causa
+    }
 
     /// A vaga de seleção com posição aberta a 24 h ou menos do início: a posição é reposta em
     /// urgência (`RegraDaSelecao`), e a casa não escolhe candidato nela.
@@ -1702,14 +1723,17 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
     /// Busca de profissionais e "Aceito chamadas diretas" (contrato 0.2.88). Só vale `true` com
     /// `chamadaDireta` também `true`. Desligado, o app esconde "Encontrar profissional" e a preferência.
     public let buscaProfissionais: Bool
+    /// Campo de CPF no cadastro profissional (contrato 0.2.124). Ausente vale desligado.
+    public let documentoProfissionalObrigatorio: Bool
 
     public init(fotoDePerfil: Bool = false, chamadaDireta: Bool = false, perfilRico: Bool = false, checkinPorCodigo: Bool = false,
-                buscaProfissionais: Bool = false) {
+                buscaProfissionais: Bool = false, documentoProfissionalObrigatorio: Bool = false) {
         self.fotoDePerfil = fotoDePerfil
         self.chamadaDireta = chamadaDireta
         self.perfilRico = perfilRico
         self.checkinPorCodigo = checkinPorCodigo
         self.buscaProfissionais = buscaProfissionais && chamadaDireta
+        self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
     }
 
     /// Chave ausente vale `false` (contrato 0.2.54): um valor guardado antes de uma chave nova ainda se lê.
@@ -1720,6 +1744,7 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
         perfilRico = try c.decodeIfPresent(Bool.self, forKey: .perfilRico) ?? false
         checkinPorCodigo = try c.decodeIfPresent(Bool.self, forKey: .checkinPorCodigo) ?? false
         buscaProfissionais = (try c.decodeIfPresent(Bool.self, forKey: .buscaProfissionais) ?? false) && chamadaDireta
+        documentoProfissionalObrigatorio = try c.decodeIfPresent(Bool.self, forKey: .documentoProfissionalObrigatorio) ?? false
     }
 
     public static let desligados = RecursosDoApp()

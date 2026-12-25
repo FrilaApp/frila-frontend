@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loader } from "../app/rotas/contratante/painel";
-import { janelaDoPainel, vagasParaATela, type Painel } from "../app/servidor/contratante/painel";
+import { janelaDoPainel, quandoDaVaga, vagasParaATela, type Painel } from "../app/servidor/contratante/painel";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
 
 const casas = [
   { id: CASA, nome: "Bar Sintético", papel: "administrador" },
@@ -34,10 +34,13 @@ function servidor(respostas: Record<string, unknown>) {
 beforeEach(() => {
   api.GET.mockReset();
   api.POST.mockReset();
+  // Antes do início das vagas daqui: depois dele, vaga aberta sem ninguém aparece como encerrada.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-20T12:00:00Z") });
 });
+afterEach(() => void vi.useRealTimers());
 
 describe("painel da casa: loader", () => {
-  it("lê as casas e o painel da primeira, na janela de hoje e das próximas semanas", async () => {
+  it("lê as casas e o painel da primeira, de hoje em diante", async () => {
     servidor({ "/rpc/meus_estabelecimentos": ok(casas), "/rpc/painel_estabelecimento": ok(painel) });
     const dados = await loader(argumentos("/painel"));
     expect(dados.estado).toBe("ok");
@@ -91,8 +94,18 @@ describe("painel da casa: o que a tela mostra", () => {
     expect(primeira?.dia).toMatch(/21\/11/);
   });
 
-  it("a janela vai de 12 horas antes a 14 dias depois", () => {
+  it("a data traz o ano quando não é o ano corrente, no fuso do DF", () => {
+    const dia = (inicio: string, agora: string) => quandoDaVaga(inicio, inicio, new Date(agora)).dia;
+    expect(dia("2026-12-30T21:00:00Z", "2026-12-24T12:00:00Z")).toBe("qua., 30/12");
+    expect(dia("2027-01-07T21:00:00Z", "2026-12-24T12:00:00Z")).toBe("qui., 07/01/2027");
+    expect(dia("2028-01-07T21:00:00Z", "2027-01-05T12:00:00Z")).toBe("sex., 07/01/2028");
+    // Já é 2027 em Londres, e ainda 31/12/2026 em Brasília.
+    expect(dia("2027-01-01T01:00:00Z", "2026-12-24T12:00:00Z")).toBe("qui., 31/12");
+    expect(vagasParaATela(painel, new Date("2025-12-24T12:00:00Z"))[0]?.dia).toContain("21/11/2026");
+  });
+
+  it("a janela vai de 12 horas antes em diante, sem fim", () => {
     const agora = new Date("2026-11-17T06:00:00Z");
-    expect(janelaDoPainel(agora)).toEqual({ de: "2026-11-16T18:00:00.000Z", ate: "2026-12-01T06:00:00.000Z" });
+    expect(janelaDoPainel(agora)).toEqual({ de: "2026-11-16T18:00:00.000Z", ate: "9999-12-31T00:00:00.000Z" });
   });
 });

@@ -316,8 +316,14 @@ class AppNavegacaoContaSuporteEquipeTest {
         rule.runOnIdle {
             assertEquals(1, exclusoes)
             verify(exactly = 1) { sessao.limparSessao() }
-            assertEquals(Rotas.ENTRADA, rotaAtual())
+            assertEquals(Rotas.CONTA_EXCLUIDA, rotaAtual())
             assertNull("a exclusão não deixa tela autenticada para voltar", nav.previousBackStackEntry)
+        }
+        rule.onNodeWithText(TextosExclusaoDeConta.concluidaResumo(0)).assertExists()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONCLUIDA_VOLTAR).performClick()
+        rule.runOnIdle {
+            assertEquals(Rotas.ENTRADA, rotaAtual())
+            assertNull(nav.previousBackStackEntry)
         }
     }
 
@@ -357,6 +363,7 @@ class AppNavegacaoContaSuporteEquipeTest {
 
         rule.onNodeWithText(TextosSuporte.ASSOCIADA_AO_TURNO).performScrollTo().assertExists()
         rule.onNodeWithText(TextosSuporte.ASSOCIADA_A_CHAMADA).performScrollTo().assertExists()
+        rule.onNodeWithText(TextosSuporte.nome(br.com.frila.core.dominio.modelo.MotivoDenuncia.ASSEDIO)).performScrollTo().performClick()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Relato com mais de dez caracteres.")
         rule.onNodeWithText(TextosSuporte.ENVIAR).performClick()
 
@@ -376,6 +383,7 @@ class AppNavegacaoContaSuporteEquipeTest {
 
         rule.onNodeWithText(TextosSuporte.ASSOCIADA_AO_TURNO).assertDoesNotExist()
         rule.onNodeWithText(TextosSuporte.ASSOCIADA_A_CHAMADA).assertDoesNotExist()
+        rule.onNodeWithText(TextosSuporte.nome(br.com.frila.core.dominio.modelo.MotivoDenuncia.ASSEDIO)).performScrollTo().performClick()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Relato com mais de dez caracteres.")
         rule.onNodeWithText(TextosSuporte.ENVIAR).performClick()
 
@@ -391,6 +399,7 @@ class AppNavegacaoContaSuporteEquipeTest {
         montar(inicio = Rotas.denuncia(TipoDeAlvo.PROFISSIONAL, "prof-1", fotoId = "foto-7"))
 
         rule.onNodeWithTag("denuncia-sobre-a-foto").performScrollTo().performClick()
+        rule.onNodeWithText(TextosSuporte.nome(br.com.frila.core.dominio.modelo.MotivoDenuncia.ASSEDIO)).performScrollTo().performClick()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Relato com mais de dez caracteres.")
         rule.onNodeWithText(TextosSuporte.ENVIAR).performClick()
 

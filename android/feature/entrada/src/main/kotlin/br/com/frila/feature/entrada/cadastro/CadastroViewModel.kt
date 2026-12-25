@@ -7,7 +7,7 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.DataCivil
 import br.com.frila.core.dominio.regra.ValidadorCpf
 import br.com.frila.core.dominio.regra.ValidadorMaioridade
-import br.com.frila.core.dominio.regra.ValidadorTelefone
+import br.com.frila.core.rede.DocumentoLogin
 import br.com.frila.core.rede.CriarContaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ServicoConta
@@ -28,11 +28,10 @@ const val TERMOS_VERSAO_ANTERIOR = "2026-11-13"
 private const val MENSAGEM_CADASTRO_INDISPONIVEL = "Não foi possível concluir o cadastro. Tente de novo em instantes."
 
 /**
- * Tela de cadastro: o perfil (profissional ou contratante, fixo na conta: RN25), Nome, CPF, Telefone, Data de Nascimento e
- * aceite de termos.
- * Validação de maioridade (RN20), dígitos verificadores de CPF e formato de telefone com DDD.
- * Passando a validação local, cria a conta com `criar_conta` (RF01); o CPF não vai: nenhum
- * documento é pedido no cadastro (RN14).
+ * Tela de cadastro: o perfil (profissional ou contratante, fixo na conta: RN25), Nome, Data de Nascimento e
+ * aceite de termos. Validação de maioridade (RN20).
+ * Com login por documento ativo, pede o CPF do profissional, confere os dígitos e o envia em `criar_conta` (contrato 0.2.124).
+ * Com a flag desligada, não há CPF: nem campo, nem exigência, nem envio.
  *
  * `escopo` é nulo em produção (usa `viewModelScope`); testes injetam um escopo dedicado.
  * [concluirCadastro] devolve o [Job] do envio (ou `null` quando a validação recusa antes da rede).
@@ -44,11 +43,13 @@ class CadastroViewModel(
     private val termosVersao: String = TERMOS_VERSAO_ATUAL,
     private val hoje: () -> DataCivil = DataCivil::hoje,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    private val loginDocumentoAtivo: Boolean = false,
+    private val versaoApp: String = "1.0.0",
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
 
-    private val _estado = MutableStateFlow(EstadoCadastro())
+    private val _estado = MutableStateFlow(EstadoCadastro(loginDocumentoAtivo = loginDocumentoAtivo))
     val estado: StateFlow<EstadoCadastro> = _estado.asStateFlow()
 
     fun aoMudarNome(novoNome: String) {
@@ -56,7 +57,8 @@ class CadastroViewModel(
     }
 
     fun aoMudarCpf(novoCpf: String) {
-        val digitos = novoCpf.filter { it.isDigit() }.take(11)
+        if (!loginDocumentoAtivo) return
+        val digitos = DocumentoLogin.normalizar(novoCpf).filter { it in '0'..'9' }.take(11)
         val valido = digitos.length < 11 || ValidadorCpf.ehValido(digitos)
         _estado.update {
             it.copy(
@@ -66,22 +68,69 @@ class CadastroViewModel(
         }
     }
 
-    fun aoMudarTelefone(novoTelefone: String) {
-        val digitos = novoTelefone.filter { it.isDigit() }.take(11)
-        val valido = digitos.length < 10 || ValidadorTelefone.ehValido(digitos)
+    fun aoMudarNascimento(novaData: DataCivil) {
+        val maiorDeIdade = ValidadorMaioridade.ehMaiorDeIdade(novaData, hoje())
+        val digitos = "%02d%02d%04d".format(
+            novaData.data.dayOfMonth,
+            novaData.data.monthValue,
+            novaData.data.year,
+        )
         _estado.update {
             it.copy(
-                telefone = digitos,
-                erro = if (valido) null else MENSAGEM_TELEFONE_INVALIDO,
+                nascimentoDigitos = digitos,
+                nascimento = novaData,
+                nascimentoValido = maiorDeIdade,
+                erro = if (maiorDeIdade) null else MENSAGEM_MENOR_DE_IDADE,
             )
         }
     }
 
-    fun aoMudarNascimento(novaData: DataCivil) {
-        val maiorDeIdade = ValidadorMaioridade.ehMaiorDeIdade(novaData, hoje())
+    /**
+     * Aceita somente dígitos ASCII no formato `ddmmyyyy` (máximo 8).
+     * Limpa [EstadoCadastro.nascimento] quando incompleto ou inválido (ex.: 31/02/1990 ou ano < 1900).
+     */
+    fun aoMudarNascimentoTexto(novoTexto: String) {
+        val digitos = novoTexto.filter { it in '0'..'9' }.take(8)
+        if (digitos.length < 8) {
+            _estado.update {
+                it.copy(
+                    nascimentoDigitos = digitos,
+                    nascimento = null,
+                    nascimentoValido = true,
+                    erro = null,
+                )
+            }
+            return
+        }
+
+        val dia = digitos.substring(0, 2).toInt()
+        val mes = digitos.substring(2, 4).toInt()
+        val ano = digitos.substring(4, 8).toInt()
+        val dataAtual = hoje()
+        val data = if (ano in 1900..dataAtual.data.year) {
+            runCatching { DataCivil.de(ano, mes, dia) }.getOrNull()?.takeUnless { it.data.isAfter(dataAtual.data) }
+        } else {
+            null
+        }
+
+        if (data == null) {
+            _estado.update {
+                it.copy(
+                    nascimentoDigitos = digitos,
+                    nascimento = null,
+                    nascimentoValido = true,
+                    erro = MENSAGEM_NASCIMENTO_OBRIGATORIO,
+                )
+            }
+            return
+        }
+
+        val maiorDeIdade = ValidadorMaioridade.ehMaiorDeIdade(data, dataAtual)
         _estado.update {
             it.copy(
-                nascimento = novaData,
+                nascimentoDigitos = digitos,
+                nascimento = data,
+                nascimentoValido = maiorDeIdade,
                 erro = if (maiorDeIdade) null else MENSAGEM_MENOR_DE_IDADE,
             )
         }
@@ -108,7 +157,7 @@ class CadastroViewModel(
 
         if (!ValidadorMaioridade.ehMaiorDeIdade(nascimento, hoje())) {
             // RN20: bloqueio inegociável
-            _estado.update { it.copy(erro = MENSAGEM_MENOR_DE_IDADE, concluido = false) }
+            _estado.update { it.copy(nascimentoValido = false, erro = MENSAGEM_MENOR_DE_IDADE, concluido = false) }
             return null
         }
 
@@ -117,23 +166,14 @@ class CadastroViewModel(
             return null
         }
 
-        if (atual.cpf.isBlank()) {
-            _estado.update { it.copy(erro = "Informe seu CPF.") }
+        val exigirCpf = atual.exigeCpf
+        if (exigirCpf && atual.cpf.isBlank()) {
+            _estado.update { it.copy(erro = MENSAGEM_CPF_OBRIGATORIO) }
             return null
         }
 
-        if (!ValidadorCpf.ehValido(atual.cpf)) {
+        if (exigirCpf && (!DocumentoLogin.formatoValido(atual.cpf, somenteCpf = true) || !ValidadorCpf.ehValido(atual.cpf))) {
             _estado.update { it.copy(erro = MENSAGEM_CPF_INVALIDO) }
-            return null
-        }
-
-        if (atual.telefone.isBlank()) {
-            _estado.update { it.copy(erro = "Informe seu telefone.") }
-            return null
-        }
-
-        if (!ValidadorTelefone.ehValido(atual.telefone)) {
-            _estado.update { it.copy(erro = MENSAGEM_TELEFONE_INVALIDO) }
             return null
         }
 
@@ -142,19 +182,20 @@ class CadastroViewModel(
             return null
         }
 
-        val telefoneE164 = ValidadorTelefone.paraE164(atual.telefone)
         val servico = servicoConta
-        if (telefoneE164 == null || servico == null) {
-            _estado.update { it.copy(erro = if (telefoneE164 == null) MENSAGEM_TELEFONE_INVALIDO else MENSAGEM_CADASTRO_INDISPONIVEL) }
+        if (servico == null) {
+            _estado.update { it.copy(erro = MENSAGEM_CADASTRO_INDISPONIVEL) }
             return null
         }
 
         val dados = CriarContaDto(
             perfil = atual.perfil.chave,
             nome = atual.nome.trim(),
-            telefone = telefoneE164,
             nascimento = nascimento.data.toString(),
             termosVersao = termosVersao,
+            documento = DocumentoLogin.normalizar(atual.cpf).takeIf { loginDocumentoAtivo && atual.perfil == PerfilDaConta.PROFISSIONAL },
+            plataforma = "android".takeIf { loginDocumentoAtivo },
+            versaoApp = versaoApp.takeIf { loginDocumentoAtivo },
         )
         _estado.update { it.copy(erro = null, enviando = true) }
         return escopoDeTrabalho.launch {
@@ -170,12 +211,13 @@ class CadastroViewModel(
 
     /** `criar_conta` recusa com `422` (campo ou idade) e `409` (conta ou perfil já existentes). */
     private fun mensagemDeErro(erro: ErroDaApi): String = when (erro.codigo) {
+        CodigoErroAPI.DOCUMENTO_JA_EM_USO -> "Este CPF já está em uso. Fale com suporte@frilabr.com."
+        CodigoErroAPI.DOCUMENTO_INVALIDO -> MENSAGEM_CPF_INVALIDO
         CodigoErroAPI.MENOR_DE_IDADE -> MENSAGEM_MENOR_DE_IDADE
         CodigoErroAPI.CONTA_EXISTENTE, CodigoErroAPI.PERFIL_JA_EXISTE ->
             "Já existe uma conta com este e-mail. Entre com o código para continuar."
         CodigoErroAPI.CAMPO_INVALIDO, CodigoErroAPI.CAMPO_OBRIGATORIO -> when (erro.detalhes) {
             "nome" -> "Informe um nome válido."
-            "telefone" -> MENSAGEM_TELEFONE_INVALIDO
             "nascimento" -> "Informe uma data de nascimento válida."
             else -> MENSAGEM_CADASTRO_INDISPONIVEL
         }

@@ -51,6 +51,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.regra.enderecoNaTela
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -71,13 +72,14 @@ fun TelaExclusaoDeConta(
         aoExcluir = { viewModel.confirmarExclusao() },
         aoVoltar = aoVoltar,
         modifier = modifier,
+        excluindoAoVivo = { viewModel.estado.value.excluindo },
     )
 }
 
 /**
  * Exclusão de conta em tela cheia (RF25/UC16, paridade com `TelaExclusaoDeConta.swift`): o que
  * acontece, a caixa de confirmação e um diálogo final antes do pedido. O botão só habilita depois
- * da caixa marcada. Prazo de até 15 dias para as cópias de backup (contrato `ExclusaoDeConta`).
+ * da caixa marcada.
  *
  * Tela de leitura com uma ação de risco: sem laranja. "Excluir minha conta definitivamente" é uma ação
  * discreta no fim da tela, e o diálogo nativo escreve a consequência antes de qualquer pedido. Sem desenho
@@ -90,17 +92,22 @@ fun ConteudoExclusaoDeConta(
     aoExcluir: () -> Unit,
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Lê o pedido em curso AO VIVO, e não o [estado] já recomposto (que atrasa um quadro depois do toque). Padrão: o próprio estado. */
+    excluindoAoVivo: () -> Boolean = { estado.excluindo },
 ) {
     val cores = FrilaTema.cores
     var dialogoAberto by rememberSaveable { mutableStateOf(false) }
     // rKCpWPez: o voltar do sistema também fica preso enquanto a exclusão roda, como o da barra. Tirar a tela da
     // pilha limpa o ViewModel e cancela o pedido no meio; se o servidor já aceitou, a sessão não seria limpa.
-    BackHandler(enabled = estado.excluindo) {}
+    // F4owLsLH (item 213): `estado.excluindo` só chega aqui no quadro seguinte ao toque, e um voltar nesse quadro passava. O voltar
+    // (do sistema e da barra) confere o pedido ao vivo; o handler fica sempre ativo e, parado, entrega ao `aoVoltar` da rota.
+    val voltarSeLivre: () -> Unit = { if (!excluindoAoVivo()) aoVoltar() }
+    BackHandler(enabled = true) { voltarSeLivre() }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = cores.fundo,
-        topBar = { BarraDeVoltar(aoVoltar = aoVoltar, habilitado = !estado.excluindo) },
+        topBar = { BarraDeVoltar(aoVoltar = voltarSeLivre, habilitado = !estado.excluindo) },
     ) { preenchimento ->
         Column(
             modifier = Modifier
@@ -116,16 +123,17 @@ fun ConteudoExclusaoDeConta(
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
             val resultado = estado.resultado
-            if (resultado != null) {
+            if (estado.concluida) {
                 TituloDaTela(
                     texto = TextosExclusaoDeConta.CONCLUIDA_TITULO,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 Text(
-                    text = TextosExclusaoDeConta.concluidaResumo(
-                        turnosCancelados = resultado.turnosCancelados,
-                        dadosApagadosAte = resultado.dadosApagadosAte,
-                    ),
+                    text = when {
+                        estado.outraContaNoAparelho -> TextosExclusaoDeConta.EXCLUIDA_COM_OUTRA_CONTA
+                        resultado == null -> TextosExclusaoDeConta.CONCLUIDA_SEM_RESUMO
+                        else -> TextosExclusaoDeConta.concluidaResumo(resultado.turnosCancelados)
+                    },
                     style = FrilaTipo.corpo,
                     color = cores.tinta,
                 )
@@ -303,7 +311,7 @@ private fun SecaoTurnosFuturos(turnos: TurnosFuturosDaExclusao) {
                             Text(turno.funcao, style = FrilaTipo.nome, color = cores.tinta)
                             Text(turno.contraparte, style = FrilaTipo.apoio, color = cores.tintaSuave)
                             Text(intervaloDoTurno(turno.inicio, turno.fim), style = FrilaTipo.apoio, color = cores.tintaSuave)
-                            Text(turno.local, style = FrilaTipo.apoio, color = cores.tintaSuave)
+                            Text(enderecoNaTela(turno.local), style = FrilaTipo.apoio, color = cores.tintaSuave)
                         }
                     }
                 }

@@ -6,12 +6,30 @@ extension SupabaseApiCliente {
     /// Desligado por padrão até o dono provisionar a capability `com.apple.developer.applesignin`
     /// no App ID (`com.frila.org.app`) + provisioning profile e validar DEV/Beta.
     /// Em `DEBUG` pode ser ligado explicitamente para prova local via `FRILA_LOGIN_SOCIAL_DEV=1`.
-    public var suportaLoginSocial: Bool {
+    /// Em `Release` permanece `false` por padrão, lendo `FRILA_LOGIN_SOCIAL_RELEASE` do `Info.plist`
+    /// (configuração de build local, distinta de flags remotas; Prod permanece `NO`).
+    public static func suportaLoginSocialEmRelease(
+        infoDictionary: [String: Any] = Bundle.main.infoDictionary ?? [:]
+    ) -> Bool {
+        let valor = (infoDictionary["FRILA_LOGIN_SOCIAL_RELEASE"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return valor == "yes" || valor == "true" || valor == "1"
+    }
+
+    public static func suportaLoginSocial(
+        infoDictionary: [String: Any] = Bundle.main.infoDictionary ?? [:],
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
         #if DEBUG
-        ProcessInfo.processInfo.environment["FRILA_LOGIN_SOCIAL_DEV"] == "1"
+        return environment["FRILA_LOGIN_SOCIAL_DEV"] == "1"
         #else
-        false
+        return suportaLoginSocialEmRelease(infoDictionary: infoDictionary)
         #endif
+    }
+
+    public var suportaLoginSocial: Bool {
+        Self.suportaLoginSocial()
     }
 
     /// Conclui Sign in with Apple nativo via Edge Function `POST /functions/v1/autenticar-social`
@@ -100,6 +118,78 @@ extension SupabaseApiCliente {
             codeVerifier: verifier
         )
         return try await executarConclusaoSocial(payload: payload, provedorEsperado: provedor)
+    }
+
+    /// Beta e Prod têm clientes Google próprios. Em Release, só `FRILA_LOGIN_SOCIAL_RELEASE` habilita a entrada social.
+    public static func clienteGoogleDireto(
+        infoDictionary: [String: Any] = Bundle.main.infoDictionary ?? [:]
+    ) -> ClienteGoogleIOS? {
+        (infoDictionary["FRILA_GOOGLE_CLIENT_ID_IOS"] as? String).flatMap(ClienteGoogleIOS.init(id:))
+    }
+
+    public var clienteGoogleDireto: ClienteGoogleIOS? {
+        Self.clienteGoogleDireto()
+    }
+
+    /// Entrada direta com o Google: troca o código por `id_token` em `oauth2.googleapis.com` e conclui pelo mesmo fluxo
+    /// `id_token` da Apple. Da resposta do Google só se lê o `id_token`; nada dela é guardado nem vai a log.
+    public func entrarComGoogleDireto(
+        codigo: String,
+        transacao: TransacaoGoogleDireta
+    ) async throws -> ResultadoEntradaSocial {
+        let idToken = try await trocarCodigoComGoogle(codigo: codigo, transacao: transacao)
+        guard transacao.aceita(idToken: idToken) else {
+            throw ErroEntradaSocial.tokenRecusadoNoAparelho
+        }
+        let payload = RequisicaoSocialIdToken(
+            provedor: ProvedorSocial.google.rawValue,
+            fluxo: "id_token",
+            plataforma: "ios",
+            idToken: idToken,
+            nonce: transacao.nonce
+        )
+        return try await executarConclusaoSocial(payload: payload, provedorEsperado: .google)
+    }
+
+    private func trocarCodigoComGoogle(codigo: String, transacao: TransacaoGoogleDireta) async throws -> String {
+        var req = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        req.httpMethod = "POST"
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.httpShouldHandleCookies = false
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        req.httpBody = Self.formulario([
+            ("client_id", transacao.cliente.id),
+            ("code", codigo),
+            ("code_verifier", transacao.verifier),
+            ("grant_type", "authorization_code"),
+            ("redirect_uri", transacao.cliente.urlDeVolta.absoluteString),
+        ])
+        do {
+            let (dados, resposta) = try await sessaoHTTP.data(for: req)
+            // O corpo do erro do Google não é lido: ele pode repetir dados do pedido.
+            guard (resposta as? HTTPURLResponse)?.statusCode == 200 else {
+                throw ErroEntradaSocial.provedorIndisponivel
+            }
+            return try JSONDecoder().decode(RespostaDoTokenGoogle.self, from: dados).idToken
+        } catch let erroSocial as ErroEntradaSocial {
+            throw erroSocial
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let erroDeRede as URLError {
+            if erroDeRede.code == .cancelled { throw CancellationError() }
+            throw ErroEntradaSocial.rede
+        } catch {
+            throw ErroEntradaSocial.provedorIndisponivel
+        }
+    }
+
+    /// Só os caracteres livres da RFC 3986 passam sem escape: em formulário, um `+` solto viraria espaço.
+    private static func formulario(_ campos: [(String, String)]) -> Data {
+        let livres = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let pares = campos.map { nome, valor in
+            "\(nome)=\(valor.addingPercentEncoding(withAllowedCharacters: livres) ?? "")"
+        }
+        return Data(pares.joined(separator: "&").utf8)
     }
 
     private func executarConclusaoSocial<T: Encodable & Sendable>(
@@ -223,6 +313,14 @@ private struct RequisicaoSocialIdToken: Encodable, Sendable {
         case provedor, fluxo, plataforma
         case idToken = "id_token"
         case nonce
+    }
+}
+
+private struct RespostaDoTokenGoogle: Decodable {
+    let idToken: String
+
+    enum CodingKeys: String, CodingKey {
+        case idToken = "id_token"
     }
 }
 

@@ -32,7 +32,6 @@ import br.com.frila.feature.entrada.codigo.CodigoViewModel
 import br.com.frila.feature.entrada.entrada.EntradaViewModel
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.feature.perfil.PerfilViewModel
-import br.com.frila.feature.perfil.VerificacaoIdentidadeViewModel
 import br.com.frila.feature.turnos.CheckinViewModel
 import br.com.frila.feature.turnos.MeusTurnosViewModel
 import br.com.frila.feature.vagas.detalhe.DetalheVagaViewModel
@@ -123,11 +122,19 @@ class KoinGrafoTest : KoinTest {
         propriedadeCache.isAccessible = true
         assertInstanceOf(RepositorioVagas::class.java, propriedadeCache.get(feed))
         assertNotNull(get<PerfilViewModel>())
-        assertNotNull(get<VerificacaoIdentidadeViewModel>())
         assertNotNull(get<MeusTurnosViewModel>())
         assertNotNull(get<CodigoViewModel> { parametersOf("profissional@exemplo.com") })
         assertNotNull(get<DetalheVagaViewModel> { parametersOf(vagaDeTeste) })
         assertNotNull(get<CheckinViewModel> { parametersOf("turno-1", null) })
+    }
+
+    /** qmheBhAK: o repositório do feed recebe a página seguinte; sem ela o feed iria direto ao serviço e perderia a guarda da sessão. */
+    @Test
+    fun `o repositorio do feed do grafo pagina pela rede`() {
+        startKoin { modules(modulosDeTeste) }
+
+        val campo = RepositorioVagas::class.java.getDeclaredField("buscarPaginaNaRede").apply { isAccessible = true }
+        assertNotNull(campo.get(get<RepositorioVagas>()))
     }
 
     @Test

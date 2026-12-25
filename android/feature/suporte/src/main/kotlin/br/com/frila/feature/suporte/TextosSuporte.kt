@@ -1,6 +1,7 @@
 package br.com.frila.feature.suporte
 
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
+import br.com.frila.core.dominio.modelo.TipoDeAlvo
 
 /** Textos em português brasileiro (paridade com `TextosDaSeguranca.swift`). */
 object TextosSuporte {
@@ -11,11 +12,16 @@ object TextosSuporte {
     const val TITULO = "Denunciar"
     const val ROTULO_VOLTAR = "Voltar"
     const val EMERGENCIA = "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)"
+    /** Texto do Jurídico, caractere por caractere. Fica logo depois de [EMERGENCIA], sempre à vista, em qualquer motivo. */
+    const val VIOLENCIA_CONTRA_A_MULHER =
+        "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora."
     const val LIGAR_190 = "Ligar 190 — Polícia Militar"
     const val LIGAR_180 = "Ligar 180 — Central de Atendimento à Mulher"
     const val SECAO_MOTIVO = "Motivo da denúncia"
     const val SECAO_RELATO = "Relato"
     const val RELATO_DICA = "Mínimo de 10 caracteres."
+    /** Igual ao de cancelar turno (iOS: `TextosDoCancelamento.motivoObrigatorio`). */
+    const val MOTIVO_OBRIGATORIO = "Escolha um motivo para continuar."
     const val RELATO_MINIMO = "O relato deve conter pelo menos 10 caracteres."
     const val RELATO_VALIDO = "Mínimo de caracteres atendido"
     const val ASSOCIADA_AO_TURNO = "Esta denúncia será associada ao turno."
@@ -38,7 +44,15 @@ object TextosSuporte {
     const val BLOQUEIO_TITULO = "Bloquear este perfil?"
     const val BLOQUEIO_EFEITO =
         "Vocês não voltam a se cruzar em notificações, listas ou candidaturas. " +
-            "O bloqueio vale para todo o estabelecimento."
+            "O bloqueio vale para todo o estabelecimento e você pode desfazer quando quiser no seu perfil."
+    /** T13 (profissional, estabelecimento): texto exato de `frila-docs/design/o-que-nao-pode-sumir-das-telas.md`. */
+    const val BLOQUEIO_EFEITO_ESTABELECIMENTO =
+        "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. " +
+            "Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. " +
+            "Você pode desfazer quando quiser no seu perfil."
+
+    fun efeitoBloqueio(alvoTipo: TipoDeAlvo): String =
+        if (alvoTipo == TipoDeAlvo.ESTABELECIMENTO) BLOQUEIO_EFEITO_ESTABELECIMENTO else BLOQUEIO_EFEITO
     const val CANCELAR = "Cancelar"
     const val INDISPONIVEL = "Perfil indisponível"
     const val ERRO_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."

@@ -7,14 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
+import br.com.frila.core.designsystem.componentes.FrilaSeletorDeDataDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -134,7 +131,7 @@ fun ConteudoPreferenciasDeChamada(
             when {
                 tela.carregando -> EstadoCarregando(mensagem = TextosChamadaProfissional.CARREGANDO)
                 !tela.carregou -> ErroDeCargaChamada(
-                    mensagem = tela.erro ?: TextosChamadaProfissional.ERRO,
+                    mensagem = tela.erro ?: TextosChamadaProfissional.PREFERENCIAS_ERRO_AO_CARREGAR,
                     aoTentarNovamente = aoTentarNovamente,
                 )
                 else -> Formulario(
@@ -153,29 +150,19 @@ fun ConteudoPreferenciasDeChamada(
     }
 
     if (escolhendoData) {
-        val estadoDaData = rememberDatePickerState(
-            initialSelectedDateMillis = tela.pausadoAte.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            selectableDates = object : SelectableDates {
+        FrilaSeletorDeDataDialog(
+            dataInicialUtcMs = tela.pausadoAte.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            aoConfirmar = { millis ->
+                aoEscolherDataDaPausa(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+            },
+            aoFechar = { escolhendoData = false },
+            textoDeConfirmar = TextosChamadaProfissional.CONFIRMAR,
+            textoDeCancelar = TextosChamadaProfissional.CANCELAR,
+            datasSelecionaveis = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean =
                     Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isAfter(hoje)
             },
         )
-        DatePickerDialog(
-            onDismissRequest = { escolhendoData = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        estadoDaData.selectedDateMillis?.let { millis ->
-                            aoEscolherDataDaPausa(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
-                        }
-                        escolhendoData = false
-                    },
-                ) { Text(TextosChamadaProfissional.CONFIRMAR) }
-            },
-            dismissButton = {
-                TextButton(onClick = { escolhendoData = false }) { Text(TextosChamadaProfissional.CANCELAR) }
-            },
-        ) { DatePicker(state = estadoDaData) }
     }
 }
 
@@ -211,8 +198,15 @@ private fun Formulario(
             Text(text = TextosChamadaProfissional.ACEITO_EXPLICACAO, style = FrilaTipo.apoio, color = cores.tintaSuave)
             Text(text = TextosChamadaProfissional.ACEITO_O_QUE_APARECE, style = FrilaTipo.apoio, color = cores.tintaSuave)
             Text(text = TextosChamadaProfissional.ACEITO_DESLIGAR, style = FrilaTipo.apoio, color = cores.tintaSuave)
-            val pendencias = tela.pendencias.mapNotNull(TextosChamadaProfissional::pendencia)
-            if (tela.aceitaChamadas && pendencias.isNotEmpty()) {
+            val pendencias = tela.pendencias.orEmpty().mapNotNull(TextosChamadaProfissional::pendencia)
+            if (tela.apareceNaBusca) {
+                Text(
+                    text = TextosChamadaProfissional.APARECE_NA_BUSCA,
+                    style = FrilaTipo.corpo,
+                    color = cores.tinta,
+                    modifier = Modifier.testTag("aparece-na-busca"),
+                )
+            } else if (tela.aceitaChamadas && pendencias.isNotEmpty()) {
                 CartaoFrila(modifier = Modifier.fillMaxWidth().testTag("pendencias-busca")) {
                     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                         RotuloDeGrupo(TextosChamadaProfissional.PENDENCIAS_TITULO)

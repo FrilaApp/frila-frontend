@@ -79,9 +79,6 @@ final class FluxoDoContratanteUITests: XCTestCase {
         let nome = app.textFields["cadastro-nome"]
         nome.tap()
         nome.digitarEEsperar("Responsável do Café")
-        let telefone = app.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]
@@ -100,7 +97,7 @@ final class FluxoDoContratanteUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["continuar-cadastro"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Responsável do Café"].exists)
-        XCTAssertTrue(app.staticTexts["(61) 98888-7777"].exists)
+        XCTAssertFalse(app.staticTexts["(61) 98888-7777"].exists, "o cartão do responsável não mostra telefone")
         let captura = XCTAttachment(screenshot: app.screenshot())
         captura.lifetime = .keepAlways
         add(captura)
@@ -147,9 +144,6 @@ final class FluxoDoContratanteUITests: XCTestCase {
         let nome = app.textFields["cadastro-nome"]
         nome.tap()
         nome.digitarEEsperar("Responsável do Café")
-        let telefone = app.textFields["cadastro-telefone"]
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]
@@ -213,12 +207,13 @@ final class FluxoDoContratanteUITests: XCTestCase {
         tocarFechandoTeclado(app.buttons["entrada-receber-codigo"], em: app)
         let codigo = app.textFields["Código de acesso"]
         XCTAssertTrue(codigo.waitForExistence(timeout: 10))
-        tirarDeTrasDaBarraFixa(codigo, barra: app.buttons["codigo-entrar"], em: app)
+        trazerParaAJanela(codigo, em: app)
         codigo.tap()
         codigo.typeText("123456")
-        if app.buttons["codigo-entrar"].waitForExistence(timeout: 2) {
-            app.buttons["codigo-entrar"].tap()
-        }
+        // Em AX5, fecha teclado pelo OK e aguarda layout assentar antes de rolar ao botão.
+        // Em tamanho padrão, o botão já é hittable no rodapé fixo e a função retorna imediatamente.
+        fecharTecladoERolarAteCodigoEntrar(app)
+        tocar(app.buttons["codigo-entrar"])
         definirSenhaObrigatoria(app)
 
         let perfil = app.buttons["cadastro-perfil-contratante"]
@@ -229,11 +224,6 @@ final class FluxoDoContratanteUITests: XCTestCase {
         trazerParaATela(nome, em: app)
         nome.tap()
         nome.digitarEEsperar("Responsável do Café")
-        fecharTecladoSeVisivel(app: app)
-        let telefone = app.textFields["cadastro-telefone"]
-        trazerParaATela(telefone, em: app)
-        telefone.tap()
-        telefone.digitarEEsperar("61988887777", esperado: "(61) 98888-7777")
         fecharTecladoSeVisivel(app: app)
 
         let nascimento = app.textFields["cadastro-nascimento"]
@@ -255,7 +245,7 @@ final class FluxoDoContratanteUITests: XCTestCase {
         let responsavel = app.staticTexts["Responsável do Café"]
         trazerParaATela(responsavel, em: app)
         XCTAssertTrue(responsavel.exists)
-        XCTAssertTrue(app.staticTexts["(61) 98888-7777"].exists)
+        XCTAssertFalse(app.staticTexts["(61) 98888-7777"].exists, "o cartão do responsável não mostra telefone")
         XCTAssertFalse(app.staticTexts["Algo deu errado"].exists)
         anexarCaptura(app, nome: "fila-nula-\(captura)-responsavel")
 
@@ -314,17 +304,6 @@ final class FluxoDoContratanteUITests: XCTestCase {
             }
             if direcao == .nenhuma { break }
         }
-    }
-
-    /// Em AX5 no iPhone 17 Pro a barra fixa do "Entrar" da TelaCodigo cobre o campo do código
-    /// (`isHittable` continua verdadeiro e o toque cai no botão): rola até o campo ficar acima dela.
-    private func tirarDeTrasDaBarraFixa(_ elemento: XCUIElement, barra: XCUIElement, em app: XCUIApplication, tentativas: Int = 6) {
-        guard barra.exists else { return }
-        let limite = { barra.frame.minY - 12 }
-        for _ in 0..<tentativas where elemento.frame.maxY > limite() {
-            app.swipeUp(velocity: .slow)
-        }
-        XCTAssertLessThanOrEqual(elemento.frame.maxY, limite(), "o campo continua atrás da barra fixa do Entrar")
     }
 
     private func fecharTecladoSeVisivel(app: XCUIApplication) {

@@ -29,8 +29,6 @@ class CadastroViewModelTest {
 
     private fun preencherCamposObrigatorios(viewModel: CadastroViewModel, nascimento: DataCivil) {
         viewModel.aoMudarNome("Profissional de Teste")
-        viewModel.aoMudarCpf("52998224725") // CPF válido
-        viewModel.aoMudarTelefone("11987654321") // Celular válido
         viewModel.aoMudarNascimento(nascimento)
         viewModel.aoMudarAceiteDeTermos(true)
     }
@@ -73,7 +71,7 @@ class CadastroViewModelTest {
 
     @Test
     fun `aoMudarCpf com 11 digitos invalidos exibe erro em tempo real`() {
-        val viewModel = CadastroViewModel()
+        val viewModel = CadastroViewModel(loginDocumentoAtivo = true)
 
         viewModel.aoMudarCpf("11111111111") // repetido
 
@@ -83,22 +81,12 @@ class CadastroViewModelTest {
 
     @Test
     fun `aoMudarCpf com cpf valido limpa erro`() {
-        val viewModel = CadastroViewModel()
+        val viewModel = CadastroViewModel(loginDocumentoAtivo = true)
 
         viewModel.aoMudarCpf("52998224725")
 
         assertEquals(null, viewModel.estado.value.erro)
         assertTrue(viewModel.estado.value.cpfValido)
-    }
-
-    @Test
-    fun `aoMudarTelefone com formato invalido exibe erro em tempo real`() {
-        val viewModel = CadastroViewModel()
-
-        viewModel.aoMudarTelefone("00987654321") // DDD 00 inválido
-
-        assertEquals(MENSAGEM_TELEFONE_INVALIDO, viewModel.estado.value.erro)
-        assertFalse(viewModel.estado.value.telefoneValido)
     }
 
     @Test
@@ -113,7 +101,7 @@ class CadastroViewModelTest {
     }
 
     private val corpoUsuario =
-        """{"id":"u1","perfil":"profissional","nome":"Profissional de Teste","telefone":"+5511987654321","email":"p@exemplo.com","nascimento":"2000-06-15","estado":"ativa"}"""
+        """{"id":"u1","perfil":"profissional","nome":"Profissional de Teste","email":"p@exemplo.com","nascimento":"2000-06-15","estado":"ativa"}"""
 
     private class Envios {
         val caminhos = mutableListOf<String>()
@@ -156,7 +144,7 @@ class CadastroViewModelTest {
     }
 
     @Test
-    fun `concluirCadastro aceita maior de 18 anos com todos os campos validos e cria a conta (RN20)`() = runBlocking {
+    fun `concluirCadastro cria conta sem telefone no formulario corpo e resposta (RN20)`() = runBlocking {
         val envios = Envios()
         val viewModel = viewModelComServidor(envios)
         preencherCamposObrigatorios(viewModel, nascimento = DataCivil.de(2000, 6, 15))
@@ -167,10 +155,34 @@ class CadastroViewModelTest {
         assertFalse(viewModel.estado.value.enviando)
         assertEquals(null, viewModel.estado.value.erro)
         assertEquals(listOf("/rest/v1/rpc/criar_conta"), envios.caminhos)
+        assertFalse(envios.corpos.single().contains("telefone"))
         assertEquals(
-            """{"perfil":"profissional","nome":"Profissional de Teste","telefone":"+5511987654321","nascimento":"2000-06-15","termos_versao":"2026-11-16"}""",
+            """{"perfil":"profissional","nome":"Profissional de Teste","nascimento":"2000-06-15","termos_versao":"2026-11-16"}""",
             envios.corpos.single(),
         )
+    }
+
+    @Test
+    fun `com a entrada por documento desligada, casa e profissional concluem sem CPF, e nada de CPF fica na tela nem vai no envio`() = runBlocking {
+        for (perfil in PerfilDaConta.entries) {
+            val envios = Envios()
+            val viewModel = viewModelComServidor(envios)
+            viewModel.aoEscolherPerfil(perfil)
+            assertFalse(viewModel.estado.value.exigeCpf, perfil.chave)
+            // Mesmo que um CPF inválido chegasse por outro caminho, ele não vira aviso nem trava o botão.
+            viewModel.aoMudarCpf("11111111111")
+            assertNull(viewModel.estado.value.erro, perfil.chave)
+            assertTrue(viewModel.estado.value.cpfValido, perfil.chave)
+            preencherCamposObrigatorios(viewModel, nascimento = DataCivil.de(2000, 6, 15))
+
+            viewModel.concluirCadastro()!!.join()
+
+            assertTrue(viewModel.estado.value.concluido, perfil.chave)
+            assertEquals(
+                """{"perfil":"${perfil.chave}","nome":"Profissional de Teste","nascimento":"2000-06-15","termos_versao":"2026-11-16"}""",
+                envios.corpos.single(),
+            )
+        }
     }
 
     @Test
@@ -341,8 +353,6 @@ class CadastroViewModelTest {
     @Test
     fun `concluirCadastro exige nome preenchido`() {
         val viewModel = CadastroViewModel()
-        viewModel.aoMudarCpf("52998224725")
-        viewModel.aoMudarTelefone("11987654321")
         viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
         viewModel.aoMudarAceiteDeTermos(true)
 
@@ -354,10 +364,9 @@ class CadastroViewModelTest {
 
     @Test
     fun `concluirCadastro exige CPF valido`() {
-        val viewModel = CadastroViewModel()
+        val viewModel = CadastroViewModel(loginDocumentoAtivo = true)
         viewModel.aoMudarNome("Profissional de Teste")
         viewModel.aoMudarCpf("12345678900") // dígitos verificadores errados
-        viewModel.aoMudarTelefone("11987654321")
         viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
         viewModel.aoMudarAceiteDeTermos(true)
 
@@ -368,26 +377,9 @@ class CadastroViewModelTest {
     }
 
     @Test
-    fun `concluirCadastro exige telefone valido com DDD`() {
-        val viewModel = CadastroViewModel()
-        viewModel.aoMudarNome("Profissional de Teste")
-        viewModel.aoMudarCpf("52998224725")
-        viewModel.aoMudarTelefone("11887654321") // 11 dígitos sem 9 inicial
-        viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
-        viewModel.aoMudarAceiteDeTermos(true)
-
-        viewModel.concluirCadastro()
-
-        assertFalse(viewModel.estado.value.concluido)
-        assertEquals(MENSAGEM_TELEFONE_INVALIDO, viewModel.estado.value.erro)
-    }
-
-    @Test
     fun `concluirCadastro exige aceite dos termos`() {
         val viewModel = CadastroViewModel()
         viewModel.aoMudarNome("Profissional de Teste")
-        viewModel.aoMudarCpf("52998224725")
-        viewModel.aoMudarTelefone("11987654321")
         viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
 
         viewModel.concluirCadastro()
@@ -400,8 +392,6 @@ class CadastroViewModelTest {
     fun `concluirCadastro sem data de nascimento pede a data, nunca passa direto`() {
         val viewModel = CadastroViewModel()
         viewModel.aoMudarNome("Profissional de Teste")
-        viewModel.aoMudarCpf("52998224725")
-        viewModel.aoMudarTelefone("11987654321")
         viewModel.aoMudarAceiteDeTermos(true)
 
         viewModel.concluirCadastro()
@@ -432,7 +422,6 @@ class CadastroViewModelTest {
     fun `concluirCadastro com 422 campo_obrigatorio aponta o campo, como o campo_invalido`() = runBlocking {
         val esperadoPorCampo = mapOf(
             "nome" to "Informe um nome válido.",
-            "telefone" to MENSAGEM_TELEFONE_INVALIDO,
             "nascimento" to "Informe uma data de nascimento válida.",
         )
         for ((campo, esperado) in esperadoPorCampo) {
@@ -447,5 +436,70 @@ class CadastroViewModelTest {
             assertFalse(viewModel.estado.value.concluido, campo)
             assertEquals(esperado, viewModel.estado.value.erro, campo)
         }
+    }
+
+    @Test
+    fun `aoMudarNascimentoTexto aceita somente 8 digitos validos em dd mm aaaa e rejeita formatos invalidos`() {
+        val hojeFixo = DataCivil.de(2026, 12, 22)
+        val viewModel = CadastroViewModel(hoje = { hojeFixo })
+
+        // Ignora letras e símbolos, mantendo só dígitos (máximo 8).
+        viewModel.aoMudarNascimentoTexto("10/05/1990abc99")
+        assertEquals("10051990", viewModel.estado.value.nascimentoDigitos)
+        assertEquals(DataCivil.de(1990, 5, 10), viewModel.estado.value.nascimento)
+        assertEquals(null, viewModel.estado.value.erro)
+
+        // Apagar parte da data limpa o nascimento (não deixa a data antiga presa).
+        viewModel.aoMudarNascimentoTexto("1005199")
+        assertEquals("1005199", viewModel.estado.value.nascimentoDigitos)
+        assertEquals(null, viewModel.estado.value.nascimento)
+
+        // Data inexistente no calendário (31/02/1990) é recusada com erro claro.
+        viewModel.aoMudarNascimentoTexto("31021990")
+        assertEquals(null, viewModel.estado.value.nascimento)
+        assertEquals(MENSAGEM_NASCIMENTO_OBRIGATORIO, viewModel.estado.value.erro)
+
+        // Formato ISO (1990-05-10 -> dígitos 19900510 -> mês 90) também é recusado.
+        viewModel.aoMudarNascimentoTexto("1990-05-10")
+        assertEquals(null, viewModel.estado.value.nascimento)
+        assertEquals(MENSAGEM_NASCIMENTO_OBRIGATORIO, viewModel.estado.value.erro)
+
+        // Ano fora do intervalo plausível (< 1900) é recusado.
+        viewModel.aoMudarNascimentoTexto("10050090")
+        assertEquals(null, viewModel.estado.value.nascimento)
+        assertEquals(MENSAGEM_NASCIMENTO_OBRIGATORIO, viewModel.estado.value.erro)
+
+        // Menor de idade digitado via texto bloqueia com RN20.
+        viewModel.aoMudarNascimentoTexto("23122008")
+        assertEquals(DataCivil.de(2008, 12, 23), viewModel.estado.value.nascimento)
+        assertFalse(viewModel.estado.value.nascimentoValido)
+        assertEquals(MENSAGEM_MENOR_DE_IDADE, viewModel.estado.value.erro)
+    }
+
+    @Test
+    fun `nascimentoValido usa o relogio injetado e nao depende da data real do sistema`() {
+        // 15/06/2000 já é maior de idade no relógio real, mas era menor em 14/06/2018.
+        val vmPassado = CadastroViewModel(hoje = { DataCivil.de(2018, 6, 14) })
+        vmPassado.aoMudarNascimento(DataCivil.de(2000, 6, 15))
+        assertFalse(vmPassado.estado.value.nascimentoValido)
+        assertEquals(MENSAGEM_MENOR_DE_IDADE, vmPassado.estado.value.erro)
+
+        vmPassado.aoMudarNascimentoTexto("15062000")
+        assertFalse(vmPassado.estado.value.nascimentoValido)
+        assertEquals(MENSAGEM_MENOR_DE_IDADE, vmPassado.estado.value.erro)
+
+        // Apagar parte do texto limpa a data e restaura nascimentoValido para true.
+        vmPassado.aoMudarNascimentoTexto("1506200")
+        assertTrue(vmPassado.estado.value.nascimentoValido)
+
+        // 15/06/2020 é menor de idade no relógio real, mas completa 18 anos em 15/06/2038.
+        val vmFuturo = CadastroViewModel(hoje = { DataCivil.de(2038, 6, 15) })
+        vmFuturo.aoMudarNascimento(DataCivil.de(2020, 6, 15))
+        assertTrue(vmFuturo.estado.value.nascimentoValido)
+        assertEquals(null, vmFuturo.estado.value.erro)
+
+        vmFuturo.aoMudarNascimentoTexto("15062020")
+        assertTrue(vmFuturo.estado.value.nascimentoValido)
+        assertEquals(null, vmFuturo.estado.value.erro)
     }
 }

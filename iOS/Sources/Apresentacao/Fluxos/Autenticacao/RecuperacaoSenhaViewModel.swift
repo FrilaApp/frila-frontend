@@ -19,6 +19,9 @@ public final class RecuperacaoSenhaViewModel {
     /// após a pessoa sair da tela ou iniciar outra tentativa.
     private var tentativaAtual: UUID?
 
+    /// O teste usa um menor.
+    @ObservationIgnored var tempoDeResposta = PedidoDeRecuperacao.tempoDeResposta
+
     public init(api: any ApiCliente, emailInicial: String = "") {
         self.api = api
         self.email = emailInicial
@@ -70,38 +73,15 @@ public final class RecuperacaoSenhaViewModel {
         }
 
         do {
-            try await api.solicitarCodigoDeRecuperacao(email: limpo)
+            let erroDoAparelho = try await PedidoDeRecuperacao.pedir(email: limpo, api: api, tempoDeResposta: tempoDeResposta)
             guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-            return .avancarParaCodigo(email: limpo)
-        } catch is CancellationError {
-            return nil
-        } catch let erroApi as ErroDaApi {
-            guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-            if Self.indicaIdentidadeInexistenteOuIndisponivel(erroApi) {
-                mensagemNeutra = String(
-                    localized: "Se existir uma conta ativa com este e-mail, enviaremos um código de 6 dígitos. Confira sua caixa de entrada ou volte para entrar com código.",
-                    bundle: bundleApresentacao
-                )
-                return .estadoNeutro
+            if let erroDoAparelho {
+                erro = MensagemDoErroAPI.texto(erroDoAparelho)
+                return nil
             }
-            erro = MensagemDoErroAPI.texto(erroApi)
-            return nil
+            return .avancarParaCodigo(email: limpo)
         } catch {
-            guard tentativaAtual == tentativa, !Task.isCancelled else { return nil }
-            erro = String(localized: "Não foi possível enviar o código. Tente novamente.", bundle: bundleApresentacao)
             return nil
         }
-    }
-
-    /// `shouldCreateUser: false` devolve `otp_disabled` ou `user_not_found` quando o e-mail não
-    /// tem identidade OTP ativa (inexistente ou social-only). Nunca esconde 429 (`limiteExcedido`)
-    /// nem `semRede`.
-    private static func indicaIdentidadeInexistenteOuIndisponivel(_ erroApi: ErroDaApi) -> Bool {
-        if erroApi.codigo == .limiteExcedido || erroApi.codigo == .semRede {
-            return false
-        }
-        return erroApi.codigo == .naoEncontrado
-            || erroApi.codigoOriginal == "otp_disabled"
-            || erroApi.codigoOriginal == "user_not_found"
     }
 }

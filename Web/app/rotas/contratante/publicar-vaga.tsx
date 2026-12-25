@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import {
@@ -12,11 +13,13 @@ import {
   type ValoresDaVaga,
   valoresDoFormulario,
 } from "../../servidor/contratante/publicar-vaga";
-import { apiDoUsuario } from "../../servidor/deste-ambiente";
+import { lerValoresParaComparar } from "../../servidor/contratante/valores-para-comparar";
+import { apiDoUsuario, valorParaCompararLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-vaga";
-import { avisoDoValor } from "./comum";
+import { avisoDoValor, textoDoCampoRecusado } from "./comum";
+import { ParaComparar, useTurnoEscolhido } from "./para-comparar";
 
 const t = textos.contratante.publicar;
 type Erros = Partial<Record<CampoDaVaga, string>> & { geral?: string };
@@ -35,7 +38,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, new URL(request.url).searchParams.get("casa")) : null;
   if (!casa) throw redirect("/painel");
 
-  const [cadastro, funcoes] = await Promise.all([lerCadastroDaCasa(api, casa.id), lerFuncoes(api)]);
+  const [cadastro, funcoes, paraComparar] = await Promise.all([lerCadastroDaCasa(api, casa.id), lerFuncoes(api), lerValoresParaComparar(api, valorParaCompararLigado())]);
   if (cadastro.estado === "sem_sessao") throw redirect("/entrar");
   if (cadastro.estado !== "ok") throw redirect(`/painel?casa=${casa.id}`);
 
@@ -43,6 +46,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     casa: { id: casa.id, nome: casa.nome, endereco: cadastro.casa.endereco, regiao: cadastro.casa.regiao_administrativa },
     grupos: funcoes.estado === "ok" ? porCategoria(funcoes.funcoes) : [],
     funcoesIndisponiveis: funcoes.estado !== "ok",
+    // Sem tabela, a página é a mesma de sempre, sem nem o campo vazio.
+    ...(paraComparar.length > 0 ? { paraComparar } : {}),
     // Uma chave por formulário: reenviar (clique duplo, rede que caiu) devolve a mesma vaga, sem criar outra.
     chave: crypto.randomUUID(),
   };
@@ -78,7 +83,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     case "sem_sessao":
       throw redirect("/entrar");
     case "campo":
-      return volta({ [resultado.campo]: t.erros[resultado.campo] });
+      return volta({ [resultado.campo]: textoDoCampoRecusado(resultado.campo, resultado.tipo) });
     case "horario_invalido":
       return volta({ dia: t.erros.horarioInvalido });
     case "selecao_sem_antecedencia":
@@ -122,7 +127,16 @@ const VAZIO: ValoresDaVaga = {
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PublicarVaga({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
-  const erros = actionData?.erros ?? {};
+  const formulario = useFocoNoErro(actionData);
+  const [acaoDosErros, setAcaoDosErros] = useState(actionData);
+  const [errosLimpos, setErrosLimpos] = useState<ReadonlySet<string>>(() => new Set());
+  if (actionData !== acaoDosErros) {
+    setAcaoDosErros(actionData);
+    setErrosLimpos(new Set());
+  }
+  const erros: Erros = Object.fromEntries(
+    Object.entries(actionData?.erros ?? {}).filter(([campo]) => !errosLimpos.has(campo)),
+  );
   const valores = actionData?.valores ?? VAZIO;
   const { casa, grupos } = loaderData;
   const [valorDigitado, setValorDigitado] = useState(valores.valor);
@@ -132,6 +146,19 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
     setValorDigitado(valores.valor);
   }
   const avisoValor = avisoDoValor(valorDigitado);
+  const { turno, aoMudar } = useTurnoEscolhido(formulario, valores);
+  const aoAlterarFormulario = (evento: FormEvent<HTMLFormElement>) => {
+    aoMudar(evento);
+    const alvo = evento.target as { name?: string; getAttribute?: (k: string) => string | null } | null;
+    const nome = alvo?.getAttribute?.("name") ?? alvo?.name ?? null;
+    if (!nome) return;
+    const limpar = nome === "dia" || nome === "inicio" || nome === "fim"
+      ? [nome, "dia", "inicio", "fim", "geral"]
+      : [nome, "geral"];
+    if (limpar.some((campo) => campo in erros)) {
+      setErrosLimpos((anterior) => new Set([...anterior, ...limpar]));
+    }
+  };
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
@@ -143,7 +170,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <Form method="post" className="flex flex-col gap-5" noValidate>
+      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate onChange={aoAlterarFormulario}>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
         <Aviso id="erro-geral" texto={erros.geral} />
@@ -209,6 +236,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
           ) : null}
           <Aviso id="erro-valor" texto={erros.valor} />
         </label>
+        <ParaComparar tabela={loaderData.paraComparar} turno={turno} />
 
         <label className={classeDoRotulo}>
           {t.posicoes}
@@ -256,7 +284,10 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
 
         <label className={classeDoRotulo}>
           {t.observacoes}
-          <textarea name="observacoes" rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(erros, "observacoes")} />
+          <span id="ajuda-observacoes" className="text-sm font-normal text-tinta-suave">
+            {t.ajudaDasObservacoes}
+          </span>
+          <textarea name="observacoes" rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(erros, "observacoes", "ajuda-observacoes")} />
           <Aviso id="erro-observacoes" texto={erros.observacoes} />
         </label>
 

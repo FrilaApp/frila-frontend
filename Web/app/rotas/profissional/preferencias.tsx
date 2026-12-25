@@ -27,6 +27,10 @@ export async function loader({ context }: Route.LoaderArgs) {
       deQuemJaTrabalhou: p?.aceita_de_quem_ja_trabalhou ?? true,
       antecedencia: p?.antecedencia_minima_h ?? 6,
       pausadoAte: p?.pausado_ate ?? null,
+      // Quem decide é o servidor, e ele só diz com "Aceito chamadas diretas" ligado.
+      semAparelho: p?.pendencias_para_busca?.includes("sem_aparelho_atualizado") ?? false,
+      semServicoComPreco: p?.pendencias_para_busca?.includes("sem_servico_com_preco") ?? false,
+      semRegiao: p?.pendencias_para_busca?.includes("sem_regiao") ?? false,
     },
   };
 }
@@ -87,6 +91,9 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
               </span>
             </span>
           </label>
+          {preferencias.semAparelho ? <p className="font-semibold">{t.semAparelho}</p> : null}
+          {preferencias.semServicoComPreco ? <p className="font-semibold">{t.semServicoComPreco}</p> : null}
+          {preferencias.semRegiao ? <p className="font-semibold">{t.semRegiao}</p> : null}
           <label className={classeDaCaixa}>
             <input type="checkbox" name="de_quem_ja_trabalhou" value="sim" defaultChecked={preferencias.deQuemJaTrabalhou} className="mt-1 size-5 shrink-0" aria-describedby="sub-de-quem" />
             <span className="flex flex-col gap-1">

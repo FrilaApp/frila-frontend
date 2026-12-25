@@ -47,7 +47,7 @@ describe("conversa com o Supabase Auth", () => {
       });
     }
 
-    const limiteAuth = authQueResponde(() => Response.json({}, { status: 429 })).auth;
+    const limiteAuth = authQueResponde(() => Response.json({ error_code: "over_request_rate_limit" }, { status: 429 })).auth;
     expect(await limiteAuth.pedirCodigoRecuperacao("a@b.co")).toEqual({ ok: false, motivo: "limite" });
 
     const foraAuth = authQueResponde(() => Response.json({}, { status: 500 })).auth;
@@ -294,15 +294,20 @@ describe("conversa com o Supabase Auth", () => {
   });
 
   it("servidor que não responde é cortado pelo prazo", async () => {
+    // O sinal de um Request só acompanha o prazo enquanto o Request existir. Largado, o coletor de lixo pode levá-lo
+    // antes dos 30 ms; aí o aborto não chega ao sinal e a promessa nunca termina. Por isso o teste o segura.
+    const pedidos: Request[] = [];
     const auth = criarAuth(ambiente, {
       prazoMs: 30,
       fetch: (entrada, inicio) =>
         new Promise<Response>((_, rejeitar) => {
-          const sinal = new Request(entrada, inicio).signal;
-          sinal.addEventListener("abort", () => rejeitar(sinal.reason));
+          const pedido = new Request(entrada, inicio);
+          pedidos.push(pedido);
+          pedido.signal.addEventListener("abort", () => rejeitar(pedido.signal.reason));
         }),
     });
     expect(await auth.pedirCodigo("a@b.co")).toEqual({ ok: false, motivo: "indisponivel" });
+    expect(pedidos).toHaveLength(1);
   });
 });
 
@@ -321,6 +326,13 @@ describe("conferir a sessão no Auth (auth/v1/user)", () => {
       const { auth } = authQueResponde(() => Response.json({ error_code: "session_not_found" }, { status }));
       expect(await auth.conferir("t"), String(status)).toEqual({ ok: false, motivo: "recusada" });
     }
+  });
+
+  it("conta que não existe mais (user_not_found) vem marcada; recusa sem corpo é só recusa", async () => {
+    for (const corpo of [{ code: 403, error_code: "user_not_found" }, { code: "user_not_found" }]) {
+      expect(await authQueResponde(() => Response.json(corpo, { status: 403 })).auth.conferir("t")).toEqual({ ok: false, motivo: "recusada", contaApagada: true });
+    }
+    expect(await authQueResponde(() => new Response(null, { status: 403 })).auth.conferir("t")).toEqual({ ok: false, motivo: "recusada" });
   });
 
   it("limite, erro do Auth, falta de rede e prazo estourado são indisponibilidade, não recusa", async () => {

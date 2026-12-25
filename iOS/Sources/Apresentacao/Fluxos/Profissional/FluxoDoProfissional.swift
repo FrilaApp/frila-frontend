@@ -56,6 +56,12 @@ public final class RoteadorDoProfissional {
         aba = .turnos
     }
 
+    /// O turno que a chamada aceita acabou de criar. Só há o id: a tela o procura entre os turnos da conta.
+    public func abrirTurno(id: UUID) {
+        aba = .vagas
+        caminho = [.turnoDoAviso(turnoID: id)]
+    }
+
     public func abrirAvaliacao(turnoID: UUID) {
         // A rota de avaliação pertence ao NavigationStack que usa `caminho`.
         aba = .vagas
@@ -121,6 +127,8 @@ public struct FluxoDoProfissional<Barra: View>: View {
     @State private var feed: FeedVagasViewModel
     @State private var turnosViewModel: MeusTurnosViewModel
     @State private var candidaturasViewModel: MinhasCandidaturasViewModel
+    /// Uma lista de chamadas recebidas por sessão, para as duas entradas da Conta (a aba e a rota pela lista de vagas).
+    @State private var chamadasRecebidas: ChamadasRecebidasViewModel
     @State private var caminhoTurnos: [Turno] = []
     /// A pilha da aba Candidaturas: a vaga ou turno aberto por ela fica nela, e o voltar cai na lista.
     @State private var caminhoCandidaturas: [DestinoDaAbaCandidaturas] = []
@@ -149,6 +157,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
         _feed = State(initialValue: FeedVagasViewModel(api: api, relogio: relogio))
         _turnosViewModel = State(initialValue: MeusTurnosViewModel(repositorio: repo))
         _candidaturasViewModel = State(initialValue: MinhasCandidaturasViewModel(api: api, repositorioTurnos: repo))
+        _chamadasRecebidas = State(initialValue: ChamadasRecebidasViewModel(api: api))
         self.barra = barra
         self.sair = sair
         #if DEBUG
@@ -175,13 +184,17 @@ public struct FluxoDoProfissional<Barra: View>: View {
                     .navigationDestination(for: RotaDoProfissional.self) { rota in
                         switch rota {
                         case .meuPerfil:
-                            TelaMeuPerfilProfissional(api: api, sair: sair)
+                            TelaMeuPerfilProfissional(api: api, chamadasRecebidas: chamadasRecebidas, sair: sair)
                         case let .ajustarFuncoes(vagaID):
                             TelaPerfilProfissional(api: api, modo: .edicao) {
                                 roteador.abrirVaga(id: vagaID)
                             }
                         case let .detalhe(vagaID):
-                            DestinoDoDetalhe(vagaID: vagaID, api: api, candidatar: candidatar)
+                            // A lista pode estar velha: vale o que o detalhe diz, como na vaga do aviso.
+                            DestinoDaVagaDoAviso(
+                                vagaID: vagaID, api: api, repositorio: repositorioTurnos,
+                                candidatar: candidatar, voltarParaLista: voltarParaLista, naoEncontradaNoDetalhe: true
+                            ) { destinoDoMeuTurno($0) }
                         case let .resultado(vaga, resultado):
                             TelaResultadoDaCandidatura(
                                 vaga: vaga, resultado: resultado, api: api, verCandidaturas: { roteador.abrirCandidaturas() },
@@ -200,7 +213,10 @@ public struct FluxoDoProfissional<Barra: View>: View {
                                 destinoDoMeuTurno($0)
                             }
                         case let .chamadaDoAviso(chamadaID):
-                            TelaDetalheChamadaRecebida(viewModel: ChamadaRecebidaViewModel(chamadaID: chamadaID, api: api))
+                            TelaDetalheChamadaRecebida(viewModel: ChamadaRecebidaViewModel(
+                                chamadaID: chamadaID, api: api,
+                                aoTerminarDeResponder: { Task { await chamadasRecebidas.carregar() } }
+                            ))
                         case let .avaliacao(turnoID):
                             if let contaID {
                                 DestinoDaAvaliacaoDoAviso(turnoID: turnoID, contaID: contaID, api: api,
@@ -266,7 +282,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
             .tag(AbaDoProfissional.candidaturas)
 
             NavigationStack {
-                TelaMeuPerfilProfissional(api: api, sair: sair)
+                TelaMeuPerfilProfissional(api: api, chamadasRecebidas: chamadasRecebidas, sair: sair)
             }
             .tint(FrilaCor.primaria)
             .tabItem {
@@ -278,6 +294,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
         // seu conteúdo (`.tint(FrilaCor.primaria)` acima), para link e controle nativo não virarem texto laranja.
         .tint(FrilaCor.acao)
         .environment(feed.bloqueios)
+        .environment(\.abrirTurnoAceito) { [roteador] in roteador.abrirTurno(id: $0) }
         .task { await descobrirContaDeDemonstracao() }
         .onChange(of: feed.bloqueios.alvos) {
             // O servidor também retirou vagas: reinicia os offsets para não pular itens.
@@ -302,6 +319,7 @@ public struct FluxoDoProfissional<Barra: View>: View {
 extension FluxoDoProfissional {
     private func candidatar(_ viewModel: CandidaturaViewModel) async {
         await roteador.candidatar(viewModel: viewModel)
+        if viewModel.estado == .concluida(.vagaEncerrada) { feed.retirarEncerrada(id: viewModel.vaga.id) }
     }
 
     private func descobrirContaDeDemonstracao() async {
@@ -381,25 +399,6 @@ extension FluxoDoProfissional where Barra == EmptyView {
         sair: @escaping () -> Void = {}
     ) {
         self.init(api: api, contaID: contaID, roteador: roteador, repositorioTurnos: repositorioTurnos, relogio: relogio, localizacao: localizacao, fila: fila, sair: sair) { EmptyView() }
-    }
-}
-
-/// Guarda o view model do detalhe enquanto o destino estiver na pilha.
-private struct DestinoDoDetalhe: View {
-    @State private var viewModel: DetalheVagaViewModel
-    private let api: any ApiCliente
-    private let candidatar: (CandidaturaViewModel) async -> Void
-
-    init(vagaID: UUID, api: any ApiCliente, candidatar: @escaping (CandidaturaViewModel) async -> Void) {
-        _viewModel = State(initialValue: DetalheVagaViewModel(vagaID: vagaID, api: api))
-        self.api = api
-        self.candidatar = candidatar
-    }
-
-    var body: some View {
-        TelaDetalheVaga(viewModel: viewModel) { vaga in
-            AreaDeCandidatura(vaga: vaga, api: api, candidatar: candidatar)
-        }
     }
 }
 

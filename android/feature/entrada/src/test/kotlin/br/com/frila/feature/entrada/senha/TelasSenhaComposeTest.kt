@@ -41,6 +41,21 @@ class TelasSenhaComposeTest {
     val rule = createComposeRule()
 
     @Test
+    fun documentoOnMostraCampoMistoMascaraEAvisoFixo() {
+        val armazenamento = ArmazenamentoDeSessaoEmMemoria()
+        val vm = EntradaComSenhaViewModel(servicoSemantica(armazenamento), armazenamento,
+            escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default), loginDocumentoAtivo = true)
+        vm.aoMudarEmail("12ABC34501DE35")
+        rule.setContent {
+            FrilaTheme { TelaEntradaComSenha(vm, aoAutenticar = {}, aoCriarConta = {},
+                aoRecuperarSenha = {}, aoEntrarDemonstracao = {}) }
+        }
+        rule.onNodeWithText(br.com.frila.core.rede.DocumentoLogin.ROTULO).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("12.ABC.345/01DE-35").assertIsDisplayed()
+        rule.onNodeWithText(br.com.frila.core.rede.DocumentoLogin.AVISO_EMAIL).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun definirSenhaPreservaMarcaDeSenhaNosDoisCamposDuranteRevelacao() {
         val armazenamento = ArmazenamentoDeSessaoEmMemoria()
         val vm = DefinirSenhaViewModel(servicoSemantica(armazenamento), armazenamento,
@@ -207,7 +222,7 @@ class TelasSenhaComposeTest {
                 },
             ),
         )
-        val vm = RecuperacaoSenhaViewModel(servico, escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val vm = RecuperacaoSenhaViewModel(servico, escopo = CoroutineScope(SupervisorJob() + Dispatchers.Default), aguardarResposta = { it.join() })
         var emailQueAvancou: String? = null
 
         rule.setContent {

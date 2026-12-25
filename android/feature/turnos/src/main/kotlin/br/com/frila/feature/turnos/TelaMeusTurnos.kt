@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,12 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
@@ -42,13 +42,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
+import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.BotaoVerNoMapa
@@ -58,16 +58,16 @@ import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.FrilaSkeleton
 import br.com.frila.core.designsystem.componentes.IndicadorCarregando
-import br.com.frila.core.designsystem.componentes.LinkFrila
 import br.com.frila.core.designsystem.componentes.TituloDaTela
+import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.componentes.linkDoMapa
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaRaios
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
-import br.com.frila.core.dominio.modelo.MotivoCancelamento
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
+import br.com.frila.core.dominio.regra.foiRemovido
 import br.com.frila.core.localizacao.abrirConfiguracoesComFallback
 import br.com.frila.core.localizacao.criarIntentConfiguracoesApp
 import br.com.frila.core.localizacao.criarIntentConfiguracoesGps
@@ -94,6 +94,8 @@ fun TelaMeusTurnos(
     relogio: () -> Instant = { Instant.now() },
     /** C0-9: denunciar a casa do turno (id do perfil público, id do turno), como o iOS. Nulo esconde o botão. */
     aoDenunciarEstabelecimento: ((estabelecimentoId: String, turnoId: String) -> Unit)? = null,
+    /** I1PonzKJ: ids dos estabelecimentos que o profissional bloqueou nesta sessão; o cartão do turno deles diz isso, como o iOS. */
+    estabelecimentosBloqueados: Set<String> = emptySet(),
     /** Pedir ajuda com o turno (relato de ocorrência, RF12/RN15), como a folha de suporte do iOS. Nulo esconde o botão. */
     aoPedirSuporte: ((turnoId: String) -> Unit)? = null,
     /** L2-1: "Estou a caminho" no turno confirmado. Nulo esconde o botão (a fiação é o L2-8); a regra da janela é do [podeAvisarACaminho]. */
@@ -112,6 +114,35 @@ fun TelaMeusTurnos(
             snackbar.showSnackbar(it)
             viewModel.consumirFeedback()
         }
+    }
+
+    // Fica aqui, e não na lista, para quem voltar do cancelamento achar o turno onde o deixou.
+    val posicaoDaLista = rememberLazyListState()
+    estado.cancelamento?.let { cancelamento ->
+        val casaId = cancelamento.turno.contraparteId
+        TelaCancelarTurno(
+            estado = cancelamento,
+            aoSelecionarMotivo = viewModel::selecionarMotivo,
+            aoAtualizarDetalhes = viewModel::atualizarDetalhes,
+            aoConfirmar = { viewModel.confirmarCancelamento() },
+            aoVoltar = viewModel::fecharCancelamento,
+            aoDenunciar = if (casaId != null && aoDenunciarEstabelecimento != null) {
+                {
+                    viewModel.fecharCancelamento()
+                    aoDenunciarEstabelecimento(casaId, cancelamento.turno.turnoId)
+                }
+            } else {
+                null
+            },
+            aoPedirAjuda = aoPedirSuporte?.let { abrir ->
+                {
+                    viewModel.fecharCancelamento()
+                    abrir(cancelamento.turno.turnoId)
+                }
+            },
+            modifier = modifier,
+        )
+        return
     }
 
     Scaffold(
@@ -141,12 +172,14 @@ fun TelaMeusTurnos(
                     )
                 }
                 // Agendados e Histórico: as duas faixas são um filtro da mesma lista, uma marcada por vez.
-                Row(
+                // Com letra grande, o que não cabe desce inteiro para a linha de baixo, em vez de partir a palavra (T50).
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.item)
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
+                    verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                 ) {
                     ChipFrila(
                         texto = "Agendados",
@@ -162,12 +195,24 @@ fun TelaMeusTurnos(
                     )
                 }
 
+                if (estado.emCache && (estado.status == StatusMeusTurnos.SUCESSO || estado.status == StatusMeusTurnos.VAZIO)) {
+                    AvisoFrila(
+                        tom = TomAviso.INFORMATIVO,
+                        mensagem = AVISO_CACHE_MEUS_TURNOS,
+                        modifier = Modifier
+                            .padding(horizontal = FrilaEspacamento.grupo)
+                            .padding(bottom = FrilaEspacamento.item)
+                            .testTag("aviso-cache-turnos"),
+                    )
+                }
+
                 when (estado.status) {
                     StatusMeusTurnos.CARREGANDO -> SkeletonMeusTurnos()
                     StatusMeusTurnos.ERRO -> Erro(mensagem = estado.mensagemErro, aoTentarNovamente = viewModel::tentarNovamente)
                     StatusMeusTurnos.VAZIO -> Vazio(historico = estado.abaSelecionada == AbaDeTurnos.HISTORICO)
                     StatusMeusTurnos.SUCESSO -> ListaDeTurnos(
                         itens = estado.itensDaAbaAtual,
+                        listState = posicaoDaLista,
                         criarCheckinViewModel = criarCheckinViewModel,
                         aoAbrirAvaliacao = aoAbrirAvaliacao,
                         aoCancelar = viewModel::abrirCancelamento,
@@ -177,26 +222,19 @@ fun TelaMeusTurnos(
                         carregandoMaisHistorico = estado.carregandoMaisHistorico,
                         aoCarregarMaisHistorico = { viewModel.carregarMaisHistorico() },
                         aoDenunciarEstabelecimento = aoDenunciarEstabelecimento,
+                        estabelecimentosBloqueados = estabelecimentosBloqueados,
                         aoPedirSuporte = aoPedirSuporte,
                         aoAvisarACaminho = aoAvisarACaminho,
                         avisandoACaminho = estado.avisandoACaminho,
                         erroACaminho = estado.erroACaminho,
                         aoLiberarAvaliacao = { viewModel.atualizarSemPiscar() },
+                        recusasDeCancelar = estado.recusasDeCancelar,
+                        aoDispensarRecusa = viewModel::dispensarRecusaDeCancelar,
                         esperar = esperar,
                     )
                 }
             }
         }
-    }
-
-    estado.cancelamento?.let { cancelamento ->
-        DialogoCancelamentoTurno(
-            estado = cancelamento,
-            aoSelecionarMotivo = viewModel::selecionarMotivo,
-            aoAtualizarDetalhes = viewModel::atualizarDetalhes,
-            aoConfirmar = { viewModel.confirmarCancelamento() },
-            aoVoltar = viewModel::fecharCancelamento,
-        )
     }
 
     comprovanteParaExibir?.let { comprovante ->
@@ -210,6 +248,7 @@ fun TelaMeusTurnos(
 @Composable
 private fun ListaDeTurnos(
     itens: List<ItemTurno>,
+    listState: LazyListState,
     criarCheckinViewModel: @Composable (turno: ItemTurno) -> CheckinViewModel,
     aoAbrirAvaliacao: (turnoId: String) -> Unit,
     aoCancelar: (ItemTurno) -> Unit,
@@ -219,19 +258,20 @@ private fun ListaDeTurnos(
     carregandoMaisHistorico: Boolean = false,
     aoCarregarMaisHistorico: () -> Unit = {},
     aoDenunciarEstabelecimento: ((estabelecimentoId: String, turnoId: String) -> Unit)? = null,
+    estabelecimentosBloqueados: Set<String> = emptySet(),
     aoPedirSuporte: ((turnoId: String) -> Unit)? = null,
     aoAvisarACaminho: ((turno: ItemTurno) -> Unit)? = null,
     avisandoACaminho: String? = null,
     erroACaminho: ErroDoACaminho? = null,
     aoLiberarAvaliacao: () -> Unit = {},
+    recusasDeCancelar: Map<String, RecusaDeCancelarTurno> = emptyMap(),
+    aoDispensarRecusa: (turnoId: String) -> Unit = {},
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
 ) {
     if (itens.isEmpty()) {
         Vazio(historico = abaHistorico)
         return
     }
-
-    val listState = rememberLazyListState()
 
     // RF16: gatilho de rolagem infinita — quando faltam 2 itens para o fim da lista do
     // histórico, pede a próxima fatia. derivedStateOf evita recompor a cada frame de scroll.
@@ -269,11 +309,14 @@ private fun ListaDeTurnos(
                 aoExibirComprovante = aoExibirComprovante,
                 relogio = relogio,
                 aoDenunciarEstabelecimento = aoDenunciarEstabelecimento,
+                estabelecimentoBloqueado = turno.contraparteId in estabelecimentosBloqueados,
                 aoPedirSuporte = aoPedirSuporte,
                 aoAvisarACaminho = aoAvisarACaminho,
                 avisandoACaminho = avisandoACaminho,
                 erroACaminho = erroACaminho,
                 aoLiberarAvaliacao = aoLiberarAvaliacao,
+                recusaDeCancelar = recusasDeCancelar[turno.turnoId],
+                aoDispensarRecusa = { aoDispensarRecusa(turno.turnoId) },
                 esperar = esperar,
             )
         }
@@ -330,11 +373,14 @@ private fun CartaoDoTurno(
     aoExibirComprovante: (ComprovanteCheckin) -> Unit,
     relogio: () -> Instant,
     aoDenunciarEstabelecimento: ((estabelecimentoId: String, turnoId: String) -> Unit)?,
+    estabelecimentoBloqueado: Boolean,
     aoPedirSuporte: ((turnoId: String) -> Unit)?,
     aoAvisarACaminho: ((turno: ItemTurno) -> Unit)?,
     avisandoACaminho: String?,
     erroACaminho: ErroDoACaminho?,
     aoLiberarAvaliacao: () -> Unit = {},
+    recusaDeCancelar: RecusaDeCancelarTurno? = null,
+    aoDispensarRecusa: () -> Unit = {},
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
 ) {
     val confirmado = turno.estado == ESTADO_CHECKIN_DISPONIVEL
@@ -345,20 +391,31 @@ private fun CartaoDoTurno(
     } else {
         null
     }
-    val estadoCheckin = viewModel?.estado?.collectAsStateWithLifecycle()?.value
+    val estadoCheckin = viewModel?.estado?.collectAsStateWithLifecycle()?.value?.comOServidor(turno)
     val comprovante = estadoCheckin?.comprovante ?: turno.comprovante
-    val aCaminhoOferecido = confirmado && aoAvisarACaminho != null && podeAvisarACaminho(turno, relogio())
+    // Quem já chegou não está a caminho: o check-in feito agora, ou na fila, ainda não está na lista lida do servidor.
+    val jaChegou = estadoCheckin != null && checkinFeitoOuNaFila(turno, estadoCheckin)
+    val aCaminhoOferecido = confirmado && aoAvisarACaminho != null && !jaChegou && podeAvisarACaminho(turno, relogio())
     val presencaPendente = comprovante?.tipoVerificacao == TipoVerificacaoCheckin.MANUAL_PENDENTE ||
         estadoCheckin?.status == StatusCheckin.MANUAL_PENDENTE
 
     CartaoDeStatusDoTurno(turno = turno, selo = seloDoTurno(turno, comprovante)) {
+        // O pedido de cancelar esperou a internet e foi recusado depois: a folha pode já estar fechada, então o aviso fica no cartão.
+        recusaDeCancelar?.let {
+            AvisoFrila(
+                tom = TomAviso.ERRO,
+                mensagem = it.mensagem,
+                modifier = Modifier.testTag("recusa-de-cancelar-${turno.turnoId}"),
+                aoDispensar = aoDispensarRecusa,
+            )
+        }
         // O ponto só vem no turno confirmado ou verificado (contrato, `VagaResumo.ponto`): é ele que libera o atalho.
         val ponto = turno.pontoDaVaga
         val local = turno.local
-        if (ponto != null && !local.isNullOrBlank()) {
+        if (ponto != null && !local.isNullOrBlank() && !foiRemovido(local)) {
             BotaoVerNoMapa(link = linkDoMapa(local, ponto.latitude, ponto.longitude))
         }
-        if (confirmado && aoAvisarACaminho != null) {
+        if (confirmado && aoAvisarACaminho != null && (turno.aCaminhoEm != null || !jaChegou)) {
             SecaoACaminho(
                 turno = turno,
                 avisando = avisandoACaminho == turno.turnoId,
@@ -376,11 +433,11 @@ private fun CartaoDoTurno(
                     aoExibirComprovante = aoExibirComprovante,
                     destaque = !aCaminhoOferecido,
                 )
-                SecaoDeCheckout(turno = turno, viewModel = viewModel, agora = relogio(), destaque = !aCaminhoOferecido && !presencaPendente)
+                SecaoDeCheckout(turno = turno, viewModel = viewModel, relogio = relogio, esperar = esperar, destaque = !aCaminhoOferecido && !presencaPendente)
             }
             // Turno finalizado não exibe check-in nem cancelamento. L1-4: o check-out ainda vale até 60 min depois do fim.
             is EstadoContagemRegressiva.TurnoFinalizado -> if (viewModel != null) {
-                SecaoDeCheckout(turno = turno, viewModel = viewModel, agora = relogio(), destaque = !presencaPendente)
+                SecaoDeCheckout(turno = turno, viewModel = viewModel, relogio = relogio, esperar = esperar, destaque = !presencaPendente)
             }
             null -> Unit
         }
@@ -398,12 +455,26 @@ private fun CartaoDoTurno(
         }
         SecaoDeAvaliacao(turno = turno, liberaEm = liberaEm.takeUnless { liberacaoPassou }, aoAbrirAvaliacao = aoAbrirAvaliacao)
 
-        val podeCancelar = contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta
+        // Quem já chegou não cancela, como no iPhone (`podeCancelar`) e na web, mesmo com a chegada ainda pendente ou na fila: um toque
+        // viraria falta de quem foi.
+        val chegou = turno.comprovante != null || turno.checkoutEm != null ||
+            jaChegou || estadoCheckin?.status == StatusCheckin.REGISTRANDO
+        val podeCancelar = !chegou && recusaDeCancelar?.semVolta != true &&
+            (contagem is EstadoContagemRegressiva.AguardandoJanela || contagem is EstadoContagemRegressiva.JanelaAberta)
         val casaId = turno.contraparteId
         val podeDenunciar = aoDenunciarEstabelecimento != null && casaId != null
-        if (podeCancelar || podeDenunciar || aoPedirSuporte != null) {
+        if (podeCancelar || podeDenunciar || aoPedirSuporte != null || estabelecimentoBloqueado) {
             Spacer(modifier = Modifier.height(FrilaEspacamento.item))
             Column {
+                if (estabelecimentoBloqueado) {
+                    // iOS: "Você bloqueou este estabelecimento", logo acima das ações de segurança do turno.
+                    Text(
+                        text = TextosMeusTurnos.VOCE_BLOQUEOU_ESTABELECIMENTO,
+                        style = FrilaTipo.apoio,
+                        color = FrilaTema.cores.tintaSuave,
+                        modifier = Modifier.testTag("turno-estabelecimento-bloqueado"),
+                    )
+                }
                 if (podeCancelar) {
                     AcaoDiscreta(texto = "Cancelar turno", aoClicar = { aoCancelar(turno) })
                 }
@@ -444,7 +515,7 @@ fun BlocoContagemRegressiva(
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto),
     ) {
         Text(
-            text = "Janela de check-in (RN06)",
+            text = "O check-in abre 1 hora antes do início do turno.",
             style = FrilaTipo.apoio,
             color = cores.tintaSuave,
         )
@@ -457,81 +528,14 @@ fun BlocoContagemRegressiva(
 }
 
 /**
- * Diálogo RN12: modal de confirmação de cancelamento com a regra de antecedência.
- *
- * Apresenta o efeito do cancelamento segundo a regra RN12 (se antecedência < 24h,
- * conta como falta e alerta sobre impacto na reputação; se >= 24h, sem falta).
- *
- * O campo de motivo NÃO entra na interface, conforme contrato do Android (decisão
- * de produto de 02/10/2026, com contradição registrada como decisão pendente do Cauê).
- *
- * Desenho: a consequência vem escrita em tinta (problema não tem cor) e o botão de confirmar é secundário, não
- * laranja: cancelar um turno não é o caminho que o produto quer incentivar.
- */
-@Composable
-fun DialogoCancelamentoTurno(
-    estado: EstadoCancelamentoTurno,
-    aoConfirmar: () -> Unit,
-    aoVoltar: () -> Unit,
-    aoSelecionarMotivo: ((MotivoCancelamento) -> Unit)? = null,
-    aoAtualizarDetalhes: ((String) -> Unit)? = null,
-) {
-    val emitirFeedback = lembrarFeedbackAcaoCritica()
-    val cores = FrilaTema.cores
-    AlertDialog(
-        onDismissRequest = { if (!estado.enviando) aoVoltar() },
-        title = {
-            Text("Cancelar turno", modifier = Modifier.semantics { heading() })
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
-            ) {
-                Text(
-                    text = if (estado.contaComoFalta) {
-                        "Faltam menos de 24 horas. Este cancelamento conta como falta na sua taxa de comparecimento."
-                    } else {
-                        "Este cancelamento não afeta sua taxa de comparecimento."
-                    },
-                    style = if (estado.contaComoFalta) FrilaTipo.rotuloSecundario else FrilaTipo.corpo,
-                    color = cores.tinta,
-                )
-                estado.mensagemErro?.let { mensagem ->
-                    Text(
-                        text = mensagem,
-                        style = FrilaTipo.corpo,
-                        color = cores.tinta,
-                        modifier = Modifier.semantics { error(mensagem) },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            BotaoSecundario(
-                texto = if (estado.enviando) "Cancelando…" else "Confirmar cancelamento",
-                aoClicar = { emitirFeedback(); aoConfirmar() },
-                habilitado = estado.podeConfirmar,
-            )
-        },
-        dismissButton = {
-            LinkFrila(
-                texto = "Voltar",
-                aoClicar = aoVoltar,
-                habilitado = !estado.enviando,
-            )
-        },
-    )
-}
-
-/**
  * Diálogo defensivo (RN06/RN22): antes de tentar o check-in geolocalizado, explica a pendência
  * (permissão ou GPS) e deixa claro que o check-in manual segue disponível, sem bloquear o toque.
  */
 @Composable
 private fun DialogoDefensivoLocalizacao(
     dialogo: DialogoDefensivoLocalizacao,
-    /** Abrir as Configurações (permissão, GPS) ou, na leitura imprecisa, tentar o GPS de novo. */
+    distanciaLonge: Int?,
+    /** Abrir as Configurações (permissão, GPS) ou, na leitura imprecisa e longe do local, tentar o GPS de novo. */
     aoAcaoPrincipal: () -> Unit,
     aoContinuarManual: () -> Unit,
     aoDispensar: () -> Unit,
@@ -558,6 +562,14 @@ private fun DialogoDefensivoLocalizacao(
                 "de novo ou fazer o check-in manual, que fica pendente até o contratante confirmar.",
             "Tentar de novo",
         )
+        // Como o `.semGPS(.longe)` do iOS (TextosDaPresenca.motivoLonge e manualExplicacao).
+        DialogoDefensivoLocalizacao.LONGE_DO_LOCAL -> Triple(
+            "Localização não confirmada",
+            "O GPS indica que você está a cerca de ${CheckinViewModel.metrosPorExtenso(distanciaLonge ?: CheckinViewModel.LIMITE_METROS)} m " +
+                "do endereço da vaga. Quando chegar, tente de novo. Você também pode fazer o check-in manual, que fica " +
+                "pendente até o contratante confirmar.",
+            "Tentar de novo",
+        )
     }
 
     AlertDialog(
@@ -565,10 +577,10 @@ private fun DialogoDefensivoLocalizacao(
         title = { Text(titulo, modifier = Modifier.semantics { heading() }) },
         text = { Text(texto, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) },
         confirmButton = {
-            BotaoPrimario(texto = textoBotaoPrimario, aoClicar = aoAcaoPrincipal)
-        },
-        dismissButton = {
-            BotaoSecundario(texto = "Continuar manual", aoClicar = aoContinuarManual)
+            BotoesDoDialogo {
+                BotaoPrimario(texto = textoBotaoPrimario, aoClicar = aoAcaoPrincipal, modifier = Modifier.fillMaxWidth())
+                BotaoSecundario(texto = "Continuar manual", aoClicar = aoContinuarManual, modifier = Modifier.fillMaxWidth())
+            }
         },
     )
 }
@@ -610,6 +622,16 @@ object TextosCheckin {
     const val CHECKIN_MANUAL_CONFIRMADO_DESCRICAO = "Check-in manual confirmado pelo contratante"
     const val CHECKIN_MANUAL_PENDENTE = "Check-in manual, aguardando confirmação do contratante"
     const val CHECKIN_SEM_VERIFICACAO = "Check-in sem verificação"
+    // Os textos da web (`textos/profissional.ts`): ajudaDaNovaChegada e chegarDeNovo.
+    const val NOVA_CHEGADA_AJUDA =
+        "Tocou longe do local ou já faz tempo? Quando estiver no local, registre a chegada de novo para a casa conseguir gerar o código."
+    const val BOTAO_NOVA_CHEGADA = "Registrar a chegada de novo"
+    const val NOVA_CHEGADA_REGISTRADA = "Chegada registrada. Agora digite o código que a casa mostra."
+    const val NOVA_CHEGADA_SEM_CODIGO =
+        "Chegada registrada, mas a casa ainda não consegue gerar o código. Peça à casa para confirmar a sua presença."
+    const val NOVA_CHEGADA_LONGE = "Você está a cerca de %s m do local. Chegue mais perto e tente de novo: a chegada não foi enviada."
+    const val NOVA_CHEGADA_SEM_LOCALIZACAO =
+        "Não conseguimos sua localização, e a chegada não foi enviada. Confira se a localização está ligada e liberada para o Frila, ou peça à casa para confirmar a sua presença."
     const val BOTAO_VER_COMPROVANTE = "Ver comprovante"
     const val BOTAO_FAZER_CHECKIN = "Fazer check-in"
     const val BOTAO_TENTAR_NOVAMENTE = "Tentar novamente"
@@ -638,12 +660,14 @@ private fun SecaoDeCheckin(
     aoExibirComprovante: (ComprovanteCheckin) -> Unit,
     destaque: Boolean,
 ) {
-    val estado by viewModel.estado.collectAsStateWithLifecycle()
+    val estadoDoAparelho by viewModel.estado.collectAsStateWithLifecycle()
+    val estado = estadoDoAparelho.comOServidor(turno)
     val contexto = LocalContext.current
     val emitirFeedback = lembrarFeedbackAcaoCritica()
 
     LaunchedEffect(estado.comprovante) {
-        estado.comprovante?.let { aoExibirComprovante(it) }
+        // Pendente não abre sozinho: a presença ainda não vale, e o diálogo cobriria o que falta fazer (o código, a nova chegada).
+        estado.comprovante?.takeIf { it.tipoVerificacao != TipoVerificacaoCheckin.MANUAL_PENDENTE }?.let { aoExibirComprovante(it) }
     }
 
     val comprovanteAtivo = estado.comprovante ?: turno.comprovante
@@ -667,13 +691,15 @@ private fun SecaoDeCheckin(
     estado.dialogoDefensivo?.let { dialogo ->
         DialogoDefensivoLocalizacao(
             dialogo = dialogo,
+            distanciaLonge = estado.distanciaLonge,
             aoAcaoPrincipal = {
                 when (dialogo) {
                     DialogoDefensivoLocalizacao.PERMISSAO_NEGADA ->
                         abrirConfiguracoesComFallback(contexto, criarIntentConfiguracoesApp(contexto))
                     DialogoDefensivoLocalizacao.GPS_DESLIGADO ->
                         abrirConfiguracoesComFallback(contexto, criarIntentConfiguracoesGps())
-                    DialogoDefensivoLocalizacao.LEITURA_IMPRECISA -> { emitirFeedback(); viewModel.fazerCheckin() }
+                    DialogoDefensivoLocalizacao.LEITURA_IMPRECISA,
+                    DialogoDefensivoLocalizacao.LONGE_DO_LOCAL -> { emitirFeedback(); viewModel.fazerCheckin() }
                 }
             },
             aoContinuarManual = { viewModel.prosseguirCheckinManual() },
@@ -713,6 +739,11 @@ private fun SecaoDeCheckin(
                 }
                 // L1-4: com a confirmação por código ligada (fiação no L1-7), o profissional digita o código da casa.
                 CampoDoCodigo(turno)
+                // Quem já fez o check-out (ou o tem na fila) não chega de novo, como na web (#1535).
+                val saiu = turno.checkoutEm != null || estado.checkout == StatusCheckout.FEITO || estado.checkout == StatusCheckout.NA_FILA
+                if (LocalCriarValidacaoDoCodigo.current != null && !saiu && viewModel.podeRegistrarChegadaDeNovo(turno.fim)) {
+                    NovaChegada(estado, viewModel::codigoDaCasaLiberado) { emitirFeedback(); viewModel.registrarChegadaDeNovo() }
+                }
             }
             estado.status == StatusCheckin.OCIOSO && comprovante?.tipoVerificacao == TipoVerificacaoCheckin.NAO_VERIFICADO -> {
                 FatoDoCheckin(texto = TextosCheckin.CHECKIN_SEM_VERIFICACAO, descricao = TextosCheckin.CHECKIN_SEM_VERIFICACAO)
@@ -742,6 +773,25 @@ private fun SecaoDeCheckin(
             }
         }
     }
+}
+
+/** Quem tocou longe do local, ou há muito tempo, registra a chegada de novo para a casa conseguir gerar o código. */
+@Composable
+private fun NovaChegada(estado: EstadoCheckin, codigoLiberado: () -> Boolean, aoRegistrar: () -> Unit) {
+    var liberado by remember(estado.codigoLiberadoEm) { mutableStateOf(codigoLiberado()) }
+    LaunchedEffect(estado.codigoLiberadoEm) {
+        while (codigoLiberado()) delay(30_000)
+        liberado = false
+    }
+    estado.avisoDaNovaChegada?.let { MensagemDeAcao(texto = it.texto, comoErro = it.ehErro) }
+    if (liberado) return
+    Text(TextosCheckin.NOVA_CHEGADA_AJUDA, style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
+    BotaoSecundario(
+        texto = if (estado.registrandoDeNovo) TextosCheckin.REGISTRANDO else TextosCheckin.BOTAO_NOVA_CHEGADA,
+        aoClicar = aoRegistrar,
+        modifier = Modifier.fillMaxWidth(),
+        habilitado = !estado.registrandoDeNovo,
+    )
 }
 
 /** O fato do check-in já feito, em corpo e tinta, com o nome acessível que o leitor de tela já ouvia. */
@@ -820,4 +870,9 @@ private fun Erro(mensagem: String?, aoTentarNovamente: () -> Unit) {
         mensagem = null,
         aoTentarNovamente = aoTentarNovamente,
     )
+}
+
+object TextosMeusTurnos {
+    /** `TextosDaSeguranca.voceBloqueouEstabelecimento` do iOS. */
+    const val VOCE_BLOQUEOU_ESTABELECIMENTO = "Você bloqueou este estabelecimento"
 }

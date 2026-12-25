@@ -37,6 +37,8 @@ public enum DestinoDaConta: Equatable, Sendable {
         let conta: Conta
         do {
             conta = try await api.minhaConta()
+        } catch let erroApi as ErroDaApi where erroApi.codigo == .semPermissao && erroApi.detalhes == "conta_suspensa" {
+            return .contaSuspensa(try await api.situacaoDaConta())
         } catch let erroApi as ErroDaApi where erroApi.codigo == .naoEncontrado {
             return .cadastro(email: emailParaCadastro)
         }

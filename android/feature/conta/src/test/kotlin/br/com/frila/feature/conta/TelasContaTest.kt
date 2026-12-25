@@ -55,14 +55,14 @@ class TelasContaTest {
     }
 
     @Test
-    fun exclusaoTemTituloComoCabecalhoEExplicaOPrazoDe15DiasDaLgpd() {
+    fun exclusaoTemTituloComoCabecalhoEExplicaOQueSaiEQuando() {
         montarExclusao()
 
         rule.onNodeWithText(TextosExclusaoDeConta.TITULO)
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_PRAZO, substring = true).assertIsDisplayed()
-        rule.onNodeWithText("15 dias", substring = true).assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_ANONIMIZACAO, substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_PRAZO, substring = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("30 dias", substring = true).assertDoesNotExist()
     }
 
@@ -148,7 +148,8 @@ class TelasContaTest {
 
         rule.onNodeWithText(TextosExclusaoDeConta.CONCLUIDA_TITULO).assertIsDisplayed()
         rule.onNodeWithText("Turnos cancelados: 2", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("2026-11-25", substring = true).assertIsDisplayed()
+        // A data do servidor não aparece: nem tudo sai nela.
+        rule.onNodeWithText("2026-11-25", substring = true).assertDoesNotExist()
         rule.onNodeWithText(TextosExclusaoDeConta.BOTAO_EXCLUIR).assertDoesNotExist()
     }
 
@@ -329,7 +330,7 @@ class TelasContaTest {
 
         rule.onNodeWithText(TextosExclusaoDeConta.TITULO_TURNOS_FUTUROS).assertDoesNotExist()
         rule.onNodeWithText(TextosExclusaoDeConta.SEM_TURNOS_FUTUROS).assertDoesNotExist()
-        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_TURNOS, substring = true).assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONSEQUENCIA_TURNOS, substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -404,5 +405,43 @@ class TelasContaTest {
         rule.waitForIdle()
         assertEquals(1, saidas)
         rule.onNodeWithText(TextosConfirmarSaida.TITULO).assertDoesNotExist()
+    }
+
+    @Test
+    fun contaSuspensaOfereceExcluirContaComAlvoMinimo() {
+        var excluir = 0
+        var saiu = 0
+        rule.setContent {
+            FrilaTheme {
+                TelaContaSuspensa(emailSuporte = "suporte@frilabr.com", aoContatarSuporte = {}, aoSair = { saiu++ }, aoExcluirConta = { excluir++ })
+            }
+        }
+
+        rule.onNodeWithTag("conta-suspensa-excluir-conta")
+            .performScrollTo()
+            .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
+            .performClick()
+
+        assertEquals(1 to 0, excluir to saiu)
+    }
+
+    @Test
+    fun cancelarOPedidoFinalNaoExcluiEAContaContinua() {
+        var pedidos = 0
+        rule.setContent {
+            FrilaTheme {
+                ConteudoExclusaoDeConta(
+                    estado = EstadoExclusaoDeConta(confirmouConsequencias = true),
+                    aoAlterarConfirmacao = {},
+                    aoExcluir = { pedidos++ },
+                    aoVoltar = {},
+                )
+            }
+        }
+        rule.onNodeWithText(TextosExclusaoDeConta.BOTAO_EXCLUIR).performScrollTo().performClick()
+        rule.onNodeWithText(TextosExclusaoDeConta.CANCELAR).performClick()
+
+        rule.onNodeWithText(TextosExclusaoDeConta.DIALOGO_TITULO).assertDoesNotExist()
+        assertEquals(0, pedidos)
     }
 }

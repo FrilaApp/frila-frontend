@@ -15,7 +15,7 @@ import { action as criarContaAction, loader as criarContaLoader } from "../app/r
 import { action as definirSenhaAction, loader as definirSenhaLoader } from "../app/rotas/definir-senha";
 import Entrar, { action as entrarAction, loader as entrarLoader } from "../app/rotas/entrar";
 import {
-  deveAutoSubmeterCodigoOtp,
+  erroBloqueiaMesmoCodigo,
   ESPERA_REENVIO_PADRAO_SEGUNDOS,
   formatarContagemReenvio,
   LIMITE_REENVIOS_OTP,
@@ -29,6 +29,7 @@ import { action as recuperarSenhaAction, loader as recuperarSenhaLoader } from "
 import { action as sairAction } from "../app/rotas/sair";
 import { lerEsperaOtpDiretoSegundos, type LeituraDaConfiguracao } from "../app/servidor/configuracao";
 import { middlewareDeSessao } from "../app/servidor/middleware-de-sessao";
+import { textos } from "../app/textos/pt-BR";
 import { argumentos } from "./contratante-apoio";
 
 async function capturaRedirect(chamada: () => unknown | Promise<unknown>): Promise<Response> {
@@ -86,6 +87,8 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
   lerEsperaOtpDiretoDesteAmbiente: () => aberturaMock.lerEsperaOtpDiretoDesteAmbiente(),
 }));
 
+// O tempo fixo da resposta tem teste próprio (recuperar-senha-resposta-unica).
+vi.mock("../app/servidor/tempo-fixo", () => ({ emTempoFixo: (trabalho: Promise<unknown>) => trabalho }));
 vi.mock("../app/servidor/conta", () => ({
   lerMinhaConta: (...args: unknown[]) => contaMock.lerMinhaConta(...args),
 }));
@@ -603,28 +606,34 @@ describe("Regras OTP Web: fallback conservador 60s, teto 3 UI, Confirmar inativo
     expect(podeConfirmarCodigoOtp("654321", false, "123456")).toBe(true);
   });
 
-  it("deveAutoSubmeterCodigoOtp evita submissão duplicada e loop após erro até nova digitação", () => {
+  it("processarConclusaoTentativaOtp bloqueia mesmo código só em erro de código inválido e libera em erro de conexão", () => {
+    expect(erroBloqueiaMesmoCodigo("Código errado ou vencido. Confira ou peça outro.")).toBe(true);
+    // O navegador pode repetir o envio que já deu certo: a recusa do segundo não pode dizer que o código estava errado.
+    for (const { erros } of [textos.criarConta, textos.recuperarSenha]) {
+      expect(erros.codigo_invalido).toBe("Código errado, vencido ou já usado. Confira ou peça outro.");
+      expect(erroBloqueiaMesmoCodigo(erros.codigo_invalido)).toBe(true);
+    }
+    expect(erroBloqueiaMesmoCodigo("Não deu para falar com o servidor. Tente de novo em instantes.")).toBe(false);
     expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: null, ultimoSubmetido: null }),
-    ).toBe(true);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: "123456", ultimoSubmetido: null }),
-    ).toBe(false);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "123456", enviando: false, codigoComErro: null, ultimoSubmetido: "123456" }),
-    ).toBe(false);
-    expect(
-      deveAutoSubmeterCodigoOtp({ codigo: "654321", enviando: false, codigoComErro: "123456", ultimoSubmetido: "123456" }),
-    ).toBe(true);
-    expect(
-      deveAutoSubmeterCodigoOtp({
-        codigo: "654321",
-        enviando: false,
-        emComposicao: true,
-        codigoComErro: null,
-        ultimoSubmetido: null,
+      processarConclusaoTentativaOtp({
+        intencao: "confirmar",
+        codigoAtual: "123456",
+        erro: "Não deu para falar com o servidor. Tente de novo em instantes.",
+        reenviado: false,
+        esperaEfetiva: 60,
+        reenviosRealizados: 0,
       }),
-    ).toBe(false);
+    ).toEqual({ codigoComErro: null });
+    expect(
+      processarConclusaoTentativaOtp({
+        intencao: "confirmar",
+        codigoAtual: "123456",
+        erro: "Código errado ou vencido. Confira ou peça outro.",
+        reenviado: false,
+        esperaEfetiva: 60,
+        reenviosRealizados: 0,
+      }),
+    ).toEqual({ codigoComErro: "123456" });
   });
 
   it("usa fallback conservador 60s quando servidor não informa reenviarEmSegundos e respeita valor real quando informado", () => {

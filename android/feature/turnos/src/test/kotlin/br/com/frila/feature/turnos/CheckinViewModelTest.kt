@@ -105,12 +105,78 @@ class CheckinViewModelTest {
     }
 
     @Test
-    fun `distancia acima de 200m resulta em presenca manual pendente`() = runBlocking {
+    fun `a mais de 200 m a tela diz a distancia e nada e enviado ate a pessoa escolher (D22)`() = runBlocking {
         val provedor = provedorComPermissaoEGps(coordenadaDistante)
-        val servico = servicoComResposta(resultadoJson(tipo = "manual", verificacao = "pendente", distanciaM = "1100"))
+        val corpos = mutableListOf<String>()
+        val viewModel = criarViewModel(provedor, servicoQueGrava(corpos))
+
+        viewModel.fazerCheckin().join()
+
+        assertEquals(DialogoDefensivoLocalizacao.LONGE_DO_LOCAL, viewModel.estado.value.dialogoDefensivo)
+        assertTrue(viewModel.estado.value.distanciaLonge!! > CheckinViewModel.LIMITE_METROS)
+        assertEquals(StatusCheckin.OCIOSO, viewModel.estado.value.status)
+        assertEquals(null, viewModel.estado.value.comprovante)
+        assertTrue(corpos.isEmpty())
+
+        // Já no local, o mesmo botão vale.
+        coEvery { provedor.lerParaCheckin() } returns LeituraDeLocalizacao(coordenadaProxima, precisaoMetros = 10f, simulada = false)
+        viewModel.fazerCheckin().join()
+        assertEquals(null, viewModel.estado.value.dialogoDefensivo)
+        assertTrue(Regex("\"distancia_m\":\\d+").containsMatchIn(corpos.single()))
+    }
+
+    /** Pendente e com o código ligado, o toque novo só sai de dentro do raio: de longe ou sem posição apagaria a chegada boa. */
+    @Test
+    fun `registrar a chegada de novo so envia de dentro do raio do codigo (D22)`() = runBlocking {
+        val provedor = provedorComPermissaoEGps(coordenadaDistante)
+        val corpos = mutableListOf<String>()
+        val viewModel = criarViewModel(provedor, servicoQueGrava(corpos))
+        viewModel.prosseguirCheckinManual().join()
+        assertEquals(1, corpos.size)
+        val primeiro = viewModel.estado.value.comprovante
+
+        viewModel.registrarChegadaDeNovo().join()
+        assertTrue(viewModel.estado.value.avisoDaNovaChegada!!.texto.startsWith("Você está a cerca de "))
+
+        coEvery { provedor.lerParaCheckin() } returns null
+        viewModel.registrarChegadaDeNovo().join()
+        assertEquals(TextosCheckin.NOVA_CHEGADA_SEM_LOCALIZACAO, viewModel.estado.value.avisoDaNovaChegada!!.texto)
+        assertEquals(1, corpos.size, "de longe ou sem posição nada pode sair")
+        assertEquals(primeiro, viewModel.estado.value.comprovante)
+        assertEquals(StatusCheckin.MANUAL_PENDENTE, viewModel.estado.value.status)
+
+        coEvery { provedor.lerParaCheckin() } returns LeituraDeLocalizacao(coordenadaDaVaga, precisaoMetros = 10f, simulada = false)
+        viewModel.registrarChegadaDeNovo().join()
+        assertTrue(corpos.last().contains("\"distancia_m\":0"), corpos.last())
+        assertEquals(AvisoDaNovaChegada(TextosCheckin.NOVA_CHEGADA_REGISTRADA, ehErro = false), viewModel.estado.value.avisoDaNovaChegada)
+        assertEquals(StatusCheckin.MANUAL_PENDENTE, viewModel.estado.value.status)
+        assertEquals(false, viewModel.estado.value.registrandoDeNovo)
+    }
+
+    @Test
+    fun `sem permissao, registrar a chegada de novo pede ao sistema e a recusa nao envia nada (D22)`() = runBlocking {
+        val provedor = mockk<ProvedorDeLocalizacao>()
+        every { provedor.temPermissaoDeLocalizacao() } returns false
+        val corpos = mutableListOf<String>()
+        val viewModel = criarViewModel(provedor, servicoQueGrava(corpos))
+
+        viewModel.registrarChegadaDeNovo().join()
+        assertTrue(viewModel.estado.value.pedirPermissao)
+
+        viewModel.respostaDaPermissao(concedida = false).join()
+        assertEquals(null, viewModel.estado.value.dialogoDefensivo)
+        assertEquals(TextosCheckin.NOVA_CHEGADA_SEM_LOCALIZACAO, viewModel.estado.value.avisoDaNovaChegada!!.texto)
+        assertTrue(corpos.isEmpty())
+    }
+
+    @Test
+    fun `longe e Continuar manual resulta em presenca manual pendente`() = runBlocking {
+        val provedor = provedorComPermissaoEGps(coordenadaDistante)
+        val servico = servicoComResposta(resultadoJson(tipo = "manual", verificacao = "pendente"))
         val viewModel = criarViewModel(provedor, servico)
 
         viewModel.fazerCheckin().join()
+        viewModel.prosseguirCheckinManual().join()
 
         assertEquals(StatusCheckin.MANUAL_PENDENTE, viewModel.estado.value.status)
         val comprovante = viewModel.estado.value.comprovante
@@ -510,7 +576,7 @@ class CheckinViewModelTest {
 
     @Test
     fun `resultado com tipo manual e verificacao verificado mapeia para MANUAL_CONFIRMADO e status VERIFICADO`() = runBlocking {
-        val provedor = provedorComPermissaoEGps(coordenadaDistante)
+        val provedor = provedorComPermissaoEGps(coordenadaProxima)
         val servico = servicoComResposta(resultadoJson(tipo = "manual", verificacao = "verificado", distanciaM = "500"))
         val viewModel = criarViewModel(provedor, servico)
 
@@ -524,7 +590,7 @@ class CheckinViewModelTest {
 
     @Test
     fun `resultado com verificacao desconhecida cai no estado conservador NAO_VERIFICADO sem quebrar`() = runBlocking {
-        val provedor = provedorComPermissaoEGps(coordenadaDistante)
+        val provedor = provedorComPermissaoEGps(coordenadaProxima)
         val servico = servicoComResposta(resultadoJson(tipo = "manual", verificacao = "em_auditoria_futura"))
         val viewModel = criarViewModel(provedor, servico)
 
@@ -564,5 +630,73 @@ class CheckinViewModelTest {
 
         assertEquals(StatusCheckin.ERRO, viewModel.estado.value.status)
         assertEquals("Sem conexão. Verifique sua internet e tente de novo.", viewModel.estado.value.mensagemErro)
+    }
+
+    // ---- 401, 403 e 404 no check-in (cartão rclJTMOK): o mesmo texto do iOS (MensagemDoErroAPI.texto) ----
+
+    private val recusasDeSessaoEAcesso = listOf(
+        Triple(HttpStatusCode.Unauthorized, "nao_autenticado", "Sua sessão expirou. Entre novamente para continuar."),
+        Triple(HttpStatusCode.Forbidden, "sem_permissao", "Sua conta não pode realizar esta ação."),
+        Triple(HttpStatusCode.NotFound, "nao_encontrado", "Não encontramos este turno."),
+    )
+
+    @Test
+    fun `401, 403 e 404 no check-in com localizacao dizem o motivo, e nao o tente de novo`() = runBlocking {
+        for ((status, codigo, mensagem) in recusasDeSessaoEAcesso) {
+            val servico = servicoComResposta(json = """{"code":"$codigo","message":"x"}""", status = status)
+            val viewModel = criarViewModel(provedorComPermissaoEGps(coordenadaProxima), servico)
+
+            viewModel.fazerCheckin().join()
+
+            assertEquals(StatusCheckin.ERRO, viewModel.estado.value.status, codigo)
+            assertEquals(mensagem, viewModel.estado.value.mensagemErro, codigo)
+        }
+    }
+
+    @Test
+    fun `401, 403 e 404 no check-in manual sem GPS dizem o mesmo motivo`() = runBlocking {
+        for ((status, codigo, mensagem) in recusasDeSessaoEAcesso) {
+            val servico = servicoComResposta(json = """{"code":"$codigo","message":"x"}""", status = status)
+            val viewModel = criarViewModel(provedorComPermissaoEGps(coordenadaProxima), servico)
+
+            viewModel.prosseguirCheckinManual().join()
+
+            assertEquals(StatusCheckin.ERRO, viewModel.estado.value.status, codigo)
+            assertEquals(mensagem, viewModel.estado.value.mensagemErro, codigo)
+        }
+    }
+
+    // ---- O código da casa liberado ou não (`codigo_disponivel`) ----
+
+    private fun respostaDoCodigo(disponivel: Boolean) = resultadoJson("manual", "pendente", distanciaM = "20")
+        .replace("\"distancia_m\": 20", "\"distancia_m\": 20, \"codigo_exigido\": true, \"codigo_disponivel\": $disponivel")
+
+    @Test
+    fun `o codigo liberado vale 15 minutos, como no servidor`() = runBlocking {
+        var agora = java.time.Instant.parse("2026-11-01T21:05:00Z")
+        val vm = CheckinViewModel(
+            turnoId = turnoId, coordenadaDaVaga = coordenadaDaVaga, servicoTurnos = servicoComResposta(respostaDoCodigo(true)),
+            provedorDeLocalizacao = provedorComPermissaoEGps(coordenadaDaVaga), instanteAtual = { agora },
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        assertEquals(false, vm.codigoDaCasaLiberado())
+
+        vm.fazerCheckin().join()
+        assertTrue(vm.codigoDaCasaLiberado())
+        agora = agora.plusSeconds(899)
+        assertTrue(vm.codigoDaCasaLiberado())
+        agora = agora.plusSeconds(1)
+        assertEquals(false, vm.codigoDaCasaLiberado())
+    }
+
+    @Test
+    fun `nova chegada que nao libera o codigo nao manda digitar o codigo`() = runBlocking {
+        val vm = criarViewModel(provedorComPermissaoEGps(coordenadaDaVaga), servicoComResposta(respostaDoCodigo(false)))
+        vm.prosseguirCheckinManual().join()
+
+        vm.registrarChegadaDeNovo().join()
+
+        assertEquals(TextosCheckin.NOVA_CHEGADA_SEM_CODIGO, vm.estado.value.avisoDaNovaChegada!!.texto)
+        assertEquals(false, vm.codigoDaCasaLiberado())
     }
 }

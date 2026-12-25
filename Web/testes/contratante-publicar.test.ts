@@ -10,7 +10,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, GARCOM, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, valorParaCompararLigado: () => false }));
 
 const t = textos.contratante.publicar.erros;
 const cadastro = {
@@ -132,6 +132,10 @@ describe("publicar vaga: action", () => {
     expect((await com(recusa(422, "selecao_sem_antecedencia"))).erros).toEqual({ modo: t.selecaoSemAntecedencia });
     expect((await com(recusa(422, "campo_invalido", "observacoes"))).erros).toEqual({ observacoes: t.observacoes });
     expect((await com(recusa(422, "campo_invalido", "valor_centavos"))).erros).toEqual({ valor: t.valor });
+    // Nome com telefone: o campo está preenchido, então "Diga quem recebe" não ajudaria.
+    expect((await com(recusa(422, "campo_invalido", "responsavel_local"))).erros).toEqual({ responsavel_local: t.responsavelRecusado });
+    expect((await com(recusa(422, "campo_obrigatorio", "responsavel_local"))).erros).toEqual({ responsavel_local: t.responsavel_local });
+    expect(t.responsavelRecusado).toMatch(/telefone/);
     expect((await com(recusa(422, "campo_invalido", "local"))).erros).toEqual({ geral: t.cadastroDaCasa });
     expect((await com(recusa(422, "campo_invalido", "campo_que_a_web_nao_tem"))).erros).toEqual({ geral: t.indisponivel });
     expect((await com(recusa(422, "perfil_incompativel"))).erros).toEqual({ geral: t.perfilIncompativel });

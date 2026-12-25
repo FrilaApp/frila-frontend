@@ -20,7 +20,7 @@ export function gerarNonce(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-export function politicaDeConteudo(nonce: string): string {
+export function politicaDeConteudo(nonce: string, opcoes: { envioVaiAApple?: boolean } = {}): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}'`,
@@ -32,16 +32,17 @@ export function politicaDeConteudo(nonce: string): string {
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    // Só na página da exclusão a Apple entra: o navegador aplica `form-action` também ao redirecionamento do envio.
+    `form-action 'self'${opcoes.envioVaiAApple ? " https://appleid.apple.com" : ""}`,
     "frame-ancestors 'none'",
   ].join("; ");
 }
 
-/** Devolve a mesma resposta com os cabeçalhos fixos. O que a rota já definiu não é trocado. */
+/** Devolve a mesma resposta com os cabeçalhos fixos. Preserva Cache-Control e Referrer-Policy definidos pela rota. */
 export function comCabecalhosDeSeguranca(resposta: Response): Response {
   const nova = new Response(resposta.body, resposta);
   for (const [nome, valor] of Object.entries(cabecalhosFixos)) {
-    nova.headers.set(nome, valor);
+    if (nome !== "Referrer-Policy" || !nova.headers.has(nome)) nova.headers.set(nome, valor);
   }
   if (!nova.headers.has("Cache-Control")) {
     nova.headers.set("Cache-Control", "private, no-store");

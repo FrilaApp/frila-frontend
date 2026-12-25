@@ -24,22 +24,33 @@ public final class PorQueReceboVagasViewModel {
     public private(set) var protocolo: Protocolo?
     public private(set) var mensagemErro: String?
     public private(set) var contestacaoJaAberta = false
+    /// A casa cuja saída está em andamento; enquanto houver uma, nenhum outro "Sair" responde.
+    public private(set) var saindoDa: UUID?
+    /// Saiu, ou já não estava na equipe: informação, não erro.
+    public private(set) var avisoDaEquipe: String?
+    public private(set) var erroDaEquipe: String?
+    /// As casas de que a pessoa saiu, na ordem: uma leitura que começou antes de uma saída ainda as traz.
+    private var saidas: [UUID] = []
 
     private let carregarCriterios: @Sendable () async throws -> CriteriosDeNotificacao
     private let pedirRevisao: @Sendable (String) async throws -> Protocolo
+    private let sairDaCasa: @Sendable (UUID) async throws -> Void
 
     public init(
         criterios: @escaping @Sendable () async throws -> CriteriosDeNotificacao,
-        pedirRevisao: @escaping @Sendable (String) async throws -> Protocolo
+        pedirRevisao: @escaping @Sendable (String) async throws -> Protocolo,
+        sairDaEquipe: @escaping @Sendable (UUID) async throws -> Void = { _ in throw ErroDaApi(codigo: .respostaInvalida) }
     ) {
         carregarCriterios = criterios
         self.pedirRevisao = pedirRevisao
+        sairDaCasa = sairDaEquipe
     }
 
     public convenience init(api: any ApiCliente) {
         self.init(
             criterios: { try await api.criteriosDeNotificacao() },
-            pedirRevisao: { relato in try await api.pedirRevisaoDespacho(relato: relato) }
+            pedirRevisao: { relato in try await api.pedirRevisaoDespacho(relato: relato) },
+            sairDaEquipe: { try await api.sairDaEquipe(estabelecimentoID: $0) }
         )
     }
 
@@ -58,13 +69,11 @@ public final class PorQueReceboVagasViewModel {
 
     public func carregar() async {
         estado = .carregando
+        // Reaberta a tela, o que foi dito sobre uma saída anterior já passou.
+        avisoDaEquipe = nil
+        erroDaEquipe = nil
         do {
-            let criterios = try await carregarCriterios()
-            // 0.2.62: a contestação já feita chega com os critérios, e a tela mostra o protocolo em
-            // vez de oferecer um pedido que o servidor recusaria com 409. Sem o campo (servidor
-            // anterior), nada muda: o protocolo desta sessão e o aviso do 409 continuam valendo.
-            if let contestacao = criterios.contestacao { protocolo = contestacao }
-            estado = criterios.semCriterios ? .vazio : .conteudo(criterios)
+            try await lerCriterios()
         } catch let erroApi as ErroDaApi {
             switch erroApi.codigo {
             case .semRede: estado = .semRede
@@ -73,6 +82,69 @@ public final class PorQueReceboVagasViewModel {
             }
         } catch {
             estado = .erro
+        }
+    }
+
+    /// Lê os critérios e tira deles as casas de que a pessoa saiu enquanto a resposta não chegava.
+    private func lerCriterios() async throws {
+        let saidasAntes = saidas.count
+        let lidos = try await carregarCriterios()
+        aplicar(Self.sem(Set(saidas.dropFirst(saidasAntes)), lidos))
+    }
+
+    private static func sem(_ casas: Set<UUID>, _ criterios: CriteriosDeNotificacao) -> CriteriosDeNotificacao {
+        CriteriosDeNotificacao(
+            funcoes: criterios.funcoes, disponibilidades: criterios.disponibilidades,
+            distanciaMaximaKm: criterios.distanciaMaximaKm,
+            equipesDeConfianca: criterios.equipesDeConfianca.filter { !casas.contains($0.estabelecimentoID) },
+            notificacoesNoMaximoACadaMin: criterios.notificacoesNoMaximoACadaMin, contestacao: criterios.contestacao
+        )
+    }
+
+    private func aplicar(_ criterios: CriteriosDeNotificacao) {
+        // 0.2.62: a contestação já feita chega com os critérios, e a tela mostra o protocolo em
+        // vez de oferecer um pedido que o servidor recusaria com 409. Sem o campo (servidor
+        // anterior), nada muda: o protocolo desta sessão e o aviso do 409 continuam valendo.
+        if let contestacao = criterios.contestacao { protocolo = contestacao }
+        estado = criterios.semCriterios ? .vazio : .conteudo(criterios)
+    }
+
+    // MARK: Sair da equipe de confiança
+
+    /// `sair_da_equipe`, depois da confirmação na tela. O prazo do pedido é o da sessão de rede do cliente.
+    public func sair(da casa: EquipeDeConfiancaDoProfissional) async {
+        guard saindoDa == nil else { return }
+        saindoDa = casa.estabelecimentoID
+        avisoDaEquipe = nil
+        erroDaEquipe = nil
+        defer { saindoDa = nil }
+        do {
+            try await sairDaCasa(casa.estabelecimentoID)
+            tirar(casa.estabelecimentoID)
+            avisoDaEquipe = TextosPorQueReceboVagas.saiuDaEquipe
+        } catch let erro as ErroDaApi where erro.codigo == .campoInvalido && erro.detalhes == "estabelecimento_id" {
+            // Já não estava na equipe: a casa sai da tela e os critérios são relidos, sem apagar o que há.
+            tirar(casa.estabelecimentoID)
+            avisoDaEquipe = TextosPorQueReceboVagas.naoEstaNaEquipe
+            try? await lerCriterios()
+        } catch {
+            erroDaEquipe = Self.mensagemAoSair(error)
+        }
+    }
+
+    private func tirar(_ estabelecimentoID: UUID) {
+        saidas.append(estabelecimentoID)
+        if let atual = criterios { aplicar(Self.sem([estabelecimentoID], atual)) }
+    }
+
+    static func mensagemAoSair(_ erro: Error) -> String {
+        guard let erro = erro as? ErroDaApi else { return TextosPorQueReceboVagas.erroAoSair }
+        return switch erro.codigo {
+        case .contaSuspensa: TextosPorQueReceboVagas.sairContaSuspensa
+        case .semPermissao where erro.detalhes == "conta_suspensa": TextosPorQueReceboVagas.sairContaSuspensa
+        case .semPermissao: TextosPorQueReceboVagas.sairSoProfissional
+        case .semRede: TextosPorQueReceboVagas.erroSemRede
+        default: TextosPorQueReceboVagas.erroAoSair
         }
     }
 

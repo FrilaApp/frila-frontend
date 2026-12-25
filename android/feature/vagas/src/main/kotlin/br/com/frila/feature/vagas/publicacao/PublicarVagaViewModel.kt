@@ -12,6 +12,7 @@ import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.NovaVagaDto
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaPublicadaDto
+import br.com.frila.core.rede.ValorParaCompararDto
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -118,12 +119,25 @@ data class EstadoPublicarVaga(
     /** RN24: a seleção só existe com o início a mais de 24 horas. */
     val selecaoDisponivel: Boolean get() = inicio.isAfter(agora.plus(ANTECEDENCIA_DA_SELECAO))
 
+    /** D2 (MS-RF02, cHT8Zvtw): até quando a casa escolhe, 24 h antes do início; `null` fora do modo seleção (como o iOS). */
+    val prazoDeEscolha: Instant? get() =
+        if (modo == ModoDaVaga.SELECAO && selecaoDisponivel) inicio.minus(ANTECEDENCIA_DA_SELECAO) else null
+
+    /** A vaga nasce com menos de 12 horas para escolher: o formulário avisa antes de publicar. 12 h exatas não é curta. */
+    val janelaDeEscolhaCurta: Boolean get() {
+        val prazo = prazoDeEscolha ?: return false
+        return Duration.between(agora, prazo) < JANELA_DE_ESCOLHA_CURTA
+    }
+
     companion object {
         /** As antecedências do aviso de vaga vazia, em minutos, na ordem da tela: 2, 3 (padrão) e 6 horas. */
         val ALERTAS_DE_ANTECEDENCIA_MIN = listOf(120, 180, 360)
         const val POSICOES_MIN = 1
         const val POSICOES_MAX = 200
         val ANTECEDENCIA_DA_SELECAO: Duration = Duration.ofHours(24)
+
+        /** Abaixo disso a janela de escolha é "curta" (iOS `janelaDeEscolhaCurta`; inferência do app, o requisito não fixa). */
+        val JANELA_DE_ESCOLHA_CURTA: Duration = Duration.ofHours(12)
     }
 }
 
@@ -151,9 +165,14 @@ class PublicarVagaViewModel(
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
+    lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+
+    /** A tabela da convenção coletiva desta visita, fora do estado do formulário ([LeituraParaComparar]). */
+    val paraComparar = LeituraParaComparar(escopoDeTrabalho, lerValoresParaComparar)
 
     private val _estado = MutableStateFlow(estadoInicial())
     val estado: StateFlow<EstadoPublicarVaga> = _estado.asStateFlow()
@@ -258,6 +277,12 @@ class PublicarVagaViewModel(
         val movido = copy(inicio = inicio, fim = inicio.plus(duracao), agora = relogio())
         // A seleção deixou de caber com o novo início: volta para urgência, que é o que a tela oferece.
         if (movido.modo == ModoDaVaga.SELECAO && !movido.selecaoDisponivel) movido.copy(modo = ModoDaVaga.URGENCIA) else movido
+    }.also { avisarInicioPassado() }
+
+    /** Data que já passou é avisada ao escolher; o publicar e o servidor continuam recusando. */
+    private fun avisarInicioPassado() = _estado.update {
+        if (!it.podeEditar || it.inicio.isAfter(it.agora)) it
+        else it.copy(errosDeCampo = it.errosDeCampo + (CampoPublicacao.INICIO to TextosPublicarVaga.HORARIO_INICIO_CAMPO))
     }
 
     fun editarFim(fim: Instant) = editar(CampoPublicacao.FIM) { copy(fim = fim) }

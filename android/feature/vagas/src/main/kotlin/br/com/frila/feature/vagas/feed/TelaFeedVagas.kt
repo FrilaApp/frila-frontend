@@ -1,6 +1,7 @@
 package br.com.frila.feature.vagas.feed
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -39,6 +44,7 @@ import br.com.frila.core.designsystem.componentes.ChipFrila
 import br.com.frila.core.designsystem.componentes.EstadoErro
 import br.com.frila.core.designsystem.componentes.EstadoVazio
 import br.com.frila.core.designsystem.componentes.FrilaBottomSheet
+import br.com.frila.core.designsystem.componentes.IndicadorCarregando
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
 import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
@@ -58,6 +64,11 @@ fun TelaFeedVagas(
     modifier: Modifier = Modifier,
     /** Abre a tela do ponto base quando o servidor recusa a lista por falta dele. Nulo deixa o erro comum, com "Tentar novamente". */
     aoDefinirPontoBase: (() -> Unit)? = null,
+    /**
+     * Abre os ajustes de notificação do aparelho. Com ele, o alto da lista mostra o aviso de quem está sem notificação (como o
+     * `AvisoDePermissaoDePush` do iOS); nulo esconde o aviso.
+     */
+    aoAbrirAjustesDeNotificacao: (() -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
 
@@ -93,6 +104,14 @@ fun TelaFeedVagas(
                     )
                 }
                 item(key = "filtros") { LinhaDeFiltros(estado = estado, viewModel = viewModel) }
+                if (aoAbrirAjustesDeNotificacao != null) {
+                    item(key = "aviso-de-notificacoes") {
+                        AvisoDeNotificacoesDesligadas(
+                            aoAbrirAjustes = aoAbrirAjustesDeNotificacao,
+                            modifier = Modifier.padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.item),
+                        )
+                    }
+                }
                 item(key = "cabecalho") { CabecalhoDaLista(estado = estado) }
 
                 when (estado.status) {
@@ -109,12 +128,20 @@ fun TelaFeedVagas(
                     StatusFeed.VAZIO -> item(key = "vazio") { VazioFeed(textoBusca = estado.textoBusca) }
                     StatusFeed.SUCESSO -> items(estado.vagas, key = { it.id }) { vaga ->
                         LaunchedEffect(vaga.id) { viewModel.registrarVagaVista(vaga.id) }
+                        // O último cartão na tela pede a página seguinte (como o `.task` do último cartão no iOS).
+                        val ultima = vaga.id == estado.vagas.last().id
+                        LaunchedEffect(vaga.id, ultima) { if (ultima) viewModel.carregarMais() }
                         CartaoDeVagaDoFeed(
                             vaga = vaga,
                             emDestaque = vaga.id == estado.vagas.first().id,
                             aoAbrir = { aoAbrirDetalhe(vaga.id) },
                             modifier = Modifier.padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.item),
                         )
+                    }
+                }
+                if (estado.haMaisPaginas && (estado.status == StatusFeed.SUCESSO || estado.status == StatusFeed.VAZIO)) {
+                    item(key = "carregar-mais") {
+                        RodapeDaPaginacao(carregando = estado.carregandoMais, aoCarregarMais = { viewModel.carregarMais() })
                     }
                 }
             }
@@ -239,27 +266,131 @@ private fun FileiraDeChips(conteudo: androidx.compose.foundation.lazy.LazyListSc
 @Composable
 private fun CabecalhoDaLista(estado: EstadoFeed) {
     val cores = FrilaTema.cores
-    Row(
+    val mostrarContagem = estado.status == StatusFeed.SUCESSO && estado.vagas.isNotEmpty()
+    Layout(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = FrilaEspacamento.grupo, end = FrilaEspacamento.grupo, top = FrilaEspacamento.bloco),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (estado.emCache) "Vagas salvas" else "Vagas abertas",
-            style = FrilaTipo.apoio,
-            color = cores.tintaSuave,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        if (estado.status == StatusFeed.SUCESSO && estado.vagas.isNotEmpty()) {
-            val total = estado.vagas.size
+        content = {
             Text(
-                text = if (total == 1) "1 vaga" else "$total vagas",
+                text = if (estado.emCache) "Vagas salvas" else "Vagas abertas",
                 style = FrilaTipo.apoio,
                 color = cores.tintaSuave,
             )
+            if (mostrarContagem) {
+                Text(
+                    text = textoDaContagem(estado.vagas.size, estado.haMaisPaginas),
+                    style = FrilaTipo.apoio,
+                    color = cores.tintaSuave,
+                )
+            }
+        },
+    ) { mensuraveis, restricoes ->
+        val soltas = restricoes.copy(minWidth = 0)
+        val titulo = mensuraveis[0].measure(soltas)
+        val contagemMensuravel = mensuraveis.getOrNull(1)
+        val contagem = contagemMensuravel?.measure(soltas)
+        val espacoHorizontal = FrilaEspacamento.item.roundToPx()
+        val espacoVertical = FrilaEspacamento.junto.roundToPx()
+        val cabeNaMesmaLinha = contagem != null &&
+            mensuraveis[0].maxIntrinsicWidth(Int.MAX_VALUE) +
+            espacoHorizontal +
+            contagemMensuravel.maxIntrinsicWidth(Int.MAX_VALUE) <= restricoes.maxWidth
+
+        if (contagem == null) {
+            layout(restricoes.maxWidth, titulo.height) {
+                titulo.placeRelative(0, 0)
+            }
+        } else if (cabeNaMesmaLinha) {
+            val altura = maxOf(titulo.height, contagem.height)
+            layout(restricoes.maxWidth, altura) {
+                titulo.placeRelative(0, (altura - titulo.height) / 2)
+                contagem.placeRelative(restricoes.maxWidth - contagem.width, (altura - contagem.height) / 2)
+            }
+        } else {
+            val altura = titulo.height + espacoVertical + contagem.height
+            layout(restricoes.maxWidth, altura) {
+                titulo.placeRelative(0, 0)
+                contagem.placeRelative(0, titulo.height + espacoVertical)
+            }
         }
     }
+}
+
+/**
+ * A contagem do feed, literal do iOS (`TextosDoProfissional.Lista.contagem(total:haMais:)`, `TextosDoProfissional.swift:36-48`):
+ * "30 vagas, pela distância do seu ponto base." quando é tudo e "30 vagas carregadas, ..." quando o servidor tem mais. O sufixo é
+ * verdadeiro: `vagas_abertas` ordena pela distância até o ponto base do perfil, e o feed não envia coordenada.
+ */
+internal fun textoDaContagem(total: Int, haMais: Boolean): String = when {
+    haMais && total == 1 -> "1 vaga carregada, pela distância do seu ponto base."
+    haMais -> "$total vagas carregadas, pela distância do seu ponto base."
+    total == 1 -> "1 vaga, pela distância do seu ponto base."
+    else -> "$total vagas, pela distância do seu ponto base."
+}
+
+/**
+ * O fim da lista quando o servidor tem mais vagas: o indicador enquanto a página seguinte vem e, fora isso, "Carregar mais vagas".
+ * O botão cobre o que o último cartão não dispara sozinho: depois de uma falha, ou quando os filtros locais esvaziaram o que veio.
+ */
+@Composable
+private fun RodapeDaPaginacao(carregando: Boolean, aoCarregarMais: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.bloco),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (carregando) {
+            IndicadorCarregando(
+                modifier = Modifier
+                    .testTag(TAG_CARREGANDO_MAIS)
+                    .semantics { contentDescription = TEXTO_CARREGANDO_MAIS },
+            )
+        } else {
+            BotaoSecundario(
+                texto = TEXTO_CARREGAR_MAIS,
+                aoClicar = aoCarregarMais,
+                modifier = Modifier.fillMaxWidth().testTag(TAG_CARREGAR_MAIS),
+            )
+        }
+    }
+}
+
+internal const val TEXTO_CARREGAR_MAIS = "Carregar mais vagas"
+internal const val TEXTO_CARREGANDO_MAIS = "Carregando mais vagas"
+internal const val TAG_CARREGAR_MAIS = "feed-carregar-mais"
+internal const val TAG_CARREGANDO_MAIS = "feed-carregando-mais"
+
+/** A faixa escolhida em tinta e o resto da barra em borda: com as cores padrão do Material, a barra ficava inteira preta (T49). */
+@Composable
+internal fun coresDaFaixaDeValor(): SliderColors {
+    val cores = FrilaTema.cores
+    return SliderDefaults.colors(
+        thumbColor = cores.tinta,
+        activeTrackColor = cores.tinta,
+        activeTickColor = cores.borda,
+        inactiveTrackColor = cores.borda,
+        inactiveTickColor = cores.tintaSuave,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BarraDeValorPorHora(faixa: FaixaRemuneracaoHora, aoAlterar: (ClosedFloatingPointRange<Float>) -> Unit) {
+    RangeSlider(
+        value = faixa.minima..faixa.maxima,
+        onValueChange = aoAlterar,
+        valueRange = FaixaRemuneracaoHora.LIMITE_MINIMO..FaixaRemuneracaoHora.LIMITE_MAXIMO,
+        steps = 25,
+        colors = coresDaFaixaDeValor(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription =
+                    "Faixa de valor de R$ ${faixa.minima.roundToInt()} por hora até R$ ${faixa.maxima.roundToInt()} por hora"
+            },
+    )
 }
 
 /** Folha dos filtros adicionais do RF05/RF10/RN01. */
@@ -291,27 +422,15 @@ fun FiltrosAvancadosVagas(
             // RF05/RN01: RangeSlider para faixa de remuneração líquida por hora
             val minFormatado = faixaRemuneracaoHora.minima.roundToInt()
             val maxFormatado = faixaRemuneracaoHora.maxima.roundToInt()
-            RotuloDeGrupo(texto = "Remuneração por hora (líquida)")
+            RotuloDeGrupo(texto = "Valor por hora")
             Text(
                 text = "R$ $minFormatado/h a R$ $maxFormatado/h",
                 style = FrilaTipo.apoio,
                 color = FrilaTema.cores.tintaSuave,
             )
-            RangeSlider(
-                value = faixaRemuneracaoHora.minima..faixaRemuneracaoHora.maxima,
-                onValueChange = { range ->
-                    aoAlterarFaixaRemuneracaoHora(range)
-                },
-                valueRange = FaixaRemuneracaoHora.LIMITE_MINIMO..FaixaRemuneracaoHora.LIMITE_MAXIMO,
-                steps = 25,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        contentDescription = "Faixa de remuneração de R$ $minFormatado por hora até R$ $maxFormatado por hora"
-                    },
-            )
+            BarraDeValorPorHora(faixaRemuneracaoHora, aoAlterarFaixaRemuneracaoHora)
 
-            RotuloDeGrupo(texto = "Remuneração mínima", modifier = Modifier.padding(top = FrilaEspacamento.item))
+            RotuloDeGrupo(texto = "Valor mínimo", modifier = Modifier.padding(top = FrilaEspacamento.item))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 FiltroRemuneracao.entries.forEach { filtro ->
                     val selecionado = filtroRemuneracao == filtro

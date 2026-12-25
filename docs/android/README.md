@@ -1,97 +1,99 @@
-# Android — Guia Mestre da Plataforma (v1.1)
+# Android: documentos da plataforma
 
-**Cartão Trello:** `XTijdYVk` (`v1.1 · Android · Criar o projeto Android (Kotlin) com o domínio e
-o cliente da API`) · **Status:** Documentação normativa para o alicerce do projeto
+O app Android do Frila fica em [`android/`](../../android) (Kotlin e Jetpack Compose). Esta pasta guarda a especificação que deu início ao projeto e as anotações feitas depois. Onde um documento daqui divergir do código, vale o código.
 
----
+## Como está (conferido na `main` em 24/12/2026)
 
-## O que é isto
+- **Fora de loja.** O app compila e roda em emulador ou aparelho, e ainda não foi publicado em nenhuma loja.
+- **Versão no código:** 1.2.0 (`versionName` em `android/app/build.gradle.kts`).
+- **Sistema:** Android 9 (API 28) ou mais novo (`minSdk = 28`); compila contra a plataforma 35 (`compileSdk = 35`), que também é o alvo de comportamento (`targetSdk = 35`).
+- **Ferramentas:** JDK 17, Kotlin 2.0.20 e o Gradle do wrapper (`./gradlew`).
+- **Módulos** (`android/settings.gradle.kts`): `app/` monta o app; `core/` tem a base comum (`designsystem`, `dominio`, `localizacao`, `notificacoes`, `preferencias`, `rede`, `seguranca`); `feature/` tem as telas (`chamadas`, `conta`, `entrada`, `equipe`, `estabelecimento`, `perfil`, `suporte`, `turnos`, `vagas`); `baselineprofile/` gera o perfil de base (Baseline Profile).
+- **Contrato:** `android/contrato/openapi.yaml` é o espelho do contrato da API, com a soma em `openapi.yaml.sha256`. Não se edita à mão.
 
-Esta pasta é a especificação técnica e normativa para a inicialização do ecossistema Android do
-Frila. Não há núcleo compartilhado multiplataforma: o domínio é reescrito nativamente em Kotlin,
-replicando a mesma forma de domínio e os mesmos tokens de design já validados no app iOS, contra
-o mesmo contrato OpenAPI usado por todas as plataformas.
+## Rodar e testar (a partir de `android/`)
 
-Fontes de origem desta documentação:
+Precisa do JDK 17 (indicado em `JAVA_HOME`) e do Android SDK (em `ANDROID_HOME`) com a plataforma 35.
 
-- `docs/proposta-android.md` — proposta arquitetural original (Trovão, Engenharia Mobile)
-- `iOS/Sources/Apresentacao/DesignTokens.swift` — tokens de design já em produção no iOS
-- `iOS/Contrato/openapi.yaml` — contrato normativo da API (versão medida: 0.2.45)
+```sh
+python3 scripts/conferir-contrato-android.py   # confere os DTOs contra o contrato; não compila
+./gradlew assembleDebug                        # gera app/build/outputs/apk/debug/app-debug.apk
+./gradlew installDebug                         # instala no emulador ou aparelho ligado
+./gradlew testDebugUnitTest                    # testes unitários de todos os módulos
+./gradlew :app:testReleaseUnitTest             # testes do app na variante release (exige as duas variáveis abaixo)
+```
+
+O teste de release só roda com `FRILA_SUPABASE_PROD_URL` e `FRILA_SUPABASE_PROD_PUBLISHABLE_KEY` definidas (trava em `android/app/build.gradle.kts`). A CI passa um par de mentira, com endereço `.invalid`, e nunca o par real.
+
+O que foi rodado e o que não foi:
+
+| Comando | Situação |
+|---|---|
+| `python3 scripts/conferir-contrato-android.py` | Rodado em 24/12/2026: 133 DTOs conferidos, sem diferença |
+| `./gradlew assembleDebug` e `./gradlew installDebug` | Não rodados de novo; a prova é a do PR #1491 (`BUILD SUCCESSFUL` num clone limpo; o app abre na tela de entrada) |
+| `./gradlew testDebugUnitTest` e `./gradlew :app:testReleaseUnitTest` | **Não conferidos** nesta máquina. São os que a CI roda (`.github/workflows/android.yml`) em todo PR que toca `android/` |
+
+Sem o endereço e a chave do servidor de desenvolvimento, o app compila e abre, mas não dá para entrar nem criar conta. Os passos para quem acabou de clonar estão no [README da raiz](../../README.md#android).
 
 ## Documentos
 
-| # | Documento | Cobre |
-|---|---|---|
-| 01 | [Arquitetura e Módulos](01-arquitetura-e-modulos.md) | Estrutura multi-módulo Gradle, Clean Architecture + MVI/StateFlow, Koin, isolamento de dependências |
-| 02 | [Tokens e Material 3](02-tokens-material3.md) | Mapeamento de `FrilaCor`/`FrilaEspaco`/`FrilaRaio`/`FrilaTipo`/`FrilaMetrica` para `ColorScheme`/`Typography`/`Shapes` do Compose; alvo mínimo 48dp |
-| 03 | [Contrato e API](03-contrato-e-api.md) | Cliente Ktor + Kotlinx Serialization, DTOs contra `openapi.yaml`, enum `CodigoErroAPI`, gate `contrato-android-confere` |
-| 04 | [Segurança e Sessão](04-seguranca-e-sessao.md) | Android Keystore + `EncryptedSharedPreferences`, regras de bloqueio de exportação (LGPD/RN15), modo demo Play Store |
-| 05 | [Pipeline de CI](05-ci-pipeline.md) | GitHub Actions em `ubuntu-latest`, JDK 17, ktlint, detekt, gate de contrato, orçamento de 3 minutos |
-| 06 | [Dispositivo de Referência](06-dispositivo-referencia.md) | Emulador API 28 (2 GB RAM, 720p), medição de cold start e jank, aviso normativo de emulador vs aparelho real |
+Os documentos 01 a 05 e o do dispositivo de referência nasceram como a especificação do começo do projeto, e alguns foram atualizados depois: o 02 descreve o design system que está no código. Os números de cartão, os prazos e os status que aparecem dentro deles são da época e **não foram conferidos** nesta revisão.
 
-## Escopo do cartão `XTijdYVk` e roteiro de épicos
+| Documento | Cobre |
+|---|---|
+| [01 — Arquitetura e Módulos](01-arquitetura-e-modulos.md) | Módulos Gradle, camadas e injeção de dependência |
+| [02 — Tokens e Material 3](02-tokens-material3.md) | Cores, tipografia, espaços e raios do design system em Compose (`android/core/designsystem`) |
+| [03 — Contrato e API](03-contrato-e-api.md) | Cliente HTTP, DTOs contra o `openapi.yaml` e a conferência de contrato |
+| [04 — Segurança e Sessão](04-seguranca-e-sessao.md) | Onde a sessão fica guardada e o que não pode sair do aparelho |
+| [05 — Pipeline de CI](05-ci-pipeline.md) | O desenho inicial da CI; a CI que vale é o `.github/workflows/android.yml` |
+| [06 — Dispositivo de Referência](06-dispositivo-referencia.md) | Perfil mínimo de prova (Android 9, 2 GB de RAM, tela 720p) e como medir abertura e rolagem |
+| [06 — Anotações de TalkBack](06-anotacoes-talkback-telas.md) | Leitura de tela em Entrada, Cadastro e lista de vagas |
+| [Mapa de paridade com o iOS](PARIDADE-IOS.md) | Tela por tela, o que o Android tem do iPhone (auditoria de 19/11/2026) |
+| [Diagnóstico do `testReleaseUnitTest`](diagnostico-test-release-unit-test.md) | Por que esse teste falhava em módulos Compose (01/11/2026) |
 
-O cartão estabelece os alicerces do projeto Android: arquitetura, domínio, cliente de API e
-segurança. Escopo estrito: **Épicos E1 e E2**.
+## Épicos da especificação inicial
 
-| Épico | Escopo | Esforço | Status |
-|---|---|:---:|:---:|
-| **E1 — Base do Projeto e Módulos** | Subpasta `android/`, estrutura multi-módulo Gradle, CI no GitHub Actions, tokens Material 3 em Compose | 4 dias | Escopo do cartão `XTijdYVk` |
-| **E2 — Domínio, Contrato e Sessão** | Regras puras em `:core:dominio`, DTOs OpenAPI, cliente PostgREST, gate de contrato, armazenamento seguro no Keystore | 5 dias | Escopo do cartão `XTijdYVk` |
-| **E3 — Entrada e Cadastro** | Telas OTP (e-mail + 6 dígitos), modo demo Play Store, cadastro do profissional (RN20) | 6 dias | Cartão seguinte v1.1 |
-| **E4 — Feed de Vagas e Detalhes** | Listagem com distância (Haversine), filtros, detalhe e candidatura | 7 dias | Cartão seguinte v1.1 |
-| **E5 — Push FCM e Background** | Serviço FCM nativo, `vinculo_id`, roteamento de toques | 4 dias | Cartão seguinte v1.1 |
-| **E6 — Homologação e Performance** | Prova em aparelho real (Android 9, 2 GB RAM), auditoria de bateria e TalkBack | 4 dias | Cartão seguinte v1.1 |
+Outros arquivos ainda citam estes nomes: `06-dispositivo-referencia.md` e comentários em `android/`. A lista fica só para a referência não se perder. Não é plano nem status.
 
-Subtotal do cartão `XTijdYVk` (E1+E2): **9 dias úteis** — alicerce técnico e domínio testado na
-CI, sem nenhuma tela de feature ainda implementada.
-
-## Decisões já fechadas por esta documentação
-
-A proposta original (`docs/proposta-android.md` §9) deixava em aberto DI e cliente HTTP. Esta
-documentação os fecha para efeito do alicerce do cartão `XTijdYVk`:
-
-- **Injeção de dependência:** Koin (não Hilt) — ver `01-arquitetura-e-modulos.md` §5.
-- **Cliente HTTP:** Ktor Client (não Retrofit) — ver `03-contrato-e-api.md` §1.
-
-## Decisões ainda em aberto para o Dono
-
-1. **Estrutura de repositório:** monorepo em subpasta `android/` (assumido como referência nesta
-   documentação) vs. repositório dedicado `frila-android`.
-2. **Google Play Console:** cadastro da conta de desenvolvedor institucional e segredos de upload
-   no GitHub Secrets.
+| Épico | O que cobria |
+|---|---|
+| E1 | Base do projeto e módulos |
+| E2 | Domínio, contrato e sessão |
+| E3 | Entrada e cadastro |
+| E4 | Lista de vagas e detalhe |
+| E5 | Push (FCM) e segundo plano |
+| E6 | Homologação e desempenho, com prova em aparelho real |
 
 ## Requisito não funcional de referência (RNF04)
 
-Perfil mínimo de homologação: Android 9.0 (API 28), 2 GB de RAM, tela 720p — sem consumo
-excessivo de memória nem perda de quadros na rolagem. Esse é o alvo de prova de performance do
-Épico E6, não um requisito que os Épicos E1/E2 precisem validar em hardware físico.
+Perfil mínimo de homologação: Android 9.0 (API 28), 2 GB de RAM, tela 720p, sem consumo excessivo de memória nem perda de quadros na rolagem. É o alvo da prova de desempenho do Épico E6. Como medir em emulador: [06 — Dispositivo de Referência](06-dispositivo-referencia.md).
 
-## Preferências locais — cartão 64
+## Decisões de base que valem no código
+
+- **Sem núcleo compartilhado entre plataformas.** O domínio é reescrito em Kotlin (`:core:dominio`), contra o contrato OpenAPI que o iPhone e a web também seguem.
+- **Mesmo repositório.** O Android mora na pasta `android/` deste repositório.
+- **Injeção de dependência:** Koin.
+- **Cliente HTTP:** Ktor Client, com Kotlinx Serialization.
+
+## Preferências locais
 
 `:core:preferencias` fornece `FabricaPreferencias.criar(arquivo, escopo, migracoes)` com a engine real de
 Preferences DataStore e `ReplaceFileCorruptionHandler`: conteúdo corrompido é substituído por
 preferências vazias, e os consumidores aplicam seus padrões na ausência de chaves. Erros de I/O
 não são escondidos. Use uma instância por arquivo privado `.preferences_pb`, um escopo com o
-ciclo de vida apropriado e somente dados não sensíveis; sessão continua no armazenamento seguro.
+ciclo de vida apropriado e somente dados não sensíveis; a sessão continua no armazenamento seguro.
 
-A dependência nova `androidx.datastore:datastore-preferences-core:1.1.1` implementa o pedido do
-cartão sem exigir atualização do Kotlin 2.0.20, do AGP ou de outros módulos. É a variante JVM do
-Preferences DataStore, [documentada pelo Android](https://developer.android.com/jetpack/androidx/releases/datastore).
-O app injeta uma instância por processo, com escopo de I/O encerrado pelo Koin. O adaptador
-Android usa também `androidx.datastore:datastore-preferences:1.1.1` para a
-[migração oficial](https://developer.android.com/reference/androidx/datastore/preferences/SharedPreferencesMigrationKt).
-Migra as três chaves de `preferencias_filtros_vagas` antes da primeira leitura para
-`files/datastore/filtros.preferences_pb`, preserva valores já existentes no DataStore e remove
-as chaves antigas após gravar com sucesso. Leituras/escritas do feed são suspensas; a restauração
-tem prazo de 2 segundos e as gravações respeitam a ordem das interações, sem bloquear a UI.
+- **Dependências:** `androidx.datastore:datastore-preferences-core:1.1.1`, a variante JVM do
+  Preferences DataStore ([documentação do Android](https://developer.android.com/jetpack/androidx/releases/datastore)),
+  e, no adaptador Android, `androidx.datastore:datastore-preferences:1.1.1`, para a
+  [migração oficial](https://developer.android.com/reference/androidx/datastore/preferences/SharedPreferencesMigrationKt).
+- **Filtros de vagas.** O app migra as chaves de `preferencias_filtros_vagas` antes da primeira leitura para
+  `files/datastore/filtros.preferences_pb`. As leituras e escritas do feed são suspensas, e a restauração
+  tem prazo de 2 segundos.
+- **Notificações.** Continuam em `SharedPreferences` (`preferencias_notificacoes`), fora desta migração.
+- **Sessão.** Continua criptografada (`EncryptedSharedPreferences`, em `ArmazenamentoDeSessaoKeystore`, no `:app`) e não faz parte desta migração.
 
-Notificações permanecem em `preferencias_notificacoes`: pendência **depende do #527**, por decisão
-do Orquestrador no N-021, para não colidir com o PR de outra pessoa. Nenhuma mudança em
-`ProcessadorDePush` nem no teste dele. Sessão/biometria continuam criptografadas no armazenamento
-seguro e não fazem parte desta migração. O cartão 64 permanece parcial por causa das notificações.
-
-Prova local (JDK 17): `cd android && ./gradlew :core:preferencias:testDebugUnitTest :feature:vagas:testDebugUnitTest :app:testDebugUnitTest`.
-Os testes usam a engine DataStore com arquivos temporários reais e escopos encerrados entre
-instâncias. `MigracaoPreferenciasTest` exercita SharedPreferences do Robolectric, migração,
-reabertura sem duplicação, persistência/limpeza e corrupção. Nenhum emulador é necessário.
+Prova local (JDK 17), **não conferida** nesta revisão:
+`cd android && ./gradlew :core:preferencias:testDebugUnitTest :feature:vagas:testDebugUnitTest :app:testDebugUnitTest`.
+Os testes usam a engine DataStore com arquivos temporários reais; `MigracaoPreferenciasTest` exercita a migração
+a partir do `SharedPreferences` do Robolectric. Nenhum emulador é necessário.

@@ -13,6 +13,9 @@ import kotlinx.coroutines.CancellationException
 class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
     constructor(cliente: ClienteSupabase) : this({ cliente })
 
+    private val _versaoPresenca = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val versaoPresenca: kotlinx.coroutines.flow.StateFlow<Int> = _versaoPresenca
+
     /** Lido a cada chamada: após `GestorClienteKtor.recriar()` o cliente anterior está fechado. */
     private val cliente: ClienteSupabase get() = provedorDeCliente()
 
@@ -34,6 +37,16 @@ class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
      */
     suspend fun checkoutGravado(turnoId: String): Boolean =
         listarMeusTurnos().any { it.id == turnoId && it.checkoutEm != null }
+
+    /**
+     * O id do turno de pé da conta na vaga [vagaId], ou `null` quando não há turno confirmado.
+     * Vem de `meus_turnos`, e não da candidatura: ela segue `aceita` depois de o turno ser
+     * cancelado, e a chamada direta nem cria uma. Falha de rede ou de leitura lança, como [listarMeusTurnos].
+     */
+    suspend fun turnoConfirmadoNaVaga(vagaId: String): String? =
+        listarMeusTurnos()
+            .firstOrNull { it.vaga.id == vagaId && (it.estado ?: "confirmada") == "confirmada" && it.cancelamento == null }
+            ?.id
 
     /**
      * `POST /rest/v1/rpc/fazer_checkin`. O chamador só manda a distância já calculada no
@@ -61,7 +74,7 @@ class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
             contentType(ContentType.Application.Json)
             setBody(RegistroDePresencaDto(turnoId = turnoId, distanciaM = distanciaMetros, registradoEm = registradoEm))
         }
-        return cliente.corpoOuErro(resposta)
+        return cliente.corpoOuErro<ResultadoRegistroDto>(resposta).also { _versaoPresenca.value++ }
     }
 
     /**

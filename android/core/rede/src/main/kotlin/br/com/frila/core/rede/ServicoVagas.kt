@@ -26,12 +26,28 @@ class ServicoVagas(private val provedorDeCliente: () -> ClienteSupabase) {
      * `GET /rpc/vagas_abertas` (RF05/RF07/RN02). Nunca leva `latitude` nem `longitude`: a posição do aparelho não sai
      * daqui, e o backend ordena pelo `ponto_base` do perfil, como no iOS. `distanciaMaxKm` filtra no servidor; a
      * tela ainda refiltra localmente em `aplicarFiltros()` para resposta imediata ao toque.
+     *
+     * Paginada (contrato: `limite` de 1 a 100, padrão 30; `deslocamento` a partir de 0): uma página de [limite] vagas a
+     * partir da posição [deslocamento] da ordem do servidor. Página com menos de [limite] vagas é a última.
      */
-    suspend fun listarVagasAbertas(distanciaMaxKm: Double? = null): List<VagaAbertaDto> {
+    suspend fun listarVagasAbertas(
+        distanciaMaxKm: Double? = null,
+        limite: Int = TAMANHO_DA_PAGINA_DO_FEED,
+        deslocamento: Int = 0,
+    ): List<VagaAbertaDto> {
+        require(limite in 1..100) { "limite fora de 1..100: $limite" }
+        require(deslocamento >= 0) { "deslocamento negativo: $deslocamento" }
         val resposta = cliente.http.get(cliente.urlRpc("vagas_abertas")) {
             distanciaMaxKm?.let { parameter("distancia_max_km", it) }
+            parameter("limite", limite)
+            parameter("deslocamento", deslocamento)
         }
         return cliente.corpoOuErro(resposta)
+    }
+
+    companion object {
+        /** O tamanho da página do feed, o mesmo do iOS (`tamanhoDaPagina`) e o padrão do contrato. */
+        const val TAMANHO_DA_PAGINA_DO_FEED = 30
     }
 
     /**
@@ -84,6 +100,14 @@ class ServicoVagas(private val provedorDeCliente: () -> ClienteSupabase) {
         }
         return cliente.corpoOuErro(resposta)
     }
+
+    /**
+     * `GET /rest/v1/rpc/valores_para_comparar` (0.2.142): a tabela da convenção coletiva, com todas as funções de uma vez.
+     * Sem parâmetro: a função escolhida e o valor digitado não saem do aparelho. Vazia com o recurso `valor_sugerido`
+     * desligado ou a tabela vencida; `401 nao_autenticado` sem sessão.
+     */
+    suspend fun valoresParaComparar(): List<ValorParaCompararDto> =
+        cliente.corpoOuErro(cliente.http.get(cliente.urlRpc("valores_para_comparar")))
 
     /**
      * `POST /rest/v1/rpc/candidatos_da_vaga` (RF09/RN06/UC04): candidatos pendentes de uma vaga em modo
@@ -156,6 +180,20 @@ class ServicoVagas(private val provedorDeCliente: () -> ClienteSupabase) {
         val resposta = cliente.http.post(cliente.urlRpc("cancelar_vaga")) {
             contentType(ContentType.Application.Json)
             setBody(CancelarVagaDto(vagaId = vagaId, motivo = motivo))
+        }
+        return cliente.corpoOuErro(resposta)
+    }
+
+    /**
+     * `POST /rest/v1/rpc/parar_de_procurar` (0.2.138): fecha os lugares vazios, as candidaturas pendentes e as chamadas abertas. Quem
+     * já aceitou continua, e nenhum lugar reabre depois. Repetir devolve `200` com a hora da primeira vez. Erros esperados:
+     * `409 vaga_encerrada` (cancelada, encerrada ou já terminou), `404 nao_encontrado`, `422 perfil_incompativel` (conta de
+     * profissional), `403 sem_permissao` (`details: conta_suspensa`).
+     */
+    suspend fun pararDeProcurar(vagaId: String): BuscaEncerradaDto {
+        val resposta = cliente.http.post(cliente.urlRpc("parar_de_procurar")) {
+            contentType(ContentType.Application.Json)
+            setBody(PararDeProcurarDto(vagaId = vagaId))
         }
         return cliente.corpoOuErro(resposta)
     }

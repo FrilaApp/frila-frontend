@@ -59,13 +59,13 @@ class DestinoDaContaTest {
     }
 
     @Test
-    fun `profissional sem perfil vai para o feed sem voltar ao cadastro`() = runTest {
+    fun `profissional sem perfil vai para Funcoes e horarios, e nao para o feed nem o cadastro`() = runTest {
         val destino = avaliar(
             conta = { conta("profissional") },
             perfil = { throw erro(CodigoErroAPI.NAO_ENCONTRADO) },
         )
-        assertEquals(DestinoDaConta.Profissional, destino)
-        assertEquals(Rotas.FEED, destino.rota())
+        assertEquals(DestinoDaConta.FuncoesEHorarios, destino)
+        assertEquals(Rotas.CRIAR_PERFIL, destino.rota())
     }
 
     @Test
@@ -283,5 +283,12 @@ class DestinoDaContaTest {
 
         sessao.limparSessao()
         assertEquals(ResultadoDaAbertura.SessaoVencida, avaliador.avaliar())
+    }
+
+    @Test
+    fun `o destino de quem ainda nao tem perfil tambem fica guardado, como no iOS`(@TempDir raiz: File) {
+        DestinoGuardadoEmArquivo(raiz, sessaoDe("conta-a")).salvar(DestinoDaConta.FuncoesEHorarios)
+
+        assertEquals(DestinoDaConta.FuncoesEHorarios, DestinoGuardadoEmArquivo(raiz, sessaoDe("conta-a")).obter())
     }
 }

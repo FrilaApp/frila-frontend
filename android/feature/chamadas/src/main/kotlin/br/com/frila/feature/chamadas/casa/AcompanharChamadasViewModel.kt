@@ -27,7 +27,13 @@ data class EstadoAcompanharChamadas(
     val carregando: Boolean = false,
     /** Cancelar ou publicar em voo: nenhuma outra ação dispara. */
     val acaoEmVoo: Boolean = false,
+    /** Erro de uma ação (cancelar, publicar); a falha de ler a lista é [falhaAoCarregar]. */
     val erro: String? = null,
+    /**
+     * rsojCnB5: a leitura da lista falhou. Com a lista vazia, a tela mostra o erro com "Tentar novamente" (e não "Nenhuma chamada
+     * encontrada"); com a lista já na tela, a mantém e avisa. Limpa na próxima leitura que der certo.
+     */
+    val falhaAoCarregar: String? = null,
     val sucesso: String? = null,
     /** A vaga normal aberta a partir da chamada (`publicar_a_partir_da_chamada`). */
     val vagaPublicadaId: String? = null,
@@ -41,15 +47,7 @@ data class EstadoAcompanharChamadas(
         get() = chamadas.isNotEmpty() && !temChamadaAceita && vagaPublicadaId == null && !acaoEmVoo && !vagaEncerrada &&
             chamadas.all { it.estado in ESTADOS_SEM_ACEITE }
 
-    fun rotuloDoEstado(estado: String): String = when (estado) {
-        "aberta" -> TextosChamadaCasa.STATUS_ABERTA
-        "aceita" -> TextosChamadaCasa.STATUS_ACEITA
-        "recusada" -> TextosChamadaCasa.STATUS_RECUSADA
-        "expirada" -> TextosChamadaCasa.STATUS_EXPIRADA
-        "cancelada" -> TextosChamadaCasa.STATUS_CANCELADA
-        "encerrada" -> TextosChamadaCasa.STATUS_ENCERRADA
-        else -> estado
-    }
+    fun rotuloDoEstado(estado: String): String = rotuloDoEstadoDaChamada(estado)
 
     companion object {
         const val ESTADO_ABERTA = "aberta"
@@ -80,6 +78,17 @@ fun textoDoMotivoDeRecusa(motivo: String): String = when (motivo) {
     else -> TextosChamadaCasa.MOTIVO_OUTRO
 }
 
+/** O rótulo do estado da chamada, o mesmo na lista da casa e na do profissional. */
+internal fun rotuloDoEstadoDaChamada(estado: String): String = when (estado) {
+    "aberta" -> TextosChamadaCasa.STATUS_ABERTA
+    "aceita" -> TextosChamadaCasa.STATUS_ACEITA
+    "recusada" -> TextosChamadaCasa.STATUS_RECUSADA
+    "expirada" -> TextosChamadaCasa.STATUS_EXPIRADA
+    "cancelada" -> TextosChamadaCasa.STATUS_CANCELADA
+    "encerrada" -> TextosChamadaCasa.STATUS_ENCERRADA
+    else -> estado
+}
+
 /**
  * Acompanhar as chamadas de uma vaga direta, cancelar uma aberta e "publicar para todos" (paridade com
  * `AcompanharChamadasViewModel.swift`, CD-RF09).
@@ -100,6 +109,8 @@ class AcompanharChamadasViewModel(
     private val prazoMs: Long = ChamadaDiretaViewModel.PRAZO_PADRAO_MS,
     private val relogio: () -> Instant = Instant::now,
     escopo: CoroutineScope? = null,
+    /** A casa parou de procurar gente para a vaga: não há o que publicar para todos. */
+    private val buscaEncerrada: Boolean = false,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -108,7 +119,7 @@ class AcompanharChamadasViewModel(
     val estado: StateFlow<EstadoAcompanharChamadas> = _estado.asStateFlow()
 
     private var chaveDaPublicacao: String? = null
-    private var encerradaPeloServidor = false
+    private var encerradaPeloServidor = buscaEncerrada
 
     /** Também serve de "tentar novamente". Duas cargas ao mesmo tempo viram uma. */
     fun carregar(): Job {
@@ -124,18 +135,19 @@ class AcompanharChamadasViewModel(
             _estado.update {
                 it.copy(
                     carregando = false,
+                    falhaAoCarregar = null,
                     chamadas = daVaga,
                     vagaEncerrada = encerradaPeloServidor || vagaJaEncerrada(daVaga, relogio()),
                 )
             }
         } catch (erro: TimeoutCancellationException) {
-            _estado.update { it.copy(carregando = false, erro = TextosChamadaCasa.ERRO) }
+            _estado.update { it.copy(carregando = false, falhaAoCarregar = TextosChamadaCasa.ERRO) }
         } catch (erro: CancellationException) {
             throw erro
         } catch (erro: ErroDaApi) {
-            _estado.update { it.copy(carregando = false, erro = mensagemAoCarregar(erro)) }
+            _estado.update { it.copy(carregando = false, falhaAoCarregar = mensagemAoCarregar(erro)) }
         } catch (_: Exception) {
-            _estado.update { it.copy(carregando = false, erro = TextosChamadaCasa.ERRO) }
+            _estado.update { it.copy(carregando = false, falhaAoCarregar = TextosChamadaCasa.ERRO) }
         }
     }
 

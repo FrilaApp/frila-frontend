@@ -8,6 +8,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -159,6 +162,42 @@ class TelaMeusTurnosTest {
                 .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).performClick()
             assertEquals(listOf("e1" to "t1"), denuncias)
         }
+    }
+
+    private fun montarComBloqueados(bloqueados: Set<String>, comDenunciar: Boolean = true) {
+        val viewModel = criarViewModel("[${turnoJson("t1", "confirmada", "Garçom", "Bar do Zé")}]")
+        runBlocking { viewModel.carregar().join() }
+        compose.setContent {
+            FrilaTheme {
+                TelaMeusTurnos(
+                    viewModel = viewModel,
+                    criarCheckinViewModel = { turno -> criarCheckin(turno.turnoId) },
+                    aoDenunciarEstabelecimento = if (comDenunciar) ({ _, _ -> }) else null,
+                    estabelecimentosBloqueados = bloqueados,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `I1PonzKJ - turno de estabelecimento bloqueado diz que o profissional o bloqueou`() {
+        montarComBloqueados(setOf("e1"))
+
+        compose.onNodeWithText(TextosMeusTurnos.VOCE_BLOQUEOU_ESTABELECIMENTO).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `I1PonzKJ - o aviso aparece mesmo sem a acao de denunciar`() {
+        montarComBloqueados(setOf("e1"), comDenunciar = false)
+
+        compose.onNodeWithText(TextosMeusTurnos.VOCE_BLOQUEOU_ESTABELECIMENTO).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `I1PonzKJ - sem bloqueio, ou com outra casa bloqueada, o turno nao diz isso`() {
+        montarComBloqueados(setOf("outra-casa"))
+
+        assertEquals(0, compose.onAllNodesWithText(TextosMeusTurnos.VOCE_BLOQUEOU_ESTABELECIMENTO).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -366,7 +405,8 @@ class TelaMeusTurnosTest {
             compose.onNodeWithText("Faltam menos de 24 horas. Este cancelamento conta como falta na sua taxa de comparecimento.").assertIsDisplayed()
             compose.onNodeWithText("Confirmar cancelamento").assertIsDisplayed()
             compose.onNodeWithText("Voltar").assertIsDisplayed()
-            compose.onNodeWithText("Qual é o motivo?").assertDoesNotExist()
+            compose.onNodeWithText("Qual é o motivo?").assertExists()
+            compose.onNodeWithText("Confirmar cancelamento").assertIsNotEnabled()
         }
     }
 
@@ -461,13 +501,14 @@ class TelaMeusTurnosTest {
             }
 
             val pedido: (aoResponder: (Boolean) -> Unit) -> Unit = { responder -> responder(false) }
+            val checkin = criarCheckin("t1", provedorDeLocalizacao = provedor, engine = engine)
 
             compose.setContent {
                 CompositionLocalProvider(LocalPedidoDePermissaoDeLocalizacao provides pedido) {
                     FrilaTheme {
                         TelaMeusTurnos(
                             viewModel = viewModel,
-                            criarCheckinViewModel = { turno -> remember(turno.turnoId) { criarCheckin(turno.turnoId, provedorDeLocalizacao = provedor, engine = engine) } },
+                            criarCheckinViewModel = { checkin },
                             relogio = { Instant.parse("2026-11-01T20:45:00Z") },
                         )
                     }
@@ -478,6 +519,8 @@ class TelaMeusTurnosTest {
             compose.waitForIdle()
 
             compose.onNodeWithText("Continuar manual").performClick()
+            // O check-in vai à rede em outra thread: a tela parada não quer dizer que ele terminou.
+            compose.waitUntil(5_000) { compose.waitForIdle(); checkin.estado.value.status == StatusCheckin.MANUAL_PENDENTE }
             compose.waitForIdle()
 
             compose.onNodeWithText("Check-in manual, aguardando confirmação do contratante").assertIsDisplayed()
@@ -792,6 +835,23 @@ class TelaMeusTurnosTest {
     }
 
     @Test
+    fun `endereco removido por exclusao de conta aparece em palavras e sem o mapa`() {
+        runBlocking {
+            val json = comPonto(turnoJson("t1", "confirmada", "Garçom", "Bar do Zé")).replace("CLS 405 Bloco C", "[removido por exclusão de conta]")
+            val viewModel = criarViewModel("[$json]")
+            viewModel.carregar().join()
+
+            compose.setContent {
+                FrilaTheme { TelaMeusTurnos(viewModel = viewModel, criarCheckinViewModel = { criarCheckin(it.turnoId) }) }
+            }
+
+            compose.onNodeWithText("Endereço removido, por exclusão de conta").assertExists()
+            compose.onAllNodesWithText("[removido por exclusão de conta]", substring = true).assertCountEquals(0)
+            compose.onAllNodesWithTag(TextosVerNoMapa.TAG).assertCountEquals(0)
+        }
+    }
+
+    @Test
     fun `turno sem o ponto liberado nao oferece o mapa`() {
         runBlocking {
             val viewModel = criarViewModel("[${turnoJson("t1", "confirmada", "Garçom", "Bar do Zé")}]")
@@ -804,5 +864,120 @@ class TelaMeusTurnosTest {
             compose.onNodeWithText("Garçom").assertExists()
             compose.onAllNodesWithTag(TextosVerNoMapa.TAG).assertCountEquals(0)
         }
+    }
+
+    // ---- Item 242: o endereço no cartão, como o iOS (TelaMeusTurnos.swift:52), logo abaixo do horário ----
+
+    @Test
+    fun `o cartao mostra o endereco do turno logo abaixo do horario, mesmo sem o ponto liberado`() {
+        runBlocking {
+            val viewModel = criarViewModel("[${turnoJson("t1", "confirmada", "Garçom", "Bar do Zé")}]")
+            viewModel.carregar().join()
+
+            compose.setContent {
+                FrilaTheme { TelaMeusTurnos(viewModel = viewModel, criarCheckinViewModel = { criarCheckin(it.turnoId) }) }
+            }
+
+            val endereco = compose.onNodeWithTag("local-do-turno-t1", useUnmergedTree = true)
+            endereco.assertTextEquals("CLS 405 Bloco C")
+            val horario = compose.onNodeWithText("01/11 18:00 – 02/11 00:00", useUnmergedTree = true)
+            assertTrue(
+                "o endereço vem depois do horário",
+                endereco.getUnclippedBoundsInRoot().top > horario.getUnclippedBoundsInRoot().top,
+            )
+            // Logo abaixo do horário: antes do valor (uma mutação que o punha depois do valor sobrevivia sem isto).
+            val valor = compose.onNodeWithText("R$\u00A0160,00", useUnmergedTree = true)
+            assertTrue(
+                "o endereço vem antes do valor",
+                endereco.getUnclippedBoundsInRoot().top < valor.getUnclippedBoundsInRoot().top,
+            )
+        }
+    }
+
+    @Test
+    fun `endereco em branco nao ocupa espaco no cartao`() {
+        runBlocking {
+            val semEndereco = turnoJson("t1", "confirmada", "Garçom", "Bar do Zé").replace("\"local\": \"CLS 405 Bloco C\"", "\"local\": \"  \"")
+            assertTrue(semEndereco.contains("\"local\": \"  \""))
+            val viewModel = criarViewModel("[$semEndereco]")
+            viewModel.carregar().join()
+
+            compose.setContent {
+                FrilaTheme { TelaMeusTurnos(viewModel = viewModel, criarCheckinViewModel = { criarCheckin(it.turnoId) }) }
+            }
+
+            compose.onNodeWithText("Garçom").assertExists()
+            compose.onAllNodesWithTag("local-do-turno-t1", useUnmergedTree = true).assertCountEquals(0)
+        }
+    }
+
+    private fun mostrar(json: String, checkin: CheckinViewModel = criarCheckin("t1")): MeusTurnosViewModel {
+        val viewModel = criarViewModel("[$json]")
+        runBlocking { viewModel.carregar().join() }
+        compose.setContent {
+            FrilaTheme {
+                TelaMeusTurnos(viewModel = viewModel, criarCheckinViewModel = { checkin }, relogio = { Instant.parse("2026-11-01T20:45:00Z") })
+            }
+        }
+        compose.waitForIdle()
+        return viewModel
+    }
+
+    @Test
+    fun `com a presenca confirmada, cancelar o turno nao aparece (D41)`() {
+        mostrar(turnoComCheckinJson("t1", "manual", "verificado", checkinConfirmadoEm = "2026-11-01T20:58:00Z"))
+
+        compose.onNodeWithText("Check-in manual confirmado").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
+    }
+
+    @Test
+    fun `depois da saida, cancelar o turno nao aparece (D41)`() {
+        val json = turnoComCheckinJson("t1", "manual", "verificado", checkinConfirmadoEm = "2026-11-01T20:58:00Z")
+            .replace("\"checkout_em\": null", "\"checkout_em\": \"2026-11-01T20:59:00Z\"")
+        mostrar(json)
+
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
+    }
+
+    @Test
+    fun `saida registrada com a presenca pendente tambem tira o cancelar (D41)`() {
+        mostrar(
+            turnoComCheckinJson("t1", "manual", "pendente")
+                .replace("\"checkout_em\": null", "\"checkout_em\": \"2026-11-01T20:59:00Z\""),
+        )
+
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
+    }
+
+    @Test
+    fun `chegada ainda pendente ja tira o cancelar, como no iPhone e na web (D41)`() {
+        mostrar(turnoComCheckinJson("t1", "manual", "pendente"))
+
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sem chegada, cancelar o turno continua (D41)`() {
+        mostrar(turnoComCheckinJson("t1", null, "pendente", checkinEm = null))
+
+        compose.onNodeWithText("Cancelar turno").assertExists()
+    }
+
+    @Test
+    fun `chegada guardada na fila tambem tira o cancelar (D41)`() {
+        val fila = br.com.frila.core.rede.FilaDeAcoes(null)
+        fila.enfileirar(
+            br.com.frila.core.rede.AcaoPendente(br.com.frila.core.rede.TipoAcaoPendente.CHECKIN, "conta", "2026-11-01T20:40:00Z", turnoId = "t1"),
+        )
+        val checkin = CheckinViewModel(
+            turnoId = "t1", coordenadaDaVaga = null,
+            servicoTurnos = ServicoTurnos(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond("") })),
+            provedorDeLocalizacao = provedorDeLocalizacaoFalso, filaDeAcoes = fila, contaAtual = { "conta" },
+        )
+        assertEquals(StatusCheckin.NA_FILA, checkin.estado.value.status)
+        mostrar(turnoComCheckinJson("t1", null, "pendente", checkinEm = null), checkin)
+
+        compose.onNodeWithText("Cancelar turno").assertDoesNotExist()
     }
 }

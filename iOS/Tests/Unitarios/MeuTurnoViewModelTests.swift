@@ -89,7 +89,6 @@ private final class RepositorioTurnosDuble: TurnoRepositorio, @unchecked Sendabl
 }
 
 private final class ApiClienteDuble: ApiClienteEncaminhador, @unchecked Sendable {
-    var onContatoDoTurno: (@Sendable (UUID) async throws -> Contato)?
     var onDetalheDaVaga: (@Sendable (UUID) async throws -> Vaga)?
     var onMeusTurnos: (@Sendable () async throws -> [Turno])?
 
@@ -101,10 +100,6 @@ private final class ApiClienteDuble: ApiClienteEncaminhador, @unchecked Sendable
     override func meusTurnos() async throws -> [Turno] {
         if let onMeusTurnos { return try await onMeusTurnos() }
         return try await base.meusTurnos()
-    }
-    override func contatoDoTurno(id: UUID) async throws -> Contato {
-        if let onContatoDoTurno { return try await onContatoDoTurno(id) }
-        return try await base.contatoDoTurno(id: id)
     }
 
     var onAvisarACaminho: (@Sendable (UUID) async throws -> ResultadoACaminho)?
@@ -118,20 +113,14 @@ private final class ApiClienteDuble: ApiClienteEncaminhador, @unchecked Sendable
 @Suite("Meu turno do profissional (#109): detalhe, Como chegar e modo avião")
 struct MeuTurnoViewModelTests {
 
-    @Test("O app não chama contato_do_turno nem usa o contato que o turno ainda traga de uma versão antiga")
+    @Test("O app não usa o contato que o turno ainda traga de uma versão antiga (a porta nem tem contato_do_turno)")
     func naoChamaContatoDoTurno() async throws {
         let agora = dataReferencia()
         let fim = agora.addingTimeInterval(4 * 3_600)
         let visivelAte = fim.addingTimeInterval(7 * 24 * 3_600)
         let legado = try criarContatoExemplo(visivelAte: visivelAte)
         let turno = try criarTurnoExemplo(inicio: agora, fim: fim, contatoVisivelAte: visivelAte, contato: legado)
-        let api = ApiClienteDuble()
-        api.onContatoDoTurno = { _ in
-            Issue.record("contato_do_turno não deve ser chamado")
-            return legado
-        }
-
-        let vm = MeuTurnoViewModel(turno: turno, api: api, relogio: RelogioSimulado(agora))
+        let vm = MeuTurnoViewModel(turno: turno, api: ApiClienteDuble(), relogio: RelogioSimulado(agora))
         await vm.carregar()
 
         // Nem o nome do contato legado serve de "quem recebe": vale a contraparte.
@@ -526,6 +515,29 @@ struct AvaliacaoLiberaNoHorarioDoProfissionalTests {
         relogio.agora = fim.addingTimeInterval(1_800)
         #expect(vm.podeAvaliar)
         #expect(vm.liberacaoDaAvaliacao == nil)
+    }
+
+    @Test("Turno já terminado da conta de demonstração mostra a avaliação, como em qualquer conta; antes do fim, não")
+    func contaDeDemonstracao() throws {
+        let relogio = RelogioSimulado(agora.addingTimeInterval(2 * 3_600)), api = ApiClienteEmMemoria()
+        let turno = try turno(servidorLibera: true)
+        let presenca = PresencaDoTurnoViewModel(
+            turno: turno, api: api, localizacao: LeitorDeLocalizacaoSimulado(resultado: .failure(.permissaoNegada)), relogio: relogio, isentoDaJanela: true
+        )
+        let vm = MeuTurnoViewModel(turno: turno, api: api, contaID: UUID(), armazenamentoAvaliacoes: ArmazenamentoAvaliacoesEmMemoria(),
+                                   relogio: relogio, presenca: presenca)
+        #expect(vm.podeAvaliar)
+        relogio.agora = agora
+        #expect(!vm.podeAvaliar)
+    }
+
+    @Test("O aviso de espera diz só a hora quando é hoje, e a data quando é outro dia")
+    func avisoComAData() {
+        let fim = agora.addingTimeInterval(2 * 3_600)
+        #expect(TextosDoProfissional.Avaliacao.libera(em: fim, agora: agora) == "A avaliação libera às 07:00")
+        #expect(TextosDoProfissional.Avaliacao.libera(em: fim, agora: agora.addingTimeInterval(-14 * 86_400)) == "A avaliação libera em 15/01/2027 às 07:00")
+        // 23:59 da véspera em São Paulo já é outro dia, embora faltem poucas horas.
+        #expect(TextosDoProfissional.Avaliacao.libera(em: fim, agora: agora.addingTimeInterval(-5 * 3_600 - 60)) == "A avaliação libera em 15/01/2027 às 07:00")
     }
 
     @Test("Um segundo antes do fim ainda espera")

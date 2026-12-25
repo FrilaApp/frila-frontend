@@ -2,6 +2,7 @@ import { RouterContextProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
+import { vagaPublica } from "../app/textos/vaga-publica";
 
 const ambiente = vi.hoisted(() => ({
   env: { SUPABASE_URL: "https://sintetico.supabase.co", SUPABASE_CHAVE_PUBLICAVEL: "sb_publishable_sintetica", VAGA_PUBLICA_NO_INDICE: "0" },
@@ -166,5 +167,12 @@ describe("dados estruturados e vaga removida (5.2)", () => {
     const titulo = metas.find((m) => m.property === "og:title")?.content as string;
     expect(titulo.replace(/\s/g, " ")).toBe("Garçom · R$ 150,00 · Frila");
     expect(metas.some((m) => m.property === "og:description")).toBe(true);
+  });
+
+  it("do endereço, só diz que ele não aparece nesta página, e não promete contato", () => {
+    expect(vagaPublica.enderecoDepois).toBe("O endereço não aparece nesta página.");
+    expect(vagaPublica.enderecoDepois).not.toMatch(/endereço completo antes de se candidatar/i);
+    expect(vagaPublica.enderecoDepois.toLowerCase()).not.toMatch(/contato|telefone|whatsapp/);
+    expect(vagaPublica.enderecoDepois).not.toMatch(/O endereço aparece só para quem for aceito/i);
   });
 });

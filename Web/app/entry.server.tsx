@@ -4,6 +4,7 @@ import type { EntryContext } from "react-router";
 import { ServerRouter } from "react-router";
 
 import { gerarNonce, politicaDeConteudo } from "./servidor/cabecalhos";
+import { appleServicesId } from "./servidor/deste-ambiente";
 
 export const streamTimeout = 5_000;
 
@@ -17,7 +18,8 @@ export default async function handleRequest(
   // No servidor de desenvolvimento a CSP fica de fora (o Vite injeta script e estilo próprios).
   const nonce = gerarNonce();
   if (import.meta.env.PROD) {
-    responseHeaders.set("Content-Security-Policy", politicaDeConteudo(nonce));
+    const envioVaiAApple = appleServicesId() !== null && routerContext.staticHandlerContext.matches.some(({ route }) => route.id === "rotas/conta/dados");
+    responseHeaders.set("Content-Security-Policy", politicaDeConteudo(nonce, { envioVaiAApple }));
   }
   responseHeaders.set("Content-Type", "text/html; charset=utf-8");
 

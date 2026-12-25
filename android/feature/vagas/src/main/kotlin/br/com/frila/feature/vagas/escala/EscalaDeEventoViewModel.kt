@@ -9,8 +9,10 @@ import br.com.frila.core.rede.EventoDaEscalaDto
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.ItemEscalaDto
 import br.com.frila.core.rede.NovaEscalaDto
+import br.com.frila.core.rede.ValorParaCompararDto
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
 import br.com.frila.feature.vagas.publicacao.FUSO_DA_VAGA
+import br.com.frila.feature.vagas.publicacao.LeituraParaComparar
 import br.com.frila.feature.vagas.publicacao.ModoDaVaga
 import br.com.frila.feature.vagas.publicacao.lerCentavos
 import java.time.Duration
@@ -106,6 +108,10 @@ data class EstadoEscalaDeEvento(
     /** RN24: a seleção só existe com o início a mais de 24 horas. */
     fun selecaoDisponivel(item: ItemDaEscala): Boolean = item.inicio.isAfter(agora.plus(ANTECEDENCIA_DA_SELECAO))
 
+    /** Até quando a casa escolhe: 24 h antes do início; `null` fora do modo seleção (iOS `prazoDeEscolha`, como a publicação de uma vaga só). */
+    fun prazoDeEscolha(item: ItemDaEscala): Instant? =
+        if (item.modo == ModoDaVaga.SELECAO && selecaoDisponivel(item)) item.inicio.minus(ANTECEDENCIA_DA_SELECAO) else null
+
     companion object {
         const val MAXIMO_DE_VAGAS = 10
         const val POSICOES_MIN = 1
@@ -136,9 +142,15 @@ class EscalaDeEventoViewModel(
     escopo: CoroutineScope? = null,
     /** A escala pendente de cada casa, acima da tela: ver [GuardaDaEscala]. Sem ela, a pendência some com o view model. */
     private val guarda: GuardaDaEscala? = null,
+    /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
+    lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+
+    /** A tabela da convenção coletiva desta visita, fora do estado do formulário ([LeituraParaComparar]). */
+    val paraComparar = LeituraParaComparar(escopoDeTrabalho, lerValoresParaComparar)
+
     private var proximoId = 0
 
     /** O endereço da casa, onde o evento acontece (vem do cadastro; a tela só o mostra). */
@@ -221,12 +233,24 @@ class EscalaDeEventoViewModel(
 
     fun editarNome(texto: String) = editar { copy(nome = texto, errosDoEvento = errosDoEvento - CampoDoEvento.NOME) }
 
-    /** Mudar o dia do evento leva o início e o fim de todas as vagas junto, pelo mesmo número de dias. */
+    /**
+     * Mudar o dia do evento leva o início e o fim de todas as vagas junto, pelo mesmo número de dias. A vaga em seleção que, no dia
+     * novo, deixou de ter as 24 h de antecedência (RN24) volta para urgência, como no iOS (`deslocarVagas`): senão ela ficaria em
+     * seleção com o chip desabilitado e só o Publicar mostraria o erro.
+     */
     fun editarData(nova: LocalDate) = editar {
         val dias = ChronoUnit.DAYS.between(data, nova)
+        val agoraDoCalculo = relogio()
         copy(
             data = nova,
-            itens = itens.map { it.copy(inicio = it.inicio.somarDias(dias), fim = it.fim.somarDias(dias)) },
+            itens = itens.map { item ->
+                val movido = item.copy(inicio = item.inicio.somarDias(dias), fim = item.fim.somarDias(dias))
+                if (movido.modo == ModoDaVaga.SELECAO && !movido.inicio.isAfter(agoraDoCalculo.plus(EstadoEscalaDeEvento.ANTECEDENCIA_DA_SELECAO))) {
+                    movido.copy(modo = ModoDaVaga.URGENCIA)
+                } else {
+                    movido
+                }
+            },
             errosDoEvento = errosDoEvento - CampoDoEvento.DATA,
             errosDosItens = errosDosItens.mapValues { (_, erros) -> erros - CampoDoItem.INICIO - CampoDoItem.MODO },
         )

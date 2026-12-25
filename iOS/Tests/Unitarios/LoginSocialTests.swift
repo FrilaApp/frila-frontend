@@ -212,6 +212,106 @@ struct LoginSocialTests {
         #expect(vm.erro == nil)
     }
 
+    @Test("O nome que a Apple entrega preenche o cadastro da mesma conta, sem refazer o pedido")
+    @MainActor
+    func nomeDaApplePreencheOCadastro() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        let email = "abc@privaterelay.appleid.com"
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: email))
+        let ui = ProvedorSocialDublê()
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: email) == "Ana")
+        #expect(vm.nomeSugerido(para: "outra@exemplo.com") == nil, "o nome não passa para outra conta")
+        #expect(CadastroViewModel(api: api, email: email, nomeSugerido: vm.nomeSugerido(para: email)).nome == "Ana")
+
+        // Na segunda autorização a Apple não manda o nome: o recebido continua.
+        ui.resultadoApple = .success(CredencialAppleNativa(idToken: "id-token-apple-sintetico", email: nil, nome: nil))
+        _ = await vm.entrarComApple()
+        #expect(vm.nomeSugerido(para: email) == "Ana")
+    }
+
+    @Test("Sem e-mail dos dois lados, o nome da Apple não é sugerido")
+    @MainActor
+    func nomeDaAppleSemEmailNaoESugerido() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: nil))
+        let ui = ProvedorSocialDublê()
+        ui.resultadoApple = .success(CredencialAppleNativa(idToken: "id-token-apple-sintetico", email: nil, nome: "Ana"))
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: "") == nil)
+        #expect(vm.nomeSugerido(para: "  ") == nil)
+        #expect(vm.nomeSugerido(para: "ana@exemplo.com") == nil)
+    }
+
+    @Test("Com e-mail guardado, pedir o nome sem e-mail não devolve nada")
+    @MainActor
+    func nomeDaApplePedidoSemEmail() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: "ana@exemplo.com"))
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ProvedorSocialDublê())
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: "") == nil)
+        #expect(vm.nomeSugerido(para: "ana@exemplo.com") == "Ana")
+    }
+
+    @Test("Maiúsculas e minúsculas no e-mail não separam a mesma conta")
+    @MainActor
+    func nomeDaAppleIgnoraACaixaDoEmail() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: "Ana@Exemplo.com"))
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ProvedorSocialDublê())
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: "ana@exemplo.com") == "Ana")
+        #expect(vm.nomeSugerido(para: "ANA@EXEMPLO.COM") == "Ana")
+    }
+
+    @Test("Outra conta, logo depois, não recebe o nome da anterior", arguments: ["bia@exemplo.com", nil])
+    @MainActor
+    func nomeDaAppleNaoPassaParaAContaSeguinte(emailSeguinte: String?) async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: "ana@exemplo.com"))
+        let ui = ProvedorSocialDublê()
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
+        _ = await vm.entrarComApple()
+        #expect(vm.nomeSugerido(para: "ana@exemplo.com") == "Ana")
+
+        // A segunda conta já autorizou o app antes: a Apple não manda o nome dela.
+        api.resultadoApple = .success(ResultadoEntradaSocial(provedor: .apple, email: emailSeguinte))
+        ui.resultadoApple = .success(CredencialAppleNativa(idToken: "id-token-apple-sintetico", email: nil, nome: nil))
+        let destino = await vm.entrarComApple()
+
+        guard case let .cadastro(email) = destino else {
+            Issue.record("a segunda conta deveria ir ao cadastro: \(String(describing: destino))")
+            return
+        }
+        #expect(vm.nomeSugerido(para: email) == nil)
+        #expect(CadastroViewModel(api: api, email: email, nomeSugerido: vm.nomeSugerido(para: email)).nome.isEmpty)
+    }
+
+    @Test("Sem nome da Apple, o cadastro abre com o campo vazio")
+    @MainActor
+    func semNomeDaAppleOCampoAbreVazio() async {
+        let api = ApiSocialDublê(cenario: .primeiroAcesso)
+        let ui = ProvedorSocialDublê()
+        ui.resultadoApple = .success(CredencialAppleNativa(idToken: "id-token-apple-sintetico", email: "a@b.com", nome: nil))
+        let vm = EntradaComSenhaViewModel(api: api, provedorSocial: ui)
+
+        _ = await vm.entrarComApple()
+
+        #expect(vm.nomeSugerido(para: "a@b.com") == nil)
+        #expect(CadastroViewModel(api: api, email: "a@b.com").nome.isEmpty)
+    }
+
     @Test("Google usa iniciar_pkce + pkce via autenticar-social com correlação tx")
     @MainActor
     func entrarComGooglePKCESucesso() async {
@@ -557,6 +657,20 @@ struct LoginSocialTests {
         callbacksWeb[2](URL(string: "frila-auth://auth/callback?code=novo-ok-1234&tx=abc")!, nil)
         let urlRetornada = try await tarefaWebOk.value
         #expect(urlRetornada.absoluteString == "frila-auth://auth/callback?code=novo-ok-1234&tx=abc")
+    }
+
+    @Test("Chave de Release FRILA_LOGIN_SOCIAL_RELEASE nasce desligada por padrão e exige valor explícito")
+    func chaveReleaseLoginSocialDesligadaPorPadrao() {
+        #expect(!SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: [:]))
+        #expect(!SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: ["FRILA_LOGIN_SOCIAL_RELEASE": "NO"]))
+        #expect(!SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: ["FRILA_LOGIN_SOCIAL_RELEASE": "false"]))
+        #expect(!SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: ["FRILA_LOGIN_SOCIAL_RELEASE": "$(FRILA_LOGIN_SOCIAL_RELEASE)"]))
+        #expect(SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: ["FRILA_LOGIN_SOCIAL_RELEASE": "YES"]))
+        #expect(SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: ["FRILA_LOGIN_SOCIAL_RELEASE": "true"]))
+        #expect(SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: ["FRILA_LOGIN_SOCIAL_RELEASE": "1"]))
+
+        #expect(!SupabaseApiCliente.suportaLoginSocial(infoDictionary: [:], environment: [:]))
+        #expect(SupabaseApiCliente.suportaLoginSocial(infoDictionary: [:], environment: ["FRILA_LOGIN_SOCIAL_DEV": "1"]))
     }
 
     private static func fakeJwt(email: String) -> String {

@@ -1,7 +1,8 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
-import { cancelarChamada, type FalhaNaChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
+import { lerPainel, vagasParaATela } from "../../servidor/contratante/painel";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarChamadas } from "../../servidor/profissional/chamadas";
@@ -30,9 +31,23 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const casa = leitura.estado === "ok" ? escolherCasa(leitura.casas, busca.get("casa")) : null;
   if (!casa) throw redirect("/painel");
 
-  const chamadas = await listarChamadas(api, busca.get("cursor"));
+  const agora = new Date();
+  const [chamadas, painel, abertas] = await Promise.all([listarChamadas(api, busca.get("cursor")), lerPainel(api, casa.id, agora), lerAbertas(api)]);
   const aviso = busca.get("cancelada") === "1" ? t.cancelada : busca.get("publicada") === "1" ? t.publicada : null;
   if (chamadas.estado !== "ok") return { casa: { id: casa.id, nome: casa.nome }, estado: "indisponivel" as const, itens: [], proximoCursor: null, aviso };
+  // A chamada não diz se a vaga dela ainda está sem ninguém: quem sabe é o painel. Sem ele, vale o estado da chamada, e a
+  // busca confere a vaga de novo antes de deixar chamar.
+  const semNinguem = painel.estado === "ok" ? new Set(vagasParaATela(painel.painel).filter((vaga) => vaga.soPorChamada).map((vaga) => vaga.id)) : null;
+  // Quem parou de procurar não publica de novo a mesma vaga por aqui.
+  const parou = new Set(painel.estado === "ok" ? vagasParaATela(painel.painel).filter((vaga) => vaga.buscaEncerrada).map((vaga) => vaga.id) : []);
+  const jaOferecidas = new Set<string>();
+  const conhecidas = juntarChamadas(abertas, chamadas.itens);
+  const cheia = (vagaId: string) => conhecidas.filter((chamada) => chamada.vaga_id === vagaId && chamada.estado === "aberta").length >= CHAMADAS_ABERTAS_POR_VAGA;
+  const podeChamarOutra = ({ vaga_id, estado, inicio_em }: (typeof chamadas.itens)[number]) => {
+    const pode = !jaOferecidas.has(vaga_id) && !cheia(vaga_id) && !parou.has(vaga_id) && aindaPodeChamar(inicio_em, agora) && (semNinguem ? semNinguem.has(vaga_id) : PODE_PUBLICAR.has(estado));
+    if (pode) jaOferecidas.add(vaga_id);
+    return pode;
+  };
   // A leitura traz as chamadas de todas as casas da conta: a tela mostra as desta.
   const itens = chamadas.itens
     .filter((chamada) => chamada.estabelecimento_id === casa.id)
@@ -47,7 +62,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       respondaAte: chamada.estado === "aberta" ? preencher(t.respondaAte, { quando: instante.format(new Date(chamada.expira_em)) }) : null,
       motivo: chamada.estado === "recusada" && chamada.motivo_recusa ? preencher(t.motivo, { motivo: t.motivos[chamada.motivo_recusa] }) : null,
       podeCancelar: chamada.estado === "aberta",
-      podePublicar: PODE_PUBLICAR.has(chamada.estado),
+      podePublicar: PODE_PUBLICAR.has(chamada.estado) && !parou.has(chamada.vaga_id),
+      podeChamarOutra: podeChamarOutra(chamada),
       // Uma chave por vaga nesta tela; o servidor também devolve a mesma vaga nova pela vaga direta.
       chave: crypto.randomUUID(),
     }));
@@ -135,6 +151,15 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
                 </button>
               </Form>
             ) : null}
+            {item.podeChamarOutra ? (
+              <Link
+                to={`/casa/busca?casa=${casa.id}&vaga=${item.vagaId}`}
+                aria-label={preencher(t.chamarOutraPara, { vaga: `${item.funcao}, ${item.periodo}` })}
+                className={classeDoLink}
+              >
+                {t.chamarOutra}
+              </Link>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -144,8 +169,9 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
           {t.verMais}
         </Link>
       ) : null}
+      {/* Daqui nasce uma vaga nova: por isso não se chama "Chamar outra pessoa". */}
       <Link to={`/casa/busca?casa=${casa.id}`} className={classeDoLink}>
-        {t.chamarOutra}
+        {textos.contratanteBusca.abrir}
       </Link>
     </main>
   );

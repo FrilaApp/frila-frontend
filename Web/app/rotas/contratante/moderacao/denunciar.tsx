@@ -1,7 +1,11 @@
-import { apiDoUsuario } from "../../../servidor/deste-ambiente";
+import type { Api } from "../../../servidor/api";
+import { caminhoDeVolta } from "../../../servidor/contratante/perfil-profissional";
+import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
+import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
 import { exigirSessao } from "../../../servidor/guarda";
+import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
 import { textos } from "../../../textos/pt-BR";
-import { agirNaDenuncia, carregarDenuncia, TelaDeDenuncia } from "../../moderacao";
+import { agirNaDenuncia, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../../moderacao";
 import type { Route } from "./+types/denunciar";
 
 const t = textos.contratanteModeracao;
@@ -10,19 +14,41 @@ export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
-/** A casa denuncia ou bloqueia o profissional do turno (3.18). O bloqueio vale para toda a casa. */
-export function loader({ context, request }: Route.LoaderArgs) {
-  exigirSessao(context);
-  const casa = new URL(request.url).searchParams.get("casa") ?? "";
-  return { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null };
+/**
+ * O bloqueio vale para todas as casas de quem bloqueia: procura o turno em todas, e não só na do endereço. Sem conseguir
+ * ler alguma, a tela abre com o aviso geral.
+ */
+async function turnosNasCasas(api: Api | null, alvo: string): Promise<LeituraDosMarcados> {
+  const leitura = await listarMinhasCasas(api);
+  if (leitura.estado !== "ok") return { turnos: [], completa: false };
+  const porCasa = await Promise.all(
+    leitura.casas.map(async (casa) => {
+      const turnos = await listarTurnosDaCasa(api, casa.id);
+      if (turnos.estado !== "ok") return null;
+      return turnosDePeCom(turnos.turnos, alvo, ({ id }, daPraCancelar) => `/casa/turnos/${id}?casa=${casa.id}${daPraCancelar ? "#cancelar" : ""}`).map((achado) => ({ ...achado, casa: casa.nome }));
+    }),
+  );
+  return { turnos: porCasa.flatMap((turnos) => turnos ?? []).sort((a, b) => a.inicioEm.localeCompare(b.inicioEm)), completa: !porCasa.includes(null) };
+}
+
+/** A casa denuncia ou bloqueia o profissional, pelo turno (3.18), pela busca ou pelo perfil. O bloqueio vale para toda a casa. */
+export async function loader({ context, request }: Route.LoaderArgs) {
+  const api = apiDoUsuario(exigirSessao(context));
+  const parametros = new URL(request.url).searchParams;
+  const casa = parametros.get("casa") ?? "";
+  const volta = parametros.get("volta");
+  const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
+  return { ...dados, marcados: dados.alvo && avisoDoBloqueioLigado() ? await semAtrasar(turnosNasCasas(api, dados.alvo)) : SEM_AVISO };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  return agirNaDenuncia(apiDoUsuario(sessao), await request.formData(), "profissional");
+  return agirNaDenuncia(apiDoUsuario(sessao), request, "profissional");
 }
 
 export default function DenunciarProfissional({ loaderData, actionData }: Route.ComponentProps) {
+  const { volta } = loaderData;
   const casa = loaderData.casa ? `?casa=${loaderData.casa}` : "";
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={t} bloqueadosEm={`/casa/bloqueados${casa}`} voltarPara={`/casa/turnos${casa}`} />;
+  const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/casa/denunciar", loaderData.alvo, loaderData.casa) : null;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={volta ? { ...t, voltar: textos.contratantePerfil.voltar } : t} bloqueadosEm={`/casa/bloqueados${casa}`} turnosEm={`/casa/turnos${casa}`} voltarPara={volta ?? `/casa/turnos${casa}`} bloquearEm={bloquearEm} />;
 }

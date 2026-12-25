@@ -21,7 +21,9 @@ import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.SegurancaOAuthSocial
 import br.com.frila.core.notificacoes.CaixaDoAvisoDoToque
 import br.com.frila.core.notificacoes.RegistradorDeDispositivo
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -53,11 +55,17 @@ internal fun abrirNavegadorLoginSocial(contexto: Context, url: String): Boolean 
 /** `FragmentActivity` (não `ComponentActivity`) porque `BiometricPrompt` exige um host com `FragmentManager` (RN15). */
 class MainActivity : FragmentActivity() {
     private val callbackOAuthSocial = MutableStateFlow<String?>(null)
+    private val linkComAppAberto = MutableStateFlow<Uri?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extrairCallbackOAuthSocialDoIntent(intent)?.let { callbackOAuthSocial.value = it }
+        val callback = extrairCallbackOAuthSocialDoIntent(intent)
+        if (callback != null) {
+            callbackOAuthSocial.value = callback
+        } else if (intent.action == Intent.ACTION_VIEW) {
+            intent.data?.takeIf { it.scheme == "frila" }?.let { linkComAppAberto.value = it }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +74,8 @@ class MainActivity : FragmentActivity() {
         // O app desenha de borda a borda em todas as versões (no Android 15+ já é obrigatório): as telas recuam para as
         // barras do sistema e o rodapé ancorado sobe com o teclado. Sem isto, no Android 14 ou menos o teclado cobria o botão.
         enableEdgeToEdge()
+        // Sem miniatura da tela no seletor de apps (Android 13+; abaixo disso, nada: ver CortinaDosRecentes).
+        esconderMiniaturaNosRecentes(this)
         // A abertura animada toca só na abertura a frio do processo (ver PoliticaDaAbertura) e cobre o app SEM segurá-lo:
         // a configuração do app, o registro do push e a primeira tela carregam por baixo desde o primeiro quadro.
         val inicioDaActivity = SystemClock.elapsedRealtime()
@@ -90,16 +100,16 @@ class MainActivity : FragmentActivity() {
                 LaunchedEffect(cliente) {
                     if (cliente != null) {
                         val cache = CacheDeConfiguracaoDoAppPreferencias(applicationContext)
-                        try {
-                            carregarConfiguracaoNaAbertura(
-                                cache = cache,
-                                versaoApp = BuildConfig.VERSION_NAME,
-                                aoAplicar = { estadoConfig = it },
-                                aoLiberarAbertura = { verificando = false },
-                            ) { consultarConfiguracaoDoApp(cliente) }
-                        } finally {
-                            registrarAbertura("configuração do app resolvida", inicioDaActivity, aberturaCobrindo.get())
-                        }
+                        carregarConfiguracaoNaAbertura(
+                            cache = cache,
+                            versaoApp = BuildConfig.VERSION_NAME,
+                            aoAplicar = { estadoConfig = it },
+                            aoLiberarAbertura = { verificando = false },
+                            aoTerminarAbertura = {
+                                registrarAbertura("configuração do app resolvida", inicioDaActivity, aberturaCobrindo.get())
+                            },
+                            esperarAppNaTela = { lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) } },
+                        ) { consultarConfiguracaoDoApp(cliente) }
                     } else {
                         verificando = false
                     }
@@ -145,6 +155,8 @@ class MainActivity : FragmentActivity() {
                             // O toque num push chega pela entrada não exportada, nunca pelo Intent desta activity.
                             avisoDoToque = avisosDoToque,
                             aoConsumirAvisoDoToque = CaixaDoAvisoDoToque::consumir,
+                            linkComAppAberto = linkComAppAberto,
+                            aoConsumirLinkComAppAberto = { linkComAppAberto.value = null },
                             aoPronto = {
                                 MedidorDeColdStart.marcarInterfacePronta(this@MainActivity)
                                 registrarAbertura("interface do app pronta", inicioDaActivity, aberturaCobrindo.get())

@@ -10,7 +10,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** Usa o sujeito estável apenas como namespace do cache, nunca para autenticar. */
-internal fun arquivoCacheVagas(diretorioPrivado: File, sessao: Sessao?): File? {
+internal fun arquivoCacheVagas(diretorioPrivado: File, sessao: Sessao?): File? =
+    arquivoCacheDaConta(diretorioPrivado, "vagas", sessao)
+
+/** Mesmo namespace por conta de [arquivoCacheVagas], para o cache offline de Meus Turnos (T-008). */
+internal fun arquivoCacheTurnos(diretorioPrivado: File, sessao: Sessao?): File? =
+    arquivoCacheDaConta(diretorioPrivado, "turnos", sessao)
+
+private fun arquivoCacheDaConta(diretorioPrivado: File, pasta: String, sessao: Sessao?): File? {
     val identidade = try {
         val corpo = sessao?.accessToken?.split('.')?.takeIf { it.size == 3 }?.get(1) ?: return null
         val sujeito = Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(corpo)))
@@ -21,5 +28,5 @@ internal fun arquivoCacheVagas(diretorioPrivado: File, sessao: Sessao?): File? {
     }
     val resumo = MessageDigest.getInstance("SHA-256").digest(identidade.toByteArray())
         .joinToString("") { "%02x".format(it) }
-    return File(diretorioPrivado, "vagas/$resumo.json")
+    return File(diretorioPrivado, "$pasta/$resumo.json")
 }

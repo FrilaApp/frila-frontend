@@ -36,7 +36,7 @@ export type ResultadoAutenticarSenha =
       descartarDeviceToken: boolean;
       reenviarEmSegundos?: number;
     }
-  | { ok: false; motivo: "credenciais_invalidas" | "limite" | "indisponivel" };
+  | { ok: false; motivo: "credenciais_invalidas" | "documento_invalido" | "limite" | "indisponivel" };
 
 export type FalhaConfirmarDispositivo =
   | "codigo_invalido"
@@ -91,9 +91,20 @@ function ehSessaoValida(valor: unknown): valor is Sessao {
   );
 }
 
+/**
+ * O 429 do Auth serve a limites diferentes. Só o de 1 código por minuto prova que este e-mail acabou de receber um, e só a
+ * frase o distingue do limite geral de e-mails: os dois têm o mesmo `error_code`. Devolve quantos segundos faltam.
+ */
+function esperaDoCodigoJaEnviado(erro: unknown): number | undefined {
+  const { error_code, msg } = (erro && typeof erro === "object" ? erro : {}) as { error_code?: unknown; msg?: unknown };
+  if (error_code !== "over_email_send_rate_limit" || typeof msg !== "string") return undefined;
+  const segundos = /only request this after (\d{1,4}) seconds?/i.exec(msg)?.[1];
+  return segundos === undefined ? undefined : Math.max(1, Number(segundos));
+}
+
 export function criarAuth(
   ambiente: AmbienteDoSupabase,
-  opcoes: { fetch?: typeof fetch; prazoMs?: number; chavesIp?: ChavesDoIp } = {},
+  opcoes: { fetch?: typeof fetch; prazoMs?: number; documentoLigado?: boolean; chavesIp?: ChavesDoIp } = {},
 ) {
   const cabecalhos = { apikey: ambiente.chavePublicavel, Authorization: `Bearer ${ambiente.chavePublicavel}` };
   const buscar = opcoes.fetch ?? fetch;
@@ -130,40 +141,88 @@ export function criarAuth(
         await resposta.body?.cancel();
         return { ok: true, enviado: true };
       }
-      if (resposta.status === 429) {
-        await resposta.body?.cancel();
-        return { ok: false, motivo: "limite" };
-      }
-      // 422 (Signups not allowed for otp) ou 400/403/404: o usuário não existe ou é social-only
-      if (resposta.status >= 400 && resposta.status < 500) {
-        await resposta.body?.cancel();
-        return { ok: true, enviado: false };
-      }
-      await resposta.body?.cancel();
-      return { ok: false, motivo: "indisponivel" };
+      const corpo = (await resposta.json().catch(() => null)) as { error_code?: unknown } | null;
+      // Sem código do Auth no corpo, quem respondeu foi uma barreira antes dele.
+      const antesDoAuth = corpo?.error_code === undefined;
+      if (corpo?.error_code === "over_request_rate_limit" || (antesDoAuth && resposta.status === 429)) return { ok: false, motivo: "limite" };
+      if (antesDoAuth && resposta.status >= 500) return { ok: false, motivo: "indisponivel" };
+      return { ok: true, enviado: false };
     } catch {
       return { ok: false, motivo: "indisponivel" };
     }
   };
 
+  /** A conclusão é a mesma nos dois fluxos (`pkce` e `id_token`): só muda a prova que vai no corpo. */
+  async function concluirSocial(
+    provedor: "apple" | "google",
+    visitante: string | null | undefined,
+    prova: Record<string, string>,
+  ): Promise<ResultadoTrocaPkce> {
+    try {
+      const headers = await cabecalhosComIp(
+        { ...cabecalhos, "Content-Type": "application/json" },
+        { visitante },
+      );
+      const resposta = await buscar(`${ambiente.url}/functions/v1/autenticar-social`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          provedor,
+          plataforma: "web",
+          ...prova,
+        }),
+        signal: prazo(),
+      });
+      const corpo = (await resposta.json().catch(() => null)) as Record<string, unknown> | null;
+      if (resposta.ok) {
+        if (!ehSessaoValida(corpo?.sessao)) return { ok: false, motivo: "indisponivel" };
+        return {
+          ok: true,
+          sessao: corpo.sessao,
+          precisaDefinirSenha: corpo?.precisa_definir_senha === true,
+        };
+      }
+      if (resposta.status === 429) return { ok: false, motivo: "limite" };
+      const codigoErro = String(corpo?.code ?? corpo?.error_code ?? "").toLowerCase();
+      if (resposta.status === 409 && codigoErro === "conflito_identidade") {
+        return { ok: false, motivo: "conflito_identidade" };
+      }
+      if (resposta.status === 403 || resposta.status >= 500) {
+        return { ok: false, motivo: "indisponivel" };
+      }
+      if (resposta.status >= 400 && resposta.status < 500) {
+        return { ok: false, motivo: `${provedor}_recusado` };
+      }
+      return { ok: false, motivo: "indisponivel" };
+    } catch {
+      return { ok: false, motivo: "indisponivel" };
+    }
+  }
+
   return {
-    /** Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). */
+    documentoLigado: opcoes.documentoLigado === true,
+    /**
+     * Pede o código por e-mail. Por padrão permite criar o usuário (cadastro com OTP). `jaEnviado`: o limite veio porque
+     * este e-mail recebeu um código há menos de 1 minuto; o número é quanto falta para poder pedir outro.
+     */
     async pedirCodigo(
       email: string,
       opcoesCodigo: { criarUsuario?: boolean } = {},
-    ): Promise<{ ok: true } | { ok: false; motivo: "limite" | "indisponivel" }> {
+    ): Promise<{ ok: true } | { ok: false; motivo: "limite" | "indisponivel"; jaEnviado?: number }> {
       try {
         if (opcoesCodigo.criarUsuario === false) {
           const recuperacao = await pedirCodigoRecuperacao(email);
           if (recuperacao.ok) return { ok: true };
           return { ok: false, motivo: recuperacao.motivo };
         }
-        const { response } = await auth.POST("/otp", {
+        const { response, error } = await auth.POST("/otp", {
           body: { email, create_user: opcoesCodigo.criarUsuario ?? true } as { email: string },
           signal: prazo(),
         });
         if (response.ok) return { ok: true };
-        return { ok: false, motivo: response.status === 429 ? "limite" : "indisponivel" };
+        if (response.status !== 429) return { ok: false, motivo: "indisponivel" };
+        const jaEnviado = esperaDoCodigoJaEnviado(error);
+        return { ok: false, motivo: "limite", ...(jaEnviado !== undefined ? { jaEnviado } : {}) };
       } catch {
         return { ok: false, motivo: "indisponivel" };
       }
@@ -173,7 +232,7 @@ export function criarAuth(
      * Solicitação de OTP exclusiva para recuperação/migração de conta existente (create_user: false).
      * Nunca cria usuário novo no Supabase Auth.
      * Retorna { ok: true, enviado: true } se a conta existe e o código foi enviado.
-     * Retorna { ok: true, enviado: false } se a identidade não existe ou é social-only (resposta neutra anti-enumeração).
+     * Retorna { ok: true, enviado: false } nas demais recusas (resposta neutra).
      */
     pedirCodigoRecuperacao,
 
@@ -215,11 +274,15 @@ export function criarAuth(
      * via Edge Function `POST /functions/v1/autenticar-senha` (contrato 0.2.112 + B-116 `anon`).
      */
     async autenticarSenha(params: {
-      email: string;
+      email?: string;
+      identificador?: string;
       senha: string;
       deviceToken?: string | null;
       visitante?: string | null;
     }): Promise<ResultadoAutenticarSenha> {
+      if (params.identificador !== undefined && (!opcoes.documentoLigado || params.email !== undefined)) {
+        return { ok: false, motivo: "credenciais_invalidas" };
+      }
       try {
         const headers = await cabecalhosComIp(
           { ...cabecalhos, "Content-Type": "application/json" },
@@ -229,7 +292,7 @@ export function criarAuth(
           method: "POST",
           headers,
           body: JSON.stringify({
-            email: params.email,
+            ...(params.identificador !== undefined ? { identificador: params.identificador } : { email: params.email }),
             senha: params.senha,
             plataforma: "web",
             device_token: params.deviceToken ?? null,
@@ -263,7 +326,8 @@ export function criarAuth(
           }
           return { ok: false, motivo: "indisponivel" };
         }
-        await resposta.body?.cancel();
+        const erro = await resposta.json().catch(() => null) as { code?: string } | null;
+        if (params.identificador !== undefined && resposta.status === 422 && erro?.code === "documento_invalido") return { ok: false, motivo: "documento_invalido" };
         if (resposta.status === 429) return { ok: false, motivo: "limite" };
         if (resposta.status === 401) return { ok: false, motivo: "credenciais_invalidas" };
         return { ok: false, motivo: "indisponivel" };
@@ -562,13 +626,40 @@ export function criarAuth(
           headers: { apikey: ambiente.chavePublicavel, Authorization: `Bearer ${acesso}` },
           signal: prazo(),
         });
-        await resposta.body?.cancel();
-        if (resposta.ok) return { ok: true };
         // 401 e 403 (token ruim, sessão encerrada) e 404 (usuário apagado): não há sessão. O resto é falha do Auth.
         const recusada = resposta.status === 401 || resposta.status === 403 || resposta.status === 404;
-        return { ok: false, motivo: recusada ? "recusada" : "indisponivel" };
+        if (!recusada) {
+          await resposta.body?.cancel();
+          return resposta.ok ? { ok: true } : { ok: false, motivo: "indisponivel" };
+        }
+        // O Auth separa a sessão encerrada (`session_not_found`) da conta que não existe mais (`user_not_found`).
+        const corpo = (await resposta.json().catch(() => null)) as { error_code?: unknown; code?: unknown } | null;
+        const contaApagada = corpo?.error_code === "user_not_found" || corpo?.code === "user_not_found";
+        return contaApagada ? { ok: false, motivo: "recusada", contaApagada } : { ok: false, motivo: "recusada" };
       } catch {
         return { ok: false, motivo: "indisponivel" };
+      }
+    },
+
+    /**
+     * A conta tem "Entrar com a Apple"? Lê `identities` de GET /auth/v1/user, o mesmo que o `excluir-conta` confere.
+     * `null`: não deu para saber.
+     */
+    async temIdentidadeApple(acesso: string): Promise<boolean | null> {
+      try {
+        const resposta = await buscar(`${ambiente.url}/auth/v1/user`, {
+          headers: { apikey: ambiente.chavePublicavel, Authorization: `Bearer ${acesso}` },
+          signal: prazo(),
+        });
+        if (!resposta.ok) {
+          await resposta.body?.cancel();
+          return null;
+        }
+        const usuario = (await resposta.json()) as { identities?: unknown };
+        const identidades = Array.isArray(usuario.identities) ? (usuario.identities as ({ provider?: unknown } | null)[]) : [];
+        return identidades.some((identidade) => identidade?.provider === "apple");
+      } catch {
+        return null;
       }
     },
 
@@ -638,55 +729,32 @@ export function criarAuth(
      * garantindo verificação da transação server-side, gravação em `privado.sessoes_verificadas` e JWT renovado.
      * Nunca registra código, verifier ou tokens.
      */
-    async concluirLoginSocialPkce(params: {
+    concluirLoginSocialPkce(params: {
       provedor: "apple" | "google";
       transacaoId: string;
       codigo: string;
       codeVerifier: string;
       visitante?: string | null;
     }): Promise<ResultadoTrocaPkce> {
-      try {
-        const headers = await cabecalhosComIp(
-          { ...cabecalhos, "Content-Type": "application/json" },
-          { visitante: params.visitante },
-        );
-        const resposta = await buscar(`${ambiente.url}/functions/v1/autenticar-social`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            provedor: params.provedor,
-            fluxo: "pkce",
-            plataforma: "web",
-            transacao_id: params.transacaoId,
-            codigo: params.codigo,
-            code_verifier: params.codeVerifier,
-          }),
-          signal: prazo(),
-        });
-        const corpo = (await resposta.json().catch(() => null)) as Record<string, unknown> | null;
-        if (resposta.ok) {
-          if (!ehSessaoValida(corpo?.sessao)) return { ok: false, motivo: "indisponivel" };
-          return {
-            ok: true,
-            sessao: corpo.sessao,
-            precisaDefinirSenha: corpo?.precisa_definir_senha === true,
-          };
-        }
-        if (resposta.status === 429) return { ok: false, motivo: "limite" };
-        const codigoErro = String(corpo?.code ?? corpo?.error_code ?? "").toLowerCase();
-        if (resposta.status === 409 && codigoErro === "conflito_identidade") {
-          return { ok: false, motivo: "conflito_identidade" };
-        }
-        if (resposta.status === 403 || resposta.status >= 500) {
-          return { ok: false, motivo: "indisponivel" };
-        }
-        if (resposta.status >= 400 && resposta.status < 500) {
-          return { ok: false, motivo: `${params.provedor}_recusado` };
-        }
-        return { ok: false, motivo: "indisponivel" };
-      } catch {
-        return { ok: false, motivo: "indisponivel" };
-      }
+      return concluirSocial(params.provedor, params.visitante, {
+        fluxo: "pkce",
+        transacao_id: params.transacaoId,
+        codigo: params.codigo,
+        code_verifier: params.codeVerifier,
+      });
+    },
+
+    /**
+     * Conclui login social com o `id_token` que o provedor entregou direto à web (`fluxo: "id_token"`). `nonce` vai no
+     * original: o Supabase faz o SHA-256 e compara com o do token. Nunca registra token nem nonce.
+     */
+    concluirLoginSocialIdToken(params: {
+      provedor: "apple" | "google";
+      idToken: string;
+      nonce: string;
+      visitante?: string | null;
+    }): Promise<ResultadoTrocaPkce> {
+      return concluirSocial(params.provedor, params.visitante, { fluxo: "id_token", id_token: params.idToken, nonce: params.nonce });
     },
 
     /**

@@ -3,6 +3,7 @@ package br.com.frila.feature.entrada.senha
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.DocumentoLogin
 import br.com.frila.core.rede.DemonstracaoContas
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ProvedorSocial
@@ -34,6 +35,7 @@ data class DesafioOtpPendente(
     val email: String,
     val desafioId: String,
     val reenviarEmSegundos: Int? = null,
+    val chaveDocumento: br.com.frila.core.rede.ChaveDispositivoDocumento? = null,
 )
 
 /** Estado da tela de login rotineiro por e-mail e senha. A senha existe só em memória enquanto o usuário digita. */
@@ -46,6 +48,8 @@ data class EstadoEntradaComSenha(
     val precisaDefinirSenha: Boolean = false,
     val desafioOtp: DesafioOtpPendente? = null,
     val mostrarLoginSocial: Boolean = false,
+    val mostrarApple: Boolean = false,
+    val loginDocumentoAtivo: Boolean = false,
 )
 
 private data class PedidoOAuthEmAndamento(
@@ -73,13 +77,25 @@ class EntradaComSenhaViewModel(
     private val armazenamentoOAuthPendente: ArmazenamentoOAuthPendente = ArmazenamentoOAuthPendenteEmMemoria(),
     private val urlCallbackOAuth: String = SegurancaOAuthSocial.URL_CALLBACK,
     private val permitirCustomSchemeDev: Boolean = true,
+    private val loginDocumentoAtivo: Boolean = false,
+    mostrarApple: Boolean = false,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
     private val _estado = MutableStateFlow(
-        EstadoEntradaComSenha(email = emailInicial, mostrarLoginSocial = mostrarLoginSocial),
+        EstadoEntradaComSenha(
+            email = emailInicial,
+            mostrarLoginSocial = mostrarLoginSocial,
+            mostrarApple = mostrarLoginSocial && mostrarApple,
+            loginDocumentoAtivo = loginDocumentoAtivo,
+        ),
     )
     val estado: StateFlow<EstadoEntradaComSenha> = _estado.asStateFlow()
+
+    private fun permite(provedor: ProvedorSocial): Boolean = when (provedor) {
+        ProvedorSocial.GOOGLE -> estado.value.mostrarLoginSocial
+        ProvedorSocial.APPLE -> estado.value.mostrarApple
+    }
 
     private val sequenciaDeTentativa = AtomicLong(0L)
     private var tentativaAtual: Long = 0L
@@ -121,7 +137,7 @@ class EntradaComSenhaViewModel(
         provedor: ProvedorSocial,
         aoUrlPronta: (String) -> Unit,
     ): Job? {
-        if (!_estado.value.mostrarLoginSocial || _estado.value.carregando) return null
+        if (!permite(provedor) || _estado.value.carregando) return null
         val idTentativa = sequenciaDeTentativa.incrementAndGet()
         tentativaAtual = idTentativa
         val verifier = SegurancaOAuthSocial.gerarVerifierPkce()
@@ -180,6 +196,14 @@ class EntradaComSenhaViewModel(
      */
     fun aoReceberCallbackOAuth(callbackUrl: String): Job? {
         val pendente = armazenamentoOAuthPendente.obter() ?: return null
+        val provedorSocial = when (pendente.provedor) {
+            ProvedorOAuthSocial.GOOGLE -> ProvedorSocial.GOOGLE
+            ProvedorOAuthSocial.APPLE -> ProvedorSocial.APPLE
+        }
+        if (!permite(provedorSocial)) {
+            armazenamentoOAuthPendente.limpar()
+            return null
+        }
         val analisado = SegurancaOAuthSocial.analisarCallback(
             callbackUrl,
             stateEsperado = pendente.txLocal,
@@ -210,10 +234,6 @@ class EntradaComSenhaViewModel(
                 _estado.update { it.copy(carregando = true, erro = null) }
                 escopoDeTrabalho.launch {
                     try {
-                        val provedorSocial = when (pendente.provedor) {
-                            ProvedorOAuthSocial.GOOGLE -> ProvedorSocial.GOOGLE
-                            ProvedorOAuthSocial.APPLE -> ProvedorSocial.APPLE
-                        }
                         val resposta = servicoAutenticacao.concluirLoginSocialPkce(
                             provedor = provedorSocial,
                             transacaoId = pendente.transacaoId,
@@ -278,7 +298,12 @@ class EntradaComSenhaViewModel(
         val email = _estado.value.email.trim().lowercase()
         val senha = _estado.value.senha
 
-        if (!PADRAO_EMAIL_SENHA.matches(email)) {
+        val porDocumento = loginDocumentoAtivo && !email.contains("@")
+        if (porDocumento && !DocumentoLogin.formatoValido(_estado.value.email)) {
+            _estado.update { it.copy(erro = "Confira o documento informado. ${DocumentoLogin.AVISO_EMAIL}") }
+            return null
+        }
+        if (!porDocumento && !PADRAO_EMAIL_SENHA.matches(email)) {
             _estado.update { it.copy(erro = "Informe um e-mail válido.") }
             return null
         }
@@ -297,10 +322,10 @@ class EntradaComSenhaViewModel(
 
         return escopoDeTrabalho.launch {
             try {
-                when (val resultado = servicoAutenticacao.entrarComSenha(email, senha)) {
+                when (val resultado = servicoAutenticacao.entrarComSenha(email, senha, porDocumento)) {
                     is ResultadoEntradaComSenha.Autenticado -> {
                         if (tentativaAtual != idTentativa) return@launch
-                        armazenamentoDeSessao.salvarSessao(resultado.sessao.paraSessao(email = email))
+                        armazenamentoDeSessao.salvarSessao(resultado.sessao.paraSessao(email = if (porDocumento) null else email))
                         _estado.update {
                             it.copy(
                                 carregando = false,
@@ -327,7 +352,8 @@ class EntradaComSenhaViewModel(
                                 erro = null,
                                 autenticado = false,
                                 desafioOtp = DesafioOtpPendente(
-                                    email = email,
+                                    email = if (porDocumento) "" else email,
+                                    chaveDocumento = if (porDocumento) DocumentoLogin.chaveDispositivo(email) else null,
                                     desafioId = resultado.desafioId,
                                     reenviarEmSegundos = resultado.reenviarEmSegundos?.takeIf { it > 0 },
                                 ),
@@ -342,10 +368,10 @@ class EntradaComSenhaViewModel(
                 throw cancelado
             } catch (erro: ErroDaApi) {
                 if (tentativaAtual != idTentativa) return@launch
-                _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro)) }
+                _estado.update { it.copy(carregando = false, erro = mensagemDeErro(erro) + if (porDocumento) " ${DocumentoLogin.AVISO_EMAIL}" else "") }
             } catch (_: Exception) {
                 if (tentativaAtual != idTentativa) return@launch
-                _estado.update { it.copy(carregando = false, erro = "Não foi possível entrar agora. Tente de novo em instantes.") }
+                _estado.update { it.copy(carregando = false, erro = "Não foi possível entrar agora. Tente de novo em instantes." + if (porDocumento) " ${DocumentoLogin.AVISO_EMAIL}" else "") }
             }
         }.also { pedido = it }
     }

@@ -57,7 +57,7 @@ describe("moderação (servidor)", () => {
 });
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false }));
 const argumentos = (url: string, dados: Record<string, string> | null, logado = true) => {
   const context = new RouterContextProvider();
   context.set(contextoDaSessao, logado ? { acesso: "token-sintetico", usuarioId: "u1", email: "p@example.com", visitante: null } : null);
@@ -75,17 +75,17 @@ beforeEach(() => {
 
 describe("telas de denúncia e bloqueio", () => {
   it("sem sessão, manda entrar", async () => {
-    expect(() => carregarDenuncia(argumentos(`https://frilabr.com/app/denunciar?alvo=${CASA}`, null, false))).toThrow();
+    await expect(carregarDenuncia(argumentos(`https://frilabr.com/app/denunciar?alvo=${CASA}`, null, false))).rejects.toHaveProperty("status", 302);
     await expect(enviarDenuncia(argumentos("https://frilabr.com/app/denunciar", { alvo: CASA }, false))).rejects.toHaveProperty("status", 302);
     expect(api.POST).not.toHaveBeenCalled();
   });
 
-  it("o formulário leva o alvo do endereço (só uuid) e uma chave nova", () => {
-    const dados = carregarDenuncia(argumentos(`https://frilabr.com/app/denunciar?alvo=${CASA}&turno=lixo`, null));
+  it("o formulário leva o alvo do endereço (só uuid) e uma chave nova", async () => {
+    const dados = await carregarDenuncia(argumentos(`https://frilabr.com/app/denunciar?alvo=${CASA}&turno=lixo`, null));
     expect(dados.alvo).toBe(CASA);
     expect(dados.turno).toBeNull();
     expect(dados.chave).toMatch(/^[0-9a-f-]{36}$/);
-    expect(carregarDenuncia(argumentos("https://frilabr.com/app/denunciar?alvo=lixo", null)).alvo).toBeNull();
+    expect((await carregarDenuncia(argumentos("https://frilabr.com/app/denunciar?alvo=lixo", null))).alvo).toBeNull();
   });
 
   it("denunciar e bloquear juntos: denúncia primeiro, depois o bloqueio", async () => {
@@ -111,11 +111,36 @@ describe("telas de denúncia e bloqueio", () => {
     expect(api.POST.mock.calls.map((c) => c[0])).toEqual(["/rpc/bloquear"]);
   });
 
-  it("bloqueados: lista só casas e desbloqueia pelo par", async () => {
+  it("bloqueados: formulário antigo (só com alvo) abre confirmação sem desbloquear; confirmação explícita confere sessão e desbloqueia pelo par e id exato", async () => {
     api.GET.mockResolvedValue(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Casa", criado_em: "x" }, { alvo_tipo: "profissional", alvo_id: TURNO, nome: "P", criado_em: "x" }]));
     expect((await carregarBloqueados(argumentos("https://frilabr.com/app/bloqueados", null))).bloqueios).toEqual([{ alvoId: CASA, nome: "Casa" }]);
+    // Sem intenção explícita de confirmar, um formulário antigo (antes da confirmação, sem JS) só redireciona para confirmar.
+    await expect(desbloquear(argumentos("https://frilabr.com/app/bloqueados", { alvo: CASA }))).rejects.toMatchObject({
+      status: 302,
+      headers: expect.any(Headers),
+    });
+    expect(api.POST).not.toHaveBeenCalled();
+
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Casa", criado_em: "x" }, { alvo_tipo: "profissional", alvo_id: TURNO, nome: "P", criado_em: "x" }]));
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA, criado_em: "x" }));
-    expect(await desbloquear(argumentos("https://frilabr.com/app/bloqueados", { alvo: CASA }))).toEqual({ erro: null });
+    const resposta = await desbloquear(argumentos("https://frilabr.com/app/bloqueados", { alvo: CASA, intencao: "confirmar_desbloqueio" }));
+    expect(resposta).toEqual({
+      acao: "desbloquear",
+      envio: "sucesso",
+      alvoId: CASA,
+      nome: "Casa",
+      marcados: { turnos: [], completa: true },
+    });
     expect(api.POST.mock.calls[0]?.[0]).toBe("/rpc/desbloquear");
+    expect(api.POST.mock.calls[0]?.[1]).toEqual({ body: { alvo_tipo: "estabelecimento", alvo_id: CASA }, signal: expect.any(AbortSignal) });
+  });
+
+  it("bloqueados: só o código do servidor diz que a conta está suspensa; outro 403 é falha comum", async () => {
+    const estadoCom = async (error: object) => {
+      api.GET.mockResolvedValue({ error, response: new Response(null, { status: 403 }) });
+      return (await carregarBloqueados(argumentos("https://frilabr.com/app/bloqueados", null))).estado;
+    };
+    expect(await estadoCom({ code: "sem_permissao", details: "conta_suspensa" })).toBe("conta_suspensa");
+    expect(await estadoCom({ code: "42501", details: null })).toBe("indisponivel");
   });
 });

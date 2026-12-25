@@ -31,9 +31,12 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.Dinheiro
+import br.com.frila.core.dominio.regra.enderecoComRegiao
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.feature.vagas.R
 
+
+internal const val ENDERECO_EM_MEUS_TURNOS = "Veja o endereço em Meus turnos"
 
 /**
  * Tela de Turno Confirmado (Item #6 da Paridade / US04 / `TelaResultadoDaCandidatura` do iOS).
@@ -47,6 +50,8 @@ fun TelaTurnoConfirmado(
     aoVoltarAoFeed: () -> Unit,
     modifier: Modifier = Modifier,
     quemRecebe: String? = null,
+    /** O endereço lido depois da confirmação. Só faz falta quando a vaga chegou aqui com o endereço ainda não liberado. */
+    enderecoLiberado: String? = null,
 ) {
     val periodo = periodoDoResultado(vaga)
 
@@ -106,7 +111,12 @@ fun TelaTurnoConfirmado(
                     }
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Place,
-                        valor = "${vaga.local}, ${vaga.regiaoAdministrativa}",
+                        valor = when {
+                            vaga.enderecoLiberado != false -> enderecoComRegiao(vaga.local, vaga.regiaoAdministrativa)
+                            enderecoLiberado != null -> enderecoComRegiao(enderecoLiberado, vaga.regiaoAdministrativa)
+                            // O texto da vaga diz "após a confirmação", e o turno já está confirmado.
+                            else -> enderecoComRegiao(ENDERECO_EM_MEUS_TURNOS, vaga.regiaoAdministrativa, liberado = false)
+                        },
                     )
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Person,

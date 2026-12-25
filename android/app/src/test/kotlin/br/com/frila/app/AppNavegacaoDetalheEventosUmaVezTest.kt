@@ -182,6 +182,7 @@ class AppNavegacaoDetalheEventosUmaVezTest {
             viewModel { (vagaId: String) ->
                 AberturaDeVagaViewModel(vagaId, buscarDetalhe = { vagaDoServidor(vagaId) }, escopo = escopo)
             }
+            bloqueioDeAlvoDeTeste()
             viewModel { params ->
                 DetalheVagaViewModel(
                     params.get(),
@@ -641,7 +642,7 @@ class AppNavegacaoDetalheEventosUmaVezTest {
         const val VAGA_ID = "vaga-9"
         const val BOTAO_CANDIDATAR = "Candidatar-se"
         const val CORPO_CONFIRMADA =
-            """{"estado":"confirmada","candidatura_id":"c1","posicao_id":"p1","turno_id":"t1","contato":{"nome":"Bar do Zé","telefone":"+5561999990000"}}"""
+            """{"estado":"confirmada","candidatura_id":"c1","posicao_id":"p1","turno_id":"t1","contato":null}"""
         const val ERRO_CONFLITO =
             """{"code":"inelegivel","message":"inelegivel","details":"turno_sobreposto"}"""
         const val ERRO_FUNCAO_INCOMPATIVEL =

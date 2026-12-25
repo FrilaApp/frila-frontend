@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
@@ -50,6 +51,7 @@ import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.ComprovanteCheckin
 import br.com.frila.core.dominio.modelo.TipoVerificacaoCheckin
+import br.com.frila.core.dominio.regra.enderecoNaTela
 
 // Componentes do redesign que só o turno usa e que ainda não existem no design system (R3).
 // Para subir ao sistema depois: CartaoDeStatusDoTurno, EscolhaBinaria e MensagemDeAcao.
@@ -106,6 +108,11 @@ internal fun CartaoDeStatusDoTurno(
             )
             Text(text = turno.estabelecimentoNome, style = FrilaTipo.corpo, color = cores.tintaSuave)
             Text(text = turno.dataHorarioFormatado, style = FrilaTipo.corpo, color = cores.tinta)
+            // Item 242: o endereço da vaga logo abaixo do horário, como o iOS (TelaMeusTurnos.swift:52). O contrato manda `local` sempre;
+            // só o `ponto` (o "Ver no mapa") depende do turno confirmado.
+            turno.local?.takeIf { it.isNotBlank() }?.let {
+                Text(text = enderecoNaTela(it), style = FrilaTipo.corpo, color = cores.tinta, modifier = Modifier.testTag("local-do-turno-${turno.turnoId}"))
+            }
             turno.quemRecebeNaTela?.let { Text(text = stringResource(R.string.turno_quem_recebe, it), style = FrilaTipo.corpo, color = cores.tinta) }
             turno.observacoesNaTela?.let { Text(text = stringResource(R.string.turno_observacoes, it), style = FrilaTipo.corpo, color = cores.tinta) }
             Text(text = turno.valorFormatado, style = FrilaTipo.rotuloSecundario, color = cores.tinta)

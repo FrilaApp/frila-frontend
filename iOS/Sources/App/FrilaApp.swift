@@ -281,6 +281,7 @@ private struct EntradaDoApp: View {
     /// A atualização automática das listas: desce para as telas pelo ambiente.
     @State private var atualizacao: AtualizacaoAutomatica
     @State private var contaID: UUID?
+    @State private var avisoDeContaExcluida = AvisoDeContaExcluida()
     @State private var destinoAtual: DestinoDaConta?
     @State private var carregandoDestino: Bool = true
     @State private var erroAoAvaliar: String?
@@ -338,6 +339,12 @@ private struct EntradaDoApp: View {
         conteudoComCicloDeVida
             .environment(atualizacao)
             .environment(\.ferramentasDaFoto, Self.ferramentasDaFoto(para: api))
+            .environment(\.saidaDaContaExcluida) { conta in await sairDaContaExcluida(conta) }
+            .environment(avisoDeContaExcluida)
+            // Quem entra depois não herda o aviso da conta excluída.
+            .onChange(of: contaID) { _, conta in
+                if conta != nil { avisoDeContaExcluida.texto = nil }
+            }
             // A atualização automática só relê com uma conta dentro de um dos dois fluxos: na entrada,
             // no cadastro e na conta suspensa nada é pedido. Saída, encerramento e troca de conta
             // passam por `destinoAtual = nil`, e isso zera os intervalos da conta anterior.
@@ -398,7 +405,7 @@ private struct EntradaDoApp: View {
                 let apiCadastro = ProcessInfo.processInfo.arguments.contains("-FRILA_CADASTRO_UI_TEST")
                     ? ApiClienteEmMemoria(cenario: .primeiroAcesso) : api
                 if let armazenamento {
-                    TelaCadastroEstabelecimento(api: apiCadastro, fila: armazenamento, responsavelNome: "Conta de teste", responsavelTelefone: "(61) 99999-0000", sair: acaoDeSair)
+                    TelaCadastroEstabelecimento(api: apiCadastro, fila: armazenamento, responsavelNome: "Conta de teste", sair: acaoDeSair)
                 } else {
                     EstadoCarregando()
                 }
@@ -463,6 +470,9 @@ private struct EntradaDoApp: View {
             }
         }
         #endif
+        .modifier(GuardaDeDocumento(api: api, repositorio: repositorioTurnos, fila: armazenamento,
+                                   habilitada: Self.temFluxo(destinoAtual) || destinoAtual == .funcoesEHorarios, contaID: contaID, presencaVisivel: roteador.aba == .turnos, sair: acaoDeSair,
+                                   abrirTurnos: { roteador.abrirMeusTurnos() }))
         .environment(permissaoDePush)
         .sheet(isPresented: $permissaoDePush.explicacaoVisivel) {
             TelaExplicacaoDoPush(modelo: permissaoDePush, perfil: destinoAtual == .contratante ? .contratante : .profissional)
@@ -920,18 +930,40 @@ private struct EntradaDoApp: View {
         destinoAtual = nil
         // A saída suspende a entrega do sistema neste aparelho, antes e depois de falar com o
         // servidor, e tira da central o que a conta recebeu, para quem pegar o aparelho depois (RN15).
-        await SaidaDaConta(api: api, armazenamento: armazenamento, aparelho: aparelho, canal: canal,
-                                limparAvaliacoes: {
-                                    UserDefaultsArmazenamentoAvaliacoes().limpar()
-                                    CacheEquipeDeConfianca.compartilhado.limpar()
-                                    CacheDeLeituras.compartilhado.limpar()
-                                }).sair()
+        await saidaDaConta.sair()
         roteador.reiniciarParaOutraConta()
         // A pilha do contratante também volta ao início: sem isso a próxima entrada reabria a vaga
         // que estava aberta na hora de sair (E2E de 21/10).
         roteadorDoContratante.voltarParaAsVagas()
         destinoAtual = nil
         await avaliarSessao()
+    }
+
+    /// A saída depois da exclusão: com outra conta no aparelho, antes ou no meio do caminho, a tela
+    /// e a sessão dela ficam como estão.
+    @MainActor
+    private func sairDaContaExcluida(_ conta: UUID) async -> Bool {
+        guard let porta = api as? any ExclusaoDeContaPorta else { return false }
+        if let atual = await porta.contaDaSessao(), atual != conta { return true }
+        roteadorDePush.semSessao()
+        contaID = nil
+        destinoAtual = nil
+        let saiu = await saidaDaConta.sair(contaExcluida: conta, porta: porta)
+        if let atual = await porta.contaDaSessao(), atual != conta { return true }
+        roteador.reiniciarParaOutraConta()
+        roteadorDoContratante.voltarParaAsVagas()
+        destinoAtual = nil
+        await avaliarSessao()
+        return saiu
+    }
+
+    private var saidaDaConta: SaidaDaConta {
+        SaidaDaConta(api: api, armazenamento: armazenamento, aparelho: aparelho, canal: canal,
+                     limparAvaliacoes: {
+                         UserDefaultsArmazenamentoAvaliacoes().limpar()
+                         CacheEquipeDeConfianca.compartilhado.limpar()
+                         CacheDeLeituras.compartilhado.limpar()
+                     })
     }
 }
 
@@ -947,10 +979,12 @@ private struct ContaNaTela: Equatable {
 private struct CriacaoDoPerfilProfissional: View {
     @State private var mostrarConfirmacaoDeSaida = false
     @State private var viewModel: PerfilProfissionalViewModel
+    private let api: any ApiCliente
     let sair: () -> Void
     let aoConcluir: () -> Void
 
     init(api: any ApiCliente, sair: @escaping () -> Void, aoConcluir: @escaping () -> Void) {
+        self.api = api
         self.sair = sair
         self.aoConcluir = aoConcluir
         #if DEBUG
@@ -1025,6 +1059,7 @@ private struct CriacaoDoPerfilProfissional: View {
                 .foregroundStyle(FrilaCor.sobrePrimaria)
                 .background(FrilaCor.perigo, in: Capsule())
                 .accessibilityIdentifier("botao-confirmar-saida-dialogo")
+                ExclusaoDeContaNoCadastro(api: api)
             }
             .padding(FrilaEspaco.medio)
             .background(FrilaCor.fundo)
@@ -1136,7 +1171,7 @@ private struct TelaMeuTurnoParaTeste: View {
                 let vaga = VagaResumo(id: UUID(), funcao: "Garçom", local: "Bar do Lago", regiaoAdministrativa: "Plano Piloto", periodo: periodo, valor: Dinheiro(centavos: 15000))
                 let reputacao = Reputacao(positivas: 10, total: 10, taxaComparecimento: nil, turnosConsiderados: 0, turnosRealizados: 0)
                 let contraparte = PerfilPublico(id: UUID(), tipo: .estabelecimento, nome: "Bar do Lago", reputacao: reputacao)
-                let turno = Turno(id: UUID(), posicaoID: UUID(), vaga: vaga, contraparte: contraparte, contatoVisivelAte: fim.addingTimeInterval(86400), verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false)
+                let turno = Turno(id: UUID(), posicaoID: UUID(), vaga: vaga, contraparte: contraparte, verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false)
                 viewModel = MeuTurnoViewModel(turno: turno, api: api)
             }
         }
@@ -1177,7 +1212,7 @@ private struct TelaPresencaParaTeste: View {
                 let vaga = VagaResumo(id: UUID(), funcao: "Garçom", local: "Bar do Lago", regiaoAdministrativa: "Plano Piloto", periodo: periodo, valor: Dinheiro(centavos: 15000))
                 let reputacao = Reputacao(positivas: 10, total: 10, taxaComparecimento: nil, turnosConsiderados: 0, turnosRealizados: 0)
                 let contraparte = PerfilPublico(id: UUID(), tipo: .estabelecimento, nome: "Bar do Lago", reputacao: reputacao)
-                let turno = Turno(id: UUID(), posicaoID: UUID(), vaga: vaga, contraparte: contraparte, contatoVisivelAte: fim.addingTimeInterval(86400), verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false)
+                let turno = Turno(id: UUID(), posicaoID: UUID(), vaga: vaga, contraparte: contraparte, verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false)
                 let pVM = PresencaDoTurnoViewModel(turno: turno, api: api, localizacao: localizacao)
                 let mVM = MeuTurnoViewModel(turno: turno, api: api, presenca: pVM)
                 presencaVM = pVM

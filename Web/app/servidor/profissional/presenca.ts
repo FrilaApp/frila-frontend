@@ -10,6 +10,8 @@ const prazo = () => AbortSignal.timeout(8000);
 
 export type FalhaDaPresenca =
   | "fora_da_janela"
+  | "saida_antes_do_inicio"
+  | "saida_fora_da_janela"
   | "turno_cancelado"
   | "sem_localizacao"
   | "fora_do_raio"
@@ -22,13 +24,19 @@ export type FalhaDaPresenca =
   | "indisponivel";
 
 export type ResultadoDaPresenca =
-  | { ok: true; verificado: boolean }
+  // `semCodigo`: a chegada ficou registrada, mas o servidor não libera o código da casa (longe do local, sem posição).
+  | { ok: true; verificado: boolean; semCodigo?: true }
   | { ok: false; motivo: FalhaDaPresenca };
 
-type Resposta = { data?: { verificacao: string }; error?: { code?: string; details?: string | null }; response: Response };
+type Resposta = { data?: { verificacao: string; codigo_exigido?: boolean; codigo_disponivel?: boolean }; error?: { code?: string; details?: string | null }; response: Response };
 
 function traduzir({ data, error, response }: Resposta): ResultadoDaPresenca {
-  if (data) return { ok: true, verificado: data.verificacao === "verificado" };
+  if (data) {
+    const verificado = data.verificacao === "verificado";
+    // Só `fazer_checkin` manda `codigo_exigido`. Quem mede o raio é o servidor: a web lê a resposta dele.
+    const semCodigo = !verificado && data.codigo_exigido === true && data.codigo_disponivel !== true;
+    return { ok: true, verificado, ...(semCodigo ? { semCodigo } : {}) };
+  }
   const codigo = error?.code;
   if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
   if (response.status === 403) return { ok: false, motivo: "sem_permissao" };
@@ -81,7 +89,13 @@ export async function marcarSaida(api: Api | null, turnoId: string, distanciaM: 
   if (!UUID.test(turnoId)) return { ok: false, motivo: "nao_encontrado" };
   if (!api) return { ok: false, motivo: "indisponivel" };
   const registradoEm = new Date().toISOString();
-  return enviar(() =>
-    api.POST("/rpc/fazer_checkout", { body: { turno_id: turnoId, distancia_m: distanciaM, registrado_em: registradoEm }, signal: prazo() }),
-  );
+  // A janela da saída é outra (do início até 1 hora depois do fim), e o servidor usa o mesmo código da chegada.
+  let antesDoInicio = false;
+  const resultado = await enviar(async () => {
+    const resposta = await api.POST("/rpc/fazer_checkout", { body: { turno_id: turnoId, distancia_m: distanciaM, registrado_em: registradoEm }, signal: prazo() });
+    antesDoInicio = resposta.error?.details === "antes_do_inicio";
+    return resposta;
+  });
+  if (resultado.ok || resultado.motivo !== "fora_da_janela") return resultado;
+  return { ok: false, motivo: antesDoInicio ? "saida_antes_do_inicio" : "saida_fora_da_janela" };
 }

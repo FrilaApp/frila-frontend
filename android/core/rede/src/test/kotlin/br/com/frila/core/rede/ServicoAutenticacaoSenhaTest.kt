@@ -19,6 +19,34 @@ import org.junit.jupiter.api.Test
 class ServicoAutenticacaoSenhaTest {
 
     @Test
+    fun `token de documento usa hash normalizado descarta e revoga junto com email`() = runTest {
+        val documento = "12.abc.345/01de-35"
+        val chave = DocumentoLogin.chaveDispositivo(documento).valor
+        assertEquals(DocumentoLogin.chaveDispositivo("12ABC34501DE35").valor, chave)
+        assertTrue(Regex("doc:[0-9a-f]{64}").matches(chave))
+        val dispositivo = ArmazenamentoDeDispositivoEmMemoria().apply {
+            salvarToken(chave, "doc-antigo"); salvarToken("p@example.test", "email-antigo")
+        }
+        val cliente = ClienteSupabase("https://sintetico.test", "chave", engine = MockEngine { req ->
+            if (req.url.encodedPath.endsWith("revogar-dispositivos")) {
+                respond("""{"ok":true,"dispositivos_revogados":2}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                assertTrue((req.body as TextContent).text.contains("doc-antigo"))
+                respond("""{"status":"desafio_otp","desafio_id":"sintetico","descartar_device_token":true}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        })
+        try {
+            val servico = ServicoAutenticacao(cliente, dispositivo)
+            servico.entrarComSenha(documento, "sintetica", porDocumento = true)
+            assertEquals(null, dispositivo.obterToken(chave))
+            assertEquals("email-antigo", dispositivo.obterToken("p@example.test"))
+            dispositivo.salvarToken(chave, "doc-novo")
+            servico.revogarDispositivos()
+            assertEquals(null, dispositivo.obterToken(chave)); assertEquals(null, dispositivo.obterToken("p@example.test"))
+        } finally { cliente.close() }
+    }
+
+    @Test
     fun `solicitarOtp envia create_user true e solicitarOtpRecuperacao envia create_user false`() = runTest {
         val corpos = mutableListOf<String>()
         val engine = MockEngine { request ->
@@ -34,6 +62,52 @@ class ServicoAutenticacaoSenhaTest {
         assertEquals(2, corpos.size)
         assertTrue(corpos[0].contains("\"create_user\":true"), "esperava create_user:true, veio ${corpos[0]}")
         assertTrue(corpos[1].contains("\"create_user\":false"), "esperava create_user:false, veio ${corpos[1]}")
+    }
+
+    @Test
+    fun `solicitarOtpRecuperacao so sobe o limite geral e o que nao veio do Auth`() = runTest {
+        suspend fun sobe(status: Int, corpo: String): CodigoErroAPI? {
+            val engine = MockEngine { respond(corpo, HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json")) }
+            val servico = ServicoAutenticacao(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine))
+            return (runCatching { servico.solicitarOtpRecuperacao("pessoa@exemplo.test") }.exceptionOrNull() as ErroDaApi?)?.codigo
+        }
+        // `code` numérico ou ausente ao lado do `error_code` não muda a leitura.
+        listOf<(String) -> String>({ """{"code":500,"error_code":"$it","msg":"x"}""" }, { """{"error_code":"$it"}""" }).forEach { corpo ->
+            assertEquals(null, sobe(500, corpo("unexpected_failure")))
+            assertEquals(null, sobe(422, corpo("otp_disabled")))
+            assertEquals(null, sobe(429, corpo("over_email_send_rate_limit")))
+            assertEquals(null, sobe(429, corpo("over_sms_send_rate_limit")))
+            assertEquals(CodigoErroAPI.LIMITE_EXCEDIDO, sobe(429, corpo("over_request_rate_limit")))
+        }
+        listOf("", "{}", """{"message":"upstream"}""", """{"code":500,"msg":"x"}""", """{"code":"algum_texto"}""", "<html></html>").forEach { corpo ->
+            assertEquals(CodigoErroAPI.DESCONHECIDO, sobe(500, corpo), corpo)
+            assertEquals(CodigoErroAPI.LIMITE_EXCEDIDO, sobe(429, corpo), corpo)
+            assertEquals(null, sobe(400, corpo), corpo)
+        }
+    }
+
+    @Test
+    fun `solicitarOtpRecuperacao so avisa a telemetria do que sobe como erro`() = runTest {
+        suspend fun registrados(status: HttpStatusCode, corpo: String): List<String> {
+            val codigos = mutableListOf<String>()
+            val engine = MockEngine { respond(corpo, status, headersOf(HttpHeaders.ContentType, "application/json")) }
+            val cliente = ClienteSupabase(
+                "https://frila.supabase.co", "chave-teste", engine = engine,
+                registroDeErros = RegistroDeErroDaApi { codigo, _, _ -> codigos += codigo },
+            )
+            runCatching { ServicoAutenticacao(cliente).solicitarOtpRecuperacao("pessoa@exemplo.test") }
+            return codigos
+        }
+
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.OK, "{}"))
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.UnprocessableEntity, """{"code":422,"error_code":"otp_disabled"}"""))
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.NotFound, """{"code":404,"error_code":"user_not_found"}"""))
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.BadRequest, "{}"))
+        assertEquals(emptyList<String>(), registrados(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_email_send_rate_limit"}"""))
+        assertEquals(
+            listOf("over_request_rate_limit"),
+            registrados(HttpStatusCode.TooManyRequests, """{"code":429,"error_code":"over_request_rate_limit"}"""),
+        )
     }
 
     @Test

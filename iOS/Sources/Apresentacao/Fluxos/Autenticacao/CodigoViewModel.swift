@@ -34,6 +34,9 @@ public final class CodigoViewModel {
     public var segundosRestantes: Int = 60
     public private(set) var reenviosFeitos: Int = 0
     public var erro: String?
+    /// Verdadeiro apenas quando o servidor rejeitou o código digitado (incorreto, expirado ou já usado),
+    /// evitando travar "Entrar" em falhas de conexão, servidor ou reenvio.
+    public private(set) var erroRejeitaOCodigo: Bool = false
     public var mensagemInformativa: String?
     public var avisoDeColagem: String?
     public var lembrarDispositivo: Bool = false
@@ -48,6 +51,8 @@ public final class CodigoViewModel {
 
     private let relogio: any Relogio
     private let esperaPadraoSegundos: Int
+    /// O tempo da resposta do reenvio na recuperação; o teste usa um menor.
+    @ObservationIgnored var tempoDeResposta = PedidoDeRecuperacao.tempoDeResposta
     /// Quando o último código foi pedido (primeiro envio ou reenvio).
     private var codigoPedidoEm: Date
     private var desafioIDAtual: String?
@@ -121,6 +126,7 @@ public final class CodigoViewModel {
         }
         avisoDeColagem = nil
         erro = nil
+        erroRejeitaOCodigo = false
         codigo = encontrado
     }
 
@@ -134,6 +140,7 @@ public final class CodigoViewModel {
         guard podeReenviar else { return }
         carregando = true
         erro = nil
+        erroRejeitaOCodigo = false
         mensagemInformativa = nil
         defer { carregando = false }
 
@@ -156,31 +163,21 @@ public final class CodigoViewModel {
 
         case .recuperacao:
             // Recuperação nunca cria usuário novo (`shouldCreateUser: false`) e não usa fallback de demo.
+            // A resposta é a mesma para qualquer e-mail (`PedidoDeRecuperacao`).
+            let mensagemNeutraReenvio = String(
+                localized: "Se houver uma conta com este e-mail, enviamos um novo código.",
+                bundle: bundleApresentacao
+            )
             do {
-                try await api.solicitarCodigoDeRecuperacao(email: email)
-                guard !Task.isCancelled else { return }
-                reenviosFeitos += 1
-                iniciarTemporizador()
-                mensagemInformativa = String(localized: "Novo código enviado para seu e-mail.", bundle: bundleApresentacao)
-            } catch is CancellationError {
-                return
-            } catch let erroApi as ErroDaApi {
-                guard !Task.isCancelled else { return }
-                if erroApi.codigo == .naoEncontrado
-                    || erroApi.codigoOriginal == "otp_disabled"
-                    || erroApi.codigoOriginal == "user_not_found" {
-                    reenviosFeitos += 1
-                    iniciarTemporizador()
-                    mensagemInformativa = String(
-                        localized: "Se existir uma conta ativa com este e-mail, enviaremos um novo código.",
-                        bundle: bundleApresentacao
-                    )
+                if let erroDoAparelho = try await PedidoDeRecuperacao.pedir(email: email, api: api, tempoDeResposta: tempoDeResposta) {
+                    erro = MensagemDoErroAPI.texto(erroDoAparelho)
                     return
                 }
-                erro = MensagemDoErroAPI.texto(erroApi)
+                reenviosFeitos += 1
+                iniciarTemporizador()
+                mensagemInformativa = mensagemNeutraReenvio
             } catch {
-                guard !Task.isCancelled else { return }
-                erro = String(localized: "Não foi possível reenviar o código. Tente novamente.", bundle: bundleApresentacao)
+                return
             }
 
         case .loginDispositivo:
@@ -215,6 +212,7 @@ public final class CodigoViewModel {
         }
         carregando = true
         erro = nil
+        erroRejeitaOCodigo = false
         mensagemInformativa = nil
         precisaDefinirSenhaAposConfirmacao = false
         dispositivoLembradoNaConfirmacao = false
@@ -287,14 +285,17 @@ public final class CodigoViewModel {
 
     private func tratarErroDeVerificacao(_ erroApi: ErroDaApi) {
         if erroApi.codigoOriginal == "desafio_expirado" {
+            erroRejeitaOCodigo = true
             erro = String(localized: "Código expirado. Peça um novo código para continuar.", bundle: bundleApresentacao)
             return
         }
         if erroApi.codigoOriginal == "desafio_ja_usado" {
+            erroRejeitaOCodigo = true
             erro = String(localized: "Este código já foi usado. Peça um novo código para continuar.", bundle: bundleApresentacao)
             return
         }
         if erroApi.codigo == .naoAutenticado {
+            erroRejeitaOCodigo = true
             // O GoTrue devolve `otp_expired` para o código errado e para o vencido. Só o tempo desde o pedido
             // distingue os dois: dentro da validade, o que se digitou está errado.
             let vencido = relogio.agora.timeIntervalSince(codigoPedidoEm) >= Self.validadeDoCodigo
@@ -303,7 +304,8 @@ public final class CodigoViewModel {
             } else {
                 erro = String(localized: "Código incorreto. Confira os números e tente novamente.", bundle: bundleApresentacao)
             }
-        } else if erroApi.codigo == .naoEncontrado {
+        } else if erroApi.codigo == .naoEncontrado || erroApi.codigo == .codigoInvalido {
+            erroRejeitaOCodigo = true
             erro = String(localized: "Código incorreto. Confira os números e tente novamente.", bundle: bundleApresentacao)
         } else {
             erro = MensagemDoErroAPI.texto(erroApi)

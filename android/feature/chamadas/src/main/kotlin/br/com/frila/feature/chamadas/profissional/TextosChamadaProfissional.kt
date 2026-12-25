@@ -14,6 +14,11 @@ object TextosChamadaProfissional {
     const val CARREGANDO = "Carregando…"
     const val DESLIGADO = "A chamada direta está indisponível no momento."
     const val ERRO = "Não foi possível concluir a chamada. Verifique sua conexão e tente novamente."
+    // Quem abre ou salva as preferências e os serviços não fez chamada nenhuma (T54).
+    const val PREFERENCIAS_ERRO_AO_CARREGAR = "Não foi possível carregar suas preferências. Verifique sua conexão e tente novamente."
+    const val PREFERENCIAS_ERRO_AO_SALVAR = "Não foi possível salvar suas preferências. Verifique sua conexão e tente novamente."
+    const val SERVICOS_ERRO_AO_CARREGAR = "Não foi possível carregar seus serviços. Verifique sua conexão e tente novamente."
+    const val SERVICOS_ERRO_AO_SALVAR = "Não foi possível salvar seus serviços. Verifique sua conexão e tente novamente."
     const val INDISPONIVEL = "Este profissional não está disponível para esta chamada."
     const val CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, isto não muda."
     const val SO_PROFISSIONAL = "Só profissionais usam esta tela."
@@ -106,6 +111,8 @@ object TextosChamadaProfissional {
     const val ACEITO_O_QUE_APARECE =
         "Seu telefone, seu endereço e sua data de nascimento não aparecem. O Frila não troca telefone entre as partes."
     const val ACEITO_DESLIGAR = "Você pode desligar quando quiser. Desligar tira você da busca na hora."
+    /** O texto do iOS (`TextosBuscaDeProfissionais.apareceNaBusca`). */
+    const val APARECE_NA_BUSCA = "Você aparece na busca de profissionais."
     const val PENDENCIAS_TITULO = "Para aparecer na busca, falta:"
     const val PENDENCIA_SEM_SERVICO = "Definir ao menos um serviço com preço."
     const val PENDENCIA_SEM_REGIAO = "Marcar as regiões onde você atende."
@@ -143,7 +150,9 @@ object TextosChamadaProfissional {
     const val NENHUM_BENEFICIO = "Nenhum benefício adicional especificado."
     const val CONTA_NOVA_BADGE = "Conta nova"
     const val CONTA_NOVA_AVISO = "Este estabelecimento ainda não tem turnos concluídos no Frila."
-    const val AVISO_SEGURANCA = "Nenhum pagamento é feito por fora. O valor combinado é o valor pago no aplicativo."
+    /** Igual ao iPhone. O pagamento é entre as partes (Termos, seção 6): o Frila não o processa. */
+    const val AVISO_SEGURANCA =
+        "O pagamento é feito direto entre você e a casa, no valor combinado. O Frila não recebe, não repassa e não garante esse valor."
     const val ACEITAR_CHAMADA = "Aceitar chamada"
     const val RECUSAR_CHAMADA = "Recusar chamada"
     const val CHAMADA_RECUSADA = "Chamada recusada. Nenhuma penalidade foi aplicada."
@@ -152,6 +161,8 @@ object TextosChamadaProfissional {
     const val RESPONSAVEL_NO_LOCAL = "Responsável no local:"
     const val VER_TURNO = "Ver meu turno"
     const val MOTIVO_TITULO = "Motivo da recusa (opcional)"
+    /** A mesma frase da web (`quemLeOMotivo`). */
+    const val MOTIVO_QUEM_LE = "A casa vê o motivo que você escolher."
     const val MOTIVO_ROTULO = "Motivo da recusa"
     const val MOTIVO_NENHUM = "Nenhum motivo específico"
     const val MOTIVO_AGENDA = "Conflito de agenda"
@@ -185,4 +196,16 @@ object TextosChamadaProfissional {
     }
 
     fun intervalo(inicio: String, fim: String): String = "$inicio até $fim"
+
+    // --- Chamadas recebidas (TelaChamadasRecebidas): os textos do iPhone ------------------------
+    const val RECEBIDAS_TITULO = "Chamadas recebidas"
+    const val RECEBIDAS_VAZIO_TITULO = "Nenhuma chamada recebida"
+    const val RECEBIDAS_VAZIO_MENSAGEM = "Quando um estabelecimento chamar você direto, a chamada aparece aqui."
+    const val RECEBIDAS_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
+    const val RECEBIDAS_ERRO = "Não foi possível carregar suas chamadas. Tente novamente."
+    const val RECEBIDAS_CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, não é possível ver as chamadas."
+    const val RECEBIDAS_DESATUALIZADA = "Não foi possível atualizar. A lista de chamadas pode estar desatualizada."
+    const val RECEBIDAS_CARREGAR_MAIS = "Carregar mais chamadas"
+    const val RECEBIDAS_ERRO_AO_CARREGAR_MAIS = "Não foi possível carregar mais chamadas."
+    const val RECEBIDAS_ABRIR = "Ver chamada"
 }

@@ -32,7 +32,7 @@ struct AppPrivacyTests {
         #expect(trackingDomains?.isEmpty == true, "NSPrivacyTrackingDomains deve ser vazio")
     }
 
-    @Test("Manifesto de privacidade declara os 13 tipos de dados obrigatórios e sem duplicatas")
+    @Test("Manifesto de privacidade declara os 12 tipos de dados obrigatórios e sem duplicatas")
     func tiposDeDadosDeclaradosNoManifesto() throws {
         let caminhoManifesto = Self.raiz.appending(path: "Resources/PrivacyInfo.xcprivacy")
         let dados = try Data(contentsOf: caminhoManifesto)
@@ -44,7 +44,6 @@ struct AppPrivacyTests {
         let esperados = [
             "NSPrivacyCollectedDataTypeName",
             "NSPrivacyCollectedDataTypeEmailAddress",
-            "NSPrivacyCollectedDataTypePhoneNumber",
             "NSPrivacyCollectedDataTypePhysicalAddress",
             "NSPrivacyCollectedDataTypePreciseLocation",
             "NSPrivacyCollectedDataTypeUserID",
@@ -57,6 +56,9 @@ struct AppPrivacyTests {
             // Foto de perfil do profissional e foto/logo do estabelecimento.
             "NSPrivacyCollectedDataTypePhotosorVideos",
         ]
+
+        // O telefone não é coletado: o cadastro não pede, e a conta não o guarda nem o exporta.
+        #expect(!nomesDosTipos.contains("NSPrivacyCollectedDataTypePhoneNumber"), "O manifesto não pode declarar telefone")
 
         // Asserção contra duplicatas no manifesto (cada tipo deve aparecer exatamente 1 vez)
         #expect(tiposColetados.count == esperados.count, "O manifesto deve conter exatamente \(esperados.count) tipos de dados declarados")

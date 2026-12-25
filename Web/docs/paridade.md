@@ -1,6 +1,6 @@
 # Mapa de paridade da web do Frila
 
-Atualizado em 16/11/2026; linhas 1.11, 2.10, 5.4, 6.2, 6.3 e 6.4 revistas em 17/11/2026. Este mapa define a ordem de construção da web (`Web/`).
+Atualizado em 16/11/2026; linhas 1.11, 2.10, 5.4, 6.2, 6.3 e 6.4 revistas em 17/11/2026; 4.12 e 4.14 em 19/12/2026. Este mapa define a ordem de construção da web (`Web/`).
 
 Ele lista, recurso por recurso, o que a web do Frila precisa ter e o que já existe para isso no contrato da API
 (`frila-documentacao/api/openapi.yaml`, versão 0.2.97, 87 operações). Textos, visual e marca são do Frila.
@@ -30,7 +30,7 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 1.8 | Aviso para sair do navegador embutido de rede social | — | | 4 |
 | 1.9 | Instalar na tela de início (PWA), com guia no iPhone | — | | 4 |
 | 1.10 | Casca mínima sem internet (abre e avisa que está sem conexão) | — | | 4 |
-| 1.11 | Passeio guiado na primeira vez | — | esperando a tela (Fabrício) e os textos (CMO) | 5 |
+| 1.11 | Passeio guiado na primeira vez | — | esperando a tela e os textos | 5 |
 
 ## 2. Acesso e conta
 
@@ -59,7 +59,7 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 3.4 | Lista das vagas por situação e detalhe da vaga | `painel_estabelecimento`, `detalhe_vaga` | | 2C |
 | 3.5 | Ver candidatos e escolher | `candidatos_da_vaga`, `escolher_candidato` | | 2C |
 | 3.6 | Repetir uma vaga (duplicar, republicar o que sobrou) | `republicar_vaga`, `republicar_posicoes_restantes` | | 2C |
-| 3.7 | Cancelar vaga | `cancelar_vaga` | | 2C |
+| 3.7 | Cancelar vaga e parar de procurar gente | `cancelar_vaga`, `parar_de_procurar` | parar de procurar fica atrás da chave `PARAR_DE_PROCURAR` (ligada no dev e no Prod) | 2C |
 | 3.8 | Buscar profissionais e chamar direto | `buscar_profissionais`, `chamar_profissional`, `minhas_chamadas`, `detalhe_chamada`, `cancelar_chamada`, `publicar_a_partir_da_chamada` | | 2C |
 | 3.9 | Guardar quem já trabalhou bem | `equipe_de_confianca`, `incluir_na_equipe`, `remover_da_equipe` | | 2C |
 | 3.10 | Ver o perfil de um profissional | `perfil_publico`, `ler-midia` | | 2C |
@@ -70,15 +70,16 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 3.15 | Avaliar depois do turno | `avaliar` (resposta única) | | 2C |
 | 3.16 | Vários membros no mesmo estabelecimento | `convidar_membro`, `aceitar_convite_membro`, `remover_membro`, `transferir_administracao`, `meus_estabelecimentos` | | 5 |
 | 3.17 | Relatório dos turnos para baixar | `exportar-turnos` | | 5 |
-| 3.18 | Denunciar e bloquear | `denunciar`, `bloquear`, `listar_bloqueios`, `desbloquear` | | 2C |
+| 3.18 | Denunciar e bloquear | `denunciar`, `bloquear`, `listar_bloqueios`, `desbloquear` | o aviso do turno confirmado e o cancelamento de um profissional só (`cancelar_posicao`, na tela do turno) ficam atrás da chave `AVISO_BLOQUEIO_COM_TURNO` (só no dev) | 2C |
 | 3.19 | Mapa com quem está a caminho | `avisar_a_caminho` (sem posição ao vivo) | decisão de produto e contrato | D |
+| 3.20 | Ver numa lista só quem já trabalhou na casa | `meus_turnos`, `equipe_de_confianca`, `listar_bloqueios` (a web soma) | atrás da chave `PROFISSIONAIS_DA_CASA` (ligada no dev e no Prod) | 2C |
 
 ## 4. Profissional
 
 | # | Recurso | Frila hoje | Falta | Fase |
 |---|---|---|---|---|
 | 4.1 | Vagas abertas perto, com filtros | `vagas_abertas`, `regiao_administrativa` | | 2P |
-| 4.2 | Detalhe da vaga, com o endereço completo só para quem foi aceito | `detalhe_vaga`, `contato_do_turno` | | 2P |
+| 4.2 | Detalhe da vaga, com o endereço completo antes de se candidatar (na chamada direta, só depois de aceitar; no link público, só a região) | `detalhe_vaga`, `contato_do_turno` | | 2P |
 | 4.3 | Candidatar-se com um toque e retirar a candidatura | `candidatar`, `retirar_candidatura`, `minhas_candidaturas` | | 2P |
 | 4.4 | Receber chamada direta e responder | `minhas_chamadas`, `detalhe_chamada`, `responder_chamada`, `definir_preferencia_chamadas` | | 2P |
 | 4.5 | Agenda: meus turnos | `meus_turnos` | | 2P |
@@ -89,9 +90,9 @@ A regra de negócio fica no servidor. A web mostra o que o servidor decide e nun
 | 4.10 | Avaliar o contratante | `avaliar` | | 2P |
 | 4.11 | Perfil: ver dados e regiões, editar "Sobre mim" e "Onde já trabalhei" | `meu_perfil_detalhado`, `atualizar_apresentacao_profissional` | | 2P |
 | 4.11b | Perfil: funções, ponto base e disponibilidade | `atualizar_perfil_profissional` | **fora da v1 da web, só no app** (decisão do O2, 17/11/2026): na web, o ponto base viria de um endereço digitado e geocodificado. Isso mandaria o endereço (às vezes a casa da pessoa) a um terceiro novo, o que pede mudar a Política e escolher o fornecedor | D |
-| 4.12 | Foto de perfil e mídias | `solicitar_upload_midia`, `confirmar_upload_midia`, `minhas_midias`, `remover_midia`, `pedir_nova_analise_midia` | Storage aceitar a origem da web | 2P |
+| 4.12 | Foto de perfil e mídias | `solicitar_upload_midia`, `confirmar_upload_midia`, `minhas_midias`, `remover_midia`, `pedir_nova_analise_midia` | ver, estado e remover feitos (19/12/2026); **enviar e trocar só no dev** (`FOTO_ENVIAR`) enquanto a análise está parada; falta pedir nova análise e a foto da casa | 2P |
 | 4.13 | Verificação de identidade | `minha_identidade_status`, `solicitar_upload_verificacao`, `confirmar_envio_verificacao` | selo desligado até o consentimento ficar no servidor | 5 |
-| 4.14 | Sair da equipe de um contratante | `sair_da_equipe` | **fora da v1 da web** (decisão do O2, 17/11/2026): o iOS também não tem; entra depois nos dois apps, junto | D |
+| 4.14 | Sair da equipe de um contratante | `sair_da_equipe` | feito em "Por que recebo vagas" (pedido do Cauê, 19/12/2026; substitui o "fora da v1" de 17/11) | 2P |
 | 4.15 | Denunciar e bloquear | `denunciar`, `bloquear`, `listar_bloqueios`, `desbloquear` | | 2P |
 | 4.16 | Avisar atraso com um toque | — | decisão de produto e contrato | D |
 | 4.17 | Confirmar presença dias antes do turno | — | decisão de produto e contrato | D |
