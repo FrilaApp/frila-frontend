@@ -183,8 +183,8 @@ class TelaBuscaDeEnderecoTest {
         rule.onNodeWithText(TextosCadastroEstabelecimento.BUSCAR_ENDERECO).performScrollTo().performClick()
         rule.onNodeWithText(asaSul.texto).performScrollTo().performClick()
 
-        assertEquals("-15.815", vm.estado.value.latitude)
-        assertEquals("-47.915", vm.estado.value.longitude)
+        assertEquals("-15,815", vm.estado.value.latitude)
+        assertEquals("-47,915", vm.estado.value.longitude)
         assertEquals("Plano Piloto", vm.estado.value.regiaoAdministrativa)
         rule.onNodeWithText("Ponto marcado em: CLS 408, Asa Sul, Brasília").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosCadastroEstabelecimento.LATITUDE).assertDoesNotExist()
