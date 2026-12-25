@@ -249,7 +249,7 @@ public struct FolhaDeDenuncia: View {
                 .accessibilityAddTraits(.isHeader)
 
             TextField(TextosDaSeguranca.relato, text: $model.relato, axis: .vertical)
-                // Cresce com o texto e não rola por dentro: arrastar sobre ele rola a folha, até o botão.
+                // Cresce com o texto e não rola por dentro: quem rola é a folha.
                 .lineLimit((tamanhoDoTexto.isAccessibilitySize ? 2 : 4)...)
                 .scrollDisabled(true)
                 .textFieldStyle(.plain)

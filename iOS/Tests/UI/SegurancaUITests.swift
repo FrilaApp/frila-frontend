@@ -190,7 +190,8 @@ final class SegurancaUITests: XCTestCase {
         relato.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 30)).tap()
         let teclado = app.keyboards.firstMatch
         XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado abre")
-        relato.typeText("Relato de teste com mais de dez letras.")
+        let texto = "Relato de teste com mais de dez letras."
+        relato.typeText(texto)
         esperarParar(relato)
         let nome = "denuncia-relato-teclado\(ax5 ? "-ax5" : "")"
         capturar(nome, em: app)
@@ -204,19 +205,33 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(relato.frame.maxY - max(relato.frame.minY, topo), ax5 ? 64 : 44, "com ao menos uma linha inteira: \(medida)")
         XCTAssertFalse(enviar.exists && enviar.frame.intersects(relato.frame), "o botão não cobre o relato: \(medida)")
 
-        // Sem fechar o teclado dá para chegar ao botão e enviar. O arrasto começa no conteúdo, pela margem: a faixa do "Ok",
-        // logo acima das teclas, é do teclado e não rola; sobre o texto, o arrasto move o cursor.
         let ok = app.buttons["recolher-teclado"]
-        for _ in 0..<20 where !(enviar.isHittable && enviar.frame.maxY <= ok.frame.minY) {
-            let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: ok.frame.minY - 16))
-            margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        if ax5 {
+            // Na letra máxima, com o teclado aberto, o envio aparece depois do "Ok".
+            XCTAssertTrue(ok.isHittable && ok.frame.maxY <= teclado.frame.minY, "o Ok fica à vista, acima do teclado: \(ok.frame)")
+            ok.tap()
+            XCTAssertTrue(teclado.waitForNonExistence(timeout: Espera.aparecer), "o Ok fecha o teclado")
+            XCTAssertEqual(relato.value as? String, texto, "o relato continua inteiro")
+            trazerParaATela(enviar, em: app, tentativas: 15)
+            esperarParar(enviar)
+            capturar("\(nome)-botao", em: app)
+            let janela = app.windows.firstMatch.frame
+            XCTAssertTrue(enviar.isEnabled && enviar.isHittable && enviar.frame.minY >= topo && enviar.frame.maxY <= janela.maxY, "o envio fica visível e tocável: \(enviar.frame) em \(janela)")
+        } else {
+            // Sem fechar o teclado dá para chegar ao botão e enviar. O arrasto começa no conteúdo, pela margem: a faixa do
+            // "Ok", logo acima das teclas, é do teclado e não rola; sobre o texto, o arrasto move o cursor.
+            for _ in 0..<20 where !(enviar.isHittable && enviar.frame.maxY <= ok.frame.minY) {
+                let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: ok.frame.minY - 16))
+                margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+            esperarParar(enviar)
+            capturar("\(nome)-botao", em: app)
+            XCTAssertTrue(teclado.exists, "o teclado segue aberto")
+            XCTAssertTrue(enviar.isEnabled && enviar.isHittable && enviar.frame.maxY <= ok.frame.minY, "o envio fica ao alcance, acima do Ok: \(enviar.frame), Ok \(ok.frame)")
         }
-        esperarParar(enviar)
-        capturar("\(nome)-botao", em: app)
-        XCTAssertTrue(teclado.exists, "o teclado segue aberto")
-        XCTAssertTrue(enviar.isEnabled && enviar.isHittable && enviar.frame.maxY <= ok.frame.minY, "o envio fica ao alcance, acima do Ok: \(enviar.frame), Ok \(ok.frame)")
         enviar.tap()
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer), "o toque envia")
+        XCTAssertTrue(enviar.waitForNonExistence(timeout: Espera.aparecer), "enviada, o botão sai: não dá para enviar de novo")
     }
 
     /// Dois quadros iguais seguidos: a rolagem parou, e o toque não vai só freá-la.
