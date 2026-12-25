@@ -1,5 +1,7 @@
 package br.com.frila.feature.estabelecimento
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
@@ -153,8 +155,10 @@ class CadastroEstabelecimentoViewModel(
         _estado.update {
             if (!it.podeEditar) it else it.copy(
                 endereco = encontrado.texto,
-                latitude = encontrado.latitude.toString(),
-                longitude = encontrado.longitude.toString(),
+                latitude = escreverGrau(encontrado.latitude),
+                longitude = escreverGrau(encontrado.longitude),
+                // Quem tinha aberto a coordenada à mão e achou o endereço na busca não precisa mais dela.
+                pontoNaMao = false,
                 enderecoDoPonto = encontrado.texto,
                 complementoPassouDoLimite = false,
                 regiaoAdministrativa = encontrado.regiaoAdministrativa?.takeIf { regiao -> regiao in REGIOES_ADMINISTRATIVAS_DF }.orEmpty(),
@@ -287,6 +291,10 @@ class CadastroEstabelecimentoViewModel(
 }
 
 /** Aceita "-15,78" e "-15.78"; `null` se não for um número finito. */
+/** Como a dica da tela pede: vírgula, e até seis casas (cerca de 11 cm). [lerGrau] lê de volta. */
+internal fun escreverGrau(grau: Double): String =
+    BigDecimal.valueOf(grau).setScale(6, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')
+
 internal fun lerGrau(texto: String): Double? =
     texto.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 
