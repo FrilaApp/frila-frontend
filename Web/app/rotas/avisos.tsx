@@ -6,7 +6,19 @@ import { cancelarAssinatura, esperarRegistroSemResposta, estadoDosAvisos, type E
 import { usePlataforma } from "../pwa/navegador";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
-import { cookieDoAparelho, lerConfigDoPush, lerTokenDoAparelho, registrarAparelho, removerAparelho, tokenValido } from "../servidor/push";
+import {
+  cookieDaMarcaDoAparelho,
+  cookieDoAparelho,
+  cookieDoAparelhoCancelado,
+  lerAparelhoCancelado,
+  lerConfigDoPush,
+  lerMarcaDoAparelho,
+  lerTokenDoAparelho,
+  novaMarcaDoAparelho,
+  registrarAparelho,
+  removerAparelho,
+  tokenValido,
+} from "../servidor/push";
 import { ehPedidoSeguro } from "../servidor/sessao";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/avisos";
@@ -15,6 +27,18 @@ const t = textos.pwa.avisos;
 
 /** Do toque (ou da permissão dada) até o servidor confirmar. Sem isto, com o Firebase calado, "Ligando…" não acabava. */
 const PRAZO_MS = 20_000;
+/** Quanto tempo o "Ligar" seguinte espera uma limpeza pendente no Firebase quando a assinatura local já foi cancelada. */
+const PRAZO_DA_LIMPEZA_MS = 5_000;
+
+function comPrazo(promessa: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((seguir) => {
+    const fim = setTimeout(seguir, ms);
+    void promessa.finally(() => {
+      clearTimeout(fim);
+      seguir();
+    });
+  });
+}
 
 // Só no navegador, e fora do componente: o que já saiu continua a caminho quando a pessoa sai da tela, e a visita seguinte precisa saber.
 /** O registro que o servidor ainda não respondeu. A remoção espera por ele: se chegasse antes, o aparelho ficaria registrado. */
@@ -49,13 +73,21 @@ export async function action({ context, request }: Route.ActionArgs) {
     if (remocao === null) return { ok: false as const };
     // O aparelho pode estar na conta anterior deste navegador, que esta não alcança: só com o token desfeito neste navegador.
     if (remocao === "sem_vinculo" && formulario.get("token_apagado") !== "sim") return { ok: false as const, motivo: "sem_vinculo" as const };
-    return data({ ok: true as const }, { headers: { "Set-Cookie": cookieDoAparelho(null, seguro) } });
+    const cabecalhos = new Headers();
+    cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
+    if (lerMarcaDoAparelho(request) !== null) cabecalhos.append("Set-Cookie", cookieDaMarcaDoAparelho(null, seguro));
+    if (lerAparelhoCancelado(request) !== null) cabecalhos.append("Set-Cookie", cookieDoAparelhoCancelado(null, seguro));
+    return data({ ok: true as const }, { headers: cabecalhos });
   }
   if (!tokenValido(token)) return { ok: false as const };
   const resultado = await registrarAparelho(apiDoUsuario(sessao), token);
   if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
   if (!resultado.ok) return { ok: false as const };
-  return data({ ok: true as const }, { headers: { "Set-Cookie": cookieDoAparelho(token, seguro) } });
+  const cabecalhos = new Headers();
+  cabecalhos.append("Set-Cookie", cookieDoAparelho(token, seguro));
+  cabecalhos.append("Set-Cookie", cookieDaMarcaDoAparelho(novaMarcaDoAparelho(), seguro));
+  if (lerAparelhoCancelado(request) !== null) cabecalhos.append("Set-Cookie", cookieDoAparelhoCancelado(null, seguro));
+  return data({ ok: true as const }, { headers: cabecalhos });
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
@@ -171,7 +203,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     void mandarRemover(esta, {});
     const noFirebase = import("../pwa/token-do-push").then(({ apagarToken }) => apagarToken(config)).catch(() => false);
     apagou.current = cancelarAssinatura().catch(() => false).then((cancelou) => cancelou || noFirebase);
-    apagando = Promise.all([apagando, apagou.current, noFirebase]);
+    apagando = Promise.all([apagando, comPrazo(Promise.all([apagou.current, noFirebase]), PRAZO_DA_LIMPEZA_MS)]);
   }
 
   /** Vale mesmo depois do prazo ou de a pessoa sair da tela: ela pediu para parar. Só um pedido novo toma o lugar deste. */

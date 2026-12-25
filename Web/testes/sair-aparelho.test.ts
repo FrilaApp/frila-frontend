@@ -20,9 +20,11 @@ async function ler(cookie: string) {
   return lido.init ? { dados: lido.data as object, cookies: new Headers(lido.init.headers).getSetCookie() } : { dados: lido as object, cookies: [] };
 }
 
+const MARCA = "marca-teste-1234";
+
 it("o recado do Sair é lido uma vez só; sem ele, a entrada não mexe na assinatura", async () => {
-  const com = await ler("frila_aparelho_solto=1");
-  expect(com.dados).toMatchObject({ aparelhoSolto: true });
+  const com = await ler(`frila_aparelho_solto=${MARCA}`);
+  expect(com.dados).toMatchObject({ aparelhoSolto: MARCA });
   expect(com.dados).not.toHaveProperty("excluida");
   expect(com.cookies).toHaveLength(1);
   expect(com.cookies[0]).toMatch(/^frila_aparelho_solto=; Path=\/app; Max-Age=0/);
@@ -35,12 +37,12 @@ async function entrar(dados: object, serviceWorker: object | undefined) {
   const navegador = serviceWorker ? { serviceWorker, userAgent: "Chrome" } : { userAgent: "Chrome" };
   for (const [nome, valor] of Object.entries({ window: janela, document: documento, navigator: navegador, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(nome, valor);
   const { createRoot } = await import("react-dom/client");
-  const enviados: string[] = [];
+  const enviados: Array<{ busca: string; marca: FormDataEntryValue | null }> = [];
   const Tela = () => createElement(Entrar as never, { loaderData: dados } as never);
   const roteador = createMemoryRouter(
     [
       { path: "/entrar", Component: Tela, HydrateFallback: () => null },
-      { path: "/sair", action: ({ request }) => (enviados.push(new URL(request.url).search), null) },
+      { path: "/sair", action: async ({ request }) => (enviados.push({ busca: new URL(request.url).search, marca: (await request.formData()).get("marca") }), null) },
     ],
     { initialEntries: ["/entrar"] },
   );
@@ -60,22 +62,22 @@ it("cancela a assinatura e só então esquece o registro; a tela é a mesma de s
   const comum = await entrar({}, comAssinatura(cancelar));
   expect(cancelar).not.toHaveBeenCalled();
   desmontar();
-  const { enviados, texto } = await entrar({ aparelhoSolto: true }, comAssinatura(cancelar));
+  const { enviados, texto } = await entrar({ aparelhoSolto: MARCA }, comAssinatura(cancelar));
   expect(cancelar).toHaveBeenCalledTimes(1);
-  expect(enviados).toEqual(["?aparelho=solto"]);
+  expect(enviados).toEqual([{ busca: "?aparelho=solto", marca: MARCA }]);
   expect(texto).toBe(comum.texto);
 });
 
 it("o navegador não cancela ou falha: o registro fica", async () => {
   for (const cancelar of [async () => false, () => Promise.reject(new Error("x"))]) {
-    expect((await entrar({ aparelhoSolto: true }, comAssinatura(cancelar))).enviados).toEqual([]);
+    expect((await entrar({ aparelhoSolto: MARCA }, comAssinatura(cancelar))).enviados).toEqual([]);
     desmontar();
   }
 });
 
 it("sem assinatura ou sem suporte, nada mais chega: esquece o registro", async () => {
   for (const sw of [{ getRegistration: async () => undefined }, { getRegistration: async () => ({ pushManager: { getSubscription: async () => null } }) }, undefined]) {
-    expect((await entrar({ aparelhoSolto: true }, sw)).enviados).toEqual(["?aparelho=solto"]);
+    expect((await entrar({ aparelhoSolto: MARCA }, sw)).enviados).toEqual([{ busca: "?aparelho=solto", marca: MARCA }]);
     desmontar();
   }
 });

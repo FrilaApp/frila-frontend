@@ -36,17 +36,41 @@ export function lerConfigDoPush(variaveis: object): ConfigDoPush | null {
 }
 
 export const COOKIE_DO_APARELHO = "frila_aparelho";
+const MARCA_DO_APARELHO = "frila_aparelho_marca";
+const APARELHO_CANCELADO = "frila_aparelho_cancelado";
+const APARELHO_SOLTO = "frila_aparelho_solto";
 const VIDA_DO_COOKIE_S = 400 * 24 * 60 * 60;
+const VIDA_DO_SOLTO_S = 120;
+const FORMATO_DA_MARCA = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** O token do FCM tem letras, números e `-_:`; qualquer outra coisa é recusada antes de ir ao servidor ou ao cookie. */
 export function tokenValido(token: unknown): token is string {
   return typeof token === "string" && token.length >= 20 && token.length <= 4096 && /^[A-Za-z0-9_:-]+$/.test(token);
 }
 
-export function cookieDoAparelho(token: string | null, seguro: boolean): string {
-  const partes = [`${COOKIE_DO_APARELHO}=${token ?? ""}`, "Path=/app", `Max-Age=${token ? VIDA_DO_COOKIE_S : 0}`, "HttpOnly", "SameSite=Lax"];
+/** Marca opaca de um registro específico neste navegador, sem dado da conta nem token. */
+export function marcaValida(marca: unknown): marca is string {
+  return typeof marca === "string" && FORMATO_DA_MARCA.test(marca);
+}
+
+export const novaMarcaDoAparelho = (): string => crypto.randomUUID();
+
+function cookieDeApp(nome: string, valor: string | null, vidaEmSegundos: number, seguro: boolean): string {
+  const partes = [`${nome}=${valor ?? ""}`, "Path=/app", `Max-Age=${valor ? vidaEmSegundos : 0}`, "HttpOnly", "SameSite=Lax"];
   if (seguro) partes.push("Secure");
   return partes.join("; ");
+}
+
+export function cookieDoAparelho(token: string | null, seguro: boolean): string {
+  return cookieDeApp(COOKIE_DO_APARELHO, token, VIDA_DO_COOKIE_S, seguro);
+}
+
+export function cookieDaMarcaDoAparelho(marca: string | null, seguro: boolean): string {
+  return cookieDeApp(MARCA_DO_APARELHO, marca, VIDA_DO_COOKIE_S, seguro);
+}
+
+export function cookieDoAparelhoCancelado(marca: string | null, seguro: boolean): string {
+  return cookieDeApp(APARELHO_CANCELADO, marca, VIDA_DO_COOKIE_S, seguro);
 }
 
 function lerCookie(request: Request, nome: string): string | null {
@@ -57,16 +81,32 @@ function lerCookie(request: Request, nome: string): string | null {
   return null;
 }
 
-export function lerTokenDoAparelho(request: Request): string | null {
-  const valor = lerCookie(request, COOKIE_DO_APARELHO);
-  return tokenValido(valor) ? valor : null;
+export function lerMarcaDoAparelho(request: Request): string | null {
+  const valor = lerCookie(request, MARCA_DO_APARELHO);
+  return marcaValida(valor) ? valor : null;
 }
 
-/** Recado do Sair para a entrada, lido uma vez só: o aparelho pode seguir na conta anterior, e o navegador cancela a assinatura. */
-const APARELHO_SOLTO = "frila_aparelho_solto";
-export const lerAparelhoSolto = (request: Request): boolean => lerCookie(request, APARELHO_SOLTO) === "1";
-export function cookieDoAparelhoSolto(solto: boolean, seguro: boolean): string {
-  return `${APARELHO_SOLTO}=${solto ? "1" : ""}; Path=/app; Max-Age=${solto ? 120 : 0}; HttpOnly; SameSite=Lax${seguro ? "; Secure" : ""}`;
+export function lerAparelhoCancelado(request: Request): string | null {
+  const valor = lerCookie(request, APARELHO_CANCELADO);
+  return marcaValida(valor) ? valor : null;
+}
+
+export function lerTokenDoAparelho(request: Request): string | null {
+  const valor = lerCookie(request, COOKIE_DO_APARELHO);
+  if (!tokenValido(valor)) return null;
+  const marca = lerMarcaDoAparelho(request);
+  const cancelado = lerAparelhoCancelado(request);
+  if (marca && cancelado === marca) return null;
+  return valor;
+}
+
+/** Recado do Sair para a entrada, lido uma vez só: leva a marca daquele registro para cancelar só ele. */
+export function lerAparelhoSolto(request: Request): string | null {
+  const valor = lerCookie(request, APARELHO_SOLTO);
+  return marcaValida(valor) ? valor : null;
+}
+export function cookieDoAparelhoSolto(marca: string | null, seguro: boolean): string {
+  return cookieDeApp(APARELHO_SOLTO, marca, VIDA_DO_SOLTO_S, seguro);
 }
 
 export type ResultadoDoRegistro = { ok: true; vinculoId: string | null } | { ok: false; motivo: "sem_sessao" | "indisponivel" };

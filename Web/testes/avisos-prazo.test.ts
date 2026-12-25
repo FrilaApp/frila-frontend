@@ -544,3 +544,21 @@ it("o registro é de outra conta e o navegador cancela a assinatura: desligado, 
   expect(enviados).toEqual(["desligar", "desligar com o token apagado"]);
   expect(tela.texto()).toContain(DESLIGADOS);
 });
+
+it("com o Firebase calado no desligar, o Ligar seguinte não trava para sempre e religa sem recarregar", async () => {
+  firebase.apagarToken.mockImplementation(nunca);
+  const unsubscribe = vi.fn(async () => true);
+  firebase.tirarToken.mockImplementationOnce(nunca).mockResolvedValue("token-novo");
+  const tela = await montar({ registrado: true, serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => ({ unsubscribe }) } }) } });
+  let vez = 0;
+  responder = async () => (vez++ === 0 ? { ok: false, motivo: "sem_vinculo" } : { ok: true });
+  await tela.tocar();
+  expect(tela.texto()).toContain(DESLIGADOS);
+  expect(tela.botao()).toEqual({ nome: "Ligar avisos", apagado: false });
+
+  await tela.tocar();
+  await tela.passar(5_000);
+  expect(enviados).toEqual(["desligar", "desligar com o token apagado", "token-novo"]);
+  expect(tela.avisos()).toEqual([]);
+  expect(tela.texto()).toContain("Os avisos estão ligados neste aparelho.");
+});

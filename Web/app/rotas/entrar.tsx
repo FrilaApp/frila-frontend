@@ -73,7 +73,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
   };
   if (excluida === null && !aparelhoSolto) return dados;
   // Uma vez só: quem entrar e sair com outra conta neste navegador não pode ler isto.
-  const lidos = [...(excluida === null ? [] : apagarCookiesDeExcluida(request)), ...(aparelhoSolto ? [cookieDoAparelhoSolto(false, ehPedidoSeguro(request))] : [])];
+  const lidos = [...(excluida === null ? [] : apagarCookiesDeExcluida(request)), ...(aparelhoSolto ? [cookieDoAparelhoSolto(null, ehPedidoSeguro(request))] : [])];
   return data(dados, { headers: lidos.map((linha): [string, string] => ["Set-Cookie", linha]) });
 }
 
@@ -279,7 +279,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
-      {loaderData?.aparelhoSolto ? <SoltarAparelho /> : null}
+      {loaderData?.aparelhoSolto ? <SoltarAparelho marca={loaderData.aparelhoSolto} /> : null}
 
       {estado.passo === "email" ? (
         <Form method="post" className="flex flex-col gap-4" noValidate>

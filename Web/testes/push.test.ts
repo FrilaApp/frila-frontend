@@ -1,12 +1,23 @@
-import { RouterContextProvider } from "react-router";
+import { act, createElement } from "react";
+import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao, contextoDoAuth } from "../app/contexto";
 import { estadoDosAvisos } from "../app/pwa/avisos";
-import { action as avisos } from "../app/rotas/avisos";
+import { action as avisos, loader as carregarAvisos } from "../app/rotas/avisos";
+import Entrar, { loader as carregarEntrar } from "../app/rotas/entrar";
 import { action as sair } from "../app/rotas/sair";
 import { criarApi } from "../app/servidor/api";
-import { cookieDoAparelho, lerConfigDoPush, lerTokenDoAparelho, registrarAparelho, tokenValido } from "../app/servidor/push";
+import {
+  cookieDaMarcaDoAparelho,
+  cookieDoAparelho,
+  cookieDoAparelhoCancelado,
+  lerConfigDoPush,
+  lerTokenDoAparelho,
+  registrarAparelho,
+  tokenValido,
+} from "../app/servidor/push";
+import { criarJanela } from "./dom-minimo";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const TOKEN = "fcm-token_de:teste-com-mais-de-vinte";
@@ -29,6 +40,8 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
       },
     }),
   authDesteAmbiente: () => ({ encerrar: simulado.encerrar }),
+  appleEntrarLigado: () => false,
+  googleLigadoNesteAmbiente: () => false,
 }));
 
 beforeEach(() => {
@@ -182,9 +195,10 @@ describe("sair tira o aparelho web da conta (RN15)", () => {
     const { cabecalhos } = await resultado(sair({ request: envio("sair", {}, cookie), context: contexto() } as never));
     expect(cabecalhos.get("Location")).toBe("/entrar");
     const linhas = cabecalhos.getSetCookie();
-    expect(linhas).toHaveLength(3);
+    expect(linhas).toHaveLength(4);
     expect(linhas.some((linha) => linha.startsWith("frila_aparelho="))).toBe(false);
-    expect(linhas.at(-1)).toMatch(/^frila_aparelho_solto=1; Path=\/app; Max-Age=120; HttpOnly/);
+    expect(linhas.some((linha) => /^frila_aparelho_marca=[^;]+/.test(linha))).toBe(true);
+    expect(linhas.at(-1)).toMatch(/^frila_aparelho_solto=[^;]+; Path=\/app; Max-Age=120; HttpOnly/);
   });
 
   it("sessão já vencida: o servidor não foi avisado, então o registro fica e a entrada recebe o recado", async () => {
@@ -195,21 +209,126 @@ describe("sair tira o aparelho web da conta (RN15)", () => {
     const { cabecalhos } = await resultado(sair({ request: envio("sair", {}, cookie), context: semSessao } as never));
     expect(cabecalhos.get("Location")).toBe("/entrar");
     expect(cabecalhos.getSetCookie().some((linha) => linha.startsWith("frila_aparelho="))).toBe(false);
-    expect(cabecalhos.getSetCookie().some((linha) => linha.startsWith("frila_aparelho_solto=1"))).toBe(true);
+    expect(cabecalhos.getSetCookie().some((linha) => /^frila_aparelho_solto=[^;]+/.test(linha))).toBe(true);
   });
 
-  it("a entrada cancelou a assinatura: some só o registro do aparelho, e a sessão fica como está", async () => {
+  it("a entrada cancelou a assinatura: marca só aquele registro como cancelado, sem apagar um registro mais novo", async () => {
     simulado.encerrar = async () => Promise.reject(new Error("não era para encerrar"));
-    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
-    const { cabecalhos } = await resultado(sair({ request: envio("sair?aparelho=solto", {}, cookie), context: contexto() } as never));
-    expect(cabecalhos.getSetCookie()).toEqual([cookieDoAparelho(null, true)]);
+    const marca = "marca-registro-A";
+    const cookies = `${cookieDoAparelho(TOKEN, true).split(";")[0]}; ${cookieDaMarcaDoAparelho(marca, true).split(";")[0]}`;
+    const { cabecalhos } = await resultado(sair({ request: envio("sair?aparelho=solto", { marca }, cookies), context: contexto() } as never));
+    expect(cabecalhos.getSetCookie()).toEqual([cookieDoAparelhoCancelado(marca, true)]);
     expect(simulado.pedidos).toHaveLength(0);
+    const pedidoDepois = new Request("https://frilabr.com/app/avisos", {
+      headers: { Cookie: `${cookies}; ${cookieDoAparelhoCancelado(marca, true).split(";")[0]}` },
+    });
+    expect(lerTokenDoAparelho(pedidoDepois)).toBeNull();
+    // Com outro registro mais novo (outra marca), o pedido velho não marca nada.
+    const outro = await resultado(sair({ request: envio("sair?aparelho=solto", { marca: "marca-velha-1" }, cookies), context: contexto() } as never));
+    expect(outro.cabecalhos.getSetCookie()).toEqual([]);
   });
 
   it("sem avisos ligados: nada muda no sair", async () => {
     const { cabecalhos } = await resultado(sair({ request: envio("sair", {}), context: contexto() } as never));
     expect(simulado.pedidos).toHaveLength(0);
     expect(cabecalhos.getSetCookie()).toHaveLength(2);
+  });
+
+  it("duas abas: resposta atrasada da limpeza da conta A (mesmo já em voo) não apaga o registro novo da conta B", async () => {
+    const TOKEN_A = "fcm-token_conta_A:com-mais-de-vinte";
+    const TOKEN_B = "fcm-token_conta_B:com-mais-de-vinte";
+
+    // Pote de cookies compartilhado do navegador (Path=/app, com Max-Age=0 apagando).
+    const pote = new Map<string, string>();
+    const aplicarCookies = (cabecalhos: Headers) => {
+      for (const linha of cabecalhos.getSetCookie()) {
+        const [par = "", ...atributos] = linha.split(";").map((p) => p.trim());
+        const corte = par.indexOf("=");
+        if (corte <= 0) continue;
+        const nome = par.slice(0, corte);
+        const valor = par.slice(corte + 1);
+        if (atributos.some((a) => /^max-age=0$/i.test(a)) || valor === "") pote.delete(nome);
+        else pote.set(nome, valor);
+      }
+    };
+    const cabecalhoCookie = () => [...pote.entries()].map(([n, v]) => `${n}=${v}`).join("; ");
+
+    // 1. Conta A registra avisos neste navegador.
+    simulado.responder = () => Response.json({ plataforma: "web", atualizado_em: "2026-11-17T08:00:00Z", vinculo_id: "v-A" });
+    aplicarCookies((await resultado(avisos({ request: envio("avisos", { intencao: "ligar", token_fcm: TOKEN_A }, cabecalhoCookie()), context: contexto() } as never))).cabecalhos);
+    expect(pote.get("frila_aparelho")).toBe(TOKEN_A);
+
+    // 2. Conta A sai na aba 1 com aparelho fora da conta (sem_vinculo): recebe o recado para a entrada.
+    simulado.responder = () => Response.json({ removido: false });
+    aplicarCookies((await resultado(sair({ request: envio("sair", {}, cabecalhoCookie()), context: contexto() } as never))).cabecalhos);
+
+    // 3. Aba 1 abre /entrar, cancela a assinatura antiga e dispara POST /sair?aparelho=solto,
+    // mas a resposta HTTP fica atrasada em voo enquanto a aba 2 age.
+    const lidoEntrar = (await carregarEntrar({ request: new Request("https://frilabr.com/app/entrar", { headers: { Cookie: cabecalhoCookie() } }), context: new RouterContextProvider() } as never)) as {
+      data?: object;
+      init?: { headers?: HeadersInit };
+    };
+    aplicarCookies(new Headers(lidoEntrar.init?.headers));
+
+    const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/entrar", vi.fn());
+    const sw = { getRegistration: async () => ({ pushManager: { getSubscription: async () => ({ unsubscribe: async () => true }) } }) };
+    for (const [nome, valor] of Object.entries({ window: janela, document: documento, navigator: { serviceWorker: sw, userAgent: "Chrome" }, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true })) {
+      vi.stubGlobal(nome, valor);
+    }
+
+    let respostaEmVoo: Headers | null = null;
+    const { createRoot } = await import("react-dom/client");
+    const Tela = () => createElement(Entrar as never, { loaderData: lidoEntrar.data ?? lidoEntrar } as never);
+    const roteador = createMemoryRouter(
+      [
+        { path: "/entrar", Component: Tela, HydrateFallback: () => null },
+        {
+          path: "/sair",
+          action: async ({ request }) => {
+            const url = new URL(request.url);
+            const corpoTexto = await request.text();
+            const pedidoReal = new Request(`https://frilabr.com/app/sair${url.search}`, {
+              method: "POST",
+              headers: { Origin: "https://frilabr.com", ...(cabecalhoCookie() ? { Cookie: cabecalhoCookie() } : {}), ...(corpoTexto ? { "Content-Type": request.headers.get("Content-Type") ?? "application/x-www-form-urlencoded" } : {}) },
+              body: corpoTexto || undefined,
+            });
+            respostaEmVoo = (await resultado(sair({ request: pedidoReal, context: contexto() } as never))).cabecalhos;
+            return null;
+          },
+        },
+      ],
+      { initialEntries: ["/entrar"] },
+    );
+    const raiz = createRoot(corpo as never);
+    try {
+      await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
+      expect(respostaEmVoo).not.toBeNull();
+
+      // 4. Antes de a resposta velha chegar, na aba 2 a conta B entra e liga os avisos (token novo).
+      simulado.responder = () => Response.json({ plataforma: "web", atualizado_em: "2026-11-17T08:01:00Z", vinculo_id: "v-B" });
+      aplicarCookies((await resultado(avisos({ request: envio("avisos", { intencao: "ligar", token_fcm: TOKEN_B }, cabecalhoCookie()), context: contexto() } as never))).cabecalhos);
+
+      // 5. A resposta velha da aba 1 finalmente chega ao navegador.
+      if (!respostaEmVoo) throw new Error("sem resposta em voo");
+      aplicarCookies(respostaEmVoo);
+
+      // 6. Conta B sai: o servidor TEM de receber remover_dispositivo com TOKEN_B.
+      simulado.pedidos.length = 0;
+      simulado.responder = () => Response.json({ removido: true });
+      aplicarCookies((await resultado(sair({ request: envio("sair", {}, cabecalhoCookie()), context: contexto() } as never))).cabecalhos);
+      expect(simulado.pedidos).toHaveLength(1);
+      expect(await simulado.pedidos[0]?.json()).toEqual({ token_fcm: TOKEN_B });
+
+      // 7. Conta C abre /avisos e vê desligados.
+      const loaderC = (await carregarAvisos({ request: new Request("https://frilabr.com/app/avisos", { headers: { Cookie: cabecalhoCookie() } }), context: contexto() } as never)) as {
+        registrado: boolean;
+      };
+      expect(loaderC.registrado).toBe(false);
+    } finally {
+      act(() => raiz.unmount());
+      roteador.dispose();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

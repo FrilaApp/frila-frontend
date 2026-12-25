@@ -3,7 +3,18 @@ import { data, redirect } from "react-router";
 import { contextoDaSessao, contextoDoAuth } from "../contexto";
 import { apagarPedidoDaExclusao } from "../servidor/conta/apple";
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
-import { cookieDoAparelho, cookieDoAparelhoSolto, lerTokenDoAparelho, removerAparelho } from "../servidor/push";
+import {
+  cookieDaMarcaDoAparelho,
+  cookieDoAparelho,
+  cookieDoAparelhoCancelado,
+  cookieDoAparelhoSolto,
+  lerAparelhoCancelado,
+  lerMarcaDoAparelho,
+  lerTokenDoAparelho,
+  marcaValida,
+  novaMarcaDoAparelho,
+  removerAparelho,
+} from "../servidor/push";
 import { cookiesDeSaida, ehPedidoSeguro } from "../servidor/sessao";
 import type { Route } from "./+types/sair";
 
@@ -14,9 +25,15 @@ import type { Route } from "./+types/sair";
  */
 export async function action({ request, context }: Route.ActionArgs) {
   const seguro = ehPedidoSeguro(request);
-  // A entrada cancelou a assinatura deste navegador: só o registro do aparelho some. Nunca mexe na sessão.
+  // A entrada cancelou a assinatura deste navegador: marca só aquele registro como cancelado (sem apagar um novo em voo).
   if (new URL(request.url).searchParams.get("aparelho") === "solto") {
-    return data(null, { headers: { "Set-Cookie": cookieDoAparelho(null, seguro) } });
+    const formulario = await request.formData().catch(() => null);
+    const marcaDoPedido = formulario?.get("marca");
+    const marcaAtual = lerMarcaDoAparelho(request);
+    if (!marcaValida(marcaDoPedido) || !marcaAtual || marcaDoPedido !== marcaAtual) {
+      return data(null);
+    }
+    return data(null, { headers: { "Set-Cookie": cookieDoAparelhoCancelado(marcaDoPedido, seguro) } });
   }
   const sessao = context.get(contextoDaSessao);
   const respostaDoAuth = context.get(contextoDoAuth);
@@ -35,8 +52,17 @@ export async function action({ request, context }: Route.ActionArgs) {
   const cabecalhos = new Headers();
   for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
   // Fora desta conta, o aparelho pode seguir na anterior: o Sair conclui, e o registro só some se o navegador cancelar a assinatura.
-  if (remocao === "sem_vinculo") cabecalhos.append("Set-Cookie", cookieDoAparelhoSolto(true, seguro));
-  else if (tokenDoAparelho) cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
+  if (remocao === "sem_vinculo") {
+    const marcaExistente = lerMarcaDoAparelho(request);
+    const marca = marcaExistente ?? novaMarcaDoAparelho();
+    if (!marcaExistente) cabecalhos.append("Set-Cookie", cookieDaMarcaDoAparelho(marca, seguro));
+    if (lerAparelhoCancelado(request) !== null) cabecalhos.append("Set-Cookie", cookieDoAparelhoCancelado(null, seguro));
+    cabecalhos.append("Set-Cookie", cookieDoAparelhoSolto(marca, seguro));
+  } else if (tokenDoAparelho || lerMarcaDoAparelho(request) !== null || lerAparelhoCancelado(request) !== null) {
+    cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
+    if (lerMarcaDoAparelho(request) !== null) cabecalhos.append("Set-Cookie", cookieDaMarcaDoAparelho(null, seguro));
+    if (lerAparelhoCancelado(request) !== null) cabecalhos.append("Set-Cookie", cookieDoAparelhoCancelado(null, seguro));
+  }
   throw redirect("/entrar", { headers: apagarPedidoDaExclusao(request, cabecalhos) });
 }
 
