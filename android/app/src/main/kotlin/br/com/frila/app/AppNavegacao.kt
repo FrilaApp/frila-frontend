@@ -1131,7 +1131,7 @@ fun AppNavegacao(
                             rotuloDoVoltar = TextosVagaIndisponivel.BOTAO_VER_MINHAS_CANDIDATURAS.takeIf { daAbaCandidaturas },
                             aoAbrirMeuTurno = { turnoId ->
                                 navController.navigate(Rotas.turnoAviso(turnoId)) {
-                                    popUpTo(entrada.id) { inclusive = true }
+                                    popUpTo(entrada.destination.id) { inclusive = true }
                                 }
                             },
                         ) { detalhe ->
