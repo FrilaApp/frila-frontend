@@ -235,8 +235,8 @@ android {
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseProdChave))
             buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", loginSocialReleaseAtivo.toString())
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
-            // "Parar de procurar" (contrato 0.2.138): só no servidor de teste até o real ter a operação.
-            buildConfigField("boolean", "PARAR_DE_PROCURAR", "false")
+            // "Parar de procurar" (contrato 0.2.138): só funciona com a operação no servidor que esta versão usa.
+            buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
             buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
         }
         debug {

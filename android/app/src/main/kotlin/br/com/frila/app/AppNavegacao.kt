@@ -1926,6 +1926,7 @@ fun AppNavegacao(
                         estabelecimentoId = entrada.arguments?.getString("estabelecimentoId").orEmpty(),
                         servicoMembros = servicoMembros,
                         aoVoltar = { navController.popBackStack() },
+                        aoAbrirFonte = { url -> abrirForaDoApp(intentParaPagina(url), AvisoDeAberturaExterna.semNavegador(url)) },
                     )
                 }
             }
@@ -1985,6 +1986,7 @@ fun AppNavegacao(
                         estabelecimentoId = estabelecimentoId,
                         servicoMembros = servicoMembros,
                         aoVoltar = { navController.popBackStack() },
+                        aoAbrirFonte = { url -> abrirForaDoApp(intentParaPagina(url), AvisoDeAberturaExterna.semNavegador(url)) },
                         // "Ver em Minhas vagas" abre Minhas vagas sempre, também quando a escala veio do Perfil: com a lista na
                         // pilha, volta até ela; sem a lista (rota aberta direto), abre a da casa no lugar da escala.
                         aoConcluir = {
