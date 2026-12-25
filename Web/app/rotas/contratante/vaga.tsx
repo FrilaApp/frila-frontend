@@ -305,9 +305,9 @@ const classeDoBotaoDeBorda = "min-h-12 w-full rounded-controle border-2 border-t
 
 type Dados = Extract<Route.ComponentProps["loaderData"], { estado: "ok" }>;
 
-function Erro({ actionData, onde }: { actionData: Retorno | undefined; onde: Onde }) {
+function Erro({ actionData, onde, id }: { actionData: Retorno | undefined; onde: Onde; id?: string }) {
   return actionData?.onde === onde ? (
-    <p role="alert" className="font-semibold">
+    <p id={id} role="alert" className="font-semibold">
       {actionData.erro}
     </p>
   ) : null;
@@ -369,6 +369,11 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
   const enviando = navegacao.state !== "idle";
   const { vaga, casaId, chaves, podeCancelar, podeParar } = loaderData;
   const chaveDe = (onde: "repetir" | "restantes") => (actionData?.onde === onde && actionData.chave) || chaves[onde];
+  const erroDoMotivo = actionData?.onde === "cancelar" && (actionData.erro === ta.erros.motivo_curto || actionData.erro === ta.erros.motivo_recusado);
+  const campoMotivo = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (erroDoMotivo && campoMotivo.current) focarNoMeioDaTela(campoMotivo.current);
+  }, [actionData, erroDoMotivo]);
   return (
     <>
       {vaga.republicavelEmUrgencia > 0 ? (
@@ -445,12 +450,23 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
             <p id="sem-dado-de-saude" className="font-semibold">
               {ta.semDadoDeSaude}
             </p>
-            <input id="motivo" name="motivo" type="text" required minLength={3} defaultValue={actionData?.motivo ?? ""} aria-describedby="sem-dado-de-saude" className={classeDoCampo} />
+            <input
+              ref={campoMotivo}
+              id="motivo"
+              name="motivo"
+              type="text"
+              required
+              minLength={3}
+              defaultValue={actionData?.motivo ?? ""}
+              aria-invalid={erroDoMotivo ? true : undefined}
+              aria-describedby="sem-dado-de-saude"
+              className={classeDoCampo}
+            />
             <button type="submit" disabled={enviando} className={classeDoBotaoDeBorda}>
               {enviandoEste(navegacao, "cancelar") ? ta.cancelando : ta.cancelar}
             </button>
           </Form>
-          <Erro actionData={actionData} onde="cancelar" />
+          <Erro actionData={actionData} onde="cancelar" id="erro-cancelar" />
         </section>
       ) : null}
     </>

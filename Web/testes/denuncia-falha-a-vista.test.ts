@@ -15,7 +15,7 @@ vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false }));
 const CHAVE = "3f2e1d0c-9b8a-4765-8432-10fedcba9876";
 const loaderData = { alvo: "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d", turno: null, casa: null, chave: CHAVE, marcados: { turnos: [], completa: true } };
-const falha = (erro: string, protocolo: string | null = null) => ({ protocolo, bloqueada: false, erro, chave: CHAVE, bloqueioPendente: protocolo !== null });
+const falha = (erro: string, protocolo: string | null = null) => ({ protocolo, prazoRespostaAte: null, bloqueada: false, erro, chave: CHAVE, bloqueioPendente: protocolo !== null });
 // Frases finais do Design (lista das telas), inteiras: não mudam sozinhas.
 const TENTE = "Só o bloqueio não foi confirmado. Tente bloquear de novo.";
 const SUSPENSA = "O bloqueio não foi feito, porque a sua conta está suspensa. Fale com o suporte para saber mais.";

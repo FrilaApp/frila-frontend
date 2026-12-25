@@ -98,13 +98,14 @@ export async function action({ context, request }: Route.ActionArgs) {
       : { resultado: gerado.motivo };
   }
   if (intencao === "cancelar") {
+    const motivo = String(formulario.get("motivo") ?? "");
     // Esconder o botão não basta: sem a chave, o envio feito à mão também não cancela.
     if (!avisoDoBloqueioLigado()) return { cancelamento: "indisponivel" as const };
     // A mesma operação do profissional que desiste: o servidor sabe quem chama, e cancelamento da casa não conta falta.
-    const cancelamento = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), String(formulario.get("motivo") ?? ""));
+    const cancelamento = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), motivo);
     const resultado = cancelamento.ok ? ("cancelado" as const) : cancelamento.motivo;
     if (resultado === "sem_sessao") throw redirect("/entrar");
-    return { cancelamento: resultado };
+    return resultado === "motivo_curto" || resultado === "motivo_recusado" ? { cancelamento: resultado, motivo } : { cancelamento: resultado };
   }
   if (intencao === "reabrir") {
     const feito = await reabrirPorAtraso(api, String(formulario.get("posicao_id") ?? ""));
@@ -144,12 +145,20 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
   const codigo = actionData && "codigo" in actionData && actionData.codigo ? { codigo: actionData.codigo, minutos: actionData.minutos ?? 1 } : null;
   const resultado = actionData && "resultado" in actionData ? actionData.resultado : null;
   const cancelamento = actionData && "cancelamento" in actionData ? actionData.cancelamento : null;
+  const erroDoMotivo = cancelamento === "motivo_recusado";
+  const mostrarMotivoNoCampo = erroDoMotivo && Boolean(turno?.podeCancelar);
+  const motivoDigitado = actionData && "motivo" in actionData ? actionData.motivo : "";
   const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : null;
-  // O botão de cancelar fica embaixo e a resposta sai no topo: leva a pessoa até ela.
+  // O botão de cancelar fica embaixo e a resposta sai no topo: leva a pessoa até ela (ou ao campo quando o formulário ainda existe).
   const avisoDoCancelamento = useRef<HTMLParagraphElement>(null);
+  const campoMotivo = useRef<HTMLInputElement>(null);
   useEffect(() => {
+    if (mostrarMotivoNoCampo && campoMotivo.current) {
+      focarNoMeioDaTela(campoMotivo.current);
+      return;
+    }
     if (cancelamento && avisoDoCancelamento.current) focarNoMeioDaTela(avisoDoCancelamento.current);
-  }, [actionData, cancelamento]);
+  }, [actionData, cancelamento, mostrarMotivoNoCampo]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -160,7 +169,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
           {t.resultado[resultado]}
         </p>
       ) : null}
-      {cancelamento ? (
+      {cancelamento && !mostrarMotivoNoCampo ? (
         <p ref={avisoDoCancelamento} tabIndex={-1} role={cancelamento === "cancelado" ? "status" : "alert"} className="font-semibold">
           {t.cancelar.resultado[cancelamento]}
         </p>
@@ -251,7 +260,23 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
               <p id="sem-dado-de-saude" className="font-semibold">
                 {t.cancelar.semDadoDeSaude}
               </p>
-              <input id="motivo" name="motivo" type="text" required minLength={3} aria-describedby="ajuda-do-motivo sem-dado-de-saude" className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
+              <input
+                ref={campoMotivo}
+                id="motivo"
+                name="motivo"
+                type="text"
+                required
+                minLength={3}
+                defaultValue={motivoDigitado}
+                aria-invalid={mostrarMotivoNoCampo ? true : undefined}
+                aria-describedby="ajuda-do-motivo sem-dado-de-saude"
+                className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg"
+              />
+              {mostrarMotivoNoCampo && cancelamento ? (
+                <p id="erro-cancelar" role="alert" className="font-semibold">
+                  {t.cancelar.resultado[cancelamento]}
+                </p>
+              ) : null}
               <button type="submit" disabled={enviando} aria-describedby="efeito-do-cancelar" className={classeDoBotaoSecundario}>
                 {enviando ? t.turno.enviando : t.cancelar.botao}
               </button>

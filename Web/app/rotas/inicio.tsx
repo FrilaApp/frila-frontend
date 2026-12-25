@@ -111,6 +111,9 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
               </Link>{" "}
               <Link to="/chamadas" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
                 {textos.profissional.chamadas.titulo}
+              </Link>{" "}
+              <Link to="/bloqueados" className="inline-flex min-h-12 items-center px-4 text-lg font-bold underline underline-offset-4">
+                {textos.profissional.moderacao.bloqueados}
               </Link>
             </p>
           ) : null}

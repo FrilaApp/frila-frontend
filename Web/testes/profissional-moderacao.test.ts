@@ -35,6 +35,7 @@ describe("moderação (servidor)", () => {
     expect(await denunciarCasa(api, { alvoId: CASA, turnoId: TURNO, motivo: "assedio", relato: "  algo grave aconteceu  ", chave: CHAVE })).toEqual({
       ok: true,
       protocolo: "6F1C2A4E",
+      prazoRespostaAte: null,
     });
     expect(await pedidos[0]?.json()).toEqual({ alvo_tipo: "estabelecimento", alvo_id: CASA, turno_id: TURNO, motivo: "assedio", relato: "algo grave aconteceu", chave: CHAVE });
   });
@@ -93,7 +94,7 @@ describe("telas de denúncia e bloqueio", () => {
     const resultado = await enviarDenuncia(
       argumentos("https://frilabr.com/app/denunciar", { alvo: CASA, turno: "", chave: CHAVE, motivo: "discriminacao", relato: "relato com detalhes", bloquear: "sim" }),
     );
-    expect(resultado).toEqual({ protocolo: "6F1C2A4E", bloqueada: true, erro: null, chave: CHAVE, bloqueioPendente: false });
+    expect(resultado).toEqual({ protocolo: "6F1C2A4E", prazoRespostaAte: null, bloqueada: true, erro: null, chave: CHAVE, bloqueioPendente: false });
     expect(api.POST.mock.calls.map((c) => c[0])).toEqual(["/rpc/denunciar", "/rpc/bloquear"]);
   });
 
@@ -102,7 +103,7 @@ describe("telas de denúncia e bloqueio", () => {
     const resultado = await enviarDenuncia(
       argumentos("https://frilabr.com/app/denunciar", { alvo: CASA, chave: CHAVE, motivo: "assedio", relato: "relato com detalhes", bloquear: "sim" }),
     );
-    expect(resultado).toEqual({ protocolo: "6F1C2A4E", bloqueada: false, erro: "indisponivel", chave: CHAVE, bloqueioPendente: true });
+    expect(resultado).toEqual({ protocolo: "6F1C2A4E", prazoRespostaAte: null, bloqueada: false, erro: "indisponivel", chave: CHAVE, bloqueioPendente: true });
   });
 
   it("só bloquear não denuncia", async () => {
