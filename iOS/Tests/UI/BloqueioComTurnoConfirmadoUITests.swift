@@ -85,6 +85,7 @@ final class BloqueioComTurnoConfirmadoUITests: XCTestCase {
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(aviso.label.hasPrefix("Você tem um turno confirmado com esta casa: "), aviso.label)
         XCTAssertTrue(aviso.label.contains("Ele continua valendo e acontece normalmente"), aviso.label)
+        XCTAssertNotNil(aviso.label.range(of: #"\d\d/\d\d, \d\d:\d\d às"#, options: .regularExpression), "com a data: \(aviso.label)")
         let como = app.staticTexts["como-cancelar"]
         XCTAssertTrue(como.label.contains("peça a revisão da falta em suporte@frilabr.com"), como.label)
         capturar("bloqueio-com-turno-profissional", em: app)

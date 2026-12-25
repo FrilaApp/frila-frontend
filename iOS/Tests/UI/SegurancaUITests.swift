@@ -169,7 +169,8 @@ final class SegurancaUITests: XCTestCase {
         let bloquear = app.buttons["bloquear"]
         trazerParaATela(bloquear, em: app)
         bloquear.tap()
-        app.alerts.buttons["confirmar-bloqueio"].firstMatch.tap()
+        // Há turno confirmado com este profissional: a confirmação é a folha.
+        tocar(app.buttons["confirmar-bloqueio"])
         XCTAssertTrue(app.descendants(matching: .any)["perfil-indisponivel"].waitForExistence(timeout: Espera.aparecer))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertFalse(perfil.exists)
@@ -229,13 +230,16 @@ final class SegurancaUITests: XCTestCase {
         let bloquear = app.buttons["bloquear"]
         trazerParaATela(bloquear, em: app)
         tocar(bloquear)
-        XCTAssertTrue(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'vocês não se cruzam em novas vagas'")).firstMatch.exists)
-        tocar(app.alerts.buttons["Cancelar"])
+        // Há turno confirmado: a confirmação é a folha, com o mesmo efeito escrito.
+        let efeito = app.staticTexts["efeito-bloqueio"]
+        XCTAssertTrue(efeito.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(efeito.label.contains("vocês não se cruzam em novas vagas"), efeito.label)
+        tocar(app.buttons["nao-bloquear"])
         esperarHabilitado(bloquear, true)
         XCTAssertTrue(bloquear.isEnabled)
 
         tocar(bloquear)
-        tocar(app.alerts.buttons["confirmar-bloqueio"].firstMatch)
+        tocar(app.buttons["confirmar-bloqueio"])
         trazerParaATela(bloquear, em: app)
         esperarHabilitado(bloquear, false)
         XCTAssertFalse(bloquear.isEnabled)
@@ -299,13 +303,20 @@ final class SegurancaUITests: XCTestCase {
         let bloquear = app.buttons[idBloquear]
         trazerParaATela(bloquear, em: app)
         tocar(bloquear)
-        XCTAssertTrue(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Vocês não voltam a se cruzar'")).firstMatch.exists)
-        tocar(app.alerts.buttons["Cancelar"])
+        // O turno está em andamento: a folha diz que continua e não oferece cancelar.
+        let efeito = app.staticTexts["efeito-bloqueio"]
+        XCTAssertTrue(efeito.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(efeito.label.contains("Vocês não voltam a se cruzar"), efeito.label)
+        let emAndamento = app.staticTexts["turno-no-bloqueio-\(turnoID)"]
+        XCTAssertTrue(emAndamento.label.hasPrefix("O turno deste profissional na casa "), emAndamento.label)
+        XCTAssertFalse(app.buttons["cancelar-turno-no-bloqueio-\(turnoID)"].exists)
+        XCTAssertFalse(app.staticTexts["como-cancelar"].exists)
+        tocar(app.buttons["nao-bloquear"])
         esperarHabilitado(bloquear, true)
         XCTAssertTrue(bloquear.isEnabled)
 
         tocar(bloquear)
-        tocar(app.alerts.buttons["confirmar-bloqueio"].firstMatch)
+        tocar(app.buttons["confirmar-bloqueio"])
         trazerParaATela(bloquear, em: app)
         esperarHabilitado(bloquear, false)
         XCTAssertFalse(bloquear.isEnabled)
@@ -456,7 +467,7 @@ final class SegurancaUITests: XCTestCase {
         let bloquear = app.buttons["bloquear-\(posicaoID)"]
         trazerParaATela(bloquear, em: app, tentativas: 20)
         tocar(bloquear)
-        tocar(app.alerts.buttons["confirmar-bloqueio"].firstMatch)
+        tocar(app.buttons["confirmar-bloqueio"])
         // A tela do turno esconde as abas: volta até elas aparecerem.
         let conta = app.tabBars.buttons["Conta"]
         for _ in 0..<3 where !(conta.exists && conta.isHittable) {

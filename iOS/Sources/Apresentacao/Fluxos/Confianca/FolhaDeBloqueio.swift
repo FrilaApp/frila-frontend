@@ -21,7 +21,6 @@ struct FolhaDeBloqueio: View {
 
     /// Quantos turnos o aviso mostra um a um; os demais viram uma contagem.
     private static let turnosNoAviso = 3
-    private let formatador = FormatadorFrila()
 
     private var dePe: [TurnoDePe] { leitura.turnos.filter { !cancelados.contains($0.id) } }
 
@@ -63,7 +62,8 @@ struct FolhaDeBloqueio: View {
             let podeCancelar = marcado.daParaCancelar(agora: agora)
             VStack(alignment: .leading, spacing: FrilaEspaco.minimo) {
                 paragrafo(TextosDoAvisoDeTurno.turno(
-                    marcado, alvo: alvo, periodo: formatador.intervalo(marcado.turno.vaga.periodo), daParaCancelar: podeCancelar
+                    marcado, alvo: alvo, periodo: FormatoDeHorarioDoTurno().comDia(inicio: marcado.turno.vaga.periodo.inicio, fim: marcado.turno.vaga.periodo.fim),
+                    daParaCancelar: podeCancelar
                 ))
                 .accessibilityIdentifier("turno-no-bloqueio-\(marcado.id)")
                 if podeCancelar {
@@ -89,7 +89,10 @@ struct FolhaDeBloqueio: View {
     }
 
     private func paragrafo(_ texto: String) -> some View {
-        Text(verbatim: texto)
+        // Na letra de acessibilidade o e-mail não cabe numa linha, e o sistema o partia com um hífen que não existe
+        // no endereço: a quebra passa a ser depois do "@". Quem ouve recebe o texto como ele é.
+        Text(verbatim: tamanhoDoTexto.isAccessibilitySize ? texto.replacingOccurrences(of: "@", with: "@\u{200B}") : texto)
+            .accessibilityLabel(Text(verbatim: texto))
             .font(FrilaTipo.corpo)
             .foregroundStyle(FrilaCor.texto)
             .fixedSize(horizontal: false, vertical: true)
@@ -97,7 +100,8 @@ struct FolhaDeBloqueio: View {
     }
 
     @ViewBuilder private var botoes: some View {
-        BotaoPrimario(verbatim: TextosDaSeguranca.cancelar, acao: voltar)
+        // "Voltar", e não "Cancelar": na mesma folha há o botão de cancelar o turno.
+        BotaoPrimario(verbatim: TextosDoCancelamento.voltar, acao: voltar)
             .accessibilityIdentifier("nao-bloquear")
         BotaoSecundario(verbatim: TextosDaSeguranca.bloquear, acao: bloquear)
             .accessibilityIdentifier(identificadorConfirmar)
