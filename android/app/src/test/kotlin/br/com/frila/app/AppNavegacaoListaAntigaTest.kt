@@ -68,12 +68,13 @@ class AppNavegacaoListaAntigaTest {
     private fun abrirPelaLista(
         detalhe: VagaDto,
         buscarTurnoConfirmado: (suspend (String) -> String?)? = null,
+        rotaInicial: String = Rotas.detalhe(VAGA_ID),
     ) {
         aberturasPorId = 0
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         val feed = mockk<FeedVagasViewModel>(relaxed = true) {
             every { estado } returns estadoDoFeed
-            every { encontrarVagaPorId(VAGA_ID) } answers { if (naLista) vagaDaLista(VAGA_ID) else null }
+            every { encontrarVagaPorId(any()) } answers { if (naLista) vagaDaLista(firstArg()) else null }
         }
         val turnos = mockk<MeusTurnosViewModel>(relaxed = true) {
             every { estado } returns MutableStateFlow(EstadoMeusTurnos(status = StatusMeusTurnos.VAZIO))
@@ -100,7 +101,12 @@ class AppNavegacaoListaAntigaTest {
                         viewModel { turnos }
                         viewModel { (vagaId: String) ->
                             aberturasPorId++
-                            AberturaDeVagaViewModel(vagaId, buscarDetalhe = { detalhe }, escopo = escopo)
+                            AberturaDeVagaViewModel(
+                                vagaId,
+                                buscarDetalhe = { detalhe },
+                                buscarTurnoConfirmado = buscarTurnoConfirmado,
+                                escopo = escopo,
+                            )
                         }
                         viewModel { params ->
                             DetalheVagaViewModel(
@@ -120,7 +126,7 @@ class AppNavegacaoListaAntigaTest {
             }
         }
         rule.runOnIdle { nav.navigate(Rotas.FEED) }
-        rule.runOnIdle { nav.navigate(Rotas.detalhe(VAGA_ID)) }
+        rule.runOnIdle { nav.navigate(rotaInicial) }
     }
 
     private fun aparece(texto: String) = rule.onAllNodesWithText(texto, substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -183,6 +189,57 @@ class AppNavegacaoListaAntigaTest {
     }
 
     @Test
+    fun `oOHEhZjh - escolhida aberta pelo link vai ao turno e voltar sai para o feed sem loop`() {
+        validarAberturaConfirmadaEVoltarSemLoop(
+            vagaId = VAGA_ID,
+            rota = Rotas.detalhe(VAGA_ID),
+        )
+    }
+
+    @Test
+    fun `oOHEhZjh - aviso vaga leva ao turno confirmado e voltar sai para o feed sem loop`() {
+        val rota = requireNotNull(
+            rotaDoAviso(AvisoDoToque(tipo = "vaga", vagaId = VAGA_UUID), PapelDaRaiz.Profissional),
+        )
+        validarAberturaConfirmadaEVoltarSemLoop(vagaId = VAGA_UUID, rota = rota)
+    }
+
+    @Test
+    fun `oOHEhZjh - aviso selecao_encerrada leva ao turno confirmado e voltar sai para o feed sem loop`() {
+        val rota = requireNotNull(
+            rotaDoAviso(AvisoDoToque(tipo = "selecao_encerrada", vagaId = VAGA_UUID), PapelDaRaiz.Profissional),
+        )
+        validarAberturaConfirmadaEVoltarSemLoop(vagaId = VAGA_UUID, rota = rota)
+    }
+
+    private fun validarAberturaConfirmadaEVoltarSemLoop(vagaId: String, rota: String) {
+        naLista = false
+        var chamadasTurno = 0
+        abrirPelaLista(
+            detalhe = vagaDoServidor(vagaId, estado = "preenchida", posicoesAbertas = 0),
+            buscarTurnoConfirmado = { id ->
+                assertEquals(vagaId, id)
+                chamadasTurno++
+                "turno-confirmado"
+            },
+            rotaInicial = rota,
+        )
+        rule.waitUntil(5_000) {
+            rule.waitForIdle()
+            nav.currentBackStackEntry?.destination?.route == Rotas.TURNO_AVISO
+        }
+        assertEquals(1, chamadasTurno)
+
+        rule.runOnIdle { nav.popBackStack() }
+        rule.waitForIdle()
+        assertEquals(Rotas.FEED, nav.currentBackStackEntry?.destination?.route)
+        assertEquals(
+            false,
+            nav.currentBackStack.value.any { it.destination.route == Rotas.DETALHE },
+        )
+    }
+
+    @Test
     fun `com consulta de turno em NAO_SEI por falta de rede, reler ao voltar a internet confirma`() {
         var falharTurno = true
         var chamadasTurno = 0
@@ -224,5 +281,6 @@ class AppNavegacaoListaAntigaTest {
 
     private companion object {
         const val VAGA_ID = "vaga-9"
+        const val VAGA_UUID = "11111111-2222-3333-4444-555555555555"
     }
 }

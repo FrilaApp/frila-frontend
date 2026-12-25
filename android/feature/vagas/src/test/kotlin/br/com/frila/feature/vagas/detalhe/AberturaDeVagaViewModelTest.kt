@@ -254,4 +254,50 @@ class AberturaDeVagaViewModelTest {
         resposta.complete(listOf(candidatura("recusada")))
         assertEquals(br.com.frila.core.dominio.modelo.EstadoCandidatura.RECUSADA, (vm.estado.value as EstadoAberturaDeVaga.Indisponivel).candidatura)
     }
+
+    @Test
+    fun `oOHEhZjh - vaga preenchida ou 404 com turno confirmado abre o turno (selecao e urgencia sem candidatura)`() {
+        for (vaga in listOf(
+            preenchida,
+            { vagaDoServidor(estado = "preenchida", posicoesAbertas = 0, modo = "urgencia") },
+            { throw erro(CodigoErroAPI.NAO_ENCONTRADO) },
+        )) {
+            val vm = AberturaDeVagaViewModel(
+                vagaId = "v1",
+                buscarDetalhe = { vaga() },
+                buscarMinhasCandidaturas = { emptyList() },
+                buscarTurnoConfirmado = { "t1" },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+            )
+            vm.carregar()
+
+            assertEquals(EstadoAberturaDeVaga.TurnoConfirmado("t1"), vm.estado.value)
+        }
+    }
+
+    @Test
+    fun `oOHEhZjh - sem turno confirmado ou com falha ao ler turnos, segue para a explicacao da candidatura`() {
+        val semTurno = AberturaDeVagaViewModel(
+            vagaId = "v1",
+            buscarDetalhe = { preenchida() },
+            buscarMinhasCandidaturas = { listOf(candidatura("recusada")) },
+            buscarTurnoConfirmado = { null },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        ).apply { carregar() }.estado.value
+        val falhaTurno = AberturaDeVagaViewModel(
+            vagaId = "v1",
+            buscarDetalhe = { preenchida() },
+            buscarMinhasCandidaturas = { listOf(candidatura("recusada")) },
+            buscarTurnoConfirmado = { throw erro(CodigoErroAPI.SEM_REDE) },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        ).apply { carregar() }.estado.value
+
+        val esperado = EstadoAberturaDeVaga.Indisponivel(
+            MotivoIndisponibilidadeVaga.PREENCHIDA,
+            ModoPreenchimentoVaga.SELECAO,
+            candidatura = br.com.frila.core.dominio.modelo.EstadoCandidatura.RECUSADA,
+        )
+        assertEquals(esperado, semTurno)
+        assertEquals(esperado, falhaTurno)
+    }
 }
