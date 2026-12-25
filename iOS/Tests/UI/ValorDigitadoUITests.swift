@@ -17,7 +17,8 @@ final class ValorDigitadoUITests: XCTestCase {
         let campo = app.textFields["valor-vaga-campo"]
         trazerParaAJanela(campo, em: app, tentativas: 12)
         esperarQuadroParado(campo, timeout: 3)
-        campo.tap()
+        // Na letra máxima o campo pode parar na janela mas atrás do rodapé preso, onde o toque não dá foco: toca só à vista.
+        tocarNoVisivel(campo, em: app, acimaDe: app.buttons["publicar-vaga-botao"])
         XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 3))
         campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + digitos)
         return campo
