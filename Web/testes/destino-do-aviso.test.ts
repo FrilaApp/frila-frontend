@@ -86,7 +86,7 @@ const inteira = { ...resumo, modo: "urgencia", estado: "publicada", posicoes_abe
 function servidor(papel: Papel, { casas = [CASA], dona = CASA as string | null, falha = [] as string[], turnosDaCasa = [umTurno] as Array<typeof umTurno>, daVagaNoPainel = noPainel } = {}) {
   api.GET.mockImplementation(async (rota: string, pedido?: { params?: { query?: Record<string, string> } }) => {
     const casa = pedido?.params?.query?.estabelecimento_id;
-    if (falha.includes(rota) || (casa && falha.includes(casa))) return recusa(503);
+    if (falha.includes(rota) || (casa && (falha.includes(casa) || falha.includes(`${rota} de ${casa}`)))) return recusa(503);
     const meu = papel === "profissional" ? dona !== null : casa === dona;
     switch (rota) {
       case "/rpc/minha_conta": return ok({ nome: "Fulano", perfil: papel, estado: "ativa" });
@@ -209,6 +209,18 @@ describe("aviso de uma vaga que já saiu do painel da casa (acabou há mais de 1
     acabouHa(13, [true], { casas: [OUTRA_CASA, CASA] });
     expect(await telaDo({ tipo: "lembrete_fim_turno", ...daVaga })).toBe(C_TURNO);
     acabouHa(11, [true]);
+    expect(await telaDo({ tipo: "lembrete_fim_turno", ...daVaga })).toBe(C_VAGA);
+  });
+
+  it("o painel de outra casa não respondeu: os turnos dizem de quem é a vaga, e o aviso não vai parar na casa errada", async () => {
+    const falha = [`/rpc/painel_estabelecimento de ${OUTRA_CASA}`];
+    acabouHa(13, [true], { casas: [OUTRA_CASA, CASA], falha });
+    expect(await telaDo({ tipo: "lembrete_fim_turno", ...daVaga })).toBe(C_TURNO);
+    // Ninguém trabalhou na vaga: resta a casa que não respondeu, e a tela explica.
+    acabouHa(13, [], { casas: [OUTRA_CASA, CASA], falha });
+    expect(await telaDo({ tipo: "selecao_encerrada", ...daVaga })).toBe(`/painel/vagas/${VAGA}?casa=${OUTRA_CASA}`);
+    // Com a vaga ainda no painel da casa dela, nada muda.
+    acabouHa(11, [true], { casas: [OUTRA_CASA, CASA], falha });
     expect(await telaDo({ tipo: "lembrete_fim_turno", ...daVaga })).toBe(C_VAGA);
   });
 

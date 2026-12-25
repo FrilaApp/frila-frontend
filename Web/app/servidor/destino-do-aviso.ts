@@ -108,21 +108,25 @@ async function telaDaCasa(api: Api | null, { tipo, vaga, turno }: Aviso): Promis
       const leitura = await listarTurnosDaCasa(api, id);
       return leitura.estado === "ok" ? leitura.turnos.some((item) => item.id === turno) : null;
     });
-    return casa && `/casa/turnos/${turno}?casa=${casa}`;
+    return casa && `/casa/turnos/${turno}?casa=${casa.id}`;
   }
   const agora = new Date();
   const casa = await casaQueTem(casas.casas, async ({ id }) => {
     const leitura = await lerPainel(api, id, agora);
     return leitura.estado === "ok" ? leitura.painel.vagas.some((item) => item.vaga.id === vaga) : null;
   });
-  return casa ? `/painel/vagas/${vaga}?casa=${casa}` : telaDaVagaAntiga(api, casas.casas, vaga);
+  const telaDaVaga = casa && `/painel/vagas/${vaga}?casa=${casa.id}`;
+  if (casa?.certa) return telaDaVaga;
+  // Uma casa que só não respondeu perde para a que com certeza tem os turnos da vaga.
+  const antiga = await telaDaVagaAntiga(api, casas.casas, vaga);
+  return antiga?.certa ? antiga.tela : (telaDaVaga ?? antiga?.tela ?? null);
 }
 
 /**
  * A vaga sai do painel 12 horas depois do fim, e a casa tem 24 para confirmar uma chegada. Os turnos dela continuam: se só
  * falta confirmar um, abre esse, onde está o botão; senão, a lista. Ninguém trabalhou nela, ou é de outra conta: `null`.
  */
-async function telaDaVagaAntiga(api: Api | null, casas: CasaDaConta[], vaga: string | null): Promise<string | null> {
+async function telaDaVagaAntiga(api: Api | null, casas: CasaDaConta[], vaga: string | null): Promise<{ tela: string; certa: boolean } | null> {
   const respostas = await Promise.all(
     casas.map(async ({ id }) => {
       const leitura = await listarTurnosDaCasa(api, id);
@@ -133,11 +137,12 @@ async function telaDaVagaAntiga(api: Api | null, casas: CasaDaConta[], vaga: str
   if (!dona) return null;
   // A mesma regra do botão "Confirmar presença" do turno. Ter registrado a saída não muda nada.
   const [unico, outro] = (dona.turnos ?? []).filter(({ estado, checkin_em, verificacao }) => estado !== "cancelada" && checkin_em !== null && verificacao === "pendente");
-  return unico && !outro ? `/casa/turnos/${unico.id}?casa=${dona.id}` : `/casa/turnos?casa=${dona.id}`;
+  return { tela: unico && !outro ? `/casa/turnos/${unico.id}?casa=${dona.id}` : `/casa/turnos?casa=${dona.id}`, certa: dona.turnos !== null };
 }
 
-/** A conta pode cuidar de várias casas, e o aviso não diz qual. Nenhuma tem: a primeira que não respondeu (`null`), se houver. */
-async function casaQueTem(casas: CasaDaConta[], tem: (casa: CasaDaConta) => Promise<boolean | null>): Promise<string | null> {
+/** A conta pode cuidar de várias casas, e o aviso não diz qual. Nenhuma tem: a primeira que não respondeu (`null`), sem certeza. */
+async function casaQueTem(casas: CasaDaConta[], tem: (casa: CasaDaConta) => Promise<boolean | null>): Promise<{ id: string; certa: boolean } | null> {
   const respostas = await Promise.all(casas.map(async (casa) => ({ id: casa.id, tem: await tem(casa) })));
-  return (respostas.find((casa) => casa.tem) ?? respostas.find((casa) => casa.tem === null))?.id ?? null;
+  const casa = respostas.find(({ tem }) => tem) ?? respostas.find(({ tem }) => tem === null);
+  return casa ? { id: casa.id, certa: casa.tem === true } : null;
 }
