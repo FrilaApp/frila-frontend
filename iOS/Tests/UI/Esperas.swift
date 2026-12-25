@@ -173,6 +173,8 @@ func mostraDinheiro(_ app: XCUIApplication, _ valor: Int) -> Bool {
 /// digita o novo. Sem pausa fixa: antes de cada toque espera o campo ficar tocável (o quadro parar de mexer) e
 /// depois espera o foco com prazo próprio, numa expectativa nova a cada espera.
 func substituirTexto(_ campo: XCUIElement, por texto: String, file: StaticString = #filePath, line: UInt = #line) {
+    // Fora da tela o campo não é tocável, e a espera abaixo falharia: quem digita rola até ele antes. Já tocável, nada muda.
+    trazerParaAJanela(campo, em: XCUIApplication(), tentativas: 8)
     var focado = false
     for _ in 0..<4 where !focado {
         esperarEstabilizacaoDeFrame(campo, timeout: 3)
