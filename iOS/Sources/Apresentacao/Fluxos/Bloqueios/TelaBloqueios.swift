@@ -7,6 +7,8 @@ import SwiftUI
 /// num grupo de linhas e "Desbloquear" em link, porque desfazer o bloqueio leva a uma confirmação nativa.
 public struct TelaBloqueios: View {
     @State private var viewModel: BloqueiosViewModel
+    /// O profissional confirma numa folha do app; a casa segue no alerta de antes.
+    @State private var estabelecimentoADesbloquear: ItemBloqueio?
     @State private var itemADesbloquear: ItemBloqueio?
     @State private var itemABloquearDeNovo: ItemBloqueio?
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
@@ -47,8 +49,6 @@ public struct TelaBloqueios: View {
     private var conteudoRolavel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                paragrafo(TextosBloqueios.explicacao, id: "bloqueios-explicacao")
-
                 // Na lista do profissional: um estabelecimento que ele não bloqueou pode estar ali (T13).
                 if viewModel.itens.contains(where: { $0.alvo.tipo == .estabelecimento }) {
                     paragrafo(TextosBloqueios.avisoDaListaComEstabelecimento, id: "bloqueios-alcance")
@@ -88,16 +88,8 @@ public struct TelaBloqueios: View {
             isPresented: Binding(get: { itemADesbloquear != nil }, set: { if !$0 { itemADesbloquear = nil } }),
             presenting: itemADesbloquear
         ) { item in
-            // Do lado do profissional, manter é o botão em destaque; fechar também mantém.
-            if item.alvo.tipo == .estabelecimento {
-                Button(role: .cancel) { itemADesbloquear = nil } label: {
-                    Text(verbatim: TextosBloqueios.manterBloqueio)
-                }
-                .keyboardShortcut(.defaultAction)
-            } else {
-                Button(role: .cancel) { itemADesbloquear = nil } label: {
-                    Text(verbatim: TextosBloqueios.cancelar)
-                }
+            Button(role: .cancel) { itemADesbloquear = nil } label: {
+                Text(verbatim: TextosBloqueios.cancelar)
             }
             Button {
                 Task { await viewModel.desbloquear(item) }
@@ -106,9 +98,13 @@ public struct TelaBloqueios: View {
             }
             .accessibilityIdentifier("confirmar-desbloqueio")
         } message: { item in
-            Text(verbatim: item.alvo.tipo == .estabelecimento
-                ? TextosBloqueios.efeitoDesbloqueioDeEstabelecimento(item.nome)
-                : TextosBloqueios.efeitoDesbloqueio(item.nome))
+            Text(verbatim: TextosBloqueios.efeitoDesbloqueio(item.nome))
+        }
+        .sheet(item: $estabelecimentoADesbloquear) { item in
+            FolhaDeDesbloqueio(nome: item.nome, manter: { estabelecimentoADesbloquear = nil }) {
+                estabelecimentoADesbloquear = nil
+                Task { await viewModel.desbloquear(item) }
+            }
         }
     }
 
@@ -182,7 +178,13 @@ public struct TelaBloqueios: View {
 
             // Link: abre a confirmação nativa que explica o que volta a acontecer. Enquanto um desbloqueio roda, os
             // outros ficam desligados, sem indicador girando.
-            Button { itemADesbloquear = item } label: { Text(verbatim: TextosBloqueios.desbloquear) }
+            Button {
+                if item.alvo.tipo == .estabelecimento {
+                    estabelecimentoADesbloquear = item
+                } else {
+                    itemADesbloquear = item
+                }
+            } label: { Text(verbatim: TextosBloqueios.desbloquear) }
                 .buttonStyle(.frilaLink)
                 .disabled(viewModel.desbloqueandoID != nil)
                 .accessibilityLabel(Text(verbatim: "\(TextosBloqueios.desbloquear) \(item.nome)"))

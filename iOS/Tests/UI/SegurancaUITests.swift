@@ -376,7 +376,47 @@ final class SegurancaUITests: XCTestCase {
         let botao = app.buttons[Self.idDoBloqueado]
         trazerParaATela(botao, em: app, tentativas: 20)
         botao.tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(app.buttons["manter-bloqueio"].waitForExistence(timeout: Espera.aparecer), "a folha de confirmação abre")
+    }
+
+    private static let fraseDeSeguranca = "Se você bloqueou por segurança e tem dúvida, mantenha o bloqueio."
+
+    /// Rola a folha até o fim do texto ficar acima do que cobre o pé dela, e confere que a frase de segurança se lê.
+    private func lerOTextoAteOFim(_ app: XCUIApplication, letraMaxima: Bool) {
+        let texto = app.staticTexts["efeito-desbloqueio"]
+        XCTAssertTrue(texto.label.hasSuffix(Self.fraseDeSeguranca), texto.label)
+        let manter = app.buttons["manter-bloqueio"]
+        let fim = { letraMaxima ? app.windows.firstMatch.frame.maxY : manter.frame.minY }
+        for _ in 0..<10 where texto.frame.maxY > fim() {
+            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            de.press(forDuration: 0.05, thenDragTo: de.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertLessThanOrEqual(texto.frame.maxY, fim(), "o fim do texto, com a frase de segurança, se lê: \(texto.frame)")
+    }
+
+    private func conferirQueArrastarMantem(_ app: XCUIApplication) {
+        pedirDesbloqueio(app)
+        let titulo = app.staticTexts["Desbloquear este perfil?"]
+        XCTAssertTrue(titulo.waitForExistence(timeout: Espera.aparecer))
+        let de = titulo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        de.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)), withVelocity: .fast, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.buttons["manter-bloqueio"].waitForNonExistence(timeout: Espera.aparecer), "arrastar fecha a folha")
+        XCTAssertTrue(app.buttons[Self.idDoBloqueado].waitForExistence(timeout: Espera.aparecer), "o nome segue na lista")
+        XCTAssertFalse(app.descendants(matching: .any)["recado-desbloqueio"].exists)
+        // Sai e volta: a lista é lida de novo no servidor, e o bloqueio continua lá.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let lista = app.buttons["perfil-bloqueios"]
+        trazerParaATela(lista, em: app, tentativas: 20)
+        tocar(lista)
+        XCTAssertTrue(app.buttons[Self.idDoBloqueado].waitForExistence(timeout: Espera.aparecer), "nada foi enviado")
+    }
+
+    func testArrastarAFolhaDeDesbloquearMantemOBloqueio() {
+        conferirQueArrastarMantem(abrirListaComOEstabelecimentoBloqueado())
+    }
+
+    func testArrastarAFolhaDeDesbloquearMantemOBloqueioComALetraMaxima() {
+        conferirQueArrastarMantem(abrirListaComOEstabelecimentoBloqueado(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]))
     }
 
     func testAntesDeBloquearOEstabelecimentoDizQueOutrosPodemEntrarJunto() {
@@ -391,25 +431,72 @@ final class SegurancaUITests: XCTestCase {
     func testListaDeBloqueadosDizQueOutrosPodemAparecerAli() {
         let app = abrirListaComOEstabelecimentoBloqueado()
         capturar("bloqueio-lista", em: app)
+        conferirSemOParagrafoAntigo(app)
         XCTAssertTrue(texto("Se você bloqueou um estabelecimento, outros em que as mesmas pessoas estejam também podem aparecer aqui. Desbloquear um pode desbloquear os outros.", em: app).exists)
+    }
+
+    /// O parágrafo que dizia "que você bloqueou" saiu: na lista podem aparecer estabelecimentos que a pessoa não bloqueou.
+    private func conferirSemOParagrafoAntigo(_ app: XCUIApplication) {
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Pessoas e estabelecimentos que você bloqueou'")).firstMatch.exists)
+    }
+
+    func testListaSoComPessoasTemSoOTituloEALista() {
+        let app = XCUIApplication()
+        let turnoID = "82000000-0000-0000-0000-000000000001"
+        let posicaoID = "82000000-0000-0000-0000-000000000002"
+        app.launchArguments = ["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "checkin-confirmado", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        app.launch()
+        let vaga = app.buttons["vaga-contratante-40000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 15))
+        vaga.tap()
+        let acompanhar = app.buttons["acompanhar-turno-\(turnoID)"]
+        trazerParaATela(acompanhar, em: app)
+        tocar(acompanhar)
+        let bloquear = app.buttons["bloquear-\(posicaoID)"]
+        trazerParaATela(bloquear, em: app, tentativas: 20)
+        tocar(bloquear)
+        tocar(app.alerts.buttons["confirmar-bloqueio"].firstMatch)
+        tocar(app.tabBars.buttons["Conta"])
+        let lista = app.buttons["estabelecimento-bloqueios"]
+        trazerParaATela(lista, em: app, tentativas: 20)
+        tocar(lista)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'desbloquear-'")).firstMatch.waitForExistence(timeout: Espera.aparecer))
+        capturar("bloqueio-lista-so-pessoas", em: app)
+        conferirSemOParagrafoAntigo(app)
+        XCTAssertFalse(app.descendants(matching: .any)["bloqueios-alcance"].exists, "a frase dos estabelecimentos não vale para pessoas")
+    }
+
+    func testListaVaziaTemSoOEstadoVazio() {
+        let app = abrirVaga()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tocar(app.tabBars.buttons["Conta"])
+        let lista = app.buttons["perfil-bloqueios"]
+        trazerParaATela(lista, em: app, tentativas: 20)
+        tocar(lista)
+        XCTAssertTrue(app.descendants(matching: .any)["bloqueios-vazio"].waitForExistence(timeout: Espera.aparecer))
+        capturar("bloqueio-lista-vazia", em: app)
+        XCTAssertTrue(texto("Quando você bloquear uma pessoa ou um estabelecimento, eles aparecerão aqui.", em: app).exists || app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'eles aparecerão aqui'")).firstMatch.exists)
+        conferirSemOParagrafoAntigo(app)
+        XCTAssertFalse(app.descendants(matching: .any)["bloqueios-alcance"].exists)
     }
 
     func testDesbloquearPedeConfirmacaoEManterBloqueioNaoDesfazNada() {
         let app = abrirListaComOEstabelecimentoBloqueado()
         pedirDesbloqueio(app)
-        let alerta = app.alerts.firstMatch
         capturar("bloqueio-antes-de-desbloquear", em: app)
-        let mensagem = alerta.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Ao desbloquear ' AND label CONTAINS 'vocês podem voltar a se cruzar em vagas, buscas, candidaturas e chamadas. Outros estabelecimentos em que as mesmas pessoas estejam também podem ser desbloqueados. Se você bloqueou por segurança e tem dúvida, mantenha o bloqueio.'")).firstMatch
-        XCTAssertTrue(mensagem.exists, "o texto avisa o que mais pode ser desbloqueado")
-        XCTAssertTrue(alerta.buttons["Desbloquear"].exists)
-        tocar(alerta.buttons["Manter bloqueio"])
+        let mensagem = app.staticTexts["efeito-desbloqueio"].label
+        XCTAssertTrue(mensagem.hasPrefix("Ao desbloquear ") && mensagem.hasSuffix("vocês podem voltar a se cruzar em vagas, buscas, candidaturas e chamadas. Outros estabelecimentos em que as mesmas pessoas estejam também podem ser desbloqueados. " + Self.fraseDeSeguranca), mensagem)
+        XCTAssertEqual(app.buttons["manter-bloqueio"].label, "Manter bloqueio")
+        XCTAssertEqual(app.buttons["confirmar-desbloqueio"].label, "Desbloquear")
+        lerOTextoAteOFim(app, letraMaxima: false)
+        tocar(app.buttons["manter-bloqueio"])
         XCTAssertTrue(app.buttons[Self.idDoBloqueado].waitForExistence(timeout: Espera.aparecer), "o bloqueio continua")
     }
 
     func testDepoisDeDesbloquearHaORecadoEOBotaoDeBloquearDeNovo() {
         let app = abrirListaComOEstabelecimentoBloqueado()
         pedirDesbloqueio(app)
-        tocar(app.alerts.buttons["confirmar-desbloqueio"].firstMatch)
+        tocar(app.buttons["confirmar-desbloqueio"])
         let recado = app.descendants(matching: .any)["recado-desbloqueio"]
         XCTAssertTrue(recado.waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(recado.label.hasSuffix("foi desbloqueado. Confira a lista: outros estabelecimentos podem ter sido desbloqueados junto."), recado.label)
@@ -432,8 +519,15 @@ final class SegurancaUITests: XCTestCase {
         capturar("bloqueio-lista-ax5", em: app)
         pedirDesbloqueio(app)
         capturar("bloqueio-antes-de-desbloquear-ax5", em: app)
-        XCTAssertTrue(app.alerts.buttons["Manter bloqueio"].isHittable, "manter o bloqueio fica ao alcance")
-        tocar(app.alerts.buttons["confirmar-desbloqueio"].firstMatch)
+        lerOTextoAteOFim(app, letraMaxima: true)
+        capturar("bloqueio-desbloquear-fim-do-texto-ax5", em: app)
+        let manter = app.buttons["manter-bloqueio"]
+        trazerAcimaDoRodape(manter, rodape: app.tabBars.firstMatch, em: app, tentativas: 10)
+        capturar("bloqueio-desbloquear-botoes-ax5", em: app)
+        XCTAssertTrue(manter.isHittable, "manter o bloqueio fica ao alcance")
+        let soltar = app.buttons["confirmar-desbloqueio"]
+        trazerAcimaDoRodape(soltar, rodape: app.tabBars.firstMatch, em: app, tentativas: 10)
+        tocar(soltar)
         let recado = app.descendants(matching: .any)["recado-desbloqueio"].firstMatch
         XCTAssertTrue(recado.waitForExistence(timeout: Espera.aparecer))
         // A tela vai até o recado: o começo dele fica à vista, abaixo da barra, sem a pessoa procurar.
@@ -486,7 +580,7 @@ final class SegurancaUITests: XCTestCase {
 
         // Desbloqueia com confirmação
         botaoDesbloquear.tap()
-        let confirmar = app.alerts.buttons["confirmar-desbloqueio"].firstMatch
+        let confirmar = app.buttons["confirmar-desbloqueio"]
         XCTAssertTrue(confirmar.waitForExistence(timeout: Espera.aparecer))
         confirmar.tap()
 

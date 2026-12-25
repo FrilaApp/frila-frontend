@@ -3,7 +3,6 @@ import Foundation
 /// Textos da tela e ações de bloqueio e desbloqueio (RF26, decisão A8 da PO, v0.2.51).
 public enum TextosBloqueios {
     public static let titulo = String(localized: "Pessoas e locais bloqueados", bundle: bundleApresentacao)
-    public static let explicacao = String(localized: "Pessoas e estabelecimentos que você bloqueou. Ao desbloquear, vocês voltam a se cruzar em vagas, notificações e candidaturas.", bundle: bundleApresentacao)
     public static let vazioTitulo = String(localized: "Nenhum bloqueio ativo", bundle: bundleApresentacao)
     public static let vazioMensagem = String(localized: "Quando você bloquear uma pessoa ou um estabelecimento, eles aparecerão aqui.", bundle: bundleApresentacao)
     public static let desbloquear = String(localized: "Desbloquear", bundle: bundleApresentacao)

@@ -239,9 +239,10 @@ final class CapturasR7UITests: XCTestCase {
         capturar("r7-bloqueados-lista", ax5: ax5)
 
         desbloquear.tap()
-        let confirmarDesbloqueio = app.alerts.buttons["confirmar-desbloqueio"].firstMatch
+        let confirmarDesbloqueio = app.buttons["confirmar-desbloqueio"]
         XCTAssertTrue(confirmarDesbloqueio.waitForExistence(timeout: Espera.aparecer))
-        capturar("r7-desbloquear-alerta", ax5: ax5)
+        capturar("r7-desbloquear-folha", ax5: ax5)
+        rolarAteVer(confirmarDesbloqueio, em: app)
         confirmarDesbloqueio.tap()
         XCTAssertTrue(app.descendants(matching: .any)["bloqueios-vazio"].waitForExistence(timeout: Espera.aparecer))
         capturar("r7-bloqueados-vazio", ax5: ax5)
