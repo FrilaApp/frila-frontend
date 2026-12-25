@@ -126,8 +126,7 @@ describe("telas de denúncia e bloqueio", () => {
     const resposta = await desbloquear(argumentos("https://frilabr.com/app/bloqueados", { alvo: CASA, intencao: "confirmar_desbloqueio" }));
     expect(resposta).toEqual({
       acao: "desbloquear",
-      fase: "enviar",
-      erro: null,
+      envio: "sucesso",
       alvoId: CASA,
       nome: "Casa",
       marcados: { turnos: [], completa: true },

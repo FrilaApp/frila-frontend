@@ -14,6 +14,5 @@ export const profissionalBloqueio = {
   casaPadrao: "Este estabelecimento",
   erroAoConferir: "O bloqueio continua valendo. Não deu para desbloquear agora. Tente de novo em instantes.",
   erroAoReler: "Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir.",
-  erroAoRelerBloqueio:
-    "O pedido para bloquear {nome} foi enviado, mas não deu para carregar a lista atualizada agora. Recarregue a página para conferir.",
+  erroAoRelerBloqueio: "Não deu para confirmar se o bloqueio foi feito. Atualize a lista para conferir.",
 } as const;

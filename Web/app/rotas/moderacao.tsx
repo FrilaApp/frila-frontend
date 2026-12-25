@@ -406,7 +406,9 @@ export function TelaDeDenuncia({
 /** Os bloqueios de quem chama, só do tipo que esta tela desfaz (o servidor guarda os dois sentidos). */
 export async function carregarBloqueios(api: Api | null, alvoTipo: TipoDeAlvo) {
   const leitura = await listarBloqueios(api);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, bloqueios: [] };
+  if (leitura.estado !== "ok") {
+    return { estado: leitura.estado === "conta_suspensa" ? ("conta_suspensa" as const) : ("indisponivel" as const), bloqueios: [] };
+  }
   return {
     estado: "ok" as const,
     bloqueios: leitura.bloqueios.filter((b) => b.alvo_tipo === alvoTipo).map((b) => ({ alvoId: b.alvo_id, nome: b.nome })),

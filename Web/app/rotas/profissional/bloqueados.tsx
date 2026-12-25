@@ -2,7 +2,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
-import { bloquearCasa, ehUuid } from "../../servidor/profissional/moderacao";
+import { bloquearCasa, ehUuid, listarBloqueios } from "../../servidor/profissional/moderacao";
 import { profissionalBloqueio } from "../../textos/profissional-bloqueio";
 import { textos } from "../../textos/pt-BR";
 import { avisoDoTurno, AvisoDeTurnosConfirmados, BlocoSoBloquear, carregarBloqueios, SEM_AVISO, semAtrasar } from "../moderacao";
@@ -10,6 +10,48 @@ import { turnosNaCasa } from "./denunciar";
 import type { Route } from "./+types/bloqueados";
 
 const t = { ...textos.profissional.moderacao, ...profissionalBloqueio };
+
+export type AcaoDeBloqueio = "desbloquear" | "bloquear";
+export type EnvioDeBloqueio = "nada_enviado" | "sucesso" | "falha_incerta" | "conta_suspensa" | "nao_encontrado";
+export type PresencaNaLista = "presente" | "ausente" | "indisponivel";
+export type RecadoDeBloqueio = { texto: string; tom: "status" | "alerta"; desbloqueada: boolean };
+
+/** Fonte única da tela: decide o recado apenas pela ação, pelo envio e pela presença do id enviado na lista relida. */
+export function decidirRecadoDeBloqueio(
+  acao: AcaoDeBloqueio,
+  envio: EnvioDeBloqueio,
+  naLista: PresencaNaLista,
+  nome: string = t.casaPadrao,
+): RecadoDeBloqueio {
+  if (acao === "bloquear") {
+    return naLista === "presente"
+      ? { texto: t.bloqueada, tom: "status", desbloqueada: false }
+      : { texto: t.erroAoRelerBloqueio, tom: "alerta", desbloqueada: false };
+  }
+  if (envio === "nada_enviado" && naLista === "presente") {
+    return { texto: t.erroAoConferir, tom: "alerta", desbloqueada: false };
+  }
+  if (envio === "sucesso" && naLista === "ausente") {
+    return { texto: t.desbloqueada.replace("{nome}", nome), tom: "status", desbloqueada: true };
+  }
+  if ((envio === "conta_suspensa" || envio === "nao_encontrado") && naLista === "presente") {
+    return { texto: t.resultado[envio], tom: "alerta", desbloqueada: false };
+  }
+  return { texto: t.erroAoReler, tom: "alerta", desbloqueada: false };
+}
+
+function presencaNaLista(
+  loaderData: { estado: string; bloqueios: { alvoId: string }[] },
+  alvoId: string,
+): PresencaNaLista {
+  if (loaderData.estado !== "ok") return "indisponivel";
+  return alvoId && loaderData.bloqueios.some((b) => b.alvoId === alvoId) ? "presente" : "ausente";
+}
+
+function envioPorFalha(motivo: "relato_curto" | "nao_encontrado" | "conta_suspensa" | "indisponivel"): EnvioDeBloqueio {
+  if (motivo === "conta_suspensa" || motivo === "nao_encontrado") return motivo;
+  return "falha_incerta";
+}
 
 export function meta() {
   return [{ title: t.tituloDosBloqueados }, { name: "robots", content: "noindex" }];
@@ -26,7 +68,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 /**
  * Só a intenção explícita de confirmar desbloqueia, conferindo alvo e nome contra a lista da sessão antes de
  * desfazer; envios antigos só com o alvo abrem a confirmação sem desfazer nada. A ação não devolve a lista nova:
- * o loader relê sempre depois (com e sem JavaScript) e decide sozinho se o id saiu ou continua bloqueado.
+ * o loader relê sempre depois (com e sem JavaScript) e `decidirRecadoDeBloqueio` decide o recado pela presença na lista.
  */
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
@@ -38,36 +80,48 @@ export async function action({ context, request }: Route.ActionArgs) {
 
   if (intencao !== "confirmar_desbloqueio" && intencao !== "bloquear_de_novo") {
     if (ehUuid(alvoId)) throw redirect(`/bloqueados?confirmar=${alvoId}`);
-    return { acao: "desbloquear" as const, fase: "conferir" as const, erro: "nao_encontrado" as const, alvoId: "", nome: t.casaPadrao, marcados: SEM_AVISO };
+    return { acao: "desbloquear" as const, envio: "nada_enviado" as const, alvoId: "", nome: t.casaPadrao, marcados: SEM_AVISO };
   }
 
   if (intencao === "confirmar_desbloqueio") {
-    const antes = await carregarBloqueios(api, "estabelecimento");
+    const antes = await listarBloqueios(api);
+    if (antes.estado === "sem_sessao") throw redirect("/entrar");
     if (antes.estado !== "ok") {
-      return { acao: "desbloquear" as const, fase: "conferir" as const, erro: antes.estado, alvoId: "", nome: t.casaPadrao, marcados: SEM_AVISO };
+      return { acao: "desbloquear" as const, envio: "nada_enviado" as const, alvoId, nome: t.casaPadrao, marcados: SEM_AVISO };
     }
-    const naSessao = antes.bloqueios.find((b) => b.alvoId === alvoId);
+    const naSessao = antes.bloqueios.find((b) => b.alvo_tipo === "estabelecimento" && b.alvo_id === alvoId);
     if (!naSessao) {
-      return { acao: "desbloquear" as const, fase: "conferir" as const, erro: "nao_encontrado" as const, alvoId: "", nome: t.casaPadrao, marcados: SEM_AVISO };
+      return { acao: "desbloquear" as const, envio: "nada_enviado" as const, alvoId: "", nome: t.casaPadrao, marcados: SEM_AVISO };
     }
-    if (nomeBruto && nomeBruto !== naSessao.nome) throw redirect(`/bloqueados?confirmar=${naSessao.alvoId}`);
+    if (nomeBruto && nomeBruto !== naSessao.nome) throw redirect(`/bloqueados?confirmar=${naSessao.alvo_id}`);
 
-    const resultado = await bloquearCasa(api, naSessao.alvoId, true, "estabelecimento");
+    const resultado = await bloquearCasa(api, naSessao.alvo_id, true, "estabelecimento");
     if (!resultado.ok) {
       if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-      return { acao: "desbloquear" as const, fase: "enviar" as const, erro: resultado.motivo, alvoId: naSessao.alvoId, nome: naSessao.nome, marcados: SEM_AVISO };
+      return {
+        acao: "desbloquear" as const,
+        envio: envioPorFalha(resultado.motivo),
+        alvoId: naSessao.alvo_id,
+        nome: naSessao.nome,
+        marcados: SEM_AVISO,
+      };
     }
-    const marcados = avisoDoBloqueioLigado() ? await semAtrasar(turnosNaCasa(api, naSessao.alvoId)) : SEM_AVISO;
-    return { acao: "desbloquear" as const, fase: "enviar" as const, erro: null, alvoId: naSessao.alvoId, nome: naSessao.nome, marcados };
+    const marcados = avisoDoBloqueioLigado() ? await semAtrasar(turnosNaCasa(api, naSessao.alvo_id)) : SEM_AVISO;
+    return { acao: "desbloquear" as const, envio: "sucesso" as const, alvoId: naSessao.alvo_id, nome: naSessao.nome, marcados };
   }
 
-  const nome = nomeBruto || t.casaPadrao;
   const resultado = await bloquearCasa(api, alvoId, false, "estabelecimento");
   if (!resultado.ok) {
     if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-    return { acao: "bloquear" as const, fase: "enviar" as const, erro: resultado.motivo, alvoId, nome, marcados: SEM_AVISO };
+    return {
+      acao: "bloquear" as const,
+      envio: envioPorFalha(resultado.motivo),
+      alvoId,
+      nome: t.casaPadrao,
+      marcados: SEM_AVISO,
+    };
   }
-  return { acao: "bloquear" as const, fase: "enviar" as const, erro: null, alvoId, nome, marcados: SEM_AVISO };
+  return { acao: "bloquear" as const, envio: "sucesso" as const, alvoId, nome: t.casaPadrao, marcados: SEM_AVISO };
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
@@ -80,22 +134,9 @@ const classeDoBotaoSecundario =
 export default function Bloqueados({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
   const bloqueios = loaderData.estado === "ok" ? loaderData.bloqueios : [];
-  const erroAntes = actionData?.fase === "conferir" ? actionData.erro : null;
-  const leituraFalhouComEnvio = Boolean(
-    actionData?.fase === "enviar" && (loaderData.estado !== "ok" || actionData.erro === "indisponivel"),
-  );
-  const erroDefinitivoNoEnvio =
-    actionData?.fase === "enviar" && actionData.erro && actionData.erro !== "indisponivel" ? actionData.erro : null;
-  const desbloqueadaConfirmada = Boolean(
-    actionData?.fase === "enviar" &&
-      !actionData.erro &&
-      actionData.acao === "desbloquear" &&
-      loaderData.estado === "ok" &&
-      !bloqueios.some((b) => b.alvoId === actionData.alvoId),
-  );
-  const bloqueadaConfirmada = Boolean(
-    actionData?.fase === "enviar" && !actionData.erro && actionData.acao === "bloquear" && loaderData.estado === "ok",
-  );
+  const recado = actionData
+    ? decidirRecadoDeBloqueio(actionData.acao, actionData.envio, presencaNaLista(loaderData, actionData.alvoId), actionData.nome)
+    : null;
   const alvoConfirmado =
     !actionData && loaderData.estado === "ok" && loaderData.confirmar ? bloqueios.find((b) => b.alvoId === loaderData.confirmar) ?? null : null;
 
@@ -104,38 +145,30 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.bloqueados}</h1>
 
-      {erroAntes === "indisponivel" ? <p role="alert">{t.erroAoConferir}</p> : null}
-      {erroAntes && erroAntes !== "indisponivel" ? <p role="alert">{t.resultado[erroAntes]}</p> : null}
-      {erroDefinitivoNoEnvio ? <p role="alert">{t.resultado[erroDefinitivoNoEnvio]}</p> : null}
-
-      {leituraFalhouComEnvio && actionData ? (
-        <p role="alert">
-          {(actionData.acao === "bloquear" ? t.erroAoRelerBloqueio : t.erroAoReler).replace("{nome}", actionData.nome)}
-        </p>
+      {recado ? (
+        recado.desbloqueada && actionData ? (
+          <>
+            <div role="status" className="rounded-cartao border border-borda bg-superficie p-4">
+              <p>{recado.texto}</p>
+            </div>
+            <AvisoDeTurnosConfirmados marcados={actionData.marcados} temAlvo turnosEm="/turnos" t={t} />
+            <BlocoSoBloquear
+              alvo={actionData.alvoId}
+              nome={actionData.nome}
+              intencao="bloquear_de_novo"
+              sobreBloquear={t.sobreBloquear}
+              rotulo={t.bloquearDeNovo.replace("{nome}", actionData.nome)}
+              enviando={enviando}
+              enviandoTexto={t.enviando}
+              descricao={avisoDoTurno(actionData.marcados, true) ? "aviso-do-turno" : undefined}
+            />
+          </>
+        ) : (
+          <p role={recado.tom === "alerta" ? "alert" : "status"}>{recado.texto}</p>
+        )
       ) : null}
 
-      {desbloqueadaConfirmada && actionData ? (
-        <>
-          <div role="status" className="rounded-cartao border border-borda bg-superficie p-4">
-            <p>{t.desbloqueada.replace("{nome}", actionData.nome)}</p>
-          </div>
-          <AvisoDeTurnosConfirmados marcados={actionData.marcados} temAlvo turnosEm="/turnos" t={t} />
-          <BlocoSoBloquear
-            alvo={actionData.alvoId}
-            nome={actionData.nome}
-            intencao="bloquear_de_novo"
-            sobreBloquear={t.sobreBloquear}
-            rotulo={t.bloquearDeNovo.replace("{nome}", actionData.nome)}
-            enviando={enviando}
-            enviandoTexto={t.enviando}
-            descricao={avisoDoTurno(actionData.marcados, true) ? "aviso-do-turno" : undefined}
-          />
-        </>
-      ) : null}
-
-      {bloqueadaConfirmada ? <p role="status">{t.bloqueada}</p> : null}
-
-      {!leituraFalhouComEnvio && loaderData.estado !== "ok" ? <p role="alert">{t.resultado[loaderData.estado]}</p> : null}
+      {!actionData && loaderData.estado !== "ok" ? <p role="alert">{t.resultado[loaderData.estado]}</p> : null}
 
       {loaderData.estado === "ok" && bloqueios.length === 0 ? <p role="status">{t.nenhumBloqueio}</p> : null}
 
