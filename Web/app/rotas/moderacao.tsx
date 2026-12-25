@@ -163,6 +163,7 @@ export function TelaDeDenuncia({
   turnosEm,
   voltarPara,
   bloquearEm,
+  sobreBloquearNaCaixa = false,
 }: {
   dados: DadosDaDenuncia;
   resposta: RespostaDaDenuncia | undefined;
@@ -172,6 +173,8 @@ export function TelaDeDenuncia({
   voltarPara: string;
   /** Para onde a entrada devolve quem denunciou e ficou sem sessão antes do bloqueio. */
   bloquearEm: string | null;
+  /** Mostra a frase do bloqueio junto à caixa "Bloquear esta casa também" (lado do profissional, T13). */
+  sobreBloquearNaCaixa?: boolean;
 }) {
   const { alvo, turno, marcados } = dados;
   // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
@@ -309,10 +312,24 @@ export function TelaDeDenuncia({
                 className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
               />
             </label>
-            <label className="flex min-h-12 items-center gap-3">
-              <input type="checkbox" name="bloquear" value="sim" defaultChecked={campos?.bloquear} aria-describedby={descricao} className="size-5" />
-              <span>{t.bloquearJunto}</span>
-            </label>
+            <div className="flex flex-col gap-1">
+              <label className="flex min-h-11 items-center gap-3">
+                <input
+                  type="checkbox"
+                  name="bloquear"
+                  value="sim"
+                  defaultChecked={campos?.bloquear}
+                  aria-describedby={descricao}
+                  className="size-5"
+                />
+                <span>{t.bloquearJunto}</span>
+              </label>
+              {sobreBloquearNaCaixa ? (
+                <p id="sobre-bloquear" className="text-sm text-tinta-suave">
+                  {t.sobreBloquear}
+                </p>
+              ) : null}
+            </div>
             <button type="submit" disabled={enviando} className={classeDoBotao}>
               {enviando ? t.enviando : t.enviar}
             </button>
