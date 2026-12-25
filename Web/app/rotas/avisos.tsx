@@ -2,29 +2,46 @@ import { env } from "cloudflare:workers";
 import { useEffect, useRef, useState } from "react";
 import { data, Link, redirect, useFetcher } from "react-router";
 
-import { estadoDosAvisos, type EstadoDosAvisos, navegadorSuportaPush } from "../pwa/avisos";
+import {
+  acertarAvisosNaEntrada,
+  avisarAbas,
+  BANCO_AVISOS,
+  cancelarAssinaturaLocal,
+  concluirPendenciaDesligar,
+  concluirRemocaoLocal,
+  confirmarLigado,
+  estadoDosAvisos,
+  type EstadoDosAvisos,
+  type EstadoLocalDosAvisos,
+  geracaoAindaValida,
+  iniciarDesligar,
+  iniciarGeracaoParaLigar,
+  lerEstadoLocal,
+  marcarRemocaoTardia,
+  navegadorSuportaPush,
+  prepararRenovacao,
+} from "../pwa/avisos";
 import { usePlataforma } from "../pwa/navegador";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
-import { cookieDoAparelho, lerConfigDoPush, lerTokenDoAparelho, registrarAparelho, removerAparelho, tokenValido } from "../servidor/push";
+import {
+  cookieDoAparelho,
+  cookieDoAparelhoCancelado,
+  cookiesDoRegistroDoAparelho,
+  lerConfigDoPush,
+  lerRegistroParaRemocao,
+  marcaValida,
+  registrarAparelho,
+  removerAparelho,
+  situacaoDoAparelho,
+  tokenValido,
+} from "../servidor/push";
 import { ehPedidoSeguro } from "../servidor/sessao";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/avisos";
 
 const t = textos.pwa.avisos;
-
-/** Do toque (ou da permissão dada) até o servidor confirmar. Sem isto, com o Firebase calado, "Ligando…" não acabava. */
 const PRAZO_MS = 20_000;
-
-// Só no navegador, e fora do componente: o que já saiu continua a caminho quando a pessoa sai da tela, e a visita seguinte precisa saber.
-/** O registro que o servidor ainda não respondeu. A remoção espera por ele: se chegasse antes, o aparelho ficaria registrado. */
-let registroPendente: Promise<unknown> = Promise.resolve();
-/** O Firebase apagando o token. Ligar espera por ele: senão, o token novo nasceria para ser apagado. */
-let apagando: Promise<unknown> = Promise.resolve();
-/** Quantos "desligar" estão a caminho: enquanto houver um, nada renova. */
-let desligando = 0;
-
-/** Com o endereço: a remoção pode sair depois de a pessoa ir para outra tela. */
 const ENVIO = { method: "post", action: "/avisos" } as const;
 
 export function meta() {
@@ -32,173 +49,294 @@ export function meta() {
 }
 
 export async function loader({ context, request }: Route.LoaderArgs) {
-  exigirSessao(context);
-  // A config do app web do Firebase é pública (o navegador precisa dela para tirar o token); o token não volta daqui.
-  return { config: lerConfigDoPush(env), registrado: lerTokenDoAparelho(request) !== null };
+  const sessao = exigirSessao(context);
+  const situacao = await situacaoDoAparelho(request, sessao.usuarioId);
+  return {
+    config: lerConfigDoPush(env),
+    registrado: situacao.ativo,
+    legado: situacao.legado,
+    trocarConta: situacao.trocarConta ? situacao.marca : null,
+  };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
-  const token = formulario.get("token_fcm");
+  const intencao = formulario.get("intencao");
   const seguro = ehPedidoSeguro(request);
-  if (formulario.get("intencao") === "desligar") {
-    const guardado = lerTokenDoAparelho(request);
-    // Sem a confirmação, o servidor seguiria mandando: o cookie fica, e a pessoa tenta de novo (como no Sair).
-    const remocao = guardado ? await removerAparelho(apiDoUsuario(sessao), guardado) : "removido";
-    if (remocao === null) return { ok: false as const };
-    // O aparelho pode estar na conta anterior deste navegador, que esta não alcança: só com o token apagado no Firebase.
-    if (remocao === "sem_vinculo" && formulario.get("token_apagado") !== "sim") return { ok: false as const, motivo: "sem_vinculo" as const };
-    return data({ ok: true as const }, { headers: { "Set-Cookie": cookieDoAparelho(null, seguro) } });
+
+  if (intencao === "soltar_conta") {
+    const marca = formulario.get("marca");
+    if (!marcaValida(marca)) return { ok: true as const };
+    const situacao = await situacaoDoAparelho(request, sessao.usuarioId);
+    if (situacao.trocarConta && situacao.marca === marca) {
+      return data({ ok: true as const }, { headers: { "Set-Cookie": cookieDoAparelhoCancelado(marca, seguro) } });
+    }
+    return { ok: true as const };
   }
+
+  if (intencao === "desligar" || intencao === "remover_pendente") {
+    const registro = lerRegistroParaRemocao(request, formulario.get("marca"));
+    if (!registro) return { ok: true as const };
+    if ((await removerAparelho(apiDoUsuario(sessao), registro.token)) === null) return { ok: false as const };
+    const cabecalho = registro.marca ? cookieDoAparelhoCancelado(registro.marca, seguro) : cookieDoAparelho(null, seguro);
+    return data({ ok: true as const }, { headers: { "Set-Cookie": cabecalho } });
+  }
+
+  const token = formulario.get("token_fcm");
   if (!tokenValido(token)) return { ok: false as const };
+  const brutoMarca = formulario.get("marca");
+  const marca = marcaValida(brutoMarca) ? brutoMarca : null;
   const resultado = await registrarAparelho(apiDoUsuario(sessao), token);
   if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
   if (!resultado.ok) return { ok: false as const };
-  return data({ ok: true as const }, { headers: { "Set-Cookie": cookieDoAparelho(token, seguro) } });
+
+  const cabecalhos = new Headers();
+  for (const linha of await cookiesDoRegistroDoAparelho({ token, marca, usuarioId: sessao.usuarioId, seguro })) {
+    cabecalhos.append("Set-Cookie", linha);
+  }
+  return data({ ok: true as const }, { headers: cabecalhos });
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-/** Item 6.1: push no navegador. Pede a permissão no toque, tira o token do FCM e registra com `plataforma: web`. */
+/** Item 6.1: push no navegador. O estado local (IndexedDB + SW) decide; o servidor acompanha por marca. */
 export default function Avisos({ loaderData }: Route.ComponentProps) {
-  const { config, registrado } = loaderData;
+  const { config, legado, trocarConta } = loaderData;
   const plataforma = usePlataforma();
-  const fetcher = useFetcher<typeof action>();
-  const [estado, setEstado] = useState<EstadoDosAvisos | null>(null);
+  const envioRegistro = useFetcher<typeof action>({ key: "avisos-registro" });
+  const envioRemocao = useFetcher<typeof action>({ key: "avisos-remocao" });
+  const [local, setLocal] = useState<EstadoLocalDosAvisos | null>(null);
+  const [permissao, setPermissao] = useState<NotificationPermission>("default");
   const [falha, setFalha] = useState<"falhou" | "demorou" | "falhouDesligar" | "demorouDesligar" | null>(null);
-  const [fazendo, setFazendo] = useState<"ligar" | "renovar" | "desligar" | null>(null);
-  const ocupado = fazendo !== null;
-  // Só renova uma vez por visita.
+  const [fazendo, setFazendo] = useState<"ligar" | "desligar" | null>(null);
+  const emVooRegistro = useRef<{ geracao: number; marca: string; renovando: boolean } | null>(null);
+  const emVooRemocao = useRef<string | null>(null);
+  const ultimaGeracaoLocal = useRef(0);
   const renovou = useRef(false);
-  // Cada tentativa tem um número: o token que chega depois do prazo é descartado. `enviada`: a que espera o servidor.
-  const tentativa = useRef(0);
-  const enviada = useRef<number | null>(null);
   const prazo = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // O último "desligar" pedido, e se o Firebase apagou o token dele.
-  const pedidoDeDesligar = useRef(0);
-  const apagou = useRef<Promise<boolean>>(Promise.resolve(false));
-  // Ao sair da tela, o token que ainda não chegou é descartado: chegaria depois de um "desligar" da visita seguinte.
-  useEffect(
-    () => () => {
-      tentativa.current++;
+  const ativo = useRef(true);
+
+  useEffect(() => {
+    ativo.current = true;
+    return () => {
+      ativo.current = false;
       clearTimeout(prazo.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
-  useEffect(() => {
-    if (!plataforma) return;
-    const suporta = navegadorSuportaPush();
-    setEstado(
-      estadoDosAvisos({ temConfig: config !== null, suporta, plataforma, permissao: suporta ? Notification.permission : "default", registrado }),
-    );
-  }, [plataforma, config, registrado]);
+  const suporta = plataforma ? navegadorSuportaPush() : false;
+  const esperaLocal = Boolean(config && plataforma && plataforma !== "embutido" && plataforma !== "iphone" && suporta);
+  const estado: EstadoDosAvisos | null =
+    !plataforma || (esperaLocal && local === null)
+      ? null
+      : estadoDosAvisos({
+          temConfig: config !== null,
+          suporta,
+          plataforma,
+          permissao,
+          registrado: local?.ligado === true,
+          pendencia: local?.pendencia ?? null,
+        });
 
-  useEffect(() => {
-    if (fetcher.state !== "idle" || enviada.current === null) return;
-    const esta = enviada.current;
-    const velha = esta !== tentativa.current;
-    enviada.current = null;
-    // Quem respondeu foi o registro que o desligar esperava: a vez agora é da remoção.
-    if (velha && fazendo === "desligar") return;
-    // A recusa de uma tentativa que já acabou não mexe na nova nem no prazo dela. A confirmação vale sempre: o servidor
-    // ligou (ou desligou) de verdade, e não há mais o que tentar.
-    if (velha && !fetcher.data?.ok) return;
-    if (fetcher.data && "motivo" in fetcher.data) return void conferirNoFirebase(esta);
-    tentativa.current++;
+  function enviarRemocao(marca: string) {
+    emVooRemocao.current = marca;
+    void envioRemocao.submit({ intencao: "remover_pendente", marca }, ENVIO);
+  }
+
+  async function concluirCancelamento(geracao: number, remocao: string | null) {
     clearTimeout(prazo.current);
-    setFazendo(null);
-    // Sem resposta: a rede caiu no meio do envio.
-    setFalha(fetcher.data?.ok ? null : fazendo === "desligar" ? "falhouDesligar" : "falhou");
-  }, [fetcher.state, fetcher.data]);
+    setFazendo("desligar");
+    let expirou = false;
+    prazo.current = setTimeout(() => {
+      expirou = true;
+      if (!ativo.current || ultimaGeracaoLocal.current !== geracao) return;
+      setFazendo((atual) => (atual === "desligar" ? null : atual));
+      setFalha("demorouDesligar");
+    }, PRAZO_MS);
 
-  async function registrar() {
-    if (!config) return;
-    renovou.current = true;
-    const renovando = estado === "ligado";
-    if (renovando && desligando > 0) return;
-    const esta = ++tentativa.current;
-    clearTimeout(prazo.current);
-    setFalha(null);
-    // A renovação espera o Firebase calada: não pode segurar o botão de desligar.
-    if (!renovando) setFazendo("ligar");
-    try {
-      // O pedido de permissão tem de sair do toque (o iPhone recusa fora dele).
-      if (Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") {
+    const cancelou = await cancelarAssinaturaLocal();
+    if (!cancelou) {
+      clearTimeout(prazo.current);
+      if (ativo.current && !expirou && ultimaGeracaoLocal.current === geracao) {
         setFazendo(null);
-        setEstado(Notification.permission === "denied" ? "negado" : "desligado");
+        setFalha("falhouDesligar");
+      }
+      return;
+    }
+
+    const concluido = await concluirPendenciaDesligar(geracao);
+    clearTimeout(prazo.current);
+    if (!concluido) return;
+    avisarAbas();
+    if (!ativo.current) return;
+    ultimaGeracaoLocal.current = concluido.geracao;
+    setLocal(concluido);
+    setFazendo(null);
+    setFalha(null);
+    const marca = concluido.remocaoPendente ?? remocao;
+    if (marca) enviarRemocao(marca);
+  }
+
+  async function sincronizarDaIdb() {
+    if (!esperaLocal) return;
+    const lido = await lerEstadoLocal();
+    if (!ativo.current) return;
+    ultimaGeracaoLocal.current = lido.geracao;
+    setLocal(lido);
+    setPermissao(Notification.permission);
+    if (lido.pendencia === "desligar") void concluirCancelamento(lido.geracao, lido.remocaoPendente);
+    else if (lido.remocaoPendente && !emVooRemocao.current) enviarRemocao(lido.remocaoPendente);
+  }
+
+  useEffect(() => {
+    if (!esperaLocal) return;
+    let cancelado = false;
+    setPermissao(Notification.permission);
+    void acertarAvisosNaEntrada({ trocarConta: trocarConta ?? undefined, migrarLegado: legado }).then((lido) => {
+      if (cancelado || !lido) return;
+      ultimaGeracaoLocal.current = lido.geracao;
+      setLocal(lido);
+      setPermissao(Notification.permission);
+      if (lido.pendencia === "desligar") return void concluirCancelamento(lido.geracao, lido.remocaoPendente);
+      if (lido.remocaoPendente) enviarRemocao(lido.remocaoPendente);
+      if (lido.ligado && Notification.permission === "granted" && !renovou.current) void renovar();
+    });
+    const aoFocar = () => {
+      if (document.visibilityState !== "hidden") void sincronizarDaIdb();
+    };
+    window.addEventListener("focus", aoFocar);
+    document.addEventListener("visibilitychange", aoFocar);
+    let canal: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel === "function") {
+      try {
+        canal = new BroadcastChannel(BANCO_AVISOS);
+        canal.onmessage = () => void sincronizarDaIdb();
+      } catch {
+        canal = null;
+      }
+    }
+    return () => {
+      cancelado = true;
+      window.removeEventListener("focus", aoFocar);
+      document.removeEventListener("visibilitychange", aoFocar);
+      canal?.close();
+    };
+  }, [esperaLocal, legado, trocarConta]);
+
+  useEffect(() => {
+    if (envioRegistro.state !== "idle" || emVooRegistro.current === null) return;
+    const envio = emVooRegistro.current;
+    emVooRegistro.current = null;
+    const resposta = envioRegistro.data;
+    void (async () => {
+      if (resposta?.ok) {
+        const confirmado = await confirmarLigado(envio.geracao, envio.marca);
+        if (confirmado) {
+          avisarAbas();
+          if (!ativo.current) return;
+          ultimaGeracaoLocal.current = confirmado.geracao;
+          setLocal(confirmado);
+          if (!envio.renovando) {
+            clearTimeout(prazo.current);
+            setFazendo(null);
+            setFalha(null);
+          }
+          if (confirmado.remocaoPendente) enviarRemocao(confirmado.remocaoPendente);
+          return;
+        }
+        // Geração mudou enquanto a rede respondia: limpa no servidor pela marca e mantém desligado no navegador.
+        const marcado = await marcarRemocaoTardia(envio.marca);
+        const lido = await lerEstadoLocal();
+        if (!lido.ligado && lido.marca === null) void cancelarAssinaturaLocal();
+        if (ativo.current && marcado) setLocal(marcado);
+        enviarRemocao(envio.marca);
         return;
       }
-      prazo.current = setTimeout(() => {
-        tentativa.current++;
-        setFazendo(null);
-        // Na renovação, os avisos já estão ligados: não há o que tentar de novo.
-        if (!renovando) setFalha("demorou");
-      }, PRAZO_MS);
+      if (envio.renovando || !ativo.current || !(await geracaoAindaValida(envio.geracao))) return;
+      clearTimeout(prazo.current);
+      setFazendo((atual) => (atual === "ligar" ? null : atual));
+      setFalha((atual) => (atual === "demorou" ? "demorou" : "falhou"));
+    })();
+  }, [envioRegistro.state, envioRegistro.data]);
+
+  useEffect(() => {
+    if (envioRemocao.state !== "idle" || emVooRemocao.current === null) return;
+    const marca = emVooRemocao.current;
+    emVooRemocao.current = null;
+    if (!envioRemocao.data?.ok) return;
+    void concluirRemocaoLocal(marca).then((atualizado) => {
+      if (ativo.current && atualizado) setLocal(atualizado);
+    });
+  }, [envioRemocao.state, envioRemocao.data]);
+
+  async function ligar() {
+    if (!config || !suporta) return;
+    setFalha(null);
+    if (Notification.permission !== "granted") {
+      const escolha = await Notification.requestPermission();
+      setPermissao(escolha);
+      if (escolha !== "granted") return;
+    }
+    const inicio = await iniciarGeracaoParaLigar();
+    if (!inicio) return void sincronizarDaIdb();
+    ultimaGeracaoLocal.current = inicio.geracao;
+    setFazendo("ligar");
+    clearTimeout(prazo.current);
+    prazo.current = setTimeout(() => {
+      if (!ativo.current || ultimaGeracaoLocal.current !== inicio.geracao) return;
+      setFazendo((atual) => (atual === "ligar" ? null : atual));
+      setFalha("demorou");
+    }, PRAZO_MS);
+
+    try {
       const { tirarToken } = await import("../pwa/token-do-push");
-      await Promise.all([apagando, registroPendente]);
-      if (esta !== tentativa.current) return;
       const token = await tirarToken(config);
-      if (esta !== tentativa.current) return;
-      enviada.current = esta;
-      if (renovando) setFazendo("renovar");
-      registroPendente = fetcher.submit({ intencao: "ligar", token_fcm: token }, ENVIO).catch(() => {});
+      if (!(await geracaoAindaValida(inicio.geracao))) {
+        const lido = await lerEstadoLocal();
+        if (!lido.ligado && lido.marca === null) void cancelarAssinaturaLocal();
+        return;
+      }
+      emVooRegistro.current = { geracao: inicio.geracao, marca: inicio.marca, renovando: false };
+      void envioRegistro.submit({ intencao: "ligar", token_fcm: token, marca: inicio.marca }, ENVIO);
     } catch {
-      if (esta !== tentativa.current) return;
+      if (!ativo.current || ultimaGeracaoLocal.current !== inicio.geracao || !(await geracaoAindaValida(inicio.geracao))) return;
       clearTimeout(prazo.current);
       setFazendo(null);
       setFalha("falhou");
     }
   }
 
-  function desligar() {
-    if (!config) return;
-    // Uma renovação que ainda espera o Firebase não pode ligar de novo depois.
-    const esta = ++tentativa.current;
-    pedidoDeDesligar.current = esta;
-    clearTimeout(prazo.current);
-    setFalha(null);
-    setFazendo("desligar");
-    prazo.current = setTimeout(() => {
-      tentativa.current++;
-      setFazendo(null);
-      setFalha("demorouDesligar");
-    }, PRAZO_MS);
-    // Quem para de mandar é o servidor, pelo cookie deste navegador. O Firebase é avisado junto, e a remoção não espera por ele.
-    void mandarRemover(esta, {});
-    apagou.current = import("../pwa/token-do-push").then(({ apagarToken }) => apagarToken(config)).catch(() => false);
-    apagando = Promise.all([apagando, apagou.current]);
-  }
-
-  /** Vale mesmo depois do prazo ou de a pessoa sair da tela: ela pediu para parar. Só um pedido novo toma o lugar deste. */
-  async function mandarRemover(esta: number, mais: { token_apagado?: "sim" }) {
-    desligando++;
+  async function renovar() {
+    if (!config || !suporta || renovou.current) return;
+    renovou.current = true;
+    const preparo = await prepararRenovacao();
+    if (!preparo) return;
     try {
-      await registroPendente;
-      if (esta !== pedidoDeDesligar.current) return;
-      enviada.current = esta;
-      await fetcher.submit({ intencao: "desligar", ...mais }, ENVIO);
-    } finally {
-      desligando--;
+      const { tirarToken } = await import("../pwa/token-do-push");
+      const token = await tirarToken(config);
+      if (!(await geracaoAindaValida(preparo.geracao, true))) {
+        const lido = await lerEstadoLocal();
+        if (!lido.ligado && lido.marca === null) void cancelarAssinaturaLocal();
+        return;
+      }
+      emVooRegistro.current = { geracao: preparo.geracao, marca: preparo.marca, renovando: true };
+      void envioRegistro.submit({ intencao: "ligar", token_fcm: token, marca: preparo.marca }, ENVIO);
+    } catch {
+      // Na renovação silenciosa, os avisos já estão ligados.
     }
   }
 
-  /** O servidor não achou este aparelho na conta: só está desligado se o Firebase apagou o token. O prazo continua correndo. */
-  async function conferirNoFirebase(esta: number) {
-    const morreu = await apagou.current;
-    if (esta !== tentativa.current) return;
-    if (morreu) return mandarRemover(esta, { token_apagado: "sim" });
-    tentativa.current++;
-    clearTimeout(prazo.current);
-    setFazendo(null);
-    setFalha("demorouDesligar");
+  async function desligar() {
+    if (!config || !suporta) return;
+    setFalha(null);
+    const { geracao, remocao } = await iniciarDesligar(legado);
+    ultimaGeracaoLocal.current = geracao;
+    avisarAbas();
+    setLocal((atual) => ({ ...(atual ?? { ligado: false, geracao, marca: null, pendencia: "desligar", remocaoPendente: remocao }), ligado: false, geracao, marca: null, pendencia: "desligar", remocaoPendente: remocao }));
+    await concluirCancelamento(geracao, remocao);
   }
 
-  // Com os avisos já ligados, renova o registro ao abrir a tela (o token do FCM pode mudar com o tempo).
-  useEffect(() => {
-    if (estado === "ligado" && !renovou.current) void registrar();
-  }, [estado]);
-
+  const ocupado = fazendo !== null;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-4 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
@@ -222,7 +360,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
         <>
           <p>{t.desligados}</p>
           <p>
-            <button type="button" disabled={ocupado} onClick={() => void registrar()} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
+            <button type="button" disabled={ocupado} onClick={() => void ligar()} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
               {ocupado ? t.ligando : falha === "demorou" ? t.tentarDeNovo : t.ligar}
             </button>
           </p>
@@ -234,7 +372,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
             {t.ligados}
           </p>
           <p>
-            <button type="button" disabled={ocupado} onClick={desligar} className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg font-bold">
+            <button type="button" disabled={ocupado} onClick={() => void desligar()} className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg font-bold">
               {fazendo === "desligar" ? t.desligando : t.desligar}
             </button>
           </p>

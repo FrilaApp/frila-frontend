@@ -69,9 +69,51 @@ async function textoNeutro() {
   return { titulo: "Frila", corpo: "" };
 }
 
+const BANCO_AVISOS = "frila-avisos";
+const LOJA_AVISOS = "estado";
+const CHAVE_AVISOS = "atual";
+
+function lerEstadoLocalDosAvisos() {
+  const idb = self.indexedDB ?? null;
+  if (!idb) return Promise.resolve(null);
+  return new Promise((resolver) => {
+    try {
+      const pedido = idb.open(BANCO_AVISOS, 1);
+      pedido.onupgradeneeded = () => {
+        const banco = pedido.result;
+        if (!banco.objectStoreNames.contains(LOJA_AVISOS)) banco.createObjectStore(LOJA_AVISOS);
+      };
+      pedido.onerror = () => resolver({ ligado: false, geracao: 0 });
+      pedido.onsuccess = () => {
+        const banco = pedido.result;
+        try {
+          const req = banco.transaction(LOJA_AVISOS, "readonly").objectStore(LOJA_AVISOS).get(CHAVE_AVISOS);
+          req.onsuccess = () => {
+            banco.close();
+            resolver(req.result ?? { ligado: false, geracao: 0 });
+          };
+          req.onerror = () => {
+            banco.close();
+            resolver({ ligado: false, geracao: 0 });
+          };
+        } catch {
+          banco.close();
+          resolver({ ligado: false, geracao: 0 });
+        }
+      };
+    } catch {
+      resolver({ ligado: false, geracao: 0 });
+    }
+  });
+}
+
 self.addEventListener("push", (evento) => {
   evento.waitUntil(
     (async () => {
+      const estadoLocal = await lerEstadoLocalDosAvisos();
+      if (estadoLocal !== null && (estadoLocal.ligado !== true || typeof estadoLocal.geracao !== "number" || estadoLocal.geracao <= 0)) {
+        return;
+      }
       let dados;
       try {
         dados = (evento.data ? evento.data.json() : {}).data ?? {};

@@ -8,10 +8,12 @@ import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
 import { comecarNoNavegador } from "./pwa/navegador";
 import { AvisoSemInternet, segurarQuedaDaRede } from "./pwa/sem-internet";
+import { contextoDaSessao } from "./contexto";
 import "./letra-grande.css";
 import "./botao-desligado.css";
 import { lerAparencia } from "./servidor/aparencia";
 import { middlewareDeSessao } from "./servidor/middleware-de-sessao";
+import { lerChecagemDoAparelho, situacaoDoAparelho } from "./servidor/push";
 import { textos } from "./textos/pt-BR";
 
 // Ativos de marca (app/marca/LEIAME.md). Os arquivos ficam em public/app e são servidos em /app.
@@ -23,8 +25,16 @@ export const middleware: Route.MiddlewareFunction[] = [middlewareDeSessao];
 // Só no navegador: envio que cai no meio não derruba a tela.
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [segurarQuedaDaRede];
 
-export function loader({ request }: Route.LoaderArgs) {
-  return { aparencia: lerAparencia(request) };
+export function loader({ request, context }: Route.LoaderArgs) {
+  const aparencia = lerAparencia(request);
+  const sessao = context?.get?.(contextoDaSessao);
+  const checar = sessao ? lerChecagemDoAparelho(request) : null;
+  if (!checar || !sessao) return { aparencia };
+  if (checar === "legado") return { aparencia, migrarAvisoLegado: true as const };
+  return situacaoDoAparelho(request, sessao.usuarioId).then((situacao) => ({
+    aparencia,
+    ...(situacao.trocarConta && situacao.marca ? { trocarContaAvisos: situacao.marca } : {}),
+  }));
 }
 
 export const links: Route.LinksFunction = () => [
@@ -61,9 +71,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function App() {
+export default function App({ loaderData }: Route.ComponentProps) {
+  const trocarContaAvisos = loaderData && "trocarContaAvisos" in loaderData ? loaderData.trocarContaAvisos : undefined;
+  const migrarAvisoLegado = loaderData && "migrarAvisoLegado" in loaderData ? loaderData.migrarAvisoLegado : false;
   // Service worker e pedido de instalação (fase 4): só no navegador, uma vez.
   useEffect(() => comecarNoNavegador(), []);
+  useEffect(() => {
+    if (!trocarContaAvisos && !migrarAvisoLegado) return;
+    void import("./pwa/avisos").then(({ acertarAvisosNaEntrada }) =>
+      acertarAvisosNaEntrada({ trocarConta: trocarContaAvisos, migrarLegado: migrarAvisoLegado }),
+    );
+  }, [trocarContaAvisos, migrarAvisoLegado]);
   return (
     <>
       <AvisoSemInternet />

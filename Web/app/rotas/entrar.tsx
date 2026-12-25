@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "../servidor/documento";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
@@ -13,6 +14,7 @@ import {
   lerEsperaOtpDiretoDesteAmbiente,
 } from "../servidor/deste-ambiente";
 import { BASE } from "../servidor/porteiro";
+import { cookieDoAparelhoSolto, lerSoltoDoAparelho } from "../servidor/push";
 import {
   cookieDoDispositivo,
   cookiesDaSessao,
@@ -58,6 +60,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
       ? (erroParam as Erro)
       : undefined;
   const excluida = lerExcluida(request);
+  const soltarAvisos = lerSoltoDoAparelho(request);
   const dados = {
     ...(authDesteAmbiente()?.documentoLigado === true ? { documentoLigado: true as const } : {}),
     appleLigado: appleEntrarLigado(),
@@ -65,10 +68,16 @@ export function loader({ request, context }: Route.LoaderArgs) {
     erroUrl,
     ...(volta ? { volta } : {}),
     ...(acabou && Object.hasOwn(textos.entrar.sessaoAcabou, acabou) ? { sessaoAcabou: acabou as SessaoAcabou } : {}),
+    ...(soltarAvisos ? { soltarAvisos } : {}),
   };
-  if (excluida === null) return dados;
-  // Uma vez só: quem entrar e sair com outra conta neste navegador não pode ler isto.
-  return data({ ...dados, excluida }, { headers: apagarCookiesDeExcluida(request).map((linha): [string, string] => ["Set-Cookie", linha]) });
+  if (excluida === null && !soltarAvisos) return dados;
+  const cabecalhos = new Headers();
+  if (excluida !== null) {
+    // Uma vez só: quem entrar e sair com outra conta neste navegador não pode ler isto.
+    for (const linha of apagarCookiesDeExcluida(request)) cabecalhos.append("Set-Cookie", linha);
+  }
+  if (soltarAvisos) cabecalhos.append("Set-Cookie", cookieDoAparelhoSolto(null, ehPedidoSeguro(request)));
+  return data({ ...dados, ...(excluida !== null ? { excluida } : {}) }, { headers: cabecalhos });
 }
 
 function lerEsperaDoFormulario(formulario: FormData): number | undefined {
@@ -269,6 +278,12 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
   const documentoLigado = loaderData?.documentoLigado === true;
   const appleLigado = loaderData?.appleLigado === true;
   const googleLigado = loaderData?.googleLigado === true;
+  const soltarAvisos = loaderData && "soltarAvisos" in loaderData ? loaderData.soltarAvisos : undefined;
+
+  useEffect(() => {
+    if (!soltarAvisos) return;
+    void import("../pwa/avisos").then(({ acertarAvisosNaEntrada }) => acertarAvisosNaEntrada({ soltar: soltarAvisos }));
+  }, [soltarAvisos]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
@@ -277,7 +292,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
       {estado.passo === "email" ? (
         <Form method="post" className="flex flex-col gap-4" noValidate>
           <h1 className="font-titulo text-3xl font-bold">{textos.entrar.titulo}</h1>
-          {loaderData && "excluida" in loaderData && !actionData ? (
+          {loaderData && "excluida" in loaderData && typeof loaderData.excluida === "number" && !actionData ? (
             <div role="status" className="flex flex-col gap-1">
               <p className="font-semibold">{textos.entrar.contaExcluida.titulo}</p>
               <p>

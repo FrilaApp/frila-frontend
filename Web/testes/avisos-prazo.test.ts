@@ -1,79 +1,286 @@
-/** A tela de avisos montada de verdade, com o Firebase ou o servidor sem responder: ligar e desligar têm fim, e dá para tentar de novo. Dados sintéticos. */
+/**
+ * A tela /avisos montada de verdade com IndexedDB, Web Locks, PushManager e duas abas compartilhando o navegador.
+ * Cobre prazos, estado local como fonte da verdade e todas as 6 cenas da arquitetura local. Dados sintéticos.
+ */
 import { act, createElement } from "react";
 import { createMemoryRouter, Outlet, RouterProvider, useLoaderData } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { criarJanela, type No } from "./dom-minimo";
 
-const firebase = vi.hoisted(() => ({ tirarToken: vi.fn<() => Promise<string>>(), apagarToken: vi.fn<() => Promise<boolean>>() }));
+const firebase = vi.hoisted(() => ({ tirarToken: vi.fn<() => Promise<string>>() }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("../app/pwa/token-do-push", () => firebase);
 vi.mock("../app/pwa/navegador", () => ({ usePlataforma: () => "outro" }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 
-// Frase final do Design, inteira: não muda sozinha.
 const DEMOROU = "Não deu para ligar os avisos a tempo. Tente de novo. Se não resolver, confira a internet ou tente mais tarde.";
-const nunca = () => new Promise<never>(() => {});
-const enviados: string[] = [];
-let responder: () => Promise<unknown> = async () => ({ ok: true });
-let desmontar = () => {};
+const FALHOU = "Não deu para ligar os avisos agora. Tente de novo em instantes.";
+const DESLIGADOS = "Os avisos estão desligados neste aparelho.";
+const DEMOROU_A_DESLIGAR =
+  "Não deu para confirmar que os avisos foram desligados, e eles ainda podem chegar. Tente de novo. Se não resolver, bloqueie as notificações do Frila nos ajustes do navegador ou do aparelho.";
+const FALHOU_AO_DESLIGAR =
+  "Não deu para desligar os avisos, e eles ainda podem chegar. Tente de novo em instantes. Se não resolver, bloqueie as notificações do Frila nos ajustes do navegador ou do aparelho.";
+const DESLIGAR = { nome: "Desligar avisos neste aparelho", apagado: false };
 
+const nunca = () => new Promise<never>(() => {});
+
+async function assentar() {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+}
+
+function depois<T>() {
+  let soltar: (valor: T) => void = () => {};
+  const promessa = new Promise<T>((ok) => (soltar = ok));
+  return {
+    promessa,
+    soltar: (valor: T) =>
+      act(async () => {
+        soltar(valor);
+        await assentar();
+      }),
+  };
+}
+
+type RegistroEnvio = { intencao: string; token?: string; marca?: string };
+
+/** Estado compartilhado entre abas no mesmo navegador: IDB, trava Web Locks, PushSubscription e notificações visíveis. */
+function criarNavegador({ permissao = "granted" as NotificationPermission, pedir = async () => "granted" } = {}) {
+  const bancos = new Map<string, Map<string, Map<string, unknown>>>();
+  let travaAtual = Promise.resolve();
+  let assinatura: { endpoint: string; unsubscribe: () => Promise<boolean> } | null = null;
+  let proximoEndpoint = 1;
+  const fechadas: string[] = [];
+  const notificacoesAbertas = [{ tag: "frila-1", close: () => fechadas.push("frila-1") }];
+
+  const indexedDB = {
+    open: (nome: string) => {
+      let stores = bancos.get(nome);
+      const novo = !stores;
+      if (!stores) {
+        stores = new Map();
+        bancos.set(nome, stores);
+      }
+      const storesDaBase = stores;
+      const banco = {
+        objectStoreNames: { contains: (s: string) => storesDaBase.has(s) },
+        createObjectStore: (s: string) => {
+          const mapa = new Map<string, unknown>();
+          storesDaBase.set(s, mapa);
+          return mapa;
+        },
+        close: () => {},
+        transaction: (s: string) => {
+          let txComplete: (() => void) | undefined;
+          const mapa = storesDaBase.get(s) ?? new Map<string, unknown>();
+          storesDaBase.set(s, mapa);
+          const tx = {
+            set oncomplete(fn: () => void) {
+              txComplete = fn;
+            },
+            set onerror(_fn: () => void) {},
+            objectStore: () => ({
+              get: (chave: string) => {
+                const req: Record<string, unknown> = {};
+                queueMicrotask(() => {
+                  const val = mapa.get(chave);
+                  req.result = val ? structuredClone(val) : undefined;
+                  (req.onsuccess as (() => void) | undefined)?.();
+                });
+                return req;
+              },
+              put: (valor: unknown, chave: string) => {
+                const req: Record<string, unknown> = {};
+                queueMicrotask(() => {
+                  mapa.set(chave, structuredClone(valor));
+                  (req.onsuccess as (() => void) | undefined)?.();
+                  txComplete?.();
+                });
+                return req;
+              },
+            }),
+          };
+          return tx;
+        },
+      };
+      const req: Record<string, unknown> = { result: banco };
+      queueMicrotask(() => {
+        if (novo) (req.onupgradeneeded as (() => void) | undefined)?.();
+        (req.onsuccess as (() => void) | undefined)?.();
+      });
+      return req;
+    },
+  };
+
+  const locks = {
+    request: async <T>(_nome: string, cb: () => Promise<T>): Promise<T> => {
+      const anterior = travaAtual;
+      let liberar!: () => void;
+      travaAtual = new Promise<void>((ok) => (liberar = ok));
+      await anterior;
+      try {
+        return await cb();
+      } finally {
+        liberar();
+      }
+    },
+  };
+
+  let cancelarAssinatura = async (sub: { endpoint: string }) => {
+    if (assinatura?.endpoint === sub.endpoint) assinatura = null;
+    return true;
+  };
+
+  const criarAssinatura = () => {
+    const sub = { endpoint: `https://push.exemplo/${proximoEndpoint++}`, unsubscribe: () => cancelarAssinatura(sub) };
+    assinatura = sub;
+    return sub;
+  };
+
+  const registration = {
+    pushManager: { getSubscription: async () => assinatura },
+    getNotifications: async () => [...notificacoesAbertas],
+  };
+
+  const Notification = {
+    permission: permissao,
+    requestPermission: async () => ((Notification.permission = (await pedir()) as NotificationPermission), Notification.permission),
+  };
+
+  return {
+    indexedDB,
+    locks,
+    Notification,
+    fechadas,
+    criarAssinatura,
+    setAssinatura: (sub: { endpoint: string; unsubscribe: () => Promise<boolean> } | null) => {
+      assinatura = sub;
+    },
+    getAssinatura: () => assinatura,
+    setCancelarAssinatura: (fn: (sub: { endpoint: string }) => Promise<boolean>) => {
+      cancelarAssinatura = fn;
+    },
+    registration,
+    lerIdb: async () => {
+      const estado = bancos.get("frila-avisos")?.get("estado")?.get("atual");
+      return estado ? (structuredClone(estado) as Record<string, unknown>) : null;
+    },
+    gravarIdb: async (valor: Record<string, unknown>) => {
+      const stores = bancos.get("frila-avisos") ?? new Map();
+      bancos.set("frila-avisos", stores);
+      const loja = stores.get("estado") ?? new Map();
+      stores.set("estado", loja);
+      loja.set("atual", structuredClone(valor));
+    },
+  };
+}
+
+const desmontagens: Array<() => void> = [];
 let Avisos: unknown;
+let acertarAvisosNaEntrada: typeof import("../app/pwa/avisos")["acertarAvisosNaEntrada"];
 
 beforeEach(async () => {
-  // A tela guarda, fora do componente, o que ainda está a caminho: cada teste começa com a página recém-aberta.
   vi.resetModules();
-  Avisos = (await import("../app/rotas/avisos")).default;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   firebase.tirarToken.mockReset();
-  firebase.apagarToken.mockReset().mockResolvedValue(true);
-  enviados.length = 0;
-  responder = async () => ({ ok: true });
+  Avisos = (await import("../app/rotas/avisos")).default;
+  ({ acertarAvisosNaEntrada } = await import("../app/pwa/avisos"));
 });
+
 afterEach(() => {
-  desmontar();
+  for (const d of desmontagens.splice(0)) d();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-async function montar({ registrado = false, permissao = "granted" as NotificationPermission, pedir = async () => "granted" } = {}) {
+async function montarTab(
+  nav: ReturnType<typeof criarNavegador>,
+  opcoes: {
+    registrado?: boolean;
+    legado?: boolean;
+    trocarConta?: string | null;
+    responder?: (envio: RegistroEnvio) => Promise<unknown>;
+  } = {},
+) {
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/avisos", vi.fn());
-  const Notification = { permission: permissao, requestPermission: async () => ((Notification.permission = (await pedir()) as NotificationPermission), Notification.permission) };
-  Object.assign(janela, { PushManager: {}, Notification });
-  for (const [nome, valor] of Object.entries({ window: janela, document: documento, navigator: { serviceWorker: {}, userAgent: "Chrome" }, Notification, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(nome, valor);
-  const { createRoot } = await import("react-dom/client");
-  // O que o servidor sabe deste navegador: a tela relê depois de cada envio.
-  let noServidor = registrado;
-  const loader = () => ({ config: { apiKey: "a", projectId: "b", messagingSenderId: "c", appId: "d" }, registrado: noServidor });
-  const action = async ({ request }: { request: Request }) => {
-    const formulario = await request.formData();
-    const desligar = formulario.get("intencao") === "desligar";
-    enviados.push(desligar ? (formulario.get("token_apagado") === "sim" ? "desligar com o token apagado" : "desligar") : String(formulario.get("token_fcm")));
-    const resposta = await responder();
-    if ((resposta as { ok: boolean }).ok) noServidor = !desligar;
-    return resposta;
+  Object.assign(janela, { PushManager: {}, Notification: nav.Notification });
+  const stubs = {
+    window: janela,
+    document: documento,
+    navigator: {
+      serviceWorker: { getRegistration: async () => nav.registration },
+      locks: nav.locks,
+      userAgent: "Chrome",
+    },
+    indexedDB: nav.indexedDB,
+    Notification: nav.Notification,
+    HTMLIFrameElement: janela.HTMLIFrameElement,
+    IS_REACT_ACT_ENVIRONMENT: true,
+    fetch: vi.fn(async () => Response.json({ ok: true })),
   };
+  for (const [k, v] of Object.entries(stubs)) vi.stubGlobal(k, v);
+
+  const { createRoot } = await import("react-dom/client");
+  const enviados: RegistroEnvio[] = [];
+  let noServidor = opcoes.registrado ?? false;
+  let responder = opcoes.responder ?? (async () => ({ ok: true }));
+
+  const loader = () => ({
+    config: { apiKey: "a", projectId: "b", messagingSenderId: "c", appId: "d" },
+    registrado: noServidor,
+    legado: opcoes.legado ?? false,
+    trocarConta: opcoes.trocarConta ?? null,
+  });
+
+  const action = async ({ request }: { request: Request }) => {
+    const f = await request.formData();
+    const registro: RegistroEnvio = {
+      intencao: String(f.get("intencao") ?? "ligar"),
+      ...(f.get("token_fcm") ? { token: String(f.get("token_fcm")) } : {}),
+      ...(f.get("marca") ? { marca: String(f.get("marca")) } : {}),
+    };
+    enviados.push(registro);
+    const resp = (await responder(registro)) as { ok?: boolean };
+    if (resp?.ok) noServidor = registro.intencao === "ligar";
+    return resp;
+  };
+
   const Tela = () => createElement(Avisos as never, { loaderData: useLoaderData() } as never);
   const roteador = createMemoryRouter(
     [{ path: "/", Component: Outlet, HydrateFallback: () => null, children: [{ index: true, Component: () => "Início" }, { path: "avisos", Component: Tela, loader, action }] }],
     { initialEntries: ["/avisos"] },
   );
   const raiz = createRoot(corpo as never);
-  await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
-  desmontar = () => {
+  await act(async () => {
+    raiz.render(createElement(RouterProvider, { router: roteador }));
+    await assentar();
+  });
+
+  const desmontar = () => {
     act(() => raiz.unmount());
     roteador.dispose();
-    desmontar = () => {};
   };
+  desmontagens.push(desmontar);
+
   const botao = () => corpo.todos("BUTTON")[0] as No & { disabled?: boolean };
   const avisos = () => {
     const comAlerta = (no: No): string[] => [...(no.getAttribute("role") === "alert" ? [no.textContent] : []), ...no.childNodes.flatMap(comAlerta)];
     return comAlerta(corpo);
   };
+
   return {
-    texto: () => corpo.textContent,
-    ir: (caminho: string) => act(async () => roteador.navigate(caminho)),
+    desmontar,
+    enviados,
+    setResponder: (fn: (envio: RegistroEnvio) => Promise<unknown>) => {
+      responder = fn;
+    },
     noServidor: () => noServidor,
+    texto: () => corpo.textContent,
+    ir: (caminho: string) =>
+      act(async () => {
+        await roteador.navigate(caminho);
+        await assentar();
+      }),
     botao: () => ({ nome: botao().textContent, apagado: botao().hasAttribute("disabled") || botao().disabled === true }),
     avisos,
     tocar: () =>
@@ -81,14 +288,20 @@ async function montar({ registrado = false, permissao = "granted" as Notificatio
         const evento = new Event("click", { bubbles: true });
         Object.defineProperty(evento, "target", { value: botao() });
         corpo.dispatchEvent(evento);
+        await assentar();
       }),
-    passar: (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
+    passar: (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+        await assentar();
+      }),
   };
 }
 
 it("o Firebase não responde: aos 20 segundos, diz o que houve e oferece tentar de novo", async () => {
+  const nav = criarNavegador();
   firebase.tirarToken.mockImplementation(nunca);
-  const tela = await montar();
+  const tela = await montarTab(nav);
   expect(tela.botao()).toEqual({ nome: "Ligar avisos", apagado: false });
   await tela.tocar();
   await tela.passar(19_900);
@@ -97,368 +310,254 @@ it("o Firebase não responde: aos 20 segundos, diz o que houve e oferece tentar 
   await tela.passar(100);
   expect(tela.botao()).toEqual({ nome: "Tentar de novo", apagado: false });
   expect(tela.avisos()).toEqual([DEMOROU]);
-  // De novo: o aviso some enquanto tenta, e agora dá certo.
-  firebase.tirarToken.mockResolvedValue("token-novo");
+
+  firebase.tirarToken.mockImplementation(async () => {
+    nav.criarAssinatura();
+    return "token-novo-com-mais-de-vinte";
+  });
   await tela.tocar();
-  expect(enviados).toEqual(["token-novo"]);
+  expect(tela.enviados.map((e) => e.token)).toEqual(["token-novo-com-mais-de-vinte"]);
   expect(tela.avisos()).toEqual([]);
 });
 
-it("a resposta que chega depois do prazo não liga nada por conta própria", async () => {
-  let chegar: (token: string) => void = () => {};
-  firebase.tirarToken.mockImplementation(() => new Promise((ok) => (chegar = ok)));
-  const tela = await montar();
+it("a resposta que chega depois do prazo com tentativa nova em curso não liga nada", async () => {
+  const nav = criarNavegador();
+  const primeiro = depois<string>();
+  firebase.tirarToken.mockReturnValueOnce(primeiro.promessa).mockImplementation(nunca);
+  const tela = await montarTab(nav);
   await tela.tocar();
   await tela.passar(20_000);
-  await act(async () => chegar("token-atrasado"));
-  expect(enviados).toEqual([]);
-  expect(tela.avisos()).toEqual([DEMOROU]);
+  await tela.tocar(); // nova geração iniciou
+  await primeiro.soltar("token-atrasado-de-outra-geracao");
+  expect(tela.enviados).toEqual([]);
+  expect(await nav.lerIdb()).toMatchObject({ ligado: false });
 });
 
-it("o servidor do Frila não responde ao registro: o mesmo prazo vale", async () => {
-  firebase.tirarToken.mockResolvedValue("token");
-  responder = nunca;
-  const tela = await montar();
-  await tela.tocar();
-  expect(enviados).toEqual(["token"]);
-  await tela.passar(20_000);
-  expect(tela.botao()).toEqual({ nome: "Tentar de novo", apagado: false });
-  expect(tela.avisos()).toEqual([DEMOROU]);
-});
-
-/** Passa do prazo com o servidor ainda sem responder ao primeiro envio; devolve como responder a ele. */
-async function primeiroEnvioPendente() {
-  let chegar: (resposta: { ok: boolean }) => void = () => {};
-  firebase.tirarToken.mockResolvedValue("primeiro");
-  responder = () => new Promise((ok) => (chegar = ok));
-  const tela = await montar();
+it("o servidor do Frila confirma depois do prazo sem nova tentativa: os avisos ligam e a frase some", async () => {
+  const nav = criarNavegador();
+  const srv = depois<{ ok: boolean }>();
+  firebase.tirarToken.mockResolvedValue("token-do-teste-valido-123456");
+  const tela = await montarTab(nav, { responder: () => srv.promessa });
   await tela.tocar();
   await tela.passar(20_000);
   expect(tela.avisos()).toEqual([DEMOROU]);
-  return { tela, chegar: (resposta: { ok: boolean }) => act(async () => chegar(resposta)) };
-}
-
-it("o servidor confirma depois do prazo: os avisos estão ligados de verdade, e a frase do prazo some", async () => {
-  const { tela, chegar } = await primeiroEnvioPendente();
-  await chegar({ ok: true });
+  await srv.soltar({ ok: true });
   expect(tela.texto()).toContain("Os avisos estão ligados neste aparelho.");
   expect(tela.avisos()).toEqual([]);
-  expect(tela.botao()).toEqual({ nome: "Desligar avisos neste aparelho", apagado: false });
-});
-
-it("o servidor recusa depois do prazo: continua a frase do prazo", async () => {
-  const { tela, chegar } = await primeiroEnvioPendente();
-  await chegar({ ok: false });
-  expect(tela.avisos()).toEqual([DEMOROU]);
-  expect(tela.botao()).toEqual({ nome: "Tentar de novo", apagado: false });
-});
-
-it("tentar de novo com o primeiro envio pendente: a recusa do primeiro não mexe na segunda tentativa nem no prazo dela", async () => {
-  const { tela, chegar } = await primeiroEnvioPendente();
-  firebase.tirarToken.mockImplementation(nunca);
-  await tela.tocar();
-  await tela.passar(5_000);
-  await chegar({ ok: false });
-  expect(tela.botao()).toEqual({ nome: "Ligando…", apagado: true });
-  expect(tela.avisos()).toEqual([]);
-  await tela.passar(14_900);
-  expect(tela.botao().nome).toBe("Ligando…");
-  await tela.passar(100);
-  expect(tela.botao()).toEqual({ nome: "Tentar de novo", apagado: false });
-  expect(tela.avisos()).toEqual([DEMOROU]);
-});
-
-it("tentar de novo e o primeiro envio dá certo: ligou, e a segunda tentativa acaba sem frase nem novo envio", async () => {
-  const { tela, chegar } = await primeiroEnvioPendente();
-  let token: (valor: string) => void = () => {};
-  firebase.tirarToken.mockImplementation(() => new Promise((ok) => (token = ok)));
-  await tela.tocar();
-  await chegar({ ok: true });
-  expect(tela.botao()).toEqual({ nome: "Desligar avisos neste aparelho", apagado: false });
-  await act(async () => token("segundo"));
-  await tela.passar(60_000);
-  expect(tela.avisos()).toEqual([]);
-  expect(enviados).toEqual(["primeiro"]);
-});
-
-it("tentar de novo não manda um segundo registro com o primeiro ainda no servidor", async () => {
-  const { tela, chegar } = await primeiroEnvioPendente();
-  firebase.tirarToken.mockResolvedValue("segundo");
-  await tela.tocar();
-  expect(enviados).toEqual(["primeiro"]);
-  responder = async () => ({ ok: true });
-  await chegar({ ok: false });
-  expect(enviados).toEqual(["primeiro", "segundo"]);
-  expect(tela.botao()).toEqual({ nome: "Desligar avisos neste aparelho", apagado: false });
-});
-
-it("o tempo que a pessoa leva para responder à permissão não conta no prazo", async () => {
-  let permitir: (resposta: string) => void = () => {};
-  firebase.tirarToken.mockImplementation(nunca);
-  const tela = await montar({ permissao: "default", pedir: () => new Promise((ok) => (permitir = ok)) });
-  await tela.tocar();
-  await tela.passar(60_000);
-  expect(tela.avisos()).toEqual([]);
-  await act(async () => permitir("granted"));
-  await tela.passar(19_900);
-  expect(tela.avisos()).toEqual([]);
-  await tela.passar(100);
-  expect(tela.avisos()).toEqual([DEMOROU]);
-});
-
-it("deu certo a tempo: nenhum aviso depois", async () => {
-  firebase.tirarToken.mockResolvedValue("token");
-  const tela = await montar();
-  await tela.tocar();
-  await tela.passar(60_000);
-  expect(tela.avisos()).toEqual([]);
-});
-
-it("com os avisos já ligados, a renovação que não responde não segura o botão de desligar nem diz que não ligou", async () => {
-  firebase.tirarToken.mockImplementation(nunca);
-  const tela = await montar({ registrado: true });
-  expect(tela.botao()).toEqual({ nome: "Desligar avisos neste aparelho", apagado: false });
-  await tela.passar(20_000);
-  expect(tela.botao()).toEqual({ nome: "Desligar avisos neste aparelho", apagado: false });
-  expect(tela.avisos()).toEqual([]);
-});
-
-// Frases finais do Design, inteiras: dizem que os avisos ainda podem chegar e dão uma saída que não depende do Frila.
-const DEMOROU_A_DESLIGAR = "Não deu para confirmar que os avisos foram desligados, e eles ainda podem chegar. Tente de novo. Se não resolver, bloqueie as notificações do Frila nos ajustes do navegador ou do aparelho.";
-const FALHOU_AO_DESLIGAR = "Não deu para desligar os avisos, e eles ainda podem chegar. Tente de novo em instantes. Se não resolver, bloqueie as notificações do Frila nos ajustes do navegador ou do aparelho.";
-/** Depois da falha, o botão guarda o nome: "Tentar de novo", embaixo de "Os avisos estão ligados", não diz tentar o quê. */
-const DESLIGAR = { nome: "Desligar avisos neste aparelho", apagado: false };
-
-it("desligar vale com o Firebase calado: o servidor é avisado na hora, sem esperar por ele", async () => {
-  firebase.tirarToken.mockImplementation(nunca);
-  firebase.apagarToken.mockImplementation(nunca);
-  const tela = await montar({ registrado: true });
-  await tela.tocar();
-  expect(enviados).toEqual(["desligar"]);
-  expect(firebase.apagarToken).toHaveBeenCalledTimes(1);
-  expect(tela.texto()).toContain("Os avisos estão desligados neste aparelho.");
-  expect(tela.botao()).toEqual({ nome: "Ligar avisos", apagado: false });
-  await tela.passar(60_000);
-  expect(tela.avisos()).toEqual([]);
-});
-
-it("a renovação que responde depois de desligar não liga de novo", async () => {
-  let chegar: (token: string) => void = () => {};
-  firebase.tirarToken.mockImplementation(() => new Promise((ok) => (chegar = ok)));
-  const tela = await montar({ registrado: true });
-  await tela.tocar();
-  await act(async () => chegar("token-atrasado"));
-  expect(enviados).toEqual(["desligar"]);
-});
-
-it("a renovação que responde com o desligar ainda a caminho não passa por cima dele", async () => {
-  let chegar: (token: string) => void = () => {};
-  firebase.tirarToken.mockImplementation(() => new Promise((ok) => (chegar = ok)));
-  const tela = await montar({ registrado: true });
-  responder = nunca;
-  await tela.tocar();
-  await act(async () => chegar("token-atrasado"));
-  expect(enviados).toEqual(["desligar"]);
-  expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
-});
-
-it("o servidor não confirma o desligar: aos 20 segundos diz o que houve, e tentar de novo desliga", async () => {
-  firebase.tirarToken.mockImplementation(nunca);
-  const tela = await montar({ registrado: true });
-  responder = nunca;
-  await tela.tocar();
-  await tela.passar(19_900);
-  expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
-  expect(tela.avisos()).toEqual([]);
-  await tela.passar(100);
   expect(tela.botao()).toEqual(DESLIGAR);
-  expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
-  responder = async () => ({ ok: true });
+});
+
+it("o servidor recusa ao ligar: mostra falha clara", async () => {
+  const nav = criarNavegador();
+  firebase.tirarToken.mockResolvedValue("token-do-teste-valido-123456");
+  const tela = await montarTab(nav, { responder: async () => ({ ok: false }) });
   await tela.tocar();
-  expect(enviados).toEqual(["desligar", "desligar"]);
-  expect(tela.avisos()).toEqual([]);
+  expect(tela.avisos()).toEqual([FALHOU]);
+  expect(tela.botao()).toEqual({ nome: "Ligar avisos", apagado: false });
 });
 
-it("o servidor confirma o desligar depois do prazo: desligado, sem a frase; se recusa, a frase fica", async () => {
-  for (const ok of [true, false]) {
-    firebase.tirarToken.mockImplementation(nunca);
-    const tela = await montar({ registrado: true });
-    let chegar: (resposta: { ok: boolean }) => void = () => {};
-    responder = () => new Promise((seguir) => (chegar = seguir));
-    await tela.tocar();
-    await tela.passar(20_000);
-    await act(async () => chegar({ ok }));
-    expect(tela.avisos()).toEqual(ok ? [] : [DEMOROU_A_DESLIGAR]);
-    expect(tela.botao()).toEqual(ok ? { nome: "Ligar avisos", apagado: false } : DESLIGAR);
-    desmontar();
-  }
-});
-
-it("o servidor recusa o desligar: a tela diz, e não fala em ligar", async () => {
+it("a permissão não conta no prazo de 20s", async () => {
+  let permitir: (v: string) => void = () => {};
+  const nav = criarNavegador({ permissao: "default", pedir: () => new Promise((ok) => (permitir = ok)) });
   firebase.tirarToken.mockImplementation(nunca);
-  const tela = await montar({ registrado: true });
-  responder = async () => ({ ok: false });
+  const tela = await montarTab(nav);
+  await tela.tocar();
+  await tela.passar(60_000);
+  expect(tela.avisos()).toEqual([]);
+  await act(async () => {
+    permitir("granted");
+    await assentar();
+  });
+  await tela.passar(19_900);
+  expect(tela.avisos()).toEqual([]);
+  await tela.passar(100);
+  expect(tela.avisos()).toEqual([DEMOROU]);
+});
+
+it("navegador com erro de cancelamento mantém pendência e não diz que desligou", async () => {
+  const nav = criarNavegador();
+  nav.criarAssinatura();
+  await nav.gravarIdb({ ligado: true, geracao: 1, marca: "m1-existente", pendencia: null, remocaoPendente: null });
+  nav.setCancelarAssinatura(async () => false);
+  firebase.tirarToken.mockImplementation(nunca);
+  const tela = await montarTab(nav, { registrado: true });
   await tela.tocar();
   expect(tela.avisos()).toEqual([FALHOU_AO_DESLIGAR]);
   expect(tela.botao()).toEqual(DESLIGAR);
+  expect(tela.texto()).not.toContain(DESLIGADOS);
+  expect(await nav.lerIdb()).toMatchObject({ ligado: false, pendencia: "desligar" });
 });
 
-it("o Firebase recusa apagar o token: desligar vale do mesmo jeito", async () => {
-  firebase.tirarToken.mockImplementation(nunca);
-  firebase.apagarToken.mockRejectedValue(new Error("fora do ar"));
-  const tela = await montar({ registrado: true });
-  await tela.tocar();
-  expect(enviados).toEqual(["desligar"]);
-  expect(tela.avisos()).toEqual([]);
+it("Cena 1 (resposta velha com duas abas): resposta tardia de remoção ou registro de A não apaga nem religa B", async () => {
+  const nav = criarNavegador();
+  nav.criarAssinatura();
+  await nav.gravarIdb({ ligado: true, geracao: 1, marca: "marca-a-1234", pendencia: null, remocaoPendente: null });
+  firebase.tirarToken.mockImplementation(async () => {
+    nav.criarAssinatura();
+    return "token-novo-conta-b-123456";
+  });
+
+  // Tab A desliga com remoção no servidor presa em voo.
+  const remocaoVelha = depois<{ ok: boolean }>();
+  const abaA = await montarTab(nav, {
+    registrado: true,
+    responder: (e) => (e.intencao === "remover_pendente" ? remocaoVelha.promessa : Promise.resolve({ ok: true })),
+  });
+  await abaA.tocar(); // desliga A: cancela assinatura local e dispara remover_pendente(marca-a-1234)
+  expect(abaA.texto()).toContain(DESLIGADOS);
+  expect(abaA.enviados.some((e) => e.intencao === "remover_pendente" && e.marca === "marca-a-1234")).toBe(true);
+
+  // Enquanto a resposta de A ainda não chegou, Tab B liga os avisos com marca nova.
+  const abaB = await montarTab(nav, { responder: async () => ({ ok: true }) });
+  await abaB.tocar();
+  const idbAntes = await nav.lerIdb();
+  expect(idbAntes).toMatchObject({ ligado: true });
+  const marcaB = idbAntes?.marca as string;
+  expect(marcaB).toBeTruthy();
+  expect(marcaB).not.toBe("marca-a-1234");
+
+  // Resposta velha de A finalmente chega: B segue ligado e com marcaB intocada.
+  await remocaoVelha.soltar({ ok: true });
+  expect(await nav.lerIdb()).toMatchObject({ ligado: true, marca: marcaB });
+  expect(abaB.texto()).toContain("Os avisos estão ligados neste aparelho.");
 });
 
-/** Uma resposta que o teste solta quando quer. */
-function depois<T>() {
-  let soltar: (valor: T) => void = () => {};
-  const promessa = new Promise<T>((ok) => (soltar = ok));
-  return { promessa, soltar: (valor: T) => act(async () => soltar(valor)) };
-}
-const DESLIGADOS = "Os avisos estão desligados neste aparelho.";
+it("Cena 2 (Ligar depois de limpeza pendente): servidor devagar ou pendente nunca trava Ligar novo", async () => {
+  const nav = criarNavegador();
+  nav.criarAssinatura();
+  await nav.gravarIdb({ ligado: true, geracao: 1, marca: "marca-pend-1", pendencia: null, remocaoPendente: null });
+  firebase.tirarToken.mockImplementationOnce(nunca).mockImplementation(async () => {
+    nav.criarAssinatura();
+    return "token-limpo-pos-pendencia";
+  });
 
-it("a renovação de uma visita que já acabou não registra o aparelho de novo depois do desligar", async () => {
-  const daPrimeira = depois<string>();
-  firebase.tirarToken.mockReturnValueOnce(daPrimeira.promessa).mockImplementation(nunca);
-  const tela = await montar({ registrado: true });
-  await tela.ir("/");
-  await tela.ir("/avisos");
-  await tela.tocar();
+  const limpeza = depois<{ ok: boolean }>();
+  const tela = await montarTab(nav, {
+    registrado: true,
+    responder: (e) => (e.intencao === "remover_pendente" ? limpeza.promessa : Promise.resolve({ ok: true })),
+  });
+  await tela.tocar(); // Desligar conclui no navegador imediatamente mesmo com servidor segurando a limpeza.
   expect(tela.texto()).toContain(DESLIGADOS);
-  await daPrimeira.soltar("token-orfao");
-  expect(enviados).toEqual(["desligar"]);
-  expect(tela.texto()).toContain(DESLIGADOS);
-});
 
-/** Com os avisos ligados, a renovação já saiu para o servidor, que ainda não respondeu. */
-async function renovacaoNoServidor() {
-  const registro = depois<{ ok: boolean }>();
-  firebase.tirarToken.mockResolvedValueOnce("renovado").mockImplementation(nunca);
-  responder = () => {
-    responder = async () => ({ ok: true });
-    return registro.promessa;
-  };
-  const tela = await montar({ registrado: true });
-  expect(enviados).toEqual(["renovado"]);
-  return { tela, registro };
-}
-
-it("desligar com a renovação ainda no servidor: a remoção só sai depois dela, e o aparelho termina fora", async () => {
-  for (const ok of [true, false]) {
-    enviados.length = 0;
-    const { tela, registro } = await renovacaoNoServidor();
-    await tela.passar(20_000);
-    await tela.tocar();
-    expect(enviados).toEqual(["renovado"]);
-    expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
-    await registro.soltar({ ok });
-    expect(enviados).toEqual(["renovado", "desligar"]);
-    expect(tela.texto()).toContain(DESLIGADOS);
-    expect(tela.avisos()).toEqual([]);
-    expect(tela.noServidor()).toBe(false);
-    desmontar();
-  }
-});
-
-it("a renovação não responde: o desligar também tem fim, tentar de novo não manda dois, e a remoção sai quando ela responder", async () => {
-  const { tela, registro } = await renovacaoNoServidor();
-  await tela.passar(20_000);
-  await tela.tocar();
-  await tela.passar(20_000);
-  expect(tela.botao()).toEqual(DESLIGAR);
-  expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
-  await tela.tocar();
-  await tela.passar(20_000);
-  expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
-  await registro.soltar({ ok: true });
-  expect(enviados).toEqual(["renovado", "desligar"]);
-  expect(tela.texto()).toContain(DESLIGADOS);
-  expect(tela.avisos()).toEqual([]);
-});
-
-it("a renovação ainda no servidor é de outra visita: o desligar também espera por ela", async () => {
-  const { tela, registro } = await renovacaoNoServidor();
-  await tela.ir("/");
-  await tela.ir("/avisos");
-  await tela.tocar();
-  expect(enviados).toEqual(["renovado"]);
-  await registro.soltar({ ok: true });
-  expect(enviados).toEqual(["renovado", "desligar"]);
-  expect(tela.texto()).toContain(DESLIGADOS);
-  expect(tela.noServidor()).toBe(false);
-});
-
-it("sair da tela com o desligar esperando a renovação: a remoção vai do mesmo jeito", async () => {
-  const { tela, registro } = await renovacaoNoServidor();
-  await tela.passar(20_000);
-  await tela.tocar();
-  await tela.ir("/");
-  await registro.soltar({ ok: true });
-  expect(enviados).toEqual(["renovado", "desligar"]);
-  expect(tela.noServidor()).toBe(false);
-});
-
-it("reabrir a tela com o desligar a caminho: a visita nova não renova por cima dele", async () => {
-  firebase.tirarToken.mockImplementationOnce(nunca).mockResolvedValue("token-da-segunda");
-  const tela = await montar({ registrado: true });
-  const remocao = depois<{ ok: boolean }>();
-  responder = () => remocao.promessa;
-  await tela.tocar();
-  await tela.ir("/");
-  await tela.ir("/avisos");
-  await remocao.soltar({ ok: true });
-  expect(enviados).toEqual(["desligar"]);
-  expect(tela.texto()).toContain(DESLIGADOS);
-});
-
-/** O aparelho está registrado na conta que usou este navegador antes: o servidor não acha o que remover nesta. */
-async function registroDeOutraConta() {
-  firebase.tirarToken.mockImplementation(nunca);
-  const tela = await montar({ registrado: true });
-  let vez = 0;
-  responder = async () => (vez++ === 0 ? { ok: false, motivo: "sem_vinculo" } : { ok: true });
-  return tela;
-}
-
-it("o registro é de outra conta e o Firebase apaga o token: aí sim, desligado", async () => {
-  const apagar = depois<boolean>();
-  firebase.apagarToken.mockReturnValue(apagar.promessa);
-  const tela = await registroDeOutraConta();
-  await tela.tocar();
-  expect(tela.botao()).toEqual({ nome: "Desligando…", apagado: true });
-  await apagar.soltar(true);
-  expect(enviados).toEqual(["desligar", "desligar com o token apagado"]);
-  expect(tela.texto()).toContain(DESLIGADOS);
-  expect(tela.avisos()).toEqual([]);
-});
-
-it("o registro é de outra conta e o Firebase não apaga, recusa ou se cala: a tela não diz que desligou", async () => {
-  for (const apagar of [async () => false, () => Promise.reject(new Error("fora do ar")), nunca]) {
-    enviados.length = 0;
-    firebase.apagarToken.mockImplementation(apagar);
-    const tela = await registroDeOutraConta();
-    await tela.tocar();
-    if (apagar === nunca) await tela.passar(20_000);
-    expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
-    expect(tela.botao()).toEqual(DESLIGAR);
-    expect(enviados).toEqual(["desligar"]);
-    desmontar();
-  }
-});
-
-it("ligar logo depois de desligar espera o Firebase acabar de apagar: o token novo não nasce para ser apagado", async () => {
-  const apagar = depois<boolean>();
-  firebase.tirarToken.mockImplementationOnce(nunca).mockResolvedValue("token-novo");
-  firebase.apagarToken.mockReturnValue(apagar.promessa);
-  const tela = await montar({ registrado: true });
-  await tela.tocar();
-  await tela.tocar();
-  expect(tela.botao()).toEqual({ nome: "Ligando…", apagado: true });
-  expect(firebase.tirarToken).toHaveBeenCalledTimes(1);
-  await apagar.soltar(true);
-  expect(enviados).toEqual(["desligar", "token-novo"]);
+  await tela.tocar(); // Ligar imediatamente após a limpeza pendente NÃO espera a remoção velha no servidor!
   expect(tela.texto()).toContain("Os avisos estão ligados neste aparelho.");
+  expect(await nav.lerIdb()).toMatchObject({ ligado: true });
+});
+
+it("Cena 3 (cancelamento que termina tarde): sem deleteToken, assinatura antiga que resolve tarde nunca derruba a nova", async () => {
+  const nav = criarNavegador();
+  const sub1 = nav.criarAssinatura();
+  const sub2 = { endpoint: "https://push.exemplo/sub2", unsubscribe: vi.fn(async () => true) };
+  await nav.gravarIdb({ ligado: true, geracao: 1, marca: "marca-sub-1", pendencia: null, remocaoPendente: null });
+
+  const unsub1 = depois<boolean>();
+  nav.setCancelarAssinatura(async (sub) => {
+    if (sub.endpoint === sub1.endpoint) return unsub1.promessa;
+    return true;
+  });
+  firebase.tirarToken.mockImplementation(nunca);
+
+  const tela = await montarTab(nav, { registrado: true });
+  await tela.tocar(); // Desligar trava na assinatura capturada sub1
+  await tela.passar(20_000);
+  expect(tela.avisos()).toEqual([DEMOROU_A_DESLIGAR]);
+
+  // Suponha que outra geração assumiu com sub2 ativa antes do cancelamento velho resolver:
+  nav.setAssinatura(sub2);
+  await nav.gravarIdb({ ligado: true, geracao: 9, marca: "marca-sub-2", pendencia: null, remocaoPendente: null });
+
+  // sub1 finalmente resolve tarde: NÃO mexe na geração 9 e NÃO chama sub2.unsubscribe()!
+  nav.setAssinatura(sub2);
+  await unsub1.soltar(true);
+  expect(sub2.unsubscribe).not.toHaveBeenCalled();
+  expect(await nav.lerIdb()).toMatchObject({ ligado: true, geracao: 9, marca: "marca-sub-2" });
+});
+
+it("Cena 4 (outra aba renovando durante o Desligar): renovação nunca religa nem atropela o Desligar", async () => {
+  const nav = criarNavegador();
+  nav.criarAssinatura();
+  await nav.gravarIdb({ ligado: true, geracao: 1, marca: "marca-renovar-1", pendencia: null, remocaoPendente: null });
+
+  const tokenAtrasado = depois<string>();
+  firebase.tirarToken.mockReturnValue(tokenAtrasado.promessa);
+
+  // Tab B abre com avisos ligados e dispara renovação silenciosa em voo.
+  const abaB = await montarTab(nav, { registrado: true });
+  expect(firebase.tirarToken).toHaveBeenCalledTimes(1);
+
+  // Tab A toca em Desligar antes de a renovação terminar.
+  const abaA = await montarTab(nav, { registrado: true });
+  await abaA.tocar();
+  expect(abaA.texto()).toContain(DESLIGADOS);
+  expect(nav.fechadas).toEqual(["frila-1"]);
+
+  // Renovação de B volta depois do Desligar: vê geração invalidada e NÃO envia nem religa.
+  await tokenAtrasado.soltar("token-renovacao-atrasada-123");
+  expect(abaB.enviados.filter((e) => e.intencao === "ligar")).toEqual([]);
+  expect(await nav.lerIdb()).toMatchObject({ ligado: false });
+});
+
+it("Cena 5 (registro que grava depois da remoção): estado local fica desligado e agenda remoção da marca atrasada", async () => {
+  const nav = criarNavegador();
+  nav.criarAssinatura();
+  await nav.gravarIdb({ ligado: true, geracao: 1, marca: "marca-cena-5", pendencia: null, remocaoPendente: null });
+  firebase.tirarToken.mockImplementation(async () => "token-renovacao-lento-que-grava-por-ultimo");
+
+  const registroLento = depois<{ ok: boolean }>();
+  const abaB = await montarTab(nav, {
+    registrado: true,
+    responder: (e) => (e.intencao === "ligar" ? registroLento.promessa : Promise.resolve({ ok: true })),
+  });
+  const enviouRegistro = abaB.enviados.find((e) => e.intencao === "ligar" && e.marca === "marca-cena-5");
+  expect(enviouRegistro).toBeTruthy();
+
+  // Tab A toca em Desligar com a renovação ainda presa no servidor; remoção no servidor acaba antes.
+  const abaA = await montarTab(nav, { registrado: true });
+  expect(abaA.botao().nome).toBe("Desligar avisos neste aparelho");
+  await abaA.tocar();
+  expect(abaA.texto()).toContain(DESLIGADOS);
+  expect(abaA.enviados.some((e) => e.intencao === "remover_pendente" && e.marca === "marca-cena-5")).toBe(true);
+
+  // Agora o registrar_dispositivo lento da Tab B retorna 200 OK por último!
+  await registroLento.soltar({ ok: true });
+  // Estado local permanece desligado e Tab B dispara remover_pendente exatamente dessa marca.
+  expect(await nav.lerIdb()).toMatchObject({ ligado: false });
+  expect(abaB.enviados.some((e) => e.intencao === "remover_pendente" && e.marca === "marca-cena-5")).toBe(true);
+});
+
+it("Cena 6 (troca de conta sem Sair): invalida geração anterior e assinatura antes de renovar", async () => {
+  const nav = criarNavegador();
+  nav.criarAssinatura();
+  await nav.gravarIdb({ ligado: true, geracao: 4, marca: "marca-conta-a", pendencia: null, remocaoPendente: null });
+  firebase.tirarToken.mockImplementation(async () => {
+    nav.criarAssinatura();
+    return "token-nao-deve-ser-tirado";
+  });
+
+  // Conta B entra sem Sair: loader sinaliza trocarConta = "marca-conta-a".
+  const tela = await montarTab(nav, { registrado: false, trocarConta: "marca-conta-a" });
+  expect(firebase.tirarToken).not.toHaveBeenCalled();
+  expect(nav.getAssinatura()).toBeNull();
+  expect(await nav.lerIdb()).toMatchObject({ ligado: false, pendencia: null });
+  expect(tela.texto()).toContain(DESLIGADOS);
+  expect(tela.botao()).toEqual({ nome: "Ligar avisos", apagado: false });
+});
+
+it("migração de usuário legado: primeira entrada com assinatura ativa inicializa IDB em ligado=true uma vez só", async () => {
+  const nav = criarNavegador();
+  nav.criarAssinatura();
+  const fetchSpy = vi.fn(async () => Response.json({ ok: true }));
+  vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => nav.registration }, locks: nav.locks });
+  vi.stubGlobal("window", { PushManager: {}, Notification: nav.Notification });
+  vi.stubGlobal("Notification", nav.Notification);
+  vi.stubGlobal("indexedDB", nav.indexedDB);
+  vi.stubGlobal("fetch", fetchSpy);
+
+  const migrado = await acertarAvisosNaEntrada({ migrarLegado: true });
+  expect(migrado).toMatchObject({ ligado: true, geracao: 1, marca: null, pendencia: null, legadoInicializado: true });
+
+  // Se a pessoa desligar depois, voltar com cookie legado não reabilita sozinho.
+  await nav.gravarIdb({ ligado: false, geracao: 2, marca: null, pendencia: null, remocaoPendente: null, legadoInicializado: true });
+  const depoisDeDesligar = await acertarAvisosNaEntrada({ migrarLegado: true });
+  expect(depoisDeDesligar).toMatchObject({ ligado: false, geracao: 2 });
 });
