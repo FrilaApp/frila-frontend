@@ -89,4 +89,23 @@ class CompressorDeFotoPerfilIntegradoTest {
 
         assertEquals(arquivo.absolutePath, encontrado?.absolutePath)
     }
+
+    @Test
+    fun `a foto fica so na pasta que as regras de copia de seguranca excluem`() {
+        val arquivo = CompressorDeFotoPerfil.comprimir(contexto, criarUriDeImagem(300, 300))
+
+        assertEquals(File(contexto.filesDir, CompressorDeFotoPerfil.PASTA), arquivo.parentFile)
+        assertTrue(contexto.filesDir.listFiles().orEmpty().none { it.isFile && it.name.startsWith("avatar_perfil") })
+    }
+
+    @Test
+    fun `a foto gravada na raiz por uma versao antiga aparece, e a nova a substitui`() {
+        val antiga = File(contexto.filesDir, "avatar_perfil_1.jpg").apply { writeText("foto") }
+        assertEquals(antiga, CompressorDeFotoPerfil.avatarExistente(contexto))
+
+        val nova = CompressorDeFotoPerfil.comprimir(contexto, criarUriDeImagem(300, 300))
+
+        assertFalse(antiga.exists())
+        assertEquals(nova, CompressorDeFotoPerfil.avatarExistente(contexto))
+    }
 }

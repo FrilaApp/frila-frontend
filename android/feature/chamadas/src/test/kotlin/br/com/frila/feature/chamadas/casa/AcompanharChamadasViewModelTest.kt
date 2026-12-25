@@ -478,4 +478,25 @@ class AcompanharChamadasViewModelTest {
         assertTrue(vm.estado.value.vagaEncerrada)
         assertFalse(vm.estado.value.podePublicarParaTodos)
     }
+
+    @Test
+    fun `quem parou de procurar nao publica a vaga para todos, nem depois de reler`() = runBlocking {
+        val rede = RedeDeTeste()
+        rede.rota("minhas_chamadas") { respond(pagina(resumo(idA, vaga, "cancelada")), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }
+        val vm = AcompanharChamadasViewModel(
+            vagaId = vaga,
+            listar = rede.chamadas::minhasChamadas,
+            cancelarChamada = rede.chamadas::cancelarChamada,
+            publicarAPartirDaChamada = { _, _, _ -> error("não publica") },
+            relogio = { antesDoInicio },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+            buscaEncerrada = true,
+        )
+
+        vm.carregar().join()
+        assertFalse(vm.estado.value.podePublicarParaTodos)
+        vm.carregar().join()
+
+        assertFalse(vm.estado.value.podePublicarParaTodos)
+    }
 }

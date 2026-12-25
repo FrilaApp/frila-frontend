@@ -206,6 +206,18 @@ class PublicarVagaViewModelTest {
     }
 
     @Test
+    fun `inicio no passado avisa na hora de escolher, sem esperar o publicar`() = runBlocking {
+        val vm = viewModelCom(redeOk())
+        vm.preencher()
+
+        vm.editarInicio(base.minusSeconds(60))
+        assertEquals(TextosPublicarVaga.HORARIO_INICIO_CAMPO, vm.estado.value.errosDeCampo[CampoPublicacao.INICIO])
+
+        vm.editarInicio(base.plusSeconds(86_400))
+        assertNull(vm.estado.value.errosDeCampo[CampoPublicacao.INICIO])
+    }
+
+    @Test
     fun `inicio no passado e fim antes do inicio sao recusados`() = runBlocking {
         val rede = redeOk()
         val vm = viewModelCom(rede)

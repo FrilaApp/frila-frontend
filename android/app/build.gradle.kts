@@ -180,8 +180,8 @@ android {
         applicationId = "br.com.frila.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.2.0"
+        versionCode = 3
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -235,6 +235,8 @@ android {
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseProdChave))
             buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", loginSocialReleaseAtivo.toString())
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            // "Parar de procurar" (contrato 0.2.138): só funciona com a operação no servidor que esta versão usa.
+            buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
             buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
         }
         debug {
@@ -243,6 +245,7 @@ android {
             buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", literalJava(supabaseDevChave))
             buildConfigField("boolean", "LOGIN_SOCIAL_RELEASE_ATIVO", "false")
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
+            buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
             buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
         }
     }

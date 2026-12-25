@@ -1,16 +1,27 @@
+import { semDadoDeSaude } from "./sem-dado-de-saude";
+
 /** Textos do lado do contratante (fase 2C). Entra no catálogo único por `textos.contratante`. */
 export const contratante = {
   painel: {
     tituloDaAba: "Painel da casa · Frila",
     titulo: "Painel",
-    subtitulo: "O que acontece hoje e nas próximas duas semanas.",
+    subtitulo: "O que acontece hoje e nos próximos dias.",
     publicar: "Publicar vaga",
     trocarDeCasa: "Outras casas",
+    verMais: "Ver mais {n}",
+    verMenos: "Ver menos",
+    mostrar: "Mostrar",
+    esconder: "Esconder",
     publicada: "Vaga publicada. Os profissionais são avisados em até 30 segundos.",
-    vazio: "Nenhuma vaga neste período. Publique uma para começar.",
+    vazio: "Nenhuma vaga por aqui. Publique uma para começar.",
     checkinsPendentes: "Presenças esperando a sua confirmação: {n}",
     posicoes: "{ocupadas} de {total} confirmados",
     candidatos: "Candidatos esperando: {n}",
+    atrasados: "Profissionais atrasados: {n}",
+    republicar: "Lugares para republicar: {n}",
+    // Só no "Ver mais" e no grupo recolhido: no cartão, a frase é `alertaVagaVazia` ou a da chamada.
+    vazias: "Vagas começando com lugar vazio: {n}",
+    semNinguemVendo: "Vagas que ninguém está vendo: {n}",
     alertaVagaVazia: "Começa em breve e ainda tem lugar vazio",
     // Sem a causa: o lugar comum sai no início do turno, e o reaberto por atraso, 1 hora antes do fim. A mesma do Android.
     naoOferecida: "Esta vaga não está mais sendo oferecida.",
@@ -81,6 +92,18 @@ export const contratante = {
     avisos: {
       valorBaixo: "Valor muito baixo.",
       valorAlto: "Valor muito alto, confira.",
+    },
+    // Texto fechado, o mesmo dos apps, caractere por caractere: não mude só aqui. O título vem do servidor.
+    paraComparar: {
+      valores: "{dentro} no próprio estabelecimento ou {fora} fora dele, por até {limite} horas, antes dos descontos.",
+      paragrafo: "A tabela é da convenção coletiva 2026/2028 e vale para empregados. Não é piso nem preço para autônomo. Você e o profissional combinam o valor.",
+      turnoLongo: "Seu turno tem {duracao}. A tabela vale para até {limite}.",
+      hora: "{n} hora",
+      horas: "{n} horas",
+      minuto: "{n} minuto",
+      minutos: "{n} minutos",
+      e: " e ",
+      verAFonte: "Ver a fonte",
     },
     posicoes: "Quantas pessoas",
     modo: "Como preencher",
@@ -155,7 +178,7 @@ export const contratante = {
     escolher: "Escolher",
     escolhendo: "Escolhendo…",
     escolhido: "Profissional confirmado. Ele recebe o aviso agora.",
-    naoEncontrada: "Esta vaga não está no painel das próximas duas semanas.",
+    naoEncontrada: "Esta vaga não está no painel. Ela pode já ter acabado ou ser de outra casa.",
     erros: {
       posicao_ja_preenchida: "Todos os lugares já foram preenchidos.",
       candidatura_indisponivel: "Esta candidatura não está mais disponível: a pessoa desistiu ou ela expirou.",
@@ -172,6 +195,7 @@ export const contratante = {
     cancelarAjuda: "Os lugares abertos e os confirmados são cancelados, e quem estava confirmado é avisado. Ninguém leva falta.",
     // O profissional não lê este texto: o contrato não o devolve ("sem texto livre, para os dois lados").
     motivo: "Motivo do cancelamento",
+    semDadoDeSaude,
     cancelar: "Cancelar a vaga",
     cancelando: "Cancelando…",
     cancelada: "Vaga cancelada. Quem estava confirmado foi avisado.",

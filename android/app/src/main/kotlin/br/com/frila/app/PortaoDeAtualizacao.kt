@@ -32,6 +32,8 @@ data class RecursosDoAppDto(
     val checkinPorCodigo: Boolean = false,
     /** Busca de profissionais (contrato 0.2.88); desligada por padrão. */
     val buscaProfissionais: Boolean = false,
+    /** Tabela da convenção coletiva ao publicar a vaga (contrato 0.2.142); desligada por padrão. */
+    val valorSugerido: Boolean = false,
 )
 
 /**
@@ -80,6 +82,7 @@ internal fun configuracaoDoAppDeJson(json: JsonObject): ConfiguracaoDoAppDto {
             perfilRico = recursos?.get("perfil_rico")?.jsonPrimitive?.booleanOrNull ?: false,
             checkinPorCodigo = recursos?.get("checkin_por_codigo")?.jsonPrimitive?.booleanOrNull ?: false,
             buscaProfissionais = recursos?.get("busca_profissionais")?.jsonPrimitive?.booleanOrNull ?: false,
+            valorSugerido = recursos?.get("valor_sugerido")?.jsonPrimitive?.booleanOrNull ?: false,
         ),
         reenviarOtpEmSegundos = json["reenviar_otp_em_segundos"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
     )

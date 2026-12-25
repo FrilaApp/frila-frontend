@@ -137,7 +137,7 @@ class CapturasR1EntradaTest {
 
     @Test
     fun `09 cadastro - cpf invalido e menor de idade junto dos campos`() {
-        val vm = CadastroViewModel()
+        val vm = CadastroViewModel(loginDocumentoAtivo = true)
         vm.aoMudarNome("Ana Souza")
         vm.aoMudarCpf("11111111111")
         compose.setContent { FrilaTheme(temaEscuro = false) { TelaCadastro(vm, aoConcluir = {}) } }
@@ -148,7 +148,6 @@ class CapturasR1EntradaTest {
     fun `10 cadastro - aceite dos termos junto do botao`() {
         val vm = CadastroViewModel()
         vm.aoMudarNome("Ana Souza")
-        vm.aoMudarCpf("52998224725")
         vm.aoMudarNascimento(DataCivil.de(1990, 5, 10))
         vm.concluirCadastro()
         compose.setContent { FrilaTheme(temaEscuro = false) { TelaCadastro(vm, aoConcluir = {}) } }

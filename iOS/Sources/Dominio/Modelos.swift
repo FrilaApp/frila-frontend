@@ -1309,8 +1309,25 @@ extension VagaNoPainel {
         return republicavelEmUrgencia > 0
     }
 
+    /// As posições que contam no total da vaga. O painel traz também a cancelada (para dizer a causa):
+    /// reaberta, o mesmo lugar viria duas vezes, e quem parou de procurar fechou os vazios. Vazia (vaga
+    /// cancelada, ou parou sem ninguém), a tela não mostra contagem: diz só o estado.
+    public var posicoesNaContagem: [PosicaoNoPainel] { posicoes.filter { $0.estado != .cancelada } }
+
     /// Quantas posições ainda esperam alguém.
     public var posicoesAbertas: Int { posicoes.count { $0.estado == .aberta } }
+
+    /// Nasceu de uma chamada direta e está sem ninguém: o servidor não a mostra a mais ninguém (0.2.55), e só chamar outra
+    /// pessoa ou publicar para todos a preenche.
+    public var soPorChamada: Bool {
+        vaga.origem == .chamadaDireta && estado == .publicada
+            && !posicoes.contains { $0.estado == .confirmada || $0.estado == .cumprida }
+    }
+
+    /// Por que caiu a última posição que alguém ocupou; `nil` se ninguém chegou a ocupar.
+    public var causaDaUltimaSaida: CausaDoCancelamento? {
+        posicoes.filter { $0.estado == .cancelada }.compactMap(\.cancelamento).max { $0.canceladaEm < $1.canceladaEm }?.causa
+    }
 
     /// A vaga de seleção com posição aberta a 24 h ou menos do início: a posição é reposta em
     /// urgência (`RegraDaSelecao`), e a casa não escolhe candidato nela.

@@ -1,3 +1,5 @@
+import { semDadoDeSaude } from "./sem-dado-de-saude";
+
 /**
  * Textos do lado do profissional (vagas, candidaturas, turnos). Ligados ao catálogo em `textos.profissional`.
  * Textos de interface provisórios, até o high-fi do Fabrício.
@@ -20,6 +22,8 @@ export const profissional = {
     mais: "Ver mais vagas",
     voltarAoComeco: "Voltar às primeiras",
     distanciaDaVaga: "a {distancia}",
+    // Mesma frase do Android (DistanciaDaVaga.kt): com endereco_liberado = false (casa sem CNPJ), nunca dizer só "até X km".
+    distanciaAteCentroDaRegiao: "até {distancia} do centro da região",
     posicoes: "{n} lugar(es)",
     urgencia: "Entra quem aceitar primeiro",
     selecao: "A casa escolhe entre os candidatos",
@@ -140,8 +144,7 @@ export const profissional = {
     motivo: "Por que você vai desistir?",
     // O motivo sai no painel da casa (contrato, `PosicaoNoPainel.cancelamento.motivo`): quem escreve precisa saber.
     quemLeOMotivo: "A casa lê o que você escrever aqui. Se for assédio, ameaça ou medo, escreva só \"motivo pessoal\" e conte o caso em",
-    // Texto fechado, o mesmo dos apps: não mude só aqui.
-    semDadoDeSaude: "Não escreva dados de saúde.",
+    semDadoDeSaude,
     denunciar: "Denunciar",
     desistir: "Desistir deste turno",
     resultado: {
@@ -371,12 +374,16 @@ export const profissional = {
     titulo: "Denunciar ou bloquear a casa",
     // Os mesmos textos do app (iOS, TextosDaSeguranca.swift).
     emergencia: "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)",
+    // Texto exato, sempre à vista antes do envio: não mude sem pedir.
+    violenciaContraAMulher: "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora.",
     ligar190: "Ligar 190 — Polícia Militar",
     ligar180: "Ligar 180 — Central de Atendimento à Mulher",
     motivo: "O que aconteceu?",
     motivos: { assedio: "Assédio", discriminacao: "Discriminação", risco_seguranca: "Risco à segurança", outro: "Outro (fraude, documento falso…)" },
     relato: "Conte o que aconteceu",
     ajudaDoRelato: "Pelo menos 10 letras. A Equipe Frila lê e responde por e-mail em até 5 dias úteis.",
+    // Só sem JavaScript, quando o envio falha.
+    relatoDeNovo: "Por segurança, o relato não volta para a tela. Escreva de novo antes de enviar.",
     bloquearJunto: "Bloquear esta casa também",
     enviar: "Enviar denúncia",
     soBloquear: "Só bloquear, sem denunciar",
@@ -384,6 +391,15 @@ export const profissional = {
     enviando: "Enviando…",
     // "{protocolo}" é trocado pelo protocolo curto.
     denunciaEnviada: "Denúncia enviada. Protocolo {protocolo}. A Equipe Frila responde por e-mail em até 5 dias úteis.",
+    // A denúncia foi, e só o bloqueio falhou: vêm logo abaixo de `denunciaEnviada`. Frases finais do Design.
+    bloqueioFalhou: {
+      indisponivel: "Só o bloqueio não foi confirmado. Tente bloquear de novo.",
+      conta_suspensa: "O bloqueio não foi feito, porque a sua conta está suspensa. Fale com o suporte para saber mais.",
+      nao_encontrado: "O bloqueio não foi feito, porque esta casa não está mais disponível.",
+      sem_sessao: "O bloqueio não foi feito, porque a sua sessão acabou. Entre de novo para bloquear esta casa.",
+    },
+    // O nome do botão depois da denúncia enviada: "sem denunciar" pareceria desfazê-la.
+    bloquearDepois: "Bloquear esta casa",
     bloqueada: "Casa bloqueada.",
     alvoInvalido: "Não deu para saber qual casa denunciar. Volte e abra pela vaga ou pelo turno.",
     resultado: {

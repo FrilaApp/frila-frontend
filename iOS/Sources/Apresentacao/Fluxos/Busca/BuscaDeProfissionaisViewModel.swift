@@ -16,8 +16,8 @@ public protocol FonteDaBuscaDeProfissionais: Sendable {
 }
 
 public extension FonteDaBuscaDeProfissionais {
-    /// Fonte sem as leituras (dublê que não simula o 409 da 0.2.95): a leitura dos termos falha, e o 409 vira o erro
-    /// genérico, sem repetir. A fonte real é `FonteDaBuscaPelaApi`, que lê pela API.
+    /// Fonte sem as leituras (dublê que não simula o 409 da 0.2.95): a leitura dos termos falha, e o 409 vira o texto
+    /// de trabalho já aberto, sem repetir. A fonte real é `FonteDaBuscaPelaApi`, que lê pela API.
     func paginaDeMinhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> PaginaChamadas {
         throw ErroDaApi(codigo: .naoEncontrado)
     }
@@ -607,7 +607,8 @@ public final class BuscaDeProfissionaisViewModel {
     /// inclusos da vaga (`lerTermos`). Iguais aos de `digitado`, o `vaga_id` de `details` passa a ser a vaga do trabalho
     /// e o mesmo profissional vai de novo por ele, num pedido novo com chave nova, como a 2ª e a 3ª chamadas. Diferentes,
     /// nada se repete: lança `TermosDiferentesDaVagaAberta` e a casa decide. Leitura que falha e 409 sem `vaga_id` seguem
-    /// a recusa, que vira o erro genérico. Uma vez só: se o pedido pelo `vaga_id` também for recusado, a recusa segue.
+    /// a recusa, que vira o texto de trabalho já aberto. Uma vez só: se o pedido pelo `vaga_id` também for recusado, a
+    /// recusa segue.
     private func enviar(_ pedido: PedidoChamada, busca: BuscaFeita, digitado: PublicacaoVaga,
                         chave: () -> UUID) async throws -> Chamada {
         do {
@@ -635,7 +636,7 @@ public final class BuscaDeProfissionaisViewModel {
     /// Os termos da vaga aberta como a casa os lê (0.2.95, e não por `detalhe_vaga`): o valor no item `aberta` de
     /// `minhas_chamadas` com esse `vaga_id`, seguindo o cursor até achá-lo (em geral está na 1ª página), e os inclusos no
     /// `detalhe_chamada` dele. O mesmo `prazo` para todas as leituras (ele também corta um cursor que não acaba); sem o
-    /// item em nenhuma página, falha, e o 409 vira o erro genérico, sem repetir.
+    /// item em nenhuma página, falha, e o 409 vira o texto de trabalho já aberto, sem repetir.
     private func lerTermos(daVaga vagaID: UUID) async throws -> TermosDaVagaAberta {
         let fonte = fonte
         return try await PrazoDaAbertura.esperar(prazo) {
@@ -711,6 +712,7 @@ public final class BuscaDeProfissionaisViewModel {
     private static func mensagemDaChamada(_ erro: Error) -> String {
         switch (erro as? ErroDaApi)?.codigo {
         case .chamadaJaAberta: TextosChamadaDireta.jaAberta
+        case .trabalhoJaAberto: TextosChamadaDireta.trabalhoJaAberto
         case .chamadaIndisponivel, .profissionalIndisponivel, .naoEncontrado: TextosChamadaDireta.indisponivel
         case .limiteDeChamadas: TextosChamadaDireta.limite
         case .recursoDesligado: TextosChamadaDireta.desligado

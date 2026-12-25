@@ -24,8 +24,8 @@ import br.com.frila.core.designsystem.tema.FrilaTipo
 
 /** O que fazer com o aviso tocado enquanto o papel da conta não tinha sido confirmado pelo servidor. */
 internal sealed interface DecisaoPeloAviso {
-    /** O servidor confirmou o papel da raiz: a tela do aviso abre. */
-    data object Abrir : DecisaoPeloAviso
+    /** O servidor confirmou o papel da raiz, ou disse qual é ([papel]): a tela do aviso abre. */
+    data class Abrir(val papel: PapelDaRaiz) : DecisaoPeloAviso
 
     /** A conta mudou enquanto o app estava sem o servidor (suspensa, sem perfil): a abertura leva à tela dela. */
     data object ContaMudou : DecisaoPeloAviso
@@ -33,23 +33,31 @@ internal sealed interface DecisaoPeloAviso {
     /** A pessoa mudou de tela durante a espera: nada abre por cima do que ela está fazendo. */
     data class SaiuDaTela(val papelConfirmado: Boolean) : DecisaoPeloAviso
 
+    /** A conta ainda não tem perfil nem casa: não há tela para o aviso, e a pessoa segue onde está. */
+    data object SemPapel : DecisaoPeloAviso
+
     /** Sem rede, erro do servidor ou prazo vencido. */
     data object SemResposta : DecisaoPeloAviso
 }
 
-/** Pergunta uma vez ao servidor, com o prazo da abertura. [telaAtual] é lida antes e depois da espera. */
+/**
+ * Pergunta uma vez ao servidor, com o prazo da abertura. [telaAtual] é lida antes e depois da espera. [raiz] é `null` quando ninguém
+ * disse ainda qual é o papel: o app aberto por um link de vaga não passa pela abertura, e a tela da vaga serve aos dois papéis.
+ */
 internal suspend fun decidirPeloAviso(
-    raiz: PapelDaRaiz,
+    raiz: PapelDaRaiz?,
     avaliar: suspend () -> ResultadoDaAbertura,
     telaAtual: () -> String?,
 ): DecisaoPeloAviso {
     val telaDoToque = telaAtual()
     val destino = (avaliar() as? ResultadoDaAbertura.Destino)?.takeIf { it.doServidor }?.destino
-    val confirmado = destino?.mesmoPapelDe(raiz) == true
+    val papel = if (raiz == null) destino?.papelDaRaiz() else raiz.takeIf { destino?.mesmoPapelDe(it) == true }
+    val confirmado = papel != null
     return when {
-        destino != null && !confirmado -> DecisaoPeloAviso.ContaMudou
+        destino != null && !confirmado ->
+            if (raiz == null && destino != DestinoDaConta.ContaSuspensa) DecisaoPeloAviso.SemPapel else DecisaoPeloAviso.ContaMudou
         telaAtual() != telaDoToque -> DecisaoPeloAviso.SaiuDaTela(papelConfirmado = confirmado)
-        confirmado -> DecisaoPeloAviso.Abrir
+        papel != null -> DecisaoPeloAviso.Abrir(papel)
         else -> DecisaoPeloAviso.SemResposta
     }
 }

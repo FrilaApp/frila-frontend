@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.frila.app.seguranca.CoordenadorDeLogout
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.ServicoPerfil
+import br.com.frila.core.seguranca.ArmazenamentoDeDispositivo
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.seguranca.Sessao
 import br.com.frila.feature.conta.ExclusaoDeContaViewModel
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -118,7 +120,7 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
     }
 
     private fun sessaoDe(pessoa: String): Sessao {
-        val corpo = Base64.getUrlEncoder().withoutPadding().encodeToString("{\"sub\":\"$pessoa\"}".toByteArray())
+        val corpo = Base64.getUrlEncoder().withoutPadding().encodeToString("{\"sub\":\"$pessoa\",\"email\":\"$pessoa@exemplo.com\"}".toByteArray())
         return Sessao("cabecalho.$corpo.assinatura-sintetica", "renovacao-teste", "bearer", 60, null)
     }
 
@@ -197,6 +199,48 @@ class KoinGrafoExclusaoDeContaTest : KoinTest {
     }
 
     // ───── conta trocada no meio, exclusão dupla e rede caindo ─────
+
+    private fun lembrarOsAparelhos() = get<ArmazenamentoDeDispositivo>().apply {
+        salvarToken("conta-a@exemplo.com", "aparelho-de-a")
+        salvarToken("conta-b@exemplo.com", "aparelho-de-b")
+    }
+
+    @Test
+    fun `a exclusao tira do aparelho o lembrar este aparelho da conta, e so o dela`() = runBlocking {
+        val aparelhos = lembrarOsAparelhos()
+        val vm = pedirAExclusao()
+        withTimeout(5_000) { pedidoChegou.await() }
+        assertEquals("aparelho-de-a", aparelhos.obterToken("conta-a@exemplo.com"), "antes da resposta nada sai")
+
+        liberarOServidor.complete(Unit)
+        esperar("a conta sair do aparelho") { vm.estado.value.concluida && get<ArmazenamentoDeSessao>().obterSessao() == null }
+
+        assertNull(aparelhos.obterToken("conta-a@exemplo.com"))
+        assertEquals("aparelho-de-b", aparelhos.obterToken("conta-b@exemplo.com"))
+    }
+
+    @Test
+    fun `a exclusao que so se confirma depois de a sessao cair tambem tira o aparelho lembrado`() = runBlocking {
+        val aparelhos = lembrarOsAparelhos()
+        contaJaExcluida = true
+        val vm = pedirAExclusao()
+        esperar("a exclusão ser confirmada") { vm.estado.value.concluida }
+        esperar("o aparelho lembrado sair") { aparelhos.obterToken("conta-a@exemplo.com") == null }
+    }
+
+    @Test
+    fun `a saida comum e a recusa da exclusao mantem o aparelho lembrado`() = runBlocking {
+        val aparelhos = lembrarOsAparelhos()
+        redeCaida = true
+        val vm = pedirAExclusao()
+        esperar("o erro aparecer") { vm.estado.value.mensagemErro != null }
+        assertEquals("aparelho-de-a", aparelhos.obterToken("conta-a@exemplo.com"))
+
+        get<CoordenadorDeLogout>().sairDaConta()
+
+        assertNull(get<ArmazenamentoDeSessao>().obterSessao())
+        assertEquals("aparelho-de-a", aparelhos.obterToken("conta-a@exemplo.com"))
+    }
 
     private fun contaNoAparelho() = br.com.frila.core.rede.contaDaSessaoParaTelemetria(get<ArmazenamentoDeSessao>().obterSessao())
 

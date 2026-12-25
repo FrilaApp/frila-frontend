@@ -9,8 +9,10 @@ import br.com.frila.core.rede.EventoDaEscalaDto
 import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.ItemEscalaDto
 import br.com.frila.core.rede.NovaEscalaDto
+import br.com.frila.core.rede.ValorParaCompararDto
 import br.com.frila.feature.vagas.publicacao.EstabelecimentoDaVaga
 import br.com.frila.feature.vagas.publicacao.FUSO_DA_VAGA
+import br.com.frila.feature.vagas.publicacao.LeituraParaComparar
 import br.com.frila.feature.vagas.publicacao.ModoDaVaga
 import br.com.frila.feature.vagas.publicacao.lerCentavos
 import java.time.Duration
@@ -140,9 +142,15 @@ class EscalaDeEventoViewModel(
     escopo: CoroutineScope? = null,
     /** A escala pendente de cada casa, acima da tela: ver [GuardaDaEscala]. Sem ela, a pendência some com o view model. */
     private val guarda: GuardaDaEscala? = null,
+    /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
+    lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+
+    /** A tabela da convenção coletiva desta visita, fora do estado do formulário ([LeituraParaComparar]). */
+    val paraComparar = LeituraParaComparar(escopoDeTrabalho, lerValoresParaComparar)
+
     private var proximoId = 0
 
     /** O endereço da casa, onde o evento acontece (vem do cadastro; a tela só o mostra). */

@@ -339,7 +339,7 @@ public struct FrilaOpportunityDetailView: View {
             mediaFrameView
             titleStackView
             FrilaOpportunitySpecGrid(item: item, typography: typography, isDark: isDark)
-            guaranteeStatCardView
+            valorCombinadoView
             contractLifecycleView
             technicalScopeView
             competenciesView
@@ -398,12 +398,12 @@ public struct FrilaOpportunityDetailView: View {
     }
 
     @ViewBuilder
-    private var guaranteeStatCardView: some View {
+    private var valorCombinadoView: some View {
         FrilaStatCard(
             content: .metric(
                 number: FrilaMoney.total(item.totalBudget),
-                label: "100% do valor garantido e liberado sem desconto de taxa para o profissional.",
-                source: "Garantia de Pagamento Integral Frila",
+                label: String(localized: "Pago direto pela casa ao profissional, sem desconto de taxa.", table: "Estudio", bundle: bundleApresentacao),
+                source: String(localized: "Valor combinado", table: "Estudio", bundle: bundleApresentacao),
                 isMonumental: true
             ),
             isDark: isDark
@@ -437,7 +437,7 @@ public struct FrilaOpportunityDetailView: View {
                     FrilaFlowStepItem(
                         stepNumber: "03",
                         title: "Pagamento",
-                        subtitle: "Liberação do valor integral sem desconto",
+                        subtitle: String(localized: "Pago direto pela casa, no valor combinado", table: "Estudio", bundle: bundleApresentacao),
                         isHot: false,
                         isCompleted: false
                     )
@@ -469,8 +469,8 @@ public struct FrilaOpportunityDetailView: View {
                     ),
                     FrilaNumberedListItem(
                         index: "03",
-                        title: "Pagamento Garantido",
-                        description: "Valor integral de \(FrilaMoney.total(item.totalBudget)), sem taxas descontadas do profissional."
+                        title: String(localized: "Pago direto pela casa", table: "Estudio", bundle: bundleApresentacao),
+                        description: "Valor combinado de \(FrilaMoney.total(item.totalBudget)), sem taxas descontadas do profissional."
                     )
                 ],
                 style: .card,

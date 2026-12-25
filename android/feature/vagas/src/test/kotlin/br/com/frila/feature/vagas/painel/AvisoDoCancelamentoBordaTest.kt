@@ -43,9 +43,9 @@ class AvisoDoCancelamentoBordaTest {
     }
 
     @Test
-    fun `no ultimo segundo antes do inicio ainda diz menos de 1 h, e no proprio inicio diz que comecou`() {
+    fun `no ultimo segundo antes do inicio ainda diz menos de 1 h, e no proprio inicio diz que nao da mais para cancelar`() {
         assertEquals(faltam("menos de 1 h"), aviso(1))
-        assertEquals("O turno já começou. ${TextosCancelarVaga.EFEITO_COMECADA}", aviso(0))
-        assertEquals("O turno já começou. ${TextosCancelarVaga.EFEITO_COMECADA}", aviso(-1))
+        assertEquals(TextosCancelarVaga.VAGA_JA_FECHADA, aviso(0))
+        assertEquals(TextosCancelarVaga.VAGA_JA_FECHADA, aviso(-1))
     }
 }

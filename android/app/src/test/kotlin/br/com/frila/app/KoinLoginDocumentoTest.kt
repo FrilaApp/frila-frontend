@@ -33,8 +33,9 @@ class KoinLoginDocumentoTest {
             assertEquals(BuildConfig.LOGIN_DOCUMENTO_ATIVO, entrada.estado.value.loginDocumentoAtivo)
             val cadastro = app.koin.get<CadastroViewModel>()
             assertEquals(BuildConfig.LOGIN_DOCUMENTO_ATIVO, cadastro.estado.value.loginDocumentoAtivo)
+            assertEquals(BuildConfig.LOGIN_DOCUMENTO_ATIVO, cadastro.estado.value.exigeCpf)
             cadastro.aoEscolherPerfil(PerfilDaConta.CONTRATANTE)
-            assertEquals(!BuildConfig.LOGIN_DOCUMENTO_ATIVO, cadastro.estado.value.exigeCpf)
+            assertEquals(false, cadastro.estado.value.exigeCpf)
         } finally { app.close() }
     }
 }
