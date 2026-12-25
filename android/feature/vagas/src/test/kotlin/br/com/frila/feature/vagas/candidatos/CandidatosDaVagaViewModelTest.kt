@@ -204,6 +204,55 @@ class CandidatosDaVagaViewModelTest {
     }
 
     @Test
+    fun `puxar para atualizar limpa a falha anterior da escolha quando o candidato volta`() = runBlocking {
+        var leitura = 0
+        val soAna = "[${candidato("c1", "Ana")}]"
+        val rede = Rede(
+            lista = {
+                when (++leitura) {
+                    1 -> respond(soAna, HttpStatusCode.OK, json)
+                    2 -> respond("[]", HttpStatusCode.OK, json)
+                    else -> respond(soAna, HttpStatusCode.OK, json)
+                }
+            },
+            escolha = { recusa(HttpStatusCode.Conflict, "candidatura_indisponivel") },
+        )
+        val vm = viewModelCom(rede)
+        vm.carregar().join()
+        vm.pedirEscolha(vm.candidata("c1"))
+        vm.confirmarEscolha().join()
+        assertEquals(EstadoDosCandidatos.Vazio, vm.estado.value.lista)
+        assertEquals(FalhaDaEscolha.CandidaturaIndisponivel("Ana"), vm.estado.value.falha)
+
+        vm.atualizar().join()
+
+        assertEquals(listOf("c1"), vm.estado.value.candidatos.map { it.candidaturaId })
+        assertNull(vm.estado.value.falha)
+    }
+
+    @Test
+    fun `puxar para atualizar limpa a falha anterior da escolha mesmo com a lista ainda vazia`() = runBlocking {
+        var leitura = 0
+        val rede = Rede(
+            lista = {
+                if (++leitura == 1) respond("[${candidato("c1", "Ana")}]", HttpStatusCode.OK, json)
+                else respond("[]", HttpStatusCode.OK, json)
+            },
+            escolha = { recusa(HttpStatusCode.Conflict, "candidatura_indisponivel") },
+        )
+        val vm = viewModelCom(rede)
+        vm.carregar().join()
+        vm.pedirEscolha(vm.candidata("c1"))
+        vm.confirmarEscolha().join()
+        assertEquals(FalhaDaEscolha.CandidaturaIndisponivel("Ana"), vm.estado.value.falha)
+
+        vm.atualizar().join()
+
+        assertEquals(EstadoDosCandidatos.Vazio, vm.estado.value.lista)
+        assertNull(vm.estado.value.falha)
+    }
+
+    @Test
     fun `prazo de escolha e 24 horas antes do inicio e o aviso de prazo passado depende do relogio`() = runBlocking {
         val inicio = Instant.parse("2026-11-12T18:00:00Z")
         val antes = viewModelCom(redeComTres(), inicioDaVaga = inicio, agora = Instant.parse("2026-11-11T17:59:00Z"))
