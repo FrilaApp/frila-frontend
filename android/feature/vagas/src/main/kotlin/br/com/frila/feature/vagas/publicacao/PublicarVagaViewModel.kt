@@ -277,12 +277,18 @@ class PublicarVagaViewModel(
         val movido = copy(inicio = inicio, fim = inicio.plus(duracao), agora = relogio())
         // A seleção deixou de caber com o novo início: volta para urgência, que é o que a tela oferece.
         if (movido.modo == ModoDaVaga.SELECAO && !movido.selecaoDisponivel) movido.copy(modo = ModoDaVaga.URGENCIA) else movido
-    }.also { avisarInicioPassado() }
+    }.also { avisarInicioInvalido() }
 
-    /** Data que já passou é avisada ao escolher; o publicar e o servidor continuam recusando. */
-    private fun avisarInicioPassado() = _estado.update {
-        if (!it.podeEditar || it.inicio.isAfter(it.agora)) it
-        else it.copy(errosDeCampo = it.errosDeCampo + (CampoPublicacao.INICIO to TextosPublicarVaga.HORARIO_INICIO_CAMPO))
+    /** Data que já passou ou além do limite de 60 dias é avisada ao escolher; o publicar continua recusando. */
+    private fun avisarInicioInvalido() = _estado.update {
+        val erroInicio = when {
+            !it.podeEditar -> null
+            !it.inicio.isAfter(it.agora) -> TextosPublicarVaga.HORARIO_INICIO_CAMPO
+            !inicioDentroDoLimiteDeDias(it.inicio, it.agora) -> TextosPublicarVaga.HORARIO_INICIO_LIMITE_DIAS_CAMPO
+            else -> null
+        }
+        if (erroInicio == null) it
+        else it.copy(errosDeCampo = it.errosDeCampo + (CampoPublicacao.INICIO to erroInicio))
     }
 
     fun editarFim(fim: Instant) = editar(CampoPublicacao.FIM) { copy(fim = fim) }
@@ -409,6 +415,8 @@ class PublicarVagaViewModel(
         if (estado.funcoes.none { it.id == estado.funcaoId }) put(CampoPublicacao.FUNCAO, TextosPublicarVaga.FUNCAO_CAMPO)
         if (!estado.inicio.isAfter(estado.agora)) {
             put(CampoPublicacao.INICIO, TextosPublicarVaga.HORARIO_INICIO_CAMPO)
+        } else if (!inicioDentroDoLimiteDeDias(estado.inicio, estado.agora)) {
+            put(CampoPublicacao.INICIO, TextosPublicarVaga.HORARIO_INICIO_LIMITE_DIAS_CAMPO)
         } else if (estado.modo == ModoDaVaga.SELECAO && !estado.selecaoDisponivel) {
             // O relógio que vale é o do servidor; esta conferência só poupa a viagem.
             put(CampoPublicacao.INICIO, TextosPublicarVaga.SELECAO_SEM_ANTECEDENCIA_CAMPO)

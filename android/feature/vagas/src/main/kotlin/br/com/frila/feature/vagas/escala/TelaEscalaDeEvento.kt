@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +62,7 @@ import br.com.frila.feature.vagas.publicacao.SeletorDeInstante
 import br.com.frila.feature.vagas.publicacao.AvisoDasObservacoes
 import br.com.frila.feature.vagas.publicacao.TextosPublicarVaga
 import br.com.frila.feature.vagas.publicacao.avisoValorDiaria
+import br.com.frila.feature.vagas.publicacao.datasSelecionaveisInicioVaga
 import br.com.frila.feature.vagas.publicacao.formatarDataEHora
 import java.time.Instant
 import java.time.LocalDate
@@ -319,6 +322,7 @@ fun ConteudoEscalaDeEvento(
     if (escolhendoData) {
         SeletorDeDia(
             dia = estado.data,
+            datasSelecionaveis = remember(estado.agora) { datasSelecionaveisInicioVaga(estado.agora) },
             aoEscolher = {
                 acoes.aoEditarData(it)
                 escolhendoData = false
@@ -372,6 +376,7 @@ private fun CartaoDaVaga(
                 textoDeConfirmar = TextosPublicarVaga.CONFIRMAR,
                 textoDeCancelar = TextosPublicarVaga.CANCELAR,
                 aoMudar = { acoes.aoEditarInicio(id, it) },
+                agoraParaLimiteDeDias = estado.agora,
             )
             SeletorDeInstante(
                 titulo = TextosPublicarVaga.FIM,
@@ -547,7 +552,12 @@ private fun ConfirmacaoDaEscala(vagas: Int, aoConcluir: () -> Unit, modifier: Mo
 /** O dia do evento no seletor de data do design system. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SeletorDeDia(dia: LocalDate, aoEscolher: (LocalDate) -> Unit, aoFechar: () -> Unit) {
+private fun SeletorDeDia(
+    dia: LocalDate,
+    datasSelecionaveis: SelectableDates,
+    aoEscolher: (LocalDate) -> Unit,
+    aoFechar: () -> Unit,
+) {
     FrilaSeletorDeDataDialog(
         dataInicialUtcMs = dia.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         aoConfirmar = { aoEscolher(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) },
@@ -555,6 +565,7 @@ private fun SeletorDeDia(dia: LocalDate, aoEscolher: (LocalDate) -> Unit, aoFech
         textoDeConfirmar = TextosPublicarVaga.CONFIRMAR,
         textoDeCancelar = TextosPublicarVaga.CANCELAR,
         titulo = TextosEscala.DATA_DO_EVENTO,
+        datasSelecionaveis = datasSelecionaveis,
     )
 }
 
