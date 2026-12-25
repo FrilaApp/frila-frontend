@@ -27,6 +27,8 @@ fun TelaAberturaDeVaga(
     modifier: Modifier = Modifier,
     /** O texto do botão da vaga indisponível; `null` é o padrão ("Ver outras vagas perto de você"). */
     rotuloDoVoltar: String? = null,
+    /** O turno já é de quem abriu. `null` mostra a vaga como [vagaAberta]. */
+    jaConfirmada: (@Composable (VagaDto) -> Unit)? = null,
     vagaAberta: @Composable (VagaDto) -> Unit,
 ) {
     val estado by viewModel.estado.collectAsState()
@@ -37,6 +39,7 @@ fun TelaAberturaDeVaga(
         aoVoltarParaFeed = aoVoltarParaFeed,
         modifier = modifier,
         rotuloDoVoltar = rotuloDoVoltar,
+        jaConfirmada = jaConfirmada,
         vagaAberta = vagaAberta,
     )
 }
@@ -49,6 +52,8 @@ fun ConteudoAberturaDeVaga(
     aoVoltarParaFeed: () -> Unit,
     modifier: Modifier = Modifier,
     rotuloDoVoltar: String? = null,
+    /** O turno já é de quem abriu. `null` mostra a vaga como [vagaAberta]. */
+    jaConfirmada: (@Composable (VagaDto) -> Unit)? = null,
     vagaAberta: @Composable (VagaDto) -> Unit,
 ) {
     when (estado) {
@@ -82,5 +87,6 @@ fun ConteudoAberturaDeVaga(
             rotuloBotaoVoltar = rotuloDoVoltar,
         )
         is EstadoAberturaDeVaga.Aberta -> vagaAberta(estado.vaga)
+        is EstadoAberturaDeVaga.JaConfirmada -> (jaConfirmada ?: vagaAberta)(estado.vaga)
     }
 }

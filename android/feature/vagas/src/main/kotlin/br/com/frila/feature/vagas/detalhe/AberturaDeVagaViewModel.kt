@@ -48,6 +48,9 @@ sealed interface EstadoAberturaDeVaga {
     /** A vaga aceita candidatura: `publicada` e com posição aberta, como o servidor diz (nunca pelo relógio do aparelho). */
     data class Aberta(val vaga: VagaDto) : EstadoAberturaDeVaga
 
+    /** O turno já é desta pessoa: a vaga não aceita mais ninguém, mas quem a abriu não a perdeu. */
+    data class JaConfirmada(val vaga: VagaDto) : EstadoAberturaDeVaga
+
     /** Não dá mais para pegar: preenchida, encerrada, cancelada ou não encontrada (`404`). */
     data class Indisponivel(
         val motivo: MotivoIndisponibilidadeVaga,
@@ -77,6 +80,8 @@ class AberturaDeVagaViewModel(
     private val buscarDetalhe: suspend (vagaId: String) -> VagaDto,
     private val buscarMinhasCandidaturas: (suspend () -> List<CandidaturaDto>)? = null,
     escopo: CoroutineScope? = null,
+    /** `ServicoTurnos.temTurnoConfirmadoNaVaga`, só com a vaga indisponível. Falhar é falha da abertura, com "Tentar de novo". */
+    private val temTurnoNaVaga: (suspend (vagaId: String) -> Boolean)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -92,7 +97,10 @@ class AberturaDeVagaViewModel(
         _estado.value = EstadoAberturaDeVaga.Carregando
         return escopoDeTrabalho.launch {
             val lido = try {
-                situacaoDa(buscarDetalhe(vagaId))
+                val vaga = buscarDetalhe(vagaId)
+                val situacao = situacaoDa(vaga)
+                val jaConfirmada = situacao is EstadoAberturaDeVaga.Indisponivel && temTurnoNaVaga?.invoke(vagaId) == true
+                if (jaConfirmada) EstadoAberturaDeVaga.JaConfirmada(vaga) else situacao
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {

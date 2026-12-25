@@ -1056,6 +1056,7 @@ fun AppNavegacao(
                         )
                     } else if (vaga != null) {
                         val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(vaga) })
+                        AoVoltarAInternet(statusConectividade) { viewModel.relerSeFaltou() }
                         Column {
                             if (estadoFeed.emCache) Text(
                                 "Disponibilidade não confirmada. Conecte-se e atualize o feed antes de se candidatar.",
@@ -1104,6 +1105,8 @@ fun AppNavegacao(
                                 }
                             },
                             rotuloDoVoltar = TextosVagaIndisponivel.BOTAO_VER_MINHAS_CANDIDATURAS.takeIf { daAbaCandidaturas },
+                            // Aqui mesmo, sem outra tela na pilha: quem volta do turno confirmado para cá não cai de novo nele.
+                            jaConfirmada = { TurnoConfirmadoDaVaga(it.paraVagaAberta(), quemRecebeDasVagas, navController) },
                         ) { detalhe ->
                             // I1PonzKJ: vaga de estabelecimento que o profissional bloqueou nesta sessão não abre (iOS: `naoEncontradaView`);
                             // a leitura é estado, então bloquear com o detalhe aberto também o troca.
@@ -1179,29 +1182,8 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
                     val vaga = vagaDaPilha(navController, entrada, vagaId)
-                    // Quem recebe no local (`responsavel_local`), pelo cache do detalhe da vaga (o contato da candidatura é descontinuado).
-                    // Falhou ou veio em branco: a tela mostra o nome da casa, como o iOS.
-                    // O endereço da casa sem CNPJ só vem depois da confirmação: é nesta mesma leitura que ele chega.
-                    val lidoDaVaga by produceState(initialValue = quemRecebeDasVagas?.noCache(vagaId), vagaId, quemRecebeDasVagas) {
-                        quemRecebeDasVagas?.de(vagaId)?.let { value = it }
-                    }
                     if (vaga != null) {
-                        TelaTurnoConfirmado(
-                            vaga = vaga,
-                            quemRecebe = lidoDaVaga?.valor,
-                            enderecoLiberado = lidoDaVaga?.endereco,
-                            aoVerMeusTurnos = {
-                                navController.navigate(Rotas.MEUS_TURNOS) {
-                                    popUpTo(Rotas.FEED) { saveState = true }
-                                    launchSingleTop = true
-                                }
-                            },
-                            aoVoltarAoFeed = {
-                                navController.navigate(Rotas.FEED) {
-                                    popUpTo(Rotas.FEED) { inclusive = true }
-                                }
-                            },
-                        )
+                        TurnoConfirmadoDaVaga(vaga, quemRecebeDasVagas, navController)
                     } else {
                         // Fallback se a vaga não estiver em memória: volta ao feed (só enquanto esta rota estiver no topo)
                         FallbackVoltarAoFeed(navController, entrada)
@@ -2377,6 +2359,49 @@ private fun duracaoDaVagaEmMinutos(inicio: Instant?, fim: Instant?): Long {
 }
 
 private const val CHAVE_VAGA_SALVA = "vaga_aberta_json"
+
+/** Chama [aoVoltar] na passagem de "sem conexão" para "conectado", só enquanto a tela está aberta. */
+@Composable
+private fun AoVoltarAInternet(status: StatusConectividade, aoVoltar: () -> Unit) {
+    val acao by rememberUpdatedState(aoVoltar)
+    var estavaSemConexao by remember { mutableStateOf(status == StatusConectividade.SEM_CONEXAO) }
+    LaunchedEffect(status) {
+        if (status == StatusConectividade.SEM_CONEXAO) {
+            estavaSemConexao = true
+        } else if (estavaSemConexao) {
+            estavaSemConexao = false
+            acao()
+        }
+    }
+}
+
+/**
+ * "Turno confirmado!" da [vaga]. Quem recebe no local (`responsavel_local`) vem do cache do detalhe da vaga (o contato da candidatura é
+ * descontinuado); se falhar ou vier em branco, a tela mostra o nome da casa, como o iOS. O endereço da casa sem CNPJ só vem depois da
+ * confirmação: é nesta mesma leitura que ele chega.
+ */
+@Composable
+private fun TurnoConfirmadoDaVaga(vaga: VagaAbertaDto, quemRecebeDasVagas: QuemRecebeDasVagas?, navController: NavHostController) {
+    val lidoDaVaga by produceState(initialValue = quemRecebeDasVagas?.noCache(vaga.id), vaga.id, quemRecebeDasVagas) {
+        quemRecebeDasVagas?.de(vaga.id)?.let { value = it }
+    }
+    TelaTurnoConfirmado(
+        vaga = vaga,
+        quemRecebe = lidoDaVaga?.valor,
+        enderecoLiberado = lidoDaVaga?.endereco,
+        aoVerMeusTurnos = {
+            navController.navigate(Rotas.MEUS_TURNOS) {
+                popUpTo(Rotas.FEED) { saveState = true }
+                launchSingleTop = true
+            }
+        },
+        aoVoltarAoFeed = {
+            navController.navigate(Rotas.FEED) {
+                popUpTo(Rotas.FEED) { inclusive = true }
+            }
+        },
+    )
+}
 
 /**
  * Navega para uma rota de desfecho do detalhe levando a [VagaAbertaDto] serializada no `SavedStateHandle`

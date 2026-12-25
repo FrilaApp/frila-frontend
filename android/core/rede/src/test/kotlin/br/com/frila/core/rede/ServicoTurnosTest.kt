@@ -69,6 +69,19 @@ class ServicoTurnosTest {
     )
 
     @Test
+    fun `so o turno de pe conta como confirmado na vaga`() = runTest {
+        val vaga = "22222222-2222-2222-2222-222222222222"
+        suspend fun tem(json: String, id: String = vaga) = servicoComTurnos(json).temTurnoConfirmadoNaVaga(id)
+
+        assertTrue(tem("[$turnoJson]"))
+        assertTrue(tem("[${turnoJson.replace("\"estado\": \"confirmada\",", "")}]"), "servidor antigo, sem o estado")
+        assertFalse(tem("[${turnoJson.replace("\"confirmada\"", "\"cancelada\"")}]"), "cancelado depois de confirmado")
+        assertFalse(tem("[${turnoJson.replace("\"confirmada\"", "\"cumprida\"")}]"), "já trabalhado")
+        assertFalse(tem("[$turnoJson]", id = "outra"), "turno em outra vaga")
+        assertFalse(tem("[]"))
+    }
+
+    @Test
     fun `checkoutGravado e verdadeiro so para o turno pedido com checkout_em`() = runTest {
         val gravado = turnoJson.replace("\"checkout_em\": null", "\"checkout_em\": \"2026-11-02T03:30:00Z\"")
         val outro = turnoJson.replace("11111111-1111-1111-1111-111111111111", "99999999-9999-9999-9999-999999999999")

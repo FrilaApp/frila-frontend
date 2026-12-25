@@ -254,4 +254,24 @@ class AberturaDeVagaViewModelTest {
         resposta.complete(listOf(candidatura("recusada")))
         assertEquals(br.com.frila.core.dominio.modelo.EstadoCandidatura.RECUSADA, (vm.estado.value as EstadoAberturaDeVaga.Indisponivel).candidatura)
     }
+
+    private fun comTurno(vaga: VagaDto, temTurno: suspend (String) -> Boolean) = AberturaDeVagaViewModel(
+        vagaId = "v1", buscarDetalhe = { vaga }, escopo = CoroutineScope(Dispatchers.Unconfined), temTurnoNaVaga = temTurno,
+    ).apply { carregar() }.estado.value
+
+    @Test
+    fun `a vaga cheia por causa de quem a abriu e turno confirmado, e nao vaga preenchida`() {
+        val cheia = vagaDoServidor(estado = "preenchida", posicoesAbertas = 0)
+
+        assertEquals(EstadoAberturaDeVaga.JaConfirmada(cheia), comTurno(cheia) { it == "v1" })
+        assertEquals(true, comTurno(cheia) { false } is EstadoAberturaDeVaga.Indisponivel)
+        // Sem conferir, a tela não diz que outra pessoa ficou com a vaga: oferece tentar de novo.
+        assertEquals(true, (comTurno(cheia) { throw java.io.IOException("x") } as EstadoAberturaDeVaga.Falha).podeTentarDeNovo)
+    }
+
+    @Test
+    fun `a vaga que aceita candidatura abre sem conferir o turno`() {
+        val aberta = vagaDoServidor()
+        assertEquals(EstadoAberturaDeVaga.Aberta(aberta), comTurno(aberta) { error("não devia conferir") })
+    }
 }

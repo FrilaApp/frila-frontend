@@ -39,6 +39,13 @@ class ServicoTurnos(private val provedorDeCliente: () -> ClienteSupabase) {
         listarMeusTurnos().any { it.id == turnoId && it.checkoutEm != null }
 
     /**
+     * A conta tem um turno de pé na vaga [vagaId]? Vem de `meus_turnos`, e não da candidatura: ela segue `aceita` depois de o turno ser
+     * cancelado, e a chamada direta nem cria uma. Falha de rede ou de leitura lança, como [listarMeusTurnos].
+     */
+    suspend fun temTurnoConfirmadoNaVaga(vagaId: String): Boolean =
+        listarMeusTurnos().any { it.vaga.id == vagaId && (it.estado ?: "confirmada") == "confirmada" && it.cancelamento == null }
+
+    /**
      * `POST /rest/v1/rpc/fazer_checkin`. O chamador só manda a distância já calculada no
      * aparelho (RN22, minimização LGPD) — nunca a coordenada. Até 200 m o backend confirma
      * `geolocalizado`/`verificado` na hora (RN06); sem localização ou acima de 200 m vira

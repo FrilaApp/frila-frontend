@@ -33,6 +33,8 @@ class DetalheVagaViewModel(
     detalhe: VagaDto? = null,
     escopo: CoroutineScope? = null,
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /** `ServicoTurnos.temTurnoConfirmadoNaVaga`: a pessoa pode ter sido confirmada depois de a lista ser lida. Nulo: não confere. */
+    private val temTurnoNaVaga: (suspend (vagaId: String) -> Boolean)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -40,17 +42,33 @@ class DetalheVagaViewModel(
     private val _estado = MutableStateFlow(EstadoDetalheVaga(vaga = vaga, detalhe = detalhe))
     val estado: StateFlow<EstadoDetalheVaga> = _estado.asStateFlow()
 
+    private var leitura: Job? = null
+
     init {
         registrarEvento(EventoDeTelemetria.VAGA_DETALHE_ABERTO, vaga.id, null)
-        if (detalhe == null) completarComODetalhe(vaga.id)
+        if (detalhe == null) leitura = completarComODetalhe(vaga.id)
+    }
+
+    /** A internet voltou: se o detalhe ainda não chegou, lê de novo, no lugar da leitura que ficou presa sem ela. */
+    fun relerSeFaltou() {
+        if (_estado.value.detalhe != null) return
+        leitura?.cancel()
+        leitura = completarComODetalhe(_estado.value.vaga.id)
     }
 
     /** Uma leitura, ao abrir pelo feed. Falhar (rede, 404, conta suspensa...) não é erro da tela: ela segue com o que a lista trouxe. */
-    private fun completarComODetalhe(vagaId: String) {
+    private fun completarComODetalhe(vagaId: String): Job =
         escopoDeTrabalho.launch {
             try {
                 val lido = servicoVagas.detalheVaga(vagaId)
                 val aberta = lido.estado == AberturaDeVagaViewModel.ESTADO_PUBLICADA && lido.posicoesAbertas > 0
+                // Sem lugar aberto, ou com o endereço que a lista ainda não podia mostrar: o turno pode já ser desta pessoa. Se não der para
+                // conferir, a leitura toda conta como falha: melhor ficar com a lista do que dizer a quem tem o turno que o perdeu.
+                val foiLiberado = lido.enderecoLiberado == true && _estado.value.vaga.enderecoLiberado == false
+                if ((!aberta || foiLiberado) && temTurnoNaVaga?.invoke(vagaId) == true) {
+                    _estado.update { it.comOTurnoJaConfirmado(lido) }
+                    return@launch
+                }
                 // Só deixa de marcar como indisponível quem já tem candidatura confirmada ou pendente por seleção: a que confirma antes desta
                 // leitura voltar deixa a vaga sem posição aberta por causa dela, e o aviso "não está mais disponível" mentiria. ENVIANDO e ERRO
                 // são "sem candidatura" (nada foi obtido nem confirmado); se o envio em voo confirmar depois, `candidatar` desfaz o aviso.
@@ -68,7 +86,6 @@ class DetalheVagaViewModel(
                 // Fica o que veio do feed.
             }
         }
-    }
 
     /**
      * Uma candidatura por vez: a trava é do estado e atômica (como `ValidacaoDoCodigoViewModel.validar`), não só do botão, que só se
@@ -209,6 +226,17 @@ class DetalheVagaViewModel(
                 "O motivo e o caminho para contestar ficam na área da sua conta."
     }
 }
+
+/**
+ * O servidor diz que o turno já é desta pessoa: a tela a leva ao turno confirmado. Com candidatura desta tela no ar ou já obtida, só
+ * entra o detalhe: quem navega é a resposta dela, uma vez só.
+ */
+private fun EstadoDetalheVaga.comOTurnoJaConfirmado(lido: VagaDto) =
+    if (statusCandidatura == StatusCandidatura.ENVIANDO || temCandidatura()) {
+        copy(detalhe = lido)
+    } else {
+        copy(detalhe = lido, statusCandidatura = StatusCandidatura.CONFIRMADA, mensagem = null, indisponivel = false, navegarParaConfirmada = true)
+    }
 
 /** Candidatura obtida: confirmada, ou pendente de seleção. `NENHUMA`, `ENVIANDO` e `ERRO` não obtiveram nada. */
 private fun EstadoDetalheVaga.temCandidatura() =

@@ -950,4 +950,89 @@ class DetalheVagaViewModelTest {
         assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
         assertEquals(false, vm.estado.value.indisponivel, "quem acabou de conseguir o turno não vê 'não está mais disponível'")
     }
+
+    // ── A lista antiga de quem já foi confirmado (D63) e a internet que volta (D65) ─────────────────────────────────
+
+    private fun viewModelDeListaAntiga(
+        lista: VagaAbertaDto = vagaDe("urgencia"),
+        detalhe: br.com.frila.core.rede.VagaDto = vagaDoServidor(estado = "preenchida", posicoesAbertas = 0),
+        temTurno: suspend (String) -> Boolean,
+    ): DetalheVagaViewModel {
+        val json = ClienteSupabase.jsonFrila.encodeToString(br.com.frila.core.rede.VagaDto.serializer(), detalhe)
+        val cliente = ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = MockEngine { respond(json, HttpStatusCode.OK, cabecalhoJson) })
+        return DetalheVagaViewModel(lista, ServicoVagas(cliente), escopo = CoroutineScope(Dispatchers.Default), temTurnoNaVaga = temTurno)
+    }
+
+    @Test
+    fun `quem ja tem o turno vai ao turno confirmado e nao ve a vaga como indisponivel`() {
+        val conferidas = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val vm = viewModelDeListaAntiga { conferidas += it; true }
+        esperarALeitura(vm) { it.detalhe != null }
+
+        val estado = vm.estado.value
+        assertEquals(false, estado.indisponivel)
+        assertEquals(StatusCandidatura.CONFIRMADA, estado.statusCandidatura)
+        assertEquals(listOf(estado.vaga.id), conferidas.toList())
+        assertEquals(true, vm.consumirNavegacaoParaConfirmada())
+        assertEquals(false, vm.consumirNavegacaoParaConfirmada(), "uma vez só")
+    }
+
+    @Test
+    fun `sem turno na vaga preenchida, ela segue indisponivel`() {
+        val vm = viewModelDeListaAntiga { false }
+        esperarALeitura(vm) { it.detalhe != null }
+
+        assertEquals(true, vm.estado.value.indisponivel)
+        assertEquals(false, vm.estado.value.navegarParaConfirmada)
+    }
+
+    @Test
+    fun `se nao der para conferir o turno, a tela nao afirma que a vaga acabou`() {
+        val conferiu = java.util.concurrent.atomic.AtomicBoolean(false)
+        val vm = viewModelDeListaAntiga { conferiu.set(true); throw java.io.IOException("sem rede") }
+        esperarALeitura(vm) { conferiu.get() }
+        runBlocking { kotlinx.coroutines.delay(200) }
+
+        assertEquals(false, vm.estado.value.indisponivel)
+        assertEquals(null, vm.estado.value.detalhe)
+    }
+
+    @Test
+    fun `vaga ainda com lugar aberto so confere o turno quando o endereco foi liberado depois da lista`() {
+        val conferiu = java.util.concurrent.atomic.AtomicInteger(0)
+        val aberta = vagaDoServidor(posicoesAbertas = 1).copy(enderecoLiberado = true)
+        val comum = viewModelDeListaAntiga(detalhe = aberta) { conferiu.incrementAndGet(); true }
+        esperarALeitura(comum) { it.detalhe != null }
+        assertEquals(0, conferiu.get(), "a abertura comum segue com uma leitura só")
+        assertEquals(StatusCandidatura.NENHUMA, comum.estado.value.statusCandidatura)
+
+        val liberada = viewModelDeListaAntiga(vagaDe("urgencia").copy(enderecoLiberado = false), aberta) { conferiu.incrementAndGet(); true }
+        esperarALeitura(liberada) { it.detalhe != null }
+        assertEquals(1, conferiu.get())
+        assertEquals(StatusCandidatura.CONFIRMADA, liberada.estado.value.statusCandidatura)
+    }
+
+    @Test
+    fun `quando a internet volta, le o detalhe que faltou, e nao repete o que ja leu`() {
+        val semRede = java.util.concurrent.atomic.AtomicBoolean(true)
+        val pedidos = java.util.concurrent.atomic.AtomicInteger(0)
+        val engine = MockEngine {
+            pedidos.incrementAndGet()
+            if (semRede.get()) throw java.io.IOException("sem rede")
+            respond(vagaJson("publicada", 2), HttpStatusCode.OK, cabecalhoJson)
+        }
+        val vm = DetalheVagaViewModel(
+            vagaDe("selecao"), ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine)),
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        esperarALeitura(vm) { pedidos.get() > 0 }
+        semRede.set(false)
+        vm.relerSeFaltou()
+        esperarALeitura(vm) { it.detalhe != null }
+
+        val feitos = pedidos.get()
+        vm.relerSeFaltou()
+        runBlocking { kotlinx.coroutines.delay(200) }
+        assertEquals(feitos, pedidos.get())
+    }
 }

@@ -1119,4 +1119,34 @@ class TelaDetalheVagaTest {
 
         assertEquals(Triple(fraseDoServidor, "Asa Sul", false), recebida?.let { Triple(it.local, it.regiaoAdministrativa, it.enderecoLiberado) })
     }
+
+    private fun recusadaCom(codigo: String, montarTela: @androidx.compose.runtime.Composable (DetalheVagaViewModel) -> Unit) {
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "urgencia"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase(
+                    "https://frila.supabase.co", "chave-teste",
+                    engine = MockEngine { respond("""{"code":"$codigo","message":"x"}""", HttpStatusCode.Conflict, headersOf(HttpHeaders.ContentType, "application/json")) },
+                ),
+            ),
+            detalhe = vagaDoServidor().copy(local = fraseDoServidor, regiaoAdministrativa = "Asa Sul", enderecoLiberado = false),
+            escopo = CoroutineScope(Dispatchers.Main),
+        )
+        compose.setContent { FrilaTheme { montarTela(vm) } }
+        esperar(vm.candidatar())
+    }
+
+    @Test
+    fun `a vaga preenchida recebe o endereco do detalhe, e nao o da lista`() {
+        var recebida: VagaAbertaDto? = null
+        recusadaCom("posicao_ja_preenchida") { TelaDetalheVaga(viewModel = it, aoNavegarParaVagaPreenchida = { vaga -> recebida = vaga }) }
+        assertEquals(fraseDoServidor to "Asa Sul", recebida?.let { it.local to it.regiaoAdministrativa })
+    }
+
+    @Test
+    fun `a vaga encerrada recebe o endereco do detalhe, e nao o da lista`() {
+        var recebida: VagaAbertaDto? = null
+        recusadaCom("vaga_encerrada") { TelaDetalheVaga(viewModel = it, aoNavegarParaVagaEncerrada = { vaga -> recebida = vaga }) }
+        assertEquals(fraseDoServidor to "Asa Sul", recebida?.let { it.local to it.regiaoAdministrativa })
+    }
 }
