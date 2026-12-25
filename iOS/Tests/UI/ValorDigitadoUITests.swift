@@ -23,6 +23,24 @@ final class ValorDigitadoUITests: XCTestCase {
         return campo
     }
 
+    /// Onde a tela deixa de ser vista: o topo do teclado, ou o do rodapé quando ele sobe junto. O XCUITest dá por
+    /// "tocável" o que está atrás do rodapé, então a prova é pela posição.
+    private func fimDaAreaVisivel(_ app: XCUIApplication) -> CGFloat {
+        let teclado = app.keyboards.firstMatch
+        XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado está aberto")
+        let publicar = app.buttons["publicar-vaga-botao"]
+        return publicar.exists ? min(publicar.frame.minY, teclado.frame.minY) : teclado.frame.minY
+    }
+
+    private func conferirAVista(_ elemento: XCUIElement, em app: XCUIApplication, _ nome: String, line: UInt = #line) {
+        let pergunta = app.staticTexts["Quanto paga o turno?"]
+        let aVista = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            elemento.exists && elemento.frame.maxY <= self.fimDaAreaVisivel(app) && elemento.frame.minY >= pergunta.frame.maxY
+        }, object: elemento)
+        XCTAssertEqual(XCTWaiter.wait(for: [aVista], timeout: 5), .completed,
+                       "\(nome) fica à vista, entre o cabeçalho e o rodapé: \(elemento.frame), cabeçalho \(pergunta.frame.maxY), fim \(fimDaAreaVisivel(app))", line: line)
+    }
+
     private func capturar(_ nome: String, em app: XCUIApplication) {
         let captura = XCTAttachment(screenshot: app.screenshot())
         captura.name = nome
@@ -45,6 +63,8 @@ final class ValorDigitadoUITests: XCTestCase {
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
         XCTAssertEqual(aviso.label, "Valor muito baixo.")
         capturar("valor-baixo-com-teclado", em: app)
+        conferirAVista(campo, em: app, "o campo")
+        conferirAVista(aviso, em: app, "o aviso")
 
         _ = digitar("17850", em: app)
         XCTAssertEqual(campo.value as? String, "R$ 178,50")
@@ -85,9 +105,11 @@ final class ValorDigitadoUITests: XCTestCase {
         let campo = digitar("500000", em: app)
         XCTAssertEqual(campo.value as? String, "R$ 5000,00")
         XCTAssertAlvoMinimo(campo.frame.height)
-        XCTAssertTrue(campo.isHittable, "o campo fica à vista com o teclado: \(campo.frame)")
         XCTAssertLessThanOrEqual(campo.frame.maxX, app.windows.firstMatch.frame.width)
-        XCTAssertEqual(app.staticTexts["aviso-valor-vaga"].label, "Valor muito alto, confira.")
+        let aviso = app.staticTexts["aviso-valor-vaga"]
+        XCTAssertEqual(aviso.label, "Valor muito alto, confira.")
         capturar("valor-alto-ax5-com-teclado", em: app)
+        conferirAVista(campo, em: app, "o campo")
+        conferirAVista(aviso, em: app, "o aviso")
     }
 }
