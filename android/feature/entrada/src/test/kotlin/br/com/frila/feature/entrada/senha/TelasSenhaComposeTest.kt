@@ -159,6 +159,7 @@ class TelasSenhaComposeTest {
             }
         }
 
+        rule.onNodeWithText("Entrar com senha").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("E-mail").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Senha").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Entrar").assertIsDisplayed()

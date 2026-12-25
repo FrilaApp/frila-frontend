@@ -177,7 +177,7 @@ fun TelaEntradaComSenha(
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto)) {
                 IlustracaoDeBoasVindas()
                 Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                    TituloDaTela("Bem-vindo ao Frila")
+                    TituloDaTela("Entrar com senha")
                     Text(
                         text = if (estado.loginDocumentoAtivo) "Entre com CPF/CNPJ ou e-mail e senha." else "Entre com seu e-mail e senha.",
                         style = FrilaTipo.apoio,
