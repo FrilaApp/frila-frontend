@@ -1280,6 +1280,12 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
     ]
 
+    /// Falhas em que a conexão nem chegou a existir: nenhum byte do pedido saiu.
+    static let codigosDeRedeSemEnvio: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed,
+        .internationalRoamingOff,
+    ]
+
     private func mapear(_ error: Error) -> ErroDaApi {
         if let erro = error as? ErroDaApi { return erro }
         if let auth = error as? AuthError { return Self.mapear(auth) }
@@ -1298,7 +1304,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             return ErroDaApi(codigo: .respostaInvalida)
         }
         if let urlError = error as? URLError, Self.codigosDeRedeIndisponivel.contains(urlError.code) {
-            return ErroDaApi(codigo: .semRede)
+            return ErroDaApi(codigo: .semRede, nadaFoiEnviado: Self.codigosDeRedeSemEnvio.contains(urlError.code))
         }
         return ErroDaApi(codigo: .desconhecido, codigoOriginal: String(reflecting: type(of: error)))
     }

@@ -937,6 +937,18 @@ struct RedeRuimEValorNovoTests {
         #expect(erro?.codigo == .semRede)
     }
 
+    @Test("Só quando a conexão nem existiu o erro diz que nada foi enviado", arguments: [
+        (URLError.Code.notConnectedToInternet, true), (.cannotFindHost, true), (.cannotConnectToHost, true),
+        (.dnsLookupFailed, true), (.dataNotAllowed, true), (.internationalRoamingOff, true),
+        (.timedOut, false), (.networkConnectionLost, false), (.secureConnectionFailed, false),
+    ])
+    func nadaFoiEnviado(codigo: URLError.Code, semEnvio: Bool) async throws {
+        RedeRuim.codigo = codigo
+        let alvo = Alvo(tipo: .estabelecimento, id: UUID())
+        let erro = await #expect(throws: ErroDaApi.self) { _ = try await cliente(RedeRuim.self).desbloquear(alvo) }
+        #expect(erro?.nadaFoiEnviado == semEnvio)
+    }
+
     @Test("Falha de TLS não é falta de rede: continua desconhecida, e não abre o cache")
     func tlsNaoEhSemRede() async throws {
         RedeRuim.codigo = .secureConnectionFailed

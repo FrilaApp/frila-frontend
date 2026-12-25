@@ -13,6 +13,11 @@ enum TextosDaSeguranca {
     static let confirmarBloqueio = String(localized: "Bloquear este perfil?", bundle: bundleApresentacao)
     static let confirmarDesbloqueio = String(localized: "Desbloquear este perfil?", bundle: bundleApresentacao)
     static let efeitoBloqueio = String(localized: "Vocês não voltam a se cruzar em notificações, listas ou candidaturas. O bloqueio vale para todo o estabelecimento e você pode desfazer quando quiser no seu perfil.", bundle: bundleApresentacao)
+    /// Quem bloqueia um estabelecimento é o profissional: o texto é o do Jurídico (T13), igual haja ou não outro estabelecimento.
+    static let efeitoBloqueioDeEstabelecimento = String(localized: "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. Você pode desfazer quando quiser no seu perfil.", bundle: bundleApresentacao)
+    static func efeitoDoBloqueio(de tipo: TipoPerfilPublico) -> String {
+        tipo == .estabelecimento ? efeitoBloqueioDeEstabelecimento : efeitoBloqueio
+    }
     static let efeitoDesbloqueio = String(localized: "Vocês voltam a se cruzar em notificações, listas e candidaturas.", bundle: bundleApresentacao)
     static let cancelar = String(localized: "Cancelar", bundle: bundleApresentacao)
     static let fechar = String(localized: "Fechar", bundle: bundleApresentacao)

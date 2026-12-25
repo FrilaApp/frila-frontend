@@ -8,6 +8,10 @@ import SwiftUI
 public struct TelaBloqueios: View {
     @State private var viewModel: BloqueiosViewModel
     @State private var itemADesbloquear: ItemBloqueio?
+    @State private var itemABloquearDeNovo: ItemBloqueio?
+    @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
+
+    private static let topo = "topo-bloqueios"
 
     public init(viewModel: BloqueiosViewModel) {
         _viewModel = State(initialValue: viewModel)
@@ -18,14 +22,38 @@ public struct TelaBloqueios: View {
     }
 
     public var body: some View {
+        ScrollViewReader { rolagem in
+            conteudoRolavel
+                // O recado e a falha nascem no alto: quem desbloqueou no fim de uma lista longa precisa vê-los.
+                .onChange(of: viewModel.desbloqueado?.id) { _, id in
+                    if id != nil { irAoTopo(rolagem) }
+                }
+                .onChange(of: viewModel.mensagemErro) { _, erro in
+                    if erro != nil { irAoTopo(rolagem) }
+                }
+        }
+    }
+
+    private func irAoTopo(_ rolagem: ScrollViewProxy) {
+        withAnimation(FrilaMovimento.animacao(.default, reduzir: reduzirMovimento)) {
+            rolagem.scrollTo(Self.topo, anchor: .top)
+        }
+    }
+
+    private var conteudoRolavel: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                Text(verbatim: TextosBloqueios.explicacao)
-                    .font(FrilaTipo.apoio)
-                    .foregroundStyle(FrilaCor.textoSecundario)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("bloqueios-explicacao")
+                paragrafo(TextosBloqueios.explicacao, id: "bloqueios-explicacao")
+                    .id(Self.topo)
+
+                // Na lista do profissional: um estabelecimento que ele não bloqueou pode estar ali (T13).
+                if viewModel.itens.contains(where: { $0.alvo.tipo == .estabelecimento }) {
+                    paragrafo(TextosBloqueios.avisoDaListaComEstabelecimento, id: "bloqueios-alcance")
+                }
+
+                if let item = viewModel.desbloqueado {
+                    recado(item)
+                }
 
                 if let aviso = viewModel.aviso {
                     AvisoFrila(verbatim: aviso, tom: .alerta)
@@ -55,8 +83,16 @@ public struct TelaBloqueios: View {
             isPresented: Binding(get: { itemADesbloquear != nil }, set: { if !$0 { itemADesbloquear = nil } }),
             presenting: itemADesbloquear
         ) { item in
-            Button(role: .cancel) { itemADesbloquear = nil } label: {
-                Text(verbatim: TextosBloqueios.cancelar)
+            // Do lado do profissional, manter é o botão em destaque; fechar também mantém.
+            if item.alvo.tipo == .estabelecimento {
+                Button(role: .cancel) { itemADesbloquear = nil } label: {
+                    Text(verbatim: TextosBloqueios.manterBloqueio)
+                }
+                .keyboardShortcut(.defaultAction)
+            } else {
+                Button(role: .cancel) { itemADesbloquear = nil } label: {
+                    Text(verbatim: TextosBloqueios.cancelar)
+                }
             }
             Button {
                 Task { await viewModel.desbloquear(item) }
@@ -65,7 +101,39 @@ public struct TelaBloqueios: View {
             }
             .accessibilityIdentifier("confirmar-desbloqueio")
         } message: { item in
-            Text(verbatim: TextosBloqueios.efeitoDesbloqueio(item.nome))
+            Text(verbatim: item.alvo.tipo == .estabelecimento
+                ? TextosBloqueios.efeitoDesbloqueioDeEstabelecimento(item.nome)
+                : TextosBloqueios.efeitoDesbloqueio(item.nome))
+        }
+    }
+
+    private func paragrafo(_ texto: String, id: String) -> some View {
+        Text(verbatim: texto)
+            .font(FrilaTipo.apoio)
+            .foregroundStyle(FrilaCor.textoSecundario)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier(id)
+    }
+
+    /// Depois de desbloquear um estabelecimento. Não some sozinho: é a hora de perceber o engano.
+    private func recado(_ item: ItemBloqueio) -> some View {
+        VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+            AvisoFrila(verbatim: TextosBloqueios.foiDesbloqueado(item.nome), tom: .informativo)
+                .accessibilityIdentifier("recado-desbloqueio")
+            BotaoSecundario(verbatim: TextosBloqueios.bloquearDeNovo(item.nome)) {
+                itemABloquearDeNovo = item
+            }
+            .disabled(viewModel.bloqueandoDeNovo)
+            .accessibilityIdentifier("bloquear-de-novo")
+        }
+        // A mesma confirmação do bloqueio feito pela vaga ou pelo perfil.
+        .alert(TextosDaSeguranca.confirmarBloqueio, isPresented: Binding(get: { itemABloquearDeNovo != nil }, set: { if !$0 { itemABloquearDeNovo = nil } }), presenting: itemABloquearDeNovo) { item in
+            Button(TextosDaSeguranca.cancelar, role: .cancel) { itemABloquearDeNovo = nil }
+            Button(TextosDaSeguranca.bloquear, role: .destructive) { Task { await viewModel.bloquearDeNovo(item) } }
+                .accessibilityIdentifier("confirmar-bloqueio-de-novo")
+        } message: { item in
+            Text(verbatim: TextosDaSeguranca.efeitoDoBloqueio(de: item.alvo.tipo))
         }
     }
 

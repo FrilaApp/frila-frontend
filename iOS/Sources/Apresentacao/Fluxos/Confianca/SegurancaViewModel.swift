@@ -32,6 +32,8 @@ public final class SegurancaViewModel {
     public private(set) var erroDenuncia: String?
     public private(set) var erroBloqueio: String?
     public var bloqueado: Bool { bloqueios.alvos.contains(alvo) }
+    /// O que a confirmação diz antes de bloquear: muda entre estabelecimento e profissional.
+    var efeitoDoBloqueio: String { TextosDaSeguranca.efeitoDoBloqueio(de: alvo.tipo) }
     private let alvo: Alvo
     private let turnoID: UUID?
     /// 0.2.71 (A-001): a chamada da tela em que a denúncia nasceu; nas outras telas, `nil` e o campo não vai.

@@ -65,7 +65,7 @@ struct AcoesDeSeguranca: View {
             Button(TextosDaSeguranca.cancelar, role: .cancel) {}
             Button(TextosDaSeguranca.bloquear, role: .destructive) { Task { await model.bloquear() } }
                 .accessibilityIdentifier(identificadorConfirmarBloqueio)
-        } message: { Text(verbatim: TextosDaSeguranca.efeitoBloqueio) }
+        } message: { Text(verbatim: model.efeitoDoBloqueio) }
         .sheet(isPresented: $denunciando) {
             FolhaDeDenuncia(model: model)
                 .presentationCornerRadius(FrilaRaio.folha)

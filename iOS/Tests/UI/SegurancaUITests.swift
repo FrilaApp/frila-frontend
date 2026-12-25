@@ -3,9 +3,9 @@ import XCTest
 @MainActor
 final class SegurancaUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
-    private func abrirVaga() -> XCUIApplication {
+    private func abrirVaga(_ extras: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-FRILA_SCENARIO", "success", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        app.launchArguments = ["-FRILA_SCENARIO", "success", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"] + extras
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()
         let vaga = app.buttons["vaga-40000000-0000-0000-0000-000000000001"]
@@ -328,6 +328,123 @@ final class SegurancaUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(vaga.waitForExistence(timeout: Espera.aparecer))
         XCTAssertFalse(vaga.label.contains("Ana Cunha"))
+    }
+
+    private func capturar(_ nome: String, em app: XCUIApplication) {
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = nome
+        captura.lifetime = .keepAlways
+        add(captura)
+    }
+
+    // MARK: - Telas do bloqueio, do lado do profissional (T13)
+
+    private static let idDoBloqueado = "desbloquear-30000000-0000-0000-0000-000000000001"
+    private static let antesDeBloquear = "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. Você pode desfazer quando quiser no seu perfil."
+
+    /// O texto exato na tela. Por predicado: consulta por rótulo não aceita mais de 128 caracteres.
+    private func texto(_ exato: String, em raiz: XCUIElement) -> XCUIElement {
+        raiz.descendants(matching: .any).matching(NSPredicate(format: "label == %@", exato)).firstMatch
+    }
+
+    private func bloquearPeloPerfil(_ app: XCUIApplication) {
+        abrirPerfil(app)
+        let bloquear = app.buttons["bloquear"]
+        trazerParaATela(bloquear, em: app, tentativas: 20)
+        bloquear.tap()
+    }
+
+    /// Bloqueia o estabelecimento da vaga e abre a lista de bloqueados pela Conta.
+    private func abrirListaComOEstabelecimentoBloqueado(_ extras: [String] = []) -> XCUIApplication {
+        let app = abrirVaga(extras)
+        bloquearPeloPerfil(app)
+        app.alerts.buttons["confirmar-bloqueio"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["perfil-indisponivel"].waitForExistence(timeout: Espera.aparecer))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["detalhe-nao-encontrada"].waitForExistence(timeout: Espera.aparecer))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tocar(app.tabBars.buttons["Conta"])
+        let lista = app.buttons["perfil-bloqueios"]
+        trazerParaATela(lista, em: app, tentativas: 20)
+        tocar(lista)
+        XCTAssertTrue(app.descendants(matching: .any)["tela-bloqueios"].waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(app.buttons[Self.idDoBloqueado].waitForExistence(timeout: Espera.aparecer))
+        return app
+    }
+
+    private func pedirDesbloqueio(_ app: XCUIApplication) {
+        let botao = app.buttons[Self.idDoBloqueado]
+        trazerParaATela(botao, em: app, tentativas: 20)
+        botao.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: Espera.aparecer))
+    }
+
+    func testAntesDeBloquearOEstabelecimentoDizQueOutrosPodemEntrarJunto() {
+        let app = abrirVaga()
+        bloquearPeloPerfil(app)
+        let alerta = app.alerts.firstMatch
+        XCTAssertTrue(alerta.waitForExistence(timeout: Espera.aparecer))
+        capturar("bloqueio-antes-de-bloquear", em: app)
+        XCTAssertTrue(texto(Self.antesDeBloquear, em: alerta).exists, "a confirmação diz o alcance do bloqueio")
+    }
+
+    func testListaDeBloqueadosDizQueOutrosPodemAparecerAli() {
+        let app = abrirListaComOEstabelecimentoBloqueado()
+        capturar("bloqueio-lista", em: app)
+        XCTAssertTrue(texto("Se você bloqueou um estabelecimento, outros em que as mesmas pessoas estejam também podem aparecer aqui. Desbloquear um pode desbloquear os outros.", em: app).exists)
+    }
+
+    func testDesbloquearPedeConfirmacaoEManterBloqueioNaoDesfazNada() {
+        let app = abrirListaComOEstabelecimentoBloqueado()
+        pedirDesbloqueio(app)
+        let alerta = app.alerts.firstMatch
+        capturar("bloqueio-antes-de-desbloquear", em: app)
+        let mensagem = alerta.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Ao desbloquear ' AND label CONTAINS 'vocês podem voltar a se cruzar em vagas, buscas, candidaturas e chamadas. Outros estabelecimentos em que as mesmas pessoas estejam também podem ser desbloqueados. Se você bloqueou por segurança e tem dúvida, mantenha o bloqueio.'")).firstMatch
+        XCTAssertTrue(mensagem.exists, "o texto avisa o que mais pode ser desbloqueado")
+        XCTAssertTrue(alerta.buttons["Desbloquear"].exists)
+        tocar(alerta.buttons["Manter bloqueio"])
+        XCTAssertTrue(app.buttons[Self.idDoBloqueado].waitForExistence(timeout: Espera.aparecer), "o bloqueio continua")
+    }
+
+    func testDepoisDeDesbloquearHaORecadoEOBotaoDeBloquearDeNovo() {
+        let app = abrirListaComOEstabelecimentoBloqueado()
+        pedirDesbloqueio(app)
+        tocar(app.alerts.buttons["confirmar-desbloqueio"].firstMatch)
+        let recado = app.descendants(matching: .any)["recado-desbloqueio"]
+        XCTAssertTrue(recado.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(recado.label.hasSuffix("foi desbloqueado. Confira a lista: outros estabelecimentos podem ter sido desbloqueados junto."), recado.label)
+        XCTAssertTrue(app.descendants(matching: .any)["bloqueios-vazio"].exists, "a lista foi relida")
+        capturar("bloqueio-depois-de-desbloquear", em: app)
+
+        let deNovo = app.buttons["bloquear-de-novo"]
+        XCTAssertTrue(deNovo.label.hasPrefix("Bloquear ") && deNovo.label.hasSuffix(" de novo"), deNovo.label)
+        tocar(deNovo)
+        let alerta = app.alerts.firstMatch
+        XCTAssertTrue(alerta.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(texto(Self.antesDeBloquear, em: alerta).exists, "a mesma confirmação do bloqueio normal")
+        tocar(alerta.buttons["confirmar-bloqueio-de-novo"])
+        XCTAssertTrue(app.buttons[Self.idDoBloqueado].waitForExistence(timeout: Espera.aparecer), "voltou para a lista")
+        XCTAssertFalse(recado.exists)
+    }
+
+    func testBloqueioEDesbloqueioComALetraMaxima() {
+        let app = abrirListaComOEstabelecimentoBloqueado(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        capturar("bloqueio-lista-ax5", em: app)
+        pedirDesbloqueio(app)
+        capturar("bloqueio-antes-de-desbloquear-ax5", em: app)
+        XCTAssertTrue(app.alerts.buttons["Manter bloqueio"].isHittable, "manter o bloqueio fica ao alcance")
+        tocar(app.alerts.buttons["confirmar-desbloqueio"].firstMatch)
+        XCTAssertTrue(app.descendants(matching: .any)["recado-desbloqueio"].waitForExistence(timeout: Espera.aparecer))
+        capturar("bloqueio-depois-de-desbloquear-ax5", em: app)
+        let deNovo = app.buttons["bloquear-de-novo"]
+        trazerParaATela(deNovo, em: app, tentativas: 20)
+        capturar("bloqueio-bloquear-de-novo-ax5", em: app)
+        XCTAssertTrue(deNovo.isHittable)
+        tocar(deNovo)
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: Espera.aparecer))
+        capturar("bloqueio-de-novo-confirmacao-ax5", em: app)
+        tocar(app.alerts.buttons["confirmar-bloqueio-de-novo"])
+        XCTAssertTrue(app.buttons[Self.idDoBloqueado].waitForExistence(timeout: Espera.aparecer))
     }
 
     func testBloqueiosListaEDesbloqueiaPeloPerfil() {
