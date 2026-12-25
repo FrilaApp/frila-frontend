@@ -102,6 +102,14 @@ class ServicoVagas(private val provedorDeCliente: () -> ClienteSupabase) {
     }
 
     /**
+     * `GET /rest/v1/rpc/valores_para_comparar` (0.2.142): a tabela da convenção coletiva, com todas as funções de uma vez.
+     * Sem parâmetro: a função escolhida e o valor digitado não saem do aparelho. Vazia com o recurso `valor_sugerido`
+     * desligado ou a tabela vencida; `401 nao_autenticado` sem sessão.
+     */
+    suspend fun valoresParaComparar(): List<ValorParaCompararDto> =
+        cliente.corpoOuErro(cliente.http.get(cliente.urlRpc("valores_para_comparar")))
+
+    /**
      * `POST /rest/v1/rpc/candidatos_da_vaga` (RF09/RN06/UC04): candidatos pendentes de uma vaga em modo
      * seleção, em ordem de chegada. Vai por POST porque a função do banco é VOLÁTIL (plpgsql sem
      * `STABLE`) e o PostgREST só aceita POST nesse caso; o contrato descreve GET com `vaga_id` na query.
