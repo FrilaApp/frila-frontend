@@ -3,18 +3,19 @@ import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambien
 import { exigirSessao } from "../../servidor/guarda";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { enderecoDeBloquear } from "../../servidor/volta-para-bloquear";
+import { profissionalBloqueio } from "../../textos/profissional-bloqueio";
 import { textos } from "../../textos/pt-BR";
 import { agirNaDenuncia, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../moderacao";
 import type { Route } from "./+types/denunciar";
 
-const t = textos.profissional.moderacao;
+const t = { ...textos.profissional.moderacao, sobreBloquear: profissionalBloqueio.sobreBloquear };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
 /** Sem conseguir ler os turnos, a denúncia abre do mesmo jeito, com o aviso geral. */
-async function turnosNaCasa(api: Api | null, alvo: string): Promise<LeituraDosMarcados> {
+export async function turnosNaCasa(api: Api | null, alvo: string): Promise<LeituraDosMarcados> {
   const leitura = await listarMeusTurnos(api);
   if (leitura.estado !== "ok") return { turnos: [], completa: false };
   return { turnos: turnosDePeCom(leitura.turnos, alvo, (turno, daPraCancelar) => `/turnos/${turno.id}${daPraCancelar ? "#desistir" : ""}`), completa: true };
@@ -34,5 +35,5 @@ export async function action({ context, request }: Route.ActionArgs) {
 
 export default function Denunciar({ loaderData, actionData }: Route.ComponentProps) {
   const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/denunciar", loaderData.alvo) : null;
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={t} bloqueadosEm="/bloqueados" turnosEm="/turnos" voltarPara="/" bloquearEm={bloquearEm} />;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={t} bloqueadosEm="/bloqueados" turnosEm="/turnos" voltarPara="/" bloquearEm={bloquearEm} sobreBloquearNaCaixa />;
 }

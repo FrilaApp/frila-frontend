@@ -111,12 +111,28 @@ describe("telas de denúncia e bloqueio", () => {
     expect(api.POST.mock.calls.map((c) => c[0])).toEqual(["/rpc/bloquear"]);
   });
 
-  it("bloqueados: lista só casas e desbloqueia pelo par", async () => {
+  it("bloqueados: formulário antigo (só com alvo) abre confirmação sem desbloquear; confirmação explícita confere sessão e desbloqueia pelo par e id exato", async () => {
     api.GET.mockResolvedValue(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Casa", criado_em: "x" }, { alvo_tipo: "profissional", alvo_id: TURNO, nome: "P", criado_em: "x" }]));
     expect((await carregarBloqueados(argumentos("https://frilabr.com/app/bloqueados", null))).bloqueios).toEqual([{ alvoId: CASA, nome: "Casa" }]);
+    // Sem intenção explícita de confirmar, um formulário antigo (antes da confirmação, sem JS) só redireciona para confirmar.
+    await expect(desbloquear(argumentos("https://frilabr.com/app/bloqueados", { alvo: CASA }))).rejects.toMatchObject({
+      status: 302,
+      headers: expect.any(Headers),
+    });
+    expect(api.POST).not.toHaveBeenCalled();
+
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Casa", criado_em: "x" }, { alvo_tipo: "profissional", alvo_id: TURNO, nome: "P", criado_em: "x" }]));
     api.POST.mockResolvedValueOnce(ok({ alvo_tipo: "estabelecimento", alvo_id: CASA, criado_em: "x" }));
-    expect(await desbloquear(argumentos("https://frilabr.com/app/bloqueados", { alvo: CASA }))).toEqual({ erro: null });
+    const resposta = await desbloquear(argumentos("https://frilabr.com/app/bloqueados", { alvo: CASA, intencao: "confirmar_desbloqueio" }));
+    expect(resposta).toEqual({
+      acao: "desbloquear",
+      envio: "sucesso",
+      alvoId: CASA,
+      nome: "Casa",
+      marcados: { turnos: [], completa: true },
+    });
     expect(api.POST.mock.calls[0]?.[0]).toBe("/rpc/desbloquear");
+    expect(api.POST.mock.calls[0]?.[1]).toEqual({ body: { alvo_tipo: "estabelecimento", alvo_id: CASA }, signal: expect.any(AbortSignal) });
   });
 
   it("bloqueados: só o código do servidor diz que a conta está suspensa; outro 403 é falha comum", async () => {
