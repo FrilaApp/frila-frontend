@@ -277,6 +277,12 @@ class PublicarVagaViewModel(
         val movido = copy(inicio = inicio, fim = inicio.plus(duracao), agora = relogio())
         // A seleção deixou de caber com o novo início: volta para urgência, que é o que a tela oferece.
         if (movido.modo == ModoDaVaga.SELECAO && !movido.selecaoDisponivel) movido.copy(modo = ModoDaVaga.URGENCIA) else movido
+    }.also { avisarInicioPassado() }
+
+    /** Data que já passou é avisada ao escolher; o publicar e o servidor continuam recusando. */
+    private fun avisarInicioPassado() = _estado.update {
+        if (!it.podeEditar || it.inicio.isAfter(it.agora)) it
+        else it.copy(errosDeCampo = it.errosDeCampo + (CampoPublicacao.INICIO to TextosPublicarVaga.HORARIO_INICIO_CAMPO))
     }
 
     fun editarFim(fim: Instant) = editar(CampoPublicacao.FIM) { copy(fim = fim) }
