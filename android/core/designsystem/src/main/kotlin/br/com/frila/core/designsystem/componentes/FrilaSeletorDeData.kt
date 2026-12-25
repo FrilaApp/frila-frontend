@@ -15,7 +15,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +35,7 @@ private val LOCALE_PT_BR: Locale = Locale.forLanguageTag("pt-BR")
  *
  * - Mantém o seletor em `pt-BR` localmente (via `LocalConfiguration` e `LocalContext` do conteúdo),
  *   mesmo quando o aparelho está em outro idioma, sem alterar o idioma global do app.
+ * - No modo digitado, o campo é o [DigitacaoDeData] (dd/mm/aaaa): data que não existe é recusada, não ajustada.
  * - Com `fontScale >= 1.5f` (ex.: 200%), abre em [DisplayMode.Input] porque a barra interna de
  *   meses do Material 3 não cabe nos 360 dp do diálogo em fonte muito grande; o alternador para o
  *   calendário continua disponível (`showModeToggle = true`).
@@ -68,13 +73,26 @@ fun FrilaSeletorDeDataDialog(
             selectableDates = datasSelecionaveis,
         )
         val formatador = remember { DatePickerDefaults.dateFormatter() }
+        // Modo digitado: `null` quer dizer "mostre a data já escolhida"; depois de digitar, vale o que está no campo.
+        var digitado by rememberSaveable { mutableStateOf<String?>(null) }
+        var tentouConfirmar by rememberSaveable { mutableStateOf(false) }
+        val digitos = digitado ?: digitosDaData(estado.selectedDateMillis)
+        val avaliada = avaliarDataDigitada(digitos, estado.yearRange, datasSelecionaveis)
         DatePickerDialog(
             onDismissRequest = aoFechar,
             confirmButton = {
                 TextButton(
                     onClick = {
-                        estado.selectedDateMillis?.let(aoConfirmar)
-                        aoFechar()
+                        if (estado.displayMode != DisplayMode.Input) {
+                            estado.selectedDateMillis?.let(aoConfirmar)
+                            aoFechar()
+                        } else if (avaliada.utcMs != null) {
+                            aoConfirmar(avaliada.utcMs)
+                            aoFechar()
+                        } else {
+                            // Recusada: o diálogo fica aberto e diz o motivo.
+                            tentouConfirmar = true
+                        }
                     },
                 ) { Text(textoDeConfirmar) }
             },
@@ -84,28 +102,49 @@ fun FrilaSeletorDeDataDialog(
                 LocalConfiguration provides configPtBr,
                 LocalContext provides contextoPtBr,
             ) {
-                DatePicker(
-                    state = estado,
-                    dateFormatter = formatador,
-                    title = if (titulo != null) {
-                        { Text(titulo, modifier = Modifier.padding(FrilaEspacamento.bloco)) }
-                    } else {
-                        {
-                            DatePickerDefaults.DatePickerTitle(
-                                displayMode = estado.displayMode,
-                                modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp),
-                            )
-                        }
-                    },
-                    headline = {
-                        CabecalhoDaDataQuebrandoLinha(
-                            dataSelecionadaUtcMs = estado.selectedDateMillis,
-                            modo = estado.displayMode,
-                            formatador = formatador,
-                            modifier = Modifier.padding(start = FrilaEspacamento.bloco, end = FrilaEspacamento.item, bottom = 12.dp),
-                        )
-                    },
-                )
+                val cabecalho = @Composable {
+                    CabecalhoDaDataQuebrandoLinha(
+                        dataSelecionadaUtcMs = estado.selectedDateMillis,
+                        modo = estado.displayMode,
+                        formatador = formatador,
+                        modifier = Modifier.padding(start = FrilaEspacamento.bloco, end = FrilaEspacamento.item, bottom = 12.dp),
+                    )
+                }
+                if (estado.displayMode == DisplayMode.Input) {
+                    DigitacaoDeData(
+                        titulo = titulo ?: "Selecionar data",
+                        digitos = digitos,
+                        recusa = avaliada.recusa?.takeIf { tentouConfirmar || digitos.length == 8 },
+                        aoDigitar = {
+                            digitado = it
+                            val nova = avaliarDataDigitada(it, estado.yearRange, datasSelecionaveis).utcMs
+                            estado.selectedDateMillis = nova
+                            if (nova != null) estado.displayedMonthMillis = nova
+                        },
+                        aoIrParaOCalendario = {
+                            digitado = null
+                            tentouConfirmar = false
+                            estado.displayMode = DisplayMode.Picker
+                        },
+                        cabecalho = cabecalho,
+                    )
+                } else {
+                    DatePicker(
+                        state = estado,
+                        dateFormatter = formatador,
+                        title = if (titulo != null) {
+                            { Text(titulo, modifier = Modifier.padding(FrilaEspacamento.bloco)) }
+                        } else {
+                            {
+                                DatePickerDefaults.DatePickerTitle(
+                                    displayMode = estado.displayMode,
+                                    modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp),
+                                )
+                            }
+                        },
+                        headline = cabecalho,
+                    )
+                }
             }
         }
     }
