@@ -27,6 +27,7 @@ fun TelaAberturaDeVaga(
     modifier: Modifier = Modifier,
     /** O texto do botão da vaga indisponível; `null` é o padrão ("Ver outras vagas perto de você"). */
     rotuloDoVoltar: String? = null,
+    aoAbrirMeuTurno: (String) -> Unit = {},
     vagaAberta: @Composable (VagaDto) -> Unit,
 ) {
     val estado by viewModel.estado.collectAsState()
@@ -37,11 +38,12 @@ fun TelaAberturaDeVaga(
         aoVoltarParaFeed = aoVoltarParaFeed,
         modifier = modifier,
         rotuloDoVoltar = rotuloDoVoltar,
+        aoAbrirMeuTurno = aoAbrirMeuTurno,
         vagaAberta = vagaAberta,
     )
 }
 
-/** Os quatro momentos de abrir a vaga pelo id: carregando, falha com "Tentar de novo", vaga indisponível e a vaga aberta. */
+/** Os momentos de abrir a vaga pelo id: carregando, falha com "Tentar de novo", turno confirmado, vaga indisponível e vaga aberta. */
 @Composable
 fun ConteudoAberturaDeVaga(
     estado: EstadoAberturaDeVaga,
@@ -49,6 +51,7 @@ fun ConteudoAberturaDeVaga(
     aoVoltarParaFeed: () -> Unit,
     modifier: Modifier = Modifier,
     rotuloDoVoltar: String? = null,
+    aoAbrirMeuTurno: (String) -> Unit = {},
     vagaAberta: @Composable (VagaDto) -> Unit,
 ) {
     when (estado) {
@@ -81,6 +84,15 @@ fun ConteudoAberturaDeVaga(
             candidaturaExpirada = estado.candidaturaExpirada,
             rotuloBotaoVoltar = rotuloDoVoltar,
         )
+        is EstadoAberturaDeVaga.TurnoConfirmado -> {
+            LaunchedEffect(estado.turnoId) { aoAbrirMeuTurno(estado.turnoId) }
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(FrilaTema.cores.fundo),
+                contentAlignment = Alignment.TopCenter,
+            ) { EstadoCarregando(modifier = Modifier.semantics { contentDescription = TextosAberturaDeVaga.CARREGANDO }) }
+        }
         is EstadoAberturaDeVaga.Aberta -> vagaAberta(estado.vaga)
     }
 }

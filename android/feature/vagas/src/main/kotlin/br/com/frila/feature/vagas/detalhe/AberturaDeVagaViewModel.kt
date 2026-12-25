@@ -59,6 +59,9 @@ sealed interface EstadoAberturaDeVaga {
         val candidaturaExpirada: Boolean = false,
     ) : EstadoAberturaDeVaga
 
+    /** O profissional já está confirmado nesta vaga (seleção, urgência ou chamada direta): abre direto o turno. */
+    data class TurnoConfirmado(val turnoId: String) : EstadoAberturaDeVaga
+
     data class Falha(val mensagem: String, val podeTentarDeNovo: Boolean) : EstadoAberturaDeVaga
 }
 
@@ -76,6 +79,7 @@ class AberturaDeVagaViewModel(
     val vagaId: String,
     private val buscarDetalhe: suspend (vagaId: String) -> VagaDto,
     private val buscarMinhasCandidaturas: (suspend () -> List<CandidaturaDto>)? = null,
+    private val buscarTurnoConfirmado: (suspend (vagaId: String) -> String?)? = null,
     escopo: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -98,9 +102,26 @@ class AberturaDeVagaViewModel(
             } catch (erro: Exception) {
                 falhaDe(erro)
             }
-            // A candidatura entra antes de a tela sair do "carregando": assim ela não mostra "Vaga preenchida" e troca de texto.
-            _estado.value = if (lido is EstadoAberturaDeVaga.Indisponivel) comACandidaturaDaConta(lido) else lido
+            // A conferência do turno e da candidatura entra antes de a tela sair do "carregando": assim quem foi escolhido vai
+            // direto ao turno sem piscar "Vaga preenchida", e quem foi recusado vê a recusa.
+            _estado.value = if (lido is EstadoAberturaDeVaga.Indisponivel) {
+                turnoConfirmadoDaConta() ?: comACandidaturaDaConta(lido)
+            } else {
+                lido
+            }
         }.also { leitura = it }
+    }
+
+    private suspend fun turnoConfirmadoDaConta(): EstadoAberturaDeVaga.TurnoConfirmado? {
+        val buscar = buscarTurnoConfirmado ?: return null
+        val turnoId = try {
+            buscar(vagaId)
+        } catch (erro: CancellationException) {
+            throw erro
+        } catch (_: Exception) {
+            null
+        }
+        return turnoId?.takeIf { it.isNotBlank() }?.let(EstadoAberturaDeVaga::TurnoConfirmado)
     }
 
     /** A recusada e a expirada mudam o texto; as outras (pendente, aceita, retirada), a leitura que falha e a conta sem candidatura não. */

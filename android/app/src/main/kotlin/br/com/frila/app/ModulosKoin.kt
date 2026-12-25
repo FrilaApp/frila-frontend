@@ -942,8 +942,14 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     /** L2-4: a vaga aberta pelo id (`detalhe_vaga`); as candidaturas da conta e a retirada de uma (`aoRetirar` avisa a lista). */
     viewModel { (vagaId: String) ->
         val vagas = get<ServicoVagas>()
-        // xdvUylw7: com a vaga indisponível, a candidatura recusada ou expirada da conta muda o texto (avisos de recusa e de seleção).
-        AberturaDeVagaViewModel(vagaId = vagaId, buscarDetalhe = vagas::detalheVaga, buscarMinhasCandidaturas = { vagas.minhasCandidaturas() })
+        val turnos = get<ServicoTurnos>()
+        // xdvUylw7 + oOHEhZjh: com a vaga indisponível, quem tem turno confirmado vai direto ao turno; senão a candidatura recusada ou expirada muda o texto.
+        AberturaDeVagaViewModel(
+            vagaId = vagaId,
+            buscarDetalhe = vagas::detalheVaga,
+            buscarMinhasCandidaturas = { vagas.minhasCandidaturas() },
+            buscarTurnoConfirmado = turnos::turnoConfirmadoNaVaga,
+        )
     }
     viewModel {
         val vagas = get<ServicoVagas>()

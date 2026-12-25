@@ -1129,6 +1129,11 @@ fun AppNavegacao(
                                 }
                             },
                             rotuloDoVoltar = TextosVagaIndisponivel.BOTAO_VER_MINHAS_CANDIDATURAS.takeIf { daAbaCandidaturas },
+                            aoAbrirMeuTurno = { turnoId ->
+                                navController.navigate(Rotas.turnoAviso(turnoId)) {
+                                    popUpTo(entrada.id) { inclusive = true }
+                                }
+                            },
                         ) { detalhe ->
                             // I1PonzKJ: vaga de estabelecimento que o profissional bloqueou nesta sessão não abre (iOS: `naoEncontradaView`);
                             // a leitura é estado, então bloquear com o detalhe aberto também o troca.
