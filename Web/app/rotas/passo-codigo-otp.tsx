@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Form } from "react-router";
 
+import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
+
+export { digitoSobrando, normalizarCodigoOtp };
+
 export const ESPERA_REENVIO_PADRAO_SEGUNDOS = 60;
 export const LIMITE_REENVIOS_OTP = 3;
 
@@ -56,15 +60,6 @@ const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-s
 const classeDoBotao =
   "min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoLink = "min-h-11 font-semibold underline underline-offset-4 disabled:opacity-50";
-
-export function normalizarCodigoOtp(valor: string): string {
-  return valor.replace(/\D/g, "").slice(0, 6);
-}
-
-/** Com os 6 números no campo, mais um dígito no meio empurraria o último para fora. Trocar um trecho selecionado pode. */
-export function digitoSobrando(campo: Pick<HTMLInputElement, "value" | "selectionStart" | "selectionEnd">, digitado: string): boolean {
-  return /^\d$/.test(digitado) && campo.selectionStart === campo.selectionEnd && campo.value.replace(/\D/g, "").length >= 6;
-}
 
 export function podeConfirmarCodigoOtp(
   codigo: string,
