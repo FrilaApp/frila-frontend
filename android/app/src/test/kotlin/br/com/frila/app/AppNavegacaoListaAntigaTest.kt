@@ -109,14 +109,14 @@ class AppNavegacaoListaAntigaTest {
     @Test
     fun `quem ja foi confirmado cai no turno confirmado, e voltar nao diz que a vaga foi de outra pessoa`() {
         abrirPelaLista(vagaDoServidor(VAGA_ID, estado = "preenchida", posicoesAbertas = 0), temTurno = true)
-        rule.waitUntil(5_000) { nav.currentBackStackEntry?.destination?.route == Rotas.TURNO_CONFIRMADO && aparece("Turno confirmado!") }
+        rule.waitUntil(5_000) { aparece("Turno confirmado!") && nav.currentBackStackEntry?.destination?.route == Rotas.TURNO_CONFIRMADO }
         assertEquals("o endereço do detalhe, e não o da lista", true, aparece("CLS 405 Bloco C"))
 
         // A lista se atualiza sozinha e a vaga cheia sai dela, com a pessoa ainda no turno confirmado.
         naLista = false
         rule.runOnIdle { estadoDoFeed.value = EstadoFeed(status = StatusFeed.SUCESSO, emCache = true) }
         rule.runOnIdle { nav.popBackStack() }
-        rule.waitUntil(5_000) { nav.currentBackStackEntry?.destination?.route == Rotas.DETALHE && aparece("Turno confirmado!") }
+        rule.waitUntil(5_000) { aparece("Turno confirmado!") && nav.currentBackStackEntry?.destination?.route == Rotas.DETALHE }
 
         assertEquals(false, aparece("não está mais disponível"))
         assertEquals(false, aparece("Vaga preenchida"))
