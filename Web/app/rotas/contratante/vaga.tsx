@@ -402,7 +402,7 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
           {ta.repetirTitulo}
         </h2>
         <p className="text-tinta-suave">{ta.repetirAjuda}</p>
-        <Form method="post" className="flex flex-col gap-3">
+        <Form method="post" className="flex flex-col gap-3" noValidate>
           <input type="hidden" name="intencao" value="repetir" />
           <input type="hidden" name="casa" value={casaId} />
           <input type="hidden" name="chave" value={chaveDe("repetir")} />

@@ -1,6 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createRoutesStub } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { action, loader } from "../app/rotas/contratante/vaga";
+import VagaDaCasa, { action, loader } from "../app/rotas/contratante/vaga";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, ok, recusa, redirecionamento } from "./contratante-apoio";
 
@@ -136,5 +139,25 @@ describe("vaga da casa: republicar (limite de 60 dias)", () => {
       onde: "repetir",
       chave: CHAVE,
     });
+  });
+
+  it("formulário de republicar tem noValidate, min/max e mostra a frase de 60 dias no erro", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-26T01:30:00.000Z")); // 2026-12-25 22:30 em Brasília -> dia 60 = 2027-02-23
+    api.GET.mockImplementation(async (caminho: string) => {
+      if (caminho === "/rpc/meus_estabelecimentos") return ok([{ id: CASA, nome: "Bar Sintético", papel: "administrador" }]);
+      if (caminho === "/rpc/painel_estabelecimento") return ok(painelCom("urgencia", "encerrada"));
+      if (caminho === "/rpc/vagas_chamadas_da_casa") return ok([]);
+      return recusa(500);
+    });
+    const dados = await loader(comVaga(argumentos(`/painel/vagas/${VAGA}?casa=${CASA}`)));
+    const actionData = { erro: "Escolha uma data em até 60 dias.", onde: "repetir" as const, chave: CHAVE };
+    const Stub = createRoutesStub([{ path: `/painel/vagas/${VAGA}`, Component: () => createElement(VagaDaCasa, { loaderData: dados, actionData } as never) }]);
+    const html = renderToStaticMarkup(createElement(Stub, { initialEntries: [`/painel/vagas/${VAGA}?casa=${CASA}`] }));
+
+    expect(html).toMatch(/<form[^>]*novalidate[^>]*><input type="hidden" name="intencao" value="repetir"/i);
+    expect(html).toContain('min="2026-12-25"');
+    expect(html).toContain('max="2027-02-23"');
+    expect(html).toContain("Escolha uma data em até 60 dias.");
   });
 });
