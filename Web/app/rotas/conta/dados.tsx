@@ -14,8 +14,7 @@ import { PRIVACIDADE, SUPORTE, TERMOS } from "../../paginas-publicas";
 import { cabecalhosDaContaExcluida, excluirContaDaSessao } from "../../servidor/conta/dados";
 import { assinar, confere } from "../../servidor/conta/prova";
 import { lerMinhaConta } from "../../servidor/conta";
-import { appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../servidor/deste-ambiente";
-import * as desteAmbiente from "../../servidor/deste-ambiente";
+import { apiDoUsuario, appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { cookieDoAparelho } from "../../servidor/push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro } from "../../servidor/sessao";
@@ -40,13 +39,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const servicesId = appleServicesId();
   // Pedido em aberto ao chegar aqui (botão Voltar, tela de erro da Apple, outra aba): ele morre agora. O aviso vai no
   // endereço, e só para quem fez o pedido.
-  const lerApi = Object.keys(desteAmbiente).includes("apiDoUsuario")
-    ? (desteAmbiente as { apiDoUsuario: typeof import("../../servidor/deste-ambiente").apiDoUsuario }).apiDoUsuario
-    : null;
   const [daSessao, comApple, conta] = await Promise.all([
     servicesId && temPedidoDaExclusao(request) ? stateDoPedido(request, sessao) : Promise.resolve(null),
     servicesId ? authDesteAmbiente()?.temIdentidadeApple(sessao.acesso) : Promise.resolve(false),
-    lerApi ? lerMinhaConta(lerApi(sessao)) : Promise.resolve(null),
+    lerMinhaConta(apiDoUsuario(sessao)).catch(() => null),
   ]);
   if (servicesId && temPedidoDaExclusao(request)) {
     throw redirect(daSessao !== null ? "/conta?apple=falhou#excluir" : "/conta", { headers: apagarPedidoDaExclusao(request, new Headers()) });

@@ -82,7 +82,7 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
   appleEntrarLigado: () => false,
   emailsDeDemonstracao: () => new Set(["demo@frila.test"]),
   googleLigadoNesteAmbiente: () => false,
-  apiDoUsuario: () => ({}),
+  apiDoUsuario: () => null,
   funcoesDoUsuario: () => ({}),
   lerEsperaOtpDiretoDesteAmbiente: () => aberturaMock.lerEsperaOtpDiretoDesteAmbiente(),
 }));

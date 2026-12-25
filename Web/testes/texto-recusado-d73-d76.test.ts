@@ -16,6 +16,7 @@ import CadastroDoProfissional, { action as agirNoCadastro } from "../app/rotas/p
 import DenunciarACasa, { action as enviarDenuncia } from "../app/rotas/profissional/denunciar";
 import Perfil, { action as agirNoPerfil } from "../app/rotas/profissional/perfil";
 import TurnoDoProfissional, { action as agirNoTurno } from "../app/rotas/profissional/turno";
+import PublicarEscala, { action as agirNaEscala } from "../app/rotas/contratante/publicar-escala";
 import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "../app/textos/texto-recusado";
 import { CASA, GARCOM, ok, recusa } from "./contratante-apoio";
 import { criarJanela, No } from "./dom-minimo";
@@ -231,6 +232,64 @@ describe("PR 2 (a): frase única, preservação no campo, foco e turno", () => {
     const focado = focados.at(-1) as unknown as { name?: string; getAttribute(k: string): string | null } | undefined;
     expect(focado?.name ?? focado?.getAttribute("name")).toBe(`pacote:${GARCOM}`);
   });
+
+  it("publicar escala (/painel/escala): nome do evento (3-100 usa 'publicado', tamanho errado mantém tamanho) e traje/observações/responsável das vagas mantêm valor e focam no campo", async () => {
+    const baseEscala = {
+      casa: CASA, chave: CHAVE, itens: "2", nome: "Evento Pix 6199", data: "2099-12-20", intencao: "publicar",
+      "vagas.0.funcao_id": GARCOM, "vagas.0.dia": "2099-12-20", "vagas.0.inicio": "18:00", "vagas.0.fim": "23:00",
+      "vagas.0.valor": "180", "vagas.0.posicoes": "1", "vagas.0.modo": "urgencia", "vagas.0.responsavel_local": "Ana",
+      "vagas.0.traje": "Zap 9999", "vagas.0.observacoes": "Pix 11999",
+      "vagas.1.funcao_id": GARCOM, "vagas.1.dia": "2099-12-20", "vagas.1.inicio": "18:00", "vagas.1.fim": "23:00",
+      "vagas.1.valor": "180", "vagas.1.posicoes": "1", "vagas.1.modo": "urgencia", "vagas.1.responsavel_local": "Fale 61999",
+      "vagas.1.traje": "Social", "vagas.1.observacoes": "Ok",
+    };
+    const loaderEscala = { casa: { id: CASA, nome: "Bar", endereco: "Rua 1", regiao: "Plano" }, grupos: [{ categoria: "Salão", funcoes: [{ id: GARCOM, nome: "Garçom" }] }], chave: CHAVE };
+
+    // 1) Nome do evento com tamanho válido (3 a 100) recusado -> frase única de publicado, valor preservado, foco em name="nome".
+    api.GET.mockResolvedValueOnce(ok({ id: CASA, nome: "Bar", endereco: "Rua 1", regiao_administrativa: "Plano Piloto", ponto: { latitude: -15.8, longitude: -47.9 }, cnpj: null, tipo: "bar", telefone: "61" }));
+    api.POST.mockResolvedValueOnce(recusa(422, "campo_invalido", "evento.nome"));
+    const acaoNome = await agirNaEscala(args("/painel/escala", baseEscala));
+    if (acaoNome.publicada !== undefined) throw new Error("não devia publicar");
+    expect(acaoNome.erros.evento).toEqual({ nome: TEXTO_RECUSADO_PUBLICAR });
+    expect(acaoNome.valores.nome).toBe("Evento Pix 6199");
+
+    const mNome = await montarComFoco(PublicarEscala, loaderEscala);
+    await mNome.responder(acaoNome);
+    expect(mNome.corpo.textContent).toContain(TEXTO_RECUSADO_PUBLICAR);
+    const fNome = mNome.focados.at(-1) as unknown as { name?: string; getAttribute(k: string): string | null } | undefined;
+    expect(fNome?.name ?? fNome?.getAttribute("name")).toBe("nome");
+    desmontar();
+
+    // 2) Nome com tamanho errado (< 3 ou > 100) mantém a frase do tamanho ("de 3 a 100 letras").
+    api.GET.mockResolvedValueOnce(ok({ id: CASA, nome: "Bar", endereco: "Rua 1", regiao_administrativa: "Plano Piloto", ponto: { latitude: -15.8, longitude: -47.9 }, cnpj: null, tipo: "bar", telefone: "61" }));
+    api.POST.mockResolvedValueOnce(recusa(422, "campo_invalido", "evento.nome"));
+    const acaoCurto = await agirNaEscala(args("/painel/escala", { ...baseEscala, nome: "Oi" }));
+    if (acaoCurto.publicada !== undefined) throw new Error("não devia publicar");
+    expect(acaoCurto.erros.evento).toEqual({ nome: "Dê um nome ao evento, de 3 a 100 letras." });
+    expect(acaoCurto.valores.nome).toBe("Oi");
+
+    // 3) Cada vaga da escala: traje, observações e responsável recusados usam frase única de publicado, mantêm valor e focam no campo da vaga certa.
+    for (const [detalhe, indice, campo] of [
+      ["vagas[0].traje", 0, "traje"],
+      ["vagas[0].observacoes", 0, "observacoes"],
+      ["vagas[1].responsavel_local", 1, "responsavel_local"],
+    ] as const) {
+      api.GET.mockResolvedValueOnce(ok({ id: CASA, nome: "Bar", endereco: "Rua 1", regiao_administrativa: "Plano Piloto", ponto: { latitude: -15.8, longitude: -47.9 }, cnpj: null, tipo: "bar", telefone: "61" }));
+      api.POST.mockResolvedValueOnce(recusa(422, "campo_invalido", detalhe));
+      const acaoItem = await agirNaEscala(args("/painel/escala", baseEscala));
+      if (acaoItem.publicada !== undefined) throw new Error("não devia publicar");
+      expect(acaoItem.erros.itens[indice]?.[campo]).toBe(TEXTO_RECUSADO_PUBLICAR);
+      const esperado = baseEscala[`vagas.${indice}.${campo}`];
+      expect(acaoItem.valores.itens[indice]?.[campo]).toBe(esperado);
+
+      const mItem = await montarComFoco(PublicarEscala, loaderEscala);
+      await mItem.responder(acaoItem);
+      expect(mItem.corpo.textContent).toContain(TEXTO_RECUSADO_PUBLICAR);
+      const fItem = mItem.focados.at(-1) as unknown as { name?: string; getAttribute(k: string): string | null } | undefined;
+      expect(fItem?.name ?? fItem?.getAttribute("name")).toBe(`vagas.${indice}.${campo}`);
+      desmontar();
+    }
+  });
 });
 
 describe("PR 2 (b) D73: prazo_resposta_ate da denúncia", () => {
@@ -271,6 +330,12 @@ describe("PR 2 (c) D76: foco na confirmação ao abrir desbloqueio e link na con
     expect(dadosCasa.ehProfissional).toBe(false);
     const htmlCasa = renderToStaticMarkup(createElement(createRoutesStub([{ path: "*", Component: () => createElement(MinhaConta as never, { loaderData: dadosCasa } as never) }])));
     expect(htmlCasa).not.toContain("/bloqueados");
+
+    api.GET.mockRejectedValueOnce(new Error("rede"));
+    const dadosFalha = await carregarConta(args("/conta"));
+    expect(dadosFalha.ehProfissional).toBe(false);
+    const htmlFalha = renderToStaticMarkup(createElement(createRoutesStub([{ path: "*", Component: () => createElement(MinhaConta as never, { loaderData: dadosFalha } as never) }])));
+    expect(htmlFalha).not.toContain("/bloqueados");
 
     const htmlInicio = renderToStaticMarkup(createElement(createRoutesStub([{
       path: "*",

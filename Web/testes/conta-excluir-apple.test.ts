@@ -28,6 +28,7 @@ const mundo = vi.hoisted(() => ({
 }));
 vi.mock("cloudflare:workers", () => ({ env: { WEB_LIGADA: "1" } }));
 vi.mock("../app/servidor/deste-ambiente", () => ({
+  apiDoUsuario: () => null,
   appleServicesId: () => mundo.servicesId,
   authDesteAmbiente: () => ({ temIdentidadeApple: mundo.identidade, conferir: mundo.conferir, revogarDispositivos: mundo.revogar, encerrar: async () => ({ ok: true }) }),
   funcoesDoUsuario: () => mundo.funcoes,
