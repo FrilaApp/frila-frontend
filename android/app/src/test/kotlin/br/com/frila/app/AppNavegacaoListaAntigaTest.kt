@@ -55,6 +55,8 @@ class AppNavegacaoListaAntigaTest {
     private val monitor = MonitorDeConectividadeFalso()
     private val estadoDoFeed = MutableStateFlow(EstadoFeed(status = StatusFeed.SUCESSO))
     @Volatile private var naLista = true
+    @Volatile private var enderecoPublicoNaLista = false
+    @Volatile private var posicoesNaLista = 1
     @Volatile private var semRede = false
     private val sessao = mockk<ArmazenamentoDeSessao>(relaxed = true) {
         every { estaAutenticado() } returns false
@@ -65,7 +67,11 @@ class AppNavegacaoListaAntigaTest {
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         val feed = mockk<FeedVagasViewModel>(relaxed = true) {
             every { estado } returns estadoDoFeed
-            every { encontrarVagaPorId(VAGA_ID) } answers { vagaDaLista(VAGA_ID).takeIf { naLista } }
+            every { encontrarVagaPorId(VAGA_ID) } answers {
+                vagaDaLista(VAGA_ID)
+                    .copy(posicoesAbertas = posicoesNaLista, enderecoLiberado = enderecoPublicoNaLista.takeIf { it })
+                    .takeIf { naLista }
+            }
         }
         val json = ClienteSupabase.jsonFrila.encodeToString(VagaDto.serializer(), detalhe)
         val servico = ServicoVagas(
@@ -120,6 +126,18 @@ class AppNavegacaoListaAntigaTest {
 
         assertEquals(false, aparece("não está mais disponível"))
         assertEquals(false, aparece("Vaga preenchida"))
+    }
+
+    @Test
+    fun `vaga imediata de duas posicoes com endereco publico e um turno ja confirmado cai no turno confirmado`() {
+        enderecoPublicoNaLista = true
+        posicoesNaLista = 2
+        abrirPelaLista(
+            vagaDoServidor(VAGA_ID, estado = "publicada", posicoesAbertas = 1).copy(modo = "urgencia", enderecoLiberado = true),
+            temTurno = true,
+        )
+        rule.waitUntil(5_000) { aparece("Turno confirmado!") && nav.currentBackStackEntry?.destination?.route == Rotas.TURNO_CONFIRMADO }
+        assertEquals(false, aparece("Se aceitar, o turno é seu."))
     }
 
     @Test

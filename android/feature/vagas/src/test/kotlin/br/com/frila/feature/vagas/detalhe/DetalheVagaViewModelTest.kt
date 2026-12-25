@@ -14,6 +14,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.net.UnknownHostException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -998,18 +999,119 @@ class DetalheVagaViewModelTest {
     }
 
     @Test
-    fun `vaga ainda com lugar aberto so confere o turno quando o endereco foi liberado depois da lista`() {
-        val conferiu = java.util.concurrent.atomic.AtomicInteger(0)
-        val aberta = vagaDoServidor(posicoesAbertas = 1).copy(enderecoLiberado = true)
-        val comum = viewModelDeListaAntiga(detalhe = aberta) { conferiu.incrementAndGet(); true }
-        esperarALeitura(comum) { it.detalhe != null }
-        assertEquals(0, conferiu.get(), "a abertura comum segue com uma leitura só")
-        assertEquals(StatusCandidatura.NENHUMA, comum.estado.value.statusCandidatura)
+    fun `vaga ainda com lugar aberto e endereco ja publico tambem confere o turno sem atrasar quem so olha`() {
+        // Mudança de expectativa: o sinal "endereço liberado" não equivale a "confirmado" (casa com CNPJ já tem endereço público, e uma
+        // vaga imediata de 2+ posições com 1 já confirmada para a pessoa segue aberta com posição livre). A consulta roda em paralelo e não
+        // trava a exibição do detalhe quando demora ou falha por rede.
+        val detalheAberto = vagaDoServidor(posicoesAbertas = 1).copy(modo = "urgencia", enderecoLiberado = true)
+        val daListaComEnderecoPublico = vagaDe("urgencia").copy(posicoesAbertas = 2, enderecoLiberado = true)
 
-        val liberada = viewModelDeListaAntiga(vagaDe("urgencia").copy(enderecoLiberado = false), aberta) { conferiu.incrementAndGet(); true }
-        esperarALeitura(liberada) { it.detalhe != null }
-        assertEquals(1, conferiu.get())
-        assertEquals(StatusCandidatura.CONFIRMADA, liberada.estado.value.statusCandidatura)
+        val comTurno = viewModelDeListaAntiga(daListaComEnderecoPublico, detalheAberto) { true }
+        esperarALeitura(comTurno) { it.statusCandidatura == StatusCandidatura.CONFIRMADA }
+        assertEquals(true, comTurno.consumirNavegacaoParaConfirmada())
+
+        val semTurno = viewModelDeListaAntiga(daListaComEnderecoPublico, detalheAberto) { false }
+        esperarALeitura(semTurno) { it.detalhe != null }
+        runBlocking { kotlinx.coroutines.delay(100) }
+        assertEquals(StatusCandidatura.NENHUMA, semTurno.estado.value.statusCandidatura)
+        assertEquals(false, semTurno.estado.value.navegarParaConfirmada)
+
+        // Consulta lenta ou sem internet na vaga aberta não trava o detalhe nem afirma confirmação.
+        val travaTurno = CompletableDeferred<Boolean>()
+        val consultaLenta = viewModelDeListaAntiga(daListaComEnderecoPublico, detalheAberto) { travaTurno.await() }
+        esperarALeitura(consultaLenta) { it.detalhe != null }
+        assertEquals(StatusCandidatura.NENHUMA, consultaLenta.estado.value.statusCandidatura)
+        travaTurno.complete(false)
+
+        val semRedeNoTurno = viewModelDeListaAntiga(daListaComEnderecoPublico, detalheAberto) { throw java.io.IOException("sem rede") }
+        esperarALeitura(semRedeNoTurno) { it.detalhe != null }
+        runBlocking { kotlinx.coroutines.delay(100) }
+        assertEquals(StatusCandidatura.NENHUMA, semRedeNoTurno.estado.value.statusCandidatura)
+        assertEquals(false, semRedeNoTurno.estado.value.navegarParaConfirmada)
+    }
+
+    @Test
+    fun `se a consulta confirma o turno enquanto o envio esta em voo e o envio falha, resolve para turno confirmado com uma navegacao so`() {
+        val soltarDetalhe = CompletableDeferred<Unit>()
+        val soltarEnvio = CompletableDeferred<Unit>()
+        val detalhePreenchido = ClienteSupabase.jsonFrila.encodeToString(
+            br.com.frila.core.rede.VagaDto.serializer(),
+            vagaDoServidor(estado = "preenchida", posicoesAbertas = 0),
+        )
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("/rpc/candidatar")) {
+                soltarEnvio.await()
+                respond("""{"code":"posicao_ja_preenchida","message":"x"}""", HttpStatusCode.Conflict, cabecalhoJson)
+            } else {
+                soltarDetalhe.await()
+                respond(detalhePreenchido, HttpStatusCode.OK, cabecalhoJson)
+            }
+        }
+        val conferiuTurno = java.util.concurrent.atomic.AtomicBoolean(false)
+        val vm = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine)),
+            escopo = CoroutineScope(Dispatchers.Default),
+            temTurnoNaVaga = { conferiuTurno.set(true); true },
+        )
+
+        val envio = vm.candidatar()
+        esperarALeitura(vm) { it.statusCandidatura == StatusCandidatura.ENVIANDO }
+        soltarDetalhe.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null && conferiuTurno.get() }
+        runBlocking { kotlinx.coroutines.delay(50) }
+        assertEquals(StatusCandidatura.ENVIANDO, vm.estado.value.statusCandidatura)
+        assertEquals(false, vm.estado.value.navegarParaConfirmada)
+
+        soltarEnvio.complete(Unit)
+        runBlocking { envio.join() }
+
+        val estado = vm.estado.value
+        assertEquals(StatusCandidatura.CONFIRMADA, estado.statusCandidatura)
+        assertEquals(false, estado.ehVagaPreenchida)
+        assertNull(estado.mensagem)
+        assertEquals(true, vm.consumirNavegacaoParaConfirmada())
+        assertEquals(false, vm.consumirNavegacaoParaConfirmada(), "uma navegação só")
+    }
+
+    @Test
+    fun `se a consulta confirma o turno enquanto o envio esta em voo e o envio confirma, navega uma vez so`() {
+        val soltarDetalhe = CompletableDeferred<Unit>()
+        val soltarEnvio = CompletableDeferred<Unit>()
+        val detalheAberto = ClienteSupabase.jsonFrila.encodeToString(
+            br.com.frila.core.rede.VagaDto.serializer(),
+            vagaDoServidor(estado = "publicada", posicoesAbertas = 1).copy(modo = "urgencia"),
+        )
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("/rpc/candidatar")) {
+                soltarEnvio.await()
+                respond("""{"estado":"confirmada","candidatura_id":"c1","posicao_id":"p1","turno_id":"t1","contato":null}""", HttpStatusCode.OK, cabecalhoJson)
+            } else {
+                soltarDetalhe.await()
+                respond(detalheAberto, HttpStatusCode.OK, cabecalhoJson)
+            }
+        }
+        val conferiuTurno = java.util.concurrent.atomic.AtomicBoolean(false)
+        val vm = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            ServicoVagas(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine)),
+            escopo = CoroutineScope(Dispatchers.Default),
+            temTurnoNaVaga = { conferiuTurno.set(true); true },
+        )
+
+        val envio = vm.candidatar()
+        esperarALeitura(vm) { it.statusCandidatura == StatusCandidatura.ENVIANDO }
+        soltarDetalhe.complete(Unit)
+        esperarALeitura(vm) { it.detalhe != null && conferiuTurno.get() }
+        runBlocking { kotlinx.coroutines.delay(50) }
+        assertEquals(false, vm.estado.value.navegarParaConfirmada)
+
+        soltarEnvio.complete(Unit)
+        runBlocking { envio.join() }
+
+        assertEquals(StatusCandidatura.CONFIRMADA, vm.estado.value.statusCandidatura)
+        assertEquals(true, vm.consumirNavegacaoParaConfirmada())
+        assertEquals(false, vm.consumirNavegacaoParaConfirmada())
     }
 
     @Test

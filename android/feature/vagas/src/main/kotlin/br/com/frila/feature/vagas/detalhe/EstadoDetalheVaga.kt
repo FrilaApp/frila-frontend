@@ -25,6 +25,8 @@ data class EstadoDetalheVaga(
     val indisponivel: Boolean = false,
     /** 422 `inelegivel` com `funcao_incompativel`: a tela de resultado oferece ajustar as funções (paridade iOS). */
     val ehFuncaoIncompativel: Boolean = false,
+    /** `meus_turnos` confirmou que a pessoa já tem turno nesta vaga enquanto um envio estava em voo. */
+    val turnoConfirmadoNaConsulta: Boolean = false,
 ) {
     /*
      * Onde é: tudo da mesma leitura. O turno pode ter sido confirmado (ou desfeito) entre a lista e o detalhe, e misturar as duas mostraria

@@ -11,6 +11,7 @@ import br.com.frila.core.rede.VagaDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -96,15 +97,48 @@ class AberturaDeVagaViewModel(
         leitura?.takeIf { it.isActive }?.let { return it }
         _estado.value = EstadoAberturaDeVaga.Carregando
         return escopoDeTrabalho.launch {
-            val lido = try {
-                val vaga = buscarDetalhe(vagaId)
-                val situacao = situacaoDa(vaga)
-                val jaConfirmada = situacao is EstadoAberturaDeVaga.Indisponivel && temTurnoNaVaga?.invoke(vagaId) == true
-                if (jaConfirmada) EstadoAberturaDeVaga.JaConfirmada(vaga) else situacao
+            val consultaTurno = temTurnoNaVaga?.let { consultar ->
+                async {
+                    try {
+                        Result.success(consultar(vagaId))
+                    } catch (erro: CancellationException) {
+                        throw erro
+                    } catch (erro: Exception) {
+                        Result.failure(erro)
+                    }
+                }
+            }
+            val vaga = try {
+                buscarDetalhe(vagaId)
             } catch (erro: CancellationException) {
+                consultaTurno?.cancel()
                 throw erro
             } catch (erro: Exception) {
-                falhaDe(erro)
+                consultaTurno?.cancel()
+                val falha = falhaDe(erro)
+                _estado.value = if (falha is EstadoAberturaDeVaga.Indisponivel) comACandidaturaDaConta(falha) else falha
+                return@launch
+            }
+            val situacao = situacaoDa(vaga)
+            if (situacao is EstadoAberturaDeVaga.Aberta) {
+                // Vaga ainda aberta: mostra a tela assim que o detalhe chega para a consulta de turno não atrasar quem só olha.
+                if (consultaTurno == null) {
+                    _estado.value = situacao
+                    return@launch
+                }
+                if (!consultaTurno.isCompleted) {
+                    _estado.value = situacao
+                }
+                val temTurno = consultaTurno.await().getOrNull() == true
+                _estado.value = if (temTurno) EstadoAberturaDeVaga.JaConfirmada(vaga) else situacao
+                return@launch
+            }
+            val resultadoTurno = consultaTurno?.await()
+            val lido = when {
+                resultadoTurno?.isFailure == true ->
+                    falhaDe(resultadoTurno.exceptionOrNull() as? Exception ?: Exception())
+                resultadoTurno?.getOrNull() == true -> EstadoAberturaDeVaga.JaConfirmada(vaga)
+                else -> situacao
             }
             // A candidatura entra antes de a tela sair do "carregando": assim ela não mostra "Vaga preenchida" e troca de texto.
             _estado.value = if (lido is EstadoAberturaDeVaga.Indisponivel) comACandidaturaDaConta(lido) else lido

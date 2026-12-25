@@ -11,6 +11,7 @@ import br.com.frila.core.rede.VagaDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,30 +60,52 @@ class DetalheVagaViewModel(
     /** Uma leitura, ao abrir pelo feed. Falhar (rede, 404, conta suspensa...) não é erro da tela: ela segue com o que a lista trouxe. */
     private fun completarComODetalhe(vagaId: String): Job =
         escopoDeTrabalho.launch {
+            val consultaTurno = temTurnoNaVaga?.let { consultar ->
+                async {
+                    try {
+                        Result.success(consultar(vagaId))
+                    } catch (erro: CancellationException) {
+                        throw erro
+                    } catch (erro: Exception) {
+                        Result.failure(erro)
+                    }
+                }
+            }
             try {
                 val lido = servicoVagas.detalheVaga(vagaId)
                 val aberta = lido.estado == AberturaDeVagaViewModel.ESTADO_PUBLICADA && lido.posicoesAbertas > 0
-                // Sem lugar aberto, ou com o endereço que a lista ainda não podia mostrar: o turno pode já ser desta pessoa. Se não der para
-                // conferir, a leitura toda conta como falha: melhor ficar com a lista do que dizer a quem tem o turno que o perdeu.
-                val foiLiberado = lido.enderecoLiberado == true && _estado.value.vaga.enderecoLiberado == false
-                if ((!aberta || foiLiberado) && temTurnoNaVaga?.invoke(vagaId) == true) {
+                if (aberta) {
+                    // Vaga com posição aberta: entrega o detalhe na hora para a consulta do turno não atrasar nem travar quem só olha.
+                    // Só deixa de marcar como indisponível quem já tem candidatura; o envio em voo ou já obtido segue preservado.
+                    _estado.update {
+                        if (it.detalhe == null) it.copy(detalhe = lido, indisponivel = false) else it
+                    }
+                    if (consultaTurno?.await()?.getOrNull() == true) {
+                        _estado.update { it.comOTurnoJaConfirmado(lido) }
+                    }
+                    return@launch
+                }
+                // Sem lugar aberto: confere o turno antes de marcar como indisponível. Se não der para conferir, não afirma que a vaga acabou.
+                val resultadoTurno = consultaTurno?.await()
+                if (resultadoTurno?.isFailure == true) return@launch
+                if (resultadoTurno?.getOrNull() == true) {
                     _estado.update { it.comOTurnoJaConfirmado(lido) }
                     return@launch
                 }
-                // Só deixa de marcar como indisponível quem já tem candidatura confirmada ou pendente por seleção: a que confirma antes desta
-                // leitura voltar deixa a vaga sem posição aberta por causa dela, e o aviso "não está mais disponível" mentiria. ENVIANDO e ERRO
-                // são "sem candidatura" (nada foi obtido nem confirmado); se o envio em voo confirmar depois, `candidatar` desfaz o aviso.
                 _estado.update {
-                    if (it.detalhe == null) it.copy(detalhe = lido, indisponivel = !aberta && !it.temCandidatura()) else it
+                    if (it.detalhe == null) it.copy(detalhe = lido, indisponivel = !it.temCandidatura()) else it
                 }
             } catch (erro: CancellationException) {
+                consultaTurno?.cancel()
                 throw erro
             } catch (erro: ErroDaApi) {
+                consultaTurno?.cancel()
                 // `404`: a vaga não existe mais para esta pessoa (iOS `.naoEncontrada`). Qualquer outra falha (rede, 5xx...) fica silenciosa.
                 if (erro.codigo == CodigoErroAPI.NAO_ENCONTRADO) {
                     _estado.update { if (!it.temCandidatura()) it.copy(indisponivel = true) else it }
                 }
             } catch (_: Exception) {
+                consultaTurno?.cancel()
                 // Fica o que veio do feed.
             }
         }
@@ -120,16 +143,17 @@ class DetalheVagaViewModel(
                 registrarEvento(EventoDeTelemetria.CANDIDATURA_ENVIADA, _estado.value.vaga.id, resultado.turnoId)
                 val confirmada = resultado.estado == "confirmada"
                 _estado.update {
+                    val jaConfirmada = confirmada || it.turnoConfirmadoNaConsulta
                     it.copy(
-                        statusCandidatura = if (confirmada) StatusCandidatura.CONFIRMADA else StatusCandidatura.PENDENTE,
+                        statusCandidatura = if (jaConfirmada) StatusCandidatura.CONFIRMADA else StatusCandidatura.PENDENTE,
                         // Quem acabou de conseguir (ou pedir) o turno não vê "não está mais disponível", nem se a leitura chegou antes.
                         indisponivel = false,
-                        mensagem = if (confirmada) {
+                        mensagem = if (jaConfirmada) {
                             "Candidatura confirmada!"
                         } else {
                             "Candidatura enviada. Aguarde a escolha do contratante."
                         },
-                        navegarParaConfirmada = confirmada,
+                        navegarParaConfirmada = jaConfirmada,
                     )
                 }
             } catch (erro: ErroDaApi) {
@@ -141,22 +165,30 @@ class DetalheVagaViewModel(
                     (erro.codigo == CodigoErroAPI.INELEGIVEL && erro.detalhes == "perfil_suspenso")
                 val ehFuncaoIncompativel = erro.codigo == CodigoErroAPI.INELEGIVEL && erro.detalhes == "funcao_incompativel"
                 _estado.update {
-                    it.copy(
-                        statusCandidatura = StatusCandidatura.ERRO,
-                        mensagem = mensagemDeErro(erro),
-                        ehConflitoHorario = ehConflito,
-                        ehVagaPreenchida = ehPreenchida,
-                        ehVagaEncerrada = ehEncerrada,
-                        ehContaSuspensa = ehSuspensa,
-                        ehFuncaoIncompativel = ehFuncaoIncompativel,
-                    )
+                    if (it.turnoConfirmadoNaConsulta) {
+                        it.comOTurnoJaConfirmadoPendente()
+                    } else {
+                        it.copy(
+                            statusCandidatura = StatusCandidatura.ERRO,
+                            mensagem = mensagemDeErro(erro),
+                            ehConflitoHorario = ehConflito,
+                            ehVagaPreenchida = ehPreenchida,
+                            ehVagaEncerrada = ehEncerrada,
+                            ehContaSuspensa = ehSuspensa,
+                            ehFuncaoIncompativel = ehFuncaoIncompativel,
+                        )
+                    }
                 }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (_: Exception) {
                 // Resposta que não decodifica não é ErroDaApi: sem isto a tela ficava em "enviando".
                 _estado.update {
-                    it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = "Não foi possível enviar a candidatura. Tente de novo.")
+                    if (it.turnoConfirmadoNaConsulta) {
+                        it.comOTurnoJaConfirmadoPendente()
+                    } else {
+                        it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = "Não foi possível enviar a candidatura. Tente de novo.")
+                    }
                 }
             }
         }
@@ -228,15 +260,27 @@ class DetalheVagaViewModel(
 }
 
 /**
- * O servidor diz que o turno já é desta pessoa: a tela a leva ao turno confirmado. Com candidatura desta tela no ar ou já obtida, só
- * entra o detalhe: quem navega é a resposta dela, uma vez só.
+ * O servidor diz que o turno já é desta pessoa: a tela a leva ao turno confirmado. Com candidatura desta tela no ar, guarda
+ * a confirmação para resolver quando o envio terminar (uma navegação só); já obtida, só entra o detalhe.
  */
-private fun EstadoDetalheVaga.comOTurnoJaConfirmado(lido: VagaDto) =
-    if (statusCandidatura == StatusCandidatura.ENVIANDO || temCandidatura()) {
-        copy(detalhe = lido)
-    } else {
-        copy(detalhe = lido, statusCandidatura = StatusCandidatura.CONFIRMADA, mensagem = null, indisponivel = false, navegarParaConfirmada = true)
-    }
+private fun EstadoDetalheVaga.comOTurnoJaConfirmado(lido: VagaDto) = when {
+    statusCandidatura == StatusCandidatura.ENVIANDO || temCandidatura() ->
+        copy(detalhe = lido, turnoConfirmadoNaConsulta = true)
+    else ->
+        copy(detalhe = lido, turnoConfirmadoNaConsulta = true).comOTurnoJaConfirmadoPendente()
+}
+
+private fun EstadoDetalheVaga.comOTurnoJaConfirmadoPendente() = copy(
+    statusCandidatura = StatusCandidatura.CONFIRMADA,
+    mensagem = null,
+    indisponivel = false,
+    navegarParaConfirmada = true,
+    ehConflitoHorario = false,
+    ehVagaPreenchida = false,
+    ehVagaEncerrada = false,
+    ehContaSuspensa = false,
+    ehFuncaoIncompativel = false,
+)
 
 /** Candidatura obtida: confirmada, ou pendente de seleção. `NENHUMA`, `ENVIANDO` e `ERRO` não obtiveram nada. */
 private fun EstadoDetalheVaga.temCandidatura() =

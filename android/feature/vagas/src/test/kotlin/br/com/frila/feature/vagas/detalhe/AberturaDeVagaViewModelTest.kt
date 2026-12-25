@@ -270,8 +270,21 @@ class AberturaDeVagaViewModelTest {
     }
 
     @Test
-    fun `a vaga que aceita candidatura abre sem conferir o turno`() {
-        val aberta = vagaDoServidor()
-        assertEquals(EstadoAberturaDeVaga.Aberta(aberta), comTurno(aberta) { error("não devia conferir") })
+    fun `a vaga aberta pelo id confere o turno sem atrasar a abertura quando demora ou falha sem internet`() {
+        // Mudança de expectativa: uma vaga ainda publicada com vaga livre (ex.: 2 posições, 1 confirmada para esta pessoa)
+        // também precisa ir para JaConfirmada quando já há turno, sem travar nem afirmar confirmação se a consulta demorar ou falhar.
+        val aberta = vagaDoServidor(posicoesAbertas = 1)
+        assertEquals(EstadoAberturaDeVaga.JaConfirmada(aberta), comTurno(aberta) { it == "v1" })
+        assertEquals(EstadoAberturaDeVaga.Aberta(aberta), comTurno(aberta) { false })
+        assertEquals(EstadoAberturaDeVaga.Aberta(aberta), comTurno(aberta) { throw java.io.IOException("sem rede") })
+
+        val travaTurno = CompletableDeferred<Boolean>()
+        val vm = AberturaDeVagaViewModel(
+            vagaId = "v1", buscarDetalhe = { aberta }, escopo = CoroutineScope(Dispatchers.Unconfined), temTurnoNaVaga = { travaTurno.await() },
+        )
+        vm.carregar()
+        assertEquals(EstadoAberturaDeVaga.Aberta(aberta), vm.estado.value)
+        travaTurno.complete(true)
+        assertEquals(EstadoAberturaDeVaga.JaConfirmada(aberta), vm.estado.value)
     }
 }
