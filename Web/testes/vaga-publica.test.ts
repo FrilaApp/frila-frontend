@@ -176,3 +176,63 @@ describe("dados estruturados e vaga removida (5.2)", () => {
     expect(vagaPublica.enderecoDepois).not.toMatch(/O endereço aparece só para quem for aceito/i);
   });
 });
+
+describe("quem foi escolhido abre o link público da vaga (oOHEhZjh)", () => {
+  const turnoDaVaga = (id: string, estado: string, vagaId = VAGA) => ({
+    id,
+    estado,
+    vaga: { id: vagaId, funcao: "Garçom", regiao_administrativa: "Plano Piloto", inicio_em: daqui(30), fim_em: daqui(36), valor_centavos: 15000 },
+  });
+
+  const destino = (vagaId = VAGA, logado = true) =>
+    loader(argumentos(vagaId, logado)).then(
+      (dados) => ({ tipo: "pagina" as const, dados }),
+      (erro: unknown) =>
+        erro instanceof Response
+          ? { tipo: "redireciona" as const, location: erro.headers.get("Location") }
+          : Promise.reject(erro),
+    );
+
+  it("logado com turno confirmado na vaga preenchida, já começada ou 404: vai direto para /turnos/:id", async () => {
+    for (const respostaPublica of [
+      () => Response.json(vaga({ estado: "preenchida", posicoes_abertas: 0 })),
+      () => Response.json(vaga({ inicio_em: daqui(-1) })),
+      () => Response.json({ code: "nao_encontrado", message: "x" }, { status: 404 }),
+    ]) {
+      pedidos = [];
+      vi.stubGlobal("fetch", async (entrada: RequestInfo, inicio?: RequestInit) => {
+        const req = new Request(entrada, inicio);
+        pedidos.push(req);
+        if (new URL(req.url).pathname === "/rest/v1/rpc/meus_turnos") {
+          return Response.json([turnoDaVaga("turno-cancelado", "cancelada"), turnoDaVaga("turno-valendo", "confirmada")]);
+        }
+        return respostaPublica();
+      });
+      const r = await destino(VAGA, true);
+      expect(r).toEqual({ tipo: "redireciona", location: "/turnos/turno-valendo" });
+      // vaga_publica continua chamada SEM o token do usuário
+      expect(pedidos[0]?.headers.get("Authorization")).toBe("Bearer sb_publishable_sintetica");
+    }
+  });
+
+  it("logado sem turno nessa vaga preenchida: continua vendo a página encerrada (200)", async () => {
+    vi.stubGlobal("fetch", async (entrada: RequestInfo, inicio?: RequestInit) => {
+      const req = new Request(entrada, inicio);
+      pedidos.push(req);
+      if (new URL(req.url).pathname === "/rest/v1/rpc/meus_turnos") {
+        return Response.json([turnoDaVaga("outro", "confirmada", "00000000-0000-4000-8000-000000000099")]);
+      }
+      return Response.json(vaga({ estado: "preenchida", posicoes_abertas: 0 }));
+    });
+    const r = await destino(VAGA, true);
+    expect(r.tipo).toBe("pagina");
+    if (r.tipo === "pagina") expect((r.dados as Dados).vaga?.encerrada).toBe(true);
+  });
+
+  it("sem login na vaga preenchida: não chama meus_turnos", async () => {
+    resposta = () => Response.json(vaga({ estado: "preenchida", posicoes_abertas: 0 }));
+    const r = await destino(VAGA, false);
+    expect(r.tipo).toBe("pagina");
+    expect(pedidos.some((p) => new URL(p.url).pathname === "/rest/v1/rpc/meus_turnos")).toBe(false);
+  });
+});
