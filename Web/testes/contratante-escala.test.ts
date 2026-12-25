@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PublicarEscala, { action, loader } from "../app/rotas/contratante/publicar-escala";
 import { ITEM_VAZIO } from "../app/servidor/contratante/escala";
@@ -219,5 +219,61 @@ describe("escala em lote: aviso não bloqueante da faixa (B-124)", () => {
     const htmlSemAviso = renderizar(["50", "2000", "", "0"]);
     expect(htmlSemAviso).not.toContain("Valor muito baixo.");
     expect(htmlSemAviso).not.toContain("Valor muito alto, confira.");
+  });
+});
+
+describe("publicar escala: limite de 60 dias em cada data (America/Sao_Paulo)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("aceita evento e vagas no dia 60 (mesmo virando a madrugada para o dia 61)", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-26T01:30:00.000Z")); // 2026-12-25 22:30 em Brasília -> dia 60 = 2027-02-23
+    servidor(casaOk);
+    const retorno = await action(
+      argumentos("/painel/escala", {
+        ...formulario,
+        data: "2027-02-23",
+        ...item(0, { ...garcom, dia: "2027-02-23", inicio: "22:00", fim: "04:00" }),
+        ...item(1, { ...bartender, dia: "2027-02-23", inicio: "18:00", fim: "23:00" }),
+      }),
+    );
+    expect(retorno).toEqual({ publicada: 2, casaId: CASA });
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("recusa dia 61 na data do evento e em qualquer item da escala sem chamar o servidor", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-26T01:30:00.000Z")); // 2026-12-25 22:30 em Brasília -> dia 61 = 2027-02-24
+    servidor(casaOk);
+
+    const eventoDia61 = await action(
+      argumentos("/painel/escala", {
+        ...formulario,
+        data: "2027-02-24",
+        ...item(0, { ...garcom, dia: "2027-02-23" }),
+        ...item(1, { ...bartender, dia: "2027-02-23" }),
+      }),
+    );
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(eventoDia61.publicada === undefined && eventoDia61.erros.evento).toEqual({
+      data: "Escolha uma data em até 60 dias.",
+    });
+
+    const itemDia61 = await action(
+      argumentos("/painel/escala", {
+        ...formulario,
+        data: "2027-02-23",
+        ...item(0, { ...garcom, dia: "2027-02-23" }),
+        ...item(1, { ...bartender, dia: "2027-02-24" }),
+      }),
+    );
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(itemDia61.publicada === undefined && itemDia61.erros.evento).toEqual({});
+    expect(itemDia61.publicada === undefined && itemDia61.erros.itens[0]).toEqual({});
+    expect(itemDia61.publicada === undefined && itemDia61.erros.itens[1]).toEqual({
+      dia: "Escolha uma data em até 60 dias.",
+    });
   });
 });

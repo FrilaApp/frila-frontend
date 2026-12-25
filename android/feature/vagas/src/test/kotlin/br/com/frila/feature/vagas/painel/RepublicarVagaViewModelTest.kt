@@ -192,4 +192,22 @@ class RepublicarVagaViewModelTest {
         assertEquals(1, pedidos.size)
         assertEquals("nova", vm.estado.value.vagaPublicadaId)
     }
+
+    @Test
+    fun `aceita republicar no dia 60 mesmo terminando no dia 61 e recusa no dia 61`() {
+        // agora = 2026-11-10 12:00:30 em Brasília -> dia 60 = 2027-01-09, dia 61 = 2027-01-10.
+        val vmOk = viewModel(duracao = Duration.ofHours(6))
+        val inicioDia60 = Instant.parse("2027-01-10T01:00:00Z") // 2027-01-09 22:00 em Brasília (termina 04:00 do dia 61)
+        vmOk.mudarInicio(inicioDia60)
+        vmOk.republicar()
+        assertEquals(1, pedidos.size)
+        assertEquals("nova", vmOk.estado.value.vagaPublicadaId)
+
+        val vmRecusa = viewModel(duracao = Duration.ofHours(6))
+        val inicioDia61 = Instant.parse("2027-01-10T03:00:00Z") // 2027-01-10 00:00 em Brasília
+        vmRecusa.mudarInicio(inicioDia61)
+        assertNull(vmRecusa.republicar())
+        assertEquals(1, pedidos.size)
+        assertEquals("Escolha uma data em até 60 dias.", vmRecusa.estado.value.erroInicio)
+    }
 }

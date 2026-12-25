@@ -17,7 +17,14 @@ import {
   type ValoresDaEscala,
   valoresDaEscala,
 } from "../../servidor/contratante/escala";
-import { type CampoDaVaga, ehUuid, type ProblemaDoCampo, type ValoresDaVaga } from "../../servidor/contratante/publicar-vaga";
+import {
+  type CampoDaVaga,
+  dataMaximaInicioVaga,
+  dataNoDf,
+  ehUuid,
+  type ProblemaDoCampo,
+  type ValoresDaVaga,
+} from "../../servidor/contratante/publicar-vaga";
 import { lerValoresParaComparar } from "../../servidor/contratante/valores-para-comparar";
 import { apiDoUsuario, valorParaCompararLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -60,6 +67,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     ...(paraComparar.length > 0 ? { paraComparar } : {}),
     // Uma chave para a escala inteira: reenviar devolve a mesma escala, sem publicar de novo.
     chave: crypto.randomUUID(),
+    dataMinima: dataNoDf(),
+    dataMaxima: dataMaximaInicioVaga(),
   };
 }
 
@@ -72,7 +81,12 @@ function textoDoItem(campo: CampoDaVaga, problema: ProblemaDoCampo): string {
 function errosDaTela(lidos: ErrosDaEscala): Erros {
   return {
     geral: t.erros.temErro,
-    evento: Object.fromEntries(Object.keys(lidos.evento).map((campo) => [campo, t.erros[campo as CampoDoEvento]])),
+    evento: Object.fromEntries(
+      (Object.entries(lidos.evento) as Array<[CampoDoEvento, ProblemaDoCampo]>).map(([campo, problema]) => [
+        campo,
+        campo === "data" && problema === "alem_do_limite" ? tv.erros.diaAlemDoLimite : t.erros[campo],
+      ]),
+    ),
     itens: lidos.itens.map((item) =>
       Object.fromEntries((Object.entries(item) as Array<[CampoDaVaga, ProblemaDoCampo]>).map(([campo, problema]) => [campo, textoDoItem(campo, problema)])),
     ),
@@ -104,7 +118,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   }
 
   if (!ehUuid(casaId) || !ehUuid(chave)) return volta({ ...semErro(), geral: tv.erros.formularioVelho });
-  const lido = lerFormularioDaEscala(valores);
+  const lido = lerFormularioDaEscala(valores, { limitarDataInicioEm: new Date() });
   if (!lido.ok) return volta(errosDaTela(lido.erros));
 
   const cadastro = await lerCadastroDaCasa(api, casaId);
@@ -180,8 +194,18 @@ function Ajuda({ id, texto }: { id: string; texto: string }) {
   );
 }
 
-function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga; erros: ErrosDoItem; grupos: Grupos; paraComparar: Tabela; podeRemover: boolean }) {
-  const { i, total, valores, erros, grupos } = props;
+function ItemDaEscala(props: {
+  i: number;
+  total: number;
+  valores: ValoresDaVaga;
+  erros: ErrosDoItem;
+  grupos: Grupos;
+  paraComparar: Tabela;
+  podeRemover: boolean;
+  dataMinima: string;
+  dataMaxima: string;
+}) {
+  const { i, total, valores, erros, grupos, dataMinima, dataMaxima } = props;
   const nome = (campo: string) => nomeDoCampo(i, campo);
   const id = (campo: string) => `v${i}-${campo}`;
   // A ajuda se repete em cada vaga, junto do campo: cada uma com o seu `id`.
@@ -215,7 +239,7 @@ function ItemDaEscala(props: { i: number; total: number; valores: ValoresDaVaga;
         <label className={classeDoRotulo}>
           {tv.dia}
           <Ajuda id={ajuda("horario")} texto={tv.ajudaDoHorario} />
-          <input name={nome("dia")} type="date" required defaultValue={valores.dia} className={classeDoCampo} {...sobre(id("dia"), erros.dia, ajuda("horario"))} />
+          <input name={nome("dia")} type="date" min={dataMinima} max={dataMaxima} required defaultValue={valores.dia} className={classeDoCampo} {...sobre(id("dia"), erros.dia, ajuda("horario"))} />
         </label>
         <Aviso id={`erro-${id("dia")}`} texto={erros.dia} />
         <div className="grid grid-cols-2 gap-3">
@@ -383,14 +407,14 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
 
         <label className={classeDoRotulo}>
           {t.data}
-          <input name="data" type="date" required defaultValue={valores.data} className={classeDoCampo} {...sobre("data", erros.evento.data)} />
+          <input name="data" type="date" min={loaderData.dataMinima} max={loaderData.dataMaxima} required defaultValue={valores.data} className={classeDoCampo} {...sobre("data", erros.evento.data)} />
           <Aviso id="erro-data" texto={erros.evento.data} />
         </label>
 
         {loaderData.funcoesIndisponiveis ? <p role="status">{tv.funcoesIndisponiveis}</p> : null}
 
         {valores.itens.map((item, i) => (
-          <ItemDaEscala key={i} i={i} total={total} valores={item} erros={erros.itens[i] ?? {}} grupos={grupos} paraComparar={loaderData.paraComparar} podeRemover={total > 1} />
+          <ItemDaEscala key={i} i={i} total={total} valores={item} erros={erros.itens[i] ?? {}} grupos={grupos} paraComparar={loaderData.paraComparar} podeRemover={total > 1} dataMinima={loaderData.dataMinima} dataMaxima={loaderData.dataMaxima} />
         ))}
 
         {total < MAXIMO_DE_VAGAS ? (

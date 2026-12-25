@@ -1,11 +1,18 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { avisoDoValor } from "../app/rotas/contratante/comum";
 import PublicarVaga, { action, loader } from "../app/rotas/contratante/publicar-vaga";
-import { faixaDeAvisoDoValor, horarioEmUtc, valorEmCentavos } from "../app/servidor/contratante/publicar-vaga";
+import {
+  dataInicioDentroDoLimite,
+  dataMaximaInicioVaga,
+  dataNoDf,
+  faixaDeAvisoDoValor,
+  horarioEmUtc,
+  valorEmCentavos,
+} from "../app/servidor/contratante/publicar-vaga";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, GARCOM, ok, recusa, redirecionamento } from "./contratante-apoio";
 
@@ -237,5 +244,58 @@ describe("publicar vaga: aviso não bloqueante da faixa (B-124)", () => {
       expect(html).not.toContain("Valor muito baixo.");
       expect(html).not.toContain("Valor muito alto, confira.");
     }
+  });
+});
+
+describe("publicar vaga: limite de 60 dias na data de início (America/Sao_Paulo)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("conta hoje..hoje+60 no fuso de Brasília mesmo após virar o dia em UTC", () => {
+    // 2026-12-25 22:30 em Brasília (já é 2026-12-26 01:30 UTC): hoje ainda é 2026-12-25.
+    const agora = new Date("2026-12-26T01:30:00.000Z");
+    expect(dataNoDf(agora)).toBe("2026-12-25");
+    expect(dataMaximaInicioVaga(agora)).toBe("2027-02-23");
+    expect(dataInicioDentroDoLimite("2027-02-23", agora)).toBe(true);
+    expect(dataInicioDentroDoLimite("2027-02-24", agora)).toBe(false);
+  });
+
+  it("aceita publicar no dia 60 (inclusive virando a madrugada para o dia 61) e recusa no dia 61", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-26T01:30:00.000Z")); // 2026-12-25 22:30 em Brasília
+
+    servidor(casaOk);
+    const okDia60 = await redirecionamento(
+      action(argumentos("/painel/publicar", { ...formulario, dia: "2027-02-23", inicio: "22:00", fim: "04:00" })),
+    );
+    expect(okDia60).toBe(`/painel?casa=${CASA}&publicada=1`);
+    expect(api.POST).toHaveBeenCalledTimes(1);
+
+    api.POST.mockReset();
+    servidor(casaOk);
+    const recusaDia61 = await action(
+      argumentos("/painel/publicar", { ...formulario, dia: "2027-02-24", inicio: "18:00", fim: "22:00" }),
+    );
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(recusaDia61.erros).toEqual({ dia: t.diaAlemDoLimite });
+  });
+
+  it("loader envia dataMinima e dataMaxima e o campo date recebe min e max", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-26T01:30:00.000Z")); // 2026-12-25 22:30 em Brasília
+    servidor({
+      "/rpc/meus_estabelecimentos": ok([{ id: CASA, nome: "Bar Sintético", papel: "administrador" }]),
+      ...casaOk,
+      "/funcao": ok([{ id: GARCOM, nome: "garçom", categoria: "Salão" }]),
+    });
+    const dados = await loader(argumentos(`/painel/publicar?casa=${CASA}`));
+    expect(dados.dataMinima).toBe("2026-12-25");
+    expect(dados.dataMaxima).toBe("2027-02-23");
+
+    const Stub = createRoutesStub([{ path: "/painel/publicar", Component: () => createElement(PublicarVaga, { loaderData: dados } as never) }]);
+    const html = renderToStaticMarkup(createElement(Stub, { initialEntries: ["/painel/publicar"] }));
+    expect(html).toContain('min="2026-12-25"');
+    expect(html).toContain('max="2027-02-23"');
   });
 });

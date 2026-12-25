@@ -136,6 +136,7 @@ export const contratante = {
       traje: TEXTO_RECUSADO_PUBLICAR,
       observacoes: TEXTO_RECUSADO_PUBLICAR,
       horarioInvalido: "O turno precisa ser no futuro, e o fim depois do início.",
+      diaAlemDoLimite: "Escolha uma data em até 60 dias.",
       selecaoSemAntecedencia: "O modo seleção precisa de mais de 24 horas até o início. Use urgência ou mude o dia.",
       cadastroDaCasa: "O endereço da casa não pôde ser usado. Confira o cadastro da casa no app.",
       perfilIncompativel: "Só quem contrata pode publicar vagas.",
