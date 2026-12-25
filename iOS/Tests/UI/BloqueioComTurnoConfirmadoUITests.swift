@@ -115,6 +115,19 @@ final class BloqueioComTurnoConfirmadoUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["etiqueta-bloqueio-turno"].exists)
     }
 
+    /// A tela do turno já tem o cancelamento na fila: a folha não oferece cancelar outra vez.
+    func testComCancelamentoNaFilaNaoOfereceCancelarDeNovo() {
+        let app = abrirMeuTurno("cancelar-sem-rede")
+        let naTela = app.buttons["cancelar-turno"]
+        rolarAte(naTela, em: app)
+        tocar(naTela)
+        cancelar(app, motivo: "motivo-deslocamento")
+        pedirBloqueio(app, botao: "bloquear")
+
+        XCTAssertTrue(app.staticTexts["turno-no-bloqueio-\(turnoDoProfissional)"].waitForExistence(timeout: Espera.aparecer))
+        XCTAssertFalse(app.buttons["cancelar-turno-no-bloqueio-\(turnoDoProfissional)"].exists)
+    }
+
     func testAvisoComALetraMaximaRolaAteOsBotoes() {
         let app = abrirMeuTurno(
             "turno-confirmado-perto",

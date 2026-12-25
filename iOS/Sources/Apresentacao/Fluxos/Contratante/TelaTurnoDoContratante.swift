@@ -663,10 +663,10 @@ struct TelaTurnoDoContratante: View {
                     bloqueios: bloqueios,
                     identificadorDenunciar: "denunciar-\(turno.posicao.id)",
                     identificadorBloquear: "bloquear-\(turno.posicao.id)",
-                    // O turno que o painel desta casa conhece cancela pelo caminho da tela, que já o atualiza.
-                    cancelamentoDaTela: { marcado in
-                        viewModel.turno(turnoID: marcado.id).flatMap { viewModel.criarCancelamento(de: $0) }
-                    }
+                    cancelamentoDaTela: CancelamentoDaTela(
+                        pode: { viewModel.turno(turnoID: $0.id).map(viewModel.podeCancelar) },
+                        folha: { viewModel.turno(turnoID: $0.id).flatMap(viewModel.criarCancelamento(de:)) }
+                    )
                 )
                 // O @State do modelo nasce no init: identidade pelo alvo, para a posição reatribuída
                 // não denunciar nem bloquear o profissional anterior.

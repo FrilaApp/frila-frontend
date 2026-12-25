@@ -11,7 +11,7 @@ struct AcoesDeSeguranca: View {
     @State private var confirmandoBloqueio = false
     @State private var lendoTurnos = false
     @State private var avisoDeTurnos: LeituraDosTurnosDePe?
-    private let cancelamentoDaTela: (@MainActor (Turno) -> CancelamentoViewModel?)?
+    private let cancelamentoDaTela: CancelamentoDaTela?
     private let nomeAlvo: String
     private let identificadorDenunciar: String
     private let identificadorBloquear: String
@@ -27,7 +27,7 @@ struct AcoesDeSeguranca: View {
         identificadorDenunciar: String = "denunciar",
         identificadorBloquear: String = "bloquear",
         identificadorConfirmarBloqueio: String = "confirmar-bloqueio",
-        cancelamentoDaTela: (@MainActor (Turno) -> CancelamentoViewModel?)? = nil,
+        cancelamentoDaTela: CancelamentoDaTela? = nil,
         aoBloquear: (@Sendable () async -> Void)? = nil
     ) {
         self.cancelamentoDaTela = cancelamentoDaTela

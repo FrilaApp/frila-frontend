@@ -1,6 +1,14 @@
 import FrilaDominio
 import SwiftUI
 
+/// Como a tela em que o bloqueio começou cancela os turnos que ela conhece: ela sabe do cancelamento que está na fila
+/// e da chegada guardada no aparelho, e se atualiza com o desfecho.
+struct CancelamentoDaTela {
+    /// `nil`: o turno não é desta tela.
+    let pode: @MainActor (Turno) -> Bool?
+    let folha: @MainActor (Turno) -> CancelamentoViewModel?
+}
+
 /// A confirmação do bloqueio quando há turno confirmado com o alvo (ou não deu para conferir): o que o bloqueio faz, que
 /// o turno continua de pé e o botão de cancelar ali mesmo, que abre a folha de cancelamento de sempre. Folha do app, e
 /// não alerta do sistema: o texto rola em qualquer tamanho de letra. Arrastar para fechar não bloqueia.
@@ -9,8 +17,7 @@ struct FolhaDeBloqueio: View {
     let leitura: LeituraDosTurnosDePe
     let api: any ApiCliente
     var identificadorConfirmar = "confirmar-bloqueio"
-    /// A tela de um turno passa a própria folha de cancelamento, para ela saber do desfecho.
-    var cancelamentoDaTela: (@MainActor (Turno) -> CancelamentoViewModel?)? = nil
+    var cancelamentoDaTela: CancelamentoDaTela? = nil
     let voltar: () -> Void
     let bloquear: () -> Void
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
@@ -66,7 +73,7 @@ struct FolhaDeBloqueio: View {
                     daParaCancelar: podeCancelar
                 ))
                 .accessibilityIdentifier("turno-no-bloqueio-\(marcado.id)")
-                if podeCancelar {
+                if podeCancelar, cancelamentoDaTela?.pode(marcado.turno) != false {
                     BotaoDeCancelamento(titulo: alvo == .estabelecimento ? TextosDoCancelamento.tituloTurno : TextosDoCancelamento.tituloPosicao) {
                         abrirCancelamento(de: marcado.turno)
                     }
@@ -108,7 +115,8 @@ struct FolhaDeBloqueio: View {
     }
 
     private func abrirCancelamento(de turno: Turno) {
-        let folha = cancelamentoDaTela?(turno) ?? folhaDe(turno)
+        let daTela = cancelamentoDaTela?.pode(turno) != nil
+        guard let folha = daTela ? cancelamentoDaTela?.folha(turno) : folhaDe(turno) else { return }
         aberto = (turno.id, folha)
         cancelamento = folha
     }
