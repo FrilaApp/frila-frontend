@@ -2601,6 +2601,25 @@ public actor ApiClienteEmMemoria: ApiCliente {
         }
     }
 
+    public func turnosDaCasa(estabelecimentoID: UUID) async throws -> [Turno] {
+        try verificarFalhaGeral()
+        guard estabelecimentos.contains(where: { $0.id == estabelecimentoID }) else { throw erro("sem_permissao") }
+        let daCasa = Set(vagas.filter { $0.estabelecimento.id == estabelecimentoID }.map(\.id))
+        let agora = relogio.agora
+        return turnos.filter { daCasa.contains($0.vaga.id) }.map { turno in
+            let registro = checkins[turno.id]
+            return Turno(
+                id: turno.id, posicaoID: turno.posicaoID, vaga: turno.vaga, contraparte: profissionalDo(turno),
+                contatoVisivelAte: turno.contatoVisivelAte, aCaminhoEm: turno.aCaminhoEm,
+                checkin: turno.checkin ?? registro.map { Presenca(instante: $0.registradoEm, tipo: $0.tipo, distanciaMetros: $0.distanciaMetros) },
+                checkout: turno.checkout, verificacao: registro?.verificacao ?? turno.verificacao,
+                valorAcordado: turno.valorAcordado, podeAvaliar: false, contato: turno.contato,
+                estado: turno.vaga.periodo.fim <= agora && registro != nil ? .cumprida : .confirmada,
+                avaliacao: nil, avaliacaoInformada: true, cancelamento: nil, avaliacaoLidaEm: agora
+            )
+        }
+    }
+
     /// Segue `avisar_a_caminho` do backend (`20260930160000_avisar_a_caminho.sql`): o aviso já
     /// gravado volta como está, antes de conferir a janela; a janela vai de 3 h antes até 15 min
     /// depois do início, com as duas bordas dentro; turno que não é de quem chama é `403 sem_permissao`.

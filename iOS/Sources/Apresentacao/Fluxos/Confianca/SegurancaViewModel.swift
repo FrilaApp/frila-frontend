@@ -34,13 +34,14 @@ public final class SegurancaViewModel {
     public var bloqueado: Bool { bloqueios.alvos.contains(alvo) }
     /// O que a confirmação diz antes de bloquear: muda entre estabelecimento e profissional.
     var efeitoDoBloqueio: String { TextosDaSeguranca.efeitoDoBloqueio(de: alvo.tipo) }
+    var tipoDoAlvo: TipoPerfilPublico { alvo.tipo }
+    let api: any ApiCliente
     private let alvo: Alvo
     private let turnoID: UUID?
     /// 0.2.71 (A-001): a chamada da tela em que a denúncia nasceu; nas outras telas, `nil` e o campo não vai.
     private let chamadaID: UUID?
     /// O `foto_id` do perfil, quando o servidor mandou a foto (recurso ligado e vínculo de leitura).
     private let fotoID: UUID?
-    private let api: any ApiCliente
     private let bloqueios: BloqueiosDaSessao
     private var tentativa: Denuncia?
     private let cacheEquipe: CacheEquipeDeConfianca
@@ -87,6 +88,10 @@ public final class SegurancaViewModel {
         defer { enviando = false }
         do { protocolo = try await api.denunciar(tentativa) }
         catch { erroDenuncia = mensagem(error) }
+    }
+
+    func avisoAntesDeBloquear() async -> LeituraDosTurnosDePe? {
+        await LeituraDosTurnosDePe.antesDeBloquear(alvo: alvo, api: api)
     }
 
     func bloquear() async {

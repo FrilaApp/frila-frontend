@@ -1,6 +1,105 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Você tem um turno confirmado com esta casa: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você tem um turno confirmado com esta casa: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio."
+          }
+        }
+      }
+    },
+    "O seu turno com esta casa já está em andamento: %@. Ele continua normalmente, mesmo com o bloqueio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O seu turno com esta casa já está em andamento: %@. Ele continua normalmente, mesmo com o bloqueio."
+          }
+        }
+      }
+    },
+    "Este profissional tem um turno confirmado na casa %@: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este profissional tem um turno confirmado na casa %@: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio."
+          }
+        }
+      }
+    },
+    "O turno deste profissional na casa %@ já está em andamento: %@. Ele continua normalmente, mesmo com o bloqueio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O turno deste profissional na casa %@ já está em andamento: %@. Ele continua normalmente, mesmo com o bloqueio."
+          }
+        }
+      }
+    },
+    "Outros turnos confirmados depois desses: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outros turnos confirmados depois desses: %lld."
+          }
+        }
+      }
+    },
+    "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com."
+          }
+        }
+      }
+    },
+    "Se não quer um turno que ainda não começou, cancele só este profissional na tela do turno, antes ou depois de bloquear. Os outros confirmados da vaga não mudam.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se não quer um turno que ainda não começou, cancele só este profissional na tela do turno, antes ou depois de bloquear. Os outros confirmados da vaga não mudam."
+          }
+        }
+      }
+    },
+    "Se houver turno confirmado com esta casa, ele continua valendo. Veja nos seus turnos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houver turno confirmado com esta casa, ele continua valendo. Veja nos seus turnos."
+          }
+        }
+      }
+    },
+    "Se houver turno confirmado com esta pessoa, ele continua valendo. Veja nos seus turnos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houver turno confirmado com esta pessoa, ele continua valendo. Veja nos seus turnos."
+          }
+        }
+      }
+    },
     "Se você bloqueou um estabelecimento, outros em que as mesmas pessoas estejam também podem aparecer aqui. Desbloquear um pode desbloquear os outros.": {
       "extractionState": "manual",
       "localizations": {

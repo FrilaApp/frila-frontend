@@ -1,0 +1,125 @@
+import FrilaDominio
+import SwiftUI
+
+/// A confirmação do bloqueio quando há turno confirmado com o alvo (ou não deu para conferir): o que o bloqueio faz, que
+/// o turno continua de pé e o botão de cancelar ali mesmo, que abre a folha de cancelamento de sempre. Folha do app, e
+/// não alerta do sistema: o texto rola em qualquer tamanho de letra. Arrastar para fechar não bloqueia.
+struct FolhaDeBloqueio: View {
+    let alvo: TipoPerfilPublico
+    let leitura: LeituraDosTurnosDePe
+    let api: any ApiCliente
+    var identificadorConfirmar = "confirmar-bloqueio"
+    /// A tela de um turno passa a própria folha de cancelamento, para ela saber do desfecho.
+    var cancelamentoDaTela: (@MainActor (Turno) -> CancelamentoViewModel?)? = nil
+    let voltar: () -> Void
+    let bloquear: () -> Void
+    @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
+    @State private var cancelamento: CancelamentoViewModel?
+    @State private var cancelados: Set<UUID> = []
+    /// O `sheet(item:)` zera `cancelamento` antes do `onDismiss`: o desfecho se lê daqui.
+    @State private var aberto: (turnoID: UUID, folha: CancelamentoViewModel)?
+
+    /// Quantos turnos o aviso mostra um a um; os demais viram uma contagem.
+    private static let turnosNoAviso = 3
+    private let formatador = FormatadorFrila()
+
+    private var dePe: [TurnoDePe] { leitura.turnos.filter { !cancelados.contains($0.id) } }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                Text(verbatim: TextosDaSeguranca.confirmarBloqueio)
+                    .font(FrilaTipo.tituloDaTela)
+                    .foregroundStyle(FrilaCor.texto)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                paragrafo(TextosDaSeguranca.efeitoDoBloqueio(de: alvo))
+                    .accessibilityIdentifier("efeito-bloqueio")
+                avisoDosTurnos
+                if tamanhoDoTexto.isAccessibilitySize {
+                    VStack(spacing: FrilaEspaco.item) { botoes }
+                }
+            }
+            .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, FrilaEspaco.grupo)
+            // Folga para a alça da folha.
+            .padding(.top, FrilaEspaco.grupo + FrilaEspaco.bloco)
+            .padding(.bottom, FrilaEspaco.grupo)
+        }
+        .background(FrilaCor.fundo.ignoresSafeArea())
+        .modifier(RodapeAncoradoForaDeAX { botoes })
+        .presentationCornerRadius(FrilaRaio.folha)
+        .presentationDragIndicator(.visible)
+        .sheet(item: $cancelamento, onDismiss: conferirCancelamento) { folha in
+            FolhaDeCancelamento(viewModel: folha) { cancelamento = nil }
+        }
+    }
+
+    @ViewBuilder private var avisoDosTurnos: some View {
+        let agora = Date()
+        let avisados = Array(dePe.prefix(Self.turnosNoAviso))
+        ForEach(avisados) { marcado in
+            let podeCancelar = marcado.daParaCancelar(agora: agora)
+            VStack(alignment: .leading, spacing: FrilaEspaco.minimo) {
+                paragrafo(TextosDoAvisoDeTurno.turno(
+                    marcado, alvo: alvo, periodo: formatador.intervalo(marcado.turno.vaga.periodo), daParaCancelar: podeCancelar
+                ))
+                .accessibilityIdentifier("turno-no-bloqueio-\(marcado.id)")
+                if podeCancelar {
+                    BotaoDeCancelamento(titulo: alvo == .estabelecimento ? TextosDoCancelamento.tituloTurno : TextosDoCancelamento.tituloPosicao) {
+                        abrirCancelamento(de: marcado.turno)
+                    }
+                    .accessibilityIdentifier("cancelar-turno-no-bloqueio-\(marcado.id)")
+                }
+            }
+        }
+        if !leitura.completa {
+            paragrafo(TextosDoAvisoDeTurno.talvezHajaTurno(alvo))
+                .accessibilityIdentifier("talvez-haja-turno")
+        }
+        if dePe.count > avisados.count {
+            paragrafo(TextosDoAvisoDeTurno.maisTurnos(dePe.count - avisados.count))
+                .accessibilityIdentifier("mais-turnos-no-bloqueio")
+        }
+        if avisados.contains(where: { $0.daParaCancelar(agora: agora) }) {
+            paragrafo(TextosDoAvisoDeTurno.comoCancelar(alvo))
+                .accessibilityIdentifier("como-cancelar")
+        }
+    }
+
+    private func paragrafo(_ texto: String) -> some View {
+        Text(verbatim: texto)
+            .font(FrilaTipo.corpo)
+            .foregroundStyle(FrilaCor.texto)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var botoes: some View {
+        BotaoPrimario(verbatim: TextosDaSeguranca.cancelar, acao: voltar)
+            .accessibilityIdentifier("nao-bloquear")
+        BotaoSecundario(verbatim: TextosDaSeguranca.bloquear, acao: bloquear)
+            .accessibilityIdentifier(identificadorConfirmar)
+    }
+
+    private func abrirCancelamento(de turno: Turno) {
+        let folha = cancelamentoDaTela?(turno) ?? folhaDe(turno)
+        aberto = (turno.id, folha)
+        cancelamento = folha
+    }
+
+    private func folhaDe(_ turno: Turno) -> CancelamentoViewModel {
+        CancelamentoViewModel(
+            lado: alvo == .estabelecimento ? .profissional : .contratante,
+            posicaoID: turno.posicaoID, turnoID: turno.id, periodo: turno.vaga.periodo, api: api,
+            origem: turno.vaga.origem
+        )
+    }
+
+    /// O turno cancelado sai do aviso ao fechar a folha de cancelamento.
+    private func conferirCancelamento() {
+        if let aberto, case .concluido = aberto.folha.estado { cancelados.insert(aberto.turnoID) }
+        aberto = nil
+    }
+}

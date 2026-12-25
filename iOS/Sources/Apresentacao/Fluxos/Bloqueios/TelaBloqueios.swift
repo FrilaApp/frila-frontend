@@ -10,6 +10,8 @@ public struct TelaBloqueios: View {
     /// O profissional confirma numa folha do app; a casa segue no alerta de antes.
     @State private var estabelecimentoADesbloquear: ItemBloqueio?
     @State private var itemADesbloquear: ItemBloqueio?
+    @State private var lendoTurnos = false
+    @State private var avisoDeTurnos: LeituraDosTurnosDePe?
     @State private var itemABloquearDeNovo: ItemBloqueio?
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
 
@@ -123,10 +125,11 @@ public struct TelaBloqueios: View {
             AvisoFrila(verbatim: TextosBloqueios.foiDesbloqueado(item.nome), tom: .informativo)
                 .accessibilityIdentifier(Self.idDoRecado)
             BotaoSecundario(verbatim: TextosBloqueios.bloquearDeNovo(item.nome)) {
-                itemABloquearDeNovo = item
+                pedirBloqueioDeNovo(item)
             }
-            .disabled(viewModel.bloqueandoDeNovo)
+            .disabled(viewModel.bloqueandoDeNovo || lendoTurnos)
             .accessibilityIdentifier("bloquear-de-novo")
+            if lendoTurnos { ProgressView() }
         }
         // A mesma confirmação do bloqueio feito pela vaga ou pelo perfil.
         .alert(TextosDaSeguranca.confirmarBloqueio, isPresented: Binding(get: { itemABloquearDeNovo != nil }, set: { if !$0 { itemABloquearDeNovo = nil } }), presenting: itemABloquearDeNovo) { item in
@@ -135,6 +138,30 @@ public struct TelaBloqueios: View {
                 .accessibilityIdentifier("confirmar-bloqueio-de-novo")
         } message: { item in
             Text(verbatim: TextosDaSeguranca.efeitoDoBloqueio(de: item.alvo.tipo))
+        }
+        .sheet(item: $avisoDeTurnos) { leitura in
+            FolhaDeBloqueio(
+                alvo: item.alvo.tipo, leitura: leitura, api: viewModel.api,
+                identificadorConfirmar: "confirmar-bloqueio-de-novo",
+                voltar: { avisoDeTurnos = nil }
+            ) {
+                avisoDeTurnos = nil
+                Task { await viewModel.bloquearDeNovo(item) }
+            }
+        }
+    }
+
+    /// Com o aviso ligado, bloquear de novo confere os turnos de pé, como o primeiro bloqueio.
+    private func pedirBloqueioDeNovo(_ item: ItemBloqueio) {
+        guard AvisoDeTurnosNoBloqueio.ligado else {
+            itemABloquearDeNovo = item
+            return
+        }
+        lendoTurnos = true
+        Task {
+            let aviso = await LeituraDosTurnosDePe.antesDeBloquear(alvo: item.alvo, api: viewModel.api)
+            lendoTurnos = false
+            if let aviso { avisoDeTurnos = aviso } else { itemABloquearDeNovo = item }
         }
     }
 

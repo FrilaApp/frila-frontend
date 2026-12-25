@@ -9,6 +9,9 @@ struct AcoesDeSeguranca: View {
     @State private var model: SegurancaViewModel
     @State private var denunciando = false
     @State private var confirmandoBloqueio = false
+    @State private var lendoTurnos = false
+    @State private var avisoDeTurnos: LeituraDosTurnosDePe?
+    private let cancelamentoDaTela: (@MainActor (Turno) -> CancelamentoViewModel?)?
     private let nomeAlvo: String
     private let identificadorDenunciar: String
     private let identificadorBloquear: String
@@ -24,8 +27,10 @@ struct AcoesDeSeguranca: View {
         identificadorDenunciar: String = "denunciar",
         identificadorBloquear: String = "bloquear",
         identificadorConfirmarBloqueio: String = "confirmar-bloqueio",
+        cancelamentoDaTela: (@MainActor (Turno) -> CancelamentoViewModel?)? = nil,
         aoBloquear: (@Sendable () async -> Void)? = nil
     ) {
+        self.cancelamentoDaTela = cancelamentoDaTela
         _model = State(initialValue: SegurancaViewModel(
             perfil: perfil,
             turnoID: turnoID,
@@ -54,11 +59,12 @@ struct AcoesDeSeguranca: View {
                 .accessibilityLabel(Text(verbatim: "\(TextosDaSeguranca.denunciar) \(nomeAlvo)"))
                 .accessibilityIdentifier(identificadorDenunciar)
 
-            Button { confirmandoBloqueio = true } label: { Text(verbatim: TextosDaSeguranca.bloquear) }
+            Button { pedirBloqueio() } label: { Text(verbatim: TextosDaSeguranca.bloquear) }
                 .buttonStyle(.frilaAcaoDiscreta)
                 .accessibilityLabel(Text(verbatim: "\(TextosDaSeguranca.bloquear) \(nomeAlvo)"))
-                .disabled(model.bloqueando || model.bloqueado)
+                .disabled(model.bloqueando || model.bloqueado || lendoTurnos)
                 .accessibilityIdentifier(identificadorBloquear)
+            if lendoTurnos { ProgressView() }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .alert(TextosDaSeguranca.confirmarBloqueio, isPresented: $confirmandoBloqueio) {
@@ -66,10 +72,34 @@ struct AcoesDeSeguranca: View {
             Button(TextosDaSeguranca.bloquear, role: .destructive) { Task { await model.bloquear() } }
                 .accessibilityIdentifier(identificadorConfirmarBloqueio)
         } message: { Text(verbatim: model.efeitoDoBloqueio) }
+        .sheet(item: $avisoDeTurnos) { leitura in
+            FolhaDeBloqueio(
+                alvo: model.tipoDoAlvo, leitura: leitura, api: model.api,
+                identificadorConfirmar: identificadorConfirmarBloqueio, cancelamentoDaTela: cancelamentoDaTela,
+                voltar: { avisoDeTurnos = nil }
+            ) {
+                avisoDeTurnos = nil
+                Task { await model.bloquear() }
+            }
+        }
         .sheet(isPresented: $denunciando) {
             FolhaDeDenuncia(model: model)
                 .presentationCornerRadius(FrilaRaio.folha)
                 .presentationDragIndicator(.visible)
+        }
+    }
+
+    /// Com o aviso ligado, antes de confirmar lê os turnos de pé com o alvo (no máximo 2 segundos).
+    private func pedirBloqueio() {
+        guard AvisoDeTurnosNoBloqueio.ligado else {
+            confirmandoBloqueio = true
+            return
+        }
+        lendoTurnos = true
+        Task {
+            let aviso = await model.avisoAntesDeBloquear()
+            lendoTurnos = false
+            if let aviso { avisoDeTurnos = aviso } else { confirmandoBloqueio = true }
         }
     }
 }

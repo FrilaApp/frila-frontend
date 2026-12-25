@@ -23,7 +23,7 @@ public final class BloqueiosViewModel {
     public private(set) var desbloqueado: ItemBloqueio?
     public private(set) var bloqueandoDeNovo = false
 
-    private let api: any ApiCliente
+    let api: any ApiCliente
     private let bloqueiosDaSessao: BloqueiosDaSessao?
     private let cacheEquipe: CacheEquipeDeConfianca
     /// Só a leitura mais nova vale: uma resposta atrasada não traz de volta o que já saiu.
