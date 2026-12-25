@@ -18,16 +18,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
+import br.com.frila.core.designsystem.componentes.FrilaSeletorDeDataDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -208,21 +206,14 @@ internal fun SeletorDeInstante(
     }
 
     if (escolhendoData) {
-        val estadoDoSeletor = rememberDatePickerState(initialSelectedDateMillis = dataParaSeletorUtcMs(instante))
-        DatePickerDialog(
-            onDismissRequest = { escolhendoData = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        estadoDoSeletor.selectedDateMillis?.let { aoMudar(trocarData(instante, it)) }
-                        escolhendoData = false
-                    },
-                ) { Text(textoDeConfirmar) }
-            },
-            dismissButton = { TextButton(onClick = { escolhendoData = false }) { Text(textoDeCancelar) } },
-        ) {
-            DatePicker(state = estadoDoSeletor, title = { Text(rotuloData, modifier = Modifier.padding(FrilaEspacamento.bloco)) })
-        }
+        FrilaSeletorDeDataDialog(
+            dataInicialUtcMs = dataParaSeletorUtcMs(instante),
+            aoConfirmar = { aoMudar(trocarData(instante, it)) },
+            aoFechar = { escolhendoData = false },
+            textoDeConfirmar = textoDeConfirmar,
+            textoDeCancelar = textoDeCancelar,
+            titulo = rotuloData,
+        )
     }
 
     if (escolhendoHora) {
