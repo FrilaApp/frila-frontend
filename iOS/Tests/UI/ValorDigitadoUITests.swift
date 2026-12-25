@@ -168,5 +168,20 @@ final class ValorDigitadoUITests: XCTestCase {
         XCTAssertTrue(campo.frame.minY >= fimDoCabecalho(app) && campo.frame.maxY <= publicar.frame.minY,
                       "depois do OK o valor segue à vista: \(campo.frame), cabeçalho \(fimDoCabecalho(app)), rodapé \(publicar.frame.minY)")
         capturar("depois-do-ok-ax5", em: app)
+
+        // No telefone pequeno o cabeçalho e o rodapé voltam e o aviso fica em parte por baixo: uma rolagem curta, pela
+        // margem, o traz inteiro, e ele fica.
+        let antes = aviso.frame.maxY - publicar.frame.minY
+        if antes > 0 {
+            let margem = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+            margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: -(antes + 24))),
+                         withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        Thread.sleep(forTimeInterval: 1.5)
+        esperarEstabilizacaoDeFrame(aviso, timeout: 3)
+        print("MEDIDA ax5 depois do ok: faltava \(antes), aviso \(aviso.frame) cabecalho \(fimDoCabecalho(app)) rodape \(publicar.frame.minY)")
+        capturar("depois-do-ok-ax5-aviso", em: app)
+        XCTAssertTrue(aviso.frame.minY >= fimDoCabecalho(app) && aviso.frame.maxY <= publicar.frame.minY,
+                      "o aviso inteiro e parado: \(aviso.frame), cabeçalho \(fimDoCabecalho(app)), rodapé \(publicar.frame.minY)")
     }
 }
