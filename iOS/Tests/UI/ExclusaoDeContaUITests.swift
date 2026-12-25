@@ -595,15 +595,21 @@ final class ExclusaoDeContaUITests: XCTestCase {
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
         let janela = app.windows.firstMatch.frame
         let barra = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : janela.minY
-        let comecaAVista = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in aviso.frame.minY >= barra - 1 && aviso.frame.minY < janela.midY + janela.height * 0.1 },
+        // Na letra comum o aviso fica inteiro na tela e termina antes dos dois botões, em qualquer altura de aparelho:
+        // em tela alta a rolagem acaba antes de levá-lo para cima. Na letra máxima ele é maior que a tela: vale o começo.
+        let semApple = app.buttons["botao-excluir-mesmo-assim"]
+        let aVista = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                let quadro = aviso.frame
+                guard quadro.minY >= barra - 1 else { return false }
+                if letraMaxima { return quadro.minY < janela.midY + janela.height * 0.1 }
+                guard excluir.exists, semApple.exists else { return false }
+                return quadro.maxY <= janela.maxY && quadro.maxY <= min(excluir.frame.minY, semApple.frame.minY)
+            },
             object: aviso
         )
-        XCTAssertEqual(XCTWaiter.wait(for: [comecaAVista], timeout: 5), .completed,
-                       "o começo do aviso fica à vista: \(aviso.frame) em \(janela)")
-        if !letraMaxima {
-            XCTAssertLessThanOrEqual(aviso.frame.maxY, janela.maxY, "o aviso inteiro cabe na tela")
-        }
+        XCTAssertEqual(XCTWaiter.wait(for: [aVista], timeout: 5), .completed,
+                       "o aviso fica à vista, antes dos botões: \(aviso.frame), botões \(excluir.frame) e \(semApple.frame), em \(janela)")
         anexarCaptura(letraMaxima ? "exclusao-aviso-apple-ax5" : "exclusao-aviso-apple", de: app)
 
         XCTAssertEqual(excluir.label, "Tentar de novo")
