@@ -13,35 +13,34 @@ let pedidoGuardado: PedidoDeInstalacao | null = null;
 let instalouAgora = false;
 let comecou = false;
 const ouvintes = new Set<() => void>();
-const avisar = () => ouvintes.forEach((ouvinte) => ouvinte());
-const assinar = (ouvinte: () => void) => {
-  ouvintes.add(ouvinte);
-  return () => ouvintes.delete(ouvinte);
+const avisar = () => ouvintes.forEach((o) => o());
+const assinar = (o: () => void) => {
+  ouvintes.add(o);
+  return () => ouvintes.delete(o);
 };
+const nada = () => () => undefined;
+const falso = () => false;
+const nulo = () => null;
+const snap = <T,>(ler: () => T): T | null => useSyncExternalStore(nada, ler, nulo);
 
-export function comecarNoNavegador(): void {
+export function comecarNoNavegador(d?: { trocar?: string; avisosLegado?: boolean }): void {
+  const sw = navigator?.serviceWorker;
+  if (d?.trocar || d?.avisosLegado) sw?.ready.then((r) => r.active?.postMessage(d)).catch(nulo);
   if (comecou) return;
   comecou = true;
-  window.addEventListener("beforeinstallprompt", (evento) => {
-    // O Frila oferece a instalação pelo próprio botão, na tela /instalar.
-    evento.preventDefault();
-    pedidoGuardado = evento as PedidoDeInstalacao;
+  addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    pedidoGuardado = e as PedidoDeInstalacao;
     avisar();
   });
-  window.addEventListener("appinstalled", () => {
+  addEventListener("appinstalled", () => {
     pedidoGuardado = null;
     instalouAgora = true;
     avisar();
   });
-  // No servidor de desenvolvimento o service worker fica de fora (o Vite serve outro código).
-  if (import.meta.env.PROD && "serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" }).catch(() => {
-      // Sem service worker a web funciona igual: só não abre a página "sem conexão" nem instala no Chrome.
-    });
-  }
+  if (import.meta.env.PROD && sw) sw.register("/app/sw.js", { scope: "/app/" }).catch(nulo);
 }
 
-/** Mostra o pedido de instalação do navegador. Devolve se a pessoa aceitou. */
 export async function pedirInstalacao(): Promise<boolean> {
   const pedido = pedidoGuardado;
   if (!pedido) return false;
@@ -51,46 +50,15 @@ export async function pedirInstalacao(): Promise<boolean> {
   return (await pedido.userChoice).outcome === "accepted";
 }
 
-export function usePodeInstalar(): boolean {
-  return useSyncExternalStore(assinar, () => pedidoGuardado !== null, () => false);
-}
+export const usePodeInstalar = () => useSyncExternalStore(assinar, () => pedidoGuardado !== null, falso);
+export const useInstalouAgora = () => useSyncExternalStore(assinar, () => instalouAgora, falso);
 
-export function useInstalouAgora(): boolean {
-  return useSyncExternalStore(assinar, () => instalouAgora, () => false);
-}
-
-function plataformaDesteNavegador(): Plataforma {
-  const instalada =
-    window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return lerPlataforma(navigator.userAgent, { instalada, toque: navigator.maxTouchPoints > 1 });
-}
-
-const nada = () => () => undefined;
-
-/** A plataforma só existe no navegador: no servidor (e na hidratação) é `null`. */
 export function usePlataforma(): Plataforma | null {
-  return useSyncExternalStore(nada, plataformaDesteNavegador, () => null);
+  return snap(() => {
+    const s = navigator as Navigator & { standalone?: boolean };
+    return lerPlataforma(s.userAgent, { instalada: matchMedia("(display-mode: standalone)").matches || Boolean(s.standalone), toque: s.maxTouchPoints > 1 });
+  });
 }
 
-export function useAgente(): string | null {
-  return useSyncExternalStore(nada, () => navigator.userAgent, () => null);
-}
-
-export function useOrigem(): string | null {
-  return useSyncExternalStore(nada, () => window.location.origin, () => null);
-}
-
-/** Avisa o service worker em entrada/saída ou troca de conta sem pesar o pacote das rotas. */
-export function sincronizarPushNoSw(dados: { soltar?: string; trocarConta?: string; migrarLegado?: boolean }): void {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-  if (dados.migrarLegado && (typeof Notification === "undefined" || Notification.permission !== "granted")) return;
-  void navigator.serviceWorker.ready
-    .then((reg) => reg.active?.postMessage({ tipo: "frila-avisos", ...dados }))
-    .catch(() => {});
-  if (dados.trocarConta && typeof fetch === "function") {
-    void fetch("/app/avisos", {
-      method: "POST",
-      body: new URLSearchParams({ intencao: "soltar_conta", marca: dados.trocarConta }),
-    }).catch(() => {});
-  }
-}
+export const useAgente = () => snap(() => navigator.userAgent);
+export const useOrigem = () => snap(() => location.origin);

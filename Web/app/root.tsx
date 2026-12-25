@@ -6,7 +6,7 @@ import "./app.css";
 import "./navegadores.css";
 import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
-import { comecarNoNavegador, sincronizarPushNoSw } from "./pwa/navegador";
+import { comecarNoNavegador } from "./pwa/navegador";
 import { AvisoSemInternet, segurarQuedaDaRede } from "./pwa/sem-internet";
 import { contextoDaSessao } from "./contexto";
 import "./letra-grande.css";
@@ -30,10 +30,10 @@ export function loader({ request, context }: Route.LoaderArgs) {
   const sessao = context?.get?.(contextoDaSessao);
   const checar = sessao ? lerChecagemDoAparelho(request) : null;
   if (!checar || !sessao) return { aparencia };
-  if (checar === "legado") return { aparencia, migrarAvisoLegado: true as const };
+  if (checar === "legado") return { aparencia, avisosLegado: true as const };
   return situacaoDoAparelho(request, sessao.usuarioId).then((situacao) => ({
     aparencia,
-    ...(situacao.trocarConta && situacao.marca ? { trocarContaAvisos: situacao.marca } : {}),
+    ...(situacao.trocarConta && situacao.marca ? { trocar: situacao.marca } : {}),
   }));
 }
 
@@ -47,6 +47,7 @@ export const links: Route.LinksFunction = () => [
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const dados = useRouteLoaderData<typeof loader>("root");
+  useEffect(() => comecarNoNavegador(dados), [dados]);
   return (
     <html lang="pt-BR" data-aparencia={dados?.aparencia ?? "claro"}>
       <head>
@@ -71,15 +72,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function App({ loaderData }: Route.ComponentProps) {
-  const trocarContaAvisos = loaderData && "trocarContaAvisos" in loaderData ? loaderData.trocarContaAvisos : undefined;
-  const migrarAvisoLegado = loaderData && "migrarAvisoLegado" in loaderData ? loaderData.migrarAvisoLegado : false;
-  // Service worker e pedido de instalação (fase 4): só no navegador, uma vez.
-  useEffect(() => comecarNoNavegador(), []);
-  useEffect(() => {
-    if (!trocarContaAvisos && !migrarAvisoLegado) return;
-    sincronizarPushNoSw({ trocarConta: trocarContaAvisos, migrarLegado: migrarAvisoLegado });
-  }, [trocarContaAvisos, migrarAvisoLegado]);
+export default function App() {
   return (
     <>
       <AvisoSemInternet />

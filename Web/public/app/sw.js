@@ -150,15 +150,17 @@ function comTravaSw(fn) {
 self.addEventListener("message", (evento) => {
   if (evento.origin && self.location?.origin && evento.origin !== self.location.origin) return;
   const dados = evento.data;
-  if (!dados || dados.tipo !== "frila-avisos") return;
+  if (!dados || (dados.tipo !== "frila-avisos" && !dados.trocar && !dados.avisosLegado)) return;
+  const trocar = dados.trocar ?? dados.trocarConta;
+  const migrar = dados.avisosLegado ?? dados.migrarLegado;
   evento.waitUntil(
     (async () => {
-      if (dados.soltar || dados.trocarConta) {
-        const alvo = dados.trocarConta || dados.soltar;
+      if (dados.soltar || trocar) {
+        const alvo = trocar || dados.soltar;
         const geracao = await comTravaSw(async () => {
           const atual = await lerEstadoLocalDosAvisos();
           if (!atual) return null;
-          if (!dados.trocarConta && atual.marca && atual.marca !== alvo) return null;
+          if (!trocar && atual.marca && atual.marca !== alvo) return null;
           const proximo = {
             ligado: false,
             geracao: (atual.geracao || 0) + 1,
@@ -170,6 +172,13 @@ self.addEventListener("message", (evento) => {
           return proximo.geracao;
         });
         if (geracao === null) return;
+        if (trocar) {
+          fetch("/app/avisos", {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: `intencao=soltar_conta&marca=${encodeURIComponent(trocar)}`,
+          }).catch(() => {});
+        }
         try {
           const abertas = (await self.registration.getNotifications?.()) ?? [];
           for (const aviso of abertas) aviso.close();
@@ -187,7 +196,7 @@ self.addEventListener("message", (evento) => {
         }
         return;
       }
-      if (dados.migrarLegado) {
+      if (migrar && self.Notification?.permission === "granted") {
         const sub = await self.registration.pushManager?.getSubscription?.();
         if (!sub) return;
         await comTravaSw(async () => {

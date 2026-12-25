@@ -13,7 +13,6 @@ import {
   googleLigadoNesteAmbiente,
   lerEsperaOtpDiretoDesteAmbiente,
 } from "../servidor/deste-ambiente";
-import { sincronizarPushNoSw } from "../pwa/navegador";
 import { BASE } from "../servidor/porteiro";
 import { cookieDoAparelhoSolto, lerSoltoDoAparelho } from "../servidor/push";
 import {
@@ -282,8 +281,10 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
   const soltarAvisos = loaderData && "soltarAvisos" in loaderData ? loaderData.soltarAvisos : undefined;
 
   useEffect(() => {
-    if (!soltarAvisos) return;
-    sincronizarPushNoSw({ soltar: soltarAvisos });
+    if (!soltarAvisos || !("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker.ready
+      .then((reg) => reg.active?.postMessage({ tipo: "frila-avisos", soltar: soltarAvisos }))
+      .catch(() => {});
   }, [soltarAvisos]);
 
   return (
