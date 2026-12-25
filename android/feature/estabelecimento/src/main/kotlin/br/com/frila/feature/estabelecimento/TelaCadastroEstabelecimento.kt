@@ -169,7 +169,10 @@ fun ConteudoCadastroEstabelecimento(
                 apoio = if (estado.enderecoDoPonto == null) {
                     TextosCadastroEstabelecimento.ENDERECO_AJUDA
                 } else {
-                    TextosCadastroEstabelecimento.ENDERECO_COMPLEMENTO_AJUDA
+                    TextosCadastroEstabelecimento.ENDERECO_COMPLEMENTO_AJUDA.format(
+                        complementoDe(estado.endereco, estado.enderecoDoPonto).length,
+                        MAIOR_COMPLEMENTO,
+                    )
                 },
                 erro = estado.errosDeCampo[CampoCadastro.ENDERECO],
                 habilitado = estado.podeEditar,

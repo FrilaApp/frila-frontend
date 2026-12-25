@@ -197,4 +197,14 @@ class TelaBuscaDeEnderecoTest {
         rule.onNodeWithText(TextosCadastroEstabelecimento.PONTO_NAO_MARCADO).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosCadastroEstabelecimento.ENDERECO_FORA_DA_BUSCA).performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun comOPontoMarcadoOApoioDizOLimiteDoComplementoEQuantoJaFoiUsado() {
+        montar(comBusca { copy(endereco = asaSul.texto + ", loja 12", enderecoDoPonto = asaSul.texto) })
+
+        rule.onNodeWithText(
+            "Loja, bloco ou sala: escreva no fim, depois de uma vírgula (7 de 30 caracteres). " +
+                "Se passar disso ou mudar o resto, o ponto no mapa sai e é preciso buscar de novo.",
+        ).performScrollTo().assertIsDisplayed()
+    }
 }
