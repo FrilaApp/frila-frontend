@@ -85,6 +85,7 @@ internal fun ConfiguracaoDoAppDto.paraJson(): JsonObject = buildJsonObject {
             put("perfil_rico", JsonPrimitive(recursos.perfilRico))
             put("checkin_por_codigo", JsonPrimitive(recursos.checkinPorCodigo))
             put("busca_profissionais", JsonPrimitive(recursos.buscaProfissionais))
+            put("valor_sugerido", JsonPrimitive(recursos.valorSugerido))
         },
     )
     reenviarOtpEmSegundos?.takeIf { it > 0 }?.let { put("reenviar_otp_em_segundos", JsonPrimitive(it)) }

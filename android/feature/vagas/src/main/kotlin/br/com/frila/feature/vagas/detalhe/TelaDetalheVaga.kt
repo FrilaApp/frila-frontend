@@ -152,7 +152,7 @@ fun TelaDetalheVaga(
             }
         }
         if (estado.ehConflitoHorario && viewModel.consumirNavegacaoParaConflitoHorario()) {
-            aoNavegarParaConflito?.invoke(estado.vaga)
+            aoNavegarParaConflito?.invoke(estado.vagaComOLugarLido)
         }
         if (estado.ehVagaPreenchida && viewModel.consumirNavegacaoParaVagaPreenchida()) {
             aoNavegarParaVagaPreenchida?.invoke(estado.vaga)

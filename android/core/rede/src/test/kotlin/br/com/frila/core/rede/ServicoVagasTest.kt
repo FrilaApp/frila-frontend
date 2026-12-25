@@ -376,6 +376,28 @@ class ServicoVagasTest {
         assertEquals("garçom", funcoes.single().nome)
     }
 
+    @Test
+    fun `valoresParaComparar le a tabela inteira sem mandar nada, e aceita linha incompleta`() = runTest {
+        var pedido: io.ktor.client.request.HttpRequestData? = null
+        val servico = servicoQueResponde(
+            HttpStatusCode.OK,
+            """[{"funcao_id":"f1","titulo":"Para comparar: garçom em serviço de bufê no DF","valor_no_estabelecimento_centavos":17800,
+                "valor_fora_centavos":25200,"horas_limite":7,"fonte_url":"https://exemplo.invalid/c.pdf","valido_ate":"2027-04-30"},
+                {"funcao_id":"f2","titulo":null}]""",
+        ) { pedido = it }
+
+        val tabela = servico.valoresParaComparar()
+
+        assertEquals(HttpMethod.Get, pedido!!.method)
+        assertEquals("/rest/v1/rpc/valores_para_comparar", pedido!!.url.encodedPath)
+        assertTrue(pedido!!.url.parameters.isEmpty())
+        assertEquals(
+            ValorParaCompararDto("f1", "Para comparar: garçom em serviço de bufê no DF", 17_800, 25_200, 7, "https://exemplo.invalid/c.pdf", "2027-04-30"),
+            tabela.first(),
+        )
+        assertEquals(ValorParaCompararDto(funcaoId = "f2"), tabela.last())
+    }
+
     private fun servicoQueResponde(
         status: HttpStatusCode,
         conteudo: String,
