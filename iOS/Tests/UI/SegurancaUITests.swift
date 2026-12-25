@@ -204,17 +204,17 @@ final class SegurancaUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(relato.frame.maxY - max(relato.frame.minY, topo), ax5 ? 64 : 44, "com ao menos uma linha inteira: \(medida)")
         XCTAssertFalse(enviar.exists && enviar.frame.intersects(relato.frame), "o botão não cobre o relato: \(medida)")
 
-        // Sem fechar o teclado dá para chegar ao botão e enviar.
-        for n in 0..<6 {
-            print("ARRASTO \(n) ax5=\(ax5): envio \(enviar.frame), relato \(relato.frame), contagem \(contagem.frame), teclado \(teclado.exists ? teclado.frame : .zero)")
-            capturar("\(nome)-arrasto-\(n)", em: app)
-            trazerAcimaDoRodape(enviar, rodape: teclado, em: app, tentativas: 1)
+        // Sem fechar o teclado dá para chegar ao botão e enviar. O arrasto começa no conteúdo, pela margem: a faixa do "Ok",
+        // logo acima das teclas, é do teclado e não rola; sobre o texto, o arrasto move o cursor.
+        let ok = app.buttons["recolher-teclado"]
+        for _ in 0..<20 where !(enviar.isHittable && enviar.frame.maxY <= ok.frame.minY) {
+            let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: ok.frame.minY - 16))
+            margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        trazerAcimaDoRodape(enviar, rodape: teclado, em: app, tentativas: 15)
         esperarParar(enviar)
         capturar("\(nome)-botao", em: app)
         XCTAssertTrue(teclado.exists, "o teclado segue aberto")
-        XCTAssertTrue(enviar.isEnabled && enviar.isHittable && enviar.frame.maxY <= teclado.frame.minY, "o envio fica ao alcance: \(enviar.frame)")
+        XCTAssertTrue(enviar.isEnabled && enviar.isHittable && enviar.frame.maxY <= ok.frame.minY, "o envio fica ao alcance, acima do Ok: \(enviar.frame), Ok \(ok.frame)")
         enviar.tap()
         XCTAssertTrue(app.descendants(matching: .any)["protocolo-denuncia"].waitForExistence(timeout: Espera.aparecer), "o toque envia")
     }
