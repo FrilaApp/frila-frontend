@@ -87,6 +87,7 @@ final class BloqueioComTurnoConfirmadoUITests: XCTestCase {
         XCTAssertTrue(aviso.label.contains("Ele continua valendo e acontece normalmente"), aviso.label)
         XCTAssertNotNil(aviso.label.range(of: #"\d\d/\d\d, \d\d:\d\d às"#, options: .regularExpression), "com a data: \(aviso.label)")
         let como = app.staticTexts["como-cancelar"]
+        XCTAssertTrue(como.label.contains(#"toque em "Cancelar turno", aqui ou na tela do turno"#), como.label)
         XCTAssertTrue(como.label.contains("peça a revisão da falta em suporte@frilabr.com"), como.label)
         capturar("bloqueio-com-turno-profissional", em: app)
 
@@ -108,6 +109,9 @@ final class BloqueioComTurnoConfirmadoUITests: XCTestCase {
     func testProfissionalPodeVoltarSemBloquear() {
         let app = abrirMeuTurno("turno-confirmado-longe")
         pedirBloqueio(app, botao: "bloquear")
+        let bloquear = app.buttons["confirmar-bloqueio"]
+        XCTAssertLessThan(bloquear.frame.minY, app.buttons["nao-bloquear"].frame.minY, "Bloquear é o botão principal, em cima")
+        capturar("bloqueio-com-turno-botoes", em: app)
         tocar(app.buttons["nao-bloquear"])
 
         XCTAssertTrue(app.staticTexts["efeito-bloqueio"].waitForNonExistence(timeout: Espera.aparecer))
@@ -115,7 +119,7 @@ final class BloqueioComTurnoConfirmadoUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["etiqueta-bloqueio-turno"].exists)
     }
 
-    /// A tela do turno já tem o cancelamento na fila: a folha não oferece cancelar outra vez.
+    /// A tela do turno já tem o cancelamento na fila: a folha não oferece cancelar outra vez, nem manda tocar no botão.
     func testComCancelamentoNaFilaNaoOfereceCancelarDeNovo() {
         let app = abrirMeuTurno("cancelar-sem-rede")
         let naTela = app.buttons["cancelar-turno"]
@@ -126,6 +130,8 @@ final class BloqueioComTurnoConfirmadoUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["turno-no-bloqueio-\(turnoDoProfissional)"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertFalse(app.buttons["cancelar-turno-no-bloqueio-\(turnoDoProfissional)"].exists)
+        XCTAssertFalse(app.staticTexts["como-cancelar"].exists, "sem botão, sem a frase que manda tocar nele")
+        capturar("bloqueio-sem-botao", em: app)
     }
 
     func testAvisoComALetraMaximaRolaAteOsBotoes() {
@@ -153,7 +159,8 @@ final class BloqueioComTurnoConfirmadoUITests: XCTestCase {
         let aviso = app.staticTexts["turno-no-bloqueio-\(turnoDaCasa)"]
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
         XCTAssertTrue(aviso.label.hasPrefix("Este profissional tem um turno confirmado na casa "), aviso.label)
-        XCTAssertTrue(app.staticTexts["como-cancelar"].label.contains("cancele só este profissional"))
+        let como = app.staticTexts["como-cancelar"]
+        XCTAssertTrue(como.label.contains(#"toque em "Cancelar posição", aqui ou na tela do turno"#), como.label)
         capturar("bloqueio-com-turno-casa", em: app)
 
         let botao = app.buttons["cancelar-turno-no-bloqueio-\(turnoDaCasa)"]

@@ -663,10 +663,7 @@ struct TelaTurnoDoContratante: View {
                     bloqueios: bloqueios,
                     identificadorDenunciar: "denunciar-\(turno.posicao.id)",
                     identificadorBloquear: "bloquear-\(turno.posicao.id)",
-                    cancelamentoDaTela: CancelamentoDaTela(
-                        pode: { viewModel.turno(turnoID: $0.id).map(viewModel.podeCancelar) },
-                        folha: { viewModel.turno(turnoID: $0.id).flatMap(viewModel.criarCancelamento(de:)) }
-                    )
+                    cancelamentoDaTela: .daCasa(viewModel)
                 )
                 // O @State do modelo nasce no init: identidade pelo alvo, para a posição reatribuída
                 // não denunciar nem bloquear o profissional anterior.

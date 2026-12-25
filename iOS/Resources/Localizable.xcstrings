@@ -56,24 +56,24 @@
         }
       }
     },
-    "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com.": {
+    "Se você não quer fazer um turno que ainda não começou, toque em \"Cancelar turno\", aqui ou na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com.": {
       "extractionState": "manual",
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com."
+            "value": "Se você não quer fazer um turno que ainda não começou, toque em \"Cancelar turno\", aqui ou na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com."
           }
         }
       }
     },
-    "Se não quer um turno que ainda não começou, cancele só este profissional na tela do turno, antes ou depois de bloquear. Os outros confirmados da vaga não mudam.": {
+    "Se não quer um turno que ainda não começou, toque em \"Cancelar posição\", aqui ou na tela do turno, antes ou depois de bloquear. Isso cancela só o turno deste profissional. Os outros confirmados da vaga não mudam.": {
       "extractionState": "manual",
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se não quer um turno que ainda não começou, cancele só este profissional na tela do turno, antes ou depois de bloquear. Os outros confirmados da vaga não mudam."
+            "value": "Se não quer um turno que ainda não começou, toque em \"Cancelar posição\", aqui ou na tela do turno, antes ou depois de bloquear. Isso cancela só o turno deste profissional. Os outros confirmados da vaga não mudam."
           }
         }
       }

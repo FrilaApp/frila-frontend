@@ -1,8 +1,9 @@
 import FrilaDominio
 import Foundation
 
-/// O aviso do turno confirmado antes de bloquear, palavra por palavra o da web (`Web/app/textos`). O tipo do alvo diz
-/// o lado: estabelecimento é o profissional bloqueando; profissional é a casa.
+/// O aviso do turno confirmado antes de bloquear. O tipo do alvo diz o lado: estabelecimento é o profissional
+/// bloqueando; profissional é a casa. As frases são as da web (`Web/app/textos`), menos a de como cancelar, que tem a
+/// versão do iPhone aprovada pelo Jurídico (pedido 50): ela cita o nome do botão e só aparece com ele na folha.
 enum TextosDoAvisoDeTurno {
     static func turno(_ marcado: TurnoDePe, alvo: TipoPerfilPublico, periodo: String, daParaCancelar: Bool) -> String {
         let casa = marcado.casa ?? ""
@@ -25,9 +26,9 @@ enum TextosDoAvisoDeTurno {
     static func comoCancelar(_ alvo: TipoPerfilPublico) -> String {
         switch alvo {
         case .estabelecimento:
-            String(localized: "Se você não quer fazer um turno que ainda não começou, desista dele na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com.", bundle: bundleApresentacao)
+            String(localized: "Se você não quer fazer um turno que ainda não começou, toque em \"Cancelar turno\", aqui ou na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com.", bundle: bundleApresentacao)
         case .profissional:
-            String(localized: "Se não quer um turno que ainda não começou, cancele só este profissional na tela do turno, antes ou depois de bloquear. Os outros confirmados da vaga não mudam.", bundle: bundleApresentacao)
+            String(localized: "Se não quer um turno que ainda não começou, toque em \"Cancelar posição\", aqui ou na tela do turno, antes ou depois de bloquear. Isso cancela só o turno deste profissional. Os outros confirmados da vaga não mudam.", bundle: bundleApresentacao)
         }
     }
 

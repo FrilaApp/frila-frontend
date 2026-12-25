@@ -7,6 +7,29 @@ struct CancelamentoDaTela {
     /// `nil`: o turno não é desta tela.
     let pode: @MainActor (Turno) -> Bool?
     let folha: @MainActor (Turno) -> CancelamentoViewModel?
+
+    /// A tela do turno do profissional.
+    @MainActor static func doProfissional(_ tela: MeuTurnoViewModel) -> CancelamentoDaTela {
+        CancelamentoDaTela(
+            pode: { $0.id == tela.turno.id ? tela.podeCancelar : nil },
+            folha: { _ in tela.criarCancelamentoViewModel() }
+        )
+    }
+
+    /// A tela do turno da casa: ela conhece os turnos do painel.
+    @MainActor static func daCasa(_ tela: AcompanhamentoViewModel) -> CancelamentoDaTela {
+        CancelamentoDaTela(
+            pode: { tela.turno(turnoID: $0.id).map(tela.podeCancelar) },
+            folha: { tela.turno(turnoID: $0.id).flatMap(tela.criarCancelamento(de:)) }
+        )
+    }
+}
+
+extension TurnoDePe {
+    /// A condição do botão de cancelar na folha do bloqueio, e da frase que manda tocar nele.
+    @MainActor func temBotaoDeCancelar(pelaTela: CancelamentoDaTela?, agora: Date) -> Bool {
+        daParaCancelar(agora: agora) && pelaTela?.pode(turno) != false
+    }
 }
 
 /// A confirmação do bloqueio quando há turno confirmado com o alvo (ou não deu para conferir): o que o bloqueio faz, que
@@ -66,14 +89,14 @@ struct FolhaDeBloqueio: View {
         let agora = Date()
         let avisados = Array(dePe.prefix(Self.turnosNoAviso))
         ForEach(avisados) { marcado in
-            let podeCancelar = marcado.daParaCancelar(agora: agora)
+            let aindaNaoComecou = marcado.daParaCancelar(agora: agora)
             VStack(alignment: .leading, spacing: FrilaEspaco.minimo) {
                 paragrafo(TextosDoAvisoDeTurno.turno(
                     marcado, alvo: alvo, periodo: FormatoDeHorarioDoTurno().comDia(inicio: marcado.turno.vaga.periodo.inicio, fim: marcado.turno.vaga.periodo.fim),
-                    daParaCancelar: podeCancelar
+                    daParaCancelar: aindaNaoComecou
                 ))
                 .accessibilityIdentifier("turno-no-bloqueio-\(marcado.id)")
-                if podeCancelar, cancelamentoDaTela?.pode(marcado.turno) != false {
+                if marcado.temBotaoDeCancelar(pelaTela: cancelamentoDaTela, agora: agora) {
                     BotaoDeCancelamento(titulo: alvo == .estabelecimento ? TextosDoCancelamento.tituloTurno : TextosDoCancelamento.tituloPosicao) {
                         abrirCancelamento(de: marcado.turno)
                     }
@@ -89,7 +112,7 @@ struct FolhaDeBloqueio: View {
             paragrafo(TextosDoAvisoDeTurno.maisTurnos(dePe.count - avisados.count))
                 .accessibilityIdentifier("mais-turnos-no-bloqueio")
         }
-        if avisados.contains(where: { $0.daParaCancelar(agora: agora) }) {
+        if avisados.contains(where: { $0.temBotaoDeCancelar(pelaTela: cancelamentoDaTela, agora: agora) }) {
             paragrafo(TextosDoAvisoDeTurno.comoCancelar(alvo))
                 .accessibilityIdentifier("como-cancelar")
         }
@@ -107,11 +130,13 @@ struct FolhaDeBloqueio: View {
     }
 
     @ViewBuilder private var botoes: some View {
-        // "Voltar", e não "Cancelar": na mesma folha há o botão de cancelar o turno.
-        BotaoPrimario(verbatim: TextosDoCancelamento.voltar, acao: voltar)
-            .accessibilityIdentifier("nao-bloquear")
-        BotaoSecundario(verbatim: TextosDaSeguranca.bloquear, acao: bloquear)
+        // Bloquear é o principal: quem chegou aqui tocou em Bloquear, talvez por medo, e a tela não empurra para
+        // desistir. Na folha de desbloquear é o contrário, e manter o bloqueio é o principal.
+        BotaoPrimario(verbatim: TextosDaSeguranca.bloquear, acao: bloquear)
             .accessibilityIdentifier(identificadorConfirmar)
+        // "Voltar", e não "Cancelar": na mesma folha há o botão de cancelar o turno.
+        BotaoSecundario(verbatim: TextosDoCancelamento.voltar, acao: voltar)
+            .accessibilityIdentifier("nao-bloquear")
     }
 
     private func abrirCancelamento(de turno: Turno) {

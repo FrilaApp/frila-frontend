@@ -544,6 +544,23 @@ struct PresencaDoTurnoViewModelTests {
         #expect(presenca.checkin == .naFila(.init(instante: cena.toque, distanciaMetros: 150, manual: false)))
     }
 
+    @Test("Chegada guardada sem internet: a folha do bloqueio não oferece cancelar, mesmo antes do início")
+    func chegadaGuardadaNoAvisoDoBloqueio() async throws {
+        let cena = try await Cena.montar()
+        let presenca = cena.viewModel(cena.leitor(a: 150))
+        let tela = MeuTurnoViewModel(turno: cena.turno, api: cena.api, relogio: cena.relogio, presenca: presenca)
+        let marcado = TurnoDePe(turno: cena.turno)
+        let daTela = CancelamentoDaTela.doProfissional(tela)
+        #expect(marcado.temBotaoDeCancelar(pelaTela: daTela, agora: cena.relogio.agora))
+
+        cena.api.semRede = true
+        await presenca.iniciar(.checkin)
+
+        #expect(marcado.daParaCancelar(agora: cena.relogio.agora), "para o servidor o turno nem começou")
+        #expect(!marcado.temBotaoDeCancelar(pelaTela: daTela, agora: cena.relogio.agora))
+        #expect(marcado.temBotaoDeCancelar(pelaTela: nil, agora: cena.relogio.agora), "fora da tela do turno, vale o servidor")
+    }
+
     @Test("Sem rede e sem GPS, o check-in manual também entra na fila, sem distância")
     func manualSemRede() async throws {
         let cena = try await Cena.montar()

@@ -160,10 +160,7 @@ public struct TelaMeuTurno: View {
                 turnoID: viewModel.turno.id,
                 api: viewModel.api,
                 bloqueios: bloqueios,
-                cancelamentoDaTela: CancelamentoDaTela(
-                    pode: { $0.id == viewModel.turno.id ? viewModel.podeCancelar : nil },
-                    folha: { _ in viewModel.criarCancelamentoViewModel() }
-                )
+                cancelamentoDaTela: .doProfissional(viewModel)
             )
             .id(viewModel.turno.contraparte.id)
         }

@@ -147,5 +147,14 @@ struct TurnosDePeNoBloqueioTests {
                 == "O turno deste profissional na casa Casa da Praça já está em andamento: P. Ele continua normalmente, mesmo com o bloqueio."
         )
         #expect(TextosDoAvisoDeTurno.maisTurnos(2) == "Outros turnos confirmados depois desses: 2.")
+        // Pedido 50 do Jurídico, palavra por palavra.
+        #expect(
+            TextosDoAvisoDeTurno.comoCancelar(.estabelecimento)
+                == #"Se você não quer fazer um turno que ainda não começou, toque em "Cancelar turno", aqui ou na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com."#
+        )
+        #expect(
+            TextosDoAvisoDeTurno.comoCancelar(.profissional)
+                == #"Se não quer um turno que ainda não começou, toque em "Cancelar posição", aqui ou na tela do turno, antes ou depois de bloquear. Isso cancela só o turno deste profissional. Os outros confirmados da vaga não mudam."#
+        )
     }
 }
