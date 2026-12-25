@@ -1099,6 +1099,7 @@ fun AppNavegacao(
                                     navegarComVaga(navController, Rotas.vagaPreenchida(vagaPreenchida.id), vagaPreenchida)
                                 },
                                 aoNavegarParaVagaEncerrada = { vagaEncerrada ->
+                                    feedAnterior?.retirarEncerrada(vagaEncerrada.id)
                                     navegarComVaga(navController, Rotas.vagaEncerrada(vagaEncerrada.id), vagaEncerrada)
                                 },
                                 aoNavegarParaContaSuspensa = {
@@ -1156,6 +1157,7 @@ fun AppNavegacao(
                                     navegarComVaga(navController, Rotas.vagaPreenchida(vagaPreenchida.id), vagaPreenchida)
                                 },
                                 aoNavegarParaVagaEncerrada = { vagaEncerrada ->
+                                    feedAnterior?.retirarEncerrada(vagaEncerrada.id)
                                     navegarComVaga(navController, Rotas.vagaEncerrada(vagaEncerrada.id), vagaEncerrada)
                                 },
                                 aoNavegarParaContaSuspensa = {
