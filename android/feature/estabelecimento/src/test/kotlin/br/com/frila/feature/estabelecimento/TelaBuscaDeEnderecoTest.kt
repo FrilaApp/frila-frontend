@@ -239,4 +239,18 @@ class TelaBuscaDeEnderecoTest {
         assertEquals(false, outroEndereco.estado.value.complementoPassouDoLimite)
         assertEquals(false, deNovo.estado.value.complementoPassouDoLimite)
     }
+
+    @Test
+    fun colarAlemDoLimiteSemVirgulaNemEspacoTambemDizPorQueOPontoSaiu() {
+        val colado = viewModelComEnderecoEscolhido().apply { editarEndereco(asaSul.texto + "a".repeat(31)) }
+        val comOutroSinal = viewModelComEnderecoEscolhido().apply { editarEndereco(asaSul.texto + " - " + "a".repeat(31)) }
+        val comQuebraDeLinha = viewModelComEnderecoEscolhido().apply { editarEndereco(asaSul.texto + "\n" + "a".repeat(31)) }
+        // Curto e sem separador: o ponto sai, mas não foi o limite.
+        val curto = viewModelComEnderecoEscolhido().apply { editarEndereco(asaSul.texto + "a") }
+
+        assertEquals(true, colado.estado.value.complementoPassouDoLimite)
+        assertEquals(true, comOutroSinal.estado.value.complementoPassouDoLimite)
+        assertEquals(true, comQuebraDeLinha.estado.value.complementoPassouDoLimite)
+        assertEquals(false, curto.estado.value.complementoPassouDoLimite)
+    }
 }
