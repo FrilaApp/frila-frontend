@@ -254,37 +254,4 @@ class AberturaDeVagaViewModelTest {
         resposta.complete(listOf(candidatura("recusada")))
         assertEquals(br.com.frila.core.dominio.modelo.EstadoCandidatura.RECUSADA, (vm.estado.value as EstadoAberturaDeVaga.Indisponivel).candidatura)
     }
-
-    private fun comTurno(vaga: VagaDto, temTurno: suspend (String) -> Boolean) = AberturaDeVagaViewModel(
-        vagaId = "v1", buscarDetalhe = { vaga }, escopo = CoroutineScope(Dispatchers.Unconfined), temTurnoNaVaga = temTurno,
-    ).apply { carregar() }.estado.value
-
-    @Test
-    fun `a vaga cheia por causa de quem a abriu e turno confirmado, e nao vaga preenchida`() {
-        val cheia = vagaDoServidor(estado = "preenchida", posicoesAbertas = 0)
-
-        assertEquals(EstadoAberturaDeVaga.JaConfirmada(cheia), comTurno(cheia) { it == "v1" })
-        assertEquals(true, comTurno(cheia) { false } is EstadoAberturaDeVaga.Indisponivel)
-        // Sem conferir, a tela não diz que outra pessoa ficou com a vaga: oferece tentar de novo.
-        assertEquals(true, (comTurno(cheia) { throw java.io.IOException("x") } as EstadoAberturaDeVaga.Falha).podeTentarDeNovo)
-    }
-
-    @Test
-    fun `a vaga aberta pelo id confere o turno sem atrasar a abertura quando demora ou falha sem internet`() {
-        // Mudança de expectativa: uma vaga ainda publicada com vaga livre (ex.: 2 posições, 1 confirmada para esta pessoa)
-        // também precisa ir para JaConfirmada quando já há turno, sem travar nem afirmar confirmação se a consulta demorar ou falhar.
-        val aberta = vagaDoServidor(posicoesAbertas = 1)
-        assertEquals(EstadoAberturaDeVaga.JaConfirmada(aberta), comTurno(aberta) { it == "v1" })
-        assertEquals(EstadoAberturaDeVaga.Aberta(aberta), comTurno(aberta) { false })
-        assertEquals(EstadoAberturaDeVaga.Aberta(aberta), comTurno(aberta) { throw java.io.IOException("sem rede") })
-
-        val travaTurno = CompletableDeferred<Boolean>()
-        val vm = AberturaDeVagaViewModel(
-            vagaId = "v1", buscarDetalhe = { aberta }, escopo = CoroutineScope(Dispatchers.Unconfined), temTurnoNaVaga = { travaTurno.await() },
-        )
-        vm.carregar()
-        assertEquals(EstadoAberturaDeVaga.Aberta(aberta), vm.estado.value)
-        travaTurno.complete(true)
-        assertEquals(EstadoAberturaDeVaga.JaConfirmada(aberta), vm.estado.value)
-    }
 }

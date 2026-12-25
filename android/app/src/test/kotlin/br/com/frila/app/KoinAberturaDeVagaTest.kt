@@ -3,7 +3,6 @@ package br.com.frila.app
 import br.com.frila.core.dominio.modelo.EstadoCandidatura
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.CandidaturaDto
-import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaDto
 import br.com.frila.core.rede.VagaResumoDto
@@ -18,7 +17,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinApplication
@@ -57,8 +55,7 @@ class KoinAberturaDeVagaTest {
     @Test
     fun `a abertura de vaga do grafo le a candidatura e leva a recusada a tela`() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        val turnos = mockk<ServicoTurnos> { coEvery { temTurnoConfirmadoNaVaga("v1") } returnsMany listOf(false, true) }
-        val app = koinApplication { modules(modulos + module { single { servicoDeVagas() }; single { turnos } }) }
+        val app = koinApplication { modules(modulos + module { single { servicoDeVagas() } }) }
         try {
             val viewModel = app.koin.get<AberturaDeVagaViewModel> { parametersOf("v1") }
 
@@ -66,10 +63,6 @@ class KoinAberturaDeVagaTest {
 
             val estado = viewModel.estado.value as EstadoAberturaDeVaga.Indisponivel
             assertEquals(EstadoCandidatura.RECUSADA, estado.candidatura, "sem o registro passar minhas_candidaturas, a recusa some")
-
-            viewModel.carregar()
-
-            assertTrue(viewModel.estado.value is EstadoAberturaDeVaga.JaConfirmada, "sem o registro passar meus_turnos, quem tem o turno lê que perdeu a vaga")
         } finally {
             app.close()
             Dispatchers.resetMain()

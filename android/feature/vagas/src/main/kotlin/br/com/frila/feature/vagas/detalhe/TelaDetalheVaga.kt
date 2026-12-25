@@ -144,7 +144,7 @@ fun TelaDetalheVaga(
         estado.ehFuncaoIncompativel,
     ) {
         if (estado.navegarParaConfirmada && viewModel.consumirNavegacaoParaConfirmada()) {
-            aoNavegarParaConfirmada?.invoke(estado.vagaComOLugarLido)
+            aoNavegarParaConfirmada?.invoke(estado.vaga)
             if (!jaPediuNaSessao()) {
                 if (!verificarPermissaoNotificacao(contexto)) {
                     marcarPediuNaSessao()
@@ -156,10 +156,10 @@ fun TelaDetalheVaga(
             aoNavegarParaConflito?.invoke(estado.vagaComOLugarLido)
         }
         if (estado.ehVagaPreenchida && viewModel.consumirNavegacaoParaVagaPreenchida()) {
-            aoNavegarParaVagaPreenchida?.invoke(estado.vagaComOLugarLido)
+            aoNavegarParaVagaPreenchida?.invoke(estado.vaga)
         }
         if (estado.ehVagaEncerrada && viewModel.consumirNavegacaoParaVagaEncerrada()) {
-            aoNavegarParaVagaEncerrada?.invoke(estado.vagaComOLugarLido)
+            aoNavegarParaVagaEncerrada?.invoke(estado.vaga)
         }
         if (estado.ehContaSuspensa && viewModel.consumirNavegacaoParaContaSuspensa()) {
             aoNavegarParaContaSuspensa?.invoke()
