@@ -3,7 +3,9 @@ package br.com.frila.feature.suporte.capturas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
 import br.com.frila.core.rede.ItemBloqueioDto
@@ -156,14 +158,14 @@ class CapturasR7Test {
     @Test
     fun `bloqueios - lista so com pessoas`() {
         compose.setContent { bloqueios(EstadoTelaBloqueios(estado = EstadoBloqueios.Conteudo(listOf(ana)))) }
-        compose.capturar("r7-14-bloqueios-so-pessoas")
+        compose.capturar("r7-18-bloqueios-so-pessoas")
     }
 
     @Test
     fun `bloqueios - folha de desbloqueio de estabelecimento`() {
         compose.setContent { bloqueios(EstadoTelaBloqueios(estado = EstadoBloqueios.Conteudo(listOf(bar)))) }
         compose.onNodeWithContentDescription("Desbloquear Bar do Zé").performClick()
-        compose.capturar("r7-15-bloqueios-folha-estabelecimento")
+        compose.capturar("r7-19-bloqueios-folha-estabelecimento")
     }
 
     @Test
@@ -171,7 +173,16 @@ class CapturasR7Test {
     fun `bloqueios - folha de desbloqueio com fonte em 200 por cento`() {
         compose.setContent { bloqueios(EstadoTelaBloqueios(estado = EstadoBloqueios.Conteudo(listOf(bar)))) }
         compose.onNodeWithContentDescription("Desbloquear Bar do Zé").performClick()
-        compose.capturar("r7-16-bloqueios-folha-fonte-200")
+        compose.capturar("r7-20-bloqueios-folha-fonte-200")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h914dp-xxhdpi", fontScale = 2f)
+    fun `bloqueios - fim do texto da folha de desbloqueio com fonte em 200 por cento`() {
+        compose.setContent { bloqueios(EstadoTelaBloqueios(estado = EstadoBloqueios.Conteudo(listOf(bar)))) }
+        compose.onNodeWithContentDescription("Desbloquear Bar do Zé").performClick()
+        compose.onNodeWithTag("dialogo-discreto").performScrollTo()
+        compose.capturar("r7-21-bloqueios-folha-fonte-200-fim")
     }
 
     @Test
@@ -184,7 +195,7 @@ class CapturasR7Test {
                 ),
             )
         }
-        compose.capturar("r7-17-bloqueios-recado-pos-desbloqueio")
+        compose.capturar("r7-22-bloqueios-recado-pos-desbloqueio")
     }
 
     @Test
@@ -197,7 +208,7 @@ class CapturasR7Test {
                 ),
             )
         }
-        compose.capturar("r7-18-bloqueios-falha-sem-envio")
+        compose.capturar("r7-23-bloqueios-falha-sem-envio")
     }
 
     @Test
@@ -210,6 +221,6 @@ class CapturasR7Test {
                 ),
             )
         }
-        compose.capturar("r7-19-bloqueios-falha-sem-confirmacao")
+        compose.capturar("r7-24-bloqueios-falha-sem-confirmacao")
     }
 }

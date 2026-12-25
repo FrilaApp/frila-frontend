@@ -355,4 +355,27 @@ class TelaBloqueiosTest {
             .assertHeightIsAtLeast(FrilaMetricas.alvoMinimo)
             .assertIsDisplayed()
     }
+
+    @Test
+    fun `quando bloquear de novo volta sem confirmacao na lista, mostra o aviso e mantem o botao de bloquear de novo`() {
+        var itensServidor = listOf(bar)
+        val vm = BloqueiosViewModel(
+            listar = { itensServidor },
+            desfazer = { t, id ->
+                itensServidor = emptyList()
+                BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+            },
+            bloquear = { t, id -> BloqueioDto(t, id, "2026-11-10T12:00:00Z") },
+            escopo = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        )
+        rule.setContent { FrilaTheme { TelaBloqueios(viewModel = vm, aoVoltar = {}) } }
+
+        rule.onNodeWithContentDescription("Desbloquear Bar do Zé").performClick()
+        rule.onNode(hasText("Desbloquear") and hasAnyAncestor(isDialog())).performClick()
+        rule.onNodeWithText("Bloquear Bar do Zé de novo").performClick()
+        rule.onNodeWithText(TextosSuporte.BLOQUEIO_CONFIRMAR).performClick()
+
+        rule.onNodeWithText(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO).assertIsDisplayed()
+        rule.onNodeWithText("Bloquear Bar do Zé de novo").assertIsDisplayed()
+    }
 }

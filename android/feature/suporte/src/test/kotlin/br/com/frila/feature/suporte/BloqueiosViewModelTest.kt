@@ -59,6 +59,7 @@ class BloqueiosViewModelTest {
         return BloqueiosViewModel(
             listar = servico::listarBloqueios,
             desfazer = servico::desbloquear,
+            bloquear = servico::bloquear,
             escopo = CoroutineScope(Dispatchers.Unconfined),
         )
     }
@@ -447,4 +448,173 @@ class BloqueiosViewModelTest {
         assertEquals(TextosSuporte.ERRO_SEM_REDE, vm.estado.value.mensagemErro)
         assertFalse(vm.estado.value.bloqueandoDeNovo)
     }
+
+    @Test
+    fun `bloquear de novo quando pedido se perde ou falha a releitura diz nao deu para confirmar e mantem a opcao`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        val blocoJson = "[${item("estabelecimento", "b1", "Bar A")}]"
+        val causas: List<Pair<String, MockRequestHandleScope.(HttpRequestData, Int) -> HttpResponseData>> = listOf(
+            "timeout no bloquear" to { req, _ ->
+                if (req.url.encodedPath.endsWith("/bloquear")) throw SocketTimeoutException("tempo esgotado", null)
+                ok("[]")
+            },
+            "queda no meio no bloquear" to { req, _ ->
+                if (req.url.encodedPath.endsWith("/bloquear")) throw IOException("unexpected end of stream")
+                ok("[]")
+            },
+            "500 no bloquear" to { req, _ ->
+                if (req.url.encodedPath.endsWith("/bloquear")) recusa(HttpStatusCode.InternalServerError, "erro_interno", null)
+                else ok("[]")
+            },
+            "releitura sem rede depois de bloquear" to { req, n ->
+                when {
+                    req.url.encodedPath.endsWith("/bloquear") -> ok("""{"alvo_tipo":"estabelecimento","alvo_id":"b1","criado_em":"2026-11-10T12:00:00Z"}""")
+                    n <= 2 -> ok(if (n == 1) blocoJson else "[]")
+                    else -> throw ConnectTimeoutException("sem rota", null)
+                }
+            },
+            "releitura falhou com 500 depois de bloquear" to { req, n ->
+                when {
+                    req.url.encodedPath.endsWith("/bloquear") -> ok("""{"alvo_tipo":"estabelecimento","alvo_id":"b1","criado_em":"2026-11-10T12:00:00Z"}""")
+                    n <= 2 -> ok(if (n == 1) blocoJson else "[]")
+                    else -> recusa(HttpStatusCode.InternalServerError, "erro_interno", null)
+                }
+            },
+        )
+        for ((_, handler) in causas) {
+            var leituras = 0
+            var desfez = false
+            val vm = viewModelCom(
+                Rede { req ->
+                    when {
+                        req.url.encodedPath.endsWith("/desbloquear") -> {
+                            desfez = true
+                            ok("""{"alvo_tipo":"estabelecimento","alvo_id":"b1","criado_em":"2026-11-10T12:00:00Z"}""")
+                        }
+                        req.url.encodedPath.endsWith("/listar_bloqueios") -> {
+                            leituras++
+                            if (leituras == 1 && !desfez) ok(blocoJson)
+                            else if (leituras == 2 && desfez) ok("[]")
+                            else handler(req, leituras)
+                        }
+                        else -> handler(req, leituras)
+                    }
+                },
+            )
+            vm.carregar().join()
+            vm.desbloquear(barA).join()
+            assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+
+            vm.bloquearDeNovo().join()
+
+            assertEquals(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+            assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+            assertFalse(vm.estado.value.bloqueandoDeNovo)
+        }
+    }
+
+    @Test
+    fun `bloquear de novo quando a releitura volta sem o id nao afirma bloqueio e mantem a opcao`() = runBlocking {
+        val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+        val outro = ItemBloqueioDto("profissional", "p1", "Ana Souza", "2026-11-10T12:00:00Z")
+        var listaAtual = listOf(barA, outro)
+        val vm = BloqueiosViewModel(
+            listar = { listaAtual },
+            desfazer = { tipo, id -> listaAtual = listOf(outro); BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") },
+            bloquear = { tipo, id -> BloqueioDto(tipo, id, "2026-11-10T12:00:00Z") }, // servidor não devolveu na releitura seguinte
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+        vm.desbloquear(barA).join()
+        assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+
+        vm.bloquearDeNovo().join()
+
+        assertEquals(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+        assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+        assertFalse(vm.estado.value.bloqueandoDeNovo)
+        assertEquals(listOf("Ana Souza"), vm.nomes())
+    }
+
+    @Test
+    fun `desbloquear repetido sem rede depois de duvida ou releitura perdida nao afirma bloqueio ate lista pedida depois encerrar`() =
+        runBlocking {
+            val perfis = listOf(
+                Triple("profissional", ana, "Ana Souza"),
+                Triple("estabelecimento", bar, "Bar do Zé"),
+            )
+            for ((tipo, id, nome) in perfis) {
+                // Caso A: primeira tentativa perde a resposta; tentativa repetida sem rede segue em dúvida.
+                var fase = 0
+                val vmRespostaPerdida = viewModelCom(
+                    Rede { req ->
+                        if (req.url.encodedPath.endsWith("/desbloquear")) {
+                            when (fase) {
+                                0 -> throw SocketTimeoutException("tempo esgotado", null)
+                                else -> throw ConnectTimeoutException("sem rota", null)
+                            }
+                        } else {
+                            if (fase == 2) throw ConnectTimeoutException("sem rede no atualizar", null)
+                            ok("[${item(tipo, id, nome)}]")
+                        }
+                    },
+                )
+                vmRespostaPerdida.carregar().join()
+                val alvoA = (vmRespostaPerdida.estado.value.estado as EstadoBloqueios.Conteudo).itens.single()
+
+                vmRespostaPerdida.desbloquear(alvoA).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmRespostaPerdida.estado.value.mensagemErro)
+
+                fase = 1
+                vmRespostaPerdida.desbloquear(alvoA).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmRespostaPerdida.estado.value.mensagemErro)
+
+                // Atualizar que falha não encerra a dúvida.
+                fase = 2
+                vmRespostaPerdida.atualizar().join()
+                fase = 1
+                vmRespostaPerdida.desbloquear(alvoA).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmRespostaPerdida.estado.value.mensagemErro)
+
+                // Lista pedida depois da dúvida e recebida encerra a dúvida.
+                fase = 3
+                vmRespostaPerdida.atualizar().join()
+                vmRespostaPerdida.desbloquear(alvoA).join()
+                assertEquals(TextosBloqueios.BLOQUEIO_CONTINUA, vmRespostaPerdida.estado.value.mensagemErro)
+
+                // Caso B: servidor desbloqueia 200 OK, releitura se perde; tentativa repetida sem rede também não afirma bloqueio.
+                var leiturasB = 0
+                var desbloqueiosB = 0
+                val vmReleituraPerdida = viewModelCom(
+                    Rede { req ->
+                        if (req.url.encodedPath.endsWith("/desbloquear")) {
+                            desbloqueiosB++
+                            if (desbloqueiosB == 1) ok("""{"alvo_tipo":"$tipo","alvo_id":"$id","criado_em":"2026-11-10T12:00:00Z"}""")
+                            else throw ConnectTimeoutException("sem rota", null)
+                        } else {
+                            leiturasB++
+                            if (leiturasB == 1 || leiturasB == 4) ok("[${item(tipo, id, nome)}]")
+                            else throw ConnectTimeoutException("sem rede na releitura", null)
+                        }
+                    },
+                )
+                vmReleituraPerdida.carregar().join()
+                val alvoB = (vmReleituraPerdida.estado.value.estado as EstadoBloqueios.Conteudo).itens.single()
+
+                vmReleituraPerdida.desbloquear(alvoB).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmReleituraPerdida.estado.value.mensagemErro)
+
+                vmReleituraPerdida.desbloquear(alvoB).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmReleituraPerdida.estado.value.mensagemErro)
+
+                // Recarga que falha (leitura 3) mantém a dúvida; recarga que retorna (leitura 4) encerra.
+                vmReleituraPerdida.atualizar().join()
+                vmReleituraPerdida.desbloquear(alvoB).join()
+                assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vmReleituraPerdida.estado.value.mensagemErro)
+
+                vmReleituraPerdida.atualizar().join()
+                vmReleituraPerdida.desbloquear(alvoB).join()
+                assertEquals(TextosBloqueios.BLOQUEIO_CONTINUA, vmReleituraPerdida.estado.value.mensagemErro)
+            }
+        }
 }

@@ -66,6 +66,14 @@ class BloqueiosViewModel(
     val estado: StateFlow<EstadoTelaBloqueios> = _estado.asStateFlow()
 
     private var carregando = false
+    private var leitura = 0
+    /** Chaves (`tipo:id`) cujo desbloqueio pode ter sido feito no servidor e aguarda uma leitura pedida depois da dúvida. */
+    private val emDuvida = mutableMapOf<String, Int>()
+
+    private suspend fun lerListaComNumero(): Pair<Int, List<ItemBloqueioDto>> {
+        val numero = ++leitura
+        return numero to listar()
+    }
 
     /** Também serve de "tentar novamente". Duas cargas ao mesmo tempo viram uma. */
     fun carregar(): Job {
@@ -82,8 +90,17 @@ class BloqueiosViewModel(
         }
         return escopoDeTrabalho.launch {
             try {
-                val itens = listar()
-                _estado.update { it.copy(estado = estadoDe(itens)) }
+                val (numero, itens) = lerListaComNumero()
+                emDuvida.entries.removeAll { it.value < numero }
+                _estado.update { tela ->
+                    val recenteContinuaFora = tela.desbloqueadoRecente?.takeIf { recente ->
+                        itens.none { item -> chaveDoBloqueio(item) == chaveDoBloqueio(recente) }
+                    }
+                    tela.copy(
+                        estado = estadoDe(itens),
+                        desbloqueadoRecente = recenteContinuaFora,
+                    )
+                }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
@@ -123,12 +140,19 @@ class BloqueiosViewModel(
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                _estado.update { it.copy(desbloqueando = null, mensagemErro = mensagemAoDesbloquear(erro)) }
+                val mensagem = mensagemAoDesbloquear(erro, chave)
+                _estado.update { it.copy(desbloqueando = null, mensagemErro = mensagem) }
                 return@launch
             }
+            // O servidor aceitou desfazer: não volta a afirmar que o bloqueio continua enquanto uma lista pedida depois não confirmar.
+            emDuvida[chave] = leitura
             try {
-                val restantes = listar()
+                val (numero, restantes) = lerListaComNumero()
+                emDuvida.entries.removeAll { it.value < numero }
                 val aindaPresente = restantes.any { chaveDoBloqueio(it) == chave }
+                if (aindaPresente) {
+                    emDuvida[chave] = numero
+                }
                 _estado.update { tela ->
                     tela.copy(
                         desbloqueando = null,
@@ -159,6 +183,7 @@ class BloqueiosViewModel(
         if (atual.bloqueandoDeNovo || atual.desbloqueando != null || atual.atualizando) {
             return escopoDeTrabalho.launch { }
         }
+        val chave = chaveDoBloqueio(item)
         _estado.update { it.copy(bloqueandoDeNovo = true, mensagemErro = null) }
         return escopoDeTrabalho.launch {
             try {
@@ -170,18 +195,29 @@ class BloqueiosViewModel(
                 return@launch
             }
             try {
-                val itens = listar()
+                val (numero, itens) = lerListaComNumero()
+                emDuvida.entries.removeAll { it.value < numero }
+                val presente = itens.any { chaveDoBloqueio(it) == chave }
+                if (presente) {
+                    emDuvida.remove(chave)
+                }
                 _estado.update {
                     it.copy(
                         bloqueandoDeNovo = false,
-                        desbloqueadoRecente = null,
+                        desbloqueadoRecente = if (presente) null else item,
                         estado = estadoDe(itens),
+                        mensagemErro = if (presente) null else TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO,
                     )
                 }
             } catch (erro: CancellationException) {
                 throw erro
-            } catch (erro: Exception) {
-                _estado.update { it.copy(bloqueandoDeNovo = false, desbloqueadoRecente = null, mensagemErro = mensagemAoCarregar(erro)) }
+            } catch (_: Exception) {
+                _estado.update {
+                    it.copy(
+                        bloqueandoDeNovo = false,
+                        mensagemErro = TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO,
+                    )
+                }
             }
         }
     }
@@ -211,23 +247,22 @@ class BloqueiosViewModel(
     }
 
     /**
-     * `desbloquear`: só diz que o bloqueio continua valendo quando nada saiu do aparelho; se o pedido foi enviado e a resposta
-     * se perdeu (timeout, queda no meio, 5xx/gateway ilegível), orienta a atualizar a lista. `403 conta_suspensa` e recusas
-     * claras 4xx seguem com o aviso próprio.
+     * `desbloquear`: só diz que o bloqueio continua valendo quando nada saiu do aparelho e não há dúvida de envio
+     * anterior no alvo; se o pedido foi enviado e a resposta ou a releitura se perdeu, guarda a dúvida e orienta a
+     * atualizar a lista. `403 conta_suspensa` e recusas claras 4xx seguem com o aviso próprio.
      */
-    private fun mensagemAoDesbloquear(erro: Exception): String {
+    private fun mensagemAoDesbloquear(erro: Exception, chave: String): String {
         val api = erro as? ErroDaApi
+        val jaEstavaEmDuvida = chave in emDuvida
         return when {
             api != null && ehContaSuspensa(api) -> TextosBloqueios.CONTA_SUSPENSA
-            nadaFoiEnviado(erro, api) -> TextosBloqueios.BLOQUEIO_CONTINUA
-            api != null && api.codigo in setOf(
-                CodigoErroAPI.NAO_ENCONTRADO,
-                CodigoErroAPI.CAMPO_INVALIDO,
-                CodigoErroAPI.CAMPO_OBRIGATORIO,
-                CodigoErroAPI.SEM_PERMISSAO,
-                CodigoErroAPI.PERFIL_INCOMPATIVEL,
-            ) -> TextosBloqueios.ERRO_DESBLOQUEAR
-            else -> TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO
+            nadaFoiEnviado(erro, api) ->
+                if (jaEstavaEmDuvida) TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO else TextosBloqueios.BLOQUEIO_CONTINUA
+            !jaEstavaEmDuvida && api != null && api.codigo in RECUSAS_CLARAS -> TextosBloqueios.ERRO_DESBLOQUEAR
+            else -> {
+                emDuvida[chave] = leitura
+                TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO
+            }
         }
     }
 
@@ -238,14 +273,29 @@ class BloqueiosViewModel(
         else -> false
     }
 
+    /**
+     * `bloquearDeNovo`: nada enviado = texto de hoje (`ERRO_SEM_REDE`, ou recusa clara do servidor);
+     * enviado com perda de resposta/releitura = `BLOQUEIO_NAO_CONFIRMADO` mantendo a opção de bloquear de novo.
+     */
     private fun mensagemAoBloquear(erro: Exception): String {
         val api = erro as? ErroDaApi
         return when {
-            erro is IOException || api?.codigo == CodigoErroAPI.SEM_REDE -> TextosSuporte.ERRO_SEM_REDE
             api != null && ehContaSuspensa(api) -> TextosBloqueios.CONTA_SUSPENSA
+            nadaFoiEnviado(erro, api) -> TextosSuporte.ERRO_SEM_REDE
             api?.codigo == CodigoErroAPI.NAO_ENCONTRADO -> TextosSuporte.INDISPONIVEL
-            else -> TextosSuporte.ERRO_GENERICO
+            api != null && api.codigo in RECUSAS_CLARAS -> TextosSuporte.ERRO_GENERICO
+            else -> TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO
         }
+    }
+
+    private companion object {
+        val RECUSAS_CLARAS = setOf(
+            CodigoErroAPI.NAO_ENCONTRADO,
+            CodigoErroAPI.CAMPO_INVALIDO,
+            CodigoErroAPI.CAMPO_OBRIGATORIO,
+            CodigoErroAPI.SEM_PERMISSAO,
+            CodigoErroAPI.PERFIL_INCOMPATIVEL,
+        )
     }
 
     private fun ehContaSuspensa(erro: ErroDaApi): Boolean =

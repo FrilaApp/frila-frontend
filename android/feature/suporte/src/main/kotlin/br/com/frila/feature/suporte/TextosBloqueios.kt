@@ -32,6 +32,8 @@ object TextosBloqueios {
         "O bloqueio continua valendo. Não deu para desbloquear agora. Tente de novo em instantes."
     const val DESBLOQUEIO_NAO_CONFIRMADO =
         "Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir."
+    const val BLOQUEIO_NAO_CONFIRMADO =
+        "Não deu para confirmar se o bloqueio foi feito. Atualize a lista para conferir."
 
     fun efeitoDesbloqueio(nome: String): String =
         "Ao desbloquear $nome, vocês voltam a se cruzar em notificações, listas e candidaturas."
