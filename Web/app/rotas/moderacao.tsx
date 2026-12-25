@@ -30,7 +30,7 @@ export type TextosDaModeracao = {
   ligar190: string;
   ligar180: string;
   motivo: string;
-  motivos: Record<MotivoDaDenuncia, string>;
+  motivos: Record<(typeof MOTIVOS_DA_DENUNCIA)[number], string>;
   relato: string;
   ajudaDoRelato: string;
   relatoDeNovo: string;
@@ -154,6 +154,95 @@ const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl fon
 const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold disabled:opacity-60";
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 
+type TextosDoAvisoDeTurno = Pick<
+  TextosDaModeracao,
+  "turnoMarcado" | "turnoEmAndamento" | "verTurno" | "talvezHajaTurno" | "verTurnos" | "maisTurnos" | "comoCancelar"
+>;
+
+export function avisoDoTurno(marcados: LeituraDosMarcados, temAlvo: boolean): boolean {
+  return marcados.turnos.slice(0, TURNOS_NO_AVISO).length > 0 || (!marcados.completa && temAlvo);
+}
+
+/** Aviso de turnos já confirmados antes de bloquear: o bloqueio vale daqui para frente e não desfaz turno marcado. */
+export function AvisoDeTurnosConfirmados({
+  marcados,
+  temAlvo,
+  turnosEm,
+  t,
+}: {
+  marcados: LeituraDosMarcados;
+  temAlvo: boolean;
+  turnosEm: string;
+  t: TextosDoAvisoDeTurno;
+}) {
+  if (!avisoDoTurno(marcados, temAlvo)) return null;
+  const { turnos, completa } = marcados;
+  const avisados = turnos.slice(0, TURNOS_NO_AVISO);
+  return (
+    <section className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
+      <div id="aviso-do-turno" className="flex flex-col gap-2">
+        {avisados.map((marcado) => (
+          <div key={marcado.endereco} className="flex flex-col">
+            <p>{(marcado.daPraCancelar ? t.turnoMarcado : t.turnoEmAndamento).replace("{periodo}", marcado.periodo).replace("{casa}", marcado.casa ?? "")}</p>
+            <Link to={marcado.endereco} className={classeDoLink}>
+              {t.verTurno.replace("{periodo}", marcado.periodo)}
+            </Link>
+          </div>
+        ))}
+        {completa ? null : (
+          <div className="flex flex-col">
+            <p>{t.talvezHajaTurno}</p>
+            <Link to={turnosEm} className={classeDoLink}>
+              {t.verTurnos}
+            </Link>
+          </div>
+        )}
+      </div>
+      {turnos.length > avisados.length ? <p>{t.maisTurnos.replace("{n}", String(turnos.length - avisados.length))}</p> : null}
+      {avisados.some((marcado) => marcado.daPraCancelar) ? <p>{t.comoCancelar}</p> : null}
+    </section>
+  );
+}
+
+/** Bloco único de só bloquear (frase do alcance quando aplicável + envio + referência ao aviso de turnos). */
+export function BlocoSoBloquear({
+  alvo,
+  sobreBloquear,
+  rotulo,
+  enviando,
+  enviandoTexto,
+  descricao,
+  chave,
+  protocolo,
+  intencao = "bloquear",
+  nome,
+}: {
+  alvo: string;
+  sobreBloquear?: string;
+  rotulo: string;
+  enviando: boolean;
+  enviandoTexto: string;
+  descricao: string | undefined;
+  chave?: string;
+  protocolo?: string;
+  intencao?: string;
+  nome?: string;
+}) {
+  return (
+    <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
+      {sobreBloquear ? <p>{sobreBloquear}</p> : null}
+      <input type="hidden" name="alvo" value={alvo} />
+      {chave !== undefined ? <input type="hidden" name="chave" value={chave} /> : null}
+      {protocolo !== undefined ? <input type="hidden" name="protocolo" value={protocolo} /> : null}
+      {nome !== undefined ? <input type="hidden" name="nome" value={nome} /> : null}
+      <input type="hidden" name="intencao" value={intencao} />
+      <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
+        {enviando ? enviandoTexto : rotulo}
+      </button>
+    </Form>
+  );
+}
+
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export function TelaDeDenuncia({
   dados,
@@ -163,6 +252,7 @@ export function TelaDeDenuncia({
   turnosEm,
   voltarPara,
   bloquearEm,
+  sobreBloquearNaCaixa = false,
 }: {
   dados: DadosDaDenuncia;
   resposta: RespostaDaDenuncia | undefined;
@@ -172,6 +262,8 @@ export function TelaDeDenuncia({
   voltarPara: string;
   /** Para onde a entrada devolve quem denunciou e ficou sem sessão antes do bloqueio. */
   bloquearEm: string | null;
+  /** Mostra a frase do bloqueio junto à caixa "Bloquear esta casa também" (lado do profissional, T13). */
+  sobreBloquearNaCaixa?: boolean;
 }) {
   const { alvo, turno, marcados } = dados;
   // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
@@ -185,10 +277,8 @@ export function TelaDeDenuncia({
   // Conta suspensa, sessão que acabou ou alvo que não existe mais: repetir não adianta. O botão sai, e o formulário da denúncia não volta.
   const semMaisNadaAFazer = falhaDoBloqueio !== null && falhaDoBloqueio !== "indisponivel";
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
-  const { turnos, completa } = !concluiu || resposta.bloqueada ? marcados : SEM_AVISO;
-  const avisados = turnos.slice(0, TURNOS_NO_AVISO);
-  const temAviso = avisados.length > 0 || (!completa && alvo !== null);
-  const descricao = temAviso ? "aviso-do-turno" : undefined;
+  const marcadosDoAviso = !concluiu || resposta.bloqueada ? marcados : SEM_AVISO;
+  const descricao = avisoDoTurno(marcadosDoAviso, alvo !== null) ? "aviso-do-turno" : undefined;
   // Duas falhas iguais seguidas: com o mesmo elemento na tela, o leitor de tela fica mudo na segunda.
   const [envios, setEnvios] = useState({ ultimo: resposta, vez: 0 });
   if (envios.ultimo !== resposta) setEnvios({ ultimo: resposta, vez: envios.vez + 1 });
@@ -198,14 +288,14 @@ export function TelaDeDenuncia({
     if (resposta?.erro && aviso.current) focarNoMeioDaTela(aviso.current);
   }, [resposta]);
   const formularioDeBloqueio = (
-    <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
-      <p>{t.sobreBloquear}</p>
-      <input type="hidden" name="alvo" value={alvo ?? ""} />
-      <input type="hidden" name="intencao" value="bloquear" />
-      <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
-        {enviando ? t.enviando : dados.soBloquear ? t.bloquearDepois : t.soBloquear}
-      </button>
-    </Form>
+    <BlocoSoBloquear
+      alvo={alvo ?? ""}
+      sobreBloquear={t.sobreBloquear}
+      rotulo={dados.soBloquear ? t.bloquearDepois : t.soBloquear}
+      enviando={enviando}
+      enviandoTexto={t.enviando}
+      descricao={descricao}
+    />
   );
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -231,45 +321,23 @@ export function TelaDeDenuncia({
           {campos ? <p>{t.relatoDeNovo}</p> : null}
         </div>
       ) : null}
-      {temAviso ? (
-        <section className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
-          <div id="aviso-do-turno" className="flex flex-col gap-2">
-            {avisados.map((marcado) => (
-              <div key={marcado.endereco} className="flex flex-col">
-                <p>{(marcado.daPraCancelar ? t.turnoMarcado : t.turnoEmAndamento).replace("{periodo}", marcado.periodo).replace("{casa}", marcado.casa ?? "")}</p>
-                <Link to={marcado.endereco} className={classeDoLink}>
-                  {t.verTurno.replace("{periodo}", marcado.periodo)}
-                </Link>
-              </div>
-            ))}
-            {completa ? null : (
-              <div className="flex flex-col">
-                <p>{t.talvezHajaTurno}</p>
-                <Link to={turnosEm} className={classeDoLink}>
-                  {t.verTurnos}
-                </Link>
-              </div>
-            )}
-          </div>
-          {turnos.length > avisados.length ? <p>{t.maisTurnos.replace("{n}", String(turnos.length - avisados.length))}</p> : null}
-          {avisados.some((marcado) => marcado.daPraCancelar) ? <p>{t.comoCancelar}</p> : null}
-        </section>
-      ) : null}
+      <AvisoDeTurnosConfirmados marcados={marcadosDoAviso} temAlvo={alvo !== null} turnosEm={turnosEm} t={t} />
       {falhaDoBloqueio === "sem_sessao" ? (
         <Link to={entrarEVoltar(bloquearEm)} className={classeDoLink}>
           {textos.entrar.titulo}
         </Link>
       ) : null}
       {semMaisNadaAFazer ? null : soFaltaBloquear && alvo ? (
-        <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
-          <input type="hidden" name="alvo" value={alvo} />
-          <input type="hidden" name="chave" value={chave} />
-          <input type="hidden" name="protocolo" value={resposta?.protocolo ?? ""} />
-          <input type="hidden" name="intencao" value="bloquear" />
-          <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
-            {enviando ? t.enviando : falhaDoBloqueio || dados.soBloquear ? t.bloquearDepois : t.soBloquear}
-          </button>
-        </Form>
+        <BlocoSoBloquear
+          alvo={alvo}
+          chave={chave}
+          protocolo={resposta?.protocolo ?? ""}
+          sobreBloquear={sobreBloquearNaCaixa ? t.sobreBloquear : undefined}
+          rotulo={falhaDoBloqueio || dados.soBloquear ? t.bloquearDepois : t.soBloquear}
+          enviando={enviando}
+          enviandoTexto={t.enviando}
+          descricao={descricao}
+        />
       ) : concluiu ? (
         <div role="status" className="flex flex-col gap-2 font-semibold">
           {resposta.protocolo ? <p>{t.denunciaEnviada.replace("{protocolo}", resposta.protocolo)}</p> : null}
@@ -313,6 +381,11 @@ export function TelaDeDenuncia({
               <input type="checkbox" name="bloquear" value="sim" defaultChecked={campos?.bloquear} aria-describedby={descricao} className="size-5" />
               <span>{t.bloquearJunto}</span>
             </label>
+            {sobreBloquearNaCaixa ? (
+              <p id="sobre-bloquear" className="text-sm text-tinta-suave">
+                {t.sobreBloquear}
+              </p>
+            ) : null}
             <button type="submit" disabled={enviando} className={classeDoBotao}>
               {enviando ? t.enviando : t.enviar}
             </button>
@@ -333,7 +406,9 @@ export function TelaDeDenuncia({
 /** Os bloqueios de quem chama, só do tipo que esta tela desfaz (o servidor guarda os dois sentidos). */
 export async function carregarBloqueios(api: Api | null, alvoTipo: TipoDeAlvo) {
   const leitura = await listarBloqueios(api);
-  if (leitura.estado !== "ok") return { estado: leitura.estado, bloqueios: [] };
+  if (leitura.estado !== "ok") {
+    return { estado: leitura.estado === "conta_suspensa" ? ("conta_suspensa" as const) : ("indisponivel" as const), bloqueios: [] };
+  }
   return {
     estado: "ok" as const,
     bloqueios: leitura.bloqueios.filter((b) => b.alvo_tipo === alvoTipo).map((b) => ({ alvoId: b.alvo_id, nome: b.nome })),

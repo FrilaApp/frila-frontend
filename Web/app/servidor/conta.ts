@@ -69,7 +69,25 @@ export async function aceitarTermos(api: Api | null, versao: string): Promise<{ 
   }
 }
 
-export async function informarDocumento(api: Api | null, documento: string): Promise<{ ok: true } | { ok: false; motivo: "documento_invalido" | "documento_ja_em_uso" | "documento_ja_informado" | "perfil_incompativel" | "nao_encontrado" | "sem_sessao" | "conta_suspensa" | "indisponivel" }> {
+export async function informarDocumento(
+  api: Api | null,
+  documento: string,
+): Promise<
+  | { ok: true }
+  | {
+      ok: false;
+      motivo:
+        | "documento_invalido"
+        | "documento_ja_em_uso"
+        | "documento_ja_informado"
+        | "perfil_incompativel"
+        | "nao_encontrado"
+        | "sem_sessao"
+        | "conta_suspensa"
+        | "limite_excedido"
+        | "indisponivel";
+    }
+> {
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
     const { data, error, response } = await api.POST("/rpc/informar_documento", { body: { documento }, signal: prazo() });
@@ -79,6 +97,7 @@ export async function informarDocumento(api: Api | null, documento: string): Pro
     if (response.status === 404) return { ok: false, motivo: "nao_encontrado" };
     if (response.status === 409 && (error?.code === "documento_ja_em_uso" || error?.code === "documento_ja_informado")) return { ok: false, motivo: error.code };
     if (response.status === 422 && (error?.code === "documento_invalido" || error?.code === "perfil_incompativel")) return { ok: false, motivo: error.code };
+    if (response.status === 429) return { ok: false, motivo: "limite_excedido" };
     return { ok: false, motivo: "indisponivel" };
   } catch {
     return { ok: false, motivo: "indisponivel" };

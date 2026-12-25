@@ -181,10 +181,13 @@ fun ConteudoCandidatosDaVaga(
                         )
                     }
                     EstadoDosCandidatos.Vazio -> {
-                        // A lista também esvazia quando a casa confirma o último: aí houve candidato, e o resultado no rodapé diz o
-                        // que aconteceu. Com a vaga preenchida não há mais escolha a explicar.
-                        if (estado.resultado?.vagaPreenchida != true) item { Avisos(estado) }
-                        if (estado.resultado == null) {
+                        // A lista também esvazia quando a casa confirma o último ou quando a escolha falha e o candidato sai:
+                        // o resultado ou a falha no rodapé diz o que aconteceu. Quando não há mais escolha, os avisos também saem.
+                        val semEscolha = estado.resultado?.vagaPreenchida == true ||
+                            estado.falha is FalhaDaEscolha.PosicaoJaPreenchida ||
+                            estado.falha is FalhaDaEscolha.SelecaoEncerrada
+                        if (!semEscolha) item { Avisos(estado) }
+                        if (estado.resultado == null && estado.falha == null) {
                             item {
                                 EstadoVazio(
                                     titulo = TextosCandidatosDaVaga.VAZIO_TITULO,

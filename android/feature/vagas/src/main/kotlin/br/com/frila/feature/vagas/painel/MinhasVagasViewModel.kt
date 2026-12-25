@@ -59,7 +59,10 @@ data class ItemMinhaVaga(
     val oculta: Boolean,
     val alertaVagaVazia: Boolean,
     val candidatosPendentes: Int,
-    val totalPosicoes: Int,
+    /** Os lugares que contam (os cancelados saem). `null` quando não sobra nenhum: aí não há contagem a mostrar. */
+    val totalPosicoes: Int?,
+    /** O estado dito no lugar da contagem, quando [totalPosicoes] é `null`; `null` se outra frase do cartão já o diz. */
+    val estadoSemLugar: String? = null,
     val confirmadas: Int,
     val posicoesAbertas: Int,
     val emAtraso: Int,
@@ -498,8 +501,15 @@ class MinhasVagasViewModel(
             oculta = oculta,
             alertaVagaVazia = alerta,
             candidatosPendentes = candidatosPendentes,
-            // Quem parou de procurar fechou os lugares vazios: eles saem da conta ("1 de 1 confirmada").
-            totalPosicoes = if (buscaEncerradaEm != null && total > 0) total else posicoes.size,
+            // O lugar cancelado sai da conta: o reaberto viria duas vezes, e quem parou de procurar fechou os vazios ("1 de 1").
+            // Sem nenhum que reste (vaga cancelada, ou parou sem ninguém), não há contagem: o cartão diz o estado.
+            totalPosicoes = total.takeIf { it > 0 },
+            estadoSemLugar = when {
+                total > 0 -> null
+                estado == VAGA_CANCELADA -> TextosMinhasVagas.VAGA_CANCELADA
+                estado == VAGA_ENCERRADA && buscaEncerradaEm == null -> TextosMinhasVagas.VAGA_ENCERRADA
+                else -> null
+            },
             confirmadas = ocupadas,
             posicoesAbertas = posicoes.count { it.estado == POSICAO_ABERTA },
             emAtraso = posicoes.count { it.emAtraso },

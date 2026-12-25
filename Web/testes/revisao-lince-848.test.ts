@@ -51,7 +51,7 @@ const dados=(chave=CHAVE)=>({alvo:CASA,turno:A,motivo:"assedio",relato:RELATO,ch
 const chaveDo=(html:string)=>{const c=/name="chave" value="([0-9a-f-]{36})"/.exec(html)?.[1];expect(c).toBeTruthy();return c!;};
 describe("Lince #848: denúncia e bloqueios",()=>{
  it("sessão Auth e Origin próprios obrigatórios em denunciar, bloquear e desbloquear HTML/.data",async()=>{
-  for(const sufixo of ["",".data"])for(const [path,campos] of [["denunciar",dados()],["denunciar",{alvo:CASA,intencao:"bloquear"}],["bloqueados",{alvo:CASA}]] as const){for(const origem of [null,"null","https://outro.example"]){pedidos=[];expect((await pedir(path+sufixo,campos,origem)).status).toBe(403);expect(pedidos).toHaveLength(0);}for(const status of [0,401,503]){pedidos=[];authStatus=status||200;await (await pedir(path+sufixo,campos,"https://frilabr.com",status?A:null)).text();expect(envios()).toHaveLength(0);expect(conferencias()).toHaveLength(status?1:0);}authStatus=200;}
+  for(const sufixo of ["",".data"])for(const [path,campos] of [["denunciar",dados()],["denunciar",{alvo:CASA,intencao:"bloquear"}],["bloqueados",{alvo:CASA}],["bloqueados",{alvo:CASA,intencao:"confirmar_desbloqueio"}]] as const){for(const origem of [null,"null","https://outro.example"]){pedidos=[];expect((await pedir(path+sufixo,campos,origem)).status).toBe(403);expect(pedidos).toHaveLength(0);}for(const status of [0,401,503]){pedidos=[];authStatus=status||200;await (await pedir(path+sufixo,campos,"https://frilabr.com",status?A:null)).text();expect(envios()).toHaveLength(0);expect(conferencias()).toHaveLength(status?1:0);}authStatus=200;}
  });
  it("relato apenas no POST; logs, URL, resposta, protocolo extra e token não o revelam; autoria da sessão",async()=>{
   const espias=logs();for(const sufixo of ["",".data"]){pedidos=[];const r=await pedir(`denunciar${sufixo}?alvo=${CASA}`,{...dados(),usuario_id:B,denunciante_id:B,autor_id:B}),txt=await r.text();expect(txt).not.toContain(RELATO);expect(txt).not.toContain(token(A));expect(envios()).toHaveLength(1);expect(conferencias()).toHaveLength(1);expect(await envios()[0]!.json()).toEqual({alvo_tipo:"estabelecimento",alvo_id:CASA,turno_id:A,motivo:"assedio",relato:RELATO,chave:CHAVE});expect(envios()[0]!.headers.get("Authorization")).toBe(`Bearer ${token(A)}`);expect(pedidos.every(r=>!r.url.includes(RELATO))).toBe(true);expect(r.headers.get("Cache-Control")).toBe("private, no-store");}for(const e of espias)expect(JSON.stringify(e.mock.calls)).not.toContain(RELATO);
@@ -59,8 +59,25 @@ describe("Lince #848: denúncia e bloqueios",()=>{
  it("vaga, turno e chamada usam id público da casa, distinto do interno, em HTML/.data",async()=>{
   for(const sufixo of ["",".data"])for(const path of [`vagas/${A}`,`turnos/${A}`,`chamadas/${A}`]){const r=await pedir(path+sufixo),txt=await r.text();expect(r.status).toBe(200);expect(txt).toContain(CASA);expect(txt).not.toContain(INTERNO);if(!sufixo)expect(txt).toContain(`/app/denunciar?alvo=${CASA}`);}
  });
+ // Ajustado no #1687: /bloqueados passou a exigir intencao="confirmar_desbloqueio" e conferência da sessão antes de chamar
+ // /rpc/desbloquear. Mantém a proteção do teste: com casa da sessão de A (CASA) o pedido sai com o token de A ignorando
+ // autor forjado; com alvo só de B (INTERNO), exige 1 conferência Auth, só leituras com token de A, zero escritas e resposta
+ // igual à de um id inexistente (sem vazar "Casa de B" ou existência de INTERNO).
  it("lista/desbloquear usam token próprio e não aceitam autor forjado; não desfazem bloqueio de B",async()=>{
-  for(const sufixo of ["",".data"]){const txt=await (await pedir("bloqueados"+sufixo)).text();expect(txt).toContain("Casa de A");expect(txt).not.toContain("Casa de B");expect(txt).not.toContain("PRIVADO-EXTRA");pedidos=[];await pedir("bloqueados"+sufixo,{alvo:INTERNO,usuario_id:B,autor_id:B});expect(listas.get(B)!.has(INTERNO)).toBe(true);expect(await envios()[0]!.json()).toEqual({alvo_tipo:"estabelecimento",alvo_id:INTERNO});expect(envios()[0]!.headers.get("Authorization")).toBe(`Bearer ${token(A)}`);expect(conferencias()).toHaveLength(1);}
+  const semNonce=(s:string)=>s.replaceAll(/nonce="[A-Za-z0-9+/=_-]+"/g,'nonce="N"').replaceAll(/nonce=\\"[A-Za-z0-9+/=_-]+\\"/g,'nonce=\\"N\\"');
+  for(const sufixo of ["",".data"]){
+   listas.get(A)!.add(CASA);
+   const txt=await (await pedir("bloqueados"+sufixo)).text();expect(txt).toContain("Casa de A");expect(txt).not.toContain("Casa de B");expect(txt).not.toContain("PRIVADO-EXTRA");
+   pedidos=[];await pedir("bloqueados"+sufixo,{alvo:CASA,intencao:"confirmar_desbloqueio",usuario_id:B,autor_id:B});
+   expect(listas.get(A)!.has(CASA)).toBe(false);expect(listas.get(B)!.has(INTERNO)).toBe(true);
+   expect(await envios()[0]!.json()).toEqual({alvo_tipo:"estabelecimento",alvo_id:CASA});expect(envios()[0]!.headers.get("Authorization")).toBe(`Bearer ${token(A)}`);expect(conferencias()).toHaveLength(1);
+   pedidos=[];const rB=await pedir("bloqueados"+sufixo,{alvo:INTERNO,intencao:"confirmar_desbloqueio",usuario_id:B,autor_id:B}),txtB=await rB.text();
+   expect(envios()).toHaveLength(0);expect(conferencias()).toHaveLength(1);
+   const leiturasB=pedidos.filter(p=>p.method==="GET");expect(leiturasB.length).toBeGreaterThan(0);expect(leiturasB.every(p=>p.headers.get("Authorization")===`Bearer ${token(A)}`)).toBe(true);
+   expect(listas.get(B)!.has(INTERNO)).toBe(true);expect(txtB).not.toContain("Casa de B");expect(txtB).not.toContain("PRIVADO-EXTRA");
+   pedidos=[];const rInex=await pedir("bloqueados"+sufixo,{alvo:"99999999-9999-4999-8999-999999999999",intencao:"confirmar_desbloqueio",usuario_id:B,autor_id:B}),txtInex=await rInex.text();
+   expect(rB.status).toBe(rInex.status);expect(semNonce(txtB)).toBe(semNonce(txtInex));
+  }
  });
  it("chave de formulários distintos é nova; reenviar mesma chave conserva ocorrência; GET não escreve",async()=>{
   const k1=chaveDo(await (await pedir(`denunciar?alvo=${CASA}`)).text()),k2=chaveDo(await (await pedir(`denunciar?alvo=${CASA}`)).text());expect(k1).not.toBe(k2);expect(envios()).toHaveLength(0);await pedir("denunciar.data",dados(k1));await pedir("denunciar.data",dados(k1));expect(ocorrencias.size).toBe(1);

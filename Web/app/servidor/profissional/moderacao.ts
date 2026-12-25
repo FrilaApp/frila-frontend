@@ -9,7 +9,7 @@ import type { Api } from "../api";
 export type MotivoDaDenuncia = components["schemas"]["MotivoDenuncia"];
 export type ItemBloqueio = components["schemas"]["ItemBloqueio"];
 export type TipoDeAlvo = components["schemas"]["TipoDeAlvo"];
-export const MOTIVOS_DA_DENUNCIA: readonly MotivoDaDenuncia[] = ["assedio", "discriminacao", "risco_seguranca", "outro"];
+export const MOTIVOS_DA_DENUNCIA = ["assedio", "discriminacao", "risco_seguranca", "outro"] as const satisfies readonly MotivoDaDenuncia[];
 export const MINIMO_DO_RELATO = 10;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -79,14 +79,15 @@ export async function bloquearCasa(
   }
 }
 
-export type LeituraDosBloqueios = { estado: "ok"; bloqueios: ItemBloqueio[] } | { estado: "conta_suspensa" | "indisponivel" };
+export type LeituraDosBloqueios = { estado: "ok"; bloqueios: ItemBloqueio[] } | { estado: "conta_suspensa" | "sem_sessao" | "indisponivel" };
 
 export async function listarBloqueios(api: Api | null): Promise<LeituraDosBloqueios> {
   if (!api) return { estado: "indisponivel" };
   try {
     const { data, error, response } = await api.GET("/rpc/listar_bloqueios", { signal: AbortSignal.timeout(5000) });
     if (data) return { estado: "ok", bloqueios: data };
-    return { estado: falha(response.status, error) === "conta_suspensa" ? "conta_suspensa" : "indisponivel" };
+    const motivo = falha(response.status, error);
+    return { estado: motivo === "conta_suspensa" || motivo === "sem_sessao" ? motivo : "indisponivel" };
   } catch {
     return { estado: "indisponivel" };
   }

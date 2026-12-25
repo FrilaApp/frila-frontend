@@ -409,10 +409,10 @@ private fun CartaoDaVaga(item: ItemMinhaVaga, acoes: AcoesMinhasVagas, recusa: R
                     FrilaLinhaDeDado(icone = Icons.Default.DateRange, valor = it)
                 }
                 FrilaLinhaDeDado(icone = Icons.Default.Place, valor = enderecoNaTela(item.local))
-                FrilaLinhaDeDado(
-                    icone = Icons.Default.Person,
-                    valor = "${posicoes(item.totalPosicoes)} · ${confirmadas(item.confirmadas, item.totalPosicoes)}",
-                )
+                val lugares = item.totalPosicoes
+                    ?.let { "${posicoes(it)} · ${confirmadas(item.confirmadas, it)}" }
+                    ?: item.estadoSemLugar
+                lugares?.let { FrilaLinhaDeDado(icone = Icons.Default.Person, valor = it) }
                 if (item.candidatosPendentes > 0) {
                     FrilaLinhaDeDado(
                         icone = Icons.Default.Notifications,

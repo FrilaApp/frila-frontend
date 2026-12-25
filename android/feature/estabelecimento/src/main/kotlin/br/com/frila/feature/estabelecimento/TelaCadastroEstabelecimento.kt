@@ -169,11 +169,21 @@ fun ConteudoCadastroEstabelecimento(
                 apoio = if (estado.enderecoDoPonto == null) {
                     TextosCadastroEstabelecimento.ENDERECO_AJUDA
                 } else {
-                    TextosCadastroEstabelecimento.ENDERECO_COMPLEMENTO_AJUDA
+                    TextosCadastroEstabelecimento.ENDERECO_COMPLEMENTO_AJUDA.format(
+                        complementoDe(estado.endereco, estado.enderecoDoPonto).length,
+                        MAIOR_COMPLEMENTO,
+                    )
                 },
                 erro = estado.errosDeCampo[CampoCadastro.ENDERECO],
                 habilitado = estado.podeEditar,
             )
+
+            val porQueOPontoSaiu = when {
+                estado.complementoPassouDoLimite -> TextosCadastroEstabelecimento.COMPLEMENTO_PASSOU_DO_LIMITE
+                estado.complementoSemSeparar -> TextosCadastroEstabelecimento.COMPLEMENTO_SEM_SEPARAR
+                else -> null
+            }
+            porQueOPontoSaiu?.let { AvisoFrila(tom = TomAviso.ALERTA, mensagem = it.format(MAIOR_COMPLEMENTO)) }
 
             BuscaDeEnderecoNaTela(estado = estado, aoBuscar = aoBuscarEndereco, aoEscolher = aoEscolherEndereco, aoInformarPontoNaMao = aoInformarPontoNaMao)
 

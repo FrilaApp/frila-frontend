@@ -22,6 +22,8 @@ export const profissional = {
     mais: "Ver mais vagas",
     voltarAoComeco: "Voltar às primeiras",
     distanciaDaVaga: "a {distancia}",
+    // Mesma frase do Android (DistanciaDaVaga.kt): com endereco_liberado = false (casa sem CNPJ), nunca dizer só "até X km".
+    distanciaAteCentroDaRegiao: "até {distancia} do centro da região",
     posicoes: "{n} lugar(es)",
     urgencia: "Entra quem aceitar primeiro",
     selecao: "A casa escolhe entre os candidatos",
