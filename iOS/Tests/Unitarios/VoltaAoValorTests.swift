@@ -7,8 +7,9 @@ struct VoltaAoValorTests {
     func voltaUmaVez() {
         var volta = FrilaVoltaAoValor()
         volta.confirmouOValor()
-        #expect(volta.tecladoSaiu())
-        #expect(!volta.tecladoSaiu())
+        let primeira = volta.tecladoSaiu()
+        let segunda = volta.tecladoSaiu()
+        #expect(primeira && !segunda)
     }
 
     @Test("Outro campo antes de o teclado sair: a tela não volta ao valor quando ele fechar")
@@ -16,13 +17,15 @@ struct VoltaAoValorTests {
         var volta = FrilaVoltaAoValor()
         volta.confirmouOValor()
         volta.comecouAEditar()
-        #expect(!volta.tecladoSaiu())
+        let voltou = volta.tecladoSaiu()
+        #expect(!voltou)
     }
 
     @Test("Sem o OK, como ao fechar arrastando, a tela fica onde está")
     func semOkNaoVolta() {
         var volta = FrilaVoltaAoValor()
         volta.comecouAEditar()
-        #expect(!volta.tecladoSaiu())
+        let voltou = volta.tecladoSaiu()
+        #expect(!voltou)
     }
 }
