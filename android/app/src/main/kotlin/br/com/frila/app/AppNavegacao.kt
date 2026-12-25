@@ -1075,7 +1075,7 @@ fun AppNavegacao(
                         // A casa foi bloqueada com a vaga da lista aberta: a mesma troca do detalhe aberto pelo id, logo abaixo.
                         TelaVagaIndisponivel(
                             motivo = MotivoIndisponibilidadeVaga.CASA_BLOQUEADA,
-                            aoVoltarParaFeed = { navController.navigate(Rotas.FEED) { popUpTo(Rotas.FEED) { inclusive = true } } },
+                            aoVoltarParaFeed = { voltarParaOFeed(navController) },
                         )
                     } else if (vaga != null) {
                         val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(vaga) })
@@ -1099,6 +1099,7 @@ fun AppNavegacao(
                                     navegarComVaga(navController, Rotas.vagaPreenchida(vagaPreenchida.id), vagaPreenchida)
                                 },
                                 aoNavegarParaVagaEncerrada = { vagaEncerrada ->
+                                    feedAnterior?.retirarEncerrada(vagaEncerrada.id)
                                     navegarComVaga(navController, Rotas.vagaEncerrada(vagaEncerrada.id), vagaEncerrada)
                                 },
                                 aoNavegarParaContaSuspensa = {
@@ -1123,9 +1124,7 @@ fun AppNavegacao(
                                 if (daAbaCandidaturas) {
                                     navController.popBackStack()
                                 } else {
-                                    navController.navigate(Rotas.FEED) {
-                                        popUpTo(Rotas.FEED) { inclusive = true }
-                                    }
+                                    voltarParaOFeed(navController)
                                 }
                             },
                             rotuloDoVoltar = TextosVagaIndisponivel.BOTAO_VER_MINHAS_CANDIDATURAS.takeIf { daAbaCandidaturas },
@@ -1135,9 +1134,7 @@ fun AppNavegacao(
                             if (bloqueadosDaSessao.bloqueia(detalhe.estabelecimento)) {
                                 TelaVagaIndisponivel(
                                     motivo = MotivoIndisponibilidadeVaga.CASA_BLOQUEADA,
-                                    aoVoltarParaFeed = {
-                                        navController.navigate(Rotas.FEED) { popUpTo(Rotas.FEED) { inclusive = true } }
-                                    },
+                                    aoVoltarParaFeed = { voltarParaOFeed(navController) },
                                 )
                             } else {
                             val viewModel: DetalheVagaViewModel = koinViewModel(parameters = { parametersOf(detalhe.paraVagaAberta(), detalhe) })
@@ -1156,6 +1153,7 @@ fun AppNavegacao(
                                     navegarComVaga(navController, Rotas.vagaPreenchida(vagaPreenchida.id), vagaPreenchida)
                                 },
                                 aoNavegarParaVagaEncerrada = { vagaEncerrada ->
+                                    feedAnterior?.retirarEncerrada(vagaEncerrada.id)
                                     navegarComVaga(navController, Rotas.vagaEncerrada(vagaEncerrada.id), vagaEncerrada)
                                 },
                                 aoNavegarParaContaSuspensa = {
@@ -1193,11 +1191,7 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     TelaVagaIndisponivel(
                         motivo = MotivoIndisponibilidadeVaga.NAO_ENCONTRADA,
-                        aoVoltarParaFeed = {
-                            navController.navigate(Rotas.FEED) {
-                                popUpTo(Rotas.FEED) { inclusive = true }
-                            }
-                        },
+                        aoVoltarParaFeed = { voltarParaOFeed(navController) },
                     )
                 }
             }
@@ -1243,11 +1237,7 @@ fun AppNavegacao(
                     if (vaga != null) {
                         TelaConflitoHorario(
                             vaga = vaga,
-                            aoVoltarAoFeed = {
-                                navController.navigate(Rotas.FEED) {
-                                    popUpTo(Rotas.FEED) { inclusive = true }
-                                }
-                            },
+                            aoVoltarAoFeed = { voltarParaOFeed(navController) },
                         )
                     } else {
                         FallbackVoltarAoFeed(navController, entrada)
@@ -1265,11 +1255,7 @@ fun AppNavegacao(
                                 popUpTo(Rotas.FUNCAO_INCOMPATIVEL) { inclusive = true }
                             }
                         },
-                        aoVoltarAoFeed = {
-                            navController.navigate(Rotas.FEED) {
-                                popUpTo(Rotas.FEED) { inclusive = true }
-                            }
-                        },
+                        aoVoltarAoFeed = { voltarParaOFeed(navController) },
                     )
                 }
             }
@@ -1279,11 +1265,7 @@ fun AppNavegacao(
                     val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
                     val vaga = vagaDaPilha(navController, entrada, vagaId)
                     val modo = if (vaga?.modo == "selecao") ModoPreenchimentoVaga.SELECAO else ModoPreenchimentoVaga.URGENCIA
-                    val aoVoltarParaFeed = {
-                        navController.navigate(Rotas.FEED) {
-                            popUpTo(Rotas.FEED) { inclusive = true }
-                        }
-                    }
+                    val aoVoltarParaFeed = { voltarParaOFeed(navController) }
                     // Como o iOS: o resultado com a "Vaga original". Sem a vaga em memória, fica a tela de vaga indisponível do aviso.
                     if (vaga != null) {
                         TelaVagaPerdida(motivo = MotivoDaVagaPerdida.PREENCHIDA, vaga = vaga, modo = modo, aoVoltarAoFeed = aoVoltarParaFeed)
@@ -1297,11 +1279,7 @@ fun AppNavegacao(
                 RotaProtegida(guardaBiometrico) {
                     val vagaId = entrada.arguments?.getString("vagaId").orEmpty()
                     val vaga = vagaDaPilha(navController, entrada, vagaId)
-                    val aoVoltarParaFeed = {
-                        navController.navigate(Rotas.FEED) {
-                            popUpTo(Rotas.FEED) { inclusive = true }
-                        }
-                    }
+                    val aoVoltarParaFeed = { voltarParaOFeed(navController) }
                     if (vaga != null) {
                         TelaVagaPerdida(motivo = MotivoDaVagaPerdida.ENCERRADA, vaga = vaga, aoVoltarAoFeed = aoVoltarParaFeed)
                     } else {
@@ -2446,15 +2424,26 @@ internal fun FallbackVoltarAoFeed(
     val topoAtual by navController.currentBackStackEntryAsState()
     LaunchedEffect(entrada.id, topoAtual?.id) {
         if (topoAtual?.id == entrada.id) {
-            val feedNaPilha = runCatching { navController.getBackStackEntry(Rotas.FEED) }.isSuccess
-            navController.navigate(Rotas.FEED) {
-                if (feedNaPilha) {
-                    popUpTo(Rotas.FEED) { inclusive = true }
-                } else {
+            if (!navController.popBackStack(Rotas.FEED, inclusive = false)) {
+                navController.navigate(Rotas.FEED) {
                     popUpTo(entrada.destination.id) { inclusive = true }
+                    launchSingleTop = true
                 }
-                launchSingleTop = true
             }
+        }
+    }
+}
+
+/**
+ * Volta ao [Rotas.FEED] já presente na pilha (preservando o [FeedVagasViewModel] e seu estado em memória,
+ * como as vagas encerradas retiradas recentemente); só cria uma entrada nova quando o feed não está na pilha
+ * (por exemplo, abertura por deep link direto no detalhe).
+ */
+private fun voltarParaOFeed(navController: NavHostController) {
+    if (!navController.popBackStack(Rotas.FEED, inclusive = false)) {
+        navController.navigate(Rotas.FEED) {
+            popUpTo(navController.graph.id) { inclusive = true }
+            launchSingleTop = true
         }
     }
 }
