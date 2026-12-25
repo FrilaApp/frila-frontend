@@ -127,10 +127,14 @@ struct MinhasVagasTests {
         let reaberta = try vaga(id: "73000000-0000-0000-0000-000000000044", inicioEm: 3_600,
                                 posicoes: [posicao(.cancelada), posicao(.aberta)])
         #expect(reaberta.posicoesNaContagem.count == 1)
-        // Parou de procurar sem ninguém (ou vaga cancelada): não sobra lugar, e a conta não vira zero.
+        // Um lugar reabriu e depois a casa parou de procurar (ou cancelou): não sobra lugar, e vale o estado.
         let semNinguem = try vaga(id: "73000000-0000-0000-0000-000000000045", inicioEm: 3_600, estado: .encerrada,
-                                  posicoes: [posicao(.cancelada), posicao(.cancelada)])
-        #expect(semNinguem.posicoesNaContagem.count == 2)
+                                  posicoes: [posicao(.cancelada), posicao(.cancelada), posicao(.cancelada)])
+        #expect(semNinguem.posicoesNaContagem.isEmpty)
+        #expect(TextosMinhasVagas.estadoSemLugar(semNinguem) == "Vaga encerrada")
+        let cancelada = try vaga(id: "73000000-0000-0000-0000-000000000046", inicioEm: 3_600, estado: .cancelada,
+                                 posicoes: [posicao(.cancelada), posicao(.cancelada), posicao(.cancelada)])
+        #expect(TextosMinhasVagas.estadoSemLugar(cancelada) == TextosMinhasVagas.vagaCancelada)
     }
 
     @Test("Republicação no detalhe usa o relógio recebido pelo painel")

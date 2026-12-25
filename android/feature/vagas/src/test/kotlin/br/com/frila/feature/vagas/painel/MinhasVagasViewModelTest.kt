@@ -429,7 +429,7 @@ class MinhasVagasViewModelTest {
     }
 
     @Test
-    fun `parar de procurar e reabertura juntas contam so o que resta, e sem resto conta o que havia`() = runBlocking {
+    fun `parar de procurar e reabertura juntas contam so o que resta, e sem resto vale o estado`() = runBlocking {
         val parou = "2026-11-09T12:00:00Z"
         val vm = viewModelCom(
             redeCom(
@@ -438,7 +438,7 @@ class MinhasVagasViewModelTest {
                     vaga("parou", inicio = "2026-11-11T18:00:00Z", fim = "2026-11-11T21:00:00Z", estado = "preenchida",
                         posicoes = listOf("cancelada", "confirmada", "cancelada"), buscaEncerradaEm = parou),
                     vaga("sem-ninguem", inicio = "2026-11-11T18:00:00Z", fim = "2026-11-11T21:00:00Z", estado = "encerrada",
-                        posicoes = listOf("cancelada", "cancelada"), buscaEncerradaEm = parou),
+                        posicoes = listOf("cancelada", "cancelada", "cancelada"), buscaEncerradaEm = parou),
                     vaga("cancelada", inicio = "2026-11-11T18:00:00Z", fim = "2026-11-11T21:00:00Z", estado = "cancelada",
                         posicoes = listOf("cancelada", "cancelada")),
                 ),
@@ -447,7 +447,12 @@ class MinhasVagasViewModelTest {
 
         vm.carregar().join()
 
-        assertEquals(mapOf("parou" to 1, "sem-ninguem" to 2, "cancelada" to 2), vm.itens().associate { it.id to it.totalPosicoes })
+        assertEquals(mapOf("parou" to 1, "sem-ninguem" to null, "cancelada" to null), vm.itens().associate { it.id to it.totalPosicoes })
+        // Quem parou de procurar já tem a frase própria no cartão; a cancelada passa a dizer que foi cancelada.
+        assertEquals(
+            mapOf("parou" to null, "sem-ninguem" to null, "cancelada" to "Vaga cancelada"),
+            vm.itens().associate { it.id to it.estadoSemLugar },
+        )
     }
 
     @ParameterizedTest
