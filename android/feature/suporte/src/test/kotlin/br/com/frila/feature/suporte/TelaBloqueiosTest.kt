@@ -376,6 +376,63 @@ class TelaBloqueiosTest {
         rule.onNodeWithText(TextosSuporte.BLOQUEIO_CONFIRMAR).performClick()
 
         rule.onNodeWithText(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO).assertIsDisplayed()
+        rule.onNodeWithText(TextosBloqueios.ATUALIZAR_A_LISTA).assertHeightIsAtLeast(FrilaMetricas.alvoMinimo).assertIsDisplayed()
+        rule.onNodeWithText(TextosBloqueios.recadoBloqueioEmDuvida("Bar do Zé")).assertIsDisplayed()
         rule.onNodeWithText("Bloquear Bar do Zé de novo").assertIsDisplayed()
+        rule.onAllNodesWithText(TextosBloqueios.VAZIO_TITULO).assertCountEquals(0)
+        rule.onAllNodesWithText("foi desbloqueado", substring = true).assertCountEquals(0)
+
+        // Ao tocar em Atualizar a lista quando o bloqueio voltou para a lista do servidor, a dúvida fecha e o item reaparece.
+        itensServidor = listOf(bar)
+        rule.onNodeWithText(TextosBloqueios.ATUALIZAR_A_LISTA).performClick()
+        rule.onNodeWithText("Bar do Zé").assertIsDisplayed()
+        rule.onAllNodesWithText(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO).assertCountEquals(0)
+    }
+
+    @Test
+    fun `girar a tela nao repete a leitura com lista carregada e durante desbloqueio nao traz casa de volta nem apaga recado`() {
+        var leituras = 0
+        var itensServidor = listOf(bar)
+        val liberarDesfazer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = BloqueiosViewModel(
+            listar = { leituras++; itensServidor },
+            desfazer = { t, id ->
+                liberarDesfazer.await()
+                itensServidor = emptyList()
+                BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+            },
+            escopo = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        )
+        val giro = androidx.compose.runtime.mutableIntStateOf(0)
+        rule.setContent {
+            FrilaTheme {
+                androidx.compose.runtime.key(giro.intValue) {
+                    TelaBloqueios(viewModel = vm, aoVoltar = {})
+                }
+            }
+        }
+        rule.waitUntil(5_000) { leituras == 1 }
+        rule.onNodeWithText("Bar do Zé").assertIsDisplayed()
+
+        // Giro com lista já carregada não repete leitura.
+        rule.runOnIdle { giro.intValue++ }
+        rule.waitForIdle()
+        assertEquals(1, leituras)
+
+        // Desbloqueio em curso + giro durante o desbloqueio não lê a lista antiga.
+        try {
+            rule.onNodeWithContentDescription("Desbloquear Bar do Zé").performClick()
+            rule.onNode(hasText("Desbloquear") and hasAnyAncestor(isDialog())).performClick()
+            rule.runOnUiThread { giro.intValue++ }
+            rule.mainClock.advanceTimeBy(100)
+            assertEquals(1, leituras)
+        } finally {
+            liberarDesfazer.complete(Unit)
+        }
+        rule.waitForIdle()
+
+        assertEquals(2, leituras)
+        rule.onAllNodesWithText("Bar do Zé foi desbloqueado", substring = true).assertCountEquals(1)
+        rule.onAllNodesWithText(TextosBloqueios.TIPO_ESTABELECIMENTO).assertCountEquals(0)
     }
 }

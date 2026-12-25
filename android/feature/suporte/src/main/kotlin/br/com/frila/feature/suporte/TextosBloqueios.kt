@@ -34,6 +34,7 @@ object TextosBloqueios {
         "Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir."
     const val BLOQUEIO_NAO_CONFIRMADO =
         "Não deu para confirmar se o bloqueio foi feito. Atualize a lista para conferir."
+    const val ATUALIZAR_A_LISTA = "Atualizar a lista"
 
     fun efeitoDesbloqueio(nome: String): String =
         "Ao desbloquear $nome, vocês voltam a se cruzar em notificações, listas e candidaturas."
@@ -47,6 +48,10 @@ object TextosBloqueios {
     /** T13 (profissional, pós-desbloqueio). */
     fun recadoDesbloqueado(nome: String): String =
         "$nome foi desbloqueado. Confira a lista: outros estabelecimentos podem ter sido desbloqueados junto."
+
+    /** T13 (profissional): texto neutro quando o rebloqueio aguarda confirmação na lista. */
+    fun recadoBloqueioEmDuvida(nome: String): String =
+        "Se quiser garantir, envie novamente o bloqueio de $nome."
 
     fun rotuloBloquearDeNovo(nome: String): String = "Bloquear $nome de novo"
 

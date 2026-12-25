@@ -57,7 +57,7 @@ fun TelaBloqueios(
     modifier: Modifier = Modifier,
 ) {
     val estado by viewModel.estado.collectAsState()
-    LaunchedEffect(viewModel) { viewModel.carregar() }
+    LaunchedEffect(viewModel) { viewModel.carregarNaAbertura() }
     ConteudoBloqueios(
         tela = estado,
         aoTentarNovamente = { viewModel.carregar() },
@@ -128,46 +128,65 @@ fun ConteudoBloqueios(
                     }
                 }
             }
-            tela.desbloqueadoRecente?.let { recente ->
+            if (tela.bloqueioDeNovoEmDuvida && tela.desbloqueadoRecente != null) {
                 item {
-                    CartaoFrila(modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.grupo)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
-                            Text(
-                                text = TextosBloqueios.recadoDesbloqueado(recente.nome),
-                                style = FrilaTipo.corpo,
-                                color = cores.tinta,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            )
-                            BotaoSecundario(
-                                texto = if (tela.bloqueandoDeNovo) {
-                                    TextosBloqueios.BLOQUEANDO_DE_NOVO
-                                } else {
-                                    TextosBloqueios.rotuloBloquearDeNovo(recente.nome)
-                                },
-                                aoClicar = { confirmarBloquearDeNovo = true },
-                                habilitado = !tela.bloqueandoDeNovo && tela.desbloqueando == null && !tela.atualizando,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                    Column(
+                        modifier = Modifier.padding(horizontal = FrilaEspacamento.grupo),
+                        verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
+                    ) {
+                        AvisoFrila(
+                            tom = TomAviso.ERRO,
+                            mensagem = tela.mensagemErro ?: TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                        )
+                        BotaoSecundario(
+                            texto = TextosBloqueios.ATUALIZAR_A_LISTA,
+                            aoClicar = aoAtualizar,
+                            habilitado = !tela.atualizando && !tela.bloqueandoDeNovo && tela.desbloqueando == null,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
-            }
-            tela.mensagemErro?.let { erro ->
                 item {
-                    AvisoFrila(
-                        tom = TomAviso.ERRO,
-                        mensagem = erro,
-                        modifier = Modifier
-                            .padding(horizontal = FrilaEspacamento.grupo)
-                            .semantics { liveRegion = LiveRegionMode.Assertive },
+                    CartaoBloquearDeNovo(
+                        texto = TextosBloqueios.recadoBloqueioEmDuvida(tela.desbloqueadoRecente.nome),
+                        nome = tela.desbloqueadoRecente.nome,
+                        tela = tela,
+                        anunciarRecado = false,
+                        aoBloquearDeNovo = { confirmarBloquearDeNovo = true },
                     )
+                }
+            } else {
+                tela.desbloqueadoRecente?.let { recente ->
+                    item {
+                        CartaoBloquearDeNovo(
+                            texto = TextosBloqueios.recadoDesbloqueado(recente.nome),
+                            nome = recente.nome,
+                            tela = tela,
+                            anunciarRecado = true,
+                            aoBloquearDeNovo = { confirmarBloquearDeNovo = true },
+                        )
+                    }
+                }
+                tela.mensagemErro?.let { erro ->
+                    item {
+                        AvisoFrila(
+                            tom = TomAviso.ERRO,
+                            mensagem = erro,
+                            modifier = Modifier
+                                .padding(horizontal = FrilaEspacamento.grupo)
+                                .semantics { liveRegion = LiveRegionMode.Assertive },
+                        )
+                    }
                 }
             }
 
             when (val estado = tela.estado) {
                 EstadoBloqueios.Carregando -> item { EstadoCarregando(mensagem = TextosBloqueios.CARREGANDO) }
-                EstadoBloqueios.Vazio -> item {
-                    EstadoVazio(titulo = TextosBloqueios.VAZIO_TITULO, mensagem = TextosBloqueios.VAZIO_MENSAGEM)
+                EstadoBloqueios.Vazio -> if (!tela.bloqueioDeNovoEmDuvida) {
+                    item {
+                        EstadoVazio(titulo = TextosBloqueios.VAZIO_TITULO, mensagem = TextosBloqueios.VAZIO_MENSAGEM)
+                    }
                 }
                 EstadoBloqueios.SemRede -> item {
                     EstadoErro(titulo = TextosBloqueios.SEM_REDE, mensagem = null, aoTentarNovamente = aoTentarNovamente)
@@ -230,6 +249,36 @@ fun ConteudoBloqueios(
                 },
                 textoCancelar = TextosBloqueios.CANCELAR,
                 aoCancelar = { chaveParaDesbloquear = null },
+            )
+        }
+    }
+}
+
+/**
+ * Cartão pós-desbloqueio (ou em dúvida após rebloqueio sem confirmação), com a ação secundária de bloquear de novo.
+ */
+@Composable
+private fun CartaoBloquearDeNovo(
+    texto: String,
+    nome: String,
+    tela: EstadoTelaBloqueios,
+    anunciarRecado: Boolean,
+    aoBloquearDeNovo: () -> Unit,
+) {
+    val cores = FrilaTema.cores
+    CartaoFrila(modifier = Modifier.fillMaxWidth().padding(horizontal = FrilaEspacamento.grupo)) {
+        Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+            Text(
+                text = texto,
+                style = FrilaTipo.corpo,
+                color = cores.tinta,
+                modifier = if (anunciarRecado) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+            )
+            BotaoSecundario(
+                texto = if (tela.bloqueandoDeNovo) TextosBloqueios.BLOQUEANDO_DE_NOVO else TextosBloqueios.rotuloBloquearDeNovo(nome),
+                aoClicar = aoBloquearDeNovo,
+                habilitado = !tela.bloqueandoDeNovo && tela.desbloqueando == null && !tela.atualizando,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

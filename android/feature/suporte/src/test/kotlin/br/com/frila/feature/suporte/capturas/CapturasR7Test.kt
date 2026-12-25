@@ -223,4 +223,19 @@ class CapturasR7Test {
         }
         compose.capturar("r7-24-bloqueios-falha-sem-confirmacao")
     }
+
+    @Test
+    fun `bloqueios - bloquear de novo em duvida sem mostrar vazio nem recado de desbloqueio`() {
+        compose.setContent {
+            bloqueios(
+                EstadoTelaBloqueios(
+                    estado = EstadoBloqueios.Vazio,
+                    desbloqueadoRecente = bar,
+                    bloqueioDeNovoEmDuvida = true,
+                    mensagemErro = TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO,
+                ),
+            )
+        }
+        compose.capturar("r7-25-bloqueios-bloquear-de-novo-em-duvida")
+    }
 }

@@ -510,6 +510,7 @@ class BloqueiosViewModelTest {
             assertEquals(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
             assertEquals(barA, vm.estado.value.desbloqueadoRecente)
             assertFalse(vm.estado.value.bloqueandoDeNovo)
+            assertEquals(true, vm.estado.value.bloqueioDeNovoEmDuvida)
         }
     }
 
@@ -533,7 +534,42 @@ class BloqueiosViewModelTest {
         assertEquals(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
         assertEquals(barA, vm.estado.value.desbloqueadoRecente)
         assertFalse(vm.estado.value.bloqueandoDeNovo)
+        assertEquals(true, vm.estado.value.bloqueioDeNovoEmDuvida)
         assertEquals(listOf("Ana Souza"), vm.nomes())
+
+        // Rebloqueio falho sem rede depois de dúvida não volta a afirmar que foi desbloqueado.
+        var online = true
+        val barB = ItemBloqueioDto("estabelecimento", "b2", "Bar B", "2026-11-10T12:00:00Z")
+        var listaB = listOf(barB)
+        var leituraB = 0
+        val vmDuvida = BloqueiosViewModel(
+            listar = {
+                leituraB++
+                if (!online && leituraB >= 3) throw SocketTimeoutException("tempo esgotado", null)
+                listaB
+            },
+            desfazer = { t, id -> listaB = emptyList(); BloqueioDto(t, id, "2026-11-10T12:00:00Z") },
+            bloquear = { _, _ ->
+                if (!online) throw ConnectTimeoutException("sem rota", null)
+                throw SocketTimeoutException("tempo esgotado", null)
+            },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vmDuvida.carregar().join()
+        vmDuvida.desbloquear(barB).join()
+        vmDuvida.bloquearDeNovo().join()
+        assertEquals(true, vmDuvida.estado.value.bloqueioDeNovoEmDuvida)
+
+        online = false
+        vmDuvida.bloquearDeNovo().join()
+        assertEquals(true, vmDuvida.estado.value.bloqueioDeNovoEmDuvida)
+        assertEquals(TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO, vmDuvida.estado.value.mensagemErro)
+
+        // Atualizar com rede confirmando o bloqueio limpa a dúvida; confirmando ausência, volta ao recado normal.
+        online = true
+        vmDuvida.atualizar().join()
+        assertFalse(vmDuvida.estado.value.bloqueioDeNovoEmDuvida)
+        assertEquals(barB, vmDuvida.estado.value.desbloqueadoRecente)
     }
 
     @Test
@@ -615,6 +651,121 @@ class BloqueiosViewModelTest {
                 vmReleituraPerdida.atualizar().join()
                 vmReleituraPerdida.desbloquear(alvoB).join()
                 assertEquals(TextosBloqueios.BLOQUEIO_CONTINUA, vmReleituraPerdida.estado.value.mensagemErro)
+            }
+        }
+
+    @Test
+    fun `duvida da lista inteira - desbloquear A com releitura perdida impede dizer que bloqueio de B continua ate atualizar`() =
+        runBlocking {
+            val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+            val barB = ItemBloqueioDto("estabelecimento", "b2", "Bar B", "2026-11-10T12:00:00Z")
+            var semRede = false
+            var faseListar = 0
+            val vm = BloqueiosViewModel(
+                listar = {
+                    faseListar++
+                    when (faseListar) {
+                        1 -> listOf(barA, barB)
+                        2 -> throw ConnectTimeoutException("sem rota na releitura", null)
+                        else -> listOf(barB)
+                    }
+                },
+                desfazer = { t, id ->
+                    if (semRede) throw ConnectTimeoutException("sem rota", null)
+                    BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+                },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+            )
+            vm.carregar().join()
+
+            // Desbloquear A teve sucesso no servidor, mas a releitura se perdeu: toda a lista fica em dúvida.
+            vm.desbloquear(barA).join()
+            assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+
+            // Tentar B sem rede NÃO pode dizer "O bloqueio continua valendo" (A pode ter soltado B na mesma equipe).
+            semRede = true
+            vm.desbloquear(barB).join()
+            assertEquals(TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO, vm.estado.value.mensagemErro)
+
+            // Só uma lista pedida depois da dúvida (e recebida) encerra a dúvida.
+            vm.atualizar().join()
+            vm.desbloquear(barB).join()
+            assertEquals(TextosBloqueios.BLOQUEIO_CONTINUA, vm.estado.value.mensagemErro)
+        }
+
+    @Test
+    fun `carregar na abertura e recarga durante desbloqueio ou rebloqueio nao disparam leitura paralela nem superada`() =
+        runBlocking {
+            val barA = ItemBloqueioDto("estabelecimento", "b1", "Bar A", "2026-11-10T12:00:00Z")
+            var listaAtual = listOf(barA)
+            var leituras = 0
+            val liberarDesfazer = CompletableDeferred<Unit>()
+            val leituraAntesDoDesfazer = CompletableDeferred<Unit>()
+            val liberarBloquear = CompletableDeferred<Unit>()
+
+            var reterLeitura = false
+            val vm = BloqueiosViewModel(
+                listar = {
+                    val n = ++leituras
+                    if (reterLeitura && n > 1 && !liberarDesfazer.isCompleted) {
+                        // Caso uma leitura paralela vaze antes de desfazer terminar, ela ficaria retida para responder fora de ordem.
+                        leituraAntesDoDesfazer.await()
+                        listOf(barA)
+                    } else {
+                        listaAtual
+                    }
+                },
+                desfazer = { t, id ->
+                    liberarDesfazer.await()
+                    listaAtual = emptyList()
+                    BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+                },
+                bloquear = { t, id ->
+                    liberarBloquear.await()
+                    listaAtual = listOf(barA)
+                    BloqueioDto(t, id, "2026-11-10T12:00:00Z")
+                },
+                escopo = CoroutineScope(Dispatchers.Unconfined),
+            )
+            try {
+                vm.carregarNaAbertura().join()
+                assertEquals(1, leituras)
+
+                // Na abertura com lista já carregada (como ao girar a tela), não repete a leitura.
+                vm.carregarNaAbertura().join()
+                assertEquals(1, leituras)
+
+                // Durante o desbloqueio, carregarNaAbertura() e carregar() não disparam leitura antes de desfazer.
+                val desbloqueio = vm.desbloquear(barA)
+                reterLeitura = true
+                val cargaNaAbertura = vm.carregarNaAbertura()
+                val cargaDuranteDesbloqueio = vm.carregar()
+                assertEquals(1, leituras)
+
+                liberarDesfazer.complete(Unit)
+                desbloqueio.join()
+                leituraAntesDoDesfazer.complete(Unit)
+                cargaNaAbertura.join()
+                cargaDuranteDesbloqueio.join()
+
+                assertEquals(2, leituras)
+                assertEquals(EstadoBloqueios.Vazio, vm.estado.value.estado)
+                assertEquals(barA, vm.estado.value.desbloqueadoRecente)
+
+                // Durante bloquearDeNovo(), carregar() também não dispara leitura paralela nem com estado Vazio.
+                val rebloqueio = vm.bloquearDeNovo()
+                vm.carregar().join()
+                assertEquals(2, leituras)
+
+                liberarBloquear.complete(Unit)
+                rebloqueio.join()
+                assertEquals(3, leituras)
+                assertEquals(listOf("Bar A"), vm.nomes())
+                assertNull(vm.estado.value.desbloqueadoRecente)
+            } finally {
+                liberarDesfazer.complete(Unit)
+                leituraAntesDoDesfazer.complete(Unit)
+                liberarBloquear.complete(Unit)
             }
         }
 }
