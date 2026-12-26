@@ -1,8 +1,7 @@
 /**
- * O erro de formulário que não mente nem se repete: a recusa anterior não volta quando o envio se perde, só a caixa é
- * alerta quando há caixa, e a região enviada não some com a lista fora do ar. Dados sintéticos.
+ * O erro de formulário que não mente nem se repete: a recusa anterior não volta a ser dita quando o envio se perde, só a
+ * caixa é alerta quando há caixa, e a região enviada não some com a lista fora do ar. Dados sintéticos.
  */
-import { readdirSync, readFileSync } from "node:fs";
 import { act, createElement, Fragment, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, Outlet, RouterProvider, useActionData } from "react-router";
@@ -11,16 +10,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../app/componentes/erro-de-formulario";
 import { focarNoPrimeiroErro } from "../app/componentes/foco-no-erro";
 import { AvisoSemInternet, segurarQuedaDaRede } from "../app/pwa/sem-internet";
-import CadastroDaCasa, { handle as doCadastroDaCasa } from "../app/rotas/contratante/cadastro-casa";
+import * as cadastroDaCasa from "../app/rotas/contratante/cadastro-casa";
 import * as publicarVaga from "../app/rotas/contratante/publicar-vaga";
+import * as vagaDaCasa from "../app/rotas/contratante/vaga";
 import * as cadastroDoProfissional from "../app/rotas/profissional/cadastro";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
+import { envioEmDuvida } from "../app/textos/envio-em-duvida";
+import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
+import { duvidaNaConta } from "../app/textos/envio-em-duvida-pessoa";
+import { duvidaAoPublicar } from "../app/textos/envio-em-duvida-publicar";
 import { textos } from "../app/textos/pt-BR";
 import { criarJanela, No } from "./dom-minimo";
 
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
+const CadastroDaCasa = cadastroDaCasa.default;
 const PublicarVaga = publicarVaga.default;
+const VagaDaCasa = vagaDaCasa.default;
 const CadastroDoProfissional = cadastroDoProfissional.default;
 
 const t = textos.contratanteCadastro;
@@ -55,58 +61,14 @@ function tela(actionData: unknown, regioes = ["Plano Piloto"]): string {
   return html;
 }
 
-describe("a rede cai no envio seguinte a uma recusa", () => {
-  it("cadastro da casa: a recusa anterior sai, e o que foi preenchido fica", async () => {
-    const { raiz, corpo } = await navegador();
-    const enviar = vi.fn<() => unknown>(() => {
-      throw new TypeError("Failed to fetch");
-    });
-    enviar.mockImplementationOnce(() => recusada);
-    const loaderData = { perfilProfissional: false, regioes: ["Plano Piloto"] };
-    function Tela() {
-      return createElement(CadastroDaCasa as unknown as ComponentType<Record<string, unknown>>, { loaderData, actionData: useActionData() });
-    }
-    const roteador = createMemoryRouter([
-      {
-        path: "/",
-        middleware: [segurarQuedaDaRede as never],
-        element: createElement(Fragment, null, createElement(AvisoSemInternet), createElement(Outlet)),
-        children: [{ index: true, handle: doCadastroDaCasa, loader: () => null, action: () => enviar(), element: createElement(Tela) }],
-      },
-    ]);
-    await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
-    desmontar = async () => {
-      await act(async () => raiz.unmount());
-      roteador.dispose();
-    };
-    const mandar = () =>
-      act(async () => {
-        await roteador.navigate("/?index", { formMethod: "post", formData: new FormData() });
-        await vi.waitFor(() => expect(roteador.state.navigation.state).toBe("idle"));
-      });
-    await mandar();
-    expect(corpo.textContent).toContain(t.naoCadastrada);
-    await mandar();
-    expect(corpo.textContent).toContain(textos.pwa.semInternet.rede_caiu);
-    expect(corpo.textContent).not.toContain(t.naoCadastrada);
-    expect(corpo.textContent).not.toContain(t.erros.documentoNaoAceito);
-    expect(roteador.state.actionData?.["0-0"]).toEqual({ valores });
-  });
-
-  it("só o cadastro da casa tira a recusa: nas outras telas a queda devolve a resposta inteira, como antes", () => {
-    const rotas = new URL("../app/rotas/", import.meta.url);
-    const comLimpeza = readdirSync(rotas, { recursive: true, encoding: "utf8" }).filter((arquivo) => /\.tsx?$/.test(arquivo) && readFileSync(new URL(arquivo, rotas), "utf8").includes("semRecusa"));
-    expect(comLimpeza).toEqual(["contratante/cadastro-casa.tsx"]);
-  });
-});
-
 /** A tela de verdade, com o `handle` dela: o primeiro envio é recusado, e o seguinte cai. */
-async function recusaEQueda(Tela: unknown, handle: unknown, loaderData: unknown, resposta: object) {
+async function recusaEQueda(Tela: unknown, handle: unknown, loaderData: unknown, resposta?: object) {
   const { raiz, corpo } = await navegador();
   const enviar = vi.fn<() => unknown>(() => {
     throw new TypeError("Failed to fetch");
   });
-  enviar.mockImplementationOnce(() => resposta);
+  // Sem `resposta`, já o primeiro envio cai.
+  if (resposta) enviar.mockImplementationOnce(() => resposta);
   function ComResposta() {
     return createElement(Tela as ComponentType<Record<string, unknown>>, { loaderData, actionData: useActionData() });
   }
@@ -137,7 +99,42 @@ async function recusaEQueda(Tela: unknown, handle: unknown, loaderData: unknown,
   return { corpo, mandar, campo, resposta: () => roteador.state.actionData?.["0-0"] };
 }
 
-describe("nas outras telas, recusa, correção e queda: nada some nem cai", () => {
+/** A rede caiu, a tela continua de pé e a caixa diz onde conferir. */
+function emDuvida(tela: { corpo: No }, onde: string) {
+  expect(tela.corpo.textContent).toContain(textos.pwa.semInternet.rede_caiu);
+  expect(tela.corpo.textContent).not.toContain("A TELA CAIU");
+  expect(tela.corpo.textContent).toContain(envioEmDuvida.titulo);
+  expect(tela.corpo.textContent).toContain(onde);
+}
+
+describe("recusa, correção e queda: a recusa não se repete, e nada some nem cai", () => {
+  it("cadastro da casa", async () => {
+    const tela = await recusaEQueda(CadastroDaCasa, cadastroDaCasa.handle, { perfilProfissional: false, regioes: ["Plano Piloto"] }, recusada);
+    await tela.mandar();
+    expect(tela.corpo.textContent).toContain(t.naoCadastrada);
+    const antes = tela.campo("nome");
+    antes.value = "Bar Corrigido";
+    await tela.mandar();
+    emDuvida(tela, duvidaNaCasa.cadastro);
+    expect(tela.corpo.textContent).not.toContain(t.naoCadastrada);
+    expect(tela.corpo.textContent).not.toContain(t.erros.documentoNaoAceito);
+    expect(tela.resposta()).toEqual({ ...recusada, duvida: true });
+    expect(tela.campo("nome")).toBe(antes);
+    expect(antes.value).toBe("Bar Corrigido");
+  });
+
+  it("cadastro da casa, já no primeiro envio: a caixa leva ao Painel, e o que foi preenchido fica", async () => {
+    const tela = await recusaEQueda(CadastroDaCasa, cadastroDaCasa.handle, { perfilProfissional: false, regioes: ["Plano Piloto"] });
+    const antes = tela.campo("nome");
+    antes.value = "Bar Escrito";
+    await tela.mandar();
+    emDuvida(tela, duvidaNaCasa.cadastro);
+    expect(tela.corpo.todos("A").find((el) => el.textContent === envioEmDuvida.painel)?.getAttribute("href")).toBe("/painel");
+    expect(tela.resposta()).toEqual({ duvida: true });
+    expect(tela.campo("nome")).toBe(antes);
+    expect(antes.value).toBe("Bar Escrito");
+  });
+
   it("publicar vaga", async () => {
     const valoresDaVaga = { funcao_id: "f1", dia: "2027-01-10", inicio: "18:00", fim: "23:00", valor: "0", posicoes: "1", modo: "urgencia", responsavel_local: "Pessoa Sintética", traje: "", observacoes: "", inclui_refeicao: false, inclui_transporte: false, exige_material_proprio: false };
     const tv = textos.contratante.publicar;
@@ -148,9 +145,9 @@ describe("nas outras telas, recusa, correção e queda: nada some nem cai", () =
     const antes = tela.campo("valor");
     antes.value = "150";
     await tela.mandar();
-    expect(tela.corpo.textContent).toContain(textos.pwa.semInternet.rede_caiu);
-    expect(tela.corpo.textContent).not.toContain("A TELA CAIU");
-    expect(tela.resposta()).toEqual(recusa);
+    emDuvida(tela, duvidaAoPublicar.vaga);
+    expect(tela.corpo.textContent).not.toContain(tv.erros.valor);
+    expect(tela.resposta()).toEqual({ ...recusa, duvida: true });
     expect(tela.campo("valor")).toBe(antes);
     expect(antes.value).toBe("150");
   });
@@ -165,13 +162,26 @@ describe("nas outras telas, recusa, correção e queda: nada some nem cai", () =
     const antes = tela.campo("fim");
     antes.value = "22:00";
     await tela.mandar();
-    expect(tela.corpo.textContent).toContain(textos.pwa.semInternet.rede_caiu);
-    expect(tela.corpo.textContent).not.toContain("A TELA CAIU");
-    expect(tela.resposta()).toEqual(recusa);
+    emDuvida(tela, duvidaNaConta.cadastroDoProfissional);
+    expect(tela.corpo.textContent).not.toContain(tp.erros.horarioIgual);
+    expect(tela.resposta()).toEqual({ ...recusa, duvida: true });
     expect(tela.corpo.textContent).toContain("Segunda-feira: 08:00 até 12:00");
     expect(tela.campo("fim")).toBe(antes);
     expect(antes.value).toBe("22:00");
   });
+});
+
+it.each(["repetir", "restantes", "publicar"])("republicar recusado (%s): o foco vai à recusa", async (onde) => {
+  const focados: string[] = [];
+  vi.spyOn(No.prototype, "focus").mockImplementation(function (this: No) {
+    focados.push(this.textContent);
+  });
+  const vaga = { id: "v1", funcao: "Garçom", dia: "domingo", horario: "18:00 às 23:00", valor: "R$ 150,00", soPorChamada: onde === "publicar", rotulo: "publicada", modo: "urgencia", local: "Rua 1", regiao: "Plano Piloto", naoOferecida: false, ocupadas: 0, posicoes: 1, buscaEncerrada: false, estado: "publicada", oculta: false, alertaVagaVazia: false, lista: [], saida: null, republicavelEmUrgencia: onde === "restantes" ? 1 : 0 };
+  const porChamada = onde === "publicar" ? { podePublicar: true, podeChamar: false } : null;
+  const loaderData = { estado: "ok", casaId: "c1", vaga, porChamada, candidatos: null, candidatosIndisponiveis: false, escolhido: false, turnoEscolhido: null, cancelada: false, podeCancelar: false, podeParar: false, chaves: { repetir: "r0", restantes: "s0", publicar: "p0" }, dataMinima: "2027-01-01", dataMaxima: "2027-03-01" };
+  const tela = await recusaEQueda(VagaDaCasa, undefined, loaderData, { erro: "Recusa sintética.", onde });
+  await tela.mandar();
+  expect(focados.at(-1)).toContain("Recusa sintética.");
 });
 
 describe("um alerta só por recusa", () => {

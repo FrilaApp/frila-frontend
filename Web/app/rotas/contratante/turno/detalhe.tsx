@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../../componentes/foco-no-erro";
 import { avaliarOProfissional } from "../../../servidor/contratante/turno/avaliacao";
@@ -12,6 +13,7 @@ import { registrarEvento } from "../../../servidor/eventos";
 import { exigirSessao } from "../../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../../servidor/profissional/formato";
 import { desistirDoTurno } from "../../../servidor/profissional/turnos";
+import { duvidaNaCasa } from "../../../textos/envio-em-duvida-casa";
 import { textos } from "../../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../../avaliacao-do-turno";
 import type { Route } from "./+types/detalhe";
@@ -147,12 +149,14 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
   const doAtraso = turno?.atraso.reabre === false ? t.atraso.encerrar : t.atraso;
   const enviando = useNavigation().state !== "idle";
   const codigo = actionData && "codigo" in actionData && actionData.codigo ? { codigo: actionData.codigo, minutos: actionData.minutos ?? 1 } : null;
-  const resultado = actionData && "resultado" in actionData ? actionData.resultado : null;
-  const cancelamento = actionData && "cancelamento" in actionData ? actionData.cancelamento : null;
+  // O código e o motivo escrito são dados e ficam; o resultado só vale sem dúvida.
+  const certa = semDuvida(actionData);
+  const resultado = certa && "resultado" in certa ? certa.resultado : null;
+  const cancelamento = certa && "cancelamento" in certa ? certa.cancelamento : null;
   const erroDoMotivo = cancelamento === "motivo_recusado";
   const mostrarMotivoNoCampo = erroDoMotivo && Boolean(turno?.podeCancelar);
   const motivoDigitado = actionData && "motivo" in actionData ? actionData.motivo : "";
-  const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : null;
+  const avaliacao = certa && "avaliacao" in certa ? certa.avaliacao : null;
   // O botão de cancelar fica embaixo e a resposta sai no topo: leva a pessoa até ela (ou ao campo quando o formulário ainda existe).
   const avisoDoCancelamento = useRef<HTMLParagraphElement & HTMLDivElement>(null);
   const campoMotivo = useRef<HTMLInputElement>(null);
@@ -168,6 +172,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{turno ? turno.funcao : t.turno.titulo}</h1>
       {estado === "nao_encontrado" ? <p>{t.turno.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.turno} para="turnos" casa={casaId} />
       {resultado && !RECUSAS.has(resultado) ? (
         <p role="status" className="font-semibold">
           {t.resultado[resultado]}

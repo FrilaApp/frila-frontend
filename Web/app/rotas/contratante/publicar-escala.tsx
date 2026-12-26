@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -29,6 +30,7 @@ import {
 import { lerValoresParaComparar } from "../../servidor/contratante/valores-para-comparar";
 import { apiDoUsuario, valorParaCompararLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { duvidaAoPublicar } from "../../textos/envio-em-duvida-publicar";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-escala";
 import { avisoDoValor, enviandoEste, preencher, textoDoCampoRecusado } from "./comum";
@@ -365,7 +367,7 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
   }
 
   const valores = actionData?.valores ?? ESCALA_VAZIA;
-  const erros: Erros = actionData?.erros ?? { evento: {}, itens: [] };
+  const erros: Erros = semDuvida(actionData)?.erros ?? { evento: {}, itens: [] };
   const total = valores.itens.length;
 
   return (
@@ -388,6 +390,7 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
           <button type="submit" name="intencao" value="publicar" tabIndex={-1} aria-hidden="true" className="sr-only">
             {t.publicar}
           </button>
+          <EnvioEmDuvida resposta={actionData} frase={duvidaAoPublicar.escala} para="painel" casa={casa.id} />
           <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
           <label className={classeDoRotulo}>

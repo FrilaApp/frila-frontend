@@ -66,6 +66,7 @@ export const contratanteCadastro = {
     documentoNaoAceitoNoCampo: "Não foi possível cadastrar este CNPJ ou CPF.",
     // Quantidade certa de números, recusada pelo servidor.
     documentoRecusado: "Este número não é válido. Confira os números do CNPJ ou CPF.",
+    documentoRecusadoNoCampo: "Confira os números.",
     perfil_incompativel: "Esta área é de quem contrata. A sua conta é de profissional.",
     conta_suspensa: "A sua conta está suspensa e não pode cadastrar uma casa.",
     indisponivel: "O Frila não respondeu como devia. O que você preencheu continua aqui. Tente de novo em um minuto.",

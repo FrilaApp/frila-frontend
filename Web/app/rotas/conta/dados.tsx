@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { avisandoIdaAApple, envioDaConta, vigiarIdaAApple } from "../../componentes/ida-a-apple";
 import {
@@ -18,6 +19,7 @@ import { appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../serv
 import { exigirSessao } from "../../servidor/guarda";
 import { cookieDoAparelho } from "../../servidor/push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro } from "../../servidor/sessao";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/dados";
 
@@ -155,8 +157,12 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
   // O administrador único não exclui nem sem a Apple: aí fica só o erro, com o botão de sempre.
   // Se a página só ficou aqui (janela da Apple fechada), "mesmo assim" espera a segunda vez: na primeira pode ser engano.
   const semApple = vezesParado >= 2 || (Boolean(voltaDaApple) && voltaDaApple !== "administrador_unico");
-  const falha = !ficouNaPagina && actionData && "falha" in actionData ? actionData.falha : null;
-  const aviso = ficouNaPagina
+  const certa = semDuvida(actionData);
+  const falha = !ficouNaPagina && certa && "falha" in certa ? certa.falha : null;
+  // Em dúvida, o aviso que veio no endereço (volta da Apple, sessão que mudou) também não vale mais.
+  const aviso = certa !== actionData
+    ? null
+    : ficouNaPagina
     ? t.excluir.janelaDaAppleFechou
     : sessaoMudou
       ? t.excluir.sessaoMudou
@@ -171,6 +177,8 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-6 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.conta} para="sair" />
 
       <Link to="/conta/aparencia" className={classeDoLink}>
         {textos.aparencia.titulo}
@@ -259,9 +267,9 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
           {t.dispositivos.titulo}
         </h2>
         <p>{t.dispositivos.corpo}</p>
-        {actionData && "falhaDispositivos" in actionData && actionData.falhaDispositivos ? (
-          <ErroGeral focar={actionData}>
-            {t.dispositivos.erros[actionData.falhaDispositivos]}
+        {certa && "falhaDispositivos" in certa && certa.falhaDispositivos ? (
+          <ErroGeral focar={certa}>
+            {t.dispositivos.erros[certa.falhaDispositivos]}
           </ErroGeral>
         ) : null}
         <Form method="post">

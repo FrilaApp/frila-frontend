@@ -1,6 +1,7 @@
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation, useSubmit } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { prepararFoto } from "../../foto/preparar";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
@@ -8,6 +9,7 @@ import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambien
 import { exigirSessao } from "../../servidor/guarda";
 import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos } from "../../servidor/profissional/foto";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/foto-de-perfil";
 
@@ -126,9 +128,10 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
 
   const indo = navegacao.formData?.get("intencao");
   const ocupado = preparando || navegacao.state !== "idle";
-  const falhaDoServidor = actionData !== dispensada && actionData?.de === "enviar" ? actionData.falha : null;
+  const certa = semDuvida(actionData);
+  const falhaDoServidor = actionData !== dispensada && certa?.de === "enviar" ? certa.falha : null;
   const falhaDoEnvio = ocupado ? null : (falhaLocal?.falha ?? falhaDoServidor);
-  const falhaDaRemocao = !ocupado && actionData?.de === "remover" ? actionData.falha : null;
+  const falhaDaRemocao = !ocupado && certa?.de === "remover" ? certa.falha : null;
   const situacao = !midia ? null : ligado ? t.estado[midia.estado as keyof typeof t.estado] : { titulo: t.guardada, texto: t.recursoDesligadoComFoto };
 
   useEffect(() => setPronto(true), []);
@@ -175,6 +178,7 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.foto} para="tela" avisos={["feito"]} />
       {estado !== "ok" ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>

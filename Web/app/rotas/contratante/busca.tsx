@@ -11,6 +11,7 @@ import {
   lerFiltros,
   lerRegioes,
 } from "../../servidor/contratante/busca";
+import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -34,6 +35,7 @@ import { diaEHoraDoFormulario, ehUuid } from "../../servidor/contratante/publica
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/busca";
 import { avisoDoValor, enderecoDaVaga, enviandoEste, preencher } from "./comum";
@@ -268,9 +270,10 @@ function FiltrosEscondidos({ filtros }: { filtros: FiltrosDaBusca }) {
 /** O botão em andamento é deste cartão? (o valor do botão termina no gesto e no id dele). */
 const enviandoPara = (navegacao: { formData?: FormData }, id: string) => String(navegacao.formData?.get("intencao") ?? "").split(":")[1] === id;
 
-function SituacaoDoCartao({ cartao, enviando }: { cartao: Cartao; enviando: boolean }) {
+function SituacaoDoCartao({ cartao, enviando, duvida }: { cartao: Cartao; enviando: boolean; duvida: boolean }) {
   const s = cartao.situacao;
-  if (!s) return null;
+  // Em dúvida, as recusas somem. "Chamada enviada" é de um envio confirmado, e as perguntas guardam os seus botões.
+  if (!s || (duvida && (s.tipo === "falha" || s.tipo === "vaga_aberta_sem_termos"))) return null;
   if (s.tipo === "enviada") return <p role="status" className="font-semibold">{tc.enviada}</p>;
   if (s.tipo === "falha") return <ErroGeral>{tc.erros[s.motivo]}</ErroGeral>;
   if (s.tipo === "vaga_aberta_sem_termos") return <ErroGeral>{tc.vagaAbertaSemTermos}</ErroGeral>;
@@ -408,14 +411,18 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
   const filtros = actionData?.filtros ?? vaga?.filtros ?? SEM_FILTROS;
   const semLerAVaga = loaderData.avisoDaVaga === "sem_ler";
   const vagaNoFormulario = vaga ? <input type="hidden" name="vaga" value={vaga.id} /> : null;
-  const campo = actionData?.estado === "erro" ? actionData.campo : undefined;
-  const falha = actionData?.estado === "erro" ? actionData.falha : undefined;
+  // A lista, os filtros e os termos são dados e ficam; recusa e aviso só valem sem dúvida.
+  const certa = semDuvida(actionData);
+  const duvida = emDuvida(actionData);
+  const campo = certa?.estado === "erro" ? certa.campo : undefined;
+  const falha = certa?.estado === "erro" ? certa.falha : undefined;
   const erroDoCampo = (nome: CampoDaBusca) => (campo === nome ? t.erros[nome] : undefined);
   const invalido = (nome: CampoDaBusca) => (campo === nome ? { "aria-invalid": true, "aria-describedby": `erro-${nome}` } : {});
   const lista = actionData?.estado === "ok" ? actionData : null;
   const formularioDaBusca = useFocoNoErro(actionData);
   // Só os erros dos termos puxam o foco: o aviso de um cartão já aparece embaixo do botão que a pessoa tocou.
-  const formularioDaChamada = useFocoNoErro(lista && Object.keys(lista.errosDosTermos).length > 0 ? lista : null);
+  const errosDosTermos = (duvida ? null : lista?.errosDosTermos) ?? {};
+  const formularioDaChamada = useFocoNoErro(Object.keys(errosDosTermos).length > 0 ? lista : null);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -424,6 +431,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       </Link>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.busca} para="chamadas" casa={casa.id} />
       <p>{vaga ? preencher(tc.paraAVaga, { vaga: vaga.resumo }) : t.explicacao}</p>
       <Link to={`/casa/chamadas?casa=${casa.id}`} className={classeDoLink}>
         {textos.contratanteChamadas.abrir}
@@ -539,8 +547,8 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
               <button type="submit" name="intencao" value="conferir" tabIndex={-1} aria-hidden="true" className="sr-only">
                 {t.buscar}
               </button>
-              <ErroGeral>{lista.aviso}</ErroGeral>
-              {vaga || semLerAVaga ? <Recado valor={lista.termos.recado} errado={lista.errosDosTermos.recado} /> : <TermosDaChamada termos={lista.termos} erros={lista.errosDosTermos} />}
+              <ErroGeral>{duvida ? null : lista.aviso}</ErroGeral>
+              {vaga || semLerAVaga ? <Recado valor={lista.termos.recado} errado={errosDosTermos.recado} /> : <TermosDaChamada termos={lista.termos} erros={errosDosTermos} />}
               <ul className="flex flex-col gap-3">
                 {lista.cartoes.map((cartao) => {
                   const enviandoEle = enviandoPara(navegacao, cartao.id);
@@ -561,7 +569,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                           {enviandoEle ? tc.enviando : preencher(tc.chamar, { nome: cartao.nome })}
                         </button>
                       ) : null}
-                      <SituacaoDoCartao cartao={cartao} enviando={ocupado} />
+                      <SituacaoDoCartao cartao={cartao} enviando={ocupado} duvida={duvida} />
                       <Link to={`/casa/denunciar?alvo=${cartao.id}&casa=${casa.id}&volta=${encodeURIComponent(`/casa/busca?casa=${casa.id}${cartao.vagaId ? `&vaga=${cartao.vagaId}` : ""}`)}`} className={classeDoLink}>
                         {textos.contratanteModeracao.link}
                       </Link>

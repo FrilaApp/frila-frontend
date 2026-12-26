@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
@@ -11,6 +12,7 @@ import { dataInicioDentroDoLimite, dataMaximaInicioVaga, dataNoDf, ehUuid, horar
 import { cancelarVaga, chaveDaCopia, pararDeProcurar, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
 import { apiDoUsuario, pararDeProcurarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
 import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
@@ -160,12 +162,16 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
   }
 
   const { vaga, porChamada, candidatos, casaId } = loaderData;
+  // Em dúvida, `actionData` guarda só os dados (chave e motivo): os avisos de erro não saem, nem os do endereço.
+  const certa = semDuvida(actionData);
+  const avisar = certa === actionData;
   // Com gente no turno, a frase vai no lugar vazio; sem ninguém, ou se o servidor já tirou o lugar, no alto.
   const fraseNoLugar = vaga.naoOferecida && vaga.ocupadas > 0;
   const fraseNoAlto = vaga.naoOferecida && !(fraseNoLugar && vaga.lista.some((posicao) => posicao.estado === "aberta"));
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
       {voltar}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.vaga} para="painel" casa={casaId} />
       <header className="flex flex-col gap-1">
         <h1 className="font-titulo text-3xl font-bold first-letter:uppercase">{vaga.funcao}</h1>
         <p>
@@ -203,7 +209,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
               </button>
             </Form>
           ) : null}
-          <Erro actionData={actionData} onde="publicar" />
+          <Recusa actionData={actionData} onde="publicar" />
           {porChamada?.podeChamar ? (
             <Link to={`/casa/busca?casa=${casaId}&vaga=${vaga.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
               {tc.chamarOutra}
@@ -214,14 +220,14 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
           </Link>
         </section>
       ) : null}
-      {loaderData.escolhido ? <p role="status" className="font-semibold">{t.escolhido}</p> : null}
-      {loaderData.escolhido && loaderData.turnoEscolhido ? (
+      {avisar && loaderData.escolhido ? <p role="status" className="font-semibold">{t.escolhido}</p> : null}
+      {avisar && loaderData.escolhido && loaderData.turnoEscolhido ? (
         <Link to={`/casa/turnos/${loaderData.turnoEscolhido}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
           {textos.contratanteTurno.turno.titulo}
         </Link>
       ) : null}
-      {loaderData.cancelada ? <p role="status" className="font-semibold">{ta.cancelada}</p> : null}
-      {actionData?.onde === "escolher" ? <ErroGeral focar={actionData}>{actionData.erro}</ErroGeral> : null}
+      {avisar && loaderData.cancelada ? <p role="status" className="font-semibold">{ta.cancelada}</p> : null}
+      {certa?.onde === "escolher" ? <ErroGeral focar={certa}>{certa.erro}</ErroGeral> : null}
 
       {/* Vaga cancelada não tem lugar valendo: seria "0 de 0 confirmados". Quem estava nela segue em Turnos da casa. */}
       {vaga.estado === "cancelada" || vaga.lista.length === 0 ? null : (
@@ -310,26 +316,28 @@ const classeDoBotaoDeBorda = "min-h-12 w-full rounded-controle border-2 border-t
 type Dados = Extract<Route.ComponentProps["loaderData"], { estado: "ok" }>;
 
 function Erro({ actionData, onde, id }: { actionData: Retorno | undefined; onde: Onde; id?: string }) {
-  return actionData?.onde === onde ? <ErroGeral id={id}>{actionData.erro}</ErroGeral> : null;
+  const certa = semDuvida(actionData);
+  return certa?.onde === onde ? <ErroGeral id={id}>{certa.erro}</ErroGeral> : null;
 }
 
-/** A recusa de um envio cujo botão pode ter sumido quando a tela releu a vaga: leva a pessoa até ela. */
+/** Leva a pessoa à recusa: o botão do envio pode ter sumido quando a tela releu a vaga, ou a frase sair fora da vista. */
 function Recusa({ actionData, onde }: { actionData: Retorno | undefined; onde: Onde }) {
   const aviso = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (actionData && aviso.current) focarNoMeioDaTela(aviso.current);
   }, [actionData]);
-  return actionData?.onde === onde ? (
+  const certa = semDuvida(actionData);
+  return certa?.onde === onde ? (
     <ErroGeral ref={aviso} tabIndex={-1}>
-      {actionData.erro}
+      {certa.erro}
     </ErroGeral>
   ) : null;
 }
 
 /** A vaga não se cancela mais, por qualquer dos dois motivos: não adianta mostrar o formulário de novo. */
 const semVolta = (actionData: Retorno | undefined) =>
-  actionData?.onde === "cancelar" && (actionData.erro === ta.erros.presenca_confirmada || actionData.erro === ta.erros.vaga_encerrada);
-const cancelamentoRecusado = (actionData: Retorno | undefined, podeCancelar: boolean) => actionData?.onde === "cancelar" && (!podeCancelar || semVolta(actionData));
+  semDuvida(actionData)?.onde === "cancelar" && (actionData?.erro === ta.erros.presenca_confirmada || actionData?.erro === ta.erros.vaga_encerrada);
+const cancelamentoRecusado = (actionData: Retorno | undefined, podeCancelar: boolean) => semDuvida(actionData)?.onde === "cancelar" && (!podeCancelar || semVolta(actionData));
 
 /** A ajuda é por turno: um botão para cada pessoa confirmada, com o nome quando há mais de uma. Sem ninguém, não há botão a citar. */
 function AjudaDepoisDaRecusa({ vaga, casaId }: { vaga: Dados["vaga"]; casaId: string }) {
@@ -369,7 +377,7 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
   const enviando = navegacao.state !== "idle";
   const { vaga, casaId, chaves, podeCancelar, podeParar } = loaderData;
   const chaveDe = (onde: "repetir" | "restantes") => (actionData?.onde === onde && actionData.chave) || chaves[onde];
-  const erroDoMotivo = actionData?.onde === "cancelar" && (actionData.erro === ta.erros.motivo_curto || actionData.erro === ta.erros.motivo_recusado);
+  const erroDoMotivo = semDuvida(actionData)?.onde === "cancelar" && (actionData?.erro === ta.erros.motivo_curto || actionData?.erro === ta.erros.motivo_recusado);
   const campoMotivo = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (erroDoMotivo && campoMotivo.current) focarNoMeioDaTela(campoMotivo.current);
@@ -390,7 +398,7 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
               {rotuloDosRestantes(vaga.republicavelEmUrgencia)}
             </button>
           </Form>
-          <Erro actionData={actionData} onde="restantes" />
+          <Recusa actionData={actionData} onde="restantes" />
         </section>
       ) : null}
 
@@ -422,7 +430,7 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
             {enviandoEste(navegacao, "repetir") ? ta.repetindo : ta.repetir}
           </button>
         </Form>
-        <Erro actionData={actionData} onde="repetir" />
+        <Recusa actionData={actionData} onde="repetir" />
       </section>
 
       {cancelamentoRecusado(actionData, podeCancelar) ? (

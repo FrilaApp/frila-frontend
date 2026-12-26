@@ -1,10 +1,12 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type Convite, convidarMembro, lerMembros, type MudancaDeMembro, mudarMembro, PAPEIS, type Papel } from "../../servidor/contratante/membros";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/membros";
 import { preencher } from "./comum";
@@ -119,8 +121,9 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
       </Link>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      {falha ? <ErroGeral id="falha-membros" focar={actionData}>{t.erros[falha.falha]}</ErroGeral> : null}
-      {aviso ? <p role="status">{aviso}</p> : null}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.membros} para="tela" avisos={["removido", "transferido"]} casa={casa.id} />
+      {falha && semDuvida(actionData) ? <ErroGeral id="falha-membros" focar={actionData}>{t.erros[falha.falha]}</ErroGeral> : null}
+      {aviso && semDuvida(actionData) === actionData ? <p role="status">{aviso}</p> : null}
       <section className="flex flex-col gap-4" aria-labelledby="lista-de-membros">
         <h2 id="lista-de-membros" className="font-titulo text-xl font-bold">{t.lista}</h2>
         {estado !== "ok" ? <p role="status">{t.falhasDaLista[estado]}</p> : membros.length === 0 ? <p>{t.vazia}</p> : (
@@ -158,7 +161,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
           <input type="hidden" name="intencao" value="convidar" />
           <label className={classeDoRotulo}>
             {t.email}
-            <input name="email" type="email" required autoComplete="off" defaultValue={falha?.email ?? ""} className={classeDoCampo} aria-invalid={falha?.falha === "email" ? true : undefined} aria-describedby={falha?.falha === "email" ? "falha-membros" : undefined} />
+            <input name="email" type="email" required autoComplete="off" defaultValue={falha?.email ?? ""} className={classeDoCampo} aria-invalid={semDuvida(falha)?.falha === "email" ? true : undefined} aria-describedby={semDuvida(falha)?.falha === "email" ? "falha-membros" : undefined} />
           </label>
           <fieldset className="flex flex-col gap-2">
             <legend className="font-semibold">{t.papel}</legend>

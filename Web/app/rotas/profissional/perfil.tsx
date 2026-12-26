@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
@@ -7,6 +8,7 @@ import { apiDoUsuario, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { temFoto } from "../../servidor/profissional/foto";
 import { LIMITE_DA_APRESENTACAO, LIMITE_DE_ONDE_TRABALHEI, lerMeuPerfil, salvarApresentacao } from "../../servidor/profissional/perfil";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/perfil";
 
@@ -89,7 +91,8 @@ const AVISO_DO_ESTADO = {
 export default function Perfil({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, perfil, linkDaAppStore, mostrarFoto } = loaderData;
   const salvando = useNavigation().state !== "idle";
-  const formulario = useFocoNoErro(actionData && actionData.resultado !== "salvo" ? actionData : null);
+  const certa = semDuvida(actionData);
+  const formulario = useFocoNoErro(certa && certa.resultado !== "salvo" ? certa : null);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -129,12 +132,13 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
             </Link>
           ) : null}
           <Form ref={formulario} method="post" className="flex flex-col gap-4">
-            {actionData?.resultado === "salvo" ? (
+            <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.perfil} para="tela" />
+            {certa?.resultado === "salvo" ? (
               <p role="status" className="font-semibold">
-                {t.resultado[actionData.resultado]}
+                {t.resultado[certa.resultado]}
               </p>
             ) : (
-              <ErroGeral id="erro-geral">{actionData ? t.resultado[actionData.resultado] : null}</ErroGeral>
+              <ErroGeral id="erro-geral">{certa ? t.resultado[certa.resultado] : null}</ErroGeral>
             )}
             <label className="flex flex-col gap-2 font-semibold" htmlFor="apresentacao">
               {t.sobreMim}
@@ -147,7 +151,7 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
                 rows={5}
                 maxLength={LIMITE_DA_APRESENTACAO}
                 defaultValue={actionData?.valores?.apresentacao ?? perfil.apresentacao}
-                aria-invalid={actionData?.campo === "apresentacao" ? true : undefined}
+                aria-invalid={certa?.campo === "apresentacao" ? true : undefined}
                 aria-describedby="ajuda-sobre-mim"
                 className={classeDoCampo}
               />
@@ -163,7 +167,7 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
                 rows={4}
                 maxLength={LIMITE_DE_ONDE_TRABALHEI}
                 defaultValue={actionData?.valores?.ondeTrabalhei ?? perfil.ondeTrabalhei}
-                aria-invalid={actionData?.campo === "onde_trabalhei" ? true : undefined}
+                aria-invalid={certa?.campo === "onde_trabalhei" ? true : undefined}
                 aria-describedby="ajuda-onde-trabalhei"
                 className={classeDoCampo}
               />

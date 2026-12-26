@@ -4,7 +4,8 @@
  *
  * - Sem internet nenhuma, o envio é barrado antes de sair: nada muda na tela.
  * - Com a rede caindo no meio, o envio já saiu. A tela recebe de volta o último resultado que ela já tinha: nele moram o
- *   passo do código, a lista da busca, o código do turno e a chave contra envio repetido.
+ *   passo do código, a lista da busca, o código do turno e a chave contra envio repetido. Vai marcado com `duvida`, para
+ *   a tela guardar esses dados sem repetir o resultado de antes (`componentes/envio-em-duvida.tsx`).
  * - Se a rede cai depois, na releitura da página, ficam os dados de antes.
  */
 import { type ContextType, useContext, useEffect, useState } from "react";
@@ -66,11 +67,12 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
   if (navigation.state !== "submitting") return semResposta(rota, undefined);
   if (mesmaPagina) {
     // Onde a resposta é só uma mensagem ("Candidatura enviada"), a do envio anterior confundiria ao lado do aviso.
-    // A rota pode tirar a recusa anterior da resposta (`semRecusa`): o que caiu pode ter dado certo.
     const { handle } = roteador.state.matches.find((match) => match.route.id === rota)?.route ?? {};
-    const tela = handle as { respostaSoMensagem?: boolean; semRecusa?: (anterior: unknown) => unknown } | undefined;
+    // Sem resposta anterior, a tela fica só com a faixa; a que pede `duvidaSemResposta` mostra também a caixa.
+    const tela = handle as { respostaSoMensagem?: boolean; duvidaSemResposta?: boolean } | undefined;
     if (tela?.respostaSoMensagem) return semResposta(rota, undefined);
-    return semResposta(rota, tela?.semRecusa ? tela.semRecusa(actionData?.[rota]) : actionData?.[rota]);
+    const anterior = actionData?.[rota] as object | undefined;
+    return semResposta(rota, anterior || tela?.duvidaSemResposta ? { ...anterior, duvida: true } : undefined);
   }
 
   // O envio era para outra página (sair, pôr na equipe): volta para a atual, sem buscar nada, com o que ela já tinha.

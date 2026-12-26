@@ -1,5 +1,6 @@
 import { data, Form, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../componentes/envio-em-duvida";
 import { ehErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CampoDeSenha } from "../componentes/campo-de-senha";
 import { lerMinhaConta } from "../servidor/conta";
@@ -16,6 +17,7 @@ import {
   lerCookiesDaSessao,
   sessaoAtualDe,
 } from "../servidor/sessao";
+import { duvidaNaConta } from "../textos/envio-em-duvida-pessoa";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/definir-senha";
 
@@ -155,11 +157,14 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
   const enviando = navegacao.state !== "idle";
   const origem: Origem = actionData?.origem ?? loaderData?.origem ?? "alteracao";
   const textosDaTela = textoPorOrigem(origem);
-  const erro = actionData?.erro ? textos.definirSenha.erros[actionData.erro] : null;
+  const codigoDoErro = semDuvida(actionData)?.erro;
+  const erro = codigoDoErro ? textos.definirSenha.erros[codigoDoErro] : null;
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
+      {/* Fora do formulário: a caixa tem o seu, para sair. */}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.senha} para="sair" />
 
       <Form
         method="post"
@@ -182,7 +187,7 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
             autoComplete="new-password"
             required
             minLength={8}
-            ariaInvalid={ehErroDoCampo(actionData?.erro)}
+            ariaInvalid={ehErroDoCampo(codigoDoErro)}
             ariaDescribedBy={erro ? "erro" : "ajuda-senha"}
             className={classeDoCampo}
             ocultarAoEnviar={enviando}
@@ -202,7 +207,7 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
             autoComplete="new-password"
             required
             minLength={8}
-            ariaInvalid={ehErroDoCampo(actionData?.erro)}
+            ariaInvalid={ehErroDoCampo(codigoDoErro)}
             ariaDescribedBy={erro ? "erro" : undefined}
             className={classeDoCampo}
             ocultarAoEnviar={enviando}

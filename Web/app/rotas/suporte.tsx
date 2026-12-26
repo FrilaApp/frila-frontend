@@ -1,5 +1,6 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../componentes/envio-em-duvida";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
@@ -7,6 +8,7 @@ import { formatarPeriodo } from "../servidor/profissional/formato";
 import { dataCivil, protocoloCurto } from "../servidor/protocolo";
 import { abrirSuporte, CATEGORIAS, emailDoSuporte, lerTurnoDoSuporte, type TurnoDoSuporte } from "../servidor/suporte";
 import { enderecoNaTela } from "../servidor/removido";
+import { duvidaNaConta } from "../textos/envio-em-duvida-pessoa";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/suporte";
 
@@ -63,7 +65,8 @@ export default function Suporte({ loaderData, actionData }: Route.ComponentProps
   const { estado, turno, casa } = loaderData;
   const enviando = useNavigation().state !== "idle";
   const feito = actionData && "email" in actionData && actionData.email ? actionData : null;
-  const recusa = actionData && "resultado" in actionData ? actionData.resultado : null;
+  const certa = semDuvida(actionData);
+  const recusa = certa && "resultado" in certa ? certa.resultado : null;
   const chave = (actionData && "chave" in actionData && actionData.chave) || loaderData.chave;
   const voltar = casa ? `/casa/turnos/${turno?.id ?? ""}?casa=${casa}` : `/turnos/${turno?.id ?? ""}`;
   return (
@@ -80,6 +83,7 @@ export default function Suporte({ loaderData, actionData }: Route.ComponentProps
         </a>
       </section>
       {estado === "nao_encontrado" ? <p>{t.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.indisponivel}</p> : null}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.suporte} />
       {recusa ? (
         <ErroGeral focar={actionData}>
           {t.resultado[recusa]}
