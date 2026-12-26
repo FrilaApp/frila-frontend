@@ -168,6 +168,9 @@ class FotoDePerfilViewModel(
     /** Atualiza se a chave `foto_de_perfil` está ligada (permite refletir mudanças de configuração sem recriar o ViewModel). */
     fun definirRecursoLigado(ligado: Boolean) {
         _situacao.update { it.copy(recursoLigado = ligado) }
+        if (!ligado && _etapa.value is EtapaDaFoto.AjustandoRecorte) {
+            _etapa.value = EtapaDaFoto.Parada
+        }
     }
 
     /** Outra foto (outro id) começa sem o que valia para a anterior. */
@@ -196,7 +199,7 @@ class FotoDePerfilViewModel(
     fun selecionarParaRecorte(referencia: String) {
         if (ocupada()) return
         if (!_situacao.value.recursoLigado) {
-            _situacao.update { it.copy(aviso = TextosDaFotoDePerfil.ERRO_RECURSO_DESLIGADO) }
+            recusarUploadComRecursoDesligado()
             return
         }
         jpegAtual = null
@@ -220,7 +223,7 @@ class FotoDePerfilViewModel(
     fun escolher(referencia: String, recorte: RecorteQuadradoDaFoto = RecorteQuadradoDaFoto.CENTRALIZADO) {
         if (ocupada()) return
         if (!_situacao.value.recursoLigado) {
-            _situacao.update { it.copy(aviso = TextosDaFotoDePerfil.ERRO_RECURSO_DESLIGADO) }
+            recusarUploadComRecursoDesligado()
             return
         }
         jpegAtual = null
@@ -239,17 +242,25 @@ class FotoDePerfilViewModel(
         }
     }
 
-    /** Só vale no aviso de "sem rosto": manda a mesma foto, sem escolher de novo. */
+    /** Só vale no aviso de "sem rosto": manda a mesma foto, sem escolher de novo (bloqueado se a chave foi desligada). */
     fun enviarMesmoAssim() {
         val jpeg = jpegAtual
         if (_etapa.value != EtapaDaFoto.AvisoSemRosto || jpeg == null) return
+        if (!_situacao.value.recursoLigado) {
+            recusarUploadComRecursoDesligado()
+            return
+        }
         _etapa.value = EtapaDaFoto.Enviando
         escopoDeTrabalho.launch { despachar(jpeg, enviarMesmoAssim = true) }
     }
 
-    /** Só vale depois de uma falha: tenta de novo a mesma foto (sem foto guardada, volta ao começo para escolher). */
+    /** Só vale depois de uma falha: tenta de novo a mesma foto (bloqueado se a chave foi desligada). */
     fun tentarDeNovo() {
         if (_etapa.value !is EtapaDaFoto.Falhou) return
+        if (!_situacao.value.recursoLigado) {
+            recusarUploadComRecursoDesligado()
+            return
+        }
         val jpeg = jpegAtual
         if (jpeg == null) {
             _etapa.value = EtapaDaFoto.Parada
@@ -266,7 +277,17 @@ class FotoDePerfilViewModel(
         _etapa.value = EtapaDaFoto.Parada
     }
 
+    private fun recusarUploadComRecursoDesligado() {
+        jpegAtual = null
+        _situacao.update { it.copy(aviso = TextosDaFotoDePerfil.ERRO_RECURSO_DESLIGADO) }
+        _etapa.value = EtapaDaFoto.Parada
+    }
+
     private suspend fun despachar(jpeg: ByteArray, enviarMesmoAssim: Boolean) {
+        if (!_situacao.value.recursoLigado) {
+            recusarUploadComRecursoDesligado()
+            return
+        }
         _etapa.value = EtapaDaFoto.Enviando
         _etapa.value = when (val saida = enviar(jpeg, enviarMesmoAssim)) {
             is SaidaDoEnvioDaFoto.Enviada -> EtapaDaFoto.Enviada(saida.midia)

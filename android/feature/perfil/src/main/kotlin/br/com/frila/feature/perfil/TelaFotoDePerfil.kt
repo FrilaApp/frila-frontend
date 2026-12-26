@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -250,6 +252,7 @@ private fun TelaAjustarFotoDePerfil(
 ) {
     val cores = FrilaTema.cores
     val contexto = LocalContext.current
+    val densidade = LocalDensity.current
     var bitmap by remember(referencia) { mutableStateOf<Bitmap?>(null) }
     var zoom by remember(referencia) { mutableDoubleStateOf(1.0) }
     var deslocamentoX by remember(referencia) { mutableFloatStateOf(0f) }
@@ -269,12 +272,36 @@ private fun TelaAjustarFotoDePerfil(
         }
     }
 
+    fun aplicarLimites(novoZoom: Double, tx: Double, ty: Double) {
+        val zoomSeguro = novoZoom.coerceIn(1.0, 4.0)
+        zoom = zoomSeguro
+        val img = bitmap
+        val lado = tamanhoQuadro.width.toDouble()
+        if (img != null && lado > 0.0) {
+            val (xLim, yLim) = GeometriaDoRecorte.limitarDeslocamento(tx, ty, img.width, img.height, lado, zoomSeguro)
+            deslocamentoX = xLim.toFloat()
+            deslocamentoY = yLim.toFloat()
+        } else {
+            deslocamentoX = 0f
+            deslocamentoY = 0f
+        }
+    }
+
     fun recorteAtual(): RecorteQuadradoDaFoto {
-        val lado = tamanhoQuadro.width.toFloat()
-        val folga = if (lado > 0f) (lado * (zoom.toFloat() - 1f)) / 2f else 0f
-        val dx = if (folga > 0f) (-deslocamentoX.coerceIn(-folga, folga) / folga).toDouble() else 0.0
-        val dy = if (folga > 0f) (-deslocamentoY.coerceIn(-folga, folga) / folga).toDouble() else 0.0
-        return RecorteQuadradoDaFoto(zoom = zoom, deslocamentoX = dx, deslocamentoY = dy)
+        val img = bitmap
+        val lado = tamanhoQuadro.width.toDouble()
+        return if (img != null && lado > 0.0) {
+            GeometriaDoRecorte.recorteDeDeslocamento(
+                tx = deslocamentoX.toDouble(),
+                ty = deslocamentoY.toDouble(),
+                larguraImagem = img.width,
+                alturaImagem = img.height,
+                ladoQuadro = lado,
+                zoom = zoom,
+            )
+        } else {
+            RecorteQuadradoDaFoto(zoom = zoom)
+        }
     }
 
     Scaffold(
@@ -315,15 +342,17 @@ private fun TelaAjustarFotoDePerfil(
                     .clip(forma)
                     .background(cores.superficie)
                     .border(2.dp, cores.borda, forma)
-                    .onSizeChanged { tamanhoQuadro = it }
-                    .pointerInput(referencia) {
+                    .onSizeChanged { novoTamanho ->
+                        tamanhoQuadro = novoTamanho
+                        aplicarLimites(zoom, deslocamentoX.toDouble(), deslocamentoY.toDouble())
+                    }
+                    .pointerInput(referencia, bitmap, tamanhoQuadro) {
                         detectTransformGestures { _, pan, zoomChange, _ ->
-                            val novoZoom = (zoom * zoomChange).coerceIn(1.0, 4.0)
-                            zoom = novoZoom
-                            val lado = tamanhoQuadro.width.toFloat()
-                            val folga = if (lado > 0f) (lado * (novoZoom.toFloat() - 1f)) / 2f else 0f
-                            deslocamentoX = (deslocamentoX + pan.x).coerceIn(-folga, folga)
-                            deslocamentoY = (deslocamentoY + pan.y).coerceIn(-folga, folga)
+                            aplicarLimites(
+                                novoZoom = zoom * zoomChange,
+                                tx = deslocamentoX.toDouble() + pan.x,
+                                ty = deslocamentoY.toDouble() + pan.y,
+                            )
                         }
                     }
                     .semantics { contentDescription = TextosDaFotoDePerfil.RECORTE_AREA }
@@ -331,16 +360,18 @@ private fun TelaAjustarFotoDePerfil(
                 contentAlignment = Alignment.Center,
             ) {
                 val img = bitmap
-                if (img != null) {
+                val lado = tamanhoQuadro.width.toDouble()
+                if (img != null && lado > 0.0) {
+                    val dim = GeometriaDoRecorte.dimensoesDesenhadas(img.width, img.height, lado, zoom)
+                    val larguraDp = with(densidade) { dim.largura.toFloat().toDp() }
+                    val alturaDp = with(densidade) { dim.altura.toFloat().toDp() }
                     Image(
                         bitmap = img.asImageBitmap(),
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.FillBounds,
                         modifier = Modifier
-                            .fillMaxSize()
+                            .requiredSize(width = larguraDp, height = alturaDp)
                             .graphicsLayer(
-                                scaleX = zoom.toFloat(),
-                                scaleY = zoom.toFloat(),
                                 translationX = deslocamentoX,
                                 translationY = deslocamentoY,
                             ),
@@ -353,19 +384,13 @@ private fun TelaAjustarFotoDePerfil(
             ) {
                 BotaoSecundario(
                     texto = TextosDaFotoDePerfil.RECORTE_AFASTAR,
-                    aoClicar = {
-                        zoom = (zoom - 0.25).coerceIn(1.0, 4.0)
-                        if (zoom <= 1.0) {
-                            deslocamentoX = 0f
-                            deslocamentoY = 0f
-                        }
-                    },
+                    aoClicar = { aplicarLimites(zoom - 0.25, deslocamentoX.toDouble(), deslocamentoY.toDouble()) },
                     habilitado = zoom > 1.0,
                     modifier = Modifier.weight(1f),
                 )
                 BotaoSecundario(
                     texto = TextosDaFotoDePerfil.RECORTE_APROXIMAR,
-                    aoClicar = { zoom = (zoom + 0.25).coerceIn(1.0, 4.0) },
+                    aoClicar = { aplicarLimites(zoom + 0.25, deslocamentoX.toDouble(), deslocamentoY.toDouble()) },
                     habilitado = zoom < 4.0,
                     modifier = Modifier.weight(1f),
                 )
