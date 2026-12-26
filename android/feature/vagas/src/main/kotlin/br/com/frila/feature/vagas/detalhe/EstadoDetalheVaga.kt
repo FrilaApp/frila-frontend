@@ -18,6 +18,8 @@ data class EstadoDetalheVaga(
     val turnoConfirmadoId: String? = null,
     /** x74fh4Pv: id da candidatura pendente desta conta nesta vaga de seleção, quando encontrada ao reabrir ou após envio. */
     val candidaturaPendenteId: String? = null,
+    /** x74fh4Pv: retirada da candidatura pendente em voo nesta tela. */
+    val retirandoCandidatura: Boolean = false,
     val mensagem: String? = null,
     /** O detalhe lido do servidor (`detalhe_vaga`), quando a vaga foi aberta pelo id; nulo quando veio da lista. */
     val detalhe: VagaDto? = null,

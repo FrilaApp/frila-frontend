@@ -1360,5 +1360,6 @@ class TelaDetalheVagaTest {
         compose.onNodeWithText(TextosDaFaixaDoModo.AGUARDANDO_RESPOSTA).assertIsDisplayed()
         compose.onNodeWithText(TextosDaFaixaDoModo.VOCE_SE_CANDIDATOU).assertIsDisplayed()
         compose.onNodeWithText("Candidatura enviada").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithTag("retirar-candidatura-detalhe").assertIsDisplayed()
     }
 }

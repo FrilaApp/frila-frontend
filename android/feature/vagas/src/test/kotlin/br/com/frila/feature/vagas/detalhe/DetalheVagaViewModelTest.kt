@@ -1616,4 +1616,44 @@ class DetalheVagaViewModelTest {
         assertEquals(2, tentativa)
         assertEquals("cand-recuperada", vm.estado.value.candidaturaPendenteId)
     }
+
+    @Test
+    fun `retirarCandidatura no detalhe retira a candidatura pendente e volta a oferecer candidatar-se (x74fh4Pv)`() = runBlocking {
+        var retirouId: String? = null
+        val servico = ServicoVagas(
+            ClienteSupabase(
+                "https://frila.supabase.co",
+                "chave-teste",
+                engine = MockEngine { req ->
+                    if (req.url.encodedPath.endsWith("/retirar_candidatura")) {
+                        val corpo = (req.body as io.ktor.http.content.TextContent).text
+                        retirouId = kotlinx.serialization.json.Json.parseToJsonElement(corpo).jsonObject["candidatura_id"]?.jsonPrimitive?.content
+                        respond(
+                            """{"id":"cand-pendente-1","estado":"retirada","vaga":{"id":"v1","funcao":"Garçom","local":"SQN 108","regiao_administrativa":"Asa Norte","inicio_em":"2026-11-01T21:00:00Z","fim_em":"2026-11-02T03:00:00Z","valor_centavos":16000},"estabelecimento":{"id":"e1","tipo":"estabelecimento","nome":"Bar do Zé","reputacao":{"positivas":1,"total":1,"turnos_considerados":1,"turnos_realizados":1}},"criada_em":"2026-11-01T18:00:00Z"}""",
+                            HttpStatusCode.OK,
+                            cabecalhoJson,
+                        )
+                    } else {
+                        respond(vagaJson("publicada", 1), HttpStatusCode.OK, cabecalhoJson)
+                    }
+                },
+            ),
+        )
+        val vm = DetalheVagaViewModel(
+            vagaDe("selecao"),
+            servico,
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { null },
+            buscarCandidaturaPendente = { "cand-pendente-1" },
+        )
+        esperarALeitura(vm) { it.statusCandidatura == StatusCandidatura.PENDENTE }
+
+        vm.retirarCandidatura().join()
+
+        assertEquals("cand-pendente-1", retirouId)
+        assertEquals(StatusCandidatura.NENHUMA, vm.estado.value.statusCandidatura)
+        assertNull(vm.estado.value.candidaturaPendenteId)
+        assertEquals(br.com.frila.feature.vagas.candidaturas.TextosCandidaturas.RETIRADA_MENSAGEM, vm.estado.value.mensagem)
+    }
 }

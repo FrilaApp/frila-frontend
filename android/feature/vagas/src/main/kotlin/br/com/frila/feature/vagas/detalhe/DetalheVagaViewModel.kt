@@ -8,6 +8,7 @@ import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.core.rede.VagaDto
+import br.com.frila.feature.vagas.candidaturas.TextosCandidaturas
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -67,6 +68,7 @@ class DetalheVagaViewModel(
     private var leituraTurno: Job? = null
     private var leituraCandidaturaPendente: Job? = null
     private var candidaturaPendenteFalhou = false
+    private var retirouNestaTela = false
     private var ultimaLeituraTurnoPedida = 0
     private var ultimaLeituraTurnoAplicada = 0
 
@@ -135,7 +137,7 @@ class DetalheVagaViewModel(
                 null
             } ?: return@launch
             _estado.update { atual ->
-                if (atual.situacaoTurno == SituacaoTurnoDaVaga.SIM || atual.statusCandidatura != StatusCandidatura.NENHUMA) {
+                if (retirouNestaTela || atual.situacaoTurno == SituacaoTurnoDaVaga.SIM || atual.statusCandidatura != StatusCandidatura.NENHUMA) {
                     atual
                 } else {
                     atual.copy(
@@ -359,6 +361,50 @@ class DetalheVagaViewModel(
                 _estado.update {
                     it.copy(statusCandidatura = StatusCandidatura.ERRO, mensagem = "Não foi possível enviar a candidatura. Tente de novo.")
                 }
+            }
+        }
+    }
+
+    /**
+     * x74fh4Pv (F4): retira a candidatura pendente desta vaga direto no detalhe (paridade com `CandidaturaViewModel.candidaturaRetirada`
+     * do iOS). Volta a oferecer "Candidatar-se" em caso de sucesso; sem rede ou recusa mantém o estado pendente com a mensagem.
+     */
+    fun retirarCandidatura(): Job {
+        var candidaturaId: String? = null
+        _estado.update { atual ->
+            val id = atual.candidaturaPendenteId?.takeIf { it.isNotBlank() }
+            if (atual.statusCandidatura == StatusCandidatura.PENDENTE && !atual.retirandoCandidatura && id != null) {
+                candidaturaId = id
+                atual.copy(retirandoCandidatura = true, mensagem = null)
+            } else {
+                atual
+            }
+        }
+        val id = candidaturaId ?: return escopoDeTrabalho.launch { }
+        return escopoDeTrabalho.launch {
+            try {
+                servicoVagas.retirarCandidatura(id)
+                retirouNestaTela = true
+                _estado.update {
+                    it.copy(
+                        statusCandidatura = StatusCandidatura.NENHUMA,
+                        candidaturaPendenteId = null,
+                        retirandoCandidatura = false,
+                        mensagem = TextosCandidaturas.RETIRADA_MENSAGEM,
+                    )
+                }
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: ErroDaApi) {
+                val mensagem = when (erro.codigo) {
+                    CodigoErroAPI.SEM_REDE -> TextosCandidaturas.RETIRADA_SEM_CONEXAO
+                    CodigoErroAPI.NAO_ENCONTRADO -> TextosCandidaturas.RETIRADA_NAO_ENCONTRADA
+                    CodigoErroAPI.CANDIDATURA_INDISPONIVEL -> TextosCandidaturas.JA_RESPONDIDA
+                    else -> TextosCandidaturas.RETIRADA_FALHA
+                }
+                _estado.update { it.copy(retirandoCandidatura = false, mensagem = mensagem) }
+            } catch (_: Exception) {
+                _estado.update { it.copy(retirandoCandidatura = false, mensagem = TextosCandidaturas.RETIRADA_FALHA) }
             }
         }
     }
