@@ -325,6 +325,32 @@ class TelasContaTest {
     }
 
     @Test
+    fun tentarNovamenteReleOsTurnosSemExcluirNemPerderAConfirmacao() {
+        var leituras = 0
+        var exclusoes = 0
+        val viewModel = ExclusaoDeContaViewModel(
+            excluir = { exclusoes++; error("A consulta não deve excluir a conta") },
+            consultarTurnos = {
+                leituras++
+                if (leituras == 1) throw java.io.IOException("Sem conexão")
+                ConsultaDeTurnosDaExclusao(emptyList())
+            },
+            escopo = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        )
+        rule.setContent { FrilaTheme { TelaExclusaoDeConta(viewModel = viewModel, aoVoltar = {}) } }
+
+        rule.onNodeWithText(TextosExclusaoDeConta.LISTA_TURNOS_INDISPONIVEL).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosExclusaoDeConta.CONFIRMACAO_CHECK).performScrollTo().performClick()
+        rule.onNodeWithText("Tentar novamente").performScrollTo().assertIsEnabled().performClick()
+
+        rule.onNodeWithText(TextosExclusaoDeConta.SEM_TURNOS_FUTUROS).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Tentar novamente").assertDoesNotExist()
+        rule.onNodeWithText(TextosExclusaoDeConta.BOTAO_EXCLUIR).performScrollTo().assertIsEnabled()
+        assertEquals(2, leituras)
+        assertEquals(0, exclusoes)
+    }
+
+    @Test
     fun semConsultaATelaNaoMostraASecaoDeTurnos() {
         montarExclusao()
 

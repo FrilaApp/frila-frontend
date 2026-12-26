@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
 import br.com.frila.core.designsystem.componentes.AvisoFrila
+import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RotuloDeGrupo
 import br.com.frila.core.designsystem.componentes.TituloDaTela
@@ -73,6 +74,7 @@ fun TelaExclusaoDeConta(
         aoVoltar = aoVoltar,
         modifier = modifier,
         excluindoAoVivo = { viewModel.estado.value.excluindo },
+        aoTentarNovamenteTurnos = viewModel::tentarNovamenteTurnos,
     )
 }
 
@@ -94,6 +96,7 @@ fun ConteudoExclusaoDeConta(
     modifier: Modifier = Modifier,
     /** Lê o pedido em curso AO VIVO, e não o [estado] já recomposto (que atrasa um quadro depois do toque). Padrão: o próprio estado. */
     excluindoAoVivo: () -> Boolean = { estado.excluindo },
+    aoTentarNovamenteTurnos: () -> Unit = {},
 ) {
     val cores = FrilaTema.cores
     var dialogoAberto by rememberSaveable { mutableStateOf(false) }
@@ -150,7 +153,7 @@ fun ConteudoExclusaoDeConta(
                 Consequencia(TextosExclusaoDeConta.CONSEQUENCIA_PRAZO)
             }
 
-            SecaoTurnosFuturos(estado.turnosFuturos)
+            SecaoTurnosFuturos(estado.turnosFuturos, aoTentarNovamenteTurnos)
 
             Row(
                 modifier = Modifier
@@ -285,7 +288,7 @@ internal fun intervaloDoTurno(inicio: Instant, fim: Instant): String {
  * lista indisponível vira um aviso e a exclusão segue liberada. Sem consulta ([TurnosFuturosDaExclusao.NaoConsultados]), nada.
  */
 @Composable
-private fun SecaoTurnosFuturos(turnos: TurnosFuturosDaExclusao) {
+private fun SecaoTurnosFuturos(turnos: TurnosFuturosDaExclusao, aoTentarNovamente: () -> Unit) {
     val cores = FrilaTema.cores
     if (turnos == TurnosFuturosDaExclusao.NaoConsultados) return
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
@@ -294,8 +297,14 @@ private fun SecaoTurnosFuturos(turnos: TurnosFuturosDaExclusao) {
             TurnosFuturosDaExclusao.NaoConsultados -> Unit
             TurnosFuturosDaExclusao.Carregando ->
                 Text(TextosExclusaoDeConta.CARREGANDO_TURNOS, style = FrilaTipo.apoio, color = cores.tintaSuave)
-            TurnosFuturosDaExclusao.Indisponivel ->
+            TurnosFuturosDaExclusao.Indisponivel -> {
                 AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = TextosExclusaoDeConta.LISTA_TURNOS_INDISPONIVEL)
+                BotaoSecundario(
+                    texto = TextosExclusaoDeConta.TENTAR_NOVAMENTE_TURNOS,
+                    aoClicar = aoTentarNovamente,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             is TurnosFuturosDaExclusao.Lista -> {
                 if (turnos.limitada) {
                     AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = TextosExclusaoDeConta.LISTA_LIMITADA)
