@@ -187,6 +187,8 @@ beforeEach(() => {
     getNotifications: async () => mundo.avisos.filter((a) => a.aberto),
   };
   Object.assign(janela, { PushManager: {}, Notification, matchMedia: () => ({ matches: false }) });
+  // No navegador, `visibilitychange` nasce no documento e sobe até a janela; o DOM de teste não faz essa subida.
+  (documento as unknown as EventTarget).addEventListener("visibilitychange", () => janela.dispatchEvent(new Event("visibilitychange")));
   const navigator = { userAgent: "Chrome", maxTouchPoints: 0, locks: travas(), serviceWorker: { getRegistration: async () => registro, ready: Promise.resolve(registro) } };
   for (const [nome, valor] of Object.entries({ window: janela, document: documento, navigator, Notification, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true, fetch: contado })) {
     vi.stubGlobal(nome, valor);
@@ -237,6 +239,9 @@ async function fecharAbas() {
   montadas.splice(0).forEach((desmontar) => desmontar());
   await assentar();
 }
+
+/** O evento como o navegador o dispara: `visibilitychange` no documento, os outros na janela. */
+const disparar = (evento: string) => act(async () => void (evento === "visibilitychange" ? (documento as unknown as EventTarget) : janela).dispatchEvent(new Event(evento)));
 
 /** A web aberta num endereço, com a raiz de verdade: é ela que limpa o que sobrou. */
 const abrirAWeb = (endereco: "/" | "/entrar") =>
@@ -708,7 +713,7 @@ describe("limites", () => {
 });
 
 describe("a limpeza ao abrir a web", () => {
-  it.each(["focus", "online"])("que falhou na primeira vez se repete quando chega %s", async (evento) => {
+  it.each(["focus", "online", "visibilitychange"])("que falhou na primeira vez se repete quando chega %s", async (evento) => {
     await ligada();
     await fecharAbas();
     mundo.conta = "conta-b";
@@ -717,7 +722,7 @@ describe("a limpeza ao abrir a web", () => {
     await assentar();
     expect(mundo.assinatura).not.toBeNull();
     mundo.semRede = false;
-    await act(async () => void janela.dispatchEvent(new Event(evento)));
+    await disparar(evento);
     await ate(() => mundo.assinatura === null);
   });
 });
@@ -786,7 +791,7 @@ describe("os quatro casos da revisão", () => {
     expect(mundo.assinatura).toBe(deB);
   });
 
-  it.each(["focus", "online"])("a sessão de A venceu, a consulta da tela de Entrar falha: tenta de novo quando chega %s", async (evento) => {
+  it.each(["focus", "online", "visibilitychange"])("a sessão de A venceu, a consulta da tela de Entrar falha: tenta de novo quando chega %s", async (evento) => {
     await ligada();
     await fecharAbas();
     mundo.conta = null;
@@ -795,7 +800,7 @@ describe("os quatro casos da revisão", () => {
     await assentar();
     expect(mundo.assinatura).not.toBeNull();
     mundo.semRede = false;
-    await act(async () => void janela.dispatchEvent(new Event(evento)));
+    await disparar(evento);
     await ate(() => mundo.assinatura === null);
   });
 
@@ -810,7 +815,7 @@ describe("os quatro casos da revisão", () => {
     const feitas = () => (tela ? mundo.envios.filter((envio) => envio === "conferir").length : mundo.consultas);
     const antes = feitas();
     if (!tela) await abrirAWeb("/");
-    for (let i = 0; i < 10; i++) await act(async () => void janela.dispatchEvent(new Event("focus")));
+    for (let i = 0; i < 10; i++) await disparar(!tela && i % 2 ? "visibilitychange" : "focus");
     for (let i = 0; i < 40; i++) await volta();
     soltar();
     await assentar();
