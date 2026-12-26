@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -112,6 +114,8 @@ fun TelaMeusTurnos(
     /** A espera até o `fim` previsto que libera a avaliação (#672): um `delay` em produção, e o teste a controla (como o `dormir` do iOS). */
     esperar: suspend (milissegundos: Long) -> Unit = { delay(it) },
     turnoId: String? = null,
+    focoInicialJaConsumido: Boolean = false,
+    aoConsumirFocoInicial: () -> Unit = {},
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -126,10 +130,35 @@ fun TelaMeusTurnos(
 
     // Fica aqui, e não na lista, para quem voltar do cancelamento achar o turno onde o deixou.
     val posicaoDaLista = rememberLazyListState()
-    var focoInicialAplicado by rememberSaveable(turnoId) { mutableStateOf(false) }
+    var focoInicialAplicado by rememberSaveable(turnoId) { mutableStateOf(focoInicialJaConsumido) }
     var indiceAlvoParaFocar by remember(turnoId) { mutableStateOf<Int?>(null) }
     var cartaoAlvoPosicionado by remember(turnoId) { mutableStateOf(false) }
     val focoDoTurnoAlvo = remember(turnoId) { FocusRequester() }
+    val consumoExternoAtual by rememberUpdatedState(aoConsumirFocoInicial)
+
+    fun consumirFocoInicial() {
+        if (!focoInicialAplicado) {
+            focoInicialAplicado = true
+            indiceAlvoParaFocar = null
+            consumoExternoAtual()
+        }
+    }
+
+    LaunchedEffect(focoInicialJaConsumido) {
+        if (focoInicialJaConsumido) {
+            focoInicialAplicado = true
+            indiceAlvoParaFocar = null
+        }
+    }
+
+    LaunchedEffect(turnoId, posicaoDaLista) {
+        if (turnoId.isNullOrBlank()) return@LaunchedEffect
+        posicaoDaLista.interactionSource.interactions.collect { interacao ->
+            if (interacao is DragInteraction.Start) {
+                consumirFocoInicial()
+            }
+        }
+    }
 
     LaunchedEffect(
         turnoId,
@@ -171,9 +200,10 @@ fun TelaMeusTurnos(
             return@LaunchedEffect
         }
         withFrameNanos { }
-        runCatching { focoDoTurnoAlvo.requestFocus() }
-        focoInicialAplicado = true
-        indiceAlvoParaFocar = null
+        if (!focoInicialAplicado) {
+            runCatching { focoDoTurnoAlvo.requestFocus() }
+            consumirFocoInicial()
+        }
     }
     estado.cancelamento?.let { cancelamento ->
         val casaId = cancelamento.turno.contraparteId
@@ -241,13 +271,19 @@ fun TelaMeusTurnos(
                     ChipFrila(
                         texto = "Agendados",
                         selecionado = estado.abaSelecionada == AbaDeTurnos.AGENDADOS,
-                        aoClicar = { viewModel.aoSelecionarAba(AbaDeTurnos.AGENDADOS) },
+                        aoClicar = {
+                            consumirFocoInicial()
+                            viewModel.aoSelecionarAba(AbaDeTurnos.AGENDADOS)
+                        },
                         escolhaUnica = true,
                     )
                     ChipFrila(
                         texto = "Histórico",
                         selecionado = estado.abaSelecionada == AbaDeTurnos.HISTORICO,
-                        aoClicar = { viewModel.aoSelecionarAba(AbaDeTurnos.HISTORICO) },
+                        aoClicar = {
+                            consumirFocoInicial()
+                            viewModel.aoSelecionarAba(AbaDeTurnos.HISTORICO)
+                        },
                         escolhaUnica = true,
                     )
                 }

@@ -13,6 +13,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import br.com.frila.core.designsystem.componentes.ContornoDeFocoVisivelFrila
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.dominio.modelo.Coordenada
@@ -222,5 +225,100 @@ class TelaMeusTurnosFocoTest {
         compose.onAllNodesWithTag("cartao-turno-t-10").fetchSemanticsNodes().firstOrNull()?.let {
             compose.onNodeWithTag("cartao-turno-t-10").assertIsNotFocused()
         }
+    }
+
+    @Test
+    fun `toque em aba durante o carregamento paginado cancela o alvo e nao puxa de volta`() {
+        val agendados = listOf(item("ag-1", 1))
+        val historico = (1..12).map { item("h-$it", it, estado = "cumprida") }
+        val fluxo = MutableStateFlow(
+            EstadoMeusTurnos(
+                status = StatusMeusTurnos.SUCESSO,
+                abaSelecionada = AbaDeTurnos.AGENDADOS,
+                agendados = agendados,
+                historicoCompleto = historico,
+            ),
+        )
+        val vm: MeusTurnosViewModel = mockk(relaxed = true) {
+            every { estado } returns fluxo
+            every { aoSelecionarAba(any()) } answers {
+                fluxo.value = fluxo.value.copy(abaSelecionada = firstArg())
+                Unit
+            }
+            every { carregarMaisHistorico() } answers {
+                fluxo.value = fluxo.value.copy(carregandoMaisHistorico = true)
+                null
+            }
+        }
+
+        compose.setContent {
+            FrilaTheme {
+                TelaMeusTurnos(viewModel = vm, criarCheckinViewModel = { criarCheckin(it.turnoId) }, turnoId = "h-12")
+            }
+        }
+
+        compose.waitUntil(5_000) {
+            fluxo.value.abaSelecionada == AbaDeTurnos.HISTORICO && fluxo.value.carregandoMaisHistorico
+        }
+
+        compose.onNodeWithText("Agendados").performClick()
+        compose.waitForIdle()
+
+        // Página seguinte do Histórico termina de chegar depois da escolha da pessoa.
+        fluxo.value = fluxo.value.copy(carregandoMaisHistorico = false, paginaHistorico = 2)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Agendados").assertIsSelected()
+        compose.onNodeWithTag("cartao-turno-ag-1").assertIsDisplayed()
+        compose.onAllNodesWithTag("cartao-turno-h-12").fetchSemanticsNodes().firstOrNull()?.let {
+            compose.onNodeWithTag("cartao-turno-h-12").assert(semFoco())
+        }
+    }
+
+    @Test
+    fun `rolagem com o dedo antes do foco cancela o alvo e nao puxa quando a pagina chega`() {
+        val historico = (1..12).map { item("h-$it", it, estado = "cumprida") }
+        val fluxo = MutableStateFlow(
+            EstadoMeusTurnos(
+                status = StatusMeusTurnos.SUCESSO,
+                abaSelecionada = AbaDeTurnos.HISTORICO,
+                historicoCompleto = historico,
+            ),
+        )
+        val vm: MeusTurnosViewModel = mockk(relaxed = true) {
+            every { estado } returns fluxo
+            every { aoSelecionarAba(any()) } answers {
+                fluxo.value = fluxo.value.copy(abaSelecionada = firstArg())
+                Unit
+            }
+            every { carregarMaisHistorico() } answers {
+                fluxo.value = fluxo.value.copy(carregandoMaisHistorico = true)
+                null
+            }
+        }
+
+        compose.setContent {
+            FrilaTheme {
+                TelaMeusTurnos(viewModel = vm, criarCheckinViewModel = { criarCheckin(it.turnoId) }, turnoId = "h-12")
+            }
+        }
+
+        compose.waitUntil(5_000) { fluxo.value.carregandoMaisHistorico }
+
+        compose.onNodeWithTag("lista-de-turnos").performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -120f))
+            up()
+        }
+        compose.waitForIdle()
+
+        fluxo.value = fluxo.value.copy(carregandoMaisHistorico = false, paginaHistorico = 2)
+        compose.waitForIdle()
+
+        compose.onAllNodesWithTag("cartao-turno-h-12").fetchSemanticsNodes().firstOrNull()?.let {
+            compose.onNodeWithTag("cartao-turno-h-12").assert(semFoco())
+        }
+        compose.onNodeWithTag("cartao-turno-h-12").assertDoesNotExist()
+        compose.onNodeWithTag("cartao-turno-h-2").assertIsDisplayed()
     }
 }

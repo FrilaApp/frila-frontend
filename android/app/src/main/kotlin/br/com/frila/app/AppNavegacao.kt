@@ -1321,6 +1321,15 @@ fun AppNavegacao(
                         viewModel.carregar()
                     }
 
+                    val chaveConsumoFoco = "turno_aviso_foco_consumido_$turnoId"
+                    var focoInicialConsumido by rememberSaveable(turnoId) {
+                        mutableStateOf(entrada.savedStateHandle.get<Boolean>(chaveConsumoFoco) == true)
+                    }
+                    val consumirFocoInicial = {
+                        focoInicialConsumido = true
+                        entrada.savedStateHandle[chaveConsumoFoco] = true
+                    }
+
                     when (estado.status) {
                         StatusMeusTurnos.CARREGANDO -> {
                             Box(
@@ -1353,6 +1362,8 @@ fun AppNavegacao(
                                         aoPedirSuporte = pedirSuporte,
                                         aoAvisarACaminho = { turno -> viewModel.avisarACaminho(turno) },
                                         turnoId = turnoId,
+                                        focoInicialJaConsumido = focoInicialConsumido,
+                                        aoConsumirFocoInicial = consumirFocoInicial,
                                     )
                                 }
                             } else {
