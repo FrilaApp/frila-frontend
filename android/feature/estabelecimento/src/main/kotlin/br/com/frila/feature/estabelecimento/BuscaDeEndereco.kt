@@ -18,6 +18,9 @@ data class EnderecoEncontrado(
     val latitude: Double,
     val longitude: Double,
     val regiaoAdministrativa: String?,
+    val cidade: String? = null,
+    val area: String? = null,
+    val codigoDoPais: String? = null,
 )
 
 /** A busca de endereço do cadastro (iOS `buscarEndereco`). Atrás de uma interface para o ViewModel não depender do sistema. */
@@ -84,5 +87,13 @@ internal fun paraEnderecoEncontrado(endereco: Address, casarRegiao: (String) -> 
             .map(String::trim).filter(String::isNotEmpty).distinct().joinToString(", ").ifEmpty { return null }
     val candidatos = listOf(endereco.subLocality, endereco.subAdminArea, linhas.joinToString(", "), endereco.featureName)
     val regiao = candidatos.firstNotNullOfOrNull { c -> c?.takeIf(String::isNotBlank)?.let(casarRegiao) }
-    return EnderecoEncontrado(texto, endereco.latitude, endereco.longitude, regiao)
+    return EnderecoEncontrado(
+        texto = texto,
+        latitude = endereco.latitude,
+        longitude = endereco.longitude,
+        regiaoAdministrativa = regiao,
+        cidade = endereco.locality?.trim()?.takeIf(String::isNotEmpty),
+        area = endereco.adminArea?.trim()?.takeIf(String::isNotEmpty),
+        codigoDoPais = endereco.countryCode?.trim()?.takeIf(String::isNotEmpty),
+    )
 }

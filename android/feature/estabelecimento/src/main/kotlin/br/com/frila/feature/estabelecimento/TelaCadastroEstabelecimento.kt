@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
@@ -187,14 +188,22 @@ fun ConteudoCadastroEstabelecimento(
 
             BuscaDeEnderecoNaTela(estado = estado, aoBuscar = aoBuscarEndereco, aoEscolher = aoEscolherEndereco, aoInformarPontoNaMao = aoInformarPontoNaMao)
 
-            CampoDeSelecao(
-                rotulo = TextosCadastroEstabelecimento.REGIAO,
-                valor = estado.regiaoAdministrativa.ifEmpty { TextosCadastroEstabelecimento.REGIAO_SELECIONAR },
-                aoClicar = { seletorDeRegiaoAberto = true },
-                habilitado = estado.podeEditar,
-                apoio = TextosCadastroEstabelecimento.REGIAO_AJUDA,
-                erro = estado.errosDeCampo[CampoCadastro.REGIAO_ADMINISTRATIVA],
-            )
+            if (estado.foraDoDF) {
+                AvisoFrila(
+                    tom = TomAviso.ALERTA,
+                    mensagem = TextosCadastroEstabelecimento.AVISO_FORA_DO_DF,
+                    modifier = Modifier.testTag("aviso-fora-do-df"),
+                )
+            } else {
+                CampoDeSelecao(
+                    rotulo = TextosCadastroEstabelecimento.REGIAO,
+                    valor = estado.regiaoAdministrativa.ifEmpty { TextosCadastroEstabelecimento.REGIAO_SELECIONAR },
+                    aoClicar = { seletorDeRegiaoAberto = true },
+                    habilitado = estado.podeEditar,
+                    apoio = TextosCadastroEstabelecimento.REGIAO_AJUDA,
+                    erro = estado.errosDeCampo[CampoCadastro.REGIAO_ADMINISTRATIVA],
+                )
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
                 RotuloDeGrupo(TextosCadastroEstabelecimento.PONTO)
