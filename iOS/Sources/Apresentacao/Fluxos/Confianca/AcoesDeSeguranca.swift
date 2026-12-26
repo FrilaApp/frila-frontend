@@ -22,6 +22,7 @@ struct AcoesDeSeguranca: View {
         perfil: PerfilPublico,
         turnoID: UUID? = nil,
         chamadaID: UUID? = nil,
+        vagaID: UUID? = nil,
         api: any ApiCliente,
         bloqueios: BloqueiosDaSessao,
         cacheEquipe: CacheEquipeDeConfianca = .compartilhado,
@@ -36,6 +37,7 @@ struct AcoesDeSeguranca: View {
             perfil: perfil,
             turnoID: turnoID,
             chamadaID: chamadaID,
+            vagaID: vagaID,
             api: api,
             bloqueios: bloqueios,
             cacheEquipe: cacheEquipe,
@@ -434,8 +436,11 @@ public struct TelaPerfilPublico: View {
     let perfil: PerfilPublico
     let api: any ApiCliente
     let bloqueios: BloqueiosDaSessao
+    /// A vaga de onde se chegou ao perfil, para a denúncia dizer qual é.
+    let vagaID: UUID?
 
-    public init(perfil: PerfilPublico, api: any ApiCliente, bloqueios: BloqueiosDaSessao) {
+    public init(perfil: PerfilPublico, api: any ApiCliente, bloqueios: BloqueiosDaSessao, vagaID: UUID? = nil) {
+        self.vagaID = vagaID
         self.perfil = perfil
         self.api = api
         self.bloqueios = bloqueios
@@ -456,7 +461,7 @@ public struct TelaPerfilPublico: View {
                     case let .carregado(perfil):
                         conteudo(perfil)
                         FrilaDivisoria()
-                        AcoesDeSeguranca(perfil: perfil, api: api, bloqueios: bloqueios)
+                        AcoesDeSeguranca(perfil: perfil, vagaID: vagaID, api: api, bloqueios: bloqueios)
                             .id(perfil.id)
                     }
                 }
