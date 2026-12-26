@@ -248,7 +248,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               ) : null}
             </>
           )}
-          <Link to={`/denunciar?alvo=${vaga.casaId}`} className={classeDoLink}>
+          <Link to={`/denunciar?alvo=${vaga.casaId}&vaga=${vaga.id}`} className={classeDoLink}>
             {textos.profissional.moderacao.link}
           </Link>
           <Link to="/candidaturas" className={classeDoLink}>

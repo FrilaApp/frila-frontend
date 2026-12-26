@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const auth = vi.hoisted(() => ({ autenticarSenha: vi.fn(), confirmarDispositivoOtp: vi.fn() }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("../app/servidor/deste-ambiente", () => ({
+  vagaNaDenunciaLigada: () => false,
   apiDoUsuario: () => api,
   avisoDoBloqueioLigado: () => false,
   authDesteAmbiente: () => auth,

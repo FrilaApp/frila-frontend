@@ -27,6 +27,7 @@ import { argumentos, CASA, CHAVE, GARCOM, ok, recusa, semResposta } from "./cont
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const ambiente = vi.hoisted(() => ({ semConfiguracao: false }));
 vi.mock("../app/servidor/deste-ambiente", () => ({
+  vagaNaDenunciaLigada: () => false,
   apiDoUsuario: () => (ambiente.semConfiguracao ? null : api),
   valorParaCompararLigado: () => false,
   pararDeProcurarLigado: () => true,

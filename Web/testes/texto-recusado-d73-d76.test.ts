@@ -24,6 +24,7 @@ import { criarJanela, No } from "./dom-minimo";
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("cloudflare:workers", () => ({ env: { WEB_LIGADA: "1", AMBIENTE: "dev" } }));
 vi.mock("../app/servidor/deste-ambiente", () => ({
+  vagaNaDenunciaLigada: () => false,
   apiDoUsuario: () => api,
   appleServicesId: () => null,
   authDesteAmbiente: () => null,

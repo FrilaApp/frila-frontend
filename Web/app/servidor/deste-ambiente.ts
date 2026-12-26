@@ -62,6 +62,14 @@ export function avisoDoBloqueioLigado(): boolean {
   return (env as { AVISO_BLOQUEIO_COM_TURNO?: string }).AVISO_BLOQUEIO_COM_TURNO === "ligado";
 }
 
+/**
+ * A denúncia aberta de uma vaga manda `vaga_id` (contrato 0.2.139)? Só com `VAGA_ID_NA_DENUNCIA = "ligado"` (teste): o
+ * servidor que ainda não aceita o parâmetro recusa a denúncia inteira.
+ */
+export function vagaNaDenunciaLigada(): boolean {
+  return (env as { VAGA_ID_NA_DENUNCIA?: string }).VAGA_ID_NA_DENUNCIA === "ligado";
+}
+
 /** "Parar de procurar" na vaga da casa (contrato 0.2.138)? Só com `PARAR_DE_PROCURAR = "ligado"` (dev e Prod). */
 export function pararDeProcurarLigado(): boolean {
   return (env as { PARAR_DE_PROCURAR?: string }).PARAR_DE_PROCURAR === "ligado";

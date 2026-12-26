@@ -1,5 +1,5 @@
 import type { Api } from "../../servidor/api";
-import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
+import { apiDoUsuario, avisoDoBloqueioLigado, vagaNaDenunciaLigada } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { enderecoDeBloquear } from "../../servidor/volta-para-bloquear";
@@ -33,7 +33,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  return agirNaDenuncia(apiDoUsuario(sessao), request, "estabelecimento");
+  return agirNaDenuncia(apiDoUsuario(sessao), request, "estabelecimento", vagaNaDenunciaLigada());
 }
 
 export default function Denunciar({ loaderData, actionData }: Route.ComponentProps) {

@@ -101,6 +101,9 @@ export function semAtrasar(leitura: Promise<LeituraDosMarcados>): Promise<Leitur
   return Promise.race([leitura, new Promise<LeituraDosMarcados>((seguir) => setTimeout(() => seguir({ turnos: [], completa: false }), ESPERA_PELO_AVISO_MS))]);
 }
 
+/** A vaga só vale sozinha: repetida no endereço ou no formulário, não se sabe qual é, e a denúncia vai sem vaga. */
+const aVaga = (valores: readonly unknown[]) => (valores.length === 1 ? String(valores[0]) : "");
+
 /**
  * O alvo vem do endereço (o `id` público que a vaga, o turno ou o perfil mostrou). A chave é uma por formulário.
  * `soBloquear`: a denúncia já foi, e a pessoa volta da entrada só para bloquear.
@@ -109,10 +112,12 @@ export function carregarDenuncia(request: Request) {
   const url = new URL(request.url);
   const alvo = url.searchParams.get("alvo") ?? "";
   const turno = url.searchParams.get("turno") ?? "";
-  return { alvo: ehUuid(alvo) ? alvo : null, turno: ehUuid(turno) ? turno : null, chave: crypto.randomUUID(), soBloquear: url.searchParams.get("so") === "bloquear" };
+  const vaga = aVaga(url.searchParams.getAll("vaga"));
+  return { alvo: ehUuid(alvo) ? alvo : null, turno: ehUuid(turno) ? turno : null, vaga: ehUuid(vaga) ? vaga : null, chave: crypto.randomUUID(), soBloquear: url.searchParams.get("so") === "bloquear" };
 }
 
-export async function agirNaDenuncia(cliente: Api | null, request: Request, alvoTipo: TipoDeAlvo) {
+/** `mandarVaga`: o Worker sabe dizer ao servidor de qual vaga é a denúncia (`vagaNaDenunciaLigada`). */
+export async function agirNaDenuncia(cliente: Api | null, request: Request, alvoTipo: TipoDeAlvo, mandarVaga = false) {
   const envio = acompanharEnvio(cliente);
   const formulario = await request.formData();
   const alvoId = String(formulario.get("alvo") ?? "");
@@ -129,6 +134,7 @@ export async function agirNaDenuncia(cliente: Api | null, request: Request, alvo
       alvoId,
       alvoTipo,
       turnoId: String(formulario.get("turno") ?? "") || null,
+      vagaId: mandarVaga ? aVaga(formulario.getAll("vaga")) || null : null,
       motivo: (MOTIVOS_DA_DENUNCIA as readonly string[]).includes(motivo) ? (motivo as MotivoDaDenuncia) : "outro",
       relato: String(formulario.get("relato") ?? ""),
       chave,
@@ -273,7 +279,7 @@ export const CAMPOS_DA_DENUNCIA: readonly string[] = ["intencao", "bloquear", "m
 
 type Escrito = { motivo: string; relato: string };
 /** O que o servidor grava de uma denúncia: com o mesmo, é a mesma denúncia. */
-const conteudo = (alvo: string, turno: string, { motivo, relato }: Escrito) => JSON.stringify([alvo, turno, motivo, relato.replace(/\r\n?/g, "\n").trim()]);
+const conteudo = (alvo: string, turno: string, vaga: string, { motivo, relato }: Escrito) => JSON.stringify([alvo, turno, vaga, motivo, relato.replace(/\r\n?/g, "\n").trim()]);
 const doEnvio = (envio: FormData): Escrito => ({ motivo: String(envio.get("motivo") ?? ""), relato: String(envio.get("relato") ?? "") });
 
 /**
@@ -281,7 +287,7 @@ const doEnvio = (envio: FormData): Escrito => ({ motivo: String(envio.get("motiv
  * chave: com o texto mudado, o que a pessoa acrescentou se perderia em silêncio. Por isso cada conteúdo enviado guarda a
  * sua chave, e um conteúdo novo ganha uma chave nova. `chave: null`: nada caiu, vale a de sempre.
  */
-function useChaveDaDenuncia(envio: FormData | undefined, duvida: boolean, alvo: string, turno: string) {
+function useChaveDaDenuncia(envio: FormData | undefined, duvida: boolean, alvo: string, turno: string, vaga: string) {
   const [escrito, escrever] = useState<Escrito>({ motivo: "", relato: "" });
   const [memoria, guardar] = useState(() => ({ visto: undefined as FormData | undefined, guardado: undefined as FormData | undefined, chaves: new Map<string, string>(), reserva: crypto.randomUUID() }));
   const denuncia = envio && envio.get("intencao") !== "bloquear" ? envio : undefined;
@@ -293,11 +299,11 @@ function useChaveDaDenuncia(envio: FormData | undefined, duvida: boolean, alvo: 
   }
   // Podem ter chegado: o que caiu e todo envio depois dele.
   if (denuncia && denuncia !== atual.guardado && (duvida || atual.chaves.size > 0)) {
-    const chaves = new Map(atual.chaves).set(conteudo(alvo, turno, doEnvio(denuncia)), String(denuncia.get("chave") ?? ""));
+    const chaves = new Map(atual.chaves).set(conteudo(alvo, turno, vaga, doEnvio(denuncia)), String(denuncia.get("chave") ?? ""));
     atual = { ...atual, guardado: denuncia, chaves, reserva: crypto.randomUUID() };
   }
   if (atual !== memoria) guardar(atual);
-  const sabida = atual.chaves.get(conteudo(alvo, turno, escrito));
+  const sabida = atual.chaves.get(conteudo(alvo, turno, vaga, escrito));
   const caiu = atual.chaves.size > 0;
   return { chave: caiu ? (sabida ?? atual.reserva) : null, mudou: caiu && sabida === undefined, escrever };
 }
@@ -331,7 +337,7 @@ export function TelaDeDenuncia({
   const duvida = emDuvida(resposta);
   const certa = semDuvida(resposta);
   const ultimo = useUltimoEnvio();
-  const guardada = useChaveDaDenuncia(ultimo, duvida, alvo ?? "", turno ?? "");
+  const guardada = useChaveDaDenuncia(ultimo, duvida, alvo ?? "", turno ?? "", dados.vaga ?? "");
   // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
   const chave = guardada.chave ?? (resposta?.chave || dados.chave);
   const concluiu = certa && !certa.erro;
@@ -463,6 +469,7 @@ export function TelaDeDenuncia({
           <Form method="post" className="flex flex-col gap-4">
             <input type="hidden" name="alvo" value={alvo} />
             <input type="hidden" name="turno" value={turno ?? ""} />
+            {dados.vaga ? <input type="hidden" name="vaga" value={dados.vaga} /> : null}
             <input type="hidden" name="chave" value={chave} />
             <fieldset className="flex flex-col gap-2">
               <legend className="font-semibold">{t.motivo}</legend>
