@@ -3,19 +3,15 @@
  * todo texto visível sai daqui.
  */
 import { documento } from "./documento";
-import { contaDados } from "./conta-dados";
 import { contratante } from "./contratante";
 import { contratanteEscala } from "./contratante-escala";
 import { contratanteBusca } from "./contratante-busca";
-import { contratanteCadastro } from "./contratante-cadastro";
 import { contratanteChamadas } from "./contratante-chamadas";
 import { contratanteEquipe } from "./contratante-equipe";
 import { contratanteMembros } from "./contratante-membros";
 import { contratantePerfil } from "./contratante-perfil";
 import { contratanteModeracao } from "./contratante-moderacao";
-import { contratanteTurno } from "./contratante-turno";
 import { profissional } from "./profissional";
-import { profissionalCadastro } from "./profissional-cadastro";
 import { pwa } from "./pwa";
 import { relatorioTurnos } from "./relatorio-turnos";
 import { suporte } from "./suporte";
@@ -42,10 +38,6 @@ export const textos = {
   // Página pública da vaga (link sem login)
   // Lado do profissional (arquivo próprio: o lado do contratante tem o seu).
   profissional,
-  // Cadastro do profissional em passos (arquivo próprio).
-  profissionalCadastro,
-  // Dia do turno do lado da casa (arquivo próprio).
-  contratanteTurno,
   // Perfil do profissional visto pela casa (arquivo próprio).
   contratantePerfil,
   // Denunciar e bloquear do lado da casa (arquivo próprio).
@@ -54,14 +46,10 @@ export const textos = {
   contratanteEscala,
   // Busca de profissionais do lado da casa (arquivo próprio).
   contratanteBusca,
-  // Cadastro da casa na web (arquivo próprio).
-  contratanteCadastro,
   // Chamadas enviadas pela casa (arquivo próprio).
   contratanteChamadas,
   // Pessoas da casa e o convite (arquivo próprio).
   contratanteMembros,
-  // Minha conta: exportar os dados e excluir a conta (arquivo próprio).
-  contaDados,
   // Relatório dos turnos para baixar (arquivo próprio).
   relatorioTurnos,
   // Equipe de confiança do lado da casa (arquivo próprio).

@@ -9,6 +9,7 @@ import { lerMinhaConta } from "../servidor/conta";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { condicoesPublicas } from "../servidor/publico";
 import { publico } from "../textos/publico";
+import { contaDados } from "../textos/conta-dados";
 import { textos } from "../textos/pt-BR";
 import { VERSAO_DOS_TERMOS } from "../versao";
 import type { Route } from "./+types/inicio";
@@ -154,7 +155,7 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
             </Form>
           ) : null}
           <Link to="/conta" className="inline-flex min-h-12 items-center text-lg font-bold underline underline-offset-4">
-            {textos.contaDados.abrir}
+            {contaDados.abrir}
           </Link>
           <p>
             <Link to="/instalar" className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">

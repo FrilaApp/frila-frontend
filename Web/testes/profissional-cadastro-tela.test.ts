@@ -7,11 +7,12 @@ import Cadastro from "../app/rotas/profissional/cadastro";
 import Perfil from "../app/rotas/profissional/perfil";
 import Preferencias from "../app/rotas/profissional/preferencias";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
+import { profissionalCadastro } from "../app/textos/profissional-cadastro";
 import { textos } from "../app/textos/pt-BR";
 
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 
-const t = textos.profissionalCadastro;
+const t = profissionalCadastro;
 const GARCOM = "365ace5a-c202-4969-ad70-7f3f4dfa57a3";
 const COZINHEIRO = "365ace5a-c202-4969-ad70-7f3f4dfa57a4";
 const dados = {

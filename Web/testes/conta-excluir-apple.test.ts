@@ -15,7 +15,7 @@ import MinhaConta, { action as excluir, loader as naConta } from "../app/rotas/c
 import { action as sair } from "../app/rotas/sair";
 import { criarAuth } from "../app/servidor/auth";
 import { destinoDocumentoPendente } from "../app/servidor/pendencia-documento";
-import { textos } from "../app/textos/pt-BR";
+import { contaDados } from "../app/textos/conta-dados";
 import { recusa } from "./contratante-apoio";
 
 const mundo = vi.hoisted(() => ({
@@ -33,7 +33,7 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
   funcoesDoUsuario: () => mundo.funcoes,
 }));
 
-const t = textos.contaDados.excluir;
+const t = contaDados.excluir;
 const CODIGO = "c0d1g0-sintetico.0.abcd";
 const excluida = () => ({ data: { perfil_removido_em: "x", dados_apagados_ate: "2027-01-02", turnos_cancelados: 0 }, response: new Response(null, { status: 202 }) });
 

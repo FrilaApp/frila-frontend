@@ -7,6 +7,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { type Antecedencia, ANTECEDENCIAS, salvarPreferencias } from "../../servidor/profissional/preferencias";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { profissionalCadastro } from "../../textos/profissional-cadastro";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/preferencias";
 
@@ -83,7 +84,7 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
-              {textos.profissionalCadastro.abrir}
+              {profissionalCadastro.abrir}
             </Link>
           ) : null}
         </>

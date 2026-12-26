@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { contextoDaSessao } from "../app/contexto";
 import { action } from "../app/rotas/profissional/cadastro";
 import { lerJanelas, lerServicos, type Unidade, type Valores, VAZIO } from "../app/servidor/profissional/cadastro";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalCadastro } from "../app/textos/profissional-cadastro";
 import { ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
 
-const t = textos.profissionalCadastro.erros;
+const t = profissionalCadastro.erros;
 const GARCOM = "365ace5a-c202-4969-ad70-7f3f4dfa57a3";
 const COZINHEIRO = "365ace5a-c202-4969-ad70-7f3f4dfa57a4";
 

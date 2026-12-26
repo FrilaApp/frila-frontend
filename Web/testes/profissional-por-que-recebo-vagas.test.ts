@@ -10,7 +10,7 @@ import {
   lerCriteriosDeNotificacao,
   pedirRevisaoDoDespacho,
 } from "../app/servidor/profissional/por-que-recebo-vagas";
-import { textos } from "../app/textos/pt-BR";
+import { profissionalCadastro } from "../app/textos/profissional-cadastro";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const criterios = {
@@ -91,8 +91,8 @@ describe("pedido de revisão do despacho (servidor)", () => {
 });
 
 describe("textos dos critérios", () => {
-  const dias = textos.profissionalCadastro.horarios.nomesDosDias;
-  const modelo = textos.profissionalCadastro.horarios;
+  const dias = profissionalCadastro.horarios.nomesDosDias;
+  const modelo = profissionalCadastro.horarios;
 
   it("janela que atravessa a meia-noite leva o dia seguinte; a normal não", () => {
     expect(descreverJanela({ dia_semana: 5, hora_inicio: "18:00", hora_fim: "02:00" }, dias, modelo)).toBe("Sexta-feira: 18:00 até 02:00 (dia seguinte)");

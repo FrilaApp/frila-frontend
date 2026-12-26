@@ -4,11 +4,11 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import TurnoDaCasa from "../app/rotas/contratante/turno/detalhe";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteTurno } from "../app/textos/contratante-turno";
 import { criarJanela, No } from "./dom-minimo";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
-const t = textos.contratanteTurno;
+const t = contratanteTurno;
 const turno = {
   id: "t", posicaoId: "p", funcao: "garçom", vagaDireta: false, profissional: "Ana", periodo: "hoje", valor: "R$ 1", estado: "confirmada", chegada: "sem_checkin", podeVerCodigo: false, podeConfirmar: false,
   atraso: { pode: false, reabre: false }, buscaEncerrada: false, podeCancelar: true, podeAvaliar: false, respostaDada: null, profissionalId: "a", podeIncluirNaEquipe: false,
