@@ -4,7 +4,7 @@ export const pwa = {
   semInternet: {
     sem_internet: "Você está sem internet. Nada foi enviado, e o que você escreveu continua aqui.",
     rede_caiu: "A internet falhou e não deu para saber se o envio chegou. O que você escreveu continua aqui. Confira antes de enviar de novo.",
-    releitura: "O envio chegou, mas a internet falhou em seguida. O que está na tela pode estar desatualizado.",
+    releitura: "A internet falhou ao atualizar a tela. O que está aqui pode estar desatualizado.",
     // O mesmo, quando quem falhou não foi a internet da pessoa: veio um erro que não é do app (a borda, o caminho).
     sem_resposta: "O Frila não respondeu e não deu para saber se o envio chegou. O que você escreveu continua aqui. Confira antes de enviar de novo.",
     releitura_sem_resposta: "O Frila não respondeu ao atualizar a tela. O que está aqui pode estar desatualizado.",
