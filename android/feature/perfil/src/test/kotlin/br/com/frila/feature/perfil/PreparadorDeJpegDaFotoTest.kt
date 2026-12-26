@@ -80,4 +80,37 @@ class PreparadorDeJpegDaFotoTest {
         val unico = byteArrayOf(1, 2, 3)
         assertArrayEquals(unico, PreparadorDeJpegDaFoto.comprimirAteCaber { unico })
     }
+
+    // ---- UdW2cdnZ: recorte quadrado 1:1 (paridade com RecorteQuadrado do iOS) ----
+
+    @Test
+    fun `recorte centralizado pega o quadrado do lado menor no meio da foto`() {
+        assertEquals(
+            RecorteQuadradoDaFoto.Retangulo(x = 500, y = 0, lado = 1000),
+            RecorteQuadradoDaFoto.CENTRALIZADO.retangulo(2000, 1000),
+        )
+        assertEquals(
+            RecorteQuadradoDaFoto.Retangulo(x = 0, y = 500, lado = 1000),
+            RecorteQuadradoDaFoto.CENTRALIZADO.retangulo(1000, 2000),
+        )
+    }
+
+    @Test
+    fun `recorte com zoom e deslocamento desloca dentro dos limites da imagem`() {
+        val recorte = RecorteQuadradoDaFoto(zoom = 2.0, deslocamentoX = 1.0, deslocamentoY = -1.0)
+        assertEquals(
+            RecorteQuadradoDaFoto.Retangulo(x = 1500, y = 0, lado = 500),
+            recorte.retangulo(2000, 1000),
+        )
+    }
+
+    @Test
+    fun `recorte limita valores fora da faixa ou nao finitos e devolve nulo sem area`() {
+        val recorte = RecorteQuadradoDaFoto(zoom = Double.NaN, deslocamentoX = 5.0, deslocamentoY = -5.0)
+        assertEquals(1.0, recorte.zoomLimitado)
+        assertEquals(1.0, recorte.dxLimitado)
+        assertEquals(-1.0, recorte.dyLimitado)
+        assertNull(recorte.retangulo(0, 100))
+        assertNull(recorte.retangulo(100, -1))
+    }
 }

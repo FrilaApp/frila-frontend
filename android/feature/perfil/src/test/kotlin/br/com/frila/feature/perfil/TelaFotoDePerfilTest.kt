@@ -3,8 +3,10 @@ package br.com.frila.feature.perfil
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.rede.MidiaDto
@@ -24,9 +26,11 @@ class TelaFotoDePerfilTest {
     val rule = createComposeRule()
 
     private val toques = mutableListOf<String>()
+    private var ultimoRecorte: RecorteQuadradoDaFoto? = null
 
     private fun mostrar(etapa: EtapaDaFoto, situacao: SituacaoDaFoto = SituacaoDaFoto()) {
         toques.clear()
+        ultimoRecorte = null
         rule.setContent {
             FrilaTheme {
                 TelaFotoDePerfil(
@@ -37,6 +41,12 @@ class TelaFotoDePerfilTest {
                     aoTentarDeNovo = { toques += "de-novo" },
                     situacao = situacao,
                     aoPedirNovaAnalise = { toques += "nova-analise" },
+                    aoRemoverFoto = { toques += "remover" },
+                    aoConfirmarRecorte = {
+                        ultimoRecorte = it
+                        toques += "confirmar-recorte"
+                    },
+                    aoCancelarRecorte = { toques += "cancelar-recorte" },
                 )
             }
         }
@@ -160,12 +170,57 @@ class TelaFotoDePerfilTest {
     }
 
     @Test
-    fun semFotoRecusadaATelaSegueComoSempre() {
-        mostrar(EtapaDaFoto.Parada, SituacaoDaFoto(midia = midia("aprovada")))
+    fun aprovadaMostraFotoPublicadaTrocarERemoverComConfirmacao() {
+        mostrar(EtapaDaFoto.Parada, SituacaoDaFoto(midia = midia("aprovada", podePedir = false)))
 
-        rule.onNodeWithText(TextosDaFotoDePerfil.EXPLICACAO).assertIsDisplayed()
-        rule.onNodeWithText("Escolher foto").assertIsDisplayed()
+        rule.onNodeWithText("Foto publicada").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.TEXTO_APROVADA).assertIsDisplayed()
+        rule.onNodeWithText("Trocar foto").assertIsDisplayed()
         rule.onNodeWithText("Pedir nova análise").assertDoesNotExist()
+        rule.onNodeWithTag("botao-remover-foto").assertIsDisplayed().performClick()
+
+        rule.onNodeWithText("Remover sua foto?").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.CONFIRMAR_REMOCAO_MENSAGEM).assertIsDisplayed()
+        rule.onNodeWithTag("confirmar-remover-foto").performClick()
+
+        assertEquals(listOf("remover"), toques)
+    }
+
+    @Test
+    fun ocultadaMostraFotoOcultaTentarOutraERemover() {
+        mostrar(EtapaDaFoto.Parada, SituacaoDaFoto(midia = midia("ocultada", podePedir = false)))
+
+        rule.onNodeWithText("Foto oculta").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.TEXTO_OCULTADA).assertIsDisplayed()
+        rule.onNodeWithText("Tentar outra foto").assertIsDisplayed()
+        rule.onNodeWithTag("botao-remover-foto").assertIsDisplayed()
+    }
+
+    @Test
+    fun recursoDesligadoComFotoMostraFotoGuardadaEContinuaDeixandoRemover() {
+        mostrar(EtapaDaFoto.Parada, SituacaoDaFoto(midia = midia("aprovada", podePedir = false), recursoLigado = false))
+
+        rule.onNodeWithText("Foto guardada").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.TEXTO_RECURSO_DESLIGADO_COM_FOTO).assertIsDisplayed()
+        rule.onNodeWithText("Trocar foto").assertDoesNotExist()
+        rule.onNodeWithText("Escolher foto").assertDoesNotExist()
+        rule.onNodeWithTag("botao-remover-foto").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("confirmar-remover-foto").performClick()
+
+        assertEquals(listOf("remover"), toques)
+    }
+
+    @Test
+    fun ajustandoRecortePermiteAproximarEConfirmarRecorte() {
+        mostrar(EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"))
+
+        rule.onNodeWithText("Ajustar a foto").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.RECORTE_INSTRUCAO).assertIsDisplayed()
+        rule.onNodeWithText("Aproximar").performScrollTo().assertIsDisplayed().performClick()
+        rule.onNodeWithTag("confirmar-recorte-foto").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("confirmar-recorte"), toques)
+        assertEquals(1.25, ultimoRecorte?.zoom ?: 0.0, 0.001)
     }
 
     @Test
