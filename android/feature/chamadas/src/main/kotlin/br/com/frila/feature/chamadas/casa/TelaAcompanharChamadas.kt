@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -52,6 +53,7 @@ fun TelaAcompanharChamadas(
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
     aoVerVagaPublicada: ((vagaId: String) -> Unit)? = null,
+    aoChamarOutraPessoa: (() -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
     LaunchedEffect(viewModel) { viewModel.carregar() }
@@ -63,6 +65,7 @@ fun TelaAcompanharChamadas(
         modifier = modifier,
         aoVerVagaPublicada = aoVerVagaPublicada,
         aoTentarNovamente = { viewModel.carregar() },
+        aoChamarOutraPessoa = aoChamarOutraPessoa,
     )
 }
 
@@ -81,8 +84,11 @@ fun ConteudoAcompanharChamadas(
     aoVerVagaPublicada: ((vagaId: String) -> Unit)? = null,
     /** Lê a lista de novo depois de uma falha da carga ("Tentar novamente"). */
     aoTentarNovamente: (() -> Unit)? = null,
+    /** vWyU8iDS (F13): abre a escolha de outro profissional da equipe de confiança para a mesma vaga direta. */
+    aoChamarOutraPessoa: (() -> Unit)? = null,
 ) {
     var idParaCancelar by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmandoPublicacao by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -126,16 +132,33 @@ fun ConteudoAcompanharChamadas(
                 }
 
                 if (tela.podePublicarParaTodos) {
-                    Text(
-                        text = TextosChamadaCasa.PUBLICAR_PARA_TODOS_EXPLICACAO,
-                        style = FrilaTipo.apoio,
-                        color = FrilaTema.cores.tintaSuave,
-                    )
+                    Column(
+                        modifier = Modifier.testTag("vaga-chamada-sem-ninguem"),
+                        verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto),
+                    ) {
+                        Text(
+                            text = if (tela.quemAceitouSaiu) TextosChamadaCasa.QUEM_ACEITOU_SAIU else TextosChamadaCasa.NINGUEM_CONFIRMADO,
+                            style = FrilaTipo.rotuloSecundario,
+                            color = FrilaTema.cores.tinta,
+                        )
+                        Text(
+                            text = TextosChamadaCasa.SO_QUEM_FOI_CHAMADO_VE,
+                            style = FrilaTipo.apoio,
+                            color = FrilaTema.cores.tintaSuave,
+                        )
+                    }
                     BotaoPrimario(
                         texto = TextosChamadaCasa.PUBLICAR_PARA_TODOS,
-                        aoClicar = aoPublicarParaTodos,
-                        modifier = Modifier.fillMaxWidth(),
+                        aoClicar = { confirmandoPublicacao = true },
+                        modifier = Modifier.fillMaxWidth().testTag("publicar-para-todos-chamada"),
                     )
+                    if (tela.podeChamarOutraPessoa && aoChamarOutraPessoa != null) {
+                        BotaoSecundario(
+                            texto = TextosChamadaCasa.CHAMAR_OUTRA_PESSOA,
+                            aoClicar = aoChamarOutraPessoa,
+                            modifier = Modifier.fillMaxWidth().testTag("chamar-outra-pessoa"),
+                        )
+                    }
                 }
                 val nova = tela.vagaPublicadaId
                 if (nova != null && aoVerVagaPublicada != null) {
@@ -147,6 +170,37 @@ fun ConteudoAcompanharChamadas(
                 }
             }
         }
+    }
+
+    if (confirmandoPublicacao) {
+        AlertDialog(
+            onDismissRequest = { confirmandoPublicacao = false },
+            containerColor = FrilaTema.cores.superficie,
+            title = {
+                Text(
+                    TextosChamadaCasa.CONFIRMAR_PUBLICACAO_TITULO,
+                    style = FrilaTipo.nome,
+                    color = FrilaTema.cores.tinta,
+                    modifier = Modifier.semantics { heading() },
+                )
+            },
+            text = { Text(TextosChamadaCasa.CONFIRMAR_PUBLICACAO_MENSAGEM, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmandoPublicacao = false
+                        aoPublicarParaTodos()
+                    },
+                    modifier = Modifier.heightIn(min = FrilaMetricas.alvoMinimo),
+                ) { Text(TextosChamadaCasa.PUBLICAR_PARA_TODOS, style = FrilaTipo.rotuloSecundario, color = FrilaTema.cores.tinta) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmandoPublicacao = false },
+                    modifier = Modifier.heightIn(min = FrilaMetricas.alvoMinimo),
+                ) { Text(TextosChamadaCasa.VOLTAR, style = FrilaTipo.rotuloSecundario, color = FrilaTema.cores.tintaSuave) }
+            },
+        )
     }
 
     if (idParaCancelar != null) {

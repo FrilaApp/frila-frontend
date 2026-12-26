@@ -7,8 +7,10 @@ import br.com.frila.core.rede.ChamadaDto
 import br.com.frila.core.rede.ChamadaResumoDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.PaginaDeChamadasDto
+import br.com.frila.core.rede.VagaNoPainelDto
 import br.com.frila.core.rede.VagaPublicadaDto
 import br.com.frila.feature.chamadas.profissional.FormatoChamada
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -39,13 +41,33 @@ data class EstadoAcompanharChamadas(
     val vagaPublicadaId: String? = null,
     /** A vaga direta já fechou ([vagaJaEncerrada], ou o servidor recusou com `409 vaga_encerrada`): não há o que publicar. */
     val vagaEncerrada: Boolean = false,
+    /** vWyU8iDS (F13): a vaga como o painel a trouxe, quando disponível; permite detectar saída de quem aceitou e chamar outra pessoa. */
+    val vagaNoPainel: VagaNoPainelDto? = null,
+    /** Alguém aceitou a chamada e saiu (posição reaberta sem ser oferecida a outros, RN12). */
+    val posicaoReaberta: Boolean = false,
+    /** Quem aceitou a chamada saiu do turno (causa `profissional` ou `outro`), como `AcompanharChamadasViewModel.quemAceitouSaiu` no iOS. */
+    val quemAceitouSaiu: Boolean = false,
+    /** A leitura inicial de chamadas já terminou ao menos uma vez (permite publicar mesmo quando a chamada antiga saiu da página). */
+    val leuAsChamadas: Boolean = false,
+    /** Há ao menos 2 h até o início e há `estabelecimentoId` + vaga direta: a casa pode chamar outra pessoa da equipe. */
+    val podeChamarOutraPessoa: Boolean = false,
 ) {
     val temChamadaAceita: Boolean get() = chamadas.any { it.estado == ESTADO_ACEITA }
 
-    /** Todas as chamadas da vaga terminaram sem aceite: a casa pode abrir a vaga para todos. */
+    val temChamadaAberta: Boolean get() = chamadas.any { it.estado == ESTADO_ABERTA }
+
+    /**
+     * Todas as chamadas terminaram sem confirmação — ou quem aceitou saiu e a posição reabriu (vWyU8iDS / F13,
+     * paridade com `AcompanharChamadasViewModel.swift:71-76`): a casa pode abrir a vaga para todos.
+     */
     val podePublicarParaTodos: Boolean
-        get() = chamadas.isNotEmpty() && !temChamadaAceita && vagaPublicadaId == null && !acaoEmVoo && !vagaEncerrada &&
-            chamadas.all { it.estado in ESTADOS_SEM_ACEITE }
+        get() = (chamadas.isNotEmpty() || (posicaoReaberta && leuAsChamadas)) &&
+            (!temChamadaAceita || posicaoReaberta) &&
+            vagaPublicadaId == null &&
+            !acaoEmVoo &&
+            !vagaEncerrada &&
+            !temChamadaAberta &&
+            (chamadas.all { it.estado in ESTADOS_SEM_ACEITE } || posicaoReaberta)
 
     fun rotuloDoEstado(estado: String): String = rotuloDoEstadoDaChamada(estado)
 
@@ -57,13 +79,32 @@ data class EstadoAcompanharChamadas(
 }
 
 /**
- * A vaga direta já fechou pelo que a lista mostra, e `publicar_a_partir_da_chamada` responderia `409 vaga_encerrada`:
- * o turno já começou, ou (sem nenhuma chamada aberta) a última chamada a fechar expirou (`expirar_chamadas` encerra
- * a vaga direta quando a última chamada aberta expira; recusa e cancelamento não a encerram). Sem `respondida_em`,
- * não dá para saber, e o botão fica.
+ * Causa da última saída quando uma vaga direta teve posição cancelada e outra posição aberta (ou reaberta) sem ninguém
+ * confirmado — paridade com `VagaNoPainel.causaDaUltimaSaida` no iOS.
  */
-internal fun vagaJaEncerrada(chamadas: List<ChamadaResumoDto>, agora: Instant): Boolean {
-    if (chamadas.any { c -> FormatoChamada.instante(c.inicioEm)?.let { !it.isAfter(agora) } == true }) return true
+internal fun causaDaUltimaSaida(vaga: VagaNoPainelDto): String? {
+    if (vaga.vaga.origem != "chamada_direta") return null
+    val temAberta = vaga.posicoes.any { it.estado == "aberta" }
+    val temConfirmada = vaga.posicoes.any { it.estado == "confirmada" || it.estado == "cumprida" }
+    if (!temAberta || temConfirmada) return null
+    val ultimaCancelada = vaga.posicoes
+        .filter { it.estado == "cancelada" && it.cancelamento != null }
+        .maxByOrNull { pos -> pos.cancelamento?.canceladaEm?.let(FormatoChamada::instante) ?: Instant.MIN }
+    return ultimaCancelada?.cancelamento?.causa
+}
+
+/**
+ * A vaga direta já fechou pelo que a lista mostra, e `publicar_a_partir_da_chamada` responderia `409 vaga_encerrada`:
+ * o turno já começou (ou passou do [limite], que é `fim - 1h` na reabertura por atraso), ou (sem nenhuma chamada aberta)
+ * a última chamada a fechar expirou (`expirar_chamadas` encerra a vaga direta quando a última chamada aberta expira;
+ * recusa e cancelamento não a encerram). Sem `respondida_em`, não dá para saber, e o botão fica.
+ */
+internal fun vagaJaEncerrada(chamadas: List<ChamadaResumoDto>, agora: Instant, limite: Instant? = null): Boolean {
+    if (limite != null) {
+        if (!limite.isAfter(agora)) return true
+    } else if (chamadas.any { c -> FormatoChamada.instante(c.inicioEm)?.let { !it.isAfter(agora) } == true }) {
+        return true
+    }
     if (chamadas.any { it.estado == EstadoAcompanharChamadas.ESTADO_ABERTA }) return false
     val ultima = chamadas.maxByOrNull { c -> c.respondidaEm?.let(FormatoChamada::instante) ?: Instant.MIN } ?: return false
     return ultima.estado == "expirada" && ultima.respondidaEm?.let(FormatoChamada::instante) != null
@@ -111,6 +152,10 @@ class AcompanharChamadasViewModel(
     escopo: CoroutineScope? = null,
     /** A casa parou de procurar gente para a vaga: não há o que publicar para todos. */
     private val buscaEncerrada: Boolean = false,
+    /** vWyU8iDS (F13): id da casa, necessário para oferecer "Chamar outra pessoa". */
+    val estabelecimentoId: String? = null,
+    /** vWyU8iDS (F13): lê a vaga no painel do contratante para detectar saída de quem aceitou e termos da vaga. */
+    private val buscarVagaNoPainel: (suspend () -> VagaNoPainelDto?)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
@@ -128,17 +173,57 @@ class AcompanharChamadasViewModel(
         return escopoDeTrabalho.launch { recarregar() }
     }
 
+    /** vWyU8iDS (F13): chamada nova saiu por "Chamar outra pessoa": relê a lista para a vaga passar a esperar resposta. */
+    fun chamadaEnviada(): Job = escopoDeTrabalho.launch {
+        recarregar()
+        if (_estado.value.falhaAoCarregar == null) {
+            _estado.update { it.copy(sucesso = TextosChamadaCasa.SUCESSO) }
+        }
+    }
+
     private suspend fun recarregar() {
         try {
             val todas = withTimeout(prazoMs) { lerTodasAsPaginas() }
             val daVaga = todas.filter { c -> c.vagaId == vagaId }
-            _estado.update {
-                it.copy(
+            val vagaPainel = try {
+                buscarVagaNoPainel?.let { ler -> withTimeout(prazoMs) { ler() } }
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (_: Exception) {
+                _estado.value.vagaNoPainel
+            }
+            val causaSaida = vagaPainel?.let(::causaDaUltimaSaida)
+            val reaberta = causaSaida != null
+            val aceitouESaiu = reaberta && causaSaida in setOf("profissional", "outro")
+            val agora = relogio()
+            val inicioVaga = vagaPainel?.vaga?.inicioEm?.let(FormatoChamada::instante)
+                ?: daVaga.firstOrNull()?.inicioEm?.let(FormatoChamada::instante)
+            val fimVaga = vagaPainel?.vaga?.fimEm?.let(FormatoChamada::instante)
+            val limite = if (reaberta && causaSaida == "reabertura_por_atraso" && fimVaga != null) {
+                fimVaga.minus(Duration.ofHours(1))
+            } else {
+                inicioVaga
+            }
+            val encerrada = encerradaPeloServidor ||
+                vagaPainel?.buscaEncerradaEm != null ||
+                vagaJaEncerrada(daVaga, agora, limite = limite)
+            _estado.update { atual ->
+                val proximo = atual.copy(
                     carregando = false,
                     falhaAoCarregar = null,
                     chamadas = daVaga,
-                    vagaEncerrada = encerradaPeloServidor || vagaJaEncerrada(daVaga, relogio()),
+                    vagaEncerrada = encerrada,
+                    vagaNoPainel = vagaPainel,
+                    posicaoReaberta = reaberta,
+                    quemAceitouSaiu = aceitouESaiu,
+                    leuAsChamadas = true,
                 )
+                val podeChamar = proximo.podePublicarParaTodos &&
+                    estabelecimentoId != null &&
+                    vagaPainel?.vaga?.origem == "chamada_direta" &&
+                    inicioVaga != null &&
+                    !Duration.between(agora, inicioVaga).minus(ANTECEDENCIA_MINIMA_CHAMAR_OUTRA).isNegative
+                proximo.copy(podeChamarOutraPessoa = podeChamar)
             }
         } catch (erro: TimeoutCancellationException) {
             _estado.update { it.copy(carregando = false, falhaAoCarregar = TextosChamadaCasa.ERRO) }
@@ -241,5 +326,7 @@ class AcompanharChamadasViewModel(
     companion object {
         const val TAMANHO_DA_PAGINA = 20
         const val PAGINAS_MAXIMAS = 10
+        /** As mesmas 2 h do servidor (`ChamadaDiretaViewModel.antecedenciaMinima` no iOS): com menos, só "Publicar para todos". */
+        internal val ANTECEDENCIA_MINIMA_CHAMAR_OUTRA: Duration = Duration.ofHours(2)
     }
 }

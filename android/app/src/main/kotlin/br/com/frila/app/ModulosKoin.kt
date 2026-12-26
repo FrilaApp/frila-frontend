@@ -103,6 +103,7 @@ import br.com.frila.feature.chamadas.casa.AcompanharChamadasViewModel
 import br.com.frila.feature.chamadas.casa.BuscaDeProfissionaisViewModel
 import br.com.frila.feature.chamadas.casa.GuardaDaBusca
 import br.com.frila.feature.chamadas.casa.ChamadaDiretaViewModel
+import br.com.frila.feature.chamadas.casa.ChamarOutraPessoaViewModel
 import br.com.frila.feature.chamadas.casa.PerfilPublicoViewModel
 import br.com.frila.feature.chamadas.casa.ServicoDeRegioes
 import br.com.frila.feature.equipe.EquipeDeConfiancaViewModel
@@ -786,13 +787,29 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         val vagaId: String = parametros[0]
         // Aberta por um aviso, a rota só sabe a vaga: sem o segundo, vale o que o servidor responder.
         val buscaEncerrada = parametros.values.getOrNull(1) as? Boolean ?: false
+        val estabelecimentoId = parametros.values.getOrNull(2) as? String
         val chamadas = get<ServicoChamadaDireta>()
+        val vagas = get<ServicoVagas>()
         AcompanharChamadasViewModel(
             vagaId = vagaId,
             listar = chamadas::minhasChamadas,
             cancelarChamada = chamadas::cancelarChamada,
             publicarAPartirDaChamada = chamadas::publicarAPartirDaChamada,
             buscaEncerrada = buscaEncerrada,
+            estabelecimentoId = estabelecimentoId,
+            buscarVagaNoPainel = estabelecimentoId?.let { casaId ->
+                { vagas.painelEstabelecimento(casaId).getOrNull()?.vagas?.firstOrNull { it.vaga.id == vagaId } }
+            },
+        )
+    }
+    viewModel { (vaga: br.com.frila.core.rede.VagaNoPainelDto, estabelecimentoId: String) ->
+        val confianca = get<ServicoConfianca>()
+        val chamadas = get<ServicoChamadaDireta>()
+        ChamarOutraPessoaViewModel(
+            vaga = vaga,
+            estabelecimentoId = estabelecimentoId,
+            buscarEquipe = confianca::equipeDeConfianca,
+            chamarProfissional = chamadas::chamarProfissional,
         )
     }
     /** O envio pendente da busca de cada casa, acima da tela; o logout o esvazia pelo [CacheVagasDaSessao], como a guarda da escala. */

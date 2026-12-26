@@ -1,0 +1,232 @@
+package br.com.frila.feature.chamadas.casa
+
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import br.com.frila.core.designsystem.tema.FrilaTheme
+import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.rede.CancelamentoDaPosicaoDto
+import br.com.frila.core.rede.ChamadaDto
+import br.com.frila.core.rede.ChamadaResumoDto
+import br.com.frila.core.rede.ChamarProfissionalDto
+import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.FuncaoDto
+import br.com.frila.core.rede.PaginaDeChamadasDto
+import br.com.frila.core.rede.PerfilPublicoDto
+import br.com.frila.core.rede.PosicaoNoPainelDto
+import br.com.frila.core.rede.ReputacaoDto
+import br.com.frila.core.rede.VagaNoPainelDto
+import br.com.frila.core.rede.VagaPublicadaDto
+import br.com.frila.core.rede.VagaResumoDto
+import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * vWyU8iDS (F13): vaga de chamada direta que ficou sem ninguém — aviso de saída/sem confirmação,
+ * "Publicar para todos" com confirmação (inclusive quando quem aceitou saiu) e "Chamar outra pessoa".
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h1200dp")
+class SaidasDaVagaPorChamadaTest {
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val agora = Instant.parse("2026-11-20T18:00:00Z")
+    private val rep = ReputacaoDto(positivas = 5, total = 5, turnosConsiderados = 5, turnosRealizados = 5)
+
+    private fun perfil(id: String, nome: String, funcoes: List<String> = listOf("Garçom")) =
+        PerfilPublicoDto(id = id, tipo = "profissional", nome = nome, funcoes = funcoes, reputacao = rep)
+
+    private fun vagaDiretaReaberta(
+        inicioEm: String = "2026-11-20T21:00:00Z", // 3h depois de `agora` (>= 2h)
+        causa: String = "profissional",
+    ) = VagaNoPainelDto(
+        vaga = VagaResumoDto(
+            id = "v1", funcao = "garcom", local = "SQN 108", regiaoAdministrativa = "Asa Norte",
+            inicioEm = inicioEm, fimEm = "2026-11-21T03:00:00Z", valorCentavos = 18_000, origem = "chamada_direta",
+        ),
+        modo = "urgencia",
+        estado = "publicada",
+        oculta = false,
+        alertaVagaVazia = false,
+        candidatosPendentes = 0,
+        posicoes = listOf(
+            PosicaoNoPainelDto(
+                id = "pos-canc", estado = "cancelada", profissional = perfil("p-saiu", "Maria S."),
+                cancelamento = CancelamentoDaPosicaoDto(causa = causa, falta = true, canceladaEm = "2026-11-20T17:30:00Z"),
+            ),
+            PosicaoNoPainelDto(id = "pos-aberta", estado = "aberta"),
+        ),
+    )
+
+    private fun chamadaAceita() = ChamadaResumoDto(
+        id = "c1", vagaId = "v1", profissionalId = "p-saiu", estabelecimentoId = "e1", estado = "aceita",
+        expiraEm = "2026-11-20T17:00:00Z", criadaEm = "2026-11-20T15:00:00Z", funcao = FuncaoDto("f1", "Garçom", "salao"),
+        inicioEm = "2026-11-20T21:00:00Z", fimEm = "2026-11-21T03:00:00Z", valorCentavos = 18_000,
+        outraParte = perfil("p-saiu", "Maria S."),
+    )
+
+    private fun chamadaDto(id: String = "c-nova") = ChamadaDto(
+        id = id, vagaId = "v1", profissionalId = "p2", estabelecimentoId = "e1", estado = "aberta",
+        expiraEm = "2026-11-20T20:00:00Z", criadaEm = "2026-11-20T18:01:00Z",
+    )
+
+    @Test
+    fun `quando quem aceitou saiu libera publicar para todos e chamar outra pessoa se faltam 2h ou mais`() = runBlocking {
+        val vm = AcompanharChamadasViewModel(
+            vagaId = "v1",
+            listar = { _, _, _ -> PaginaDeChamadasDto(itens = listOf(chamadaAceita()), proximoCursor = null) },
+            cancelarChamada = { error("nao cancela") },
+            publicarAPartirDaChamada = { _, _, _ -> VagaPublicadaDto("v-pub", "publicada", "urgencia", 1) },
+            relogio = { agora },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+            estabelecimentoId = "e1",
+            buscarVagaNoPainel = { vagaDiretaReaberta(inicioEm = "2026-11-20T21:00:00Z") },
+        )
+
+        vm.carregar().join()
+
+        val estado = vm.estado.value
+        assertTrue(estado.posicaoReaberta)
+        assertTrue(estado.quemAceitouSaiu)
+        assertTrue(estado.podePublicarParaTodos)
+        assertTrue(estado.podeChamarOutraPessoa)
+    }
+
+    @Test
+    fun `com menos de 2h ate o inicio nao oferece chamar outra pessoa mas mantem publicar para todos`() = runBlocking {
+        val vm = AcompanharChamadasViewModel(
+            vagaId = "v1",
+            listar = { _, _, _ -> PaginaDeChamadasDto(itens = listOf(chamadaAceita()), proximoCursor = null) },
+            cancelarChamada = { error("nao cancela") },
+            publicarAPartirDaChamada = { _, _, _ -> VagaPublicadaDto("v-pub", "publicada", "urgencia", 1) },
+            relogio = { agora },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+            estabelecimentoId = "e1",
+            buscarVagaNoPainel = { vagaDiretaReaberta(inicioEm = "2026-11-20T19:30:00Z") }, // 1h30 depois
+        )
+
+        vm.carregar().join()
+
+        val estado = vm.estado.value
+        assertTrue(estado.podePublicarParaTodos)
+        assertFalse(estado.podeChamarOutraPessoa)
+    }
+
+    @Test
+    fun `ChamarOutraPessoaViewModel filtra quem saiu e funcoes diferentes, envia na mesma vaga e trata J7`() = runBlocking {
+        val enviados = mutableListOf<ChamarProfissionalDto>()
+        var tentativa = 0
+        val vm = ChamarOutraPessoaViewModel(
+            vaga = vagaDiretaReaberta(),
+            estabelecimentoId = "e1",
+            buscarEquipe = {
+                listOf(
+                    perfil("p-saiu", "Maria S.", listOf("Garçom")),
+                    perfil("p-cozinha", "João C.", listOf("Cozinheiro")),
+                    perfil("p-bom", "Carlos A.", listOf("Garçom")),
+                )
+            },
+            chamarProfissional = { pedido ->
+                enviados += pedido
+                tentativa++
+                if (tentativa == 1) throw ErroDaApi(409, CodigoErroAPI.RECORRENCIA_NAO_CONFIRMADA, "j7")
+                chamadaDto()
+            },
+            novaChave = { "chave-fixa-1" },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        vm.carregar().join()
+
+        val lista = vm.estado.value.lista as EstadoListaChamarOutra.Conteudo
+        assertEquals(listOf("p-bom"), lista.pessoas.map { it.id })
+
+        vm.chamar("p-bom").join()
+        assertTrue(vm.estado.value.pedeConfirmacaoDeRecorrencia)
+        assertFalse(vm.estado.value.enviada)
+
+        vm.confirmarRecorrencia().join()
+        assertTrue(vm.estado.value.enviada)
+        assertEquals(2, enviados.size)
+        assertEquals("v1", enviados[0].vagaId)
+        assertEquals("chave-fixa-1", enviados[0].chave)
+        assertEquals("chave-fixa-1", enviados[1].chave)
+        assertEquals(true, enviados[1].confirmoRecorrencia)
+    }
+
+    @Test
+    fun `ChamarOutraPessoaViewModel preserva CancellationException`() = runBlocking {
+        val vm = ChamarOutraPessoaViewModel(
+            vaga = vagaDiretaReaberta(),
+            estabelecimentoId = "e1",
+            buscarEquipe = { listOf(perfil("p-bom", "Carlos A.")) },
+            chamarProfissional = { throw CancellationException("cancelada") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        val job = vm.chamar("p-bom")
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertFalse(vm.estado.value.enviada)
+    }
+
+    @Test
+    fun `Publicar para todos exige confirmacao antes de publicar e mostra aviso de saida e Chamar outra pessoa`() {
+        var publicou = 0
+        var abriuOutra = 0
+        val estado = EstadoAcompanharChamadas(
+            chamadas = listOf(chamadaAceita()),
+            posicaoReaberta = true,
+            quemAceitouSaiu = true,
+            leuAsChamadas = true,
+            podeChamarOutraPessoa = true,
+        )
+
+        rule.setContent {
+            FrilaTheme {
+                ConteudoAcompanharChamadas(
+                    tela = estado,
+                    aoCancelar = {},
+                    aoPublicarParaTodos = { publicou++ },
+                    aoVoltar = {},
+                    aoChamarOutraPessoa = { abriuOutra++ },
+                )
+            }
+        }
+
+        rule.onNodeWithText(TextosChamadaCasa.QUEM_ACEITOU_SAIU).assertIsDisplayed()
+        rule.onNodeWithText(TextosChamadaCasa.SO_QUEM_FOI_CHAMADO_VE).assertIsDisplayed()
+        rule.onNodeWithTag("chamar-outra-pessoa").performClick()
+        assertEquals(1, abriuOutra)
+
+        // 1º toque abre confirmação sem publicar ainda.
+        rule.onNodeWithTag("publicar-para-todos-chamada").performClick()
+        assertEquals(0, publicou)
+        rule.onNodeWithText(TextosChamadaCasa.CONFIRMAR_PUBLICACAO_TITULO).assertIsDisplayed()
+        rule.onNodeWithText(TextosChamadaCasa.CONFIRMAR_PUBLICACAO_MENSAGEM).assertIsDisplayed()
+
+        // Confirmar no diálogo dispara publicação.
+        rule.onAllNodesWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS).assertCountEquals(2)
+        rule.onAllNodesWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS)[1].performClick()
+        assertEquals(1, publicou)
+    }
+}
