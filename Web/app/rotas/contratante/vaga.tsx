@@ -209,7 +209,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
               </button>
             </Form>
           ) : null}
-          <Erro actionData={actionData} onde="publicar" />
+          <Recusa actionData={actionData} onde="publicar" />
           {porChamada?.podeChamar ? (
             <Link to={`/casa/busca?casa=${casaId}&vaga=${vaga.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
               {tc.chamarOutra}
@@ -320,7 +320,7 @@ function Erro({ actionData, onde, id }: { actionData: Retorno | undefined; onde:
   return certa?.onde === onde ? <ErroGeral id={id}>{certa.erro}</ErroGeral> : null;
 }
 
-/** A recusa de um envio cujo botão pode ter sumido quando a tela releu a vaga: leva a pessoa até ela. */
+/** Leva a pessoa à recusa: o botão do envio pode ter sumido quando a tela releu a vaga, ou a frase sair fora da vista. */
 function Recusa({ actionData, onde }: { actionData: Retorno | undefined; onde: Onde }) {
   const aviso = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -398,7 +398,7 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
               {rotuloDosRestantes(vaga.republicavelEmUrgencia)}
             </button>
           </Form>
-          <Erro actionData={actionData} onde="restantes" />
+          <Recusa actionData={actionData} onde="restantes" />
         </section>
       ) : null}
 
@@ -430,7 +430,7 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
             {enviandoEste(navegacao, "repetir") ? ta.repetindo : ta.repetir}
           </button>
         </Form>
-        <Erro actionData={actionData} onde="repetir" />
+        <Recusa actionData={actionData} onde="repetir" />
       </section>
 
       {cancelamentoRecusado(actionData, podeCancelar) ? (

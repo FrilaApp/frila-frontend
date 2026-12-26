@@ -16,6 +16,9 @@ import { PontoDaCasa } from "./ponto-da-casa";
 const t = textos.contratanteCadastro;
 type Erros = Partial<Record<CampoDaCasa, string>> & { geral?: string };
 /** As recusas cuja caixa leva algo além do texto: o suporte, ou o título próprio e o painel. */
+/** Cadastrar grava: já no primeiro envio que cai, a tela diz para conferir no Painel. */
+export const handle = { duvidaSemResposta: true };
+
 type Recusa = "com_suporte" | "sem_confirmacao";
 
 export function meta() {
@@ -62,7 +65,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   if (resultado.motivo === "sem_confirmacao") return volta({ geral: t.semConfirmacao.corpo }, "sem_confirmacao");
   if (resultado.motivo !== "campo") return volta({ geral: t.erros[resultado.motivo] });
   // Aqui o documento já tem 11 ou 14 números: recusado, o problema é o número, e não o tamanho.
-  if (resultado.campo === "documento") return volta({ geral: t.erros.documentoRecusado, documento: t.erros.documentoRecusado });
+  if (resultado.campo === "documento") return volta({ geral: t.erros.documentoRecusado, documento: t.erros.documentoRecusadoNoCampo });
   return volta({ geral: t.erros.temErro, [resultado.campo]: t.erros[resultado.campo] });
 }
 

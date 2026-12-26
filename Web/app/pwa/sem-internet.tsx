@@ -68,9 +68,11 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
   if (mesmaPagina) {
     // Onde a resposta é só uma mensagem ("Candidatura enviada"), a do envio anterior confundiria ao lado do aviso.
     const { handle } = roteador.state.matches.find((match) => match.route.id === rota)?.route ?? {};
-    if ((handle as { respostaSoMensagem?: boolean } | undefined)?.respostaSoMensagem) return semResposta(rota, undefined);
+    // Sem resposta anterior, a tela fica só com a faixa; a que pede `duvidaSemResposta` mostra também a caixa.
+    const tela = handle as { respostaSoMensagem?: boolean; duvidaSemResposta?: boolean } | undefined;
+    if (tela?.respostaSoMensagem) return semResposta(rota, undefined);
     const anterior = actionData?.[rota] as object | undefined;
-    return semResposta(rota, anterior && { ...anterior, duvida: true });
+    return semResposta(rota, anterior || tela?.duvidaSemResposta ? { ...anterior, duvida: true } : undefined);
   }
 
   // O envio era para outra página (sair, pôr na equipe): volta para a atual, sem buscar nada, com o que ela já tinha.

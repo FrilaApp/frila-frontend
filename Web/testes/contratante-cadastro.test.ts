@@ -128,7 +128,8 @@ describe("cadastro da casa: cada recusa aparece numa caixa que diz o que fazer",
     ["documento_invalido", "documento_invalido"],
   ])("documento com a quantidade certa de números, recusado com %s: diz que o número não vale", async (_caso, codigo) => {
     const retorno = await enviar(recusa(422, codigo, "documento"));
-    expect(retorno.erros).toEqual({ geral: t.documentoRecusado, documento: t.documentoRecusado });
+    expect(retorno.erros).toEqual({ geral: t.documentoRecusado, documento: t.documentoRecusadoNoCampo });
+    expect(t.documentoRecusadoNoCampo).toBe("Confira os números.");
     expect(t.documentoRecusado).toBe("Este número não é válido. Confira os números do CNPJ ou CPF.");
     expect(caixa(tela(retorno))).toContain("A casa não foi cadastrada");
   });
