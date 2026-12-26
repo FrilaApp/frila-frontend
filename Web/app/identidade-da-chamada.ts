@@ -5,6 +5,9 @@ import { lerTermos, termosDoFormulario } from "./servidor/contratante/chamar";
 /** Cabe quem foi chamado sem resposta em várias buscas: perder o primeiro seria deixar chamar de novo sem aviso. */
 export const MAXIMO_DE_CHAMADAS_EM_DUVIDA = 40;
 
+/** O que `identidadeDaChamada` e a busca leem do formulário. */
+export const CAMPOS_DA_CHAMADA: readonly string[] = ["casa", "funcao_id", "intencao", "dia", "inicio", "fim", "valor", "responsavel_local", "recado", "total", "inclui_refeicao", "inclui_transporte", "exige_material_proprio"];
+
 /** Os termos como irão no pedido, ou `null` se não montam um. A confirmação do valor não vai no pedido. */
 export function termosQueIriam(formulario: FormData) {
   const lido = lerTermos({ ...termosDoFormulario(formulario), total: true });

@@ -5,13 +5,13 @@ import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-amb
 import { exigirSessao } from "../../../servidor/guarda";
 import { enderecoDeBloquear } from "../../../servidor/volta-para-bloquear";
 import { textos } from "../../../textos/pt-BR";
-import { agirNaDenuncia, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../../moderacao";
+import { agirNaDenuncia, CAMPOS_DA_DENUNCIA, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../../moderacao";
 import type { Route } from "./+types/denunciar";
 
 const t = textos.contratanteModeracao;
 
 /** Grava: já no primeiro envio que cai, a tela diz o que ficou sem confirmação. */
-export const handle = { duvidaSemResposta: true };
+export const handle = { duvidaSemResposta: true, camposDaQueda: CAMPOS_DA_DENUNCIA };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

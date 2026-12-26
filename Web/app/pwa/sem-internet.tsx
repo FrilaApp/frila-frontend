@@ -13,7 +13,7 @@ import { type ContextType, useContext, useEffect, useState } from "react";
 import { createPath, data, type DataStrategyResult, UNSAFE_DataRouterContext, useLocation } from "react-router";
 
 import { textos } from "../textos/pt-BR";
-import { envioQueCaiu } from "../envio-que-caiu";
+import { type CamposDaQueda, envioQueCaiu, soOsCampos } from "../envio-que-caiu";
 
 type Resultados = Record<string, DataStrategyResult>;
 type Aviso = keyof typeof textos.pwa.semInternet;
@@ -36,9 +36,9 @@ export function ehQuedaDaRede(resultado: unknown): boolean {
 /** 503: o React Router não relê a página depois de um envio que falhou. */
 const semResposta = (rota: string, anterior: unknown): Resultados => ({ [rota]: { type: "data", result: data(anterior, { status: 503 }) } });
 
-/** A marca da queda, com o envio que caiu guardado à parte. */
-function marcada(marca: object, envio: FormData | undefined) {
-  if (envio) envioQueCaiu.set(marca, envio);
+/** A marca da queda. Se a rota lê o envio que caiu, os campos que ela lê ficam guardados à parte. */
+function marcada(marca: object, envio: FormData | undefined, campos: CamposDaQueda | undefined) {
+  if (envio && campos) envioQueCaiu.set(marca, soOsCampos(envio, campos));
   return marca;
 }
 
@@ -54,6 +54,8 @@ type Alca = {
   marcaDaQueda?: (envio: FormData | undefined) => object;
   /** O que entra no lugar dos dados da página quando a releitura cai. Para a tela que não pode mostrar nada antigo. */
   semDadosAntigos?: (anterior: unknown) => unknown;
+  /** A tela lê o envio que caiu (`useUltimoEnvio`): quais campos. Sem isto, nada dele é guardado. */
+  camposDaQueda?: CamposDaQueda;
 };
 const alcaDe = (roteador: Roteador, rota: string) => roteador.state.matches.find((match) => match.route.id === rota)?.route.handle as Alca | undefined;
 
@@ -99,11 +101,11 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
     const pede = tela?.duvidaSemResposta;
     const querCaixa = typeof pede === "function" ? pede(navigation.formData) : pede;
     // Quem pede a caixa continua sem a resposta anterior: só a marca de dúvida.
-    if (tela?.respostaSoMensagem) return semResposta(rota, querCaixa ? marcada({ duvida: true }, navigation.formData) : undefined);
+    if (tela?.respostaSoMensagem) return semResposta(rota, querCaixa ? marcada({ duvida: true }, navigation.formData, tela.camposDaQueda) : undefined);
     const anterior = tela?.semDadosAntigos ? undefined : (actionData?.[rota] as object | undefined);
     // A dúvida é da intenção que caiu: a que não grava não ganha a marca por causa da resposta que já estava na tela.
     if (typeof pede === "function" && !querCaixa) return semResposta(rota, anterior);
-    return semResposta(rota, anterior || querCaixa ? marcada({ ...anterior, duvida: true, ...tela?.marcaDaQueda?.(navigation.formData) }, navigation.formData) : undefined);
+    return semResposta(rota, anterior || querCaixa ? marcada({ ...anterior, duvida: true, ...tela?.marcaDaQueda?.(navigation.formData) }, navigation.formData, tela?.camposDaQueda) : undefined);
   }
 
   // O envio era para outra página (sair, pôr na equipe): volta para a atual, sem buscar nada, com o que ela já tinha.

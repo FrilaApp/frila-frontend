@@ -3,7 +3,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
-import { identidadeDaVaga } from "../../identidade-da-vaga";
+import { CAMPOS_DA_IDENTIDADE_DA_VAGA, identidadeDaVaga } from "../../identidade-da-vaga";
 import { incertasDoFormulario } from "../../identidade-do-envio";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
@@ -35,7 +35,7 @@ type Erros = Partial<Record<CampoDaVaga, string>> & { geral?: string };
 type Retorno = { erros: Erros; valores: ValoresDaVaga; chave: string; incertas?: string[] };
 
 /** O primeiro envio que cai também deixa dúvida: a vaga pode ter sido publicada. */
-export const handle = { duvidaSemResposta: true };
+export const handle = { duvidaSemResposta: true, camposDaQueda: CAMPOS_DA_IDENTIDADE_DA_VAGA };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

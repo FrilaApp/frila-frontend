@@ -13,7 +13,7 @@ import {
 } from "../../servidor/contratante/busca";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
-import { type ChamadaIncerta, identidadeDaChamada, lerChamadaIncerta, MAXIMO_DE_CHAMADAS_EM_DUVIDA, termosQueIriam } from "../../identidade-da-chamada";
+import { CAMPOS_DA_CHAMADA, type ChamadaIncerta, identidadeDaChamada, lerChamadaIncerta, MAXIMO_DE_CHAMADAS_EM_DUVIDA, termosQueIriam } from "../../identidade-da-chamada";
 import { incertasDoFormulario } from "../../identidade-do-envio";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
@@ -206,7 +206,7 @@ type Retorno = Lista | { estado: "erro"; filtros: FiltrosDaBusca; campo?: CampoD
 
 /** Só estes envios chamam alguém: buscar e conferir não gravam. */
 const CHAMA = /^(chamar|usar_vaga|confirmar):/;
-export const handle = { duvidaSemResposta: (envio: FormData | undefined) => CHAMA.test(String(envio?.get("intencao") ?? "")) };
+export const handle = { duvidaSemResposta: (envio: FormData | undefined) => CHAMA.test(String(envio?.get("intencao") ?? "")), camposDaQueda: CAMPOS_DA_CHAMADA };
 
 export async function action({ request, context }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);

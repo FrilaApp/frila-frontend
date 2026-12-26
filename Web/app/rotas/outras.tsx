@@ -15,6 +15,8 @@ const Tela = lazy(() => import("../area/tela"));
 export const handle = {
   /** O envio que cai no navegador deixa a tela em dúvida, também no primeiro toque. */
   duvidaSemResposta: true,
+  /** A tela só lê qual ação caiu. */
+  camposDaQueda: ["intencao"],
   /** Sem releitura confirmada, nada do que o servidor mandou antes volta para a tela. */
   semDadosAntigos: (anterior: unknown) => ({ titulo: (anterior as DadosDaArea).titulo, tela: "sem_leitura" }),
 };

@@ -59,7 +59,7 @@ function envioPorFalha(motivo: "relato_curto" | "nao_encontrado" | "conta_suspen
 }
 
 /** Desbloquear e bloquear gravam: já no primeiro envio que cai, a tela não pode parecer a de antes. */
-export const handle = { duvidaSemResposta: true };
+export const handle = { duvidaSemResposta: true, camposDaQueda: ["intencao", "alvo"] };
 
 export function meta() {
   return [{ title: t.tituloDosBloqueados }, { name: "robots", content: "noindex" }];
