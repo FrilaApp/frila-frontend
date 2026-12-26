@@ -210,21 +210,21 @@ describe("excluir com Apple: a volta", () => {
   ])("%s: não exclui e o pedido morre na volta", async (_caso, consulta) => {
     const { cookie } = await ida();
     const r = await voltar(consulta, { cookie });
-    expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(r.headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 
   it("link de fora, sem confirmação antes (sem cookie): não exclui", async () => {
     const r = await voltar(`?code=${CODIGO}&state=qualquer`);
-    expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(r.headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 
   it("sessão trocada entre a ida e a volta: não exclui a outra conta", async () => {
     const { state, cookie } = await ida();
     const r = await voltar(`?code=${CODIGO}&state=${state}`, { cookie, usuario: "u2" });
-    expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(r.headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
@@ -291,11 +291,12 @@ describe("excluir com Apple: a página da conta", () => {
   it("quem aperta Voltar na tela da Apple vê como excluir mesmo assim, e o pedido morre ali", async () => {
     const { cookie, state } = await ida();
     const r = await resposta(naConta(argumentos("/conta", { cookie })));
-    expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    // A volta pode estar em andamento em outra aba: a tela não afirma que a conta continua.
+    expect(r.headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
-    expect(await naConta(argumentos("/conta?apple=falhou"))).toMatchObject({ voltaDaApple: "falhou" });
+    expect(await naConta(argumentos("/conta?apple=nao_confirmada"))).toMatchObject({ voltaDaApple: "nao_confirmada" });
     // O navegador obedeceu ao Set-Cookie: a Apple que ainda responder não exclui mais nada.
-    expect((await voltar(`?code=${CODIGO}&state=${state}`)).headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect((await voltar(`?code=${CODIGO}&state=${state}`)).headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 
@@ -453,7 +454,7 @@ describe("excluir com Apple: o pedido é da sessão e vence", () => {
   it("A1, sair, A2: o pedido de A1 não exclui A2", async () => {
     const { state, cookie } = await ida(A1);
     const r = await voltar(volta(state), { cookie, usuario: "u1", sessao: "a2" });
-    expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(r.headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
@@ -483,7 +484,7 @@ describe("excluir com Apple: o pedido é da sessão e vence", () => {
     mundo.funcoes.POST.mockClear();
     vi.setSystemTime(new Date("2026-12-19T12:10:01Z"));
     const r = await voltar(volta(vencido.state), { ...A1, cookie: vencido.cookie });
-    expect(r.headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect(r.headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(r.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
@@ -492,7 +493,7 @@ describe("excluir com Apple: o pedido é da sessão e vence", () => {
     const { state, cookie } = await ida(A1);
     const esticado = cookie.replace(/\.(\d+)\./, (_tudo, validade: string) => `.${Number(validade) + 3600}.`);
     expect(esticado).not.toBe(cookie);
-    expect((await voltar(volta(state), { ...A1, cookie: esticado })).headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect((await voltar(volta(state), { ...A1, cookie: esticado })).headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 
@@ -500,7 +501,7 @@ describe("excluir com Apple: o pedido é da sessão e vence", () => {
     const { state, cookie } = await ida(A1);
     const cancelado = await voltar(`?error=user_cancelled_authorize&state=${state}`, { ...A1, cookie });
     expect(cancelado.headers.getSetCookie()).toEqual([PEDIDO_GASTO]);
-    expect((await voltar(volta(state), A1)).headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect((await voltar(volta(state), A1)).headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(mundo.funcoes.POST).not.toHaveBeenCalled();
   });
 
@@ -508,8 +509,23 @@ describe("excluir com Apple: o pedido é da sessão e vence", () => {
     mundo.funcoes.POST.mockImplementation(async () => recusa(500));
     const { state, cookie } = await ida(A1);
     await voltar(volta(state), { ...A1, cookie });
-    expect((await voltar(volta(state), A1)).headers.get("Location")).toBe("/conta?apple=falhou#excluir");
+    expect((await voltar(volta(state), A1)).headers.get("Location")).toBe("/conta?apple=nao_confirmada#excluir");
     expect(mundo.funcoes.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["repetida, com a primeira ainda em andamento", 0],
+    ["vencida", 11 * 60 * 1000],
+  ])("volta %s: a tela não garante que a conta não foi excluída", async (_caso, depois) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { state, cookie } = await ida(A1);
+    vi.setSystemTime(Date.now() + depois);
+    // Repetida: o cookie do pedido já saiu do navegador. Vencida: ele vem, fora do prazo.
+    const r = await voltar(volta(state), { ...A1, cookie: depois ? cookie : undefined });
+    const destino = new URL(r.headers.get("Location") ?? "", "https://frilabr.com");
+    const pagina = await tela(await naConta(argumentos(`/conta${destino.search}`, A1)));
+    expect(pagina).toContain(t.voltaDaApple.nao_confirmada);
+    expect(pagina).not.toMatch(/não foi excluída/i);
   });
 
   /**
