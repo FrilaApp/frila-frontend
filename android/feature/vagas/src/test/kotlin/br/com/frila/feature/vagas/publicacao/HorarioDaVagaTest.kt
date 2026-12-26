@@ -1,11 +1,15 @@
 package br.com.frila.feature.vagas.publicacao
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import br.com.frila.core.dominio.modelo.Dinheiro
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -85,5 +89,28 @@ class HorarioDaVagaTest {
         val instante = Instant.parse("2026-11-10T21:30:00Z")
 
         assertEquals(Instant.parse("2026-11-12T21:30:00Z"), trocarData(instante, Instant.parse("2026-11-12T00:00:00Z").toEpochMilli(), utc))
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun `limite de 60 dias aceita o dia 60 e recusa o dia 61 no fuso de Brasilia`() {
+        // 2026-12-25 22:30 em Brasília (já é 2026-12-26 01:30 em UTC): hoje em Brasília ainda é 25/12/2026.
+        val agora = Instant.parse("2026-12-26T01:30:00Z")
+        // 2026-12-25 + 60 dias = 2027-02-23 (virada de ano incluída).
+        assertEquals(LocalDate.of(2027, 2, 23), dataMaximaInicioVaga(agora))
+
+        val inicioDia60 = Instant.parse("2027-02-24T02:59:00Z") // 2027-02-23 23:59 em Brasília
+        val inicioDia61 = Instant.parse("2027-02-24T03:00:00Z") // 2027-02-24 00:00 em Brasília
+        assertTrue(inicioDentroDoLimiteDeDias(inicioDia60, agora))
+        assertFalse(inicioDentroDoLimiteDeDias(inicioDia61, agora))
+
+        val selecionaveis = datasSelecionaveisInicioVaga(agora)
+        assertFalse(selecionaveis.isSelectableDate(Instant.parse("2026-12-24T00:00:00Z").toEpochMilli()))
+        assertTrue(selecionaveis.isSelectableDate(Instant.parse("2026-12-25T00:00:00Z").toEpochMilli()))
+        assertTrue(selecionaveis.isSelectableDate(Instant.parse("2027-02-23T00:00:00Z").toEpochMilli()))
+        assertFalse(selecionaveis.isSelectableDate(Instant.parse("2027-02-24T00:00:00Z").toEpochMilli()))
+        assertTrue(selecionaveis.isSelectableYear(2026))
+        assertTrue(selecionaveis.isSelectableYear(2027))
+        assertFalse(selecionaveis.isSelectableYear(2028))
     }
 }

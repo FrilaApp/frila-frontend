@@ -6,7 +6,7 @@ import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../ser
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerVagasPorChamada, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { detalheDaVaga, lerPainelDaVaga, podeCancelarVaga, podePararDeProcurar } from "../../servidor/contratante/painel";
-import { ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
+import { dataInicioDentroDoLimite, dataMaximaInicioVaga, dataNoDf, ehUuid, horarioEmUtc } from "../../servidor/contratante/publicar-vaga";
 import { cancelarVaga, chaveDaCopia, pararDeProcurar, republicarRestantes, republicarVaga } from "../../servidor/contratante/vagas";
 import { apiDoUsuario, pararDeProcurarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -61,6 +61,8 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     podeParar: pararDeProcurarLigado() && podePararDeProcurar(vaga),
     // Uma chave por formulário de republicação: o reenvio devolve a mesma vaga nova.
     chaves: { repetir: crypto.randomUUID(), restantes: crypto.randomUUID(), publicar: crypto.randomUUID() },
+    dataMinima: dataNoDf(agora),
+    dataMaxima: dataMaximaInicioVaga(agora),
   } as const;
 }
 
@@ -114,6 +116,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
       const quando = [campo("dia"), campo("inicio"), campo("fim")] as const;
       const horario = horarioEmUtc(...quando);
       if (!horario) return { erro: ta.erros.dia, onde: "repetir", chave };
+      if (!dataInicioDentroDoLimite(quando[0])) return { erro: textos.contratante.publicar.erros.diaAlemDoLimite, onde: "repetir", chave };
       resultado = await republicarVaga(api, { vaga_id: vaga, ...horario, chave: await chaveDaCopia(chave, ...quando) });
     } else {
       resultado = await republicarRestantes(api, vaga, chave);
@@ -399,13 +402,13 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
           {ta.repetirTitulo}
         </h2>
         <p className="text-tinta-suave">{ta.repetirAjuda}</p>
-        <Form method="post" className="flex flex-col gap-3">
+        <Form method="post" className="flex flex-col gap-3" noValidate>
           <input type="hidden" name="intencao" value="repetir" />
           <input type="hidden" name="casa" value={casaId} />
           <input type="hidden" name="chave" value={chaveDe("repetir")} />
           <label className="flex flex-col gap-2 font-semibold">
             {textos.contratante.publicar.dia}
-            <input name="dia" type="date" required className={classeDoCampo} />
+            <input name="dia" type="date" min={loaderData.dataMinima} max={loaderData.dataMaxima} required className={classeDoCampo} />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-2 font-semibold">

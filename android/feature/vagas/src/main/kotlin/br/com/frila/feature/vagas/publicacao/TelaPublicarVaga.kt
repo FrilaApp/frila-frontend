@@ -246,6 +246,7 @@ fun ConteudoPublicarVaga(
                     textoDeConfirmar = TextosPublicarVaga.CONFIRMAR,
                     textoDeCancelar = TextosPublicarVaga.CANCELAR,
                     aoMudar = acoes.aoEditarInicio,
+                    agoraParaLimiteDeDias = estado.agora,
                 )
                 SeletorDeInstante(
                     titulo = TextosPublicarVaga.FIM,

@@ -786,4 +786,51 @@ class EscalaDeEventoViewModelTest {
         assertEquals("ev1", depois.estado.value.publicada?.eventoId)
         assertNull(guarda.obter("e1"))
     }
+
+    @Test
+    fun `escala aceita dia 60 no evento e nos itens e recusa dia 61 no evento ou em qualquer item`() = runBlocking {
+        // base = 2026-11-10 12:00 em Brasília -> dia 60 = 2027-01-09, dia 61 = 2027-01-10.
+        val dia60 = LocalDate.of(2027, 1, 9)
+        val dia61 = LocalDate.of(2027, 1, 10)
+
+        // 1) Dia 60 no evento e nos dois itens (item 0 terminando no dia 61): aceita e publica.
+        val redeOk = redeOk()
+        val vmOk = viewModelCom(redeOk)
+        vmOk.preencher()
+        vmOk.editarData(dia60)
+        val id0 = vmOk.estado.value.itens[0].id
+        vmOk.editarInicio(id0, Instant.parse("2027-01-10T01:00:00Z")) // 2027-01-09 22:00 em Brasília
+        vmOk.editarFim(id0, Instant.parse("2027-01-10T07:00:00Z")) // 2027-01-10 04:00 em Brasília
+        vmOk.publicar().join()
+        assertEquals(1, redeOk.publicacoes.size)
+        assertNotNull(vmOk.estado.value.publicada)
+
+        // 2) Data do evento no dia 61 (com itens no dia 60): recusa sem chamar o servidor.
+        val redeEv = redeOk()
+        val vmEv = viewModelCom(redeEv)
+        vmEv.preencher()
+        vmEv.editarData(dia61)
+        vmEv.estado.value.itens.forEach { item ->
+            vmEv.editarInicio(item.id, Instant.parse("2027-01-09T21:00:00Z")) // dia 60 18:00 em Brasília
+        }
+        vmEv.publicar().join()
+        assertTrue(redeEv.publicacoes.isEmpty())
+        assertEquals("Escolha uma data em até 60 dias.", vmEv.estado.value.errosDoEvento[CampoDoEvento.DATA])
+
+        // 3) Evento no dia 60, segundo item com início no dia 61: recusa o segundo item sem chamar o servidor.
+        val redeItem = redeOk()
+        val vmItem = viewModelCom(redeItem)
+        vmItem.preencher()
+        vmItem.editarData(dia60)
+        val id1 = vmItem.estado.value.itens[1].id
+        vmItem.editarInicio(id1, Instant.parse("2027-01-10T03:00:00Z")) // dia 61 00:00 em Brasília
+        vmItem.publicar().join()
+        assertTrue(redeItem.publicacoes.isEmpty())
+        assertNull(vmItem.estado.value.errosDoEvento[CampoDoEvento.DATA])
+        assertNull(vmItem.estado.value.errosDosItens[vmItem.estado.value.itens[0].id])
+        assertEquals(
+            "Escolha uma data em até 60 dias.",
+            vmItem.estado.value.errosDosItens[id1]?.get(CampoDoItem.INICIO),
+        )
+    }
 }

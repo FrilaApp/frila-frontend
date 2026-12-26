@@ -11,6 +11,8 @@ import br.com.frila.core.rede.FilaDeAcoes
 import br.com.frila.core.rede.RepublicarVagaDto
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaPublicadaDto
+import br.com.frila.feature.vagas.publicacao.TextosPublicarVaga
+import br.com.frila.feature.vagas.publicacao.inicioDentroDoLimiteDeDias
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -38,6 +40,7 @@ data class EstadoRepublicarVaga(
     val mensagemErro: String? = null,
     /** A vaga nova, quando a republicação deu certo. */
     val vagaPublicadaId: String? = null,
+    val agora: Instant = Instant.now(),
 ) {
     val podeConfirmar: Boolean get() = !enviando && !naFila && !enviadaPelaFila && vagaPublicadaId == null
     val podeMudarHorario: Boolean get() = podeConfirmar && !camposBloqueados
@@ -128,16 +131,24 @@ class RepublicarVagaViewModel(
     }
 
     private fun estadoInicial(duracao: Duration): EstadoRepublicarVaga {
+        val agora = relogio()
         val antecedencia = if (selecao) ANTECEDENCIA_SUGERIDA_SELECAO else ANTECEDENCIA_SUGERIDA_URGENCIA
-        val inicio = relogio().plus(antecedencia).truncatedTo(ChronoUnit.MINUTES)
-        return EstadoRepublicarVaga(inicio = inicio, fim = inicio.plus(duracao))
+        val inicio = agora.plus(antecedencia).truncatedTo(ChronoUnit.MINUTES)
+        return EstadoRepublicarVaga(inicio = inicio, fim = inicio.plus(duracao), agora = agora)
     }
 
     /** Mudar o início leva o término junto, mantendo a duração. */
     fun mudarInicio(novo: Instant) = _estado.update {
         if (!it.podeMudarHorario) return@update it
         val duracao = Duration.between(it.inicio, it.fim)
-        it.copy(inicio = novo, fim = if (duracao > Duration.ZERO) novo.plus(duracao) else it.fim, erroInicio = null, erroFim = null, mensagemErro = null)
+        it.copy(
+            inicio = novo,
+            fim = if (duracao > Duration.ZERO) novo.plus(duracao) else it.fim,
+            erroInicio = null,
+            erroFim = null,
+            mensagemErro = null,
+            agora = relogio(),
+        )
     }
 
     fun mudarFim(novo: Instant) = _estado.update {
@@ -150,15 +161,21 @@ class RepublicarVagaViewModel(
         val agora = relogio()
         var erroInicio: String? = null
         var erroFim: String? = null
-        if (!atual.inicio.isAfter(agora)) erroInicio = TextosRepublicarVaga.INICIO_NO_PASSADO
+        if (!atual.inicio.isAfter(agora)) {
+            erroInicio = TextosRepublicarVaga.INICIO_NO_PASSADO
+        } else if (!inicioDentroDoLimiteDeDias(atual.inicio, agora)) {
+            erroInicio = TextosPublicarVaga.HORARIO_INICIO_LIMITE_DIAS_CAMPO
+        }
         val duracao = Duration.between(atual.inicio, atual.fim)
         when {
             duracao <= Duration.ZERO -> erroFim = TextosRepublicarVaga.FIM_ANTES_DO_INICIO
             duracao < DURACAO_MINIMA -> erroFim = TextosRepublicarVaga.TURNO_CURTO
             duracao > DURACAO_MAXIMA -> erroFim = TextosRepublicarVaga.TURNO_LONGO
         }
-        if (selecao && !atual.inicio.isAfter(agora.plus(ANTECEDENCIA_MINIMA_SELECAO))) erroInicio = TextosRepublicarVaga.SELECAO_SEM_ANTECEDENCIA
-        _estado.update { it.copy(erroInicio = erroInicio, erroFim = erroFim) }
+        if (erroInicio == null && selecao && !atual.inicio.isAfter(agora.plus(ANTECEDENCIA_MINIMA_SELECAO))) {
+            erroInicio = TextosRepublicarVaga.SELECAO_SEM_ANTECEDENCIA
+        }
+        _estado.update { it.copy(erroInicio = erroInicio, erroFim = erroFim, agora = agora) }
         return erroInicio == null && erroFim == null
     }
 

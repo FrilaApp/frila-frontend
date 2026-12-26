@@ -16,6 +16,7 @@ import DenunciarACasa, { action as enviarDenuncia } from "../app/rotas/profissio
 import Perfil, { action as agirNoPerfil } from "../app/rotas/profissional/perfil";
 import TurnoDoProfissional, { action as agirNoTurno } from "../app/rotas/profissional/turno";
 import PublicarEscala, { action as agirNaEscala } from "../app/rotas/contratante/publicar-escala";
+import { dataNoDf } from "../app/servidor/contratante/publicar-vaga";
 import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "../app/textos/texto-recusado";
 import { CASA, GARCOM, ok, recusa } from "./contratante-apoio";
 import { criarJanela, No } from "./dom-minimo";
@@ -112,7 +113,7 @@ describe("PR 2 (a): frase única, preservação no campo, foco e turno", () => {
     api.GET.mockResolvedValueOnce(ok({ id: CASA, nome: "Bar", endereco: "Rua 1", regiao_administrativa: "Plano Piloto", ponto: { latitude: -15.8, longitude: -47.9 }, cnpj: null, tipo: "bar", telefone: "61" }));
     api.POST.mockResolvedValueOnce(recusa(422, "campo_invalido", "traje"));
     const acao = await publicarVaga(args("/painel/publicar", {
-      casa: CASA, chave: CHAVE, funcao_id: GARCOM, dia: "2099-12-20", inicio: "18:00", fim: "23:00",
+      casa: CASA, chave: CHAVE, funcao_id: GARCOM, dia: dataNoDf(), inicio: "18:00", fim: "23:00",
       valor: "180", posicoes: "1", modo: "urgencia", responsavel_local: "Ana", traje: "Camisa + zap 9999", observacoes: "Obs ok",
     }));
     expect(acao.erros).toEqual({ traje: TEXTO_RECUSADO_PUBLICAR });
@@ -309,12 +310,13 @@ describe("PR 2 (a): frase única, preservação no campo, foco e turno", () => {
   });
 
   it("publicar escala (/painel/escala): nome do evento (3-100 usa 'publicado', tamanho errado mantém tamanho) e traje/observações/responsável das vagas mantêm valor e focam no campo", async () => {
+    const hoje = dataNoDf();
     const baseEscala = {
-      casa: CASA, chave: CHAVE, itens: "2", nome: "Evento Pix 6199", data: "2099-12-20", intencao: "publicar",
-      "vagas.0.funcao_id": GARCOM, "vagas.0.dia": "2099-12-20", "vagas.0.inicio": "18:00", "vagas.0.fim": "23:00",
+      casa: CASA, chave: CHAVE, itens: "2", nome: "Evento Pix 6199", data: hoje, intencao: "publicar",
+      "vagas.0.funcao_id": GARCOM, "vagas.0.dia": hoje, "vagas.0.inicio": "18:00", "vagas.0.fim": "23:00",
       "vagas.0.valor": "180", "vagas.0.posicoes": "1", "vagas.0.modo": "urgencia", "vagas.0.responsavel_local": "Ana",
       "vagas.0.traje": "Zap 9999", "vagas.0.observacoes": "Pix 11999",
-      "vagas.1.funcao_id": GARCOM, "vagas.1.dia": "2099-12-20", "vagas.1.inicio": "18:00", "vagas.1.fim": "23:00",
+      "vagas.1.funcao_id": GARCOM, "vagas.1.dia": hoje, "vagas.1.inicio": "18:00", "vagas.1.fim": "23:00",
       "vagas.1.valor": "180", "vagas.1.posicoes": "1", "vagas.1.modo": "urgencia", "vagas.1.responsavel_local": "Fale 61999",
       "vagas.1.traje": "Social", "vagas.1.observacoes": "Ok",
     };

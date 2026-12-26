@@ -6,6 +6,8 @@ import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import {
   type CampoDaVaga,
+  dataMaximaInicioVaga,
+  dataNoDf,
   ehUuid,
   lerFormularioDaVaga,
   montarNovaVaga,
@@ -50,6 +52,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     ...(paraComparar.length > 0 ? { paraComparar } : {}),
     // Uma chave por formulário: reenviar (clique duplo, rede que caiu) devolve a mesma vaga, sem criar outra.
     chave: crypto.randomUUID(),
+    dataMinima: dataNoDf(),
+    dataMaxima: dataMaximaInicioVaga(),
   };
 }
 
@@ -63,11 +67,12 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const volta = (erros: Erros): Retorno => ({ erros, valores, chave });
 
   if (!ehUuid(casaId) || !ehUuid(chave)) return volta({ geral: t.erros.formularioVelho });
-  const lido = lerFormularioDaVaga(valores);
+  const lido = lerFormularioDaVaga(valores, { limitarDataInicioEm: new Date() });
   if (!lido.ok) {
     const erros: Erros = {};
     for (const [campo, problema] of Object.entries(lido.erros) as Array<[CampoDaVaga, string]>) {
-      erros[campo] = campo === "dia" && problema === "obrigatorio" ? t.erros.dia : t.erros[campo];
+      if (campo === "dia" && problema === "alem_do_limite") erros[campo] = t.erros.diaAlemDoLimite;
+      else erros[campo] = campo === "dia" && problema === "obrigatorio" ? t.erros.dia : t.erros[campo];
     }
     return volta(erros);
   }
@@ -198,7 +203,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
           <p id="ajuda-horario" className="text-sm text-tinta-suave">
             {t.ajudaDoHorario}
           </p>
-          <input name="dia" type="date" aria-label={t.dia} required defaultValue={valores.dia} className={classeDoCampo} {...sobre(erros, "dia")} />
+          <input name="dia" type="date" min={loaderData.dataMinima} max={loaderData.dataMaxima} aria-label={t.dia} required defaultValue={valores.dia} className={classeDoCampo} {...sobre(erros, "dia")} />
           <Aviso id="erro-dia" texto={erros.dia} />
           <div className="grid grid-cols-2 gap-3">
             <label className={classeDoRotulo}>

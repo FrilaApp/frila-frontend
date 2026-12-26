@@ -498,6 +498,7 @@ public struct TelaRepublicarVaga: View {
                 selection: data,
                 displayedComponents: [.date, .hourAndMinute]
             )
+            .environment(\.locale, FormatadorFrila.locale)
             .tint(FrilaCor.texto)
             .accessibilityIdentifier(campoID)
         }
@@ -536,11 +537,13 @@ public struct TelaRepublicarVaga: View {
                 DatePicker(titulo, selection: data, displayedComponents: .date)
                     .labelsHidden()
                     .datePickerStyle(.wheel)
+                    .environment(\.locale, FormatadorFrila.locale)
                     .environment(\.timeZone, FormatadorFrila.fuso)
                     .accessibilityIdentifier("republicar-seletor-data")
                 DatePicker(titulo, selection: data, displayedComponents: .hourAndMinute)
                     .labelsHidden()
                     .datePickerStyle(.wheel)
+                    .environment(\.locale, FormatadorFrila.locale)
                     .environment(\.timeZone, FormatadorFrila.fuso)
                     .accessibilityIdentifier("republicar-seletor-hora")
                 Spacer(minLength: 0)
