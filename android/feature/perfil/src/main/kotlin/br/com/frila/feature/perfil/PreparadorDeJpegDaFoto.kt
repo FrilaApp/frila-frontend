@@ -7,6 +7,7 @@ import android.net.Uri
 import java.io.ByteArrayOutputStream
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -117,9 +118,36 @@ object GeometriaDoRecorte {
 object PreparadorDeJpegDaFoto {
     const val LADO_MAXIMO_PX = 1600
     const val TAMANHO_MAXIMO_BYTES = 5 * 1024 * 1024
+    const val BYTES_POR_PIXEL_SOFTWARE = 4L
+
+    /** Orçamento máximo de memória para o bitmap decodificado em software (ARGB_8888, 4 B/px): 32 MiB (~8,39 MP). */
+    const val ORCAMENTO_MAXIMO_BYTES_DECODIFICACAO = 32L * 1024L * 1024L
+    const val ORCAMENTO_MAXIMO_PIXELS_DECODIFICACAO =
+        ORCAMENTO_MAXIMO_BYTES_DECODIFICACAO / BYTES_POR_PIXEL_SOFTWARE
     val QUALIDADES = listOf(90, 80, 70, 60, 50, 40)
 
-    data class Medidas(val largura: Int, val altura: Int)
+    data class Medidas(val largura: Int, val altura: Int) {
+        val pixels: Long get() = largura.toLong() * altura.toLong()
+        val bytesEstimadosSoftware: Long get() = pixels * BYTES_POR_PIXEL_SOFTWARE
+    }
+
+    /**
+     * Falha recuperável ao decodificar/processar a foto por falta de memória.
+     * Convertida apenas de [OutOfMemoryError] em [executarComLimiteDeMemoria] para que o ViewModel trate como falha recuperável sem engolir `Error` genérico.
+     */
+    class MemoriaInsuficienteParaFotoException(causa: OutOfMemoryError) :
+        IllegalStateException("memória insuficiente para preparar a foto", causa)
+
+    /**
+     * Executa [bloco] convertendo apenas [OutOfMemoryError] em [MemoriaInsuficienteParaFotoException].
+     * Qualquer outro [Error] da JVM continua propagando sem ser capturado.
+     */
+    inline fun <T> executarComLimiteDeMemoria(bloco: () -> T): T =
+        try {
+            bloco()
+        } catch (erro: OutOfMemoryError) {
+            throw MemoriaInsuficienteParaFotoException(erro)
+        }
 
     /** Reduz mantendo a proporção até o lado maior caber em [ladoMaximo]; nunca amplia e nunca devolve zero. */
     fun medidasFinais(largura: Int, altura: Int, ladoMaximo: Int = LADO_MAXIMO_PX): Medidas {
@@ -127,6 +155,40 @@ object PreparadorDeJpegDaFoto {
         if (maior <= ladoMaximo) return Medidas(largura, altura)
         val escala = ladoMaximo.toDouble() / maior
         return Medidas((largura * escala).roundToInt().coerceAtLeast(1), (altura * escala).roundToInt().coerceAtLeast(1))
+    }
+
+    /**
+     * Calcula as dimensões alvo para decodificar a foto antes do recorte quadrado [recorte]:
+     * preserva resolução suficiente para que o recorte chegue a [ladoAlvoDoRecorte] px quando couber,
+     * mas nunca amplia a imagem original e nunca ultrapassa [orcamentoPixels] (32 MiB em ARGB_8888 por padrão).
+     */
+    fun medidasDeLeitura(
+        largura: Int,
+        altura: Int,
+        recorte: RecorteQuadradoDaFoto = RecorteQuadradoDaFoto.CENTRALIZADO,
+        ladoAlvoDoRecorte: Int = LADO_MAXIMO_PX,
+        orcamentoPixels: Long = ORCAMENTO_MAXIMO_PIXELS_DECODIFICACAO,
+    ): Medidas? {
+        if (largura <= 0 || altura <= 0 || ladoAlvoDoRecorte <= 0 || orcamentoPixels <= 0L) return null
+        val menorLado = minOf(largura, altura).toDouble()
+        val escalaDesejada = minOf(1.0, (ladoAlvoDoRecorte * recorte.zoomLimitado) / menorLado)
+        val pixelsOriginais = largura.toLong() * altura.toLong()
+        val escalaPeloOrcamento = if (pixelsOriginais <= orcamentoPixels) {
+            1.0
+        } else {
+            sqrt(orcamentoPixels.toDouble() / pixelsOriginais.toDouble())
+        }
+        val escala = minOf(escalaDesejada, escalaPeloOrcamento)
+        var larguraAlvo = floor(largura * escala).toInt().coerceIn(1, largura)
+        var alturaAlvo = floor(altura * escala).toInt().coerceIn(1, altura)
+        if (larguraAlvo.toLong() * alturaAlvo.toLong() > orcamentoPixels) {
+            if (larguraAlvo >= alturaAlvo) {
+                larguraAlvo = (orcamentoPixels / alturaAlvo).coerceIn(1L, largura.toLong()).toInt()
+            } else {
+                alturaAlvo = (orcamentoPixels / larguraAlvo).coerceIn(1L, altura.toLong()).toInt()
+            }
+        }
+        return Medidas(largura = larguraAlvo, altura = alturaAlvo)
     }
 
     /** A primeira qualidade (da maior para a menor) em que [comprimir] cabe em [limite] bytes, ou `null` se nenhuma couber. */
@@ -150,39 +212,48 @@ class PreparadorDeJpegDoAparelho(private val contexto: Context) {
         referencia: String,
         recorte: RecorteQuadradoDaFoto = RecorteQuadradoDaFoto.CENTRALIZADO,
     ): ByteArray = withContext(Dispatchers.IO) {
-        val origem = ImageDecoder.createSource(contexto.contentResolver, Uri.parse(referencia))
-        val lida = ImageDecoder.decodeBitmap(origem) { decoder, info, _ ->
-            // Se houver zoom > 1, preserva resolução suficiente para o recorte não perder nitidez antes de reduzir a 1600 px.
-            val tetoLeitura = (PreparadorDeJpegDaFoto.LADO_MAXIMO_PX * recorte.zoomLimitado).roundToInt()
-                .coerceAtMost(maxOf(info.size.width, info.size.height))
-                .coerceAtLeast(PreparadorDeJpegDaFoto.LADO_MAXIMO_PX)
-            val medidas = PreparadorDeJpegDaFoto.medidasFinais(info.size.width, info.size.height, ladoMaximo = tetoLeitura)
-            decoder.setTargetSize(medidas.largura, medidas.altura)
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }
-        val recortada = try {
-            val rect = recorte.retangulo(lida.width, lida.height) ?: error("imagem sem área")
-            if (rect.x == 0 && rect.y == 0 && rect.lado == lida.width && rect.lado == lida.height) {
-                lida
-            } else {
-                Bitmap.createBitmap(lida, rect.x, rect.y, rect.lado, rect.lado).also { if (it !== lida) lida.recycle() }
+        PreparadorDeJpegDaFoto.executarComLimiteDeMemoria {
+            val origem = ImageDecoder.createSource(contexto.contentResolver, Uri.parse(referencia))
+            val lida = ImageDecoder.decodeBitmap(origem) { decoder, info, _ ->
+                val medidas = PreparadorDeJpegDaFoto.medidasDeLeitura(
+                    largura = info.size.width,
+                    altura = info.size.height,
+                    recorte = recorte,
+                ) ?: error("imagem sem área")
+                decoder.setTargetSize(medidas.largura, medidas.altura)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
-        } catch (erro: Throwable) {
-            lida.recycle()
-            throw erro
-        }
-        val medidas = PreparadorDeJpegDaFoto.medidasFinais(recortada.width, recortada.height)
-        val bitmap = if (medidas.largura != recortada.width || medidas.altura != recortada.height) {
-            Bitmap.createScaledBitmap(recortada, medidas.largura, medidas.altura, true).also { if (it !== recortada) recortada.recycle() }
-        } else {
-            recortada
-        }
-        try {
-            PreparadorDeJpegDaFoto.comprimirAteCaber { qualidade ->
-                ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, qualidade, it) }.toByteArray()
-            } ?: error("foto grande demais")
-        } finally {
-            bitmap.recycle()
+            val recortada = try {
+                val rect = recorte.retangulo(lida.width, lida.height) ?: error("imagem sem área")
+                if (rect.x == 0 && rect.y == 0 && rect.lado == lida.width && rect.lado == lida.height) {
+                    lida
+                } else {
+                    Bitmap.createBitmap(lida, rect.x, rect.y, rect.lado, rect.lado).also { if (it !== lida) lida.recycle() }
+                }
+            } catch (erro: Throwable) {
+                lida.recycle()
+                throw erro
+            }
+            val bitmap = try {
+                val medidas = PreparadorDeJpegDaFoto.medidasFinais(recortada.width, recortada.height)
+                if (medidas.largura != recortada.width || medidas.altura != recortada.height) {
+                    Bitmap.createScaledBitmap(recortada, medidas.largura, medidas.altura, true).also {
+                        if (it !== recortada) recortada.recycle()
+                    }
+                } else {
+                    recortada
+                }
+            } catch (erro: Throwable) {
+                recortada.recycle()
+                throw erro
+            }
+            try {
+                PreparadorDeJpegDaFoto.comprimirAteCaber { qualidade ->
+                    ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, qualidade, it) }.toByteArray()
+                } ?: error("foto grande demais")
+            } finally {
+                bitmap.recycle()
+            }
         }
     }
 }

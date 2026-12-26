@@ -2,7 +2,11 @@ package br.com.frila.feature.perfil
 
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /** L1-3b: o JPEG que sobe tem o lado maior até 1600 px e até 5 MB (contrato 0.2.54). A leitura e a orientação do Android são provadas no aparelho. */
@@ -155,5 +159,63 @@ class PreparadorDeJpegDaFotoTest {
         assertEquals(150.0, limRetrato.maxY, 0.001)
         val recRetrato = GeometriaDoRecorte.recorteDeDeslocamento(999.0, -999.0, 1000, 2000, ladoQuadro, zoom = 1.0)
         assertEquals(RecorteQuadradoDaFoto.Retangulo(x = 0, y = 1000, lado = 1000), recRetrato.retangulo(1000, 2000))
+    }
+
+    // ---- Orçamento de memória na decodificação e tratamento recuperável de OOM ----
+
+    @Test
+    fun `entrada grande com zoom alto respeita orcamento de pixels e bytes sem estourar memoria`() {
+        val recorteZoomAlto = RecorteQuadradoDaFoto(zoom = 8.0, deslocamentoX = 0.5, deslocamentoY = -0.5)
+        val medidas = PreparadorDeJpegDaFoto.medidasDeLeitura(
+            largura = 16_320,
+            altura = 12_240,
+            recorte = recorteZoomAlto,
+        )
+        assertNotNull(medidas)
+        medidas!!
+        assertTrue(medidas.pixels <= PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_PIXELS_DECODIFICACAO)
+        assertTrue(medidas.bytesEstimadosSoftware <= PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_BYTES_DECODIFICACAO)
+        assertTrue(medidas.largura < 12_800 && medidas.altura < 9_600)
+        // Mesmo com o teto aplicado, o recorte quadrado continua válido e com área positiva.
+        val rect = recorteZoomAlto.retangulo(medidas.largura, medidas.altura)
+        assertNotNull(rect)
+        assertTrue(rect!!.lado >= 200)
+    }
+
+    @Test
+    fun `medidasDeLeitura preserva 1600 px no recorte em zoom 1, nunca amplia e limita proporcao extrema`() {
+        // 16320x12240 em zoom 1 precisa de lado menor 1600 -> 2133x1600 (~13 MiB), abaixo do orçamento de 32 MiB
+        val zoomUm = PreparadorDeJpegDaFoto.medidasDeLeitura(16_320, 12_240, RecorteQuadradoDaFoto.CENTRALIZADO)
+        assertEquals(PreparadorDeJpegDaFoto.Medidas(2133, 1600), zoomUm)
+        assertEquals(1600, RecorteQuadradoDaFoto.CENTRALIZADO.retangulo(zoomUm!!.largura, zoomUm.altura)!!.lado)
+
+        // Foto pequena nunca é ampliada mesmo com zoom alto
+        val pequena = PreparadorDeJpegDaFoto.medidasDeLeitura(800, 600, RecorteQuadradoDaFoto(zoom = 8.0))
+        assertEquals(PreparadorDeJpegDaFoto.Medidas(800, 600), pequena)
+
+        // Proporção extrema (20_000_000 x 2) nunca ultrapassa o orçamento mesmo após piso de 1 px na altura
+        val panoramica = PreparadorDeJpegDaFoto.medidasDeLeitura(20_000_000, 2, RecorteQuadradoDaFoto(zoom = 8.0))
+        assertNotNull(panoramica)
+        assertTrue(panoramica!!.pixels <= PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_PIXELS_DECODIFICACAO)
+
+        // Dimensões inválidas devolvem nulo
+        assertNull(PreparadorDeJpegDaFoto.medidasDeLeitura(0, 100))
+        assertNull(PreparadorDeJpegDaFoto.medidasDeLeitura(100, -5))
+    }
+
+    @Test
+    fun `executarComLimiteDeMemoria converte apenas OutOfMemoryError em excecao recuperavel e nao captura Error generico`() {
+        val oom = OutOfMemoryError("bitmap grande")
+        val convertida = assertThrows(PreparadorDeJpegDaFoto.MemoriaInsuficienteParaFotoException::class.java) {
+            PreparadorDeJpegDaFoto.executarComLimiteDeMemoria { throw oom }
+        }
+        assertSame(oom, convertida.cause)
+
+        // Outro Error da JVM NÃO é capturado nem convertido
+        val outroErro = AssertionError("erro fatal de teste")
+        val propagado = assertThrows(AssertionError::class.java) {
+            PreparadorDeJpegDaFoto.executarComLimiteDeMemoria { throw outroErro }
+        }
+        assertSame(outroErro, propagado)
     }
 }

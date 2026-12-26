@@ -608,4 +608,27 @@ class FotoDePerfilViewModelTest {
         onCleared.invoke(vm)
         assertEquals(false, tempCleared.exists())
     }
+
+    @Test
+    fun `falha recuperavel de memoria no preparo mostra erro, limpa temporario e permite escolher outra`() = runBlocking {
+        val temp = kotlin.io.path.createTempFile("camera-oom-", ".jpg").toFile()
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            prepararJpegComRecorte = { _, _ ->
+                PreparadorDeJpegDaFoto.executarComLimiteDeMemoria {
+                    throw OutOfMemoryError("simulado no preparo")
+                }
+            },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        vm.selecionarParaRecorte("content://camera/oom", aoEncerrarReferencia = { temp.delete() })
+        vm.confirmarRecorte(RecorteQuadradoDaFoto(zoom = 8.0))
+
+        assertEquals(EtapaDaFoto.Falhou(TextosDaFotoDePerfil.ERRO_IMAGEM_INVALIDA), vm.etapa.value)
+        assertEquals(false, temp.exists())
+        vm.escolherOutra()
+        assertEquals(EtapaDaFoto.Parada, vm.etapa.value)
+    }
 }
