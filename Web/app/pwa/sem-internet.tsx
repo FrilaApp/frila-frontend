@@ -10,7 +10,7 @@
  * - A rota com `semDadosAntigos` é a exceção: nela, o que o servidor mandou antes não volta, nem a página nem a resposta.
  */
 import { type ContextType, useContext, useEffect, useState } from "react";
-import { createPath, data, type DataStrategyResult, UNSAFE_DataRouterContext, useLocation } from "react-router";
+import { createPath, data, type DataStrategyResult, isRouteErrorResponse, UNSAFE_DataRouterContext, useLocation } from "react-router";
 
 import { textos } from "../textos/pt-BR";
 
@@ -30,6 +30,14 @@ let devolucao: Resultados | null = null;
 export function ehQuedaDaRede(resultado: unknown): boolean {
   const erro = resultado !== null && typeof resultado === "object" && "data" in resultado ? resultado.data : resultado;
   return erro instanceof TypeError && /failed to fetch|load failed|networkerror|network connection|network error/i.test(erro.message);
+}
+
+/**
+ * 5xx que não veio do app (a borda, o caminho): sem o cabeçalho do app, o React Router lança a resposta com o corpo em
+ * texto. Num envio, não se sabe se o pedido chegou: a tela fica, como na queda da rede.
+ */
+export function ehRespostaDeFora(resultado: unknown): boolean {
+  return isRouteErrorResponse(resultado) && resultado.status >= 500 && typeof resultado.data === "string";
 }
 
 /** 503: o React Router não relê a página depois de um envio que falhou. */
@@ -61,20 +69,22 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
   const resultados = await next();
   if (!tela || request.signal.aborted) return resultados;
   const { roteador, avisar } = tela;
-  const rotas = Object.keys(resultados).filter((id) => resultados[id]?.type === "error" && ehQuedaDaRede(resultados[id].result));
+  const rotas = Object.keys(resultados).filter((id) => resultados[id]?.type === "error" && (ehQuedaDaRede(resultados[id].result) || ehRespostaDeFora(resultados[id].result)));
   const [rota] = rotas;
   if (rota === undefined) {
     if (envio) avisar(null);
     return resultados;
   }
   const { navigation, location, loaderData, actionData } = roteador.state;
+  // A faixa não culpa a internet da pessoa quando quem respondeu mal foi o caminho até o app.
+  const deFora = ehRespostaDeFora(resultados[rota]?.result);
   const mesmaPagina = navigation.state === "idle" || navigation.location.pathname === location.pathname;
 
   if (!envio) {
     // Só a releitura depois de um envio. Abrir outra página sem internet segue para a tela de erro.
     const releitura = navigation.state === "idle" || (navigation.formMethod !== undefined && navigation.formMethod !== "GET");
     if (!releitura || !mesmaPagina || rotas.some((id) => loaderData[id] === undefined)) return resultados;
-    avisar("releitura");
+    avisar(deFora ? "releitura_sem_resposta" : "releitura");
     const noLugar = (id: string) => {
       const semDadosAntigos = alcaDe(roteador, id)?.semDadosAntigos;
       return semDadosAntigos ? semDadosAntigos(loaderData[id]) : loaderData[id];
@@ -82,7 +92,7 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
     return { ...resultados, ...Object.fromEntries(rotas.map((id) => [id, { type: "data" as const, result: noLugar(id) }])) };
   }
 
-  avisar("rede_caiu");
+  avisar(deFora ? "sem_resposta" : "rede_caiu");
   // Envio por fetcher: não é navegação, e a tela trata a falta de resposta.
   if (navigation.state !== "submitting") return semResposta(rota, undefined);
   if (mesmaPagina) {
