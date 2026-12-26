@@ -315,23 +315,37 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
   return null;
 }
 
+/** O que o envio deixou dito quando não há caso para mostrar junto. */
+export function avisoSemOCaso(envio: EnvioDoCaso): { titulo: string; corpo: string; saida?: ReactNode } | null {
+  // Quem disse que conhece fica só com a dúvida do passar: nenhuma outra frase fala de um caso que a tela não mostra.
+  if (envio.resposta?.conheco) return { ...t.passarDuvida, saida: naFila };
+  const erro = envio.caiu ? undefined : envio.resposta?.erro;
+  // Estas falam do que "a tela já mostra": sem o caso, não valem.
+  if (erro === "caso_mudou") return null;
+  if (erro === "nao_mostrou") return t.naoMostrou;
+  if (erro === "mostrar_sem_resposta") return { titulo: textosDaArea.caiu.titulo, corpo: t.mostrarDuvida };
+  return aviso(null, envio);
+}
+
 /** A hora em que o caso voltaria para a fila, se ficasse parado, na última vez em que esteve com a pessoa. */
 type Volta = { em: string; as: string };
 
 /** O que sobra quando o caso não é mais da pessoa: quem está com ele, sem relato nem nome. */
-function Perdido({ caso, volta }: { caso: CasoNaTela | null; volta: Volta | null }) {
+function Perdido({ caso, volta, talvezPassou }: { caso: CasoNaTela | null; volta: Volta | null; talvezPassou: boolean }) {
   const tomado = caso?.situacao === "antes" && caso.assumidoPor ? caso : null;
   const nome = tomado?.assumidoPor ?? "";
   const hora = tomado?.desde ?? "";
-  // Pego depois da hora da volta: ele ficou parado, e não foi a última hora que o tirou.
-  const parado = tomado && volta && tomado.assumidoEm && Date.parse(tomado.assumidoEm) >= Date.parse(volta.em);
+  // Pego depois da hora da volta: ele ficou parado, e não foi a última hora que o tirou. Se a pessoa pode tê-lo passado,
+  // não há essa prova.
+  const depoisDaVolta = tomado && volta && tomado.assumidoEm && Date.parse(tomado.assumidoEm) >= Date.parse(volta.em);
+  const parado = depoisDaVolta && !talvezPassou;
   return (
     <>
-      <ErroGeral titulo={parado || !tomado ? t.naoEsta : preencher(t.tomaram, { nome, hora })}>
+      <ErroGeral titulo={depoisDaVolta || !tomado ? t.naoEsta : preencher(t.tomaram, { nome, hora })}>
         {parado ? (
           <p>{preencher(t.voltouParado, { volta: volta.as, nome, hora })}</p>
         ) : (
-          <p>{!tomado ? t.naoEstaCorpo : tomado.ultimaHora ? `${t.tomaramNaUltimaHora} ${t.tomaramCorpo}` : t.tomaramCorpo}</p>
+          <p>{!tomado || depoisDaVolta ? t.naoEstaCorpo : tomado.ultimaHora ? `${t.tomaramNaUltimaHora} ${t.tomaramCorpo}` : t.tomaramCorpo}</p>
         )}
       </ErroGeral>
       <Voltar />
@@ -339,13 +353,16 @@ function Perdido({ caso, volta }: { caso: CasoNaTela | null; volta: Volta | null
   );
 }
 
-/** Por que o caso deixou de ser desenhado. Vale até a pessoa sair dele. */
+/**
+ * Por que o caso deixou de ser desenhado. A tela segue a resposta mais nova do servidor: o "perdido" se desfaz se ela
+ * diz que o caso é da pessoa outra vez. Os outros valem até ela sair dele.
+ */
 type Perda = "perdido" | "encerrado" | "precisa_codigo" | "termo_pendente";
 
 export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: EnvioDoCaso }) {
   const { pathname } = useLocation();
   const noAr = useNavigation().formData;
-  // Se este caso já esteve aberto aqui e deixou de estar, a pessoa o perdeu, e isso não se desfaz nesta tela.
+  // Se este caso já esteve aberto aqui e deixou de estar, a pessoa o perdeu.
   const tive = useRef(false);
   const volta = useRef<Volta | null>(null);
   if (caso?.situacao === "comigo") {
@@ -353,8 +370,17 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
     volta.current = { em: caso.voltaEm, as: caso.voltaAs };
   }
   const perda = useRef<Perda | null>(null);
+  const talvezPassou = useRef(false);
   const erro = envio.resposta?.erro;
-  if (erro === "nao_esta_com_voce" || (tive.current && caso !== null && caso.situacao !== "comigo")) perda.current ??= "perdido";
+  if (envio.resposta?.talvezPassou || (envio.caiu && envio.enviado === "passar")) talvezPassou.current = true;
+  if (caso?.situacao === "comigo") {
+    // Posse confirmada agora: o que se perdeu antes voltou, e o passar em dúvida não passou. No envio que caiu no
+    // navegador, o que está na tela é de antes e não confirma nada.
+    if (!envio.caiu) {
+      if (perda.current === "perdido") perda.current = null;
+      talvezPassou.current = false;
+    }
+  } else if (erro === "nao_esta_com_voce" || (tive.current && caso !== null)) perda.current ??= "perdido";
   if (erro === "encerrado" || erro === "precisa_codigo" || erro === "termo_pendente") perda.current = erro;
   // "Conheço uma das pessoas": o relato e os nomes saem no toque, com ou sem resposta do servidor.
   const [tocou, marcar] = useState(false);
@@ -386,9 +412,9 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
         </Caixa>
       </>
     );
-  if (perda.current === "perdido") return <Perdido caso={caso} volta={volta.current} />;
+  if (perda.current === "perdido") return <Perdido caso={caso} volta={volta.current} talvezPassou={talvezPassou.current} />;
   if (conhece.current) {
-    const caixa = aviso(caso, envio) ?? t.passarDuvida;
+    const caixa = t.passarDuvida;
     return (
       <>
         <Voltar />
@@ -406,10 +432,17 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
       </>
     );
   }
-  if (caso === null)
+  if (caso === null) {
+    const doEnvio = avisoSemOCaso(envio);
     return (
       <>
         <Voltar />
+        {doEnvio ? (
+          <ErroGeral titulo={doEnvio.titulo} focar={envio.resposta}>
+            <p>{doEnvio.corpo}</p>
+            {doEnvio.saida}
+          </ErroGeral>
+        ) : null}
         <ErroGeral titulo={t.naoAbriu.titulo}>
           <p>{t.naoAbriu.corpo}</p>
           <Link to={pathname} className={link}>
@@ -418,6 +451,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
         </ErroGeral>
       </>
     );
+  }
   if (caso.situacao === "indisponivel")
     return (
       <>

@@ -5,6 +5,7 @@
  * Tipos à mão até o espelho do contrato trazer a área.
  */
 import { semConclusao } from "../sem-resposta";
+import { casoUsavel } from "./caso-usavel";
 import type { AmbienteDoSupabase } from "../ambiente";
 
 export type Operacao = "entrada" | "codigo" | "codigo/confirmar" | "termo" | "sair" | "fila" | "caso" | "caso/assumir" | "caso/passar" | "caso/mostrar-quem-denunciou";
@@ -76,7 +77,7 @@ export async function chamarArea<Dados>(
       redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
-    const lido = (await resposta.json().catch(() => null)) as { code?: unknown; details?: unknown; caso?: { situacao?: unknown } } | null;
+    const lido = (await resposta.json().catch(() => null)) as { code?: unknown; details?: unknown; caso?: unknown } | null;
     if (semConclusao(resposta, lido, lido)) return { tipo: "sem_resposta" };
     if (resposta.ok) return { tipo: "ok", dados: lido as Dados };
     return {
@@ -84,7 +85,7 @@ export async function chamarArea<Dados>(
       status: resposta.status,
       codigo: typeof lido?.code === "string" ? lido.code : "",
       detalhe: typeof lido?.details === "string" ? lido.details : null,
-      ...(typeof lido?.caso?.situacao === "string" ? { caso: lido.caso as VisaoDoCaso } : {}),
+      ...(casoUsavel(lido?.caso) ? { caso: lido.caso } : {}),
     };
   } catch {
     return { tipo: "sem_resposta" };

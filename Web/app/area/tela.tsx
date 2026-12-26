@@ -11,7 +11,7 @@ import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
 import type { FilaNaTela, LinhaDaFila } from "../servidor/area/fila";
-import { aviso, TelaDoCaso } from "./caso";
+import { avisoSemOCaso, TelaDoCaso } from "./caso";
 import { Icone } from "./icones";
 import { botao, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea as t } from "./textos";
@@ -396,12 +396,12 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
   const relogio = useRelogioDaArea(dados, falou.current, dentro, sair.tocou);
   useSemPaginaGuardada();
   const aberta = relogio === "aberta" || relogio === "avisar";
-  // Releitura caída depois de uma recusa: o caso que veio nela é resposta do servidor a este envio, e não dado antigo.
-  const doCaso = dados.tela === "caso" ? dados.caso : dados.tela === "sem_leitura" ? resposta?.caso : undefined;
+  // A tela segue a resposta mais nova do servidor sobre o caso: a releitura; sem ela (o navegador caiu, ou o Worker ficou
+  // sem resposta), o caso que veio na recusa daquele envio. Dado de antes não volta.
+  const semReleitura = dados.tela === "sem_leitura" || (dados.tela === "caso" && dados.caso === null);
+  const doCaso = (semReleitura ? resposta?.caso : undefined) ?? (dados.tela === "caso" ? dados.caso : undefined);
   // A releitura que cai não apaga o que o envio deixou em dúvida ou recusado.
-  // "Mostrar" tem a sua dentro do caso; sem o caso na tela, ela vem para cá.
-  const doMostrar = certa?.erro === "nao_mostrou" ? t.caso.naoMostrou : certa?.erro === "mostrar_sem_resposta" ? { titulo: t.caiu.titulo, corpo: t.caso.mostrarDuvida } : null;
-  const doEnvio = dados.tela === "sem_leitura" && doCaso === undefined ? (aviso(null, { resposta, enviado, enviando, caiu }) ?? doMostrar) : null;
+  const doEnvio = dados.tela === "sem_leitura" && doCaso === undefined ? avisoSemOCaso({ resposta, enviado, enviando, caiu }) : null;
   const largura = !aberta ? "max-w-xl" : dados.tela === "fila" ? "max-w-[960px]" : doCaso?.situacao === "comigo" ? "max-w-[1040px]" : "max-w-xl";
 
   // Fechada, nada do que estava na tela continua nela.
@@ -462,7 +462,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
           {doEnvio ? (
             <ErroGeral titulo={doEnvio.titulo} focar={resposta}>
               <p>{doEnvio.corpo}</p>
-              {"saida" in doEnvio ? doEnvio.saida : null}
+              {doEnvio.saida}
             </ErroGeral>
           ) : null}
           <ErroGeral titulo={t.semLeitura.titulo}>

@@ -55,6 +55,8 @@ export type RetornoDaArea = {
   conheco?: true;
   /** O caso que veio na recusa: resposta do servidor a este envio, para quando a releitura cair. */
   caso?: CasoNaTela;
+  /** O passar ficou sem confirmação: pode ter passado, e a tela não diz que o caso "ficou parado". */
+  talvezPassou?: true;
   /** Só na memória da página: não vai para endereço, título nem armazenamento. */
   quemDenunciou?: { nome: string | null };
 };
@@ -146,7 +148,7 @@ async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario
     const volta = await passarOCaso(porta, id, versao, formulario);
     if (volta === null || volta === "passado" || formulario.get("por_que") !== "conheco") return volta;
     // Quem conhece não recebe o caso de volta, nem o que viria na recusa.
-    return { erro: volta.erro, conheco: true };
+    return { erro: volta.erro, conheco: true, ...(volta.talvezPassou ? { talvezPassou: true as const } : {}) };
   }
   if (intencao === "mostrar_quem_denunciou") {
     const motivo = String(formulario.get("motivo") ?? "");
@@ -180,9 +182,16 @@ async function passarOCaso(porta: Porta, id: string, versao: string, formulario:
     return recusa.erro ? recusa : { ...recusa, erro: "nao_passou" };
   }
   const agora = await lerCaso(porta, id);
+  if (agora.tipo === "ok" && agora.dados.situacao === "comigo" && feitoPorEsteEnvio(agora.dados, chave)) return "passado";
+  const volta = semConfirmacaoDePassar(agora);
+  return volta && { ...volta, talvezPassou: true };
+}
+
+/** O que a releitura diz quando o passar ficou sem confirmação. */
+function semConfirmacaoDePassar(agora: Resposta<VisaoDoCaso>): RetornoDaArea | null {
   if (agora.tipo === "recusa" && agora.detalhe) return recusaDoCaso(agora);
   if (agora.tipo === "ok" && agora.dados.situacao === "encerrado") return { erro: "encerrado" };
-  if (agora.tipo === "ok" && agora.dados.situacao === "comigo") return feitoPorEsteEnvio(agora.dados, chave) ? "passado" : { erro: "passar_sem_resposta" };
+  if (agora.tipo === "ok" && agora.dados.situacao === "comigo") return { erro: "passar_sem_resposta" };
   // Não está mais com a pessoa. Se foi este envio que passou, não dá para saber, e a tela não diz que foi.
   if (agora.tipo === "ok" || (agora.tipo === "recusa" && agora.codigo === "nao_encontrado")) return { erro: "nao_esta_com_voce" };
   return { erro: "passar_sem_resposta" };

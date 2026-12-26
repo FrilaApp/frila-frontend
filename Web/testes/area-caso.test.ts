@@ -146,19 +146,19 @@ describe("o que o Worker pede", () => {
 
   it("quem disse que conhece: toda volta sem o caso passado diz isso à tela", async () => {
     respostas["caso/passar"] = null;
-    await expect(agir({ intencao: "passar", versao: "8", por_que: "conheco" })).resolves.toEqual({ erro: "passar_sem_resposta", conheco: true });
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "conheco" })).resolves.toEqual({ erro: "passar_sem_resposta", conheco: true, talvezPassou: true });
   });
 
   it("passar sem resposta não diz que passou nem que não passou sem ler o caso", async () => {
     const passar = () => agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" });
     respostas["caso/passar"] = null;
     // Ainda com a pessoa, e sem o envio entre o que ela fez.
-    await expect(passar()).resolves.toEqual({ erro: "passar_sem_resposta" });
+    await expect(passar()).resolves.toEqual({ erro: "passar_sem_resposta", talvezPassou: true });
     // Não está mais com ela: a tela diz só isso.
     respostas.caso = de("caso", "livre");
-    await expect(passar()).resolves.toEqual({ erro: "nao_esta_com_voce" });
+    await expect(passar()).resolves.toEqual({ erro: "nao_esta_com_voce", talvezPassou: true });
     respostas.caso = null;
-    await expect(passar()).resolves.toEqual({ erro: "passar_sem_resposta" });
+    await expect(passar()).resolves.toEqual({ erro: "passar_sem_resposta", talvezPassou: true });
     // A chave do envio está no que a pessoa fez: foi feito.
     const chave = enviado("caso/passar")[0]?.chave;
     respostas.caso = { status: 200, corpo: { ...turno().corpo, feito_por_mim: [{ em: "2026-12-26T14:10:00Z", acao: "passar", chave }] } };
@@ -182,7 +182,7 @@ describe("o que o Worker pede", () => {
     ["passado como texto", { passado: "sim" }],
   ])("passar: 200 com %s não é sucesso", async (_caso, corpo) => {
     respostas["caso/passar"] = { status: 200, corpo };
-    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toEqual({ erro: "passar_sem_resposta" });
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toEqual({ erro: "passar_sem_resposta", talvezPassou: true });
   });
 
   it("mostrar: 200 sem nome nem nulo é dúvida, e não conta excluída", async () => {
@@ -458,9 +458,9 @@ describe("o caso aberto", () => {
     expect(tela.texto()).not.toContain(RELATO);
   });
 
-  it("a recusa tira o relato mesmo que a releitura traga o caso de antes, ou a conexão caia depois", async () => {
+  it("a recusa tira o relato quando a releitura não responde, ou a conexão cai depois", async () => {
     const tela = await abrirCaso(dadosDo("comigo_de_turno"));
-    await tela.enviar("passar", { erro: "nao_esta_com_voce" });
+    await tela.enviar("passar", { erro: "nao_esta_com_voce" }, semCaso);
     expect(tela.texto()).toContain(t.naoEsta);
     expect(tela.texto()).not.toContain(RELATO);
     await tela.enviar("continuar", "cai");
@@ -502,6 +502,8 @@ describe("o caso aberto", () => {
 });
 
 const NOMES = ["Buffet de Faz de Conta", "Ivo Encenado"];
+/** O Worker sem resposta na releitura. */
+const semCaso: DadosDaArea = { titulo: textosDaArea.tituloDaAba, tela: "caso", caso: null };
 const semNada = (texto: string) => {
   for (const sensivel of [RELATO, ...NOMES, "Vera Fantasia"]) expect(texto, sensivel).not.toContain(sensivel);
 };
@@ -546,10 +548,10 @@ describe("sem releitura confirmada, nada do servidor volta para a tela", () => {
     semNada(tela.texto());
   });
 
-  it("3: perdido o caso, um envio seguinte que dá certo não o traz de volta", async () => {
+  it("3: perdido o caso, um envio seguinte sem releitura não o traz de volta", async () => {
     const tela = await abrirCaso(dadosDo("comigo_de_turno"));
-    await tela.enviar("passar", { erro: "nao_esta_com_voce" }, dadosDo("comigo_de_turno"));
-    await tela.enviar("continuar", {}, dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", { erro: "nao_esta_com_voce" }, semCaso);
+    await tela.enviar("continuar", {}, semCaso);
     expect(tela.texto()).toContain(t.naoEsta);
     semNada(tela.texto());
   });
@@ -652,5 +654,101 @@ describe("o que o caso diz", () => {
     const tela = await abrirCaso(dadosDo("comigo_de_turno"));
     await tela.enviar("mostrar_quem_denunciou", { erro: "nao_mostrou" });
     expect(tela.texto()).toContain(t.naoMostrou.titulo);
+  });
+});
+
+describe("a tela segue a resposta mais nova do servidor sobre o caso", () => {
+  it("1: recusa com a versão nova e a releitura do Worker em 503: vale a recusa, com a frase e o aviso", async () => {
+    // O Worker de verdade: a recusa com o caso, e o 503 ao reler.
+    const corpo = turno().corpo;
+    respostas["caso/passar"] = { status: 409, corpo: { code: "caso_mudou", message: "x", details: null, caso: { ...corpo, versao: "9", relato: "Relato de exemplo: versão nova." } } };
+    const doEnvio = await agir({ intencao: "passar", versao: "8", por_que: "outro", texto: "Frase da pessoa" });
+    respostas.caso = { status: 503, corpo: {} };
+    const relido = await carregar();
+    expect(relido).toMatchObject({ tela: "caso", caso: null });
+
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.marcar("outro");
+    await tela.escrever("texto", "Frase escrita pela pessoa");
+    await tela.enviar("passar", doEnvio, relido);
+    expect(tela.texto()).toContain(t.mudou.titulo);
+    expect(tela.texto()).toContain("Relato de exemplo: versão nova.");
+    expect(tela.texto()).not.toContain(RELATO);
+    expect(tela.valor("texto")).toBe("Frase escrita pela pessoa");
+    // A recusa vale só para aquele envio: no seguinte sem releitura, não volta.
+    await tela.enviar("continuar", {}, semCaso);
+    expect(tela.texto()).toContain(t.naoAbriu.titulo);
+    expect(tela.texto()).not.toContain("versão nova");
+  });
+
+  it("1: sem caso na recusa e o Worker sem resposta, a dúvida do envio fica", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", { erro: "passar_sem_resposta", talvezPassou: true }, semCaso);
+    expect(tela.texto()).toContain(t.passarDuvida.titulo);
+    expect(tela.texto()).toContain(t.naoAbriu.titulo);
+    semNada(tela.texto());
+  });
+
+  it("2: passar em dúvida com o caso livre, retomado antes da releitura: é da pessoa, e a tela mostra", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", { erro: "nao_esta_com_voce", talvezPassou: true }, dadosDo("comigo_de_turno"));
+    expect(tela.texto()).toContain(RELATO);
+    expect(tela.texto()).not.toContain(t.naoEsta);
+  });
+
+  it("2: perdido numa releitura e retomado noutra, volta; para quem disse que conhece, não", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("continuar", {}, dadosDo("livre"));
+    semNada(tela.texto());
+    await tela.enviar("continuar", {}, dadosDo("comigo_de_turno"));
+    expect(tela.texto()).toContain(RELATO);
+    await tela.enviar("passar", { erro: "nao_esta_com_voce", conheco: true }, dadosDo("livre"), { por_que: "conheco" });
+    await tela.enviar("continuar", {}, dadosDo("comigo_de_turno"));
+    semNada(tela.texto());
+  });
+
+  it.each([
+    ["o passar ficou em dúvida no servidor", { erro: "passar_sem_resposta", talvezPassou: true } as RetornoDaArea],
+    ["a conexão caiu no passar", "cai" as const],
+    ["o caso já não estava com a pessoa, sem saber se foi o envio", { erro: "nao_esta_com_voce", talvezPassou: true } as RetornoDaArea],
+  ])("3: %s: outro pegou depois da hora da volta, e a frase é a neutra", async (_caso, volta) => {
+    const depois = dadosDo("com_outra_pessoa", { ultima_hora: true, assumido_em: "2026-12-26T15:48:00Z" });
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", volta, volta === "cai" ? undefined : depois);
+    if (volta === "cai") await tela.enviar("continuar", {}, depois);
+    expect(tela.texto()).toContain(t.naoEstaCorpo);
+    expect(tela.texto()).not.toContain("ficou parado");
+    expect(tela.texto()).not.toContain(t.tomaramNaUltimaHora);
+    semNada(tela.texto());
+  });
+
+  it("3: o Worker marca o passar sem confirmação, e não marca a recusa", async () => {
+    respostas["caso/passar"] = null;
+    respostas.caso = de("caso", "livre");
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toEqual({ erro: "nao_esta_com_voce", talvezPassou: true });
+    respostas["caso/passar"] = de("caso/passar", "caso_nao_esta_com_voce");
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.not.toHaveProperty("talvezPassou");
+  });
+
+  it("4: quem disse que conhece, com recusa e sem releitura: só a dúvida do passar", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", { erro: "caso_mudou", conheco: true }, "cai_na_releitura", { por_que: "conheco" });
+    expect(tela.texto()).toContain(t.passarDuvida.titulo);
+    expect(tela.texto()).toContain(textosDaArea.semLeitura.titulo);
+    expect(tela.texto()).not.toContain(t.mudou.corpo);
+    semNada(tela.texto());
+  });
+
+  const caso = turno().corpo;
+  it.each([
+    ["só com a situação", { situacao: "comigo" }],
+    ["sem o prazo", { ...caso, decidir_ate: undefined }],
+    ["com data que não é data", { ...caso, criada_em: "ontem" }],
+    ["sem a lista do que foi feito", { ...caso, feito_por_mim: null }],
+    ["com o denunciado pela metade", { ...caso, denunciado: { nome: "x" } }],
+    ["encerrado sem quando", { situacao: "encerrado", id: ID, protocolo_curto: "3E94A1B6", encerrado_por: "Bruno" }],
+  ])("5: caso malformado na recusa (%s) é ignorado, e fica a recusa", async (_caso, malformado) => {
+    respostas["caso/passar"] = { status: 409, corpo: { code: "caso_mudou", message: "x", details: null, caso: malformado } };
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toEqual({ erro: "caso_mudou" });
   });
 });
