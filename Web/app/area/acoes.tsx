@@ -1,6 +1,6 @@
 /**
- * Ocultar, em dois passos, cada um numa página inteira: escrever e conferir. O passo vem na resposta do envio; a tela
- * só mostra. O botão final diz o que sai do ar, e o que foi escrito não se perde numa recusa.
+ * Ocultar, reexibir e separar, em dois passos, cada um numa página inteira: escrever e conferir. O passo vem na resposta
+ * do envio; a tela só mostra. O botão final diz o que vai ser feito, e o que foi escrito não se perde numa recusa.
  */
 import { type ReactNode, useEffect, useRef } from "react";
 import { Form, Link, useLocation } from "react-router";
@@ -67,20 +67,91 @@ function Grupo({ nome, titulo, ajuda, erro, children }: { nome: CampoDaAcao; tit
   );
 }
 
-function Escrever({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
+/** O erro de um campo do passo, em palavras. */
+const erroDe = (acao: AcaoNaTela, campo: CampoDaAcao) => {
+  const qual = acao.erros?.[campo];
+  return qual && (qual === "falta" ? t.falta[campo] : t.frase422[qual as Exclude<typeof qual, "falta">]);
+};
+
+/** O formulário de um passo: com erro, o foco vai ao primeiro campo marcado. */
+function Passo({ acao, semCampos, children }: { acao: AcaoNaTela; semCampos?: boolean; children: ReactNode }) {
   const { pathname } = useLocation();
   const formulario = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (acao.erros) formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [acao]);
-  const erro = (campo: CampoDaAcao) => {
-    const qual = acao.erros?.[campo];
-    return qual && (qual === "falta" ? t.falta[campo] : t.frase422[qual]);
-  };
+  return (
+    <Form method="post" action={pathname} noValidate ref={formulario} data-sem-campos={semCampos || undefined} className="flex flex-col gap-6">
+      {children}
+    </Form>
+  );
+}
+
+function Frase({ acao, campo, rotulo, ajuda }: { acao: AcaoNaTela; campo: CampoDaAcao; rotulo: string; ajuda: string }) {
+  const erro = erroDe(acao, campo);
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={campo} className="text-xl font-bold">
+        {rotulo}
+      </label>
+      <p id={`ajuda-${campo}`} className="text-sm text-tinta-suave">
+        {ajuda}
+      </p>
+      <textarea id={campo} name={campo} rows={3} maxLength={500} defaultValue={acao.campos[campo]} aria-invalid={erro ? true : undefined} aria-describedby={erro ? `ajuda-${campo} erro-${campo}` : `ajuda-${campo}`} className="rounded-controle border border-borda bg-superficie p-3" />
+      {erro ? <ErroDoCampo id={`erro-${campo}`}>{erro}</ErroDoCampo> : null}
+    </div>
+  );
+}
+
+/** O botão laranja do passo, que diz o que está fazendo enquanto envia. */
+function Enviar({ envio, intencao, rotulo, enviando }: { envio: EnvioDoCaso; intencao: string; rotulo: string; enviando: string }) {
+  return (
+    <button type="submit" name="intencao" value={intencao} disabled={envio.enviando} className={botao}>
+      {envio.enviando && envio.enviado === intencao ? enviando : rotulo}
+    </button>
+  );
+}
+
+function Mudar({ envio, nome }: { envio: EnvioDoCaso; nome: AcaoNaTela["nome"] }) {
+  return (
+    <button type="submit" name="intencao" value={`abrir_${nome}`} disabled={envio.enviando} className={link}>
+      {t.mudar}
+    </button>
+  );
+}
+
+const Lista = ({ titulo, frases }: { titulo: string; frases: readonly string[] }) => (
+  <section className="flex flex-col gap-3">
+    <h2 className="text-xl font-bold">{titulo}</h2>
+    <ul className="flex list-disc flex-col gap-2 pl-5">
+      {frases.map((frase) => (
+        <li key={frase}>{frase}</li>
+      ))}
+    </ul>
+  </section>
+);
+
+const Emails = ({ emails }: { emails: PreviaNaTela["emails"] }) => (
+  <>
+    {emails.map((email) => (
+      <div key={email.assunto} className={`${cartao} flex flex-col gap-2`}>
+        <h3 className="font-bold">{t.emailParaACasa}</h3>
+        <p className="text-sm text-tinta-suave">{t.emailNota}</p>
+        <p>
+          <span className="text-tinta-suave">{t.assunto}</span> {email.assunto}
+        </p>
+        <p className="whitespace-pre-line break-words border-t border-borda pt-3">{email.texto}</p>
+      </div>
+    ))}
+  </>
+);
+
+function Escrever({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
+  const erro = (campo: CampoDaAcao) => erroDe(acao, campo);
   const regras = Object.entries(textosDaArea.regras);
   const semLista = acao.qualVaga && !acao.vagas?.length;
   return (
-    <Form method="post" action={pathname} noValidate ref={formulario} className="flex flex-col gap-6">
+    <Passo acao={acao}>
       <input type="hidden" name="versao" value={caso.versao} />
       {acao.qualVaga ? <input type="hidden" name="qual_vaga" value="1" /> : null}
       {semLista ? (
@@ -117,94 +188,184 @@ function Escrever({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio
               </div>
             ))}
           </Grupo>
-          <div className="flex flex-col gap-2">
-            <label htmlFor="frase" className="text-xl font-bold">
-              {t.frase}
-            </label>
-            <p id="ajuda-frase" className="text-sm text-tinta-suave">
-              {t.fraseAjuda}
-            </p>
-            <textarea id="frase" name="frase" rows={3} maxLength={500} defaultValue={acao.campos.frase} aria-invalid={erro("frase") ? true : undefined} aria-describedby={erro("frase") ? "ajuda-frase erro-frase" : "ajuda-frase"} className="rounded-controle border border-borda bg-superficie p-3" />
-            {erro("frase") ? <ErroDoCampo id="erro-frase">{erro("frase")}</ErroDoCampo> : null}
-          </div>
-          <button type="submit" name="intencao" value="conferir_ocultar" disabled={envio.enviando} className={botao}>
-            {envio.enviando && envio.enviado === "conferir_ocultar" ? t.conferindo : t.continuar}
-          </button>
+          <Frase acao={acao} campo="frase" rotulo={t.frase} ajuda={t.fraseAjuda} />
+          <Enviar envio={envio} intencao="conferir_ocultar" rotulo={t.continuar} enviando={t.conferindo} />
         </>
       )}
-    </Form>
+    </Passo>
   );
 }
 
 function Conferir({ caso, acao, previa, envio }: { caso: Aberto; acao: AcaoNaTela; previa: PreviaNaTela; envio: EnvioDoCaso }) {
   const { pathname } = useLocation();
   const soTexto = acao.campos.o_que === "texto";
+  const vaga = previa.vaga ?? { funcao: "", quando: "", confirmados: 0, pendentes: 0 };
   const acontece = soTexto
-    ? [t.ficaSemTextos, preencher(t.continuamValendo, { confirmados: previa.confirmados, pendentes: previa.pendentes }), t.deixamDeVer, t.daParaDevolver]
-    : [t.vagaSai, quantos(t.confirmadas, previa.confirmados), quantos(t.candidaturas, previa.pendentes), t.daParaReexibir];
+    ? [t.ficaSemTextos, preencher(t.continuamValendo, { confirmados: vaga.confirmados, pendentes: vaga.pendentes }), t.deixamDeVer, t.daParaDevolver]
+    : [t.vagaSai, quantos(t.confirmadas, vaga.confirmados), quantos(t.candidaturas, vaga.pendentes), t.daParaReexibir];
   return (
     <>
       <p className="text-lg font-bold">
-        {preencher(soTexto ? t.oTexto : t.aVaga, { funcao: previa.funcao, quando: previa.quando })}
+        {preencher(soTexto ? t.oTexto : t.aVaga, { funcao: vaga.funcao, quando: vaga.quando })}
         {caso.casa ? `, ${caso.casa}` : ""}
       </p>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-bold">{t.vaiAcontecer}</h2>
-        <ul className="flex list-disc flex-col gap-2 pl-5">
-          {acontece.map((frase) => (
-            <li key={frase}>{frase}</li>
-          ))}
-        </ul>
-      </section>
+      <Lista titulo={t.vaiAcontecer} frases={acontece} />
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-bold">{t.quemAvisado}</h2>
         <p>{previa.envio === "automatico" ? t.casaPorEmail : t.semEnvio[previa.envio]}</p>
         <p>{t.quemDenunciouDepois}</p>
-        {previa.emails.map((email) => (
-          <div key={email.assunto} className={`${cartao} flex flex-col gap-2`}>
-            <h3 className="font-bold">{t.emailParaACasa}</h3>
-            <p className="text-sm text-tinta-suave">{t.emailNota}</p>
-            <p>
-              <span className="text-tinta-suave">{t.assunto}</span> {email.assunto}
-            </p>
-            <p className="whitespace-pre-line break-words border-t border-borda pt-3">{email.texto}</p>
-          </div>
-        ))}
+        <Emails emails={previa.emails} />
       </section>
       {/* Só os botões: o que foi escrito vai escondido. */}
       <Form method="post" action={pathname} data-sem-campos className="flex flex-col gap-3">
         <input type="hidden" name="versao" value={previa.versao} />
         <input type="hidden" name="confirmacao" value={previa.confirmacao} />
         <CamposEscondidos campos={acao.campos} qualVaga={acao.qualVaga} />
-        <button type="submit" name="intencao" value="ocultar" disabled={envio.enviando} className={botao}>
-          {envio.enviando && envio.enviado === "ocultar" ? t.ocultando : soTexto ? t.ocultarOTexto : t.ocultarAVaga}
-        </button>
-        <button type="submit" name="intencao" value="abrir_ocultar" disabled={envio.enviando} className={link}>
-          {t.mudar}
-        </button>
+        <Enviar envio={envio} intencao="ocultar" rotulo={soTexto ? t.ocultarOTexto : t.ocultarAVaga} enviando={t.ocultando} />
+        <Mudar envio={envio} nome="ocultar" />
       </Form>
     </>
   );
 }
 
-export function TelaDaAcao({ caso, acao, envio, aviso }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso; aviso: Aviso }) {
+/** A vaga que vai voltar, como o caso a lista. */
+const oculta = (caso: Aberto, campos: Campos) => caso.ocultado.find((item) => item.vaga === campos.vaga && item.oQue === campos.o_que)?.rotulo;
+
+function EscreverReexibir({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
+  const vaga = oculta(caso, acao.campos);
+  return (
+    <Passo acao={acao}>
+      <input type="hidden" name="versao" value={caso.versao} />
+      <input type="hidden" name="vaga" value={acao.campos.vaga} />
+      <input type="hidden" name="o_que" value={acao.campos.o_que} />
+      {vaga ? <p className="text-lg font-bold">{caso.casa ? `${vaga}, ${caso.casa}` : vaga}</p> : null}
+      <Frase acao={acao} campo="por_que" rotulo={t.porQueReexibir} ajuda={t.soAEquipeLe} />
+      <Enviar envio={envio} intencao="conferir_reexibir" rotulo={t.continuar} enviando={t.conferindo} />
+    </Passo>
+  );
+}
+
+function ConferirReexibir({ caso, acao, previa, envio }: { caso: Aberto; acao: AcaoNaTela; previa: PreviaNaTela; envio: EnvioDoCaso }) {
+  const { pathname } = useLocation();
+  const soTexto = acao.campos.o_que === "texto";
+  const vaga = previa.vaga ?? { funcao: "", quando: "" };
+  const acontece = soTexto ? [t.textoVoltaIgual] : previa.oferece ? [t.voltaALista, t.ofereceDeNovo, t.textoVoltaIgual] : [t.continuaComoEsta, t.textoVoltaIgual];
+  return (
+    <>
+      <p className="text-lg font-bold">
+        {preencher(soTexto ? t.oTexto : t.aVaga, { funcao: vaga.funcao, quando: vaga.quando })}
+        {caso.casa ? `, ${caso.casa}` : ""}
+      </p>
+      <Lista titulo={t.vaiAcontecer} frases={acontece} />
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-bold">{t.quemAvisado}</h2>
+        <p>{previa.envio === "automatico" ? t.casaPorEmail : t.semEnvioAoReexibir[previa.envio]}</p>
+        {previa.envio === "automatico" && previa.cancelaPrimeiro ? <p>{t.cancelaPrimeiro}</p> : null}
+        <Emails emails={previa.emails} />
+      </section>
+      <Form method="post" action={pathname} data-sem-campos className="flex flex-col gap-3">
+        <input type="hidden" name="versao" value={previa.versao} />
+        <input type="hidden" name="confirmacao" value={previa.confirmacao} />
+        {previa.oferece ? <input type="hidden" name="oferece" value="1" /> : null}
+        <CamposEscondidos campos={acao.campos} qualVaga={false} />
+        <Enviar envio={envio} intencao="reexibir" rotulo={soTexto ? t.devolverOTexto : t.reexibirAVaga} enviando={soTexto ? t.devolvendo : t.reexibindo} />
+        <Mudar envio={envio} nome="reexibir" />
+      </Form>
+    </>
+  );
+}
+
+function EscreverSeparar({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
+  return (
+    <Passo acao={acao}>
+      <input type="hidden" name="versao" value={caso.versao} />
+      <p>{t.quandoSeparar}</p>
+      <p className="font-semibold">{t.naoCopie}</p>
+      <Frase acao={acao} campo="o_que_viu" rotulo={t.oQueViu} ajuda={t.oQueViuAjuda} />
+      <Enviar envio={envio} intencao="conferir_separar" rotulo={t.continuar} enviando={t.conferindo} />
+    </Passo>
+  );
+}
+
+function ConferirSeparar({ acao, previa, envio }: { acao: AcaoNaTela; previa: PreviaNaTela; envio: EnvioDoCaso }) {
+  const erro = erroDe(acao, "palavra");
+  return (
+    <Passo acao={acao}>
+      <input type="hidden" name="versao" value={previa.versao} />
+      <input type="hidden" name="confirmacao" value={previa.confirmacao} />
+      <CamposEscondidos campos={acao.campos} qualVaga={false} />
+      <Lista titulo={t.vaiAcontecer} frases={[previa.saiDoAr ? t.saiDoAr : t.nadaSaiDoAr, ...t.separarAcontece]} />
+      <div className="flex flex-col gap-2">
+        <label htmlFor="palavra" className="font-semibold">
+          {t.paraConfirmar}
+        </label>
+        <input id="palavra" name="palavra" autoComplete="off" autoCapitalize="characters" aria-invalid={erro ? true : undefined} aria-describedby={erro ? "erro-palavra" : undefined} className="min-h-12 rounded-controle border border-borda bg-superficie px-4" />
+        {erro ? <ErroDoCampo id="erro-palavra">{erro}</ErroDoCampo> : null}
+      </div>
+      <Enviar envio={envio} intencao="separar" rotulo={t.separarOCaso} enviando={t.separando} />
+      <Mudar envio={envio} nome="separar" />
+    </Passo>
+  );
+}
+
+/** Separar sem resposta: o mesmo envio, só se a pessoa tocar. */
+function RepetirSeparar({ acao, envio, voltar }: { acao: AcaoNaTela; envio: EnvioDoCaso; voltar: ReactNode }) {
+  return (
+    <>
+      <ErroGeral titulo={t.separarDuvida.titulo} focar={envio.resposta}>
+        <p>{t.separarDuvida.corpo}</p>
+      </ErroGeral>
+      <Passo acao={acao} semCampos>
+        <input type="hidden" name="versao" value={acao.repetir?.versao} />
+        <input type="hidden" name="confirmacao" value={acao.repetir?.confirmacao} />
+        <input type="hidden" name="palavra" value={t.palavraSeparar} />
+        <CamposEscondidos campos={acao.campos} qualVaga={false} />
+        <Enviar envio={envio} intencao="separar" rotulo={t.separarOCaso} enviando={t.separando} />
+      </Passo>
+      {voltar}
+    </>
+  );
+}
+
+/** O título de cada passo: o que se vai escrever, ou o que se vai conferir. */
+function tituloDoPasso({ nome, campos, previa }: AcaoNaTela): string {
+  const texto = campos.o_que === "texto";
+  if (nome === "separar") return previa ? t.confiraSeparar : t.crianca;
+  if (nome === "ocultar") return previa ? t.confiraOcultar : t.ocultar;
+  if (previa) return texto ? t.confiraDevolver : t.confiraReexibir;
+  return texto ? t.devolverOTexto : t.reexibirAVaga;
+}
+
+function Conteudo({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
+  const { previa, nome } = acao;
+  const Escrita = { ocultar: Escrever, reexibir: EscreverReexibir, separar: EscreverSeparar }[nome];
+  if (!previa) return <Escrita caso={caso} acao={acao} envio={envio} />;
+  if (nome === "separar") return <ConferirSeparar acao={acao} previa={previa} envio={envio} />;
+  const Conferencia = nome === "ocultar" ? Conferir : ConferirReexibir;
+  return <Conferencia caso={caso} acao={acao} previa={previa} envio={envio} />;
+}
+
+/** `caso`: `null` só ao tocar de novo em separar, quando o caso pode já não abrir. `voltar`: o caminho para a fila. */
+export function TelaDaAcao({ caso, acao, envio, aviso, voltar }: { caso: Aberto | null; acao: AcaoNaTela; envio: EnvioDoCaso; aviso: Aviso; voltar?: ReactNode }) {
   const { pathname } = useLocation();
   return (
     <>
-      <Link to={pathname} className={link}>
-        {t.voltarAoCaso}
-      </Link>
+      {acao.repetir ? null : (
+        <Link to={pathname} className={link}>
+          {t.voltarAoCaso}
+        </Link>
+      )}
       <div key={acao.previa ? "conferir" : "escrever"} className="flex flex-col gap-1">
-        <p className="text-sm text-tinta-suave">{`${caso.motivo} · ${caso.protocolo}`}</p>
-        <Titulo>{acao.previa ? t.confiraOcultar : t.ocultar}</Titulo>
+        {caso ? <p className="text-sm text-tinta-suave">{`${caso.motivo} · ${caso.protocolo}`}</p> : null}
+        <Titulo>{acao.repetir ? t.crianca : tituloDoPasso(acao)}</Titulo>
       </div>
-      {aviso ? (
+      {aviso && !acao.repetir ? (
         <ErroGeral titulo={aviso.titulo} focar={envio.resposta}>
           <p>{aviso.corpo}</p>
           {aviso.saida}
         </ErroGeral>
       ) : null}
-      {acao.previa ? <Conferir caso={caso} acao={acao} previa={acao.previa} envio={envio} /> : <Escrever caso={caso} acao={acao} envio={envio} />}
+      {acao.repetir ? <RepetirSeparar acao={acao} envio={envio} voltar={voltar} /> : caso ? <Conteudo caso={caso} acao={acao} envio={envio} /> : null}
     </>
   );
 }

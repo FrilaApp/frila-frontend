@@ -316,13 +316,22 @@ function Linha({ linha }: { linha: LinhaDaFila }) {
   );
 }
 
-function Fila({ fila, passado }: { fila: FilaNaTela | null; passado: boolean }) {
+function Fila({ fila, passado, separado }: { fila: FilaNaTela | null; passado: boolean; separado?: { hora: string; oculto: boolean } }) {
   const navegacao = useNavigation();
   const local = useLocation();
   const carregando = navegacao.state === "loading" && navegacao.location?.pathname === local.pathname;
   return (
     <>
       <h1 className="font-titulo text-3xl font-bold">{t.fila.titulo}</h1>
+      {separado ? (
+        <>
+          <Caixa titulo={t.acoes.separado.replace("{hora}", separado.hora)}>
+            <p>{t.acoes.separadoCorpo}</p>
+          </Caixa>
+          {/* Nada saiu do ar: é o que não pode passar despercebido. */}
+          {separado.oculto ? null : <ErroGeral titulo={t.acoes.nadaSaiu} />}
+        </>
+      ) : null}
       {passado ? (
         <Caixa titulo={t.caso.passado.titulo}>
           <p>{t.caso.passado.corpo}</p>
@@ -476,7 +485,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
           </ErroGeral>
         </>
       ) : dados.tela === "fila" ? (
-        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} />
+        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} separado={caiu ? undefined : dados.separado} />
       ) : doCaso !== undefined ? (
         <TelaDoCaso key={pathname} caso={doCaso} envio={{ resposta, enviado, enviando, caiu }} />
       ) : dados.tela === "termo" ? (

@@ -292,8 +292,9 @@ function Aberto({ caso, envio, aoDizerQueConhece, rascunho }: { caso: Extract<Ca
         <aside className="flex min-w-0 flex-col gap-4 min-[900px]:sticky min-[900px]:top-6">
           <h2 className="text-xl font-bold">{t.oQueFazer}</h2>
           {caso.foto ? <p>{t.fotoSemDecisao}</p> : null}
-          {caso.ocultar ? <Ocultar caso={caso} envio={envio} rascunho={rascunho} /> : null}
+          <NoAr caso={caso} envio={envio} rascunho={rascunho} />
           <Passar versao={caso.versao} envio={envio} aoDizerQueConhece={aoDizerQueConhece} />
+          {caso.contestacao ? null : <Abrir intencao="abrir_separar" rotulo={textosDaArea.acoes.crianca} envio={envio} estilo={link} campos={rascunho?.o_que_viu ? { o_que_viu: rascunho.o_que_viu } : {}} />}
           {caso.feito.length > 0 ? (
             <Secao titulo={t.jaFez}>
               <ul className="flex flex-col gap-1">
@@ -323,25 +324,65 @@ function VerComoEsta() {
 /** O que a ação confirmada fez, e como está o e-mail. */
 function Feito({ feito }: { feito: NonNullable<RetornoDaArea["feito"]> }) {
   const acoes = textosDaArea.acoes;
+  const soTexto = feito.oQue === "texto";
+  const ocultou = feito.nome === "ocultar";
+  const titulo = ocultou ? (soTexto ? acoes.textoOculto : acoes.vagaOculta) : soTexto ? acoes.textoDevolvido : feito.oferece ? acoes.vagaVoltou : acoes.vagaDeixouOculta;
   const situacao = feito.envio === "a_mao" || feito.envio === "sem_destinatario" ? feito.envio : feito.situacao;
+  const email = !ocultou && feito.envio === "nenhum" ? acoes.nadaEnviado : situacao ? acoes.emailDepois[situacao] : null;
   return (
-    <Caixa titulo={preencher(feito.oQue === "texto" ? acoes.textoOculto : acoes.vagaOculta, { hora: feito.hora })}>
-      {situacao ? <p>{acoes.emailDepois[situacao]}</p> : null}
+    <Caixa titulo={preencher(titulo, { hora: feito.hora })}>
+      {!ocultou && !soTexto && feito.oferece ? <p>{acoes.vaiOferecer}</p> : null}
+      {email ? <p>{email}</p> : null}
       <p>{acoes.faltaEncerrar}</p>
     </Caixa>
   );
 }
 
-/** Abre o primeiro passo. Depois de uma dúvida, leva o que já tinha sido escrito. */
-function Ocultar({ caso, envio, rascunho }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso; rascunho?: Campos }) {
+/** Um botão que abre o primeiro passo de uma ação. Depois de uma dúvida, leva o que já tinha sido escrito. */
+function Abrir({ intencao, rotulo, envio, estilo, campos, qualVaga = false }: { intencao: string; rotulo: string; envio: EnvioDoCaso; estilo: string; campos: Campos; qualVaga?: boolean }) {
   const { pathname } = useLocation();
   return (
     <Form method="post" action={pathname} data-sem-campos>
-      <CamposEscondidos campos={rascunho ?? {}} qualVaga={caso.ocultar === "qual_vaga"} />
-      <button type="submit" name="intencao" value="abrir_ocultar" disabled={envio.enviando} className={botaoSecundario}>
-        {textosDaArea.acoes.abrirOcultar}
+      <CamposEscondidos campos={campos} qualVaga={qualVaga} />
+      <button type="submit" name="intencao" value={intencao} disabled={envio.enviando} className={estilo}>
+        {rotulo}
       </button>
     </Form>
+  );
+}
+
+/** Ocultar e reexibir: o que há no ar para tirar, e o que a equipe tirou e pode devolver. */
+function NoAr({ caso, envio, rascunho }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso; rascunho?: Campos }) {
+  const acoes = textosDaArea.acoes;
+  // O que sobrou de uma ação não entra no formulário de outra.
+  const deOcultar = rascunho && !rascunho.por_que && !rascunho.o_que_viu ? rascunho : {};
+  return (
+    <>
+      {caso.ocultar ? <Abrir intencao="abrir_ocultar" rotulo={acoes.abrirOcultar} envio={envio} estilo={botaoSecundario} campos={deOcultar} qualVaga={caso.ocultar === "qual_vaga"} /> : null}
+      {caso.ocultado.map((item) => (
+        <div key={`${item.vaga}-${item.oQue}`} className="flex flex-col gap-1">
+          {caso.ocultado.length > 1 ? <p className="text-sm text-tinta-suave">{item.rotulo}</p> : null}
+          <Abrir
+            intencao="abrir_reexibir"
+            rotulo={item.oQue === "texto" ? acoes.devolverOTexto : acoes.reexibirAVaga}
+            envio={envio}
+            estilo={botaoSecundario}
+            campos={{ vaga: item.vaga, o_que: item.oQue, ...(rascunho?.por_que && rascunho.vaga === item.vaga && rascunho.o_que === item.oQue ? { por_que: rascunho.por_que } : {}) }}
+          />
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Separar sem resposta e sem o passo guardado: não há o que reenviar, e a fila diz o resto. */
+function SeparacaoEmDuvida({ resposta }: { resposta?: RetornoDaArea }) {
+  const acoes = textosDaArea.acoes;
+  return (
+    <ErroGeral titulo={acoes.separarDuvida.titulo} focar={resposta}>
+      <p>{acoes.separarNaFila}</p>
+      {naFila}
+    </ErroGeral>
   );
 }
 
@@ -363,9 +404,11 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
   if (erro === "nao_passou") return t.naoPassou;
   // As ações de dois passos.
   const acoes = textosDaArea.acoes;
-  if (caiuEm === "abrir_ocultar" || erro === "abrir_sem_resposta") return acoes.naoAbriu;
-  if (caiuEm === "conferir_ocultar" || erro === "conferir_sem_resposta") return acoes.naoConferiu;
+  if (caiuEm?.startsWith("abrir_") || erro === "abrir_sem_resposta") return acoes.naoAbriu;
+  if (caiuEm?.startsWith("conferir_") || erro === "conferir_sem_resposta") return acoes.naoConferiu;
   if (caiuEm === "ocultar" || erro === "ocultar_sem_resposta") return { ...acoes.ocultarDuvida, saida: <VerComoEsta /> };
+  if (caiuEm === "reexibir" || erro === "reexibir_sem_resposta") return { ...acoes.reexibirDuvida, saida: <VerComoEsta /> };
+  if (caiuEm === "separar") return acoes.separarDuvida;
   if (erro && erro in acoes.recusas) return acoes.recusas[erro as keyof typeof acoes.recusas];
   return null;
 }
@@ -431,7 +474,8 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
   // Na queda, a resposta anterior não volta: o passo aberto fica guardado aqui, com o que foi escrito.
   const passo = useRef<AcaoNaTela | undefined>(undefined);
   if (envio.resposta?.acao) passo.current = envio.resposta.acao;
-  else if (!envio.caiu) passo.current = undefined;
+  // Separar sem resposta pode vir sem o passo (o caso já não abre): o que foi escrito é o que esta tela guardou.
+  else if (!envio.caiu && envio.resposta?.erro !== "separar_sem_resposta") passo.current = undefined;
   if (envio.resposta?.talvezPassou || (envio.caiu && envio.enviado === "passar")) talvezPassou.current = true;
   // Recusado e com a releitura ainda no ar, o "comigo" que está na tela é de antes: quem perdeu o caso perde na hora.
   if (caso?.situacao === "comigo" && !(navegacao.state === "loading" && erro === "nao_esta_com_voce")) {
@@ -448,6 +492,13 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
   const conhece = useRef(false);
   if (tocou || envio.resposta?.conheco || (noAr?.get("intencao") === "passar" && noAr.get("por_que") === "conheco")) conhece.current = true;
 
+  // Separar sem resposta: o caso pode já não abrir, então isto vem antes do resto.
+  if (envio.resposta?.erro === "separar_sem_resposta") {
+    const aberto = passo.current;
+    const repetir = aberto?.repetir ?? aberto?.previa;
+    if (aberto && repetir) return <TelaDaAcao caso={caso?.situacao === "comigo" ? caso : null} acao={{ ...aberto, repetir }} envio={envio} aviso={null} voltar={<Voltar />} />;
+    return <SeparacaoEmDuvida resposta={envio.resposta} />;
+  }
   if (caso?.situacao === "encerrado")
     return (
       <>
@@ -522,7 +573,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
     );
   const caixa = aviso(caso, envio);
   // Sem confirmação do que grava, a pessoa olha o caso antes de tocar de novo.
-  const confirmando = envio.caiu && envio.enviado === "ocultar";
+  const confirmando = envio.caiu && (envio.enviado === "ocultar" || envio.enviado === "reexibir");
   if (passo.current && !confirmando && caso.situacao === "comigo") return <TelaDaAcao caso={caso} acao={passo.current} envio={envio} aviso={caixa} />;
   return (
     <>

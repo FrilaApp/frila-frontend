@@ -376,6 +376,10 @@ describe("ação sobre um caso que não deu para ler", () => {
     ["erro de campo", {}, { intencao: "conferir_ocultar", ...escrito, regra: "" }],
     ["recusa", { "caso/ocultar": mudou }, { intencao: "ocultar", confirmacao: "c1", ...escrito }],
     ["releitura", { "caso/ocultar": null }, { intencao: "ocultar", confirmacao: "c1", ...escrito }],
+    ["reexibir", {}, { intencao: "abrir_reexibir", versao: "8", vaga: "v-1", o_que: "vaga", por_que: escrito.frase }],
+    ["reexibir sem resposta", { "caso/reexibir": null }, { intencao: "reexibir", confirmacao: "c1", versao: "8", vaga: "v-1", o_que: "vaga", por_que: escrito.frase }],
+    ["separar", {}, { intencao: "abrir_separar", versao: "8", o_que_viu: escrito.frase }],
+    ["separar sem resposta", { "caso/separar": null }, { intencao: "separar", confirmacao: "c1", versao: "8", o_que_viu: escrito.frase, palavra: "SEPARAR" }],
   ];
 
   it.each(CAMINHOS)("%s: com o caso comigo a página leva o que foi escrito; sem leitura, não leva", async (_caminho, mais, envio) => {
@@ -385,5 +389,21 @@ describe("ação sobre um caso que não deu para ler", () => {
     const semLeitura = await pagina(`equipe/${ID}`, true, envio);
     expect(semLeitura.status).toBe(200);
     expect(semLeitura.corpo).not.toContain(MARCA);
+  });
+});
+
+describe("o caso separado", () => {
+  it.each([
+    ["com o conteúdo fora do ar", "2-1140", false],
+    ["sem nada sair do ar", "3-1140", true],
+  ])("a fila diz a hora, uma vez só, %s", async (_caso, valor, nadaSaiu) => {
+    const context = contexto();
+    const request = new Request("https://frilabr.com/app/equipe", { headers: { Cookie: `__Host-frila-passado=${valor}` } });
+    const lida = (await outras.loader({ context, params: { "*": "equipe" }, request } as never)) as unknown as { data: object; init: { headers: Record<string, string> } };
+    expect(lida.data).toMatchObject({ tela: "fila", separado: { hora: "11:40", oculto: !nadaSaiu } });
+    expect(lida.init.headers["Set-Cookie"]).toContain("Max-Age=0");
+    const fila = html(lida.data);
+    expect(fila).toContain("Caso separado às 11:40");
+    expect(fila.includes(t.acoes.nadaSaiu)).toBe(nadaSaiu);
   });
 });

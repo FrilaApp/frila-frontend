@@ -881,7 +881,7 @@ describe("ocultar: o que o Worker pede", () => {
   it("conferir manda só o que o contrato pede, e a vaga só quando a denúncia não diz qual", async () => {
     const volta = await conferir({ vaga: "outra" });
     expect(enviado("caso/ocultar/conferir")).toEqual([{ id: ID, versao: "8", ...ESCRITO }]);
-    expect(volta.acao?.previa).toMatchObject({ confirmacao: "f3a9c1d07b2e", versao: "8", confirmados: 2, pendentes: 3, envio: "automatico" });
+    expect(volta.acao?.previa).toMatchObject({ confirmacao: "f3a9c1d07b2e", versao: "8", vaga: { confirmados: 2, pendentes: 3 }, envio: "automatico" });
     await conferir({ vaga: "v-1", qual_vaga: "1" });
     expect(enviado("caso/ocultar/conferir")[1]).toEqual({ id: ID, versao: "8", vaga: "v-1", ...ESCRITO });
   });
@@ -1129,5 +1129,193 @@ describe("ocultar: a tela", () => {
     await tela.enviar("ocultar", { erro: "ocultar_sem_resposta", rascunho: ESCRITO });
     expect(tela.texto()).toContain(a.ocultarDuvida.titulo);
     expect(tela.valor("frase")).toBe(FRASE);
+  });
+});
+
+/** Reexibir e separar: os outros dois pares de passos, com os mesmos cuidados. */
+const MARCA = "FraseQueNaoPodeSobrar";
+const OCULTADO = [{ vaga: "8b2f5c10-1d64-4f7a-a3c9-5e0d7b9a2c41", o_que: "vaga", em: "2026-12-26T14:12:00Z", funcao: "Garçom", inicio: "2026-12-29T21:00:00Z" }];
+const oculta = () => ({ status: 200, corpo: { ...daVaga().corpo, ocultado: OCULTADO } });
+const DE_VOLTA = { vaga: OCULTADO[0]?.vaga as string, o_que: "vaga", por_que: `${MARCA} a casa mostrou que não descumpre.` };
+const VI = { o_que_viu: `${MARCA} parece haver alguém menor de idade.` };
+const reexibir = (intencao: string, mais: Record<string, string> = {}) => agir({ intencao, versao: "9", confirmacao: "c-1", oferece: "1", ...DE_VOLTA, ...mais });
+const separar = (intencao: string, mais: Record<string, string> = {}) => agir({ intencao, versao: "8", confirmacao: "c-2", ...VI, ...mais });
+const outraPessoa = () => de("caso", "com_outra_pessoa");
+
+describe("reexibir e separar: o que o Worker pede", () => {
+  beforeEach(() => {
+    respostas.caso = oculta();
+    respostas["caso/reexibir/conferir"] = de2("caso/reexibir/conferir", "primeiro_saiu_vaga_publicada");
+    respostas["caso/reexibir"] = de2("caso/reexibir", "primeiro_saiu");
+    respostas["caso/separar/conferir"] = de2("caso/separar/conferir", "com_conteudo");
+    respostas["caso/separar"] = de2("caso/separar", "escondido");
+  });
+
+  it("reexibir: sem dizer por quê, nada é conferido; conferir manda só o que o contrato pede", async () => {
+    await expect(reexibir("conferir_reexibir", { por_que: "  " })).resolves.toMatchObject({ acao: { nome: "reexibir", erros: { por_que: "falta" } } });
+    expect(operacoes()).toEqual(["caso"]);
+    const volta = await reexibir("conferir_reexibir");
+    expect(enviado("caso/reexibir/conferir")).toEqual([{ id: ID, versao: "9", ...DE_VOLTA }]);
+    expect(volta.acao?.previa).toMatchObject({ envio: "automatico", oferece: true, cancelaPrimeiro: false, emails: [{ assunto: "[Frila] Atualização sobre a vaga publicada" }] });
+  });
+
+  it("reexibir: confirmar leva a chave do conteúdo e diz como está o e-mail de volta", async () => {
+    await expect(reexibir("reexibir")).resolves.toEqual({ feito: { nome: "reexibir", oQue: "vaga", hora: "12:05", envio: "automatico", situacao: "na_fila", oferece: true } });
+    await reexibir("reexibir");
+    const [um, dois] = enviado("caso/reexibir");
+    expect(um).toEqual({ id: ID, versao: "9", ...DE_VOLTA, confirmacao: "c-1", chave: expect.stringMatching(/^[0-9a-f-]{36}$/) as string });
+    expect(dois).toEqual(um);
+  });
+
+  it.each(["nao_oculto", "conteudo_em_denuncia", "previa_mudou"])("reexibir recusado (%s): frase própria e o que foi escrito volta", async (recusa) => {
+    respostas["caso/reexibir"] = de2("caso/reexibir", recusa);
+    await expect(reexibir("reexibir")).resolves.toMatchObject({ erro: recusa, acao: { campos: DE_VOLTA } });
+  });
+
+  it("reexibir sem resposta: só a chave no caso diz que foi feito", async () => {
+    respostas["caso/reexibir"] = falha;
+    await expect(reexibir("reexibir")).resolves.toEqual({ erro: "reexibir_sem_resposta", rascunho: DE_VOLTA });
+    const chave = enviado("caso/reexibir")[0]?.chave;
+    respostas.caso = { status: 200, corpo: { ...daVaga().corpo, feito_por_mim: [{ em: "2026-12-26T15:05:00Z", acao: "reexibir", chave, emails: [{ para: "quem_publicou", tipo: "volta", situacao: "a_mao" }] }] } };
+    await expect(reexibir("reexibir")).resolves.toEqual({ feito: { nome: "reexibir", oQue: "vaga", hora: "12:05", envio: null, situacao: "a_mao", oferece: true } });
+    expect(enviado("caso/reexibir")).toHaveLength(2);
+  });
+
+  it("separar: a palavra é conferida no Worker, e sem ela nada é separado", async () => {
+    await expect(separar("separar", { palavra: "separa" })).resolves.toMatchObject({ acao: { nome: "separar", erros: { palavra: "falta" }, previa: { confirmacao: "2e6c9a04d1b7" } } });
+    expect(operacoes()).not.toContain("caso/separar");
+  });
+
+  it.each([
+    ["escondido", true],
+    ["nada_escondido", false],
+  ])("separar (%s): o caso sai da tela, dizendo se algo saiu do ar", async (resposta, oculto) => {
+    respostas["caso/separar"] = de2("caso/separar", resposta);
+    await expect(separar("separar", { palavra: " separar " })).rejects.toMatchObject({ status: 302 });
+    expect(enviado("caso/separar")[0]).toEqual({ id: ID, versao: "8", ...VI, confirmacao: "c-2", chave: expect.stringMatching(/^[0-9a-f-]{36}$/) as string });
+    const redirecionada = (await separar("separar", { palavra: "SEPARAR" }).catch((erro: unknown) => erro)) as Response;
+    expect(redirecionada.headers.get("Location")).toBe("/equipe");
+    expect(redirecionada.headers.get("Set-Cookie")).toContain(`__Host-frila-passado=${oculto ? 2 : 3}-1140;`);
+  });
+
+  it("separar sem resposta: a frase só volta com o caso ainda comigo; o mesmo envio é a mesma chave", async () => {
+    respostas["caso/separar"] = falha;
+    const comigo = await separar("separar", { palavra: "SEPARAR" });
+    expect(comigo).toMatchObject({ erro: "separar_sem_resposta", acao: { campos: VI, repetir: { versao: "8", confirmacao: "c-2" } } });
+    for (const leitura of [de("caso", "caso_nao_encontrado"), falha]) {
+      respostas.caso = leitura;
+      const volta = await separar("separar", { palavra: "SEPARAR" });
+      expect(volta).toEqual({ erro: "separar_sem_resposta" });
+    }
+    respostas.caso = outraPessoa();
+    await expect(separar("separar", { palavra: "SEPARAR" })).resolves.toMatchObject({ erro: "nao_esta_com_voce" });
+    expect(new Set(enviado("caso/separar").map((pedido) => pedido.chave)).size).toBe(1);
+  });
+
+  it("separar sem resposta não relê a página: reler trocaria a tela de tentar de novo", () => {
+    expect(outras.shouldRevalidate({ actionResult: { erro: "separar_sem_resposta" }, defaultShouldRevalidate: true } as never)).toBe(false);
+  });
+
+  const PASSOS: [string, () => Promise<RetornoDaArea>][] = [
+    ["conferir o reexibir", () => reexibir("conferir_reexibir")],
+    ["mudar o reexibir", () => reexibir("abrir_reexibir")],
+    ["erro de campo ao separar", () => separar("separar", { palavra: "x" })],
+    ["mudar o separar", () => separar("abrir_separar")],
+    ["recusa do reexibir", () => ((respostas["caso/reexibir"] = de2("caso/reexibir", "previa_mudou")), reexibir("reexibir"))],
+    ["recusa do separar", () => ((respostas["caso/separar"] = de2("caso/separar", "previa_mudou")), separar("separar", { palavra: "SEPARAR" }))],
+    ["reexibir sem resposta", () => ((respostas["caso/reexibir"] = falha), reexibir("reexibir"))],
+  ];
+
+  it.each(PASSOS)("%s: quem perdeu o caso, ou não deu para ler, não recebe o que escreveu", async (_caminho, tocar) => {
+    for (const leitura of [outraPessoa(), de("caso", "encerrado"), falha]) {
+      respostas.caso = leitura;
+      const volta = await tocar();
+      expect(volta.acao).toBeUndefined();
+      expect(JSON.stringify(volta)).not.toContain(MARCA);
+    }
+  });
+});
+
+describe("reexibir e separar: a tela", () => {
+  beforeEach(() => {
+    respostas.caso = oculta();
+    respostas["caso/reexibir/conferir"] = de2("caso/reexibir/conferir", "primeiro_saiu_vaga_publicada");
+    respostas["caso/reexibir"] = de2("caso/reexibir", "a_mao");
+    respostas["caso/separar/conferir"] = de2("caso/separar/conferir", "sem_conteudo");
+  });
+  const comOculta = () => dadosDo("comigo_de_vaga", { ocultado: OCULTADO });
+
+  it("o caso oculto oferece reexibir, pelo nome; separar não aparece na contestação", async () => {
+    expect((await abrirCaso(comOculta())).botoes()).toEqual(expect.arrayContaining([a.reexibirAVaga, a.crianca]));
+    await desmontar();
+    expect((await abrirCaso(dadosDo("comigo_de_vaga", { ocultado: [{ ...OCULTADO[0], o_que: "texto" }] }))).botoes()).toContain(a.devolverOTexto);
+    await desmontar();
+    expect((await abrirCaso(dadosDo("comigo_contestacao"))).botoes()).not.toContain(a.crianca);
+  });
+
+  it("reexibir nos dois passos, com o e-mail inteiro e o que vai acontecer", async () => {
+    const tela = await abrirCaso(comOculta());
+    await tela.enviar("abrir_reexibir", await reexibir("abrir_reexibir", { por_que: "" }));
+    expect(tela.texto()).toContain(a.porQueReexibir);
+    await tela.enviar("conferir_reexibir", await reexibir("conferir_reexibir"));
+    expect(tela.texto()).toContain(a.ofereceDeNovo);
+    expect(tela.texto()).toContain(a.emailParaACasa);
+    expect(tela.botoes()).toContain(a.reexibirAVaga);
+    expect(tela.semCampos(a.reexibirAVaga)).toBe(true);
+    await tela.enviar("reexibir", await reexibir("reexibir"), dadosDo("comigo_de_vaga"));
+    expect(tela.texto()).toContain("A vaga voltou para a lista às 12:05");
+    expect(tela.texto()).toContain(a.emailDepois.a_mao);
+  });
+
+  it("a conexão cai ao reexibir: dúvida e o caminho para conferir, sem botão para repetir na prévia", async () => {
+    const tela = await abrirCaso(comOculta());
+    await tela.enviar("conferir_reexibir", await reexibir("conferir_reexibir"));
+    await tela.enviar("reexibir", "cai");
+    expect(tela.texto()).toContain(a.reexibirDuvida.titulo);
+    expect(tela.links()).toContain(a.verComoEsta);
+    expect(tela.texto()).not.toContain(a.confiraReexibir);
+  });
+
+  const atePalavra = async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("abrir_separar", await separar("abrir_separar", { o_que_viu: "" }));
+    expect(tela.texto()).toContain(a.quandoSeparar);
+    await tela.enviar("conferir_separar", await separar("conferir_separar"));
+    return tela;
+  };
+
+  it("separar nos dois passos pede a palavra, e diz quando nada sai do ar", async () => {
+    const tela = await atePalavra();
+    expect(tela.texto()).toContain(a.nadaSaiDoAr);
+    expect(tela.texto()).toContain(a.paraConfirmar);
+    expect(tela.botoes()).toContain(a.separarOCaso);
+    expect(tela.semCampos(a.separarOCaso)).toBe(false);
+  });
+
+  it("separar sem resposta: a tela reenvia o que guardou, só por toque, com a mesma confirmação", async () => {
+    const tela = await atePalavra();
+    await tela.enviar("separar", { erro: "separar_sem_resposta" });
+    expect(tela.texto()).toContain(a.separarDuvida.corpo);
+    expect(tela.texto()).not.toContain(turno().corpo.relato as string);
+    expect(tela.valor("o_que_viu")).toBe(VI.o_que_viu);
+    expect(tela.valor("confirmacao")).toBe("7f1d3b58a0c9");
+    expect(tela.valor("palavra")).toBe(a.palavraSeparar);
+    expect(tela.botoes().filter((rotulo) => rotulo === a.separarOCaso)).toHaveLength(1);
+    expect(operacoes()).not.toContain("caso/separar");
+  });
+
+  it("separar sem resposta e sem o passo guardado: a dúvida e a fila, sem botão de repetir", async () => {
+    const tela = await abrirCaso({ titulo: textosDaArea.tituloDaAba, tela: "caso", caso: { situacao: "indisponivel" } });
+    await tela.enviar("separar", { erro: "separar_sem_resposta" });
+    expect(tela.texto()).toContain(a.separarNaFila);
+    expect(tela.links()).toContain(t.verAFila);
+    expect(tela.botoes()).not.toContain(a.separarOCaso);
+  });
+
+  it("a conexão cai ao separar: o passo continua, com a dúvida", async () => {
+    const tela = await atePalavra();
+    await tela.enviar("separar", "cai");
+    expect(tela.texto()).toContain(a.separarDuvida.titulo);
+    expect(tela.botoes()).toContain(a.separarOCaso);
   });
 });
