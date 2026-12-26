@@ -60,7 +60,8 @@ export type ResultadoDefinirSenha =
 
 export type ResultadoRevogarDispositivos =
   | { ok: true }
-  | { ok: false; motivo: "sessao_invalida" | "limite" | "indisponivel" };
+  /** `incerto`: o pedido saiu e não voltou uma resposta que prove a recusa; os acessos podem ter sido encerrados. */
+  | { ok: false; motivo: "sessao_invalida" | "limite" | "indisponivel"; incerto?: true };
 
 export type FalhaTrocaPkce =
   | "conflito_identidade"
@@ -507,8 +508,10 @@ export function criarAuth(
       acesso: string;
       visitante?: string | null;
     }): Promise<ResultadoRevogarDispositivos> {
+      // Como na senha: se o preparo falha, o pedido nem saiu.
+      let headers: Record<string, string>;
       try {
-        const headers = await cabecalhosComIp(
+        headers = await cabecalhosComIp(
           {
             apikey: ambiente.chavePublicavel,
             Authorization: `Bearer ${params.acesso}`,
@@ -516,6 +519,10 @@ export function criarAuth(
           },
           { visitante: params.visitante, acesso: params.acesso },
         );
+      } catch {
+        return { ok: false, motivo: "indisponivel" };
+      }
+      try {
         const resposta = await buscar(`${ambiente.url}/functions/v1/revogar-dispositivos`, {
           method: "POST",
           headers,
@@ -526,9 +533,9 @@ export function criarAuth(
         if (resposta.ok) return { ok: true };
         if (resposta.status === 429) return { ok: false, motivo: "limite" };
         if (resposta.status === 401 || resposta.status === 403) return { ok: false, motivo: "sessao_invalida" };
-        return { ok: false, motivo: "indisponivel" };
+        return { ok: false, motivo: "indisponivel", ...(resposta.status >= 500 ? { incerto: true as const } : {}) };
       } catch {
-        return { ok: false, motivo: "indisponivel" };
+        return { ok: false, motivo: "indisponivel", incerto: true };
       }
     },
 

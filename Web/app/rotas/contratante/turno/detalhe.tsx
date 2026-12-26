@@ -27,6 +27,9 @@ export function meta() {
 }
 
 /** Não há leitura de um turno só: ele sai da lista da casa; o que não é da casa responde 404. */
+/** Presença, cancelamento, reabertura ou avaliação podem ter entrado sem a resposta chegar. */
+export const handle = { duvidaSemResposta: true };
+
 export async function loader({ context, params, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const api = apiDoUsuario(sessao);

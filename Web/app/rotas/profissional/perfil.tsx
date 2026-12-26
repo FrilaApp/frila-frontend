@@ -8,6 +8,7 @@ import { apiDoUsuario, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { temFoto } from "../../servidor/profissional/foto";
 import { LIMITE_DA_APRESENTACAO, LIMITE_DE_ONDE_TRABALHEI, lerMeuPerfil, salvarApresentacao } from "../../servidor/profissional/perfil";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { publico } from "../../textos/publico";
 import { profissionalCadastro } from "../../textos/profissional-cadastro";
@@ -32,6 +33,9 @@ async function temPaginaDaFoto(api: ReturnType<typeof apiDoUsuario>): Promise<bo
   }
   return temFoto(api);
 }
+
+/** O texto pode ter sido salvo sem a resposta chegar. */
+export const handle = { duvidaSemResposta: true };
 
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
@@ -66,18 +70,21 @@ export async function action({ context, request }: Route.ActionArgs) {
   const formulario = await request.formData();
   const apresentacao = String(formulario.get("apresentacao") ?? "");
   const ondeTrabalhei = String(formulario.get("onde_trabalhei") ?? "");
-  const resultado = await salvarApresentacao(apiDoUsuario(sessao), {
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const resultado = await salvarApresentacao(envio.api, {
     apresentacao,
     onde_trabalhei: ondeTrabalhei,
   });
   if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return resultado.ok
-    ? { resultado: "salvo" as const, campo: null }
-    : {
-        resultado: resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo,
-        campo: "campo" in resultado ? resultado.campo : null,
-        valores: { apresentacao, ondeTrabalhei },
-      };
+  return envio.comDuvida(
+    resultado.ok
+      ? { resultado: "salvo" as const, campo: null }
+      : {
+          resultado: resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo,
+          campo: "campo" in resultado ? resultado.campo : null,
+          valores: { apresentacao, ondeTrabalhei },
+        },
+  );
 }
 
 const classeDoCampo = "w-full rounded-controle border border-borda bg-superficie p-3 text-lg";

@@ -14,7 +14,8 @@ export type Antecedencia = (typeof ANTECEDENCIAS)[number];
 export type Alteracao = {
   aceitaDeQuemJaTrabalhou: boolean;
   antecedenciaMinimaH: Antecedencia;
-  pausadoAte: string | null;
+  /** Só quando a pessoa mexeu na pausa: `null` tira a pausa no servidor, inclusive a posta em outro aparelho. */
+  pausadoAte?: string | null;
   /** Só quando a pessoa mudou a chave nesta tela (cada vez que liga, o servidor registra). */
   aceitaChamadas: boolean | null;
 };
@@ -24,14 +25,14 @@ export type ResultadoDasPreferencias =
   | { ok: false; motivo: "pausa_no_passado" | "recurso_desligado" | "sem_sessao" | "indisponivel" };
 
 export async function salvarPreferencias(api: Api | null, alteracao: Alteracao): Promise<ResultadoDasPreferencias> {
-  if (alteracao.pausadoAte !== null && !/^\d{4}-\d{2}-\d{2}$/.test(alteracao.pausadoAte)) return { ok: false, motivo: "pausa_no_passado" };
+  if (typeof alteracao.pausadoAte === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(alteracao.pausadoAte)) return { ok: false, motivo: "pausa_no_passado" };
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
     const { data, error, response } = await api.POST("/rpc/definir_preferencia_chamadas", {
       body: {
         aceita_de_quem_ja_trabalhou: alteracao.aceitaDeQuemJaTrabalhou,
         antecedencia_minima_h: alteracao.antecedenciaMinimaH,
-        pausado_ate: alteracao.pausadoAte,
+        ...(alteracao.pausadoAte === undefined ? {} : { pausado_ate: alteracao.pausadoAte }),
         ...(alteracao.aceitaChamadas === null
           ? {}
           : alteracao.aceitaChamadas

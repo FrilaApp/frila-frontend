@@ -72,6 +72,7 @@ export const profissionalCadastro = {
     perfil_incompativel: "Esta área é de quem trabalha nos turnos. A sua conta é de contratante.",
     verPerfil: "Ver o meu perfil",
   },
+  mudouDepoisDaDuvida: "Você mudou funções, ponto ou horários. Se o envio sem resposta chegou, o perfil fica como foi enviado daquela vez.",
   erros: {
     semFuncao: "Selecione ao menos uma função.",
     funcoes: "Uma das funções marcadas não pôde ser usada. Marque de novo.",

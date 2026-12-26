@@ -6,6 +6,7 @@ import { informarDocumento, lerMinhaConta } from "../../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente } from "../../servidor/deste-ambiente";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../../servidor/documento";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/documento";
@@ -15,6 +16,9 @@ const t = textos.documento;
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
+
+/** O documento pode ter entrado sem a resposta chegar. */
+export const handle = { duvidaSemResposta: true };
 
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
@@ -32,11 +36,12 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (conta.estado !== "ok") return { erro: "indisponivel" as const };
   const documento = String((await request.formData()).get("documento") ?? "");
   if (!formatoDocumentoValido(documento, conta.perfil === "profissional")) return { erro: "documento_invalido" as const };
-  const resultado = await informarDocumento(apiDoUsuario(sessao), normalizarDocumento(documento));
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const resultado = await informarDocumento(envio.api, normalizarDocumento(documento));
   if (resultado.ok) throw redirect("/");
   if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
   if (resultado.motivo === "conta_suspensa") throw redirect("/conta/suspensa");
-  return { erro: resultado.motivo };
+  return envio.comDuvida({ erro: resultado.motivo });
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício. Fabrício revisa depois.

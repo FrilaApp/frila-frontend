@@ -44,7 +44,7 @@ type Props = {
 
 export function EnvioEmDuvida({ resposta, frase, para, casa, avisos, pendente }: Props) {
   const local = useLocation();
-  const agora = emDuvida(resposta);
+  const agora = emDuvida(resposta) && !(resposta as { semCaixa?: boolean }).semCaixa;
   if (!agora && !pendente) return null;
   // Na mesma tela fica o que diz qual lista a pessoa vê (casa, página, filtros): o item em dúvida pode estar na segunda
   // página. Saem só os avisos. Para outra tela, vai a casa.

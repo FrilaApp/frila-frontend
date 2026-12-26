@@ -17,7 +17,7 @@ export async function fecharTela() {
 export type Rota = { default: unknown; handle?: unknown };
 
 /** A tela aberta. Cada `mandar` envia os campos; `respostas` são as dos primeiros envios, e do seguinte em diante a rede cai. */
-export async function abrir(rota: Rota, loaderData: unknown, respostas: (object | null)[] = []) {
+export async function abrir(rota: Rota, loaderData: unknown, respostas: (object | null)[] = [], { naHora = false } = {}) {
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/tela", () => {});
   vi.stubGlobal("window", janela);
   vi.stubGlobal("document", documento);
@@ -47,9 +47,9 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
           index: true,
           handle: rota.handle,
           loader: () => null,
-          // Uma volta do laço: a tela desenha o envio no ar, como no navegador.
+          // Uma volta do laço: a tela desenha o envio no ar, como no navegador. Com `naHora`, cai antes de qualquer desenho.
           action: async () => {
-            await new Promise((seguir) => setTimeout(seguir, 5));
+            if (!naHora) await new Promise((seguir) => setTimeout(seguir, 5));
             return enviar();
           },
           element: createElement(ComResposta),
@@ -70,6 +70,8 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
     let fim: Promise<unknown> = Promise.resolve();
     await act(async () => {
       fim = roteador.navigate("/?index", { formMethod: "post", formData });
+      // No mesmo `act`, o React não chega a desenhar o envio no ar.
+      if (naHora) await fim;
     });
     await act(async () => {
       await fim;
