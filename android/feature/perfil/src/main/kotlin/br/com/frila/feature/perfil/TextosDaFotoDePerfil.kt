@@ -21,6 +21,12 @@ object TextosDaFotoDePerfil {
     const val CONFIRMAR_REMOCAO_TITULO = "Remover sua foto?"
     const val CONFIRMAR_REMOCAO_MENSAGEM = "Ela deixa de aparecer na hora. Você pode enviar outra quando quiser."
     const val CANCELAR = "Cancelar"
+    const val AVISO_PREVIO_TITULO = "Dicas para a foto"
+    const val AVISO_PREVIO_MENSAGEM =
+        "Escolha uma foto com seu rosto de frente, nítido e com boa luz. Apenas você deve aparecer, sem óculos escuros nem boné."
+    const val TIRAR_FOTO = "Tirar foto"
+    const val ESCOLHER_DA_GALERIA = "Escolher da galeria"
+    const val CAMERA_INDISPONIVEL = "Câmera indisponível neste aparelho."
     const val PREPARANDO = "Preparando a foto…"
     const val ENVIANDO = "Conferindo e enviando a foto…"
     const val TITULO_EM_ANALISE = "Foto em análise"
