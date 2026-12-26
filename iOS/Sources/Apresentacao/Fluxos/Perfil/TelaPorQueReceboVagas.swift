@@ -38,7 +38,17 @@ public struct TelaPorQueReceboVagas: View {
                 .padding(.bottom, FrilaEspaco.grupo)
             }
             .scrollDismissesKeyboard(.interactively)
+            // O identificador da tela fica só na rolagem: no conjunto, ele trocaria o dos botões do rodapé.
+            .accessibilityIdentifier("tela-por-que-recebo")
             .rodapeAncoradoSe(formularioAberto) { rodape }
+            // O formulário abre no fim da folha, onde o grupo preso o esconderia.
+            .onChange(of: formularioAberto) { _, aberto in
+                guard aberto else { return }
+                Task { @MainActor in
+                    await Task.yield()
+                    rolagem.scrollTo(AlvoDaEscrita.ultimaLinha, anchor: .bottom)
+                }
+            }
             .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato, alvo: AlvoDaEscrita.ultimaLinha)
             .frilaBarraOkNoTeclado(quando: focoNoRelato) { focoNoRelato = false }
         }
@@ -62,7 +72,6 @@ public struct TelaPorQueReceboVagas: View {
         } message: { _ in
             Text(verbatim: TextosPorQueReceboVagas.avisoDeSaida)
         }
-        .accessibilityIdentifier("tela-por-que-recebo")
     }
 
     // MARK: Critérios
