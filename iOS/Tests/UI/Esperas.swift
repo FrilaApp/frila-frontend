@@ -410,6 +410,18 @@ func conferirRodapeSoltoAoEscrever(campo: XCUIElement, botao: XCUIElement, em ap
     XCTAssertTrue(arrastar(de: 340, -130) || arrastar(de: 220, 130), "com o campo em foco o grupo rola junto, não fica preso",
                   file: file, line: line)
     XCTAssertTrue(campo.exists, "a tela segue aberta", file: file, line: line)
+    // Com o teclado aberto, o botão se alcança rolando: parado, inteiro acima do teclado e tocável.
+    func alcancavel() -> Bool { botao.exists && botao.isHittable && botao.frame.maxY <= teclado.frame.minY }
+    let margem = app.coordinate(withNormalizedOffset: .zero)
+    for _ in 0..<24 where teclado.exists && !alcancavel() {
+        // Botão abaixo do teclado (ou ainda fora da árvore): sobe o conteúdo; acima da tela: desce.
+        let desce = botao.exists && botao.frame.maxY < teclado.frame.minY / 2
+        let inicio = margem.withOffset(CGVector(dx: 20, dy: desce ? 220 : teclado.frame.minY - 90))
+        inicio.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 20, dy: desce ? 330 : 170)),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+    XCTAssertTrue(teclado.exists, "o teclado segue aberto", file: file, line: line)
+    XCTAssertTrue(alcancavel(), "rolando, o botão fica tocável com o teclado aberto", file: file, line: line)
     XCTAssertTrue(fecharTecladoPeloOk(app), "há como fechar o teclado", file: file, line: line)
     guard voltaAoPe else { return }
     XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer), file: file, line: line)

@@ -34,6 +34,20 @@ struct RodapeSoltoNoFim<Conteudo: View>: View {
     }
 }
 
+/// O que a folha acompanha enquanto se escreve: o campo (o alvo dele), o texto e se o foco está num campo longo.
+struct EscritaNaFolha<Campo: Hashable>: Equatable {
+    let escrevendo: Bool
+    let campo: Campo
+    let texto: String
+
+    /// Só digitar no fim do texto puxa a folha. Trocar de campo não é digitar, mesmo quando o campo de antes estava
+    /// vazio e todo texto "começa" por ele; corrigir uma palavra no meio também não tira a pessoa de lá.
+    static func digitouNoFim(de antes: Self, para depois: Self) -> Bool {
+        antes.escrevendo && depois.escrevendo && antes.campo == depois.campo
+            && antes.texto != depois.texto && depois.texto.hasPrefix(antes.texto)
+    }
+}
+
 extension View {
     /// Marca, logo abaixo do campo e do tamanho do "OK" que flutua sobre o teclado, onde a rolagem para para mostrar a
     /// última linha. Folha com mais de um campo dá um alvo a cada um.
@@ -80,9 +94,8 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
                 mostrar()
             }
             .onChange(of: escrevendo) { ajustarAoAbrirOTeclado = escrevendo }
-            // Só ao escrever no fim do texto: corrigir uma palavra no meio não tira a pessoa de lá.
-            .onChange(of: texto) { antes, depois in
-                if escrevendo, depois.hasPrefix(antes) { mostrar() }
+            .onChange(of: EscritaNaFolha(escrevendo: escrevendo, campo: alvo, texto: texto)) { antes, depois in
+                if EscritaNaFolha.digitouNoFim(de: antes, para: depois) { mostrar() }
             }
     }
 
