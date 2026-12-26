@@ -170,8 +170,52 @@ class ConfirmadaNavegaEPedeUmaVezTest {
             viewModel.candidatar().join()
             compose.waitForIdle()
 
-            confereContagem(contagem, navegacoes = 1, consultas = 1, pedidos = 0)
+            confereContagem(contagem, navegacoes = 0, consultas = 1, pedidos = 0)
             dialogosVisiveis().assertCountEquals(1)
+
+            compose.onNodeWithTag("botao-agora-nao-notificacoes").performClick()
+            compose.waitForIdle()
+            confereContagem(contagem, navegacoes = 1, consultas = 1, pedidos = 0)
+            dialogosVisiveis().assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun `com troca de tela para Turno confirmado ao navegar, dialogo abre na frente antes da confirmacao`() {
+        runBlocking {
+            val viewModel = criarViewModel()
+            var vagaConfirmada by mutableStateOf<VagaAbertaDto?>(null)
+            compose.setContent {
+                FrilaTheme {
+                    val confirmada = vagaConfirmada
+                    if (confirmada == null) {
+                        TelaDetalheVaga(
+                            viewModel = viewModel,
+                            verificarPermissaoNotificacao = { false },
+                            jaPediuNaSessao = { false },
+                            marcarPediuNaSessao = {},
+                            aoNavegarParaConfirmada = { vagaConfirmada = it },
+                        )
+                    } else {
+                        TelaTurnoConfirmado(
+                            vaga = confirmada,
+                            aoVerMeusTurnos = {},
+                            aoVoltarAoFeed = {},
+                        )
+                    }
+                }
+            }
+
+            viewModel.candidatar().join()
+            compose.waitForIdle()
+
+            // Antes de fechar o diálogo, ele precisa estar visível na frente (sem ter ido para Turno confirmado).
+            dialogosVisiveis().assertCountEquals(1)
+            compose.onNodeWithTag("botao-agora-nao-notificacoes").performClick()
+            compose.waitForIdle()
+
+            dialogosVisiveis().assertCountEquals(0)
+            assertEquals("11111111-1111-1111-1111-111111111111", vagaConfirmada?.id)
         }
     }
 
@@ -214,8 +258,13 @@ class ConfirmadaNavegaEPedeUmaVezTest {
             restauracao.emulateSavedInstanceStateRestore()
             compose.waitForIdle()
 
-            confereContagem(contagem, navegacoes = 1, consultas = 1, pedidos = 0)
+            confereContagem(contagem, navegacoes = 0, consultas = 1, pedidos = 0)
             dialogosVisiveis().assertCountEquals(1)
+
+            compose.onNodeWithTag("botao-agora-nao-notificacoes").performClick()
+            compose.waitForIdle()
+            confereContagem(contagem, navegacoes = 1, consultas = 1, pedidos = 0)
+            dialogosVisiveis().assertCountEquals(0)
         }
     }
 

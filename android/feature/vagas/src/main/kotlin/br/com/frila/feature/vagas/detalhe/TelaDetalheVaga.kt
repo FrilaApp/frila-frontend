@@ -42,6 +42,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -134,11 +135,22 @@ fun TelaDetalheVaga(
     val vaga = estado.vaga
 
     var dialogoPermissaoVisivel by rememberSaveable { mutableStateOf(false) }
+    var aguardandoPermissaoParaConfirmada by rememberSaveable { mutableStateOf(false) }
+    val aoNavegarAtual by rememberUpdatedState(aoNavegarParaConfirmada)
+    val aoResultadoAtual by rememberUpdatedState(aoResultadoPermissao)
+    val vagaConfirmadaAtual by rememberUpdatedState(estado.vagaComOLugarLido)
+    val concluirNavegacaoConfirmada = {
+        if (aguardandoPermissaoParaConfirmada) {
+            aguardandoPermissaoParaConfirmada = false
+            aoNavegarAtual?.invoke(vagaConfirmadaAtual)
+        }
+    }
 
     val launcherPermissao = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { concedida ->
-        aoResultadoPermissao(concedida)
+        aoResultadoAtual(concedida)
+        concluirNavegacaoConfirmada()
     }
 
     LaunchedEffect(
@@ -150,12 +162,13 @@ fun TelaDetalheVaga(
         estado.ehFuncaoIncompativel,
     ) {
         if (estado.navegarParaConfirmada && viewModel.consumirNavegacaoParaConfirmada()) {
-            aoNavegarParaConfirmada?.invoke(estado.vagaComOLugarLido)
-            if (!jaPediuNaSessao()) {
-                if (!verificarPermissaoNotificacao(contexto)) {
-                    marcarPediuNaSessao()
-                    dialogoPermissaoVisivel = true
-                }
+            // Mostra o pedido de notificação na frente antes de sair da tela: navegar antes escondia ou fechava o diálogo atrás de Turno confirmado.
+            if (!jaPediuNaSessao() && !verificarPermissaoNotificacao(contexto)) {
+                marcarPediuNaSessao()
+                aguardandoPermissaoParaConfirmada = true
+                dialogoPermissaoVisivel = true
+            } else {
+                aoNavegarAtual?.invoke(vagaConfirmadaAtual)
             }
         }
         if (estado.ehConflitoHorario && viewModel.consumirNavegacaoParaConflitoHorario()) {
@@ -208,13 +221,15 @@ fun TelaDetalheVaga(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     launcherPermissao.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    aoResultadoPermissao(true)
+                    aoResultadoAtual(true)
+                    concluirNavegacaoConfirmada()
                 }
             },
             aoDispensar = {
                 dialogoPermissaoVisivel = false
                 marcarPediuNaSessao()
-                aoResultadoPermissao(false)
+                aoResultadoAtual(false)
+                concluirNavegacaoConfirmada()
             },
         )
     }
@@ -255,7 +270,7 @@ fun TelaDetalheVaga(
                     estado.statusCandidatura == StatusCandidatura.ENVIANDO -> "Enviando…"
                     estado.statusCandidatura == StatusCandidatura.CONFIRMADA -> "Candidatura confirmada"
                     estado.statusCandidatura == StatusCandidatura.PENDENTE -> "Candidatura enviada"
-                    else -> "Candidatar-se"
+                    else -> if (estado.ehModoUrgencia) "Aceitar turno" else "Candidatar-se"
                 },
                 aoClicar = {
                     when {

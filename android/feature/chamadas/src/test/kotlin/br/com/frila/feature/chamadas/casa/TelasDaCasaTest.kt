@@ -81,6 +81,21 @@ class TelasDaCasaTest {
     }
 
     @Test
+    fun perfilDaCasaUsaFraseTrabalhariamLaDeNovo() {
+        val perfilCasa = PerfilPublicoDto(
+            id = "e1",
+            tipo = "estabelecimento",
+            nome = "Bar do Zé",
+            reputacao = reputacao,
+        )
+        montarPerfil(EstadoPerfilPublico.Carregado(perfilCasa))
+
+        rule.onNodeWithText("Bar do Zé").assertIsDisplayed()
+        rule.onNodeWithText("7 de 8 trabalhariam lá de novo").assertIsDisplayed()
+        rule.onNodeWithText("chamariam de novo", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun perfilIndisponivelFalhaECarregandoTemCadaUmSeuTexto() {
         montarPerfil(EstadoPerfilPublico.Indisponivel)
         rule.onNodeWithText(TextosChamadaCasa.PERFIL_INDISPONIVEL).assertIsDisplayed()

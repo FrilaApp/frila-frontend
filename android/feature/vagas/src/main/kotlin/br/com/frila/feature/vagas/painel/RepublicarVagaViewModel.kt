@@ -248,7 +248,12 @@ class RepublicarVagaViewModel(
         CodigoErroAPI.VAGA_OCULTA -> TextosRepublicarVaga.VAGA_OCULTA
         CodigoErroAPI.PERFIL_INCOMPATIVEL -> TextosRepublicarVaga.PERFIL_INCOMPATIVEL
         CodigoErroAPI.SELECAO_SEM_ANTECEDENCIA -> TextosRepublicarVaga.SELECAO_SEM_ANTECEDENCIA
-        CodigoErroAPI.HORARIO_INVALIDO, CodigoErroAPI.CAMPO_OBRIGATORIO, CodigoErroAPI.CAMPO_INVALIDO -> TextosRepublicarVaga.HORARIO_INVALIDO
+        CodigoErroAPI.HORARIO_INVALIDO -> TextosRepublicarVaga.HORARIO_INVALIDO
+        CodigoErroAPI.CAMPO_OBRIGATORIO, CodigoErroAPI.CAMPO_INVALIDO -> when (detalhes) {
+            "local", "responsavel_local" -> TextosRepublicarVaga.SEM_ENDERECO_OU_RESPONSAVEL
+            "inicio_em", "fim_em" -> TextosRepublicarVaga.HORARIO_INVALIDO
+            else -> TextosRepublicarVaga.ERRO_GENERICO
+        }
         else -> TextosRepublicarVaga.ERRO_GENERICO
     }
 

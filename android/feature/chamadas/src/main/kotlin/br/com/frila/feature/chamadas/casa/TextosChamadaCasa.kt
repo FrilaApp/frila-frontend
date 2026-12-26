@@ -83,6 +83,8 @@ object TextosChamadaCasa {
             "profissionais da região."
     const val VAGA_PUBLICADA_SUCESSO = "Vaga aberta para todos os profissionais da região."
     const val VAGA_ENCERRADA_AO_PUBLICAR = "Esta vaga já foi encerrada e não pode mais ser aberta para todos."
+    const val SEM_ENDERECO_OU_RESPONSAVEL =
+        "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova."
     const val VER_VAGA_ABERTA = "Ver vaga aberta"
     const val MOTIVO_ROTULO = "Motivo"
 
@@ -114,8 +116,11 @@ object TextosChamadaCasa {
     const val SEM_HISTORICO = "Sem histórico"
     const val AINDA_SEM_TURNOS = "Ainda não há turnos considerados."
 
-    fun reputacao(positivas: Int, total: Int) =
-        if (total <= 0) SEM_HISTORICO else "$positivas de $total chamariam de novo"
+    fun reputacao(positivas: Int, total: Int, tipo: String = "profissional") = when {
+        total <= 0 -> SEM_HISTORICO
+        tipo == "estabelecimento" -> "$positivas de $total trabalhariam lá de novo"
+        else -> "$positivas de $total chamariam de novo"
+    }
 
     fun comparecimento(realizados: Int, considerados: Int): String? = when {
         considerados <= 0 -> null

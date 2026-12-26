@@ -221,7 +221,16 @@ class AcompanharChamadasViewModel(
                     _estado.update { it.copy(acaoEmVoo = false, vagaEncerrada = true, erro = TextosChamadaCasa.VAGA_ENCERRADA_AO_PUBLICAR) }
                     recarregar()
                 } else {
-                    _estado.update { it.copy(acaoEmVoo = false, erro = TextosChamadaCasa.ERRO) }
+                    val mensagem = when (erro.codigo) {
+                        CodigoErroAPI.CAMPO_OBRIGATORIO, CodigoErroAPI.CAMPO_INVALIDO ->
+                            if (erro.detalhes == "local" || erro.detalhes == "responsavel_local") {
+                                TextosChamadaCasa.SEM_ENDERECO_OU_RESPONSAVEL
+                            } else {
+                                TextosChamadaCasa.ERRO
+                            }
+                        else -> TextosChamadaCasa.ERRO
+                    }
+                    _estado.update { it.copy(acaoEmVoo = false, erro = mensagem) }
                 }
             } catch (_: Exception) {
                 _estado.update { it.copy(acaoEmVoo = false, erro = TextosChamadaCasa.ERRO) }
