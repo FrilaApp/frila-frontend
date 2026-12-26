@@ -335,6 +335,33 @@ describe("depois de sair", () => {
     expect(a.texto()).not.toContain("escreveu");
   });
 
+  it.each([
+    ["do botão para o formulário com campo", true],
+    ["do formulário com campo para o botão", false],
+  ])("sem internet, dois envios seguidos, %s: a faixa acompanha o segundo", async (_caso, primeiroSoBotao) => {
+    vi.stubGlobal("navigator", { onLine: false });
+    const a = await abrirAba({ avisoDeRede: true });
+    const frase = (soBotao: boolean) => (soBotao ? semCampos : textos.pwa.semInternet).sem_internet;
+    for (const soBotao of [primeiroSoBotao, !primeiroSoBotao]) {
+      await a.marcarEnvio(soBotao);
+      expect(a.texto()).toContain(frase(soBotao));
+      expect(a.texto()).not.toContain(frase(!soBotao));
+    }
+  });
+
+  it.each([
+    ["que foi enviado", true],
+    ["barrado sem internet", false],
+  ])("envio sem formulário (`fetcher.submit`) conta como com campo, mesmo depois de um botão %s", async (_caso, comInternet) => {
+    vi.stubGlobal("navigator", { onLine: comInternet });
+    const a = await abrirAba({ avisoDeRede: true });
+    await a.marcarEnvio(true);
+    if (comInternet) await a.enviar("assumir", {});
+    vi.stubGlobal("navigator", { onLine: true });
+    await (await a.comecar("passar"))("cai");
+    expect(a.texto()).toContain(textos.pwa.semInternet.rede_caiu);
+  });
+
   it("num formulário com campos, a faixa continua dizendo que o que foi escrito ficou", async () => {
     vi.stubGlobal("navigator", { onLine: true });
     const a = await abrirAba({ avisoDeRede: true });

@@ -9,7 +9,7 @@
  * - Se a rede cai depois, na releitura da página, ficam os dados de antes.
  * - A rota com `semDadosAntigos` é a exceção: nela, o que o servidor mandou antes não volta, nem a página nem a resposta.
  */
-import { type ContextType, useContext, useEffect, useState } from "react";
+import { type ContextType, useCallback, useContext, useEffect, useState } from "react";
 import { createPath, data, type DataStrategyResult, isRouteErrorResponse, UNSAFE_DataRouterContext, useLocation } from "react-router";
 
 import { textos } from "../textos/pt-BR";
@@ -17,12 +17,15 @@ import { type CamposDaQueda, envioQueCaiu, soOsCampos } from "../envio-que-caiu"
 
 type Resultados = Record<string, DataStrategyResult>;
 type Aviso = keyof typeof textos.pwa.semInternet;
-/** O formulário marcado com `data-sem-campos` é só um botão: a faixa não fala do que foi escrito. */
-let semCampos = false;
+/**
+ * Do formulário que acabou de ser enviado: `data-sem-campos` é só um botão, e a faixa não fala do que foi escrito. O envio
+ * leva a marca uma vez; o de `fetcher.submit` não tem formulário e conta como com campo.
+ */
+let soBotao = false;
 type Roteador = NonNullable<ContextType<typeof UNSAFE_DataRouterContext>>["router"];
 
 /** A tela aberta: o middleware lê dela o que já estava na página. Só existe no navegador, depois de a página ganhar vida. */
-let tela: { roteador: Roteador; avisar: (aviso: Aviso | null) => void } | null = null;
+let tela: { roteador: Roteador; avisar: (aviso: Aviso | null, semCampos?: boolean) => void } | null = null;
 /** O que a página atual recebe de volta quando o envio que caiu era para outra página. */
 let devolucao: Resultados | null = null;
 
@@ -77,6 +80,8 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
     devolucao = null;
     return resultados;
   }
+  const semCampos = soBotao;
+  if (envio) soBotao = false;
   const resultados = await next();
   if (!tela || request.signal.aborted) return resultados;
   const { roteador, avisar } = tela;
@@ -103,7 +108,7 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
     return { ...resultados, ...Object.fromEntries(rotas.map((id) => [id, { type: "data" as const, result: noLugar(id) }])) };
   }
 
-  avisar(deFora ? "sem_resposta" : "rede_caiu");
+  avisar(deFora ? "sem_resposta" : "rede_caiu", semCampos);
   // Envio por fetcher: não é navegação, e a tela trata a falta de resposta.
   if (navigation.state !== "submitting") return semResposta(rota, undefined);
   if (mesmaPagina) {
@@ -139,13 +144,15 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
 /** Barra o envio sem internet antes de o React Router vê-lo. Devolve como desligar. */
 export function barrarEnvioSemInternet(janela: Pick<Window, "addEventListener" | "removeEventListener">, temInternet: () => boolean, avisar: (aviso: Aviso | null) => void) {
   const aoEnviar = (evento: Event) => {
-    semCampos = (evento.target as Partial<Element> | null)?.hasAttribute?.("data-sem-campos") ?? false;
+    soBotao = (evento.target as Partial<Element> | null)?.hasAttribute?.("data-sem-campos") ?? false;
     // A foto de perfil já diz, ao lado do campo, que não há internet.
     const avisaSozinho = (evento.target as Partial<Element> | null)?.hasAttribute?.("data-avisa-sem-internet");
     if (temInternet() || avisaSozinho) return avisar(null);
     evento.preventDefault();
     evento.stopPropagation();
     avisar("sem_internet");
+    // Barrado: não há envio para levar a marca.
+    soBotao = false;
   };
   // Na captura da janela: chega antes dos ouvintes do React, que ficam no documento.
   janela.addEventListener("submit", aoEnviar, { capture: true });
@@ -154,29 +161,31 @@ export function barrarEnvioSemInternet(janela: Pick<Window, "addEventListener" |
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export function AvisoSemInternet() {
-  const [aviso, setAviso] = useState<Aviso | null>(null);
+  // O aviso e a marca ficam juntos no estado: o mesmo aviso com outra marca é outra frase.
+  const [faixa, setFaixa] = useState<{ aviso: Aviso; semCampos: boolean } | null>(null);
+  const avisar = useCallback((aviso: Aviso | null, semCampos = soBotao) => setFaixa(aviso && { aviso, semCampos }), []);
   const local = useLocation();
   const roteador = useContext(UNSAFE_DataRouterContext)?.router;
 
-  useEffect(() => barrarEnvioSemInternet(window, () => navigator.onLine, setAviso), []);
+  useEffect(() => barrarEnvioSemInternet(window, () => navigator.onLine, avisar), [avisar]);
   useEffect(() => {
     if (!roteador) return;
-    tela = { roteador, avisar: setAviso };
+    tela = { roteador, avisar };
     return () => {
       tela = null;
     };
-  }, [roteador]);
+  }, [roteador, avisar]);
   useEffect(() => {
-    const aoVoltar = () => setAviso((atual) => (atual === "sem_internet" ? null : atual));
+    const aoVoltar = () => setFaixa((atual) => (atual?.aviso === "sem_internet" ? null : atual));
     window.addEventListener("online", aoVoltar);
     return () => window.removeEventListener("online", aoVoltar);
   }, []);
   // Outra tela: o aviso era da anterior.
-  useEffect(() => setAviso(null), [local.pathname]);
+  useEffect(() => setFaixa(null), [local.pathname]);
 
-  return aviso ? (
+  return faixa ? (
     <p role="alert" className="fixed inset-x-0 top-0 z-10 bg-tinta p-4 text-center font-semibold text-fundo">
-      {(semCampos && (textos.pwa.semCampos as Partial<Record<Aviso, string>>)[aviso]) || textos.pwa.semInternet[aviso]}
+      {(faixa.semCampos && (textos.pwa.semCampos as Partial<Record<Aviso, string>>)[faixa.aviso]) || textos.pwa.semInternet[faixa.aviso]}
     </p>
   ) : null;
 }
