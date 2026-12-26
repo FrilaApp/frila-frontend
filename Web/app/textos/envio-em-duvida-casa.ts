@@ -8,4 +8,7 @@ export const duvidaNaCasa = {
   turno: "Veja em Turnos como ficou este turno, antes de tocar de novo.",
   equipe: "Atualize a tela e veja quem está na equipe.",
   membros: "Atualize a tela e confira as pessoas da casa, antes de convidar ou remover de novo.",
+  convidar: "O link deste envio não chegou aqui. Confira as pessoas da casa antes de convidar de novo: cada envio cria outro convite.",
+  conviteAnterior: "Este é o convite anterior, de antes deste envio. Ele continua valendo até {quando}. Copie antes de atualizar a tela: ele não aparece de novo.",
+  conviteAnteriorSemPrazo: "Este é o convite anterior, de antes deste envio. Ele continua valendo. Copie antes de atualizar a tela: ele não aparece de novo.",
 };

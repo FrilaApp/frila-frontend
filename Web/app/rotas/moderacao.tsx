@@ -23,6 +23,7 @@ import { dataCivil } from "../servidor/protocolo";
 import { entrarEVoltar } from "../servidor/volta-para-bloquear";
 import { envioEmDuvida } from "../textos/envio-em-duvida";
 import { duvidaNaDenuncia } from "../textos/envio-em-duvida-denuncia";
+import { comDuvida } from "../servidor/sem-resposta";
 import { textos } from "../textos/pt-BR";
 
 /**
@@ -134,7 +135,7 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
       const recusada = { protocolo: null, prazoRespostaAte: null, bloqueada: false, erro: denuncia.motivo, chave, bloqueioPendente: false };
       // Com JavaScript (`.data`), o navegador ainda tem o que a pessoa preencheu. Sem ele, a página vem inteira de novo: voltam
       // o motivo e a caixa. O relato nunca volta (revisão de segurança do #848): a tela pede para escrever de novo.
-      return new URL(request.url).pathname.endsWith(".data") ? recusada : { ...recusada, campos: { motivo, bloquear } };
+      return comDuvida(new URL(request.url).pathname.endsWith(".data") ? recusada : { ...recusada, campos: { motivo, bloquear } }, denuncia.motivo);
     }
     protocolo = denuncia.protocolo;
     prazoRespostaAte = denuncia.prazoRespostaAte;
@@ -147,8 +148,10 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
       return data({ protocolo, prazoRespostaAte, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true }, { status: 401 });
     }
     if (!bloqueio.ok) {
-      // A denúncia (se houve) já está salva: a tela mostra o protocolo e só oferece repetir o bloqueio.
-      return { protocolo, prazoRespostaAte, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true };
+      // A denúncia (se houve) já está salva: a tela mostra o protocolo e só oferece repetir o bloqueio. Com protocolo, a
+      // frase do Design já não afirma nem nega o bloqueio; sem ele, a falta de resposta vira dúvida.
+      const falhou = { protocolo, prazoRespostaAte, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true };
+      return protocolo ? falhou : comDuvida(falhou, bloqueio.motivo);
     }
   }
   return { protocolo, prazoRespostaAte, bloqueada: bloquear, erro: null, chave, bloqueioPendente: false };
@@ -157,7 +160,7 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
 type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { marcados: LeituraDosMarcados };
 /** O que a tela recebe: o React Router tira o que veio dentro de `data()`. */
 type SemStatus<T> = T extends { data: infer D; init: ResponseInit | null } ? D : T;
-type RespostaDaDenuncia = SemStatus<Awaited<ReturnType<typeof agirNaDenuncia>>>;
+type RespostaDaDenuncia = SemStatus<Awaited<ReturnType<typeof agirNaDenuncia>>> & { campos?: { motivo: string; bloquear: boolean } };
 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold disabled:opacity-60";
@@ -326,7 +329,7 @@ export function TelaDeDenuncia({
   // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
   const chave = guardada.chave ?? (resposta?.chave || dados.chave);
   const concluiu = certa && !certa.erro;
-  const campos = resposta && "campos" in resposta ? resposta.campos : undefined;
+  const campos = resposta?.campos;
   // Vale também em dúvida: é o passo em que a pessoa está, e não um resultado.
   const soFaltaBloquear = Boolean(resposta?.bloqueioPendente);
   // A denúncia já foi, e só o bloqueio falhou. O servidor não recusa bloqueio por tamanho de relato: esse caso conta como falha comum.
@@ -338,7 +341,10 @@ export function TelaDeDenuncia({
   const aberto = !respondeuDoBloqueio && (bloqueioEmAberto || (duvida && (ultimo?.get("intencao") === "bloquear" || ultimo?.get("bloquear") === "sim")));
   if (aberto !== bloqueioEmAberto) abrirBloqueio(aberto);
   // O que pode ter sido gravado no envio que caiu. Sem saber o que foi enviado, vale o mais cauteloso.
-  const emJogo = resposta?.protocolo || ultimo?.get("intencao") === "bloquear" ? "bloqueio" : !aberto && ultimo && ultimo.get("bloquear") !== "sim" ? "denuncia" : "denunciaEBloqueio";
+  const soBloqueio = Boolean(resposta?.protocolo || resposta?.bloqueioPendente) || ultimo?.get("intencao") === "bloquear";
+  // Sem JavaScript não há último envio: os campos devolvidos dizem se a caixa do bloqueio ia marcada.
+  const comBloqueio = aberto || (ultimo ? ultimo.get("bloquear") === "sim" : campos?.bloquear !== false);
+  const emJogo = soBloqueio ? "bloqueio" : comBloqueio ? "denunciaEBloqueio" : "denuncia";
   // Conta suspensa, sessão que acabou ou alvo que não existe mais: repetir não adianta. O botão sai, e o formulário da denúncia não volta.
   const semMaisNadaAFazer = falhaDoBloqueio !== null && falhaDoBloqueio !== "indisponivel";
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
@@ -392,6 +398,8 @@ export function TelaDeDenuncia({
           {textoDaDenunciaEnviada(t, resposta.protocolo, resposta.prazoRespostaAte)}
         </p>
       ) : null}
+      {/* Sem JavaScript a página vem de novo: que o relato não volta vale também na dúvida. */}
+      {duvida && campos ? <p role="status">{t.relatoDeNovo}</p> : null}
       <EnvioEmDuvida
         resposta={resposta}
         frase={(guardada.mudou && emJogo !== "bloqueio"
@@ -513,7 +521,8 @@ export async function carregarBloqueios(api: Api | null, alvoTipo: TipoDeAlvo) {
 export async function desbloquear(api: Api | null, formulario: FormData, alvoTipo: TipoDeAlvo) {
   const resultado = await bloquearCasa(api, String(formulario.get("alvo") ?? ""), true, alvoTipo);
   if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return { erro: resultado.ok ? null : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo };
+  const erro = resultado.ok ? null : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo;
+  return comDuvida({ erro }, erro ?? "");
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício

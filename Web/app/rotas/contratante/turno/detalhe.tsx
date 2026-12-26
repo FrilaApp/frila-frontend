@@ -14,6 +14,7 @@ import { exigirSessao } from "../../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../../servidor/profissional/formato";
 import { desistirDoTurno } from "../../../servidor/profissional/turnos";
 import { duvidaNaCasa } from "../../../textos/envio-em-duvida-casa";
+import { comDuvida } from "../../../servidor/sem-resposta";
 import { textos } from "../../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../../avaliacao-do-turno";
 import type { Route } from "./+types/detalhe";
@@ -90,7 +91,7 @@ export async function action({ context, request }: Route.ActionArgs) {
     const avaliacao = resultado.ok ? ("registrada" as const) : resultado.motivo;
     if (avaliacao === "sem_sessao") throw redirect("/entrar");
     if (resultado.ok) registrarEvento(sessao, "avaliacao_enviada", { turno_id: turnoId });
-    return { avaliacao };
+    return comDuvida({ avaliacao }, resposta === "sim" || resposta === "nao" ? avaliacao : "");
   }
   if (intencao === "codigo") {
     const gerado = await gerarCodigo(api, turnoId);
@@ -108,12 +109,12 @@ export async function action({ context, request }: Route.ActionArgs) {
     const cancelamento = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), motivo);
     const resultado = cancelamento.ok ? ("cancelado" as const) : cancelamento.motivo;
     if (resultado === "sem_sessao") throw redirect("/entrar");
-    return resultado === "motivo_curto" || resultado === "motivo_recusado" ? { cancelamento: resultado, motivo } : { cancelamento: resultado };
+    return comDuvida(resultado === "motivo_curto" || resultado === "motivo_recusado" ? { cancelamento: resultado, motivo } : { cancelamento: resultado }, resultado);
   }
   if (intencao === "reabrir") {
     const feito = await reabrirPorAtraso(api, String(formulario.get("posicao_id") ?? ""));
     if (!feito.ok && feito.motivo === "sem_sessao") throw redirect("/entrar");
-    if (!feito.ok) return { resultado: feito.motivo };
+    if (!feito.ok) return comDuvida({ resultado: feito.motivo }, feito.motivo);
     // A origem vem no próprio envio: o aviso não depende de a releitura dos turnos dar certo.
     const reaberta = formulario.get("vaga_direta") === "sim" ? ("reaberta_direta" as const) : ("reaberta" as const);
     const semReabrir = formulario.get("busca_encerrada") === "sim" ? ("busca_encerrada" as const) : formulario.get("reabria") === "sim" ? ("nao_reabriu" as const) : ("sem_reabertura" as const);
@@ -123,7 +124,7 @@ export async function action({ context, request }: Route.ActionArgs) {
   }
   const feito = intencao === "confirmar" ? await confirmarPresenca(api, turnoId) : ({ ok: false, motivo: "indisponivel" } as const);
   if (!feito.ok && feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return { resultado: feito.ok ? ("confirmada" as const) : feito.motivo };
+  return feito.ok ? { resultado: "confirmada" as const } : comDuvida({ resultado: feito.motivo }, intencao === "confirmar" ? feito.motivo : "");
 }
 
 /** As respostas que são recusa; as outras contam o que foi feito. */

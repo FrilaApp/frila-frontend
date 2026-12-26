@@ -47,6 +47,9 @@ const termos = { dia: "2027-01-10", inicio: "18:00", fim: "23:00", valor: "150",
 const cartao = { id: "pr1", nome: "Pessoa Sintética", servico: "Garçom", preco: "R$ 150,00", disponivel: false, distancia: "2 km", regioes: "Plano Piloto", reputacao: "Sem avaliações", chave: "k1" };
 const filtros = { funcao_id: "f1", regiao_id: "", dia: "", inicio: "", fim: "" };
 const lista = { estado: "ok", filtros, cartoes: [cartao], proximoCursor: null, termos, errosDosTermos: {} };
+const vagaDoProfissional = { id: "v1", funcao: "Garçom", casa: "Bar Sintético", casaId: "c1", periodo: "domingo", valor: "R$ 150,00", local: "Rua 1", regiao: "Plano Piloto", distancia: null, responsavel: "Pessoa Sintética", traje: "", observacoes: "", inclusos: [], modo: "urgencia", posicoes: 1, oculta: false, aceitaCandidatura: true };
+const chamada = { id: "ch1", funcao: "Garçom", casa: "Bar Sintético", casaId: "c1", periodo: "domingo", valor: "R$ 150,00", regiao: "Plano Piloto", distancia: null, local: null, recado: null, inclusos: [], estado: "enviada", respondaAte: "18:00", turnoId: null };
+const meuTurno = { id: "t1", posicaoId: "p1", funcao: "Garçom", casa: "Bar Sintético", casaId: "c1", periodo: "domingo", fim: "2027-01-10T23:00:00Z", local: "Rua 1", valor: "R$ 150,00", estado: "confirmada", cancelamento: null, aCaminho: false, presenca: false, podeAvisar: true, podeDesistir: true, ponto: null, podeChegar: false, precisaDoCodigo: true, podeChegarDeNovo: false, verificado: false, podeEncerrar: false, encerraDepois: false, saiu: false, podeAvaliar: true, respostaDada: null };
 
 const TELAS: Record<string, Tela> = {
   "cadastro.tsx": {
@@ -106,7 +109,7 @@ const TELAS: Record<string, Tela> = {
     casos: [{ nome: "recusa, com sucesso no endereço", resposta: { falha: "indisponivel" }, avisos: { aviso: "Pessoa removida." } }],
   },
   "contratante/membros.tsx": {
-    frase: daCasa.membros, abre: d.atualizar, perde: true,
+    frase: daCasa.convidar, abre: d.atualizar, perde: true,
     loader: { casa, membros: [], estado: "ok", aviso: null },
     casos: [{ nome: "recusa, com sucesso no endereço", resposta: { falha: "email", email: "pessoa@exemplo.invalid", papel: "operador" }, limpa: { falha: undefined, email: "pessoa@exemplo.invalid", papel: "operador" }, avisos: { aviso: "Pessoa removida." } }],
   },
@@ -191,6 +194,32 @@ const TELAS: Record<string, Tela> = {
       { nome: "recusa", resposta: { erro: "indisponivel" } },
     ],
   },
+  "profissional/vaga.tsx": {
+    frase: daConta.vaga, abre: d.atualizar, perde: true,
+    loader: { estado: "ok", vaga: vagaDoProfissional, candidatura: null, turnoId: null, turnoCanceladoId: null },
+    casos: [
+      { nome: "candidatura recusada", resposta: { resultado: "indisponivel" } },
+      { nome: "retirada", resposta: { resultado: "retirada" } },
+    ],
+  },
+  "profissional/chamada.tsx": {
+    frase: daConta.chamada, abre: d.atualizar, perde: true,
+    loader: { estado: "ok", chamada },
+    casos: [
+      { nome: "resposta recusada", resposta: { resultado: "indisponivel" } },
+      { nome: "aceita", resposta: { resultado: "aceita" } },
+    ],
+  },
+  "profissional/turno.tsx": {
+    frase: daConta.turno, abre: d.atualizar, perde: true,
+    loader: { estado: "ok", turno: meuTurno },
+    casos: [
+      { nome: "presença recusada", resposta: { presenca: "indisponivel" } },
+      { nome: "código errado no campo", resposta: { presenca: "codigo_invalido" } },
+      { nome: "avaliação registrada", resposta: { avaliacao: "registrada" } },
+      { nome: "desistência recusada no campo", resposta: { resultado: "motivo_recusado", motivo: "Motivo escrito" }, limpa: { motivo: "Motivo escrito" } },
+    ],
+  },
   "suporte.tsx": {
     frase: daConta.suporte,
     loader: { estado: "ok", turno: { id: "t1", funcao: "Garçom", outraParte: "Bar Sintético", horario: "domingo", local: "Rua 1" }, casa: null, chave: "k0" },
@@ -205,7 +234,7 @@ const SEM_CAIXA = {
   "envia por fetcher: na queda não há resposta anterior": ["avisos.tsx"],
   "denúncia e bloqueios: a dúvida delas é outra, testada em duvida-no-bloqueio.test.ts": ["contratante/moderacao/bloqueados.tsx", "contratante/moderacao/denunciar.tsx", "profissional/bloqueados.tsx", "profissional/denunciar.tsx"],
 };
-/** A queda não devolve a resposta anterior (`handle.respostaSoMensagem`): não há o que marcar. */
+/** Na queda, a resposta anterior não volta (`handle.respostaSoMensagem`); a caixa delas é a do servidor que não respondeu. */
 const SO_MENSAGEM = ["profissional/chamada.tsx", "profissional/turno.tsx", "profissional/vaga.tsx"];
 
 /** Os textos visíveis da tela, um por pedaço. */
@@ -221,7 +250,7 @@ function textosDaTela({ loader }: Tela, arquivo: string, actionData: unknown, av
 
 it("toda tela com `action` está na tabela ou na lista das de fora", () => {
   const comAcao = Object.entries(rotas).filter(([, modulo]) => modulo.action).map(([arquivo]) => arquivo.replace("../app/rotas/", ""));
-  const previstas = [...Object.keys(TELAS), ...Object.values(SEM_CAIXA).flat(), ...SO_MENSAGEM];
+  const previstas = [...Object.keys(TELAS), ...Object.values(SEM_CAIXA).flat()];
   expect(comAcao.sort()).toEqual(previstas.sort());
   for (const arquivo of SO_MENSAGEM) expect(rota(arquivo).handle?.respostaSoMensagem, arquivo).toBe(true);
 });

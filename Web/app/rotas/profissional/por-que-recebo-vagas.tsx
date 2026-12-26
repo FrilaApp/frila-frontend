@@ -5,6 +5,7 @@ import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { comDuvida } from "../../servidor/sem-resposta";
 import { sairDaEquipe } from "../../servidor/profissional/equipe";
 import { dataCivil, dataDoInstante, protocoloCurto } from "../../servidor/protocolo";
 import {
@@ -21,6 +22,9 @@ import type { Route } from "./+types/por-que-recebo-vagas";
 const t = textos.profissional.porQueRecebo;
 const tv = textos.profissional.vagas;
 const tc = textos.profissionalCadastro.horarios;
+
+/** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -68,12 +72,12 @@ export async function action({ context, request }: Route.ActionArgs) {
     if (saida.ok) throw redirect("/por-que-recebo-vagas?saiu=1#criterio-equipes");
     if (saida.motivo === "nao_esta_na_equipe") throw redirect("/por-que-recebo-vagas?saiu=ja#criterio-equipes");
     if (saida.motivo === "sem_sessao") throw redirect("/entrar");
-    return { falhaAoSair: saida.motivo };
+    return comDuvida({ falhaAoSair: saida.motivo }, saida.motivo);
   }
   const resultado = await pedirRevisaoDoDespacho(apiDoUsuario(sessao), String(formulario.get("relato") ?? ""));
   if (resultado.ok) return { resultado: "enviado" as const };
   if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return { resultado: resultado.motivo };
+  return comDuvida({ resultado: resultado.motivo }, resultado.motivo);
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";

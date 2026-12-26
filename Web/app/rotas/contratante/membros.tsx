@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type Convite, convidarMembro, lerMembros, type MudancaDeMembro, mudarMembro, PAPEIS, type Papel } from "../../servidor/contratante/membros";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { comDuvida } from "../../servidor/sem-resposta";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/membros";
@@ -13,6 +15,9 @@ import { preencher } from "./comum";
 
 const t = textos.contratanteMembros;
 const instante = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -83,7 +88,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     const resultado = await mudarMembro(apiDoUsuario(sessao), casaId, String(formulario.get("membro_id") ?? ""), intencao);
     if (!resultado.ok) {
       if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-      return { falha: resultado.motivo };
+      return comDuvida({ falha: resultado.motivo }, resultado.motivo);
     }
     // O redirect volta ao loader: lista e papel da conta são relidos, inclusive ao remover a si próprio.
     throw redirect(`/casa/membros?casa=${casaId}&${intencao === "remover" ? "removido" : "transferido"}=1`);
@@ -93,7 +98,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const convite = await convidarMembro(apiDoUsuario(sessao), String(formulario.get("casa") ?? ""), email, papel);
   if (!convite.ok) {
     if (convite.motivo === "sem_sessao") throw redirect("/entrar");
-    return { falha: convite.motivo, email, papel };
+    return comDuvida({ falha: convite.motivo, email, papel }, convite.motivo);
   }
   return {
     link: `${new URL(request.url).origin}/app/convite#${convite.token}`,
@@ -114,6 +119,15 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
   const { casa, membros, estado, aviso } = loaderData;
   const falha = actionData && "falha" in actionData ? actionData : null;
   const pronto = actionData && "link" in actionData ? actionData : null;
+  // Repetir "convidar" cria outro convite, e o que já estava na tela continua valendo: um envio sem resposta não o apaga,
+  // só diz que ele é o anterior.
+  const [guardado, guardar] = useState({ casa: casa.id, convite: pronto });
+  if (pronto && pronto !== guardado.convite) guardar({ casa: casa.id, convite: pronto });
+  const duvida = emDuvida(actionData);
+  const convite = pronto ?? (duvida && guardado.casa === casa.id ? guardado.convite : null);
+  const ultimo = useUltimoEnvio();
+  // Sem JavaScript não há último envio: a resposta do convite é a que traz o e-mail.
+  const convidando = ultimo ? ultimo.get("intencao") === "convidar" : Boolean(falha?.email);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <Link to={`/painel?casa=${casa.id}`} className={classeDoLink}>
@@ -121,7 +135,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
       </Link>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.membros} para="tela" avisos={["removido", "transferido"]} casa={casa.id} />
+      <EnvioEmDuvida resposta={actionData} frase={convidando ? duvidaNaCasa.convidar : duvidaNaCasa.membros} para="tela" avisos={["removido", "transferido"]} casa={casa.id} />
       {falha && semDuvida(actionData) ? <ErroGeral id="falha-membros" focar={actionData}>{t.erros[falha.falha]}</ErroGeral> : null}
       {aviso && semDuvida(actionData) === actionData ? <p role="status">{aviso}</p> : null}
       <section className="flex flex-col gap-4" aria-labelledby="lista-de-membros">
@@ -177,9 +191,15 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
           </button>
         </Form>
       )}
-      {pronto ? (
+      {convite ? (
         <section role="status" className="flex flex-col gap-2 rounded-cartao border border-borda bg-superficie p-4">
-          <p className="font-semibold">{pronto.ate ? preencher(t.pronto, { quando: pronto.ate }) : t.prontoSemPrazo}</p>
+          <p className="font-semibold">
+            {duvida
+              ? preencher(convite.ate ? duvidaNaCasa.conviteAnterior : duvidaNaCasa.conviteAnteriorSemPrazo, { quando: convite.ate })
+              : convite.ate
+                ? preencher(t.pronto, { quando: convite.ate })
+                : t.prontoSemPrazo}
+          </p>
           <label className={classeDoRotulo}>
             {t.rotuloDaMensagem}
             <textarea
@@ -187,10 +207,10 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
               rows={6}
               value={mensagemDoConvite({
                 casa: casa.nome,
-                papel: pronto.papel,
-                email: pronto.email,
-                prazo: pronto.ate,
-                link: pronto.link,
+                papel: convite.papel,
+                email: convite.email,
+                prazo: convite.ate,
+                link: convite.link,
               })}
               className={`${classeDoCampo} py-3 text-base`}
             />

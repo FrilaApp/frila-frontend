@@ -7,6 +7,7 @@ import { prepararFoto } from "../../foto/preparar";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { comDuvida } from "../../servidor/sem-resposta";
 import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos } from "../../servidor/profissional/foto";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
@@ -16,6 +17,9 @@ import type { Route } from "./+types/foto-de-perfil";
 const t = textos.profissional.foto;
 const tp = textos.profissional.perfil;
 const tv = textos.profissional.vagas;
+
+/** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -80,7 +84,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
     const feito = await removerFotos(cliente);
     if (feito.ok) throw redirect("/perfil/foto?feito=removida");
     if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-    return { de, falha: feito.motivo };
+    return comDuvida({ de, falha: feito.motivo }, feito.motivo);
   }
 
   if (formulario.get("intencao") !== "enviar") return { de, falha: "indisponivel" };
@@ -93,7 +97,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   const feito = await enviarFoto(cliente, new Uint8Array(await arquivo.arrayBuffer()));
   if (feito.ok) throw redirect("/perfil/foto?feito=enviada");
   if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return { de, falha: feito.motivo };
+  return comDuvida({ de, falha: feito.motivo }, feito.motivo);
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";

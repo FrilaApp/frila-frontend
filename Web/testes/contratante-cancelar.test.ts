@@ -151,7 +151,7 @@ describe("vaga da casa: a chave acompanha o horário enviado", () => {
   async function chaveEnviada(mudanca: Partial<typeof horario> = {}, chave = CHAVE) {
     api.POST.mockClear();
     api.POST.mockResolvedValue(recusa(500));
-    expect(await enviar({ intencao: "repetir", chave, ...horario, ...mudanca })).toEqual({ erro: ta.erros.indisponivel, onde: "repetir", chave });
+    expect(await enviar({ intencao: "repetir", chave, ...horario, ...mudanca })).toEqual({ erro: ta.erros.indisponivel, onde: "repetir", chave, duvida: true });
     return api.POST.mock.calls[0]?.[1].body.chave as string;
   }
 

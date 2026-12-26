@@ -166,7 +166,8 @@ it.each(ENVIOS)("%s sem JavaScript: se o envio falha, o motivo e a caixa de bloq
   const pagina = semJavaScript(tela, resposta);
   expect(JSON.stringify(resposta)).not.toContain("Relato");
   expect(pagina).not.toContain("Relato sintético");
-  expect(pagina).toMatch(/role="alert"[^>]*>.*Por segurança, o relato não volta para a tela\. Escreva de novo antes de enviar\.<\/p><\/div>/);
+  expect(pagina).toContain("Por segurança, o relato não volta para a tela. Escreva de novo antes de enviar.");
+  expect(pagina).toMatch(/role="alert"[^>]*>.*Não deu para confirmar/);
   expect(pagina.match(/<input[^>]*checked=""[^>]*>/g)?.map((campo) => /value="([^"]*)"/.exec(campo)?.[1])).toEqual(["discriminacao", "sim"]);
   // Sem nada enviado, nada vem marcado.
   expect(semJavaScript(tela, undefined)).not.toContain('checked=""');
@@ -175,7 +176,8 @@ it.each(ENVIOS)("%s sem JavaScript: se o envio falha, o motivo e a caixa de bloq
 it.each(ENVIOS)("%s com JavaScript: a resposta não traz os campos, porque o navegador ainda os tem", async (_lado, _tela, enviar, caminho) => {
   api.POST.mockResolvedValue(recusa(500));
   const resposta = await enviar(argumentos(`${caminho}.data`, { alvo: loaderData.alvo, chave: CHAVE, motivo: "assedio", relato: RELATO }));
-  expect(resposta).toEqual(falha("indisponivel"));
+  // Sem código de recusa, a denúncia pode ter ido: a resposta vai em dúvida.
+  expect(resposta).toEqual({ ...falha("indisponivel"), duvida: true });
 });
 
 it.each(ENVIOS)("%s: a denúncia que foi não devolve o relato à tela", async (_lado, _tela, enviar, caminho) => {

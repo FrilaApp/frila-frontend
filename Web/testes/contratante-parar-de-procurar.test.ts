@@ -114,7 +114,6 @@ describe("o envio", () => {
     [recusa(404, "nao_encontrado"), "Esta vaga não existe mais."],
     [recusa(403, "sem_permissao", "conta_suspensa"), "A sua conta está suspensa."],
     [recusa(422, "perfil_incompativel"), "Esta área é de quem contrata. A sua conta é de profissional."],
-    [recusa(500), "Não deu agora. Tente de novo em instantes."],
   ])("cada recusa tem a sua frase, à vista mesmo se o botão sumir", async (resposta, frase) => {
     api.POST.mockResolvedValue(resposta);
     const retorno = await enviar({ intencao: "parar" });
@@ -123,6 +122,16 @@ describe("o envio", () => {
       const tela = await vagaNaTela(posicoes[0]?.estado === "aberta" ? { posicoes, emOferta: 1 } : { posicoes, estado: "encerrada" }, retorno);
       expect(tela.match(new RegExp(`${NA_CAIXA}<p>${frase.replace(/[.?]/g, "\\$&")}</p>`, "g"))).toHaveLength(1);
     }
+  });
+
+  // Sem código de recusa, o pedido pode ter sido gravado: a tela não diz que não deu.
+  it("servidor fora: a tela fica em dúvida, e manda conferir", async () => {
+    api.POST.mockResolvedValue(recusa(500));
+    const retorno = await enviar({ intencao: "parar" });
+    expect(retorno).toMatchObject({ onde: "parar", duvida: true });
+    const tela = await vagaNaTela({ posicoes: [lugar("aberta")], emOferta: 1 }, retorno);
+    expect(tela).toContain("Não deu para confirmar");
+    expect(tela).not.toContain("Não deu agora. Tente de novo em instantes.");
   });
 
   it("sessão vencida manda entrar", async () => {

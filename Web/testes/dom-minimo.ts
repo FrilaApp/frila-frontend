@@ -66,6 +66,8 @@ export class No extends EventTarget {
   }
   focus() {}
   scrollIntoView() {}
+  /** O `reset` de um formulário (a tela da foto o chama ao mostrar o aviso). */
+  reset() {}
   /** O que o React lê de um `<select>`. */
   get options(): No[] {
     return this.todos("OPTION");

@@ -21,6 +21,7 @@ import { lerValoresParaComparar } from "../../servidor/contratante/valores-para-
 import { apiDoUsuario, valorParaCompararLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { duvidaAoPublicar } from "../../textos/envio-em-duvida-publicar";
+import { comDuvida } from "../../servidor/sem-resposta";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-vaga";
 import { avisoDoValor, textoDoCampoRecusado } from "./comum";
@@ -105,7 +106,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     case "conta_suspensa":
       return volta({ geral: t.erros.contaSuspensa });
     default:
-      return volta({ geral: t.erros.indisponivel });
+      return comDuvida(volta({ geral: t.erros.indisponivel }), resultado.motivo);
   }
 }
 

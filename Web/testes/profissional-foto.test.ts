@@ -314,7 +314,7 @@ describe("rota perfil/foto", () => {
   it("falha no envio volta só o motivo", async () => {
     mundo.respostas["enviar-midia"] = falhaDeRede;
     const falha = await resultado(enviar(argumentos(formularioComFoto())));
-    expect(falha).toEqual({ de: "enviar", falha: "indisponivel" });
+    expect(falha).toEqual({ de: "enviar", falha: "indisponivel", duvida: true });
     semSegredo(JSON.stringify(falha));
   });
 
