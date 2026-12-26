@@ -5,7 +5,7 @@
  * funciona); a sessão do Frila nunca vai para lá.
  */
 import { getApps, initializeApp } from "@firebase/app";
-import { deleteToken, getMessaging, getToken } from "@firebase/messaging";
+import { getMessaging, getToken } from "@firebase/messaging";
 
 import type { ConfigDoPush } from "../servidor/push";
 
@@ -26,9 +26,4 @@ export async function tirarToken(config: ConfigDoPush): Promise<string> {
   const registro = await navigator.serviceWorker.ready;
   // Sem a chave própria, o SDK usa a padrão do FCM.
   return getToken(mensageria(config), { ...(config.vapidKey ? { vapidKey: config.vapidKey } : {}), serviceWorkerRegistration: registro });
-}
-
-/** `false`: o navegador não cancelou a assinatura, e o token pode seguir valendo. */
-export async function apagarToken(config: ConfigDoPush): Promise<boolean> {
-  return deleteToken(mensageria(config));
 }

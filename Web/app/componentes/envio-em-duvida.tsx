@@ -4,11 +4,12 @@
  * nem o sucesso de antes, e esta caixa diz onde conferir.
  */
 import { useState } from "react";
-import { Form, Link, useActionData, useLocation, useNavigation } from "react-router";
+import { Link, useActionData, useLocation, useNavigation } from "react-router";
 
 import { envioQueCaiu } from "../envio-que-caiu";
 import { envioEmDuvida as t } from "../textos/envio-em-duvida";
 import { ErroGeral } from "./erro-de-formulario";
+import { FormDeSair } from "./form-de-sair";
 
 export const emDuvida = (resposta: unknown): boolean => Boolean((resposta as { duvida?: boolean } | null | undefined)?.duvida);
 
@@ -65,11 +66,11 @@ export function EnvioEmDuvida({ resposta, frase, para, casa, avisos, pendente }:
     <ErroGeral titulo={t.titulo} focar={agora ? resposta : undefined}>
       <p>{frase}</p>
       {para === "sair" ? (
-        <Form method="post" action="/sair">
+        <FormDeSair>
           <button type="submit" className={classeDoLink}>
             {t.sair}
           </button>
-        </Form>
+        </FormDeSair>
       ) : destino ? (
         <>
           <Link to={destino.endereco} reloadDocument className={classeDoLink}>

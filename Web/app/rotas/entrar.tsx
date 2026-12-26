@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ehErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "../servidor/documento";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
@@ -267,6 +268,8 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
   const estado: Passo = actionData ?? { passo: "email", email: "", erro: loaderData?.erroUrl };
+  // Sem sessão, assinatura de avisos que sobrou neste navegador sai.
+  useEffect(() => void import("../pwa/assinatura").then((modulo) => modulo.limpar("entrar")).catch(() => {}), []);
   const erro = estado.erro === "documento_invalido" ? textos.documento.erros.documento_invalido : estado.erro ? textos.entrar.erros[estado.erro] : null;
   const documentoLigado = loaderData?.documentoLigado === true;
   const appleLigado = loaderData?.appleLigado === true;

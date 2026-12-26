@@ -75,6 +75,10 @@ export default function App() {
   useEffect(() => {
     if (dados?.semSessao) avisarFimDaSessao();
   }, [dados]);
+  // Assinatura de avisos que é de outra conta sai ao abrir a web com sessão.
+  useEffect(() => {
+    if (!dados?.semSessao) void import("./pwa/assinatura").then((modulo) => modulo.limpar("abrir")).catch(() => {});
+  }, [dados?.semSessao]);
   return (
     <>
       <AvisoSemInternet />

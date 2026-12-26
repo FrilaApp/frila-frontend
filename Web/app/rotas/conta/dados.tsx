@@ -4,6 +4,7 @@ import { data, Form, Link, redirect, useNavigation } from "react-router";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { avisandoIdaAApple, envioDaConta, vigiarIdaAApple } from "../../componentes/ida-a-apple";
+import { FormDeSair } from "../../componentes/form-de-sair";
 import {
   apagarPedidoDaExclusao,
   cookieDaExclusao,
@@ -17,7 +18,7 @@ import { cabecalhosDaContaExcluida, excluirContaDaSessao } from "../../servidor/
 import { assinar, confere } from "../../servidor/conta/prova";
 import { appleServicesId, authDesteAmbiente, funcoesDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
-import { cookieDoAparelho } from "../../servidor/push";
+import { esquecerAparelhos } from "../../servidor/push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro } from "../../servidor/sessao";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { publico } from "../../textos/publico";
@@ -89,7 +90,7 @@ export async function action({ context, request }: Route.ActionArgs) {
     const cabecalhos = new Headers();
     for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
     cabecalhos.append("Set-Cookie", cookieDoDispositivo(null, seguro));
-    cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
+    for (const linha of esquecerAparelhos(request, seguro)) cabecalhos.append("Set-Cookie", linha);
     throw redirect("/entrar", { headers: apagarPedidoDaExclusao(request, cabecalhos) });
   }
 
@@ -289,11 +290,11 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
       </section>
 
       {/* O mesmo Sair do início: se falhar, o /sair leva a /?sair=falhou, que mostra o aviso e oferece tentar de novo. */}
-      <Form method="post" action="/sair">
+      <FormDeSair>
         <button type="submit" className={classeDoSecundario}>
           {textos.conta.sair}
         </button>
-      </Form>
+      </FormDeSair>
 
       <Link to="/" className={classeDoLink}>
         {t.voltar}

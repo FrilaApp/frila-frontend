@@ -7,7 +7,7 @@ import createClient from "openapi-fetch";
 
 import type { components, paths } from "../../contrato/tipos.gerado";
 import type { AmbienteDoSupabase } from "../ambiente";
-import { cookieDoAparelho } from "../push";
+import { esquecerAparelhos } from "../push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro, lerCookieDoDispositivo, type AuthDaSessao } from "../sessao";
 import { apagarPedidoDaExclusao } from "./apple";
 import { cookiesDeExcluida } from "./aviso-de-excluida";
@@ -96,7 +96,7 @@ export function cabecalhosDaContaExcluida(request: Request, turnosCancelados = 0
   const cabecalhos = new Headers();
   for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
   if (lerCookieDoDispositivo(request)) cabecalhos.append("Set-Cookie", cookieDoDispositivo(null, seguro));
-  cabecalhos.append("Set-Cookie", cookieDoAparelho(null, seguro));
+  for (const linha of esquecerAparelhos(request, seguro)) cabecalhos.append("Set-Cookie", linha);
   for (const linha of cookiesDeExcluida(request, turnosCancelados)) cabecalhos.append("Set-Cookie", linha);
   return apagarPedidoDaExclusao(request, cabecalhos);
 }
