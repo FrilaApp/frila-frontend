@@ -45,6 +45,16 @@ object TextosTurnoDoContratante {
     const val CONFIRMANDO = "Confirmando…"
     const val VERIFICADA = "Presença verificada"
     const val NAO_VERIFICADA = "Presença não verificada"
+    /** 0KN99zCH (F8): detalhe da hora e tipo do check-in verificado (paridade iOS `TelaTurnoDoContratante.swift:39-41,63-73`). */
+    const val CHECKIN_NO_LOCAL = "Check-in no local às %s."
+    const val CHECKIN_MANUAL = "Check-in manual às %s."
+    const val CHECKIN_GENERICO = "Check-in às %s."
+
+    fun detalheDoCheckin(hora: String, tipo: String?): String = when (tipo) {
+        "geolocalizado" -> CHECKIN_NO_LOCAL.format(hora)
+        "manual" -> CHECKIN_MANUAL.format(hora)
+        else -> CHECKIN_GENERICO.format(hora)
+    }
 
     /** A posição cancelada, com os textos do iOS (`TelaTurnoDoContratante.swift`, `TextosDoAcompanhamento`). */
     const val SELO_CANCELADA = "Cancelada"
