@@ -109,6 +109,42 @@ struct PreferenciasBuscaTests {
         #expect(api.ultimaAlteracao?.antecedenciaMinimaH == 48)
     }
 
+    // A pausa pode ter sido posta em outro aparelho depois desta leitura: sem mexer nela, a tela não a manda.
+    @Test("Salvar outra preferência não manda a pausa")
+    func salvarSemMexerNaPausaNaoAManda() async {
+        let api = ApiComPreferenciasSalvas(.semPreferencias)
+        let vm = PreferenciasChamadaViewModel(api: api)
+        await vm.carregar()
+
+        vm.antecedenciaMinimaH = 48
+        await vm.salvar()
+
+        #expect(api.ultimaAlteracao?.removerPausa == false)
+        #expect(api.ultimaAlteracao?.pausadoAte == nil)
+    }
+
+    @Test("Mexer na pausa manda o que a pessoa escolheu, e só daquela vez")
+    func mexerNaPausaManda() async {
+        let pausa = Date(timeIntervalSince1970: 1_800_000_000)
+        let api = ApiComPreferenciasSalvas(.salvas(PreferenciaChamadas(pausadoAte: pausa)))
+        let vm = PreferenciasChamadaViewModel(api: api)
+        await vm.carregar()
+
+        vm.pausarChamadas = false
+        await vm.salvar()
+        #expect(api.ultimaAlteracao?.removerPausa == true)
+
+        await vm.salvar()
+        #expect(api.ultimaAlteracao?.removerPausa == false)
+
+        let outraData = pausa.addingTimeInterval(86_400)
+        vm.pausarChamadas = true
+        vm.pausadoAte = outraData
+        await vm.salvar()
+        #expect(api.ultimaAlteracao?.pausadoAte == outraData)
+        #expect(api.ultimaAlteracao?.removerPausa == false)
+    }
+
     @Test("Servidor sem preferencia_chamadas: a tela abre com os padrões e sem erro")
     func semPreferenciasSalvas() async {
         let vm = PreferenciasChamadaViewModel(api: ApiComPreferenciasSalvas(.semPreferencias))
@@ -181,7 +217,9 @@ struct PreferenciasBuscaTests {
         #expect(vm.aceitaDe == .soCnpj)
         await vm.salvar()
         #expect(api.ultimaAlteracao?.antecedenciaMinimaH == 24)
-        #expect(api.ultimaAlteracao?.pausadoAte == pausa)
+        // Pausa não mexida não vai: o servidor mantém a que tem.
+        #expect(api.ultimaAlteracao?.pausadoAte == nil)
+        #expect(api.ultimaAlteracao?.removerPausa == false)
     }
 }
 
