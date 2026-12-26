@@ -5,9 +5,10 @@
  * Tipos à mão até o espelho do contrato trazer a área.
  */
 import { semConclusao } from "../sem-resposta";
+import { casoUsavel } from "./caso-usavel";
 import type { AmbienteDoSupabase } from "../ambiente";
 
-export type Operacao = "entrada" | "codigo" | "codigo/confirmar" | "termo" | "sair" | "fila";
+export type Operacao = "entrada" | "codigo" | "codigo/confirmar" | "termo" | "sair" | "fila" | "caso" | "caso/assumir" | "caso/passar" | "caso/mostrar-quem-denunciou";
 
 export type Entrada = { precisa_codigo: boolean; reenviar_em_segundos: number; termo_aceito: boolean; termo_versao: string };
 export type MotivoNaFila = "assedio" | "discriminacao" | "risco_seguranca" | "conteudo_intimo" | "violencia_mulher" | "outro";
@@ -29,9 +30,35 @@ export type CasoNaFila = {
 };
 export type Fila = { atualizado_em: string; existe_caso_com_roteiro_proprio: boolean; casos: CasoNaFila[] };
 
+type Intervalo = { funcao: string; inicio: string; fim: string };
+export type CasoAntes = CasoNaFila & { situacao: "antes_de_assumir"; versao: string; volta_para_a_fila_em: string };
+export type CasoAberto = CasoNaFila & {
+  situacao: "comigo";
+  versao: string;
+  volta_para_a_fila_em: string;
+  criada_em: string;
+  caminho: "comum" | "conteudo" | "foto" | "contestacao";
+  relato: string | null;
+  conteudo: {
+    de_que_se_trata: string | null;
+    campos: { rotulo: string; texto: string }[];
+    no_ar: boolean | null;
+    vaga: (Intervalo & { casa: string; estado: string; confirmados: number; candidaturas_pendentes: number }) | null;
+    turno: Intervalo | null;
+  } | null;
+  denunciado: { nome: string | null; papel: string; conta_estado: "ativa" | "suspensa" | "anonimizada"; publicada_por: string | null } | null;
+  contestacao: { texto: string; suspensa_em: string; suspensa_por: string; motivo_lido_pela_pessoa: string; houve_cancelamento: boolean; suspensa_ate: string | null } | null;
+  tem_foto: boolean;
+  /** `chave` é nula no que não se repete, como ver quem denunciou. A lista de ações cresce. */
+  feito_por_mim: { em: string; acao: string; chave: string | null }[];
+};
+export type CasoEncerrado = { situacao: "encerrado"; id: string; protocolo_curto: string; encerrado_por: string; encerrado_por_mim: boolean; encerrado_em: string };
+export type VisaoDoCaso = CasoAntes | CasoAberto | CasoEncerrado;
+
 export type Resposta<Dados> =
   | { tipo: "ok"; dados: Dados }
-  | { tipo: "recusa"; status: number; codigo: string; detalhe: string | null }
+  /** `caso`: como ele está agora para quem chamou, quando a recusa o traz (409). */
+  | { tipo: "recusa"; status: number; codigo: string; detalhe: string | null; caso?: VisaoDoCaso }
   /** Prazo, conexão, 5xx sem código ou sucesso sem corpo: não se sabe se foi feito. */
   | { tipo: "sem_resposta" };
 
@@ -50,10 +77,16 @@ export async function chamarArea<Dados>(
       redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
-    const lido = (await resposta.json().catch(() => null)) as { code?: unknown; details?: unknown } | null;
+    const lido = (await resposta.json().catch(() => null)) as { code?: unknown; details?: unknown; caso?: unknown } | null;
     if (semConclusao(resposta, lido, lido)) return { tipo: "sem_resposta" };
     if (resposta.ok) return { tipo: "ok", dados: lido as Dados };
-    return { tipo: "recusa", status: resposta.status, codigo: typeof lido?.code === "string" ? lido.code : "", detalhe: typeof lido?.details === "string" ? lido.details : null };
+    return {
+      tipo: "recusa",
+      status: resposta.status,
+      codigo: typeof lido?.code === "string" ? lido.code : "",
+      detalhe: typeof lido?.details === "string" ? lido.details : null,
+      ...(casoUsavel(lido?.caso) ? { caso: lido.caso } : {}),
+    };
   } catch {
     return { tipo: "sem_resposta" };
   }

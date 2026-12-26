@@ -2,20 +2,19 @@
  * As telas da área restrita: entrada com código, termo e fila. Nada daqui vai para endereço, título, histórico ou
  * armazenamento do navegador, e a tela não consulta o servidor sozinha.
  */
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Form, Link, useLocation, useNavigation } from "react-router";
 
 import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
-import { emDuvida } from "../componentes/envio-em-duvida";
+import { emDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
+import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
 import type { FilaNaTela, LinhaDaFila } from "../servidor/area/fila";
+import { avisoSemOCaso, TelaDoCaso } from "./caso";
 import { Icone } from "./icones";
+import { botao, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea as t } from "./textos";
-
-const botao = "flex min-h-12 w-full items-center justify-center rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60";
-const link = "inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4";
-const cartao = "rounded-cartao border border-borda bg-superficie p-4";
 
 const AVISAR_APOS_MS = 25 * 60_000;
 const FECHAR_APOS_MS = 30 * 60_000;
@@ -27,13 +26,14 @@ const FOLGA_DO_RELOGIO_MS = 1000;
 
 /**
  * O relógio da área: conta desde a última vez que o servidor falou com qualquer aba deste navegador, sem perguntar nada
- * a ele. Entre as abas passam só essa hora e o aviso de saída, sem dado nenhum. Depois do aviso, ou do toque em Sair,
- * não volta atrás: nada do que estava na tela se desenha de novo.
+ * a ele. Entre as abas passam só essa hora e o aviso de saída, sem dado nenhum. Depois do aviso, do toque em Sair ou de
+ * fechar pelo tempo, não volta atrás: nada do que estava na tela se desenha de novo sem abrir a página outra vez.
  */
-function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, tocouEmSair: boolean): Estado | "saiu" | "outra_aba" {
+function useRelogioDaArea(dados: DadosDaArea, falou: RetornoDaArea | undefined, dentro: boolean, tocouEmSair: boolean): Estado | "saiu" | "outra_aba" {
   const [estado, mudar] = useState<Estado>("aberta");
   const [deOutraAba, marcarOutraAba] = useState(false);
   const canal = useRef<BroadcastChannel | null>(null);
+  const fechou = useRef(false);
   const ouvir = useRef<(hora: number) => void>(() => {});
   const temDados = useRef(dentro);
   temDados.current = dentro;
@@ -41,7 +41,8 @@ function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, tocouEmSair: bool
 
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
-    const aberto = new BroadcastChannel("frila-area");
+    // O mesmo canal em que o app avisa que a sessão do Frila acabou.
+    const aberto = new BroadcastChannel(CANAL_DA_SESSAO);
     aberto.onmessage = ({ data }: MessageEvent<unknown>) => {
       // Uma hora impossível (NaN, infinita ou do futuro) deixaria a área aberta para sempre.
       if (typeof data === "number") {
@@ -68,10 +69,10 @@ function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, tocouEmSair: bool
   }, [dados, dentro]);
 
   useEffect(() => {
+    if (fechou.current) return;
     mudar("aberta");
     if (!dentro || fora) return;
     let desde = Date.now();
-    let fechou = false;
     let espera: ReturnType<typeof setTimeout>;
     canal.current?.postMessage(desde);
     // Pelo relógio, e não pela soma das esperas: numa aba escondida o navegador atrasa os cronômetros.
@@ -79,7 +80,7 @@ function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, tocouEmSair: bool
       clearTimeout(espera);
       const passou = Date.now() - desde;
       if (passou >= FECHAR_APOS_MS) {
-        fechou = true;
+        fechou.current = true;
         return mudar("fechada");
       }
       mudar(passou >= AVISAR_APOS_MS ? "avisar" : "aberta");
@@ -87,7 +88,7 @@ function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, tocouEmSair: bool
     };
     // O que outra aba fez depois de esta fechar não a reabre: o que estava na tela já saiu dela.
     ouvir.current = (hora) => {
-      if (fechou || hora <= desde) return;
+      if (fechou.current || hora <= desde) return;
       desde = hora;
       conferir();
     };
@@ -98,7 +99,7 @@ function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, tocouEmSair: bool
       clearTimeout(espera);
       document.removeEventListener("visibilitychange", conferir);
     };
-  }, [dados, dentro, fora]);
+  }, [dados, falou, dentro, fora]);
 
   return tocouEmSair ? "saiu" : deOutraAba ? "outra_aba" : estado;
 }
@@ -158,20 +159,7 @@ function Topo({ aoSair }: { aoSair?: () => void }) {
   );
 }
 
-function Caixa({ titulo, children, papel = "status" }: { titulo: string; children?: ReactNode; papel?: "status" | "alert" }) {
-  return (
-    <div role={papel} className="flex gap-3 rounded-cartao border-2 border-tinta bg-superficie p-4">
-      <Icone nome={papel === "alert" ? "relogio" : "ok"} className="size-6" />
-      <div className="flex min-w-0 flex-col gap-2">
-        <p className="text-lg font-bold">{titulo}</p>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/** `recarregar`: depois de sair, o próximo passo abre a página de novo, sem nada do que ficou na memória desta. */
-function PedirCodigo({ resposta, enviando, recarregar }: { resposta?: RetornoDaArea; enviando: boolean; recarregar?: boolean }) {
+function PedirCodigo({ resposta, enviando }: { resposta?: RetornoDaArea; enviando: boolean }) {
   const erro = resposta?.erro;
   return (
     <>
@@ -183,7 +171,8 @@ function PedirCodigo({ resposta, enviando, recarregar }: { resposta?: RetornoDaA
       <h1 className="font-titulo text-3xl font-bold">{t.pedir.titulo}</h1>
       <p>{t.pedir.corpo}</p>
       <p className="text-tinta-suave">{t.pedir.vale}</p>
-      <Form method="post" action="/equipe" reloadDocument={recarregar}>
+      {/* Abre a página de novo: nada do que ficou na memória desta volta a se desenhar. */}
+      <Form method="post" action="/equipe" reloadDocument>
         <button type="submit" name="intencao" value="pedir_codigo" disabled={enviando} className={botao}>
           {enviando ? t.enviando : t.pedir.botao}
         </button>
@@ -293,19 +282,11 @@ function Termo({ versao, resposta, enviando, aoSair }: { versao: string; respost
   );
 }
 
-function Nota({ icone, children }: { icone: "alerta" | "cadeado"; children: ReactNode }) {
-  return (
-    <p className="flex gap-2">
-      <Icone nome={icone} className="mt-0.5 size-5 shrink-0" />
-      <span>{children}</span>
-    </p>
-  );
-}
-
 function Linha({ linha }: { linha: LinhaDaFila }) {
   const { prazo } = linha;
   return (
-    <li className={`${cartao} grid gap-1 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.6fr)_minmax(0,1.3fr)_88px] min-[900px]:items-center min-[900px]:gap-x-6`}>
+    <li>
+      <Link to={`/equipe/${linha.id}`} className={`${cartao} grid gap-1 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.6fr)_minmax(0,1.3fr)_88px] min-[900px]:items-center min-[900px]:gap-x-6`}>
       <p className="text-lg font-bold">
         {linha.motivo}
         {linha.urgente ? <span className="ml-2 inline-block whitespace-nowrap rounded-controle border border-current px-2 align-middle text-sm font-semibold">{t.fila.urgente}</span> : null}
@@ -330,17 +311,23 @@ function Linha({ linha }: { linha: LinhaDaFila }) {
           <Nota icone="alerta">{t.fila.ultimaHora}</Nota>
         </div>
       ) : null}
+      </Link>
     </li>
   );
 }
 
-function Fila({ fila }: { fila: FilaNaTela | null }) {
+function Fila({ fila, passado }: { fila: FilaNaTela | null; passado: boolean }) {
   const navegacao = useNavigation();
   const local = useLocation();
   const carregando = navegacao.state === "loading" && navegacao.location?.pathname === local.pathname;
   return (
     <>
       <h1 className="font-titulo text-3xl font-bold">{t.fila.titulo}</h1>
+      {passado ? (
+        <Caixa titulo={t.caso.passado.titulo}>
+          <p>{t.caso.passado.corpo}</p>
+        </Caixa>
+      ) : null}
       {carregando ? (
         <p role="status" className="text-tinta-suave">
           {t.fila.carregando}
@@ -394,15 +381,28 @@ function Fila({ fila }: { fila: FilaNaTela | null }) {
 }
 
 export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; resposta?: RetornoDaArea }) {
-  const enviando = useNavigation().state === "submitting";
-  const dentro = dados.tela !== "codigo";
-  const sair = useToqueEmSair(resposta);
-  const relogio = useRelogioDaArea(dados, dentro, sair.tocou);
-  useSemPaginaGuardada();
+  const navegacao = useNavigation();
+  const { pathname } = useLocation();
+  const enviando = navegacao.state === "submitting";
+  const enviado = String(useUltimoEnvio()?.get("intencao") ?? "");
   // O envio caiu no navegador: não se sabe se chegou.
   const caiu = emDuvida(resposta);
   const certa = caiu ? undefined : resposta;
-  const largura = dados.tela === "fila" && (relogio === "aberta" || relogio === "avisar") ? "max-w-[960px]" : "max-w-xl";
+  const dentro = dados.tela !== "codigo";
+  const sair = useToqueEmSair(resposta);
+  // A última resposta que o servidor de fato deu: o envio que cai no navegador não conta como atividade.
+  const falou = useRef<RetornoDaArea | undefined>(undefined);
+  if (!caiu) falou.current = resposta;
+  const relogio = useRelogioDaArea(dados, falou.current, dentro, sair.tocou);
+  useSemPaginaGuardada();
+  const aberta = relogio === "aberta" || relogio === "avisar";
+  // A tela segue a resposta mais nova do servidor sobre o caso: a releitura; sem ela (o navegador caiu, ou o Worker ficou
+  // sem resposta), o caso que veio na recusa daquele envio. Dado de antes não volta.
+  const semReleitura = dados.tela === "sem_leitura" || (dados.tela === "caso" && dados.caso === null);
+  const doCaso = (semReleitura ? resposta?.caso : undefined) ?? (dados.tela === "caso" ? dados.caso : undefined);
+  // A releitura que cai não apaga o que o envio deixou em dúvida ou recusado.
+  const doEnvio = dados.tela === "sem_leitura" && doCaso === undefined ? avisoSemOCaso({ resposta, enviado, enviando, caiu }) : null;
+  const largura = !aberta ? "max-w-xl" : dados.tela === "fila" ? "max-w-[960px]" : doCaso?.situacao === "comigo" ? "max-w-[1040px]" : "max-w-xl";
 
   // Fechada, nada do que estava na tela continua nela.
   if (relogio === "fechada") {
@@ -428,7 +428,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
             <Caixa titulo={caixa.titulo}>
               <p>{caixa.corpo}</p>
             </Caixa>
-            <PedirCodigo enviando={enviando} recarregar />
+            <PedirCodigo enviando={enviando} />
           </>
         ) : sair.saindo ? (
           <p role="status" className="text-tinta-suave">
@@ -442,16 +442,39 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
   }
   // Depois do envio que pediu o código, ou enquanto o reenvio ainda espera, o passo é digitar.
   const digitando = dados.tela === "codigo" && (resposta?.passo === "digitar" || dados.reenviar > 0);
+  const indoPara = navegacao.state === "loading" && navegacao.location.pathname !== pathname ? navegacao.location.pathname : null;
   return (
     <main className={`mx-auto flex min-h-dvh ${largura} flex-col gap-5 p-6`}>
       <Topo aoSair={dentro && dados.tela !== "termo" ? sair.tocar : undefined} />
-      {caiu ? (
+      {indoPara ? (
+        <p role="status" className="font-semibold">
+          {indoPara === "/equipe" ? t.fila.carregando : t.caso.abrindo}
+        </p>
+      ) : null}
+      {/* No caso, a dúvida fala do que foi tocado. */}
+      {caiu && dados.tela !== "caso" ? (
         <ErroGeral titulo={t.caiu.titulo} focar={resposta}>
           {t.caiu.corpo}
         </ErroGeral>
       ) : null}
-      {dados.tela === "fila" ? (
-        <Fila fila={dados.fila} />
+      {dados.tela === "sem_leitura" && doCaso === undefined ? (
+        <>
+          {doEnvio ? (
+            <ErroGeral titulo={doEnvio.titulo} focar={resposta}>
+              <p>{doEnvio.corpo}</p>
+              {doEnvio.saida}
+            </ErroGeral>
+          ) : null}
+          <ErroGeral titulo={t.semLeitura.titulo}>
+            <Link to={pathname} reloadDocument className={link}>
+              {t.semLeitura.atualizar}
+            </Link>
+          </ErroGeral>
+        </>
+      ) : dados.tela === "fila" ? (
+        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} />
+      ) : doCaso !== undefined ? (
+        <TelaDoCaso key={pathname} caso={doCaso} envio={{ resposta, enviado, enviando, caiu }} />
       ) : dados.tela === "termo" ? (
         <Termo versao={dados.versao} resposta={certa} enviando={enviando} aoSair={sair.tocar} />
       ) : digitando ? (
@@ -465,7 +488,8 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
             {t.cincoMinutos.titulo}
           </p>
           <p>{t.cincoMinutos.corpo}</p>
-          <Form method="post" action="/equipe">
+          {/* No próprio endereço: continuar não tira a pessoa do caso. */}
+          <Form method="post" action={pathname}>
             <button type="submit" name="intencao" value="continuar" className={botao}>
               {t.cincoMinutos.botao}
             </button>
