@@ -508,4 +508,76 @@ class FuncoesEHorariosViewModelTest {
         assertEquals(guara, vm.estado.value.pontoBaseEscolhido)
         assertEquals(setOf("f-garcom"), vm.estado.value.funcoesSelecionadas)
     }
+
+    @Test
+    fun `buscarFuncao ignora termo curto e devolve sinonimos do servidor`() = runBlocking {
+        val chamadas = mutableListOf<String>()
+        val vm = FuncoesEHorariosViewModel(
+            carregarPerfil = { perfil(disponibilidades = emptyList()) },
+            carregarFuncoes = { listOf(garcom, bartender) },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfil() },
+            escopo = CoroutineScope(Dispatchers.Default),
+            resolverFuncoes = { termo -> chamadas += termo; listOf(garcom) },
+        )
+        vm.carregar().join()
+
+        vm.aoMudarBuscaFuncao("a")
+        vm.buscarFuncao().join()
+        assertTrue(chamadas.isEmpty())
+        assertTrue(vm.estado.value.sugestoesFuncao.isEmpty())
+
+        vm.aoMudarBuscaFuncao("  garconete  ")
+        vm.buscarFuncao().join()
+        assertEquals(listOf("garconete"), chamadas)
+        assertEquals(listOf(garcom), vm.estado.value.sugestoesFuncao)
+        assertNull(vm.estado.value.erroBuscaFuncao)
+        assertFalse(vm.estado.value.buscandoFuncao)
+    }
+
+    @Test
+    fun `buscarFuncao trata erro sem travar estado`() = runBlocking {
+        val vm = FuncoesEHorariosViewModel(
+            carregarPerfil = { perfil(disponibilidades = emptyList()) },
+            carregarFuncoes = { listOf(garcom) },
+            criarPerfil = { error("não deve criar") },
+            atualizarPerfil = { perfil() },
+            escopo = CoroutineScope(Dispatchers.Default),
+            resolverFuncoes = { throw erroApi(CodigoErroAPI.SEM_REDE) },
+        )
+        vm.carregar().join()
+
+        vm.aoMudarBuscaFuncao("diarista")
+        vm.buscarFuncao().join()
+
+        assertFalse(vm.estado.value.buscandoFuncao)
+        assertTrue(vm.estado.value.sugestoesFuncao.isEmpty())
+        assertEquals(TextosFuncoesEHorarios.ERRO_SEM_REDE, vm.estado.value.erroBuscaFuncao)
+    }
+
+    @Test
+    fun `editarJanela substitui faixa existente e recusa duplicata de outra janela`() = runBlocking {
+        val janela1 = JanelaDeDisponibilidadeDto(diaSemana = 1, inicio = "08:00", fim = "12:00")
+        val janela2 = JanelaDeDisponibilidadeDto(diaSemana = 1, inicio = "18:00", fim = "22:00")
+        val vm = ServidorFalso(perfilSalvo = perfil(disponibilidades = listOf(janela1, janela2))).viewModel()
+        vm.carregar().join()
+
+        vm.iniciarEdicaoJanela(janela1)
+        assertEquals(janela1, vm.estado.value.janelaEmEdicao)
+
+        assertFalse(vm.editarJanela(janela1, 1, "18:00", "22:00"))
+        assertEquals(TextosFuncoesEHorarios.ERRO_JANELA_DUPLICADA, vm.estado.value.erroValidacaoHorario)
+        assertEquals(janela1, vm.estado.value.janelaEmEdicao)
+
+        assertTrue(vm.editarJanela(janela1, 1, "09:00", "13:00"))
+        assertNull(vm.estado.value.janelaEmEdicao)
+        assertEquals(
+            listOf(JanelaDeDisponibilidadeDto(1, "09:00", "13:00"), janela2),
+            vm.estado.value.disponibilidades,
+        )
+
+        vm.iniciarEdicaoJanela(janela2)
+        vm.cancelarEdicaoJanela()
+        assertNull(vm.estado.value.janelaEmEdicao)
+    }
 }

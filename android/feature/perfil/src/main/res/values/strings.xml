@@ -8,6 +8,13 @@
     <string name="funcoes_horarios_secao_disponibilidade">Disponibilidade semanal</string>
     <string name="funcoes_horarios_dica_disponibilidade">Adicione faixas de horário para cada dia da semana em que pode trabalhar:</string>
     <string name="funcoes_horarios_adicionar_horario">Adicionar horário</string>
+    <string name="funcoes_horarios_salvar_horario">Salvar horário</string>
+    <string name="funcoes_horarios_cancelar_edicao">Cancelar edição</string>
+    <string name="funcoes_horarios_editar_horario">Editar</string>
+    <string name="funcoes_horarios_buscar_funcao">Buscar função ou sinônimo</string>
+    <string name="funcoes_horarios_botao_buscar_funcao">Buscar por sinônimo</string>
+    <string name="funcoes_horarios_buscando_funcao">Buscando funções…</string>
+    <string name="funcoes_horarios_sem_funcao_encontrada">Nenhuma função encontrada para esta busca.</string>
     <string name="funcoes_horarios_remover_horario">Remover</string>
     <string name="funcoes_horarios_sem_horarios">Sem horários definidos para este dia (livre).</string>
     <string name="funcoes_horarios_inicio">Início</string>

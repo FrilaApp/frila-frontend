@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -76,8 +77,13 @@ fun TelaFuncoesEHorarios(
     ConteudoFuncoesEHorarios(
         estado = estado,
         aoAlternarFuncao = viewModel::alternarFuncao,
+        aoMudarBuscaFuncao = viewModel::aoMudarBuscaFuncao,
+        aoBuscarFuncao = { viewModel.buscarFuncao() },
         aoSelecionarDia = viewModel::selecionarDia,
         aoAdicionarJanela = viewModel::adicionarJanela,
+        aoIniciarEdicaoJanela = viewModel::iniciarEdicaoJanela,
+        aoCancelarEdicaoJanela = viewModel::cancelarEdicaoJanela,
+        aoEditarJanela = viewModel::editarJanela,
         aoRemoverJanela = viewModel::removerJanela,
         aoSalvar = { viewModel.salvar() },
         aoTentarRecarregar = { viewModel.carregar() },
@@ -125,11 +131,31 @@ fun ConteudoFuncoesEHorarios(
     aoEscolherPontoBase: (OpcaoDePontoBase) -> Unit = {},
     aoSair: (() -> Unit)? = null,
     aoExcluirConta: (() -> Unit)? = null,
+    aoMudarBuscaFuncao: (String) -> Unit = {},
+    aoBuscarFuncao: () -> Unit = {},
+    aoIniciarEdicaoJanela: (JanelaDeDisponibilidadeDto) -> Unit = {},
+    aoCancelarEdicaoJanela: () -> Unit = {},
+    aoEditarJanela: (JanelaDeDisponibilidadeDto, Int, String, String) -> Boolean = { _, _, _, _ -> false },
 ) {
     val cores = FrilaTema.cores
     var confirmarSair by rememberSaveable { mutableStateOf(false) }
-    var horaInicio by remember(estado.diaSelecionado) { mutableStateOf("08:00") }
-    var horaFim by remember(estado.diaSelecionado) { mutableStateOf("16:00") }
+    var horaInicio by remember(estado.diaSelecionado, estado.janelaEmEdicao) {
+        mutableStateOf(estado.janelaEmEdicao?.inicio ?: "08:00")
+    }
+    var horaFim by remember(estado.diaSelecionado, estado.janelaEmEdicao) {
+        mutableStateOf(estado.janelaEmEdicao?.fim ?: "16:00")
+    }
+    val funcoesVisiveis = remember(estado.funcoesDisponiveis, estado.buscaFuncao, estado.sugestoesFuncao) {
+        val termo = semAcentos(estado.buscaFuncao.trim())
+        if (termo.isEmpty()) {
+            estado.funcoesDisponiveis
+        } else {
+            val idsSugeridos = estado.sugestoesFuncao.mapTo(mutableSetOf()) { it.id }
+            estado.funcoesDisponiveis.filter {
+                it.id in idsSugeridos || semAcentos(it.nome).contains(termo) || semAcentos(it.categoria).contains(termo)
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -208,11 +234,41 @@ fun ConteudoFuncoesEHorarios(
                         style = FrilaTipo.apoio,
                         color = cores.tintaSuave,
                     )
+                    CampoDeBusca(
+                        texto = estado.buscaFuncao,
+                        aoMudar = aoMudarBuscaFuncao,
+                        dica = stringResource(R.string.funcoes_horarios_buscar_funcao),
+                        modifier = Modifier.testTag("busca-funcao"),
+                    )
+                    if (estado.buscaFuncao.trim().length >= 2) {
+                        BotaoSecundario(
+                            texto = if (estado.buscandoFuncao) {
+                                stringResource(R.string.funcoes_horarios_buscando_funcao)
+                            } else {
+                                stringResource(R.string.funcoes_horarios_botao_buscar_funcao)
+                            },
+                            aoClicar = aoBuscarFuncao,
+                            habilitado = !estado.buscandoFuncao,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("botao-buscar-funcao"),
+                        )
+                    }
+                    estado.erroBuscaFuncao?.let { erroBusca ->
+                        MensagemJuntoAoBotao(erroBusca, modifier = Modifier.testTag("erro-busca-funcao"))
+                    }
+                    if (funcoesVisiveis.isEmpty() && estado.buscaFuncao.isNotBlank()) {
+                        Text(
+                            text = stringResource(R.string.funcoes_horarios_sem_funcao_encontrada),
+                            style = FrilaTipo.apoio,
+                            color = cores.tintaSuave,
+                        )
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
                     ) {
-                        estado.funcoesDisponiveis.forEach { funcao ->
+                        funcoesVisiveis.forEach { funcao ->
                             ChipFrila(
                                 texto = funcao.nome,
                                 selecionado = funcao.id in estado.funcoesSelecionadas,
@@ -300,15 +356,27 @@ fun ConteudoFuncoesEHorarios(
                                             style = FrilaTipo.corpo,
                                             color = cores.tinta,
                                         )
-                                        IconButton(
-                                            onClick = { aoRemoverJanela(janela) },
-                                            modifier = Modifier.testTag("remover-janela-${janela.inicio}-${janela.fim}"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = stringResource(R.string.funcoes_horarios_remover_horario),
-                                                tint = cores.tintaSuave,
-                                            )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(
+                                                onClick = { aoIniciarEdicaoJanela(janela) },
+                                                modifier = Modifier.testTag("editar-janela-${janela.inicio}-${janela.fim}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = stringResource(R.string.funcoes_horarios_editar_horario),
+                                                    tint = cores.tintaSuave,
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { aoRemoverJanela(janela) },
+                                                modifier = Modifier.testTag("remover-janela-${janela.inicio}-${janela.fim}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = stringResource(R.string.funcoes_horarios_remover_horario),
+                                                    tint = cores.tintaSuave,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -348,13 +416,33 @@ fun ConteudoFuncoesEHorarios(
                         )
                     }
 
+                    val emEdicao = estado.janelaEmEdicao
                     BotaoSecundario(
-                        texto = stringResource(R.string.funcoes_horarios_adicionar_horario),
-                        aoClicar = { aoAdicionarJanela(estado.diaSelecionado, horaInicio, horaFim) },
+                        texto = if (emEdicao != null) {
+                            stringResource(R.string.funcoes_horarios_salvar_horario)
+                        } else {
+                            stringResource(R.string.funcoes_horarios_adicionar_horario)
+                        },
+                        aoClicar = {
+                            if (emEdicao != null) {
+                                aoEditarJanela(emEdicao, estado.diaSelecionado, horaInicio, horaFim)
+                            } else {
+                                aoAdicionarJanela(estado.diaSelecionado, horaInicio, horaFim)
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("botao-adicionar-horario"),
                     )
+                    if (emEdicao != null) {
+                        AcaoDiscreta(
+                            texto = stringResource(R.string.funcoes_horarios_cancelar_edicao),
+                            aoClicar = aoCancelarEdicaoJanela,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("botao-cancelar-edicao-horario"),
+                        )
+                    }
                 }
             }
         }
