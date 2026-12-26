@@ -113,4 +113,47 @@ class PreparadorDeJpegDaFotoTest {
         assertNull(recorte.retangulo(0, 100))
         assertNull(recorte.retangulo(100, -1))
     }
+
+    @Test
+    fun `previa e JPEG usam os mesmos limites por eixo em paisagem 2000x1000 com zoom 2 e arrasto extremo`() {
+        val ladoQuadro = 300.0
+        val lim = GeometriaDoRecorte.limites(2000, 1000, ladoQuadro, zoom = 2.0)
+        // escalaBase = 0.3 -> desenhada 1200x600 -> folga X = 450, folga Y = 150
+        assertEquals(450.0, lim.maxX, 0.001)
+        assertEquals(150.0, lim.maxY, 0.001)
+
+        // Arrasto extremo para esquerda/baixo (tx=-9999, ty=+9999) limita exatamente nas bordas da imagem
+        val recorte = GeometriaDoRecorte.recorteDeDeslocamento(-9999.0, 9999.0, 2000, 1000, ladoQuadro, zoom = 2.0)
+        assertEquals(RecorteQuadradoDaFoto(zoom = 2.0, deslocamentoX = 1.0, deslocamentoY = -1.0), recorte)
+        // JPEG corta exatamente o canto superior direito [1500..2000, 0..500]
+        assertEquals(RecorteQuadradoDaFoto.Retangulo(x = 1500, y = 0, lado = 500), recorte.retangulo(2000, 1000))
+
+        // Arrasto intermediario (-150px em X, que seria -1.0 na formula quadrada antiga) deve dar dx = 150/450 = 1/3, nao 1.0!
+        val recorteIntermediario = GeometriaDoRecorte.recorteDeDeslocamento(-150.0, 0.0, 2000, 1000, ladoQuadro, zoom = 2.0)
+        assertEquals(1.0 / 3.0, recorteIntermediario.dxLimitado, 0.001)
+        assertEquals(RecorteQuadradoDaFoto.Retangulo(x = 1000, y = 250, lado = 500), recorteIntermediario.retangulo(2000, 1000))
+    }
+
+    @Test
+    fun `afastar recalcula limites por eixo em paisagem e retrato sem deixar borda vazia`() {
+        val ladoQuadro = 300.0
+        // Paisagem 2000x1000 em zoom 2 no extremo (-450, +150), afastando para zoom 1.5 (limites 300, 75) e zoom 1.0 (limites 150, 0)
+        val (x15, y15) = GeometriaDoRecorte.limitarDeslocamento(-450.0, 150.0, 2000, 1000, ladoQuadro, zoom = 1.5)
+        assertEquals(-300.0, x15, 0.001)
+        assertEquals(75.0, y15, 0.001)
+        val (x10, y10) = GeometriaDoRecorte.limitarDeslocamento(x15, y15, 2000, 1000, ladoQuadro, zoom = 1.0)
+        assertEquals(-150.0, x10, 0.001)
+        assertEquals(0.0, y10, 0.001)
+        assertEquals(
+            RecorteQuadradoDaFoto.Retangulo(x = 1000, y = 0, lado = 1000),
+            GeometriaDoRecorte.recorteDeDeslocamento(x10, y10, 2000, 1000, ladoQuadro, zoom = 1.0).retangulo(2000, 1000),
+        )
+
+        // Retrato 1000x2000 em zoom 1.0: X nao anda (0), Y anda 150px
+        val limRetrato = GeometriaDoRecorte.limites(1000, 2000, ladoQuadro, zoom = 1.0)
+        assertEquals(0.0, limRetrato.maxX, 0.001)
+        assertEquals(150.0, limRetrato.maxY, 0.001)
+        val recRetrato = GeometriaDoRecorte.recorteDeDeslocamento(999.0, -999.0, 1000, 2000, ladoQuadro, zoom = 1.0)
+        assertEquals(RecorteQuadradoDaFoto.Retangulo(x = 0, y = 1000, lado = 1000), recRetrato.retangulo(1000, 2000))
+    }
 }
