@@ -1,6 +1,7 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
+import { semARecusa } from "../../pwa/sem-recusa";
+import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerRegioes } from "../../servidor/contratante/busca";
 import { type CampoDaCasa, cadastrarCasa, lerFormularioDaCasa, lerPonto, TIPOS, type ValoresDaCasa, valoresDoFormulario } from "../../servidor/contratante/cadastro-casa";
@@ -15,6 +16,8 @@ const t = textos.contratanteCadastro;
 type Erros = Partial<Record<CampoDaCasa, string>> & { geral?: string };
 /** As recusas cuja caixa leva algo além do texto: o suporte, ou o título próprio e o painel. */
 type Recusa = "com_suporte" | "sem_confirmacao";
+
+export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -102,6 +105,8 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
   const valores = actionData?.valores ?? VAZIO;
   // Depois de uma recusa, o ponto lido no toque volta ao formulário (é o mesmo, não uma leitura nova).
   const pontoLido = lerPonto(valores);
+  // Se a lista não carregou (no envio e na releitura), a região enviada não some do formulário.
+  const regioes = loaderData.regioes.length === 0 && valores.regiao_administrativa ? [valores.regiao_administrativa] : loaderData.regioes;
 
   if (loaderData.perfilProfissional) {
     return (
@@ -123,68 +128,70 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {loaderData.regioes.length === 0 ? <p role="status">{t.erros.regioes}</p> : null}
 
-      <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
-        <CaixaDaRecusa erro={erros.geral} recusa={actionData?.recusa} />
+      <ComCaixa value={Boolean(erros.geral)}>
+        <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
+          <CaixaDaRecusa erro={erros.geral} recusa={actionData?.recusa} />
 
-        <label className={classeDoRotulo}>
-          {t.nome}
-          <input name="nome" type="text" required autoComplete="organization" defaultValue={valores.nome} className={classeDoCampo} {...sobre(erros, "nome")} />
-          <ErroDoCampo id="erro-nome">{erros.nome}</ErroDoCampo>
-        </label>
+          <label className={classeDoRotulo}>
+            {t.nome}
+            <input name="nome" type="text" required autoComplete="organization" defaultValue={valores.nome} className={classeDoCampo} {...sobre(erros, "nome")} />
+            <ErroDoCampo id="erro-nome">{erros.nome}</ErroDoCampo>
+          </label>
 
-        <label className={classeDoRotulo}>
-          {t.documento}
-          <span id="ajuda-documento" className="text-sm font-normal text-tinta-suave">
-            {t.ajudaDoDocumento}
-          </span>
-          <input name="documento" type="text" inputMode="numeric" required autoComplete="off" defaultValue={valores.documento} className={classeDoCampo} {...sobre(erros, "documento", "ajuda-documento")} />
-          <ErroDoCampo id="erro-documento">{erros.documento}</ErroDoCampo>
-        </label>
+          <label className={classeDoRotulo}>
+            {t.documento}
+            <span id="ajuda-documento" className="text-sm font-normal text-tinta-suave">
+              {t.ajudaDoDocumento}
+            </span>
+            <input name="documento" type="text" inputMode="numeric" required autoComplete="off" defaultValue={valores.documento} className={classeDoCampo} {...sobre(erros, "documento", "ajuda-documento")} />
+            <ErroDoCampo id="erro-documento">{erros.documento}</ErroDoCampo>
+          </label>
 
-        <label className={classeDoRotulo}>
-          {t.tipo}
-          <select name="tipo" required defaultValue={valores.tipo} className={classeDoCampo} {...sobre(erros, "tipo")}>
-            <option value="">{t.escolhaOTipo}</option>
-            {TIPOS.map((tipo) => (
-              <option key={tipo} value={tipo}>
-                {t.tipos[tipo]}
-              </option>
-            ))}
-          </select>
-          <ErroDoCampo id="erro-tipo">{erros.tipo}</ErroDoCampo>
-        </label>
+          <label className={classeDoRotulo}>
+            {t.tipo}
+            <select name="tipo" required defaultValue={valores.tipo} className={classeDoCampo} {...sobre(erros, "tipo")}>
+              <option value="">{t.escolhaOTipo}</option>
+              {TIPOS.map((tipo) => (
+                <option key={tipo} value={tipo}>
+                  {t.tipos[tipo]}
+                </option>
+              ))}
+            </select>
+            <ErroDoCampo id="erro-tipo">{erros.tipo}</ErroDoCampo>
+          </label>
 
-        <label className={classeDoRotulo}>
-          {t.endereco}
-          <span id="ajuda-endereco" className="text-sm font-normal text-tinta-suave">
-            {t.ajudaDoEndereco}
-          </span>
-          <input name="endereco" type="text" required autoComplete="street-address" defaultValue={valores.endereco} className={classeDoCampo} {...sobre(erros, "endereco", "ajuda-endereco")} />
-          <ErroDoCampo id="erro-endereco">{erros.endereco}</ErroDoCampo>
-        </label>
+          <label className={classeDoRotulo}>
+            {t.endereco}
+            <span id="ajuda-endereco" className="text-sm font-normal text-tinta-suave">
+              {t.ajudaDoEndereco}
+            </span>
+            <input name="endereco" type="text" required autoComplete="street-address" defaultValue={valores.endereco} className={classeDoCampo} {...sobre(erros, "endereco", "ajuda-endereco")} />
+            <ErroDoCampo id="erro-endereco">{erros.endereco}</ErroDoCampo>
+          </label>
 
-        <label className={classeDoRotulo}>
-          {t.regiao}
-          <span id="ajuda-regiao" className="text-sm font-normal text-tinta-suave">
-            {t.ajudaDaRegiao}
-          </span>
-          <select name="regiao_administrativa" required defaultValue={valores.regiao_administrativa} className={classeDoCampo} {...sobre(erros, "regiao_administrativa", "ajuda-regiao")}>
-            <option value="">{t.escolhaARegiao}</option>
-            {loaderData.regioes.map((regiao) => (
-              <option key={regiao} value={regiao}>
-                {regiao}
-              </option>
-            ))}
-          </select>
-          <ErroDoCampo id="erro-regiao_administrativa">{erros.regiao_administrativa}</ErroDoCampo>
-        </label>
+          <label className={classeDoRotulo}>
+            {t.regiao}
+            <span id="ajuda-regiao" className="text-sm font-normal text-tinta-suave">
+              {t.ajudaDaRegiao}
+            </span>
+            <select name="regiao_administrativa" required defaultValue={valores.regiao_administrativa} className={classeDoCampo} {...sobre(erros, "regiao_administrativa", "ajuda-regiao")}>
+              <option value="">{t.escolhaARegiao}</option>
+              {regioes.map((regiao) => (
+                <option key={regiao} value={regiao}>
+                  {regiao}
+                </option>
+              ))}
+            </select>
+            <ErroDoCampo id="erro-regiao_administrativa">{erros.regiao_administrativa}</ErroDoCampo>
+          </label>
 
-        <PontoDaCasa inicial={pontoLido.ok ? pontoLido.ponto : null} erro={erros.ponto} />
+          <PontoDaCasa inicial={pontoLido.ok ? pontoLido.ponto : null} erro={erros.ponto} />
 
-        <button type="submit" disabled={salvando} className="min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60">
-          {salvando ? t.salvando : t.salvar}
-        </button>
-      </Form>
+          <button type="submit" disabled={salvando} className="min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60">
+            {salvando ? t.salvando : t.salvar}
+          </button>
+        </Form>
+      </ComCaixa>
     </main>
   );
 }

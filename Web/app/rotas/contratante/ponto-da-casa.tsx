@@ -50,7 +50,7 @@ export function PontoDaCasa({ inicial, erro }: { inicial: Ponto | null; erro?: s
 
   const aviso = estado === "marcado" || estado === "vazio" || estado === "lendo" ? null : t.avisos[estado];
   return (
-    <fieldset className={`flex flex-col gap-3 rounded-cartao p-4 ${aviso || erro ? "border-2 border-erro" : "border border-borda"}`} aria-describedby="ajuda-ponto">
+    <fieldset className={`flex flex-col gap-3 rounded-cartao p-4 ${aviso || erro ? "border-2 border-erro" : "border border-borda"}`} aria-describedby={erro ? "erro-ponto ajuda-ponto" : "ajuda-ponto"}>
       <legend className="px-1 font-semibold">{t.titulo}</legend>
       <p id="ajuda-ponto" className="text-sm text-tinta-suave">
         {t.ajuda}
@@ -66,7 +66,8 @@ export function PontoDaCasa({ inicial, erro }: { inicial: Ponto | null; erro?: s
             {dentroDoDF(ponto) ? t.marcado : t.marcadoForaDoDF}
           </p>
         ) : null}
-        <ErroDoCampo>{aviso ?? erro}</ErroDoCampo>
+        {/* O aviso da leitura é novidade no toque, e a região viva o anuncia; o erro do envio já é dito pela caixa. */}
+        <ErroDoCampo id="erro-ponto">{aviso ?? erro}</ErroDoCampo>
       </div>
     </fieldset>
   );

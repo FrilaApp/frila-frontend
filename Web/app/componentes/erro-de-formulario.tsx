@@ -2,7 +2,7 @@
  * O erro de formulário da web, em dois tamanhos. Sempre com ícone e texto, nunca só cor; a borda do campo errado vem
  * do `aria-invalid` (app.css). Sem conteúdo, nenhum dos dois aparece.
  */
-import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useRef } from "react";
 
 /** Traço, cor e tamanho vêm das classes `erro-geral` e `erro-campo` (app.css): a entrada está no limite do pacote. */
 function IconeDeErro() {
@@ -54,10 +54,14 @@ export function ErroGeral({ titulo, children, focar, ref, tabIndex, ...resto }: 
 /** Nas telas de entrada o erro é um só: os campos só ficam marcados quando ele é sobre o que foi digitado. */
 export const ehErroDoCampo = (codigo: string | null | undefined) => /^(email|documento|credenciais|codigo|senhas?|igual)_(?!apenas)/.test(codigo ?? "");
 
-/** O erro de um campo, logo abaixo dele. */
+/** `true` no formulário que já mostra a caixa: o alerta é ela, e o texto do campo não é um segundo. */
+export const ComCaixa = createContext(false);
+
+/** O erro de um campo, logo abaixo dele. O campo se liga a ele por `aria-describedby`; sem caixa, ele é o alerta. */
 export function ErroDoCampo({ id, children }: { id?: string; children?: ReactNode }) {
+  const comCaixa = useContext(ComCaixa);
   return children ? (
-    <p id={id} role="alert" className="erro-campo">
+    <p id={id} role={comCaixa ? undefined : "alert"} data-erro="campo" className="erro-campo">
       <IconeDeErro />
       <span>{children}</span>
     </p>

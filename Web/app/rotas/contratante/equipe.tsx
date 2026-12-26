@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { semARecusa } from "../../pwa/sem-recusa";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type FalhaNaEquipe, lerEquipe, mudarEquipe } from "../../servidor/contratante/equipe";
@@ -10,6 +11,8 @@ import type { Route } from "./+types/equipe";
 import { enviandoEste, preencher } from "./comum";
 
 const t = textos.contratanteEquipe;
+
+export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

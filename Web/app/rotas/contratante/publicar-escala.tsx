@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
+import { semARecusa } from "../../pwa/sem-recusa";
+import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
@@ -42,6 +43,8 @@ type Erros = { geral?: string; evento: Partial<Record<CampoDoEvento, string>>; i
 type Retorno =
   | { publicada: number; casaId: string }
   | { publicada?: undefined; erros: Erros; valores: ValoresDaEscala; chave: string; versao: string };
+
+export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -287,7 +290,7 @@ function ItemDaEscala(props: {
         <ErroDoCampo id={`erro-${id("posicoes")}`}>{erros.posicoes}</ErroDoCampo>
       </label>
 
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex flex-col gap-2" aria-describedby={erros.modo ? `erro-${id("modo")}` : undefined}>
         <legend className="font-semibold">{tv.modo}</legend>
         {(["urgencia", "selecao"] as const).map((modo) => (
           <label key={modo} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
@@ -379,49 +382,51 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <Form ref={formulario} key={actionData?.versao ?? "inicio"} method="post" className="flex flex-col gap-5" noValidate>
-        <input type="hidden" name="casa" value={casa.id} />
-        <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
-        <input type="hidden" name="itens" value={total} />
-        {/* O Enter num campo envia pelo primeiro botão do formulário: este publica, e não "Remover" nem "Adicionar". */}
-        <button type="submit" name="intencao" value="publicar" tabIndex={-1} aria-hidden="true" className="sr-only">
-          {t.publicar}
-        </button>
-        <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
-
-        <label className={classeDoRotulo}>
-          {t.nome}
-          <span id="ajuda-nome" className="text-sm font-normal text-tinta-suave">
-            {t.ajudaDoNome}
-          </span>
-          <input name="nome" type="text" required minLength={3} maxLength={100} defaultValue={valores.nome} className={classeDoCampo} {...sobre("nome", erros.evento.nome, "ajuda-nome")} />
-          <ErroDoCampo id="erro-nome">{erros.evento.nome}</ErroDoCampo>
-        </label>
-
-        <label className={classeDoRotulo}>
-          {t.data}
-          <input name="data" type="date" min={loaderData.dataMinima} max={loaderData.dataMaxima} required defaultValue={valores.data} className={classeDoCampo} {...sobre("data", erros.evento.data)} />
-          <ErroDoCampo id="erro-data">{erros.evento.data}</ErroDoCampo>
-        </label>
-
-        {loaderData.funcoesIndisponiveis ? <p role="status">{tv.funcoesIndisponiveis}</p> : null}
-
-        {valores.itens.map((item, i) => (
-          <ItemDaEscala key={i} i={i} total={total} valores={item} erros={erros.itens[i] ?? {}} grupos={grupos} paraComparar={loaderData.paraComparar} podeRemover={total > 1} dataMinima={loaderData.dataMinima} dataMaxima={loaderData.dataMaxima} />
-        ))}
-
-        {total < MAXIMO_DE_VAGAS ? (
-          <button type="submit" name="intencao" value="adicionar" formNoValidate className={classeDoSecundario}>
-            {t.adicionar}
+      <ComCaixa value={Boolean(erros.geral)}>
+        <Form ref={formulario} key={actionData?.versao ?? "inicio"} method="post" className="flex flex-col gap-5" noValidate>
+          <input type="hidden" name="casa" value={casa.id} />
+          <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
+          <input type="hidden" name="itens" value={total} />
+          {/* O Enter num campo envia pelo primeiro botão do formulário: este publica, e não "Remover" nem "Adicionar". */}
+          <button type="submit" name="intencao" value="publicar" tabIndex={-1} aria-hidden="true" className="sr-only">
+            {t.publicar}
           </button>
-        ) : (
-          <p>{preencher(t.limite, { n: MAXIMO_DE_VAGAS })}</p>
-        )}
+          <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
-        <button type="submit" name="intencao" value="publicar" disabled={publicando} className={classeDoBotao}>
-          {publicando ? t.publicando : t.publicar}
-        </button>
-      </Form>
+          <label className={classeDoRotulo}>
+            {t.nome}
+            <span id="ajuda-nome" className="text-sm font-normal text-tinta-suave">
+              {t.ajudaDoNome}
+            </span>
+            <input name="nome" type="text" required minLength={3} maxLength={100} defaultValue={valores.nome} className={classeDoCampo} {...sobre("nome", erros.evento.nome, "ajuda-nome")} />
+            <ErroDoCampo id="erro-nome">{erros.evento.nome}</ErroDoCampo>
+          </label>
+
+          <label className={classeDoRotulo}>
+            {t.data}
+            <input name="data" type="date" min={loaderData.dataMinima} max={loaderData.dataMaxima} required defaultValue={valores.data} className={classeDoCampo} {...sobre("data", erros.evento.data)} />
+            <ErroDoCampo id="erro-data">{erros.evento.data}</ErroDoCampo>
+          </label>
+
+          {loaderData.funcoesIndisponiveis ? <p role="status">{tv.funcoesIndisponiveis}</p> : null}
+
+          {valores.itens.map((item, i) => (
+            <ItemDaEscala key={i} i={i} total={total} valores={item} erros={erros.itens[i] ?? {}} grupos={grupos} paraComparar={loaderData.paraComparar} podeRemover={total > 1} dataMinima={loaderData.dataMinima} dataMaxima={loaderData.dataMaxima} />
+          ))}
+
+          {total < MAXIMO_DE_VAGAS ? (
+            <button type="submit" name="intencao" value="adicionar" formNoValidate className={classeDoSecundario}>
+              {t.adicionar}
+            </button>
+          ) : (
+            <p>{preencher(t.limite, { n: MAXIMO_DE_VAGAS })}</p>
+          )}
+
+          <button type="submit" name="intencao" value="publicar" disabled={publicando} className={classeDoBotao}>
+            {publicando ? t.publicando : t.publicar}
+          </button>
+        </Form>
+      </ComCaixa>
     </main>
   );
 }

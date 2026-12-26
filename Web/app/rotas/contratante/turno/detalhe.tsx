@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { semARecusa } from "../../../pwa/sem-recusa";
 import { ErroDoCampo, ErroGeral } from "../../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../../componentes/foco-no-erro";
 import { avaliarOProfissional } from "../../../servidor/contratante/turno/avaliacao";
@@ -17,6 +18,8 @@ import { FormularioDaAvaliacao } from "../../avaliacao-do-turno";
 import type { Route } from "./+types/detalhe";
 
 const t = textos.contratanteTurno;
+
+export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.turno.tituloDaAba }, { name: "robots", content: "noindex" }];

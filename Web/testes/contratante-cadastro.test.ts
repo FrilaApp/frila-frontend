@@ -10,7 +10,8 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
+const semServidor = vi.hoisted(() => ({ valor: false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => (semServidor.valor ? null : api), profissionaisDaCasaLigado: () => false }));
 
 const t = textos.contratanteCadastro.erros;
 const CASA_NOVA = "c0ffee00-1111-4222-8333-444455556666";
@@ -149,31 +150,35 @@ describe("cadastro da casa: cada recusa aparece numa caixa que diz o que fazer",
   });
 
   it.each([
-    ["erro do servidor (500)", recusa(500)],
-    ["serviço fora (503)", recusa(503)],
-    ["recusa desconhecida", recusa(422, "outra_coisa")],
-    ["409 desconhecido", recusa(409, "outra_coisa")],
-  ])("%s: o Frila não respondeu como devia, e o que foi digitado continua", async (_caso, resposta) => {
-    const retorno = await enviar(resposta);
-    expect(retorno.erros.geral).toBe("O Frila não respondeu como devia. O que você preencheu continua aqui. Tente de novo em um minuto.");
-    expect(retorno.valores.latitude).toBe(NO_DF.latitude);
-    expect(caixa(tela(retorno))).toContain("A casa não foi cadastrada");
-  });
-
-  it.each([
+    ["erro do servidor (500)", async () => recusa(500)],
+    ["serviço fora (503)", async () => recusa(503)],
+    ["recusa com código desconhecido", async () => recusa(422, "outra_coisa")],
+    ["409 com código desconhecido", async () => recusa(409, "outra_coisa")],
+    ["403 sem código do Frila", async () => ({ error: "<html>bloqueado</html>", response: new Response(null, { status: 403 }) })],
+    ["sucesso sem corpo", async () => ({ response: new Response(null, { status: 200 }) })],
     ["prazo de 8 s esgotado", () => Promise.reject(new DOMException("prazo", "TimeoutError"))],
     ["conexão perdida depois do envio", () => Promise.reject(new TypeError("Network connection lost."))],
     ["prazo do servidor (504)", async () => recusa(504)],
     ["resposta perdida no caminho (502)", async () => recusa(502)],
-  ])("%s: não diz que não foi cadastrada, e leva ao painel", async (_caso, falha) => {
+  ])("%s: nada prova a recusa, então não diz que não foi cadastrada, e leva ao painel", async (_caso, falha) => {
     servidor();
     api.POST.mockImplementation(falha);
     const retorno = await action(argumentos("/casa/cadastro", formulario));
+    expect(retorno.valores.latitude).toBe(NO_DF.latitude);
     const html = caixa(tela(retorno));
     expect(html).toContain("Não deu para confirmar o cadastro.");
     expect(html).toContain("Veja no painel se a casa já aparece antes de tentar de novo.");
     expect(html).toMatch(/<a[^>]*href="\/painel"[^>]*>Abrir o painel<\/a>/);
     expect(html).not.toContain("não foi cadastrada");
+  });
+
+  it("o pedido nem saiu (sem servidor configurado): aí sim diz que o Frila não respondeu", async () => {
+    servidor();
+    semServidor.valor = true;
+    const retorno = await action(argumentos("/casa/cadastro", formulario));
+    semServidor.valor = false;
+    expect(retorno.erros.geral).toBe("O Frila não respondeu como devia. O que você preencheu continua aqui. Tente de novo em um minuto.");
+    expect(api.POST).not.toHaveBeenCalled();
   });
 
   it("conta suspensa e conta de profissional: mesma caixa, com o motivo", async () => {

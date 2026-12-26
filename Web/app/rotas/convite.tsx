@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { semARecusa } from "../pwa/sem-recusa";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { contextoDaSessao } from "../contexto";
 import { aceitarConvite } from "../servidor/contratante/membros";
@@ -10,6 +11,8 @@ import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/convite";
 
 const t = textos.contratanteMembros.convite;
+
+export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

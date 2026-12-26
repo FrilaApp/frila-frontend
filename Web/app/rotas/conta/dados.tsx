@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { semARecusa } from "../../pwa/sem-recusa";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { avisandoIdaAApple, envioDaConta, vigiarIdaAApple } from "../../componentes/ida-a-apple";
 import {
@@ -27,6 +28,8 @@ const DOCUMENTOS = [
   { rotulo: textos.publico.rodape.termos, endereco: TERMOS },
   { rotulo: textos.publico.rodape.privacidade, endereco: PRIVACIDADE },
 ];
+
+export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

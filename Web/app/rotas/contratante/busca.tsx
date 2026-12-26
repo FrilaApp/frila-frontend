@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { semARecusa } from "../../pwa/sem-recusa";
 import {
   buscarProfissionais,
   type CampoDaBusca,
@@ -40,6 +41,8 @@ import { avisoDoValor, enderecoDaVaga, enviandoEste, preencher } from "./comum";
 
 const t = textos.contratanteBusca;
 const tc = t.chamada;
+
+export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

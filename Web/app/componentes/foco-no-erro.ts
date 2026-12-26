@@ -10,7 +10,7 @@ type Formulario = { querySelector(seletor: string): Campo | null };
  * o botão parecia não responder. Devolve `false` quando não há erro no formulário.
  */
 export function focarNoPrimeiroErro(formulario: Formulario | null): boolean {
-  const alvo = formulario?.querySelector('[aria-invalid="true"], [role="alert"]:not(#erro-geral)') ?? formulario?.querySelector('[role="alert"]');
+  const alvo = formulario?.querySelector('[aria-invalid="true"], [role="alert"]:not(#erro-geral), [data-erro="campo"]') ?? formulario?.querySelector('[role="alert"]');
   if (!alvo) return false;
   // Campo já recebe foco; o aviso só com o `tabindex`.
   if (alvo.getAttribute("aria-invalid") !== "true") alvo.setAttribute("tabindex", "-1");

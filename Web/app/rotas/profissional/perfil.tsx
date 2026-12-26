@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { semARecusa } from "../../pwa/sem-recusa";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
@@ -12,6 +13,8 @@ import type { Route } from "./+types/perfil";
 
 const t = textos.profissional.perfil;
 const tv = textos.profissional.vagas;
+
+export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
