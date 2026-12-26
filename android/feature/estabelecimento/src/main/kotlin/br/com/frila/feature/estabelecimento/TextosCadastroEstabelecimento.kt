@@ -56,6 +56,7 @@ object TextosCadastroEstabelecimento {
     const val ERRO_SEM_PERMISSAO = "Você não tem permissão para cadastrar um estabelecimento."
     const val ERRO_CONTA_SUSPENSA = "Sua conta está suspensa. Enquanto a suspensão durar, não é possível cadastrar."
     const val ERRO_SESSAO = "Sua sessão expirou. Entre de novo."
+    const val ERRO_LIMITE_EXCEDIDO = "Você tentou muitas vezes. Espere uma hora e tente de novo."
     const val ERRO_SEM_REDE = "Sem conexão. Verifique sua internet e tente novamente."
     const val ERRO_GENERICO = "Não foi possível cadastrar o estabelecimento. Tente novamente."
 }

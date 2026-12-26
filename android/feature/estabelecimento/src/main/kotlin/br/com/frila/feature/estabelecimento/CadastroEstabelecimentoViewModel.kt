@@ -29,6 +29,7 @@ enum class ErroGlobalCadastro(val mensagem: String) {
     SEM_PERMISSAO(TextosCadastroEstabelecimento.ERRO_SEM_PERMISSAO),
     CONTA_SUSPENSA(TextosCadastroEstabelecimento.ERRO_CONTA_SUSPENSA),
     SESSAO_EXPIRADA(TextosCadastroEstabelecimento.ERRO_SESSAO),
+    LIMITE_EXCEDIDO(TextosCadastroEstabelecimento.ERRO_LIMITE_EXCEDIDO),
     SEM_REDE(TextosCadastroEstabelecimento.ERRO_SEM_REDE),
     GENERICO(TextosCadastroEstabelecimento.ERRO_GENERICO),
 }
@@ -279,6 +280,7 @@ class CadastroEstabelecimentoViewModel(
                 erro = if (erro.detalhes == "conta_suspensa") ErroGlobalCadastro.CONTA_SUSPENSA else ErroGlobalCadastro.SEM_PERMISSAO,
             )
             CodigoErroAPI.NAO_AUTENTICADO -> estado.copy(erro = ErroGlobalCadastro.SESSAO_EXPIRADA)
+            CodigoErroAPI.LIMITE_EXCEDIDO -> estado.copy(erro = ErroGlobalCadastro.LIMITE_EXCEDIDO)
             CodigoErroAPI.SEM_REDE -> estado.copy(erro = ErroGlobalCadastro.SEM_REDE)
             else -> estado.copy(erro = ErroGlobalCadastro.GENERICO)
         }
