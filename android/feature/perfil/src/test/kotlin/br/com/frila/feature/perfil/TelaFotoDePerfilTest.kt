@@ -1,7 +1,10 @@
 package br.com.frila.feature.perfil
 
+import android.graphics.Bitmap
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.rede.MidiaDto
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +32,11 @@ class TelaFotoDePerfilTest {
     private val toques = mutableListOf<String>()
     private var ultimoRecorte: RecorteQuadradoDaFoto? = null
 
-    private fun mostrar(etapa: EtapaDaFoto, situacao: SituacaoDaFoto = SituacaoDaFoto()) {
+    private fun mostrar(
+        etapa: EtapaDaFoto,
+        situacao: SituacaoDaFoto = SituacaoDaFoto(),
+        carregarPreviaRecorte: (suspend (String) -> Bitmap?)? = null,
+    ) {
         toques.clear()
         ultimoRecorte = null
         rule.setContent {
@@ -47,6 +55,7 @@ class TelaFotoDePerfilTest {
                         toques += "confirmar-recorte"
                     },
                     aoCancelarRecorte = { toques += "cancelar-recorte" },
+                    carregarPreviaRecorte = carregarPreviaRecorte,
                 )
             }
         }
@@ -211,13 +220,49 @@ class TelaFotoDePerfilTest {
     }
 
     @Test
+    fun ajustandoRecorteEnquantoCarregaDesabilitaConfirmarEPreservaCancelar() {
+        val aguardando = CompletableDeferred<Bitmap?>()
+        mostrar(
+            etapa = EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"),
+            carregarPreviaRecorte = { aguardando.await() },
+        )
+
+        rule.onNodeWithText("Ajustar a foto").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.PREPARANDO).assertIsDisplayed()
+        rule.onNodeWithTag("confirmar-recorte-foto").assertIsNotEnabled()
+        rule.onNodeWithText("Cancelar").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("cancelar-recorte"), toques)
+        assertEquals(null, ultimoRecorte)
+    }
+
+    @Test
+    fun ajustandoRecorteComFalhaMostraErroBloqueiaConfirmarEPreservaCancelar() {
+        mostrar(
+            etapa = EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"),
+            carregarPreviaRecorte = { null },
+        )
+
+        rule.onNodeWithText(TextosDaFotoDePerfil.ERRO_IMAGEM_INVALIDA).assertIsDisplayed()
+        rule.onNodeWithTag("confirmar-recorte-foto").assertIsNotEnabled()
+        rule.onNodeWithText("Cancelar").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("cancelar-recorte"), toques)
+        assertEquals(null, ultimoRecorte)
+    }
+
+    @Test
     fun ajustandoRecortePermiteAproximarEConfirmarRecorte() {
-        mostrar(EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"))
+        val ficticia = Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888)
+        mostrar(
+            etapa = EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"),
+            carregarPreviaRecorte = { ficticia },
+        )
 
         rule.onNodeWithText("Ajustar a foto").assertIsDisplayed()
         rule.onNodeWithText(TextosDaFotoDePerfil.RECORTE_INSTRUCAO).assertIsDisplayed()
-        rule.onNodeWithText("Aproximar").performScrollTo().assertIsDisplayed().performClick()
-        rule.onNodeWithTag("confirmar-recorte-foto").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Aproximar").performScrollTo().assertIsEnabled().performClick()
+        rule.onNodeWithTag("confirmar-recorte-foto").assertIsEnabled().performClick()
 
         assertEquals(listOf("confirmar-recorte"), toques)
         assertEquals(1.25, ultimoRecorte?.zoom ?: 0.0, 0.001)

@@ -87,12 +87,14 @@ fun TelaFotoDePerfil(
     aoRemoverFoto: () -> Unit = {},
     aoConfirmarRecorte: (RecorteQuadradoDaFoto) -> Unit = {},
     aoCancelarRecorte: () -> Unit = {},
+    carregarPreviaRecorte: (suspend (String) -> Bitmap?)? = null,
 ) {
     if (etapa is EtapaDaFoto.AjustandoRecorte) {
         TelaAjustarFotoDePerfil(
             referencia = etapa.referencia,
             aoConfirmar = aoConfirmarRecorte,
             aoCancelar = aoCancelarRecorte,
+            carregarPrevia = carregarPreviaRecorte,
         )
         return
     }
@@ -240,42 +242,63 @@ private fun ConteudoSituacaoDaFoto(situacao: SituacaoDaFoto) {
     }
 }
 
+private sealed interface PreviaDoRecorte {
+    data object Carregando : PreviaDoRecorte
+    data class Pronta(val bitmap: Bitmap) : PreviaDoRecorte
+    data object Falhou : PreviaDoRecorte
+}
+
 /**
  * Tela provisória de ajuste do recorte 1:1 (paridade com `TelaRecorteDeFoto` do iOS em `SecaoFotoDePerfil.swift`).
  * Produz [RecorteQuadradoDaFoto] (zoom e deslocamentos normalizados); o corte real acontece no preparador de JPEG.
+ * Só libera confirmação quando a imagem foi decodificada e o quadro já foi medido com dimensões positivas (sem fallback invisível).
  */
 @Composable
 private fun TelaAjustarFotoDePerfil(
     referencia: String,
     aoConfirmar: (RecorteQuadradoDaFoto) -> Unit,
     aoCancelar: () -> Unit,
+    carregarPrevia: (suspend (String) -> Bitmap?)? = null,
 ) {
     val cores = FrilaTema.cores
     val contexto = LocalContext.current
     val densidade = LocalDensity.current
-    var bitmap by remember(referencia) { mutableStateOf<Bitmap?>(null) }
+    var previa by remember(referencia) { mutableStateOf<PreviaDoRecorte>(PreviaDoRecorte.Carregando) }
     var zoom by remember(referencia) { mutableDoubleStateOf(1.0) }
     var deslocamentoX by remember(referencia) { mutableFloatStateOf(0f) }
     var deslocamentoY by remember(referencia) { mutableFloatStateOf(0f) }
     var tamanhoQuadro by remember { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(referencia) {
-        bitmap = withContext(Dispatchers.IO) {
-            runCatching {
-                val origem = ImageDecoder.createSource(contexto.contentResolver, Uri.parse(referencia))
-                ImageDecoder.decodeBitmap(origem) { decoder, info, _ ->
-                    val medidas = PreparadorDeJpegDaFoto.medidasFinais(info.size.width, info.size.height, ladoMaximo = 1024)
-                    decoder.setTargetSize(medidas.largura, medidas.altura)
-                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                }
-            }.getOrNull()
+    val bitmapPronto = (previa as? PreviaDoRecorte.Pronta)?.bitmap
+    val podeConfirmar = bitmapPronto != null && tamanhoQuadro.width > 0 && tamanhoQuadro.height > 0
+
+    LaunchedEffect(referencia, carregarPrevia) {
+        previa = PreviaDoRecorte.Carregando
+        val lida = if (carregarPrevia != null) {
+            runCatching { carregarPrevia(referencia) }.getOrNull()
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val origem = ImageDecoder.createSource(contexto.contentResolver, Uri.parse(referencia))
+                    ImageDecoder.decodeBitmap(origem) { decoder, info, _ ->
+                        val medidas = PreparadorDeJpegDaFoto.medidasFinais(info.size.width, info.size.height, ladoMaximo = 1024)
+                        decoder.setTargetSize(medidas.largura, medidas.altura)
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                }.getOrNull()
+            }
+        }
+        previa = if (lida != null && lida.width > 0 && lida.height > 0) {
+            PreviaDoRecorte.Pronta(lida)
+        } else {
+            PreviaDoRecorte.Falhou
         }
     }
 
     fun aplicarLimites(novoZoom: Double, tx: Double, ty: Double) {
         val zoomSeguro = novoZoom.coerceIn(1.0, 4.0)
         zoom = zoomSeguro
-        val img = bitmap
+        val img = bitmapPronto
         val lado = tamanhoQuadro.width.toDouble()
         if (img != null && lado > 0.0) {
             val (xLim, yLim) = GeometriaDoRecorte.limitarDeslocamento(tx, ty, img.width, img.height, lado, zoomSeguro)
@@ -287,31 +310,32 @@ private fun TelaAjustarFotoDePerfil(
         }
     }
 
-    fun recorteAtual(): RecorteQuadradoDaFoto {
-        val img = bitmap
-        val lado = tamanhoQuadro.width.toDouble()
-        return if (img != null && lado > 0.0) {
-            GeometriaDoRecorte.recorteDeDeslocamento(
-                tx = deslocamentoX.toDouble(),
-                ty = deslocamentoY.toDouble(),
-                larguraImagem = img.width,
-                alturaImagem = img.height,
-                ladoQuadro = lado,
-                zoom = zoom,
-            )
-        } else {
-            RecorteQuadradoDaFoto(zoom = zoom)
-        }
-    }
-
     Scaffold(
         containerColor = cores.fundo,
         topBar = { BarraDeTopoDoPerfil(aoVoltar = aoCancelar) },
         bottomBar = {
             RodapeAncorado {
+                if (previa is PreviaDoRecorte.Falhou) {
+                    MensagemJuntoAoBotao(TextosDaFotoDePerfil.ERRO_IMAGEM_INVALIDA)
+                }
                 BotaoPrimario(
                     texto = TextosDaFotoDePerfil.RECORTE_USAR,
-                    aoClicar = { aoConfirmar(recorteAtual()) },
+                    aoClicar = {
+                        val img = bitmapPronto ?: return@BotaoPrimario
+                        val lado = tamanhoQuadro.width.toDouble()
+                        if (lado <= 0.0 || tamanhoQuadro.height <= 0) return@BotaoPrimario
+                        aoConfirmar(
+                            GeometriaDoRecorte.recorteDeDeslocamento(
+                                tx = deslocamentoX.toDouble(),
+                                ty = deslocamentoY.toDouble(),
+                                larguraImagem = img.width,
+                                alturaImagem = img.height,
+                                ladoQuadro = lado,
+                                zoom = zoom,
+                            ),
+                        )
+                    },
+                    habilitado = podeConfirmar,
                     modifier = Modifier.fillMaxWidth().testTag("confirmar-recorte-foto"),
                 )
                 BotaoSecundario(
@@ -346,7 +370,8 @@ private fun TelaAjustarFotoDePerfil(
                         tamanhoQuadro = novoTamanho
                         aplicarLimites(zoom, deslocamentoX.toDouble(), deslocamentoY.toDouble())
                     }
-                    .pointerInput(referencia, bitmap, tamanhoQuadro) {
+                    .pointerInput(referencia, bitmapPronto, tamanhoQuadro) {
+                        if (bitmapPronto == null) return@pointerInput
                         detectTransformGestures { _, pan, zoomChange, _ ->
                             aplicarLimites(
                                 novoZoom = zoom * zoomChange,
@@ -359,23 +384,33 @@ private fun TelaAjustarFotoDePerfil(
                     .testTag("area-recorte-foto"),
                 contentAlignment = Alignment.Center,
             ) {
-                val img = bitmap
-                val lado = tamanhoQuadro.width.toDouble()
-                if (img != null && lado > 0.0) {
-                    val dim = GeometriaDoRecorte.dimensoesDesenhadas(img.width, img.height, lado, zoom)
-                    val larguraDp = with(densidade) { dim.largura.toFloat().toDp() }
-                    val alturaDp = with(densidade) { dim.altura.toFloat().toDp() }
-                    Image(
-                        bitmap = img.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier
-                            .requiredSize(width = larguraDp, height = alturaDp)
-                            .graphicsLayer(
-                                translationX = deslocamentoX,
-                                translationY = deslocamentoY,
-                            ),
-                    )
+                when (val estadoPrevia = previa) {
+                    PreviaDoRecorte.Carregando -> EstadoCarregando(mensagem = TextosDaFotoDePerfil.PREPARANDO)
+                    PreviaDoRecorte.Falhou -> Unit
+                    is PreviaDoRecorte.Pronta -> {
+                        val lado = tamanhoQuadro.width.toDouble()
+                        if (lado > 0.0) {
+                            val dim = GeometriaDoRecorte.dimensoesDesenhadas(
+                                estadoPrevia.bitmap.width,
+                                estadoPrevia.bitmap.height,
+                                lado,
+                                zoom,
+                            )
+                            val larguraDp = with(densidade) { dim.largura.toFloat().toDp() }
+                            val alturaDp = with(densidade) { dim.altura.toFloat().toDp() }
+                            Image(
+                                bitmap = estadoPrevia.bitmap.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier
+                                    .requiredSize(width = larguraDp, height = alturaDp)
+                                    .graphicsLayer(
+                                        translationX = deslocamentoX,
+                                        translationY = deslocamentoY,
+                                    ),
+                            )
+                        }
+                    }
                 }
             }
             Row(
@@ -385,13 +420,13 @@ private fun TelaAjustarFotoDePerfil(
                 BotaoSecundario(
                     texto = TextosDaFotoDePerfil.RECORTE_AFASTAR,
                     aoClicar = { aplicarLimites(zoom - 0.25, deslocamentoX.toDouble(), deslocamentoY.toDouble()) },
-                    habilitado = zoom > 1.0,
+                    habilitado = podeConfirmar && zoom > 1.0,
                     modifier = Modifier.weight(1f),
                 )
                 BotaoSecundario(
                     texto = TextosDaFotoDePerfil.RECORTE_APROXIMAR,
                     aoClicar = { aplicarLimites(zoom + 0.25, deslocamentoX.toDouble(), deslocamentoY.toDouble()) },
-                    habilitado = zoom < 4.0,
+                    habilitado = podeConfirmar && zoom < 4.0,
                     modifier = Modifier.weight(1f),
                 )
             }
