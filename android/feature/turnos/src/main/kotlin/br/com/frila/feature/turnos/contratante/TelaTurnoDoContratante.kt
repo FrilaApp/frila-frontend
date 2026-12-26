@@ -86,6 +86,8 @@ data class AcoesTurnoDoContratante(
     val aoPedirSuporte: ((turnoId: String) -> Unit)? = null,
     /** Item #27 da Paridade: avaliar o profissional pela casa. Nulo esconde o cartão. */
     val aoAvaliarTurno: ((turnoId: String) -> Unit)? = null,
+    /** mLr9rcAE (F7): abrir o perfil público do profissional confirmado (sem "Chamar"). Nulo esconde o link. */
+    val aoVerPerfil: ((profissionalId: String) -> Unit)? = null,
 )
 
 /** Liga o [AcompanhamentoContratanteViewModel] ao [ConteudoTurnoDoContratante]. */
@@ -110,6 +112,8 @@ fun TelaTurnoDoContratante(
     acoesDeSeguranca: (@Composable (PerfilPublicoDto) -> Unit)? = null,
     /** A casa deste turno, quando não é a casa em uso (aviso de outra casa da conta): a tela a diz logo abaixo do título. */
     nomeDaOutraCasa: String? = null,
+    /** mLr9rcAE (F7): abrir o perfil público do profissional confirmado (sem "Chamar"). */
+    aoVerPerfil: ((profissionalId: String) -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsState()
     ConteudoTurnoDoContratante(
@@ -128,6 +132,7 @@ fun TelaTurnoDoContratante(
             aoDenunciarProfissional = aoDenunciarProfissional,
             aoPedirSuporte = aoPedirSuporte,
             aoAvaliarTurno = aoAvaliarTurno,
+            aoVerPerfil = aoVerPerfil,
         ),
         modifier = modifier,
         cartaoDoCodigo = codigoDaCasa?.let { codigo -> { CartaoDoCodigoDaCasa(codigo) } },
@@ -227,6 +232,15 @@ private fun CorpoDoTurnoDoContratante(
                                     text = TextosTurnoDoContratante.FUNCOES.format(it.joinToString(", ")),
                                     style = FrilaTipo.apoio,
                                     color = FrilaTema.cores.tintaSuave,
+                                )
+                            }
+                            if (!profissionalBloqueado && acoes.aoVerPerfil != null) {
+                                LinkFrila(
+                                    texto = TextosTurnoDoContratante.VER_PERFIL,
+                                    aoClicar = { acoes.aoVerPerfil.invoke(profissional.id) },
+                                    modifier = Modifier
+                                        .testTag("perfil-publico-turno-${contexto.turnoId}")
+                                        .semantics { contentDescription = TextosTurnoDoContratante.VER_PERFIL_DE.format(profissional.nome) },
                                 )
                             }
                         }

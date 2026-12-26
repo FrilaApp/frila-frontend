@@ -9,6 +9,9 @@ object TextosTurnoDoContratante {
     const val PROFISSIONAL = "Profissional"
     const val SEM_PROFISSIONAL = "Posição sem profissional confirmado."
     const val FUNCOES = "Funções: %s"
+    /** mLr9rcAE (F7): link para o perfil público do profissional confirmado (paridade iOS `MinhasVagas.swift:1121`). */
+    const val VER_PERFIL = "Ver perfil público"
+    const val VER_PERFIL_DE = "Ver perfil público de %s"
     const val PEDIR_AJUDA = "Pedir ajuda com o turno"
     const val DENUNCIAR = "Denunciar"
     /** `TextosDaSeguranca.voceBloqueouProfissional` do iOS: o que a tela diz do profissional que a casa bloqueou. */

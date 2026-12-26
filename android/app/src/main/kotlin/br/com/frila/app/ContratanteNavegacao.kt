@@ -363,6 +363,8 @@ internal fun RotaTurnoDoContratante(
     aoNaoEncontrar: (suspend () -> EstadoDoTurnoDaRota.Falha?)? = null,
     /** O nome da casa do turno, quando não é a casa em uso: a tela o diz. */
     nomeDaOutraCasa: String? = null,
+    /** mLr9rcAE (F7): abrir o perfil público do profissional confirmado (sem "Chamar"). */
+    aoVerPerfil: ((profissionalId: String) -> Unit)? = null,
 ) {
     var tentativa by remember { mutableIntStateOf(0) }
     var estado by remember(estabelecimentoId, vagaId, posicaoId, turnoId) { mutableStateOf<EstadoDoTurnoDaRota>(EstadoDoTurnoDaRota.Carregando) }
@@ -428,6 +430,7 @@ internal fun RotaTurnoDoContratante(
                 aoPedirSuporte = aoPedirSuporte,
                 codigoDaCasa = codigoDaCasa,
                 aoAvaliarTurno = aoAvaliarTurno,
+                aoVerPerfil = aoVerPerfil,
                 profissionalBloqueado = profissionalBloqueado,
                 nomeDaOutraCasa = nomeDaOutraCasa,
                 acoesDeSeguranca = seguranca,

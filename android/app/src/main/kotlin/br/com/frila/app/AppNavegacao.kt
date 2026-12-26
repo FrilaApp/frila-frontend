@@ -2194,6 +2194,10 @@ fun AppNavegacao(
                         aoAvaliarTurno = { turnoId ->
                             navController.navigate(Rotas.avaliacaoDoContratante(turnoId, estabelecimentoId))
                         },
+                        // mLr9rcAE (F7): perfil público do profissional confirmado, só leitura (comChamar = false), sem depender de chamada_direta.
+                        aoVerPerfil = { profissionalId ->
+                            navController.navigate(RotasChamadaCasa.perfilPublico(estabelecimentoId, profissionalId, comChamar = false))
+                        },
                     )
                 }
             }
@@ -2227,6 +2231,9 @@ fun AppNavegacao(
                         aoPedirSuporte = pedirSuporte,
                         aoAvaliarTurno = { turnoId ->
                             navController.navigate(Rotas.avaliacaoDoContratante(turnoId, estabelecimentoId))
+                        },
+                        aoVerPerfil = { profissionalId ->
+                            navController.navigate(RotasChamadaCasa.perfilPublico(estabelecimentoId, profissionalId, comChamar = false))
                         },
                         aoNaoEncontrar = {
                             val buscarPainel = servicoVagas?.let { servico -> servico::painelEstabelecimento }
@@ -2279,15 +2286,11 @@ fun AppNavegacao(
                         aoDenunciar = { profissional ->
                             navController.navigate(Rotas.denuncia(TipoDeAlvo.PROFISSIONAL, profissional.id, fotoId = profissional.fotoId))
                         },
-                        // R2fbierN: o perfil do candidato abre só para ler, sem "Chamar" (como o iOS). Sem a casa na rota (aviso push), o
-                        // segmento dela leva um marcador: com comChamar=false a rota não o usa.
-                        // Chave `chamada_direta` desligada: o link nem aparece (mesmo padrão de "Chamar de novo" na equipe).
-                        aoVerPerfil = if (chamadaDiretaHabilitada) {
-                            { profissionalId ->
-                                navController.navigate(RotasChamadaCasa.perfilPublico(estabelecimentoId ?: "sem-casa", profissionalId, comChamar = false))
-                            }
-                        } else {
-                            null
+                        // R2fbierN / mLr9rcAE (F7): o perfil do candidato abre só para ler, sem "Chamar" (como o iOS,
+                        // `MinhasVagas.swift:1019`), independentemente da chave `chamada_direta`. Sem a casa na rota
+                        // (aviso push), o segmento dela leva um marcador: com comChamar=false a rota não o usa.
+                        aoVerPerfil = { profissionalId ->
+                            navController.navigate(RotasChamadaCasa.perfilPublico(estabelecimentoId ?: "sem-casa", profissionalId, comChamar = false))
                         },
                     )
                 }
