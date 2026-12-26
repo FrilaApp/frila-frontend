@@ -428,9 +428,9 @@ describe("a chave VALOR_PARA_COMPARAR", () => {
     delete ambiente.VALOR_PARA_COMPARAR;
   });
 
-  it("no wrangler.jsonc: ligada só no teste", () => {
+  it("no wrangler.jsonc: ligada no dev e na produção", () => {
     const config = JSON.parse(textoDoWrangler.replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "")) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
     expect(config.vars.VALOR_PARA_COMPARAR).toBe("ligado");
-    expect(config.env.producao.vars).not.toHaveProperty("VALOR_PARA_COMPARAR");
+    expect(config.env.producao.vars.VALOR_PARA_COMPARAR).toBe("ligado");
   });
 });

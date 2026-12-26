@@ -7,7 +7,9 @@ import "./navegadores.css";
 import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
 import { comecarNoNavegador } from "./pwa/navegador";
+import { contextoDaSessao, contextoDoAuth } from "./contexto";
 import { AvisoSemInternet, segurarQuedaDaRede } from "./pwa/sem-internet";
+import { avisarFimDaSessao } from "./pwa/sessao-nas-abas";
 import "./letra-grande.css";
 import "./botao-desligado.css";
 import { lerAparencia } from "./servidor/aparencia";
@@ -23,8 +25,11 @@ export const middleware: Route.MiddlewareFunction[] = [middlewareDeSessao];
 // Só no navegador: envio que cai no meio não derruba a tela.
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [segurarQuedaDaRede];
 
-export function loader({ request }: Route.LoaderArgs) {
-  return { aparencia: lerAparencia(request) };
+export function loader({ request, context }: Route.LoaderArgs) {
+  // Página sem sessão: as outras abas deste navegador precisam saber que ela acabou. O Auth fora do ar não prova isso, e
+  // a tela de "sem conexão" é guardada na instalação, então não diz como a sessão está agora.
+  const acabou = !context.get(contextoDaSessao) && context.get(contextoDoAuth) !== "indisponivel" && !new URL(request.url).pathname.endsWith("/sem-conexao");
+  return { aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}) };
 }
 
 export const links: Route.LinksFunction = () => [
@@ -64,6 +69,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
 export default function App() {
   // Service worker e pedido de instalação (fase 4): só no navegador, uma vez.
   useEffect(() => comecarNoNavegador(), []);
+  const dados = useRouteLoaderData<typeof loader>("root");
+  useEffect(() => {
+    if (dados?.semSessao) avisarFimDaSessao();
+  }, [dados]);
   return (
     <>
       <AvisoSemInternet />

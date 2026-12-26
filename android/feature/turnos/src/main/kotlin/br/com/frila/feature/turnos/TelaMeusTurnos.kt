@@ -555,6 +555,13 @@ private fun DialogoDefensivoLocalizacao(
                 "contratante confirmar.",
             "Ativar GPS",
         )
+        // PPauT5Ll: como o `.semGPS(.semSinal)` do iOS (TextosDaPresenca.motivoSemSinal e manualExplicacao).
+        DialogoDefensivoLocalizacao.SEM_SINAL -> Triple(
+            "Localização não confirmada",
+            "O GPS não respondeu em 10 segundos. Você pode tentar de novo ou fazer o check-in manual, " +
+                "que fica pendente até o contratante confirmar.",
+            "Tentar de novo",
+        )
         // Como o `.semGPS(.imprecisa)` do iOS (TextosDaPresenca.motivoImprecisa e manualExplicacao).
         DialogoDefensivoLocalizacao.LEITURA_IMPRECISA -> Triple(
             "Localização não confirmada",
@@ -725,6 +732,7 @@ private fun SecaoDeCheckin(
                         abrirConfiguracoesComFallback(contexto, criarIntentConfiguracoesApp(contexto))
                     DialogoDefensivoLocalizacao.GPS_DESLIGADO ->
                         abrirConfiguracoesComFallback(contexto, criarIntentConfiguracoesGps())
+                    DialogoDefensivoLocalizacao.SEM_SINAL,
                     DialogoDefensivoLocalizacao.LEITURA_IMPRECISA,
                     DialogoDefensivoLocalizacao.LONGE_DO_LOCAL -> { emitirFeedback(); viewModel.fazerCheckin() }
                 }

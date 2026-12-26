@@ -7,6 +7,7 @@
  *   passo do código, a lista da busca, o código do turno e a chave contra envio repetido. Vai marcado com `duvida`, para
  *   a tela guardar esses dados sem repetir o resultado de antes (`componentes/envio-em-duvida.tsx`).
  * - Se a rede cai depois, na releitura da página, ficam os dados de antes.
+ * - A rota com `semDadosAntigos` é a exceção: nela, o que o servidor mandou antes não volta, nem a página nem a resposta.
  */
 import { type ContextType, useContext, useEffect, useState } from "react";
 import { createPath, data, type DataStrategyResult, UNSAFE_DataRouterContext, useLocation } from "react-router";
@@ -34,6 +35,16 @@ export function ehQuedaDaRede(resultado: unknown): boolean {
 /** 503: o React Router não relê a página depois de um envio que falhou. */
 const semResposta = (rota: string, anterior: unknown): Resultados => ({ [rota]: { type: "data", result: data(anterior, { status: 503 }) } });
 
+/** O que cada rota diz sobre a queda, no `handle` dela. */
+type Alca = {
+  respostaSoMensagem?: boolean;
+  /** Na queda, marca a dúvida mesmo sem resposta anterior. Como função, só para os envios que gravam alguma coisa. */
+  duvidaSemResposta?: boolean | ((envio: FormData | undefined) => boolean);
+  /** O que entra no lugar dos dados da página quando a releitura cai. Para a tela que não pode mostrar nada antigo. */
+  semDadosAntigos?: (anterior: unknown) => unknown;
+};
+const alcaDe = (roteador: Roteador, rota: string) => roteador.state.matches.find((match) => match.route.id === rota)?.route.handle as Alca | undefined;
+
 /** Middleware do navegador (raiz): troca o erro de rede pelo que a tela já tinha. */
 export async function segurarQuedaDaRede({ request }: { request: Request }, next: () => Promise<Resultados>): Promise<Resultados> {
   const envio = request.method !== "GET";
@@ -59,7 +70,11 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
     const releitura = navigation.state === "idle" || (navigation.formMethod !== undefined && navigation.formMethod !== "GET");
     if (!releitura || !mesmaPagina || rotas.some((id) => loaderData[id] === undefined)) return resultados;
     avisar("releitura");
-    return { ...resultados, ...Object.fromEntries(rotas.map((id) => [id, { type: "data" as const, result: loaderData[id] }])) };
+    const noLugar = (id: string) => {
+      const semDadosAntigos = alcaDe(roteador, id)?.semDadosAntigos;
+      return semDadosAntigos ? semDadosAntigos(loaderData[id]) : loaderData[id];
+    };
+    return { ...resultados, ...Object.fromEntries(rotas.map((id) => [id, { type: "data" as const, result: noLugar(id) }])) };
   }
 
   avisar("rede_caiu");
@@ -67,12 +82,16 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
   if (navigation.state !== "submitting") return semResposta(rota, undefined);
   if (mesmaPagina) {
     // Onde a resposta é só uma mensagem ("Candidatura enviada"), a do envio anterior confundiria ao lado do aviso.
-    const { handle } = roteador.state.matches.find((match) => match.route.id === rota)?.route ?? {};
     // Sem resposta anterior, a tela fica só com a faixa; a que pede `duvidaSemResposta` mostra também a caixa.
-    const tela = handle as { respostaSoMensagem?: boolean; duvidaSemResposta?: boolean } | undefined;
-    if (tela?.respostaSoMensagem) return semResposta(rota, undefined);
-    const anterior = actionData?.[rota] as object | undefined;
-    return semResposta(rota, anterior || tela?.duvidaSemResposta ? { ...anterior, duvida: true } : undefined);
+    const tela = alcaDe(roteador, rota);
+    const pede = tela?.duvidaSemResposta;
+    const querCaixa = typeof pede === "function" ? pede(navigation.formData) : pede;
+    // Quem pede a caixa continua sem a resposta anterior: só a marca de dúvida.
+    if (tela?.respostaSoMensagem) return semResposta(rota, querCaixa ? { duvida: true } : undefined);
+    const anterior = tela?.semDadosAntigos ? undefined : (actionData?.[rota] as object | undefined);
+    // A dúvida é da intenção que caiu: a que não grava não ganha a marca por causa da resposta que já estava na tela.
+    if (typeof pede === "function" && !querCaixa) return semResposta(rota, anterior);
+    return semResposta(rota, anterior || querCaixa ? { ...anterior, duvida: true } : undefined);
   }
 
   // O envio era para outra página (sair, pôr na equipe): volta para a atual, sem buscar nada, com o que ela já tinha.
@@ -82,7 +101,7 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
   const [dona] = Object.keys(actionData ?? {});
   const opcoes = { replace: true, preventScrollReset: true, state: location.state as unknown };
   if (dona !== undefined) {
-    devolucao = semResposta(dona, actionData?.[dona]);
+    devolucao = semResposta(dona, alcaDe(roteador, dona)?.semDadosAntigos ? { duvida: true } : actionData?.[dona]);
     void roteador.navigate(aqui, { ...opcoes, formMethod: "post", formData: new FormData() });
   } else {
     void roteador.navigate(aqui, { ...opcoes, defaultShouldRevalidate: false });

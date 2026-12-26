@@ -21,6 +21,7 @@ import {
   lerCookieDoDispositivo,
   visitanteDoPedido,
 } from "../servidor/sessao";
+import { voltaParaArea } from "../servidor/area/volta";
 import { entrarEVoltar, voltaDepoisDeEntrar } from "../servidor/volta-para-bloquear";
 import { textos } from "../textos/pt-BR";
 import { CampoDeSenha } from "../componentes/campo-de-senha";
@@ -48,7 +49,7 @@ export function meta() {
 }
 
 export function loader({ request, context }: Route.LoaderArgs) {
-  const volta = voltaDepoisDeEntrar(request);
+  const volta = voltaDepoisDeEntrar(request) ?? voltaParaArea(request);
   if (context.get(contextoDaSessao)) {
     throw redirect(volta ?? "/");
   }
@@ -102,7 +103,7 @@ export async function action({ request }: Route.ActionArgs) {
   const comTentativa = <T extends Passo>(passo: T): T => ({ ...passo, ...(tentativaId ? { tentativaId } : {}), ...(porDocumento ? { porDocumento: true } : {}) });
   const seguro = ehPedidoSeguro(request);
   // O formulário envia para o próprio endereço, e o `volta` segue nele até o fim da entrada.
-  const depois = voltaDepoisDeEntrar(request) ?? "/";
+  const depois = voltaDepoisDeEntrar(request) ?? voltaParaArea(request) ?? "/";
   const visitante = visitanteDoPedido(request);
   if (porDocumento && !desafioDocumento && !formatoDocumentoValido(bruto)) {
     return comTentativa({ passo: "email", email, erro: "documento_invalido" }) satisfies Passo;

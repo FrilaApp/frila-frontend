@@ -24,6 +24,18 @@ object TextosCheckoutECodigo {
         return if (metros == null) CHECKOUT_REGISTRADO_ASSIM.format(hora) else CHECKOUT_REGISTRADO_COM_DISTANCIA.format(hora, metros)
     }
     const val BOTAO_CHECKOUT_TENTAR_DE_NOVO = "Tentar o check-out de novo"
+    // PPauT5Ll: diálogo de saída sem localização (paridade iOS TextosDaPresenca.swift:40-54).
+    const val CHECKOUT_SEM_GPS_TITULO = "Localização não confirmada"
+    const val CHECKOUT_SEM_GPS_PERMISSAO =
+        "O Frila está sem permissão para usar a localização. Você pode liberar nas configurações e tentar de novo, ou registrar a saída sem a localização."
+    const val CHECKOUT_SEM_GPS_DESLIGADO =
+        "A localização do seu aparelho está desativada. Ative-a e tente de novo, ou registre a saída sem a localização."
+    const val CHECKOUT_SEM_GPS_SEM_SINAL =
+        "O GPS não respondeu em 10 segundos. Você pode tentar de novo ou registrar a saída sem a localização."
+    const val CHECKOUT_SEM_GPS_IMPRECISA =
+        "O sinal do GPS está fraco demais para confirmar sua localização. Você pode tentar de novo ou registrar a saída sem a localização."
+    const val BOTAO_CHECKOUT_TENTAR_GPS_DE_NOVO = "Tentar de novo"
+    const val BOTAO_CHECKOUT_SEM_LOCALIZACAO = "Registrar saída sem localização"
     const val CHECKOUT_ERRO_PADRAO = "Não foi possível registrar o check-out. Tente de novo."
     const val CHECKOUT_FORA_DA_JANELA = "Fora do horário permitido para o check-out deste turno."
     /** `fora_da_janela` com `antes_do_inicio` (a mesma ideia da web, `saida_antes_do_inicio`). */

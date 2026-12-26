@@ -110,7 +110,7 @@ describe("publicar vaga: action", () => {
       traje: null,
       observacoes: null,
       alerta_antecedencia_min: 180,
-      chave: CHAVE,
+      chave: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
   });
 

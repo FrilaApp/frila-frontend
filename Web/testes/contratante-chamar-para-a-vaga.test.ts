@@ -75,7 +75,7 @@ it("busca, mostra só o recado, e a chamada vai pelo vaga_id, sem os campos do t
   const depois = await action(argumentos(ENDERECO, { ...filtros, intencao: `chamar:${MARIA}`, cartoes: JSON.stringify(lista.cartoes), recado: "Venha de preto" }));
   expect(depois).toMatchObject({ cartoes: [{ situacao: { tipo: "enviada" } }] });
   expect(api.POST).toHaveBeenLastCalledWith("/rpc/chamar_profissional", expect.objectContaining({
-    body: { chave: lista.cartoes[0]?.chave, profissional_id: MARIA, estabelecimento_id: CASA, vaga_id: VAGA, recado: "Venha de preto" },
+    body: { chave: expect.stringMatching(/^[0-9a-f-]{36}$/), profissional_id: MARIA, estabelecimento_id: CASA, vaga_id: VAGA, recado: "Venha de preto" },
   }));
 });
 

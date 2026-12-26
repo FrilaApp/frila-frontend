@@ -489,6 +489,9 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             detalhe = params.getOrNull<VagaDto>(),
             registrarEvento = get<RegistradorDeTelemetria>()::disparar,
             buscarTurnoConfirmado = get<ServicoTurnos>()::turnoConfirmadoNaVaga,
+            buscarCandidaturaPendente = { vagaId ->
+                get<ServicoVagas>().minhasCandidaturas(estado = "pendente").firstOrNull { it.vaga.id == vagaId }?.id
+            },
         )
     }
     /**

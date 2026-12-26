@@ -4,8 +4,10 @@
  * Para chamar mais alguém para o mesmo trabalho, o servidor responde `409 trabalho_ja_aberto` com o `vaga_id`: a tela
  * mostra os termos dessa vaga e só repete pelo `vaga_id` com a confirmação da casa (o contrato proíbe repetir sozinho).
  * Cada profissional da lista tem a sua `chave`: reenviar (rede que caiu, aviso de recorrência) não cria outra chamada.
+ * A que vai ao servidor junta a ela o que ele grava (ver `chave-derivada.ts`).
  */
 import type { Api } from "../api";
+import { chaveDerivada } from "../chave-derivada";
 import { semConclusao } from "../sem-resposta";
 import type { CadastroDaCasa } from "./casa";
 import { ehUuid, horarioEmUtc, valorEmCentavos } from "./publicar-vaga";
@@ -93,10 +95,14 @@ export type ResultadoDaChamada = { ok: true } | { ok: false; motivo: "trabalho_j
 
 type Corpo = ReturnType<typeof pedidoDoTrabalho> | ReturnType<typeof pedidoPelaVaga>;
 
-export async function chamarProfissional(api: Api | null, corpo: Corpo): Promise<ResultadoDaChamada> {
+/** `identidade` ausente: a tela é de antes da chave por conteúdo, e vai a do cartão, que o servidor já pode ter gravado. */
+export async function chamarProfissional(api: Api | null, corpo: Corpo, identidade: string | undefined): Promise<ResultadoDaChamada> {
   if (!api) return { ok: false, motivo: "recusada" };
   try {
-    const { data, error, response } = await api.POST("/rpc/chamar_profissional", { body: corpo as never, signal: prazo() });
+    // Termos iguais, a mesma chamada; mudou algum, é outro pedido (e, se o primeiro chegou, o servidor responde que já há
+    // chamada em aberto). O aviso de recorrência não é termo: fica fora da identidade.
+    const body = (identidade === undefined ? corpo : { ...corpo, chave: await chaveDerivada(corpo.chave.toLowerCase(), identidade) }) as never;
+    const { data, error, response } = await api.POST("/rpc/chamar_profissional", { body, signal: prazo() });
     if (data) return { ok: true };
     const codigo = error?.code;
     const detalhe = error?.details ?? "";

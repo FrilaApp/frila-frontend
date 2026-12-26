@@ -283,7 +283,7 @@ it("a promessa de não duplicar vale só para o formulário aberto, na denúncia
     "Envie de novo por esta tela, sem sair nem recarregar: assim a denúncia não duplica. Se você já saiu, pode enviar outra vez mesmo assim: a equipe junta as duas.",
   );
   const ler = (arquivo: string) => readFileSync(new URL(`../app/${arquivo}`, import.meta.url), "utf8");
-  expect(ler("textos/envio-em-duvida-pessoa.ts")).toContain("Envie de novo por esta tela, sem sair nem recarregar: assim não abre dois chamados.");
+  expect(ler("textos/envio-em-duvida-pessoa.ts")).toContain("Envie de novo por esta tela, sem mudar nada, sem sair nem recarregar: assim não abre dois chamados.");
   for (const arquivo of ["rotas/moderacao.tsx", "rotas/suporte.tsx", "componentes/envio-em-duvida.tsx"]) expect(ler(arquivo), arquivo).not.toMatch(/localStorage|sessionStorage|indexedDB/);
 });
 

@@ -6,6 +6,7 @@
  */
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
+import { chaveDerivada } from "../chave-derivada";
 import type { CadastroDaCasa } from "./casa";
 import {
   CAMPOS_DA_VAGA,
@@ -151,10 +152,10 @@ function traduzir(code: string, details: string | null | undefined): ResultadoDa
 }
 
 /** Publica tudo ou nada. A mesma `chave` devolve a mesma escala: reenviar não cria outra nem avisa de novo. */
-export async function publicarEscala(api: Api | null, escala: NovaEscala): Promise<ResultadoDaEscala> {
+export async function publicarEscala(api: Api | null, escala: NovaEscala, identidade: string): Promise<ResultadoDaEscala> {
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
-    const { data, error, response } = await api.POST("/rpc/publicar_escala", { body: escala, signal: AbortSignal.timeout(PRAZO_DA_ESCALA_MS) });
+    const { data, error, response } = await api.POST("/rpc/publicar_escala", { body: { ...escala, chave: await chaveDerivada(escala.chave.toLowerCase(), identidade) }, signal: AbortSignal.timeout(PRAZO_DA_ESCALA_MS) });
     if (data) return { ok: true, eventoId: data.evento_id, vagas: data.vagas.length };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: error?.details === "conta_suspensa" ? "conta_suspensa" : "sem_permissao" };

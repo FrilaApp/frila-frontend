@@ -15,13 +15,15 @@ enum class StatusCheckin { OCIOSO, REGISTRANDO, VERIFICADO, MANUAL_PENDENTE, ERR
 enum class DialogoDefensivoLocalizacao {
     PERMISSAO_NEGADA,
     GPS_DESLIGADO,
+    /** O GPS não respondeu no prazo (como o `.semGPS(.semSinal)` do iOS). */
+    SEM_SINAL,
     /** A leitura veio com erro acima de 100 m: não prova presença (como o `.semGPS(.imprecisa)` do iOS). */
     LEITURA_IMPRECISA,
     /** O GPS mediu mais de 200 m até o endereço (o `.semGPS(.longe)` do iOS); os metros vão em [EstadoCheckin.distanciaLonge]. */
     LONGE_DO_LOCAL,
 }
 
-/** Status do check-out de um turno (RF13/RN11/RN22): sem localização ele segue com `distancia_m` nulo, nunca trava. */
+/** Status do check-out de um turno (RF13/RN11/RN22): sem localização pergunta antes de enviar `distancia_m` nulo (PPauT5Ll). */
 enum class StatusCheckout { OCIOSO, REGISTRANDO, FEITO, ERRO, NA_FILA }
 
 /** Estado da ação de check-in de um turno específico. */
@@ -33,6 +35,8 @@ data class EstadoCheckin(
     val mensagemErro: String? = null,
     val comprovante: ComprovanteCheckin? = null,
     val dialogoDefensivo: DialogoDefensivoLocalizacao? = null,
+    /** PPauT5Ll: pergunta antes de enviar o check-out sem localização (separado do check-in). */
+    val dialogoDefensivoCheckout: DialogoDefensivoLocalizacao? = null,
     /** Explica o uso da localização antes do pedido do sistema, só quando a permissão ainda não foi dada. */
     val explicarLocalizacao: Boolean = false,
     /** C0-7: a tela abre o pedido de permissão do sistema (o diálogo das Configurações só vem depois da recusa). */

@@ -162,4 +162,14 @@ class AcoesDeSegurancaTest {
                 "Você pode desfazer quando quiser no seu perfil.",
         ).assertIsDisplayed()
     }
+
+    @Test
+    fun `em respostaPerdida mostra titulo Nao deu para confirmar, orienta conferir em bloqueados e nao afirma bloqueio`() {
+        montar(EstadoBloqueioDeAlvo(respostaPerdida = true))
+
+        rule.onNodeWithText("Não deu para confirmar").assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.DUVIDA_BLOQUEIO).assertIsDisplayed()
+        rule.onNodeWithTag("seguranca-bloquear").assertIsDisplayed()
+        rule.onNodeWithTag("seguranca-bloqueado").assertDoesNotExist()
+    }
 }

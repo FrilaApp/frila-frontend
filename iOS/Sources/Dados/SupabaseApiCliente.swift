@@ -613,6 +613,10 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
 
     // MARK: Catálogo e vagas
 
+    public func valoresParaComparar() async throws -> [ValorParaComparar] {
+        try await lista("valores_para_comparar") { (linha: ContratoAPI.ValorParaCompararDTO) in try linha.dominio() }
+    }
+
     public func funcoes() async throws -> [Funcao] {
         // Leitura de tabela, fora do `rpc()`: o 401 precisa encerrar a sessão do mesmo jeito.
         let sessaoUsada = cliente.auth.currentSession?.accessToken
@@ -1202,6 +1206,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         "minha_conta",
         "meu_perfil_profissional",
         "criterios_de_notificacao",
+        "valores_para_comparar",
         "meus_estabelecimentos",
         "meu_estabelecimento",
         "membros_do_estabelecimento",

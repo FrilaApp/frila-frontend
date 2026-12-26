@@ -1,5 +1,6 @@
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
+import { chaveDerivada } from "../chave-derivada";
 import type { CadastroDaCasa } from "./casa";
 import { prazo } from "./casa";
 
@@ -199,10 +200,10 @@ export type ResultadoDaPublicacao =
     };
 
 /** Publica. A mesma `chave` devolve a mesma vaga: reenviar o formulário não cria outra. */
-export async function publicarVaga(api: Api | null, vaga: NovaVaga): Promise<ResultadoDaPublicacao> {
+export async function publicarVaga(api: Api | null, vaga: NovaVaga, identidade: string): Promise<ResultadoDaPublicacao> {
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
-    const { data, error, response } = await api.POST("/rpc/publicar_vaga", { body: vaga, signal: prazo() });
+    const { data, error, response } = await api.POST("/rpc/publicar_vaga", { body: { ...vaga, chave: await chaveDerivada(vaga.chave.toLowerCase(), identidade) }, signal: prazo() });
     if (data) return { ok: true, vagaId: data.vaga_id };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: error?.details === "conta_suspensa" ? "conta_suspensa" : "sem_permissao" };

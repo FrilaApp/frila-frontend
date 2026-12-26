@@ -68,6 +68,7 @@ public struct TelaPublicarEscala: View {
             }
         }
         .task { await modelo.carregarFuncoes() }
+        .task { await modelo.paraComparar?.carregar() }
         .accessibilityIdentifier("tela-publicar-escala")
     }
 
@@ -260,6 +261,14 @@ public struct TelaPublicarEscala: View {
                     .disabled(modelo.camposBloqueados)
             }
             .frilaAlvoDaUltimaLinha("valor-\(vaga.id.uuidString)")
+
+            // Cada vaga tem o seu, com a sua função e a sua duração. O cartão é estreito: cresce até AX4.
+            if let linha = modelo.paraComparar?.linha(da: vaga.funcaoID),
+               let texto = TextoParaComparar(linha, inicio: vaga.inicio, fim: vaga.fim) {
+                BlocoParaCompararView(texto: texto, venceEm: linha.venceEm, estilo: .escala)
+                    .id(linha.funcaoID)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility4)
+            }
 
             campo(rotulo: nil, erro: erros[.pessoas], id: "escala-erro-pessoas-\(indice)") {
                 seletorDePessoas(vaga, indice: indice)

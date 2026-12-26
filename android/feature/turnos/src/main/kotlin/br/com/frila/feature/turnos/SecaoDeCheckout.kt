@@ -75,6 +75,16 @@ internal fun SecaoDeCheckout(
         onPauseOrDispose { }
     }
     var confirmando by rememberSaveable(turno.turnoId) { mutableStateOf(false) }
+
+    estado.dialogoDefensivoCheckout?.let { dialogo ->
+        DialogoDefensivoCheckout(
+            dialogo = dialogo,
+            aoTentarDeNovo = { viewModel.fazerCheckout() },
+            aoConfirmarSemLocalizacao = { viewModel.prosseguirCheckoutSemLocalizacao() },
+            aoDispensar = { viewModel.dispensarDialogoDefensivoCheckout() },
+        )
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         when {
             feito -> Text(
@@ -129,6 +139,41 @@ private fun DialogoConfirmarCheckout(aoConfirmar: () -> Unit, aoVoltar: () -> Un
         text = { Text(TextosCheckoutECodigo.CONFIRMAR_CHECKOUT_MENSAGEM, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) },
         confirmButton = { BotaoSecundario(texto = TextosCheckoutECodigo.CONFIRMAR_CHECKOUT, aoClicar = aoConfirmar) },
         dismissButton = { LinkFrila(texto = TextosCheckoutECodigo.CONFIRMAR_CHECKOUT_VOLTAR, aoClicar = aoVoltar) },
+    )
+}
+
+@Composable
+private fun DialogoDefensivoCheckout(
+    dialogo: DialogoDefensivoLocalizacao,
+    aoTentarDeNovo: () -> Unit,
+    aoConfirmarSemLocalizacao: () -> Unit,
+    aoDispensar: () -> Unit,
+) {
+    val texto = when (dialogo) {
+        DialogoDefensivoLocalizacao.PERMISSAO_NEGADA -> TextosCheckoutECodigo.CHECKOUT_SEM_GPS_PERMISSAO
+        DialogoDefensivoLocalizacao.GPS_DESLIGADO -> TextosCheckoutECodigo.CHECKOUT_SEM_GPS_DESLIGADO
+        DialogoDefensivoLocalizacao.SEM_SINAL -> TextosCheckoutECodigo.CHECKOUT_SEM_GPS_SEM_SINAL
+        DialogoDefensivoLocalizacao.LEITURA_IMPRECISA,
+        DialogoDefensivoLocalizacao.LONGE_DO_LOCAL -> TextosCheckoutECodigo.CHECKOUT_SEM_GPS_IMPRECISA
+    }
+    AlertDialog(
+        onDismissRequest = aoDispensar,
+        title = { Text(TextosCheckoutECodigo.CHECKOUT_SEM_GPS_TITULO, modifier = Modifier.semantics { heading() }) },
+        text = { Text(texto, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta) },
+        confirmButton = {
+            BotoesDoDialogo {
+                BotaoPrimario(
+                    texto = TextosCheckoutECodigo.BOTAO_CHECKOUT_TENTAR_GPS_DE_NOVO,
+                    aoClicar = aoTentarDeNovo,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                BotaoSecundario(
+                    texto = TextosCheckoutECodigo.BOTAO_CHECKOUT_SEM_LOCALIZACAO,
+                    aoClicar = aoConfirmarSemLocalizacao,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
     )
 }
 

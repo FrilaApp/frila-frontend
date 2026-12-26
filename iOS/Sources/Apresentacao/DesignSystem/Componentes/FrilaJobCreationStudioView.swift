@@ -252,6 +252,8 @@ struct FrilaStudioHostHooks {
     var showsClose: Bool
     var trailingToolbar: (() -> AnyView?)?
     var onDraftChange: ((FrilaJobCreationDraft) -> Void)?
+    /// O texto de apoio embaixo do valor por turno; `nil` não deixa espaço.
+    var apoioDoValor: ((FrilaJobCreationDraft) -> AnyView?)?
 
     init(
         banner: (() -> AnyView?)? = nil,
@@ -261,7 +263,8 @@ struct FrilaStudioHostHooks {
         closeLabel: (() -> String?)? = nil,
         showsClose: Bool = true,
         trailingToolbar: (() -> AnyView?)? = nil,
-        onDraftChange: ((FrilaJobCreationDraft) -> Void)? = nil
+        onDraftChange: ((FrilaJobCreationDraft) -> Void)? = nil,
+        apoioDoValor: ((FrilaJobCreationDraft) -> AnyView?)? = nil
     ) {
         self.banner = banner
         self.sectionFooter = sectionFooter
@@ -271,6 +274,7 @@ struct FrilaStudioHostHooks {
         self.showsClose = showsClose
         self.trailingToolbar = trailingToolbar
         self.onDraftChange = onDraftChange
+        self.apoioDoValor = apoioDoValor
     }
 }
 
@@ -755,7 +759,8 @@ public struct FrilaJobCreationStudioView: View {
                 switch section {
                 case .vaga: FrilaJobFormVagaSection(draft: $draft, isDark: isDark, groupStyle: pickerGroupStyle, showsMissing: showsMissingFields)
                 case .turno: FrilaJobFormTurnoSection(draft: $draft, editingShift: $editingShift, isDark: isDark, navigationStyle: shiftNavigationStyle, showsMissing: showsMissingFields)
-                case .valor: FrilaJobFormValorSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields, aoConfirmarValor: { voltaAoValor.confirmouOValor() })
+                case .valor: FrilaJobFormValorSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields, aoConfirmarValor: { voltaAoValor.confirmouOValor() },
+                                                     apoioDoValor: hooks.apoioDoValor?(draft))
                 }
             }
             // Enxerto: com publicação pendente na fila, os campos ficam travados até ela concluir

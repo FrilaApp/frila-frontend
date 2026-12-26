@@ -75,7 +75,7 @@ class KoinGrafoLote2Test : KoinTest {
                     HttpStatusCode.OK,
                     headersOf(HttpHeaders.ContentType, "application/json"),
                 )
-                "/rest/v1/rpc/meus_turnos" -> respond(
+                "/rest/v1/rpc/meus_turnos", "/rest/v1/rpc/minhas_candidaturas" -> respond(
                     "[]",
                     HttpStatusCode.OK,
                     headersOf(HttpHeaders.ContentType, "application/json"),
@@ -154,8 +154,32 @@ class KoinGrafoLote2Test : KoinTest {
     }
 
     @Test
-    fun `o detalhe da vaga continua montando so com a vaga da lista e le detalhe e turnos uma vez cada`() = runBlocking {
+    fun `o detalhe da vaga de selecao continua montando so com a vaga da lista e le detalhe, turnos e candidaturas pendentes uma vez cada`() = runBlocking {
         val viewModel = get<DetalheVagaViewModel> { parametersOf(vagaDaLista()) }
+        assertNotNull(viewModel)
+        kotlinx.coroutines.withTimeout(5_000) {
+            while (viewModel.estado.value.detalhe == null ||
+                viewModel.estado.value.situacaoTurno == br.com.frila.feature.vagas.detalhe.SituacaoTurnoDaVaga.CONFERINDO ||
+                !caminhos().contains("/rest/v1/rpc/minhas_candidaturas")
+            ) {
+                kotlinx.coroutines.delay(5)
+            }
+        }
+        kotlinx.coroutines.delay(50)
+
+        assertEquals(
+            mapOf(
+                "/rest/v1/rpc/detalhe_vaga" to 1,
+                "/rest/v1/rpc/meus_turnos" to 1,
+                "/rest/v1/rpc/minhas_candidaturas" to 1,
+            ),
+            caminhos().groupingBy { it }.eachCount(),
+        )
+    }
+
+    @Test
+    fun `detalhe de vaga de urgencia le detalhe e meus_turnos uma vez cada e nao chama minhas_candidaturas`() = runBlocking {
+        val viewModel = get<DetalheVagaViewModel> { parametersOf(vagaDaLista().copy(modo = "urgencia")) }
         assertNotNull(viewModel)
         kotlinx.coroutines.withTimeout(5_000) {
             while (viewModel.estado.value.detalhe == null ||
@@ -176,17 +200,25 @@ class KoinGrafoLote2Test : KoinTest {
     }
 
     @Test
-    fun `detalhe aberto pelo id com detalhe pronto consulta meus_turnos uma vez e nao rele detalhe_vaga`() = runBlocking {
+    fun `detalhe aberto pelo id com detalhe pronto consulta meus_turnos e minhas_candidaturas uma vez cada e nao rele detalhe_vaga`() = runBlocking {
         val detalhe = vagaDoServidor("v1")
         val viewModel = get<DetalheVagaViewModel> { parametersOf(vagaDaLista(), detalhe) }
         kotlinx.coroutines.withTimeout(5_000) {
-            while (viewModel.estado.value.situacaoTurno == br.com.frila.feature.vagas.detalhe.SituacaoTurnoDaVaga.CONFERINDO) {
+            while (viewModel.estado.value.situacaoTurno == br.com.frila.feature.vagas.detalhe.SituacaoTurnoDaVaga.CONFERINDO ||
+                !caminhos().contains("/rest/v1/rpc/minhas_candidaturas")
+            ) {
                 kotlinx.coroutines.delay(5)
             }
         }
         kotlinx.coroutines.delay(50)
 
-        assertEquals(listOf("/rest/v1/rpc/meus_turnos"), caminhos())
+        assertEquals(
+            mapOf(
+                "/rest/v1/rpc/meus_turnos" to 1,
+                "/rest/v1/rpc/minhas_candidaturas" to 1,
+            ),
+            caminhos().groupingBy { it }.eachCount(),
+        )
     }
 
     @Test

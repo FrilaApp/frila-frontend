@@ -8,9 +8,11 @@ import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.ErroDaApi
+import br.com.frila.core.rede.foiRespostaPerdida
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +24,7 @@ data class EstadoBloqueioDeAlvo(
     val bloqueando: Boolean = false,
     val bloqueado: Boolean = false,
     val erro: String? = null,
+    val respostaPerdida: Boolean = false,
 )
 
 /**
@@ -56,7 +59,7 @@ class BloqueioDeAlvoViewModel(
 
     fun abrirDialogo() {
         _estado.update {
-            if (it.bloqueado || it.bloqueando) it else it.copy(dialogoAberto = true, erro = null)
+            if (it.bloqueado || it.bloqueando) it else it.copy(dialogoAberto = true, erro = null, respostaPerdida = false)
         }
     }
 
@@ -68,17 +71,27 @@ class BloqueioDeAlvoViewModel(
     fun confirmar(): Job {
         val atual = _estado.value
         if (atual.bloqueado || atual.bloqueando) return escopoDeTrabalho.launch { }
-        _estado.update { it.copy(dialogoAberto = false, bloqueando = true, erro = null) }
+        _estado.update { it.copy(dialogoAberto = false, bloqueando = true, erro = null, respostaPerdida = false) }
         return escopoDeTrabalho.launch {
             try {
                 bloquear(alvoTipo.chave, alvoId)
                 _estado.update { it.copy(bloqueando = false, bloqueado = true) }
+            } catch (_: TimeoutCancellationException) {
+                _estado.update { it.copy(bloqueando = false, respostaPerdida = true, erro = null) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(bloqueando = false, erro = mensagemDeErro(erro)) }
-            } catch (_: Exception) {
-                _estado.update { it.copy(bloqueando = false, erro = TextosSuporte.ERRO_GENERICO) }
+                if (erro.foiRespostaPerdida) {
+                    _estado.update { it.copy(bloqueando = false, respostaPerdida = true, erro = null) }
+                } else {
+                    _estado.update { it.copy(bloqueando = false, respostaPerdida = false, erro = mensagemDeErro(erro)) }
+                }
+            } catch (erro: Exception) {
+                if (erro.foiRespostaPerdida()) {
+                    _estado.update { it.copy(bloqueando = false, respostaPerdida = true, erro = null) }
+                } else {
+                    _estado.update { it.copy(bloqueando = false, respostaPerdida = false, erro = TextosSuporte.ERRO_SEM_REDE) }
+                }
             }
         }
     }
