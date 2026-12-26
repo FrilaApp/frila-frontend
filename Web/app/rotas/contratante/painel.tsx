@@ -7,6 +7,7 @@ import { lerPainel, porSituacao, type Situacao, type VagaNaTela, vagasParaATela 
 import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { contratanteProfissionais } from "../../textos/contratante-profissionais";
+import { duvidaAoPublicar } from "../../textos/envio-em-duvida-publicar";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/painel";
 import { comDobras, dobrasDoEndereco, enderecoDaVaga, fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher } from "./comum";
@@ -42,6 +43,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     porChamada: await lerVagasPorChamada(api, vagas, agora),
     checkinsPendentes: painel.painel.checkins_pendentes.length,
     publicada: endereco.searchParams.get("publicada") === "1",
+    conferir: endereco.searchParams.get("conferir") === "1",
     abertas: dobrasDoEndereco(endereco.searchParams.get("abertas")),
     profissionaisLigado: profissionaisDaCasaLigado(),
   } as const;
@@ -219,7 +221,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
     );
   }
 
-  const { casa, outrasCasas, grupos, porChamada, checkinsPendentes, publicada } = loaderData;
+  const { casa, outrasCasas, grupos, porChamada, checkinsPendentes, publicada, conferir } = loaderData;
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
       <header className="flex flex-col gap-2">
@@ -229,6 +231,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
       </header>
 
       {publicada ? <p role="status" className="font-semibold">{t.publicada}</p> : null}
+      {publicada && conferir ? <p role="status">{duvidaAoPublicar.confiraVaga}</p> : null}
       {checkinsPendentes > 0 ? <p className="font-semibold">{preencher(t.checkinsPendentes, { n: checkinsPendentes })}</p> : null}
 
       <Link to={`/painel/publicar?casa=${casa.id}`} className={classeDoBotao}>

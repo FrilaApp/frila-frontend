@@ -38,9 +38,11 @@ type Props = {
   casa?: string | null;
   /** Os avisos de sucesso que o endereço desta tela carrega, de um envio anterior. */
   avisos?: readonly string[];
+  /** Para a caixa que só continua à vista, sem tirar o foco do que acabou de acontecer. */
+  semFoco?: boolean;
 };
 
-export function EnvioEmDuvida({ resposta, frase, para, casa, avisos }: Props) {
+export function EnvioEmDuvida({ resposta, frase, para, casa, avisos, semFoco }: Props) {
   const local = useLocation();
   if (!emDuvida(resposta)) return null;
   // Na mesma tela fica o que diz qual lista a pessoa vê (casa, página, filtros): o item em dúvida pode estar na segunda
@@ -55,7 +57,7 @@ export function EnvioEmDuvida({ resposta, frase, para, casa, avisos }: Props) {
         ? para
         : { endereco: `${para === "tela" ? local.pathname : LISTAS[para]}?${busca}`, rotulo: para === "tela" ? t.atualizar : t[para] };
   return (
-    <ErroGeral titulo={t.titulo} focar={resposta}>
+    <ErroGeral titulo={t.titulo} focar={semFoco ? undefined : resposta}>
       <p>{frase}</p>
       {para === "sair" ? (
         <Form method="post" action="/sair">

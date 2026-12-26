@@ -29,13 +29,13 @@ const recusa = (status: number, code: string, details: string | null = null) => 
 describe("abrir suporte (servidor)", () => {
   it("manda só turno, categoria e chave", async () => {
     const { api, pedidos } = apiQueResponde(() => Response.json(PROTOCOLO));
-    expect(await abrirSuporte(api, TURNO_ID, "atraso", CHAVE)).toEqual({ ok: true, protocolo: PROTOCOLO });
-    expect(await pedidos[0]?.json()).toEqual({ turno_id: TURNO_ID, categoria: "atraso", chave: CHAVE });
+    expect(await abrirSuporte(api, TURNO_ID, "atraso", CHAVE, "atraso")).toEqual({ ok: true, protocolo: PROTOCOLO });
+    expect(await pedidos[0]?.json()).toEqual({ turno_id: TURNO_ID, categoria: "atraso", chave: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   });
 
   it("categoria fora da lista nem sai; recusas do contrato viram aviso", async () => {
     const fora = apiQueResponde(() => Response.json(PROTOCOLO));
-    expect(await abrirSuporte(fora.api, TURNO_ID, "qualquer", CHAVE)).toEqual({ ok: false, motivo: "categoria" });
+    expect(await abrirSuporte(fora.api, TURNO_ID, "qualquer", CHAVE, "qualquer")).toEqual({ ok: false, motivo: "categoria" });
     expect(fora.pedidos).toHaveLength(0);
     const casos: Array<[() => Response, string]> = [
       [recusa(403, "sem_permissao", "conta_suspensa"), "conta_suspensa"],
@@ -45,7 +45,7 @@ describe("abrir suporte (servidor)", () => {
       [recusa(503, "x"), "indisponivel"],
     ];
     for (const [resposta, motivo] of casos) {
-      expect(await abrirSuporte(apiQueResponde(resposta).api, TURNO_ID, "outro", CHAVE), motivo).toEqual({ ok: false, motivo });
+      expect(await abrirSuporte(apiQueResponde(resposta).api, TURNO_ID, "outro", CHAVE, "outro"), motivo).toEqual({ ok: false, motivo });
     }
   });
 
@@ -113,7 +113,7 @@ describe("tela do suporte", () => {
     api.POST.mockResolvedValueOnce(ok(PROTOCOLO));
     const feito = (await abrirChamado(argumentos(`/suporte/${TURNO_ID}`, { categoria: "atraso", chave: CHAVE }))) as { numero: string; email: { assunto: string } };
     expect(feito).toMatchObject({ numero: "6F1C2A4E", prazo: "24/11/2026", email: { assunto: "[Frila Suporte #6F1C2A4E] Garçom" } });
-    expect(api.POST.mock.calls[0]?.[1]).toMatchObject({ body: { turno_id: TURNO_ID, categoria: "atraso", chave: CHAVE } });
+    expect(api.POST.mock.calls[0]?.[1]).toMatchObject({ body: { turno_id: TURNO_ID, categoria: "atraso", chave: expect.stringMatching(/^[0-9a-f-]{36}$/) } });
     api.POST.mockResolvedValueOnce(erro(503, "x"));
     expect(await abrirChamado(argumentos(`/suporte/${TURNO_ID}`, { categoria: "atraso", chave: CHAVE }))).toEqual({ resultado: "indisponivel", chave: CHAVE });
   });

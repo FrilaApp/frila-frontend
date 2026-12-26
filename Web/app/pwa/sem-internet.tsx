@@ -38,7 +38,8 @@ const semResposta = (rota: string, anterior: unknown): Resultados => ({ [rota]: 
 /** O que cada rota diz sobre a queda, no `handle` dela. */
 type Alca = {
   respostaSoMensagem?: boolean;
-  duvidaSemResposta?: boolean;
+  /** Na queda, marca a dúvida mesmo sem resposta anterior. Como função, só para os envios que gravam alguma coisa. */
+  duvidaSemResposta?: boolean | ((envio: FormData | undefined) => boolean);
   /** O que entra no lugar dos dados da página quando a releitura cai. Para a tela que não pode mostrar nada antigo. */
   semDadosAntigos?: (anterior: unknown) => unknown;
 };
@@ -83,9 +84,14 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
     // Onde a resposta é só uma mensagem ("Candidatura enviada"), a do envio anterior confundiria ao lado do aviso.
     // Sem resposta anterior, a tela fica só com a faixa; a que pede `duvidaSemResposta` mostra também a caixa.
     const tela = alcaDe(roteador, rota);
-    if (tela?.respostaSoMensagem) return semResposta(rota, undefined);
+    const pede = tela?.duvidaSemResposta;
+    const querCaixa = typeof pede === "function" ? pede(navigation.formData) : pede;
+    // Quem pede a caixa continua sem a resposta anterior: só a marca de dúvida.
+    if (tela?.respostaSoMensagem) return semResposta(rota, querCaixa ? { duvida: true } : undefined);
     const anterior = tela?.semDadosAntigos ? undefined : (actionData?.[rota] as object | undefined);
-    return semResposta(rota, anterior || tela?.duvidaSemResposta ? { ...anterior, duvida: true } : undefined);
+    // A dúvida é da intenção que caiu: a que não grava não ganha a marca por causa da resposta que já estava na tela.
+    if (typeof pede === "function" && !querCaixa) return semResposta(rota, anterior);
+    return semResposta(rota, anterior || querCaixa ? { ...anterior, duvida: true } : undefined);
   }
 
   // O envio era para outra página (sair, pôr na equipe): volta para a atual, sem buscar nada, com o que ela já tinha.

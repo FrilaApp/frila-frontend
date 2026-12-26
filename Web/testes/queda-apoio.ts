@@ -88,6 +88,7 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
   return {
     mandar,
     digitar,
+    todos: (nome: string) => corpo.todos(nome),
     radio: (valor: string) => corpo.todos("INPUT").find((el) => nomeDo(el) === "motivo" && (el as No & { value: string }).value === valor),
     texto,
     campo: (nome: string) => [...corpo.todos("INPUT"), ...corpo.todos("TEXTAREA")].find((el) => nomeDo(el) === nome) as (No & { value: string }) | undefined,

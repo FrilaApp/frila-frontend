@@ -136,7 +136,8 @@ describe("a rede cai com o envio no ar", () => {
     expect(tela.texto()).toBe("lista idle codigo");
     await tela.enviar();
     expect(tela.texto()).toBe(`${t.rede_caiu}lista idle inicio`);
-    for (const rota of ["vaga", "turno", "chamada"]) expect(readFileSync(new URL(`../app/rotas/profissional/${rota}.tsx`, import.meta.url), "utf8"), rota).toContain("export const handle = { respostaSoMensagem: true };");
+    const handles = { vaga: "{ respostaSoMensagem: true }", turno: "{ respostaSoMensagem: true, duvidaSemResposta: true }", chamada: "{ respostaSoMensagem: true }" };
+    for (const [rota, handle] of Object.entries(handles)) expect(readFileSync(new URL(`../app/rotas/profissional/${rota}.tsx`, import.meta.url), "utf8"), rota).toContain(`export const handle = ${handle};`);
   });
 
   // O app mora em /app (`basename`): sem tirá-lo do endereço atual, a volta ia para "/app/app/…", página não encontrada.
