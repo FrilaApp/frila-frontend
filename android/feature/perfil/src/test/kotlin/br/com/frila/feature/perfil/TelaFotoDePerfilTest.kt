@@ -1,13 +1,19 @@
 package br.com.frila.feature.perfil
 
+import android.graphics.Bitmap
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.rede.MidiaDto
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -24,9 +30,16 @@ class TelaFotoDePerfilTest {
     val rule = createComposeRule()
 
     private val toques = mutableListOf<String>()
+    private var ultimoRecorte: RecorteQuadradoDaFoto? = null
 
-    private fun mostrar(etapa: EtapaDaFoto, situacao: SituacaoDaFoto = SituacaoDaFoto()) {
+    private fun mostrar(
+        etapa: EtapaDaFoto,
+        situacao: SituacaoDaFoto = SituacaoDaFoto(),
+        carregarPreviaRecorte: (suspend (String) -> Bitmap?)? = null,
+        comCamera: Boolean = false,
+    ) {
         toques.clear()
+        ultimoRecorte = null
         rule.setContent {
             FrilaTheme {
                 TelaFotoDePerfil(
@@ -37,6 +50,18 @@ class TelaFotoDePerfilTest {
                     aoTentarDeNovo = { toques += "de-novo" },
                     situacao = situacao,
                     aoPedirNovaAnalise = { toques += "nova-analise" },
+                    aoRemoverFoto = { toques += "remover" },
+                    aoConfirmarRecorte = {
+                        ultimoRecorte = it
+                        toques += "confirmar-recorte"
+                    },
+                    aoCancelarRecorte = { toques += "cancelar-recorte" },
+                    carregarPreviaRecorte = carregarPreviaRecorte,
+                    aoTirarFoto = if (comCamera) {
+                        { toques += "camera" }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -160,12 +185,93 @@ class TelaFotoDePerfilTest {
     }
 
     @Test
-    fun semFotoRecusadaATelaSegueComoSempre() {
-        mostrar(EtapaDaFoto.Parada, SituacaoDaFoto(midia = midia("aprovada")))
+    fun aprovadaMostraFotoPublicadaTrocarERemoverComConfirmacao() {
+        mostrar(EtapaDaFoto.Parada, SituacaoDaFoto(midia = midia("aprovada", podePedir = false)))
 
-        rule.onNodeWithText(TextosDaFotoDePerfil.EXPLICACAO).assertIsDisplayed()
-        rule.onNodeWithText("Escolher foto").assertIsDisplayed()
+        rule.onNodeWithText("Foto publicada").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.TEXTO_APROVADA).assertIsDisplayed()
+        rule.onNodeWithText("Trocar foto").assertIsDisplayed()
         rule.onNodeWithText("Pedir nova análise").assertDoesNotExist()
+        rule.onNodeWithTag("botao-remover-foto").assertIsDisplayed().performClick()
+
+        rule.onNodeWithText("Remover sua foto?").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.CONFIRMAR_REMOCAO_MENSAGEM).assertIsDisplayed()
+        rule.onNodeWithTag("confirmar-remover-foto").performClick()
+
+        assertEquals(listOf("remover"), toques)
+    }
+
+    @Test
+    fun ocultadaMostraFotoOcultaTentarOutraERemover() {
+        mostrar(EtapaDaFoto.Parada, SituacaoDaFoto(midia = midia("ocultada", podePedir = false)))
+
+        rule.onNodeWithText("Foto oculta").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.TEXTO_OCULTADA).assertIsDisplayed()
+        rule.onNodeWithText("Tentar outra foto").assertIsDisplayed()
+        rule.onNodeWithTag("botao-remover-foto").assertIsDisplayed()
+    }
+
+    @Test
+    fun recursoDesligadoComFotoMostraFotoGuardadaEContinuaDeixandoRemover() {
+        mostrar(EtapaDaFoto.Parada, SituacaoDaFoto(midia = midia("aprovada", podePedir = false), recursoLigado = false))
+
+        rule.onNodeWithText("Foto guardada").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.TEXTO_RECURSO_DESLIGADO_COM_FOTO).assertIsDisplayed()
+        rule.onNodeWithText("Trocar foto").assertDoesNotExist()
+        rule.onNodeWithText("Escolher foto").assertDoesNotExist()
+        rule.onNodeWithTag("botao-remover-foto").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("confirmar-remover-foto").performClick()
+
+        assertEquals(listOf("remover"), toques)
+    }
+
+    @Test
+    fun ajustandoRecorteEnquantoCarregaDesabilitaConfirmarEPreservaCancelar() {
+        val aguardando = CompletableDeferred<Bitmap?>()
+        mostrar(
+            etapa = EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"),
+            carregarPreviaRecorte = { aguardando.await() },
+        )
+
+        rule.onNodeWithText("Ajustar a foto").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.PREPARANDO).assertIsDisplayed()
+        rule.onNodeWithTag("confirmar-recorte-foto").assertIsNotEnabled()
+        rule.onNodeWithText("Cancelar").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("cancelar-recorte"), toques)
+        assertEquals(null, ultimoRecorte)
+    }
+
+    @Test
+    fun ajustandoRecorteComFalhaMostraErroBloqueiaConfirmarEPreservaCancelar() {
+        mostrar(
+            etapa = EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"),
+            carregarPreviaRecorte = { null },
+        )
+
+        rule.onNodeWithText(TextosDaFotoDePerfil.ERRO_IMAGEM_INVALIDA).assertIsDisplayed()
+        rule.onNodeWithTag("confirmar-recorte-foto").assertIsNotEnabled()
+        rule.onNodeWithText("Cancelar").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("cancelar-recorte"), toques)
+        assertEquals(null, ultimoRecorte)
+    }
+
+    @Test
+    fun ajustandoRecortePermiteAproximarEConfirmarRecorte() {
+        val ficticia = Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888)
+        mostrar(
+            etapa = EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"),
+            carregarPreviaRecorte = { ficticia },
+        )
+
+        rule.onNodeWithText("Ajustar a foto").assertIsDisplayed()
+        rule.onNodeWithText(TextosDaFotoDePerfil.RECORTE_INSTRUCAO).assertIsDisplayed()
+        rule.onNodeWithText("Aproximar").performScrollTo().assertIsEnabled().performClick()
+        rule.onNodeWithTag("confirmar-recorte-foto").assertIsEnabled().performClick()
+
+        assertEquals(listOf("confirmar-recorte"), toques)
+        assertEquals(1.25, ultimoRecorte?.zoom ?: 0.0, 0.001)
     }
 
     @Test
@@ -179,5 +285,46 @@ class TelaFotoDePerfilTest {
         rule.onNodeWithText("Tentar outra foto").assertIsDisplayed().performClick()
         rule.onNodeWithText("Pedir nova análise").assertDoesNotExist()
         assertEquals(listOf("escolher"), toques)
+    }
+
+    // ---- fsidGZJ9: câmera ou galeria na tela da foto, preservando foto anterior ao cancelar ----
+
+    @Test
+    fun trocarFotoComCameraOfereceCameraOuGaleria() {
+        mostrar(
+            etapa = EtapaDaFoto.Parada,
+            situacao = SituacaoDaFoto(midia = midia("aprovada", podePedir = false)),
+            comCamera = true,
+        )
+
+        rule.onNodeWithText("Trocar foto").assertIsDisplayed().performClick()
+        rule.onNodeWithText(TextosDaFotoDePerfil.AVISO_PREVIO_TITULO).assertIsDisplayed()
+        rule.onNodeWithTag("origem-foto-camera").assertIsDisplayed()
+        rule.onNodeWithTag("origem-foto-galeria").assertIsDisplayed()
+
+        rule.onNodeWithTag("origem-foto-camera").performClick()
+        assertEquals(listOf("camera"), toques)
+    }
+
+    @Test
+    fun cancelarEscolhaDeOrigemOuCameraPreservaFotoAnterior() {
+        mostrar(
+            etapa = EtapaDaFoto.Parada,
+            situacao = SituacaoDaFoto(midia = midia("aprovada", podePedir = false)),
+            comCamera = true,
+        )
+
+        rule.onNodeWithText("Trocar foto").performClick()
+        rule.onNodeWithText(TextosDaFotoDePerfil.CANCELAR).performClick()
+
+        rule.onNodeWithText("Foto publicada").assertIsDisplayed()
+        assertEquals(emptyList<String>(), toques)
+
+        val temp = kotlin.io.path.createTempFile("camera-teste-", ".jpg").toFile()
+        val destino = CameraFotoDePerfil.DestinoTemporario(temp, android.net.Uri.fromFile(temp))
+        var capturada: android.net.Uri? = null
+        CameraFotoDePerfil.processarResultado(sucesso = false, destino = destino) { capturada = it }
+        assertEquals(null, capturada)
+        assertEquals(false, temp.exists())
     }
 }

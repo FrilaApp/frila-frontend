@@ -20,6 +20,8 @@ import java.time.OffsetDateTime
 /** Em que ponto está o envio da foto de perfil. */
 sealed interface EtapaDaFoto {
     data object Parada : EtapaDaFoto
+    /** Foto recém-escolhida aguardando ajuste de corte 1:1 antes do preparo/envio (UdW2cdnZ). */
+    data class AjustandoRecorte(val referencia: String) : EtapaDaFoto
     data object Preparando : EtapaDaFoto
     data object Enviando : EtapaDaFoto
 
@@ -31,22 +33,34 @@ sealed interface EtapaDaFoto {
 }
 
 /**
- * O que `minhas_midias` diz da foto de perfil da conta (a mais recente que não foi removida) e o pedido de nova análise (cartão 1dRm7FAH).
+ * O que `minhas_midias` diz da foto de perfil da conta (a mais recente que não foi removida), o pedido de nova análise (1dRm7FAH)
+ * e a remoção da própria foto (UdW2cdnZ).
  */
 data class SituacaoDaFoto(
     val midia: MidiaDto? = null,
+    /** Chave `foto_de_perfil`: desligada, não permite enviar/trocar nem pedir nova análise, mas remover a própria foto continua liberado. */
+    val recursoLigado: Boolean = true,
     /** Já se pediu a nova análise desta foto: o pedido vale uma vez, e o texto passa a dizer isso. */
     val novaAnaliseJaPedida: Boolean = false,
     val pedindoNovaAnalise: Boolean = false,
+    val removendo: Boolean = false,
     /** A falha do último pedido, em texto da tela. */
     val aviso: String? = null,
     /** `409 midia_indisponivel` com `details: expurgada`: o arquivo já foi apagado, a nova análise não existe mais e só resta enviar outra foto. */
     val arquivoExpurgado: Boolean = false,
 ) {
+    /** Escolher, trocar ou tentar outra foto: só com o recurso ligado e sem remoção em andamento. */
+    val podeEscolherFoto: Boolean
+        get() = recursoLigado && !removendo
+
+    /** Remover a própria foto vale mesmo com a chave `foto_de_perfil` desligada (paridade iOS). */
+    val podeRemover: Boolean
+        get() = midia != null && !removendo
+
     /** Uma vez por foto `recusada` ou `nao_publicada`, e só se o servidor ainda deixa (`pode_pedir_nova_analise`: o arquivo existe). */
     val podePedirNovaAnalise: Boolean
-        get() = midia != null && midia.estado in ESTADOS_DE_NOVA_ANALISE && midia.podePedirNovaAnalise &&
-            !novaAnaliseJaPedida && !pedindoNovaAnalise && !arquivoExpurgado
+        get() = recursoLigado && midia != null && midia.estado in ESTADOS_DE_NOVA_ANALISE && midia.podePedirNovaAnalise &&
+            !novaAnaliseJaPedida && !pedindoNovaAnalise && !removendo && !arquivoExpurgado
 
     private companion object {
         val ESTADOS_DE_NOVA_ANALISE = setOf("recusada", "nao_publicada")
@@ -54,9 +68,8 @@ data class SituacaoDaFoto(
 }
 
 /**
- * Escolher a foto, prepará-la, conferir no aparelho e enviar (L1-3b). O envio e, para a foto recusada ou não publicada, ver o estado e pedir a nova análise ([situacao]); ver a foto aprovada e remover são do passo seguinte.
- * As duas operações chegam por função (a ligação é do L1-7): [prepararJpeg] lê a foto escolhida (uma referência em texto) e devolve o JPEG pronto,
- * e [enviar] é o `FluxoDaFotoDePerfil.enviar`.
+ * Escolher a foto, ajustar o corte, preparar, conferir no aparelho, enviar, ver a situação (`aprovada`/`ocultada`/`recusada`/`nao_publicada`/`em_analise`),
+ * pedir nova análise e remover a própria foto (L1-3b, 1dRm7FAH e UdW2cdnZ).
  */
 class FotoDePerfilViewModel(
     private val prepararJpeg: suspend (String) -> ByteArray,
@@ -65,11 +78,16 @@ class FotoDePerfilViewModel(
     private val listarMidias: suspend () -> List<MidiaDto> = { emptyList() },
     /** `ServicoMidia.pedirNovaAnaliseMidia`. */
     private val pedirNovaAnaliseMidia: suspend (midiaId: String) -> MidiaDto = { throw IllegalStateException("não ligado") },
+    /** `ServicoMidia.removerMidia` (UdW2cdnZ): apaga a própria foto mesmo com `foto_de_perfil` desligada. */
+    private val removerMidia: suspend (midiaId: String) -> MidiaDto = { throw IllegalStateException("não ligado") },
+    /** Preparo com recorte 1:1; quando omitido, delega para [prepararJpeg]. */
+    private val prepararJpegComRecorte: (suspend (String, RecorteQuadradoDaFoto) -> ByteArray)? = null,
+    recursoLigado: Boolean = true,
     escopo: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
-    private val _situacao = MutableStateFlow(SituacaoDaFoto())
+    private val _situacao = MutableStateFlow(SituacaoDaFoto(recursoLigado = recursoLigado))
     val situacao: StateFlow<SituacaoDaFoto> = _situacao.asStateFlow()
 
     /**
@@ -113,6 +131,48 @@ class FotoDePerfilViewModel(
         }
     }
 
+    /**
+     * Remove a foto atual via `ServicoMidia.removerMidia`, inclusive com a chave `foto_de_perfil` desligada (UdW2cdnZ).
+     * Um pedido por vez; se falhar, mostra o aviso e mantém a foto atual.
+     */
+    fun remover(): Job {
+        val ocupadoNoEnvio = ocupadaNoEnvio()
+        val anterior = _situacao.getAndUpdate { if (it.podeRemover && !ocupadoNoEnvio) it.copy(removendo = true, aviso = null) else it }
+        val midia = anterior.midia
+        if (midia == null || !anterior.podeRemover || ocupadoNoEnvio) return escopoDeTrabalho.launch { }
+        return escopoDeTrabalho.launch {
+            try {
+                removerMidia(midia.id)
+                val midias = try { listarMidias() } catch (cancelado: CancellationException) { throw cancelado } catch (_: Exception) { null }
+                val restante = if (midias != null) fotoDaConta(midias) else null
+                _situacao.update {
+                    it.copy(
+                        midia = restante,
+                        novaAnaliseJaPedida = false,
+                        arquivoExpurgado = false,
+                        aviso = null,
+                    )
+                }
+                jpegAtual = null
+                _etapa.value = EtapaDaFoto.Parada
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                _situacao.update { it.copy(aviso = mensagemDaFalha(erro)) }
+            } finally {
+                _situacao.update { it.copy(removendo = false) }
+            }
+        }
+    }
+
+    /** Atualiza se a chave `foto_de_perfil` está ligada (permite refletir mudanças de configuração sem recriar o ViewModel). */
+    fun definirRecursoLigado(ligado: Boolean) {
+        _situacao.update { it.copy(recursoLigado = ligado) }
+        if (!ligado && _etapa.value is EtapaDaFoto.AjustandoRecorte) {
+            _etapa.value = EtapaDaFoto.Parada
+        }
+    }
+
     /** Outra foto (outro id) começa sem o que valia para a anterior. */
     private fun SituacaoDaFoto.comMidia(nova: MidiaDto?): SituacaoDaFoto =
         copy(midia = nova, arquivoExpurgado = arquivoExpurgado && nova?.id == midia?.id)
@@ -130,16 +190,47 @@ class FotoDePerfilViewModel(
     /** O JPEG da última foto preparada: o "enviar mesmo assim" e o "tentar de novo" mandam o mesmo, sem escolher nem preparar de novo. */
     private var jpegAtual: ByteArray? = null
 
-    private fun ocupada(): Boolean = _etapa.value == EtapaDaFoto.Preparando || _etapa.value == EtapaDaFoto.Enviando
+    private fun ocupadaNoEnvio(): Boolean =
+        _etapa.value == EtapaDaFoto.Preparando || _etapa.value == EtapaDaFoto.Enviando
 
-    /** A foto escolhida (referência em texto, como a do seletor de fotos do sistema). */
-    fun escolher(referencia: String) {
+    private fun ocupada(): Boolean = ocupadaNoEnvio() || _situacao.value.removendo
+
+    /** Abre a etapa de ajuste do corte 1:1 para a foto recém-escolhida (UdW2cdnZ). */
+    fun selecionarParaRecorte(referencia: String) {
         if (ocupada()) return
+        if (!_situacao.value.recursoLigado) {
+            recusarUploadComRecursoDesligado()
+            return
+        }
+        jpegAtual = null
+        _situacao.update { it.copy(aviso = null) }
+        _etapa.value = EtapaDaFoto.AjustandoRecorte(referencia)
+    }
+
+    /** Confirma o recorte escolhido na tela "Ajustar a foto" e segue para preparo, conferência local e envio. */
+    fun confirmarRecorte(recorte: RecorteQuadradoDaFoto) {
+        val atual = _etapa.value as? EtapaDaFoto.AjustandoRecorte ?: return
+        escolher(atual.referencia, recorte)
+    }
+
+    /** Cancela o ajuste de corte e volta para a situação atual da foto. */
+    fun cancelarRecorte() {
+        if (_etapa.value !is EtapaDaFoto.AjustandoRecorte) return
+        _etapa.value = EtapaDaFoto.Parada
+    }
+
+    /** A foto escolhida (referência em texto, como a do seletor de fotos do sistema), com recorte 1:1 opcional. */
+    fun escolher(referencia: String, recorte: RecorteQuadradoDaFoto = RecorteQuadradoDaFoto.CENTRALIZADO) {
+        if (ocupada()) return
+        if (!_situacao.value.recursoLigado) {
+            recusarUploadComRecursoDesligado()
+            return
+        }
         jpegAtual = null
         _etapa.value = EtapaDaFoto.Preparando
         escopoDeTrabalho.launch {
             val jpeg = try {
-                prepararJpeg(referencia)
+                prepararJpegComRecorte?.invoke(referencia, recorte) ?: prepararJpeg(referencia)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
@@ -151,17 +242,25 @@ class FotoDePerfilViewModel(
         }
     }
 
-    /** Só vale no aviso de "sem rosto": manda a mesma foto, sem escolher de novo. */
+    /** Só vale no aviso de "sem rosto": manda a mesma foto, sem escolher de novo (bloqueado se a chave foi desligada). */
     fun enviarMesmoAssim() {
         val jpeg = jpegAtual
         if (_etapa.value != EtapaDaFoto.AvisoSemRosto || jpeg == null) return
+        if (!_situacao.value.recursoLigado) {
+            recusarUploadComRecursoDesligado()
+            return
+        }
         _etapa.value = EtapaDaFoto.Enviando
         escopoDeTrabalho.launch { despachar(jpeg, enviarMesmoAssim = true) }
     }
 
-    /** Só vale depois de uma falha: tenta de novo a mesma foto (sem foto guardada, volta ao começo para escolher). */
+    /** Só vale depois de uma falha: tenta de novo a mesma foto (bloqueado se a chave foi desligada). */
     fun tentarDeNovo() {
         if (_etapa.value !is EtapaDaFoto.Falhou) return
+        if (!_situacao.value.recursoLigado) {
+            recusarUploadComRecursoDesligado()
+            return
+        }
         val jpeg = jpegAtual
         if (jpeg == null) {
             _etapa.value = EtapaDaFoto.Parada
@@ -178,7 +277,17 @@ class FotoDePerfilViewModel(
         _etapa.value = EtapaDaFoto.Parada
     }
 
+    private fun recusarUploadComRecursoDesligado() {
+        jpegAtual = null
+        _situacao.update { it.copy(aviso = TextosDaFotoDePerfil.ERRO_RECURSO_DESLIGADO) }
+        _etapa.value = EtapaDaFoto.Parada
+    }
+
     private suspend fun despachar(jpeg: ByteArray, enviarMesmoAssim: Boolean) {
+        if (!_situacao.value.recursoLigado) {
+            recusarUploadComRecursoDesligado()
+            return
+        }
         _etapa.value = EtapaDaFoto.Enviando
         _etapa.value = when (val saida = enviar(jpeg, enviarMesmoAssim)) {
             is SaidaDoEnvioDaFoto.Enviada -> EtapaDaFoto.Enviada(saida.midia)
