@@ -9,12 +9,12 @@ import { listarTurnosDaCasa } from "../../servidor/contratante/turno/turnos";
 import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarBloqueios } from "../../servidor/profissional/moderacao";
-import { textos } from "../../textos/pt-BR";
+import { contratanteProfissionais } from "../../textos/contratante-profissionais";
 import type { Route } from "./+types/profissionais";
 import { preencher } from "./comum";
 import { type ColunaQueOrdena, enderecoDosFiltros, type Filtros, filtrarEOrdenar, lerFiltros, outroSentido } from "./profissionais-filtros";
 
-const t = textos.contratanteProfissionais;
+const t = contratanteProfissionais;
 /** O histórico inteiro da casa pode demorar mais que uma leitura comum. */
 const PRAZO_DO_HISTORICO_MS = 10_000;
 

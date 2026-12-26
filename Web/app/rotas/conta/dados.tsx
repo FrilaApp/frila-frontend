@@ -20,14 +20,15 @@ import { exigirSessao } from "../../servidor/guarda";
 import { cookieDoAparelho } from "../../servidor/push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro } from "../../servidor/sessao";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { publico } from "../../textos/publico";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/dados";
 
 const t = textos.contaDados;
 const DOCUMENTOS = [
-  { rotulo: textos.publico.rodape.suporte, endereco: SUPORTE },
-  { rotulo: textos.publico.rodape.termos, endereco: TERMOS },
-  { rotulo: textos.publico.rodape.privacidade, endereco: PRIVACIDADE },
+  { rotulo: publico.rodape.suporte, endereco: SUPORTE },
+  { rotulo: publico.rodape.termos, endereco: TERMOS },
+  { rotulo: publico.rodape.privacidade, endereco: PRIVACIDADE },
 ];
 
 export function meta() {
@@ -121,7 +122,7 @@ const classeDoSecundario = "min-h-12 w-full rounded-controle border border-borda
 
 /** O texto como está, com o nome da Política virando link: quem é mandado à seção 6 precisa chegar nela. */
 function ComLinkDaPolitica({ texto }: { texto: string }) {
-  const nome = textos.publico.rodape.privacidade;
+  const nome = publico.rodape.privacidade;
   const [antes, ...depois] = texto.split(nome);
   return depois.length === 0 ? texto : (
     <>

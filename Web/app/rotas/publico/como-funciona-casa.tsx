@@ -1,11 +1,12 @@
 import { Link } from "react-router";
 
+import { publico } from "../../textos/publico";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/como-funciona-casa";
 import { carregarCondicoes } from "./carregar";
 import { Passo, RodapePublico } from "./componentes";
 
-const t = textos.publico.comoFuncionaCasa;
+const t = publico.comoFuncionaCasa;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "description", content: t.descricao }];

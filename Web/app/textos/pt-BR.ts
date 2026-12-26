@@ -10,19 +10,16 @@ import { contratanteBusca } from "./contratante-busca";
 import { contratanteCadastro } from "./contratante-cadastro";
 import { contratanteChamadas } from "./contratante-chamadas";
 import { contratanteEquipe } from "./contratante-equipe";
-import { contratanteProfissionais } from "./contratante-profissionais";
 import { contratanteMembros } from "./contratante-membros";
 import { contratantePerfil } from "./contratante-perfil";
 import { contratanteModeracao } from "./contratante-moderacao";
 import { contratanteTurno } from "./contratante-turno";
 import { profissional } from "./profissional";
 import { profissionalCadastro } from "./profissional-cadastro";
-import { publico } from "./publico";
 import { pwa } from "./pwa";
 import { relatorioTurnos } from "./relatorio-turnos";
 import { suporte } from "./suporte";
 import { suspensao } from "./suspensao";
-import { vagaPublica } from "./vaga-publica";
 
 export const textos = {
   documento,
@@ -42,9 +39,7 @@ export const textos = {
   // Suporte a partir de um turno (os dois lados).
   suporte,
   // Páginas públicas, textos do marketing (arquivo próprio para entrar como vieram).
-  publico,
   // Página pública da vaga (link sem login)
-  vagaPublica,
   // Lado do profissional (arquivo próprio: o lado do contratante tem o seu).
   profissional,
   // Cadastro do profissional em passos (arquivo próprio).
@@ -72,7 +67,6 @@ export const textos = {
   // Equipe de confiança do lado da casa (arquivo próprio).
   contratanteEquipe,
   // Quem já trabalhou na casa, somado por pessoa (arquivo próprio).
-  contratanteProfissionais,
   // Instalar na tela de início, navegador embutido e página sem conexão (arquivo próprio).
   pwa,
   imagemDeCompartilhamento: "Logo do Frila em branco sobre o laranja",

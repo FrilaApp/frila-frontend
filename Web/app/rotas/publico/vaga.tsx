@@ -9,10 +9,11 @@ import type { SessaoAtual } from "../../servidor/sessao";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { dadosEstruturados, lerVagaPublica, podeIndexar, vagaEncerrada, vagaRemovida } from "../../servidor/vaga-publica";
+import { vagaPublica } from "../../textos/vaga-publica";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
 
-const t = textos.vagaPublica;
+const t = vagaPublica;
 
 /**
  * A vaga pelo link, sem login. Lida SEM o token de quem entrou (só a chave publicável). Fora do índice dos
