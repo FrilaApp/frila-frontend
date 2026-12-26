@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
-import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
+import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
+import { incertasDoFormulario } from "../../identidade-do-envio";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoPrimeiroErro } from "../../componentes/foco-no-erro";
 
@@ -60,7 +62,7 @@ export async function loader({ context }: Route.LoaderArgs) {
   };
 }
 
-type Retorno = { passo: Passo; erro: string | null; valores: Valores; campo?: "pacote" };
+type Retorno = { passo: Passo; erro: string | null; valores: Valores; campo?: "pacote"; incertas?: string[] };
 type Lido = { funcoes: string[]; pontoBase: Coordenada | null; atendidas: RegioesAtendidas | null; servicos: Servico[] };
 type Conferencia = { ok: true; lido: Lido } | { ok: false; passo: Passo; erro: string };
 
@@ -100,11 +102,14 @@ async function conferir(api: ReturnType<typeof apiDoUsuario>, passos: readonly P
   return { ok: true, lido };
 }
 
-/** Na queda, a resposta de antes não se repete em passo nenhum. A caixa é só do envio que grava (ver `grava`). */
-export const handle = { duvidaSemResposta: true };
-
 /** Só o último passo grava, e só ao avançar: "Continuar", "Voltar" e "Adicionar horário" não deixam dúvida. */
 const grava = (envio: FormData) => envio.get("passo") === "servicos" && envio.get("ir") !== "voltar" && !envio.get("remover");
+
+/** Na queda, a resposta de antes não se repete em passo nenhum. A caixa é só do envio que grava. */
+export const handle = { duvidaSemResposta: true, semCaixa: (envio: FormData | undefined) => envio !== undefined && !grava(envio) };
+
+/** O que o primeiro envio que chega deixa valendo: depois, o servidor responde que o perfil já existe e fica como está. */
+const identidadeDoPerfil = ({ funcoes, ponto_regiao, janelas }: Valores) => JSON.stringify([[...funcoes].sort(), ponto_regiao, [...janelas].sort()]);
 
 const AVISO_DO_HORARIO = { sem_dia: t.erros.horarioSemDia, invalido: t.erros.horarioInvalido, igual: t.erros.horarioIgual } as const;
 
@@ -115,7 +120,8 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
   const formulario = await request.formData();
   const passo = passoDoFormulario(formulario);
   let valores = valoresDoFormulario(formulario);
-  const fica = (onde: Passo, erro: string | null, campo?: "pacote"): Retorno => ({ passo: onde, erro, valores, ...(campo ? { campo } : {}) });
+  const incertas = incertasDoFormulario(formulario);
+  const fica = (onde: Passo, erro: string | null, campo?: "pacote"): Retorno => ({ passo: onde, erro, valores, ...(campo ? { campo } : {}), ...(incertas.length > 0 ? { incertas } : {}) });
   const posicao = PASSOS.indexOf(passo);
   const ir = formulario.get("ir");
 
@@ -329,11 +335,18 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
   const valores = actionData?.valores ?? VAZIO;
   // O passo, o que foi preenchido e a chave da grade vêm da resposta; o aviso e o pacote recusado só valem sem dúvida.
   const certa = semDuvida(actionData);
-  const ultimo = useUltimoEnvio();
   const erro = certa?.erro ?? null;
   const tituloDoPasso = useRef<HTMLHeadingElement>(null);
   const avisoDosPacotes = useRef<HTMLDivElement>(null);
   const formulario = useRef<HTMLFormElement>(null);
+
+  const caiuGravando = emDuvida(actionData) && !(actionData as { semCaixa?: boolean }).semCaixa;
+  const { incertas, mudou } = useMudouDepoisDaDuvida(
+    formulario,
+    actionData,
+    caiuGravando ? identidadeDoPerfil(valores) : undefined,
+    (atual, incerta) => identidadeDoPerfil(valoresDoFormulario(atual)) !== incerta,
+  );
 
   // A cada resposta (passo novo ou aviso), o foco vai ao título do passo — ou ao campo/aviso dos pacotes recusados.
   useEffect(() => {
@@ -379,13 +392,14 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {semCatalogo ? <p role="alert">{t.erros.catalogo}</p> : null}
-      <EnvioEmDuvida resposta={ultimo && !grava(ultimo) ? undefined : actionData} frase={duvidaNaConta.cadastroDoProfissional} para="tela" />
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.cadastroDoProfissional} para="tela" />
 
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         {/* A tecla Enter aciona o primeiro botão de envio do formulário. Nos horários ele seria um "Remover":
             este, fora da vista e do teclado, faz o Enter adicionar o horário. */}
         {passo === "horarios" ? <button type="submit" name="ir" value="adicionar_horario" tabIndex={-1} aria-hidden="true" className="sr-only" /> : null}
         <input type="hidden" name="passo" value={passo} />
+        {incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(incertas)} /> : null}
         {passo === "funcoes" ? null : <Escondidos nome="funcoes" valores={valores.funcoes} />}
         {passo === "ponto" ? null : <input type="hidden" name="ponto_regiao" value={valores.ponto_regiao} />}
         {passo === "horarios" ? null : <Escondidos nome="janelas" valores={valores.janelas} />}
@@ -474,6 +488,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
         {passo === "servicos" ? <PassoDosServicos key="servicos" funcoes={funcoesMarcadas} servicos={valores.servicos} pacoteRecusado={umPacoteRecusado} /> : null}
 
         {/* O botão de seguir vem antes do de voltar: fora dos horários, é ele que a tecla Enter aciona. */}
+        {passo === "servicos" && mudou ? <AvisoDeMudanca texto={t.mudouDepoisDaDuvida} para="/perfil" rotulo={t.avisos.verPerfil} /> : null}
         <button type="submit" name="ir" value="avancar" disabled={enviando} className={classeDoBotao}>
           {enviando ? t.enviando : passo === "servicos" ? t.criar : t.continuar}
         </button>

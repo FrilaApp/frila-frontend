@@ -1,33 +1,58 @@
 /**
  * Envio que pode ter sido gravado não diz só que falhou: a caixa "Não deu para confirmar" diz onde conferir, com o
- * servidor calado e com a conexão caída. Convite, senha, preferências, cadastro do profissional e contestação.
- * Dados sintéticos.
+ * servidor calado e com a conexão caída. Convite, senha, preferências, cadastro do profissional, contestação, perfil,
+ * criar conta, documento, acessos da conta e turno da casa. Dados sintéticos.
  */
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as cadastro from "../app/rotas/cadastro";
+import * as contaDados from "../app/rotas/conta/dados";
+import * as documento from "../app/rotas/conta/documento";
 import * as suspensa from "../app/rotas/conta/suspensa";
 import * as convite from "../app/rotas/convite";
 import * as definirSenha from "../app/rotas/definir-senha";
+import * as turnoDaCasa from "../app/rotas/contratante/turno/detalhe";
 import * as cadastroDoProfissional from "../app/rotas/profissional/cadastro";
+import * as perfil from "../app/rotas/profissional/perfil";
 import * as preferencias from "../app/rotas/profissional/preferencias";
 import { criarAuth } from "../app/servidor/auth";
 import type { ChavesDoIp } from "../app/servidor/saida-rest";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
+import { profissionalCadastro } from "../app/textos/profissional-cadastro";
+import { contaDados as contaDadosTextos } from "../app/textos/conta-dados";
 import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta } from "../app/textos/envio-em-duvida-pessoa";
 import { textos } from "../app/textos/pt-BR";
+import { VAZIO } from "../app/servidor/profissional/cadastro";
+import { VERSAO_DOS_TERMOS } from "../app/versao";
 import { argumentos, GARCOM, ok, recusa, semResposta } from "./contratante-apoio";
+import { No } from "./dom-minimo";
 import { abrir, fecharTela } from "./queda-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const saida = vi.hoisted(() => ({ auth: null as unknown }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, authDesteAmbiente: () => saida.auth, emailsDeDemonstracao: () => new Set() }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
+// Sem número nenhum no teste: a conferência do formato do documento é simulada, e quem responde é o "servidor".
+vi.mock("../app/servidor/documento", async (original) => ({ ...(await original<object>()), formatoDocumentoValido: () => true, normalizarDocumento: (valor: string) => valor }));
 
 const TOKEN = "a".repeat(64);
+
+/** `new FormData(form)` no DOM mínimo, nos campos escondidos: é o que o último passo do cadastro manda de novo. */
+class FormDoDom extends FormData {
+  constructor(formulario?: unknown) {
+    super();
+    if (!(formulario instanceof No)) return;
+    for (const no of formulario.todos("INPUT")) {
+      const campo = no as No & { value?: string; name?: string };
+      const nome = no.getAttribute("name") ?? campo.name;
+      if (nome) this.append(nome, String(campo.value ?? no.getAttribute("value") ?? ""));
+    }
+  }
+}
 
 beforeEach(() => {
   api.GET.mockReset();
@@ -89,6 +114,89 @@ describe("convite usado", () => {
   });
 });
 
+describe("meu perfil", () => {
+  const loaderData = { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null };
+
+  it("servidor calado: a caixa, sem dizer que não salvou", async () => {
+    const resposta = await enviar(perfil.action, "/perfil", { apresentacao: "Texto sintético.", onde_trabalhei: "" });
+    expect(resposta.duvida).toBe(true);
+    const pagina = desenhar(perfil.default, loaderData, resposta);
+    expect(pagina).toContain(duvidaNaConta.perfil);
+    expect(pagina).not.toContain(textos.profissional.perfil.resultado.indisponivel);
+  });
+
+  it("recusa com código segue sendo recusa", async () => {
+    api.POST.mockResolvedValue(recusa(422, "outra_coisa"));
+    expect((await enviar(perfil.action, "/perfil", { apresentacao: "Texto.", onde_trabalhei: "" })).duvida).toBeUndefined();
+  });
+});
+
+describe("criar conta e documento", () => {
+  const dados = { perfil: "contratante", nome: "Pessoa Sintética", nascimento: "1990-01-01", aceite: "sim", termos_versao: VERSAO_DOS_TERMOS };
+
+  it("criar conta com o servidor calado: a caixa, sem dizer que não criou", async () => {
+    saida.auth = { documentoLigado: false };
+    const resposta = await enviar(cadastro.action, "/cadastro", dados);
+    expect(api.POST).toHaveBeenCalledWith("/rpc/criar_conta", expect.anything());
+    expect(resposta.duvida).toBe(true);
+    const pagina = desenhar(cadastro.default, { documentoLigado: false, email: null, indisponivel: false, termosVersao: VERSAO_DOS_TERMOS }, resposta);
+    expect(pagina).toContain(duvidaNaConta.cadastro);
+    expect(pagina).not.toContain(textos.cadastro.erros.indisponivel);
+  });
+
+  it("documento com o servidor calado: a caixa, sem dizer que não salvou", async () => {
+    saida.auth = { documentoLigado: true };
+    api.GET.mockResolvedValue(ok({ tipo: "contratante" }));
+    const resposta = await enviar(documento.action, "/conta/documento", { documento: "sintetico" });
+    expect(resposta.duvida).toBe(true);
+    const pagina = desenhar(documento.default, { profissional: false, indisponivel: false }, resposta);
+    expect(pagina).toContain(duvidaNaConta.documento);
+    expect(pagina).not.toContain(textos.documento.erros.indisponivel);
+  });
+});
+
+describe("sair de todos os dispositivos", () => {
+  const loaderData = { exportar: null, voltaDaApple: null, sessaoMudou: false, tela: "tela-1", comApple: false };
+  const auth = (resposta: () => Promise<Response>) => criarAuth({ url: "https://exemplo.invalid", chavePublicavel: "sintetica" }, { fetch: resposta as never });
+  const encerrar = (resposta: () => Promise<Response>) => {
+    saida.auth = auth(resposta);
+    return enviar(contaDados.action, "/conta", { intencao: "revogar_dispositivos" });
+  };
+
+  it.each([
+    ["503", async () => new Response("{}", { status: 503 })],
+    ["500", async () => new Response("", { status: 500 })],
+    ["a conexão cai", () => Promise.reject(new TypeError("Network connection lost."))],
+  ])("%s: a caixa, sem dizer que não encerrou", async (_caso, resposta) => {
+    const volta = await encerrar(resposta);
+    expect(volta.duvida).toBe(true);
+    const pagina = desenhar(contaDados.default, loaderData, volta);
+    expect(pagina).toContain(duvidaNaConta.conta);
+    expect(pagina).not.toContain(contaDadosTextos.dispositivos.erros.indisponivel);
+  });
+
+  it("limite segue sendo recusa", async () => {
+    expect((await encerrar(async () => new Response("", { status: 429 }))).duvida).toBeUndefined();
+  });
+});
+
+describe("a conexão cai no primeiro envio, nas telas de conta e no turno da casa", () => {
+  const turno = { id: "t1", posicaoId: "p1", funcao: "Garçom", vagaDireta: false, profissional: "Pessoa Sintética", periodo: "domingo", valor: "R$ 150,00", estado: "confirmada", chegada: "nao_registrada", podeVerCodigo: true, podeConfirmar: true, atraso: { pode: false, reabre: false, desdeOAceite: false }, buscaEncerrada: false, reaberturaIncerta: false, podeCancelar: true, podeAvaliar: false, respostaDada: null, profissionalId: "pr1", podeIncluirNaEquipe: false };
+
+  it.each([
+    ["perfil", perfil, { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, { apresentacao: "Texto." }, duvidaNaConta.perfil],
+    ["criar conta", cadastro, { documentoLigado: false, email: null, indisponivel: false, termosVersao: VERSAO_DOS_TERMOS }, { perfil: "contratante" }, duvidaNaConta.cadastro],
+    ["documento", documento, { profissional: false, indisponivel: false }, { documento: "sintetico" }, duvidaNaConta.documento],
+    ["sair de todos os dispositivos", contaDados, { exportar: null, voltaDaApple: null, sessaoMudou: false, tela: "tela-1", comApple: false }, { intencao: "revogar_dispositivos" }, duvidaNaConta.conta],
+    ["turno da casa", turnoDaCasa, { estado: "ok", casaId: "c1", turno }, { intencao: "confirmar_presenca" }, duvidaNaCasa.turno],
+  ])("%s", async (_nome, modulo, loaderData, campos, frase) => {
+    const tela = await abrir(modulo, loaderData);
+    await tela.mandar(campos as Record<string, string>);
+    expect(tela.texto()).toContain(envioEmDuvida.titulo);
+    expect(tela.texto()).toContain(frase);
+  });
+});
+
 describe("cadastro do profissional", () => {
   const loaderData = { situacao: "pode_criar", funcoes: [{ categoria: "Salão", funcoes: [{ id: GARCOM, nome: "Garçom" }] }], regioes: [{ id: 3, nome: "Taguatinga", comCentro: true }] };
 
@@ -104,8 +212,61 @@ describe("cadastro do profissional", () => {
     expect(tela.texto()).not.toContain(envioEmDuvida.titulo);
   });
 
+  it.each([
+    ["Continuar", { passo: "funcoes", ir: "avancar" }],
+    ["Voltar", { passo: "servicos", ir: "voltar" }],
+  ])("%s que cai na hora, sem a tela desenhar o envio: continua sem a caixa", async (_botao, campos) => {
+    const tela = await abrir(cadastroDoProfissional, loaderData, [], { naHora: true });
+    await tela.mandar(campos);
+    expect(tela.texto()).toContain(textos.pwa.semInternet.rede_caiu);
+    expect(tela.texto()).not.toContain(envioEmDuvida.titulo);
+  });
+
+  const noUltimoPasso = (mudancas: object = {}) => ({ passo: "servicos", erro: null, valores: { ...VAZIO, funcoes: [GARCOM], ponto_regiao: "3", janelas: ["1-08:00-12:00"], atende_todo_df: true, ...mudancas } });
+
+  /** Manda o último passo, sem resposta, e faz o "servidor" devolver depois a lista que a tela guardou escondida. */
+  async function depoisDeUmEnvioSemResposta(primeira: object, segunda: object, semResposta: object | null) {
+    const terceira: { incertas?: string[] } = { ...segunda };
+    const tela = await abrir(cadastroDoProfissional, loaderData, [primeira, semResposta, terceira]);
+    vi.stubGlobal("FormData", FormDoDom);
+    await tela.mandar({ passo: "regioes", ir: "avancar" });
+    await tela.mandar({ passo: "servicos", ir: "avancar" });
+    expect(tela.texto()).toContain(envioEmDuvida.titulo);
+    expect(tela.texto()).not.toContain(profissionalCadastro.mudouDepoisDaDuvida);
+    const escondido = tela.todos("INPUT").find((no) => (no.getAttribute("name") ?? (no as No & { name?: string }).name) === "incertas") as (No & { value: string }) | undefined;
+    terceira.incertas = JSON.parse(escondido?.value ?? "[]") as string[];
+    await tela.mandar({ passo: "regioes", ir: "avancar" });
+    return tela;
+  }
+
+  it.each([
+    ["as funções", { funcoes: [GARCOM, "outra"] }],
+    ["o ponto", { ponto_regiao: "4" }],
+    ["os horários", { janelas: ["2-08:00-12:00"] }],
+  ])("segunda tentativa mudando %s: avisa antes de enviar, com o servidor calado e com a queda", async (_caso, mudanca) => {
+    for (const semResposta of [{ ...noUltimoPasso(), duvida: true }, null]) {
+      const tela = await depoisDeUmEnvioSemResposta(noUltimoPasso(), noUltimoPasso(mudanca), semResposta);
+      expect(tela.texto()).toContain(profissionalCadastro.mudouDepoisDaDuvida);
+      await fecharTela();
+    }
+  });
+
+  it("a mesma tentativa de novo, só com a ordem trocada, não avisa", async () => {
+    const primeira = noUltimoPasso({ janelas: ["1-08:00-12:00", "2-08:00-12:00"] });
+    const invertida = noUltimoPasso({ janelas: ["2-08:00-12:00", "1-08:00-12:00"] });
+    const tela = await depoisDeUmEnvioSemResposta(primeira, invertida, null);
+    expect(tela.texto()).not.toContain(profissionalCadastro.mudouDepoisDaDuvida);
+  });
+
+  it("a ação leva adiante o que ficou sem resposta, também nos passos que só andam", async () => {
+    const incertas = JSON.stringify(["tentativa-sintetica"]);
+    const resposta = await enviar(cadastroDoProfissional.action, "/perfil/cadastro", { passo: "servicos", ir: "voltar", incertas });
+    expect(resposta).toMatchObject({ incertas: ["tentativa-sintetica"] });
+  });
+
   it("a conexão cai no primeiro envio: a caixa diz o que conferir", async () => {
     const tela = await abrir(cadastroDoProfissional, loaderData);
+    vi.stubGlobal("FormData", FormDoDom);
     await tela.mandar({ passo: "servicos", ir: "avancar", funcoes: GARCOM });
     expect(tela.texto()).toContain(envioEmDuvida.titulo);
     expect(tela.texto()).toContain(duvidaNaConta.cadastroDoProfissional);

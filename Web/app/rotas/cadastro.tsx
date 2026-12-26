@@ -10,6 +10,7 @@ import { type CampoDoCadastro, criarConta, lerMinhaConta, type Perfil } from "..
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
 import { registrarEvento } from "../servidor/eventos";
 import { exigirSessao } from "../servidor/guarda";
+import { acompanharEnvio } from "../servidor/sem-resposta";
 import { duvidaNaConta } from "../textos/envio-em-duvida-pessoa";
 import { textos } from "../textos/pt-BR";
 import { VERSAO_DA_WEB, VERSAO_DOS_TERMOS } from "../versao";
@@ -25,6 +26,9 @@ const t = textos.cadastro;
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
+
+/** A conta pode ter sido criada sem a resposta chegar. */
+export const handle = { duvidaSemResposta: true };
 
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
@@ -61,7 +65,8 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     return { erros, valores };
   }
 
-  const resultado = await criarConta(apiDoUsuario(sessao), {
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const resultado = await criarConta(envio.api, {
     perfil,
     nome: valores.nome,
     nascimento: valores.nascimento,
@@ -91,7 +96,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     };
     return { erros: doServidor[resultado.campo], valores };
   }
-  return { erros: { geral: t.erros.indisponivel }, valores };
+  return envio.comDuvida({ erros: { geral: t.erros.indisponivel }, valores });
 }
 
 const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg";

@@ -180,7 +180,7 @@ describe("recusa, correção e queda: a recusa não se repete, e nada some nem c
     expect(tela.corpo.textContent).toContain(textos.pwa.semInternet.rede_caiu);
     expect(tela.corpo.textContent).not.toContain(envioEmDuvida.titulo);
     expect(tela.corpo.textContent).not.toContain(tp.erros.horarioIgual);
-    expect(tela.resposta()).toEqual({ ...recusa, duvida: true });
+    expect(tela.resposta()).toEqual({ ...recusa, duvida: true, semCaixa: true });
     expect(tela.corpo.textContent).toContain("Segunda-feira: 08:00 até 12:00");
     expect(tela.campo("fim")).toBe(antes);
     expect(antes.value).toBe("22:00");

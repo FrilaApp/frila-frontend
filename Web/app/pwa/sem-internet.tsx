@@ -40,6 +40,8 @@ type Alca = {
   respostaSoMensagem?: boolean;
   /** Na queda, marca a dúvida mesmo sem resposta anterior. Como função, só para os envios que gravam alguma coisa. */
   duvidaSemResposta?: boolean | ((envio: FormData | undefined) => boolean);
+  /** A queda deste envio não pede caixa (o passo que só anda), mas a resposta de antes também não se repete. */
+  semCaixa?: (envio: FormData | undefined) => boolean;
   /** O que entra no lugar dos dados da página quando a releitura cai. Para a tela que não pode mostrar nada antigo. */
   semDadosAntigos?: (anterior: unknown) => unknown;
 };
@@ -91,7 +93,9 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
     const anterior = tela?.semDadosAntigos ? undefined : (actionData?.[rota] as object | undefined);
     // A dúvida é da intenção que caiu: a que não grava não ganha a marca por causa da resposta que já estava na tela.
     if (typeof pede === "function" && !querCaixa) return semResposta(rota, anterior);
-    return semResposta(rota, anterior || querCaixa ? { ...anterior, duvida: true } : undefined);
+    // Decidido aqui, com o envio na mão: a tela pode nem chegar a desenhar um envio que cai na hora.
+    const semCaixa = tela?.semCaixa?.(navigation.formData) || undefined;
+    return semResposta(rota, anterior || querCaixa ? { ...anterior, duvida: true, semCaixa } : undefined);
   }
 
   // O envio era para outra página (sair, pôr na equipe): volta para a atual, sem buscar nada, com o que ela já tinha.

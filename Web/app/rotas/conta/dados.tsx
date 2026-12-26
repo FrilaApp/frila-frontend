@@ -36,6 +36,9 @@ export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
+/** A exclusão ou o encerramento dos acessos pode ter valido sem a resposta chegar. */
+export const handle = { duvidaSemResposta: true };
+
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const parametros = new URL(request.url).searchParams;
@@ -78,7 +81,7 @@ export async function action({ context, request }: Route.ActionArgs) {
     if (!auth) return { falhaDispositivos: "indisponivel" as const };
     const revogacao = await auth.revogarDispositivos({ acesso: sessao.acesso, visitante: sessao.visitante });
     if (!revogacao.ok && revogacao.motivo !== "sessao_invalida") {
-      return { falhaDispositivos: revogacao.motivo };
+      return { falhaDispositivos: revogacao.motivo, ...(revogacao.incerto ? { duvida: true as const } : {}) };
     }
     const cabecalhos = new Headers();
     for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
