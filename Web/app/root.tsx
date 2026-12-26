@@ -7,6 +7,7 @@ import "./navegadores.css";
 import fonteDoTitulo from "./marca/fontes/ProdigySans-Bold.woff2?url";
 import { AvisoDoNavegadorEmbutido } from "./pwa/aviso-do-navegador-embutido";
 import { comecarNoNavegador } from "./pwa/navegador";
+import { useDestinoDepoisDaRecarga } from "./pwa/pedaco-sumido";
 import { contextoDaSessao, contextoDoAuth } from "./contexto";
 import { AvisoSemInternet, segurarQuedaDaRede } from "./pwa/sem-internet";
 import { avisarFimDaSessao } from "./pwa/sessao-nas-abas";
@@ -69,6 +70,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 export default function App() {
   // Service worker e pedido de instalação (fase 4): só no navegador, uma vez.
   useEffect(() => comecarNoNavegador(), []);
+  useDestinoDepoisDaRecarga();
   const dados = useRouteLoaderData<typeof loader>("root");
   useEffect(() => {
     if (dados?.semSessao) avisarFimDaSessao();
