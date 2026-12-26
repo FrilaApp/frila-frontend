@@ -538,4 +538,74 @@ class FotoDePerfilViewModelTest {
         assertEquals(TextosDaFotoDePerfil.ERRO_RECURSO_DESLIGADO, vm.situacao.value.aviso)
         assertTrue(vm.situacao.value.podeRemover)
     }
+
+    // ---- fsidGZJ9 (parecer Prumo): limpeza do JPEG temporario da camera em todos os desfechos ----
+
+    @Test
+    fun `temporario da camera e apagado logo apos confirmar recorte e preparar JPEG`() = runBlocking {
+        val temp = kotlin.io.path.createTempFile("camera-sucesso-", ".jpg").toFile()
+        var existiaDurantePreparo = false
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { throw AssertionError("devia usar prepararJpegComRecorte") },
+            prepararJpegComRecorte = { _, _ ->
+                existiaDurantePreparo = temp.exists()
+                jpeg
+            },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        vm.selecionarParaRecorte("content://camera/1", aoEncerrarReferencia = { temp.delete() })
+        assertTrue(temp.exists())
+
+        vm.confirmarRecorte(RecorteQuadradoDaFoto.CENTRALIZADO)
+
+        assertTrue(existiaDurantePreparo)
+        assertEquals(false, temp.exists())
+        assertEquals(EtapaDaFoto.Enviada(midia), vm.etapa.value)
+    }
+
+    @Test
+    fun `temporario da camera e apagado tambem quando o preparo falha`() = runBlocking {
+        val temp = kotlin.io.path.createTempFile("camera-falha-", ".jpg").toFile()
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { throw AssertionError("devia usar prepararJpegComRecorte") },
+            prepararJpegComRecorte = { _, _ -> error("imagem corrompida") },
+            enviar = { _, _ -> throw AssertionError("nao devia enviar") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        vm.selecionarParaRecorte("content://camera/2", aoEncerrarReferencia = { temp.delete() })
+        vm.confirmarRecorte(RecorteQuadradoDaFoto.CENTRALIZADO)
+
+        assertEquals(false, temp.exists())
+        assertTrue(vm.etapa.value is EtapaDaFoto.Falhou)
+    }
+
+    @Test
+    fun `temporario da camera e apagado ao cancelar recorte, ao desligar chave e no onCleared`() = runBlocking {
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { jpeg },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val tempCancelar = kotlin.io.path.createTempFile("camera-cancelar-", ".jpg").toFile()
+        vm.selecionarParaRecorte("content://camera/3", aoEncerrarReferencia = { tempCancelar.delete() })
+        vm.cancelarRecorte()
+        assertEquals(false, tempCancelar.exists())
+
+        val tempChave = kotlin.io.path.createTempFile("camera-chave-", ".jpg").toFile()
+        vm.selecionarParaRecorte("content://camera/4", aoEncerrarReferencia = { tempChave.delete() })
+        vm.definirRecursoLigado(false)
+        assertEquals(false, tempChave.exists())
+
+        vm.definirRecursoLigado(true)
+        val tempCleared = kotlin.io.path.createTempFile("camera-cleared-", ".jpg").toFile()
+        vm.selecionarParaRecorte("content://camera/5", aoEncerrarReferencia = { tempCleared.delete() })
+        val onCleared = androidx.lifecycle.ViewModel::class.java.getDeclaredMethod("onCleared")
+        onCleared.isAccessible = true
+        onCleared.invoke(vm)
+        assertEquals(false, tempCleared.exists())
+    }
 }

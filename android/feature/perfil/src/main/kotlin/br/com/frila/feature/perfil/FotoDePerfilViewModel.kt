@@ -154,6 +154,7 @@ class FotoDePerfilViewModel(
                     )
                 }
                 jpegAtual = null
+                descartarReferenciaTemporaria()
                 _etapa.value = EtapaDaFoto.Parada
             } catch (erro: CancellationException) {
                 throw erro
@@ -169,6 +170,7 @@ class FotoDePerfilViewModel(
     fun definirRecursoLigado(ligado: Boolean) {
         _situacao.update { it.copy(recursoLigado = ligado) }
         if (!ligado && _etapa.value is EtapaDaFoto.AjustandoRecorte) {
+            descartarReferenciaTemporaria()
             _etapa.value = EtapaDaFoto.Parada
         }
     }
@@ -190,18 +192,45 @@ class FotoDePerfilViewModel(
     /** O JPEG da última foto preparada: o "enviar mesmo assim" e o "tentar de novo" mandam o mesmo, sem escolher nem preparar de novo. */
     private var jpegAtual: ByteArray? = null
 
+    /** Limpeza de arquivo temporário de câmera vinculado à referência em ajuste/preparo (fsidGZJ9 / privacidade). */
+    private var aoEncerrarReferenciaAtual: (() -> Unit)? = null
+
+    private fun descartarReferenciaTemporaria() {
+        val acao = aoEncerrarReferenciaAtual
+        aoEncerrarReferenciaAtual = null
+        runCatching { acao?.invoke() }
+    }
+
+    override fun onCleared() {
+        descartarReferenciaTemporaria()
+        super.onCleared()
+    }
+
     private fun ocupadaNoEnvio(): Boolean =
         _etapa.value == EtapaDaFoto.Preparando || _etapa.value == EtapaDaFoto.Enviando
 
     private fun ocupada(): Boolean = ocupadaNoEnvio() || _situacao.value.removendo
 
-    /** Abre a etapa de ajuste do corte 1:1 para a foto recém-escolhida (UdW2cdnZ). */
-    fun selecionarParaRecorte(referencia: String) {
-        if (ocupada()) return
+    /**
+     * Abre a etapa de ajuste do corte 1:1 para a foto recém-escolhida (UdW2cdnZ / fsidGZJ9).
+     * [aoEncerrarReferencia] (ex.: apagar JPEG temporário da câmera) é executado assim que o arquivo é consumido no preparo,
+     * no cancelamento do recorte, ao desligar a chave ou ao encerrar o ViewModel.
+     */
+    fun selecionarParaRecorte(
+        referencia: String,
+        aoEncerrarReferencia: (() -> Unit)? = null,
+    ) {
+        if (ocupada()) {
+            runCatching { aoEncerrarReferencia?.invoke() }
+            return
+        }
         if (!_situacao.value.recursoLigado) {
+            runCatching { aoEncerrarReferencia?.invoke() }
             recusarUploadComRecursoDesligado()
             return
         }
+        descartarReferenciaTemporaria()
+        aoEncerrarReferenciaAtual = aoEncerrarReferencia
         jpegAtual = null
         _situacao.update { it.copy(aviso = null) }
         _etapa.value = EtapaDaFoto.AjustandoRecorte(referencia)
@@ -210,22 +239,35 @@ class FotoDePerfilViewModel(
     /** Confirma o recorte escolhido na tela "Ajustar a foto" e segue para preparo, conferência local e envio. */
     fun confirmarRecorte(recorte: RecorteQuadradoDaFoto) {
         val atual = _etapa.value as? EtapaDaFoto.AjustandoRecorte ?: return
-        escolher(atual.referencia, recorte)
+        val limpeza = aoEncerrarReferenciaAtual
+        aoEncerrarReferenciaAtual = null
+        escolher(atual.referencia, recorte, aoConcluirPreparo = limpeza)
     }
 
-    /** Cancela o ajuste de corte e volta para a situação atual da foto. */
+    /** Cancela o ajuste de corte, apaga eventual temporário da câmera e volta para a situação atual da foto. */
     fun cancelarRecorte() {
         if (_etapa.value !is EtapaDaFoto.AjustandoRecorte) return
+        descartarReferenciaTemporaria()
         _etapa.value = EtapaDaFoto.Parada
     }
 
     /** A foto escolhida (referência em texto, como a do seletor de fotos do sistema), com recorte 1:1 opcional. */
-    fun escolher(referencia: String, recorte: RecorteQuadradoDaFoto = RecorteQuadradoDaFoto.CENTRALIZADO) {
-        if (ocupada()) return
+    fun escolher(
+        referencia: String,
+        recorte: RecorteQuadradoDaFoto = RecorteQuadradoDaFoto.CENTRALIZADO,
+        aoConcluirPreparo: (() -> Unit)? = null,
+    ) {
+        if (ocupada()) {
+            runCatching { aoConcluirPreparo?.invoke() }
+            return
+        }
         if (!_situacao.value.recursoLigado) {
+            runCatching { aoConcluirPreparo?.invoke() }
             recusarUploadComRecursoDesligado()
             return
         }
+        descartarReferenciaTemporaria()
+        aoEncerrarReferenciaAtual = aoConcluirPreparo
         jpegAtual = null
         _etapa.value = EtapaDaFoto.Preparando
         escopoDeTrabalho.launch {
@@ -236,6 +278,8 @@ class FotoDePerfilViewModel(
             } catch (erro: Exception) {
                 _etapa.value = EtapaDaFoto.Falhou(TextosDaFotoDePerfil.ERRO_IMAGEM_INVALIDA)
                 return@launch
+            } finally {
+                descartarReferenciaTemporaria()
             }
             jpegAtual = jpeg
             despachar(jpeg, enviarMesmoAssim = false)
@@ -274,11 +318,13 @@ class FotoDePerfilViewModel(
     fun escolherOutra() {
         if (ocupada()) return
         jpegAtual = null
+        descartarReferenciaTemporaria()
         _etapa.value = EtapaDaFoto.Parada
     }
 
     private fun recusarUploadComRecursoDesligado() {
         jpegAtual = null
+        descartarReferenciaTemporaria()
         _situacao.update { it.copy(aviso = TextosDaFotoDePerfil.ERRO_RECURSO_DESLIGADO) }
         _etapa.value = EtapaDaFoto.Parada
     }

@@ -42,6 +42,11 @@ object CameraFotoDePerfil {
         DestinoTemporario(arquivo = arquivo, uri = uri)
     }.getOrNull()
 
+    /** Apaga com segurança o arquivo temporário criado para a captura da câmera. */
+    fun limparTemporario(destino: DestinoTemporario?) {
+        runCatching { destino?.arquivo?.delete() }
+    }
+
     /**
      * Trata o retorno de `TakePicture`: só entrega a URI quando a captura foi confirmada (`sucesso == true`).
      * Ao cancelar (`sucesso == false`), apaga o arquivo temporário e não dispara o fluxo, preservando a foto anterior.
@@ -54,7 +59,7 @@ object CameraFotoDePerfil {
         if (sucesso && destino != null) {
             aoCapturar(destino.uri)
         } else {
-            runCatching { destino?.arquivo?.delete() }
+            limparTemporario(destino)
         }
     }
 }

@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -479,6 +480,13 @@ fun TelaFotoDePerfilConectada(
     val cameraDisponivel = remember(contexto) { CameraFotoDePerfil.disponivel(contexto) }
     var destinoCamera by remember { mutableStateOf<CameraFotoDePerfil.DestinoTemporario?>(null) }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            CameraFotoDePerfil.limparTemporario(destinoCamera)
+            destinoCamera = null
+        }
+    }
+
     LaunchedEffect(viewModel, recursoLigado) {
         viewModel.definirRecursoLigado(recursoLigado)
         viewModel.carregar()
@@ -490,7 +498,10 @@ fun TelaFotoDePerfilConectada(
         val pendente = destinoCamera
         destinoCamera = null
         CameraFotoDePerfil.processarResultado(sucesso, pendente) { uri ->
-            viewModel.selecionarParaRecorte(uri.toString())
+            viewModel.selecionarParaRecorte(
+                referencia = uri.toString(),
+                aoEncerrarReferencia = { CameraFotoDePerfil.limparTemporario(pendente) },
+            )
         }
     }
     TelaFotoDePerfil(
@@ -498,6 +509,7 @@ fun TelaFotoDePerfilConectada(
         aoEscolherFoto = { seletor.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         aoTirarFoto = if (cameraDisponivel) {
             {
+                CameraFotoDePerfil.limparTemporario(destinoCamera)
                 val destino = CameraFotoDePerfil.criarDestino(contexto)
                 if (destino != null) {
                     destinoCamera = destino
