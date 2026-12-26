@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import Preferencias, { action as salvar, loader as carregar } from "../app/rotas
 import { criarApi } from "../app/servidor/api";
 import { salvarPreferencias, VERSAO_DO_TEXTO_DA_BUSCA } from "../app/servidor/profissional/preferencias";
 import { textos } from "../app/textos/pt-BR";
+import { criarJanela } from "./dom-minimo";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 
@@ -131,6 +132,33 @@ describe("tela de preferências", () => {
     expect(t.paginaVelha).toContain("A página ficou velha");
     expect(pagina).not.toContain(t.salvas);
     expect((await carregar(argumentos(null))).velha).toBe(false);
+  });
+
+  // Sem isso, salvar e recarregar voltaria a dizer "nada foi salvo", com o dado novo na tela.
+  it("o aviso de página velha sai do endereço ao ser mostrado, e o formulário envia sem a consulta", async () => {
+    const preferencias = { aceitaChamadas: false, deQuemJaTrabalhou: true, antecedencia: 6, pausadoAte: null, semAparelho: false, semServicoComPreco: false, semRegiao: false };
+    for (const velha of [true, false]) {
+      const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/preferencias?velha=1", () => {});
+      const replaceState = vi.fn();
+      Object.assign(janela, { history: { state: { idx: 3 }, replaceState } });
+      Object.assign(documento, { oninput: null });
+      vi.stubGlobal("window", janela);
+      vi.stubGlobal("document", documento);
+      vi.stubGlobal("HTMLIFrameElement", janela.HTMLIFrameElement);
+      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+      const router = createMemoryRouter([{ path: "/preferencias", element: createElement(Preferencias as never, { loaderData: { estado: "ok", velha, preferencias } }) }], { initialEntries: ["/preferencias?velha=1"] });
+      const { createRoot } = await import("react-dom/client");
+      const raiz = createRoot(corpo as unknown as Element);
+      await act(async () => raiz.render(createElement(RouterProvider, { router })));
+      expect(replaceState.mock.calls).toEqual(velha ? [[{ idx: 3 }, "", "/app/preferencias"]] : []);
+      // O aviso continua na tela: quem sai é só o pedaço do endereço.
+      expect(corpo.textContent.includes(textos.profissional.preferencias.paginaVelha)).toBe(velha);
+      await act(async () => raiz.unmount());
+      router.dispose();
+      vi.unstubAllGlobals();
+      const pagina = renderToStaticMarkup(createElement(RouterProvider, { router: createMemoryRouter([{ path: "/preferencias", element: createElement(Preferencias as never, { loaderData: { estado: "ok", velha, preferencias } }) }], { initialEntries: ["/preferencias?velha=1"] }) }));
+      expect(pagina).toContain('action="/preferencias"');
+    }
   });
 
   it("marcar a pausa sem escolher o dia segue avisando, sem gravar", async () => {

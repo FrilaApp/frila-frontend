@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import { Form, Link, redirect, redirectDocument, useNavigation } from "react-router";
 
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
@@ -86,6 +86,10 @@ const AVISO_DO_ESTADO = {
 export default function PreferenciasDeChamadas({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, preferencias, velha } = loaderData;
   const salvando = useNavigation().state !== "idle";
+  // Mostrado uma vez: o aviso de página velha sai do endereço sem recarregar, e recarregar ou voltar não o repetem.
+  useEffect(() => {
+    if (velha) window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [velha]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -107,7 +111,8 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
           ) : null}
         </>
       ) : (
-        <Form method="post" className="flex flex-col gap-5">
+        /* `action` sem consulta: o roteador ainda tem o `velha=1`, e um envio para o endereço atual o traria de volta. */
+        <Form method="post" action="/preferencias" className="flex flex-col gap-5">
           <input type="hidden" name="aceita_chamadas_antes" value={preferencias.aceitaChamadas ? "sim" : "nao"} />
           <label className={classeDaCaixa}>
             <input type="checkbox" name="aceita_chamadas" value="sim" defaultChecked={preferencias.aceitaChamadas} className="mt-1 size-5 shrink-0" aria-describedby="explicacao-da-busca" />
