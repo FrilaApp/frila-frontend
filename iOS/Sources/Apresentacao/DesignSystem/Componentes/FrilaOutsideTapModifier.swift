@@ -39,8 +39,17 @@ struct FrilaAnchorRecord: Sendable {
 
 struct FrilaActiveKeyboardRecord: Sendable {
     var fieldID: String
-    var fieldFrame: CGRect
+    /// O quadro muda a cada ponto rolado. Fica numa caixa para gravar nele não contar como mudança do coordenador: o aviso
+    /// redesenhava o campo em foco, e no iOS 26 a rolagem voltava até o cursor, escondendo o que vem abaixo dele.
+    let quadro: FrilaQuadroDoCampo
     var onDismiss: @MainActor @Sendable () -> Void
+}
+
+/// Onde o campo em foco está agora. Quem precisa (o toque fora) lê na hora do toque; ninguém é avisado.
+@MainActor
+final class FrilaQuadroDoCampo {
+    var valor: CGRect
+    init(_ valor: CGRect) { self.valor = valor }
 }
 
 @Observable
@@ -152,7 +161,7 @@ final class FrilaOutsideTapCoordinator {
     }
 
     var activeKeyboardFrame: CGRect? {
-        activeKeyboard?.fieldFrame
+        activeKeyboard?.quadro.valor
     }
 
     public private(set) var currentVisibleWindow: FrilaVisibleWindow? = nil
@@ -273,14 +282,14 @@ final class FrilaOutsideTapCoordinator {
         keyboardGeneration &+= 1
         self.activeKeyboard = FrilaActiveKeyboardRecord(
             fieldID: fieldID,
-            fieldFrame: fieldFrame,
+            quadro: FrilaQuadroDoCampo(fieldFrame),
             onDismiss: onDismiss
         )
     }
 
     func updateActiveKeyboardFrame(fieldID: String, frame: CGRect) {
-        guard activeKeyboard?.fieldID == fieldID else { return }
-        self.activeKeyboard?.fieldFrame = frame
+        guard let ativo = activeKeyboard, ativo.fieldID == fieldID else { return }
+        ativo.quadro.valor = frame
     }
 
     func registerKeyboardPassThrough(id: String, frame: CGRect) {
@@ -372,7 +381,7 @@ final class FrilaOutsideTapCoordinator {
         // Qualquer outro toque no escopo (inclusive dentro de roleta aberta) é outsideCandidate
         // para fechar APENAS o teclado, consumindo o toque para que alvos abaixo não ajam.
         if hasKeyboard {
-            if let kb = activeKeyboard, !kb.fieldFrame.isEmpty, kb.fieldFrame.contains(point) {
+            if let kb = activeKeyboard, !kb.quadro.valor.isEmpty, kb.quadro.valor.contains(point) {
                 return .protectedInside
             }
             if keyboardPassThroughFrames.values.contains(where: { !$0.isEmpty && $0.contains(point) }) {
