@@ -24,15 +24,18 @@ export function useMudouDepoisDaDuvida(
     lista = emDuvida(resposta) ? [...new Set([...lista, ...dela, ...(caida ? [caida] : [])])] : dela;
     guardar({ resposta, lista });
   }
-  const [mudou, marcar] = useState(false);
+  const [diferentes, marcar] = useState<readonly string[]>([]);
   // Sem envio em dúvida, não há o que comparar.
   const ler = () => {
     const atual = lista.length > 0 && formulario.current ? new FormData(formulario.current) : null;
-    marcar(atual !== null && lista.some((incerta) => difere(atual, incerta)));
+    const agora = atual ? lista.filter((incerta) => difere(atual, incerta)) : [];
+    // A mesma lista não troca o estado: sem isso, ler depois de cada desenho não pararia.
+    marcar((antes) => (antes.length === agora.length && antes.every((incerta, i) => incerta === agora[i]) ? antes : agora));
   };
   // Depois de cada resposta a tela pode remontar os campos.
   useEffect(ler);
-  return { incertas: lista, pendente: lista.length > 0, mudou: mudou && lista.length > 0, ler };
+  const mudaram = diferentes.filter((incerta) => lista.includes(incerta));
+  return { incertas: lista, pendente: lista.length > 0, mudou: mudaram.length > 0, mudaram, ler };
 }
 
 /** O aviso e onde conferir, em outra aba para não perder o que foi digitado. */

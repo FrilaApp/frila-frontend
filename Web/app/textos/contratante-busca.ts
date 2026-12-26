@@ -81,7 +81,7 @@ export const contratanteBusca = {
       recadoLongo: "O recado deve ter até 300 caracteres.",
       total: "Para enviar, confirme que este é o valor total.",
       // O servidor responde igual nos dois casos, e quem saiu da vaga não é chamado de novo para ela.
-      ja_aberta: "Este profissional já foi chamado para esta vaga ou tem uma chamada sua em aberto. Escolha outra pessoa.",
+      ja_aberta: "Este profissional já foi chamado para esta vaga ou tem uma chamada sua em aberto, que segue como estava. Veja em Chamadas ou escolha outra pessoa.",
       recorrencia: "Falta confirmar o aviso da chamada recorrente.",
       recusada: "A chamada não foi enviada. Tente de novo em instantes.",
       indisponivel_para_chamada: "Este profissional não está disponível para esta chamada.",
@@ -94,10 +94,11 @@ export const contratanteBusca = {
       nao_encontrado: "Este perfil não está mais disponível.",
       vaga_encerrada: "Este trabalho já foi preenchido ou encerrado. Busque e chame de novo com outros termos.",
       horario: "O trabalho precisa ser no futuro, com o término depois do início.",
-      incerto: "O envio ficou incerto e a chamada pode já ter sido criada. Toque em Chamar de novo para concluir.",
+      incerto: "O envio ficou incerto e a chamada pode já ter sido criada. Para concluir, toque em Chamar de novo sem mudar os termos. Se for mudar, veja antes em Chamadas se a primeira chegou.",
       formularioVelho: "A página ficou velha. Recarregue e busque de novo.",
       cadastroDaCasa: "Não deu para ler o endereço da casa agora. Tente de novo.",
     },
+    outroDia: "O dia da chamada é diferente do dia da busca.",
   },
   erros: {
     funcao_id: "Escolha um serviço da lista.",

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import {
@@ -11,7 +11,10 @@ import {
   lerFiltros,
   lerRegioes,
 } from "../../servidor/contratante/busca";
-import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
+import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
+import { type ChamadaIncerta, identidadeDaChamada, lerChamadaIncerta, MAXIMO_DE_CHAMADAS_EM_DUVIDA, termosQueIriam } from "../../identidade-da-chamada";
+import { incertasDoFormulario } from "../../identidade-do-envio";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -181,8 +184,14 @@ type Lista = {
   termos: TermosDigitados;
   errosDosTermos: Partial<Record<CampoDosTermos, true>>;
   aviso?: string;
+  /** As chamadas que ficaram sem resposta (ver `identidade-da-chamada.ts`). */
+  incertas?: string[];
 };
-type Retorno = Lista | { estado: "erro"; filtros: FiltrosDaBusca; campo?: CampoDaBusca; falha?: Exclude<FalhaDaBusca, "sem_sessao"> };
+type Retorno = Lista | { estado: "erro"; filtros: FiltrosDaBusca; campo?: CampoDaBusca; falha?: Exclude<FalhaDaBusca, "sem_sessao">; incertas?: string[] };
+
+/** Só estes envios chamam alguém: buscar e conferir não gravam. */
+const CHAMA = /^(chamar|usar_vaga|confirmar):/;
+export const handle = { duvidaSemResposta: (envio: FormData | undefined) => CHAMA.test(String(envio?.get("intencao") ?? "")) };
 
 export async function action({ request, context }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
@@ -194,30 +203,38 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   // Campo do pedido repetido é página velha: ficar com o primeiro mandaria outra coisa que não a que está na tela.
   const repetido = CAMPOS_DO_PEDIDO.some((campo) => formulario.getAll(campo).length > 1);
   const vagaId = String(formulario.get("vaga") ?? "");
-  if (!ehUuid(casaId)) return { estado: "erro", filtros, falha: "sem_permissao" };
+  let incertas = incertasDoFormulario(formulario, MAXIMO_DE_CHAMADAS_EM_DUVIDA);
+  const comIncertas = incertas.length > 0 ? { incertas } : {};
+  if (!ehUuid(casaId)) return { estado: "erro", filtros, falha: "sem_permissao", ...comIncertas };
 
   if (intencao === "buscar") {
     if (repetido) return { estado: "erro", filtros, falha: "cursor_invalido" };
     const cursor = String(formulario.get("cursor") ?? "") || undefined;
     const lido = lerFiltros(filtros);
-    if (!lido.ok) return { estado: "erro", filtros, campo: lido.campo };
+    if (!lido.ok) return { estado: "erro", filtros, campo: lido.campo, ...comIncertas };
     const resultado = await buscarProfissionais(api, casaId, lido.corpo, cursor);
     if (resultado.ok) {
       // O horário da busca já vem nos termos da chamada (a pessoa pode mudar).
       const termos = { ...TERMOS_VAZIOS, dia: filtros.dia, inicio: filtros.inicio, fim: filtros.fim };
-      return { estado: "ok", filtros, cartoes: resultado.itens.map((item) => ({ ...cartaoParaTela(item), ...(ehUuid(vagaId) ? { vagaId } : {}) })), proximoCursor: resultado.proximoCursor, termos, errosDosTermos: {} };
+      // Quem foi chamado sem resposta volta com a mesma chave: chamar de novo, nos mesmos termos, não cria outra chamada.
+      const chaves = new Map(incertas.map(lerChamadaIncerta).flatMap((antes) => (antes ? [[antes.quem, antes.chave] as const] : [])));
+      const cartoesDaBusca = resultado.itens.map((item) => {
+        const cartao = cartaoParaTela(item);
+        return { ...cartao, chave: chaves.get(cartao.id) ?? cartao.chave, ...(ehUuid(vagaId) ? { vagaId } : {}) };
+      });
+      return { estado: "ok", filtros, cartoes: cartoesDaBusca, proximoCursor: resultado.proximoCursor, termos, errosDosTermos: {}, ...comIncertas };
     }
     if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-    if (resultado.motivo === "campo") return { estado: "erro", filtros, campo: resultado.campo };
-    return { estado: "erro", filtros, falha: resultado.motivo };
+    if (resultado.motivo === "campo") return { estado: "erro", filtros, campo: resultado.campo, ...comIncertas };
+    return { estado: "erro", filtros, falha: resultado.motivo, ...comIncertas };
   }
 
   // Daqui para baixo, a lista já está na tela: chamar, chamar pela vaga aberta, ou o Enter (só confere).
   const cartoes = cartoesDoFormulario(String(formulario.get("cartoes") ?? ""));
   const termos = termosDoFormulario(formulario);
   const proximoCursor = String(formulario.get("proximo_cursor") ?? "") || null;
-  if (!cartoes) return { estado: "erro", filtros, falha: "cursor_invalido" };
-  const lista = (mudancas: Partial<Lista> = {}): Lista => ({ estado: "ok", filtros, cartoes, proximoCursor, termos, errosDosTermos: {}, ...mudancas });
+  if (!cartoes) return { estado: "erro", filtros, falha: "cursor_invalido", ...comIncertas };
+  const lista = (mudancas: Partial<Lista> = {}): Lista => ({ estado: "ok", filtros, cartoes, proximoCursor, termos, errosDosTermos: {}, ...(incertas.length > 0 ? { incertas } : {}), ...mudancas });
   if (repetido) return lista({ aviso: tc.erros.formularioVelho });
   // O botão de cada cartão diz o gesto e de quem: `chamar:<id>`, `usar_vaga:<id>:<vaga>` ou `confirmar:<id>` (aviso J7).
   const [gesto = "", profissionalId = "", vagaAberta = ""] = intencao.split(":");
@@ -242,7 +259,10 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   }
 
   let erroDosTermos: Partial<Record<CampoDosTermos, true>> = {};
-  const resultado = await chamarProfissional(api, corpo);
+  const identidade = identidadeDaChamada(formulario, cartao.id, cartao.vagaId);
+  const resultado = await chamarProfissional(api, corpo, identidade);
+  // Esta tentativa sai da lista se agora ganhou resposta, e volta se continuar sem.
+  incertas = incertas.filter((bruta) => lerChamadaIncerta(bruta)?.identidade !== identidade);
   if (resultado.ok) {
     cartao.situacao = { tipo: "enviada" };
   } else if (resultado.motivo === "sem_sessao") {
@@ -255,6 +275,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     cartao.situacao = { tipo: "recorrencia" };
   } else {
     cartao.situacao = { tipo: "falha", motivo: resultado.motivo };
+    if (resultado.motivo === "incerto") incertas.push(JSON.stringify({ quem: cartao.id, chave: cartao.chave, identidade } satisfies ChamadaIncerta));
     if (resultado.motivo === "recado") erroDosTermos = { recado: true };
     if (resultado.motivo === "responsavel" || resultado.motivo === "responsavel_local") erroDosTermos = { responsavel_local: true };
   }
@@ -311,7 +332,14 @@ function SituacaoDoCartao({ cartao, enviando, duvida }: { cartao: Cartao; envian
   );
 }
 
-function TermosDaChamada({ termos, erros }: { termos: TermosDigitados; erros: Partial<Record<CampoDosTermos, true>> }) {
+function TermosDaChamada({ termos, erros, diaDaBusca }: { termos: TermosDigitados; erros: Partial<Record<CampoDosTermos, true>>; diaDaBusca: string }) {
+  // O dia que está no campo: uma busca nova troca o da busca e não o que a pessoa já tinha escolhido aqui.
+  const campoDoDia = useRef<HTMLInputElement>(null);
+  const [dia, setDia] = useState(termos.dia);
+  const lerODia = () => {
+    if (campoDoDia.current) setDia(campoDoDia.current.value);
+  };
+  useEffect(lerODia);
   const [valorDigitado, setValorDigitado] = useState(termos.valor);
   const [valorAnterior, setValorAnterior] = useState(termos.valor);
   if (termos.valor !== valorAnterior) {
@@ -334,7 +362,7 @@ function TermosDaChamada({ termos, erros }: { termos: TermosDigitados; erros: Pa
       <p>{tc.explicacao}</p>
       <label className={classeDoRotulo}>
         {t.dia}
-        <input name="dia" type="date" defaultValue={termos.dia} className={classeDoCampo} {...sobre("dia")} />
+        <input ref={campoDoDia} name="dia" type="date" defaultValue={termos.dia} onChange={lerODia} className={classeDoCampo} {...sobre("dia")} />
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label className={classeDoRotulo}>
@@ -347,6 +375,11 @@ function TermosDaChamada({ termos, erros }: { termos: TermosDigitados; erros: Pa
         </label>
       </div>
       <ErroDoCampo id="erro-dia">{erro("dia")}</ErroDoCampo>
+      {diaDaBusca && dia && dia !== diaDaBusca ? (
+        <p role="status" className="text-sm">
+          {tc.outroDia}
+        </p>
+      ) : null}
       <label className={classeDoRotulo}>
         {tc.valor}
         <span id="ajuda-valor-total" className="text-sm font-normal text-tinta-suave">
@@ -436,6 +469,29 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
   // Só os erros dos termos puxam o foco: o aviso de um cartão já aparece embaixo do botão que a pessoa tocou.
   const errosDosTermos = (duvida ? null : lista?.errosDosTermos) ?? {};
   const formularioDaChamada = useFocoNoErro(Object.keys(errosDosTermos).length > 0 ? lista : null);
+  const ultimo = useUltimoEnvio();
+  // Só o que chama grava: buscar, conferir e trocar de página não entram na comparação.
+  const chamou = CHAMA.test(String(ultimo?.get("intencao") ?? "")) ? ultimo : undefined;
+  const caida = ((): string | undefined => {
+    if (!duvida || !chamou) return undefined;
+    const [, quem = "", vagaAberta = ""] = String(chamou.get("intencao")).split(":");
+    const cartao = lista?.cartoes.find((c) => c.id === quem);
+    if (!cartao) return undefined;
+    return JSON.stringify({ quem, chave: cartao.chave, identidade: identidadeDaChamada(chamou, quem, vagaAberta || cartao.vagaId) } satisfies ChamadaIncerta);
+  })();
+  // Só repetir a chamada de quem ficou sem resposta pode duplicar: chamar outra pessoa nunca é o mesmo pedido.
+  const mudanca = useMudouDepoisDaDuvida(formularioDaChamada, actionData, caida, (atual, bruta) => {
+    const antes = lerChamadaIncerta(bruta);
+    const cartao = antes && lista?.cartoes.find((c) => c.id === antes.quem);
+    if (!antes || !cartao) return false;
+    // O que o botão do cartão mandaria agora: pela vaga aberta que ele oferece, pela do cartão, ou pelos termos.
+    const vaga = cartao.situacao?.tipo === "vaga_aberta" ? cartao.situacao.vagaId : cartao.vagaId;
+    if (!vaga && !termosQueIriam(atual)) return false;
+    return identidadeDaChamada(atual, antes.quem, vaga) !== antes.identidade;
+  });
+  const quemEsta = (brutas: readonly string[]) => new Set(brutas.map((bruta) => lerChamadaIncerta(bruta)?.quem));
+  const semResposta = quemEsta(mudanca.incertas);
+  const comOutroPedido = quemEsta(mudanca.mudaram);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -444,7 +500,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       </Link>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.busca} para="chamadas" casa={casa.id} />
+      <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaNaCasa.busca} para="chamadas" casa={casa.id} />
       <p>{vaga ? preencher(tc.paraAVaga, { vaga: vaga.resumo }) : t.explicacao}</p>
       <Link to={`/casa/chamadas?casa=${casa.id}`} className={classeDoLink}>
         {textos.contratanteChamadas.abrir}
@@ -468,6 +524,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
           <input type="hidden" name="casa" value={casa.id} />
           <input type="hidden" name="intencao" value="buscar" />
           {vagaNoFormulario}
+          {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
           <label className={classeDoRotulo}>
             {t.servico}
             <select name="funcao_id" required defaultValue={filtros.funcao_id} className={classeDoCampo} {...invalido("funcao_id")}>
@@ -551,7 +608,8 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
             </>
           ) : (
             // Um formulário com os termos e um botão por profissional. A lista volta no campo `cartoes`.
-            <Form ref={formularioDaChamada} method="post" className="flex flex-col gap-4" noValidate>
+            <Form ref={formularioDaChamada} method="post" className="flex flex-col gap-4" noValidate onChange={mudanca.ler}>
+              {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
               <input type="hidden" name="casa" value={casa.id} />
               <FiltrosEscondidos filtros={lista.filtros} naChamada />
               <input type="hidden" name="cartoes" value={JSON.stringify(lista.cartoes)} />
@@ -560,8 +618,8 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
               <button type="submit" name="intencao" value="conferir" tabIndex={-1} aria-hidden="true" className="sr-only">
                 {t.buscar}
               </button>
-              <ErroGeral>{duvida ? null : lista.aviso}</ErroGeral>
-              {vaga || semLerAVaga ? <Recado valor={lista.termos.recado} errado={errosDosTermos.recado} /> : <TermosDaChamada termos={lista.termos} erros={errosDosTermos} />}
+              <ErroGeral focar={actionData}>{duvida ? null : lista.aviso}</ErroGeral>
+              {vaga || semLerAVaga ? <Recado valor={lista.termos.recado} errado={errosDosTermos.recado} /> : <TermosDaChamada termos={lista.termos} erros={errosDosTermos} diaDaBusca={lista.filtros.dia} />}
               <ul className="flex flex-col gap-3">
                 {lista.cartoes.map((cartao) => {
                   const enviandoEle = enviandoPara(navegacao, cartao.id);
@@ -577,6 +635,11 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                       <p className="text-tinta-suave">{cartao.distancia}</p>
                       <p className="text-tinta-suave">{cartao.regioes}</p>
                       <p className="text-tinta-suave">{cartao.reputacao}</p>
+                      {comOutroPedido.has(cartao.id) ? (
+                        <AvisoDeMudanca texto={preencher(duvidaNaCasa.chamadaMudou, { nome: cartao.nome })} para={`/casa/chamadas?casa=${casa.id}`} rotulo={duvidaNaCasa.abrirChamadas} />
+                      ) : semResposta.has(cartao.id) ? (
+                        <p role="status" className="font-semibold">{preencher(duvidaNaCasa.chamadaSemResposta, { nome: cartao.nome })}</p>
+                      ) : null}
                       {podeChamar ? (
                         <button type="submit" name="intencao" value={`chamar:${cartao.id}`} disabled={ocupado} className={`${classeDoBotao} mt-2`}>
                           {enviandoEle ? tc.enviando : preencher(tc.chamar, { nome: cartao.nome })}
@@ -599,6 +662,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
               <input type="hidden" name="intencao" value="buscar" />
               {vagaNoFormulario}
               <FiltrosEscondidos filtros={lista.filtros} />
+              {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
               <input type="hidden" name="cursor" value={lista.proximoCursor} />
               <button type="submit" disabled={ocupado} className={classeDoSecundario}>
                 {t.proximaPagina}

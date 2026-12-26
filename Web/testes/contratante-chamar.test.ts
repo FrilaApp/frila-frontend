@@ -30,6 +30,9 @@ const formulario = (intencao: string, extra: Record<string, string> = {}) => ({
   cartoes: JSON.stringify([cartao(MARIA, CHAVE_MARIA), cartao(JOAO, CHAVE_JOAO)]),
   ...termos, ...extra,
 });
+/** A chave que foi no último pedido. */
+const chaveEnviada = () => api.POST.mock.lastCall?.[1].body.chave as string;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const chamada = ok({ id: "c1", vaga_id: VAGA, profissional_id: MARIA, estabelecimento_id: CASA, estado: "aberta", expira_em: "x", criada_em: "x" });
 
 function servidor(post: unknown = chamada, get: Record<string, unknown> = {}) {
@@ -54,7 +57,7 @@ describe("chamar da busca", () => {
     const [caminho, { body }] = api.POST.mock.calls[0] ?? [];
     expect(caminho).toBe("/rpc/chamar_profissional");
     expect(body).toEqual({
-      chave: CHAVE_MARIA, profissional_id: MARIA, estabelecimento_id: CASA, funcao_id: GARCOM,
+      chave: expect.stringMatching(UUID), profissional_id: MARIA, estabelecimento_id: CASA, funcao_id: GARCOM,
       local: "Rua Sintética, 1", regiao_administrativa: "Plano Piloto", ponto: cadastro.ponto,
       inicio_em: "2026-12-12T21:00:00.000Z", fim_em: "2026-12-13T02:00:00.000Z", valor_centavos: 18000, responsavel_local: "Gerente Sintético",
       inclui_refeicao: true, inclui_transporte: false, exige_material_proprio: false,
@@ -84,7 +87,7 @@ describe("chamar da busca", () => {
 
     servidor();
     const confirmado = await lista(action(argumentos("/casa/busca", formulario(`usar_vaga:${JOAO}:${VAGA}`, { valor: "" }))));
-    expect(api.POST.mock.lastCall?.[1].body).toEqual({ chave: CHAVE_JOAO, profissional_id: JOAO, estabelecimento_id: CASA, vaga_id: VAGA });
+    expect(api.POST.mock.lastCall?.[1].body).toEqual({ chave: expect.stringMatching(UUID), profissional_id: JOAO, estabelecimento_id: CASA, vaga_id: VAGA });
     expect(confirmado.cartoes.find((c) => c.id === JOAO)?.situacao).toEqual({ tipo: "enviada" });
   });
 
@@ -99,9 +102,10 @@ describe("chamar da busca", () => {
     servidor(recusa(409, "recorrencia_nao_confirmada"));
     const aviso = await lista(action(argumentos("/casa/busca", formulario(`chamar:${MARIA}`))));
     expect(aviso.cartoes.find((c) => c.id === MARIA)?.situacao).toEqual({ tipo: "recorrencia" });
+    const antes = chaveEnviada();
     servidor();
     await lista(action(argumentos("/casa/busca", formulario(`confirmar:${MARIA}`))));
-    expect(api.POST.mock.lastCall?.[1].body).toMatchObject({ chave: CHAVE_MARIA, confirmo_recorrencia: true });
+    expect(api.POST.mock.lastCall?.[1].body).toMatchObject({ chave: antes, confirmo_recorrencia: true });
   });
 
   it("traduz cada recusa; rede ou 5xx sem código é envio incerto (a mesma chave conclui)", async () => {
@@ -129,6 +133,39 @@ describe("chamar da busca", () => {
     expect(tc.erros.incerto).toContain("Chamar de novo");
     servidor(recusa(401));
     expect(await redirecionamento(action(argumentos("/casa/busca", formulario(`chamar:${MARIA}`))))).toBe("/entrar");
+  });
+
+  it("os mesmos termos repetem a chave; mudou o que o servidor grava, a chave é outra", async () => {
+    const chaveCom = async (extra: Record<string, string> = {}, quem = MARIA) => {
+      // A resposta perdida: a chamada pode ter sido criada com o que foi.
+      servidor(recusa(503, "XX000"));
+      await lista(action(argumentos("/casa/busca", formulario(`chamar:${quem}`, extra))));
+      return chaveEnviada();
+    };
+    const primeira = await chaveCom();
+    expect(primeira).not.toBe(CHAVE_MARIA);
+    expect(await chaveCom()).toBe(primeira);
+    // O que é só jeito de digitar não muda o que o servidor grava.
+    expect(await chaveCom({ valor: "180,00", recado: "  " })).toBe(primeira);
+    const mudancas: Record<string, string>[] = [{ valor: "200" }, { dia: "2026-12-13" }, { inicio: "19:00" }, { fim: "23:30" }, { recado: "Chegar pela porta dos fundos" }, { responsavel_local: "Outra Pessoa" }, { inclui_transporte: "sim" }];
+    const vistas = new Set([primeira]);
+    for (const mudanca of mudancas) vistas.add(await chaveCom(mudanca));
+    expect(vistas.size).toBe(mudancas.length + 1);
+    // Voltar aos termos do primeiro envio volta à chave dele.
+    expect(await chaveCom()).toBe(primeira);
+    expect(await chaveCom({}, JOAO)).not.toBe(primeira);
+  });
+
+  it("pela vaga aberta, só o recado muda a chave", async () => {
+    const chaveCom = async (extra: Record<string, string>) => {
+      servidor(recusa(503, "XX000"));
+      await lista(action(argumentos("/casa/busca", formulario(`usar_vaga:${MARIA}:${VAGA}`, extra))));
+      return chaveEnviada();
+    };
+    const primeira = await chaveCom({ recado: "Chegar cedo" });
+    // Os termos são os da vaga: o que está nos campos não vai.
+    expect(await chaveCom({ recado: "Chegar cedo", valor: "999" })).toBe(primeira);
+    expect(await chaveCom({ recado: "Chegar tarde" })).not.toBe(primeira);
   });
 
   it("lista adulterada (id ou chave que não é uuid) não chama ninguém", async () => {
