@@ -134,6 +134,20 @@ describe("cadastro da casa: cada recusa aparece numa caixa que diz o que fazer",
     expect(caixa(tela(retorno))).toContain("A casa não foi cadastrada");
   });
 
+  it("429, muitas tentativas: diz para esperar, sem perder o que foi preenchido, e o foco vai à caixa", async () => {
+    const retorno = await enviar(recusa(429, "limite_excedido"));
+    expect(retorno.erros).toEqual({ geral: "Você tentou muitas vezes. Espere uma hora e tente de novo." });
+    expect(retorno.valores).toMatchObject({ nome: formulario.nome, endereco: formulario.endereco, latitude: formulario.latitude });
+    const html = tela(retorno);
+    expect(caixa(html)).toContain("A casa não foi cadastrada");
+    expect(caixa(html)).toContain("Espere uma hora e tente de novo.");
+    expect(campo(html, "nome")).toContain(`value="${formulario.nome}"`);
+    expect(campo(html, "endereco")).toContain(`value="${formulario.endereco}"`);
+    // Sem campo marcado e sem outro aviso, o foco de `useFocoNoErro` vai à caixa.
+    expect(html).not.toContain('aria-invalid="true"');
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+  });
+
   it("campo recusado pelo servidor: caixa pede para conferir, e o campo é marcado", async () => {
     const retorno = await enviar(recusa(422, "campo_invalido", "endereco"));
     expect(retorno.erros).toEqual({ geral: t.temErro, endereco: t.endereco });
