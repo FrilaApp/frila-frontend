@@ -142,7 +142,11 @@ fun ConteudoAcompanharChamadas(
                             color = FrilaTema.cores.tinta,
                         )
                         Text(
-                            text = TextosChamadaCasa.SO_QUEM_FOI_CHAMADO_VE,
+                            text = if (tela.posicaoReaberta) {
+                                TextosChamadaCasa.SO_QUEM_FOI_CHAMADO_VE
+                            } else {
+                                TextosChamadaCasa.PUBLICAR_PARA_TODOS_EXPLICACAO
+                            },
                             style = FrilaTipo.apoio,
                             color = FrilaTema.cores.tintaSuave,
                         )

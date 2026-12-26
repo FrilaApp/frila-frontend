@@ -54,7 +54,12 @@ fun TelaChamarOutraPessoa(
     var escolhida by remember { mutableStateOf<PerfilPublicoDto?>(null) }
 
     LaunchedEffect(viewModel) { viewModel.carregar() }
-    LaunchedEffect(estado.enviada) { if (estado.enviada) aoEnviar() }
+    LaunchedEffect(estado.enviada) {
+        if (estado.enviada) {
+            viewModel.consumirEnvio()
+            aoEnviar()
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),

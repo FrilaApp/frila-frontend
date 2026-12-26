@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -198,10 +199,11 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
             val viewModel: AcompanharChamadasViewModel = koinViewModel(parameters = { parametersOf(vagaId, buscaEncerrada, estabelecimentoId) })
             val estado by viewModel.estado.collectAsStateWithLifecycle()
             var chamandoOutra by rememberSaveable { mutableStateOf(false) }
+            var aberturaChamarOutra by rememberSaveable { mutableIntStateOf(0) }
             val vagaPainel = estado.vagaNoPainel
             if (chamandoOutra && vagaPainel != null && estabelecimentoId != null) {
                 val chamarVm: ChamarOutraPessoaViewModel = koinViewModel(
-                    key = "chamar-outra-$vagaId",
+                    key = "chamar-outra-$vagaId-$aberturaChamarOutra",
                     parameters = { parametersOf(vagaPainel, estabelecimentoId) },
                 )
                 TelaChamarOutraPessoa(
@@ -217,7 +219,10 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaCasa(
                     viewModel = viewModel,
                     aoVoltar = { navController.popBackStack() },
                     aoChamarOutraPessoa = if (estabelecimentoId != null && vagaPainel != null) {
-                        { chamandoOutra = true }
+                        {
+                            aberturaChamarOutra++
+                            chamandoOutra = true
+                        }
                     } else {
                         null
                     },

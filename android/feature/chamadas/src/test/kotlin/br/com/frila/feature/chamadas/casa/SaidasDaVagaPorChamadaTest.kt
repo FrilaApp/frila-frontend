@@ -1,5 +1,8 @@
 package br.com.frila.feature.chamadas.casa
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -228,5 +231,66 @@ class SaidasDaVagaPorChamadaTest {
         rule.onAllNodesWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS).assertCountEquals(2)
         rule.onAllNodesWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS)[1].performClick()
         assertEquals(1, publicou)
+    }
+
+    @Test
+    fun `reabrir TelaChamarOutraPessoa no mesmo ViewModel nao fecha sozinha e permite nova chamada`() {
+        var chaveSeq = 0
+        val enviados = mutableListOf<ChamarProfissionalDto>()
+        val vm = ChamarOutraPessoaViewModel(
+            vaga = vagaDiretaReaberta(),
+            estabelecimentoId = "e1",
+            buscarEquipe = {
+                listOf(
+                    perfil("p-carlos", "Carlos A.", listOf("Garçom")),
+                    perfil("p-ana", "Ana B.", listOf("Garçom")),
+                )
+            },
+            chamarProfissional = { pedido ->
+                enviados += pedido
+                chamadaDto("c-${enviados.size}")
+            },
+            novaChave = { "chave-${++chaveSeq}" },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        var aberta by mutableStateOf(true)
+        var envios = 0
+
+        rule.setContent {
+            FrilaTheme {
+                if (aberta) {
+                    TelaChamarOutraPessoa(
+                        viewModel = vm,
+                        aoFechar = { aberta = false },
+                        aoEnviar = {
+                            envios++
+                            aberta = false
+                        },
+                    )
+                }
+            }
+        }
+
+        // 1ª abertura: envia para Carlos A., consome `enviada` e fecha.
+        rule.onNodeWithTag("chamar-para-a-vaga-p-carlos").performClick()
+        rule.onNodeWithText(TextosChamadaCasa.ENVIAR).performClick()
+        rule.waitForIdle()
+        assertEquals(1, envios)
+        assertFalse(aberta)
+        assertFalse(vm.estado.value.enviada)
+
+        // Reabertura no mesmo dono/instância de ViewModel: permanece aberta e permite nova chamada com nova chave.
+        rule.runOnUiThread { aberta = true }
+        rule.waitForIdle()
+        assertTrue(aberta)
+        assertEquals(1, envios)
+        rule.onNodeWithTag("chamar-para-a-vaga-p-ana").assertIsDisplayed().performClick()
+        rule.onNodeWithText(TextosChamadaCasa.ENVIAR).performClick()
+        rule.waitForIdle()
+
+        assertEquals(2, envios)
+        assertFalse(aberta)
+        assertEquals(listOf("p-carlos", "p-ana"), enviados.map { it.profissionalId })
+        assertEquals(listOf("chave-1", "chave-2"), enviados.map { it.chave })
     }
 }

@@ -110,6 +110,16 @@ class ChamarOutraPessoaViewModel(
         _estado.update { it.copy(pedeConfirmacaoDeRecorrencia = false) }
     }
 
+    /**
+     * Consome o evento de envio concluído antes de fechar a tela, para que uma eventual reabertura
+     * no mesmo dono de ViewModel (`NavBackStackEntry`) não feche imediatamente nem reutilize chave antiga.
+     */
+    fun consumirEnvio() {
+        aConfirmar = null
+        pedidos.clear()
+        _estado.update { it.copy(enviada = false, erro = null, pedeConfirmacaoDeRecorrencia = false) }
+    }
+
     private fun enviar(pedido: ChamarProfissionalDto): Job {
         var iniciou = false
         _estado.update { atual ->
