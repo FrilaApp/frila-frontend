@@ -26,11 +26,13 @@ struct EscritaNaFolha<Campo: Hashable>: Equatable {
         digitou(de: antes, para: depois) && depois.texto.hasPrefix(antes.texto)
     }
 
-    /// Se o ajuste de "o teclado abriu" continua à espera depois desta mudança.
+    /// Se o ajuste de "o teclado abriu" continua à espera depois desta mudança. Ganhar o foco arma; trocar de campo só
+    /// pode desarmar, porque o aviso atrasado já vale para o campo novo; a primeira tecla encerra.
     static func ajustePendente(_ pendia: Bool, de antes: Self, para depois: Self, cursorSempreNoFim: Bool) -> Bool {
         guard antes.escrevendo == depois.escrevendo else {
             return depois.escrevendo && (cursorSempreNoFim || depois.texto.isEmpty)
         }
+        guard antes.campo == depois.campo else { return pendia && (cursorSempreNoFim || depois.texto.isEmpty) }
         return pendia && !digitou(de: antes, para: depois)
     }
 }
