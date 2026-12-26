@@ -135,7 +135,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         recado.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.9)).tap()
         XCTAssertTrue(esperarFocoDoTeclado(recado, timeout: 5))
         recado.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "Entre pela lateral")
-        XCTAssertEqual(recado.value as? String, "Entre pela lateral")
+        conferirDigitado(recado, "Entre pela lateral")
         // O teclado do recado não tem "Ok": fecha como a pessoa fecha, arrastando do conteúdo até as teclas.
         let teclado = app.keyboards.firstMatch
         for _ in 0..<3 where teclado.exists {
@@ -218,7 +218,7 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         recado.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.9)).tap()
         XCTAssertTrue(esperarFocoDoTeclado(recado, timeout: 5))
         recado.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "Entre pela lateral")
-        XCTAssertEqual(recado.value as? String, "Entre pela lateral")
+        conferirDigitado(recado, "Entre pela lateral")
         let teclado = app.keyboards.firstMatch
         for _ in 0..<3 where teclado.exists {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.2))
@@ -236,6 +236,13 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
             if vistas.count < 2 { app.swipeDown() }
         }
         XCTAssertEqual(vistas.count, 2, "as duas pessoas escolhidas foram chamadas")
+    }
+
+    /// No Mac da CI a leitura logo depois de digitar pegava o campo no meio da frase: espera chegar e só então compara.
+    private func conferirDigitado(_ campo: XCUIElement, _ texto: String, line: UInt = #line) {
+        let chegou = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", texto), object: campo)
+        _ = XCTWaiter.wait(for: [chegou], timeout: Espera.aparecer)
+        XCTAssertEqual(campo.value as? String, texto, line: line)
     }
 
     private func esperarLigada(_ chave: XCUIElement) -> Bool {
