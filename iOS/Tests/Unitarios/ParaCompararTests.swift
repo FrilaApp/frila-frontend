@@ -12,14 +12,14 @@ struct ParaCompararTests {
     private static let paragrafo = "A tabela é da convenção coletiva 2026/2028 e vale para empregados. Não é piso nem preço para autônomo. Você e o profissional combinam o valor."
     private static let dezoito = Date(timeIntervalSince1970: 1_798_750_800) // 31/12/2026 18:00 em Brasília
 
-    private func linha(_ funcao: String = "garçom", dentro: Int = 17800, fora: Int = 25200, limite: Int = 7,
+    private func umaLinha(_ funcao: String = "garçom", dentro: Int = 17800, fora: Int = 25200, limite: Int = 7,
                        validoAte: String = "2027-04-30", funcaoID: UUID = UUID()) -> ValorParaComparar? {
         ValorParaComparar(funcaoID: funcaoID, titulo: "Para comparar: \(funcao) em serviço de bufê no DF",
                           noEstabelecimentoCentavos: dentro, foraCentavos: fora, horasLimite: limite, fonte: Self.fonte,
                           validoAte: validoAte)
     }
 
-    private func texto(_ linha: ValorParaComparar, minutos: Int) -> TextoParaComparar? {
+    private func umTexto(_ linha: ValorParaComparar, minutos: Int) -> TextoParaComparar? {
         TextoParaComparar(linha, inicio: Self.dezoito, fim: Self.dezoito.addingTimeInterval(Double(minutos) * 60))
     }
 
@@ -31,8 +31,8 @@ struct ParaCompararTests {
         ("cozinheiro de festa", 22000, 30500, "220", "305"), ("maître", 26500, 37500, "265", "375"),
     ])
     func blocos(funcao: String, dentro: Int, fora: Int, noLocal: String, foraDele: String) throws {
-        let linha = try #require(linha(funcao, dentro: dentro, fora: fora))
-        let texto = try #require(texto(linha, minutos: 5 * 60))
+        let linha = try #require(umaLinha(funcao, dentro: dentro, fora: fora))
+        let texto = try #require(umTexto(linha, minutos: 5 * 60))
         #expect(texto.titulo == "Para comparar: \(funcao) em serviço de bufê no DF")
         #expect(texto.valores == "R$\u{00A0}\(noLocal) no próprio estabelecimento ou R$\u{00A0}\(foraDele) fora dele, por até 7 horas, antes dos descontos.")
         #expect(texto.paragrafo == Self.paragrafo)
@@ -43,13 +43,13 @@ struct ParaCompararTests {
 
     @Test("A linha do turno longo só passa do limite, sempre por extenso")
     func turnoLongo() throws {
-        let linha = try #require(linha())
-        #expect(try #require(texto(linha, minutos: 7 * 60)).turnoLongo == nil)
+        let linha = try #require(umaLinha())
+        #expect(try #require(umTexto(linha, minutos: 7 * 60)).turnoLongo == nil)
         for (minutos, duracao) in [(421, "7 horas e 1 minuto"), (450, "7 horas e 30 minutos"), (540, "9 horas"),
                                    (735, "12 horas e 15 minutos")] {
-            #expect(try #require(texto(linha, minutos: minutos)).turnoLongo == "Seu turno tem \(duracao). A tabela vale para até 7.")
+            #expect(try #require(umTexto(linha, minutos: minutos)).turnoLongo == "Seu turno tem \(duracao). A tabela vale para até 7.")
         }
-        #expect(texto(linha, minutos: 0) == nil, "sem turno válido não há bloco")
+        #expect(umTexto(linha, minutos: 0) == nil, "sem turno válido não há bloco")
     }
 
     @Test("Dinheiro sem centavos quando é redondo, com milhar")
@@ -62,7 +62,7 @@ struct ParaCompararTests {
 
     @Test("Vale o dia 30/04/2027 inteiro em Brasília e some na virada")
     func validade() throws {
-        let linha = try #require(linha())
+        let linha = try #require(umaLinha())
         let formato = ISO8601DateFormatter()
         #expect(linha.vale(em: try #require(formato.date(from: "2027-04-30T23:59:00-03:00"))))
         #expect(!linha.vale(em: try #require(formato.date(from: "2027-05-01T00:00:00-03:00"))))
@@ -70,14 +70,14 @@ struct ParaCompararTests {
 
     @Test("Linha incompleta não vira bloco")
     func incompleta() {
-        #expect(linha(dentro: 0) == nil)
-        #expect(linha(fora: -1) == nil)
-        #expect(linha(limite: 0) == nil)
-        #expect(linha(limite: 24) != nil)
-        #expect(linha(limite: 25) == nil)
-        #expect(linha(limite: .max) == nil, "um limite enorme estouraria a conta em minutos")
-        #expect(linha(validoAte: "2027-02-30") == nil)
-        #expect(linha(validoAte: "") == nil)
+        #expect(umaLinha(dentro: 0) == nil)
+        #expect(umaLinha(fora: -1) == nil)
+        #expect(umaLinha(limite: 0) == nil)
+        #expect(umaLinha(limite: 24) != nil)
+        #expect(umaLinha(limite: 25) == nil)
+        #expect(umaLinha(limite: .max) == nil, "um limite enorme estouraria a conta em minutos")
+        #expect(umaLinha(validoAte: "2027-02-30") == nil)
+        #expect(umaLinha(validoAte: "") == nil)
         #expect(ValorParaComparar(funcaoID: UUID(), titulo: "  ", noEstabelecimentoCentavos: 1, foraCentavos: 1, horasLimite: 7,
                                   fonte: Self.fonte, validoAte: "2027-04-30") == nil)
         #expect(ValorParaComparar(funcaoID: UUID(), titulo: "Título", noEstabelecimentoCentavos: 1, foraCentavos: 1,
@@ -122,8 +122,8 @@ struct ParaCompararTests {
 
     @Test("Voltar antes de a leitura cancelada terminar lê de novo, e a antiga não escreve por cima")
     func voltaAntesDoFimDaCancelada() async throws {
-        let nova = try #require(linha())
-        let antiga = try #require(linha("copeiro"))
+        let nova = try #require(umaLinha())
+        let antiga = try #require(umaLinha("copeiro"))
         let porta = Porta()
         let pedidos = OSAllocatedUnfairLock(initialState: 0)
         let leitura = LeituraParaComparar {
@@ -145,7 +145,7 @@ struct ParaCompararTests {
 
     @Test("Cancelamento entregue como erro da API não conta como leitura feita")
     func cancelamentoComoErroDaApi() async throws {
-        let linha = try #require(linha())
+        let linha = try #require(umaLinha())
         // Quem chega primeiro ao grupo do prazo é o escalonador; a repetição garante que o erro da API chegue em alguma.
         for _ in 0..<50 {
             let tarefa = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
