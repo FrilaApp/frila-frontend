@@ -416,7 +416,8 @@ func conferirRodapeSoltoAoEscrever(campo: XCUIElement, botao: XCUIElement, em ap
     for _ in 0..<24 where teclado.exists && !alcancavel() {
         // Botão abaixo do teclado (ou ainda fora da árvore): sobe o conteúdo; acima da tela: desce.
         let desce = botao.exists && botao.frame.maxY < teclado.frame.minY / 2
-        let inicio = margem.withOffset(CGVector(dx: 20, dy: desce ? 220 : teclado.frame.minY - 90))
+        // Partir bem acima do teclado: a faixa da barra do "OK" engole o gesto e a rolagem não anda.
+        let inicio = margem.withOffset(CGVector(dx: 20, dy: desce ? 220 : teclado.frame.minY - 130))
         inicio.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 20, dy: desce ? 330 : 170)),
                      withVelocity: .slow, thenHoldForDuration: 0.2)
     }
