@@ -798,7 +798,7 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             buscaEncerrada = buscaEncerrada,
             estabelecimentoId = estabelecimentoId,
             buscarVagaNoPainel = estabelecimentoId?.let { casaId ->
-                { vagas.painelEstabelecimento(casaId, de = null, ate = null).getOrNull()?.vagas?.firstOrNull { it.vaga.id == vagaId } }
+                { relerVagaNoPainel(vagas, casaId, vagaId) }
             },
         )
     }
