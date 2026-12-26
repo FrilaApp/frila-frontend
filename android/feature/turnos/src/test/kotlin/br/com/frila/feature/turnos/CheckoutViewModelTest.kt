@@ -16,6 +16,7 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -267,5 +268,53 @@ class CheckoutViewModelTest {
 
         assertEquals(1, rede.caminhos.size)
         assertEquals(StatusCheckout.FEITO, vm.estado.value.checkout)
+    }
+
+    @Test
+    fun `quando provedor de localizacao lanca excecao no checkout volta a estado recuperavel sem enviar antes do consentimento`() = runBlocking {
+        val rede = Rede { HttpStatusCode.OK to registroJson }
+        var tentativa = 0
+        val provedorQueLanca = mockk<ProvedorDeLocalizacao>().also {
+            every { it.temPermissaoDeLocalizacao() } returns true
+            every { it.isGpsAtivado() } returns true
+            coEvery { it.lerParaCheckin() } answers {
+                tentativa++
+                if (tentativa == 1) throw IllegalStateException("falha no provedor de localização")
+                else LeituraDeLocalizacao(aUns111Metros, precisaoMetros = 10f, simulada = false)
+            }
+        }
+        val vm = viewModel(rede, provedorQueLanca)
+
+        vm.fazerCheckout().join()
+
+        assertTrue(rede.corpos.isEmpty(), "não deve enviar check-out sem consentimento quando a leitura falha")
+        assertEquals(StatusCheckout.OCIOSO, vm.estado.value.checkout)
+        assertEquals(DialogoDefensivoLocalizacao.SEM_SINAL, vm.estado.value.dialogoDefensivoCheckout)
+
+        // Estado recuperável: nova tentativa com GPS respondendo envia normalmente com distância.
+        vm.fazerCheckout().join()
+
+        assertEquals(1, rede.corpos.size)
+        assertEquals("111", rede.corpos.single()["distancia_m"]!!.jsonPrimitive.content)
+        assertEquals(StatusCheckout.FEITO, vm.estado.value.checkout)
+        assertNull(vm.estado.value.dialogoDefensivoCheckout)
+    }
+
+    @Test
+    fun `quando consulta de localizacao no checkout e cancelada preserva CancellationException`() = runBlocking {
+        val rede = Rede { HttpStatusCode.OK to registroJson }
+        val provedorCancelado = mockk<ProvedorDeLocalizacao>().also {
+            every { it.temPermissaoDeLocalizacao() } returns true
+            every { it.isGpsAtivado() } returns true
+            coEvery { it.lerParaCheckin() } throws CancellationException("consulta cancelada")
+        }
+        val vm = viewModel(rede, provedorCancelado)
+
+        val job = vm.fazerCheckout()
+        job.join()
+
+        assertTrue(job.isCancelled, "CancellationException deve ser preservada")
+        assertTrue(rede.corpos.isEmpty())
+        assertNull(vm.estado.value.dialogoDefensivoCheckout)
     }
 }

@@ -173,19 +173,25 @@ class CheckinViewModel(
         val toque = instanteAtual()
         return escopoDeTrabalho.launch {
             if (coordenadaDaVaga != null) {
-                if (!provedorDeLocalizacao.temPermissaoDeLocalizacao()) {
-                    _estado.update {
-                        it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.PERMISSAO_NEGADA)
+                val leitura = try {
+                    if (!provedorDeLocalizacao.temPermissaoDeLocalizacao()) {
+                        _estado.update {
+                            it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.PERMISSAO_NEGADA)
+                        }
+                        return@launch
                     }
-                    return@launch
-                }
-                if (!provedorDeLocalizacao.isGpsAtivado()) {
-                    _estado.update {
-                        it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.GPS_DESLIGADO)
+                    if (!provedorDeLocalizacao.isGpsAtivado()) {
+                        _estado.update {
+                            it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.GPS_DESLIGADO)
+                        }
+                        return@launch
                     }
-                    return@launch
+                    provedorDeLocalizacao.lerParaCheckin()
+                } catch (erro: CancellationException) {
+                    throw erro
+                } catch (_: Exception) {
+                    null
                 }
-                val leitura = provedorDeLocalizacao.lerParaCheckin()
                 if (leitura == null) {
                     _estado.update {
                         it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.SEM_SINAL)
