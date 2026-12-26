@@ -1,6 +1,6 @@
 import { semDadoDeSaude } from "./sem-dado-de-saude";
 import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
-import { SEM_ENDERECO_OU_RESPONSAVEL } from "./vaga-sem-endereco";
+import { CASA_SEM_ENDERECO, SEM_ENDERECO_OU_RESPONSAVEL } from "./vaga-sem-endereco";
 
 /** Textos do lado do contratante (fase 2C). Entra no catálogo único por `textos.contratante`. */
 export const contratante = {
@@ -139,7 +139,7 @@ export const contratante = {
       horarioInvalido: "O turno precisa ser no futuro, e o fim depois do início.",
       diaAlemDoLimite: "Escolha uma data em até 60 dias.",
       selecaoSemAntecedencia: "O modo seleção precisa de mais de 24 horas até o início. Use urgência ou mude o dia.",
-      cadastroDaCasa: "O endereço da casa não pôde ser usado. Confira o cadastro da casa no app.",
+      cadastroDaCasa: CASA_SEM_ENDERECO,
       perfilIncompativel: "Só quem contrata pode publicar vagas.",
       semPermissao: "Você não pode publicar vagas por esta casa.",
       contaSuspensa: "A sua conta está suspensa e não pode publicar vagas.",
@@ -233,7 +233,7 @@ export const contratante = {
       valor_recusado: "O valor desta vaga não é mais aceito. Publique uma vaga nova com outro valor.",
       posicoes_recusadas: "A quantidade de lugares desta vaga não é mais aceita. Publique uma vaga nova.",
       funcao_recusada: "A função desta vaga não pode mais ser usada. Publique uma vaga nova.",
-      cadastro_da_casa: "O endereço da casa não pôde ser usado. Confira o cadastro da casa no app.",
+      cadastro_da_casa: CASA_SEM_ENDERECO,
       sem_endereco_ou_responsavel: SEM_ENDERECO_OU_RESPONSAVEL,
       dado_recusado: "Algum dado desta vaga não é mais aceito. Publique uma vaga nova.",
       ja_republicada: "Estes lugares já foram republicados.",

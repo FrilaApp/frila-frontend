@@ -3,6 +3,7 @@ import { Form, Link, redirect, useNavigation, useSearchParams } from "react-rout
 
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
+import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -342,6 +343,7 @@ function Recusa({ actionData, onde, casaId }: { actionData: Retorno | undefined;
           {PUBLICAR_VAGA_NOVA}
         </Link>
       ) : null}
+      {certa.erro === ta.erros.cadastro_da_casa ? <EscreverAoSuporte /> : null}
     </ErroGeral>
   ) : null;
 }

@@ -160,4 +160,19 @@ describe("vaga da casa: republicar (limite de 60 dias)", () => {
     expect(html).toContain('max="2027-02-23"');
     expect(html).toContain("Escolha uma data em até 60 dias.");
   });
+
+  it("a cópia recusada por casa sem endereço leva ao suporte", async () => {
+    api.GET.mockImplementation(async (caminho: string) => {
+      if (caminho === "/rpc/meus_estabelecimentos") return ok([{ id: CASA, nome: "Bar Sintético", papel: "administrador" }]);
+      if (caminho === "/rpc/painel_estabelecimento") return ok(painelCom("urgencia", "encerrada"));
+      if (caminho === "/rpc/vagas_chamadas_da_casa") return ok([]);
+      return recusa(500);
+    });
+    const dados = await loader(comVaga(argumentos(`/painel/vagas/${VAGA}?casa=${CASA}`)));
+    const actionData = { erro: textos.contratante.acoes.erros.cadastro_da_casa, onde: "repetir" as const, chave: CHAVE };
+    const Stub = createRoutesStub([{ path: `/painel/vagas/${VAGA}`, Component: () => createElement(VagaDaCasa, { loaderData: dados, actionData } as never) }]);
+    const html = renderToStaticMarkup(createElement(Stub, { initialEntries: [`/painel/vagas/${VAGA}?casa=${CASA}`] }));
+
+    expect(html).toContain('href="mailto:suporte@frilabr.com"');
+  });
 });
