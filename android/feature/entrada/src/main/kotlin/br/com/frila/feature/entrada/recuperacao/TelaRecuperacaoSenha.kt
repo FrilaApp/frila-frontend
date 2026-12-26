@@ -33,6 +33,7 @@ import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.feature.entrada.SugestoesDeDominioDeEmail
 
 private const val ERRO_EMAIL_INVALIDO = "Informe um e-mail válido."
 
@@ -121,6 +122,11 @@ fun TelaRecuperacaoSenha(
                         contentType = ContentType.EmailAddress
                         if (erroEmail != null) liveRegion = LiveRegionMode.Assertive
                     },
+                )
+                SugestoesDeDominioDeEmail(
+                    email = estado.email,
+                    aoEscolher = viewModel::aoMudarEmail,
+                    habilitado = !estado.carregando,
                 )
             }
 

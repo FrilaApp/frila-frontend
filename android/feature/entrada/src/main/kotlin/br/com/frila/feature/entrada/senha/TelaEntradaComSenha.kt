@@ -46,6 +46,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.rede.ProvedorSocial
+import br.com.frila.feature.entrada.SugestoesDeDominioDeEmail
 import br.com.frila.feature.entrada.entrada.IlustracaoDeBoasVindas
 import br.com.frila.feature.entrada.fraseComLinksLegais
 
@@ -200,6 +201,12 @@ fun TelaEntradaComSenha(
                         contentType = ContentType.Username
                         if (erroEmail != null) liveRegion = LiveRegionMode.Assertive
                     },
+                )
+
+                SugestoesDeDominioDeEmail(
+                    email = estado.email,
+                    aoEscolher = viewModel::aoMudarEmail,
+                    habilitado = !estado.carregando,
                 )
 
                 if (estado.loginDocumentoAtivo) {
