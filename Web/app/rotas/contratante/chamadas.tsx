@@ -12,6 +12,7 @@ import { formatarPeriodo, formatarValor } from "../../servidor/profissional/form
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { textos } from "../../textos/pt-BR";
+import { PUBLICAR_VAGA_NOVA } from "../../textos/vaga-sem-endereco";
 import type { Route } from "./+types/chamadas";
 import { enviandoEste, preencher } from "./comum";
 
@@ -121,6 +122,11 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
       {certa ? (
         <ErroGeral focar={certa}>
           {t.erros[certa.falha]}
+          {certa.falha === "sem_endereco_ou_responsavel" ? (
+            <Link to={`/painel/publicar?casa=${casa.id}`} className={classeDoLink}>
+              {PUBLICAR_VAGA_NOVA}
+            </Link>
+          ) : null}
         </ErroGeral>
       ) : null}
       {loaderData.estado === "indisponivel" ? <p role="alert">{t.erros.carregar}</p> : null}

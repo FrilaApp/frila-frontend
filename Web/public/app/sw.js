@@ -58,6 +58,16 @@ function destinoDoAviso(dados) {
   return `/app/aviso?tipo=${dados.tipo}${ids.join("")}`;
 }
 
+/**
+ * Um aviso por assunto, para quem volta não achar vinte iguais: os de vaga do mesmo tipo se juntam; turno e chamada, que
+ * pedem resposta, têm um por item.
+ */
+function assuntoDoAviso(dados) {
+  const tipo = typeof dados.tipo === "string" && TIPO.test(dados.tipo) ? dados.tipo : "frila";
+  const item = [dados.turno_id, dados.chamada_id].find((id) => typeof id === "string" && UUID.test(id));
+  return item ? `${tipo}:${item}` : tipo;
+}
+
 async function textoNeutro() {
   try {
     const resposta = await caches.match(TEXTO_NEUTRO);
@@ -85,6 +95,9 @@ self.addEventListener("push", (evento) => {
         icon: "/app/icone-192.png",
         lang: "pt-BR",
         data: { destino: destinoDoAviso(dados) },
+        // `renotify`: juntar não é calar; a chegada continua avisando.
+        tag: assuntoDoAviso(dados),
+        renotify: true,
       });
     })(),
   );
