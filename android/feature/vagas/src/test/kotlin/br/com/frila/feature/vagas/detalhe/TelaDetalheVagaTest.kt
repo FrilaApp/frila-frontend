@@ -1330,4 +1330,35 @@ class TelaDetalheVagaTest {
         assertEquals(0, compose.onAllNodesWithText("Que pena", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
+
+    @Test
+    fun `reabrir vaga de selecao com candidatura pendente mostra Aguardando resposta e botao Candidatura enviada desabilitado (x74fh4Pv)`() {
+        val vm = DetalheVagaViewModel(
+            vaga = criarVaga(modo = "selecao"),
+            servicoVagas = ServicoVagas(
+                ClienteSupabase(
+                    "https://frila.supabase.co",
+                    "chave-teste",
+                    engine = MockEngine { respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json")) },
+                ),
+            ),
+            escopo = CoroutineScope(Dispatchers.Main),
+            buscarTurnoConfirmado = { null },
+            buscarCandidaturaPendente = { "cand-pendente-ui" },
+        )
+
+        compose.setContent {
+            FrilaTheme {
+                TelaDetalheVaga(viewModel = vm)
+            }
+        }
+
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(TextosDaFaixaDoModo.AGUARDANDO_RESPOSTA).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithText(TextosDaFaixaDoModo.AGUARDANDO_RESPOSTA).assertIsDisplayed()
+        compose.onNodeWithText(TextosDaFaixaDoModo.VOCE_SE_CANDIDATOU).assertIsDisplayed()
+        compose.onNodeWithText("Candidatura enviada").assertIsDisplayed().assertIsNotEnabled()
+    }
 }

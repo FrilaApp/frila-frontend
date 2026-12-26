@@ -16,6 +16,8 @@ data class EstadoDetalheVaga(
     val situacaoTurno: SituacaoTurnoDaVaga = SituacaoTurnoDaVaga.NAO,
     /** Id do turno confirmado desta conta na vaga, quando [situacaoTurno] == [SituacaoTurnoDaVaga.SIM]. */
     val turnoConfirmadoId: String? = null,
+    /** x74fh4Pv: id da candidatura pendente desta conta nesta vaga de seleção, quando encontrada ao reabrir ou após envio. */
+    val candidaturaPendenteId: String? = null,
     val mensagem: String? = null,
     /** O detalhe lido do servidor (`detalhe_vaga`), quando a vaga foi aberta pelo id; nulo quando veio da lista. */
     val detalhe: VagaDto? = null,

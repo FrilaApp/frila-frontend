@@ -1503,4 +1503,117 @@ class DetalheVagaViewModelTest {
             soltarLeitura1.complete(null)
         }
     }
+
+    // ---- x74fh4Pv: candidatura pendente ao reabrir vaga de seleção ----
+
+    @Test
+    fun `reabrir vaga de selecao com candidatura pendente marca PENDENTE, guarda o id e nao envia de novo (x74fh4Pv)`() = runBlocking {
+        var chamadasCandidatar = 0
+        val servico = ServicoVagas(
+            ClienteSupabase(
+                "https://frila.supabase.co",
+                "chave-teste",
+                engine = MockEngine { req ->
+                    if (req.url.encodedPath.endsWith("/candidatar")) {
+                        chamadasCandidatar++
+                        respond("""{"estado":"pendente","candidatura_id":"cand-nova"}""", HttpStatusCode.OK, cabecalhoJson)
+                    } else {
+                        respond(vagaJson("publicada", 1), HttpStatusCode.OK, cabecalhoJson)
+                    }
+                },
+            ),
+        )
+        val vm = DetalheVagaViewModel(
+            vagaDe("selecao"),
+            servico,
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { null },
+            buscarCandidaturaPendente = { "cand-pendente-1" },
+        )
+
+        esperarALeitura(vm) { it.statusCandidatura == StatusCandidatura.PENDENTE }
+
+        assertEquals("cand-pendente-1", vm.estado.value.candidaturaPendenteId)
+        assertEquals(false, vm.estado.value.indisponivel)
+
+        vm.candidatar().join()
+        assertEquals(0, chamadasCandidatar, "já com candidatura pendente não envia POST /candidatar de novo")
+    }
+
+    @Test
+    fun `vaga de urgencia nao consulta candidatura pendente (x74fh4Pv)`() = runBlocking {
+        var consultouPendente = 0
+        val vm = DetalheVagaViewModel(
+            vagaDe("urgencia"),
+            servicoComDetalhe(vagaJson("publicada", 1)),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { null },
+            buscarCandidaturaPendente = {
+                consultouPendente++
+                "cand-nao-usada"
+            },
+        )
+
+        esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+        kotlinx.coroutines.delay(50)
+
+        assertEquals(0, consultouPendente)
+        assertEquals(StatusCandidatura.NENHUMA, vm.estado.value.statusCandidatura)
+        assertNull(vm.estado.value.candidaturaPendenteId)
+    }
+
+    @Test
+    fun `turno confirmado vence sobre candidatura pendente ao reabrir (x74fh4Pv)`() = runBlocking {
+        val liberarPendente = kotlinx.coroutines.CompletableDeferred<String?>()
+        val vm = DetalheVagaViewModel(
+            vagaDe("selecao"),
+            servicoComDetalhe(vagaJson("publicada", 1)),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { "turno-confirmado-1" },
+            buscarCandidaturaPendente = { liberarPendente.await() },
+        )
+        try {
+            esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.SIM }
+            liberarPendente.complete("cand-antiga")
+            kotlinx.coroutines.delay(50)
+
+            assertEquals(SituacaoTurnoDaVaga.SIM, vm.estado.value.situacaoTurno)
+            assertEquals("turno-confirmado-1", vm.estado.value.turnoConfirmadoId)
+            assertEquals(StatusCandidatura.NENHUMA, vm.estado.value.statusCandidatura)
+            assertNull(vm.estado.value.candidaturaPendenteId)
+        } finally {
+            liberarPendente.complete(null)
+        }
+    }
+
+    @Test
+    fun `falha ao consultar candidatura pendente deixa botao utilizavel e relerSeFaltou tenta de novo (x74fh4Pv)`() = runBlocking {
+        var tentativa = 0
+        val vm = DetalheVagaViewModel(
+            vagaDe("selecao"),
+            servicoComDetalhe(vagaJson("publicada", 1)),
+            detalhe = vagaDoServidor(),
+            escopo = CoroutineScope(Dispatchers.Default),
+            buscarTurnoConfirmado = { null },
+            buscarCandidaturaPendente = {
+                tentativa++
+                if (tentativa == 1) throw java.io.IOException("sem rede")
+                else "cand-recuperada"
+            },
+        )
+
+        esperarALeitura(vm) { it.situacaoTurno == SituacaoTurnoDaVaga.NAO }
+        kotlinx.coroutines.delay(50)
+        assertEquals(1, tentativa)
+        assertEquals(StatusCandidatura.NENHUMA, vm.estado.value.statusCandidatura)
+
+        vm.relerSeFaltou()
+        esperarALeitura(vm) { it.statusCandidatura == StatusCandidatura.PENDENTE }
+
+        assertEquals(2, tentativa)
+        assertEquals("cand-recuperada", vm.estado.value.candidaturaPendenteId)
+    }
 }
