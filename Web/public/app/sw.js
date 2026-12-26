@@ -59,13 +59,14 @@ function destinoDoAviso(dados) {
 }
 
 /**
- * Um aviso por assunto, para quem volta não achar vinte iguais: os de vaga do mesmo tipo se juntam; turno e chamada, que
- * pedem resposta, têm um por item.
+ * A marca que junta avisos: um novo com a mesma marca esconde o anterior. Só os de vaga nova se juntam pelo tipo. Os outros
+ * são um por item; sem saber o item, cada chegada tem a sua, porque esconder um é pior que mostrar dois.
  */
 function assuntoDoAviso(dados) {
-  const tipo = typeof dados.tipo === "string" && TIPO.test(dados.tipo) ? dados.tipo : "frila";
-  const item = [dados.turno_id, dados.chamada_id].find((id) => typeof id === "string" && UUID.test(id));
-  return item ? `${tipo}:${item}` : tipo;
+  const tipo = typeof dados.tipo === "string" && TIPO.test(dados.tipo) ? dados.tipo : null;
+  if (tipo === "vaga" || tipo === "vagas_agrupadas") return tipo;
+  const item = [dados.turno_id, dados.chamada_id, dados.posicao_id].find((id) => typeof id === "string" && UUID.test(id));
+  return tipo && item ? `${tipo}:${item}` : crypto.randomUUID();
 }
 
 async function textoNeutro() {

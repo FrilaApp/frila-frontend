@@ -271,18 +271,35 @@ describe("service worker: avisos do mesmo assunto se juntam", () => {
     return mostrada.tag;
   };
 
-  it("vagas diferentes do mesmo tipo dividem um aviso só", async () => {
-    expect(await assunto({ tipo: "vaga", vaga_id: ID })).toBe(await assunto({ tipo: "vaga", vaga_id: OUTRO }));
-    expect(await assunto({ tipo: "vaga", vaga_id: ID })).not.toBe(await assunto({ tipo: "candidatura", vaga_id: ID }));
+  it.each(["vaga", "vagas_agrupadas"])("os avisos de %s se juntam, mesmo de vagas diferentes", async (tipo) => {
+    expect(await assunto({ tipo, vaga_id: ID })).toBe(await assunto({ tipo, vaga_id: OUTRO }));
+    expect(await assunto({ tipo, vaga_id: ID })).not.toBe(await assunto({ tipo: "candidatura", vaga_id: ID }));
   });
 
-  it.each(["turno_id", "chamada_id"])("com %s, cada item tem o seu, e o mesmo item se repete no mesmo", async (chave) => {
+  it.each(["turno_id", "chamada_id", "posicao_id"])("com %s, cada item tem o seu, e o mesmo item se repete no mesmo", async (chave) => {
     const primeiro = await assunto({ tipo: "lembrete", [chave]: ID });
     expect(await assunto({ tipo: "lembrete", [chave]: OUTRO })).not.toBe(primeiro);
     expect(await assunto({ tipo: "lembrete", [chave]: ID })).toBe(primeiro);
   });
 
-  it("push sem tipo, ou com dado torto, ainda tem um assunto", async () => {
-    expect(await assunto({})).toBe(await assunto({ tipo: "../x", turno_id: "lixo" }));
+  // Esconder um aviso é pior que mostrar dois: sem saber de que item é, cada chegada tem o seu.
+  it("dois cancelamentos de vagas diferentes não se escondem", async () => {
+    const primeiro = await assunto({ tipo: "cancelamento", posicao_id: ID, vaga_id: ID });
+    expect(await assunto({ tipo: "cancelamento", posicao_id: OUTRO, vaga_id: OUTRO })).not.toBe(primeiro);
+  });
+
+  it("duas chamadas antigas, só com a vaga, não se escondem", async () => {
+    const primeira = await assunto({ tipo: "chamada", vaga_id: ID });
+    expect(await assunto({ tipo: "chamada", vaga_id: OUTRO })).not.toBe(primeira);
+  });
+
+  it("tipo desconhecido não agrupa", async () => {
+    const primeiro = await assunto({ tipo: "novidade_que_a_web_nao_conhece" });
+    expect(await assunto({ tipo: "novidade_que_a_web_nao_conhece" })).not.toBe(primeiro);
+  });
+
+  it("push sem tipo, ou com dado torto, também não agrupa", async () => {
+    expect(await assunto({})).not.toBe(await assunto({}));
+    expect(await assunto({ tipo: "../x", turno_id: ID })).not.toBe(await assunto({ tipo: "../x", turno_id: ID }));
   });
 });
