@@ -260,7 +260,7 @@ export function PassoCodigoOtp({
         </label>
         {mostrarLembrarDispositivo ? (
           <label className="flex min-h-11 items-center gap-3 text-sm">
-            <input type="checkbox" name="lembrar_dispositivo" value="sim" className="size-5 shrink-0" />
+            <input type="checkbox" name="lembrar_dispositivo" value="sim" className="checkbox-lembrar-dispositivo size-5 shrink-0" />
             <span>{textoLembrarDispositivo}</span>
           </label>
         ) : null}

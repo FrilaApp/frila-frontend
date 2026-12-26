@@ -13,6 +13,7 @@
 :root {
   /* O par da marca */
   --cor-acao: #F46700;        /* Laranja Frila, a única cor de marca; no produto, só em ação */
+  --cor-acao-pressionada: #DD5C00; /* Contorno ativo: contraste no fundo claro. */
   --cor-sobre-acao: #FFFFFF;  /* texto e logo sobre o laranja (preferido); 3,09:1, só texto grande */
   --cor-tinta: #111111;       /* texto principal; sobre o laranja dá 6,10:1 */
 
