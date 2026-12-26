@@ -1,4 +1,4 @@
-/** A casa sem endereço não se conserta em tela nenhuma: a recusa diz o que falta e leva ao suporte. Dados sintéticos. */
+/** O cadastro da casa não se conserta em tela nenhuma: a recusa leva ao suporte. Dados sintéticos. */
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub } from "react-router";
@@ -22,9 +22,10 @@ function tela(Tela: unknown, actionData: unknown): string {
 const t = textos.contratante;
 const paraOSuporte = 'href="mailto:suporte@frilabr.com"';
 
-describe("casa sem endereço: o texto diz o que falta, sem mandar para o app", () => {
+describe("endereço da casa recusado: o texto leva ao suporte, sem mandar para o app", () => {
   it.each([t.publicar.erros.cadastroDaCasa, t.acoes.erros.cadastro_da_casa])("%s", (texto) => {
-    expect(texto).toMatch(/sem o endereço/);
+    // A mesma recusa vem por endereço, região ou ponto: a frase não afirma que o endereço falta.
+    expect(texto).not.toMatch(/sem o endereço|falta/);
     expect(texto).toMatch(/suporte/);
     expect(texto).not.toMatch(/no app/);
   });

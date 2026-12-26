@@ -161,7 +161,7 @@ describe("vaga da casa: republicar (limite de 60 dias)", () => {
     expect(html).toContain("Escolha uma data em até 60 dias.");
   });
 
-  it("a cópia recusada por casa sem endereço leva ao suporte", async () => {
+  it("a cópia recusada pelo endereço da casa leva ao suporte", async () => {
     api.GET.mockImplementation(async (caminho: string) => {
       if (caminho === "/rpc/meus_estabelecimentos") return ok([{ id: CASA, nome: "Bar Sintético", papel: "administrador" }]);
       if (caminho === "/rpc/painel_estabelecimento") return ok(painelCom("urgencia", "encerrada"));
