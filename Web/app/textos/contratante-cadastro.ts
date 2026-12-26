@@ -53,6 +53,9 @@ export const contratanteCadastro = {
     documento: "Informe um CNPJ (14 números) ou CPF (11 números).",
     tipo: "Escolha o tipo do estabelecimento.",
     endereco: "Informe o endereço.",
+    // Preenchido e recusado pelo servidor (filtro de texto): pedir para "informar" diria que o campo está vazio.
+    nomeNaoAceito: "Este nome não foi aceito. Confira o texto e escreva de outro jeito.",
+    enderecoNaoAceito: "Este endereço não foi aceito. Confira o texto e escreva de outro jeito.",
     regiao_administrativa: "Escolha a Região Administrativa na lista.",
     sem_ponto: "Marque o ponto: toque em \"Estou no endereço agora\" quando estiver na casa.",
     fora_do_brasil: "O ponto marcado está fora do Brasil. Marque de novo, no endereço da casa.",

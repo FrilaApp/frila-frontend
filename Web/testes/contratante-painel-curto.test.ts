@@ -58,6 +58,14 @@ it("200 vagas abertas: à vista, o número do grupo, as 10 primeiras e 'Ver mais
   expect(quais(html)).toEqual(Array.from({ length: 200 }, (_, i) => `publicada-${i + 1}`));
 });
 
+it("o link da função cobre o cartão inteiro, e é o único toque dele", async () => {
+  const html = await painel(vagas("publicada", 1, () => 2));
+  const cartao = html.match(/<li class="([^"]*)">(.*?)<\/li>/)!;
+  expect(cartao[1]).toContain("relative");
+  expect(cartao[2]!.match(/<a [^>]*class="[^"]*after:absolute after:inset-0[^"]*"/g)).toHaveLength(1);
+  expect(cartao[2]!.match(/<(a|button|summary|input)\b/g)).toEqual(["<a"]);
+});
+
 it("até 10 vagas no grupo: todas à vista, sem 'Ver mais'", async () => {
   const html = await painel(vagas("publicada", 10), vagas("preenchida", 3));
   expect(quais(aVista(html))).toHaveLength(13);
