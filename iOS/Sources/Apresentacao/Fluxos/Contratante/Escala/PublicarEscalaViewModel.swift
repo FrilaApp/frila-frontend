@@ -84,6 +84,8 @@ public final class PublicarEscalaViewModel {
     /// Sobe a cada tentativa de publicar que termina com uma mensagem geral, mesmo repetida: a tela rola até ela e move o
     /// foco de acessibilidade para ela (quem só aumenta a letra, em AX5, não a veria no alto da rolagem).
     public private(set) var avisosDaAcao = 0
+    /// A tabela do "Para comparar", uma leitura por abertura da tela; `nil` sem servidor (testes).
+    let paraComparar: LeituraParaComparar?
 
     private let carregar: @Sendable () async throws -> [Funcao]
     private let publicarAPI: @Sendable (PublicacaoEscala) async throws -> EscalaPublicada
@@ -98,6 +100,7 @@ public final class PublicarEscalaViewModel {
     ) {
         self.init(
             estabelecimento: estabelecimento, agora: agora, prazo: prazo,
+            paraComparar: LeituraParaComparar(api: api),
             carregar: { try await api.funcoes() },
             publicar: { try await api.publicarEscala($0) }
         )
@@ -109,10 +112,12 @@ public final class PublicarEscalaViewModel {
         agora: @escaping @Sendable () -> Date = Date.init,
         prazo: Duration = .seconds(20),
         novoID: @escaping @Sendable () -> UUID = UUID.init,
+        paraComparar: LeituraParaComparar? = nil,
         carregar: (@Sendable () async throws -> [Funcao])? = nil,
         publicar: @escaping @Sendable (PublicacaoEscala) async throws -> EscalaPublicada
     ) {
         self.estabelecimento = estabelecimento
+        self.paraComparar = paraComparar
         self.funcoes = funcoes
         self.agora = agora
         self.novoID = novoID

@@ -106,6 +106,7 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
 
     // Catálogo e vagas
     func funcoes() async throws -> [Funcao] { try await base.funcoes() }
+    func valoresParaComparar() async throws -> [ValorParaComparar] { try await base.valoresParaComparar() }
     func chamarProfissional(_ pedido: PedidoChamada) async throws -> Chamada { try await base.chamarProfissional(pedido) }
     func cancelarChamada(id: UUID) async throws -> Chamada { try await base.cancelarChamada(id: id) }
     func minhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> [ChamadaResumo] {

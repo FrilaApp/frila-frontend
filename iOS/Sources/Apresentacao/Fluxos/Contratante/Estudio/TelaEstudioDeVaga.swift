@@ -10,6 +10,8 @@ import SwiftUI
 struct TelaEstudioDeVaga: View {
     @State private var formulario: FormularioEstudioDeVaga
     @State private var catalogoPronto = false
+    /// A tabela do "Para comparar": fora do formulário de propósito, para nunca ir junto ao publicar.
+    @State private var paraComparar: LeituraParaComparar
     @Environment(\.colorScheme) private var colorScheme
     @Environment(PermissaoDePushModelo.self) private var permissaoDePush: PermissaoDePushModelo?
     private let api: any ApiCliente
@@ -26,6 +28,7 @@ struct TelaEstudioDeVaga: View {
         // "Publicar para todos" da busca vazia: abre com o serviço e o horário buscados; sem rascunho, igual a antes.
         vaga.preencher(com: rascunhoDaBusca)
         _formulario = State(initialValue: FormularioEstudioDeVaga(vaga: vaga))
+        _paraComparar = State(initialValue: LeituraParaComparar(api: api))
         self.api = api
         self.sair = sair
         self.aoPublicar = aoPublicar
@@ -46,6 +49,8 @@ struct TelaEstudioDeVaga: View {
         }
         .toolbar(aoCancelar != nil ? .hidden : .visible, for: .tabBar)
         .task { await carregar() }
+        // Em paralelo: a tela não espera pela tabela.
+        .task { await paraComparar.carregar() }
         // A fila avisa quando uma publicação guardada foi recusada pelo servidor.
         .onReceive(NotificationCenter.default.publisher(for: .filaDeAcoesAtualizada)) { _ in
             Task { await formulario.vaga.carregarRecusaDaFila() }
@@ -75,7 +80,14 @@ struct TelaEstudioDeVaga: View {
                 closeLabel: { vaga.textoAoFechar },
                 showsClose: aoCancelar != nil,
                 trailingToolbar: nil,
-                onDraftChange: { formulario.sincronizar($0) }
+                onDraftChange: { formulario.sincronizar($0) },
+                apoioDoValor: { rascunho in
+                    // O horário é o que a tela vai publicar; a função, a escolhida no catálogo.
+                    guard let linha = paraComparar.linha(da: vaga.funcaoID), let periodo = formulario.periodo(de: rascunho),
+                          let texto = TextoParaComparar(linha, inicio: periodo.inicio, fim: periodo.fim) else { return nil }
+                    return AnyView(BlocoParaCompararView(texto: texto, venceEm: linha.venceEm, estilo: .estudio(escuro: isDark))
+                        .id(linha.funcaoID))
+                }
             )
         )
     }
