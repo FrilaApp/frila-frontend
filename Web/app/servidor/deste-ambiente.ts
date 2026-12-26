@@ -90,8 +90,8 @@ export function fotoDesteAmbiente(sessao: SessaoAtual) {
 }
 
 /**
- * A área restrita (`/app/equipe`) existe? Só com `EQUIPE_AREA = "ligado"`, que não está no `wrangler.jsonc`: liga-se no
- * teste, quando o servidor existir. Sem a chave, o endereço é um "não encontrado" como qualquer outro.
+ * A área restrita (`/app/equipe`) existe? Só com `EQUIPE_AREA = "ligado"`, que no `wrangler.jsonc` está só no ambiente de
+ * teste. Sem a chave, o endereço é um "não encontrado" como qualquer outro.
  */
 export function areaDaEquipeLigada(): boolean {
   return (env as { EQUIPE_AREA?: string }).EQUIPE_AREA === "ligado";
