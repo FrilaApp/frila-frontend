@@ -34,6 +34,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.rede.DemonstracaoContas
+import br.com.frila.feature.entrada.SugestoesDeDominioDeEmail
 import br.com.frila.feature.entrada.fraseComLinksLegais
 
 /** Altura do rótulo "Frila" no topo da tela (a mesma do iOS). */
@@ -132,17 +133,24 @@ fun TelaEntrada(
                 }
             }
 
-            CampoDeTexto(
-                valor = estado.email,
-                aoMudar = viewModel::aoMudarEmail,
-                rotulo = "E-mail",
-                erro = erroDoCampo,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
-                // O erro aparece junto do campo: o leitor de tela o anuncia quando surge, como antes.
-                modifier = Modifier.semantics {
-                    if (erroDoCampo != null) liveRegion = LiveRegionMode.Assertive
-                },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                CampoDeTexto(
+                    valor = estado.email,
+                    aoMudar = viewModel::aoMudarEmail,
+                    rotulo = "E-mail",
+                    erro = erroDoCampo,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+                    // O erro aparece junto do campo: o leitor de tela o anuncia quando surge, como antes.
+                    modifier = Modifier.semantics {
+                        if (erroDoCampo != null) liveRegion = LiveRegionMode.Assertive
+                    },
+                )
+                SugestoesDeDominioDeEmail(
+                    email = estado.email,
+                    aoEscolher = viewModel::aoMudarEmail,
+                    habilitado = !estado.carregando,
+                )
+            }
 
             BotaoSecundario(
                 texto = "Entrar em modo demonstração",
