@@ -41,7 +41,7 @@ extension View {
         }
     }
 
-    /// Na rolagem: traz a linha escrita à vista, ao abrir o teclado e ao escrever no fim do texto.
+    /// Na rolagem: traz a linha escrita à vista, ao escrever no fim do texto e ao abrir o teclado num campo vazio.
     func frilaSegueAEscrita(_ rolagem: ScrollViewProxy, escrevendo: Bool, texto: String, alvo: some Hashable) -> some View {
         modifier(SegueAEscrita(rolagem: rolagem, escrevendo: escrevendo, texto: texto, alvo: alvo))
     }
@@ -52,8 +52,9 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
     let escrevendo: Bool
     let texto: String
     let alvo: Alvo
-    /// Uma vez por foco: em telefone grande o sistema repete o aviso de teclado aberto a cada arrasto, e sem isto a folha
-    /// puxaria de volta quem está rolando. E só até a primeira tecla: o aviso pode chegar atrasado, já no meio do texto.
+    /// Só em campo vazio, onde o cursor está no fim com certeza: num texto longo a pessoa toca no meio, e puxar para o fim
+    /// (na hora ou na tecla seguinte) tira de vista o que ela escreve. Uma vez por foco, e só até a primeira tecla: o
+    /// aviso de teclado aberto se repete em arrasto e pode chegar atrasado.
     @State private var ajustarAoAbrirOTeclado = false
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
 
@@ -64,7 +65,7 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
                 ajustarAoAbrirOTeclado = false
                 mostrar()
             }
-            .onChange(of: escrevendo) { ajustarAoAbrirOTeclado = escrevendo }
+            .onChange(of: escrevendo) { ajustarAoAbrirOTeclado = escrevendo && texto.isEmpty }
             .onChange(of: EscritaNaFolha(escrevendo: escrevendo, campo: alvo, texto: texto)) { antes, depois in
                 if EscritaNaFolha.digitou(de: antes, para: depois) { ajustarAoAbrirOTeclado = false }
                 if EscritaNaFolha.digitouNoFim(de: antes, para: depois) { mostrar() }
