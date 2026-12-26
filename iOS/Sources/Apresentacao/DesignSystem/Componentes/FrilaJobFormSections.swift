@@ -782,6 +782,8 @@ struct FrilaJobFormValorSection: View {
     var showsMissing: Bool = false
     /// O "OK" do teclado do valor: o Estúdio mantém a pessoa nesta página.
     var aoConfirmarValor: (() -> Void)? = nil
+    /// Texto de apoio do valor por turno, depois do campo e do aviso.
+    var apoioDoValor: AnyView? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -833,6 +835,11 @@ struct FrilaJobFormValorSection: View {
             // O Estúdio só trata o teclado de campo registrado: sem isto o rodapé subia junto e cobria o campo e o
             // aviso. O registro abraça os dois, para os dois ficarem à vista.
             .frilaFormField(id: "job_form_value", isFocused: valorEmEdicao, onDismiss: { valorEmEdicao = false })
+
+            // Fora do registro do campo: com o teclado aberto, quem fica à vista é o campo e o aviso.
+            if isPerShift, let apoioDoValor {
+                apoioDoValor
+            }
 
             positionsStepper
 

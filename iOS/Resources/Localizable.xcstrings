@@ -1,6 +1,105 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "%@ no próprio estabelecimento ou %@ fora dele, por até %lld horas, antes dos descontos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ no próprio estabelecimento ou %2$@ fora dele, por até %3$lld horas, antes dos descontos."
+          }
+        }
+      }
+    },
+    "A tabela é da convenção coletiva 2026/2028 e vale para empregados. Não é piso nem preço para autônomo. Você e o profissional combinam o valor.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A tabela é da convenção coletiva 2026/2028 e vale para empregados. Não é piso nem preço para autônomo. Você e o profissional combinam o valor."
+          }
+        }
+      }
+    },
+    "Seu turno tem %@. A tabela vale para até %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu turno tem %1$@. A tabela vale para até %2$lld."
+          }
+        }
+      }
+    },
+    "Ver a fonte": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver a fonte"
+          }
+        }
+      }
+    },
+    "1 hora": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 hora"
+          }
+        }
+      }
+    },
+    "%lld horas": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld horas"
+          }
+        }
+      }
+    },
+    "1 minuto": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 minuto"
+          }
+        }
+      }
+    },
+    "%lld minutos": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld minutos"
+          }
+        }
+      }
+    },
+    " e ": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " e "
+          }
+        }
+      }
+    },
     "Este texto não pode ser publicado. Se tiver telefone, e-mail, link ou Pix, tire e tente de novo. Se você acha que é um engano, escreva para suporte@frilabr.com, e uma pessoa da equipe confere.": {
       "extractionState": "manual",
       "localizations": {

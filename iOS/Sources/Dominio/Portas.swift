@@ -570,6 +570,8 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     func sairDaEquipe(estabelecimentoID: UUID) async throws
 
     // Catálogo e vagas
+    /// A tabela da convenção para o texto "Para comparar" (contrato 0.2.142). Sem parâmetro: nem a função nem o valor saem daqui.
+    func valoresParaComparar() async throws -> [ValorParaComparar]
     func funcoes() async throws -> [Funcao]
     func resolverServico(termo: String) async throws -> [Funcao]
     func regioesAdministrativas() async throws -> [RegiaoAdministrativa]
@@ -740,6 +742,9 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 }
 
 public extension ApiCliente {
+    /// Quem não tem a tabela não tem o que mostrar.
+    func valoresParaComparar() async throws -> [ValorParaComparar] { [] }
+
     func informarDocumento(_ documento: String) async throws -> Conta {
         throw ErroDaApi(codigo: .respostaInvalida)
     }

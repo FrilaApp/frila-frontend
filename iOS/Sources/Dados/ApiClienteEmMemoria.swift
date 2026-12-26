@@ -484,6 +484,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         sessaoAtivaInicial: Bool = false,
         erroSimuladoRepublicarPosicoesRestantes: ErroDaApi? = nil,
         simularFalhaTransitoriaRepublicar: Bool = false,
+        paraCompararLigado: Bool = false,
         chamadaDiretaDesligada: Bool = false,
         atrasoDaResposta: Duration? = nil
     ) {
@@ -511,7 +512,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
                     chamadaDireta: !chamadaDiretaDesligada && (cenario.deChamada || cenario.deProfissionalChamado),
                     perfilRico: perfilRicoHabilitado,
                     checkinPorCodigo: cenario.checkinPorCodigoLigado,
-                    buscaProfissionais: !chamadaDiretaDesligada && cenario.deBusca
+                    buscaProfissionais: !chamadaDiretaDesligada && cenario.deBusca,
+                    valorSugerido: paraCompararLigado
                 )
             )
             midias = Self.midiasIniciais(cenario, agora: relogio.agora)
@@ -1040,6 +1042,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
             erroSimuladoRepublicarPosicoesRestantes: erroRepublicar,
             simularFalhaTransitoriaRepublicar: falhaTransitoria,
             // A chave do servidor desligada num cenário que já tem vaga direta (RN46).
+            paraCompararLigado: argumentos.contains("-FRILA_PARA_COMPARAR"),
             chamadaDiretaDesligada: argumentos.contains("-FRILA_CHAMADA_DIRETA_DESLIGADA"),
             atrasoDaResposta: argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_MUITO_LENTA") ? .seconds(15)
                 : argumentos.contains("-FRILA_RESPOSTA_DE_CHAMADA_LENTA") ? .seconds(5) : nil
@@ -1734,6 +1737,24 @@ public actor ApiClienteEmMemoria: ApiCliente {
     public func funcoes() async throws -> [Funcao] {
         try verificarFalhaGeral()
         return catalogo
+    }
+
+    /// A tabela da convenção para as funções que o catálogo de teste tem; a validade é a do contrato.
+    public func valoresParaComparar() async throws -> [ValorParaComparar] {
+        try verificarFalhaGeral()
+        guard configuracao.recursos.valorSugerido,
+              let fonte = URL(string: "https://sindhobar.com.br/wp-content/uploads/2026/06/CCT-2026-2028.pdf") else { return [] }
+        let tabela = ["Garçom": (17800, 25200), "Bartender": (17800, 25200), "Chapeiro": (17800, 25200),
+                      "Auxiliar de cozinha": (14600, 20200), "Copeiro": (14600, 20200), "Churrasqueiro": (22000, 30500),
+                      "Maître": (26500, 37500)]
+        return catalogo.compactMap { funcao in
+            tabela[funcao.nome].flatMap { dentro, fora in
+                ValorParaComparar(funcaoID: funcao.id,
+                                  titulo: "Para comparar: \(funcao.nome.lowercased()) em serviço de bufê no DF",
+                                  noEstabelecimentoCentavos: dentro, foraCentavos: fora, horasLimite: 7, fonte: fonte,
+                                  validoAte: "2027-04-30")
+            }
+        }
     }
 
     public func resolverServico(termo: String) async throws -> [Funcao] {
