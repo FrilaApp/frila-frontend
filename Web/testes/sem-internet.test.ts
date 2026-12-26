@@ -102,6 +102,11 @@ describe("a rede cai com o envio no ar", () => {
       buscas: () => buscou.mock.calls.length,
       endereco: () => roteador.state.location.pathname + roteador.state.location.search,
       enviar: () => ir("/perfil?casa=1"),
+      /** Reler sem ter enviado nada. */
+      revalidar: () =>
+        act(async () => {
+          await roteador.revalidate();
+        }),
       ir,
       porFetcher: () => act(async () => { await fetcher?.submit({}, { method: "post", action: "/perfil" }); }),
       respostaDoFetcher: () => fetcher,
@@ -134,11 +139,22 @@ describe("a rede cai com o envio no ar", () => {
     expect(tela.buscas()).toBe(0);
   });
 
-  it("releitura com 503 que não é do app, depois de um envio que chegou: ficam os dados de antes", async () => {
-    const tela = await abrir({ action: () => ({ versao: "codigo" }), loader: deFora(503) });
+  // A faixa da releitura não afirma que o envio chegou: a resposta pode ter sido recusa, dúvida, ou nem ter havido envio.
+  it.each<[string, () => unknown]>([
+    ["envio que deu certo", () => ({ versao: "codigo" })],
+    ["recusa de validação", () => ({ versao: "codigo", erro: "campo_invalido" })],
+    ["senha que ficou incerta", () => ({ versao: "codigo", duvida: true })],
+  ])("releitura com 502 que não é do app depois de %s: ficam os dados, e a faixa só fala da tela", async (_caso, action) => {
+    const tela = await abrir({ action, loader: deFora(502) });
     await tela.enviar();
     expect(tela.texto()).toBe(`${t.releitura_sem_resposta}lista idle codigo`);
-    expect(t.releitura_sem_resposta).not.toMatch(/internet/);
+    expect(t.releitura_sem_resposta).not.toMatch(/internet|envio/i);
+  });
+
+  it("releitura sem envio nenhum com 502 que não é do app: a mesma frase", async () => {
+    const tela = await abrir({ action: cai, loader: deFora(502) });
+    await tela.revalidar();
+    expect(tela.texto()).toBe(`${t.releitura_sem_resposta}lista idle inicio`);
   });
 
   it("abrir outra página com 503 que não é do app segue para a tela de erro", async () => {

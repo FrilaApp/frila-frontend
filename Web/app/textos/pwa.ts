@@ -7,7 +7,7 @@ export const pwa = {
     releitura: "O envio chegou, mas a internet falhou em seguida. O que está na tela pode estar desatualizado.",
     // O mesmo, quando quem falhou não foi a internet da pessoa: veio um erro que não é do app (a borda, o caminho).
     sem_resposta: "O Frila não respondeu e não deu para saber se o envio chegou. O que você escreveu continua aqui. Confira antes de enviar de novo.",
-    releitura_sem_resposta: "O envio chegou, mas o Frila não respondeu em seguida. O que está na tela pode estar desatualizado.",
+    releitura_sem_resposta: "O Frila não respondeu ao atualizar a tela. O que está aqui pode estar desatualizado.",
   },
   instalar: {
     tituloDaAba: "Instalar o Frila · Frila",
