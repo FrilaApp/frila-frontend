@@ -530,7 +530,7 @@ class MinhasVagasViewModelTest {
     }
 
     @Test
-    fun `os turnos do item sao so as posicoes confirmadas ou cumpridas com turno`() = runBlocking {
+    fun `os turnos do item sao as posicoes confirmadas, cumpridas ou canceladas com turno (0KN99zCH)`() = runBlocking {
         fun pos(id: String, estado: String, turno: String?, nome: String?) =
             """{"id":"$id","estado":"$estado","turno_id":${turno?.let { "\"$it\"" }},"verificacao":null,"em_atraso":false,"a_caminho_em":null,
                "profissional":${nome?.let { """{"id":"p-$id","tipo":"profissional","nome":"$it","reputacao":{"positivas":0,"total":0,"turnos_considerados":0,"turnos_realizados":0}}""" }}}"""
@@ -545,7 +545,10 @@ class MinhasVagasViewModelTest {
 
         vm.carregar().join()
 
-        assertEquals(listOf(TurnoDoItem("a", "Ana"), TurnoDoItem("b", null)), vm.itens().single().turnos)
+        assertEquals(
+            listOf(TurnoDoItem("a", "Ana"), TurnoDoItem("b", null), TurnoDoItem("d", "Duda")),
+            vm.itens().single().turnos,
+        )
     }
 
     @Test
@@ -611,5 +614,25 @@ class MinhasVagasViewModelTest {
         vm.atualizarEmSilencio().join()
         assertEquals(pedidosAntes, rede.pedidos.size, "em Erro não chama o servidor")
         assertEquals(noErro, vm.estado.value, "em Erro o estado fica como estava")
+    }
+
+    @Test
+    fun `vaga com posicao cancelada que teve turno entra em turnos para a casa abrir o turno cancelado (0KN99zCH)`() = runBlocking {
+        val vagaComCancelada = """
+            {"vaga":{"id":"v-canc","funcao":"garçom","local":"SQN 108","regiao_administrativa":"Asa Norte",
+                     "inicio_em":"2026-11-12T21:00:00Z","fim_em":"2026-11-13T03:00:00Z","valor_centavos":16000},
+             "modo":"urgencia","estado":"cancelada","oculta":false,"alerta_vaga_vazia":false,"candidatos_pendentes":0,
+             "posicoes":[
+               {"id":"pos-cancelada-com-turno","estado":"cancelada","turno_id":"t-canc-1","verificacao":null,"em_atraso":false,"a_caminho_em":null,
+                "profissional":{"id":"prof-1","tipo":"profissional","nome":"Ana Silva","reputacao":{"positivas":0,"total":0,"turnos_considerados":0,"turnos_realizados":0}}},
+               {"id":"pos-cancelada-sem-turno","estado":"cancelada","turno_id":null,"verificacao":null,"em_atraso":false,"a_caminho_em":null,"profissional":null}
+             ]}
+        """.trimIndent()
+        val vm = viewModelCom(Rede { respond(painel(vagaComCancelada), HttpStatusCode.OK, json) })
+
+        vm.carregar().join()
+
+        val item = vm.itens().single { it.id == "v-canc" }
+        assertEquals(listOf(TurnoDoItem(posicaoId = "pos-cancelada-com-turno", nomeProfissional = "Ana Silva")), item.turnos)
     }
 }

@@ -116,6 +116,17 @@ internal fun CartaoDeStatusDoTurno(
             turno.quemRecebeNaTela?.let { Text(text = stringResource(R.string.turno_quem_recebe, it), style = FrilaTipo.corpo, color = cores.tinta) }
             turno.observacoesNaTela?.let { Text(text = stringResource(R.string.turno_observacoes, it), style = FrilaTipo.corpo, color = cores.tinta) }
             Text(text = turno.valorFormatado, style = FrilaTipo.rotuloSecundario, color = cores.tinta)
+            val causaCancelamento = turno.causaDoCancelamentoNaTela
+            val faltaCancelamento = turno.faltaNoCancelamentoNaTela
+            if (causaCancelamento != null || faltaCancelamento != null) {
+                Column(
+                    modifier = Modifier.testTag("cancelamento-do-turno-${turno.turnoId}"),
+                    verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.junto),
+                ) {
+                    causaCancelamento?.let { Text(text = it, style = FrilaTipo.corpo, color = cores.tinta) }
+                    faltaCancelamento?.let { Text(text = it, style = FrilaTipo.apoio, color = cores.tintaSuave) }
+                }
+            }
             if (selo.etapa != null) {
                 Spacer(modifier = Modifier.height(FrilaEspacamento.item))
                 LinhaDeEtapas(etapas = EtapasDoTurno, atual = selo.etapa)

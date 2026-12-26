@@ -518,7 +518,7 @@ class MinhasVagasViewModel(
             podeVerCandidatos = estado == VAGA_PUBLICADA && (candidatosPendentes > 0 || modo == MODO_SELECAO),
             comecaEm = if (secao == SecaoMinhasVagas.EM_ALERTA && inicio != null) Duration.between(agora, inicio) else null,
             turnos = posicoes
-                .filter { it.turnoId != null && (it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA) }
+                .filter { it.turnoId != null && (it.estado == POSICAO_CONFIRMADA || it.estado == POSICAO_CUMPRIDA || it.estado == POSICAO_CANCELADA) }
                 .map { TurnoDoItem(posicaoId = it.id, nomeProfissional = it.profissional?.nome) },
             podeCancelar = estado != VAGA_CANCELADA && estado != VAGA_ENCERRADA && inicio != null && inicio.isAfter(agora) &&
                 posicoes.none { it.verificacao == PRESENCA_VERIFICADA || it.estado == POSICAO_CUMPRIDA },

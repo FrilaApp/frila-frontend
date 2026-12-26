@@ -102,5 +102,6 @@ fun TurnoDto.paraItem(): ItemTurno {
         aCaminhoEm = aCaminhoEm?.let { runCatching { instanteDoServidor(it) }.getOrNull() },
         confirmadoEm = confirmadoEm?.let { runCatching { instanteDoServidor(it) }.getOrNull() },
         vagaId = vaga.id,
+        cancelamento = cancelamento?.let { CancelamentoDoTurno(causa = it.causa, falta = it.falta) },
     )
 }
