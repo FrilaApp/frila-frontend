@@ -272,7 +272,8 @@ class DenunciaViewModelTest {
         vm.enviarDenuncia().join()
 
         assertFalse(vm.estado.value.enviando)
-        assertEquals(TextosSuporte.ERRO_GENERICO, vm.estado.value.erroDenuncia)
+        assertTrue(vm.estado.value.respostaPerdidaDenuncia)
+        assertNull(vm.estado.value.erroDenuncia)
     }
 
     @Test
@@ -417,7 +418,7 @@ class DenunciaViewModelTest {
     private val html = headersOf(HttpHeaders.ContentType, "text/html")
 
     @Test
-    fun `bloqueio com resposta nao JSON cai no catch generico, libera a tela e deixa tentar de novo`() = runBlocking {
+    fun `bloqueio com resposta nao JSON vira duvida, libera a tela e deixa tentar de novo`() = runBlocking {
         var gateway = true
         val vm = viewModelComServicoReal(MockEngine {
             if (gateway) respond("<html>502 Bad Gateway</html>", HttpStatusCode.OK, html)
@@ -427,7 +428,8 @@ class DenunciaViewModelTest {
         vm.abrirDialogoBloqueio()
         vm.confirmarBloqueio().join()
 
-        assertEquals(TextosSuporte.ERRO_GENERICO, vm.estado.value.erroBloqueio)
+        assertTrue(vm.estado.value.respostaPerdidaBloqueio)
+        assertNull(vm.estado.value.erroBloqueio)
         assertFalse(vm.estado.value.bloqueando)
         assertFalse(vm.estado.value.bloqueado)
 
@@ -435,22 +437,25 @@ class DenunciaViewModelTest {
         vm.abrirDialogoBloqueio()
         vm.confirmarBloqueio().join()
         assertTrue(vm.estado.value.bloqueado)
+        assertFalse(vm.estado.value.respostaPerdidaBloqueio)
         assertNull(vm.estado.value.erroBloqueio)
     }
 
     @Test
-    fun `bloqueio com erro 502 em HTML tambem cai no catch generico`() = runBlocking {
+    fun `bloqueio com erro 502 em HTML vira duvida`() = runBlocking {
         val vm = viewModelComServicoReal(MockEngine { respond("<html>502</html>", HttpStatusCode.BadGateway, html) })
 
         vm.abrirDialogoBloqueio()
         vm.confirmarBloqueio().join()
 
-        assertEquals(TextosSuporte.ERRO_GENERICO, vm.estado.value.erroBloqueio)
+        assertTrue(vm.estado.value.respostaPerdidaBloqueio)
+        assertNull(vm.estado.value.erroBloqueio)
         assertFalse(vm.estado.value.bloqueando)
+        assertFalse(vm.estado.value.bloqueado)
     }
 
     @Test
-    fun `denuncia com resposta nao JSON cai no catch generico e a mesma chave serve na nova tentativa`() = runBlocking {
+    fun `denuncia com resposta nao JSON vira duvida e a mesma chave serve na nova tentativa`() = runBlocking {
         val chaves = mutableListOf<String>()
         var gateway = true
         val vm = viewModelComServicoReal(MockEngine { request ->
@@ -466,14 +471,71 @@ class DenunciaViewModelTest {
         vm.editarRelato(relatoOk)
 
         vm.enviarDenuncia().join()
-        assertEquals(TextosSuporte.ERRO_GENERICO, vm.estado.value.erroDenuncia)
+        assertTrue(vm.estado.value.respostaPerdidaDenuncia)
+        assertNull(vm.estado.value.erroDenuncia)
+        assertEquals(relatoOk, vm.estado.value.relato)
         assertFalse(vm.estado.value.enviando)
 
         gateway = false
         vm.enviarDenuncia().join()
 
         assertNotNull(vm.estado.value.protocolo)
+        assertFalse(vm.estado.value.respostaPerdidaDenuncia)
         assertEquals(listOf("chave-1", "chave-1"), chaves)
+    }
+
+    @Test
+    fun `prazo, conexao interrompida e 5xx sem codigo viram duvida na denuncia, mas recusa com codigo desconhecido nao`() = runBlocking {
+        for (falha in listOf(
+            ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout"),
+            ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_CONEXAO_INTERROMPIDA, null, "io"),
+            ErroDaApi(CodigoErroAPI.DESCONHECIDO, "", null, "bad gateway", statusHttp = 502),
+        )) {
+            val vm = viewModel(denunciar = { throw falha })
+            vm.editarRelato(relatoOk)
+            vm.enviarDenuncia().join()
+            assertTrue(vm.estado.value.respostaPerdidaDenuncia, "$falha")
+            assertNull(vm.estado.value.erroDenuncia, "$falha")
+            assertEquals(relatoOk, vm.estado.value.relato)
+        }
+
+        val recusaComCodigoDesconhecido = viewModelComServicoReal(
+            MockEngine { respond("""{"code":"recusa_nova"}""", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json")) },
+        )
+        recusaComCodigoDesconhecido.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        recusaComCodigoDesconhecido.editarRelato(relatoOk)
+        recusaComCodigoDesconhecido.enviarDenuncia().join()
+        assertFalse(recusaComCodigoDesconhecido.estado.value.respostaPerdidaDenuncia)
+        assertEquals(TextosSuporte.ERRO_GENERICO, recusaComCodigoDesconhecido.estado.value.erroDenuncia)
+    }
+
+    @Test
+    fun `duvida no bloqueio depois do protocolo mantem o protocolo e nao marca bloqueado`() = runBlocking {
+        val vm = viewModelComServicoReal(
+            MockEngine { request ->
+                if (request.url.encodedPath.endsWith("/denunciar")) {
+                    respond(
+                        """{"ocorrencia_id":"6f1c2a4e-1111-2222-3333-444455556666","tipo":"denuncia","criada_em":"2026-11-10T12:00:00Z","prazo_resposta_ate":"2026-11-17"}""",
+                        HttpStatusCode.OK,
+                        headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                } else {
+                    respond("<html>502</html>", HttpStatusCode.BadGateway, html)
+                }
+            },
+        )
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vm.editarRelato(relatoOk)
+        vm.enviarDenuncia().join()
+        val protocoloRecebido = vm.estado.value.protocolo
+        assertNotNull(protocoloRecebido)
+
+        vm.abrirDialogoBloqueio()
+        vm.confirmarBloqueio().join()
+
+        assertEquals(protocoloRecebido, vm.estado.value.protocolo)
+        assertTrue(vm.estado.value.respostaPerdidaBloqueio)
+        assertFalse(vm.estado.value.bloqueado)
     }
 
     @Test
@@ -493,5 +555,47 @@ class DenunciaViewModelTest {
         assertTrue(vm.estado.value.podeEnviar)
         vm.enviarDenuncia().join()
         assertEquals(MotivoDenuncia.DISCRIMINACAO.chave, fabrica.corpos.single().motivo)
+    }
+
+    @Test
+    fun `duvida em A, envio de B e volta para A reutiliza a chave de A e alterna o aviso`() = runBlocking {
+        val fabrica = Fabrica()
+        val vm = viewModel(
+            fabrica,
+            denunciar = { corpo ->
+                if (corpo.motivo == MotivoDenuncia.DISCRIMINACAO.chave && fabrica.corpos.count { it.motivo == MotivoDenuncia.DISCRIMINACAO.chave } == 1) {
+                    throw ErroDaApi(CodigoErroAPI.CAMPO_INVALIDO, "campo_invalido", null, "422")
+                }
+                throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout")
+            },
+        )
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vm.editarRelato(relatoOk)
+        vm.enviarDenuncia().join()
+        assertTrue(vm.estado.value.respostaPerdidaDenuncia)
+        assertFalse(vm.estado.value.mudouDepoisDeDuvidaDenuncia)
+
+        // Muda para B -> avisa que mudou (sem prometer não duplicar)
+        vm.escolherMotivo(MotivoDenuncia.OUTRO)
+        assertFalse(vm.estado.value.respostaPerdidaDenuncia)
+        assertTrue(vm.estado.value.mudouDepoisDeDuvidaDenuncia)
+        vm.enviarDenuncia().join()
+
+        // Volta para A -> retoma a chave de A e a instrução de A
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        assertTrue(vm.estado.value.respostaPerdidaDenuncia)
+        assertFalse(vm.estado.value.mudouDepoisDeDuvidaDenuncia)
+        vm.enviarDenuncia().join()
+
+        assertEquals(listOf("chave-1", "chave-2", "chave-1"), fabrica.corpos.map { it.chave })
+
+        // Recusa clara em C remove a chave de C, gerando nova na tentativa seguinte, mantendo A intacta
+        vm.escolherMotivo(MotivoDenuncia.DISCRIMINACAO)
+        vm.enviarDenuncia().join()
+        vm.enviarDenuncia().join()
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vm.enviarDenuncia().join()
+
+        assertEquals(listOf("chave-1", "chave-2", "chave-1", "chave-3", "chave-4", "chave-1"), fabrica.corpos.map { it.chave })
     }
 }

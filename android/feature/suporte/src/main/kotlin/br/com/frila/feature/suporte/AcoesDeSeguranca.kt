@@ -15,7 +15,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Text
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.designsystem.componentes.AcaoDiscreta
+import br.com.frila.core.designsystem.componentes.AvisoFrila
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
+import br.com.frila.core.designsystem.componentes.TomAviso
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
@@ -72,6 +74,14 @@ fun AcoesDeSeguranca(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
     ) {
+        if (estado.respostaPerdida && !estado.bloqueado) {
+            AvisoFrila(
+                tom = TomAviso.ALERTA,
+                titulo = TextosSuporte.DUVIDA_TITULO,
+                mensagem = TextosSuporte.DUVIDA_BLOQUEIO,
+                modifier = Modifier.testTag("$tagBase-duvida-bloqueio"),
+            )
+        }
         estado.erro?.let { mensagem ->
             MensagemJuntoAoBotao(
                 texto = mensagem,

@@ -306,4 +306,44 @@ class TelaOcorrenciaTest {
         compose.onNodeWithText(TextosOcorrencia.LIGAR_190).assertDoesNotExist()
         compose.onNodeWithText(TextosOcorrencia.LIGAR_180).assertDoesNotExist()
     }
+
+    @Test
+    fun `em resposta perdida exibe titulo e instrucao da web mantendo relato e botao Enviar habilitado`() {
+        runBlocking {
+            val cliente = ClienteSupabase(
+                baseUrl = "https://frila.supabase.co",
+                apiKey = "chave-teste",
+                engine = MockEngine { respond("<html>502</html>", HttpStatusCode.BadGateway) },
+            )
+            val viewModel = OcorrenciaTurnoViewModel(
+                turnoId = "turno-123",
+                servicoTurnos = ServicoTurnos(cliente),
+                geradorDeChave = { "chave-fixa" },
+                escopo = CoroutineScope(Dispatchers.Default),
+            )
+            compose.setContent { FrilaTheme { TelaOcorrencia(viewModel = viewModel) } }
+
+            compose.onNodeWithText(MotivoOcorrencia.OUTRO.descricao).performClick()
+            viewModel.atualizarRelato("Relato que não pode sumir.")
+            viewModel.enviar()?.join()
+            compose.waitForIdle()
+
+            compose.onNodeWithText("Não deu para confirmar").assertIsDisplayed()
+            compose.onNodeWithText("Envie de novo por esta tela, sem sair: assim não abre dois chamados.").assertIsDisplayed()
+            compose.onNodeWithText("Relato que não pode sumir.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Enviar").assertIsEnabled()
+
+            // Troca categoria -> promessa some e tela avisa que a primeira pode ter chegado e esta abre outra
+            compose.onNodeWithText(MotivoOcorrencia.PROBLEMA_NO_LOCAL.descricao).performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Envie de novo por esta tela, sem sair: assim não abre dois chamados.").assertDoesNotExist()
+            compose.onNodeWithText(TextosOcorrencia.DUVIDA_MUDOU_TITULO).assertIsDisplayed()
+            compose.onNodeWithText(TextosOcorrencia.DUVIDA_MUDOU_MENSAGEM).assertIsDisplayed()
+
+            // Volta à categoria incerta -> volta a promessa original
+            compose.onNodeWithText(MotivoOcorrencia.OUTRO.descricao).performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Envie de novo por esta tela, sem sair: assim não abre dois chamados.").assertIsDisplayed()
+        }
+    }
 }
