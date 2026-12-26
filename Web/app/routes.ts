@@ -95,4 +95,7 @@ export default [
 
   // Equipe de confiança da casa (3.9)
   route("casa/equipe", "rotas/contratante/equipe.tsx"),
+
+  // Sempre por último: o que não casa com nada acima.
+  route("*", "rotas/outras.tsx"),
 ] satisfies RouteConfig;

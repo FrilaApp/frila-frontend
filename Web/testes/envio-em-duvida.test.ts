@@ -232,6 +232,7 @@ const SEM_CAIXA = {
   "não grava nada na tela (só leva a outro endereço)": ["aceitar-termos.ts", "conta/aparencia.tsx", "conta/meus-dados.ts", "conta/relatorio-arquivo.ts", "entrar-google-retorno.ts", "sair.ts"],
   "entrada: e-mail, senha e código, sem registro da pessoa a conferir": ["entrar.tsx", "criar-conta.tsx", "recuperar-senha.tsx"],
   "envia por fetcher: na queda não há resposta anterior": ["avisos.tsx"],
+  "área restrita, com dúvida própria, testada em area.test.ts": ["outras.tsx"],
   "denúncia e bloqueios: a dúvida delas é outra, testada em duvida-no-bloqueio.test.ts": ["contratante/moderacao/bloqueados.tsx", "contratante/moderacao/denunciar.tsx", "profissional/bloqueados.tsx", "profissional/denunciar.tsx"],
 };
 /** Na queda, a resposta anterior não volta (`handle.respostaSoMensagem`); a caixa delas é a do servidor que não respondeu. */

@@ -1,0 +1,327 @@
+/**
+ * A área restrita (`/app/equipe`): escondida de quem não pode vê-la, entrada com código, termo e fila. O servidor é
+ * simulado com os exemplos do contrato 0.2.152 (`area-exemplos.json`). Dados sintéticos.
+ */
+import { act, createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, createRequestHandler, RouterContextProvider, RouterProvider, UNSAFE_withComponentProps, UNSAFE_withErrorBoundaryProps } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import TelaDaArea from "../app/area/tela";
+import { textosDaArea as t } from "../app/area/textos";
+import { contextoDaSessao } from "../app/contexto";
+import * as entry from "../app/entry.server";
+import * as root from "../app/root";
+import * as entrar from "../app/rotas/entrar";
+import routes from "../app/routes";
+import * as outras from "../app/rotas/outras";
+import { filaNaTela, prazoNaTela } from "../app/servidor/area/fila";
+import { voltaParaArea } from "../app/servidor/area/volta";
+import { cookiesDaSessao } from "../app/servidor/sessao";
+import exemplos from "./area-exemplos.json";
+import { abrir, fecharTela } from "./queda-apoio";
+
+const ambiente = vi.hoisted(() => ({ EQUIPE_AREA: "ligado" as string | undefined }));
+vi.mock("cloudflare:workers", () => ({
+  env: new Proxy({} as Record<string, unknown>, {
+    get: (_, nome) =>
+      ({ WEB_LIGADA: "1", AMBIENTE: "dev", SUPABASE_URL: "https://sintetico.supabase.co", SUPABASE_CHAVE_PUBLICAVEL: "sb_publishable_sintetica", EQUIPE_AREA: ambiente.EQUIPE_AREA })[String(nome)],
+  }),
+}));
+
+type Exemplo = { status: number; corpo: unknown };
+const de = (operacao: keyof typeof exemplos, nome: string) => (exemplos[operacao] as unknown as Record<string, Exemplo>)[nome] as Exemplo;
+const rotaInexistente = de("entrada", "exemplo");
+
+/** O servidor simulado: uma resposta por operação, e o que foi pedido. `null`: a rede cai. */
+let respostas: Record<string, Exemplo | null> = {};
+let pedidos: { operacao: string; corpo: unknown; autorizacao: string | null }[] = [];
+beforeEach(() => {
+  ambiente.EQUIPE_AREA = "ligado";
+  respostas = { entrada: de("entrada", "dentro"), fila: de("fila", "com_casos") };
+  pedidos = [];
+  vi.stubGlobal("fetch", async (entrada: string | URL | Request, init?: RequestInit) => {
+    const pedido = new Request(entrada, init);
+    const caminho = new URL(pedido.url).pathname;
+    // O Auth confere a sessão.
+    if (caminho.startsWith("/auth/")) return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "pessoa@exemplo.invalid" });
+    const operacao = caminho.replace("/functions/v1/equipe/", "");
+    pedidos.push({ operacao, corpo: await pedido.json().catch(() => null), autorizacao: pedido.headers.get("authorization") });
+    const resposta = operacao in respostas ? respostas[operacao] : rotaInexistente;
+    if (!resposta) throw new TypeError("rede fora");
+    return Response.json(resposta.corpo, { status: resposta.status });
+  });
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await fecharTela();
+  vi.unstubAllGlobals();
+});
+
+function contexto(comSessao = true) {
+  const context = new RouterContextProvider();
+  if (comSessao) context.set(contextoDaSessao, { acesso: "token-sintetico", usuarioId: "u1", email: "pessoa@exemplo.invalid", visitante: null });
+  return context;
+}
+const argumentos = (context: RouterContextProvider, caminho: string, campos?: Record<string, string>) =>
+  ({ context, params: { "*": caminho }, request: new Request(`https://frilabr.com/app/${caminho}`, campos ? { method: "POST", body: new URLSearchParams(campos) } : {}) }) as never;
+const carregar = (caminho = "equipe", comSessao = true) => outras.loader(argumentos(contexto(comSessao), caminho));
+const agir = (campos: Record<string, string>, caminho = "equipe", comSessao = true) => outras.action(argumentos(contexto(comSessao), caminho, campos));
+const naoEncontrado = { init: { status: 404 } };
+/** A resposta inteira do servidor da web: a raiz, a entrada e a rota do fim, sem as demais. */
+async function pagina(caminho: string, comSessao = true) {
+  const componente = (tela: unknown) => UNSAFE_withComponentProps(tela as never);
+  const rotas: Record<string, { id: string; parentId?: string; path: string; module: Record<string, unknown> }> = {
+    root: { id: "root", path: "", module: { ...root, default: componente(root.default), ErrorBoundary: UNSAFE_withErrorBoundaryProps(root.ErrorBoundary) } },
+    entrar: { id: "entrar", parentId: "root", path: "entrar", module: { ...entrar, default: componente(entrar.default) } },
+    outras: { id: "outras", parentId: "root", path: "*", module: { ...outras, default: componente(outras.default) } },
+  };
+  const manifesto = Object.fromEntries(Object.entries(rotas).map(([id, rota]) => [id, { id, parentId: rota.parentId, path: rota.path, module: `/app/${id}.js`, imports: [], css: [], hasLoader: Boolean(rota.module.loader), hasAction: Boolean(rota.module.action), hasErrorBoundary: Boolean(rota.module.ErrorBoundary) }]));
+  const atender = createRequestHandler({ entry: { module: entry }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
+  const cookie = cookiesDaSessao({ access_token: `a.${btoa(JSON.stringify({ sub: "11111111-1111-4111-8111-111111111111", exp: Math.floor(Date.now() / 1000) + 3600 }))}.b`, refresh_token: "r", expires_in: 3600, token_type: "bearer" }, true).map((linha) => linha.split(";")[0]).join("; ");
+  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: comSessao ? { Cookie: cookie } : {} }));
+  // Fora o nonce, que muda a cada pedido, e o próprio endereço.
+  const corpo = (await resposta.text()).replace(/nonce(=|":\s*)\\?"[A-Za-z0-9+/=]+\\?"/g, "nonce").replaceAll(caminho, "ENDERECO");
+  return { status: resposta.status, cabecalhos: [...resposta.headers].filter(([nome]) => nome !== "content-security-policy"), corpo };
+}
+const operacoes = () => pedidos.map((p) => p.operacao);
+
+describe("para quem não pode ver, a área não existe", () => {
+  const recusas: [string, () => void, string, boolean][] = [
+    ["desligada", () => (ambiente.EQUIPE_AREA = undefined), "equipe", true],
+    ["com outro valor na chave", () => (ambiente.EQUIPE_AREA = "1"), "equipe", true],
+    ["sem ter entrado", () => {}, "equipe", false],
+    ["fora da lista", () => (respostas.entrada = rotaInexistente), "equipe", true],
+    ["com o servidor sem responder", () => (respostas.entrada = null), "equipe", true],
+    ["com o servidor em erro", () => (respostas.entrada = { status: 503, corpo: { code: "indisponivel" } }), "equipe", true],
+    ["outro endereço", () => {}, "qualquer-coisa", true],
+    ["embaixo dela", () => {}, "equipe/outra", true],
+  ];
+
+  it.each(recusas)("%s: 404 para ver e para enviar", async (_caso, preparar, caminho, comSessao) => {
+    preparar();
+    await expect(carregar(caminho, comSessao)).rejects.toMatchObject(naoEncontrado);
+    await expect(agir({ intencao: "pedir_codigo" }, caminho, comSessao)).rejects.toMatchObject(naoEncontrado);
+    expect(operacoes().filter((operacao) => operacao !== "entrada")).toEqual([]);
+  });
+
+  it("desligada ou sem sessão, nada é perguntado ao servidor", async () => {
+    ambiente.EQUIPE_AREA = undefined;
+    await expect(carregar()).rejects.toMatchObject(naoEncontrado);
+    ambiente.EQUIPE_AREA = "ligado";
+    await expect(carregar("equipe", false)).rejects.toMatchObject(naoEncontrado);
+    expect(pedidos).toEqual([]);
+  });
+
+  it("a página é a mesma, byte a byte, de um endereço que não existe", async () => {
+    respostas.entrada = rotaInexistente;
+    const recusada = await pagina("equipe");
+    const inexistente = await pagina("endereco-que-nao-existe");
+    expect(recusada.status).toBe(404);
+    expect(recusada).toEqual(inexistente);
+    expect(recusada.corpo).not.toMatch(/equipe|Área/i);
+  });
+
+  it.each([
+    ["sem sessão", false, 200],
+    ["com conta comum", true, 302],
+  ])("a entrada com a volta responde igual com a área ligada ou desligada: %s", async (_caso, comSessao, status) => {
+    respostas.entrada = rotaInexistente;
+    const pedir = () => pagina("entrar?volta=%2Fequipe", comSessao);
+    const ligada = await pedir();
+    ambiente.EQUIPE_AREA = undefined;
+    const desligada = await pedir();
+    expect(ligada.status).toBe(status);
+    expect(ligada).toEqual(desligada);
+    // Depois da entrada, a conta comum chega ao mesmo 404 nos dois casos.
+    expect((await pagina("equipe", comSessao)).status).toBe(404);
+  });
+
+  it("é a última rota, e não há link para ela fora da própria área", () => {
+    expect(JSON.stringify(routes.at(-1))).toContain('"path":"*"');
+    const fontes = import.meta.glob<string>("../app/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
+    const comLink = Object.entries(fontes)
+      .filter(([, fonte]) => /(to|href|action)=\{?["'`]\/(app\/)?equipe/.test(fonte))
+      .map(([arquivo]) => arquivo);
+    expect(comLink).toEqual(["../app/area/tela.tsx"]);
+  });
+
+  it("a volta depois de entrar vale só para este endereço, sem olhar a chave", () => {
+    const volta = (valor: string) => voltaParaArea(new Request(`https://frilabr.com/app/entrar?volta=${encodeURIComponent(valor)}`));
+    expect(volta("/equipe")).toBe("/equipe");
+    for (const outro of ["/equipe/x", "//equipe", "https://fora.test/equipe", "/painel", ""]) expect(volta(outro), outro).toBeNull();
+    ambiente.EQUIPE_AREA = undefined;
+    expect(volta("/equipe")).toBe("/equipe");
+  });
+});
+
+describe("entrada", () => {
+  it("cada estado do servidor leva à sua tela, com o título da área e sem nome nem motivo nele", async () => {
+    const titulo = "Área da equipe · Frila";
+    respostas.entrada = de("entrada", "precisa_de_codigo");
+    expect(await carregar()).toEqual({ titulo, tela: "codigo", reenviar: 0 });
+    respostas.entrada = de("entrada", "texto_novo");
+    expect(await carregar()).toEqual({ titulo, tela: "termo", versao: "2027-01-15" });
+    expect(operacoes()).toEqual(["entrada", "entrada"]);
+    respostas.entrada = de("entrada", "dentro");
+    expect(await carregar()).toMatchObject({ titulo, tela: "fila" });
+    expect(outras.meta({ loaderData: { titulo } } as never)).toEqual([{ title: titulo }, { name: "robots", content: "noindex" }]);
+    expect(outras.meta({ loaderData: undefined } as never)).toEqual([]);
+    expect(pedidos.every((p) => p.autorizacao === "Bearer token-sintetico")).toBe(true);
+  });
+
+  it.each([
+    ["enviado", de("codigo", "enviado"), { passo: "digitar" }],
+    ["pedidos demais", de("codigo", "limite_excedido"), { erro: "limite" }],
+    ["o e-mail não saiu (recusa com código)", de("codigo", "indisponivel"), { erro: "nao_saiu" }],
+    ["sem resposta", null, { erro: "sem_resposta" }],
+    ["porteiro em 502", { status: 502, corpo: "" }, { erro: "sem_resposta" }],
+  ])("pedir o código: %s", async (_caso, resposta, esperado) => {
+    respostas.codigo = resposta;
+    expect(await agir({ intencao: "pedir_codigo" })).toEqual(esperado);
+  });
+
+  it.each([
+    ["certo", "123456", de("codigo/confirmar", "entrou"), {}],
+    ["errado", "000000", de("codigo/confirmar", "codigo_invalido"), { passo: "digitar", erro: "codigo_errado" }],
+    ["tentativas demais", "000000", de("codigo/confirmar", "limite_excedido"), { passo: "digitar", erro: "limite" }],
+    ["sem resposta", "000000", null, { passo: "digitar", erro: "sem_resposta" }],
+  ])("código %s", async (_caso, codigo, resposta, esperado) => {
+    respostas["codigo/confirmar"] = resposta;
+    expect(await agir({ intencao: "confirmar_codigo", codigo })).toEqual(esperado);
+    expect(pedidos.at(-1)?.corpo).toEqual({ codigo });
+  });
+
+  it("código com menos de 6 números nem sai", async () => {
+    expect(await agir({ intencao: "confirmar_codigo", codigo: "12 34" })).toEqual({ passo: "digitar", erro: "codigo_errado" });
+    expect(operacoes()).toEqual(["entrada"]);
+  });
+
+  it("o termo só vai marcado, e manda só a versão que a tela mostrou", async () => {
+    expect(await agir({ intencao: "aceitar_termo", versao: "2026-12-26" })).toEqual({ erro: "marque" });
+    respostas.termo = de("termo", "aceito");
+    expect(await agir({ intencao: "aceitar_termo", versao: "2026-12-26", li: "sim" })).toEqual({});
+    expect(pedidos.at(-1)?.corpo).toEqual({ termo_versao: "2026-12-26" });
+    respostas.termo = de("termo", "campo_invalido");
+    expect(await agir({ intencao: "aceitar_termo", versao: "2020-01-01", li: "sim" })).toEqual({ erro: "mudou" });
+    respostas.termo = null;
+    expect(await agir({ intencao: "aceitar_termo", versao: "2026-12-26", li: "sim" })).toEqual({ erro: "sem_resposta" });
+  });
+
+  it("sair só diz que saiu quando o servidor confirma", async () => {
+    respostas.sair = de("sair", "saiu");
+    expect(await agir({ intencao: "sair" })).toEqual({ saiu: true });
+    respostas.sair = null;
+    expect(await agir({ intencao: "sair" })).toEqual({ erro: "sair_sem_resposta" });
+  });
+
+  it("continuar aqui só conta como atividade", async () => {
+    expect(await agir({ intencao: "continuar" })).toEqual({});
+    expect(operacoes()).toEqual(["entrada"]);
+  });
+});
+
+/** 26/12 às 14:30 em Brasília, a hora dos exemplos. */
+const AGORA = new Date("2026-12-26T17:30:00Z");
+
+describe("fila", () => {
+  const fila = () => filaNaTela(de("fila", "com_casos").corpo as never, AGORA);
+
+  it("agrupa como o desenho: prazo no fim, sem ninguém, com o prazo em palavras e quem está com o caso", () => {
+    const vista = fila();
+    expect(vista.atualizadoAs).toBe("14:30");
+    expect(vista.grupos.map((g) => [g.nome, g.linhas.map((l) => l.protocolo)])).toEqual([
+      ["Prazo no fim", ["3E94A1B6"]],
+      ["Sem ninguém", ["4F0D22B8", "5D09E3C6"]],
+    ]);
+    const [noFim] = vista.grupos[0]?.linhas ?? [];
+    expect(noFim).toMatchObject({ motivo: "Risco à segurança", urgente: true, quem: "Com Davi desde 13:20", ultimaHora: true, foto: false });
+    expect(noFim?.prazo).toEqual({ texto: "Decidir até hoje, 15:20", venceu: false, resto: "faltam 50 min", porLei: null });
+    const [discriminacao, contestacao] = vista.grupos[1]?.linhas ?? [];
+    expect(discriminacao).toMatchObject({ quem: null, urgente: true });
+    expect(discriminacao?.prazo).toMatchObject({ texto: "Decidir até amanhã, 08:05", resto: "faltam 17 h 35" });
+    expect(contestacao).toMatchObject({ motivo: "Contestação de suspensão", urgente: false, quem: "Você decidiu. Outra pessoa revê" });
+    expect(contestacao?.prazo).toEqual({ texto: "Responder até quarta, 30/12", venceu: false, resto: null, porLei: null });
+  });
+
+  it("prazo vencido, prazo por lei e singular", () => {
+    const prazo = (decidir_ate: string, extra: object = {}) => prazoNaTela({ decidir_ate, vencido: false, tipo: "denuncia", prazo_por_lei_horas: null, ...extra }, AGORA);
+    expect(prazo("2026-12-26T14:20:00Z", { vencido: true })).toEqual({ texto: "Venceu hoje, 11:20", venceu: true, resto: "há 3 h 10", porLei: null });
+    expect(prazo("2026-12-26T19:20:00Z", { prazo_por_lei_horas: 6 })).toMatchObject({ resto: "faltam 1 h 50", porLei: "Prazo de 6 horas, por lei" });
+    expect(prazo("2026-12-26T18:30:00Z").resto).toBe("falta 1 h");
+    expect(prazo("2026-12-28").texto).toBe("Decidir até segunda, 28/12");
+    expect(prazo("2026-12-27").texto).toBe("Decidir até amanhã");
+  });
+
+  it("vazia, sem resposta e entrada que venceu no meio", async () => {
+    respostas.fila = de("fila", "vazia");
+    expect(await carregar()).toMatchObject({ tela: "fila", fila: { grupos: [] } });
+    respostas.fila = null;
+    expect(await carregar()).toMatchObject({ tela: "fila", fila: null });
+    respostas.fila = de("fila", "precisa_codigo");
+    expect(await carregar()).toMatchObject({ tela: "codigo", reenviar: 0 });
+    respostas.fila = de("fila", "termo_pendente");
+    expect(await carregar()).toMatchObject({ tela: "termo" });
+    respostas.fila = rotaInexistente;
+    await expect(carregar()).rejects.toMatchObject(naoEncontrado);
+  });
+});
+
+const Area = ({ loaderData, actionData }: { loaderData: never; actionData: never }) => createElement(TelaDaArea, { dados: loaderData, resposta: actionData });
+function html(dados: object, resposta?: object) {
+  const elemento = createElement(TelaDaArea as ComponentType<Record<string, unknown>>, { dados, resposta });
+  const roteador = createMemoryRouter([{ path: "*", element: elemento }], { initialEntries: ["/equipe"] });
+  const pagina = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+  roteador.dispose();
+  return pagina;
+}
+const titulo = t.tituloDaAba;
+
+describe("telas", () => {
+  it("entrada: pedir, digitar, errado, sem resposta e saiu", () => {
+    const pedir = html({ titulo, tela: "codigo", reenviar: 0 });
+    for (const texto of [t.pedir.titulo, t.pedir.corpo, t.pedir.vale, t.pedir.botao, t.voltarAoInicio]) expect(pedir).toContain(texto);
+    expect(pedir).not.toContain(t.sairDaArea);
+    const digitar = html({ titulo, tela: "codigo", reenviar: 48 });
+    for (const texto of [t.digitar.titulo, t.digitar.campo, t.digitar.botao, "Reenviar código em 0:48"]) expect(digitar).toContain(texto);
+    expect(html({ titulo, tela: "codigo", reenviar: 0 }, { passo: "digitar", erro: "codigo_errado" })).toContain(t.digitar.errado);
+    const semResposta = html({ titulo, tela: "codigo", reenviar: 0 }, { erro: "sem_resposta" });
+    for (const texto of [t.pedir.falhouTitulo, t.pedir.semResposta, t.pedir.botao]) expect(semResposta).toContain(texto);
+    expect(html({ titulo, tela: "codigo", reenviar: 0 }, { saiu: true })).toContain(t.saiu.titulo);
+  });
+
+  it("termo: o texto inteiro, a caixa e o aviso de marcar; versão que a página não tem não se aceita", () => {
+    const termo = html({ titulo, tela: "termo", versao: t.termo.versao }, { erro: "marque" });
+    for (const texto of [t.termo.titulo, t.termo.texto, t.termo.caixa, t.termo.marque, t.termo.botao, t.termo.agoraNao]) expect(termo).toContain(texto);
+    const novo = html({ titulo, tela: "termo", versao: "2027-01-15" });
+    expect(novo).toContain(t.termo.mudou);
+    expect(novo).not.toContain(t.termo.botao);
+  });
+
+  it("fila: linhas sem relato nem nome de casa, aviso do roteiro próprio e erro que não diz que está vazia", () => {
+    const vista = filaNaTela({ ...(de("fila", "com_casos").corpo as object), existe_caso_com_roteiro_proprio: true } as never, AGORA);
+    const pagina = html({ titulo, tela: "fila", fila: vista });
+    for (const texto of [t.fila.titulo, t.sairDaArea, "3E94A1B6", "Prazo no fim", t.fila.ultimaHora, t.fila.roteiroProprio, t.fila.urgente]) expect(pagina).toContain(texto);
+    const erro = html({ titulo, tela: "fila", fila: null });
+    expect(erro).toContain(t.fila.erroTitulo);
+    expect(erro).not.toContain(t.fila.vazia);
+  });
+});
+
+it("aos 25 minutos parada avisa; aos 30 fecha e tira tudo da tela", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const vista = filaNaTela(de("fila", "com_casos").corpo as never, AGORA);
+  const tela = await abrir({ default: Area }, { titulo, tela: "fila", fila: vista });
+  const passar = (minutos: number) => act(() => vi.advanceTimersByTimeAsync(minutos * 60_000));
+  await passar(24);
+  expect(tela.texto()).not.toContain(t.cincoMinutos.titulo);
+  await passar(1);
+  expect(tela.texto()).toContain(t.cincoMinutos.titulo);
+  expect(tela.botoes()).toContain(t.cincoMinutos.botao);
+  await passar(5);
+  expect(tela.texto()).toContain(t.fechou.titulo);
+  expect(tela.texto()).not.toContain("3E94A1B6");
+  expect(tela.botoes()).toEqual([t.pedir.botao]);
+  // Nada saiu sozinho para o servidor.
+  expect(pedidos).toEqual([]);
+});
