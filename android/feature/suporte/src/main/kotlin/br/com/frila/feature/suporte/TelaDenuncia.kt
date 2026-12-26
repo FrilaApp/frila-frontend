@@ -116,7 +116,7 @@ fun ConteudoDenuncia(
                     )
                 } else {
                     // O botão nasce desligado: a frase diz por quê, como em cancelar turno.
-                    if (estado.motivo == null && estado.erroDenuncia == null && !estado.respostaPerdidaDenuncia) {
+                    if (estado.motivo == null && estado.erroDenuncia == null && !estado.respostaPerdidaDenuncia && !estado.mudouDepoisDeDuvidaDenuncia) {
                         MensagemJuntoAoBotao(texto = TextosSuporte.MOTIVO_OBRIGATORIO)
                     }
                     if (estado.respostaPerdidaDenuncia) {
@@ -124,6 +124,12 @@ fun ConteudoDenuncia(
                             tom = TomAviso.ALERTA,
                             titulo = TextosSuporte.DUVIDA_TITULO,
                             mensagem = TextosSuporte.DUVIDA_DENUNCIA,
+                        )
+                    } else if (estado.mudouDepoisDeDuvidaDenuncia) {
+                        AvisoFrila(
+                            tom = TomAviso.ALERTA,
+                            titulo = TextosSuporte.DUVIDA_DENUNCIA_MUDOU_TITULO,
+                            mensagem = TextosSuporte.DUVIDA_DENUNCIA_MUDOU,
                         )
                     }
                     estado.erroDenuncia?.let { mensagem ->

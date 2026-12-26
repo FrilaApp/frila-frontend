@@ -556,4 +556,46 @@ class DenunciaViewModelTest {
         vm.enviarDenuncia().join()
         assertEquals(MotivoDenuncia.DISCRIMINACAO.chave, fabrica.corpos.single().motivo)
     }
+
+    @Test
+    fun `duvida em A, envio de B e volta para A reutiliza a chave de A e alterna o aviso`() = runBlocking {
+        val fabrica = Fabrica()
+        val vm = viewModel(
+            fabrica,
+            denunciar = { corpo ->
+                if (corpo.motivo == MotivoDenuncia.DISCRIMINACAO.chave && fabrica.corpos.count { it.motivo == MotivoDenuncia.DISCRIMINACAO.chave } == 1) {
+                    throw ErroDaApi(CodigoErroAPI.CAMPO_INVALIDO, "campo_invalido", null, "422")
+                }
+                throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout")
+            },
+        )
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vm.editarRelato(relatoOk)
+        vm.enviarDenuncia().join()
+        assertTrue(vm.estado.value.respostaPerdidaDenuncia)
+        assertFalse(vm.estado.value.mudouDepoisDeDuvidaDenuncia)
+
+        // Muda para B -> avisa que mudou (sem prometer não duplicar)
+        vm.escolherMotivo(MotivoDenuncia.OUTRO)
+        assertFalse(vm.estado.value.respostaPerdidaDenuncia)
+        assertTrue(vm.estado.value.mudouDepoisDeDuvidaDenuncia)
+        vm.enviarDenuncia().join()
+
+        // Volta para A -> retoma a chave de A e a instrução de A
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        assertTrue(vm.estado.value.respostaPerdidaDenuncia)
+        assertFalse(vm.estado.value.mudouDepoisDeDuvidaDenuncia)
+        vm.enviarDenuncia().join()
+
+        assertEquals(listOf("chave-1", "chave-2", "chave-1"), fabrica.corpos.map { it.chave })
+
+        // Recusa clara em C remove a chave de C, gerando nova na tentativa seguinte, mantendo A intacta
+        vm.escolherMotivo(MotivoDenuncia.DISCRIMINACAO)
+        vm.enviarDenuncia().join()
+        vm.enviarDenuncia().join()
+        vm.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vm.enviarDenuncia().join()
+
+        assertEquals(listOf("chave-1", "chave-2", "chave-1", "chave-3", "chave-4", "chave-1"), fabrica.corpos.map { it.chave })
+    }
 }

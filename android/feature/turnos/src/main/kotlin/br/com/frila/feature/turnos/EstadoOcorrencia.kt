@@ -18,4 +18,5 @@ data class EstadoOcorrencia(
     val status: StatusOcorrencia = StatusOcorrencia.OCIOSO,
     val protocolo: ProtocoloDto? = null,
     val mensagemErro: String? = null,
+    val mudouAposDuvida: Boolean = false,
 )

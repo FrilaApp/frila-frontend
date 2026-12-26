@@ -15,6 +15,8 @@ object TextosOcorrencia {
 
     const val DUVIDA_TITULO = "Não deu para confirmar"
     const val DUVIDA_MENSAGEM = "Envie de novo por esta tela, sem sair: assim não abre dois chamados."
+    const val DUVIDA_MUDOU_TITULO = "Você mudou o motivo"
+    const val DUVIDA_MUDOU_MENSAGEM = "A primeira tentativa pode ter chegado; se enviar agora, esta abre outro chamado."
 
     /** `%s` = e-mail de suporte, `%s` = protocolo curto. */
     const val FALHA_AO_ABRIR_EMAIL =

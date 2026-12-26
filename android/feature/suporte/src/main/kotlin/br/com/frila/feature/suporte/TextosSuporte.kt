@@ -60,6 +60,9 @@ object TextosSuporte {
     const val ERRO_GENERICO = "Não foi possível concluir esta ação. Tente novamente."
     const val DUVIDA_TITULO = "Não deu para confirmar"
     const val DUVIDA_DENUNCIA = "Envie de novo por esta tela, sem sair: assim a denúncia não duplica."
+    const val DUVIDA_DENUNCIA_MUDOU_TITULO = "Você mudou a denúncia"
+    const val DUVIDA_DENUNCIA_MUDOU =
+        "Ela vai como uma denúncia nova, e a primeira continua valendo se tiver chegado."
     const val DUVIDA_BLOQUEIO =
         "Não dá para saber daqui se o bloqueio foi feito. Confira em ${TextosBloqueios.TITULO}, no seu perfil, antes de contar com ele."
 

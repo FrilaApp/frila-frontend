@@ -43,14 +43,28 @@ class OcorrenciaTurnoViewModel(
     private val _estado = MutableStateFlow(EstadoOcorrencia())
 
     /**
-     * A chave de idempotência por categoria (`motivo.categoria`): repetir o mesmo conteúdo após falha ou dúvida
-     * reutiliza a mesma chave; mudar de categoria gera outra, e voltar à categoria anterior retoma a chave dela.
+     * Chave de idempotência por categoria (`motivo.categoria`) e conjunto das categorias cujo último envio terminou em
+     * dúvida: repetir o mesmo motivo reaproveita a chave e mantém a promessa de não duplicar; trocar o motivo avisa que a
+     * tentativa anterior pode ter chegado e que esta abre outra; voltar retoma a chave e a promessa daquele motivo.
+     * Recusa clara do servidor ou sucesso remove o motivo do mapa/conjunto.
      */
     private val chavesPorCategoria = mutableMapOf<String, String>()
+    private val categoriasIncertas = mutableSetOf<String>()
     val estado: StateFlow<EstadoOcorrencia> = _estado.asStateFlow()
 
     fun selecionarMotivo(motivo: MotivoOcorrencia) {
-        _estado.update { it.copy(motivo = motivo) }
+        _estado.update { atual ->
+            if (atual.status == StatusOcorrencia.ENVIANDO || atual.status == StatusOcorrencia.SUCESSO) {
+                return@update atual
+            }
+            val temIncertoNesteMotivo = motivo.categoria in categoriasIncertas
+            atual.copy(
+                motivo = motivo,
+                status = if (temIncertoNesteMotivo) StatusOcorrencia.RESPOSTA_PERDIDA else StatusOcorrencia.OCIOSO,
+                mudouAposDuvida = !temIncertoNesteMotivo && categoriasIncertas.isNotEmpty(),
+                mensagemErro = null,
+            )
+        }
     }
 
     fun atualizarRelato(relato: String) {
@@ -70,37 +84,47 @@ class OcorrenciaTurnoViewModel(
         var comecou = false
         _estado.update {
             comecou = it.status != StatusOcorrencia.ENVIANDO && it.status != StatusOcorrencia.SUCESSO
-            if (comecou) it.copy(status = StatusOcorrencia.ENVIANDO, mensagemErro = null) else it
+            if (comecou) it.copy(status = StatusOcorrencia.ENVIANDO, mensagemErro = null, mudouAposDuvida = false) else it
         }
         if (!comecou) return null
-        val chave = chavesPorCategoria.getOrPut(motivo.categoria) { geradorDeChave() }
+        val categoria = motivo.categoria
+        val chave = chavesPorCategoria.getOrPut(categoria) { geradorDeChave() }
         return escopoDeTrabalho.launch {
             try {
                 val protocolo = servicoTurnos.abrirSuporte(
                     turnoId = turnoId,
-                    categoria = motivo.categoria,
+                    categoria = categoria,
                     chave = chave,
                 )
                 chavesPorCategoria.clear()
-                _estado.update { it.copy(status = StatusOcorrencia.SUCESSO, protocolo = protocolo) }
-            } catch (erro: TimeoutCancellationException) {
-                _estado.update { it.copy(status = StatusOcorrencia.RESPOSTA_PERDIDA, mensagemErro = null) }
+                categoriasIncertas.clear()
+                _estado.update { it.copy(status = StatusOcorrencia.SUCESSO, protocolo = protocolo, mudouAposDuvida = false) }
+            } catch (_: TimeoutCancellationException) {
+                categoriasIncertas += categoria
+                _estado.update { it.copy(status = StatusOcorrencia.RESPOSTA_PERDIDA, mensagemErro = null, mudouAposDuvida = false) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
                 if (erro.foiRespostaPerdida) {
-                    _estado.update { it.copy(status = StatusOcorrencia.RESPOSTA_PERDIDA, mensagemErro = null) }
+                    categoriasIncertas += categoria
+                    _estado.update { it.copy(status = StatusOcorrencia.RESPOSTA_PERDIDA, mensagemErro = null, mudouAposDuvida = false) }
                 } else {
-                    _estado.update { it.copy(status = StatusOcorrencia.ERRO, mensagemErro = mensagemDeErro(erro)) }
+                    if (erro.codigo != CodigoErroAPI.SEM_REDE) {
+                        chavesPorCategoria.remove(categoria)
+                        categoriasIncertas.remove(categoria)
+                    }
+                    _estado.update { it.copy(status = StatusOcorrencia.ERRO, mensagemErro = mensagemDeErro(erro), mudouAposDuvida = false) }
                 }
             } catch (erro: Exception) {
                 if (erro.foiRespostaPerdida()) {
-                    _estado.update { it.copy(status = StatusOcorrencia.RESPOSTA_PERDIDA, mensagemErro = null) }
+                    categoriasIncertas += categoria
+                    _estado.update { it.copy(status = StatusOcorrencia.RESPOSTA_PERDIDA, mensagemErro = null, mudouAposDuvida = false) }
                 } else {
                     _estado.update {
                         it.copy(
                             status = StatusOcorrencia.ERRO,
                             mensagemErro = "Sem conexão. Verifique sua internet e tente de novo.",
+                            mudouAposDuvida = false,
                         )
                     }
                 }

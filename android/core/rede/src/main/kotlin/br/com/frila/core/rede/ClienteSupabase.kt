@@ -44,6 +44,8 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.serializer
@@ -286,7 +288,13 @@ class ClienteSupabase(
                         // A conexão que caiu depois de aberta também pode ter entregado o pedido.
                         codigoOriginal = when (causa) {
                             is HttpRequestTimeoutException, is SocketTimeoutException -> ErroDaApi.CODIGO_TEMPO_ESGOTADO
-                            is ConnectTimeoutException, is ConnectException, is NoRouteToHostException, is UnknownHostException -> "sem_rede"
+                            is ConnectTimeoutException,
+                            is ConnectException,
+                            is NoRouteToHostException,
+                            is UnknownHostException,
+                            is SSLHandshakeException,
+                            is SSLPeerUnverifiedException,
+                            -> "sem_rede"
                             else -> ErroDaApi.CODIGO_CONEXAO_INTERROMPIDA
                         },
                         detalhes = null,
@@ -550,6 +558,8 @@ fun Throwable.foiRespostaPerdida(): Boolean = when (this) {
     is ConnectException,
     is NoRouteToHostException,
     is UnknownHostException,
+    is SSLHandshakeException,
+    is SSLPeerUnverifiedException,
     -> false
     is CancellationException -> false
     else -> true

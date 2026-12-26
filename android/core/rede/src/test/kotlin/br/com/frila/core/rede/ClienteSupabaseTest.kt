@@ -11,6 +11,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -543,5 +544,16 @@ class ClienteSupabaseTest {
         val offline = clienteCom(MockEngine { respond("{}", HttpStatusCode.OK) }, MonitorDeConectividadeFalso(StatusConectividade.SEM_CONEXAO))
         val nemSaiu = runCatching { offline.http.post(offline.urlRpc("denunciar")) }.exceptionOrNull() as ErroDaApi
         org.junit.jupiter.api.Assertions.assertFalse(nemSaiu.foiRespostaPerdida)
+    }
+
+    @Test
+    fun `falha de handshake TLS antes de enviar nao vira duvida`() = runTest {
+        val tls = clienteCom(MockEngine { throw SSLHandshakeException("handshake falhou") })
+        val erroTls = runCatching { tls.http.post(tls.urlRpc("denunciar")) }.exceptionOrNull() as ErroDaApi
+
+        assertEquals(CodigoErroAPI.SEM_REDE, erroTls.codigo)
+        assertEquals("sem_rede", erroTls.codigoOriginal)
+        org.junit.jupiter.api.Assertions.assertFalse(erroTls.foiRespostaPerdida)
+        org.junit.jupiter.api.Assertions.assertFalse(SSLHandshakeException("handshake").foiRespostaPerdida())
     }
 }

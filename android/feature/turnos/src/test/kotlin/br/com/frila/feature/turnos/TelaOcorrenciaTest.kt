@@ -332,6 +332,18 @@ class TelaOcorrenciaTest {
             compose.onNodeWithText("Envie de novo por esta tela, sem sair: assim não abre dois chamados.").assertIsDisplayed()
             compose.onNodeWithText("Relato que não pode sumir.").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Enviar").assertIsEnabled()
+
+            // Troca categoria -> promessa some e tela avisa que a primeira pode ter chegado e esta abre outra
+            compose.onNodeWithText(MotivoOcorrencia.PROBLEMA_NO_LOCAL.descricao).performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Envie de novo por esta tela, sem sair: assim não abre dois chamados.").assertDoesNotExist()
+            compose.onNodeWithText(TextosOcorrencia.DUVIDA_MUDOU_TITULO).assertIsDisplayed()
+            compose.onNodeWithText(TextosOcorrencia.DUVIDA_MUDOU_MENSAGEM).assertIsDisplayed()
+
+            // Volta à categoria incerta -> volta a promessa original
+            compose.onNodeWithText(MotivoOcorrencia.OUTRO.descricao).performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Envie de novo por esta tela, sem sair: assim não abre dois chamados.").assertIsDisplayed()
         }
     }
 }

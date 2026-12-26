@@ -40,6 +40,7 @@ data class EstadoDenuncia(
     val protocolo: ProtocoloDto? = null,
     val erroDenuncia: String? = null,
     val respostaPerdidaDenuncia: Boolean = false,
+    val mudouDepoisDeDuvidaDenuncia: Boolean = false,
     val dialogoBloqueioAberto: Boolean = false,
     val bloqueando: Boolean = false,
     val bloqueado: Boolean = false,
@@ -84,8 +85,15 @@ class DenunciaViewModel(
     private val _estado = MutableStateFlow(EstadoDenuncia(bloqueado = bloqueios?.contem(alvoTipo, alvoId) == true))
     val estado: StateFlow<EstadoDenuncia> = _estado.asStateFlow()
 
-    /** Corpo e chave do último envio; a chave só é reaproveitada se o corpo for o mesmo. */
-    private var tentativa: DenunciarDto? = null
+    private data class ChaveDeConteudoDenuncia(
+        val motivo: String,
+        val relato: String,
+        val midiaId: String?,
+    )
+
+    /** Chaves e conteúdos em dúvida: mudar para B avisa que A pode ter chegado; voltar para A retoma a chave e a instrução de A. */
+    private val chavesPorConteudo = mutableMapOf<ChaveDeConteudoDenuncia, String>()
+    private val conteudosIncertos = mutableSetOf<ChaveDeConteudoDenuncia>()
 
     val associadaAoTurno: Boolean get() = turnoId != null
     val associadaAChamada: Boolean get() = chamadaId != null
@@ -93,82 +101,102 @@ class DenunciaViewModel(
     /** Só há foto para denunciar quando o perfil a trouxe. */
     val podeDenunciarFoto: Boolean get() = fotoId != null
 
-    fun escolherMotivo(motivo: MotivoDenuncia) {
-        _estado.update {
-            if (it.enviando || it.protocolo != null) it else it.copy(motivo = motivo, erroDenuncia = null, respostaPerdidaDenuncia = false)
+    private fun conteudoDe(estado: EstadoDenuncia): ChaveDeConteudoDenuncia? {
+        val motivo = estado.motivo ?: return null
+        return ChaveDeConteudoDenuncia(
+            motivo = motivo.chave,
+            relato = estado.relato.trim(),
+            midiaId = if (estado.sobreAFoto) fotoId else null,
+        )
+    }
+
+    private fun atualizarConteudo(transformar: (EstadoDenuncia) -> EstadoDenuncia) {
+        _estado.update { atual ->
+            if (atual.enviando || atual.protocolo != null) return@update atual
+            val proximo = transformar(atual)
+            val conteudo = conteudoDe(proximo)
+            val bateComIncerto = conteudo != null && conteudo in conteudosIncertos
+            proximo.copy(
+                erroDenuncia = null,
+                respostaPerdidaDenuncia = bateComIncerto,
+                mudouDepoisDeDuvidaDenuncia = !bateComIncerto && conteudosIncertos.isNotEmpty(),
+            )
         }
+    }
+
+    fun escolherMotivo(motivo: MotivoDenuncia) {
+        atualizarConteudo { it.copy(motivo = motivo) }
     }
 
     fun marcarSobreAFoto(sobreAFoto: Boolean) {
-        _estado.update {
-            if (it.enviando || it.protocolo != null || fotoId == null) it else it.copy(sobreAFoto = sobreAFoto, erroDenuncia = null, respostaPerdidaDenuncia = false)
-        }
+        if (fotoId == null) return
+        atualizarConteudo { it.copy(sobreAFoto = sobreAFoto) }
     }
 
     fun editarRelato(relato: String) {
-        _estado.update {
-            if (it.enviando || it.protocolo != null) it else it.copy(relato = relato, erroDenuncia = null, respostaPerdidaDenuncia = false)
-        }
+        atualizarConteudo { it.copy(relato = relato) }
     }
 
     fun enviarDenuncia(): Job {
         val atual = _estado.value
         if (atual.enviando || atual.protocolo != null) return escopoDeTrabalho.launch { }
-        if (atual.motivo == null) {
-            _estado.update { it.copy(erroDenuncia = TextosSuporte.MOTIVO_OBRIGATORIO, respostaPerdidaDenuncia = false) }
+        val motivo = atual.motivo
+        if (motivo == null) {
+            _estado.update { it.copy(erroDenuncia = TextosSuporte.MOTIVO_OBRIGATORIO, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false) }
             return escopoDeTrabalho.launch { }
         }
         if (!atual.relatoValido) {
-            _estado.update { it.copy(erroDenuncia = TextosSuporte.RELATO_MINIMO, respostaPerdidaDenuncia = false) }
+            _estado.update { it.copy(erroDenuncia = TextosSuporte.RELATO_MINIMO, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false) }
             return escopoDeTrabalho.launch { }
         }
-        val corpo = corpoDe(atual, atual.motivo)
-        _estado.update { it.copy(enviando = true, erroDenuncia = null, respostaPerdidaDenuncia = false) }
+        val conteudo = ChaveDeConteudoDenuncia(
+            motivo = motivo.chave,
+            relato = atual.relato.trim(),
+            midiaId = if (atual.sobreAFoto) fotoId else null,
+        )
+        val chave = chavesPorConteudo.getOrPut(conteudo) { gerarChave() }
+        val corpo = DenunciarDto(
+            alvoTipo = alvoTipo.chave,
+            alvoId = alvoId,
+            turnoId = turnoId,
+            motivo = conteudo.motivo,
+            relato = conteudo.relato,
+            chave = chave,
+            chamadaId = chamadaId,
+            midiaId = conteudo.midiaId,
+        )
+        _estado.update { it.copy(enviando = true, erroDenuncia = null, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false) }
         return escopoDeTrabalho.launch {
             try {
                 val protocolo = denunciar(corpo)
-                _estado.update { it.copy(enviando = false, protocolo = protocolo) }
+                chavesPorConteudo.clear()
+                conteudosIncertos.clear()
+                _estado.update { it.copy(enviando = false, protocolo = protocolo, mudouDepoisDeDuvidaDenuncia = false) }
             } catch (_: TimeoutCancellationException) {
-                _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, erroDenuncia = null) }
+                conteudosIncertos += conteudo
+                _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = null) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
                 if (erro.foiRespostaPerdida) {
-                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, erroDenuncia = null) }
+                    conteudosIncertos += conteudo
+                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = null) }
                 } else {
-                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, erroDenuncia = mensagemDeErro(erro)) }
+                    if (erro.codigo != CodigoErroAPI.SEM_REDE) {
+                        chavesPorConteudo.remove(conteudo)
+                        conteudosIncertos.remove(conteudo)
+                    }
+                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = mensagemDeErro(erro)) }
                 }
             } catch (erro: Exception) {
                 if (erro.foiRespostaPerdida()) {
-                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, erroDenuncia = null) }
+                    conteudosIncertos += conteudo
+                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = null) }
                 } else {
-                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, erroDenuncia = TextosSuporte.ERRO_SEM_REDE) }
+                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false, erroDenuncia = TextosSuporte.ERRO_SEM_REDE) }
                 }
             }
         }
-    }
-
-    private fun corpoDe(atual: EstadoDenuncia, motivo: MotivoDenuncia): DenunciarDto {
-        val relato = atual.relato.trim()
-        val midiaId = if (atual.sobreAFoto) fotoId else null
-        val anterior = tentativa
-        val mesmoCorpo = anterior != null && anterior.motivo == motivo.chave && anterior.relato == relato &&
-            anterior.midiaId == midiaId
-        val chave = if (anterior != null && mesmoCorpo) {
-            anterior.chave
-        } else {
-            gerarChave()
-        }
-        return DenunciarDto(
-            alvoTipo = alvoTipo.chave,
-            alvoId = alvoId,
-            turnoId = turnoId,
-            motivo = motivo.chave,
-            relato = relato,
-            chave = chave,
-            chamadaId = chamadaId,
-            midiaId = midiaId,
-        ).also { tentativa = it }
     }
 
     fun abrirDialogoBloqueio() {

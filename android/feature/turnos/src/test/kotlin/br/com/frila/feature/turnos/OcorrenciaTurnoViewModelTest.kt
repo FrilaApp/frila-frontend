@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -252,8 +253,55 @@ class OcorrenciaTurnoViewModelTest {
 
         // Volta à primeira categoria enviada -> retoma a primeira chave
         viewModel.selecionarMotivo(MotivoOcorrencia.ATRASO_OU_IMPREVISTO)
+        assertEquals(StatusOcorrencia.RESPOSTA_PERDIDA, viewModel.estado.value.status)
+        assertFalse(viewModel.estado.value.mudouAposDuvida)
         viewModel.enviar()?.join()
         assertEquals(StatusOcorrencia.SUCESSO, viewModel.estado.value.status)
+        assertEquals(chaveDoCorpo(0), chaveDoCorpo(3))
+    }
+
+    @Test
+    fun `trocar categoria apos duvida tira promessa de nao duplicar, recusa clara remove chave e voltar retoma`() = runBlocking {
+        val corpos = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val contador = java.util.concurrent.atomic.AtomicInteger(0)
+        val engine = MockEngine { request ->
+            val texto = (request.body as io.ktor.http.content.TextContent).text
+            corpos += texto
+            if (texto.contains("\"categoria\":\"endereco\"")) {
+                respond("""{"code":"limite_excedido"}""", HttpStatusCode.TooManyRequests, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else {
+                respond("<html>502</html>", HttpStatusCode.BadGateway, headersOf(HttpHeaders.ContentType, "text/html"))
+            }
+        }
+        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
+        val viewModel = OcorrenciaTurnoViewModel(
+            turnoId = turnoId,
+            servicoTurnos = ServicoTurnos(cliente),
+            geradorDeChave = { "chave-${contador.incrementAndGet()}" },
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        fun chaveDoCorpo(indice: Int) = Regex("\"chave\"\\s*:\\s*\"([^\"]+)\"").find(corpos[indice])!!.groupValues[1]
+
+        viewModel.selecionarMotivo(MotivoOcorrencia.ATRASO_OU_IMPREVISTO)
+        viewModel.enviar()?.join()
+        assertEquals(StatusOcorrencia.RESPOSTA_PERDIDA, viewModel.estado.value.status)
+        assertFalse(viewModel.estado.value.mudouAposDuvida)
+
+        // Troca categoria -> não pode manter RESPOSTA_PERDIDA ("assim não abre dois chamados")
+        viewModel.selecionarMotivo(MotivoOcorrencia.PROBLEMA_NO_LOCAL)
+        assertEquals(StatusOcorrencia.OCIOSO, viewModel.estado.value.status)
+        assertTrue(viewModel.estado.value.mudouAposDuvida)
+
+        // Recusa clara remove a chave de PROBLEMA_NO_LOCAL; nova tentativa gera outra chave
+        viewModel.enviar()?.join()
+        viewModel.enviar()?.join()
+        assertNotEquals(chaveDoCorpo(1), chaveDoCorpo(2))
+
+        // Volta à primeira categoria incerta -> retoma chave-1 e status RESPOSTA_PERDIDA
+        viewModel.selecionarMotivo(MotivoOcorrencia.ATRASO_OU_IMPREVISTO)
+        assertEquals(StatusOcorrencia.RESPOSTA_PERDIDA, viewModel.estado.value.status)
+        assertFalse(viewModel.estado.value.mudouAposDuvida)
+        viewModel.enviar()?.join()
         assertEquals(chaveDoCorpo(0), chaveDoCorpo(3))
     }
 

@@ -331,4 +331,19 @@ class TelaDenunciaTest {
         rule.onNodeWithText(TextosSuporte.BLOQUEAR).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosSuporte.BLOQUEADO).assertDoesNotExist()
     }
+
+    @Test
+    fun mudarConteudoDepoisDeDuvidaAvisaQueVaiComoNovaDenunciaESomeAPromessa() {
+        montar(
+            EstadoDenuncia(
+                motivo = MotivoDenuncia.OUTRO,
+                relato = "Outro relato guardado na tela.",
+                mudouDepoisDeDuvidaDenuncia = true,
+            ),
+        )
+
+        rule.onNodeWithText(TextosSuporte.DUVIDA_DENUNCIA_MUDOU_TITULO).assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.DUVIDA_DENUNCIA_MUDOU).assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.DUVIDA_DENUNCIA).assertDoesNotExist()
+    }
 }
