@@ -416,7 +416,10 @@ internal fun botoesSociais(debug: Boolean, optInRelease: Boolean) =
 
 val moduloFeatures = moduloFeaturesCom(botoesSociais(BuildConfig.DEBUG, BuildConfig.LOGIN_SOCIAL_RELEASE_ATIVO))
 
-internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
+internal fun moduloFeaturesCom(
+    botoes: BotoesSociais,
+    vagaIdNaDenunciaAtivo: Boolean = BuildConfig.VAGA_ID_NA_DENUNCIA_ATIVO,
+) = module {
     single { PreferenciasAndroid(get()) } onClose { it?.close() }
     single { PreferenciasAparencia(get<PreferenciasAndroid>().dados) }
     single<ArmazenamentoPreferenciasFiltro> {
@@ -592,7 +595,13 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             guardarDuvida = { duvida -> if (conta != null) marcas.guardarExclusaoSemConfirmacao(conta, duvida) },
         )
     }
-    viewModel { (alvoTipo: TipoDeAlvo, alvoId: String, turnoId: String?, chamadaId: String?, fotoId: String?) ->
+    viewModel { params ->
+        val alvoTipo = params.values.getOrNull(0) as TipoDeAlvo
+        val alvoId = params.values.getOrNull(1) as String
+        val turnoId = params.values.getOrNull(2) as? String
+        val chamadaId = params.values.getOrNull(3) as? String
+        val fotoId = params.values.getOrNull(4) as? String
+        val vagaId = params.values.getOrNull(5) as? String
         val confianca = get<ServicoConfianca>()
         val bloqueios = get<BloqueiosDaSessao>()
         DenunciaViewModel(
@@ -603,6 +612,8 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
             turnoId = turnoId,
             chamadaId = chamadaId,
             fotoId = fotoId,
+            vagaId = vagaId,
+            enviarVagaId = vagaIdNaDenunciaAtivo,
             bloqueios = bloqueios,
         )
     }

@@ -469,6 +469,8 @@ data class ItemBloqueioDto(
  * vai no corpo (`@EncodeDefault(NEVER)`), como no iOS: o servidor de hoje não conhece o parâmetro
  * e responde `404 PGRST202` a `"chamada_id": null`. `midia_id` (0.2.54) é o `foto_id` do perfil, só quando a denúncia
  * é sobre a foto; sem ela o campo também NÃO vai no corpo, porque o contrato não aceita `null` nele (como o iOS).
+ * `vaga_id` (0.2.139) associa a denúncia à vaga cujo detalhe abriu a denúncia; também usa `@EncodeDefault(NEVER)`
+ * porque servidores sem a versão nova recusam o parâmetro.
  * `alvo_id` é o `id` do `PerfilPublico`, nunca o id de conta (RN10).
  */
 @OptIn(ExperimentalSerializationApi::class)
@@ -482,6 +484,7 @@ data class DenunciarDto(
     @SerialName("chave") val chave: String,
     @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("chamada_id") val chamadaId: String? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("midia_id") val midiaId: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("vaga_id") val vagaId: String? = null,
 )
 
 /** Corpo de `POST /rest/v1/rpc/sair_da_equipe` (contrato 0.2.72, LGPD art. 18). */

@@ -221,7 +221,7 @@ object Rotas {
     const val EXCLUSAO_DE_CONTA = "exclusao_de_conta"
     const val CONTA_EXCLUIDA = "conta_excluida?turnos={turnos}"
     const val CONTA_SUSPENSA = "conta_suspensa?motivo={motivo}&desde={desde}"
-    const val DENUNCIA = "denuncia/{alvoTipo}/{alvoId}?turnoId={turnoId}&chamadaId={chamadaId}&fotoId={fotoId}"
+    const val DENUNCIA = "denuncia/{alvoTipo}/{alvoId}?turnoId={turnoId}&chamadaId={chamadaId}&fotoId={fotoId}&vagaId={vagaId}"
     const val EQUIPE = "equipe/{estabelecimentoId}"
     const val CADASTRO_ESTABELECIMENTO = "cadastro_estabelecimento"
     const val PUBLICAR_VAGA = "publicar_vaga/{estabelecimentoId}"
@@ -323,11 +323,13 @@ object Rotas {
         turnoId: String? = null,
         chamadaId: String? = null,
         fotoId: String? = null,
+        vagaId: String? = null,
     ): String {
         val parametros = listOfNotNull(
             turnoId?.let { "turnoId=${Uri.encode(it)}" },
             chamadaId?.let { "chamadaId=${Uri.encode(it)}" },
             fotoId?.let { "fotoId=${Uri.encode(it)}" },
+            vagaId?.let { "vagaId=${Uri.encode(it)}" },
         )
         val base = "denuncia/${alvoTipo.chave}/${Uri.encode(alvoId)}"
         return if (parametros.isEmpty()) base else base + "?" + parametros.joinToString("&")
@@ -1109,7 +1111,7 @@ fun AppNavegacao(
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
                                 aoVerMeuTurno = aoVerMeuTurnoNoDetalhe,
-                                acoesDeSeguranca = { SegurancaDaCasa(vaga.estabelecimento, "vaga-$vagaId", navController) },
+                                acoesDeSeguranca = { SegurancaDaCasa(vaga.estabelecimento, "vaga-$vagaId", navController, vagaId = vagaId) },
                             )
                         }
                     } else {
@@ -1168,7 +1170,7 @@ fun AppNavegacao(
                                     navegarComVaga(navController, Rotas.funcaoIncompativel(vagaRecusada.id), vagaRecusada)
                                 },
                                 aoVerMeuTurno = aoVerMeuTurnoNoDetalhe,
-                                acoesDeSeguranca = { SegurancaDaCasa(detalhe.estabelecimento, "vaga-$vagaId", navController) },
+                                acoesDeSeguranca = { SegurancaDaCasa(detalhe.estabelecimento, "vaga-$vagaId", navController, vagaId = vagaId) },
                             )
                             }
                         }
@@ -1880,6 +1882,7 @@ fun AppNavegacao(
                     navArgument("turnoId") { type = NavType.StringType; nullable = true; defaultValue = null },
                     navArgument("chamadaId") { type = NavType.StringType; nullable = true; defaultValue = null },
                     navArgument("fotoId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("vagaId") { type = NavType.StringType; nullable = true; defaultValue = null },
                 ),
             ) { entrada ->
                 RotaProtegida(guardaBiometrico) {
@@ -1892,8 +1895,11 @@ fun AppNavegacao(
                         val turnoId = entrada.arguments?.getString("turnoId")
                         val chamadaId = entrada.arguments?.getString("chamadaId")
                         val fotoId = entrada.arguments?.getString("fotoId")
+                        val vagaId = entrada.arguments?.getString("vagaId")
+                            ?: entrada.savedStateHandle.get<String>("vagaId")
+                        vagaId?.let { entrada.savedStateHandle["vagaId"] = it }
                         val viewModel: DenunciaViewModel = koinViewModel(
-                            parameters = { parametersOf(alvoTipo, alvoId, turnoId, chamadaId, fotoId) },
+                            parameters = { parametersOf(alvoTipo, alvoId, turnoId, chamadaId, fotoId, vagaId) },
                         )
                         TelaDenuncia(
                             viewModel = viewModel,

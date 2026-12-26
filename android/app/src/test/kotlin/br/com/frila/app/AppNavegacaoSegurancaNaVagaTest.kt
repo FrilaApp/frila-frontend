@@ -142,6 +142,8 @@ class AppNavegacaoSegurancaNaVagaTest {
             assertEquals("estabelecimento", entrada.arguments?.getString("alvoTipo"))
             assertEquals("e1", entrada.arguments?.getString("alvoId"))
             assertNull(entrada.arguments?.getString("turnoId"))
+            assertEquals(VAGA_ID, entrada.arguments?.getString("vagaId"))
+            assertEquals(VAGA_ID, entrada.savedStateHandle.get<String>("vagaId"))
         }
     }
 
@@ -170,6 +172,19 @@ class AppNavegacaoSegurancaNaVagaTest {
     fun `vaga aberta pelo id deixa denunciar a casa`() {
         montar(listOf(Rotas.detalhe(VAGA_ID)))
         verificarDenuncia()
+    }
+
+    @Test
+    fun `perfil da casa deixa denunciar sem vagaId e bloquear`() {
+        montar(listOf(Rotas.perfilDaCasa("e1")))
+        rule.onNodeWithTag("casa-denunciar").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.runOnIdle {
+            val entrada = nav.currentBackStackEntry!!
+            assertEquals(Rotas.DENUNCIA, entrada.destination.route)
+            assertNull(entrada.arguments?.getString("vagaId"))
+            assertNull(entrada.savedStateHandle.get<String>("vagaId"))
+        }
     }
 
     @Test
