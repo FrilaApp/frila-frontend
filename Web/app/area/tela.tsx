@@ -1,0 +1,374 @@
+/**
+ * As telas da área restrita: entrada com código, termo e fila. Nada daqui vai para endereço, título, histórico ou
+ * armazenamento do navegador, e a tela não consulta o servidor sozinha.
+ */
+import { type ReactNode, useEffect, useState } from "react";
+import { Form, Link, useLocation, useNavigation } from "react-router";
+
+import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
+import { emDuvida } from "../componentes/envio-em-duvida";
+import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
+import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
+import type { FilaNaTela, LinhaDaFila } from "../servidor/area/fila";
+import { Icone } from "./icones";
+import { textosDaArea as t } from "./textos";
+
+const botao = "flex min-h-12 w-full items-center justify-center rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60";
+const link = "inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4";
+const cartao = "rounded-cartao border border-borda bg-superficie p-4";
+
+const AVISAR_APOS_MS = 25 * 60_000;
+const FECHAR_APOS_MS = 30 * 60_000;
+
+/** O relógio da área: conta desde a última vez que o servidor falou, sem perguntar nada a ele. */
+function useRelogioDaArea(dados: DadosDaArea, ligado: boolean): "aberta" | "avisar" | "fechada" {
+  const [estado, mudar] = useState<"aberta" | "avisar" | "fechada">("aberta");
+  useEffect(() => {
+    mudar("aberta");
+    if (!ligado) return;
+    const desde = Date.now();
+    let espera: ReturnType<typeof setTimeout>;
+    // Pelo relógio, e não pela soma das esperas: numa aba escondida o navegador atrasa os cronômetros.
+    const conferir = () => {
+      clearTimeout(espera);
+      const passou = Date.now() - desde;
+      if (passou >= FECHAR_APOS_MS) return mudar("fechada");
+      mudar(passou >= AVISAR_APOS_MS ? "avisar" : "aberta");
+      espera = setTimeout(conferir, (passou >= AVISAR_APOS_MS ? FECHAR_APOS_MS : AVISAR_APOS_MS) - passou);
+    };
+    conferir();
+    document.addEventListener("visibilitychange", conferir);
+    return () => {
+      clearTimeout(espera);
+      document.removeEventListener("visibilitychange", conferir);
+    };
+  }, [dados, ligado]);
+  return estado;
+}
+
+/** "Voltar" do navegador não pode trazer a página de antes da memória dele. */
+function useSemPaginaGuardada() {
+  useEffect(() => {
+    const aoMostrar = (evento: PageTransitionEvent) => {
+      if (evento.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", aoMostrar);
+    return () => window.removeEventListener("pageshow", aoMostrar);
+  }, []);
+}
+
+function Topo({ comSair }: { comSair?: boolean }) {
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-x-4">
+      <p className="font-titulo text-xl font-bold">
+        {t.marca}
+        <span className="ml-2 font-sans text-base font-normal text-tinta-suave">{t.nome}</span>
+      </p>
+      {comSair ? (
+        <Form method="post" action="/equipe">
+          <button type="submit" name="intencao" value="sair" className={link}>
+            {t.sairDaArea}
+          </button>
+        </Form>
+      ) : null}
+    </header>
+  );
+}
+
+function Caixa({ titulo, children, papel = "status" }: { titulo: string; children?: ReactNode; papel?: "status" | "alert" }) {
+  return (
+    <div role={papel} className="flex gap-3 rounded-cartao border-2 border-tinta bg-superficie p-4">
+      <Icone nome={papel === "alert" ? "relogio" : "ok"} className="size-6" />
+      <div className="flex min-w-0 flex-col gap-2">
+        <p className="text-lg font-bold">{titulo}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function PedirCodigo({ resposta, enviando }: { resposta?: RetornoDaArea; enviando: boolean }) {
+  const erro = resposta?.erro;
+  return (
+    <>
+      {erro === "sem_resposta" || erro === "nao_saiu" || erro === "limite" ? (
+        <ErroGeral titulo={t.pedir.falhouTitulo} focar={resposta}>
+          <p>{erro === "sem_resposta" ? t.pedir.semResposta : erro === "limite" ? t.digitar.limite : t.pedir.naoSaiu}</p>
+        </ErroGeral>
+      ) : null}
+      <h1 className="font-titulo text-3xl font-bold">{t.pedir.titulo}</h1>
+      <p>{t.pedir.corpo}</p>
+      <p className="text-tinta-suave">{t.pedir.vale}</p>
+      <Form method="post" action="/equipe">
+        <button type="submit" name="intencao" value="pedir_codigo" disabled={enviando} className={botao}>
+          {enviando ? t.enviando : t.pedir.botao}
+        </button>
+      </Form>
+      <Link to="/" className={link}>
+        {t.voltarAoInicio}
+      </Link>
+    </>
+  );
+}
+
+/** Conta a espera do reenvio. Sem JavaScript, fica o número que veio do servidor. */
+function useEspera(segundos: number, dados: DadosDaArea) {
+  const [faltam, mudar] = useState(segundos);
+  useEffect(() => {
+    mudar(segundos);
+    const desde = Date.now();
+    const relogio = setInterval(() => mudar(Math.max(0, segundos - Math.floor((Date.now() - desde) / 1000))), 1000);
+    return () => clearInterval(relogio);
+  }, [segundos, dados]);
+  return faltam;
+}
+
+function DigitarCodigo({ dados, reenviar, resposta, enviando }: { dados: DadosDaArea; reenviar: number; resposta?: RetornoDaArea; enviando: boolean }) {
+  const erro = resposta?.erro;
+  const frase = erro === "codigo_errado" ? t.digitar.errado : erro === "limite" ? t.digitar.limite : erro === "sem_resposta" ? t.digitar.semResposta : null;
+  const faltam = useEspera(reenviar, dados);
+  const tempo = `${Math.floor(faltam / 60)}:${String(faltam % 60).padStart(2, "0")}`;
+  return (
+    <>
+      <h1 className="font-titulo text-3xl font-bold">{t.digitar.titulo}</h1>
+      <p className="text-tinta-suave">{t.digitar.corpo}</p>
+      <Form method="post" action="/equipe" className="flex flex-col gap-5">
+        <label className="flex flex-col gap-2 font-semibold">
+          {t.digitar.campo}
+          <input
+            name="codigo"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            required
+            aria-invalid={erro === "codigo_errado" ? true : undefined}
+            aria-describedby={frase ? "erro-codigo" : undefined}
+            onBeforeInput={(evento) => {
+              if (digitoSobrando(evento.currentTarget, evento.data)) evento.preventDefault();
+            }}
+            onInput={(evento) => {
+              const limpo = normalizarCodigoOtp(evento.currentTarget.value);
+              if (limpo !== evento.currentTarget.value) evento.currentTarget.value = limpo;
+            }}
+            className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg tracking-widest"
+          />
+        </label>
+        {frase ? (
+          <ErroGeral id="erro-codigo" focar={resposta}>
+            {frase}
+          </ErroGeral>
+        ) : null}
+        <button type="submit" name="intencao" value="confirmar_codigo" disabled={enviando} className={botao}>
+          {enviando ? t.enviando : t.digitar.botao}
+        </button>
+      </Form>
+      {faltam > 0 ? (
+        <p className="text-sm text-tinta-suave">{t.digitar.reenviarEm.replace("{tempo}", tempo)}</p>
+      ) : (
+        <Form method="post" action="/equipe">
+          <button type="submit" name="intencao" value="pedir_codigo" disabled={enviando} className={link}>
+            {t.digitar.reenviar}
+          </button>
+        </Form>
+      )}
+    </>
+  );
+}
+
+function Termo({ versao, resposta, enviando }: { versao: string; resposta?: RetornoDaArea; enviando: boolean }) {
+  const erro = resposta?.erro;
+  const temOTexto = versao === t.termo.versao;
+  return (
+    <>
+      <h1 className="font-titulo text-3xl font-bold">{t.termo.titulo}</h1>
+      {temOTexto ? (
+        <>
+          <p>{t.termo.corpo}</p>
+          <p className={`${cartao} text-lg`}>{t.termo.texto}</p>
+          <Form method="post" action="/equipe" className="flex flex-col gap-4" noValidate>
+            <input type="hidden" name="versao" value={versao} />
+            <label className={`${cartao} flex min-h-12 items-center gap-3 font-semibold`}>
+              <input type="checkbox" name="li" value="sim" aria-invalid={erro === "marque" ? true : undefined} aria-describedby={erro === "marque" ? "erro-li" : undefined} className="size-5 shrink-0" />
+              <span>{t.termo.caixa}</span>
+            </label>
+            {erro === "marque" ? <ErroDoCampo id="erro-li">{t.termo.marque}</ErroDoCampo> : null}
+            {erro === "sem_resposta" ? <ErroGeral focar={resposta}>{t.termo.semResposta}</ErroGeral> : null}
+            <button type="submit" name="intencao" value="aceitar_termo" disabled={enviando} className={botao}>
+              {enviando ? t.enviando : t.termo.botao}
+            </button>
+          </Form>
+        </>
+      ) : (
+        <ErroGeral>{t.termo.mudou}</ErroGeral>
+      )}
+      <Form method="post" action="/equipe">
+        <button type="submit" name="intencao" value="sair" className={link}>
+          {t.termo.agoraNao}
+        </button>
+      </Form>
+    </>
+  );
+}
+
+function Nota({ icone, children }: { icone: "alerta" | "cadeado"; children: ReactNode }) {
+  return (
+    <p className="flex gap-2">
+      <Icone nome={icone} className="mt-0.5 size-5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+function Linha({ linha }: { linha: LinhaDaFila }) {
+  const { prazo } = linha;
+  return (
+    <li className={`${cartao} grid gap-1 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.6fr)_minmax(0,1.3fr)_88px] min-[900px]:items-center min-[900px]:gap-x-6`}>
+      <p className="text-lg font-bold">
+        {linha.motivo}
+        {linha.urgente ? <span className="ml-2 inline-block whitespace-nowrap rounded-controle border border-current px-2 align-middle text-sm font-semibold">{t.fila.urgente}</span> : null}
+      </p>
+      <p className={`flex items-start gap-2 font-semibold ${prazo.venceu ? "text-erro" : ""}`}>
+        <Icone nome={prazo.venceu ? "alerta" : "relogio"} className="mt-0.5 size-5 shrink-0" />
+        <span className="flex flex-wrap gap-x-2">
+          <span>{prazo.venceu && prazo.resto ? `${prazo.texto}, ${prazo.resto}` : prazo.texto}</span>
+          {!prazo.venceu && prazo.resto ? <span className="font-normal text-tinta-suave">{prazo.resto}</span> : null}
+          {prazo.porLei ? <span className="basis-full font-normal text-tinta-suave">{prazo.porLei}</span> : null}
+        </span>
+      </p>
+      <p>{linha.quem}</p>
+      <p className="text-sm text-tinta-suave">{linha.protocolo}</p>
+      {linha.foto ? (
+        <div className="min-[900px]:col-span-full">
+          <Nota icone="alerta">{t.fila.foto}</Nota>
+        </div>
+      ) : null}
+      {linha.ultimaHora ? (
+        <div className="min-[900px]:col-span-full">
+          <Nota icone="alerta">{t.fila.ultimaHora}</Nota>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function Fila({ fila }: { fila: FilaNaTela | null }) {
+  const navegacao = useNavigation();
+  const local = useLocation();
+  const carregando = navegacao.state === "loading" && navegacao.location?.pathname === local.pathname;
+  return (
+    <>
+      <h1 className="font-titulo text-3xl font-bold">{t.fila.titulo}</h1>
+      {carregando ? (
+        <p role="status" className="text-tinta-suave">
+          {t.fila.carregando}
+        </p>
+      ) : !fila ? (
+        <ErroGeral titulo={t.fila.erroTitulo}>
+          <p>{t.fila.erro}</p>
+          <Link to="/equipe" className={link}>
+            {t.fila.tentarDeNovo}
+          </Link>
+        </ErroGeral>
+      ) : fila.grupos.length === 0 ? (
+        <>
+          <p className="text-lg font-bold">{t.fila.vazia}</p>
+          <p className="text-tinta-suave">
+            {t.fila.atualizadoAs.replace("{hora}", fila.atualizadoAs)} {t.fila.vaziaCorpo}
+          </p>
+          <Link to="/equipe" className={link}>
+            {t.fila.atualizar}
+          </Link>
+        </>
+      ) : (
+        <>
+          <p className="text-tinta-suave">
+            {t.fila.atualizadoAs.replace("{hora}", fila.atualizadoAs)}{" "}
+            <Link to="/equipe" className={`${link} text-tinta`}>
+              {t.fila.atualizar}
+            </Link>
+          </p>
+          {fila.grupos.map((grupo) => (
+            <section key={grupo.nome} className="flex flex-col gap-3">
+              <h2 className="text-xl font-bold">
+                {grupo.nome} <span className="font-normal text-tinta-suave">{grupo.linhas.length}</span>
+              </h2>
+              <ul className="flex flex-col gap-3">
+                {grupo.linhas.map((linha) => (
+                  <Linha key={linha.id} linha={linha} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
+      {fila?.roteiroProprio ? (
+        <div className="border-t border-borda pt-5">
+          <Nota icone="cadeado">{t.fila.roteiroProprio}</Nota>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; resposta?: RetornoDaArea }) {
+  const enviando = useNavigation().state === "submitting";
+  const dentro = dados.tela !== "codigo";
+  const relogio = useRelogioDaArea(dados, dentro);
+  useSemPaginaGuardada();
+  // O envio caiu no navegador: não se sabe se chegou.
+  const caiu = emDuvida(resposta);
+  const certa = caiu ? undefined : resposta;
+  const largura = dados.tela === "fila" && relogio !== "fechada" ? "max-w-[960px]" : "max-w-xl";
+
+  // Fechada, nada do que estava na tela continua nela.
+  if (relogio === "fechada") {
+    return (
+      <main className={`mx-auto flex min-h-dvh ${largura} flex-col gap-5 p-6`}>
+        <Topo />
+        <Caixa titulo={t.fechou.titulo} papel="alert">
+          <p>{t.fechou.corpo}</p>
+        </Caixa>
+        <PedirCodigo enviando={enviando} />
+      </main>
+    );
+  }
+  // Depois do envio que pediu o código, ou enquanto o reenvio ainda espera, o passo é digitar.
+  const digitando = dados.tela === "codigo" && !resposta?.saiu && (resposta?.passo === "digitar" || dados.reenviar > 0);
+  return (
+    <main className={`mx-auto flex min-h-dvh ${largura} flex-col gap-5 p-6`}>
+      <Topo comSair={dentro && dados.tela !== "termo"} />
+      {caiu ? (
+        <ErroGeral titulo={t.caiu.titulo} focar={resposta}>
+          {t.caiu.corpo}
+        </ErroGeral>
+      ) : null}
+      {certa?.erro === "sair_sem_resposta" ? <ErroGeral focar={certa}>{t.sairSemResposta}</ErroGeral> : null}
+      {certa?.saiu ? (
+        <Caixa titulo={t.saiu.titulo}>
+          <p>{t.saiu.corpo}</p>
+        </Caixa>
+      ) : null}
+      {dados.tela === "fila" ? (
+        <Fila fila={dados.fila} />
+      ) : dados.tela === "termo" ? (
+        <Termo versao={dados.versao} resposta={certa} enviando={enviando} />
+      ) : digitando ? (
+        <DigitarCodigo dados={dados} reenviar={dados.reenviar} resposta={certa} enviando={enviando} />
+      ) : (
+        <PedirCodigo resposta={certa} enviando={enviando} />
+      )}
+      {relogio === "avisar" ? (
+        <div role="alertdialog" aria-labelledby="titulo-cinco" className="fixed inset-x-4 bottom-4 mx-auto flex max-w-[544px] flex-col gap-2 rounded-cartao border-2 border-tinta bg-superficie p-4 shadow-lg">
+          <p id="titulo-cinco" className="text-lg font-bold">
+            {t.cincoMinutos.titulo}
+          </p>
+          <p>{t.cincoMinutos.corpo}</p>
+          <Form method="post" action="/equipe">
+            <button type="submit" name="intencao" value="continuar" className={botao}>
+              {t.cincoMinutos.botao}
+            </button>
+          </Form>
+        </div>
+      ) : null}
+    </main>
+  );
+}

@@ -81,6 +81,14 @@ export function fotoDesteAmbiente(sessao: SessaoAtual) {
   return ambiente ? clienteDaFoto(ambiente, sessao, { chaves: chavesDoIpDesteAmbiente() }) : null;
 }
 
+/**
+ * A área restrita (`/app/equipe`) existe? Só com `EQUIPE_AREA = "ligado"`, que não está no `wrangler.jsonc`: liga-se no
+ * teste, quando o servidor existir. Sem a chave, o endereço é um "não encontrado" como qualquer outro.
+ */
+export function areaDaEquipeLigada(): boolean {
+  return (env as { EQUIPE_AREA?: string }).EQUIPE_AREA === "ligado";
+}
+
 /** E-mails da conta de demonstração aceitos neste ambiente: vêm do segredo opcional EMAILS_DE_DEMONSTRACAO (sem ele, lista vazia). */
 export function emailsDeDemonstracao(): Set<string> {
   return listaDeEmailsDeDemonstracao((env as { EMAILS_DE_DEMONSTRACAO?: string }).EMAILS_DE_DEMONSTRACAO);
