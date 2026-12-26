@@ -31,7 +31,7 @@ const cartao = (id: string, chave: string, nome: string, extra: Record<string, u
 const CARTOES = [cartao(MARIA, CHAVE_MARIA, "Ana S."), cartao(JOAO, CHAVE_JOAO, "Bia S.")];
 const termos = { dia: "2026-12-12", inicio: "18:00", fim: "23:00", valor: "100", responsavel_local: "Gerente Sintético", total: "sim", recado: "" };
 const chamar = (quem: string, extra: Record<string, string> = {}, gesto = "chamar") => ({
-  casa: CASA, funcao_id: GARCOM, regiao_id: "", intencao: `${gesto}:${quem}`, proximo_cursor: "", cartoes: JSON.stringify(CARTOES), ...termos, ...extra,
+  casa: CASA, funcao_id: GARCOM, regiao_id: "", chave_pelo_conteudo: "1", intencao: `${gesto}:${quem}`, proximo_cursor: "", cartoes: JSON.stringify(CARTOES), ...termos, ...extra,
 });
 type Lista = { estado: string; incertas?: string[]; cartoes: { id: string; chave: string; vagaId?: string }[] };
 const acao = (campos: Record<string, string>) => busca.action(argumentos("/casa/busca", campos)) as unknown as Promise<Lista>;
@@ -190,14 +190,6 @@ describe("na tela", () => {
     expect(cartaoDe("Ana S.")).toContain(duvidaNaCasa.chamadaMudou.replace("{nome}", "Ana S."));
   });
 
-  it("enquanto o cartão só oferece a vaga, repetir por ela é o mesmo pedido", async () => {
-    api.POST.mockResolvedValue(semResposta(504));
-    const pelaVaga = await acao(chamar(`${MARIA}:${VAGA}`, {}, "usar_vaga"));
-    const oferta = [cartao(MARIA, CHAVE_MARIA, "Ana S.", { situacao: { tipo: "vaga_aberta", vagaId: VAGA, termos: "Garçom" } })];
-    const { cartaoDe } = await abrirBusca(naTela({ cartoes: oferta, incertas: pelaVaga.incertas }));
-    expect(cartaoDe("Ana S.")).not.toContain(duvidaNaCasa.chamadaMudou.replace("{nome}", "Ana S."));
-  });
-
   it("página velha: o aviso leva o foco, como os outros erros", async () => {
     const { tela } = await abrirBusca(naTela({ aviso: tc.erros.formularioVelho }));
     expect(tela.texto()).toContain(tc.erros.formularioVelho);
@@ -223,5 +215,117 @@ describe("na tela", () => {
     await tela.mandar({ intencao: "buscar" });
     await tela.mandar({ intencao: "buscar" });
     expect(tela.texto()).not.toContain(duvidaNaCasa.busca);
+  });
+});
+
+describe("o que está na tela é o que sai: oferta de vaga aberta", () => {
+  const vagaAberta = () => {
+    api.GET.mockImplementation(async (rota: string) => {
+      if (rota === "/rpc/minhas_chamadas") return ok({ itens: [{ id: "c9", vaga_id: VAGA, funcao: { nome: "Garçom" }, inicio_em: "2026-12-12T21:00:00Z", fim_em: "2026-12-13T02:00:00Z", valor_centavos: 20000 }], proximo_cursor: null });
+      if (rota === "/rpc/detalhe_chamada") return ok({ inclui_refeicao: false, inclui_transporte: false, exige_material_proprio: false });
+      return ok(cadastro);
+    });
+  };
+  const corpo = () => api.POST.mock.lastCall?.[1].body as Record<string, unknown>;
+  /** Busca avulsa, "já há chamada aberta", e o botão da vaga fica sem resposta. */
+  async function usarVagaSemResposta() {
+    vagaAberta();
+    api.POST.mockResolvedValue(recusa(409, "trabalho_ja_aberto", VAGA));
+    const oferta = await acao(chamar(MARIA));
+    api.POST.mockResolvedValue(semResposta(504));
+    const depois = await acao(chamar(`${MARIA}:${VAGA}`, { cartoes: JSON.stringify(oferta.cartoes) }, "usar_vaga"));
+    expect(corpo()).toMatchObject({ vaga_id: VAGA });
+    return depois;
+  }
+
+  it("depois do 504 o botão da vaga continua, com o resumo, ao lado do Chamar", async () => {
+    const depois = await usarVagaSemResposta();
+    const pagina = desenhar(depois);
+    expect(pagina).toContain(`value="usar_vaga:${MARIA}:${VAGA}"`);
+    expect(pagina).toContain("com os termos da vaga já aberta");
+    expect(pagina).toContain(`value="chamar:${MARIA}"`);
+    expect(pagina).toContain(tc.incertoPelaVaga);
+    expect(pagina).not.toContain(tc.erros.incerto);
+  });
+
+  it("a casa muda o dia e toca em Chamar na mesma pessoa: sai o que ela digitou, sem a vaga", async () => {
+    const depois = await usarVagaSemResposta();
+    api.POST.mockResolvedValue(ok({}));
+    await acao(chamar(MARIA, { dia: "2026-12-14", inicio: "20:00", cartoes: JSON.stringify(depois.cartoes), incertas: JSON.stringify(depois.incertas) }));
+    expect(corpo()).toMatchObject({ inicio_em: "2026-12-14T23:00:00.000Z", valor_centavos: 10000 });
+    expect(corpo()).not.toHaveProperty("vaga_id");
+  });
+
+  it("o botão da vaga, tocado de novo, repete o mesmo pedido com a mesma chave", async () => {
+    const depois = await usarVagaSemResposta();
+    const chave = chaveEnviada();
+    await acao(chamar(`${MARIA}:${VAGA}`, { dia: "2026-12-14", cartoes: JSON.stringify(depois.cartoes), incertas: JSON.stringify(depois.incertas) }, "usar_vaga"));
+    expect(chaveEnviada()).toBe(chave);
+    expect(corpo()).toMatchObject({ vaga_id: VAGA });
+  });
+
+  it("aviso J7 pela vaga: mostra os termos dela, e a confirmação vai pela vaga", async () => {
+    vagaAberta();
+    api.POST.mockResolvedValue(recusa(409, "trabalho_ja_aberto", VAGA));
+    const oferta = await acao(chamar(MARIA));
+    api.POST.mockResolvedValue(recusa(409, "recorrencia_nao_confirmada"));
+    const j7 = await acao(chamar(`${MARIA}:${VAGA}`, { cartoes: JSON.stringify(oferta.cartoes) }, "usar_vaga"));
+    const pagina = desenhar(j7);
+    expect(pagina).toContain(`value="confirmar:${MARIA}:${VAGA}"`);
+    expect(pagina).toContain("A confirmação vai com os termos da vaga já aberta");
+    expect(pagina).not.toContain(`value="chamar:${MARIA}"`);
+    api.POST.mockResolvedValue(ok({}));
+    await acao(chamar(`${MARIA}:${VAGA}`, { cartoes: JSON.stringify(j7.cartoes) }, "confirmar"));
+    expect(corpo()).toMatchObject({ vaga_id: VAGA, confirmo_recorrencia: true });
+  });
+
+  it("a conexão cai no botão da vaga: o Chamar aparece, e a oferta continua", async () => {
+    vagaAberta();
+    api.POST.mockResolvedValue(recusa(409, "trabalho_ja_aberto", VAGA));
+    const oferta = await acao(chamar(MARIA));
+    const tela = await abrir(busca, loaderData, [oferta]);
+    vi.stubGlobal("FormData", FormDoDom);
+    await tela.mandar(chamar(MARIA));
+    expect(tela.botoes()).not.toContain("Chamar Ana S.");
+    await tela.mandar(chamar(`${MARIA}:${VAGA}`, {}, "usar_vaga"));
+    expect(tela.botoes()).toContain("Chamar Ana S.");
+    expect(tela.botoes()).toContain("Chamar Ana S. com estes termos");
+  });
+
+  it("busca com campo repetido não descarta o que ficou sem resposta", async () => {
+    const ana = await semRespostaPara(MARIA);
+    const envio = new URLSearchParams({ casa: CASA, funcao_id: GARCOM, regiao_id: "", intencao: "buscar", dia: "", inicio: "", fim: "", incertas: JSON.stringify(ana.incertas) });
+    envio.append("dia", "2026-12-12");
+    const volta = await busca.action(argumentos("/casa/busca", envio as unknown as Record<string, string>));
+    expect(volta).toMatchObject({ estado: "erro", falha: "cursor_invalido", incertas: ana.incertas });
+  });
+});
+
+describe("aba aberta antes desta versão", () => {
+  /** Como o servidor: a mesma chave devolve a chamada que já existe, aceita ou não; outra chave cria outra. */
+  const servidorQueGrava = () => {
+    const criadas = new Set<string>();
+    api.POST.mockImplementation(async (_rota: string, opcoes: { body: { chave: string } }) => {
+      criadas.add(opcoes.body.chave);
+      return ok({});
+    });
+    return criadas;
+  };
+
+  it("reenviar depois do aceite leva a chave do cartão e recebe a mesma chamada, sem criar outra", async () => {
+    const criadas = servidorQueGrava();
+    // O envio de antes chegou com a chave do cartão, e a resposta se perdeu; o profissional já aceitou.
+    criadas.add(CHAVE_MARIA);
+    const semMarca = Object.fromEntries(Object.entries(chamar(MARIA)).filter(([campo]) => campo !== "chave_pelo_conteudo"));
+    await acao(semMarca);
+    expect(chaveEnviada()).toBe(CHAVE_MARIA);
+    expect([...criadas]).toEqual([CHAVE_MARIA]);
+  });
+
+  it("a tela de agora manda a marca, e a chave acompanha o conteúdo", async () => {
+    servidorQueGrava();
+    await acao(chamar(MARIA));
+    expect(chaveEnviada()).not.toBe(CHAVE_MARIA);
+    expect(desenhar(naTela())).toContain('name="chave_pelo_conteudo" value="1"');
   });
 });

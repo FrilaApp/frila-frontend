@@ -88,10 +88,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 /** O que a chamada deu para este profissional. */
 type Situacao =
   | { tipo: "enviada" }
-  | { tipo: "falha"; motivo: Exclude<FalhaDaChamada, "sem_sessao"> }
-  | { tipo: "vaga_aberta"; vagaId: string; termos: string }
+  | { tipo: "falha"; motivo: Exclude<FalhaDaChamada, "sem_sessao">; pelaVaga?: boolean }
+  | { tipo: "vaga_aberta" }
   | { tipo: "vaga_aberta_sem_termos" }
-  | { tipo: "recorrencia" };
+  | { tipo: "recorrencia"; vagaId?: string };
 
 /** O cartão como a tela mostra: só o que ajuda a decidir quem chamar (CD-B07). Nunca contato nem sobrenome. */
 type Cartao = {
@@ -105,8 +105,10 @@ type Cartao = {
   disponivel: boolean;
   /** Uma chave por profissional: o reenvio devolve a mesma chamada. */
   chave: string;
-  /** A vaga já aberta pela qual a casa aceitou chamar (termos da vaga). */
+  /** A busca foi aberta por uma vaga: os termos são os dela, e a tela não mostra os da chamada. */
   vagaId?: string;
+  /** A vaga aberta que este cartão oferece, com o resumo dela: só o botão ao lado do resumo chama por ela. */
+  oferta?: { vagaId: string; termos: string };
   situacao?: Situacao;
 };
 
@@ -135,6 +137,12 @@ function cartaoParaTela(cartao: CartaoProfissional): Cartao {
   };
 }
 
+/** A oferta volta com o cartão para o botão continuar ali depois de um envio sem resposta. É texto de tela e um id. */
+function lerOferta(bruta: unknown): Pick<Cartao, "oferta"> {
+  const { vagaId, termos } = (bruta ?? {}) as { vagaId?: unknown; termos?: unknown };
+  return typeof vagaId === "string" && ehUuid(vagaId) && typeof termos === "string" ? { oferta: { vagaId, termos } } : {};
+}
+
 /**
  * A lista volta no formulário (campo `cartoes`), para chamar sem buscar de novo (a busca gasta o limite). É texto de
  * tela; o que vai ao servidor (o id e a chave) é conferido aqui e de novo pelo servidor.
@@ -149,6 +157,7 @@ function cartoesDoFormulario(bruto: string): Cartao[] | null {
       distancia: texto(item.distancia), reputacao: texto(item.reputacao), disponivel: item.disponivel === true, chave: texto(item.chave),
       ...(ehUuid(texto(item.vagaId)) ? { vagaId: texto(item.vagaId) } : {}),
       ...(item.situacao && typeof item.situacao === "object" && (item.situacao as Situacao).tipo === "enviada" ? { situacao: { tipo: "enviada" as const } } : {}),
+      ...lerOferta(item.oferta),
     }));
     return cartoes.every((c) => ehUuid(c.id) && ehUuid(c.chave)) ? cartoes : null;
   } catch {
@@ -161,6 +170,12 @@ const TERMOS_VAZIOS: TermosDigitados = { dia: "", inicio: "", fim: "", valor: ""
 
 const CAMPOS_DO_PEDIDO = ["funcao_id", ...Object.keys(TERMOS_VAZIOS)];
 const PREFIXO_NA_CHAMADA = "busca_";
+/**
+ * Só a tela desta versão manda este campo, e só com ele a chave acompanha o conteúdo. Uma aba aberta antes pode ter um
+ * envio sem resposta que chegou com a chave do cartão: reenviar com ela devolve a mesma chamada, e outra chave criaria
+ * a segunda, se o profissional já tivesse aceitado.
+ */
+const CHAVE_PELO_CONTEUDO = "chave_pelo_conteudo";
 
 function resumoDosTermos(termos: TermosDaVagaAberta): string {
   const inclusos =
@@ -208,7 +223,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   if (!ehUuid(casaId)) return { estado: "erro", filtros, falha: "sem_permissao", ...comIncertas };
 
   if (intencao === "buscar") {
-    if (repetido) return { estado: "erro", filtros, falha: "cursor_invalido" };
+    if (repetido) return { estado: "erro", filtros, falha: "cursor_invalido", ...comIncertas };
     const cursor = String(formulario.get("cursor") ?? "") || undefined;
     const lido = lerFiltros(filtros);
     if (!lido.ok) return { estado: "erro", filtros, campo: lido.campo, ...comIncertas };
@@ -240,14 +255,16 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const [gesto = "", profissionalId = "", vagaAberta = ""] = intencao.split(":");
   const cartao = cartoes.find((c) => c.id === profissionalId);
   if (!["chamar", "usar_vaga", "confirmar"].includes(gesto) || !cartao || cartao.situacao?.tipo === "enviada") return lista();
-  if (gesto === "usar_vaga" && ehUuid(vagaAberta)) cartao.vagaId = vagaAberta;
+  if (gesto === "usar_vaga" && !ehUuid(vagaAberta)) return lista();
   const confirmo = gesto === "confirmar";
+  // "Chamar" manda o que está na tela. Pela vaga oferecida, só o botão que mostra os termos dela (e a confirmação dele).
+  const vagaDoPedido = gesto !== "chamar" && ehUuid(vagaAberta) ? vagaAberta : cartao.vagaId;
 
   let corpo;
-  if (cartao.vagaId) {
+  if (vagaDoPedido) {
     // Pela vaga aberta, os termos são os dela: só o recado vai.
     if (termos.recado.length > RECADO_MAXIMO) return lista({ errosDosTermos: { recado: true } });
-    corpo = pedidoPelaVaga(casaId, cartao.id, cartao.vagaId, cartao.chave, termos.recado, confirmo);
+    corpo = pedidoPelaVaga(casaId, cartao.id, vagaDoPedido, cartao.chave, termos.recado, confirmo);
   } else {
     const lido = lerTermos(termos);
     if (!lido.ok) return lista({ errosDosTermos: lido.erros });
@@ -259,22 +276,26 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   }
 
   let erroDosTermos: Partial<Record<CampoDosTermos, true>> = {};
-  const identidade = identidadeDaChamada(formulario, cartao.id, cartao.vagaId);
-  const resultado = await chamarProfissional(api, corpo, identidade);
+  const identidade = identidadeDaChamada(formulario, cartao.id, vagaDoPedido);
+  const resultado = await chamarProfissional(api, corpo, formulario.has(CHAVE_PELO_CONTEUDO) ? identidade : undefined);
   // Esta tentativa sai da lista se agora ganhou resposta, e volta se continuar sem.
   incertas = incertas.filter((bruta) => lerChamadaIncerta(bruta)?.identidade !== identidade);
   if (resultado.ok) {
     cartao.situacao = { tipo: "enviada" };
+    delete cartao.oferta;
   } else if (resultado.motivo === "sem_sessao") {
     throw redirect("/entrar");
   } else if (resultado.motivo === "trabalho_ja_aberto") {
     // Nunca repete sozinho: mostra os termos da vaga aberta e espera a casa confirmar.
     const termosDaVaga = await lerTermosDaVagaAberta(api, resultado.vagaId);
-    cartao.situacao = termosDaVaga ? { tipo: "vaga_aberta", vagaId: resultado.vagaId, termos: resumoDosTermos(termosDaVaga) } : { tipo: "vaga_aberta_sem_termos" };
+    if (termosDaVaga) cartao.oferta = { vagaId: resultado.vagaId, termos: resumoDosTermos(termosDaVaga) };
+    cartao.situacao = { tipo: termosDaVaga ? "vaga_aberta" : "vaga_aberta_sem_termos" };
   } else if (resultado.motivo === "recorrencia") {
-    cartao.situacao = { tipo: "recorrencia" };
+    cartao.situacao = { tipo: "recorrencia", ...(vagaDoPedido && !cartao.vagaId ? { vagaId: vagaDoPedido } : {}) };
   } else {
-    cartao.situacao = { tipo: "falha", motivo: resultado.motivo };
+    cartao.situacao = { tipo: "falha", motivo: resultado.motivo, ...(vagaDoPedido && !cartao.vagaId ? { pelaVaga: true } : {}) };
+    // A vaga que acabou, ou a pessoa que já tem chamada aberta: o botão dela não serve mais.
+    if (resultado.motivo === "vaga_encerrada" || resultado.motivo === "ja_aberta") delete cartao.oferta;
     if (resultado.motivo === "incerto") incertas.push(JSON.stringify({ quem: cartao.id, chave: cartao.chave, identidade } satisfies ChamadaIncerta));
     if (resultado.motivo === "recado") erroDosTermos = { recado: true };
     if (resultado.motivo === "responsavel" || resultado.motivo === "responsavel_local") erroDosTermos = { responsavel_local: true };
@@ -309,26 +330,33 @@ function SituacaoDoCartao({ cartao, enviando, duvida }: { cartao: Cartao; envian
   // Em dúvida, as recusas somem. "Chamada enviada" é de um envio confirmado, e as perguntas guardam os seus botões.
   if (!s || (duvida && (s.tipo === "falha" || s.tipo === "vaga_aberta_sem_termos"))) return null;
   if (s.tipo === "enviada") return <p role="status" className="font-semibold">{tc.enviada}</p>;
-  if (s.tipo === "falha") return <ErroGeral>{tc.erros[s.motivo]}</ErroGeral>;
+  if (s.tipo === "falha") return <ErroGeral>{s.pelaVaga && s.motivo === "incerto" ? tc.incertoPelaVaga : tc.erros[s.motivo]}</ErroGeral>;
   if (s.tipo === "vaga_aberta_sem_termos") return <ErroGeral>{tc.vagaAbertaSemTermos}</ErroGeral>;
-  if (s.tipo === "vaga_aberta") {
-    return (
-      <ErroGeral>
-        <p>{preencher(tc.vagaAberta, { termos: s.termos })}</p>
-        <button type="submit" name="intencao" value={`usar_vaga:${cartao.id}:${s.vagaId}`} formNoValidate disabled={enviando} className={classeDoSecundario}>
-          {preencher(tc.usarVaga, { nome: cartao.nome })}
-        </button>
-      </ErroGeral>
-    );
-  }
+  if (s.tipo === "vaga_aberta") return null;
   return (
     <div role="alert" className="flex flex-col gap-2">
       <p className="font-semibold">{tc.j7Titulo}</p>
       <p>{tc.j7Mensagem}</p>
-      <button type="submit" name="intencao" value={`confirmar:${cartao.id}`} formNoValidate disabled={enviando} className={classeDoSecundario}>
+      {s.vagaId && cartao.oferta ? <p>{preencher(tc.vagaDoAviso, { termos: cartao.oferta.termos })}</p> : null}
+      <button type="submit" name="intencao" value={s.vagaId ? `confirmar:${cartao.id}:${s.vagaId}` : `confirmar:${cartao.id}`} formNoValidate disabled={enviando} className={classeDoSecundario}>
         {tc.j7Confirmar}
       </button>
     </div>
+  );
+}
+
+/** A vaga aberta deste cartão: o resumo e o botão que chama por ela. */
+function OfertaDaVaga({ cartao, enviando }: { cartao: Cartao; enviando: boolean }) {
+  const { oferta, situacao } = cartao;
+  // Com o aviso J7 à vista, fica só a ação dele.
+  if (!oferta || situacao?.tipo === "recorrencia") return null;
+  return (
+    <ErroGeral>
+      <p>{preencher(tc.vagaAberta, { termos: oferta.termos })}</p>
+      <button type="submit" name="intencao" value={`usar_vaga:${cartao.id}:${oferta.vagaId}`} formNoValidate disabled={enviando} className={classeDoSecundario}>
+        {preencher(tc.usarVaga, { nome: cartao.nome })}
+      </button>
+    </ErroGeral>
   );
 }
 
@@ -484,10 +512,9 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
     const antes = lerChamadaIncerta(bruta);
     const cartao = antes && lista?.cartoes.find((c) => c.id === antes.quem);
     if (!antes || !cartao) return false;
-    // O que o botão do cartão mandaria agora: pela vaga aberta que ele oferece, pela do cartão, ou pelos termos.
-    const vaga = cartao.situacao?.tipo === "vaga_aberta" ? cartao.situacao.vagaId : cartao.vagaId;
-    if (!vaga && !termosQueIriam(atual)) return false;
-    return identidadeDaChamada(atual, antes.quem, vaga) !== antes.identidade;
+    // O que o "Chamar" do cartão mandaria agora.
+    if (!cartao.vagaId && !termosQueIriam(atual)) return false;
+    return identidadeDaChamada(atual, antes.quem, cartao.vagaId) !== antes.identidade;
   });
   const quemEsta = (brutas: readonly string[]) => new Set(brutas.map((bruta) => lerChamadaIncerta(bruta)?.quem));
   const semResposta = quemEsta(mudanca.incertas);
@@ -611,6 +638,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
             <Form ref={formularioDaChamada} method="post" className="flex flex-col gap-4" noValidate onChange={mudanca.ler}>
               {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
               <input type="hidden" name="casa" value={casa.id} />
+              <input type="hidden" name={CHAVE_PELO_CONTEUDO} value="1" />
               <FiltrosEscondidos filtros={lista.filtros} naChamada />
               <input type="hidden" name="cartoes" value={JSON.stringify(lista.cartoes)} />
               <input type="hidden" name="proximo_cursor" value={lista.proximoCursor ?? ""} />
@@ -624,7 +652,9 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                 {lista.cartoes.map((cartao) => {
                   const enviandoEle = enviandoPara(navegacao, cartao.id);
                   // Com um aviso pedindo outra ação (termos da vaga aberta, J7), o "Chamar" sai: fica só a ação do aviso.
-                  const podeChamar = !cartao.situacao || cartao.situacao.tipo === "falha" || cartao.situacao.tipo === "vaga_aberta_sem_termos";
+                  // Se o envio pela vaga ficou sem resposta, os dois ficam, cada um com o que mostra.
+                  const s = cartao.situacao?.tipo;
+                  const podeChamar = !s || s === "falha" || s === "vaga_aberta_sem_termos" || (s === "vaga_aberta" && semResposta.has(cartao.id));
                   return (
                     <li key={cartao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
                       <p className="text-lg font-semibold">{cartao.nome}</p>
@@ -646,6 +676,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                         </button>
                       ) : null}
                       <SituacaoDoCartao cartao={cartao} enviando={ocupado} duvida={duvida} />
+                      <OfertaDaVaga cartao={cartao} enviando={ocupado} />
                       <Link to={`/casa/denunciar?alvo=${cartao.id}&casa=${casa.id}&volta=${encodeURIComponent(`/casa/busca?casa=${casa.id}${cartao.vagaId ? `&vaga=${cartao.vagaId}` : ""}`)}`} className={classeDoLink}>
                         {textos.contratanteModeracao.link}
                       </Link>

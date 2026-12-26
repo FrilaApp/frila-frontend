@@ -26,7 +26,7 @@ const cartao = (id: string, chave: string, extra: Record<string, unknown> = {}) 
 });
 const termos = { dia: "2026-12-12", inicio: "18:00", fim: "23:00", valor: "180", responsavel_local: "Gerente Sintético", total: "sim", inclui_refeicao: "sim", recado: "" };
 const formulario = (intencao: string, extra: Record<string, string> = {}) => ({
-  casa: CASA, funcao_id: GARCOM, regiao_id: "", intencao, proximo_cursor: "",
+  casa: CASA, funcao_id: GARCOM, regiao_id: "", chave_pelo_conteudo: "1", intencao, proximo_cursor: "",
   cartoes: JSON.stringify([cartao(MARIA, CHAVE_MARIA), cartao(JOAO, CHAVE_JOAO)]),
   ...termos, ...extra,
 });
@@ -40,7 +40,7 @@ function servidor(post: unknown = chamada, get: Record<string, unknown> = {}) {
   api.POST.mockResolvedValue(post);
 }
 async function lista(promessa: Promise<unknown>) {
-  const retorno = (await promessa) as { estado: string; cartoes: Array<{ id: string; situacao?: { tipo: string; motivo?: string; termos?: string; vagaId?: string } }>; errosDosTermos: Record<string, true> };
+  const retorno = (await promessa) as { estado: string; cartoes: Array<{ id: string; situacao?: { tipo: string; motivo?: string }; oferta?: { vagaId: string; termos: string } }>; errosDosTermos: Record<string, true> };
   if (retorno.estado !== "ok") throw new Error("esperava a lista");
   return retorno;
 }
@@ -80,9 +80,10 @@ describe("chamar da busca", () => {
       "/rpc/detalhe_chamada": ok({ inclui_refeicao: true, inclui_transporte: true, exige_material_proprio: false }),
     });
     const aviso = await lista(action(argumentos("/casa/busca", formulario(`chamar:${JOAO}`))));
-    const situacao = aviso.cartoes.find((c) => c.id === JOAO)?.situacao;
-    expect(situacao).toMatchObject({ tipo: "vaga_aberta", vagaId: VAGA });
-    expect(situacao?.termos).toContain("refeição e transporte inclusos");
+    const oferecida = aviso.cartoes.find((c) => c.id === JOAO);
+    expect(oferecida?.situacao).toEqual({ tipo: "vaga_aberta" });
+    expect(oferecida?.oferta).toMatchObject({ vagaId: VAGA });
+    expect(oferecida?.oferta?.termos).toContain("refeição e transporte inclusos");
     expect(api.POST).toHaveBeenCalledTimes(1);
 
     servidor();

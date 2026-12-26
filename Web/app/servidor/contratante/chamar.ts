@@ -95,12 +95,13 @@ export type ResultadoDaChamada = { ok: true } | { ok: false; motivo: "trabalho_j
 
 type Corpo = ReturnType<typeof pedidoDoTrabalho> | ReturnType<typeof pedidoPelaVaga>;
 
-export async function chamarProfissional(api: Api | null, corpo: Corpo, identidade: string): Promise<ResultadoDaChamada> {
+/** `identidade` ausente: a tela é de antes da chave por conteúdo, e vai a do cartão, que o servidor já pode ter gravado. */
+export async function chamarProfissional(api: Api | null, corpo: Corpo, identidade: string | undefined): Promise<ResultadoDaChamada> {
   if (!api) return { ok: false, motivo: "recusada" };
   try {
     // Termos iguais, a mesma chamada; mudou algum, é outro pedido (e, se o primeiro chegou, o servidor responde que já há
     // chamada em aberto). O aviso de recorrência não é termo: fica fora da identidade.
-    const body = { ...corpo, chave: await chaveDerivada(corpo.chave.toLowerCase(), identidade) } as never;
+    const body = (identidade === undefined ? corpo : { ...corpo, chave: await chaveDerivada(corpo.chave.toLowerCase(), identidade) }) as never;
     const { data, error, response } = await api.POST("/rpc/chamar_profissional", { body, signal: prazo() });
     if (data) return { ok: true };
     const codigo = error?.code;
