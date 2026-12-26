@@ -38,7 +38,7 @@ public struct TelaPorQueReceboVagas: View {
                 .padding(.bottom, FrilaEspaco.grupo)
             }
             .scrollDismissesKeyboard(.interactively)
-            // Sem grupo no pé, mas o teclado cobria a linha escrita do mesmo jeito.
+            .rodapeAncoradoSe(formularioAberto) { rodape }
             .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato, alvo: AlvoDaEscrita.ultimaLinha)
             .frilaBarraOkNoTeclado(quando: focoNoRelato) { focoNoRelato = false }
         }
@@ -219,7 +219,8 @@ public struct TelaPorQueReceboVagas: View {
                 .padding(.top, FrilaEspaco.item)
             }
 
-            if let erro = viewModel.mensagemErro {
+            // Com o formulário aberto, o erro vai junto do botão, no pé.
+            if let erro = viewModel.mensagemErro, !formularioAberto {
                 AvisoFrila(verbatim: erro, tom: .erro)
                     .accessibilityIdentifier("aviso-erro-revisao")
             }
@@ -272,26 +273,35 @@ public struct TelaPorQueReceboVagas: View {
                     .accessibilityIdentifier("contador-relato-despacho")
                     .accessibilityLabel(Text(verbatim: viewModel.relatoValido ? TextosPorQueReceboVagas.relatoValidoAcessibilidade : Self.contador(viewModel.relato)))
             }
-
-            layoutDosBotoes {
-                BotaoPrimario(verbatim: TextosPorQueReceboVagas.botaoEnviar, carregando: viewModel.enviando) {
-                    Task { await viewModel.contestar() }
-                }
-                .accessibilityIdentifier("botao-enviar-revisao")
-
-                BotaoSecundario(verbatim: TextosPorQueReceboVagas.cancelar) {
-                    viewModel.cancelarFormulario()
-                }
-                .accessibilityIdentifier("botao-cancelar-revisao")
-            }
-            .padding(.top, FrilaEspaco.item)
         }
     }
 
-    /// Os dois botões empilhados em todos os tamanhos: lado a lado, "Enviar pedido" já quebrava em
-    /// duas linhas no tamanho padrão (V24 da conferência visual da 1.1), e em AX se estrangulavam
-    /// (QA do #105 na conta suspensa).
-    private var layoutDosBotoes: AnyLayout { AnyLayout(VStackLayout(spacing: FrilaEspaco.item)) }
+    private var formularioAberto: Bool {
+        viewModel.protocolo == nil && !viewModel.contestacaoJaAberta && viewModel.mostrarFormulario
+    }
+
+    /// Ancorado embaixo, como na conta suspensa: o erro do envio, "Enviar pedido" e "Cancelar", empilhados em todos os
+    /// tamanhos (lado a lado, "Enviar pedido" já quebrava em duas linhas no tamanho padrão).
+    @ViewBuilder
+    private var rodape: some View {
+        if let erro = viewModel.mensagemErro {
+            MensagemJuntoAoBotao(verbatim: erro)
+                .accessibilityIdentifier("aviso-erro-revisao")
+        }
+        BotaoPrimario(verbatim: TextosPorQueReceboVagas.botaoEnviar, carregando: viewModel.enviando) {
+            // Com o teclado aberto, a resposta ficaria fora de vista.
+            focoNoRelato = false
+            Task { await viewModel.contestar() }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityIdentifier("botao-enviar-revisao")
+
+        BotaoSecundario(verbatim: TextosPorQueReceboVagas.cancelar) {
+            viewModel.cancelarFormulario()
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityIdentifier("botao-cancelar-revisao")
+    }
 
     /// Caracteres do relato até o mínimo de 10: "3/10" e, a partir dele, "10/10".
     static func contador(_ relato: String) -> String {

@@ -106,8 +106,8 @@ struct AcoesDeSeguranca: View {
 }
 
 /// Denúncia: o 190 e o 180 no topo, o motivo em lista com visto (escolha única), o relato em campo de várias linhas e,
-/// depois do envio, o protocolo e o prazo. O botão primário fica ancorado embaixo, com o erro logo acima; enquanto se
-/// escreve e na letra de acessibilidade, vai para o fim da rolagem.
+/// depois do envio, o protocolo e o prazo. O botão primário fica ancorado embaixo, com o erro logo acima; na letra de
+/// acessibilidade, vai para o fim da rolagem.
 public struct FolhaDeDenuncia: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -130,7 +130,11 @@ public struct FolhaDeDenuncia: View {
                         } else {
                             formulario
                         }
-                        RodapeSoltoNoFim(solto: rodapeSolto, escrevendo: focoNoRelato) { rodape }
+                        if tamanhoDoTexto.isAccessibilitySize {
+                            VStack(spacing: FrilaEspaco.item) { rodape }
+                                // Folga para o "Ok" do teclado, que flutua sobre o fim da folha.
+                                .padding(.bottom, focoNoRelato ? FrilaMetrica.alvo : 0)
+                        }
                     }
                     .padding(.horizontal, FrilaEspaco.grupo)
                     .padding(.top, FrilaEspaco.bloco)
@@ -140,8 +144,8 @@ public struct FolhaDeDenuncia: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .background(FrilaCor.fundo.ignoresSafeArea())
-                .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: model.relato, solto: rodapeSolto,
-                                    alvo: AlvoDaEscrita.comOCampoPorUltimo(tamanhoDoTexto)) { rodape }
+                .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { rodape }
+                .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: model.relato, alvo: AlvoDaEscrita.ultimaLinha)
             }
             .navigationTitle(TextosDaSeguranca.denunciar)
             .navigationBarTitleDisplayMode(.inline)
@@ -181,8 +185,6 @@ public struct FolhaDeDenuncia: View {
     }
 
     /// Escrevendo, ou com a letra de acessibilidade, o botão preso embaixo cobriria o relato: vai para o fim da rolagem.
-    private var rodapeSolto: Bool { focoNoRelato || tamanhoDoTexto.isAccessibilitySize }
-
     @ViewBuilder
     private var rodape: some View {
         if model.protocolo == nil {

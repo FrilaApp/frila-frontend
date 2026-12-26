@@ -273,7 +273,7 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(detalhes.waitForExistence(timeout: Espera.aparecer))
         rolar(ate: detalhes, em: app)
         tocar(detalhes)
-        conferirRodapeSoltoAoEscrever(campo: detalhes, botao: app.buttons["confirmar-cancelamento"], em: app) {
+        conferirRodapePresoAoEscrever(campo: detalhes, botao: app.buttons["confirmar-cancelamento"], em: app) {
             app.descendants(matching: .any)["desfecho-do-cancelamento"].firstMatch.waitForExistence(timeout: Espera.aparecer)
         }
     }

@@ -42,7 +42,6 @@ public struct TelaEditarServicos: View {
                     if let erro = modelo.erro, !modelo.carregou {
                         EstadoErro(verbatim: MensagemDoErroAPI.texto(erro)) { Task { await modelo.carregar() } }
                     }
-                    RodapeSoltoNoFim(solto: escrevendo, escrevendo: escrevendo) { rodape }
                 }
                 .padding(.horizontal, FrilaEspaco.grupo)
                 .padding(.top, FrilaEspaco.bloco)
@@ -56,9 +55,8 @@ public struct TelaEditarServicos: View {
             }
             // O identificador da tela fica na rolagem, antes do rodapé: posto depois, ele cobria o do botão "Salvar alterações".
             .accessibilityIdentifier("tela-editar-servicos")
-            // Escrevendo o que está incluído ou a descrição, o "Salvar" sai do pé: preso, cobria o que se digita.
-            .frilaSegueAEscrita(leitor, escrevendo: escrevendo, texto: textoEmEdicao, solto: escrevendo,
-                                alvo: FimDoCampoDoServico(campo: focoNoTexto)) { rodape }
+            .rodapeAncorado { rodape }
+            .frilaSegueAEscrita(leitor, escrevendo: escrevendo, texto: textoEmEdicao, alvo: FimDoCampoDoServico(campo: focoNoTexto))
         }
         .font(FrilaTipo.corpo).foregroundStyle(FrilaCor.texto).background(FrilaCor.fundo)
         .navigationTitle(Text("Editar serviços", bundle: bundleApresentacao))
@@ -79,7 +77,7 @@ public struct TelaEditarServicos: View {
         return (foco.campo == "inclui" ? rascunho.dados.itensInclusos : rascunho.dados.descricaoPacote) ?? ""
     }
 
-    /// O grupo do pé, preso embaixo ou, escrevendo, no fim da rolagem.
+    /// O grupo do pé, preso embaixo.
     @ViewBuilder private var rodape: some View {
         // Texto recusado não se resolve tentando de novo: a orientação fica só junto do campo.
         if let erro = modelo.erro, modelo.carregou, !modelo.textoRecusado {
@@ -96,6 +94,7 @@ public struct TelaEditarServicos: View {
             Task { await modelo.salvar() }
         }
         .disabled(!modelo.carregou || modelo.carregando)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityIdentifier("salvar-servicos")
     }
 

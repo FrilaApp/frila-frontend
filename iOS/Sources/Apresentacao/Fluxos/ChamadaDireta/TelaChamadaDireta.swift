@@ -49,9 +49,6 @@ public struct TelaChamadaDireta: View {
     private var formularioVisivel: Bool { viewModel.resultado == nil && viewModel.recursoHabilitado }
 
     private var escrevendoORecado: Bool { campoEmFoco == .recado }
-    /// Escrevendo o recado, ou em texto de acessibilidade, o grupo sai do pé e vai para o fim do formulário.
-    private var rodapeSolto: Bool { escrevendoORecado || tamanhoDoTexto.isAccessibilitySize }
-
     public var body: some View {
         ScrollViewReader { rolagem in
             ScrollView {
@@ -64,9 +61,10 @@ public struct TelaChamadaDireta: View {
                     } else if viewModel.recursoHabilitado {
                         campos
                             .disabled(viewModel.tentativa != nil || viewModel.enviando)
-                        // Em texto de acessibilidade o grupo do pé passaria de um terço da tela, e escrevendo cobriria o
-                        // recado: vai para o fim do formulário.
-                        RodapeSoltoNoFim(solto: rodapeSolto, escrevendo: escrevendoORecado) { rodape }
+                        // Em texto de acessibilidade o grupo do pé passaria de um terço da tela: vai para o fim do formulário.
+                        if tamanhoDoTexto.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: FrilaEspaco.item) { rodape }
+                        }
                     }
                     // Sem o formulário na tela, não há botão de envio para levar a mensagem: ela vem em aviso de bloco.
                     if let erro = viewModel.erro, !formularioVisivel {
@@ -94,9 +92,8 @@ public struct TelaChamadaDireta: View {
                     Button { fechar() } label: { Text("Fechar", bundle: bundleApresentacao) }
                 }
             }
-            .frilaSegueAEscrita(rolagem, escrevendo: escrevendoORecado, texto: viewModel.recado,
-                                solto: rodapeSolto || !formularioVisivel,
-                                alvo: AlvoDaEscrita.comOCampoPorUltimo(tamanhoDoTexto)) { rodape }
+            .rodapeAncoradoSe(formularioVisivel && !tamanhoDoTexto.isAccessibilitySize) { rodape }
+            .frilaSegueAEscrita(rolagem, escrevendo: escrevendoORecado, texto: viewModel.recado, alvo: AlvoDaEscrita.ultimaLinha)
             .frilaBarraOkNoTeclado(quando: escrevendoORecado) { campoEmFoco = nil }
         }
         .alert(Text(verbatim: TextosChamadaDireta.j7Titulo), isPresented: $viewModel.mostrarJ7) {

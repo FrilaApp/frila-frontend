@@ -44,7 +44,6 @@ public struct TelaContaSuspensa: View {
                         secaoMotivoESuspensao
                         secaoContestacao
                         secaoAcoes
-                        RodapeSoltoNoFim(solto: contestacaoEmAberto && focoNoRelato, escrevendo: focoNoRelato) { rodape }
                     }
                     .padding(.top, FrilaEspaco.item)
                     .padding(.horizontal, FrilaEspaco.grupo)
@@ -57,9 +56,8 @@ public struct TelaContaSuspensa: View {
                 // O identificador da tela fica só na rolagem: no conjunto, ele trocaria o dos botões do rodapé.
                 .accessibilityIdentifier("tela-conta-suspensa")
                 .fundoSobORelogio()
-                // Escrevendo a contestação, o grupo sai do pé: preso, cobria o que se digita.
-                .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato,
-                                    solto: !contestacaoEmAberto || focoNoRelato, alvo: AlvoDaEscrita.ultimaLinha) { rodape }
+                .rodapeAncoradoSe(contestacaoEmAberto) { rodape }
+                .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato, alvo: AlvoDaEscrita.ultimaLinha)
                 .frilaBarraOkNoTeclado(quando: focoNoRelato) { focoNoRelato = false }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -262,16 +260,19 @@ public struct TelaContaSuspensa: View {
                 focoNoRelato = false
                 Task { await viewModel.enviarContestacao() }
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .accessibilityIdentifier("botao-enviar-contestacao")
 
             BotaoSecundario(verbatim: TextosContaSuspensa.cancelar) {
                 viewModel.cancelarFormularioContestacao()
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .accessibilityIdentifier("botao-cancelar-contestacao")
         } else {
             BotaoPrimario(verbatim: TextosContaSuspensa.botaoContestar) {
                 viewModel.abrirFormularioContestacao()
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .accessibilityIdentifier("botao-contestar-suspensao")
         }
     }

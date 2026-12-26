@@ -52,7 +52,6 @@ public struct TelaApresentacaoERegioes: View {
                         secaoCursos
                         secaoIdiomas
                         secaoRegioes
-                        RodapeSoltoNoFim(solto: campoLongoEmFoco != nil, escrevendo: campoLongoEmFoco != nil) { rodape }
                     }
                 }
                 .accessibilityElement(children: .contain)
@@ -71,10 +70,9 @@ public struct TelaApresentacaoERegioes: View {
             .task {
                 await viewModel.carregar()
             }
-            // Escrevendo num campo longo, o "Salvar" sai do pé: preso, cobria o que se digita.
+            .rodapeAncoradoDoPerfilSe(!viewModel.carregando) { rodape }
             .frilaSegueAEscrita(rolagem, escrevendo: campoLongoEmFoco != nil, texto: textoEmEdicao,
-                                solto: viewModel.carregando || campoLongoEmFoco != nil,
-                                alvo: campoLongoEmFoco ?? .sobreMim) { rodape }
+                                alvo: campoLongoEmFoco ?? .sobreMim)
             .frilaBarraOkNoTeclado(quando: campoLongoEmFoco != nil) { campoEmFoco = nil }
         }
     }
@@ -304,6 +302,7 @@ public struct TelaApresentacaoERegioes: View {
                 }
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityIdentifier("botao-salvar-apresentacao")
     }
 

@@ -549,7 +549,9 @@ private struct FolhaDeChamadaDaBusca: View {
                         }
                         .id(Campo.recado)
                         .onChange(of: rascunho.recado) { _, recado in aoEscreverORecado(recado) }
-                        RodapeSoltoNoFim(solto: rodapeSolto, escrevendo: escrevendoORecado) { acaoDoEnvio }
+                        if tamanhoDoTexto.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: FrilaEspaco.item) { acaoDoEnvio }
+                        }
                     }
                     .padding(.horizontal, FrilaEspaco.grupo)
                     .padding(.top, FrilaEspaco.item)
@@ -559,8 +561,7 @@ private struct FolhaDeChamadaDaBusca: View {
                 .onChange(of: rascunho.avisoDoRecado, initial: true) { _, aviso in
                     if aviso != nil { leitor.scrollTo(Campo.recado, anchor: .top) }
                 }
-                .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado, texto: rascunho.recado, solto: rodapeSolto,
-                                    alvo: AlvoDaEscrita.comOCampoPorUltimo(tamanhoDoTexto)) { acaoDoEnvio }
+                .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado, texto: rascunho.recado, alvo: AlvoDaEscrita.ultimaLinha)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(FrilaCor.fundo)
@@ -572,12 +573,12 @@ private struct FolhaDeChamadaDaBusca: View {
                 }
             }
             .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor || escrevendoORecado) { campoEmFoco = nil }
+            .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
         }
         .frilaKeyboardDismissScope()
     }
 
     private var escrevendoORecado: Bool { campoEmFoco == .recado }
-    private var rodapeSolto: Bool { escrevendoORecado || tamanhoDoTexto.isAccessibilitySize }
 
     /// O envio guardado, só para ler: na correção do recado, nada disso muda.
     private func resumoTravado(_ guardado: PublicacaoVaga, valor: Dinheiro) -> some View {

@@ -658,7 +658,7 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         tocarNoVisivel(total, em: app, acimaDe: enviar, dx: 0.93)
         XCTAssertEqual(total.value as? String, "1", "o total ficou confirmado")
         tocarNoVisivel(recado, em: app, acimaDe: enviar)
-        conferirRodapeSoltoAoEscrever(campo: recado, botao: enviar, em: app) {
+        conferirRodapePresoAoEscrever(campo: recado, botao: enviar, em: app) {
             app.staticTexts["prazo-chamada-enviada"].waitForExistence(timeout: 10)
         }
     }

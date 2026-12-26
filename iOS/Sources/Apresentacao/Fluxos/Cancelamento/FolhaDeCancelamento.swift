@@ -32,7 +32,9 @@ public struct FolhaDeCancelamento: View {
                         case let .concluido(desfecho):
                             desfechoView(desfecho)
                         }
-                        RodapeSoltoNoFim(solto: rodapeSolto, escrevendo: focoNosDetalhes) { rodape }
+                        if dynamicTypeSize.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: FrilaEspaco.item) { rodape }
+                        }
                     }
                     .padding(.horizontal, FrilaEspaco.grupo)
                     .padding(.top, FrilaEspaco.grupo)
@@ -40,8 +42,8 @@ public struct FolhaDeCancelamento: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .background(FrilaCor.fundo.ignoresSafeArea())
-                .frilaSegueAEscrita(rolagem, escrevendo: focoNosDetalhes, texto: viewModel.detalhes, solto: rodapeSolto,
-                                    alvo: AlvoDaEscrita.comOCampoPorUltimo(dynamicTypeSize)) { rodape }
+                .modifier(RodapeAncoradoForaDeAX { rodape })
+                .frilaSegueAEscrita(rolagem, escrevendo: focoNosDetalhes, texto: viewModel.detalhes, alvo: AlvoDaEscrita.ultimaLinha)
             }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -62,9 +64,6 @@ public struct FolhaDeCancelamento: View {
         .accessibilityIdentifier("folha-de-cancelamento")
         .interactiveDismissDisabled(viewModel.estado == .enviando)
     }
-
-    /// Escrevendo o motivo, ou com a letra de acessibilidade, os botões saem do pé e vão para o fim da rolagem.
-    private var rodapeSolto: Bool { focoNosDetalhes || dynamicTypeSize.isAccessibilitySize }
 
     @ViewBuilder private var formulario: some View {
         AvisoFrila(verbatim: viewModel.aviso, tom: viewModel.contaComoFalta ? .alerta : .informativo)

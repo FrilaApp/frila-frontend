@@ -1,37 +1,13 @@
 import SwiftUI
 
-/// Telas com campo de várias linhas: o grupo do botão fica preso embaixo e, enquanto se escreve no campo ou na letra de
-/// acessibilidade, solta e vai para o fim da rolagem. Preso acima do teclado, no iOS 27 ele cobria a linha que se digita:
-/// o campo cresce por baixo do grupo e a tela não vai atrás.
+/// Telas com campo de várias linhas: o botão fica preso embaixo, e a rolagem traz a linha que se digita para acima dele.
+/// No iOS 27 o sistema não conta o que está preso no pé ao seguir o cursor: o campo cresce por baixo do botão e a tela não
+/// vai atrás.
 ///
-/// Quem monta a folha põe `RodapeSoltoNoFim` no fim do conteúdo, `frilaSegueAEscrita` na rolagem e, quando há conteúdo
-/// entre o campo e o fim, `frilaAlvoDaUltimaLinha` no campo.
+/// Quem monta a folha põe `frilaSegueAEscrita` na rolagem e `frilaAlvoDaUltimaLinha` no campo.
 enum AlvoDaEscrita: Hashable {
     /// Logo abaixo do campo.
     case ultimaLinha
-    /// O fim do grupo solto: vale quando o campo é a última coisa antes dele.
-    case fim
-
-    /// Com o campo por último: na letra comum cabem o campo e o botão; na de acessibilidade, só a linha escrita.
-    static func comOCampoPorUltimo(_ tamanho: DynamicTypeSize) -> AlvoDaEscrita {
-        tamanho.isAccessibilitySize ? .ultimaLinha : .fim
-    }
-}
-
-/// O grupo solto, no fim do conteúdo da rolagem. Preso, ele não ocupa nada aqui.
-struct RodapeSoltoNoFim<Conteudo: View>: View {
-    let solto: Bool
-    let escrevendo: Bool
-    @ViewBuilder let conteudo: Conteudo
-
-    var body: some View {
-        if solto {
-            VStack(spacing: FrilaEspaco.item) { conteudo }
-                // Folga para o "OK" do teclado, que flutua sobre o fim da folha.
-                .padding(.bottom, escrevendo ? FrilaMetrica.alvo : 0)
-                .id(AlvoDaEscrita.fim)
-        }
-    }
 }
 
 /// O que a folha acompanha enquanto se escreve: o campo (o alvo dele), o texto e se o foco está num campo longo.
@@ -62,15 +38,7 @@ extension View {
         }
     }
 
-    /// Na rolagem: prende o grupo quando ele não está solto e traz a linha escrita à vista, ao abrir o teclado e ao
-    /// escrever no fim do texto.
-    func frilaSegueAEscrita(_ rolagem: ScrollViewProxy, escrevendo: Bool, texto: String, solto: Bool,
-                            alvo: some Hashable, @ViewBuilder rodape: () -> some View) -> some View {
-        rodapeAncoradoSe(!solto, rodape)
-            .modifier(SegueAEscrita(rolagem: rolagem, escrevendo: escrevendo, texto: texto, alvo: alvo))
-    }
-
-    /// O mesmo para a folha sem grupo no pé: só a linha escrita vem à vista.
+    /// Na rolagem: traz a linha escrita à vista, ao abrir o teclado e ao escrever no fim do texto.
     func frilaSegueAEscrita(_ rolagem: ScrollViewProxy, escrevendo: Bool, texto: String, alvo: some Hashable) -> some View {
         modifier(SegueAEscrita(rolagem: rolagem, escrevendo: escrevendo, texto: texto, alvo: alvo))
     }
@@ -82,7 +50,7 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
     let texto: String
     let alvo: Alvo
     /// Uma vez por foco: em telefone grande o sistema repete o aviso de teclado aberto a cada arrasto, e sem isto a folha
-    /// puxaria de volta quem está rolando até o botão.
+    /// puxaria de volta quem está rolando.
     @State private var ajustarAoAbrirOTeclado = false
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
 

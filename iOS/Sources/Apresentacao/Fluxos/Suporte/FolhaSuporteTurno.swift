@@ -38,9 +38,10 @@ public struct FolhaSuporteTurno: View {
                         blocoRelato
                         dadosTurno
                         secaoAuxiliar
-                        // Com texto grande o grupo do botão ocuparia mais da metade da tela, e escrevendo cobriria o relato:
-                        // vai para o fim do conteúdo.
-                        RodapeSoltoNoFim(solto: rodapeSolto, escrevendo: focoNoRelato) { rodape }
+                        // Com texto grande o grupo do botão ocuparia mais da metade da tela: vai para o fim do conteúdo.
+                        if tamanhoDoTexto.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: FrilaEspaco.item) { rodape }
+                        }
                     }
                     .padding(.horizontal, FrilaEspaco.grupo)
                     .padding(.top, FrilaEspaco.bloco)
@@ -53,9 +54,8 @@ public struct FolhaSuporteTurno: View {
                 // O identificador da folha fica no conteúdo, antes do grupo ancorado: posto na pilha de navegação, ele
                 // passava por cima dos identificadores do botão e das mensagens do rodapé.
                 .accessibilityIdentifier("folha-suporte-turno")
-                // O relato tem conteúdo depois dele: a rolagem para na última linha, e não no botão.
-                .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato, solto: rodapeSolto,
-                                    alvo: AlvoDaEscrita.ultimaLinha) { rodape }
+                .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { rodape }
+                .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato, alvo: AlvoDaEscrita.ultimaLinha)
                 .frilaBarraOkNoTeclado(quando: focoNoRelato) { focoNoRelato = false }
             }
             .navigationTitle(Text(verbatim: TextosDoSuporte.titulo))
@@ -87,8 +87,6 @@ public struct FolhaSuporteTurno: View {
         }
         .frilaKeyboardDismissScope()
     }
-
-    private var rodapeSolto: Bool { focoNoRelato || tamanhoDoTexto.isAccessibilitySize }
 
     /// O prazo vem em apoio, com o relógio ao lado, sem cartão: é informação, não aviso de problema.
     private var avisoPrazo: some View {
