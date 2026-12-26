@@ -60,11 +60,11 @@ const TELAS: Record<string, Tela> = {
     casos: [{ nome: "recusa", resposta: { erros: { geral: "Confira os campos.", nome: "Informe o nome." }, valores: { perfil: "", nome: "", nascimento: "" } }, limpa: { erros: {}, valores: { perfil: "", nome: "", nascimento: "" } } }],
   },
   "conta/dados.tsx": {
-    frase: daConta.conta, abre: d.sair,
+    frase: daConta.exclusao, abre: d.sair,
     loader: { exportar: null, voltaDaApple: null, sessaoMudou: false, tela: "tela-1", comApple: false },
     casos: [
       { nome: "exclusão recusada", resposta: { falha: "indisponivel" } },
-      { nome: "acessos não encerrados", resposta: { falhaDispositivos: "indisponivel" } },
+      { nome: "acessos não encerrados, e depois cai o pedido de excluir", resposta: { falhaDispositivos: "indisponivel" } },
       { nome: "volta da Apple no endereço", resposta: { falha: "indisponivel" }, avisos: { sessaoMudou: true } },
     ],
   },

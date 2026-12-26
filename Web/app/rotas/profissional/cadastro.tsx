@@ -105,8 +105,11 @@ async function conferir(api: ReturnType<typeof apiDoUsuario>, passos: readonly P
 /** Só o último passo grava, e só ao avançar: "Continuar", "Voltar" e "Adicionar horário" não deixam dúvida. */
 const grava = (envio: FormData) => envio.get("passo") === "servicos" && envio.get("ir") !== "voltar" && !envio.get("remover");
 
-/** Na queda, a resposta de antes não se repete em passo nenhum. A caixa é só do envio que grava. */
-export const handle = { duvidaSemResposta: true, semCaixa: (envio: FormData | undefined) => envio !== undefined && !grava(envio) };
+/**
+ * Na queda, a resposta de antes não se repete em passo nenhum. A caixa é só do envio que grava: `semCaixa` marca o passo
+ * que só anda.
+ */
+export const handle = { duvidaSemResposta: true, marcaDaQueda: (envio: FormData | undefined) => ({ semCaixa: (envio !== undefined && !grava(envio)) || undefined }) };
 
 /** O que o primeiro envio que chega deixa valendo: depois, o servidor responde que o perfil já existe e fica como está. */
 const identidadeDoPerfil = ({ funcoes, ponto_regiao, janelas }: Valores) => JSON.stringify([[...funcoes].sort(), ponto_regiao, [...janelas].sort()]);

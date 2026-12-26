@@ -85,9 +85,9 @@ describe("tela de preferências", () => {
   });
 
   it("só manda a chave quando ela mudou; ligar leva a versão", async () => {
-    await salvar(argumentos({ aceita_chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));
+    await salvar(argumentos({ pausa_antes: "", aceita_chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));
     expect(api.POST.mock.calls[0]?.[1].body).toMatchObject({ aceita_chamadas: true, versao_texto_busca: "busca-1", antecedencia_minima_h: 48 });
-    await salvar(argumentos({ aceita_chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
+    await salvar(argumentos({ pausa_antes: "", aceita_chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
     expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6 });
   });
 
@@ -99,12 +99,38 @@ describe("tela de preferências", () => {
     ["marcar a pausa", { pausa_antes: "", pausar: "sim", pausado_ate: "2030-01-10" }, "2030-01-10"],
     ["mudar o dia", { pausa_antes: "2030-01-10", pausar: "sim", pausado_ate: "2030-02-01" }, "2030-02-01"],
     ["desmarcar a pausa", { pausa_antes: "2030-01-10", pausado_ate: "2030-01-10" }, null],
-    ["tela aberta antes desta versão, sem a caixa marcada", {}, undefined],
   ])("pausa: %s", async (_caso, campos, enviado) => {
     await salvar(argumentos({ antecedencia: "6", ...campos }));
     const corpo = api.POST.mock.calls[0]?.[1].body as Record<string, unknown>;
     expect("pausado_ate" in corpo).toBe(enviado !== undefined);
     expect(corpo.pausado_ate).toBe(enviado);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ["com pausa na tela, mudando só a antecedência", { pausar: "sim", pausado_ate: "2030-01-10", antecedencia: "48" }],
+    ["desmarcando a pausa", { pausado_ate: "2030-01-10", antecedencia: "6" }],
+    ["sem nada de pausa", { antecedencia: "6", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }],
+  ])("tela aberta antes desta versão, %s: não grava, e a página é carregada de novo", async (_caso, campos) => {
+    const volta = (await salvar(argumentos(campos)).then(
+      () => null,
+      (lancado: unknown) => lancado,
+    )) as Response | null;
+    expect(volta?.status).toBe(302);
+    expect(volta?.headers.get("Location")).toBe("https://frilabr.com/app/preferencias?velha=1");
+    expect(volta?.headers.get("X-Remix-Reload-Document")).toBe("true");
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("a página recarregada diz que ficou velha e não diz que salvou", async () => {
+    const t = textos.profissional.preferencias;
+    api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: em }, response: new Response() });
+    const loaderData = await carregar({ ...(argumentos(null) as object), request: new Request("https://frilabr.com/app/preferencias?velha=1") } as never);
+    const router = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData }) }]);
+    const pagina = renderToStaticMarkup(createElement(RouterProvider, { router }));
+    expect(pagina).toContain(t.paginaVelha);
+    expect(t.paginaVelha).toContain("A página ficou velha");
+    expect(pagina).not.toContain(t.salvas);
+    expect((await carregar(argumentos(null))).velha).toBe(false);
   });
 
   it("marcar a pausa sem escolher o dia segue avisando, sem gravar", async () => {

@@ -36,8 +36,11 @@ export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
+/** Qual dos dois envios ficou sem resposta: cada um tem a sua frase. */
+const acaoDoEnvio = (envio: FormData | undefined) => (envio?.get("intencao") === "revogar_dispositivos" ? ("acessos" as const) : ("exclusao" as const));
+
 /** A exclusão ou o encerramento dos acessos pode ter valido sem a resposta chegar. */
-export const handle = { duvidaSemResposta: true };
+export const handle = { duvidaSemResposta: true, marcaDaQueda: (envio: FormData | undefined) => ({ acao: acaoDoEnvio(envio) }) };
 
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
@@ -81,7 +84,7 @@ export async function action({ context, request }: Route.ActionArgs) {
     if (!auth) return { falhaDispositivos: "indisponivel" as const };
     const revogacao = await auth.revogarDispositivos({ acesso: sessao.acesso, visitante: sessao.visitante });
     if (!revogacao.ok && revogacao.motivo !== "sessao_invalida") {
-      return { falhaDispositivos: revogacao.motivo, ...(revogacao.incerto ? { duvida: true as const } : {}) };
+      return { falhaDispositivos: revogacao.motivo, ...(revogacao.incerto ? { duvida: true as const, acao: "acessos" as const } : {}) };
     }
     const cabecalhos = new Headers();
     for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
@@ -183,7 +186,7 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
 
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.conta} para="sair" />
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta[(actionData as { acao?: "acessos" | "exclusao" } | undefined)?.acao ?? "exclusao"]} para="sair" />
 
       <Link to="/conta/aparencia" className={classeDoLink}>
         {textos.aparencia.titulo}

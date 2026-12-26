@@ -1,10 +1,11 @@
 import { Fragment } from "react";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { Form, Link, redirect, redirectDocument, useNavigation } from "react-router";
 
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { BASE } from "../../servidor/porteiro";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { dataNoDf } from "../../servidor/contratante/publicar-vaga";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
@@ -24,14 +25,16 @@ export function meta() {
 /** Ligar ou desligar pode ter valido sem a resposta chegar: a caixa manda ver o que está marcado. */
 export const handle = { duvidaSemResposta: true };
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
+  const velha = new URL(request.url).searchParams.get("velha") === "1";
   const leitura = await lerMeuPerfil(apiDoUsuario(sessao));
-  if (leitura.estado !== "ok") return { estado: leitura.estado, preferencias: null };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, preferencias: null, velha };
   const p = leitura.perfil.preferencia_chamadas;
   // Sem preferência gravada, valem os padrões do contrato.
   return {
     estado: "ok" as const,
+    velha,
     preferencias: {
       aceitaChamadas: p?.aceita_chamadas ?? false,
       deQuemJaTrabalhou: p?.aceita_de_quem_ja_trabalhou ?? true,
@@ -49,6 +52,9 @@ export async function loader({ context }: Route.LoaderArgs) {
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
+  // Sem `pausa_antes`, a tela é de antes desta versão: gravar daqui poderia repor ou manter uma pausa sem a pessoa ver.
+  // O código dela não sabe dizer isso, então a página é carregada inteira (endereço completo, como em `volta-ao-inicio`).
+  if (!formulario.has("pausa_antes")) throw redirectDocument(new URL(`${BASE}/preferencias?velha=1`, request.url).toString());
   const antecedencia = Number(formulario.get("antecedencia"));
   const aceitaAgora = formulario.get("aceita_chamadas") === "sim";
   const aceitavaAntes = formulario.get("aceita_chamadas_antes") === "sim";
@@ -78,13 +84,14 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PreferenciasDeChamadas({ loaderData, actionData }: Route.ComponentProps) {
-  const { estado, preferencias } = loaderData;
+  const { estado, preferencias, velha } = loaderData;
   const salvando = useNavigation().state !== "idle";
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.preferencias} para="tela" />
+      {velha && !actionData ? <ErroGeral focar={loaderData}>{t.paginaVelha}</ErroGeral> : null}
       {actionData?.erro ? (
         semDuvida(actionData) ? <ErroGeral focar={actionData}>{t.resultado[actionData.erro]}</ErroGeral> : null
       ) : semDuvida(actionData) ? (

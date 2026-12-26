@@ -75,7 +75,7 @@ const preferenciasDaTela = { estado: "ok", preferencias: { aceitaChamadas: false
 
 const TELAS = [
   ["convite", convite, { entrou: true }, "/convite", { token: TOKEN }, duvidaNaCasa.convite, textos.contratanteMembros.convite.erros.indisponivel],
-  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", aceita_chamadas_antes: "nao" }, duvidaNaConta.preferencias, textos.profissional.preferencias.resultado.indisponivel],
+  ["preferências de chamadas", preferencias, preferenciasDaTela, "/preferencias", { antecedencia: "6", aceita_chamadas: "sim", aceita_chamadas_antes: "nao", pausa_antes: "" }, duvidaNaConta.preferencias, textos.profissional.preferencias.resultado.indisponivel],
   ["contestação", suspensa, suspensao, "/conta/suspensa", { relato: "Relato sintético com mais de vinte letras." }, duvidaNaConta.contestacao, textos.suspensao.resultado.indisponivel],
 ] as const;
 
@@ -167,16 +167,41 @@ describe("sair de todos os dispositivos", () => {
     ["503", async () => new Response("{}", { status: 503 })],
     ["500", async () => new Response("", { status: 500 })],
     ["a conexão cai", () => Promise.reject(new TypeError("Network connection lost."))],
-  ])("%s: a caixa, sem dizer que não encerrou", async (_caso, resposta) => {
+  ])("%s: a caixa dos acessos, sem falar em excluir e sem dizer que não encerrou", async (_caso, resposta) => {
     const volta = await encerrar(resposta);
     expect(volta.duvida).toBe(true);
     const pagina = desenhar(contaDados.default, loaderData, volta);
-    expect(pagina).toContain(duvidaNaConta.conta);
+    expect(pagina).toContain(duvidaNaConta.acessos);
+    expect(pagina).not.toContain(duvidaNaConta.exclusao);
     expect(pagina).not.toContain(contaDadosTextos.dispositivos.erros.indisponivel);
   });
 
   it("limite segue sendo recusa", async () => {
     expect((await encerrar(async () => new Response("", { status: 429 }))).duvida).toBeUndefined();
+  });
+
+  const excluir = { ciente: "sim", tela: "tela-1" };
+  const encerrarTudo = { intencao: "revogar_dispositivos" };
+
+  it.each([
+    ["sair de todos", encerrarTudo, duvidaNaConta.acessos, duvidaNaConta.exclusao],
+    ["excluir a conta", excluir, duvidaNaConta.exclusao, duvidaNaConta.acessos],
+  ])("a conexão cai em %s: só a frase dessa ação", async (_acao, campos, frase, outra) => {
+    const tela = await abrir(contaDados, loaderData);
+    await tela.mandar(campos);
+    expect(tela.texto()).toContain(frase);
+    expect(tela.texto()).not.toContain(outra);
+  });
+
+  it.each([
+    ["excluir depois de sair de todos", [{ falhaDispositivos: "indisponivel", duvida: true, acao: "acessos" }], excluir, duvidaNaConta.exclusao, duvidaNaConta.acessos],
+    ["sair de todos depois de excluir", [{ falha: "indisponivel" }], encerrarTudo, duvidaNaConta.acessos, duvidaNaConta.exclusao],
+  ])("a queda ao %s não herda a frase do envio anterior", async (_caso, antes, campos, frase, outra) => {
+    const tela = await abrir(contaDados, loaderData, antes);
+    await tela.mandar(campos === excluir ? encerrarTudo : excluir);
+    await tela.mandar(campos);
+    expect(tela.texto()).toContain(frase);
+    expect(tela.texto()).not.toContain(outra);
   });
 });
 
@@ -187,7 +212,6 @@ describe("a conexão cai no primeiro envio, nas telas de conta e no turno da cas
     ["perfil", perfil, { estado: "ok", perfil: { funcoes: ["Garçom"], regioes: null, total: 0, positivas: 0, apresentacao: "", ondeTrabalhei: "" }, mostrarFoto: false, linkDaAppStore: null }, { apresentacao: "Texto." }, duvidaNaConta.perfil],
     ["criar conta", cadastro, { documentoLigado: false, email: null, indisponivel: false, termosVersao: VERSAO_DOS_TERMOS }, { perfil: "contratante" }, duvidaNaConta.cadastro],
     ["documento", documento, { profissional: false, indisponivel: false }, { documento: "sintetico" }, duvidaNaConta.documento],
-    ["sair de todos os dispositivos", contaDados, { exportar: null, voltaDaApple: null, sessaoMudou: false, tela: "tela-1", comApple: false }, { intencao: "revogar_dispositivos" }, duvidaNaConta.conta],
     ["turno da casa", turnoDaCasa, { estado: "ok", casaId: "c1", turno }, { intencao: "confirmar_presenca" }, duvidaNaCasa.turno],
   ])("%s", async (_nome, modulo, loaderData, campos, frase) => {
     const tela = await abrir(modulo, loaderData);

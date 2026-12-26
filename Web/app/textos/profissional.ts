@@ -458,6 +458,8 @@ export const profissional = {
       recurso_desligado: "As chamadas diretas ainda não estão ligadas na web.",
       indisponivel: "Não deu para salvar agora. Tente de novo em instantes.",
     },
+    // Tela aberta antes de uma publicação: ela é recarregada, e nada é gravado.
+    paginaVelha: "A página ficou velha. Ela foi recarregada e nada foi salvo: confira e salve de novo.",
   },
   // "Por que recebo vagas" (RF27): as frases seguem as do iOS (TextosPorQueReceboVagas, TextosPerfilConta).
   porQueRecebo: {
