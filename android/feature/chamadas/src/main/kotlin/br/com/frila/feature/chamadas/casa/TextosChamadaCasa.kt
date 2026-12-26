@@ -116,8 +116,11 @@ object TextosChamadaCasa {
     const val SEM_HISTORICO = "Sem histórico"
     const val AINDA_SEM_TURNOS = "Ainda não há turnos considerados."
 
-    fun reputacao(positivas: Int, total: Int) =
-        if (total <= 0) SEM_HISTORICO else "$positivas de $total chamariam de novo"
+    fun reputacao(positivas: Int, total: Int, tipo: String = "profissional") = when {
+        total <= 0 -> SEM_HISTORICO
+        tipo == "estabelecimento" -> "$positivas de $total trabalhariam lá de novo"
+        else -> "$positivas de $total chamariam de novo"
+    }
 
     fun comparecimento(realizados: Int, considerados: Int): String? = when {
         considerados <= 0 -> null

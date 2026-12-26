@@ -102,7 +102,9 @@ class PerfilPublicoViewModelTest {
     @Test
     fun `os textos do perfil seguem o iOS`() {
         assertEquals("7 de 8 chamariam de novo", TextosChamadaCasa.reputacao(7, 8))
+        assertEquals("7 de 8 trabalhariam lá de novo", TextosChamadaCasa.reputacao(7, 8, tipo = "estabelecimento"))
         assertEquals("Sem histórico", TextosChamadaCasa.reputacao(0, 0))
+        assertEquals("Sem histórico", TextosChamadaCasa.reputacao(0, 0, tipo = "estabelecimento"))
         assertEquals("Compareceu a 8 de 8 turnos", TextosChamadaCasa.comparecimento(8, 8))
         assertEquals("Compareceu a 1 de 1 turno", TextosChamadaCasa.comparecimento(1, 1))
         assertEquals("5 a 10 anos", TextosChamadaCasa.experiencia("de_5_a_10_anos"))
