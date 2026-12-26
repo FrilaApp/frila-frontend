@@ -101,6 +101,9 @@ function contexto() {
   return ctx;
 }
 
+/** Pedidos à rede e à trava que ainda não acabaram. É por eles que o teste espera, e não por um número de voltas. */
+let emCurso = 0;
+
 /** O `fetch` do navegador: vai à rota de verdade, com os cookies, e guarda os que voltam. */
 async function buscar(endereco: string, envio?: RequestInit) {
   expect(endereco).toBe("/app/avisos/registro");
@@ -110,6 +113,14 @@ async function buscar(endereco: string, envio?: RequestInit) {
   guardar(resposta.headers.getSetCookie());
   return resposta;
 }
+const contado = async (endereco: string, envio?: RequestInit) => {
+  emCurso++;
+  try {
+    return await buscar(endereco, envio);
+  } finally {
+    emCurso--;
+  }
+};
 
 /** A trava entre abas: uma de cada vez, e quem desiste antes da vez sai da fila. */
 function travas() {
@@ -118,11 +129,14 @@ function travas() {
     request: (_nome: string, opcoes: { signal?: AbortSignal }, fazer: () => Promise<unknown>) =>
       new Promise((ok, falha) => {
         let concedida = false;
+        emCurso++;
         opcoes.signal?.addEventListener("abort", () => concedida || falha(new DOMException("desistiu", "AbortError")));
         fila = fila.then(async () => {
-          if (opcoes.signal?.aborted) return;
-          concedida = true;
-          await fazer().then(ok, falha);
+          if (!opcoes.signal?.aborted) {
+            concedida = true;
+            await fazer().then(ok, falha);
+          }
+          emCurso--;
         });
       }),
   };
@@ -146,23 +160,32 @@ beforeEach(() => {
   };
   Object.assign(janela, { PushManager: {}, Notification, matchMedia: () => ({ matches: false }) });
   const navigator = { userAgent: "Chrome", maxTouchPoints: 0, locks: travas(), serviceWorker: { getRegistration: async () => registro, ready: Promise.resolve(registro) } };
-  for (const [nome, valor] of Object.entries({ window: janela, document: documento, navigator, Notification, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true, fetch: buscar })) {
+  for (const [nome, valor] of Object.entries({ window: janela, document: documento, navigator, Notification, HTMLIFrameElement: janela.HTMLIFrameElement, IS_REACT_ACT_ENVIRONMENT: true, fetch: contado })) {
     vi.stubGlobal(nome, valor);
   }
 });
-afterEach(() => {
-  montadas.splice(0).forEach((desmontar) => desmontar());
+afterEach(async () => {
   vi.useRealTimers();
+  // O que um teste deixou a caminho acaba antes de o seguinte começar.
+  await fecharAbas();
   vi.unstubAllGlobals();
 });
 
 const volta = () => act(async () => void (await new Promise((ok) => setImmediate(ok))));
-/** Deixa assentar o que está a caminho (cookies, resumo, canal entre abas). */
-async function assentar() {
-  for (let i = 0; i < 40; i++) await volta();
+/** Roda o laço até a condição valer, ou até nada estar em curso por `parado` ms. Máquina lenta não desiste no meio. */
+async function esperar(condicao: () => boolean, parado: number) {
+  let desde = performance.now();
+  // Teto só para um teste preso falhar, em vez de o laço seguir depois de o teste acabar.
+  const teto = desde + 4000;
+  while (!condicao() && performance.now() - desde < parado && performance.now() < teto) {
+    await volta();
+    if (emCurso > 0) desde = performance.now();
+  }
 }
+/** Deixa assentar o que está a caminho (resposta, cookies, canal entre abas). */
+const assentar = () => esperar(() => false, 50);
 async function ate(condicao: () => boolean) {
-  for (let i = 0; i < 400 && !condicao(); i++) await volta();
+  await esperar(condicao, 1000);
   expect(condicao()).toBe(true);
 }
 
@@ -177,6 +200,12 @@ async function montar(rotas: Parameters<typeof createMemoryRouter>[0]) {
     roteador.dispose();
   });
   return corpo;
+}
+
+/** Fecha as abas e espera o que elas deixaram a caminho, antes de o cenário mudar. */
+async function fecharAbas() {
+  montadas.splice(0).forEach((desmontar) => desmontar());
+  await assentar();
 }
 
 /** Uma aba na tela de avisos. */
@@ -272,7 +301,7 @@ describe("'desligados' só quando não há assinatura", () => {
     await ate(() => tela.texto().includes(t.desligados));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await tela.tocar(t.ligar);
-    await assentar();
+    await ate(() => mundo.pedidos.includes("registrar_dispositivo conta-a"));
     await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
     expect(tela.texto()).toContain(t.duvida);
     expect(tela.texto()).toContain(t.demorou);
@@ -318,7 +347,7 @@ describe("'ligados' só com o registro confirmado para esta conta", () => {
 
   it("assinatura de outra conta é cancelada, sem registrar para quem abriu", async () => {
     await ligada();
-    montadas.splice(0).forEach((desmontar) => desmontar());
+    await fecharAbas();
     mundo.conta = "conta-b";
     mundo.pedidos.length = 0;
     const tela = await aba();
@@ -330,7 +359,7 @@ describe("'ligados' só com o registro confirmado para esta conta", () => {
 
   it("outra conta e o navegador não cancela: dúvida, nunca ligados", async () => {
     await ligada();
-    montadas.splice(0).forEach((desmontar) => desmontar());
+    await fecharAbas();
     mundo.conta = "conta-b";
     mundo.recusaCancelar = true;
     const tela = await aba();
@@ -340,7 +369,7 @@ describe("'ligados' só com o registro confirmado para esta conta", () => {
 
   it("mesma conta, mesmo token e a renovação falha: continua ligados, e renova uma vez por visita", async () => {
     await ligada();
-    montadas.splice(0).forEach((desmontar) => desmontar());
+    await fecharAbas();
     mundo.registro = "falha";
     mundo.pedidos.length = 0;
     const tela = await aba();
@@ -353,7 +382,7 @@ describe("'ligados' só com o registro confirmado para esta conta", () => {
 
   it("o token mudou: só diz ligados depois de registrar o novo, e o cookie velho sai", async () => {
     await ligada();
-    montadas.splice(0).forEach((desmontar) => desmontar());
+    await fecharAbas();
     const [velho = ""] = aparelhosNoPote();
     mundo.rodada = 1;
     const tela = await aba();
@@ -378,7 +407,7 @@ describe("'ligados' só com o registro confirmado para esta conta", () => {
 describe("A sai e B entra no mesmo navegador: nada de A chega a B", () => {
   it("Sair com a trava livre: cancela, fecha os avisos, tira o aparelho de A e B começa desligada", async () => {
     await ligada();
-    montadas.splice(0).forEach((desmontar) => desmontar());
+    await fecharAbas();
     aviso();
     const conferiu = await limparAoSair();
     expect(conferiu).toBe(true);
@@ -394,9 +423,10 @@ describe("A sai e B entra no mesmo navegador: nada de A chega a B", () => {
 
   it("trava presa por 2 s: o Sair vai sem o campo, o servidor exige a remoção e a tela de Entrar cancela na vez dela", async () => {
     await ligada();
-    montadas.splice(0).forEach((desmontar) => desmontar());
-    let soltar = () => {};
+    await fecharAbas();
+    let soltar: (() => void) | null = null;
     void navigator.locks.request("frila-avisos", {}, () => new Promise<void>((ok) => (soltar = ok)));
+    await ate(() => soltar !== null);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let conferiu: boolean | undefined;
     void limparAoSair().then((valor) => (conferiu = valor));
@@ -410,7 +440,7 @@ describe("A sai e B entra no mesmo navegador: nada de A chega a B", () => {
     mundo.remocaoFalha = false;
     expect(await sairDeVerdade(false)).toBe("/entrar");
     const limpeza = limpar("entrar");
-    soltar();
+    (soltar as unknown as () => void)();
     await limpeza;
     expect(mundo.assinatura).toBeNull();
     expect([...mundo.donos.values()]).toEqual([]);
@@ -433,7 +463,7 @@ describe("A sai e B entra no mesmo navegador: nada de A chega a B", () => {
 
   it("a sessão de A venceu sem Sair: a tela de Entrar cancela o que sobrou", async () => {
     await ligada();
-    montadas.splice(0).forEach((desmontar) => desmontar());
+    await fecharAbas();
     mundo.conta = null;
     await montar([{ path: "/", Component: () => createElement(Entrar as ComponentType<Record<string, unknown>>, { loaderData: {} }) }]);
     await ate(() => mundo.assinatura === null);
@@ -441,7 +471,7 @@ describe("A sai e B entra no mesmo navegador: nada de A chega a B", () => {
 
   it("B entra sem passar pela tela de Entrar: a web aberta com sessão cancela a assinatura de A", async () => {
     await ligada();
-    montadas.splice(0).forEach((desmontar) => desmontar());
+    await fecharAbas();
     mundo.conta = "conta-b";
     await montar([{ id: "root", path: "/", Component: App, HydrateFallback: () => null, loader: () => ({ aparencia: "claro" }) }]);
     await ate(() => mundo.assinatura === null);
@@ -479,9 +509,9 @@ describe("duas abas", () => {
     const tela = await aba();
     await ate(() => tela.texto().includes(t.desligados));
     await tela.tocar(t.ligar);
-    await assentar();
+    await ate(() => mundo.pedidos.includes("registrar_dispositivo conta-a"));
     const limpeza = limpar("abrir");
-    await assentar();
+    for (let i = 0; i < 40; i++) await volta();
     expect(mundo.assinatura).not.toBeNull();
     soltar();
     await limpeza;
@@ -491,7 +521,7 @@ describe("duas abas", () => {
 
   it("o navegador que não cancela não faz as abas tentarem sem parar", async () => {
     await ligada();
-    montadas.splice(0).forEach((desmontar) => desmontar());
+    await fecharAbas();
     mundo.conta = "conta-b";
     let tentativas = 0;
     Object.assign(mundo.assinatura ?? {}, { unsubscribe: async () => (tentativas++, false) });
