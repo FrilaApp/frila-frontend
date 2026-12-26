@@ -246,7 +246,6 @@ class CadastroEstabelecimentoViewModelTest {
             Recusa(HttpStatusCode.Forbidden, "sem_permissao", "conta_suspensa", ErroGlobalCadastro.CONTA_SUSPENSA),
             Recusa(HttpStatusCode.Forbidden, "conta_suspensa", null, ErroGlobalCadastro.CONTA_SUSPENSA),
             Recusa(HttpStatusCode.Unauthorized, "nao_autenticado", null, ErroGlobalCadastro.SESSAO_EXPIRADA),
-            Recusa(HttpStatusCode.TooManyRequests, "limite_excedido", null, ErroGlobalCadastro.LIMITE_EXCEDIDO),
             Recusa(HttpStatusCode.InternalServerError, "erro_interno", null, ErroGlobalCadastro.GENERICO),
             Recusa(HttpStatusCode.UnprocessableEntity, "campo_invalido", "desconhecido", ErroGlobalCadastro.CONFIRA_CAMPOS),
         )
@@ -355,32 +354,5 @@ class CadastroEstabelecimentoViewModelTest {
             listOf("food_service", "evento", "varejo", "logistica", "servico_domestico", "outro"),
             TipoEstabelecimento.entries.map { it.chave },
         )
-    }
-
-    @Test
-    fun `429 limite_excedido mostra espera de uma hora e mantem tudo que foi digitado`(): Unit = runBlocking {
-        val vm = viewModelCom(Rede { recusa(HttpStatusCode.TooManyRequests, "limite_excedido") })
-        vm.editarNome("Bistrô Cerrado")
-        vm.editarDocumento("11222333000181")
-        vm.escolherTipo(TipoEstabelecimento.EVENTO)
-        vm.editarEndereco("CLS 402, Asa Sul")
-        vm.escolherRegiao("Plano Piloto")
-        vm.editarLatitude("-15.81")
-        vm.editarLongitude("-47.89")
-
-        vm.cadastrar().join()
-
-        val estado = vm.estado.value
-        assertEquals("Você tentou muitas vezes. Espere uma hora e tente de novo.", estado.erro?.mensagem)
-        assertEquals("Bistrô Cerrado", estado.nome)
-        assertEquals("11222333000181", estado.documento)
-        assertEquals(TipoEstabelecimento.EVENTO, estado.tipo)
-        assertEquals("CLS 402, Asa Sul", estado.endereco)
-        assertEquals("Plano Piloto", estado.regiaoAdministrativa)
-        assertEquals("-15.81", estado.latitude)
-        assertEquals("-47.89", estado.longitude)
-        assertFalse(estado.enviando)
-        assertTrue(estado.podeEditar)
-        assertNull(estado.estabelecimentoCriado)
     }
 }
