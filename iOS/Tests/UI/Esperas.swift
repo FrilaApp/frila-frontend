@@ -392,7 +392,8 @@ let textoQueFazOCampoCrescer = "Entre pela porta lateral da rua de tras, procure
 
 /// A folha com campo de várias linhas: escrevendo até o campo crescer, o botão segue preso acima do teclado e a linha
 /// escrita fica acima dele. No iOS 27 o sistema não conta o que está preso ao seguir o cursor, e o texto crescia por baixo.
-/// O gesto da pessoa, em cima do campo e no meio da tela, não tira o botão dali, e um toque envia, como sem teclado.
+/// O gesto da pessoa, em cima do campo e no meio da tela, anda com o conteúdo e não tira o botão dali, e um toque envia,
+/// como sem teclado.
 @MainActor
 func conferirRodapePresoAoEscrever(campo: XCUIElement, botao: XCUIElement, em app: XCUIApplication,
                                    file: StaticString = #filePath, line: UInt = #line, aposUmToque enviou: () -> Bool) {
@@ -414,8 +415,16 @@ func conferirRodapePresoAoEscrever(campo: XCUIElement, botao: XCUIElement, em ap
     for (momento, y) in [("arrastando em cima do campo", campo.frame.midY),
                          ("arrastando no meio da tela", min(app.frame.midY, topoDoTeclado(app) - 40))] {
         let inicio = origem.withOffset(CGVector(dx: app.frame.width / 2, dy: y))
-        inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: -150)), withVelocity: .fast,
-                     thenHoldForDuration: 0)
+        func arrastar(_ dy: CGFloat) {
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .fast,
+                         thenHoldForDuration: 0)
+            esperarQuadroQuieto(campo)
+        }
+        let antes = campo.frame
+        arrastar(-150)
+        // Já no fim da folha, o mesmo gesto para o outro lado; mais curto, para não descer até o teclado e fechá-lo.
+        if campo.frame == antes { arrastar(100) }
+        XCTAssertNotEqual(campo.frame, antes, "\(momento): o conteúdo andou", file: file, line: line)
         esperarQuadroQuieto(botao)
         XCTAssertTrue(teclado.exists, "\(momento): o teclado segue aberto", file: file, line: line)
         conferirBotao(momento)
