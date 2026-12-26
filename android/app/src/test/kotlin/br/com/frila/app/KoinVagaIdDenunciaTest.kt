@@ -100,11 +100,30 @@ class KoinVagaIdDenunciaTest {
     }
 
     @Test
-    fun `chave VAGA_ID_NA_DENUNCIA_ATIVO sai desligada por padrao e nao envia vaga_id pelo grafo real`() {
-        assertFalse(BuildConfig.VAGA_ID_NA_DENUNCIA_ATIVO)
-        val corpo = enviarComModulo(vagaIdNaDenunciaAtivo = null, vagaId = "vaga-9")
+    fun `com chave desligada no grafo real nao envia vaga_id`() {
+        val corpo = enviarComModulo(vagaIdNaDenunciaAtivo = false, vagaId = "vaga-9")
         val jsonObj = ClienteSupabase.jsonFrila.parseToJsonElement(corpo).jsonObject
         assertFalse(jsonObj.containsKey("vaga_id"))
+    }
+
+    @Test
+    fun `chave VAGA_ID_NA_DENUNCIA_ATIVO acompanha a configuracao do debug e nasce desligada por padrao`() {
+        val gradle = listOf(File("build.gradle.kts"), File("app/build.gradle.kts")).first { it.exists() }.readText()
+        val blocoChave = gradle.substringAfter("val vagaIdNaDenunciaAtivo").substringBefore("\n// ")
+        assertTrue(blocoChave.contains("""System.getenv("FRILA_VAGA_ID_NA_DENUNCIA")"""))
+        assertTrue(blocoChave.contains("""equals("true", ignoreCase = true) == true"""))
+
+        val optInDebug = BuildConfig.DEBUG &&
+            System.getenv("FRILA_VAGA_ID_NA_DENUNCIA")?.trim()?.equals("true", ignoreCase = true) == true
+        assertEquals(optInDebug, BuildConfig.VAGA_ID_NA_DENUNCIA_ATIVO)
+
+        val corpo = enviarComModulo(vagaIdNaDenunciaAtivo = null, vagaId = "vaga-9")
+        val jsonObj = ClienteSupabase.jsonFrila.parseToJsonElement(corpo).jsonObject
+        if (optInDebug) {
+            assertEquals("vaga-9", jsonObj["vaga_id"]?.jsonPrimitive?.content)
+        } else {
+            assertFalse(jsonObj.containsKey("vaga_id"))
+        }
     }
 
     @Test

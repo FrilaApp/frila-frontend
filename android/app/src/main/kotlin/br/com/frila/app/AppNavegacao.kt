@@ -1899,7 +1899,7 @@ fun AppNavegacao(
                             ?: entrada.savedStateHandle.get<String>("vagaId")
                         vagaId?.let { entrada.savedStateHandle["vagaId"] = it }
                         val viewModel: DenunciaViewModel = koinViewModel(
-                            parameters = { parametersOf(alvoTipo, alvoId, turnoId, chamadaId, fotoId, vagaId) },
+                            parameters = { parametersOf(alvoTipo, alvoId, turnoId, chamadaId, fotoId, vagaId, entrada.savedStateHandle) },
                         )
                         TelaDenuncia(
                             viewModel = viewModel,

@@ -1,5 +1,6 @@
 package br.com.frila.feature.suporte
 
+import androidx.lifecycle.SavedStateHandle
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
@@ -61,6 +62,8 @@ class DenunciaViewModelTest {
         enviarVagaId: Boolean = false,
         motivo: MotivoDenuncia? = MotivoDenuncia.ASSEDIO,
         bloquear: suspend (String, String) -> BloqueioDto = { _, _ -> bloqueio },
+        estadoSalvo: SavedStateHandle = SavedStateHandle(),
+        gerarChave: () -> String = { "chave-${++fabrica.contador}" },
         denunciar: suspend (DenunciarDto) -> ProtocoloDto = { protocolo },
     ) = DenunciaViewModel(
         alvoTipo = TipoDeAlvo.ESTABELECIMENTO,
@@ -72,8 +75,9 @@ class DenunciaViewModelTest {
         fotoId = fotoId,
         vagaId = vagaId,
         enviarVagaId = enviarVagaId,
-        gerarChave = { "chave-${++fabrica.contador}" },
+        gerarChave = gerarChave,
         escopo = CoroutineScope(Dispatchers.Unconfined),
+        estadoSalvo = estadoSalvo,
     ).also { vm -> motivo?.let(vm::escolherMotivo) }
 
     @Test
@@ -694,5 +698,101 @@ class DenunciaViewModelTest {
         }
         assertEquals(4, corposJson.size)
         assertTrue(corposJson.none { ClienteSupabase.jsonFrila.parseToJsonElement(it).jsonObject.containsKey("vaga_id") })
+    }
+
+    @Test
+    fun `duvida e chave sobrevivem ao encerramento do processo sem gravar o relato e mudam ao alterar o texto`(): Unit = runBlocking {
+        val estadoSalvo = SavedStateHandle()
+        var seqChave = 0
+        val geradorDeChave = { "chave-${++seqChave}" }
+        val fabricaAntes = Fabrica()
+        val vmAntes = viewModel(
+            fabrica = fabricaAntes,
+            fotoId = "foto-1",
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = { throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout") },
+        )
+        val relatoSensivel = "Relato confidencial que nao pode ir para disco."
+        vmAntes.editarRelato(relatoSensivel)
+        vmAntes.enviarDenuncia().join()
+
+        assertTrue(vmAntes.estado.value.respostaPerdidaDenuncia)
+        assertEquals(listOf("chave-1"), fabricaAntes.corpos.map { it.chave })
+
+        // Nenhuma chave nem valor salvo em SavedStateHandle contém o texto do relato.
+        val valoresSalvos = estadoSalvo.keys().joinToString("\n") { chave -> "$chave=${estadoSalvo.get<Any?>(chave)}" }
+        assertFalse(valoresSalvos.contains("confidencial"))
+        assertFalse(valoresSalvos.contains(relatoSensivel))
+
+        // Processo recriado com o mesmo SavedStateHandle, ViewModel novo.
+        val fabricaDepois = Fabrica()
+        val vmDepois = viewModel(
+            fabrica = fabricaDepois,
+            fotoId = "foto-1",
+            motivo = null,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = { corpo ->
+                if (corpo.relato == relatoSensivel) {
+                    throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout")
+                }
+                protocolo
+            },
+        )
+        assertFalse(vmDepois.estado.value.respostaPerdidaDenuncia)
+        assertTrue(vmDepois.estado.value.mudouDepoisDeDuvidaDenuncia)
+
+        // Ao preencher exatamente o mesmo motivo e relato, volta a instrucao de envio sem duplicar e usa a mesma chave.
+        vmDepois.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vmDepois.editarRelato(relatoSensivel)
+        assertTrue(vmDepois.estado.value.respostaPerdidaDenuncia)
+        assertFalse(vmDepois.estado.value.mudouDepoisDeDuvidaDenuncia)
+        vmDepois.enviarDenuncia().join()
+        assertEquals("chave-1", fabricaDepois.corpos.single().chave)
+
+        // Alterar o relato depois da recriacao avisa da mudanca e gera uma chave nova.
+        vmDepois.editarRelato("Relato diferente do que foi enviado antes.")
+        assertFalse(vmDepois.estado.value.respostaPerdidaDenuncia)
+        assertTrue(vmDepois.estado.value.mudouDepoisDeDuvidaDenuncia)
+        vmDepois.enviarDenuncia().join()
+
+        assertEquals(listOf("chave-1", "chave-2"), fabricaDepois.corpos.map { it.chave })
+        assertTrue(estadoSalvo.keys().isEmpty())
+    }
+
+    @Test
+    fun `recusa clara apos recriacao apaga a chave e a duvida do estado salvo`(): Unit = runBlocking {
+        val estadoSalvo = SavedStateHandle()
+        var seqChave = 0
+        val geradorDeChave = { "chave-${++seqChave}" }
+        val fabrica = Fabrica()
+        val vmAntes = viewModel(
+            fabrica = fabrica,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = { throw ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout") },
+        )
+        vmAntes.editarRelato(relatoOk)
+        vmAntes.enviarDenuncia().join()
+        assertTrue(estadoSalvo.keys().isNotEmpty())
+
+        val vmDepois = viewModel(
+            fabrica = fabrica,
+            motivo = null,
+            estadoSalvo = estadoSalvo,
+            gerarChave = geradorDeChave,
+            denunciar = { throw erro(CodigoErroAPI.CAMPO_INVALIDO, "relato") },
+        )
+        vmDepois.escolherMotivo(MotivoDenuncia.ASSEDIO)
+        vmDepois.editarRelato(relatoOk)
+        vmDepois.enviarDenuncia().join()
+
+        assertFalse(vmDepois.estado.value.respostaPerdidaDenuncia)
+        assertEquals(TextosSuporte.RELATO_MINIMO, vmDepois.estado.value.erroDenuncia)
+        assertTrue(estadoSalvo.keys().isEmpty())
+
+        val vmTerceiro = viewModel(fabrica = fabrica, motivo = null, estadoSalvo = estadoSalvo, gerarChave = geradorDeChave)
+        assertFalse(vmTerceiro.estado.value.mudouDepoisDeDuvidaDenuncia)
     }
 }
