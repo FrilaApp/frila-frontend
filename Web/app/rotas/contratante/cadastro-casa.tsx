@@ -1,6 +1,5 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { semARecusa } from "../../pwa/sem-recusa";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerRegioes } from "../../servidor/contratante/busca";
@@ -17,7 +16,11 @@ type Erros = Partial<Record<CampoDaCasa, string>> & { geral?: string };
 /** As recusas cuja caixa leva algo além do texto: o suporte, ou o título próprio e o painel. */
 type Recusa = "com_suporte" | "sem_confirmacao";
 
-export const handle = { semRecusa: semARecusa };
+/**
+ * Envio perdido (pwa/sem-internet.tsx): o servidor pode ter gravado, e "A casa não foi cadastrada" do envio anterior
+ * ficaria ao lado do aviso de dúvida. A recusa sai; o que foi preenchido fica.
+ */
+export const handle = { semRecusa: (anterior?: { valores: ValoresDaCasa }) => anterior && { valores: anterior.valores } };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

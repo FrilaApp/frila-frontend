@@ -1,7 +1,6 @@
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation, useSubmit } from "react-router";
 
-import { semARecusa } from "../../pwa/sem-recusa";
 import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { prepararFoto } from "../../foto/preparar";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
@@ -15,8 +14,6 @@ import type { Route } from "./+types/foto-de-perfil";
 const t = textos.profissional.foto;
 const tp = textos.profissional.perfil;
 const tv = textos.profissional.vagas;
-
-export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

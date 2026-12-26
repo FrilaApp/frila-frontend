@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { semARecusa } from "../pwa/sem-recusa";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../componentes/foco-no-erro";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
@@ -20,8 +19,6 @@ type Valores = { perfil: string; nome: string; nascimento: string };
 type Retorno = { erros: Erros; valores: Valores };
 
 const t = textos.cadastro;
-
-export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

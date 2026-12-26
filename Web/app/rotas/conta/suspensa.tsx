@@ -1,6 +1,5 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { semARecusa } from "../../pwa/sem-recusa";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { contestarSuspensao, lerSituacaoDaConta, RELATO_MINIMO } from "../../servidor/conta/suspensao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -10,8 +9,6 @@ import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/suspensa";
 
 const t = textos.suspensao;
-
-export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

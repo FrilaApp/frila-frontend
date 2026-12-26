@@ -66,7 +66,7 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
   if (navigation.state !== "submitting") return semResposta(rota, undefined);
   if (mesmaPagina) {
     // Onde a resposta é só uma mensagem ("Candidatura enviada"), a do envio anterior confundiria ao lado do aviso.
-    // Onde o envio grava, a recusa anterior sai (sem-recusa.ts): o que caiu pode ter dado certo.
+    // A rota pode tirar a recusa anterior da resposta (`semRecusa`): o que caiu pode ter dado certo.
     const { handle } = roteador.state.matches.find((match) => match.route.id === rota)?.route ?? {};
     const tela = handle as { respostaSoMensagem?: boolean; semRecusa?: (anterior: unknown) => unknown } | undefined;
     if (tela?.respostaSoMensagem) return semResposta(rota, undefined);

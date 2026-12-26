@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
-import { semARecusa } from "../../pwa/sem-recusa";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
@@ -20,8 +19,6 @@ const t = textos.contratante.vaga;
 const tp = textos.contratante.painel;
 const ta = textos.contratante.acoes;
 const tc = textos.contratanteChamadas;
-
-export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

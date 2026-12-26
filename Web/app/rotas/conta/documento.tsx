@@ -1,6 +1,5 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { semARecusa } from "../../pwa/sem-recusa";
 import { ErroDoCampo } from "../../componentes/erro-de-formulario";
 import { informarDocumento, lerMinhaConta } from "../../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente } from "../../servidor/deste-ambiente";
@@ -10,8 +9,6 @@ import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/documento";
 
 const t = textos.documento;
-
-export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

@@ -1,7 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { semARecusa } from "../../pwa/sem-recusa";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -28,8 +27,6 @@ import { ParaComparar, useTurnoEscolhido } from "./para-comparar";
 const t = textos.contratante.publicar;
 type Erros = Partial<Record<CampoDaVaga, string>> & { geral?: string };
 type Retorno = { erros: Erros; valores: ValoresDaVaga; chave: string };
-
-export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -171,7 +168,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <ComCaixa value={Boolean(actionData?.erros.geral)}>
+      <ComCaixa value={Boolean(actionData?.erros?.geral)}>
         <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate onChange={aoAlterarFormulario}>
           <input type="hidden" name="casa" value={casa.id} />
           <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />

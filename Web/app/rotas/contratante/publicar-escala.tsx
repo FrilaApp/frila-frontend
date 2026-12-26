@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { semARecusa } from "../../pwa/sem-recusa";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -43,8 +42,6 @@ type Erros = { geral?: string; evento: Partial<Record<CampoDoEvento, string>>; i
 type Retorno =
   | { publicada: number; casaId: string }
   | { publicada?: undefined; erros: Erros; valores: ValoresDaEscala; chave: string; versao: string };
-
-export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

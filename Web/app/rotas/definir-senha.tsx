@@ -1,6 +1,5 @@
 import { data, Form, redirect, useNavigation } from "react-router";
 
-import { semARecusa } from "../pwa/sem-recusa";
 import { ehErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CampoDeSenha } from "../componentes/campo-de-senha";
 import { lerMinhaConta } from "../servidor/conta";
@@ -39,8 +38,6 @@ function textoPorOrigem(origem: Origem) {
   }
   return { titulo: textos.definirSenha.titulo, corpo: textos.definirSenha.corpo };
 }
-
-export const handle = { semRecusa: semARecusa };
 
 export function meta() {
   return [{ title: textos.definirSenha.tituloDaAba }, { name: "robots", content: "noindex" }];
