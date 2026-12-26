@@ -1,5 +1,7 @@
 package br.com.frila.app
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.ServicoConfianca
@@ -14,6 +16,9 @@ import io.mockk.mockk
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -42,6 +47,7 @@ class KoinGrafoBloqueioDeAlvoTest : KoinTest {
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
     private val pedidos = CopyOnWriteArrayList<Pair<String, String?>>()
+    private val viewModels = mutableListOf<ViewModel>()
 
     @BeforeEach
     fun antes() {
@@ -64,19 +70,21 @@ class KoinGrafoBloqueioDeAlvoTest : KoinTest {
 
     @AfterEach
     fun depois() {
+        runBlocking {
+            viewModels.forEach { it.viewModelScope.coroutineContext[Job]?.cancelAndJoin() }
+            viewModels.clear()
+        }
         encerrarOsClientesDoTeste()
         stopKoin()
         Dispatchers.resetMain()
     }
 
     @Test
-    fun `o grafo resolve o bloqueio avulso e confirmar manda o tipo e o id ao rpc bloquear`() {
-        val vm = get<BloqueioDeAlvoViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, "casa-1") }
+    fun `o grafo resolve o bloqueio avulso e confirmar manda o tipo e o id ao rpc bloquear`() = runBlocking {
+        val vm = get<BloqueioDeAlvoViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, "casa-1") }.also { viewModels += it }
 
         vm.abrirDialogo()
-        vm.confirmar()
-        val limite = System.currentTimeMillis() + 5_000
-        while (!vm.estado.value.bloqueado && vm.estado.value.erro == null && System.currentTimeMillis() < limite) Thread.sleep(20)
+        vm.confirmar().join()
 
         assertTrue(vm.estado.value.bloqueado, "estado: ${vm.estado.value}")
         assertEquals(1, pedidos.size)
