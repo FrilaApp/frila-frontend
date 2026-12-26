@@ -6,6 +6,7 @@ import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-
 import { CAMPOS_DA_IDENTIDADE_DA_VAGA, identidadeDaVaga } from "../../identidade-da-vaga";
 import { incertasDoFormulario } from "../../identidade-do-envio";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
+import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
@@ -196,7 +197,16 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
           <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
           {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
           <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaAoPublicar.vaga} para="painel" casa={casa.id} />
-          <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
+          <ErroGeral id="erro-geral">
+            {erros.geral === t.erros.cadastroDaCasa ? (
+              <>
+                <p>{erros.geral}</p>
+                <EscreverAoSuporte />
+              </>
+            ) : (
+              erros.geral
+            )}
+          </ErroGeral>
 
           <label className={classeDoRotulo} htmlFor="funcao_id">
             {t.funcao}

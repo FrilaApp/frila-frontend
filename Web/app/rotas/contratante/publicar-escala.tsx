@@ -6,6 +6,7 @@ import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-
 import { campoDaEscala, identidadeDaEscala } from "../../identidade-da-escala";
 import { incertasDoFormulario } from "../../identidade-do-envio";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
+import { EscreverAoSuporte } from "../../componentes/escrever-ao-suporte";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
@@ -414,7 +415,16 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
             {t.publicar}
           </button>
           <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaAoPublicar.escala} para="painel" casa={casa.id} />
-          <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
+          <ErroGeral id="erro-geral">
+            {erros.geral === tv.erros.cadastroDaCasa ? (
+              <>
+                <p>{erros.geral}</p>
+                <EscreverAoSuporte />
+              </>
+            ) : (
+              erros.geral
+            )}
+          </ErroGeral>
 
           <label className={classeDoRotulo}>
             {t.nome}
