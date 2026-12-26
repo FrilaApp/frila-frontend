@@ -53,20 +53,27 @@ export async function denunciarCasa(
   if (!ehUuid(dados.alvoId) || !ehUuid(dados.chave)) return { ok: false, motivo: "nao_encontrado" };
   if (relato.length < MINIMO_DO_RELATO) return { ok: false, motivo: "relato_curto" };
   if (!api) return { ok: false, motivo: "indisponivel" };
-  try {
-    const { data, error, response } = await api.POST("/rpc/denunciar", {
+  const vaga = dados.vagaId && ehUuid(dados.vagaId) ? dados.vagaId : null;
+  const pedir = (vagaId: string | null) =>
+    api.POST("/rpc/denunciar", {
       body: {
         alvo_tipo: dados.alvoTipo ?? "estabelecimento",
         alvo_id: dados.alvoId,
         turno_id: dados.turnoId && ehUuid(dados.turnoId) ? dados.turnoId : null,
-        // Só com vaga: sem ela a chave nem vai no corpo, e o pedido é o de sempre.
-        ...(dados.vagaId && ehUuid(dados.vagaId) ? { vaga_id: dados.vagaId } : {}),
+        // Só com vaga: sem ela o campo nem vai no corpo, e o pedido é o de sempre.
+        ...(vagaId ? { vaga_id: vagaId } : {}),
         motivo: dados.motivo,
         relato,
         chave: dados.chave,
       },
       signal: prazo(),
     });
+  try {
+    let pedido = await pedir(vaga);
+    // A denúncia vale mais que o vínculo: recusada só a vaga (não existe, ou não é desta casa), ela vai sem a vaga, com a
+    // mesma chave. Só nesta recusa: nas outras, e sem resposta, nada é repetido sozinho.
+    if (vaga && pedido.response.status === 422 && pedido.error?.code === "campo_invalido" && pedido.error.details === "vaga_id") pedido = await pedir(null);
+    const { data, error, response } = pedido;
     if (data) return { ok: true, protocolo: protocoloCurto(data.ocorrencia_id), prazoRespostaAte: prazoDaDenuncia(data.prazo_resposta_ate) };
     return { ok: false, motivo: falha(response.status, error) };
   } catch {

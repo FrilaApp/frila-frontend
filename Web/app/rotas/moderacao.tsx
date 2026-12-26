@@ -101,6 +101,9 @@ export function semAtrasar(leitura: Promise<LeituraDosMarcados>): Promise<Leitur
   return Promise.race([leitura, new Promise<LeituraDosMarcados>((seguir) => setTimeout(() => seguir({ turnos: [], completa: false }), ESPERA_PELO_AVISO_MS))]);
 }
 
+/** A vaga só vale sozinha: repetida no endereço ou no formulário, não se sabe qual é, e a denúncia vai sem vaga. */
+const aVaga = (valores: readonly unknown[]) => (valores.length === 1 ? String(valores[0]) : "");
+
 /**
  * O alvo vem do endereço (o `id` público que a vaga, o turno ou o perfil mostrou). A chave é uma por formulário.
  * `soBloquear`: a denúncia já foi, e a pessoa volta da entrada só para bloquear.
@@ -109,7 +112,7 @@ export function carregarDenuncia(request: Request) {
   const url = new URL(request.url);
   const alvo = url.searchParams.get("alvo") ?? "";
   const turno = url.searchParams.get("turno") ?? "";
-  const vaga = url.searchParams.get("vaga") ?? "";
+  const vaga = aVaga(url.searchParams.getAll("vaga"));
   return { alvo: ehUuid(alvo) ? alvo : null, turno: ehUuid(turno) ? turno : null, vaga: ehUuid(vaga) ? vaga : null, chave: crypto.randomUUID(), soBloquear: url.searchParams.get("so") === "bloquear" };
 }
 
@@ -131,7 +134,7 @@ export async function agirNaDenuncia(cliente: Api | null, request: Request, alvo
       alvoId,
       alvoTipo,
       turnoId: String(formulario.get("turno") ?? "") || null,
-      vagaId: mandarVaga ? String(formulario.get("vaga") ?? "") || null : null,
+      vagaId: mandarVaga ? aVaga(formulario.getAll("vaga")) || null : null,
       motivo: (MOTIVOS_DA_DENUNCIA as readonly string[]).includes(motivo) ? (motivo as MotivoDaDenuncia) : "outro",
       relato: String(formulario.get("relato") ?? ""),
       chave,
