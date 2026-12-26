@@ -301,6 +301,7 @@ struct CampoDeSenhaComVisibilidade: View {
             } label: {
                 Image(systemName: senhaVisivel ? "eye.slash" : "eye")
                     .font(.body)
+                    .dynamicTypeSize(...FrilaMedidaDeLinha.tetoDoSimbolo)
                     .foregroundStyle(FrilaCor.textoSecundario)
                     .frame(width: FrilaMetrica.alvo, height: FrilaMetrica.alvo)
                     .contentShape(Rectangle())
