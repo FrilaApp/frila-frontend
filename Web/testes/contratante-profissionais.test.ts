@@ -374,6 +374,7 @@ describe("profissionais da casa: quem abre e a chave", () => {
       "PARAR_DE_PROCURAR",
       "PROFISSIONAIS_DA_CASA",
       "VAGA_PUBLICA_NO_INDICE",
+      "VALOR_PARA_COMPARAR",
       "WEB_LIGADA",
     ]);
   });
