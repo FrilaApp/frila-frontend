@@ -89,6 +89,12 @@ class RepublicarPosicoesRestantesViewModel(
             CodigoErroAPI.CONTA_SUSPENSA -> TextosRepublicarPosicoesRestantes.CONTA_SUSPENSA
             CodigoErroAPI.NAO_ENCONTRADO -> TextosRepublicarPosicoesRestantes.NAO_ENCONTRADO
             CodigoErroAPI.PERFIL_INCOMPATIVEL -> TextosRepublicarPosicoesRestantes.PERFIL_INCOMPATIVEL
+            CodigoErroAPI.CAMPO_OBRIGATORIO, CodigoErroAPI.CAMPO_INVALIDO ->
+                if (daApi.detalhes == "local" || daApi.detalhes == "responsavel_local") {
+                    TextosRepublicarPosicoesRestantes.SEM_ENDERECO_OU_RESPONSAVEL
+                } else {
+                    TextosRepublicarPosicoesRestantes.ERRO_GENERICO
+                }
             CodigoErroAPI.SEM_REDE -> TextosRepublicarPosicoesRestantes.SEM_REDE
             CodigoErroAPI.NAO_AUTENTICADO -> TextosRepublicarPosicoesRestantes.SESSAO_EXPIRADA
             else -> TextosRepublicarPosicoesRestantes.ERRO_GENERICO

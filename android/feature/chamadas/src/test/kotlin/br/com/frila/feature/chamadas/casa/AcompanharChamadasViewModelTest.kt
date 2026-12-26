@@ -499,4 +499,45 @@ class AcompanharChamadasViewModelTest {
 
         assertFalse(vm.estado.value.podePublicarParaTodos)
     }
+
+    @Test
+    fun `publicar para todos com recusa de local ou responsavel_local avisa sem endereco e outro campo cai no generico`(): Unit = runBlocking {
+        for (codigo in listOf("campo_obrigatorio", "campo_invalido")) {
+            for (campo in listOf("local", "responsavel_local")) {
+                val rede = RedeDeTeste()
+                rede.ok("minhas_chamadas", pagina(resumo(idA, vaga, "recusada")))
+                rede.rota("publicar_a_partir_da_chamada") {
+                    respond(
+                        """{"code":"$codigo","details":"$campo"}""",
+                        HttpStatusCode.UnprocessableEntity,
+                        headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+                val vm = viewModelCom(rede)
+                vm.carregar().join()
+
+                vm.publicarParaTodos().join()
+
+                assertEquals(
+                    "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova.",
+                    vm.estado.value.erro,
+                    "$codigo:$campo",
+                )
+            }
+        }
+
+        val redeOutro = RedeDeTeste()
+        redeOutro.ok("minhas_chamadas", pagina(resumo(idA, vaga, "recusada")))
+        redeOutro.rota("publicar_a_partir_da_chamada") {
+            respond(
+                """{"code":"campo_invalido","details":"outro_campo"}""",
+                HttpStatusCode.UnprocessableEntity,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val vmOutro = viewModelCom(redeOutro)
+        vmOutro.carregar().join()
+        vmOutro.publicarParaTodos().join()
+        assertEquals(TextosChamadaCasa.ERRO, vmOutro.estado.value.erro)
+    }
 }

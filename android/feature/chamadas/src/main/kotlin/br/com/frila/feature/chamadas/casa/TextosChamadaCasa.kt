@@ -83,6 +83,8 @@ object TextosChamadaCasa {
             "profissionais da região."
     const val VAGA_PUBLICADA_SUCESSO = "Vaga aberta para todos os profissionais da região."
     const val VAGA_ENCERRADA_AO_PUBLICAR = "Esta vaga já foi encerrada e não pode mais ser aberta para todos."
+    const val SEM_ENDERECO_OU_RESPONSAVEL =
+        "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova."
     const val VER_VAGA_ABERTA = "Ver vaga aberta"
     const val MOTIVO_ROTULO = "Motivo"
 

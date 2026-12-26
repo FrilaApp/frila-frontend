@@ -112,4 +112,24 @@ class RepublicarPosicoesRestantesViewModelTest {
         assertEquals("nova", vm.estado.value.vagaPublicadaId)
         assertNull(vm.estado.value.erro)
     }
+
+    @Test
+    fun `422 de local ou responsavel_local avisa sem endereco ou quem recebe e outro campo cai no generico`() {
+        for (codigo in listOf(CodigoErroAPI.CAMPO_OBRIGATORIO, CodigoErroAPI.CAMPO_INVALIDO)) {
+            for (campo in listOf("local", "responsavel_local")) {
+                val vm = viewModel { throw erro(codigo, campo) }
+                vm.executar()
+                assertEquals(
+                    "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova.",
+                    vm.estado.value.erro,
+                    "$codigo:$campo",
+                )
+            }
+            for (campo in listOf("outro_campo", null)) {
+                val vm = viewModel { throw erro(codigo, campo) }
+                vm.executar()
+                assertEquals(TextosRepublicarPosicoesRestantes.ERRO_GENERICO, vm.estado.value.erro, "$codigo:$campo")
+            }
+        }
+    }
 }
