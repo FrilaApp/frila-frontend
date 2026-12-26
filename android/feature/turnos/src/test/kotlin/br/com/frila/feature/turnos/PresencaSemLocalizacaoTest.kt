@@ -3,6 +3,7 @@ package br.com.frila.feature.turnos
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -19,6 +20,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -106,7 +108,7 @@ class PresencaSemLocalizacaoTest {
 
     @Test
     fun `na chegada sem resposta do GPS exibe o motivo e permite tentar de novo com localizacao`() {
-        val corpos = mutableListOf<JsonObject>()
+        val corpos = CopyOnWriteArrayList<JsonObject>()
         val servico = ServicoTurnos(
             ClienteSupabase(
                 "https://frila.supabase.co",
@@ -165,7 +167,11 @@ class PresencaSemLocalizacaoTest {
         compose.onNodeWithText("Continuar manual").assertIsDisplayed()
 
         compose.onNodeWithText("Tentar de novo").performClick()
-        compose.waitForIdle()
+        // A chamada HTTP do Ktor MockEngine roda fora da Main Thread: esperar o estado final na UI evita
+        // corrida com `waitForIdle()` em runners mais lentos, mantendo todos os asserts intactos.
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(TextosCheckin.CHECKIN_VERIFICADO).fetchSemanticsNodes().isNotEmpty()
+        }
 
         assertEquals(1, corpos.size)
         assertEquals("111", corpos.single()["distancia_m"]!!.jsonPrimitive.content)
@@ -174,7 +180,7 @@ class PresencaSemLocalizacaoTest {
 
     @Test
     fun `na saida sem resposta do GPS exibe o motivo e permite confirmar saida sem localizacao`() {
-        val corpos = mutableListOf<JsonObject>()
+        val corpos = CopyOnWriteArrayList<JsonObject>()
         val servico = ServicoTurnos(
             ClienteSupabase(
                 "https://frila.supabase.co",
@@ -231,7 +237,9 @@ class PresencaSemLocalizacaoTest {
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT_SEM_LOCALIZACAO).assertIsDisplayed()
 
         compose.onNodeWithText(TextosCheckoutECodigo.BOTAO_CHECKOUT_SEM_LOCALIZACAO).performClick()
-        compose.waitForIdle()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(TextosCheckoutECodigo.CHECKOUT_FEITO).fetchSemanticsNodes().isNotEmpty()
+        }
 
         assertEquals(1, corpos.size)
         assertTrue(corpos.single()["distancia_m"] is JsonNull)
