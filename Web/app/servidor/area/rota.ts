@@ -60,6 +60,7 @@ export type RetornoDaArea = {
     | "conteudo_em_denuncia"
     | "previa_mudou"
     | "acao_nao_cabe"
+    | "abrir_sem_resposta"
     | "conferir_sem_resposta"
     | "ocultar_sem_resposta";
   /** O passo de uma ação de dois passos, com o que foi escrito. */

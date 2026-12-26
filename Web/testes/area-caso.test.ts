@@ -862,12 +862,12 @@ describe("ocultar: o que o Worker pede", () => {
     respostas["caso/ocultar"] = de2("caso/ocultar", "oculta_email_saindo");
   });
 
-  it("abrir não grava nem lê nada; sem a vaga na denúncia, busca as vagas da casa", async () => {
+  it("abrir não grava nada; sem a vaga na denúncia, busca as vagas da casa", async () => {
     await expect(agir({ intencao: "abrir_ocultar" })).resolves.toEqual({ acao: { nome: "ocultar", campos: {}, qualVaga: false } });
-    expect(operacoes()).toEqual([]);
+    expect(operacoes()).toEqual(["caso"]);
     const comLista = await agir({ intencao: "abrir_ocultar", qual_vaga: "1" });
     expect(comLista.acao?.vagas?.map((vaga) => vaga.observacoes)).toEqual(["Texto de exemplo.", null]);
-    expect(operacoes()).toEqual(["caso/vagas"]);
+    expect(operacoes()).toEqual(["caso", "caso", "caso/vagas"]);
     respostas["caso/vagas"] = falha;
     await expect(agir({ intencao: "abrir_ocultar", qual_vaga: "1" })).resolves.toMatchObject({ acao: { vagas: null } });
   });
@@ -908,8 +908,10 @@ describe("ocultar: o que o Worker pede", () => {
     ["caso_nao_esta_com_voce", "nao_esta_com_voce"],
   ])("confirmação recusada (%s): frase própria, o que foi escrito volta, e nada se repete", async (recusa, erro) => {
     respostas["caso/ocultar"] = de2("caso/ocultar", recusa);
-    await expect(confirmar()).resolves.toMatchObject({ erro, acao: { campos: ESCRITO } });
-    expect(operacoes()).toEqual(["caso/ocultar"]);
+    const perdeu = erro === "encerrado" || erro === "nao_esta_com_voce";
+    await expect(confirmar()).resolves.toMatchObject(perdeu ? { erro } : { erro, acao: { campos: ESCRITO } });
+    // Quando a própria recusa diz que o caso saiu, não há o que reler.
+    expect(operacoes()).toEqual(perdeu ? ["caso/ocultar"] : ["caso/ocultar", "caso"]);
   });
 
   it("confirmar leva a chave do conteúdo: o mesmo toque repetido é a mesma, outra frase é outra", async () => {
@@ -937,7 +939,81 @@ describe("ocultar: o que o Worker pede", () => {
   it("conferir sem resposta não grava nada e diz isso", async () => {
     respostas["caso/ocultar/conferir"] = falha;
     await expect(conferir()).resolves.toMatchObject({ erro: "conferir_sem_resposta", acao: { campos: ESCRITO } });
-    expect(operacoes()).toEqual(["caso/ocultar/conferir"]);
+    expect(operacoes()).toEqual(["caso/ocultar/conferir", "caso"]);
+  });
+});
+
+/** A pessoa A está numa ação, e B assume o caso na última hora: nada do que A escreveu volta para a tela. */
+describe("ocultar: o caso muda de mãos no meio", () => {
+  const CAMINHOS: [string, () => void, () => Promise<RetornoDaArea>][] = [
+    ["conferir", () => (respostas["caso/ocultar/conferir"] = de2("caso/ocultar/conferir", "vaga")), () => conferir()],
+    ["mudar o que escreveu", () => {}, () => agir({ intencao: "abrir_ocultar", ...ESCRITO })],
+    ["erro de campo", () => {}, () => conferir({ regra: "" })],
+    ["recusa", () => (respostas["caso/ocultar"] = de2("caso/ocultar", "previa_mudou")), () => confirmar()],
+    ["releitura depois de confirmar sem resposta", () => (respostas["caso/ocultar"] = falha), () => confirmar()],
+  ];
+
+  it.each(CAMINHOS)("%s: quem perdeu o caso não recebe o passo nem o que escreveu", async (_caminho, preparar, tocar) => {
+    preparar();
+    respostas.caso = de("caso", "com_outra_pessoa");
+    const volta = await tocar();
+    expect(volta.erro).toBe("nao_esta_com_voce");
+    expect(volta.acao).toBeUndefined();
+    expect(volta.rascunho).toBeUndefined();
+    expect(JSON.stringify(volta)).not.toContain("homens");
+  });
+
+  it.each(CAMINHOS)("%s: caso já encerrado também não devolve nada", async (_caminho, preparar, tocar) => {
+    preparar();
+    respostas.caso = de("caso", "encerrado");
+    const volta = await tocar();
+    expect(volta).toMatchObject({ erro: "encerrado" });
+    expect(volta.acao).toBeUndefined();
+    expect(volta.rascunho).toBeUndefined();
+  });
+
+  it.each(CAMINHOS)("%s: sem conseguir ler o caso, o passo não volta como se valesse", async (caminho, preparar, tocar) => {
+    preparar();
+    respostas.caso = falha;
+    const volta = await tocar();
+    // Depois de confirmar sem resposta, o que se diz é a dúvida do que foi feito.
+    expect(volta.erro).toBe(caminho.startsWith("releitura") ? "ocultar_sem_resposta" : "abrir_sem_resposta");
+    expect(volta.acao).toBeUndefined();
+  });
+
+  it.each(CAMINHOS)("%s: com o caso ainda comigo, o passo volta", async (caminho, preparar, tocar) => {
+    preparar();
+    respostas.caso = daVaga();
+    const volta = await tocar();
+    expect(volta.erro === "ocultar_sem_resposta" ? volta.rascunho : volta.acao?.campos, caminho).toBeDefined();
+    expect(operacoes()).toContain("caso");
+  });
+
+  it("na tela: tocar Mudar depois de perder o caso mostra quem perdeu, sem relato nem a frase", async () => {
+    respostas.caso = daVaga();
+    respostas["caso/ocultar/conferir"] = de2("caso/ocultar/conferir", "a_mao");
+    const tela = await abrirCaso(dadosDo("comigo_de_vaga"));
+    await tela.enviar("conferir_ocultar", await conferir());
+    // B assume na última hora, antes de o caso de A voltar para a fila.
+    const deB = { ultima_hora: true, posso_assumir: true, assumido_em: "2026-12-26T14:40:00Z" };
+    respostas.caso = { status: 200, corpo: { ...de("caso", "com_outra_pessoa").corpo, ...deB } };
+    await tela.enviar("abrir_ocultar", await agir({ intencao: "abrir_ocultar", ...ESCRITO }), dadosDo("com_outra_pessoa", deB));
+    expect(tela.texto()).toContain("Bruno assumiu este caso às 11:40");
+    expect(tela.texto()).toContain(t.tomaramNaUltimaHora);
+    expect(tela.texto()).not.toContain(daVaga().corpo.relato as string);
+    expect(tela.texto()).not.toContain(a.qualRegra);
+    expect(tela.valor("frase")).toBeUndefined();
+    expect(tela.botoes()).not.toContain(a.abrirOcultar);
+  });
+
+  it("na tela: sem ler o caso, diz que não deu para abrir e guarda o que foi escrito para depois", async () => {
+    respostas.caso = daVaga();
+    const tela = await abrirCaso(dadosDo("comigo_de_vaga"));
+    respostas.caso = falha;
+    await tela.enviar("abrir_ocultar", await agir({ intencao: "abrir_ocultar", ...ESCRITO }));
+    expect(tela.texto()).toContain(a.naoAbriu.titulo);
+    expect(tela.texto()).not.toContain(a.qualRegra);
+    expect(tela.botoes()).toContain(a.abrirOcultar);
   });
 });
 

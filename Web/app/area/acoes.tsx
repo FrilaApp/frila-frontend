@@ -30,12 +30,15 @@ export const CamposEscondidos = ({ campos, qualVaga }: { campos: Campos; qualVag
   </>
 );
 
-/** Ao abrir o passo, o foco vai ao título; a caixa e o campo com erro tomam o foco depois. */
+/**
+ * Ao abrir o passo, o foco vai ao título, para o leitor de tela; a caixa e o campo com erro tomam o foco depois. Sem a
+ * moldura: o título só recebe foco pelo código, e ela parecia um campo de texto.
+ */
 function Titulo({ children }: { children: ReactNode }) {
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => titulo.current?.focus(), []);
   return (
-    <h1 ref={titulo} tabIndex={-1} className="font-titulo text-3xl font-bold">
+    <h1 ref={titulo} tabIndex={-1} className="font-titulo text-3xl font-bold outline-none">
       {children}
     </h1>
   );

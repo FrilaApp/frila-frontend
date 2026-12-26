@@ -363,7 +363,7 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
   if (erro === "nao_passou") return t.naoPassou;
   // As ações de dois passos.
   const acoes = textosDaArea.acoes;
-  if (caiuEm === "abrir_ocultar") return acoes.naoAbriu;
+  if (caiuEm === "abrir_ocultar" || erro === "abrir_sem_resposta") return acoes.naoAbriu;
   if (caiuEm === "conferir_ocultar" || erro === "conferir_sem_resposta") return acoes.naoConferiu;
   if (caiuEm === "ocultar" || erro === "ocultar_sem_resposta") return { ...acoes.ocultarDuvida, saida: <VerComoEsta /> };
   if (erro && erro in acoes.recusas) return acoes.recusas[erro as keyof typeof acoes.recusas];

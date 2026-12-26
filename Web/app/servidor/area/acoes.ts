@@ -5,7 +5,8 @@
  */
 import { textosDaArea } from "../../area/textos";
 import { chaveDerivada } from "../chave-derivada";
-import { chamarArea, type Resposta, type VisaoDoCaso } from "./chamar";
+import { casoNaTela } from "./caso";
+import { type CasoAberto, chamarArea, type Resposta } from "./chamar";
 import { hora, quando } from "./fila";
 import { lerCaso, type Porta, recusaDoCaso } from "./porta";
 import type { RetornoDaArea } from "./rota";
@@ -53,25 +54,50 @@ function errosDaRecusa(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>)
   return campo && (resposta.codigo === "campo_obrigatorio" || resposta.codigo === "campo_invalido") ? { [campo]: "falta" } : null;
 }
 
-/** O primeiro passo, com a lista das vagas quando a denúncia não diz qual. Cada leitura da lista fica registrada. */
-async function escrever(porta: Porta, id: string, acao: AcaoNaTela, volta: RetornoDaArea = {}): Promise<RetornoDaArea | null> {
-  if (!acao.qualVaga) return { ...volta, acao };
-  const lista = await chamarArea<{ vagas: VagaDoCaso[] }>(porta.ambiente, porta.acesso, "caso/vagas", { id });
-  if (lista.tipo === "recusa") {
-    const recusa = recusaDoCaso(lista);
-    return recusa && { ...volta, ...recusa, acao: { ...acao, vagas: null } };
+/** O que a resposta diz quando o caso saiu das mãos da pessoa, ou a área fechou: com isso, nada de formulário. */
+const PERDE = ["nao_esta_com_voce", "encerrado", "precisa_codigo", "termo_pendente"];
+
+/**
+ * Nada de uma ação volta para a tela sem o caso lido agora e ainda com a pessoa: outra pode ter assumido no meio. Perdido,
+ * o que foi escrito se descarta e a tela é a de quem perdeu; sem leitura, vale `semLeitura`, sem o formulário.
+ */
+async function soComigo(porta: Porta, id: string, semLeitura: RetornoDaArea, volta: (caso: CasoAberto) => RetornoDaArea | Promise<RetornoDaArea | null>): Promise<RetornoDaArea | null> {
+  const agora = await lerCaso(porta, id);
+  if (agora.tipo === "sem_resposta") return semLeitura;
+  if (agora.tipo === "recusa") {
+    const recusa = recusaDoCaso(agora);
+    return recusa && (recusa.erro ? recusa : semLeitura);
   }
-  const agora = new Date();
-  const vagas = lista.tipo === "ok" ? lista.dados.vagas.map((vaga) => ({ id: vaga.id, rotulo: `${vaga.funcao}, ${quando(vaga.inicio, agora)}`, observacoes: vaga.observacoes })) : null;
-  return { ...volta, acao: { ...acao, vagas } };
+  if (agora.dados.situacao === "comigo") return volta(agora.dados);
+  return { erro: agora.dados.situacao === "encerrado" ? "encerrado" : "nao_esta_com_voce", caso: casoNaTela(agora.dados, new Date()) };
 }
+
+/** Sem ler o caso, o passo não abre; o que foi escrito fica escondido, para a próxima tentativa. */
+const naoAbriu = (acao: AcaoNaTela): RetornoDaArea => ({ erro: "abrir_sem_resposta", rascunho: acao.campos });
+
+/** O primeiro passo, com a lista das vagas quando a denúncia não diz qual. Cada leitura da lista fica registrada. */
+const escrever = (porta: Porta, id: string, acao: AcaoNaTela, volta: RetornoDaArea = {}): Promise<RetornoDaArea | null> =>
+  soComigo(porta, id, naoAbriu(acao), async () => {
+    if (!acao.qualVaga) return { ...volta, acao };
+    const lista = await chamarArea<{ vagas: VagaDoCaso[] }>(porta.ambiente, porta.acesso, "caso/vagas", { id });
+    if (lista.tipo === "recusa") {
+      const recusa = recusaDoCaso(lista);
+      if (!recusa || PERDE.includes(recusa.erro ?? "")) return recusa;
+      return { ...volta, ...recusa, acao: { ...acao, vagas: null } };
+    }
+    const agora = new Date();
+    const vagas = lista.tipo === "ok" ? lista.dados.vagas.map((vaga) => ({ id: vaga.id, rotulo: `${vaga.funcao}, ${quando(vaga.inicio, agora)}`, observacoes: vaga.observacoes })) : null;
+    return { ...volta, acao: { ...acao, vagas } };
+  });
 
 /** A recusa de um passo: campo errado volta ao texto; o resto, com a frase do código, sem perder o que foi escrito. */
 async function recusada(porta: Porta, id: string, acao: AcaoNaTela, resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>): Promise<RetornoDaArea | null> {
   const erros = resposta.status === 422 ? errosDaRecusa(resposta) : null;
   if (erros) return escrever(porta, id, { ...acao, erros });
   const recusa = recusaDoCaso(resposta);
-  return recusa && escrever(porta, id, acao, recusa);
+  // O que já diz que o caso saiu não precisa de leitura, e não leva o que foi escrito.
+  if (!recusa || PERDE.includes(recusa.erro ?? "")) return recusa;
+  return escrever(porta, id, acao, recusa);
 }
 
 const feito = (oQue: OQueOculta, em: string, envio: Envio | null, emails: EmailDaAcao[] | undefined): RetornoDaArea => ({
@@ -79,10 +105,12 @@ const feito = (oQue: OQueOculta, em: string, envio: Envio | null, emails: EmailD
 });
 
 /** Sem resposta da confirmação: só o que está em `feito_por_mim` com a chave deste envio foi feito. */
-function peloCaso(agora: Resposta<VisaoDoCaso>, chave: string, oQue: OQueOculta, rascunho: Campos): RetornoDaArea | null {
-  if (agora.tipo === "recusa" && agora.detalhe) return recusaDoCaso(agora);
-  const item = agora.tipo === "ok" && agora.dados.situacao === "comigo" ? agora.dados.feito_por_mim.find((feito) => feito.chave === chave) : undefined;
-  return item ? feito(oQue, item.em, null, item.emails) : { erro: "ocultar_sem_resposta", rascunho };
+function peloCaso(porta: Porta, id: string, chave: string, oQue: OQueOculta, rascunho: Campos): Promise<RetornoDaArea | null> {
+  const duvida: RetornoDaArea = { erro: "ocultar_sem_resposta", rascunho };
+  return soComigo(porta, id, duvida, (caso) => {
+    const item = caso.feito_por_mim.find((feito) => feito.chave === chave);
+    return item ? feito(oQue, item.em, null, item.emails) : duvida;
+  });
 }
 
 export async function agirNoConteudo(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<RetornoDaArea | null> {
@@ -102,7 +130,7 @@ export async function agirNoConteudo(porta: Porta, id: string, intencao: string,
     if (previa.tipo === "recusa") return recusada(porta, id, acao, previa);
     if (previa.tipo === "sem_resposta") return escrever(porta, id, acao, { erro: "conferir_sem_resposta" });
     const { confirmacao, vaga: conferida, envio, emails } = previa.dados;
-    return {
+    return soComigo(porta, id, naoAbriu(acao), () => ({
       acao: {
         ...acao,
         previa: {
@@ -116,7 +144,7 @@ export async function agirNoConteudo(porta: Porta, id: string, intencao: string,
           emails: emails.map(({ assunto, texto }) => ({ assunto, texto })),
         },
       },
-    };
+    }));
   }
 
   const confirmacao = lido(formulario, "confirmacao");
@@ -125,5 +153,5 @@ export async function agirNoConteudo(porta: Porta, id: string, intencao: string,
   const resposta = await chamarArea<AcaoNoConteudo>(porta.ambiente, porta.acesso, "caso/ocultar", { ...pedido, chave, confirmacao });
   if (resposta.tipo === "ok") return feito(oQue, resposta.dados.feito_em, resposta.dados.envio, resposta.dados.emails);
   if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
-  return peloCaso(await lerCaso(porta, id), chave, oQue, campos);
+  return peloCaso(porta, id, chave, oQue, campos);
 }
