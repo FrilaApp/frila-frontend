@@ -33,6 +33,8 @@ const mundo = vi.hoisted(() => ({
   demoraDoToken: Promise.resolve() as Promise<void>,
   tokensPedidos: 0,
   semRede: false,
+  /** O tempo que a tela leva para reler os dados dela. */
+  demoraDaTela: Promise.resolve() as Promise<void>,
   /** O navegador não deixa ler a assinatura. */
   semLeitura: false,
   /** Consultas à rota de registro (quem está na sessão), as que caem pelo número e quanto demoram. */
@@ -166,8 +168,9 @@ let documento: No;
 const montadas: (() => void)[] = [];
 
 beforeEach(() => {
-  Object.assign(mundo, { conta: "conta-a", authForaDoAr: false, registro: "ok", remocaoFalha: false, assinatura: null, recusaCancelar: false, rodada: 0, demoraDoToken: Promise.resolve(), tokensPedidos: 0, semRede: false, semLeitura: false, consultas: 0, consultasQueCaem: [], demoraDaConsulta: Promise.resolve() });
+  Object.assign(mundo, { conta: "conta-a", authForaDoAr: false, registro: "ok", remocaoFalha: false, assinatura: null, recusaCancelar: false, rodada: 0, demoraDoToken: Promise.resolve(), tokensPedidos: 0, semRede: false, semLeitura: false, consultas: 0, consultasQueCaem: [], demoraDaConsulta: Promise.resolve(), demoraDaTela: Promise.resolve() });
   mundo.envios.length = 0;
+  emCurso = 0;
   mundo.donos.clear();
   mundo.pote.clear();
   mundo.pedidos.length = 0;
@@ -254,7 +257,7 @@ const abrirAWeb = (endereco: "/" | "/entrar") =>
 /** Uma aba na tela de avisos. */
 async function aba() {
   const Tela = () => createElement(Avisos as ComponentType<Record<string, unknown>>, { loaderData: useLoaderData() });
-  const corpo = await montar([{ path: "/", Component: Outlet, HydrateFallback: () => null, children: [{ index: true, Component: Tela, loader: () => carregarAvisos({ context: contexto(), request: new Request("https://frilabr.com/app/avisos") } as never) }] }]);
+  const corpo = await montar([{ path: "/", Component: Outlet, HydrateFallback: () => null, children: [{ index: true, Component: Tela, loader: async () => (await mundo.demoraDaTela, carregarAvisos({ context: contexto(), request: new Request("https://frilabr.com/app/avisos") } as never)) }] }]);
   const botoes = () => corpo.todos("BUTTON");
   return {
     texto: () => corpo.textContent,
@@ -566,6 +569,21 @@ describe("o pedido leva a conta que a tela mostrava", () => {
     expect(mundo.pedidos).toEqual([]);
     expect(aparelhosNoPote()).toEqual([]);
     nadaParaB(tela);
+  });
+
+  it("B ligou neste navegador: a aba de A não segue 'ligados' enquanto relê os dados dela", async () => {
+    const tela = await ligada();
+    let soltar = () => {};
+    mundo.demoraDaTela = new Promise<void>((ok) => (soltar = ok));
+    mundo.conta = "conta-b";
+    await buscar("/app/avisos/registro", { method: "POST", body: new URLSearchParams({ intencao: "registrar", marca: await marcaDaConta("conta-b"), token_fcm: tokenDaVez() }) });
+    const deB = mundo.assinatura;
+    await act(async () => void janela.dispatchEvent(new Event("focus")));
+    await assentar();
+    expect(tela.texto()).not.toContain(t.ligados);
+    expect(mundo.assinatura).toBe(deB);
+    soltar();
+    await ate(() => tela.texto().includes(t.ligados));
   });
 
   it("o mesmo na renovação: entre abrir a tela de A e registrar, B entra", async () => {
