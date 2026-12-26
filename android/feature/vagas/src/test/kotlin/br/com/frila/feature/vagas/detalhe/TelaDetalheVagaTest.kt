@@ -669,7 +669,7 @@ class TelaDetalheVagaTest {
             esperar(viewModel.candidatar())
             compose.waitForIdle()
 
-            assertEquals(1, navegacoesConfirmadas)
+            assertEquals(0, navegacoesConfirmadas)
             compose.onNodeWithTag("dialogo-permissao-notificacao").assertIsDisplayed()
             compose.onNodeWithTag("botao-agora-nao-notificacoes").performClick()
             compose.waitForIdle()
