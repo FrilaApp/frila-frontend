@@ -412,7 +412,7 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
           <button type="submit" name="intencao" value="publicar" tabIndex={-1} aria-hidden="true" className="sr-only">
             {t.publicar}
           </button>
-          <EnvioEmDuvida resposta={actionData} frase={duvidaAoPublicar.escala} para="painel" casa={casa.id} />
+          <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaAoPublicar.escala} para="painel" casa={casa.id} />
           <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
           <label className={classeDoRotulo}>

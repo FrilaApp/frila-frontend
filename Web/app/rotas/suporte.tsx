@@ -102,7 +102,7 @@ export default function Suporte({ loaderData, actionData }: Route.ComponentProps
         </a>
       </section>
       {estado === "nao_encontrado" ? <p>{t.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.indisponivel}</p> : null}
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.suporte} />
+      <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaNaConta.suporte} />
       {recusa ? (
         <ErroGeral focar={actionData}>
           {t.resultado[recusa]}

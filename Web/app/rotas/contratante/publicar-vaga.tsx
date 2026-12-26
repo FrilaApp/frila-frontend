@@ -194,7 +194,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
           <input type="hidden" name="casa" value={casa.id} />
           <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
           {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
-          <EnvioEmDuvida resposta={actionData} frase={duvidaAoPublicar.vaga} para="painel" casa={casa.id} />
+          <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaAoPublicar.vaga} para="painel" casa={casa.id} />
           <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
           <label className={classeDoRotulo} htmlFor="funcao_id">

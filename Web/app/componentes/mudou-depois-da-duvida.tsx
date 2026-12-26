@@ -32,7 +32,7 @@ export function useMudouDepoisDaDuvida(
   };
   // Depois de cada resposta a tela pode remontar os campos.
   useEffect(ler);
-  return { incertas: lista, mudou: mudou && lista.length > 0, ler };
+  return { incertas: lista, pendente: lista.length > 0, mudou: mudou && lista.length > 0, ler };
 }
 
 /** O aviso e onde conferir, em outra aba para não perder o que foi digitado. */

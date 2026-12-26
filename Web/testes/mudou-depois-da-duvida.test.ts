@@ -81,8 +81,8 @@ it("a identidade ignora os campos de controle e o jeito de digitar o valor, e pe
     for (const [nome, valor] of Object.entries(campos)) formulario.set(nome, valor);
     return identidadeDaVaga(formulario);
   };
-  const base = { casa: CASA, valor: "1200", observacoes: "Linha um\nLinha dois" };
-  expect(identidade({ casa: CASA, valor: "R$ 1.200,00", observacoes: "Linha um\r\nLinha dois ", chave: "x", versao: "y", intencao: "publicar", incertas: "[]" })).toBe(identidade(base));
+  const base = { ...vaga, valor: "1200", observacoes: "Linha um\nLinha dois" };
+  expect(identidade({ ...vaga, valor: "R$ 1.200,00", observacoes: "Linha um\r\nLinha dois ", chave: "x", versao: "y", intencao: "publicar", incertas: "[]" })).toBe(identidade(base));
   expect(identidade({ ...base, valor: "1200,0" })).toBe(identidade(base));
   expect(identidade({ ...base, valor: "1200,50" })).not.toBe(identidade(base));
   expect(identidade({ ...base, traje: "Preto" })).not.toBe(identidade(base));
