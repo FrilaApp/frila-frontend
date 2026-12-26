@@ -19,6 +19,8 @@ import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta } from "../app/textos/envio-em-duvida-pessoa";
 import { duvidaAoPublicar } from "../app/textos/envio-em-duvida-publicar";
+import { profissionalCadastro } from "../app/textos/profissional-cadastro";
+import { contratanteCadastro } from "../app/textos/contratante-cadastro";
 import { textos } from "../app/textos/pt-BR";
 import { criarJanela, No } from "./dom-minimo";
 
@@ -29,7 +31,7 @@ const PublicarVaga = publicarVaga.default;
 const VagaDaCasa = vagaDaCasa.default;
 const CadastroDoProfissional = cadastroDoProfissional.default;
 
-const t = textos.contratanteCadastro;
+const t = contratanteCadastro;
 const valores = { nome: "Bar Sintético", documento: "12345678000190", tipo: "food_service", endereco: "Rua Sintética, 1", regiao_administrativa: "Plano Piloto", latitude: "-15.794229", longitude: "-47.882166" };
 const recusada = { erros: { geral: t.erros.documentoNaoAceito, documento: t.erros.documentoNaoAceitoNoCampo }, valores, recusa: "com_suporte" };
 
@@ -153,7 +155,7 @@ describe("recusa, correção e queda: a recusa não se repete, e nada some nem c
   });
 
   it("cadastro do profissional, no passo dos horários: a grade não remonta", async () => {
-    const tp = textos.profissionalCadastro;
+    const tp = profissionalCadastro;
     const garcom = "365ace5a-c202-4969-ad70-7f3f4dfa57a3";
     const recusa = { passo: "horarios", erro: tp.erros.horarioIgual, valores: { ...VAZIO, funcoes: [garcom], ponto_regiao: "3", janelas: ["1-08:00-12:00"], novo_horario: { dias: ["5"], inicio: "18:00", fim: "18:00" } } };
     const loaderData = { situacao: "pode_criar", funcoes: [{ categoria: "Salão", funcoes: [{ id: garcom, nome: "Garçom" }] }], regioes: [{ id: 3, nome: "Taguatinga", comCentro: true }] };

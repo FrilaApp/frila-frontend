@@ -7,9 +7,9 @@ import { useState } from "react";
 
 import { ErroDoCampo } from "../../componentes/erro-de-formulario";
 import { dentroDoBrasil, dentroDoDF, PRECISAO_MAXIMA_M, type Ponto } from "../../servidor/contratante/cadastro-casa";
-import { textos } from "../../textos/pt-BR";
+import { contratanteCadastro } from "../../textos/contratante-cadastro";
 
-const t = textos.contratanteCadastro.ponto;
+const t = contratanteCadastro.ponto;
 const PRAZO_MS = 15_000;
 
 export type EstadoDoPonto = "vazio" | "lendo" | "marcado" | "negado" | "sem_sinal" | "impreciso" | "fora_do_brasil" | "sem_suporte";

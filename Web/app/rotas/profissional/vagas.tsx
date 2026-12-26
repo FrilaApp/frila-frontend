@@ -4,6 +4,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { filtrosDaUrl, listarVagasAbertas, VAGAS_POR_PAGINA } from "../../servidor/profissional/vagas";
+import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vagas";
 
@@ -148,7 +149,7 @@ export default function Vagas({ loaderData }: Route.ComponentProps) {
       ) : null}
 
       <Link to="/conta" className={classeDoLink}>
-        {textos.contaDados.abrir}
+        {contaDados.abrir}
       </Link>
 
       <Link to="/" className={classeDoLink}>

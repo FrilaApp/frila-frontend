@@ -12,6 +12,7 @@ import * as painel from "../app/rotas/contratante/painel";
 import * as detalhe from "../app/rotas/contratante/turno/detalhe";
 import * as lista from "../app/rotas/contratante/turno/lista";
 import * as vaga from "../app/rotas/contratante/vaga";
+import { contratanteTurno } from "../app/textos/contratante-turno";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok, redirecionamento } from "./contratante-apoio";
 
@@ -81,7 +82,7 @@ it("do início da casa, só por links, dá para chegar à tela do turno e ao có
     if (html && endereco.startsWith(`/casa/turnos/${TURNO}`)) telaDoTurno = html;
     if (html) fila.push(...linksDe(html));
   }
-  expect(telaDoTurno, `telas alcançadas: ${[...visitados].join(" ")}`).toContain(textos.contratanteTurno.codigo.mostrar);
+  expect(telaDoTurno, `telas alcançadas: ${[...visitados].join(" ")}`).toContain(contratanteTurno.codigo.mostrar);
 });
 
 it("o painel leva aos turnos da casa, e os turnos voltam ao painel", async () => {
@@ -102,10 +103,10 @@ it("depois de escolher um candidato, o aviso traz o link para acompanhar o turno
   const pedido = argumentos(`/painel/vagas/${VAGA}`, { intencao: "escolher", casa: CASA, candidatura_id: CANDIDATURA });
   const destino = await redirecionamento(vaga.action({ ...(pedido as object), params: { vagaId: VAGA } } as never));
   expect(destino).toBe(`/painel/vagas/${VAGA}?casa=${CASA}&escolhido=1&turno=${TURNO}`);
-  const acompanhar = new RegExp(`<a [^>]*href="/casa/turnos/${TURNO}\\?casa=${CASA}"[^>]*>${textos.contratanteTurno.turno.titulo}</a>`);
+  const acompanhar = new RegExp(`<a [^>]*href="/casa/turnos/${TURNO}\\?casa=${CASA}"[^>]*>${contratanteTurno.turno.titulo}</a>`);
   expect(await abrir(destino)).toMatch(acompanhar);
   // Um turno que não é desta vaga, posto no endereço à mão, não vira link.
-  expect(await abrir(destino.replace(TURNO, CANDIDATURA))).not.toMatch(new RegExp(`>${textos.contratanteTurno.turno.titulo}<`));
+  expect(await abrir(destino.replace(TURNO, CANDIDATURA))).not.toMatch(new RegExp(`>${contratanteTurno.turno.titulo}<`));
 });
 
 it("no painel, o nome da vaga tem 44 px para o toque: 28 da linha e 8 em cima e embaixo", async () => {

@@ -16,12 +16,13 @@ import {
   RELATO_MINIMO,
 } from "../../servidor/profissional/por-que-recebo-vagas";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { profissionalCadastro } from "../../textos/profissional-cadastro";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/por-que-recebo-vagas";
 
 const t = textos.profissional.porQueRecebo;
 const tv = textos.profissional.vagas;
-const tc = textos.profissionalCadastro.horarios;
+const tc = profissionalCadastro.horarios;
 
 /** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
 export const handle = { duvidaSemResposta: true };
@@ -154,7 +155,7 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
-              {textos.profissionalCadastro.abrir}
+              {profissionalCadastro.abrir}
             </Link>
           ) : null}
         </>

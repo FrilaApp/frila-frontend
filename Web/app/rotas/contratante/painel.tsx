@@ -8,6 +8,9 @@ import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-am
 import { exigirSessao } from "../../servidor/guarda";
 import { contratanteProfissionais } from "../../textos/contratante-profissionais";
 import { duvidaAoPublicar } from "../../textos/envio-em-duvida-publicar";
+import { contratanteTurno } from "../../textos/contratante-turno";
+import { contratanteCadastro } from "../../textos/contratante-cadastro";
+import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/painel";
 import { comDobras, dobrasDoEndereco, enderecoDaVaga, fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher } from "./comum";
@@ -208,11 +211,11 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
         <p role="status">{MENSAGEM[loaderData.estado]}</p>
         {loaderData.estado === "sem_casa" ? (
           <Link to="/casa/cadastro" className={classeDoBotao}>
-            {textos.contratanteCadastro.abrir}
+            {contratanteCadastro.abrir}
           </Link>
         ) : null}
         <Link to="/conta" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
-          {textos.contaDados.abrir}
+          {contaDados.abrir}
         </Link>
         <Link to="/" className="min-h-11 font-semibold underline underline-offset-4">
           {t.voltarAoInicio}
@@ -238,7 +241,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
         {t.publicar}
       </Link>
       <Link to={`/casa/turnos?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
-        {textos.contratanteTurno.lista.titulo}
+        {contratanteTurno.lista.titulo}
       </Link>
       <Link to={`/painel/escala?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
         {textos.contratanteEscala.abrir}
@@ -258,7 +261,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
         {textos.contratanteEquipe.abrir}
       </Link>
       <Link to="/conta" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
-        {textos.contaDados.abrir}
+        {contaDados.abrir}
       </Link>
 
       {grupos.length === 0 ? <p>{t.vazio}</p> : null}

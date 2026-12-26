@@ -7,11 +7,12 @@ import { expect, it, vi } from "vitest";
 import MinhaConta from "../app/rotas/conta/dados";
 import PublicarEscala from "../app/rotas/contratante/publicar-escala";
 import PublicarVaga from "../app/rotas/contratante/publicar-vaga";
+import { contaDados } from "../app/textos/conta-dados";
 import { textos } from "../app/textos/pt-BR";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
-const t = textos.contaDados.excluir;
+const t = contaDados.excluir;
 
 it("diz o que sai, o que fica e o prazo de cada cópia", () => {
   const tudo = [t.anonimizacao, t.turnos, t.prazo].join(" ");

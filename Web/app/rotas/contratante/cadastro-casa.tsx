@@ -9,11 +9,12 @@ import { lerMinhasCasas } from "../../servidor/contratante/casa";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
+import { contratanteCadastro } from "../../textos/contratante-cadastro";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/cadastro-casa";
 import { PontoDaCasa } from "./ponto-da-casa";
 
-const t = textos.contratanteCadastro;
+const t = contratanteCadastro;
 type Erros = Partial<Record<CampoDaCasa, string>> & { geral?: string };
 /** As recusas cuja caixa leva algo além do texto: o suporte, ou o título próprio e o painel. */
 /** Cadastrar grava: já no primeiro envio que cai, a tela diz para conferir no Painel. */

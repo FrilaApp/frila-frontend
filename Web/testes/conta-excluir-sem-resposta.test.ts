@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { excluirContaDaSessao, type FuncoesDoUsuario } from "../app/servidor/conta/dados";
-import { textos } from "../app/textos/pt-BR";
+import { contaDados } from "../app/textos/conta-dados";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -50,7 +50,7 @@ it("o servidor respondeu com erro: não há o que esperar", async () => {
 it("não deu para conferir: diz isso, e não que a exclusão falhou", async () => {
   const { resultado } = await excluir(funcoes(1000, caiu), { ok: false, motivo: "indisponivel" });
   expect(resultado).toEqual({ ok: false, motivo: "nao_confirmada" });
-  const { erros, voltaDaApple } = textos.contaDados.excluir;
+  const { erros, voltaDaApple } = contaDados.excluir;
   expect(erros.nao_confirmada).toMatch(/não deu para confirmar/i);
   // Pela volta da Apple a frase é a mesma: o motivo vai no endereço, e a tela só mostra o que conhece.
   expect(voltaDaApple.nao_confirmada).toBe(erros.nao_confirmada);

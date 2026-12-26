@@ -6,14 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import CadastroDaCasa, { action, loader } from "../app/rotas/contratante/cadastro-casa";
 import { loader as carregarPainel } from "../app/rotas/contratante/painel";
 import { avaliarLeitura, estadoDoErro } from "../app/rotas/contratante/ponto-da-casa";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteCadastro } from "../app/textos/contratante-cadastro";
 import { argumentos, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const semServidor = vi.hoisted(() => ({ valor: false }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => (semServidor.valor ? null : api), profissionaisDaCasaLigado: () => false }));
 
-const t = textos.contratanteCadastro.erros;
+const t = contratanteCadastro.erros;
 const CASA_NOVA = "c0ffee00-1111-4222-8333-444455556666";
 const NO_DF = { latitude: "-15.794229", longitude: "-47.882166" };
 const formulario = { nome: "Bar Sintético", documento: "12.345.678/0001-90", tipo: "food_service", endereco: "Rua Sintética, 1", regiao_administrativa: "Plano Piloto", ...NO_DF };
