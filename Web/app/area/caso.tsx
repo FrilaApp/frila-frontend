@@ -65,7 +65,7 @@ function Antes({ caso, emDuvida, envio }: { caso: Extract<CasoNaTela, { situacao
           <li key={aviso}>{aviso}</li>
         ))}
       </ul>
-      <Form method="post" action={pathname}>
+      <Form method="post" action={pathname} data-sem-campos>
         <input type="hidden" name="versao" value={caso.versao} />
         <button type="submit" name="intencao" value="assumir" disabled={envio.enviando} className={botao}>
           {envio.enviando && envio.enviado === "assumir" ? t.assumindo : rotulo}
@@ -311,6 +311,7 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
   }
   if (erro === "caso_mudou") return t.mudou;
   if (erro === "nao_assumiu") return t.naoAssumiu;
+  if (erro === "ja_era_seu" && caso?.situacao === "comigo") return t.jaEraSeu;
   if (erro === "nao_passou") return t.naoPassou;
   return null;
 }

@@ -9,6 +9,12 @@ export const pwa = {
     sem_resposta: "O Frila não respondeu e não deu para saber se o envio chegou. O que você escreveu continua aqui. Confira antes de enviar de novo.",
     releitura_sem_resposta: "O Frila não respondeu ao atualizar a tela. O que está aqui pode estar desatualizado.",
   },
+  // As mesmas faixas num botão sem nada escrito (assumir um caso, sair).
+  semCampos: {
+    sem_internet: "Você está sem internet. Nada foi enviado.",
+    rede_caiu: "A internet falhou e não deu para saber se o envio chegou. Confira antes de enviar de novo.",
+    sem_resposta: "O Frila não respondeu e não deu para saber se o envio chegou. Confira antes de enviar de novo.",
+  },
   instalar: {
     tituloDaAba: "Instalar o Frila · Frila",
     titulo: "Frila na tela de início",

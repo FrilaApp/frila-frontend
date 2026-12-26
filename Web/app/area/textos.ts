@@ -79,6 +79,7 @@ export const textosDaArea = {
     antesDeVoce: "{nome} assumiu antes de você",
     outraPessoa: "Outra pessoa",
     nadaAberto: "O caso não ficou com você, e nada foi aberto.",
+    jaEraSeu: { titulo: "Este caso já estava com você", corpo: "A tela mostra como está agora." },
     naoAssumiu: { titulo: "O caso não ficou com você", corpo: "Confira como ele está e tente de novo." },
     mudou: { titulo: "Este caso mudou enquanto estava aberto", corpo: "Nada do que você escreveu foi enviado. A tela já mostra como está agora." },
     encerrado: { titulo: "Este caso já foi encerrado", corpo: "Não há mais nada a fazer." },
