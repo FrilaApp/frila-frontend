@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
@@ -8,6 +9,7 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/chamadas";
 import { enviandoEste, preencher } from "./comum";
@@ -96,6 +98,7 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
   const navegacao = useNavigation();
   const ocupado = navegacao.state !== "idle";
   const { casa, itens } = loaderData;
+  const certa = semDuvida(actionData);
   const deste = (campo: string, valor: string) => navegacao.formData?.get(campo) === valor;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -109,9 +112,10 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
           {loaderData.aviso}
         </p>
       ) : null}
-      {actionData ? (
-        <ErroGeral focar={actionData}>
-          {t.erros[actionData.falha]}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.chamadas} para="tela" casa={casa.id} />
+      {certa ? (
+        <ErroGeral focar={certa}>
+          {t.erros[certa.falha]}
         </ErroGeral>
       ) : null}
       {loaderData.estado === "indisponivel" ? <p role="alert">{t.erros.carregar}</p> : null}

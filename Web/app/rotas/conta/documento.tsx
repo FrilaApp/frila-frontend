@@ -1,10 +1,12 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroDoCampo } from "../../componentes/erro-de-formulario";
 import { informarDocumento, lerMinhaConta } from "../../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente } from "../../servidor/deste-ambiente";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../../servidor/documento";
 import { exigirSessao } from "../../servidor/guarda";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/documento";
 
@@ -40,12 +42,13 @@ export async function action({ context, request }: Route.ActionArgs) {
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício. Fabrício revisa depois.
 export default function Documento({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
-  const erro = actionData?.erro ?? (loaderData.indisponivel ? "indisponivel" : null);
+  const erro = semDuvida(actionData)?.erro ?? (loaderData.indisponivel ? "indisponivel" : null);
   const mensagem = erro === "documento_ja_em_uso" ? (loaderData.profissional ? t.emUso.profissional : t.emUso.contratante) : erro ? t.erros[erro] : null;
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p>{loaderData.profissional || loaderData.indisponivel ? t.corpo : t.corpoContratante}</p>
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.documento} para="tela" />
       <Form method="post" className="flex flex-col gap-4" noValidate>
         <label className="flex flex-col gap-2 font-semibold" htmlFor="documento">
           {loaderData.profissional ? t.cpf : t.campo}

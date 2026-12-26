@@ -1,10 +1,12 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { type Antecedencia, ANTECEDENCIAS, salvarPreferencias } from "../../servidor/profissional/preferencias";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/preferencias";
 
@@ -70,7 +72,12 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      {actionData?.erro ? <ErroGeral focar={actionData}>{t.resultado[actionData.erro]}</ErroGeral> : actionData ? <p role="status">{t.salvas}</p> : null}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.preferencias} para="tela" />
+      {actionData?.erro ? (
+        semDuvida(actionData) ? <ErroGeral focar={actionData}>{t.resultado[actionData.erro]}</ErroGeral> : null
+      ) : semDuvida(actionData) ? (
+        <p role="status">{t.salvas}</p>
+      ) : null}
       {estado !== "ok" || !preferencias ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>

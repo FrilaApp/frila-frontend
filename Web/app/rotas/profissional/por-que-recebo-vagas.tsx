@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -13,6 +14,7 @@ import {
   pedirRevisaoDoDespacho,
   RELATO_MINIMO,
 } from "../../servidor/profissional/por-que-recebo-vagas";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/por-que-recebo-vagas";
 
@@ -128,8 +130,9 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
   const navegacao = useNavigation();
   const enviando = navegacao.state !== "idle";
   const saindoDe = enviando && navegacao.formData?.get("intencao") === "sair" ? navegacao.formData.get("estabelecimento_id") : null;
-  const resultado = actionData && "resultado" in actionData ? actionData.resultado : undefined;
-  const falhaAoSair = actionData && "falhaAoSair" in actionData ? actionData.falhaAoSair : undefined;
+  const certa = semDuvida(actionData);
+  const resultado = certa && "resultado" in certa ? certa.resultado : undefined;
+  const falhaAoSair = certa && "falhaAoSair" in certa ? certa.falhaAoSair : undefined;
   // A casa sai da lista e o botão tocado some junto: o foco vai para o aviso do que aconteceu.
   const avisoDaEquipe = useRef<HTMLParagraphElement>(null);
   const quantasEquipes = criterios?.equipes.length ?? 0;
@@ -140,6 +143,7 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.porQueRecebo} para="tela" />
       {estado !== "ok" || !criterios ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
@@ -175,7 +179,7 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
             <h2 id="criterio-equipes" className="font-semibold">
               {t.secaoEquipes}
             </h2>
-            {aviso && !falhaAoSair ? (
+            {aviso && certa === actionData && !falhaAoSair ? (
               <p ref={avisoDaEquipe} tabIndex={-1} role="status" className="font-semibold">
                 {aviso}
               </p>

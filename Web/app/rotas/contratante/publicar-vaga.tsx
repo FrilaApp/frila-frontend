@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -19,6 +20,7 @@ import {
 import { lerValoresParaComparar } from "../../servidor/contratante/valores-para-comparar";
 import { apiDoUsuario, valorParaCompararLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { duvidaAoPublicar } from "../../textos/envio-em-duvida-publicar";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-vaga";
 import { avisoDoValor, textoDoCampoRecusado } from "./comum";
@@ -133,7 +135,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
     setErrosLimpos(new Set());
   }
   const erros: Erros = Object.fromEntries(
-    Object.entries(actionData?.erros ?? {}).filter(([campo]) => !errosLimpos.has(campo)),
+    Object.entries(semDuvida(actionData)?.erros ?? {}).filter(([campo]) => !errosLimpos.has(campo)),
   );
   const valores = actionData?.valores ?? VAZIO;
   const { casa, grupos } = loaderData;
@@ -168,10 +170,11 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
         <strong>{casa.nome}</strong>. {t.endereco} {casa.endereco}, {casa.regiao}.
       </p>
 
-      <ComCaixa value={Boolean(actionData?.erros?.geral)}>
+      <ComCaixa value={Boolean(semDuvida(actionData)?.erros?.geral)}>
         <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate onChange={aoAlterarFormulario}>
           <input type="hidden" name="casa" value={casa.id} />
           <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
+          <EnvioEmDuvida resposta={actionData} frase={duvidaAoPublicar.vaga} para="painel" casa={casa.id} />
           <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
           <label className={classeDoRotulo} htmlFor="funcao_id">

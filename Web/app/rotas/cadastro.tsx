@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EnvioEmDuvida, semDuvida } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../componentes/foco-no-erro";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
@@ -9,6 +10,7 @@ import { type CampoDoCadastro, criarConta, lerMinhaConta, type Perfil } from "..
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
 import { registrarEvento } from "../servidor/eventos";
 import { exigirSessao } from "../servidor/guarda";
+import { duvidaNaConta } from "../textos/envio-em-duvida-pessoa";
 import { textos } from "../textos/pt-BR";
 import { VERSAO_DA_WEB, VERSAO_DOS_TERMOS } from "../versao";
 import type { Route } from "./+types/cadastro";
@@ -99,7 +101,7 @@ const classeDoRotulo = "flex flex-col gap-2 font-semibold";
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Cadastro({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
-  const erros = actionData?.erros ?? {};
+  const erros = semDuvida(actionData)?.erros ?? {};
   const valores = actionData?.valores ?? { perfil: "", nome: "", nascimento: "" };
 
   const formulario = useFocoNoErro(actionData);
@@ -116,6 +118,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
 
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="termos_versao" value={loaderData.termosVersao} />
+        <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.cadastro} para="tela" />
         <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
         <fieldset className="flex flex-col gap-2" aria-describedby={erros.perfil ? "erro-perfil" : "ajuda-perfil"}>

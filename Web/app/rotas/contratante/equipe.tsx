@@ -1,10 +1,12 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type FalhaNaEquipe, lerEquipe, mudarEquipe } from "../../servidor/contratante/equipe";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/equipe";
 import { enviandoEste, preencher } from "./comum";
@@ -60,13 +62,14 @@ const classeDoSecundario = "min-h-11 self-start rounded-controle border border-b
 export default function EquipeDaCasa({ loaderData, actionData }: Route.ComponentProps) {
   const navegacao = useNavigation();
   const { casa, membros } = loaderData;
-  const falha = actionData?.falha;
+  const falha = semDuvida(actionData)?.falha;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p>{t.explicacao}</p>
-      {loaderData.aviso && !falha ? (
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.equipe} para="tela" casa={casa.id} />
+      {loaderData.aviso && semDuvida(actionData) === actionData && !falha ? (
         <p role="status" className="font-semibold">
           {loaderData.aviso}
         </p>

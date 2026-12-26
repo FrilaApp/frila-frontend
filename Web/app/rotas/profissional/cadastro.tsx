@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
+import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoPrimeiroErro } from "../../componentes/foco-no-erro";
 
@@ -32,6 +33,7 @@ import {
   VAZIO,
 } from "../../servidor/profissional/cadastro";
 import { centroDaRegiao, type Coordenada } from "../../servidor/profissional/cadastro-centros";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/cadastro";
 
@@ -317,14 +319,17 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
   const enviando = useNavigation().state !== "idle";
   const passo = actionData?.passo ?? "funcoes";
   const valores = actionData?.valores ?? VAZIO;
-  const erro = actionData?.erro ?? null;
+  // O passo, o que foi preenchido e a chave da grade vêm da resposta; o aviso e o pacote recusado só valem sem dúvida.
+  const certa = semDuvida(actionData);
+  const erro = certa?.erro ?? null;
   const tituloDoPasso = useRef<HTMLHeadingElement>(null);
   const avisoDosPacotes = useRef<HTMLDivElement>(null);
   const formulario = useRef<HTMLFormElement>(null);
 
   // A cada resposta (passo novo ou aviso), o foco vai ao título do passo — ou ao campo/aviso dos pacotes recusados.
   useEffect(() => {
-    if (!actionData) return;
+    // Em dúvida, o foco é da caixa.
+    if (!actionData || emDuvida(actionData)) return;
     if (actionData.campo === "pacote") {
       if (avisoDosPacotes.current) {
         avisoDosPacotes.current.focus();
@@ -359,12 +364,13 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
     const servico = valores.servicos[id];
     return servico?.unidade === "pacote" && Boolean(servico.pacote.trim());
   }).length;
-  const umPacoteRecusado = actionData?.campo === "pacote" && pacotesPreenchidos === 1;
-  const variosPacotesRecusados = actionData?.campo === "pacote" && pacotesPreenchidos >= 2;
+  const umPacoteRecusado = certa?.campo === "pacote" && pacotesPreenchidos === 1;
+  const variosPacotesRecusados = certa?.campo === "pacote" && pacotesPreenchidos >= 2;
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {semCatalogo ? <p role="alert">{t.erros.catalogo}</p> : null}
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.cadastroDoProfissional} para="tela" />
 
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         {/* A tecla Enter aciona o primeiro botão de envio do formulário. Nos horários ele seria um "Remover":
@@ -389,7 +395,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
           </h2>
         </div>
         {erro && !variosPacotesRecusados ? (
-          <ErroGeral id={actionData?.campo === "pacote" ? "erro-geral" : undefined}>
+          <ErroGeral id={certa?.campo === "pacote" ? "erro-geral" : undefined}>
             {erro}
           </ErroGeral>
         ) : null}
@@ -429,7 +435,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
         ) : null}
 
         {/* A chave muda com a grade: depois de adicionar ou remover, o formulário do horário novo recomeça. */}
-        {passo === "horarios" ? <PassoDosHorarios key={`horarios-${valores.janelas.join()}-${erro ?? ""}`} valores={valores} enviando={enviando} /> : null}
+        {passo === "horarios" ? <PassoDosHorarios key={`horarios-${valores.janelas.join()}-${actionData?.erro ?? ""}`} valores={valores} enviando={enviando} /> : null}
 
         {passo === "regioes" ? (
           <div key="regioes" className="flex flex-col gap-4">

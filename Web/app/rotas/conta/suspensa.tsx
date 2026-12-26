@@ -1,10 +1,12 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { contestarSuspensao, lerSituacaoDaConta, RELATO_MINIMO } from "../../servidor/conta/suspensao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { dataCivil, dataDoInstante, protocoloCurto } from "../../servidor/protocolo";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/suspensa";
 
@@ -47,16 +49,18 @@ const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl fon
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function ContaSuspensa({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
+  const certa = semDuvida(actionData);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      {actionData?.resultado === "enviada" ? (
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.contestacao} para="tela" />
+      {certa?.resultado === "enviada" ? (
         <p role="status" className="font-semibold">
-          {t.resultado[actionData.resultado]}
+          {t.resultado[certa.resultado]}
         </p>
-      ) : actionData ? (
-        <ErroGeral focar={actionData}>{t.resultado[actionData.resultado]}</ErroGeral>
+      ) : certa ? (
+        <ErroGeral focar={certa}>{t.resultado[certa.resultado]}</ErroGeral>
       ) : null}
       {loaderData.estado === "indisponivel" ? <p role="alert">{t.indisponivel}</p> : null}
       {loaderData.estado === "ativa" ? <p>{t.ativa}</p> : null}

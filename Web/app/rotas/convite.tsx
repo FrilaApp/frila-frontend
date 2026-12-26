@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../componentes/envio-em-duvida";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { contextoDaSessao } from "../contexto";
 import { aceitarConvite } from "../servidor/contratante/membros";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
+import { duvidaNaCasa } from "../textos/envio-em-duvida-casa";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/convite";
 
@@ -35,6 +37,7 @@ const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-4 text-xl fon
 export default function Convite({ loaderData, actionData }: Route.ComponentProps) {
   const aceitando = useNavigation().state !== "idle";
   const campo = useRef<HTMLInputElement>(null);
+  const certa = semDuvida(actionData);
   // O link traz o código depois do #: o navegador não o manda ao servidor, e a página o põe no campo.
   useEffect(() => {
     const codigo = window.location.hash.slice(1);
@@ -47,9 +50,10 @@ export default function Convite({ loaderData, actionData }: Route.ComponentProps
       <p>{t.corpo}</p>
       {loaderData.entrou ? (
         <Form method="post" className="flex flex-col gap-4">
-          {actionData ? (
-            <ErroGeral focar={actionData}>
-              {t.erros[actionData.falha]}
+          <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.convite} para="painel" />
+          {certa ? (
+            <ErroGeral focar={certa}>
+              {t.erros[certa.falha]}
             </ErroGeral>
           ) : null}
           <label className="flex flex-col gap-2 font-semibold">

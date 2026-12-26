@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerRegioes } from "../../servidor/contratante/busca";
@@ -7,6 +8,7 @@ import { type CampoDaCasa, cadastrarCasa, lerFormularioDaCasa, lerPonto, TIPOS, 
 import { lerMinhasCasas } from "../../servidor/contratante/casa";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/cadastro-casa";
 import { PontoDaCasa } from "./ponto-da-casa";
@@ -15,12 +17,6 @@ const t = textos.contratanteCadastro;
 type Erros = Partial<Record<CampoDaCasa, string>> & { geral?: string };
 /** As recusas cuja caixa leva algo além do texto: o suporte, ou o título próprio e o painel. */
 type Recusa = "com_suporte" | "sem_confirmacao";
-
-/**
- * Envio perdido (pwa/sem-internet.tsx): o servidor pode ter gravado, e "A casa não foi cadastrada" do envio anterior
- * ficaria ao lado do aviso de dúvida. A recusa sai; o que foi preenchido fica.
- */
-export const handle = { semRecusa: (anterior?: { valores: ValoresDaCasa }) => anterior && { valores: anterior.valores } };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -104,7 +100,8 @@ const sobre = (erros: Erros, campo: CampoDaCasa, ajuda?: string) => ({
 export default function CadastroDaCasa({ loaderData, actionData }: Route.ComponentProps) {
   const salvando = useNavigation().state !== "idle";
   const formulario = useFocoNoErro(actionData);
-  const erros: Erros = actionData?.erros ?? {};
+  const certa = semDuvida(actionData);
+  const erros: Erros = certa?.erros ?? {};
   const valores = actionData?.valores ?? VAZIO;
   // Depois de uma recusa, o ponto lido no toque volta ao formulário (é o mesmo, não uma leitura nova).
   const pontoLido = lerPonto(valores);
@@ -133,7 +130,8 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
 
       <ComCaixa value={Boolean(erros.geral)}>
         <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
-          <CaixaDaRecusa erro={erros.geral} recusa={actionData?.recusa} />
+          <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.cadastro} para="painel" />
+          <CaixaDaRecusa erro={erros.geral} recusa={certa?.recusa} />
 
           <label className={classeDoRotulo}>
             {t.nome}
