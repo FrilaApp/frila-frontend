@@ -9170,6 +9170,17 @@
         }
       }
     },
+    "Você tentou muitas vezes. Espere uma hora e tente de novo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você tentou muitas vezes. Espere uma hora e tente de novo."
+          }
+        }
+      }
+    },
     "Não foi possível cancelar. Tente de novo.": {
       "extractionState": "stale",
       "localizations": {
