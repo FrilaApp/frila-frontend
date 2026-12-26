@@ -4,6 +4,8 @@ import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { dataNoDf } from "../../servidor/contratante/publicar-vaga";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { type Antecedencia, ANTECEDENCIAS, salvarPreferencias } from "../../servidor/profissional/preferencias";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
@@ -18,6 +20,9 @@ export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
+/** Ligar ou desligar pode ter valido sem a resposta chegar: a caixa manda ver o que está marcado. */
+export const handle = { duvidaSemResposta: true };
+
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await lerMeuPerfil(apiDoUsuario(sessao));
@@ -30,7 +35,8 @@ export async function loader({ context }: Route.LoaderArgs) {
       aceitaChamadas: p?.aceita_chamadas ?? false,
       deQuemJaTrabalhou: p?.aceita_de_quem_ja_trabalhou ?? true,
       antecedencia: p?.antecedencia_minima_h ?? 6,
-      pausadoAte: p?.pausado_ate ?? null,
+      // Pausa que já venceu não pausa nada: a caixa aparece desmarcada.
+      pausadoAte: p?.pausado_ate && p.pausado_ate >= dataNoDf() ? p.pausado_ate : null,
       // Quem decide é o servidor, e ele só diz com "Aceito chamadas diretas" ligado.
       semAparelho: p?.pendencias_para_busca?.includes("sem_aparelho_atualizado") ?? false,
       semServicoComPreco: p?.pendencias_para_busca?.includes("sem_servico_com_preco") ?? false,
@@ -45,7 +51,8 @@ export async function action({ context, request }: Route.ActionArgs) {
   const antecedencia = Number(formulario.get("antecedencia"));
   const aceitaAgora = formulario.get("aceita_chamadas") === "sim";
   const aceitavaAntes = formulario.get("aceita_chamadas_antes") === "sim";
-  const resultado = await salvarPreferencias(apiDoUsuario(sessao), {
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const resultado = await salvarPreferencias(envio.api, {
     aceitaDeQuemJaTrabalhou: formulario.get("de_quem_ja_trabalhou") === "sim",
     antecedenciaMinimaH: (ANTECEDENCIAS as readonly number[]).includes(antecedencia) ? (antecedencia as Antecedencia) : 6,
     pausadoAte: formulario.get("pausar") === "sim" ? String(formulario.get("pausado_ate") ?? "") : null,
@@ -53,7 +60,7 @@ export async function action({ context, request }: Route.ActionArgs) {
     aceitaChamadas: aceitaAgora === aceitavaAntes ? null : aceitaAgora,
   });
   if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return { erro: resultado.ok ? null : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo };
+  return envio.comDuvida({ erro: resultado.ok ? null : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo });
 }
 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";

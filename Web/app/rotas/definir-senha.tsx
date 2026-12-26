@@ -23,7 +23,10 @@ import type { Route } from "./+types/definir-senha";
 
 type Erro = keyof typeof textos.definirSenha.erros;
 type Origem = "cadastro" | "recuperacao" | "pendente" | "alteracao";
-type Estado = { erro?: Erro; origem?: Origem };
+type Estado = { erro?: Erro; origem?: Origem; duvida?: true };
+
+/** A senha nova pode ter sido gravada sem a resposta chegar: a antiga já não valeria. */
+export const handle = { duvidaSemResposta: true };
 
 function lerOrigem(url: URL): Origem {
   const valor = url.searchParams.get("origem");
@@ -127,7 +130,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Es
       for (const linha of cookiesDeSaida(seguro)) cabecalhos.append("Set-Cookie", linha);
       throw redirect("/entrar", { headers: cabecalhos });
     }
-    return { erro: resultado.motivo, origem };
+    return { erro: resultado.motivo, origem, ...(resultado.incerto ? { duvida: true as const } : {}) };
   }
 
   const sessaoAtualizada = sessaoNova

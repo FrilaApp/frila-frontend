@@ -10,6 +10,7 @@ import { lerRegioes } from "../../servidor/contratante/busca";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import {
   adicionarHorario,
   criarPerfil,
@@ -99,11 +100,15 @@ async function conferir(api: ReturnType<typeof apiDoUsuario>, passos: readonly P
   return { ok: true, lido };
 }
 
+/** A frase da caixa já diz o que vale: conferir no último passo, que grava; nos outros, continuar. */
+export const handle = { duvidaSemResposta: true };
+
 const AVISO_DO_HORARIO = { sem_dia: t.erros.horarioSemDia, invalido: t.erros.horarioInvalido, igual: t.erros.horarioIgual } as const;
 
 export async function action({ context, request }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const { api } = envio;
   const formulario = await request.formData();
   const passo = passoDoFormulario(formulario);
   let valores = valoresDoFormulario(formulario);
@@ -140,14 +145,14 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
     if (criado.motivo === "sem_sessao") throw redirect("/entrar");
     if (criado.motivo === "funcoes") return fica("funcoes", t.erros.funcoes);
     if (criado.motivo === "ponto_base") return fica("ponto", t.erros.pontoBase);
-    return fica(passo, t.erros[criado.motivo]);
+    return envio.comDuvida(fica(passo, t.erros[criado.motivo]));
   }
 
   // Com as regiões ou os serviços desligados no servidor (chave do perfil rico), não há o que a pessoa refazer:
   // o perfil já vale, e ela segue.
   const gravadas = await definirRegioes(api, atendidas);
   if (!gravadas.ok && gravadas.motivo === "sem_sessao") throw redirect("/entrar");
-  if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return fica(passo, t.erros.regioesNaoSalvas);
+  if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return envio.comDuvida(fica(passo, t.erros.regioesNaoSalvas));
 
   // Sem serviço oferecido, nada é enviado: mandar a lista vazia apagaria os serviços de um perfil que já existia.
   if (servicos.length > 0) {
@@ -156,7 +161,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
     if (!salvos.ok && salvos.motivo === "campo") {
       return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.servico[salvos.campo]}`, salvos.campo === "pacoteRecusado" ? "pacote" : undefined);
     }
-    if (!salvos.ok && salvos.motivo === "indisponivel") return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`);
+    if (!salvos.ok && salvos.motivo === "indisponivel") return envio.comDuvida(fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`));
   }
   throw redirect("/vagas");
 }
