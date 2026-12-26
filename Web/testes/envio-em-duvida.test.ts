@@ -203,7 +203,7 @@ const SEM_CAIXA = {
   "não grava nada na tela (só leva a outro endereço)": ["aceitar-termos.ts", "conta/aparencia.tsx", "conta/meus-dados.ts", "conta/relatorio-arquivo.ts", "entrar-google-retorno.ts", "sair.ts"],
   "entrada: e-mail, senha e código, sem registro da pessoa a conferir": ["entrar.tsx", "criar-conta.tsx", "recuperar-senha.tsx"],
   "envia por fetcher: na queda não há resposta anterior": ["avisos.tsx"],
-  "denúncia e bloqueios: ficam para a mudança seguinte": ["contratante/moderacao/bloqueados.tsx", "contratante/moderacao/denunciar.tsx", "profissional/bloqueados.tsx", "profissional/denunciar.tsx"],
+  "denúncia e bloqueios: a dúvida delas é outra, testada em duvida-no-bloqueio.test.ts": ["contratante/moderacao/bloqueados.tsx", "contratante/moderacao/denunciar.tsx", "profissional/bloqueados.tsx", "profissional/denunciar.tsx"],
 };
 /** A queda não devolve a resposta anterior (`handle.respostaSoMensagem`): não há o que marcar. */
 const SO_MENSAGEM = ["profissional/chamada.tsx", "profissional/turno.tsx", "profissional/vaga.tsx"];

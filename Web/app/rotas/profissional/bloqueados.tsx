@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { bloquearCasa, ehUuid, listarBloqueios } from "../../servidor/profissional/moderacao";
+import { duvidaNaDenuncia } from "../../textos/envio-em-duvida-denuncia";
 import { profissionalBloqueio } from "../../textos/profissional-bloqueio";
 import { textos } from "../../textos/pt-BR";
 import { avisoDoTurno, AvisoDeTurnosConfirmados, BlocoSoBloquear, carregarBloqueios, SEM_AVISO, semAtrasar } from "../moderacao";
@@ -55,6 +57,9 @@ function envioPorFalha(motivo: "relato_curto" | "nao_encontrado" | "conta_suspen
   if (motivo === "conta_suspensa" || motivo === "nao_encontrado") return motivo;
   return "falha_incerta";
 }
+
+/** Desbloquear e bloquear gravam: já no primeiro envio que cai, a tela não pode parecer a de antes. */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDosBloqueados }, { name: "robots", content: "noindex" }];
@@ -137,9 +142,13 @@ const classeDoBotaoSecundario =
 export default function Bloqueados({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
   const bloqueios = loaderData.estado === "ok" ? loaderData.bloqueios : [];
-  const recado = actionData
-    ? decidirRecadoDeBloqueio(actionData.acao, actionData.envio, presencaNaLista(loaderData, actionData.alvoId), actionData.nome)
-    : null;
+  // Envio que caiu: nenhum recado de resultado (a lista na tela é a de antes), e a casa enviada fica marcada.
+  const duvida = emDuvida(actionData);
+  const certa = semDuvida(actionData);
+  const ultimo = useUltimoEnvio();
+  const recado = certa ? decidirRecadoDeBloqueio(certa.acao, certa.envio, presencaNaLista(loaderData, certa.alvoId), certa.nome) : null;
+  // Quem acabou de desbloquear mantém o "Bloquear de novo", também se o envio dele é que caiu.
+  const ofereceBloquearDeNovo = recado?.desbloqueada || (duvida && actionData?.acao === "desbloquear" && actionData.envio === "sucesso");
   const alvoConfirmado =
     !actionData && loaderData.estado === "ok" && loaderData.confirmar ? bloqueios.find((b) => b.alvoId === loaderData.confirmar) ?? null : null;
   const confirmacao = useRef<HTMLElement>(null);
@@ -152,32 +161,39 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.bloqueados}</h1>
 
-      {recado ? (
-        recado.desbloqueada && actionData ? (
-          <>
-            <div role="status" className="rounded-cartao border border-borda bg-superficie p-4">
-              <p>{recado.texto}</p>
-            </div>
-            <AvisoDeTurnosConfirmados marcados={actionData.marcados} temAlvo turnosEm="/turnos" t={t} />
-            <BlocoSoBloquear
-              alvo={actionData.alvoId}
-              nome={actionData.nome}
-              intencao="bloquear_de_novo"
-              sobreBloquear={t.sobreBloquear}
-              rotulo={t.bloquearDeNovo.replace("{nome}", actionData.nome)}
-              enviando={enviando}
-              enviandoTexto={t.enviando}
-              descricao={avisoDoTurno(actionData.marcados, true) ? "aviso-do-turno" : undefined}
-            />
-          </>
-        ) : (
-          recado.tom === "alerta" ? <ErroGeral focar={actionData}>{recado.texto}</ErroGeral> : <p role="status">{recado.texto}</p>
-        )
+      {!recado ? null : recado.desbloqueada ? (
+        <div role="status" className="rounded-cartao border border-borda bg-superficie p-4">
+          <p>{recado.texto}</p>
+        </div>
+      ) : recado.tom === "alerta" ? (
+        <ErroGeral focar={actionData}>{recado.texto}</ErroGeral>
+      ) : (
+        <p role="status">{recado.texto}</p>
+      )}
+      <EnvioEmDuvida
+        resposta={actionData}
+        frase={ultimo?.get("intencao") === "bloquear_de_novo" ? duvidaNaDenuncia.listaDepoisDeBloquear : duvidaNaDenuncia.listaDepoisDeDesbloquear}
+        para={{ endereco: "/bloqueados", rotulo: duvidaNaDenuncia.atualizarLista, semAviso: true }}
+      />
+      {ofereceBloquearDeNovo && actionData ? (
+        <>
+          <AvisoDeTurnosConfirmados marcados={actionData.marcados} temAlvo turnosEm="/turnos" t={t} />
+          <BlocoSoBloquear
+            alvo={actionData.alvoId}
+            nome={actionData.nome}
+            intencao="bloquear_de_novo"
+            sobreBloquear={t.sobreBloquear}
+            rotulo={t.bloquearDeNovo.replace("{nome}", actionData.nome)}
+            enviando={enviando}
+            enviandoTexto={t.enviando}
+            descricao={avisoDoTurno(actionData.marcados, true) ? "aviso-do-turno" : undefined}
+          />
+        </>
       ) : null}
 
       {!actionData && loaderData.estado !== "ok" ? <p role="alert">{t.resultado[loaderData.estado]}</p> : null}
 
-      {loaderData.estado === "ok" && bloqueios.length === 0 ? <p role="status">{t.nenhumBloqueio}</p> : null}
+      {loaderData.estado === "ok" && bloqueios.length === 0 && !duvida ? <p role="status">{t.nenhumBloqueio}</p> : null}
 
       {loaderData.estado === "ok" && bloqueios.length > 0 ? (
         <>
@@ -212,6 +228,7 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
                 className="flex flex-wrap items-center justify-between gap-3 rounded-cartao border border-borda bg-superficie p-4"
               >
                 <span className="font-semibold">{b.nome}</span>
+                {duvida && ultimo?.get("alvo") === b.alvoId ? <span className="font-semibold text-erro">{duvidaNaDenuncia.naoConfirmado}</span> : null}
                 <Form method="get">
                   <input type="hidden" name="confirmar" value={b.alvoId} />
                   <button type="submit" className="min-h-11 px-3 font-semibold underline underline-offset-4">

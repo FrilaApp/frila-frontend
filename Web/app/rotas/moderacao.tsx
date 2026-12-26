@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { data, Form, Link, redirect, useNavigation } from "react-router";
+import { data, Form, Link, redirect, useLocation, useNavigation } from "react-router";
 
+import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../componentes/foco-no-erro";
 import type { components } from "../contrato/tipos.gerado";
@@ -20,6 +21,8 @@ import {
 } from "../servidor/profissional/moderacao";
 import { dataCivil } from "../servidor/protocolo";
 import { entrarEVoltar } from "../servidor/volta-para-bloquear";
+import { envioEmDuvida } from "../textos/envio-em-duvida";
+import { duvidaNaDenuncia } from "../textos/envio-em-duvida-denuncia";
 import { textos } from "../textos/pt-BR";
 
 /**
@@ -259,6 +262,37 @@ function textoDaDenunciaEnviada(t: TextosDaModeracao, protocolo: string, prazoRe
     : t.denunciaEnviada.replace("{protocolo}", protocolo);
 }
 
+type Escrito = { motivo: string; relato: string };
+/** O que o servidor grava de uma denúncia: com o mesmo, é a mesma denúncia. */
+const conteudo = (alvo: string, turno: string, { motivo, relato }: Escrito) => JSON.stringify([alvo, turno, motivo, relato.replace(/\r\n?/g, "\n").trim()]);
+const doEnvio = (envio: FormData): Escrito => ({ motivo: String(envio.get("motivo") ?? ""), relato: String(envio.get("relato") ?? "") });
+
+/**
+ * Depois de um envio que caiu, o que foi mandado pode ter chegado, e o servidor devolve o primeiro protocolo para a mesma
+ * chave: com o texto mudado, o que a pessoa acrescentou se perderia em silêncio. Por isso cada conteúdo enviado guarda a
+ * sua chave, e um conteúdo novo ganha uma chave nova. `chave: null`: nada caiu, vale a de sempre.
+ */
+function useChaveDaDenuncia(envio: FormData | undefined, duvida: boolean, alvo: string, turno: string) {
+  const [escrito, escrever] = useState<Escrito>({ motivo: "", relato: "" });
+  const [memoria, guardar] = useState(() => ({ visto: undefined as FormData | undefined, guardado: undefined as FormData | undefined, chaves: new Map<string, string>(), reserva: crypto.randomUUID() }));
+  const denuncia = envio && envio.get("intencao") !== "bloquear" ? envio : undefined;
+  let atual = memoria;
+  // No envio, o formulário tem o que foi mandado, também o que foi digitado antes de a página ganhar vida.
+  if (denuncia && denuncia !== atual.visto) {
+    atual = { ...atual, visto: denuncia };
+    escrever(doEnvio(denuncia));
+  }
+  // Podem ter chegado: o que caiu e todo envio depois dele.
+  if (denuncia && denuncia !== atual.guardado && (duvida || atual.chaves.size > 0)) {
+    const chaves = new Map(atual.chaves).set(conteudo(alvo, turno, doEnvio(denuncia)), String(denuncia.get("chave") ?? ""));
+    atual = { ...atual, guardado: denuncia, chaves, reserva: crypto.randomUUID() };
+  }
+  if (atual !== memoria) guardar(atual);
+  const sabida = atual.chaves.get(conteudo(alvo, turno, escrito));
+  const caiu = atual.chaves.size > 0;
+  return { chave: caiu ? (sabida ?? atual.reserva) : null, mudou: caiu && sabida === undefined, escrever };
+}
+
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export function TelaDeDenuncia({
   dados,
@@ -282,18 +316,33 @@ export function TelaDeDenuncia({
   sobreBloquearNaCaixa?: boolean;
 }) {
   const { alvo, turno, marcados } = dados;
-  // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
-  const chave = resposta?.chave || dados.chave;
   const enviando = useNavigation().state !== "idle";
-  const concluiu = resposta && !resposta.erro;
+  // Envio que caiu: da resposta ficam os dados (protocolo, chave, etapa), e nenhum resultado. Sem isto, uma resposta
+  // marcada e sem `erro` passaria por sucesso.
+  const duvida = emDuvida(resposta);
+  const certa = semDuvida(resposta);
+  const ultimo = useUltimoEnvio();
+  const guardada = useChaveDaDenuncia(ultimo, duvida, alvo ?? "", turno ?? "");
+  // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
+  const chave = guardada.chave ?? (resposta?.chave || dados.chave);
+  const concluiu = certa && !certa.erro;
   const campos = resposta && "campos" in resposta ? resposta.campos : undefined;
-  const soFaltaBloquear = Boolean(resposta?.erro && resposta.bloqueioPendente);
+  // Vale também em dúvida: é o passo em que a pessoa está, e não um resultado.
+  const soFaltaBloquear = Boolean(resposta?.bloqueioPendente);
   // A denúncia já foi, e só o bloqueio falhou. O servidor não recusa bloqueio por tamanho de relato: esse caso conta como falha comum.
-  const falhaDoBloqueio = resposta?.erro && resposta.protocolo ? (resposta.erro === "relato_curto" ? "indisponivel" : resposta.erro) : null;
+  const falhaDoBloqueio = certa?.erro && certa.protocolo ? (certa.erro === "relato_curto" ? "indisponivel" : certa.erro) : null;
+  // A dúvida do bloqueio não some porque a pessoa desmarcou a caixa e repetiu: fica até o servidor responder sobre ele
+  // (bloqueou, ou recusou com motivo) ou até ela sair daqui para conferir.
+  const [bloqueioEmAberto, abrirBloqueio] = useState(false);
+  const respondeuDoBloqueio = Boolean(certa && (certa.bloqueada || (certa.bloqueioPendente && certa.erro !== "indisponivel")));
+  const aberto = !respondeuDoBloqueio && (bloqueioEmAberto || (duvida && (ultimo?.get("intencao") === "bloquear" || ultimo?.get("bloquear") === "sim")));
+  if (aberto !== bloqueioEmAberto) abrirBloqueio(aberto);
+  // O que pode ter sido gravado no envio que caiu. Sem saber o que foi enviado, vale o mais cauteloso.
+  const emJogo = resposta?.protocolo || ultimo?.get("intencao") === "bloquear" ? "bloqueio" : !aberto && ultimo && ultimo.get("bloquear") !== "sim" ? "denuncia" : "denunciaEBloqueio";
   // Conta suspensa, sessão que acabou ou alvo que não existe mais: repetir não adianta. O botão sai, e o formulário da denúncia não volta.
   const semMaisNadaAFazer = falhaDoBloqueio !== null && falhaDoBloqueio !== "indisponivel";
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
-  const marcadosDoAviso = !concluiu || resposta.bloqueada ? marcados : SEM_AVISO;
+  const marcadosDoAviso = !concluiu || certa.bloqueada ? marcados : SEM_AVISO;
   const descricao = avisoDoTurno(marcadosDoAviso, alvo !== null) ? "aviso-do-turno" : undefined;
   // Duas falhas iguais seguidas: com o mesmo elemento na tela, o leitor de tela fica mudo na segunda.
   const [envios, setEnvios] = useState({ ultimo: resposta, vez: 0 });
@@ -301,7 +350,7 @@ export function TelaDeDenuncia({
   // O botão fica embaixo e o aviso sai no topo: sem isto, quem denuncia não vê que o envio falhou.
   const aviso = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (resposta?.erro && aviso.current) focarNoMeioDaTela(aviso.current);
+    if (certa?.erro && aviso.current) focarNoMeioDaTela(aviso.current);
   }, [resposta]);
   const formularioDeBloqueio = (
     <BlocoSoBloquear
@@ -329,12 +378,35 @@ export function TelaDeDenuncia({
           </a>
         </p>
       </section>
-      {resposta?.erro ? (
+      {certa?.erro ? (
         // Se a denúncia foi e só o bloqueio falhou, as duas frases vão no mesmo aviso: quem só ouve não acha que não denunciou.
         <ErroGeral key={envios.vez} ref={aviso} tabIndex={-1}>
-          {resposta.protocolo ? <p>{textoDaDenunciaEnviada(t, resposta.protocolo, resposta.prazoRespostaAte)}</p> : null}
-          <p>{falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : resposta.erro === "sem_sessao" ? null : t.resultado[resposta.erro]}</p>
+          {certa.protocolo ? <p>{textoDaDenunciaEnviada(t, certa.protocolo, certa.prazoRespostaAte)}</p> : null}
+          <p>{falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : certa.erro === "sem_sessao" ? null : t.resultado[certa.erro]}</p>
           {campos ? <p>{t.relatoDeNovo}</p> : null}
+        </ErroGeral>
+      ) : null}
+      {/* O protocolo confirmado é fato: continua à vista, e só o bloqueio fica em dúvida. */}
+      {duvida && resposta?.protocolo ? (
+        <p role="status" className="font-semibold">
+          {textoDaDenunciaEnviada(t, resposta.protocolo, resposta.prazoRespostaAte)}
+        </p>
+      ) : null}
+      <EnvioEmDuvida
+        resposta={resposta}
+        frase={(guardada.mudou && emJogo !== "bloqueio"
+          ? [duvidaNaDenuncia.mudou, emJogo === "denunciaEBloqueio" ? duvidaNaDenuncia.confiraOBloqueio : ""].join(" ").trim()
+          : duvidaNaDenuncia[emJogo]
+        ).replace("{lista}", t.bloqueados)}
+        para={emJogo === "denuncia" ? undefined : { endereco: bloqueadosEm, rotulo: t.bloqueados }}
+      />
+      {/* Veio outra resposta, que não fala do bloqueio: o caminho para conferir continua. */}
+      {aberto && !duvida ? (
+        <ErroGeral titulo={envioEmDuvida.titulo}>
+          <p>{duvidaNaDenuncia.bloqueio.replace("{lista}", t.bloqueados)}</p>
+          <Link to={bloqueadosEm} reloadDocument className={classeDoLink}>
+            {t.bloqueados}
+          </Link>
         </ErroGeral>
       ) : null}
       <AvisoDeTurnosConfirmados marcados={marcadosDoAviso} temAlvo={alvo !== null} turnosEm={turnosEm} t={t} />
@@ -350,15 +422,15 @@ export function TelaDeDenuncia({
           protocolo={resposta?.protocolo ?? ""}
           prazoRespostaAte={resposta?.prazoRespostaAte}
           sobreBloquear={sobreBloquearNaCaixa ? t.sobreBloquear : undefined}
-          rotulo={falhaDoBloqueio || dados.soBloquear ? t.bloquearDepois : t.soBloquear}
+          rotulo={resposta?.protocolo || dados.soBloquear ? t.bloquearDepois : t.soBloquear}
           enviando={enviando}
           enviandoTexto={t.enviando}
           descricao={descricao}
         />
       ) : concluiu ? (
         <div role="status" className="flex flex-col gap-2 font-semibold">
-          {resposta.protocolo ? <p>{textoDaDenunciaEnviada(t, resposta.protocolo, resposta.prazoRespostaAte)}</p> : null}
-          {resposta.bloqueada ? <p>{t.bloqueada}</p> : null}
+          {certa.protocolo ? <p>{textoDaDenunciaEnviada(t, certa.protocolo, certa.prazoRespostaAte)}</p> : null}
+          {certa.bloqueada ? <p>{t.bloqueada}</p> : null}
         </div>
       ) : !alvo ? (
         <p role="alert">{t.alvoInvalido}</p>
@@ -374,7 +446,7 @@ export function TelaDeDenuncia({
               <legend className="font-semibold">{t.motivo}</legend>
               {MOTIVOS_DA_DENUNCIA.map((motivo) => (
                 <label key={motivo} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
-                  <input type="radio" name="motivo" value={motivo} required defaultChecked={campos?.motivo === motivo} className="size-5" />
+                  <input type="radio" name="motivo" value={motivo} required defaultChecked={campos?.motivo === motivo} onChange={() => guardada.escrever((antes) => ({ ...antes, motivo }))} className="size-5" />
                   <span>{t.motivos[motivo]}</span>
                 </label>
               ))}
@@ -390,6 +462,10 @@ export function TelaDeDenuncia({
                 required
                 minLength={MINIMO_DO_RELATO}
                 rows={5}
+                onChange={(evento) => {
+                  const relato = evento.target.value;
+                  guardada.escrever((antes) => ({ ...antes, relato }));
+                }}
                 aria-describedby="ajuda-do-relato"
                 className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
               />
@@ -403,6 +479,8 @@ export function TelaDeDenuncia({
                 {t.sobreBloquear}
               </p>
             ) : null}
+            {/* Fora da dúvida (veio outra resposta), o aviso de que vai como denúncia nova continua junto do botão. */}
+            {guardada.mudou && !duvida ? <p role="status">{duvidaNaDenuncia.mudou}</p> : null}
             <button type="submit" disabled={enviando} className={classeDoBotao}>
               {enviando ? t.enviando : t.enviar}
             </button>
@@ -452,17 +530,24 @@ export function TelaDeBloqueados({
 }) {
   const { estado, bloqueios } = dados;
   const enviando = useNavigation().state !== "idle";
+  const ultimo = useUltimoEnvio();
+  const local = useLocation();
+  // Envio que caiu: nem "desbloqueado", nem "não há ninguém", e a linha enviada fica marcada como não confirmada.
+  const certa = semDuvida(resposta);
+  const emDuvidaSobre = emDuvida(resposta) ? ultimo?.get("alvo") : null;
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.bloqueados}</h1>
-      {resposta?.erro ? <ErroGeral focar={resposta}>{t.resultado[resposta.erro]}</ErroGeral> : resposta ? <p role="status">{t.desbloqueada}</p> : null}
+      {certa?.erro ? <ErroGeral focar={certa}>{t.resultado[certa.erro]}</ErroGeral> : certa ? <p role="status">{t.desbloqueada}</p> : null}
+      <EnvioEmDuvida resposta={resposta} frase={duvidaNaDenuncia.listaDepoisDeDesbloquear} para={{ endereco: local.pathname + local.search, rotulo: duvidaNaDenuncia.atualizarLista, semAviso: true }} />
       {estado !== "ok" ? <p role="alert">{t.resultado[estado]}</p> : null}
-      {estado === "ok" && bloqueios.length === 0 ? <p role="status">{t.nenhumBloqueio}</p> : null}
+      {estado === "ok" && bloqueios.length === 0 && !emDuvida(resposta) ? <p role="status">{t.nenhumBloqueio}</p> : null}
       <ul className="flex flex-col gap-3">
         {bloqueios.map((b) => (
           <li key={b.alvoId} className="flex items-center justify-between gap-3 rounded-cartao border border-borda bg-superficie p-4">
             <span className="font-semibold">{b.nome}</span>
+            {b.alvoId === emDuvidaSobre ? <span className="font-semibold text-erro">{duvidaNaDenuncia.naoConfirmado}</span> : null}
             <Form method="post">
               <input type="hidden" name="alvo" value={b.alvoId} />
               <button type="submit" disabled={enviando} className="min-h-11 px-3 font-semibold underline underline-offset-4">

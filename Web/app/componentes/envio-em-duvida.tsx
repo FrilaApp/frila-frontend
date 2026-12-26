@@ -3,7 +3,8 @@
  * (o que foi escrito, a chave contra repetição, o protocolo, o passo); o resultado dela não: a tela não repete a recusa
  * nem o sucesso de antes, e esta caixa diz onde conferir.
  */
-import { Form, Link, useLocation } from "react-router";
+import { useState } from "react";
+import { Form, Link, useLocation, useNavigation } from "react-router";
 
 import { envioEmDuvida as t } from "../textos/envio-em-duvida";
 import { ErroGeral } from "./erro-de-formulario";
@@ -13,6 +14,14 @@ export const emDuvida = (resposta: unknown): boolean => Boolean((resposta as { d
 /** A resposta para as frases de resultado e de erro: some quando o envio está em dúvida. Para os dados, use a resposta. */
 export const semDuvida = <Resposta,>(resposta: Resposta): Resposta | undefined => (emDuvida(resposta) ? undefined : resposta);
 
+/** O que foi no último envio: quando a resposta volta, o roteador já não diz. */
+export function useUltimoEnvio(): FormData | undefined {
+  const enviado = useNavigation().formData;
+  const [ultimo, setUltimo] = useState(enviado);
+  if (enviado && enviado !== ultimo) setUltimo(enviado);
+  return ultimo;
+}
+
 const classeDoLink = "inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4";
 
 const LISTAS = { painel: "/painel", chamadas: "/casa/chamadas", turnos: "/casa/turnos" };
@@ -21,8 +30,11 @@ type Props = {
   resposta: unknown;
   /** Onde conferir: uma linha, dizendo o que olhar. */
   frase: string;
-  /** O que abre para conferir. Sem `para`, repetir o envio não duplica e não há o que abrir. */
-  para?: keyof typeof LISTAS | "tela" | "sair";
+  /**
+   * O que abre para conferir: uma das listas, a própria tela, sair, ou outro endereço com o rótulo dele (`semAviso`
+   * quando ali não há nada digitado a perder). Sem `para`, repetir o envio não duplica e não há o que abrir.
+   */
+  para?: keyof typeof LISTAS | "tela" | "sair" | { endereco: string; rotulo: string; semAviso?: boolean };
   casa?: string | null;
   /** Os avisos de sucesso que o endereço desta tela carrega, de um envio anterior. */
   avisos?: readonly string[];
@@ -36,6 +48,12 @@ export function EnvioEmDuvida({ resposta, frase, para, casa, avisos }: Props) {
   const busca = new URLSearchParams(para === "tela" ? local.search : "");
   avisos?.forEach((aviso) => busca.delete(aviso));
   if (casa) busca.set("casa", casa);
+  const destino: { endereco: string; rotulo: string; semAviso?: boolean } | null =
+    !para || para === "sair"
+      ? null
+      : typeof para === "object"
+        ? para
+        : { endereco: `${para === "tela" ? local.pathname : LISTAS[para]}?${busca}`, rotulo: para === "tela" ? t.atualizar : t[para] };
   return (
     <ErroGeral titulo={t.titulo} focar={resposta}>
       <p>{frase}</p>
@@ -45,12 +63,12 @@ export function EnvioEmDuvida({ resposta, frase, para, casa, avisos }: Props) {
             {t.sair}
           </button>
         </Form>
-      ) : para ? (
+      ) : destino ? (
         <>
-          <Link to={`${para === "tela" ? local.pathname : LISTAS[para]}?${busca}`} reloadDocument className={classeDoLink}>
-            {para === "tela" ? t.atualizar : t[para]}
+          <Link to={destino.endereco} reloadDocument className={classeDoLink}>
+            {destino.rotulo}
           </Link>
-          <p className="text-sm">{t.perde}</p>
+          {destino.semAviso ? null : <p className="text-sm">{t.perde}</p>}
         </>
       ) : null}
     </ErroGeral>

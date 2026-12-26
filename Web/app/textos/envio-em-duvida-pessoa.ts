@@ -10,5 +10,5 @@ export const duvidaNaConta = {
   cadastroDoProfissional: "No último passo, atualize a tela para ver se o perfil foi criado. Nos outros, pode continuar.",
   conta: "Se você pediu para excluir a conta ou encerrar os acessos, entre de novo para conferir.",
   senha: "Saia e entre com a senha nova para conferir se ela foi gravada.",
-  suporte: "Pode enviar de novo: o mesmo pedido não abre dois chamados.",
+  suporte: "Envie de novo por esta tela, sem sair nem recarregar: assim não abre dois chamados. Se você já saiu, pode enviar outra vez mesmo assim.",
 };
