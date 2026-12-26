@@ -1,7 +1,7 @@
 /** Envio sem internet (D05): a tela e o que foi escrito ficam, com um aviso no lugar de "Algo deu errado". */
 import { readFileSync } from "node:fs";
 import { act, createElement, Fragment, useEffect } from "react";
-import { createMemoryRouter, data, Outlet, RouterProvider, useActionData, useFetcher, useLoaderData, useNavigation } from "react-router";
+import { createMemoryRouter, data, Outlet, RouterProvider, useActionData, useFetcher, useLoaderData, useNavigation, UNSAFE_ErrorResponseImpl } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AvisoSemInternet, barrarEnvioSemInternet, ehQuedaDaRede, segurarQuedaDaRede } from "../app/pwa/sem-internet";
@@ -102,6 +102,11 @@ describe("a rede cai com o envio no ar", () => {
       buscas: () => buscou.mock.calls.length,
       endereco: () => roteador.state.location.pathname + roteador.state.location.search,
       enviar: () => ir("/perfil?casa=1"),
+      /** Reler sem ter enviado nada. */
+      revalidar: () =>
+        act(async () => {
+          await roteador.revalidate();
+        }),
       ir,
       porFetcher: () => act(async () => { await fetcher?.submit({}, { method: "post", action: "/perfil" }); }),
       respostaDoFetcher: () => fetcher,
@@ -118,6 +123,54 @@ describe("a rede cai com o envio no ar", () => {
     expect(tela.montagens()).toEqual(["inicio"]);
     expect(tela.buscas()).toBe(0);
     expect(tela.endereco()).toBe("/perfil?casa=1");
+  });
+
+  // O que o React Router lança para uma resposta que não é do app: sem o cabeçalho dele, o corpo vem em texto.
+  const deFora = (status: number) => () => {
+    throw new UNSAFE_ErrorResponseImpl(status, "", "<html><body>503 Service Unavailable</body></html>");
+  };
+
+  it.each([500, 502, 503, 524])("envio com %i que não é do app: a tela fica, e a faixa não culpa a internet", async (status) => {
+    const tela = await abrir({ action: deFora(status) });
+    await tela.enviar();
+    expect(tela.texto()).toBe(`${t.sem_resposta}lista idle inicio`);
+    expect(t.sem_resposta).not.toMatch(/internet/);
+    expect(tela.montagens()).toEqual(["inicio"]);
+    expect(tela.buscas()).toBe(0);
+  });
+
+  // A faixa da releitura não afirma que o envio chegou: a resposta pode ter sido recusa, dúvida, ou nem ter havido envio.
+  it.each<[string, () => unknown]>([
+    ["envio que deu certo", () => ({ versao: "codigo" })],
+    ["recusa de validação", () => ({ versao: "codigo", erro: "campo_invalido" })],
+    ["senha que ficou incerta", () => ({ versao: "codigo", duvida: true })],
+  ])("releitura com 502 que não é do app depois de %s: ficam os dados, e a faixa só fala da tela", async (_caso, action) => {
+    const tela = await abrir({ action, loader: deFora(502) });
+    await tela.enviar();
+    expect(tela.texto()).toBe(`${t.releitura_sem_resposta}lista idle codigo`);
+    expect(t.releitura_sem_resposta).not.toMatch(/internet|envio/i);
+  });
+
+  it("releitura sem envio nenhum com 502 que não é do app: a mesma frase", async () => {
+    const tela = await abrir({ action: cai, loader: deFora(502) });
+    await tela.revalidar();
+    expect(tela.texto()).toBe(`${t.releitura_sem_resposta}lista idle inicio`);
+  });
+
+  it("abrir outra página com 503 que não é do app segue para a tela de erro", async () => {
+    const tela = await abrir({ action: cai, loader: deFora(503) });
+    await tela.ir("/perfil?casa=2", false);
+    expect(tela.texto()).toBe("ERRO");
+  });
+
+  it.each([
+    ["4xx da borda", deFora(403)],
+    ["erro do próprio app", () => { throw new Error("Unexpected Server Error"); }],
+    ["5xx que o app lança com corpo estruturado", () => { throw new UNSAFE_ErrorResponseImpl(503, "", { motivo: "x" }); }],
+  ])("%s segue para a tela de erro, como antes", async (_caso, action) => {
+    const tela = await abrir({ action });
+    await tela.enviar();
+    expect(tela.texto()).toBe("ERRO");
   });
 
   it("no segundo envio, fica o resultado do primeiro (passo do código, lista da busca, chave trocada)", async () => {
