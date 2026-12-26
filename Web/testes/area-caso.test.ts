@@ -979,6 +979,7 @@ describe("ocultar: o caso muda de mãos no meio", () => {
     // Depois de confirmar sem resposta, o que se diz é a dúvida do que foi feito.
     expect(volta.erro).toBe(caminho.startsWith("releitura") ? "ocultar_sem_resposta" : "abrir_sem_resposta");
     expect(volta.acao).toBeUndefined();
+    expect(JSON.stringify(volta)).not.toContain("homens");
   });
 
   it.each(CAMINHOS)("%s: com o caso ainda comigo, o passo volta", async (caminho, preparar, tocar) => {
@@ -1006,13 +1007,14 @@ describe("ocultar: o caso muda de mãos no meio", () => {
     expect(tela.botoes()).not.toContain(a.abrirOcultar);
   });
 
-  it("na tela: sem ler o caso, diz que não deu para abrir e guarda o que foi escrito para depois", async () => {
+  it("na tela: sem ler o caso, diz que não deu para abrir, sem o passo e sem o que foi escrito", async () => {
     respostas.caso = daVaga();
     const tela = await abrirCaso(dadosDo("comigo_de_vaga"));
     respostas.caso = falha;
     await tela.enviar("abrir_ocultar", await agir({ intencao: "abrir_ocultar", ...ESCRITO }));
     expect(tela.texto()).toContain(a.naoAbriu.titulo);
     expect(tela.texto()).not.toContain(a.qualRegra);
+    expect(tela.valor("frase")).toBeUndefined();
     expect(tela.botoes()).toContain(a.abrirOcultar);
   });
 });

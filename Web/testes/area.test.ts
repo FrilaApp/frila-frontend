@@ -361,3 +361,29 @@ describe("a chave EQUIPE_AREA", () => {
     expect(config.env.producao.vars).not.toHaveProperty("EQUIPE_AREA");
   });
 });
+
+/** Sem JavaScript a resposta é a página inteira, com os dados dentro dela: o que foi escrito não pode sobrar em nenhum lugar. */
+describe("ação sobre um caso que não deu para ler", () => {
+  const ID = "3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1";
+  const MARCA = "FraseQueNaoPodeSobrar";
+  const escrito = { versao: "8", o_que: "vaga", regra: "discriminacao", frase: `${MARCA} e mais um pouco` };
+  const comigo = () => de("caso", "comigo_de_vaga");
+  const previa = { status: 200, corpo: { confirmacao: "c1", o_que: "vaga", vaga: { id: "v-1", funcao: "Garçom", inicio: "2026-12-29T21:00:00Z", confirmados: 0, candidaturas_pendentes: 0 }, envio: "a_mao", emails: [] } };
+  const mudou = { status: 409, corpo: { code: "previa_mudou" } };
+  const CAMINHOS: [string, Record<string, Exemplo | null>, Record<string, string>][] = [
+    ["conferir", { "caso/ocultar/conferir": previa }, { intencao: "conferir_ocultar", ...escrito }],
+    ["mudar", {}, { intencao: "abrir_ocultar", ...escrito }],
+    ["erro de campo", {}, { intencao: "conferir_ocultar", ...escrito, regra: "" }],
+    ["recusa", { "caso/ocultar": mudou }, { intencao: "ocultar", confirmacao: "c1", ...escrito }],
+    ["releitura", { "caso/ocultar": null }, { intencao: "ocultar", confirmacao: "c1", ...escrito }],
+  ];
+
+  it.each(CAMINHOS)("%s: com o caso comigo a página leva o que foi escrito; sem leitura, não leva", async (_caminho, mais, envio) => {
+    Object.assign(respostas, mais, { caso: comigo() });
+    expect((await pagina(`equipe/${ID}`, true, envio)).corpo).toContain(MARCA);
+    respostas.caso = null;
+    const semLeitura = await pagina(`equipe/${ID}`, true, envio);
+    expect(semLeitura.status).toBe(200);
+    expect(semLeitura.corpo).not.toContain(MARCA);
+  });
+});
