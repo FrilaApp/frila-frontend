@@ -122,16 +122,22 @@ class CheckinViewModel(
 
             try {
                 val leitura = provedorDeLocalizacao.lerParaCheckin()
+                // PPauT5Ll: GPS sem resposta não vira manual sozinho; pergunta antes (como `.semGPS(.semSinal)` no iOS).
+                if (leitura == null) {
+                    _estado.update {
+                        it.copy(status = StatusCheckin.OCIOSO, dialogoDefensivo = DialogoDefensivoLocalizacao.SEM_SINAL)
+                    }
+                    return@launch
+                }
                 // Leitura com erro acima de 100 m não prova presença. Como no iOS (`.semGPS(.imprecisa)`),
                 // a tela diz o motivo e nada sai até a pessoa escolher tentar de novo ou o check-in manual.
-                if (leitura != null && leitura.precisaoMetros > PRECISAO_MAXIMA_METROS) {
+                if (leitura.precisaoMetros > PRECISAO_MAXIMA_METROS) {
                     _estado.update {
                         it.copy(status = StatusCheckin.OCIOSO, dialogoDefensivo = DialogoDefensivoLocalizacao.LEITURA_IMPRECISA)
                     }
                     return@launch
                 }
-                // Sem leitura no prazo (sem sinal): segue como "sem localização", check-in manual (RN06).
-                val coordenadaAtual = leitura?.coordenada
+                val coordenadaAtual = leitura.coordenada
                 val distanciaMetros = calcularDistanciaMetros(coordenadaAtual, coordenadaDaVaga)
                 // Como no iOS (`.semGPS(.longe)`): longe do endereço a presença não confirma. A tela diz a distância, e nada sai
                 // até a pessoa escolher tentar de novo ou o check-in manual.
@@ -155,45 +161,106 @@ class CheckinViewModel(
     }
 
     /**
-     * L1-4: check-out (RF13/RN11/RN22). Lê a localização só no toque e manda só a distância; sem permissão,
-     * sem GPS ou com leitura imprecisa segue com `distancia_m` nulo (o servidor aceita no check-out), sem diálogo:
-     * o profissional nunca fica sem poder encerrar o turno. Um toque com outro em voo, ou depois de feito, não
-     * envia nada. O estado do check-in não muda.
-     *
-     * Com o check-in desta conta e deste turno ainda na fila, o check-out não vai direto ao servidor, nem com rede: entra
-     * na fila atrás dele, com o instante do toque e a distância, e sai na mesma ordem. Se o servidor mesmo assim responder
-     * `CHECKIN_PENDENTE` com o check-in na fila (ele entrou entre a conferência e o envio), o check-out também vai para a
-     * fila em vez de virar erro.
+     * L1-4 / PPauT5Ll: check-out (RF13/RN11/RN22). Lê a localização só no toque e manda só a distância.
+     * Sem permissão, GPS desligado, sem sinal ou leitura imprecisa (quando há coordenada da vaga para medir),
+     * diz o motivo e pergunta antes ([EstadoCheckin.dialogoDefensivoCheckout]) entre tentar de novo ou confirmar
+     * saída sem localização ([prosseguirCheckoutSemLocalizacao]), sem mexer no estado do check-in.
+     * Um toque com outro em voo, ou depois de feito, não envia nada.
      */
     fun fazerCheckout(): Job {
+        if (!comecarCheckout()) return escopoDeTrabalho.launch { }
+        reconhecerRecusas(TipoAcaoPendente.CHECKOUT)
+        val toque = instanteAtual()
+        return escopoDeTrabalho.launch {
+            if (coordenadaDaVaga != null) {
+                val leitura = try {
+                    if (!provedorDeLocalizacao.temPermissaoDeLocalizacao()) {
+                        _estado.update {
+                            it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.PERMISSAO_NEGADA)
+                        }
+                        return@launch
+                    }
+                    if (!provedorDeLocalizacao.isGpsAtivado()) {
+                        _estado.update {
+                            it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.GPS_DESLIGADO)
+                        }
+                        return@launch
+                    }
+                    provedorDeLocalizacao.lerParaCheckin()
+                } catch (erro: CancellationException) {
+                    throw erro
+                } catch (_: Exception) {
+                    null
+                }
+                if (leitura == null) {
+                    _estado.update {
+                        it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.SEM_SINAL)
+                    }
+                    return@launch
+                }
+                if (leitura.precisaoMetros > PRECISAO_MAXIMA_METROS) {
+                    _estado.update {
+                        it.copy(checkout = StatusCheckout.OCIOSO, dialogoDefensivoCheckout = DialogoDefensivoLocalizacao.LEITURA_IMPRECISA)
+                    }
+                    return@launch
+                }
+                registrarCheckout(calcularDistanciaMetros(leitura.coordenada, coordenadaDaVaga), toque)
+            } else {
+                registrarCheckout(distanciaMetros = null, toque = toque)
+            }
+        }
+    }
+
+    /** PPauT5Ll: a pessoa confirmou registrar a saída sem localização depois do aviso. */
+    fun prosseguirCheckoutSemLocalizacao(): Job {
+        if (!comecarCheckout()) return escopoDeTrabalho.launch { }
+        reconhecerRecusas(TipoAcaoPendente.CHECKOUT)
+        val toque = instanteAtual()
+        return escopoDeTrabalho.launch {
+            registrarCheckout(distanciaMetros = null, toque = toque)
+        }
+    }
+
+    /** Fecha o diálogo defensivo do check-out sem registrar nada. */
+    fun dispensarDialogoDefensivoCheckout() {
+        _estado.update { it.copy(dialogoDefensivoCheckout = null, checkout = StatusCheckout.OCIOSO) }
+    }
+
+    private fun comecarCheckout(): Boolean {
         var iniciou = false
         _estado.update {
             iniciou = it.checkout != StatusCheckout.REGISTRANDO && it.checkout != StatusCheckout.FEITO &&
                 it.checkout != StatusCheckout.NA_FILA
-            if (iniciou) it.copy(checkout = StatusCheckout.REGISTRANDO, mensagemErroCheckout = null, avisoCheckout = null) else it
-        }
-        if (!iniciou) return escopoDeTrabalho.launch { }
-        reconhecerRecusas(TipoAcaoPendente.CHECKOUT)
-        val toque = instanteAtual()
-        return escopoDeTrabalho.launch {
-            var distanciaMetros: Int? = null
-            try {
-                distanciaMetros = MedidorDeDistancia(provedorDeLocalizacao, coordenadaDaVaga).medir()
-                if (checkinDestaContaNaFila() && guardarCheckoutNaFila(distanciaMetros, toque, pedirEnvio = true)) return@launch
-                servicoTurnos.fazerCheckout(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
-                registrarEvento(EventoDeTelemetria.CHECKOUT_CONCLUIDO, null, turnoId)
-                _estado.update { it.copy(checkout = StatusCheckout.FEITO, mensagemErroCheckout = null) }
-            } catch (erro: CancellationException) {
-                throw erro
-            } catch (erro: Exception) {
-                val codigo = (erro as? ErroDaApi)?.codigo
-                val atrasDoCheckin = codigo == CodigoErroAPI.CHECKIN_PENDENTE && checkinDestaContaNaFila()
-                if ((codigo == CodigoErroAPI.SEM_REDE || atrasDoCheckin) &&
-                    guardarCheckoutNaFila(distanciaMetros, toque, pedirEnvio = atrasDoCheckin)
-                ) return@launch
-                // Também a resposta que não é JSON: sem isto o botão ficaria preso em "Registrando…" (R2 da A-001).
-                _estado.update { it.copy(checkout = StatusCheckout.ERRO, mensagemErroCheckout = mensagemDeErroDoCheckout(erro)) }
+            if (iniciou) {
+                it.copy(
+                    checkout = StatusCheckout.REGISTRANDO,
+                    mensagemErroCheckout = null,
+                    avisoCheckout = null,
+                    dialogoDefensivoCheckout = null,
+                )
+            } else {
+                it
             }
+        }
+        return iniciou
+    }
+
+    private suspend fun registrarCheckout(distanciaMetros: Int?, toque: Instant) {
+        try {
+            if (checkinDestaContaNaFila() && guardarCheckoutNaFila(distanciaMetros, toque, pedirEnvio = true)) return
+            servicoTurnos.fazerCheckout(turnoId = turnoId, distanciaMetros = distanciaMetros, registradoEm = toque.toString())
+            registrarEvento(EventoDeTelemetria.CHECKOUT_CONCLUIDO, null, turnoId)
+            _estado.update { it.copy(checkout = StatusCheckout.FEITO, mensagemErroCheckout = null) }
+        } catch (erro: CancellationException) {
+            throw erro
+        } catch (erro: Exception) {
+            val codigo = (erro as? ErroDaApi)?.codigo
+            val atrasDoCheckin = codigo == CodigoErroAPI.CHECKIN_PENDENTE && checkinDestaContaNaFila()
+            if ((codigo == CodigoErroAPI.SEM_REDE || atrasDoCheckin) &&
+                guardarCheckoutNaFila(distanciaMetros, toque, pedirEnvio = atrasDoCheckin)
+            ) return
+            // Também a resposta que não é JSON: sem isto o botão ficaria preso em "Registrando…" (R2 da A-001).
+            _estado.update { it.copy(checkout = StatusCheckout.ERRO, mensagemErroCheckout = mensagemDeErroDoCheckout(erro)) }
         }
     }
 
