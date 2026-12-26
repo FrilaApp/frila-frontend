@@ -191,4 +191,29 @@ class TelaCadastroEstabelecimentoTest {
         rule.onNodeWithText(TextosCadastroEstabelecimento.CONCLUIDO).assertIsDisplayed()
         rule.onNodeWithText(TextosCadastroEstabelecimento.CADASTRAR).assertIsNotEnabled()
     }
+
+    @Test
+    fun enderecoForaDoDfMostraAvisoDeCoberturaComTextoDoIphoneEMantemBotaoHabilitado() {
+        montar(
+            EstadoCadastroEstabelecimento(
+                endereco = "Av. Goiás, 100, Goiânia - GO",
+                latitude = "-16.6869",
+                longitude = "-49.2648",
+                enderecoDoPonto = "Av. Goiás, 100, Goiânia - GO",
+                enderecoEscolhido = EnderecoEncontrado(
+                    texto = "Av. Goiás, 100, Goiânia - GO",
+                    latitude = -16.6869,
+                    longitude = -49.2648,
+                    regiaoAdministrativa = null,
+                    cidade = "Goiânia",
+                    area = "GO",
+                    codigoDoPais = "BR",
+                ),
+            ),
+        )
+
+        rule.onNodeWithText(TextosCadastroEstabelecimento.AVISO_FORA_DO_DF).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.REGIAO).assertDoesNotExist()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.CADASTRAR).assertIsEnabled()
+    }
 }
