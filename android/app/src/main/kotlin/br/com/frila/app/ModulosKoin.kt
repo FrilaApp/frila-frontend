@@ -864,12 +864,18 @@ internal fun moduloFeaturesCom(
      */
     viewModel {
         val perfil = get<ServicoPerfil>()
+        val buscador = getOrNull<Context>()?.let { BuscadorDeEnderecoDoSistema(it, GeocodificadorDfOffline::casarRegiaoAdministrativa) }
         PontoBaseViewModel(
             opcoes = GeocodificadorDfOffline.REGIOES_ADMINISTRATIVAS.map { OpcaoDePontoBase(it.nome, it.centroide) },
             carregarPerfil = perfil::obterMeuPerfilProfissional,
             carregarFuncoes = get<ServicoVagas>()::listarFuncoes,
             criarPerfil = perfil::criarPerfilProfissional,
             atualizarPerfil = perfil::atualizarPerfilProfissional,
+            buscarEnderecos = buscador?.takeIf { it.disponivel }?.let { b ->
+                { consulta ->
+                    b.buscar(consulta).map { OpcaoDePontoBase(it.texto, br.com.frila.core.dominio.modelo.Coordenada(it.latitude, it.longitude)) }
+                }
+            },
         )
     }
     /**

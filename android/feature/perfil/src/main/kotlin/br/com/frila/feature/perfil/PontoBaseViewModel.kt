@@ -39,6 +39,13 @@ data class EstadoPontoBase(
     val funcoesEscolhidas: Set<String> = emptySet(),
     /** O ponto base salvo ao abrir fica fora do DF (gravado por outro app, como o iOS, que aceita e avisa: decisão A6 da PO). */
     val pontoSalvoForaDoDF: Boolean = false,
+    /** Busca de endereço com sugestões (mesma base do cadastro de estabelecimento). */
+    val buscaEnderecoDisponivel: Boolean = false,
+    val consultaEndereco: String = "",
+    val buscandoEndereco: Boolean = false,
+    val sugestoesEndereco: List<OpcaoDePontoBase> = emptyList(),
+    val erroBuscaEndereco: String? = null,
+    val buscaEnderecoRealizada: Boolean = false,
 ) {
     /**
      * Aviso informativo, nunca bloqueante: o ponto que vale agora (o escolhido ou, sem escolha, o salvo) fica fora do DF.
@@ -64,11 +71,18 @@ class PontoBaseViewModel(
     private val criarPerfil: suspend (DadosDoPerfilProfissionalDto) -> PerfilProfissionalDto,
     private val atualizarPerfil: suspend (AlteracaoDoPerfilProfissionalDto) -> PerfilProfissionalDto,
     escopo: CoroutineScope? = null,
+    private val buscarEnderecos: (suspend (String) -> List<OpcaoDePontoBase>)? = null,
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+    private var buscaJob: Job? = null
 
-    private val _estado = MutableStateFlow(EstadoPontoBase(opcoes = opcoes))
+    private val _estado = MutableStateFlow(
+        EstadoPontoBase(
+            opcoes = opcoes,
+            buscaEnderecoDisponivel = buscarEnderecos != null,
+        ),
+    )
     val estado: StateFlow<EstadoPontoBase> = _estado.asStateFlow()
 
     fun carregar(): Job {
@@ -98,7 +112,57 @@ class PontoBaseViewModel(
         }
     }
 
-    fun escolher(opcao: OpcaoDePontoBase) = _estado.update { it.copy(escolhida = opcao, erro = null) }
+    fun escolher(opcao: OpcaoDePontoBase) = _estado.update {
+        it.copy(escolhida = opcao, erro = null, erroBuscaEndereco = null)
+    }
+
+    fun aoMudarConsultaEndereco(consulta: String) = _estado.update {
+        it.copy(consultaEndereco = consulta, erroBuscaEndereco = null, buscaEnderecoRealizada = false)
+    }
+
+    /** Busca sugestões de endereço usando o geocodificador injetado, cancelando busca anterior. */
+    fun buscarEndereco(): Job {
+        val buscador = buscarEnderecos ?: return escopoDeTrabalho.launch { }
+        val consulta = _estado.value.consultaEndereco.trim()
+        if (consulta.isEmpty()) {
+            buscaJob?.cancel()
+            _estado.update {
+                it.copy(buscandoEndereco = false, sugestoesEndereco = emptyList(), erroBuscaEndereco = null, buscaEnderecoRealizada = false)
+            }
+            return escopoDeTrabalho.launch { }
+        }
+        buscaJob?.cancel()
+        _estado.update { it.copy(buscandoEndereco = true, erroBuscaEndereco = null, buscaEnderecoRealizada = false) }
+        val novoJob = escopoDeTrabalho.launch {
+            try {
+                val encontradas = buscador(consulta)
+                _estado.update {
+                    it.copy(
+                        buscandoEndereco = false,
+                        sugestoesEndereco = encontradas,
+                        buscaEnderecoRealizada = true,
+                    )
+                }
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                _estado.update {
+                    it.copy(
+                        buscandoEndereco = false,
+                        sugestoesEndereco = emptyList(),
+                        erroBuscaEndereco = if ((erro as? ErroDaApi)?.codigo == CodigoErroAPI.SEM_REDE) {
+                            TextosPontoBase.ERRO_SEM_REDE
+                        } else {
+                            TextosPontoBase.ERRO_BUSCA_ENDERECO
+                        },
+                        buscaEnderecoRealizada = true,
+                    )
+                }
+            }
+        }
+        buscaJob = novoJob
+        return novoJob
+    }
 
     fun alternarFuncao(id: String) = _estado.update {
         it.copy(funcoesEscolhidas = if (id in it.funcoesEscolhidas) it.funcoesEscolhidas - id else it.funcoesEscolhidas + id, erro = null)
