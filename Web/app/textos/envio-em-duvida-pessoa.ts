@@ -11,4 +11,7 @@ export const duvidaNaConta = {
   conta: "Se você pediu para excluir a conta ou encerrar os acessos, entre de novo para conferir.",
   senha: "Saia e entre com a senha nova para conferir se ela foi gravada.",
   suporte: "Envie de novo por esta tela, sem sair nem recarregar: assim não abre dois chamados. Se você já saiu, pode enviar outra vez mesmo assim.",
+  vaga: "Atualize a tela e veja como ficou a sua candidatura, antes de tocar de novo.",
+  chamada: "Atualize a tela e veja como ficou esta chamada, antes de tocar de novo.",
+  turno: "Atualize a tela e veja o que já está registrado neste turno, antes de tocar de novo.",
 };

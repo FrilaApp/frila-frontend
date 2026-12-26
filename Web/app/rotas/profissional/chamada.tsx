@@ -6,6 +6,9 @@ import { exigirSessao } from "../../servidor/guarda";
 import { lerChamada, MOTIVOS_DA_RECUSA, type MotivoDaRecusa, responderChamada } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { enderecoNaTela } from "../../servidor/removido";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/chamada";
 
@@ -52,19 +55,20 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 
 export async function action({ context, params, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
   const formulario = await request.formData();
   const resposta = formulario.get("resposta");
   const motivo = String(formulario.get("motivo_recusa") ?? "");
   const escolhido = (MOTIVOS_DA_RECUSA as readonly string[]).includes(motivo) ? (motivo as MotivoDaRecusa) : null;
   const resultado =
     resposta === "aceitar" || resposta === "recusar"
-      ? await responderChamada(apiDoUsuario(sessao), params.chamadaId, resposta, escolhido)
+      ? await responderChamada(envio.api, params.chamadaId, resposta, escolhido)
       : ({ ok: false, motivo: "indisponivel" } as const);
   const chave = resultado.ok ? (resultado.aceita ? ("aceita" as const) : ("recusada" as const)) : resultado.motivo;
   if (chave === "sem_sessao") throw redirect("/entrar");
   // Chamada alheia ou inexistente: 404, como a leitura, para ninguém distinguir "existe e não é sua" de "não existe".
   if (chave === "nao_encontrada") return data({ resultado: chave }, { status: 404 });
-  return { resultado: chave };
+  return envio.comDuvida({ resultado: chave });
 }
 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
@@ -81,6 +85,7 @@ const AVISO_DO_ESTADO = {
 export default function DetalheDaChamada({ loaderData, actionData }: Route.ComponentProps) {
   const { estado, chamada } = loaderData;
   const enviando = useNavigation().state !== "idle";
+  const certa = semDuvida(actionData);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
@@ -96,12 +101,13 @@ export default function DetalheDaChamada({ loaderData, actionData }: Route.Compo
           <h1 className="font-titulo text-3xl font-bold">
             {chamada.funcao} · {chamada.valor}
           </h1>
-          {actionData?.resultado === "aceita" || actionData?.resultado === "recusada" ? (
+          <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.chamada} para="tela" />
+          {certa?.resultado === "aceita" || certa?.resultado === "recusada" ? (
             <p role="status" className="font-semibold">
-              {t.resultado[actionData.resultado]}
+              {t.resultado[certa.resultado]}
             </p>
-          ) : actionData ? (
-            <ErroGeral focar={actionData}>{t.resultado[actionData.resultado]}</ErroGeral>
+          ) : certa ? (
+            <ErroGeral focar={certa}>{t.resultado[certa.resultado]}</ErroGeral>
           ) : null}
           <dl className="rounded-cartao border border-borda bg-superficie p-4">
             <dt className="font-semibold">{tv.casa}</dt>

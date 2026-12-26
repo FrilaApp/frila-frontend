@@ -80,7 +80,7 @@ describe("A4: o Sair não diz que saiu com o aparelho ainda registrado", () => {
   it("remover_dispositivo falhou: o Sair falha (sessão e cookies ficam) e a pessoa tenta de novo", async () => {
     simulado.removerResponde = 503;
     const r = await resposta(sair({ request: pedidoDeSair(), context: contextoComSessao() } as never));
-    expect(r.headers.get("Location")).toMatch(/\/app\?sair=falhou$/);
+    expect(r.headers.get("Location")).toMatch(/\/app\/\?sair=falhou$/);
     expect(r.headers.getSetCookie()).toEqual([]);
     expect(simulado.encerrar).not.toHaveBeenCalled();
   });

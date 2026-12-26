@@ -10,12 +10,16 @@ import { exigirSessao } from "../../servidor/guarda";
 import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/chamadas";
 import { enviandoEste, preencher } from "./comum";
 
 const t = textos.contratanteChamadas;
 const instante = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -75,7 +79,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
 export async function action({ request, context }: Route.ActionArgs): Promise<{ falha: Exclude<FalhaNaChamada, "sem_sessao"> }> {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "");
   const casaId = String(formulario.get("casa") ?? "");
@@ -87,7 +92,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<{ 
         : ({ ok: false, motivo: "indisponivel" } as const);
   if (feito.ok) throw redirect(`/casa/chamadas?casa=${casaId}&${intencao === "cancelar" ? "cancelada" : "publicada"}=1`);
   if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return { falha: feito.motivo };
+  return envio.comDuvida({ falha: feito.motivo });
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";

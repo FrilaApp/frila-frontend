@@ -9,6 +9,9 @@ import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../s
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { aceitaCandidatura, lerVaga } from "../../servidor/profissional/vagas";
 import { enderecoNaTela, nomeNaTela, semMarca } from "../../servidor/removido";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
 
@@ -101,20 +104,21 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 /** Candidatar-se ou retirar. Sempre um envio; a regra (corrida, elegibilidade) é do servidor. */
 export async function action({ context, params, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   if (formulario.get("intencao") === "retirar") {
     const retirada = await retirarCandidatura(api, String(formulario.get("candidatura_id") ?? ""));
     const motivo = retirada.ok ? ("retirada" as const) : retirada.motivo;
     if (retirada.ok) registrarEvento(sessao, "candidatura_retirada", { vaga_id: params.vagaId });
     if (motivo === "sem_sessao") throw redirect("/entrar");
-    return { resultado: motivo };
+    return envio.comDuvida({ resultado: motivo });
   }
   const candidatura = await candidatar(api, params.vagaId);
   const resultado = candidatura.ok ? candidatura.estado : candidatura.motivo;
   if (candidatura.ok) registrarEvento(sessao, "candidatura_enviada", { vaga_id: params.vagaId });
   if (resultado === "sem_sessao") throw redirect("/entrar");
-  return { resultado };
+  return envio.comDuvida({ resultado });
 }
 
 /** As respostas que não são recusa: o resto aparece como erro. */
@@ -148,6 +152,7 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
   const turnoId = "turnoId" in loaderData ? loaderData.turnoId : null;
   const turnoCanceladoId = "turnoCanceladoId" in loaderData ? loaderData.turnoCanceladoId : null;
   const enviando = useNavigation().state !== "idle";
+  const certa = semDuvida(actionData);
   const pendente = candidatura?.estado === "pendente";
   // Pode se candidatar: a vaga aceita e não há candidatura de pé nem turno confirmado (retirada pode voltar, como diz o contrato).
   const podeCandidatar =
@@ -188,12 +193,13 @@ export default function DetalheDaVaga({ loaderData, actionData }: Route.Componen
               valor={`${vaga.modo === "urgencia" ? tv.urgencia : tv.selecao} · ${tv.posicoes.replace("{n}", String(vaga.posicoes))}`}
             />
           </dl>
-          {actionData && DEU_CERTO.has(actionData.resultado) ? (
+          <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.vaga} para="tela" />
+          {certa && DEU_CERTO.has(certa.resultado) ? (
             <p role="status" className="font-semibold">
-              {t.resultado[actionData.resultado]}
+              {t.resultado[certa.resultado]}
             </p>
-          ) : actionData ? (
-            <ErroGeral focar={actionData}>{t.resultado[actionData.resultado]}</ErroGeral>
+          ) : certa ? (
+            <ErroGeral focar={certa}>{t.resultado[certa.resultado]}</ErroGeral>
           ) : null}
           {turnoId ? (
             <>

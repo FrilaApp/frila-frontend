@@ -36,6 +36,24 @@ Object.assign(rotas, { root: { id: "root", path: "", module: { ...root, default:
 const manifesto = Object.fromEntries(Object.entries(rotas).map(([id, rota]) => [id, { id, parentId: rota.parentId, path: rota.path, module: `/app/${id}.js`, imports: [], css: [], hasLoader: Boolean(rota.module.loader), hasAction: Boolean(rota.module.action), hasErrorBoundary: Boolean(rota.module.ErrorBoundary) }]));
 const atender = createRequestHandler({ entry: { module: entry }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
 
+/** Os padrões de rota do Worker em produção, lidos do `wrangler.jsonc`. */
+const PADROES = (() => {
+  const fonte = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  const semComentarios = fonte.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, texto: string | undefined) => texto ?? "");
+  return (JSON.parse(semComentarios) as { env: { producao: { routes: { pattern: string }[] } } }).env.producao.routes.map(({ pattern }) => pattern);
+})();
+/** Como a Cloudflare casa: o endereço inteiro, com os parâmetros; `*` no fim vale qualquer resto. */
+const chegaAoWorker = (endereco: URL) => {
+  const inteiro = `${endereco.host}${endereco.pathname}${endereco.search}`;
+  return PADROES.some((padrao) => (padrao.endsWith("*") ? inteiro.startsWith(padrao.slice(0, -1)) : inteiro === padrao));
+};
+/** O pedido de dados que o React Router faz de um endereço. */
+const pedidoDeDados = (endereco: URL) => {
+  const dados = new URL(endereco);
+  dados.pathname += dados.pathname.endsWith("/") ? "_.data" : ".data";
+  return dados;
+};
+
 const enviar = (caminho: string, campos: Record<string, string> = {}) =>
   atender(new Request(`${ORIGEM}/app/${caminho}`, { method: "POST", headers: { Cookie: cookie, Origin: ORIGEM }, body: new URLSearchParams(campos) }));
 
@@ -44,18 +62,32 @@ describe.each([
   ["o aceite de uma versão velha dos termos", "aceitar-termos", { termos_versao: "0000-00-00" }, "termos=mudou"],
   ["o aceite dos termos que falha", "aceitar-termos", { termos_versao: VERSAO_DOS_TERMOS }, "termos=falhou"],
 ])("%s volta ao início", (_nome, caminho, campos, recado) => {
-  it("com JavaScript (pedido de dados): o navegador não recebe o `/app` para pôr de novo", async () => {
-    const corpo = await (await enviar(`${caminho}.data`, campos)).text();
-    expect(corpo).toContain(recado);
-    // Caminho que começa em "/" é relativo à base: o navegador põe o `/app` nele.
-    expect(corpo).not.toMatch(/"\/app[/?#]/);
+  it("com JavaScript (pedido de dados): o navegador carrega a página inteira, num endereço que chega ao Worker", async () => {
+    const resposta = await enviar(`${caminho}.data`, campos);
+    const corpo = await resposta.text();
+    expect(resposta.headers.get("X-Remix-Reload-Document")).toBe("true");
+    // Caminho que começa em "/" seria carregado como está, na raiz do site: o destino vai completo.
+    expect(corpo).not.toMatch(/"\/[^"]*=/);
+    const destino = new URL(/"(https:[^"]*)"/.exec(corpo)?.[1] ?? "about:blank");
+    expect(destino.href).toBe(`${ORIGEM}/app/?${recado}`);
+    expect(chegaAoWorker(destino)).toBe(true);
+    // Se a página pedir os dados de novo, esse pedido também chega.
+    expect(chegaAoWorker(pedidoDeDados(destino))).toBe(true);
+    expect(chegaAoWorker(new URL(`${ORIGEM}/app/${caminho}.data`))).toBe(true);
   });
 
   it("sem JavaScript: o endereço é o início, com o recado", async () => {
     const resposta = await enviar(caminho, campos);
     const destino = new URL(resposta.headers.get("Location") ?? "", ORIGEM);
-    expect([resposta.status, destino.pathname + destino.search]).toEqual([302, `/app?${recado}`]);
+    expect([resposta.status, destino.pathname + destino.search]).toEqual([302, `/app/?${recado}`]);
+    expect(chegaAoWorker(destino)).toBe(true);
   });
+});
+
+it("os três padrões de produção não casam com o início com parâmetro sem a barra", () => {
+  expect(PADROES).toEqual(["frilabr.com/app", "frilabr.com/app/*", "frilabr.com/app.data"]);
+  for (const endereco of ["/app?sair=falhou", "/app.data?sair=falhou", "/apps", "/"]) expect(chegaAoWorker(new URL(endereco, ORIGEM)), endereco).toBe(false);
+  for (const endereco of ["/app", "/app.data", "/app/", "/app/?sair=falhou", "/app/_.data?sair=falhou"]) expect(chegaAoWorker(new URL(endereco, ORIGEM)), endereco).toBe(true);
 });
 
 it("nenhum redirecionamento novo para o início com recado usa o caminho solto", () => {

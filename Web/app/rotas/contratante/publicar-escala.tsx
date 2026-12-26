@@ -31,6 +31,7 @@ import { lerValoresParaComparar } from "../../servidor/contratante/valores-para-
 import { apiDoUsuario, valorParaCompararLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { duvidaAoPublicar } from "../../textos/envio-em-duvida-publicar";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/publicar-escala";
 import { avisoDoValor, enviandoEste, preencher, textoDoCampoRecusado } from "./comum";
@@ -98,7 +99,8 @@ function errosDaTela(lidos: ErrosDaEscala): Erros {
 
 export async function action({ request, context }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   const valores = valoresDaEscala(formulario);
   const casaId = String(formulario.get("casa") ?? "");
@@ -163,7 +165,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
     case "conta_suspensa":
       return volta({ ...erros, geral: tv.erros.contaSuspensa });
     default:
-      return volta({ ...erros, geral: tv.erros.indisponivel });
+      return envio.comDuvida(volta({ ...erros, geral: tv.erros.indisponivel }));
   }
 }
 

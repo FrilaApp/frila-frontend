@@ -83,7 +83,7 @@ describe("Lince r3, Auth e saída concorrente",()=>{
    falhaUser=falha==="user";falhaLogout=falha==="logout";
    const saida=await sairCom(jar.cookie());
    // Decisão: sem a revogação confirmada, o sair não conclui: volta com o aviso e não apaga os cookies.
-   expect(saida.status).toBe(302);expect(saida.headers.get("Location")).toMatch(/\/app\?sair=falhou$/);
+   expect(saida.status).toBe(302);expect(saida.headers.get("Location")).toMatch(/\/app\/\?sair=falhou$/);
    expect(saida.headers.getSetCookie().filter(c=>c.includes("Max-Age=0"))).toEqual([]);
    jar.aplicar(saida.headers.getSetCookie());expect(jar.cookie()).not.toBe("");
    expect(ativas.has("A"),"a sessão segue viva no Auth: por isso o sair não pode dizer que saiu").toBe(true);

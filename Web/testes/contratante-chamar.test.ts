@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import BuscaDaCasa, { action } from "../app/rotas/contratante/busca";
 import { textos } from "../app/textos/pt-BR";
-import { argumentos, CASA, GARCOM, ok, recusa, redirecionamento } from "./contratante-apoio";
+import { argumentos, CASA, GARCOM, ok, recusa, redirecionamento, semResposta } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
@@ -104,7 +104,7 @@ describe("chamar da busca", () => {
     expect(api.POST.mock.lastCall?.[1].body).toMatchObject({ chave: CHAVE_MARIA, confirmo_recorrencia: true });
   });
 
-  it("traduz cada recusa; rede ou 5xx é envio incerto (a mesma chave conclui)", async () => {
+  it("traduz cada recusa; rede ou 5xx sem código é envio incerto (a mesma chave conclui)", async () => {
     const com = async (resposta: unknown) => {
       servidor(resposta);
       const retorno = await lista(action(argumentos("/casa/busca", formulario(`chamar:${MARIA}`))));
@@ -120,7 +120,12 @@ describe("chamar da busca", () => {
     // Antes: "Este profissional não está disponível para esta chamada", por causa de um telefone no nome.
     expect(await com(recusa(422, "campo_invalido", "responsavel_local"))).toEqual({ tipo: "falha", motivo: "responsavel" });
     expect(tc.erros.responsavel).toMatch(/telefone/);
-    expect(await com(recusa(503, "XX000"))).toEqual({ tipo: "falha", motivo: "incerto" });
+    expect(await com(semResposta(503))).toEqual({ tipo: "falha", motivo: "incerto" });
+    expect(await com(ok(null))).toEqual({ tipo: "falha", motivo: "incerto" });
+    // Resposta com código é recusa, mesmo desconhecido, e não diz que o profissional não está disponível.
+    expect(await com(recusa(503, "XX000"))).toEqual({ tipo: "falha", motivo: "recusada" });
+    expect(await com(recusa(422, "codigo_novo"))).toEqual({ tipo: "falha", motivo: "recusada" });
+    expect(tc.erros.recusada).toMatch(/não foi enviada/);
     expect(tc.erros.incerto).toContain("Chamar de novo");
     servidor(recusa(401));
     expect(await redirecionamento(action(argumentos("/casa/busca", formulario(`chamar:${MARIA}`))))).toBe("/entrar");

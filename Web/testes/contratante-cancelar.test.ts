@@ -4,7 +4,7 @@ import { action, loader } from "../app/rotas/contratante/vaga";
 import { podeCancelarVaga } from "../app/servidor/contratante/painel";
 import { chaveDaCopia } from "../app/servidor/contratante/vagas";
 import { textos } from "../app/textos/pt-BR";
-import { argumentos, CASA, CHAVE, ok, recusa, redirecionamento } from "./contratante-apoio";
+import { argumentos, CASA, CHAVE, ok, recusa, redirecionamento, semResposta } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ pararDeProcurarLigado: () => false, apiDoUsuario: () => api, profissionaisDaCasaLigado: () => false }));
@@ -150,8 +150,8 @@ describe("vaga da casa: a chave acompanha o horário enviado", () => {
   /** Envia e devolve a chave que chegou ao servidor. A página manda sempre a mesma: a que ela tinha antes de a rede cair. */
   async function chaveEnviada(mudanca: Partial<typeof horario> = {}, chave = CHAVE) {
     api.POST.mockClear();
-    api.POST.mockResolvedValue(recusa(500));
-    expect(await enviar({ intencao: "repetir", chave, ...horario, ...mudanca })).toEqual({ erro: ta.erros.indisponivel, onde: "repetir", chave });
+    api.POST.mockResolvedValue(semResposta());
+    expect(await enviar({ intencao: "repetir", chave, ...horario, ...mudanca })).toEqual({ erro: ta.erros.indisponivel, onde: "repetir", chave, duvida: true });
     return api.POST.mock.calls[0]?.[1].body.chave as string;
   }
 

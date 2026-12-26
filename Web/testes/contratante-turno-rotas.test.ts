@@ -283,7 +283,7 @@ describe("cancelar só este profissional", () => {
     [409, { code: "posicao_nao_cancelavel" }, { cancelamento: "nao_cancelavel" }],
     [403, {}, { cancelamento: "sem_permissao" }],
     [404, {}, { cancelamento: "nao_encontrada" }],
-    [500, {}, { cancelamento: "indisponivel" }],
+    [500, {}, { cancelamento: "indisponivel", duvida: true }],
   ])("recusa %i do servidor vira a frase certa", async (status, corpo, esperado) => {
     api.POST.mockResolvedValue(resposta(status, corpo));
     expect(await cancelar("Mudou a escala")).toEqual(esperado);

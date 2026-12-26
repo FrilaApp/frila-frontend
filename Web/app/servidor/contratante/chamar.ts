@@ -6,6 +6,7 @@
  * Cada profissional da lista tem a sua `chave`: reenviar (rede que caiu, aviso de recorrência) não cria outra chamada.
  */
 import type { Api } from "../api";
+import { semConclusao } from "../sem-resposta";
 import type { CadastroDaCasa } from "./casa";
 import { ehUuid, horarioEmUtc, valorEmCentavos } from "./publicar-vaga";
 
@@ -83,7 +84,9 @@ export type FalhaDaChamada =
   | "horario"
   | "valor"
   | "sem_sessao"
-  /** Rede, prazo ou 5xx: a chamada pode ter sido criada. Só a mesma chave descobre (reenvio idempotente). */
+  /** Recusa que a tela não conhece, ou pedido que nem saiu: a chamada não foi criada. */
+  | "recusada"
+  /** Rede, prazo, 5xx sem código ou resposta vazia: a chamada pode ter sido criada. Só a mesma chave descobre. */
   | "incerto";
 
 export type ResultadoDaChamada = { ok: true } | { ok: false; motivo: "trabalho_ja_aberto"; vagaId: string } | { ok: false; motivo: FalhaDaChamada };
@@ -91,7 +94,7 @@ export type ResultadoDaChamada = { ok: true } | { ok: false; motivo: "trabalho_j
 type Corpo = ReturnType<typeof pedidoDoTrabalho> | ReturnType<typeof pedidoPelaVaga>;
 
 export async function chamarProfissional(api: Api | null, corpo: Corpo): Promise<ResultadoDaChamada> {
-  if (!api) return { ok: false, motivo: "incerto" };
+  if (!api) return { ok: false, motivo: "recusada" };
   try {
     const { data, error, response } = await api.POST("/rpc/chamar_profissional", { body: corpo as never, signal: prazo() });
     if (data) return { ok: true };
@@ -120,7 +123,7 @@ export async function chamarProfissional(api: Api | null, corpo: Corpo): Promise
       }
       if (codigo === "horario_invalido") return { ok: false, motivo: "horario" };
     }
-    return { ok: false, motivo: response.status >= 500 ? "incerto" : "indisponivel_para_chamada" };
+    return { ok: false, motivo: semConclusao(response, data, error) ? "incerto" : "recusada" };
   } catch {
     return { ok: false, motivo: "incerto" };
   }

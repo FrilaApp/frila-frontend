@@ -177,6 +177,6 @@ describe("rota por-que-recebo-vagas", () => {
     api.POST.mockResolvedValue({ error: { code: "contestacao_ja_aberta" }, response: new Response(null, { status: 409 }) });
     expect(await enviar(argumentos({ relato: "relato com tamanho bom" }))).toEqual({ resultado: "ja_aberta" });
     api.POST.mockResolvedValue({ response: new Response(null, { status: 500 }) });
-    expect(await enviar(argumentos({ relato: "relato com tamanho bom" }))).toEqual({ resultado: "indisponivel" });
+    expect(await enviar(argumentos({ relato: "relato com tamanho bom" }))).toEqual({ resultado: "indisponivel", duvida: true });
   });
 });

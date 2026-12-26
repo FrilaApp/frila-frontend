@@ -6,12 +6,16 @@ import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type FalhaNaEquipe, lerEquipe, mudarEquipe } from "../../servidor/contratante/equipe";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/equipe";
 import { enviandoEste, preencher } from "./comum";
 
 const t = textos.contratanteEquipe;
+
+/** O aviso de sucesso vem do endereço: o envio que cai depois dele abre a dúvida e o tira (ver `pwa/sem-internet.tsx`). */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -44,15 +48,16 @@ export async function loader({ request, context }: Route.LoaderArgs) {
  */
 export async function action({ request, context }: Route.ActionArgs): Promise<{ falha: Exclude<FalhaNaEquipe, "sem_sessao"> }> {
   const sessao = exigirSessao(context);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "");
   const casaId = String(formulario.get("casa") ?? "");
   const profissionalId = String(formulario.get("profissional_id") ?? "");
   if (intencao !== "incluir" && intencao !== "remover") return { falha: "indisponivel" };
-  const feito = await mudarEquipe(apiDoUsuario(sessao), intencao, casaId, profissionalId);
+  const feito = await mudarEquipe(envio.api, intencao, casaId, profissionalId);
   if (feito.ok) throw redirect(`/casa/equipe?casa=${casaId}&${intencao === "incluir" ? "incluido" : "removido"}=1`);
   if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return { falha: feito.motivo };
+  return envio.comDuvida({ falha: feito.motivo });
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
