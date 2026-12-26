@@ -1,6 +1,7 @@
 package br.com.frila.app
 
-import kotlinx.coroutines.runBlocking
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import br.com.frila.feature.vagas.feed.FeedVagasViewModel
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.dominio.modelo.BloqueiosDaSessao
@@ -21,11 +22,18 @@ import io.ktor.http.headersOf
 import io.mockk.mockk
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -35,6 +43,7 @@ import org.junit.jupiter.api.Test
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.parameter.parametersOf
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.koin.test.KoinTest
 import org.koin.test.get
@@ -52,6 +61,7 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
     private val caminhos = CopyOnWriteArrayList<String>()
+    private val viewModels = mutableListOf<ViewModel>()
     private var servidorRecusa = false
     private var listaNoServidor = true
 
@@ -107,28 +117,36 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
 
     @AfterEach
     fun depois() {
+        encerrarEscoposDoTeste()
         encerrarOsClientesDoTeste()
         stopKoin()
         Dispatchers.resetMain()
     }
 
-    private fun esperar(condicao: () -> Boolean) {
-        val limite = System.currentTimeMillis() + 5_000
-        while (!condicao() && System.currentTimeMillis() < limite) Thread.sleep(20)
+    private fun <T : ViewModel> registrar(vm: T): T = vm.also { viewModels += it }
+
+    /**
+     * Cancela e aguarda todas as corrotinas dos ViewModels e do escopo da sessão antes de `Dispatchers.resetMain()`,
+     * evitando que um retorno tardio do Ktor acesse `Dispatchers.Main` sem dispatcher e contamine o próximo `runTest`.
+     */
+    private fun encerrarEscoposDoTeste() = runBlocking {
+        viewModels.forEach { vm -> vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin() }
+        viewModels.clear()
+        getKoin().getOrNull<CoroutineScope>(named(ESCOPO_DA_SESSAO))
+            ?.coroutineContext?.get(Job)?.cancelAndJoin()
     }
 
-    private fun avulso() = get<BloqueioDeAlvoViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, casa) }
+    private fun avulso() = registrar(get<BloqueioDeAlvoViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, casa) })
 
     private fun sessaoDe(pessoa: String): Sessao {
         val corpo = Base64.getUrlEncoder().withoutPadding().encodeToString("{\"sub\":\"$pessoa\"}".toByteArray())
         return Sessao("cabecalho.$corpo.assinatura-sintetica", "renovacao-teste", "bearer", 60, null)
     }
 
-    private fun bloquearPeloAvulso() {
+    private fun bloquearPeloAvulso() = runBlocking {
         val vm = avulso()
         vm.abrirDialogo()
-        vm.confirmar()
-        esperar { vm.estado.value.bloqueado }
+        vm.confirmar().join()
     }
 
     @Test
@@ -142,26 +160,25 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
     }
 
     @Test
-    fun `o feed do grafo esconde a vaga da casa bloqueada pelo bloqueio avulso, sem recarregar`() {
-        val feed = get<FeedVagasViewModel>()
-        runBlocking { feed.carregar().join() }
+    fun `o feed do grafo esconde a vaga da casa bloqueada pelo bloqueio avulso, sem recarregar`() = runBlocking {
+        val feed = registrar(get<FeedVagasViewModel>())
+        feed.carregar().join()
         assertEquals(listOf("v-1"), feed.estado.value.vagas.map { it.id })
 
         bloquearPeloAvulso()
 
-        esperar { feed.estado.value.vagas.isEmpty() }
+        withTimeout(5_000) { feed.estado.first { it.vagas.isEmpty() } }
         assertTrue(feed.estado.value.vagas.isEmpty(), "a vaga da casa bloqueada nao pode seguir no feed")
     }
 
     @Test
-    fun `se o servidor recusa o bloqueio, nada e registrado e a tela nova nao nasce bloqueada`() {
+    fun `se o servidor recusa o bloqueio, nada e registrado e a tela nova nao nasce bloqueada`() = runBlocking {
         servidorRecusa = true
         val sessao = get<BloqueiosDaSessao>()
         val vm = avulso()
 
         vm.abrirDialogo()
-        vm.confirmar()
-        esperar { vm.estado.value.erro != null }
+        vm.confirmar().join()
 
         assertTrue(vm.estado.value.erro != null, "esperava o erro do bloqueio")
         assertFalse(vm.estado.value.bloqueado)
@@ -170,40 +187,62 @@ class KoinGrafoBloqueiosDaSessaoTest : KoinTest {
     }
 
     @Test
-    fun `bloquear pela denuncia tambem registra o alvo na sessao`() {
+    fun `bloquear pela denuncia tambem registra o alvo na sessao`() = runBlocking {
         val sessao = get<BloqueiosDaSessao>()
-        val vm = get<DenunciaViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, casa, null, null, null) }
+        val vm = registrar(get<DenunciaViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, casa, null, null, null) })
 
         vm.abrirDialogoBloqueio()
-        vm.confirmarBloqueio()
-        esperar { vm.estado.value.bloqueado }
+        vm.confirmarBloqueio().join()
 
         assertTrue(sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa))
-        assertTrue(get<DenunciaViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, casa, null, null, null) }.estado.value.bloqueado)
+        assertTrue(registrar(get<DenunciaViewModel> { parametersOf(TipoDeAlvo.ESTABELECIMENTO, casa, null, null, null) }).estado.value.bloqueado)
     }
 
     @Test
-    fun `desbloquear pela lista remove o alvo da sessao, e se o servidor recusa ele continua bloqueado`() {
+    fun `desbloquear pela lista remove o alvo da sessao, e se o servidor recusa ele continua bloqueado`() = runBlocking {
         val sessao = get<BloqueiosDaSessao>()
         bloquearPeloAvulso()
-        val lista = get<BloqueiosViewModel>()
-        lista.carregar()
-        esperar { lista.estado.value.estado is EstadoBloqueios.Conteudo }
+        val lista = registrar(get<BloqueiosViewModel>())
+        lista.carregar().join()
         val item = (lista.estado.value.estado as EstadoBloqueios.Conteudo).itens.single()
 
         servidorRecusa = true
-        lista.desbloquear(item)
-        esperar { lista.estado.value.mensagemErro != null }
+        lista.desbloquear(item).join()
+        assertTrue(lista.estado.value.mensagemErro != null)
         assertTrue(sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa), "a falha do desbloqueio nao pode soltar o bloqueado")
 
         servidorRecusa = false
-        lista.desbloquear(item)
-        esperar { !sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa) && lista.estado.value.desbloqueadoRecente != null }
+        lista.desbloquear(item).join()
         assertFalse(sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa))
+        assertTrue(lista.estado.value.desbloqueadoRecente != null)
 
-        lista.bloquearDeNovo()
-        esperar { sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa) }
+        lista.bloquearDeNovo().join()
         assertTrue(sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa))
+    }
+
+    @Test
+    fun `teardown encerra corrotinas dos ViewModels antes de resetMain sem vazar excecao para runTest seguinte`() {
+        val sessao = get<BloqueiosDaSessao>()
+        val feed = registrar(get<FeedVagasViewModel>())
+        runBlocking { feed.carregar().join() }
+        bloquearPeloAvulso()
+        val lista = registrar(get<BloqueiosViewModel>())
+        runBlocking {
+            lista.carregar().join()
+            val item = (lista.estado.value.estado as EstadoBloqueios.Conteudo).itens.single()
+            lista.desbloquear(item).join()
+            lista.bloquearDeNovo().join()
+        }
+        assertTrue(sessao.contem(TipoDeAlvo.ESTABELECIMENTO, casa))
+
+        encerrarEscoposDoTeste()
+        assertFalse(feed.viewModelScope.coroutineContext[Job]!!.isActive)
+        assertFalse(lista.viewModelScope.coroutineContext[Job]!!.isActive)
+        Dispatchers.resetMain()
+
+        // Deve entrar em runTest sem UncaughtExceptionsBeforeTest (nenhuma corrotina acessa Main após resetMain).
+        runTest { assertTrue(true) }
+        Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
     @Test
