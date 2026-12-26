@@ -609,4 +609,38 @@ class TelaTurnoDoContratanteTest {
 
     @Test
     fun `posicao cancelada depois do fim nao oferece a avaliacao`() = verificarCancelada(fimDoTurno.plusSeconds(60))
+
+    // ---- mLr9rcAE (F7): link Ver perfil público do profissional confirmado ----
+
+    @Test
+    fun `profissional confirmado mostra link Ver perfil publico e dispara aoVerPerfil com o id dele (mLr9rcAE)`() {
+        val abertos = mutableListOf<String>()
+        rule.setContent {
+            FrilaTheme {
+                ConteudoTurnoDoContratante(
+                    estado = verificadoComRelogio { fimDoTurno },
+                    acoes = AcoesTurnoDoContratante(aoVerPerfil = { abertos += it }),
+                )
+            }
+        }
+
+        rule.onNodeWithTag("perfil-publico-turno-t1").performClick()
+
+        assertEquals(listOf("p1"), abertos)
+    }
+
+    @Test
+    fun `profissional bloqueado esconde o link Ver perfil publico (mLr9rcAE)`() {
+        rule.setContent {
+            FrilaTheme {
+                ConteudoTurnoDoContratante(
+                    estado = verificadoComRelogio { fimDoTurno },
+                    acoes = AcoesTurnoDoContratante(aoVerPerfil = {}),
+                    profissionalBloqueado = true,
+                )
+            }
+        }
+
+        assertEquals(0, rule.onAllNodesWithTag("perfil-publico-turno-t1").fetchSemanticsNodes().size)
+    }
 }
