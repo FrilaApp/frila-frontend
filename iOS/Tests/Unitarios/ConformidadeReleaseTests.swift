@@ -67,11 +67,11 @@ struct ConformidadeReleaseTests {
         }
     }
 
-    @Test("Login social em Release: só a Beta liga; Shared, Prod e project.yml não ligam")
-    func loginSocialSoNaBeta() throws {
+    @Test("Login social em Release: Beta e Prod ligam; Shared e project.yml não ligam")
+    func loginSocialNaBetaENoProd() throws {
         let chave = "FRILA_LOGIN_SOCIAL_RELEASE"
         #expect(try Self.valores(de: chave, em: "Configurations/Shared.xcconfig") == ["NO"])
-        #expect(try Self.valores(de: chave, em: "Configurations/Prod.xcconfig") == ["NO"], "A loja não pode ligar o login social sem decisão de sócio")
+        #expect(try Self.valores(de: chave, em: "Configurations/Prod.xcconfig") == ["YES"])
         #expect(try Self.valores(de: chave, em: "Configurations/Beta.xcconfig") == ["YES"])
 
         // Um ajuste no project.yml venceria o xcconfig sem aparecer nas linhas acima.
@@ -79,8 +79,8 @@ struct ConformidadeReleaseTests {
         #expect(!projeto.contains(chave))
     }
 
-    @Test("Beta e Prod têm clientes Google distintos e a entrada social continua desligada em Prod")
-    func clientesGoogleDistintosComLoginDesligadoEmProd() throws {
+    @Test("Beta e Prod têm clientes Google distintos e a entrada social está ligada em Prod")
+    func clientesGoogleDistintosEmBetaEProd() throws {
         let chave = "FRILA_GOOGLE_CLIENT_ID_IOS"
         #expect(try Self.valores(de: chave, em: "Configurations/Shared.xcconfig") == [""])
         let beta = try Self.valores(de: chave, em: "Configurations/Beta.xcconfig")
@@ -92,11 +92,11 @@ struct ConformidadeReleaseTests {
 
         let chaveSocial = "FRILA_LOGIN_SOCIAL_RELEASE"
         let valores = try Self.valores(de: chaveSocial, em: "Configurations/Prod.xcconfig")
-        #expect(valores == ["NO"])
+        #expect(valores == ["YES"])
         let info = [chave: id, chaveSocial: try #require(valores.first)]
         let cliente = try #require(SupabaseApiCliente.clienteGoogleDireto(infoDictionary: info))
         #expect(cliente.id == id)
-        #expect(!SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: info))
+        #expect(SupabaseApiCliente.suportaLoginSocialEmRelease(infoDictionary: info))
 
         let projeto = try String(contentsOf: Self.raiz.appending(path: "project.yml"), encoding: .utf8)
         #expect(!projeto.contains(chave))
