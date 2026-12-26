@@ -41,9 +41,12 @@ extension View {
         }
     }
 
-    /// Na rolagem: traz a linha escrita à vista, ao escrever no fim do texto e ao abrir o teclado num campo vazio.
-    func frilaSegueAEscrita(_ rolagem: ScrollViewProxy, escrevendo: Bool, texto: String, alvo: some Hashable) -> some View {
-        modifier(SegueAEscrita(rolagem: rolagem, escrevendo: escrevendo, texto: texto, alvo: alvo))
+    /// Na rolagem: traz a linha escrita à vista, ao escrever no fim do texto e ao abrir o teclado com o cursor no fim.
+    /// `cursorSempreNoFim` é para o campo que só escreve no fim, como o de valor; nos outros, só o campo vazio garante.
+    func frilaSegueAEscrita(_ rolagem: ScrollViewProxy, escrevendo: Bool, texto: String, alvo: some Hashable,
+                            cursorSempreNoFim: Bool = false) -> some View {
+        modifier(SegueAEscrita(rolagem: rolagem, escrevendo: escrevendo, texto: texto, alvo: alvo,
+                               cursorSempreNoFim: cursorSempreNoFim))
     }
 }
 
@@ -52,7 +55,8 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
     let escrevendo: Bool
     let texto: String
     let alvo: Alvo
-    /// Só em campo vazio, onde o cursor está no fim com certeza: num texto longo a pessoa toca no meio, e puxar para o fim
+    let cursorSempreNoFim: Bool
+    /// Só com o cursor no fim com certeza: num texto longo a pessoa toca no meio, e puxar para o fim
     /// (na hora ou na tecla seguinte) tira de vista o que ela escreve. Uma vez por foco, e só até a primeira tecla: o
     /// aviso de teclado aberto se repete em arrasto e pode chegar atrasado.
     @State private var ajustarAoAbrirOTeclado = false
@@ -65,7 +69,7 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
                 ajustarAoAbrirOTeclado = false
                 mostrar()
             }
-            .onChange(of: escrevendo) { ajustarAoAbrirOTeclado = escrevendo && texto.isEmpty }
+            .onChange(of: escrevendo) { ajustarAoAbrirOTeclado = escrevendo && (cursorSempreNoFim || texto.isEmpty) }
             .onChange(of: EscritaNaFolha(escrevendo: escrevendo, campo: alvo, texto: texto)) { antes, depois in
                 if EscritaNaFolha.digitou(de: antes, para: depois) { ajustarAoAbrirOTeclado = false }
                 if EscritaNaFolha.digitouNoFim(de: antes, para: depois) { mostrar() }

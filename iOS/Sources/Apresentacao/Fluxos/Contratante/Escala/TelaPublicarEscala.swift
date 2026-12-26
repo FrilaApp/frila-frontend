@@ -102,7 +102,7 @@ public struct TelaPublicarEscala: View {
             // O botão preso não conta para o sistema no iOS 27: digitando o valor, a folha segue o campo.
             .frilaSegueAEscrita(leitor, escrevendo: !valoresEmEdicao.isEmpty,
                                 texto: modelo.vagas.first { valoresEmEdicao.contains($0.id) }?.valorTexto ?? "",
-                                alvo: "valor-\(valoresEmEdicao.first?.uuidString ?? "")")
+                                alvo: "valor-\(valoresEmEdicao.first?.uuidString ?? "")", cursorSempreNoFim: true)
             // Cada tentativa que termina com mensagem (mesmo repetida): rola até ela e leva o foco de acessibilidade para ela.
             .onChange(of: modelo.avisosDaAcao) {
                 foco = nil
