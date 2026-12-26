@@ -3,7 +3,8 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
-import { identidadeDaEscala, incertasDoFormulario } from "../../identidade-do-envio";
+import { identidadeDaEscala } from "../../identidade-da-escala";
+import { incertasDoFormulario } from "../../identidade-do-envio";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";

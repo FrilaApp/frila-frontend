@@ -5,7 +5,9 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { identidadeDaEscala, identidadeDaVaga, identidadeDoSuporte } from "../app/identidade-do-envio";
+import { identidadeDaEscala } from "../app/identidade-da-escala";
+import { identidadeDaVaga } from "../app/identidade-da-vaga";
+import { identidadeDoSuporte } from "../app/identidade-do-envio";
 import * as telaDaEscala from "../app/rotas/contratante/publicar-escala";
 import * as telaDaVaga from "../app/rotas/contratante/publicar-vaga";
 import * as suporte from "../app/rotas/suporte";
