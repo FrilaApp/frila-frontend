@@ -19,7 +19,7 @@ import type { Route } from "./+types/suporte";
 const t = textos.suporte;
 
 /** O primeiro envio que cai também deixa dúvida: o pedido pode ter chegado. */
-export const handle = { duvidaSemResposta: true };
+export const handle = { duvidaSemResposta: true, camposDaQueda: ["categoria"] };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

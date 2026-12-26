@@ -7,7 +7,7 @@ import type { Route } from "./+types/bloqueados";
 const t = textos.contratanteModeracao;
 
 /** Grava: já no primeiro envio que cai, a tela diz o que ficou sem confirmação. */
-export const handle = { duvidaSemResposta: true };
+export const handle = { duvidaSemResposta: true, camposDaQueda: ["alvo"] };
 
 export function meta() {
   return [{ title: t.tituloDosBloqueados }, { name: "robots", content: "noindex" }];

@@ -3,7 +3,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
-import { identidadeDaEscala } from "../../identidade-da-escala";
+import { campoDaEscala, identidadeDaEscala } from "../../identidade-da-escala";
 import { incertasDoFormulario } from "../../identidade-do-envio";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
@@ -50,7 +50,7 @@ type Retorno =
   | { publicada?: undefined; erros: Erros; valores: ValoresDaEscala; chave: string; versao: string; incertas?: string[] };
 
 /** O primeiro envio que cai também deixa dúvida, mas só o que publica: "adicionar" e "remover" não gravam. */
-export const handle = { duvidaSemResposta: (envio: FormData | undefined) => (envio?.get("intencao") ?? "publicar") === "publicar" };
+export const handle = { duvidaSemResposta: (envio: FormData | undefined) => (envio?.get("intencao") ?? "publicar") === "publicar", camposDaQueda: campoDaEscala };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

@@ -21,7 +21,7 @@ import { duvidaAoPublicar } from "../app/textos/envio-em-duvida-publicar";
 import { profissionalCadastro } from "../app/textos/profissional-cadastro";
 import { contratanteCadastro } from "../app/textos/contratante-cadastro";
 import { textos } from "../app/textos/pt-BR";
-import { criarJanela, No } from "./dom-minimo";
+import { criarJanela, FormDoDom, No } from "./dom-minimo";
 
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
@@ -74,13 +74,15 @@ async function recusaEQueda(Tela: unknown, handle: unknown, loaderData: unknown,
   function ComResposta() {
     return createElement(Tela as ComponentType<Record<string, unknown>>, { loaderData, actionData: useActionData() });
   }
+  // Com `espera`, a ação fica presa até o teste soltar, sem relógio: a tela desenha o envio no ar.
+  let presa: Promise<void> | undefined;
   const roteador = createMemoryRouter([
     {
       path: "/",
       middleware: [segurarQuedaDaRede as never],
       errorElement: createElement("p", null, "A TELA CAIU"),
       element: createElement(Fragment, null, createElement(AvisoSemInternet), createElement(Outlet)),
-      children: [{ index: true, handle, loader: () => null, action: espera ? async () => (await new Promise((seguir) => setTimeout(seguir, 5)), enviar()) : () => enviar(), element: createElement(ComResposta) }],
+      children: [{ index: true, handle, loader: () => null, action: async () => (await presa, enviar()), element: createElement(ComResposta) }],
     },
   ]);
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
@@ -97,10 +99,13 @@ async function recusaEQueda(Tela: unknown, handle: unknown, loaderData: unknown,
       return;
     }
     let fim: Promise<unknown> = Promise.resolve();
+    let soltar = () => {};
+    presa = new Promise<void>((ok) => (soltar = ok));
     await act(async () => {
       fim = roteador.navigate("/?index", { formMethod: "post", formData: new FormData() });
     });
     await act(async () => {
+      soltar();
       await fim;
       await vi.waitFor(() => expect(roteador.state.navigation.state).toBe("idle"));
     });
@@ -155,6 +160,8 @@ describe("recusa, correção e queda: a recusa não se repete, e nada some nem c
     const recusa = { erros: { valor: tv.erros.valor }, valores: valoresDaVaga, chave: "chave-1" };
     const loaderData = { casa: { id: "c1", nome: "Bar Sintético", endereco: "Rua 1", regiao: "Plano Piloto" }, grupos: [{ categoria: "Salão", funcoes: [{ id: "f1", nome: "Garçom" }] }], funcoesIndisponiveis: false, chave: "chave-0", paraComparar: null, dataMinima: "2027-01-01", dataMaxima: "2027-03-01" };
     const tela = await recusaEQueda(PublicarVaga, (publicarVaga as { handle?: unknown }).handle, loaderData, recusa);
+    // A queda na hora também fica registrada, e a tela passa a comparar o formulário com o que caiu.
+    vi.stubGlobal("FormData", FormDoDom);
     await tela.mandar();
     const antes = tela.campo("valor");
     antes.value = "150";

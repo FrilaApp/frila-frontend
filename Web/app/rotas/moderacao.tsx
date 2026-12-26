@@ -268,6 +268,9 @@ function textoDaDenunciaEnviada(t: TextosDaModeracao, protocolo: string, prazoRe
     : t.denunciaEnviada.replace("{protocolo}", protocolo);
 }
 
+/** O que a tela de denúncia lê do envio que caiu. */
+export const CAMPOS_DA_DENUNCIA: readonly string[] = ["intencao", "bloquear", "motivo", "relato", "chave"];
+
 type Escrito = { motivo: string; relato: string };
 /** O que o servidor grava de uma denúncia: com o mesmo, é a mesma denúncia. */
 const conteudo = (alvo: string, turno: string, { motivo, relato }: Escrito) => JSON.stringify([alvo, turno, motivo, relato.replace(/\r\n?/g, "\n").trim()]);
