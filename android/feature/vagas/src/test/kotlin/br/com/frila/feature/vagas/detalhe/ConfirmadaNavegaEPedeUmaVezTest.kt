@@ -181,7 +181,7 @@ class ConfirmadaNavegaEPedeUmaVezTest {
     }
 
     @Test
-    fun `com troca de tela para Turno confirmado ao navegar, dialogo abre na frente antes da confirmacao (D84)`() {
+    fun `com troca de tela para Turno confirmado ao navegar, dialogo abre na frente antes da confirmacao`() {
         runBlocking {
             val viewModel = criarViewModel()
             var vagaConfirmada by mutableStateOf<VagaAbertaDto?>(null)

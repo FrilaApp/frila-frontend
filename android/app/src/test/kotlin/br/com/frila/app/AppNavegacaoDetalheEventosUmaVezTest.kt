@@ -230,6 +230,13 @@ class AppNavegacaoDetalheEventosUmaVezTest {
         rule.onNodeWithText(BOTAO_CANDIDATAR).performClick()
     }
 
+    private fun dispensarNotificacaoAntesDeConfirmadaSeVisivel(rotaDestino: String) {
+        if (rotaDestino != Rotas.TURNO_CONFIRMADO) return
+        // Em turno confirmado, o pedido de notificação abre na frente antes da troca de tela.
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(BOTAO_AGORA_NAO).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(BOTAO_AGORA_NAO).performClick()
+    }
+
     private fun esperarDestinoUnicoAcimaDoDetalhe(rotaDestino: String) {
         rule.waitUntil(5_000) { nav().currentDestination?.route == rotaDestino }
         rule.waitForIdle()
@@ -262,6 +269,7 @@ class AppNavegacaoDetalheEventosUmaVezTest {
         ActivityScenario.launch(ActivityDetalheEventosDeTeste::class.java).use {
             abrirDetalhe(aPartirDoFeed)
             candidatar()
+            dispensarNotificacaoAntesDeConfirmadaSeVisivel(rotaDestino)
             esperarDestinoUnicoAcimaDoDetalhe(rotaDestino)
             voltarAoDetalheSemReempilhar(rotaDestino)
             verificacaoExtraNoDetalhe?.invoke()
@@ -293,6 +301,7 @@ class AppNavegacaoDetalheEventosUmaVezTest {
         ActivityScenario.launch(ActivityDetalheEventosDeTeste::class.java).use { scenario ->
             abrirDetalhe(aPartirDoFeed)
             candidatar()
+            dispensarNotificacaoAntesDeConfirmadaSeVisivel(rotaDestino)
             esperarDestinoUnicoAcimaDoDetalhe(rotaDestino)
 
             scenario.recreate()
@@ -471,6 +480,7 @@ class AppNavegacaoDetalheEventosUmaVezTest {
         try {
             abrirDetalhe(aPartirDoFeed)
             candidatar()
+            dispensarNotificacaoAntesDeConfirmadaSeVisivel(rotaDestino)
             esperarDestinoUnicoAcimaDoDetalhe(rotaDestino)
             controller1.saveInstanceState(estadoSalvo)
         } finally {
@@ -641,6 +651,7 @@ class AppNavegacaoDetalheEventosUmaVezTest {
     private companion object {
         const val VAGA_ID = "vaga-9"
         const val BOTAO_CANDIDATAR = "Candidatar-se"
+        const val BOTAO_AGORA_NAO = "Agora não"
         const val CORPO_CONFIRMADA =
             """{"estado":"confirmada","candidatura_id":"c1","posicao_id":"p1","turno_id":"t1","contato":null}"""
         const val ERRO_CONFLITO =

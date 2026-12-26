@@ -161,11 +161,12 @@ class AppNavegacaoRetirarVagaEncerradaTest {
     }
 
     private fun candidatarNaVaga(nomeEstabelecimento: String) {
+        // VAGA_ENCERRADA e VAGA_ABERTA estão em modo "urgencia", cujo botão principal é "Aceitar turno".
         rule.onNodeWithText(nomeEstabelecimento, substring = true).performClick()
         rule.waitUntil(5_000) {
-            rule.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Candidatar-se").performClick()
+        rule.onNodeWithText("Aceitar turno").performClick()
     }
 
     @Test

@@ -162,7 +162,7 @@ fun TelaDetalheVaga(
         estado.ehFuncaoIncompativel,
     ) {
         if (estado.navegarParaConfirmada && viewModel.consumirNavegacaoParaConfirmada()) {
-            // Mostra o pedido de notificação na frente antes de sair da tela (D84): navegar antes escondia ou fechava o diálogo atrás de Turno confirmado.
+            // Mostra o pedido de notificação na frente antes de sair da tela: navegar antes escondia ou fechava o diálogo atrás de Turno confirmado.
             if (!jaPediuNaSessao() && !verificarPermissaoNotificacao(contexto)) {
                 marcarPediuNaSessao()
                 aguardandoPermissaoParaConfirmada = true

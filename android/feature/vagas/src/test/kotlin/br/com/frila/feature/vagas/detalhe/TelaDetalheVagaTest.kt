@@ -154,7 +154,7 @@ class TelaDetalheVagaTest {
         compose.onNodeWithText("Transporte: Não").assertExists()
         compose.onNodeWithText("Material: Não precisa levar").assertExists()
 
-        // Botão de aceitação imediata na urgência (D24)
+        // Botão de aceitação imediata na urgência
         compose.onNodeWithText("Aceitar turno").assertExists().assertIsEnabled().assertHasClickAction()
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
