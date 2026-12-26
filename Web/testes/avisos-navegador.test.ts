@@ -7,7 +7,7 @@ import { createMemoryRouter, Outlet, RouterContextProvider, RouterProvider, useL
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao, contextoDoAuth } from "../app/contexto";
-import { ligar, limpar, limparAoSair } from "../app/pwa/assinatura";
+import { conferir, desligar, ligar, limpar, limparAoSair } from "../app/pwa/assinatura";
 import App from "../app/root";
 import Avisos, { loader as carregarAvisos } from "../app/rotas/avisos";
 import { action as registrar, loader as consultar } from "../app/rotas/avisos-registro";
@@ -35,6 +35,10 @@ const mundo = vi.hoisted(() => ({
   semRede: false,
   /** O navegador não deixa ler a assinatura. */
   semLeitura: false,
+  /** Consultas à rota de registro (quem está na sessão), as que caem pelo número e quanto demoram. */
+  consultas: 0,
+  consultasQueCaem: [] as number[],
+  demoraDaConsulta: Promise.resolve() as Promise<void>,
   /** O que a web mandou à rota de registro. */
   envios: [] as string[],
   avisos: [] as { aberto: boolean; close: () => void }[],
@@ -128,7 +132,9 @@ const contado = async (endereco: string, envio?: RequestInit) => {
   emCurso++;
   try {
     if (envio) mundo.envios.push((envio.body as URLSearchParams).get("intencao") ?? "");
-    if (mundo.semRede) throw new TypeError("Failed to fetch");
+    const numero = envio ? 0 : ++mundo.consultas;
+    if (mundo.semRede || mundo.consultasQueCaem.includes(numero)) throw new TypeError("Failed to fetch");
+    if (!envio) await mundo.demoraDaConsulta;
     return await buscar(endereco, envio);
   } finally {
     emCurso--;
@@ -160,7 +166,7 @@ let documento: No;
 const montadas: (() => void)[] = [];
 
 beforeEach(() => {
-  Object.assign(mundo, { conta: "conta-a", authForaDoAr: false, registro: "ok", remocaoFalha: false, assinatura: null, recusaCancelar: false, rodada: 0, demoraDoToken: Promise.resolve(), tokensPedidos: 0, semRede: false, semLeitura: false });
+  Object.assign(mundo, { conta: "conta-a", authForaDoAr: false, registro: "ok", remocaoFalha: false, assinatura: null, recusaCancelar: false, rodada: 0, demoraDoToken: Promise.resolve(), tokensPedidos: 0, semRede: false, semLeitura: false, consultas: 0, consultasQueCaem: [], demoraDaConsulta: Promise.resolve() });
   mundo.envios.length = 0;
   mundo.donos.clear();
   mundo.pote.clear();
@@ -200,6 +206,8 @@ async function esperar(condicao: () => boolean, parado: number) {
     await volta();
     if (emCurso > 0) desde = performance.now();
   }
+  // Estourar o teto é falha: algo ficou preso, e seguir calado provaria o que não aconteceu.
+  if (performance.now() >= teto) throw new Error("o que estava a caminho não acabou em 4 s");
 }
 /** Deixa assentar o que está a caminho (resposta, cookies, canal entre abas). */
 const assentar = () => esperar(() => false, 50);
@@ -208,10 +216,10 @@ async function ate(condicao: () => boolean) {
   expect(condicao()).toBe(true);
 }
 
-async function montar(rotas: Parameters<typeof createMemoryRouter>[0]) {
+async function montar(rotas: Parameters<typeof createMemoryRouter>[0], inicio = "/") {
   const { createRoot } = await import("react-dom/client");
   const corpo = (documento as unknown as { createElement: (nome: string) => No }).createElement("div");
-  const roteador = createMemoryRouter(rotas);
+  const roteador = createMemoryRouter(rotas, { initialEntries: [inicio] });
   const raiz = createRoot(corpo as never);
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
   montadas.push(() => {
@@ -226,6 +234,22 @@ async function fecharAbas() {
   montadas.splice(0).forEach((desmontar) => desmontar());
   await assentar();
 }
+
+/** A web aberta num endereço, com a raiz de verdade: é ela que limpa o que sobrou. */
+const abrirAWeb = (endereco: "/" | "/entrar") =>
+  montar(
+    [
+      {
+        id: "root",
+        path: "/",
+        Component: App,
+        HydrateFallback: () => null,
+        loader: () => ({ aparencia: "claro", ...(mundo.conta ? {} : { semSessao: true }) }),
+        children: [{ path: "entrar", Component: () => createElement(Entrar as ComponentType<Record<string, unknown>>, { loaderData: {} }) }],
+      },
+    ],
+    endereco,
+  );
 
 /** Uma aba na tela de avisos. */
 async function aba() {
@@ -458,7 +482,7 @@ describe("A sai e B entra no mesmo navegador: nada de A chega a B", () => {
     expect(mundo.conta).toBe("conta-a");
     mundo.remocaoFalha = false;
     expect(await sairDeVerdade(false)).toBe("/entrar");
-    const limpeza = limpar("entrar");
+    const limpeza = limpar();
     (soltar as unknown as () => void)();
     await limpeza;
     expect(mundo.assinatura).toBeNull();
@@ -484,7 +508,7 @@ describe("A sai e B entra no mesmo navegador: nada de A chega a B", () => {
     await ligada();
     await fecharAbas();
     mundo.conta = null;
-    await montar([{ path: "/", Component: () => createElement(Entrar as ComponentType<Record<string, unknown>>, { loaderData: {} }) }]);
+    await abrirAWeb("/entrar");
     await ate(() => mundo.assinatura === null);
   });
 
@@ -492,18 +516,18 @@ describe("A sai e B entra no mesmo navegador: nada de A chega a B", () => {
     await ligada();
     await fecharAbas();
     mundo.conta = "conta-b";
-    await montar([{ id: "root", path: "/", Component: App, HydrateFallback: () => null, loader: () => ({ aparencia: "claro" }) }]);
+    await abrirAWeb("/");
     await ate(() => mundo.assinatura === null);
   });
 
   it("com sessão da própria conta, nada é cancelado; a tela de Entrar não toca; Auth fora do ar não prova saída", async () => {
     await ligada();
-    await limpar("abrir");
-    await limpar("entrar");
+    await limpar();
+    await limpar();
     mundo.authForaDoAr = true;
     mundo.conta = null;
-    await limpar("entrar");
-    await limpar("abrir");
+    await limpar();
+    await limpar();
     expect(mundo.assinatura).not.toBeNull();
   });
 });
@@ -589,12 +613,17 @@ describe("o pedido leva a conta que a tela mostrava", () => {
 describe("a confirmação vale só para aquela assinatura", () => {
   const focar = () => act(async () => void janela.dispatchEvent(new Event("focus")));
 
-  it("sem rede, a mesma assinatura continua ligada", async () => {
+  it("sem rede é dúvida, mesmo com a mesma assinatura, e volta a ligados quando a rede volta", async () => {
     const tela = await ligada();
     mundo.semRede = true;
     await focar();
     await assentar();
-    expect(tela.texto()).toContain(t.ligados);
+    expect(tela.texto()).toContain(t.duvida);
+    expect(tela.texto()).not.toContain(t.ligados);
+    expect(mundo.assinatura).not.toBeNull();
+    mundo.semRede = false;
+    await act(async () => void janela.dispatchEvent(new Event("online")));
+    await ate(() => tela.texto().includes(t.ligados));
   });
 
   it("sem conseguir ler a assinatura, não continua afirmando ligados", async () => {
@@ -602,6 +631,9 @@ describe("a confirmação vale só para aquela assinatura", () => {
     mundo.semLeitura = true;
     await tela.tocar(t.desligar);
     await assentar();
+    // Logo depois do toque, antes de qualquer releitura.
+    expect(tela.texto()).toContain(t.duvida);
+    expect(tela.texto()).not.toContain(t.ligados);
     mundo.semLeitura = false;
     expect(tela.texto()).toContain(t.falhouDesligar);
     mundo.semLeitura = true;
@@ -663,12 +695,109 @@ describe("a limpeza ao abrir a web", () => {
     await fecharAbas();
     mundo.conta = "conta-b";
     mundo.semRede = true;
-    await montar([{ id: "root", path: "/", Component: App, HydrateFallback: () => null, loader: () => ({ aparencia: "claro" }) }]);
+    await abrirAWeb("/");
     await assentar();
     expect(mundo.assinatura).not.toBeNull();
     mundo.semRede = false;
     await act(async () => void janela.dispatchEvent(new Event(evento)));
     await ate(() => mundo.assinatura === null);
+  });
+});
+
+/**
+ * A regra: só o "não é", dito pelo servidor, tira uma assinatura que já existia. "Não sei" nunca tira e nunca diz ligados
+ * nem desligados. O que a própria operação criou, ela pode desfazer. Desligar é o pedido da pessoa e tira sempre.
+ */
+describe("as três respostas do servidor × cada ação", () => {
+  const CONFIG = { apiKey: "a", projectId: "b", messagingSenderId: "c", appId: "d" };
+  type Resposta = "desta" | "nao" | "nao_sei";
+  type Acao = "ligar" | "renovar" | "abrir" | "entrar" | "desligar";
+  const fazer: Record<Acao, () => Promise<unknown>> = {
+    ligar: async () => ligar(CONFIG, await marcaDaConta("conta-a")),
+    renovar: async () => conferir(CONFIG, "registrar", await marcaDaConta("conta-a")),
+    abrir: () => abrirAWeb("/").then(assentar),
+    entrar: () => abrirAWeb("/entrar").then(assentar),
+    desligar,
+  };
+
+  it.each<[Acao, Resposta, "já havia" | "não havia", "fica" | "não sobra", string | undefined]>([
+    ["ligar", "desta", "já havia", "fica", "ligado"],
+    ["ligar", "nao", "já havia", "não sobra", "outra_conta"],
+    ["ligar", "nao_sei", "já havia", "fica", "duvida"],
+    ["ligar", "desta", "não havia", "fica", "ligado"],
+    ["ligar", "nao", "não havia", "não sobra", "outra_conta"],
+    ["ligar", "nao_sei", "não havia", "não sobra", "desligado"],
+    ["renovar", "desta", "já havia", "fica", "ligado"],
+    ["renovar", "nao", "já havia", "não sobra", "outra_conta"],
+    ["renovar", "nao_sei", "já havia", "fica", "duvida"],
+    ["abrir", "desta", "já havia", "fica", undefined],
+    ["abrir", "nao", "já havia", "não sobra", undefined],
+    ["abrir", "nao_sei", "já havia", "fica", undefined],
+    ["entrar", "desta", "já havia", "fica", undefined],
+    ["entrar", "nao", "já havia", "não sobra", undefined],
+    ["entrar", "nao_sei", "já havia", "fica", undefined],
+    ["desligar", "desta", "já havia", "não sobra", "desligado"],
+    ["desligar", "nao", "já havia", "não sobra", "desligado"],
+    ["desligar", "nao_sei", "já havia", "não sobra", "desligado"],
+  ])("%s, servidor diz %s, assinatura %s: %s", async (acao, resposta, antes, depois, situacao) => {
+    if (antes === "já havia") {
+      await ligada();
+      await fecharAbas();
+    }
+    // "Não é": na tela de Entrar ninguém está na sessão; nas outras, quem está é B, sem registro neste navegador.
+    if (resposta === "nao") mundo.conta = acao === "entrar" ? null : "conta-b";
+    if (resposta === "nao_sei") mundo.semRede = true;
+    const retorno = await fazer[acao]();
+    await assentar();
+    expect(mundo.assinatura === null ? "não sobra" : "fica").toBe(depois);
+    if (situacao) expect(retorno).toBe(situacao);
+  });
+});
+
+describe("os quatro casos da revisão", () => {
+  it("aba velha de A: B já ligou, a 1ª consulta confirma B e a 2ª cai: a assinatura de B fica", async () => {
+    const velha = await aba();
+    await ate(() => velha.texto().includes(t.desligados));
+    mundo.conta = "conta-b";
+    mundo.assinatura = novaAssinatura();
+    await buscar("/app/avisos/registro", { method: "POST", body: new URLSearchParams({ intencao: "registrar", marca: await marcaDaConta("conta-b"), token_fcm: tokenDaVez() }) });
+    const deB = mundo.assinatura;
+    mundo.consultasQueCaem = [mundo.consultas + 2];
+    await velha.tocar(t.ligar);
+    await assentar();
+    expect(mundo.assinatura).toBe(deB);
+  });
+
+  it.each(["focus", "online"])("a sessão de A venceu, a consulta da tela de Entrar falha: tenta de novo quando chega %s", async (evento) => {
+    await ligada();
+    await fecharAbas();
+    mundo.conta = null;
+    mundo.semRede = true;
+    await abrirAWeb("/entrar");
+    await assentar();
+    expect(mundo.assinatura).not.toBeNull();
+    mundo.semRede = false;
+    await act(async () => void janela.dispatchEvent(new Event(evento)));
+    await ate(() => mundo.assinatura === null);
+  });
+
+  it.each(["a web aberta", "a tela de avisos"])("dez focos durante uma consulta lenta, em %s: uma em curso e no máximo uma pendente", async (onde) => {
+    await ligada();
+    await fecharAbas();
+    const tela = onde === "a tela de avisos" ? await aba() : null;
+    if (tela) await ate(() => tela.texto().includes(t.ligados));
+    let soltar = () => {};
+    mundo.demoraDaConsulta = new Promise<void>((ok) => (soltar = ok));
+    // Na tela, cada releitura faz duas consultas e um envio "conferir"; na limpeza, uma consulta só.
+    const feitas = () => (tela ? mundo.envios.filter((envio) => envio === "conferir").length : mundo.consultas);
+    const antes = feitas();
+    if (!tela) await abrirAWeb("/");
+    for (let i = 0; i < 10; i++) await act(async () => void janela.dispatchEvent(new Event("focus")));
+    for (let i = 0; i < 40; i++) await volta();
+    soltar();
+    await assentar();
+    expect(feitas() - antes).toBeGreaterThanOrEqual(1);
+    expect(feitas() - antes).toBeLessThanOrEqual(2);
   });
 });
 
@@ -693,7 +822,7 @@ describe("duas abas", () => {
     await ate(() => tela.texto().includes(t.desligados));
     await tela.tocar(t.ligar);
     await ate(() => mundo.pedidos.includes("registrar_dispositivo conta-a"));
-    const limpeza = limpar("abrir");
+    const limpeza = limpar();
     for (let i = 0; i < 40; i++) await volta();
     expect(mundo.assinatura).not.toBeNull();
     soltar();
@@ -723,7 +852,7 @@ describe("o nome antigo do cookie (transição)", () => {
     const token = "token-sintetico-do-nome-antigo";
     expect(lerAparelhos(pedido(`frila_aparelho=${token}`))).toEqual([{ nome: "frila_aparelho", marca: "", token }]);
     mundo.pote.set("frila_aparelho", token);
-    expect(await (await buscar("/app/avisos/registro")).json()).toMatchObject({ sessao: "sim", meu: false });
+    expect(await (await buscar("/app/avisos/registro")).json()).toMatchObject({ dono: "nao" });
     mundo.pedidos.length = 0;
     expect(await sairDeVerdade(false)).toBe("/entrar");
     expect(mundo.pedidos).toEqual(["remover_dispositivo conta-a"]);

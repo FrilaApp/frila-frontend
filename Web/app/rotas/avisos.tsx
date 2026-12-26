@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useRevalidator } from "react-router";
+import { Link, useRevalidator } from "react-router";
 
 import { CANAL_DOS_AVISOS, conferir, desligar, ligar, type Situacao } from "../pwa/assinatura";
 import { estadoDosAvisos, type EstadoDosAvisos, navegadorSuportaPush } from "../pwa/avisos";
@@ -30,7 +30,6 @@ export async function loader({ context }: Route.LoaderArgs) {
 export default function Avisos({ loaderData }: Route.ComponentProps) {
   const { config, marca } = loaderData;
   const plataforma = usePlataforma();
-  const navigate = useNavigate();
   const releitura = useRevalidator();
   const [estado, setEstado] = useState<EstadoDosAvisos | null>(null);
   const [situacao, setSituacao] = useState<Situacao | null>(null);
@@ -46,16 +45,15 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     setEstado(estadoDosAvisos({ temConfig: config !== null, suporta, plataforma, permissao: suporta ? Notification.permission : "default" }));
   }, [plataforma, config]);
 
-  function mostrar(resposta: Situacao | null) {
-    if (resposta === "sem_sessao") return void navigate("/entrar");
-    // A sessão já é de outra conta: a tela relê, e confere de novo como a tela dela.
+  function mostrar(resposta: Situacao) {
+    // Outra conta, ou ninguém na sessão: não se afirma nada, e a releitura mostra a conta que está lá ou leva a Entrar.
+    setSituacao(resposta === "outra_conta" ? "duvida" : resposta);
     if (resposta === "outra_conta") return void releitura.revalidate();
-    setSituacao(resposta ?? "duvida");
     // A falha some quando o que ela negava aconteceu (aqui ou em outra aba).
     setFalha((antes) => (antes && resposta === (antes.endsWith("Desligar") ? "desligado" : "ligado") ? null : antes));
   }
 
-  async function pedir(qual: "ligar" | "conferir" | "desligar", operacao: () => Promise<Situacao | null>) {
+  async function pedir(qual: "ligar" | "conferir" | "desligar", operacao: () => Promise<Situacao>) {
     const esta = ++vez.current;
     setFazendo(qual);
     setFalha(null);
@@ -66,12 +64,11 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       setSituacao("duvida");
       if (qual !== "conferir") setFalha(qual === "ligar" ? "demorou" : "demorouDesligar");
     }, PRAZO_MS);
-    const resposta = await operacao().catch(() => null);
+    const resposta = await operacao().catch((): Situacao => "duvida");
     clearTimeout(prazo);
     if (esta !== vez.current) return;
     setFazendo(null);
-    // O cancelamento recusado não muda o que a tela já sabia.
-    if (qual !== "desligar" || resposta) mostrar(resposta);
+    mostrar(resposta);
     if (qual === "desligar" && resposta !== "desligado") setFalha("falhouDesligar");
     if (qual === "ligar" && resposta !== "ligado") setFalha("falhou");
   }
@@ -82,7 +79,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       if (Notification.permission === "denied") setEstado("negado");
       return;
     }
-    await pedir("ligar", async () => (config ? ligar(config, marca) : null));
+    await pedir("ligar", async () => (config ? ligar(config, marca) : "duvida"));
   }
 
   // Renova o registro uma vez por visita; ao voltar o foco ou mudar em outra aba, só confere.
@@ -92,17 +89,20 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     void pedir("conferir", () => conferir(config, "registrar", marca));
     const reler = () => {
       const esta = vez.current;
-      void conferir(config, "conferir", marca).then((resposta) => {
-        if (esta === vez.current) mostrar(resposta);
-      }, () => { if (esta === vez.current) mostrar(null); });
+      void conferir(config, "conferir", marca)
+        .catch((): Situacao => "duvida")
+        .then((resposta) => {
+          if (esta === vez.current) mostrar(resposta);
+        });
     };
     const canal = new BroadcastChannel(CANAL_DOS_AVISOS);
     canal.onmessage = reler;
-    window.addEventListener("focus", reler);
+    const quando = ["focus", "online"];
+    quando.forEach((evento) => window.addEventListener(evento, reler));
     return () => {
       vez.current++;
       canal.close();
-      window.removeEventListener("focus", reler);
+      quando.forEach((evento) => window.removeEventListener(evento, reler));
     };
   }, [estado, marca]);
 
@@ -143,7 +143,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
           </p>
           <p className="flex flex-wrap gap-3">
             {situacao === "duvida" ? (
-              <button type="button" disabled={ocupado} onClick={() => void pedir("conferir", async () => (config ? conferir(config, "registrar", marca) : null))} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
+              <button type="button" disabled={ocupado} onClick={() => void pedir("conferir", async () => (config ? conferir(config, "registrar", marca) : "duvida"))} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
                 {t.tentarDeNovo}
               </button>
             ) : null}

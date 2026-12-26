@@ -17,14 +17,14 @@ function responder(corpo: object, cookies: string[] = []): Response {
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = context.get(contextoDaSessao);
   // Auth fora do ar não prova que a sessão acabou.
-  if (!sessao?.usuarioId) return responder({ sessao: context.get(contextoDoAuth) === "indisponivel" ? "nao_sei" : "nao" });
+  if (!sessao?.usuarioId) return responder({ dono: context.get(contextoDoAuth) === "indisponivel" ? "nao_sei" : "nao" });
   const marca = await marcaDaConta(sessao.usuarioId);
-  return responder({ sessao: "sim", marca, meu: lerAparelhos(request, marca).some((aparelho) => aparelho.marca === marca) });
+  return responder({ dono: lerAparelhos(request, marca).some((aparelho) => aparelho.marca === marca) ? "desta" : "nao", marca });
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = context.get(contextoDaSessao);
-  if (!sessao?.usuarioId) return responder({ estado: context.get(contextoDoAuth) === "indisponivel" ? "duvida" : "sem_sessao" });
+  if (!sessao?.usuarioId) return responder({ estado: context.get(contextoDoAuth) === "indisponivel" ? "duvida" : "outra_conta" });
   const formulario = await request.formData();
   const seguro = ehPedidoSeguro(request);
   const marca = await marcaDaConta(sessao.usuarioId);
@@ -45,7 +45,7 @@ export async function action({ context, request }: Route.ActionArgs) {
       const velhos = aparelhos.filter((aparelho) => aparelho.token !== token);
       return responder({ estado: "ligado" }, [...apagarAparelhos(velhos, seguro), await cookieDoRegistro(token, marca, seguro)]);
     }
-    if (resultado.motivo === "sem_sessao") return responder({ estado: "sem_sessao" });
+    if (resultado.motivo === "sem_sessao") return responder({ estado: "outra_conta" });
   }
   const confirmado = aparelhos.some((aparelho) => aparelho.token === token && aparelho.marca === marca);
   return responder({ estado: confirmado ? "ligado" : "duvida" });

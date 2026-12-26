@@ -1,20 +1,19 @@
 /**
- * Os avisos neste navegador. A verdade é a assinatura (`PushSubscription`): sem ela, desligados; com ela, ligados só depois
- * de o servidor confirmar o registro para esta conta. Tudo o que mexe nela passa por uma trava única entre as abas, e só se
- * cancela a assinatura lida dentro da vez.
+ * Os avisos neste navegador. A verdade é a assinatura (`PushSubscription`). O servidor diz de quem ela é, com três respostas:
+ * é desta conta, não é, ou não sei. Só o "não é" tira uma assinatura que já existia; "não sei" nunca tira e nunca vira
+ * "ligado" nem "desligado". O que a própria operação criou, ela desfaz; Desligar e Sair são pedido da pessoa e tiram sempre.
+ * Tudo passa por uma trava única entre as abas, e só se cancela a assinatura lida dentro da vez.
  */
 import type { ConfigDoPush } from "../servidor/push";
 import { navegadorSuportaPush } from "./avisos";
 
-export type Situacao = "ligado" | "desligado" | "duvida" | "sem_sessao" | "outra_conta";
+export type Situacao = "ligado" | "desligado" | "duvida" | "outra_conta";
 export const CANAL_DOS_AVISOS = "frila-avisos";
 const ENDERECO = "/app/avisos/registro";
 const ESPERA_DO_SAIR_MS = 2000;
 
-type Dono = { sessao: "sim" | "nao" | "nao_sei"; marca?: string; meu?: boolean };
-
-/** A conta e a assinatura que esta aba viu confirmadas. Sem resposta do servidor, só elas continuam "ligado". */
-let confirmada = "";
+/** De quem é este navegador, para o servidor. `marca`: a conta na sessão. Sem resposta, é "não sei". */
+type Leitura = { dono: "desta" | "nao" | "nao_sei"; marca?: string };
 
 const naVez = async <T>(fazer: () => Promise<T>, opcoes: LockOptions = {}): Promise<T> => await navigator.locks.request(CANAL_DOS_AVISOS, opcoes, fazer);
 const registroDoSw = () => navigator.serviceWorker.getRegistration("/app/");
@@ -47,64 +46,72 @@ async function perguntar<Resposta>(campos?: Record<string, string>): Promise<Res
 }
 
 /** Leva o token ao servidor. `marca`: a conta da tela, conferida de novo antes do envio, porque o token pode demorar. */
-async function registrar(config: ConfigDoPush, intencao: "registrar" | "conferir", marca: string): Promise<Situacao | null> {
+async function registrar(config: ConfigDoPush, intencao: "registrar" | "conferir", marca: string): Promise<Situacao> {
   try {
     const { tirarToken } = await import("./token-do-push");
     const token = await tirarToken(config);
-    const dono = await perguntar<Dono>();
-    if (!dono || dono.sessao === "nao_sei") return null;
-    if (dono.sessao === "nao") return "sem_sessao";
-    const envio = dono.marca === marca ? await perguntar<{ estado: Situacao }>({ intencao, marca, token_fcm: token }) : { estado: "outra_conta" as const };
-    // Na vez desta aba: a assinatura sem registro de quem entrou sai; a que ele ligou fica.
-    if (envio?.estado === "outra_conta" && !(await perguntar<Dono>())?.meu) await cancelar(await lerAssinatura());
-    if (envio?.estado === "ligado") confirmada = `${marca} ${(await lerAssinatura())?.endpoint}`;
-    return envio?.estado ?? null;
+    const leitura = await perguntar<Leitura>();
+    if (!leitura || leitura.dono === "nao_sei") return "duvida";
+    if (leitura.marca !== marca) return "outra_conta";
+    return (await perguntar<{ estado: Situacao }>({ intencao, marca, token_fcm: token }))?.estado ?? "duvida";
   } catch {
-    return null;
+    return "duvida";
   }
 }
 
 export const ligar = (config: ConfigDoPush, marca: string) =>
   naVez(async (): Promise<Situacao> => {
+    const jaHavia = await lerAssinatura();
     const estado = await registrar(config, "registrar", marca);
-    if (estado === "ligado") avisarAsAbas();
-    if (estado === "ligado" || estado === "outra_conta") return estado;
+    if (estado === "ligado") {
+      avisarAsAbas();
+      return estado;
+    }
+    // A que já existia só sai se o servidor disser que não é de quem está na sessão; a criada agora, este toque desfaz.
+    if (jaHavia && (await perguntar<Leitura>())?.dono !== "nao") return estado;
     const saiu = await cancelar(await lerAssinatura());
-    return estado === "sem_sessao" ? estado : saiu ? "desligado" : "duvida";
+    return estado === "outra_conta" ? estado : saiu ? "desligado" : "duvida";
   });
 
-/** O que há de verdade. Assinatura que não é da conta da sessão é cancelada. */
-export const conferir = (config: ConfigDoPush, intencao: "registrar" | "conferir", marca: string) =>
-  naVez(async (): Promise<Situacao> => {
+/** A releitura que espera a vez: foco atrás de foco não empilha consultas. */
+let releitura: Promise<Situacao> | null = null;
+
+/** O que há de verdade. Com `conferir`, só lê: uma em curso e no máximo uma esperando. */
+export const conferir = (config: ConfigDoPush, intencao: "registrar" | "conferir", marca: string): Promise<Situacao> => {
+  if (intencao === "conferir" && releitura) return releitura;
+  const pedida = naVez(async (): Promise<Situacao> => {
+    if (intencao === "conferir") releitura = null;
     const assinatura = await lerAssinatura();
     if (!assinatura) return "desligado";
-    // Sem resposta, só continua "ligado" a mesma assinatura que já foi confirmada para esta conta.
-    const semResposta = () => (confirmada === `${marca} ${assinatura.endpoint}` ? "ligado" : "duvida");
-    const dono = await perguntar<Dono>();
-    if (!dono || dono.sessao === "nao_sei") return semResposta();
-    if (dono.sessao === "nao") return "sem_sessao";
-    const saiu = !dono.meu && (await cancelar(assinatura));
-    if (dono.marca !== marca) return "outra_conta";
-    if (!dono.meu) return saiu ? "desligado" : "duvida";
-    return Notification.permission === "granted" ? ((await registrar(config, intencao, marca)) ?? semResposta()) : "duvida";
+    const leitura = await perguntar<Leitura>();
+    if (!leitura || leitura.dono === "nao_sei") return "duvida";
+    const saiu = leitura.dono === "nao" && (await cancelar(assinatura));
+    if (leitura.marca !== marca) return "outra_conta";
+    if (leitura.dono === "nao") return saiu ? "desligado" : "duvida";
+    return Notification.permission === "granted" ? registrar(config, intencao, marca) : "duvida";
   });
+  if (intencao === "conferir") releitura = pedida;
+  return pedida;
+};
 
-/** `null`: o navegador não cancelou. O servidor é avisado depois, e a resposta dele não muda a tela. */
+/** `duvida`: o navegador não cancelou. O servidor é avisado depois, e a resposta dele não muda a tela. */
 export const desligar = () =>
-  naVez(async (): Promise<"desligado" | null> => {
-    if (!(await cancelar(await lerAssinatura()))) return null;
+  naVez(async (): Promise<Situacao> => {
+    if (!(await cancelar(await lerAssinatura()))) return "duvida";
     void perguntar({ intencao: "desligar" });
     return "desligado";
   });
 
-/** Na tela de Entrar, cancela o que sobrou sem sessão; na web aberta com sessão, o que é de outra conta. */
-export async function limpar(quando: "entrar" | "abrir"): Promise<void> {
-  if (!navegadorSuportaPush()) return;
+let limpezaNaFila = false;
+
+/** Tira a assinatura que o servidor diz não ser de quem está na sessão (ou não há ninguém). Uma esperando a vez, no máximo. */
+export async function limpar(): Promise<void> {
+  if (!navegadorSuportaPush() || limpezaNaFila) return;
+  limpezaNaFila = true;
   await naVez(async () => {
+    limpezaNaFila = false;
     const assinatura = await lerAssinatura();
-    if (!assinatura) return;
-    const dono = await perguntar<Dono>();
-    if (quando === "entrar" ? dono?.sessao === "nao" : dono?.sessao === "sim" && !dono.meu) await cancelar(assinatura);
+    if (assinatura && (await perguntar<Leitura>())?.dono === "nao") await cancelar(assinatura);
   });
 }
 
