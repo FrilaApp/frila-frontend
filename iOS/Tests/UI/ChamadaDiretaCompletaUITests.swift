@@ -653,7 +653,13 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         let enviar = app.buttons["enviar-chamada"]
         for _ in 0..<12 where !recado.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(recado.waitForExistence(timeout: Espera.aparecer))
+        // Pelo turno, a folha vem preenchida e só falta confirmar o total.
+        let total = app.switches["confirmar-total-chamada"]
+        tocarNoVisivel(total, em: app, acimaDe: enviar, dx: 0.93)
+        XCTAssertEqual(total.value as? String, "1", "o total ficou confirmado")
         tocarNoVisivel(recado, em: app, acimaDe: enviar)
-        conferirRodapeSoltoAoEscrever(campo: recado, botao: enviar, em: app)
+        conferirRodapeSoltoAoEscrever(campo: recado, botao: enviar, em: app) {
+            app.staticTexts["prazo-chamada-enviada"].waitForExistence(timeout: 10)
+        }
     }
 }

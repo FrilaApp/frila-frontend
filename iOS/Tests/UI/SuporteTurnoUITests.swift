@@ -268,7 +268,11 @@ final class SuporteTurnoUITests: XCTestCase {
         let relato = app.descendants(matching: .any)["campo-relato-suporte"].firstMatch
         XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
         tocarNoVisivel(relato, em: app, acimaDe: app.buttons["botao-enviar-email-suporte"])
-        conferirRodapeSoltoAoEscrever(campo: relato, botao: app.buttons["botao-enviar-email-suporte"], em: app)
+        conferirRodapeSoltoAoEscrever(campo: relato, botao: app.buttons["botao-enviar-email-suporte"], em: app) {
+            // Sem aplicativo de e-mail no simulador, o resultado é o protocolo ou o aviso de que ele não abriu.
+            app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'aviso-protocolo-suporte' OR identifier == 'aviso-falha-email-suporte'"))
+                .firstMatch.waitForExistence(timeout: Espera.aparecer)
+        }
     }
 }
 

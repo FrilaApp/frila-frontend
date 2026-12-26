@@ -261,8 +261,18 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
         XCTAssertTrue(recado.waitForExistence(timeout: 10), "a folha de chamada abre")
         let enviar = app.buttons["busca-enviar-chamadas"]
+        // O envio só libera com o valor e o total confirmado; vão antes do recado.
+        let valor = app.textFields["busca-valor-total"]
+        tocarNoVisivel(valor, em: app, acimaDe: enviar)
+        valor.typeText("200")
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["busca-confirmo-total"]
+        tocarNoVisivel(confirmo, em: app, acimaDe: enviar, dx: 0.93)
+        XCTAssertEqual(confirmo.value as? String, "1", "o total ficou confirmado")
         tocarNoVisivel(recado, em: app, acimaDe: enviar)
-        conferirRodapeSoltoAoEscrever(campo: recado, botao: enviar, em: app)
+        conferirRodapeSoltoAoEscrever(campo: recado, botao: enviar, em: app) {
+            valor.waitForNonExistence(timeout: 10)
+        }
     }
 
     func testRecadoNaLetraMaximaMantemALinhaEscritaAVista() throws {

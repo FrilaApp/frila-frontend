@@ -221,6 +221,8 @@ final class PorQueReceboVagasUITests: XCTestCase {
         let relato = app.descendants(matching: .any)["campo-relato-despacho"].firstMatch
         XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
         tocarNoVisivel(relato, em: app)
-        conferirRodapeSoltoAoEscrever(campo: relato, botao: app.buttons["botao-enviar-revisao"], em: app, voltaAoPe: false)
+        conferirRodapeSoltoAoEscrever(campo: relato, botao: app.buttons["botao-enviar-revisao"], em: app, voltaAoPe: false) {
+            app.descendants(matching: .any)["status-revisao-enviada"].firstMatch.waitForExistence(timeout: Espera.aparecer)
+        }
     }
 }

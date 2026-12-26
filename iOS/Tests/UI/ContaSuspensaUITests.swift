@@ -146,6 +146,8 @@ final class ContaSuspensaUITests: XCTestCase {
         XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
         let enviar = app.buttons["botao-enviar-contestacao"]
         tocarNoVisivel(relato, em: app, acimaDe: enviar)
-        conferirRodapeSoltoAoEscrever(campo: relato, botao: enviar, em: app)
+        conferirRodapeSoltoAoEscrever(campo: relato, botao: enviar, em: app) {
+            app.descendants(matching: .any)["status-em-analise"].firstMatch.waitForExistence(timeout: Espera.aparecer)
+        }
     }
 }

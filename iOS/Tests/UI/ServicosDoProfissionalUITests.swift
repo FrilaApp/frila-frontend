@@ -139,7 +139,9 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         let inclui = app.descendants(matching: .any).matching(identifier: "inclui-servico").firstMatch
         let salvar = app.buttons["salvar-servicos"]
         tocarNoVisivel(inclui, em: app, acimaDe: salvar)
-        conferirRodapeSoltoAoEscrever(campo: inclui, botao: salvar, em: app)
+        conferirRodapeSoltoAoEscrever(campo: inclui, botao: salvar, em: app) {
+            app.descendants(matching: .any)["servicos-sucesso"].firstMatch.waitForExistence(timeout: Espera.aparecer)
+        }
     }
 
     func testSobreMimDigitadoNaoFicaSobOSalvar() {
@@ -155,6 +157,9 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(sobre.waitForExistence(timeout: Espera.aparecer))
         let salvar = app.buttons["botao-salvar-apresentacao"]
         tocarNoVisivel(sobre, em: app, acimaDe: salvar)
-        conferirRodapeSoltoAoEscrever(campo: sobre, botao: salvar, em: app)
+        conferirRodapeSoltoAoEscrever(campo: sobre, botao: salvar, em: app) {
+            // Salvo, a tela fecha.
+            salvar.waitForNonExistence(timeout: 10)
+        }
     }
 }

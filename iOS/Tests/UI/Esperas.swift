@@ -26,8 +26,31 @@ func rolarAcimaDoRodape(_ elemento: XCUIElement, rodape: XCUIElement, em app: XC
 /// Toca uma única vez em um botão quando um campo pode estar com o teclado aberto.
 ///
 /// Regra atual (M21): o toque no botão age já no 1º toque e fecha o teclado sem necessidade de segundo tap.
+/// Nas folhas de texto longo o botão vai para o fim da rolagem enquanto se escreve e pode ficar atrás do teclado: aí rola
+/// até ele, como a pessoa faz, e toca a mesma única vez.
 func tocarFechandoTeclado(_ elemento: XCUIElement, em app: XCUIApplication, timeout: TimeInterval = Espera.aparecer, file: StaticString = #filePath, line: UInt = #line) {
+    let teclado = app.keyboards.firstMatch
+    if elemento.waitForExistence(timeout: timeout), teclado.exists, elemento.frame.maxY > teclado.frame.minY {
+        rolarAcimaDoTeclado(elemento, em: app)
+        esperarQuadroQuieto(elemento)
+    }
     tocar(elemento, timeout: timeout, file: file, line: line)
+}
+
+/// Rola, com o teclado aberto, até o elemento ficar inteiro acima dele. `isHittable` não basta: atrás do teclado ele segue
+/// respondendo que sim, e o toque cai nas teclas.
+func rolarAcimaDoTeclado(_ elemento: XCUIElement, em app: XCUIApplication) {
+    let teclado = app.keyboards.firstMatch
+    let margem = app.coordinate(withNormalizedOffset: .zero)
+    for _ in 0..<24 where teclado.exists && !(elemento.exists && elemento.isHittable && elemento.frame.maxY <= teclado.frame.minY) {
+        // Elemento abaixo do teclado (ou ainda fora da árvore): sobe o conteúdo; acima da tela: desce.
+        let desce = elemento.exists && elemento.frame.maxY < teclado.frame.minY / 2
+        // Partir bem acima do teclado: a faixa da barra do "OK" engole o gesto e a rolagem não anda. Na margem, mas dentro
+        // da rolagem: na borda, o gesto arrasta a folha inteira e a fecha.
+        let inicio = margem.withOffset(CGVector(dx: 20, dy: desce ? 220 : teclado.frame.minY - 130))
+        inicio.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 20, dy: desce ? 330 : 170)),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
 }
 
 extension XCUIElement {
@@ -386,7 +409,7 @@ let textoQueFazOCampoCrescer = "Entre pela porta lateral da rua de tras, procure
 /// versão. Fechado o teclado, o grupo volta ao pé.
 @MainActor
 func conferirRodapeSoltoAoEscrever(campo: XCUIElement, botao: XCUIElement, em app: XCUIApplication, voltaAoPe: Bool = true,
-                                   file: StaticString = #filePath, line: UInt = #line) {
+                                   file: StaticString = #filePath, line: UInt = #line, aposUmToque enviou: () -> Bool) {
     campo.typeText(textoQueFazOCampoCrescer)
     let teclado = app.keyboards.firstMatch
     XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado está aberto", file: file, line: line)
@@ -412,26 +435,27 @@ func conferirRodapeSoltoAoEscrever(campo: XCUIElement, botao: XCUIElement, em ap
     XCTAssertTrue(campo.exists, "a tela segue aberta", file: file, line: line)
     // Com o teclado aberto, o botão se alcança rolando: parado, inteiro acima do teclado e tocável.
     func alcancavel() -> Bool { botao.exists && botao.isHittable && botao.frame.maxY <= teclado.frame.minY }
-    let margem = app.coordinate(withNormalizedOffset: .zero)
-    for _ in 0..<24 where teclado.exists && !alcancavel() {
-        // Botão abaixo do teclado (ou ainda fora da árvore): sobe o conteúdo; acima da tela: desce.
-        let desce = botao.exists && botao.frame.maxY < teclado.frame.minY / 2
-        // Partir bem acima do teclado: a faixa da barra do "OK" engole o gesto e a rolagem não anda.
-        let inicio = margem.withOffset(CGVector(dx: 20, dy: desce ? 220 : teclado.frame.minY - 130))
-        inicio.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 20, dy: desce ? 330 : 170)),
-                     withVelocity: .slow, thenHoldForDuration: 0.2)
-    }
+    rolarAcimaDoTeclado(botao, em: app)
     XCTAssertTrue(teclado.exists, "o teclado segue aberto", file: file, line: line)
     XCTAssertTrue(alcancavel(), "rolando, o botão fica tocável com o teclado aberto", file: file, line: line)
     XCTAssertTrue(fecharTecladoPeloOk(app), "há como fechar o teclado", file: file, line: line)
-    guard voltaAoPe else { return }
-    XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer), file: file, line: line)
+    if voltaAoPe {
+        XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer), file: file, line: line)
+        esperarQuadroQuieto(botao)
+        XCTAssertGreaterThan(botao.frame.maxY, app.frame.height - 220, "sem o foco, o grupo volta ao pé", file: file, line: line)
+    }
+    // Volta ao campo e envia com o teclado aberto, num toque só: o botão alcançável também tem de agir.
+    tocarNoVisivel(campo, em: app, acimaDe: botao, file: file, line: line)
+    XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado voltou", file: file, line: line)
+    rolarAcimaDoTeclado(botao, em: app)
     esperarQuadroQuieto(botao)
-    XCTAssertGreaterThan(botao.frame.maxY, app.frame.height - 220, "sem o foco, o grupo volta ao pé", file: file, line: line)
+    XCTAssertTrue(teclado.exists && alcancavel(), "o botão está à vista, acima do teclado", file: file, line: line)
+    XCTAssertTrue(botao.isEnabled, "o botão está habilitado", file: file, line: line)
+    botao.tap()
+    XCTAssertTrue(enviou(), "um toque só envia, com o teclado aberto", file: file, line: line)
 }
 
 /// Espera três leituras seguidas iguais do quadro: medir com a tela ainda deslizando não prova nada.
-@MainActor
 private func esperarQuadroQuieto(_ elemento: XCUIElement, prazo: TimeInterval = 5) {
     let fim = Date().addingTimeInterval(prazo)
     var anterior = elemento.frame
