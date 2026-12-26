@@ -57,6 +57,12 @@ val loginDocumentoAtivo: Boolean = (
     project.findProperty("frila.loginDocumento") as? String ?: System.getenv("FRILA_LOGIN_DOCUMENTO")
 )?.trim()?.equals("true", ignoreCase = true) == true
 
+// Envio de vaga_id ao denunciar a partir de uma vaga: só no debug (OFF por padrão); release não lê variável nem propriedade.
+val vagaIdNaDenunciaAtivo: Boolean = (
+    project.findProperty("frila.vagaIdNaDenuncia") as? String
+        ?: System.getenv("FRILA_VAGA_ID_NA_DENUNCIA")
+)?.trim()?.equals("true", ignoreCase = true) == true
+
 // Coleta de relatórios de falha (Crashlytics + tela de consentimento) desligada por padrão até a Política 1.8.
 val crashlyticsAtivo: Boolean = (
     project.findProperty("frila.crashlyticsAtivo") as? String ?: System.getenv("FRILA_CRASHLYTICS_ATIVO")
@@ -238,6 +244,8 @@ android {
             // "Parar de procurar" (contrato 0.2.138): só funciona com a operação no servidor que esta versão usa.
             buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
             buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
+            // A chave da loja só muda por PR: release nunca lê variável de ambiente nem propriedade do build.
+            buildConfigField("boolean", "VAGA_ID_NA_DENUNCIA_ATIVO", "false")
         }
         debug {
             isMinifyEnabled = false
@@ -247,6 +255,7 @@ android {
             buildConfigField("boolean", "LOGIN_DOCUMENTO_ATIVO", loginDocumentoAtivo.toString())
             buildConfigField("boolean", "PARAR_DE_PROCURAR", "true")
             buildConfigField("boolean", "CRASHLYTICS_ATIVO", crashlyticsAtivo.toString())
+            buildConfigField("boolean", "VAGA_ID_NA_DENUNCIA_ATIVO", vagaIdNaDenunciaAtivo.toString())
         }
     }
 

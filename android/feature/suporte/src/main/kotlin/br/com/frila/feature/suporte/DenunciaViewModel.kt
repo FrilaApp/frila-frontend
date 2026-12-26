@@ -74,6 +74,8 @@ class DenunciaViewModel(
     private val turnoId: String? = null,
     private val chamadaId: String? = null,
     private val fotoId: String? = null,
+    private val vagaId: String? = null,
+    private val enviarVagaId: Boolean = false,
     private val gerarChave: () -> String = { UUID.randomUUID().toString() },
     /** O que a sessão já bloqueou (I1PonzKJ): a tela abre sabendo se este alvo já foi bloqueado. `null` ignora (testes antigos). */
     private val bloqueios: BloqueiosDaSessao? = null,
@@ -164,6 +166,7 @@ class DenunciaViewModel(
             chave = chave,
             chamadaId = chamadaId,
             midiaId = conteudo.midiaId,
+            vagaId = vagaId?.takeIf { enviarVagaId && it.isNotBlank() },
         )
         _estado.update { it.copy(enviando = true, erroDenuncia = null, respostaPerdidaDenuncia = false, mudouDepoisDeDuvidaDenuncia = false) }
         return escopoDeTrabalho.launch {

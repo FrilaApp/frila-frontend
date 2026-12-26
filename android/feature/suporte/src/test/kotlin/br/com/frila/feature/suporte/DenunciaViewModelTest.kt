@@ -57,6 +57,8 @@ class DenunciaViewModelTest {
         turnoId: String? = null,
         chamadaId: String? = null,
         fotoId: String? = null,
+        vagaId: String? = null,
+        enviarVagaId: Boolean = false,
         motivo: MotivoDenuncia? = MotivoDenuncia.ASSEDIO,
         bloquear: suspend (String, String) -> BloqueioDto = { _, _ -> bloqueio },
         denunciar: suspend (DenunciarDto) -> ProtocoloDto = { protocolo },
@@ -68,6 +70,8 @@ class DenunciaViewModelTest {
         turnoId = turnoId,
         chamadaId = chamadaId,
         fotoId = fotoId,
+        vagaId = vagaId,
+        enviarVagaId = enviarVagaId,
         gerarChave = { "chave-${++fabrica.contador}" },
         escopo = CoroutineScope(Dispatchers.Unconfined),
     ).also { vm -> motivo?.let(vm::escolherMotivo) }
@@ -597,5 +601,98 @@ class DenunciaViewModelTest {
         vm.enviarDenuncia().join()
 
         assertEquals(listOf("chave-1", "chave-2", "chave-1", "chave-3", "chave-4", "chave-1"), fabrica.corpos.map { it.chave })
+    }
+
+    @Test
+    fun `com vagaId e chave ligada, envia vaga_id certo e repete chave e vaga_id apos resposta perdida`(): Unit = runBlocking {
+        val corposJson = mutableListOf<String>()
+        var falhar = true
+        val engine = MockEngine { request ->
+            corposJson += (request.body as TextContent).text
+            if (falhar) {
+                respond("erro", HttpStatusCode.BadGateway, headersOf(HttpHeaders.ContentType, "text/plain"))
+            } else {
+                respond(
+                    """{"ocorrencia_id":"6f1c2a4e-1111-2222-3333-444455556666","tipo":"denuncia","criada_em":"2026-11-10T12:00:00Z","prazo_resposta_ate":"2026-11-17"}""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        }
+        val servico = ServicoConfianca(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine))
+        val fabrica = Fabrica()
+        val vm = viewModel(
+            fabrica = fabrica,
+            vagaId = "88888888-8888-8888-8888-888888888888",
+            enviarVagaId = true,
+            denunciar = servico::denunciar,
+        )
+        vm.editarRelato(relatoOk)
+
+        vm.enviarDenuncia().join()
+        assertTrue(vm.estado.value.respostaPerdidaDenuncia)
+
+        falhar = false
+        vm.enviarDenuncia().join()
+        assertNotNull(vm.estado.value.protocolo)
+
+        assertEquals(2, corposJson.size)
+        val primeiro = ClienteSupabase.jsonFrila.parseToJsonElement(corposJson[0]).jsonObject
+        val segundo = ClienteSupabase.jsonFrila.parseToJsonElement(corposJson[1]).jsonObject
+        assertEquals("88888888-8888-8888-8888-888888888888", primeiro["vaga_id"]?.jsonPrimitive?.content)
+        assertEquals("88888888-8888-8888-8888-888888888888", segundo["vaga_id"]?.jsonPrimitive?.content)
+        assertEquals(primeiro["chave"], segundo["chave"])
+    }
+
+    @Test
+    fun `com vagaId e chave desligada, corpo serializado e identico ao sem vaga`(): Unit = runBlocking {
+        suspend fun corpoJson(vagaId: String?): String {
+            var texto = ""
+            val engine = MockEngine { request ->
+                texto = (request.body as TextContent).text
+                respond(
+                    """{"ocorrencia_id":"6f1c2a4e-1111-2222-3333-444455556666","tipo":"denuncia","criada_em":"2026-11-10T12:00:00Z","prazo_resposta_ate":"2026-11-17"}""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+            val servico = ServicoConfianca(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine))
+            val vm = viewModel(vagaId = vagaId, enviarVagaId = false, denunciar = servico::denunciar)
+            vm.editarRelato(relatoOk)
+            vm.enviarDenuncia().join()
+            return texto
+        }
+
+        val semVaga = corpoJson(vagaId = null)
+        val comVagaDesligada = corpoJson(vagaId = "88888888-8888-8888-8888-888888888888")
+
+        assertEquals(semVaga, comVagaDesligada)
+        assertFalse(ClienteSupabase.jsonFrila.parseToJsonElement(comVagaDesligada).jsonObject.containsKey("vaga_id"))
+    }
+
+    @Test
+    fun `denuncia de turno, chamada, perfil e foto nao mandam vaga_id mesmo com chave ligada`(): Unit = runBlocking {
+        val corposJson = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            corposJson += (request.body as TextContent).text
+            respond(
+                """{"ocorrencia_id":"6f1c2a4e-1111-2222-3333-444455556666","tipo":"denuncia","criada_em":"2026-11-10T12:00:00Z","prazo_resposta_ate":"2026-11-17"}""",
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val servico = ServicoConfianca(ClienteSupabase("https://frila.supabase.co", "chave-teste", engine = engine))
+        val casos = listOf(
+            viewModel(turnoId = "turno-1", enviarVagaId = true, denunciar = servico::denunciar),
+            viewModel(chamadaId = "chamada-1", enviarVagaId = true, denunciar = servico::denunciar),
+            viewModel(vagaId = null, enviarVagaId = true, denunciar = servico::denunciar),
+            viewModel(fotoId = "foto-1", enviarVagaId = true, denunciar = servico::denunciar).apply { marcarSobreAFoto(true) },
+        )
+        casos.forEach { vm ->
+            vm.editarRelato(relatoOk)
+            vm.enviarDenuncia().join()
+        }
+        assertEquals(4, corposJson.size)
+        assertTrue(corposJson.none { ClienteSupabase.jsonFrila.parseToJsonElement(it).jsonObject.containsKey("vaga_id") })
     }
 }
