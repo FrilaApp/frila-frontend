@@ -82,7 +82,11 @@ class TextosDaFilaDePresencaTest {
     fun `check-in sem distancia e sem rede entra na fila como manual e mostra a frase do manual`() {
         val vm = viewModel()
 
-        runBlocking { vm.fazerCheckin().join() }
+        runBlocking {
+            vm.fazerCheckin().join()
+            assertEquals(DialogoDefensivoLocalizacao.SEM_SINAL, vm.estado.value.dialogoDefensivo)
+            vm.prosseguirCheckinManual().join()
+        }
 
         val registro = vm.estado.value.checkinNaFila
         assertEquals(RegistroNaFila(agora, manual = true), registro)
@@ -93,7 +97,11 @@ class TextosDaFilaDePresencaTest {
     fun `check-out sem rede entra na fila e mostra a frase do check-out`() {
         val vm = viewModel()
 
-        runBlocking { vm.fazerCheckout().join() }
+        runBlocking {
+            vm.fazerCheckout().join()
+            assertEquals(DialogoDefensivoLocalizacao.SEM_SINAL, vm.estado.value.dialogoDefensivoCheckout)
+            vm.prosseguirCheckoutSemLocalizacao().join()
+        }
 
         assertEquals(StatusCheckout.NA_FILA, vm.estado.value.checkout)
         assertEquals(checkout, TextosDaFilaDePresenca.checkoutNaFila(vm.estado.value.checkoutNaFila!!))
