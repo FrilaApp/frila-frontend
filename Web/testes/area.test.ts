@@ -2,6 +2,7 @@
  * A área restrita (`/app/equipe`): escondida de quem não pode vê-la, entrada com código, termo e fila. O servidor é
  * simulado com os exemplos do contrato 0.2.152 (`area-exemplos.json`). Dados sintéticos.
  */
+import { readFileSync } from "node:fs";
 import { act, createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, createRequestHandler, RouterContextProvider, RouterProvider, UNSAFE_withComponentProps, UNSAFE_withErrorBoundaryProps } from "react-router";
@@ -70,7 +71,7 @@ const carregar = (caminho = "equipe", comSessao = true) => outras.loader(argumen
 const agir = (campos: Record<string, string>, caminho = "equipe", comSessao = true) => outras.action(argumentos(contexto(comSessao), caminho, campos));
 const naoEncontrado = { init: { status: 404 } };
 /** A resposta inteira do servidor da web: a raiz, a entrada e a rota do fim, sem as demais. */
-async function pagina(caminho: string, comSessao = true) {
+async function pagina(caminho: string, comSessao = true, envio?: Record<string, string>) {
   const componente = (tela: unknown) => UNSAFE_withComponentProps(tela as never);
   const rotas: Record<string, { id: string; parentId?: string; path: string; module: Record<string, unknown> }> = {
     root: { id: "root", path: "", module: { ...root, default: componente(root.default), ErrorBoundary: UNSAFE_withErrorBoundaryProps(root.ErrorBoundary) } },
@@ -80,7 +81,7 @@ async function pagina(caminho: string, comSessao = true) {
   const manifesto = Object.fromEntries(Object.entries(rotas).map(([id, rota]) => [id, { id, parentId: rota.parentId, path: rota.path, module: `/app/${id}.js`, imports: [], css: [], hasLoader: Boolean(rota.module.loader), hasAction: Boolean(rota.module.action), hasErrorBoundary: Boolean(rota.module.ErrorBoundary) }]));
   const atender = createRequestHandler({ entry: { module: entry }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
   const cookie = cookiesDaSessao({ access_token: `a.${btoa(JSON.stringify({ sub: "11111111-1111-4111-8111-111111111111", exp: Math.floor(Date.now() / 1000) + 3600 }))}.b`, refresh_token: "r", expires_in: 3600, token_type: "bearer" }, true).map((linha) => linha.split(";")[0]).join("; ");
-  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: comSessao ? { Cookie: cookie } : {} }));
+  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: { ...(comSessao ? { Cookie: cookie } : {}), ...(envio ? { Origin: "https://frilabr.com" } : {}) }, ...(envio ? { method: "POST", body: new URLSearchParams(envio) } : {}) }));
   // Fora o nonce, que muda a cada pedido, e o próprio endereço.
   const corpo = (await resposta.text()).replace(/nonce(=|":\s*)\\?"[A-Za-z0-9+/=]+\\?"/g, "nonce").replaceAll(caminho, "ENDERECO");
   return { status: resposta.status, cabecalhos: [...resposta.headers].filter(([nome]) => nome !== "content-security-policy"), corpo };
@@ -124,6 +125,18 @@ describe("para quem não pode ver, a área não existe", () => {
     expect(recusada.status).toBe(404);
     expect(recusada).toEqual(inexistente);
     expect(recusada.corpo).not.toMatch(/equipe|Área/i);
+  });
+
+  it.each([
+    ["o pedido de dados", "equipe.data", "endereco-que-nao-existe.data", undefined],
+    ["o envio", "equipe", "endereco-que-nao-existe", { intencao: "pedir_codigo" }],
+    ["o envio por dados, num caso", "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1.data", "endereco-que-nao-existe.data", { intencao: "assumir" }],
+  ])("fora da lista, %s responde como o de um endereço que não existe", async (_caso, daArea, outro, envio) => {
+    respostas.entrada = rotaInexistente;
+    const recusada = await pagina(daArea, true, envio);
+    expect(recusada.status).toBe(404);
+    expect(recusada).toEqual(await pagina(outro, true, envio));
+    expect(operacoes()).toEqual(["entrada"]);
   });
 
   it("a fila, um caso e os pedidos de dados deles não são guardados pelo navegador", async () => {
@@ -338,4 +351,13 @@ it("aos 25 minutos parada avisa; aos 30 fecha e tira tudo da tela", async () => 
   expect(tela.botoes()).toEqual([t.pedir.botao]);
   // Nada saiu sozinho para o servidor.
   expect(pedidos).toEqual([]);
+});
+
+describe("a chave EQUIPE_AREA", () => {
+  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
+    const semComentarios = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
+    const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
+    expect(config.vars.EQUIPE_AREA).toBe("ligado");
+    expect(config.env.producao.vars).not.toHaveProperty("EQUIPE_AREA");
+  });
 });

@@ -58,6 +58,9 @@
 		// "ligado" manda o id da vaga na denúncia aberta de uma vaga. SÓ no dev. Ausente no env "producao"
 		// (testes/denuncia-da-vaga.test.ts confere).
 		"VAGA_ID_NA_DENUNCIA": "ligado",
+		// "ligado" abre a área da equipe (/app/equipe) para quem o servidor confirmar. SÓ no dev. Ausente no env "producao"
+		// (testes/area.test.ts confere).
+		"EQUIPE_AREA": "ligado",
 		// "ligado" deixa aparecer o texto "Para comparar" ao publicar vaga e escala, se o recurso `valor_sugerido` também
 		// estiver ligado no servidor. Ligada também no env "producao" (testes/valor-para-comparar.test.ts confere).
 		"VALOR_PARA_COMPARAR": "ligado"
