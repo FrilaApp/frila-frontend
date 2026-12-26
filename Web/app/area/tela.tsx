@@ -2,7 +2,7 @@
  * As telas da área restrita: entrada com código, termo e fila. Nada daqui vai para endereço, título, histórico ou
  * armazenamento do navegador, e a tela não consulta o servidor sozinha.
  */
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Form, Link, useLocation, useNavigation } from "react-router";
 
 import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
@@ -20,40 +20,97 @@ const cartao = "rounded-cartao border border-borda bg-superficie p-4";
 const AVISAR_APOS_MS = 25 * 60_000;
 const FECHAR_APOS_MS = 30 * 60_000;
 
-/** O relógio da área: conta desde a última vez que o servidor falou, sem perguntar nada a ele. */
-function useRelogioDaArea(dados: DadosDaArea, ligado: boolean): "aberta" | "avisar" | "fechada" {
-  const [estado, mudar] = useState<"aberta" | "avisar" | "fechada">("aberta");
+type Estado = "aberta" | "avisar" | "fechada";
+
+/**
+ * O relógio da área: conta desde a última vez que o servidor falou com qualquer aba deste navegador, sem perguntar nada
+ * a ele. Entre as abas passam só essa hora e a saída, sem dado nenhum. Depois de sair, aqui ou em outra aba, não volta
+ * atrás: nada do que estava na tela se desenha de novo, nem com a releitura que caiu ou com o pedido que ainda estava no ar.
+ */
+function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, saiuAqui: boolean): Estado | "saiu" {
+  const [estado, mudar] = useState<Estado>("aberta");
+  const [saiu, marcarSaida] = useState(false);
+  const canal = useRef<BroadcastChannel | null>(null);
+  const ouvir = useRef<(hora: number) => void>(() => {});
+  const temDados = useRef(dentro);
+  temDados.current = dentro;
+  const fora = saiu || saiuAqui;
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const aberto = new BroadcastChannel("frila-area");
+    aberto.onmessage = ({ data }: MessageEvent<unknown>) => {
+      if (typeof data === "number") ouvir.current(data);
+      // Quem está na entrada não tem o que esconder, e segue o passo em que estava.
+      else if (data === "saiu" && temDados.current) marcarSaida(true);
+    };
+    canal.current = aberto;
+    return () => {
+      aberto.close();
+      canal.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!saiuAqui) return;
+    marcarSaida(true);
+    canal.current?.postMessage("saiu");
+  }, [saiuAqui]);
+
   useEffect(() => {
     mudar("aberta");
-    if (!ligado) return;
-    const desde = Date.now();
+    if (!dentro || fora) return;
+    let desde = Date.now();
+    let fechou = false;
     let espera: ReturnType<typeof setTimeout>;
+    canal.current?.postMessage(desde);
     // Pelo relógio, e não pela soma das esperas: numa aba escondida o navegador atrasa os cronômetros.
     const conferir = () => {
       clearTimeout(espera);
       const passou = Date.now() - desde;
-      if (passou >= FECHAR_APOS_MS) return mudar("fechada");
+      if (passou >= FECHAR_APOS_MS) {
+        fechou = true;
+        return mudar("fechada");
+      }
       mudar(passou >= AVISAR_APOS_MS ? "avisar" : "aberta");
       espera = setTimeout(conferir, (passou >= AVISAR_APOS_MS ? FECHAR_APOS_MS : AVISAR_APOS_MS) - passou);
+    };
+    // O que outra aba fez depois de esta fechar não a reabre: o que estava na tela já saiu dela.
+    ouvir.current = (hora) => {
+      if (fechou || hora <= desde) return;
+      desde = hora;
+      conferir();
     };
     conferir();
     document.addEventListener("visibilitychange", conferir);
     return () => {
+      ouvir.current = () => {};
       clearTimeout(espera);
       document.removeEventListener("visibilitychange", conferir);
     };
-  }, [dados, ligado]);
-  return estado;
+  }, [dados, dentro, fora]);
+
+  return fora ? "saiu" : estado;
 }
 
-/** "Voltar" do navegador não pode trazer a página de antes da memória dele. */
+/**
+ * "Voltar" do navegador não pode trazer a página de antes da memória dele. O corpo é escondido antes de a página ser
+ * guardada: ao voltar, ela reaparece vazia, sem piscar o que tinha, e se recarrega.
+ */
 function useSemPaginaGuardada() {
   useEffect(() => {
+    const aoSair = (evento: PageTransitionEvent) => {
+      if (evento.persisted) document.body.hidden = true;
+    };
     const aoMostrar = (evento: PageTransitionEvent) => {
       if (evento.persisted) window.location.reload();
     };
+    window.addEventListener("pagehide", aoSair);
     window.addEventListener("pageshow", aoMostrar);
-    return () => window.removeEventListener("pageshow", aoMostrar);
+    return () => {
+      window.removeEventListener("pagehide", aoSair);
+      window.removeEventListener("pageshow", aoMostrar);
+    };
   }, []);
 }
 
@@ -87,7 +144,8 @@ function Caixa({ titulo, children, papel = "status" }: { titulo: string; childre
   );
 }
 
-function PedirCodigo({ resposta, enviando }: { resposta?: RetornoDaArea; enviando: boolean }) {
+/** `recarregar`: depois de sair, o próximo passo abre a página de novo, sem nada do que ficou na memória desta. */
+function PedirCodigo({ resposta, enviando, recarregar }: { resposta?: RetornoDaArea; enviando: boolean; recarregar?: boolean }) {
   const erro = resposta?.erro;
   return (
     <>
@@ -99,7 +157,7 @@ function PedirCodigo({ resposta, enviando }: { resposta?: RetornoDaArea; enviand
       <h1 className="font-titulo text-3xl font-bold">{t.pedir.titulo}</h1>
       <p>{t.pedir.corpo}</p>
       <p className="text-tinta-suave">{t.pedir.vale}</p>
-      <Form method="post" action="/equipe">
+      <Form method="post" action="/equipe" reloadDocument={recarregar}>
         <button type="submit" name="intencao" value="pedir_codigo" disabled={enviando} className={botao}>
           {enviando ? t.enviando : t.pedir.botao}
         </button>
@@ -312,12 +370,12 @@ function Fila({ fila }: { fila: FilaNaTela | null }) {
 export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; resposta?: RetornoDaArea }) {
   const enviando = useNavigation().state === "submitting";
   const dentro = dados.tela !== "codigo";
-  const relogio = useRelogioDaArea(dados, dentro);
+  const relogio = useRelogioDaArea(dados, dentro, resposta?.saiu === true);
   useSemPaginaGuardada();
   // O envio caiu no navegador: não se sabe se chegou.
   const caiu = emDuvida(resposta);
   const certa = caiu ? undefined : resposta;
-  const largura = dados.tela === "fila" && relogio !== "fechada" ? "max-w-[960px]" : "max-w-xl";
+  const largura = dados.tela === "fila" && (relogio === "aberta" || relogio === "avisar") ? "max-w-[960px]" : "max-w-xl";
 
   // Fechada, nada do que estava na tela continua nela.
   if (relogio === "fechada") {
@@ -331,8 +389,28 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
       </main>
     );
   }
+  const avisoDeSaida = (
+    <Caixa titulo={t.saiu.titulo}>
+      <p>{t.saiu.corpo}</p>
+    </Caixa>
+  );
+  // Saiu: só a confirmação e a entrada, seja o que for que a página ainda tenha na memória.
+  if (relogio === "saiu") {
+    return (
+      <main className={`mx-auto flex min-h-dvh ${largura} flex-col gap-5 p-6`}>
+        <Topo />
+        {caiu ? (
+          <ErroGeral titulo={t.caiu.titulo} focar={resposta}>
+            {t.caiu.corpo}
+          </ErroGeral>
+        ) : null}
+        {avisoDeSaida}
+        <PedirCodigo enviando={enviando} recarregar />
+      </main>
+    );
+  }
   // Depois do envio que pediu o código, ou enquanto o reenvio ainda espera, o passo é digitar.
-  const digitando = dados.tela === "codigo" && !resposta?.saiu && (resposta?.passo === "digitar" || dados.reenviar > 0);
+  const digitando = dados.tela === "codigo" && (resposta?.passo === "digitar" || dados.reenviar > 0);
   return (
     <main className={`mx-auto flex min-h-dvh ${largura} flex-col gap-5 p-6`}>
       <Topo comSair={dentro && dados.tela !== "termo"} />
@@ -342,11 +420,6 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
         </ErroGeral>
       ) : null}
       {certa?.erro === "sair_sem_resposta" ? <ErroGeral focar={certa}>{t.sairSemResposta}</ErroGeral> : null}
-      {certa?.saiu ? (
-        <Caixa titulo={t.saiu.titulo}>
-          <p>{t.saiu.corpo}</p>
-        </Caixa>
-      ) : null}
       {dados.tela === "fila" ? (
         <Fila fila={dados.fila} />
       ) : dados.tela === "termo" ? (

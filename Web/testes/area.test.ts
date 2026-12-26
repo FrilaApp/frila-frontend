@@ -12,6 +12,7 @@ import { textosDaArea as t } from "../app/area/textos";
 import { contextoDaSessao } from "../app/contexto";
 import * as entry from "../app/entry.server";
 import * as root from "../app/root";
+import * as entrar from "../app/rotas/entrar";
 import routes from "../app/routes";
 import * as outras from "../app/rotas/outras";
 import { filaNaTela, prazoNaTela } from "../app/servidor/area/fila";
@@ -67,6 +68,22 @@ const argumentos = (context: RouterContextProvider, caminho: string, campos?: Re
 const carregar = (caminho = "equipe", comSessao = true) => outras.loader(argumentos(contexto(comSessao), caminho));
 const agir = (campos: Record<string, string>, caminho = "equipe", comSessao = true) => outras.action(argumentos(contexto(comSessao), caminho, campos));
 const naoEncontrado = { init: { status: 404 } };
+/** A resposta inteira do servidor da web: a raiz, a entrada e a rota do fim, sem as demais. */
+async function pagina(caminho: string, comSessao = true) {
+  const componente = (tela: unknown) => UNSAFE_withComponentProps(tela as never);
+  const rotas: Record<string, { id: string; parentId?: string; path: string; module: Record<string, unknown> }> = {
+    root: { id: "root", path: "", module: { ...root, default: componente(root.default), ErrorBoundary: UNSAFE_withErrorBoundaryProps(root.ErrorBoundary) } },
+    entrar: { id: "entrar", parentId: "root", path: "entrar", module: { ...entrar, default: componente(entrar.default) } },
+    outras: { id: "outras", parentId: "root", path: "*", module: { ...outras, default: componente(outras.default) } },
+  };
+  const manifesto = Object.fromEntries(Object.entries(rotas).map(([id, rota]) => [id, { id, parentId: rota.parentId, path: rota.path, module: `/app/${id}.js`, imports: [], css: [], hasLoader: Boolean(rota.module.loader), hasAction: Boolean(rota.module.action), hasErrorBoundary: Boolean(rota.module.ErrorBoundary) }]));
+  const atender = createRequestHandler({ entry: { module: entry }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
+  const cookie = cookiesDaSessao({ access_token: `a.${btoa(JSON.stringify({ sub: "11111111-1111-4111-8111-111111111111", exp: Math.floor(Date.now() / 1000) + 3600 }))}.b`, refresh_token: "r", expires_in: 3600, token_type: "bearer" }, true).map((linha) => linha.split(";")[0]).join("; ");
+  const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: comSessao ? { Cookie: cookie } : {} }));
+  // Fora o nonce, que muda a cada pedido, e o próprio endereço.
+  const corpo = (await resposta.text()).replace(/nonce(=|":\s*)\\?"[A-Za-z0-9+/=]+\\?"/g, "nonce").replaceAll(caminho, "ENDERECO");
+  return { status: resposta.status, cabecalhos: [...resposta.headers].filter(([nome]) => nome !== "content-security-policy"), corpo };
+}
 const operacoes = () => pedidos.map((p) => p.operacao);
 
 describe("para quem não pode ver, a área não existe", () => {
@@ -97,23 +114,27 @@ describe("para quem não pode ver, a área não existe", () => {
   });
 
   it("a página é a mesma, byte a byte, de um endereço que não existe", async () => {
-    const rotas = { outras: { id: "outras", parentId: "root", path: "*", module: { ...outras, default: UNSAFE_withComponentProps(outras.default as never) } } } as Record<string, { id: string; parentId?: string; path: string; module: Record<string, unknown> }>;
-    Object.assign(rotas, { root: { id: "root", path: "", module: { ...root, default: UNSAFE_withComponentProps(root.default), ErrorBoundary: UNSAFE_withErrorBoundaryProps(root.ErrorBoundary) } } });
-    const manifesto = Object.fromEntries(Object.entries(rotas).map(([id, rota]) => [id, { id, parentId: rota.parentId, path: rota.path, module: `/app/${id}.js`, imports: [], css: [], hasLoader: Boolean(rota.module.loader), hasAction: Boolean(rota.module.action), hasErrorBoundary: Boolean(rota.module.ErrorBoundary) }]));
-    const atender = createRequestHandler({ entry: { module: entry }, routes: rotas, assets: { version: "teste", url: "/app/manifest.js", routes: manifesto, entry: { module: "/app/entry.js", imports: [] } }, basename: "/app", publicPath: "/app/", assetsBuildDirectory: "", future: {}, ssr: true, isSpaMode: false, prerender: [], routeDiscovery: { mode: "initial", manifestPath: "/__manifest" } } as never, "test");
-    const cookie = cookiesDaSessao({ access_token: `a.${btoa(JSON.stringify({ sub: "11111111-1111-4111-8111-111111111111", exp: Math.floor(Date.now() / 1000) + 3600 }))}.b`, refresh_token: "r", expires_in: 3600, token_type: "bearer" }, true).map((linha) => linha.split(";")[0]).join("; ");
-    const pagina = async (caminho: string) => {
-      const resposta = await atender(new Request(`https://frilabr.com/app/${caminho}`, { headers: { Cookie: cookie } }));
-      // Fora o nonce, que muda a cada pedido, e o próprio endereço.
-      const corpo = (await resposta.text()).replace(/nonce(=|":\s*)\\?"[A-Za-z0-9+/=]+\\?"/g, "nonce").replaceAll(caminho, "ENDERECO");
-      return { status: resposta.status, cabecalhos: [...resposta.headers].filter(([nome]) => nome !== "content-security-policy"), corpo };
-    };
     respostas.entrada = rotaInexistente;
     const recusada = await pagina("equipe");
     const inexistente = await pagina("endereco-que-nao-existe");
     expect(recusada.status).toBe(404);
     expect(recusada).toEqual(inexistente);
     expect(recusada.corpo).not.toMatch(/equipe|Área/i);
+  });
+
+  it.each([
+    ["sem sessão", false, 200],
+    ["com conta comum", true, 302],
+  ])("a entrada com a volta responde igual com a área ligada ou desligada: %s", async (_caso, comSessao, status) => {
+    respostas.entrada = rotaInexistente;
+    const pedir = () => pagina("entrar?volta=%2Fequipe", comSessao);
+    const ligada = await pedir();
+    ambiente.EQUIPE_AREA = undefined;
+    const desligada = await pedir();
+    expect(ligada.status).toBe(status);
+    expect(ligada).toEqual(desligada);
+    // Depois da entrada, a conta comum chega ao mesmo 404 nos dois casos.
+    expect((await pagina("equipe", comSessao)).status).toBe(404);
   });
 
   it("é a última rota, e não há link para ela fora da própria área", () => {
@@ -125,12 +146,12 @@ describe("para quem não pode ver, a área não existe", () => {
     expect(comLink).toEqual(["../app/area/tela.tsx"]);
   });
 
-  it("a volta depois de entrar vale só para este endereço, e só com a área ligada", () => {
+  it("a volta depois de entrar vale só para este endereço, sem olhar a chave", () => {
     const volta = (valor: string) => voltaParaArea(new Request(`https://frilabr.com/app/entrar?volta=${encodeURIComponent(valor)}`));
     expect(volta("/equipe")).toBe("/equipe");
     for (const outro of ["/equipe/x", "//equipe", "https://fora.test/equipe", "/painel", ""]) expect(volta(outro), outro).toBeNull();
     ambiente.EQUIPE_AREA = undefined;
-    expect(volta("/equipe")).toBeNull();
+    expect(volta("/equipe")).toBe("/equipe");
   });
 });
 
