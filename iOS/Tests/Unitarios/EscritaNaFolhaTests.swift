@@ -33,6 +33,33 @@ struct EscritaNaFolhaTests {
         #expect(!EscritaNaFolha.digitou(de: escrita("sobre", "", escrevendo: false), para: escrita("sobre", "Garçom")))
     }
 
+    private func pendente(_ pendia: Bool, de antes: EscritaNaFolha<String>, para depois: EscritaNaFolha<String>,
+                          fim: Bool = false) -> Bool {
+        EscritaNaFolha.ajustePendente(pendia, de: antes, para: depois, cursorSempreNoFim: fim)
+    }
+
+    @Test("Ao abrir o teclado só há ajuste com o cursor no fim: campo vazio ou o de valor")
+    func ajusteArma() {
+        let semFoco = escrita("sobre", "", escrevendo: false)
+        #expect(pendente(false, de: semFoco, para: escrita("sobre", "")))
+        #expect(!pendente(false, de: semFoco, para: escrita("sobre", "Trabalho com eventos")))
+        #expect(pendente(false, de: semFoco, para: escrita("valor", "2500"), fim: true))
+        #expect(!pendente(true, de: escrita("sobre", ""), para: semFoco))
+        #expect(!pendente(true, de: escrita("sobre", ""), para: escrita("sobre", "G")))
+    }
+
+    @Test("Passar para um campo já preenchido antes do aviso do teclado encerra o ajuste")
+    func ajusteCaiAoTrocarDeCampo() {
+        let vazio = escrita("onde", "")
+        let cheio = escrita("sobre", "Trabalho com eventos há dois anos")
+        #expect(!pendente(true, de: vazio, para: cheio))
+        // Entre campos vazios, ou de valor, o que estava à espera continua.
+        #expect(pendente(true, de: vazio, para: escrita("sobre", "")))
+        #expect(pendente(true, de: escrita("valor-1", "100"), para: escrita("valor-2", "200"), fim: true))
+        // Com o teclado já aberto, trocar de campo não arma de novo: puxaria a folha no arrasto seguinte.
+        #expect(!pendente(false, de: cheio, para: vazio))
+    }
+
     @Test("Ganhar o foco não é digitar, mesmo num campo que já tem texto")
     func ganhoDeFoco() {
         // Sem foco a folha observa o campo de sempre, com texto vazio.

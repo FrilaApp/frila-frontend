@@ -25,6 +25,14 @@ struct EscritaNaFolha<Campo: Hashable>: Equatable {
     static func digitouNoFim(de antes: Self, para depois: Self) -> Bool {
         digitou(de: antes, para: depois) && depois.texto.hasPrefix(antes.texto)
     }
+
+    /// Se o ajuste de "o teclado abriu" continua à espera depois desta mudança.
+    static func ajustePendente(_ pendia: Bool, de antes: Self, para depois: Self, cursorSempreNoFim: Bool) -> Bool {
+        guard antes.escrevendo == depois.escrevendo else {
+            return depois.escrevendo && (cursorSempreNoFim || depois.texto.isEmpty)
+        }
+        return pendia && !digitou(de: antes, para: depois)
+    }
 }
 
 extension View {
@@ -69,9 +77,9 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
                 ajustarAoAbrirOTeclado = false
                 mostrar()
             }
-            .onChange(of: escrevendo) { ajustarAoAbrirOTeclado = escrevendo && (cursorSempreNoFim || texto.isEmpty) }
             .onChange(of: EscritaNaFolha(escrevendo: escrevendo, campo: alvo, texto: texto)) { antes, depois in
-                if EscritaNaFolha.digitou(de: antes, para: depois) { ajustarAoAbrirOTeclado = false }
+                ajustarAoAbrirOTeclado = EscritaNaFolha.ajustePendente(ajustarAoAbrirOTeclado, de: antes, para: depois,
+                                                                       cursorSempreNoFim: cursorSempreNoFim)
                 if EscritaNaFolha.digitouNoFim(de: antes, para: depois) { mostrar() }
             }
     }
