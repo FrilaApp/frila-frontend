@@ -881,7 +881,13 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
     single<ConferidorDeRostoDaFoto> { ConferidorDeRostoDoAndroid() }
     single<PreparadorDaFotoDePerfil> {
         val escopo = this
-        PreparadorDaFotoDePerfil { referencia -> PreparadorDeJpegDoAparelho(escopo.get<Context>()).preparar(referencia) }
+        object : PreparadorDaFotoDePerfil {
+            override suspend fun preparar(referencia: String): ByteArray =
+                PreparadorDeJpegDoAparelho(escopo.get<Context>()).preparar(referencia)
+
+            override suspend fun preparar(referencia: String, recorte: br.com.frila.feature.perfil.RecorteQuadradoDaFoto): ByteArray =
+                PreparadorDeJpegDoAparelho(escopo.get<Context>()).preparar(referencia, recorte)
+        }
     }
     viewModel {
         val midia = get<ServicoMidia>()
@@ -889,9 +895,11 @@ internal fun moduloFeaturesCom(botoes: BotoesSociais) = module {
         val preparador = get<PreparadorDaFotoDePerfil>()
         FotoDePerfilViewModel(
             prepararJpeg = preparador::preparar,
+            prepararJpegComRecorte = preparador::preparar,
             enviar = fluxo::enviar,
             listarMidias = midia::minhasMidias,
             pedirNovaAnaliseMidia = midia::pedirNovaAnaliseMidia,
+            removerMidia = midia::removerMidia,
         )
     }
     /**

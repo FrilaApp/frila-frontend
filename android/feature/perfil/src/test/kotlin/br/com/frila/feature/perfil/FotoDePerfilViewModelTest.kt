@@ -392,4 +392,88 @@ class FotoDePerfilViewModelTest {
         assertEquals(false, vm.situacao.value.arquivoExpurgado)
         assertTrue(vm.situacao.value.podePedirNovaAnalise)
     }
+
+    // ---- UdW2cdnZ: remover foto (inclusive com chave desligada), situacao e recorte ----
+
+    @Test
+    fun `remover foto apaga a midia mesmo com a chave foto_de_perfil desligada`() = runBlocking {
+        val removidas = mutableListOf<String>()
+        var existe = true
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { byteArrayOf() },
+            enviar = { _, _ -> throw AssertionError("não devia enviar") },
+            listarMidias = { if (existe) listOf(foto(id = "m-aprovada", estado = "aprovada", motivo = null, podePedir = false)) else emptyList() },
+            removerMidia = { id ->
+                removidas += id
+                existe = false
+                foto(id = id, estado = "removida", motivo = null, podePedir = false)
+            },
+            recursoLigado = false,
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        assertEquals(false, vm.situacao.value.podeEscolherFoto)
+        assertTrue(vm.situacao.value.podeRemover)
+
+        vm.remover().join()
+
+        assertEquals(listOf("m-aprovada"), removidas)
+        assertEquals(null, vm.situacao.value.midia)
+        assertEquals(false, vm.situacao.value.podeRemover)
+        assertEquals(null, vm.situacao.value.aviso)
+    }
+
+    @Test
+    fun `falha ao remover mostra aviso e mantem a foto atual`() = runBlocking {
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { byteArrayOf() },
+            enviar = { _, _ -> throw AssertionError("não devia enviar") },
+            listarMidias = { listOf(foto(id = "m-aprovada", estado = "aprovada", motivo = null, podePedir = false)) },
+            removerMidia = { throw ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", null, "x") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.carregar().join()
+
+        vm.remover().join()
+
+        assertEquals("m-aprovada", vm.situacao.value.midia?.id)
+        assertEquals(TextosDaFotoDePerfil.ERRO_SEM_REDE, vm.situacao.value.aviso)
+        assertEquals(false, vm.situacao.value.removendo)
+    }
+
+    @Test
+    fun `selecionarParaRecorte abre ajuste e confirmarRecorte envia o recorte escolhido ao preparador`() = runBlocking {
+        val recortes = mutableListOf<Pair<String, RecorteQuadradoDaFoto>>()
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { throw AssertionError("devia usar prepararJpegComRecorte") },
+            prepararJpegComRecorte = { ref, recorte ->
+                recortes += ref to recorte
+                jpeg
+            },
+            enviar = { _, _ -> SaidaDoEnvioDaFoto.Enviada(midia) },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        vm.selecionarParaRecorte("content://foto/ficticia")
+        assertEquals(EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"), vm.etapa.value)
+
+        val recorteEscolhido = RecorteQuadradoDaFoto(zoom = 2.0, deslocamentoX = 0.25, deslocamentoY = -0.5)
+        vm.confirmarRecorte(recorteEscolhido)
+
+        assertEquals(EtapaDaFoto.Enviada(midia), vm.etapa.value)
+        assertEquals(listOf("content://foto/ficticia" to recorteEscolhido), recortes)
+    }
+
+    @Test
+    fun `cancelarRecorte volta para Parada sem preparar nem enviar`() = runBlocking {
+        val vm = FotoDePerfilViewModel(
+            prepararJpeg = { throw AssertionError("não devia preparar") },
+            enviar = { _, _ -> throw AssertionError("não devia enviar") },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        vm.selecionarParaRecorte("content://foto/ficticia")
+        vm.cancelarRecorte()
+        assertEquals(EtapaDaFoto.Parada, vm.etapa.value)
+    }
 }

@@ -5,9 +5,42 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import java.io.ByteArrayOutputStream
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/**
+ * Recorte quadrado 1:1 escolhido na tela (paridade com `RecorteQuadrado` do iOS em `FotoDePerfilNoAparelho.swift`):
+ * [zoom] de 1 (lado menor inteiro) até 8 e deslocamentos normalizados em `[-1, 1]` relativos à folga de cada eixo.
+ */
+data class RecorteQuadradoDaFoto(
+    val zoom: Double = 1.0,
+    val deslocamentoX: Double = 0.0,
+    val deslocamentoY: Double = 0.0,
+) {
+    val zoomLimitado: Double = if (zoom.isFinite()) zoom.coerceIn(1.0, 8.0) else 1.0
+    val dxLimitado: Double = if (deslocamentoX.isFinite()) deslocamentoX.coerceIn(-1.0, 1.0) else 0.0
+    val dyLimitado: Double = if (deslocamentoY.isFinite()) deslocamentoY.coerceIn(-1.0, 1.0) else 0.0
+
+    data class Retangulo(val x: Int, val y: Int, val lado: Int)
+
+    /** O quadrado em pixels dentro da imagem, ou `null` se a imagem não tiver área. */
+    fun retangulo(larguraDaImagem: Int, alturaDaImagem: Int): Retangulo? {
+        if (larguraDaImagem <= 0 || alturaDaImagem <= 0) return null
+        val lado = floor(minOf(larguraDaImagem, alturaDaImagem) / zoomLimitado).toInt()
+        if (lado < 1) return null
+        val folgaX = (larguraDaImagem - lado) / 2.0
+        val folgaY = (alturaDaImagem - lado) / 2.0
+        val x = (folgaX + dxLimitado * folgaX).roundToInt().coerceIn(0, larguraDaImagem - lado)
+        val y = (folgaY + dyLimitado * folgaY).roundToInt().coerceIn(0, alturaDaImagem - lado)
+        return Retangulo(x = x, y = y, lado = lado)
+    }
+
+    companion object {
+        val CENTRALIZADO = RecorteQuadradoDaFoto()
+    }
+}
 
 /** As regras do JPEG que sobe (contrato 0.2.54): sem EXIF, lado maior até 1600 px e até 5 MB. A parte pura; a do Android vem no [PreparadorDeJpegDoAparelho]. */
 object PreparadorDeJpegDaFoto {
@@ -36,24 +69,42 @@ object PreparadorDeJpegDaFoto {
 }
 
 /**
- * Lê a foto escolhida (uma referência do seletor de fotos do sistema) e devolve o JPEG que sobe: o `ImageDecoder` já aplica a orientação do EXIF,
- * e o `Bitmap.compress` não grava EXIF, então o resultado sai upright e sem metadados (localização, aparelho, data). Lado maior até 1600 px e até 5 MB.
+ * Lê a foto escolhida (uma referência do seletor de fotos do sistema), aplica o recorte quadrado 1:1 e devolve o JPEG que sobe:
+ * o `ImageDecoder` já aplica a orientação do EXIF, e o `Bitmap.compress` não grava EXIF, então o resultado sai upright e sem metadados
+ * (localização, aparelho, data). Lado maior até 1600 px e até 5 MB.
  * Lança se a foto não abrir ou não couber nos 5 MB (o ViewModel mostra "não conseguimos abrir essa foto"). Não roda em teste de JVM: provado no aparelho.
  */
 class PreparadorDeJpegDoAparelho(private val contexto: Context) {
-    suspend fun preparar(referencia: String): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun preparar(
+        referencia: String,
+        recorte: RecorteQuadradoDaFoto = RecorteQuadradoDaFoto.CENTRALIZADO,
+    ): ByteArray = withContext(Dispatchers.IO) {
         val origem = ImageDecoder.createSource(contexto.contentResolver, Uri.parse(referencia))
         val lida = ImageDecoder.decodeBitmap(origem) { decoder, info, _ ->
-            val medidas = PreparadorDeJpegDaFoto.medidasFinais(info.size.width, info.size.height)
+            // Se houver zoom > 1, preserva resolução suficiente para o recorte não perder nitidez antes de reduzir a 1600 px.
+            val tetoLeitura = (PreparadorDeJpegDaFoto.LADO_MAXIMO_PX * recorte.zoomLimitado).roundToInt()
+                .coerceAtMost(maxOf(info.size.width, info.size.height))
+                .coerceAtLeast(PreparadorDeJpegDaFoto.LADO_MAXIMO_PX)
+            val medidas = PreparadorDeJpegDaFoto.medidasFinais(info.size.width, info.size.height, ladoMaximo = tetoLeitura)
             decoder.setTargetSize(medidas.largura, medidas.altura)
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
-        // Rede de segurança: se o tamanho-alvo foi dado antes de girar, a foto de lado ainda pode passar de 1600 px depois de girada.
-        val medidas = PreparadorDeJpegDaFoto.medidasFinais(lida.width, lida.height)
-        val bitmap = if (medidas.largura != lida.width || medidas.altura != lida.height) {
-            Bitmap.createScaledBitmap(lida, medidas.largura, medidas.altura, true).also { if (it !== lida) lida.recycle() }
+        val recortada = try {
+            val rect = recorte.retangulo(lida.width, lida.height) ?: error("imagem sem área")
+            if (rect.x == 0 && rect.y == 0 && rect.lado == lida.width && rect.lado == lida.height) {
+                lida
+            } else {
+                Bitmap.createBitmap(lida, rect.x, rect.y, rect.lado, rect.lado).also { if (it !== lida) lida.recycle() }
+            }
+        } catch (erro: Throwable) {
+            lida.recycle()
+            throw erro
+        }
+        val medidas = PreparadorDeJpegDaFoto.medidasFinais(recortada.width, recortada.height)
+        val bitmap = if (medidas.largura != recortada.width || medidas.altura != recortada.height) {
+            Bitmap.createScaledBitmap(recortada, medidas.largura, medidas.altura, true).also { if (it !== recortada) recortada.recycle() }
         } else {
-            lida
+            recortada
         }
         try {
             PreparadorDeJpegDaFoto.comprimirAteCaber { qualidade ->

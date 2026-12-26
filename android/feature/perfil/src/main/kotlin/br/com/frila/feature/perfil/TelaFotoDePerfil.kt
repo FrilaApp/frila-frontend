@@ -1,24 +1,56 @@
+// TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 package br.com.frila.feature.perfil
 
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.EstadoCarregando
@@ -26,15 +58,19 @@ import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
 import br.com.frila.core.designsystem.componentes.RodapeAncorado
 import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
+import br.com.frila.core.designsystem.tema.FrilaRaios
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * A tela da foto de perfil (L1-3b), só o envio: escolher, aviso de "sem rosto" com "Enviar mesmo assim" ou "Escolher outra foto", andamento e resultado.
- * Com a foto recusada ou não publicada, mostra o estado e oferece "Tentar outra foto" e "Pedir nova análise". Ver a foto aprovada e remover vêm depois. Textos do iOS em [TextosDaFotoDePerfil].
- *
- * A ação que segue fica no rodapé ancorado: o único primário da tela, com a mensagem de uma falha logo acima dele.
- * [aoVoltar] é opcional: a rota que não o informa fica só com o voltar do sistema.
+ * A tela da foto de perfil (L1-3b, 1dRm7FAH e UdW2cdnZ):
+ * - mostra a situação atual (`aprovada` = "Foto publicada", `ocultada` = "Foto oculta", `recusada`/`nao_publicada` = "Foto não publicada",
+ *   `em_analise` = "Foto em análise", recurso desligado com foto = "Foto guardada");
+ * - oferece "Remover foto" com confirmação sempre que existe foto, inclusive com a chave `foto_de_perfil` desligada;
+ * - permite ajustar o corte quadrado 1:1 ("Ajustar a foto") antes de preparar e enviar uma nova foto.
+ * Textos do iOS em [TextosDaFotoDePerfil].
  */
 @Composable
 fun TelaFotoDePerfil(
@@ -46,25 +82,78 @@ fun TelaFotoDePerfil(
     aoVoltar: (() -> Unit)? = null,
     situacao: SituacaoDaFoto = SituacaoDaFoto(),
     aoPedirNovaAnalise: () -> Unit = {},
+    aoRemoverFoto: () -> Unit = {},
+    aoConfirmarRecorte: (RecorteQuadradoDaFoto) -> Unit = {},
+    aoCancelarRecorte: () -> Unit = {},
 ) {
+    if (etapa is EtapaDaFoto.AjustandoRecorte) {
+        TelaAjustarFotoDePerfil(
+            referencia = etapa.referencia,
+            aoConfirmar = aoConfirmarRecorte,
+            aoCancelar = aoCancelarRecorte,
+        )
+        return
+    }
+
     val cores = FrilaTema.cores
+    var pedirConfirmacaoDeRemocao by remember { mutableStateOf(false) }
+
+    if (pedirConfirmacaoDeRemocao) {
+        AlertDialog(
+            onDismissRequest = { pedirConfirmacaoDeRemocao = false },
+            title = { Text(TextosDaFotoDePerfil.CONFIRMAR_REMOCAO_TITULO, style = FrilaTipo.nome, color = cores.tinta) },
+            text = { Text(TextosDaFotoDePerfil.CONFIRMAR_REMOCAO_MENSAGEM, style = FrilaTipo.corpo, color = cores.tinta) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pedirConfirmacaoDeRemocao = false
+                        aoRemoverFoto()
+                    },
+                    modifier = Modifier.testTag("confirmar-remover-foto"),
+                ) {
+                    Text(TextosDaFotoDePerfil.REMOVER_FOTO, color = cores.tinta)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pedirConfirmacaoDeRemocao = false }) {
+                    Text(TextosDaFotoDePerfil.CANCELAR, color = cores.tinta)
+                }
+            },
+        )
+    }
+
     Scaffold(
         containerColor = cores.fundo,
         topBar = { if (aoVoltar != null) BarraDeTopoDoPerfil(aoVoltar = aoVoltar) },
         bottomBar = {
             when (etapa) {
-                EtapaDaFoto.Parada -> when (situacao.midia?.estado) {
-                    "recusada", "nao_publicada" -> RodapeAncorado {
-                        situacao.aviso?.let { MensagemJuntoAoBotao(it) }
-                        BotaoPrimario(TextosDaFotoDePerfil.TENTAR_OUTRA_FOTO, aoEscolherFoto, Modifier.fillMaxWidth())
-                        if (situacao.podePedirNovaAnalise) {
-                            BotaoSecundario(TextosDaFotoDePerfil.PEDIR_NOVA_ANALISE, aoPedirNovaAnalise, Modifier.fillMaxWidth())
+                EtapaDaFoto.Parada -> {
+                    val temAcao = situacao.podeEscolherFoto || situacao.podePedirNovaAnalise || situacao.podeRemover || situacao.aviso != null
+                    if (temAcao) {
+                        RodapeAncorado {
+                            situacao.aviso?.let { MensagemJuntoAoBotao(it) }
+                            if (situacao.podeEscolherFoto) {
+                                when (situacao.midia?.estado) {
+                                    "recusada", "nao_publicada", "ocultada" ->
+                                        BotaoPrimario(TextosDaFotoDePerfil.TENTAR_OUTRA_FOTO, aoEscolherFoto, Modifier.fillMaxWidth())
+                                    "aprovada" ->
+                                        BotaoPrimario(TextosDaFotoDePerfil.TROCAR_FOTO, aoEscolherFoto, Modifier.fillMaxWidth())
+                                    "em_analise" -> Unit
+                                    else ->
+                                        BotaoPrimario(TextosDaFotoDePerfil.ESCOLHER_FOTO, aoEscolherFoto, Modifier.fillMaxWidth())
+                                }
+                            }
+                            if (situacao.podePedirNovaAnalise) {
+                                BotaoSecundario(TextosDaFotoDePerfil.PEDIR_NOVA_ANALISE, aoPedirNovaAnalise, Modifier.fillMaxWidth())
+                            }
+                            if (situacao.podeRemover) {
+                                BotaoSecundario(
+                                    texto = TextosDaFotoDePerfil.REMOVER_FOTO,
+                                    aoClicar = { pedirConfirmacaoDeRemocao = true },
+                                    modifier = Modifier.fillMaxWidth().testTag("botao-remover-foto"),
+                                )
+                            }
                         }
-                    }
-                    // A nova análise já pedida: nada a fazer além de esperar, como depois de enviar.
-                    "em_analise" -> Unit
-                    else -> RodapeAncorado {
-                        BotaoPrimario(TextosDaFotoDePerfil.ESCOLHER_FOTO, aoEscolherFoto, Modifier.fillMaxWidth())
                     }
                 }
                 EtapaDaFoto.AvisoSemRosto -> RodapeAncorado {
@@ -79,7 +168,7 @@ fun TelaFotoDePerfil(
                     BotaoPrimario(TextosDaFotoDePerfil.TENTAR_DE_NOVO, aoTentarDeNovo, Modifier.fillMaxWidth())
                     BotaoSecundario(TextosDaFotoDePerfil.ESCOLHER_OUTRA_FOTO, aoEscolherOutra, Modifier.fillMaxWidth())
                 }
-                EtapaDaFoto.Preparando, EtapaDaFoto.Enviando, is EtapaDaFoto.Enviada -> Unit
+                EtapaDaFoto.Preparando, EtapaDaFoto.Enviando, is EtapaDaFoto.Enviada, is EtapaDaFoto.AjustandoRecorte -> Unit
             }
         },
     ) { preenchimento ->
@@ -93,51 +182,206 @@ fun TelaFotoDePerfil(
         ) {
             TituloDaTela(TextosDaFotoDePerfil.TITULO)
             when (etapa) {
-                EtapaDaFoto.Parada -> when (situacao.midia?.estado) {
-                    "recusada", "nao_publicada" -> {
-                        Text(
-                            TextosDaFotoDePerfil.TITULO_NAO_PUBLICADA,
-                            style = FrilaTipo.nome,
-                            color = cores.tinta,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        Corpo(
-                            when {
-                                situacao.novaAnaliseJaPedida -> TextosDaFotoDePerfil.TEXTO_NOVA_ANALISE_JA_PEDIDA
-                                situacao.midia?.estado == "nao_publicada" -> TextosDaFotoDePerfil.TEXTO_NAO_PUBLICADA
-                                else -> TextosDaFotoDePerfil.motivoDaRecusa(situacao.midia?.motivoRecusa)
-                            },
-                        )
-                    }
-                    "em_analise" -> {
-                        Text(
-                            TextosDaFotoDePerfil.TITULO_EM_ANALISE,
-                            style = FrilaTipo.nome,
-                            color = cores.tinta,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        Corpo(TextosDaFotoDePerfil.TEXTO_EM_ANALISE)
-                    }
-                    else -> Corpo(TextosDaFotoDePerfil.EXPLICACAO)
-                }
+                EtapaDaFoto.Parada -> ConteudoSituacaoDaFoto(situacao = situacao)
                 EtapaDaFoto.Preparando -> EstadoCarregando(mensagem = TextosDaFotoDePerfil.PREPARANDO)
                 EtapaDaFoto.Enviando -> EstadoCarregando(mensagem = TextosDaFotoDePerfil.ENVIANDO)
                 EtapaDaFoto.AvisoSemRosto -> Corpo(TextosDaFotoDePerfil.AVISO_SEM_ROSTO)
                 is EtapaDaFoto.Bloqueada -> Corpo(TextosDaFotoDePerfil.bloqueio(etapa.motivo))
                 is EtapaDaFoto.Enviada -> {
-                    Text(
-                        TextosDaFotoDePerfil.TITULO_EM_ANALISE,
-                        style = FrilaTipo.nome,
-                        color = cores.tinta,
-                        modifier = Modifier.semantics { heading() },
-                    )
+                    Subtitulo(TextosDaFotoDePerfil.TITULO_EM_ANALISE)
                     Corpo(TextosDaFotoDePerfil.TEXTO_EM_ANALISE)
                 }
                 // A mensagem da falha vai no rodapé, junto ao botão que tenta de novo.
                 is EtapaDaFoto.Falhou -> Unit
+                is EtapaDaFoto.AjustandoRecorte -> Unit
             }
         }
     }
+}
+
+@Composable
+private fun ConteudoSituacaoDaFoto(situacao: SituacaoDaFoto) {
+    val midia = situacao.midia
+    if (!situacao.recursoLigado) {
+        if (midia != null) {
+            Subtitulo(TextosDaFotoDePerfil.TITULO_RECURSO_DESLIGADO)
+            Corpo(TextosDaFotoDePerfil.TEXTO_RECURSO_DESLIGADO_COM_FOTO)
+        } else {
+            Corpo(TextosDaFotoDePerfil.ERRO_RECURSO_DESLIGADO)
+        }
+        return
+    }
+    when (midia?.estado) {
+        "aprovada" -> {
+            Subtitulo(TextosDaFotoDePerfil.TITULO_APROVADA)
+            Corpo(TextosDaFotoDePerfil.TEXTO_APROVADA)
+        }
+        "ocultada" -> {
+            Subtitulo(TextosDaFotoDePerfil.TITULO_OCULTADA)
+            Corpo(TextosDaFotoDePerfil.TEXTO_OCULTADA)
+        }
+        "recusada", "nao_publicada" -> {
+            Subtitulo(TextosDaFotoDePerfil.TITULO_NAO_PUBLICADA)
+            Corpo(
+                when {
+                    situacao.novaAnaliseJaPedida -> TextosDaFotoDePerfil.TEXTO_NOVA_ANALISE_JA_PEDIDA
+                    midia.estado == "nao_publicada" -> TextosDaFotoDePerfil.TEXTO_NAO_PUBLICADA
+                    else -> TextosDaFotoDePerfil.motivoDaRecusa(midia.motivoRecusa)
+                },
+            )
+        }
+        "em_analise" -> {
+            Subtitulo(TextosDaFotoDePerfil.TITULO_EM_ANALISE)
+            Corpo(TextosDaFotoDePerfil.TEXTO_EM_ANALISE)
+        }
+        else -> Corpo(TextosDaFotoDePerfil.EXPLICACAO)
+    }
+}
+
+/**
+ * Tela provisória de ajuste do recorte 1:1 (paridade com `TelaRecorteDeFoto` do iOS em `SecaoFotoDePerfil.swift`).
+ * Produz [RecorteQuadradoDaFoto] (zoom e deslocamentos normalizados); o corte real acontece no preparador de JPEG.
+ */
+@Composable
+private fun TelaAjustarFotoDePerfil(
+    referencia: String,
+    aoConfirmar: (RecorteQuadradoDaFoto) -> Unit,
+    aoCancelar: () -> Unit,
+) {
+    val cores = FrilaTema.cores
+    val contexto = LocalContext.current
+    var bitmap by remember(referencia) { mutableStateOf<Bitmap?>(null) }
+    var zoom by remember(referencia) { mutableDoubleStateOf(1.0) }
+    var deslocamentoX by remember(referencia) { mutableFloatStateOf(0f) }
+    var deslocamentoY by remember(referencia) { mutableFloatStateOf(0f) }
+    var tamanhoQuadro by remember { mutableStateOf(IntSize.Zero) }
+
+    LaunchedEffect(referencia) {
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                val origem = ImageDecoder.createSource(contexto.contentResolver, Uri.parse(referencia))
+                ImageDecoder.decodeBitmap(origem) { decoder, info, _ ->
+                    val medidas = PreparadorDeJpegDaFoto.medidasFinais(info.size.width, info.size.height, ladoMaximo = 1024)
+                    decoder.setTargetSize(medidas.largura, medidas.altura)
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            }.getOrNull()
+        }
+    }
+
+    fun recorteAtual(): RecorteQuadradoDaFoto {
+        val lado = tamanhoQuadro.width.toFloat()
+        val folga = if (lado > 0f) (lado * (zoom.toFloat() - 1f)) / 2f else 0f
+        val dx = if (folga > 0f) (-deslocamentoX.coerceIn(-folga, folga) / folga).toDouble() else 0.0
+        val dy = if (folga > 0f) (-deslocamentoY.coerceIn(-folga, folga) / folga).toDouble() else 0.0
+        return RecorteQuadradoDaFoto(zoom = zoom, deslocamentoX = dx, deslocamentoY = dy)
+    }
+
+    Scaffold(
+        containerColor = cores.fundo,
+        topBar = { BarraDeTopoDoPerfil(aoVoltar = aoCancelar) },
+        bottomBar = {
+            RodapeAncorado {
+                BotaoPrimario(
+                    texto = TextosDaFotoDePerfil.RECORTE_USAR,
+                    aoClicar = { aoConfirmar(recorteAtual()) },
+                    modifier = Modifier.fillMaxWidth().testTag("confirmar-recorte-foto"),
+                )
+                BotaoSecundario(
+                    texto = TextosDaFotoDePerfil.CANCELAR,
+                    aoClicar = aoCancelar,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+    ) { preenchimento ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(preenchimento)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = FrilaEspacamento.grupo, vertical = FrilaEspacamento.item),
+            verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            TituloDaTela(TextosDaFotoDePerfil.RECORTE_TITULO)
+            Corpo(TextosDaFotoDePerfil.RECORTE_INSTRUCAO)
+            val forma = RoundedCornerShape(FrilaRaios.pequeno)
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(forma)
+                    .background(cores.superficie)
+                    .border(2.dp, cores.borda, forma)
+                    .onSizeChanged { tamanhoQuadro = it }
+                    .pointerInput(referencia) {
+                        detectTransformGestures { _, pan, zoomChange, _ ->
+                            val novoZoom = (zoom * zoomChange).coerceIn(1.0, 4.0)
+                            zoom = novoZoom
+                            val lado = tamanhoQuadro.width.toFloat()
+                            val folga = if (lado > 0f) (lado * (novoZoom.toFloat() - 1f)) / 2f else 0f
+                            deslocamentoX = (deslocamentoX + pan.x).coerceIn(-folga, folga)
+                            deslocamentoY = (deslocamentoY + pan.y).coerceIn(-folga, folga)
+                        }
+                    }
+                    .semantics { contentDescription = TextosDaFotoDePerfil.RECORTE_AREA }
+                    .testTag("area-recorte-foto"),
+                contentAlignment = Alignment.Center,
+            ) {
+                val img = bitmap
+                if (img != null) {
+                    Image(
+                        bitmap = img.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(
+                                scaleX = zoom.toFloat(),
+                                scaleY = zoom.toFloat(),
+                                translationX = deslocamentoX,
+                                translationY = deslocamentoY,
+                            ),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
+            ) {
+                BotaoSecundario(
+                    texto = TextosDaFotoDePerfil.RECORTE_AFASTAR,
+                    aoClicar = {
+                        zoom = (zoom - 0.25).coerceIn(1.0, 4.0)
+                        if (zoom <= 1.0) {
+                            deslocamentoX = 0f
+                            deslocamentoY = 0f
+                        }
+                    },
+                    habilitado = zoom > 1.0,
+                    modifier = Modifier.weight(1f),
+                )
+                BotaoSecundario(
+                    texto = TextosDaFotoDePerfil.RECORTE_APROXIMAR,
+                    aoClicar = { zoom = (zoom + 0.25).coerceIn(1.0, 4.0) },
+                    habilitado = zoom < 4.0,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Subtitulo(texto: String) {
+    Text(
+        texto,
+        style = FrilaTipo.nome,
+        color = FrilaTema.cores.tinta,
+        modifier = Modifier.fillMaxWidth().semantics { heading() },
+    )
 }
 
 @Composable
@@ -147,12 +391,19 @@ private fun Corpo(texto: String) {
 
 /** Liga a tela ao [FotoDePerfilViewModel] e ao seletor de fotos do sistema (nenhuma permissão: o seletor só entrega a foto escolhida). A fiação é do L1-7. */
 @Composable
-fun TelaFotoDePerfilConectada(viewModel: FotoDePerfilViewModel, aoVoltar: (() -> Unit)? = null) {
+fun TelaFotoDePerfilConectada(
+    viewModel: FotoDePerfilViewModel,
+    aoVoltar: (() -> Unit)? = null,
+    recursoLigado: Boolean = true,
+) {
     val etapa by viewModel.etapa.collectAsState()
     val situacao by viewModel.situacao.collectAsState()
-    LaunchedEffect(viewModel) { viewModel.carregar() }
+    LaunchedEffect(viewModel, recursoLigado) {
+        viewModel.definirRecursoLigado(recursoLigado)
+        viewModel.carregar()
+    }
     val seletor = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.escolher(uri.toString())
+        if (uri != null) viewModel.selecionarParaRecorte(uri.toString())
     }
     TelaFotoDePerfil(
         etapa = etapa,
@@ -163,5 +414,8 @@ fun TelaFotoDePerfilConectada(viewModel: FotoDePerfilViewModel, aoVoltar: (() ->
         aoVoltar = aoVoltar,
         situacao = situacao,
         aoPedirNovaAnalise = viewModel::pedirNovaAnalise,
+        aoRemoverFoto = viewModel::remover,
+        aoConfirmarRecorte = viewModel::confirmarRecorte,
+        aoCancelarRecorte = viewModel::cancelarRecorte,
     )
 }

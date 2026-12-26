@@ -19,9 +19,11 @@ import br.com.frila.core.rede.ChamadaDetalheDto
 import br.com.frila.core.rede.ClienteSupabase
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.EstabelecimentoDaContaDto
+import br.com.frila.core.rede.MidiaDto
 import br.com.frila.core.rede.MonitorDeConectividadeFalso
 import br.com.frila.core.rede.PerfilProfissionalDetalhadoDto
 import br.com.frila.core.rede.ServicoMembros
+import br.com.frila.core.rede.ServicoMidia
 import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.feature.chamadas.profissional.ChamadaRecebidaViewModel
 import br.com.frila.feature.chamadas.profissional.EditarServicosViewModel
@@ -76,14 +78,20 @@ class AppNavegacaoFotoDePerfilChaveTest {
         every { isBiometriaAtivada() } returns false
     }
 
-    private fun montar(fotoDePerfil: Boolean, perfilRico: Boolean, servicoMembros: ServicoMembros? = null) {
+    private fun montar(
+        fotoDePerfil: Boolean,
+        perfilRico: Boolean,
+        servicoMembros: ServicoMembros? = null,
+        servicoMidia: ServicoMidia? = null,
+        situacaoFoto: SituacaoDaFoto = SituacaoDaFoto(),
+    ) {
         val entrada = mockk<EntradaViewModel>(relaxed = true) { every { estado } returns MutableStateFlow(EstadoEntrada()) }
         val perfilVm = mockk<PerfilViewModel>(relaxed = true) {
             every { estado } returns MutableStateFlow(EstadoPerfil(status = StatusPerfil.SUCESSO))
         }
         val fotoVm = mockk<FotoDePerfilViewModel>(relaxed = true) {
             every { etapa } returns MutableStateFlow(EtapaDaFoto.Parada)
-            every { situacao } returns MutableStateFlow(SituacaoDaFoto())
+            every { situacao } returns MutableStateFlow(situacaoFoto)
         }
         val apresentacaoVm = mockk<ApresentacaoERegioesViewModel>(relaxed = true) {
             every { estado } returns MutableStateFlow(EstadoApresentacaoERegioes())
@@ -93,6 +101,7 @@ class AppNavegacaoFotoDePerfilChaveTest {
                 modules(
                     module {
                         single { PreferenciasAparencia(mockk { every { data } returns flowOf(emptyPreferences()) }) }
+                        if (servicoMidia != null) single { servicoMidia }
                         viewModel { entrada }
                         viewModel { perfilVm }
                         viewModel { fotoVm }
@@ -124,6 +133,28 @@ class AppNavegacaoFotoDePerfilChaveTest {
         rule.onAllNodesWithTag("perfil-foto").assertCountEquals(0)
         rule.onAllNodesWithText(TextosDaFotoDePerfil.ESCOLHER_FOTO).assertCountEquals(0)
         rule.runOnIdle { assertEquals(Rotas.PERFIL, rotaAtual()) }
+    }
+
+    @Test
+    fun comAChaveDaFotoDesligadaMasComFotoGuardadaOAtalhoAbreParaRemoverSemUpload() {
+        val midia = MidiaDto(id = "m-guardada", tipo = "foto_perfil", estado = "aprovada", podePedirNovaAnalise = false)
+        val servicoMidia = mockk<ServicoMidia> {
+            coEvery { minhasMidias() } returns listOf(midia)
+        }
+        montar(
+            fotoDePerfil = false,
+            perfilRico = false,
+            servicoMidia = servicoMidia,
+            situacaoFoto = SituacaoDaFoto(midia = midia, recursoLigado = false),
+        )
+
+        rule.onNodeWithTag("perfil-foto").performScrollTo().performClick()
+
+        rule.runOnIdle { assertEquals(Rotas.FOTO_DE_PERFIL, rotaAtual()) }
+        rule.onNodeWithText(TextosDaFotoDePerfil.TITULO_RECURSO_DESLIGADO).assertExists()
+        rule.onNodeWithTag("botao-remover-foto").assertExists()
+        rule.onAllNodesWithText(TextosDaFotoDePerfil.ESCOLHER_FOTO).assertCountEquals(0)
+        rule.onAllNodesWithText(TextosDaFotoDePerfil.TROCAR_FOTO).assertCountEquals(0)
     }
 
     @Test
