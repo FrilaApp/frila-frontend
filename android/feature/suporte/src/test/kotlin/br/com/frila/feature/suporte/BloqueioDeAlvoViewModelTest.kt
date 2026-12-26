@@ -114,16 +114,41 @@ class BloqueioDeAlvoViewModelTest {
     }
 
     @Test
-    fun `alvo nao encontrado diz perfil indisponivel e qualquer outra falha diz o erro generico`() {
+    fun `alvo nao encontrado diz perfil indisponivel e resposta sem conclusao vira duvida`() {
         comportamento = { throw erro(CodigoErroAPI.NAO_ENCONTRADO) }
         val vm = viewModel()
         vm.confirmar()
         assertEquals(TextosSuporte.INDISPONIVEL, vm.estado.value.erro)
+        assertFalse(vm.estado.value.respostaPerdida)
 
         comportamento = { throw IllegalStateException("x") }
         val outro = viewModel()
         outro.confirmar()
-        assertEquals(TextosSuporte.ERRO_GENERICO, outro.estado.value.erro)
+        assertTrue(outro.estado.value.respostaPerdida)
+        assertNull(outro.estado.value.erro)
+        assertFalse(outro.estado.value.bloqueado)
+    }
+
+    @Test
+    fun `prazo, conexao interrompida e 5xx sem codigo viram duvida, mas codigo desconhecido e pedido que nem saiu viram erro`() {
+        for (falha in listOf(
+            ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_TEMPO_ESGOTADO, null, "timeout"),
+            ErroDaApi(CodigoErroAPI.SEM_REDE, ErroDaApi.CODIGO_CONEXAO_INTERROMPIDA, null, "io"),
+            ErroDaApi(CodigoErroAPI.DESCONHECIDO, "", null, "502", statusHttp = 502),
+        )) {
+            comportamento = { throw falha }
+            val vm = viewModel()
+            vm.confirmar()
+            assertTrue(vm.estado.value.respostaPerdida, "$falha")
+            assertNull(vm.estado.value.erro, "$falha")
+            assertFalse(vm.estado.value.bloqueado, "$falha")
+        }
+
+        comportamento = { throw ErroDaApi(CodigoErroAPI.DESCONHECIDO, "recusa_nova", null, "erro", statusHttp = 500) }
+        val recusa = viewModel()
+        recusa.confirmar()
+        assertFalse(recusa.estado.value.respostaPerdida)
+        assertEquals(TextosSuporte.ERRO_GENERICO, recusa.estado.value.erro)
     }
 
     @Test

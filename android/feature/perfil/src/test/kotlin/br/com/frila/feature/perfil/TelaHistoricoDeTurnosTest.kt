@@ -1,15 +1,22 @@
 package br.com.frila.feature.perfil
 
+import android.view.View
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -150,5 +157,37 @@ class TelaHistoricoDeTurnosTest {
         rule.onNodeWithTag("historico-erro").assertIsDisplayed()
         rule.onNodeWithText("Sessão expirada").assertIsDisplayed()
         rule.onNodeWithTag("historico-tentar-novamente").assertDoesNotExist()
+    }
+
+    @Test
+    fun barraDeTopoRecuaOTituloAbaixoDaBarraDeStatus() {
+        lateinit var view: View
+        rule.setContent {
+            view = LocalView.current
+            FrilaTheme {
+                ConteudoHistoricoDeTurnos(
+                    estado = estadoPadrao,
+                    aoEscolherAtalho = {},
+                    aoEscolherFormato = {},
+                    aoEscolherInicio = {},
+                    aoEscolherFim = {},
+                    aoExportar = {},
+                    aoVoltar = {},
+                )
+            }
+        }
+
+        val recuoPx = 48
+        rule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, recuoPx, 0, 0))
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(view, insets)
+        }
+        rule.waitForIdle()
+
+        val topoTitulo = rule.onNodeWithText(TextosHistoricoDeTurnos.TITULO).getUnclippedBoundsInRoot().top
+        val recuoDp = with(rule.density) { recuoPx.toDp() }
+        assertTrue("Esperado topo do título ($topoTitulo) >= recuo ($recuoDp)", topoTitulo >= recuoDp)
     }
 }

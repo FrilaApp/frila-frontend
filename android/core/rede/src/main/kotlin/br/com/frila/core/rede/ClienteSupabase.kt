@@ -49,6 +49,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 
 /** Erro de API com o código fechado de domínio e os dados crus da resposta. */
 class ErroDaApi(
@@ -56,6 +57,7 @@ class ErroDaApi(
     val codigoOriginal: String,
     val detalhes: String?,
     val mensagemCrua: String,
+    val statusHttp: Int? = null,
 ) : Exception("ErroDaApi(codigo=$codigo, codigoOriginal=$codigoOriginal)") {
     /**
      * `SEM_REDE` por tempo esgotado depois de a requisição ter saído (o servidor pode ter recebido e feito): quem tem uma ação de uso único
@@ -65,6 +67,13 @@ class ErroDaApi(
 
     /** Sem resposta, mas o pedido pode ter chegado: o prazo venceu ou a conexão caiu no meio. Quem não chegou a conectar não entra. */
     val podeTerChegado: Boolean get() = foiTempoEsgotado || (codigo == CodigoErroAPI.SEM_REDE && codigoOriginal == CODIGO_CONEXAO_INTERROMPIDA)
+
+    /**
+     * Sem resposta conclusiva do servidor (prazo, conexão interrompida no meio ou 5xx sem código):
+     * resposta com código do servidor (conhecido ou não), 4xx e pedido que nem saiu não entram.
+     */
+    val foiRespostaPerdida: Boolean
+        get() = podeTerChegado || (statusHttp != null && statusHttp >= 500 && codigoOriginal.isBlank())
 
     companion object {
         /** O `codigoOriginal` de um `SEM_REDE` em que a conexão caiu depois de aberta, antes de a resposta chegar. */
@@ -409,6 +418,7 @@ class ClienteSupabase(
             codigoOriginal = envelope.errorCode ?: codigoCru,
             detalhes = envelope.details,
             mensagemCrua = envelope.message ?: envelope.msg ?: "",
+            statusHttp = resposta.status.value,
         )
         avisarTelemetria(erro, resposta)
         return erro
@@ -526,6 +536,23 @@ private fun Throwable.isFalhaTransitoriaDeRede(): Boolean = when (this) {
     is IOException,
     -> true
     else -> false
+}
+
+/**
+ * Classifica dúvida no envio seguindo a regra da web: prazo, conexão interrompida, 5xx sem código
+ * e sucesso sem corpo (ou resposta ilegível) são dúvida; recusa com código do servidor (conhecido ou
+ * não), 4xx e pedido que nem chegou a sair do aparelho (`sem_rede` antes do envio, erro de conexão/DNS) não.
+ */
+fun Throwable.foiRespostaPerdida(): Boolean = when (this) {
+    is TimeoutCancellationException -> true
+    is ErroDaApi -> foiRespostaPerdida
+    is ConnectTimeoutException,
+    is ConnectException,
+    is NoRouteToHostException,
+    is UnknownHostException,
+    -> false
+    is CancellationException -> false
+    else -> true
 }
 
 private fun SessaoDto.paraSessao(vinculoId: String?): Sessao = Sessao(

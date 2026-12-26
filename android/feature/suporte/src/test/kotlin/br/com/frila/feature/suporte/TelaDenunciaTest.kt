@@ -299,4 +299,36 @@ class TelaDenunciaTest {
 
         rule.onNodeWithText(TextosSuporte.BLOQUEIO_EFEITO_ESTABELECIMENTO).assertIsDisplayed()
     }
+
+    @Test
+    fun duvidaNaDenunciaMostraTituloEFraseDaWebMantendoRelatoEBotaoEnviar() {
+        montar(
+            EstadoDenuncia(
+                motivo = MotivoDenuncia.ASSEDIO,
+                relato = "Relato guardado na tela.",
+                respostaPerdidaDenuncia = true,
+            ),
+        )
+
+        rule.onNodeWithText("Não deu para confirmar").assertIsDisplayed()
+        rule.onNodeWithText("Envie de novo por esta tela, sem sair: assim a denúncia não duplica.").assertIsDisplayed()
+        rule.onNodeWithText("Relato guardado na tela.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.ENVIAR).assertIsEnabled()
+    }
+
+    @Test
+    fun duvidaNoBloqueioComProtocoloMantemProtocoloEMandaConferirEmBloqueados() {
+        montar(
+            EstadoDenuncia(
+                protocolo = ProtocoloDto("6f1c2a4e-1111-2222-3333-444455556666", "denuncia", "2026-11-10T12:00:00Z", "2026-11-17"),
+                respostaPerdidaBloqueio = true,
+            ),
+        )
+
+        rule.onNodeWithText("#6F1C2A4E", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Não deu para confirmar").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.DUVIDA_BLOQUEIO).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.BLOQUEAR).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.BLOQUEADO).assertDoesNotExist()
+    }
 }

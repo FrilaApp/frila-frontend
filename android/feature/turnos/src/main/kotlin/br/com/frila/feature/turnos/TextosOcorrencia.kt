@@ -13,6 +13,9 @@ object TextosOcorrencia {
     /** `403 sem_permissao` com `details: conta_suspensa` (paridade com `TextosDoSuporte.contaSuspensa` do iOS; o canal da conta suspensa é a contestação ou o e-mail). */
     const val CONTA_SUSPENSA = "Sua conta está suspensa. Acesse a contestação ou escreva para o suporte."
 
+    const val DUVIDA_TITULO = "Não deu para confirmar"
+    const val DUVIDA_MENSAGEM = "Envie de novo por esta tela, sem sair: assim não abre dois chamados."
+
     /** `%s` = e-mail de suporte, `%s` = protocolo curto. */
     const val FALHA_AO_ABRIR_EMAIL =
         "Não foi possível abrir um app de e-mail. Escreva para %s e informe o protocolo #%s. O relato está logo abaixo, para copiar."

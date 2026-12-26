@@ -10,12 +10,14 @@ import br.com.frila.core.rede.BloqueioDto
 import br.com.frila.core.rede.DenunciarDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ProtocoloDto
+import br.com.frila.core.rede.foiRespostaPerdida
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,10 +39,12 @@ data class EstadoDenuncia(
     val enviando: Boolean = false,
     val protocolo: ProtocoloDto? = null,
     val erroDenuncia: String? = null,
+    val respostaPerdidaDenuncia: Boolean = false,
     val dialogoBloqueioAberto: Boolean = false,
     val bloqueando: Boolean = false,
     val bloqueado: Boolean = false,
     val erroBloqueio: String? = null,
+    val respostaPerdidaBloqueio: Boolean = false,
 ) {
     val relatoValido: Boolean get() = relato.trim().let { it.codePointCount(0, it.length) } >= RELATO_MINIMO_CARACTERES
     val podeEnviar: Boolean get() = motivo != null && relatoValido && !enviando && protocolo == null
@@ -90,18 +94,20 @@ class DenunciaViewModel(
     val podeDenunciarFoto: Boolean get() = fotoId != null
 
     fun escolherMotivo(motivo: MotivoDenuncia) {
-        _estado.update { if (it.enviando || it.protocolo != null) it else it.copy(motivo = motivo, erroDenuncia = null) }
+        _estado.update {
+            if (it.enviando || it.protocolo != null) it else it.copy(motivo = motivo, erroDenuncia = null, respostaPerdidaDenuncia = false)
+        }
     }
 
     fun marcarSobreAFoto(sobreAFoto: Boolean) {
         _estado.update {
-            if (it.enviando || it.protocolo != null || fotoId == null) it else it.copy(sobreAFoto = sobreAFoto, erroDenuncia = null)
+            if (it.enviando || it.protocolo != null || fotoId == null) it else it.copy(sobreAFoto = sobreAFoto, erroDenuncia = null, respostaPerdidaDenuncia = false)
         }
     }
 
     fun editarRelato(relato: String) {
         _estado.update {
-            if (it.enviando || it.protocolo != null) it else it.copy(relato = relato, erroDenuncia = null)
+            if (it.enviando || it.protocolo != null) it else it.copy(relato = relato, erroDenuncia = null, respostaPerdidaDenuncia = false)
         }
     }
 
@@ -109,27 +115,35 @@ class DenunciaViewModel(
         val atual = _estado.value
         if (atual.enviando || atual.protocolo != null) return escopoDeTrabalho.launch { }
         if (atual.motivo == null) {
-            _estado.update { it.copy(erroDenuncia = TextosSuporte.MOTIVO_OBRIGATORIO) }
+            _estado.update { it.copy(erroDenuncia = TextosSuporte.MOTIVO_OBRIGATORIO, respostaPerdidaDenuncia = false) }
             return escopoDeTrabalho.launch { }
         }
         if (!atual.relatoValido) {
-            _estado.update { it.copy(erroDenuncia = TextosSuporte.RELATO_MINIMO) }
+            _estado.update { it.copy(erroDenuncia = TextosSuporte.RELATO_MINIMO, respostaPerdidaDenuncia = false) }
             return escopoDeTrabalho.launch { }
         }
         val corpo = corpoDe(atual, atual.motivo)
-        _estado.update { it.copy(enviando = true, erroDenuncia = null) }
+        _estado.update { it.copy(enviando = true, erroDenuncia = null, respostaPerdidaDenuncia = false) }
         return escopoDeTrabalho.launch {
             try {
                 val protocolo = denunciar(corpo)
                 _estado.update { it.copy(enviando = false, protocolo = protocolo) }
+            } catch (_: TimeoutCancellationException) {
+                _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, erroDenuncia = null) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(enviando = false, erroDenuncia = mensagemDeErro(erro)) }
-            } catch (_: Exception) {
-                // Corpo não-JSON de gateway escapa do ErroDaApi; sem isto a tela ficaria em
-                // "Enviando…" para sempre. A mensagem nunca carrega o corpo cru (RN15).
-                _estado.update { it.copy(enviando = false, erroDenuncia = TextosSuporte.ERRO_GENERICO) }
+                if (erro.foiRespostaPerdida) {
+                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, erroDenuncia = null) }
+                } else {
+                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, erroDenuncia = mensagemDeErro(erro)) }
+                }
+            } catch (erro: Exception) {
+                if (erro.foiRespostaPerdida()) {
+                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = true, erroDenuncia = null) }
+                } else {
+                    _estado.update { it.copy(enviando = false, respostaPerdidaDenuncia = false, erroDenuncia = TextosSuporte.ERRO_SEM_REDE) }
+                }
             }
         }
     }
@@ -159,7 +173,7 @@ class DenunciaViewModel(
 
     fun abrirDialogoBloqueio() {
         _estado.update {
-            if (it.bloqueado || it.bloqueando) it else it.copy(dialogoBloqueioAberto = true, erroBloqueio = null)
+            if (it.bloqueado || it.bloqueando) it else it.copy(dialogoBloqueioAberto = true, erroBloqueio = null, respostaPerdidaBloqueio = false)
         }
     }
 
@@ -171,17 +185,27 @@ class DenunciaViewModel(
     fun confirmarBloqueio(): Job {
         val atual = _estado.value
         if (atual.bloqueado || atual.bloqueando) return escopoDeTrabalho.launch { }
-        _estado.update { it.copy(dialogoBloqueioAberto = false, bloqueando = true, erroBloqueio = null) }
+        _estado.update { it.copy(dialogoBloqueioAberto = false, bloqueando = true, erroBloqueio = null, respostaPerdidaBloqueio = false) }
         return escopoDeTrabalho.launch {
             try {
                 bloquear(alvoTipo.chave, alvoId)
                 _estado.update { it.copy(bloqueando = false, bloqueado = true) }
+            } catch (_: TimeoutCancellationException) {
+                _estado.update { it.copy(bloqueando = false, respostaPerdidaBloqueio = true, erroBloqueio = null) }
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: ErroDaApi) {
-                _estado.update { it.copy(bloqueando = false, erroBloqueio = mensagemDeErro(erro)) }
-            } catch (_: Exception) {
-                _estado.update { it.copy(bloqueando = false, erroBloqueio = TextosSuporte.ERRO_GENERICO) }
+                if (erro.foiRespostaPerdida) {
+                    _estado.update { it.copy(bloqueando = false, respostaPerdidaBloqueio = true, erroBloqueio = null) }
+                } else {
+                    _estado.update { it.copy(bloqueando = false, respostaPerdidaBloqueio = false, erroBloqueio = mensagemDeErro(erro)) }
+                }
+            } catch (erro: Exception) {
+                if (erro.foiRespostaPerdida()) {
+                    _estado.update { it.copy(bloqueando = false, respostaPerdidaBloqueio = true, erroBloqueio = null) }
+                } else {
+                    _estado.update { it.copy(bloqueando = false, respostaPerdidaBloqueio = false, erroBloqueio = TextosSuporte.ERRO_SEM_REDE) }
+                }
             }
         }
     }

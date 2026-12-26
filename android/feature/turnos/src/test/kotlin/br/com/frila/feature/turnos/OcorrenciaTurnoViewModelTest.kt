@@ -2,16 +2,21 @@ package br.com.frila.feature.turnos
 
 import br.com.frila.core.dominio.modelo.MotivoOcorrencia
 import br.com.frila.core.rede.ClienteSupabase
+import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ServicoTurnos
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import java.io.IOException
+import java.net.UnknownHostException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -190,7 +195,7 @@ class OcorrenciaTurnoViewModelTest {
     }
 
     @Test
-    fun `resposta 200 ilegivel resulta em status ERRO com mensagem amigavel`() = runBlocking {
+    fun `resposta 200 ilegivel resulta em status RESPOSTA_PERDIDA e mantem dados`() = runBlocking {
         val engine = MockEngine {
                 respond(
                     content = "<html>portal</html>",
@@ -200,11 +205,90 @@ class OcorrenciaTurnoViewModelTest {
         }
         val viewModel = viewModelComEngine(engine)
         viewModel.selecionarMotivo(MotivoOcorrencia.ATRASO_OU_IMPREVISTO)
+        viewModel.atualizarRelato("Relato guardado.")
 
         viewModel.enviar()?.join()
 
-        assertEquals(StatusOcorrencia.ERRO, viewModel.estado.value.status)
-        assertTrue(viewModel.estado.value.mensagemErro != null)
+        assertEquals(StatusOcorrencia.RESPOSTA_PERDIDA, viewModel.estado.value.status)
+        assertNull(viewModel.estado.value.mensagemErro)
+        assertEquals(MotivoOcorrencia.ATRASO_OU_IMPREVISTO, viewModel.estado.value.motivo)
+        assertEquals("Relato guardado.", viewModel.estado.value.relato)
+    }
+
+    @Test
+    fun `depois de envio sem resposta, mudar categoria gera chave nova e voltar a anterior retoma a chave`() = runBlocking {
+        val corpos = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val contador = java.util.concurrent.atomic.AtomicInteger(0)
+        val engine = MockEngine { request ->
+            corpos += (request.body as io.ktor.http.content.TextContent).text
+            if (corpos.size <= 3) {
+                respond("<html>502</html>", HttpStatusCode.BadGateway, headersOf(HttpHeaders.ContentType, "text/html"))
+            } else {
+                respond(protocoloJson(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        val cliente = ClienteSupabase(baseUrl = "https://frila.supabase.co", apiKey = "chave-teste", engine = engine)
+        val viewModel = OcorrenciaTurnoViewModel(
+            turnoId = turnoId,
+            servicoTurnos = ServicoTurnos(cliente),
+            geradorDeChave = { "chave-${contador.incrementAndGet()}" },
+            escopo = CoroutineScope(Dispatchers.Default),
+        )
+        fun chaveDoCorpo(indice: Int) = Regex("\"chave\"\\s*:\\s*\"([^\"]+)\"").find(corpos[indice])!!.groupValues[1]
+
+        viewModel.selecionarMotivo(MotivoOcorrencia.ATRASO_OU_IMPREVISTO)
+        viewModel.enviar()?.join()
+        assertEquals(StatusOcorrencia.RESPOSTA_PERDIDA, viewModel.estado.value.status)
+
+        // Muda a categoria -> chave nova
+        viewModel.selecionarMotivo(MotivoOcorrencia.PROBLEMA_NO_LOCAL)
+        viewModel.enviar()?.join()
+        assertNotEquals(chaveDoCorpo(0), chaveDoCorpo(1))
+
+        // Muda apenas o relato na mesma categoria -> mesma chave
+        viewModel.atualizarRelato("Detalhe novo que vai só no e-mail.")
+        viewModel.enviar()?.join()
+        assertEquals(chaveDoCorpo(1), chaveDoCorpo(2))
+
+        // Volta à primeira categoria enviada -> retoma a primeira chave
+        viewModel.selecionarMotivo(MotivoOcorrencia.ATRASO_OU_IMPREVISTO)
+        viewModel.enviar()?.join()
+        assertEquals(StatusOcorrencia.SUCESSO, viewModel.estado.value.status)
+        assertEquals(chaveDoCorpo(0), chaveDoCorpo(3))
+    }
+
+    @Test
+    fun `prazo, conexao interrompida e 5xx sem codigo viram RESPOSTA_PERDIDA, mas codigo desconhecido e sem conexao antes de sair viram ERRO`() = runBlocking {
+        val duvidas = listOf(
+            HttpRequestTimeoutException("https://frila.supabase.co", 15_000),
+            IOException("unexpected end of stream"),
+        )
+        duvidas.forEach { falha ->
+            val vm = viewModelComEngine(MockEngine { throw falha })
+            vm.selecionarMotivo(MotivoOcorrencia.OUTRO)
+            vm.enviar()?.join()
+            assertEquals(StatusOcorrencia.RESPOSTA_PERDIDA, vm.estado.value.status)
+            assertNull(vm.estado.value.mensagemErro)
+        }
+
+        val vm502SemCodigo = viewModelComEngine(MockEngine { respond("<html>502</html>", HttpStatusCode.BadGateway) })
+        vm502SemCodigo.selecionarMotivo(MotivoOcorrencia.OUTRO)
+        vm502SemCodigo.enviar()?.join()
+        assertEquals(StatusOcorrencia.RESPOSTA_PERDIDA, vm502SemCodigo.estado.value.status)
+
+        val vm500ComCodigo = viewModelComEngine(
+            MockEngine { respond("""{"code":"codigo_novo"}""", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json")) },
+        )
+        vm500ComCodigo.selecionarMotivo(MotivoOcorrencia.OUTRO)
+        vm500ComCodigo.enviar()?.join()
+        assertEquals(StatusOcorrencia.ERRO, vm500ComCodigo.estado.value.status)
+        assertTrue(vm500ComCodigo.estado.value.mensagemErro != null)
+
+        val vmNemSaiu = viewModelComEngine(MockEngine { throw UnknownHostException("frila.supabase.co") })
+        vmNemSaiu.selecionarMotivo(MotivoOcorrencia.OUTRO)
+        vmNemSaiu.enviar()?.join()
+        assertEquals(StatusOcorrencia.ERRO, vmNemSaiu.estado.value.status)
+        assertEquals("Sem conexão. Verifique sua internet e tente de novo.", vmNemSaiu.estado.value.mensagemErro)
     }
 
     /**
@@ -234,7 +318,7 @@ class OcorrenciaTurnoViewModelTest {
         viewModel.selecionarMotivo(MotivoOcorrencia.ATRASO_OU_IMPREVISTO)
 
         viewModel.enviar()?.join()
-        assertEquals(StatusOcorrencia.ERRO, viewModel.estado.value.status)
+        assertEquals(StatusOcorrencia.RESPOSTA_PERDIDA, viewModel.estado.value.status)
         viewModel.enviar()?.join()
         assertEquals(StatusOcorrencia.SUCESSO, viewModel.estado.value.status)
 

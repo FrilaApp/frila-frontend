@@ -513,4 +513,35 @@ class ClienteSupabaseTest {
         cliente.close()
         assertTrue(cliente.estaFechado)
     }
+
+    @Test
+    fun `foiRespostaPerdida segue a regra da web entre duvida, recusa e pedido que nem saiu`() = runTest {
+        val status502Html = clienteCom(MockEngine { respond("<html>502</html>", HttpStatusCode.BadGateway) })
+        val erro502SemCodigo = runCatching {
+            status502Html.corpoOuErro<String>(status502Html.http.post(status502Html.urlRpc("denunciar")))
+        }.exceptionOrNull() as ErroDaApi
+        assertTrue(erro502SemCodigo.foiRespostaPerdida)
+        assertTrue(erro502SemCodigo.foiRespostaPerdida())
+
+        val status500ComCodigoNovo = clienteCom(
+            MockEngine {
+                respond("""{"code":"erro_novo_do_servidor"}""", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json"))
+            },
+        )
+        val recusa500ComCodigo = runCatching {
+            status500ComCodigoNovo.corpoOuErro<String>(status500ComCodigoNovo.http.post(status500ComCodigoNovo.urlRpc("denunciar")))
+        }.exceptionOrNull() as ErroDaApi
+        org.junit.jupiter.api.Assertions.assertFalse(recusa500ComCodigo.foiRespostaPerdida)
+        org.junit.jupiter.api.Assertions.assertFalse(recusa500ComCodigo.foiRespostaPerdida())
+
+        val status404Html = clienteCom(MockEngine { respond("<html>404</html>", HttpStatusCode.NotFound) })
+        val recusa404SemCodigo = runCatching {
+            status404Html.corpoOuErro<String>(status404Html.http.post(status404Html.urlRpc("denunciar")))
+        }.exceptionOrNull() as ErroDaApi
+        org.junit.jupiter.api.Assertions.assertFalse(recusa404SemCodigo.foiRespostaPerdida)
+
+        val offline = clienteCom(MockEngine { respond("{}", HttpStatusCode.OK) }, MonitorDeConectividadeFalso(StatusConectividade.SEM_CONEXAO))
+        val nemSaiu = runCatching { offline.http.post(offline.urlRpc("denunciar")) }.exceptionOrNull() as ErroDaApi
+        org.junit.jupiter.api.Assertions.assertFalse(nemSaiu.foiRespostaPerdida)
+    }
 }

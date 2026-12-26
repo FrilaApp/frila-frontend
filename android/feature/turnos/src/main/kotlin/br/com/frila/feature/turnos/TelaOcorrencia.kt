@@ -95,8 +95,14 @@ private fun FormularioDeOcorrencia(
         topBar = { FrilaBarraDeTopo(aoVoltar = aoVoltar) },
         bottomBar = {
             RodapeAncorado {
-                if (estado.status == StatusOcorrencia.ERRO) {
-                    MensagemDeAcao(texto = estado.mensagemErro ?: "Não foi possível abrir o chamado.")
+                when (estado.status) {
+                    StatusOcorrencia.ERRO -> MensagemDeAcao(texto = estado.mensagemErro ?: "Não foi possível abrir o chamado.")
+                    StatusOcorrencia.RESPOSTA_PERDIDA -> AvisoFrila(
+                        tom = TomAviso.ALERTA,
+                        titulo = TextosOcorrencia.DUVIDA_TITULO,
+                        mensagem = TextosOcorrencia.DUVIDA_MENSAGEM,
+                    )
+                    else -> Unit
                 }
                 BotaoPrimario(
                     texto = if (estado.status == StatusOcorrencia.ENVIANDO) "Enviando…" else "Enviar",

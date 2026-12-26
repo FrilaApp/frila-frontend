@@ -116,7 +116,16 @@ fun ConteudoDenuncia(
                     )
                 } else {
                     // O botão nasce desligado: a frase diz por quê, como em cancelar turno.
-                    if (estado.motivo == null && estado.erroDenuncia == null) MensagemJuntoAoBotao(texto = TextosSuporte.MOTIVO_OBRIGATORIO)
+                    if (estado.motivo == null && estado.erroDenuncia == null && !estado.respostaPerdidaDenuncia) {
+                        MensagemJuntoAoBotao(texto = TextosSuporte.MOTIVO_OBRIGATORIO)
+                    }
+                    if (estado.respostaPerdidaDenuncia) {
+                        AvisoFrila(
+                            tom = TomAviso.ALERTA,
+                            titulo = TextosSuporte.DUVIDA_TITULO,
+                            mensagem = TextosSuporte.DUVIDA_DENUNCIA,
+                        )
+                    }
                     estado.erroDenuncia?.let { mensagem ->
                         MensagemJuntoAoBotao(
                             texto = mensagem,
@@ -301,6 +310,13 @@ private fun SecaoBloqueio(estado: EstadoDenuncia, aoAbrir: () -> Unit) {
         modifier = Modifier.padding(top = FrilaEspacamento.item),
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
     ) {
+        if (estado.respostaPerdidaBloqueio && !estado.bloqueado) {
+            AvisoFrila(
+                tom = TomAviso.ALERTA,
+                titulo = TextosSuporte.DUVIDA_TITULO,
+                mensagem = TextosSuporte.DUVIDA_BLOQUEIO,
+            )
+        }
         estado.erroBloqueio?.let { mensagem ->
             MensagemJuntoAoBotao(
                 texto = mensagem,
