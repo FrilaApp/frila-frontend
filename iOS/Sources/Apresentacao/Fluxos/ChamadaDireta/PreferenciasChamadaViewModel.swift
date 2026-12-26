@@ -5,8 +5,14 @@ import Observation
 @MainActor @Observable
 public final class PreferenciasChamadaViewModel {
     public var aceitaDeQuemJaTrabalhou: Bool = true
-    public var pausarChamadas: Bool = false
-    public var pausadoAte: Date
+    /// A pausa só vai ao servidor depois que a pessoa mexe nela: mandada a cada gravação, a tela que a leu desligada
+    /// tirava a que foi posta em outro aparelho.
+    public var pausarChamadas: Bool = false {
+        didSet { if pausarChamadas != oldValue { pausaMexida = true } }
+    }
+    public var pausadoAte: Date {
+        didSet { if pausadoAte != oldValue { pausaMexida = true } }
+    }
     public var antecedenciaMinimaH: Int = 6
     public var aceitaDe: QuemPodeChamar = .todos
     /// "Aceito chamadas diretas" (0.2.88): põe o profissional na busca. Só vai ao servidor depois que a pessoa mexe nele.
@@ -31,6 +37,7 @@ public final class PreferenciasChamadaViewModel {
     public static let versaoDoTextoDaBusca = "busca-1"
 
     private var aceitaChamadasMexido = false
+    private var pausaMexida = false
     private let api: any ApiCliente
     private let agora: @Sendable () -> Date
     private let formatador = FormatadorFrila()
@@ -91,6 +98,7 @@ public final class PreferenciasChamadaViewModel {
         } else {
             pausarChamadas = false
         }
+        pausaMexida = false
         antecedenciaMinimaH = preferencias.antecedenciaMinimaH
         aceitaDe = preferencias.aceitaDe
         aceitaChamadas = preferencias.aceitaChamadas
@@ -108,8 +116,8 @@ public final class PreferenciasChamadaViewModel {
         do {
             let alteracao = AlteracaoPreferenciaChamadas(
                 aceitaDeQuemJaTrabalhou: aceitaDeQuemJaTrabalhou,
-                pausadoAte: pausarChamadas ? pausadoAte : nil,
-                removerPausa: !pausarChamadas,
+                pausadoAte: pausaMexida && pausarChamadas ? pausadoAte : nil,
+                removerPausa: pausaMexida && !pausarChamadas,
                 antecedenciaMinimaH: antecedenciaMinimaH,
                 aceitaDe: aceitaDe,
                 aceitaChamadas: aceitaChamadasMexido ? aceitaChamadas : nil,
