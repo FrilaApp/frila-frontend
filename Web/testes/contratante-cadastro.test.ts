@@ -6,14 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import CadastroDaCasa, { action, loader } from "../app/rotas/contratante/cadastro-casa";
 import { loader as carregarPainel } from "../app/rotas/contratante/painel";
 import { avaliarLeitura, estadoDoErro } from "../app/rotas/contratante/ponto-da-casa";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteCadastro } from "../app/textos/contratante-cadastro";
 import { argumentos, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const semServidor = vi.hoisted(() => ({ valor: false }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => (semServidor.valor ? null : api), profissionaisDaCasaLigado: () => false }));
 
-const t = textos.contratanteCadastro.erros;
+const t = contratanteCadastro.erros;
 const CASA_NOVA = "c0ffee00-1111-4222-8333-444455556666";
 const NO_DF = { latitude: "-15.794229", longitude: "-47.882166" };
 const formulario = { nome: "Bar Sintético", documento: "12.345.678/0001-90", tipo: "food_service", endereco: "Rua Sintética, 1", regiao_administrativa: "Plano Piloto", ...NO_DF };
@@ -132,6 +132,20 @@ describe("cadastro da casa: cada recusa aparece numa caixa que diz o que fazer",
     expect(t.documentoRecusadoNoCampo).toBe("Confira os números.");
     expect(t.documentoRecusado).toBe("Este número não é válido. Confira os números do CNPJ ou CPF.");
     expect(caixa(tela(retorno))).toContain("A casa não foi cadastrada");
+  });
+
+  it("429, muitas tentativas: diz para esperar, sem perder o que foi preenchido, e o foco vai à caixa", async () => {
+    const retorno = await enviar(recusa(429, "limite_excedido"));
+    expect(retorno.erros).toEqual({ geral: "Você tentou muitas vezes. Espere uma hora e tente de novo." });
+    expect(retorno.valores).toMatchObject({ nome: formulario.nome, endereco: formulario.endereco, latitude: formulario.latitude });
+    const html = tela(retorno);
+    expect(caixa(html)).toContain("A casa não foi cadastrada");
+    expect(caixa(html)).toContain("Espere uma hora e tente de novo.");
+    expect(campo(html, "nome")).toContain(`value="${formulario.nome}"`);
+    expect(campo(html, "endereco")).toContain(`value="${formulario.endereco}"`);
+    // Sem campo marcado e sem outro aviso, o foco de `useFocoNoErro` vai à caixa.
+    expect(html).not.toContain('aria-invalid="true"');
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
   });
 
   it("campo recusado pelo servidor: caixa pede para conferir, e o campo é marcado", async () => {

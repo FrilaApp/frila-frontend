@@ -34,10 +34,10 @@ import {
 } from "../../servidor/profissional/cadastro";
 import { centroDaRegiao, type Coordenada } from "../../servidor/profissional/cadastro-centros";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
-import { textos } from "../../textos/pt-BR";
+import { profissionalCadastro } from "../../textos/profissional-cadastro";
 import type { Route } from "./+types/cadastro";
 
-const t = textos.profissionalCadastro;
+const t = profissionalCadastro;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];

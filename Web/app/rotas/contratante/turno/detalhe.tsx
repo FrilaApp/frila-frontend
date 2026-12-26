@@ -15,11 +15,12 @@ import { formatarPeriodo, formatarValor } from "../../../servidor/profissional/f
 import { desistirDoTurno } from "../../../servidor/profissional/turnos";
 import { duvidaNaCasa } from "../../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../../servidor/sem-resposta";
+import { contratanteTurno } from "../../../textos/contratante-turno";
 import { textos } from "../../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../../avaliacao-do-turno";
 import type { Route } from "./+types/detalhe";
 
-const t = textos.contratanteTurno;
+const t = contratanteTurno;
 
 export function meta() {
   return [{ title: t.turno.tituloDaAba }, { name: "robots", content: "noindex" }];

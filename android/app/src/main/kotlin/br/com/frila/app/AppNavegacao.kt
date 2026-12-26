@@ -1595,6 +1595,20 @@ fun AppNavegacao(
                         },
                     )
                     var relatoriosDeFalhasAtivados by remember { mutableStateOf(gerenciadorConsentimento.coletaAtiva()) }
+                    // UdW2cdnZ: com a chave foto_de_perfil desligada, quem já tem foto ainda pode abrir a tela para removê-la (paridade iOS).
+                    val servicoMidiaFoto = org.koin.compose.getKoin().getOrNull<br.com.frila.core.rede.ServicoMidia>()
+                    var temFotoGuardada by remember(fotoDePerfilHabilitada, casas, servicoMidiaFoto) { mutableStateOf(false) }
+                    LaunchedEffect(fotoDePerfilHabilitada, casas, servicoMidiaFoto) {
+                        temFotoGuardada = if (!fotoDePerfilHabilitada && casas == CasasDaConta.Desconhecidas && servicoMidiaFoto != null) {
+                            runCatching {
+                                servicoMidiaFoto.minhasMidias().any {
+                                    it.tipo == "foto_perfil" && it.estabelecimentoId == null && it.estado != "removida"
+                                }
+                            }.getOrDefault(false)
+                        } else {
+                            false
+                        }
+                    }
                     TelaPerfil(
                         viewModel = viewModel,
                         atalhosExtras = atalhosDaConta,
@@ -1653,7 +1667,8 @@ fun AppNavegacao(
                         } else {
                             null
                         },
-                        aoAbrirFotoDePerfil = if (fotoDePerfilHabilitada && casas == CasasDaConta.Desconhecidas) {
+                        // UdW2cdnZ: com a chave desligada, quem já tem foto ainda precisa poder abrir a tela para removê-la (paridade iOS).
+                        aoAbrirFotoDePerfil = if ((fotoDePerfilHabilitada || temFotoGuardada) && casas == CasasDaConta.Desconhecidas) {
                             { navController.navigate(Rotas.FOTO_DE_PERFIL) }
                         } else {
                             null
@@ -1747,7 +1762,11 @@ fun AppNavegacao(
             composable(Rotas.FOTO_DE_PERFIL) {
                 RotaProtegida(guardaBiometrico) {
                     val viewModel: FotoDePerfilViewModel = koinViewModel()
-                    TelaFotoDePerfilConectada(viewModel = viewModel)
+                    TelaFotoDePerfilConectada(
+                        viewModel = viewModel,
+                        aoVoltar = { navController.popBackStack() },
+                        recursoLigado = fotoDePerfilHabilitada,
+                    )
                 }
             }
 

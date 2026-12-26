@@ -14,6 +14,7 @@ import { apiDoUsuario, pararDeProcurarLigado } from "../../servidor/deste-ambien
 import { exigirSessao } from "../../servidor/guarda";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
+import { contratanteTurno } from "../../textos/contratante-turno";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
 import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
@@ -228,7 +229,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
       {avisar && loaderData.escolhido ? <p role="status" className="font-semibold">{t.escolhido}</p> : null}
       {avisar && loaderData.escolhido && loaderData.turnoEscolhido ? (
         <Link to={`/casa/turnos/${loaderData.turnoEscolhido}?casa=${casaId}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
-          {textos.contratanteTurno.turno.titulo}
+          {contratanteTurno.turno.titulo}
         </Link>
       ) : null}
       {avisar && loaderData.cancelada ? <p role="status" className="font-semibold">{ta.cancelada}</p> : null}

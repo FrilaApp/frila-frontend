@@ -11,6 +11,7 @@ import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos } from "../../servidor/profissional/foto";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { profissionalCadastro } from "../../textos/profissional-cadastro";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/foto-de-perfil";
 
@@ -189,7 +190,7 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>
           {estado === "sem_perfil" ? (
             <Link to="/perfil/cadastro" className={`${classeDoBotao} inline-flex items-center justify-center`}>
-              {textos.profissionalCadastro.abrir}
+              {profissionalCadastro.abrir}
             </Link>
           ) : null}
         </>

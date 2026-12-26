@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Tela, { loader } from "../app/rotas/contratante/profissionais";
 import TurnosDaCasa, { loader as carregarTurnos } from "../app/rotas/contratante/turno/lista";
 import { contratanteProfissionais } from "../app/textos/contratante-profissionais";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteTurno } from "../app/textos/contratante-turno";
 import { argumentos, CASA, ok, OUTRA_CASA } from "./contratante-apoio";
 import { criarJanela, No } from "./dom-minimo";
 
@@ -107,7 +107,7 @@ it("na lista de turnos da casa, o turno que está acontecendo diz Em andamento",
   TURNOS[OUTRA_CASA] = [turno(5, "Duda Fictícia", horas(-1), "confirmada"), turno(6, "Eva Fictícia", horas(3), "confirmada")];
   const { texto } = await abrir(`/casa/turnos?casa=${OUTRA_CASA}`, TurnosDaCasa, carregarTurnos);
   const [duda, eva] = texto().split("Eva Fictícia");
-  expect(duda).toContain(textos.contratanteTurno.lista.emAndamento);
-  expect(eva).not.toContain(textos.contratanteTurno.lista.emAndamento);
-  expect(eva).toContain(textos.contratanteTurno.estado.confirmada);
+  expect(duda).toContain(contratanteTurno.lista.emAndamento);
+  expect(eva).not.toContain(contratanteTurno.lista.emAndamento);
+  expect(eva).toContain(contratanteTurno.estado.confirmada);
 });

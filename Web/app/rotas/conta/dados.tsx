@@ -21,10 +21,11 @@ import { cookieDoAparelho } from "../../servidor/push";
 import { cookieDoDispositivo, cookiesDeSaida, ehPedidoSeguro } from "../../servidor/sessao";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { publico } from "../../textos/publico";
+import { contaDados } from "../../textos/conta-dados";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/dados";
 
-const t = textos.contaDados;
+const t = contaDados;
 const DOCUMENTOS = [
   { rotulo: publico.rodape.suporte, endereco: SUPORTE },
   { rotulo: publico.rodape.termos, endereco: TERMOS },

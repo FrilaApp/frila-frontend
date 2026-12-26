@@ -302,7 +302,9 @@ fun TelaPerfil(
                     fotoLocalPath = estado.fotoLocalPath,
                     statusFoto = estado.statusFoto,
                     mensagemErroFoto = estado.mensagemErroFoto,
-                    aoSelecionarFoto = { uri -> viewModel.selecionarFoto(contexto, uri) },
+                    aoSelecionarFoto = { uri, aoConcluir ->
+                        viewModel.selecionarFoto(contexto, uri).invokeOnCompletion { aoConcluir?.invoke() }
+                    },
                     funcoes = estado.perfil?.funcoes.orEmpty(),
                     reputacao = estado.perfil?.reputacao,
                     resumoFinanceiro = estado.resumoFinanceiro,
@@ -410,7 +412,7 @@ private fun ConteudoDoPerfil(
     fotoLocalPath: String?,
     statusFoto: StatusFotoPerfil,
     mensagemErroFoto: String?,
-    aoSelecionarFoto: (Uri) -> Unit,
+    aoSelecionarFoto: (Uri, (() -> Unit)?) -> Unit,
     funcoes: List<FuncaoDto>,
     reputacao: ReputacaoDto?,
     resumoFinanceiro: ResumoFinanceiroPerfil?,
@@ -663,12 +665,52 @@ private fun BlocoDeAvatar(
     fotoLocalPath: String?,
     statusFoto: StatusFotoPerfil,
     mensagemErroFoto: String?,
-    aoSelecionarFoto: (Uri) -> Unit,
+    aoSelecionarFoto: (Uri, (() -> Unit)?) -> Unit,
 ) {
     val cores = FrilaTema.cores
+    val contexto = LocalContext.current
+    val cameraDisponivel = remember(contexto) { CameraFotoDePerfil.disponivel(contexto) }
+    var mostrarOrigemDaFoto by remember { mutableStateOf(false) }
+    var destinoCamera by remember { mutableStateOf<CameraFotoDePerfil.DestinoTemporario?>(null) }
+
     val lancadorDeSelecao = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri -> if (uri != null) aoSelecionarFoto(uri) }
+    ) { uri -> if (uri != null) aoSelecionarFoto(uri, null) }
+    val lancadorDeCamera = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { sucesso ->
+        val pendente = destinoCamera
+        destinoCamera = null
+        CameraFotoDePerfil.processarResultado(sucesso, pendente) { uri ->
+            aoSelecionarFoto(uri) { CameraFotoDePerfil.limparTemporario(pendente) }
+        }
+    }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            CameraFotoDePerfil.limparTemporario(destinoCamera)
+            destinoCamera = null
+        }
+    }
+
+    if (mostrarOrigemDaFoto) {
+        DialogoOrigemDaFoto(
+            aoTirarFoto = {
+                CameraFotoDePerfil.limparTemporario(destinoCamera)
+                val destino = CameraFotoDePerfil.criarDestino(contexto)
+                if (destino != null) {
+                    destinoCamera = destino
+                    lancadorDeCamera.launch(destino.uri)
+                }
+            },
+            aoEscolherDaGaleria = {
+                lancadorDeSelecao.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+            aoCancelar = { mostrarOrigemDaFoto = false },
+        )
+    }
 
     CartaoFrila(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -720,9 +762,13 @@ private fun BlocoDeAvatar(
                 LinkFrila(
                     texto = "Alterar foto de perfil",
                     aoClicar = {
-                        lancadorDeSelecao.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
+                        if (cameraDisponivel) {
+                            mostrarOrigemDaFoto = true
+                        } else {
+                            lancadorDeSelecao.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        }
                     },
                 )
                 if (statusFoto == StatusFotoPerfil.ERRO) {

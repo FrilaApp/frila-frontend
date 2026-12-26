@@ -6447,6 +6447,17 @@
         }
       }
     },
+    "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova.": {
+      "extractionState": "stale",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova."
+          }
+        }
+      }
+    },
     "Esta vaga foi cancelada.": {
       "extractionState": "stale",
       "localizations": {
