@@ -1741,15 +1741,18 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
     public let buscaProfissionais: Bool
     /// Campo de CPF no cadastro profissional (contrato 0.2.124). Ausente vale desligado.
     public let documentoProfissionalObrigatorio: Bool
+    /// O texto "Para comparar" ao publicar a vaga (contrato 0.2.142). Desligado, o app nem pede a tabela.
+    public let valorSugerido: Bool
 
     public init(fotoDePerfil: Bool = false, chamadaDireta: Bool = false, perfilRico: Bool = false, checkinPorCodigo: Bool = false,
-                buscaProfissionais: Bool = false, documentoProfissionalObrigatorio: Bool = false) {
+                buscaProfissionais: Bool = false, documentoProfissionalObrigatorio: Bool = false, valorSugerido: Bool = false) {
         self.fotoDePerfil = fotoDePerfil
         self.chamadaDireta = chamadaDireta
         self.perfilRico = perfilRico
         self.checkinPorCodigo = checkinPorCodigo
         self.buscaProfissionais = buscaProfissionais && chamadaDireta
         self.documentoProfissionalObrigatorio = documentoProfissionalObrigatorio
+        self.valorSugerido = valorSugerido
     }
 
     /// Chave ausente vale `false` (contrato 0.2.54): um valor guardado antes de uma chave nova ainda se lê.
@@ -1761,6 +1764,7 @@ public struct RecursosDoApp: Codable, Equatable, Sendable {
         checkinPorCodigo = try c.decodeIfPresent(Bool.self, forKey: .checkinPorCodigo) ?? false
         buscaProfissionais = (try c.decodeIfPresent(Bool.self, forKey: .buscaProfissionais) ?? false) && chamadaDireta
         documentoProfissionalObrigatorio = try c.decodeIfPresent(Bool.self, forKey: .documentoProfissionalObrigatorio) ?? false
+        valorSugerido = try c.decodeIfPresent(Bool.self, forKey: .valorSugerido) ?? false
     }
 
     public static let desligados = RecursosDoApp()

@@ -405,20 +405,11 @@ def conferir_erros(
                 snake = re.sub(r"(?<!^)(?=[A-Z])", "_", m.group(1)).lower()
                 codigos_swift.add(snake)
 
-    # Códigos de erro estáveis do contrato de operações ainda não consumidas pelo app iOS
-    CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP = {
-        "funcao_nao_marcada": "I2: serviços no perfil (0.2.53), fora de I5a.",
-        "midia_indisponivel": "I4: mídia (0.2.54), fora de I5a.",
-        "midia_invalida": "I4: mídia (0.2.54), fora de I5a.",
-        "verificacao_indisponivel": (
-            "Erro de verificação de identidade (RN14, contrato 0.2.50); "
-            "fluxo pendente de adoção no cliente iOS."
-        ),
-        "evidencia_incompleta": (
-            "Erro de verificação de identidade (RN14, contrato 0.2.50); "
-            "fluxo pendente de adoção no cliente iOS."
-        ),
-    }
+    # Códigos de erro estáveis do contrato de operações ainda não consumidas pelo app iOS: nenhum hoje.
+    CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP: dict[str, str] = {}
+
+    for cod in sorted(codigos_swift & CODIGOS_ERRO_NAO_CONSUMIDOS_PELO_APP.keys()):
+        erros.append(f"Código de erro '{cod}' está na lista de pendentes e o app já o tem: tire da lista")
 
     faltando = codigos_contrato - codigos_swift
     faltando_reais: set[str] = set()
