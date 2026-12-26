@@ -36,6 +36,7 @@ class TelaFotoDePerfilTest {
         etapa: EtapaDaFoto,
         situacao: SituacaoDaFoto = SituacaoDaFoto(),
         carregarPreviaRecorte: (suspend (String) -> Bitmap?)? = null,
+        comCamera: Boolean = false,
     ) {
         toques.clear()
         ultimoRecorte = null
@@ -56,6 +57,11 @@ class TelaFotoDePerfilTest {
                     },
                     aoCancelarRecorte = { toques += "cancelar-recorte" },
                     carregarPreviaRecorte = carregarPreviaRecorte,
+                    aoTirarFoto = if (comCamera) {
+                        { toques += "camera" }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -279,5 +285,46 @@ class TelaFotoDePerfilTest {
         rule.onNodeWithText("Tentar outra foto").assertIsDisplayed().performClick()
         rule.onNodeWithText("Pedir nova análise").assertDoesNotExist()
         assertEquals(listOf("escolher"), toques)
+    }
+
+    // ---- fsidGZJ9: câmera ou galeria na tela da foto, preservando foto anterior ao cancelar ----
+
+    @Test
+    fun trocarFotoComCameraOfereceCameraOuGaleria() {
+        mostrar(
+            etapa = EtapaDaFoto.Parada,
+            situacao = SituacaoDaFoto(midia = midia("aprovada", podePedir = false)),
+            comCamera = true,
+        )
+
+        rule.onNodeWithText("Trocar foto").assertIsDisplayed().performClick()
+        rule.onNodeWithText(TextosDaFotoDePerfil.AVISO_PREVIO_TITULO).assertIsDisplayed()
+        rule.onNodeWithTag("origem-foto-camera").assertIsDisplayed()
+        rule.onNodeWithTag("origem-foto-galeria").assertIsDisplayed()
+
+        rule.onNodeWithTag("origem-foto-camera").performClick()
+        assertEquals(listOf("camera"), toques)
+    }
+
+    @Test
+    fun cancelarEscolhaDeOrigemOuCameraPreservaFotoAnterior() {
+        mostrar(
+            etapa = EtapaDaFoto.Parada,
+            situacao = SituacaoDaFoto(midia = midia("aprovada", podePedir = false)),
+            comCamera = true,
+        )
+
+        rule.onNodeWithText("Trocar foto").performClick()
+        rule.onNodeWithText(TextosDaFotoDePerfil.CANCELAR).performClick()
+
+        rule.onNodeWithText("Foto publicada").assertIsDisplayed()
+        assertEquals(emptyList<String>(), toques)
+
+        val temp = kotlin.io.path.createTempFile("camera-teste-", ".jpg").toFile()
+        val destino = CameraFotoDePerfil.DestinoTemporario(temp, android.net.Uri.fromFile(temp))
+        var capturada: android.net.Uri? = null
+        CameraFotoDePerfil.processarResultado(sucesso = false, destino = destino) { capturada = it }
+        assertEquals(null, capturada)
+        assertEquals(false, temp.exists())
     }
 }

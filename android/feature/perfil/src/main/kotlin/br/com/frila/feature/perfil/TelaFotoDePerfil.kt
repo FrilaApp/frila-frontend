@@ -88,6 +88,7 @@ fun TelaFotoDePerfil(
     aoConfirmarRecorte: (RecorteQuadradoDaFoto) -> Unit = {},
     aoCancelarRecorte: () -> Unit = {},
     carregarPreviaRecorte: (suspend (String) -> Bitmap?)? = null,
+    aoTirarFoto: (() -> Unit)? = null,
 ) {
     if (etapa is EtapaDaFoto.AjustandoRecorte) {
         TelaAjustarFotoDePerfil(
@@ -101,6 +102,22 @@ fun TelaFotoDePerfil(
 
     val cores = FrilaTema.cores
     var pedirConfirmacaoDeRemocao by remember { mutableStateOf(false) }
+    var mostrarOrigemDaFoto by remember { mutableStateOf(false) }
+    val acaoEscolherFoto: () -> Unit = {
+        if (aoTirarFoto != null) {
+            mostrarOrigemDaFoto = true
+        } else {
+            aoEscolherFoto()
+        }
+    }
+
+    if (mostrarOrigemDaFoto && aoTirarFoto != null) {
+        DialogoOrigemDaFoto(
+            aoTirarFoto = aoTirarFoto,
+            aoEscolherDaGaleria = aoEscolherFoto,
+            aoCancelar = { mostrarOrigemDaFoto = false },
+        )
+    }
 
     if (pedirConfirmacaoDeRemocao) {
         AlertDialog(
@@ -139,12 +156,12 @@ fun TelaFotoDePerfil(
                             if (situacao.podeEscolherFoto) {
                                 when (situacao.midia?.estado) {
                                     "recusada", "nao_publicada", "ocultada" ->
-                                        BotaoPrimario(TextosDaFotoDePerfil.TENTAR_OUTRA_FOTO, aoEscolherFoto, Modifier.fillMaxWidth())
+                                        BotaoPrimario(TextosDaFotoDePerfil.TENTAR_OUTRA_FOTO, acaoEscolherFoto, Modifier.fillMaxWidth())
                                     "aprovada" ->
-                                        BotaoPrimario(TextosDaFotoDePerfil.TROCAR_FOTO, aoEscolherFoto, Modifier.fillMaxWidth())
+                                        BotaoPrimario(TextosDaFotoDePerfil.TROCAR_FOTO, acaoEscolherFoto, Modifier.fillMaxWidth())
                                     "em_analise" -> Unit
                                     else ->
-                                        BotaoPrimario(TextosDaFotoDePerfil.ESCOLHER_FOTO, aoEscolherFoto, Modifier.fillMaxWidth())
+                                        BotaoPrimario(TextosDaFotoDePerfil.ESCOLHER_FOTO, acaoEscolherFoto, Modifier.fillMaxWidth())
                                 }
                             }
                             if (situacao.podePedirNovaAnalise) {
@@ -458,6 +475,10 @@ fun TelaFotoDePerfilConectada(
 ) {
     val etapa by viewModel.etapa.collectAsState()
     val situacao by viewModel.situacao.collectAsState()
+    val contexto = LocalContext.current
+    val cameraDisponivel = remember(contexto) { CameraFotoDePerfil.disponivel(contexto) }
+    var destinoCamera by remember { mutableStateOf<CameraFotoDePerfil.DestinoTemporario?>(null) }
+
     LaunchedEffect(viewModel, recursoLigado) {
         viewModel.definirRecursoLigado(recursoLigado)
         viewModel.carregar()
@@ -465,9 +486,27 @@ fun TelaFotoDePerfilConectada(
     val seletor = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.selecionarParaRecorte(uri.toString())
     }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { sucesso ->
+        val pendente = destinoCamera
+        destinoCamera = null
+        CameraFotoDePerfil.processarResultado(sucesso, pendente) { uri ->
+            viewModel.selecionarParaRecorte(uri.toString())
+        }
+    }
     TelaFotoDePerfil(
         etapa = etapa,
         aoEscolherFoto = { seletor.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        aoTirarFoto = if (cameraDisponivel) {
+            {
+                val destino = CameraFotoDePerfil.criarDestino(contexto)
+                if (destino != null) {
+                    destinoCamera = destino
+                    camera.launch(destino.uri)
+                }
+            }
+        } else {
+            null
+        },
         aoEnviarMesmoAssim = viewModel::enviarMesmoAssim,
         aoEscolherOutra = viewModel::escolherOutra,
         aoTentarDeNovo = viewModel::tentarDeNovo,

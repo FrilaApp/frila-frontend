@@ -666,9 +666,39 @@ private fun BlocoDeAvatar(
     aoSelecionarFoto: (Uri) -> Unit,
 ) {
     val cores = FrilaTema.cores
+    val contexto = LocalContext.current
+    val cameraDisponivel = remember(contexto) { CameraFotoDePerfil.disponivel(contexto) }
+    var mostrarOrigemDaFoto by remember { mutableStateOf(false) }
+    var destinoCamera by remember { mutableStateOf<CameraFotoDePerfil.DestinoTemporario?>(null) }
+
     val lancadorDeSelecao = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri -> if (uri != null) aoSelecionarFoto(uri) }
+    val lancadorDeCamera = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { sucesso ->
+        val pendente = destinoCamera
+        destinoCamera = null
+        CameraFotoDePerfil.processarResultado(sucesso, pendente, aoSelecionarFoto)
+    }
+
+    if (mostrarOrigemDaFoto) {
+        DialogoOrigemDaFoto(
+            aoTirarFoto = {
+                val destino = CameraFotoDePerfil.criarDestino(contexto)
+                if (destino != null) {
+                    destinoCamera = destino
+                    lancadorDeCamera.launch(destino.uri)
+                }
+            },
+            aoEscolherDaGaleria = {
+                lancadorDeSelecao.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+            aoCancelar = { mostrarOrigemDaFoto = false },
+        )
+    }
 
     CartaoFrila(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -720,9 +750,13 @@ private fun BlocoDeAvatar(
                 LinkFrila(
                     texto = "Alterar foto de perfil",
                     aoClicar = {
-                        lancadorDeSelecao.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
+                        if (cameraDisponivel) {
+                            mostrarOrigemDaFoto = true
+                        } else {
+                            lancadorDeSelecao.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        }
                     },
                 )
                 if (statusFoto == StatusFotoPerfil.ERRO) {
