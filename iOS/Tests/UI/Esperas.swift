@@ -414,17 +414,21 @@ func conferirRodapePresoAoEscrever(campo: XCUIElement, botao: XCUIElement, em ap
     let origem = app.coordinate(withNormalizedOffset: .zero)
     for (momento, y) in [("arrastando em cima do campo", campo.frame.midY),
                          ("arrastando no meio da tela", min(app.frame.midY, topoDoTeclado(app) - 40))] {
-        let inicio = origem.withOffset(CGVector(dx: app.frame.width / 2, dy: y))
+        // Devagar e sem soltar no embalo: o conteúdo anda o tanto do dedo e o campo não sai da árvore.
         func arrastar(_ dy: CGFloat) {
-            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .fast,
-                         thenHoldForDuration: 0)
-            esperarQuadroQuieto(campo)
+            // Para baixo, o dedo para antes do teclado, para não o fechar.
+            let partida = dy > 0 ? min(y, topoDoTeclado(app) - dy - 30) : y
+            let inicio = origem.withOffset(CGVector(dx: app.frame.width / 2, dy: partida))
+            inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow,
+                         thenHoldForDuration: 0.1)
+            if campo.exists { esperarQuadroQuieto(campo) }
         }
-        let antes = campo.frame
+        func quadroDoCampo() -> CGRect { campo.exists ? campo.frame : .null }
+        let antes = quadroDoCampo()
         arrastar(-150)
-        // Já no fim da folha, o mesmo gesto para o outro lado; mais curto, para não descer até o teclado e fechá-lo.
-        if campo.frame == antes { arrastar(100) }
-        XCTAssertNotEqual(campo.frame, antes, "\(momento): o conteúdo andou", file: file, line: line)
+        // Já no fim da folha, o mesmo gesto para o outro lado.
+        if quadroDoCampo() == antes { arrastar(100) }
+        XCTAssertNotEqual(quadroDoCampo(), antes, "\(momento): o conteúdo andou", file: file, line: line)
         esperarQuadroQuieto(botao)
         XCTAssertTrue(teclado.exists, "\(momento): o teclado segue aberto", file: file, line: line)
         conferirBotao(momento)
