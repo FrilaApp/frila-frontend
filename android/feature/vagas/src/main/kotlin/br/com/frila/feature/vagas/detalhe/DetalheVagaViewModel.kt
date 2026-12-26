@@ -232,7 +232,7 @@ class DetalheVagaViewModel(
         var iniciou = false
         _estado.update {
             iniciou = it.statusCandidatura != StatusCandidatura.ENVIANDO &&
-                !it.temCandidatura() &&
+                it.statusCandidatura != StatusCandidatura.PENDENTE &&
                 it.situacaoTurno != SituacaoTurnoDaVaga.SIM &&
                 !it.detalheIndisponivel
             if (!iniciou) {
