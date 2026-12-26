@@ -361,7 +361,8 @@ type Perda = "perdido" | "encerrado" | "precisa_codigo" | "termo_pendente";
 
 export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: EnvioDoCaso }) {
   const { pathname } = useLocation();
-  const noAr = useNavigation().formData;
+  const navegacao = useNavigation();
+  const noAr = navegacao.formData;
   // Se este caso já esteve aberto aqui e deixou de estar, a pessoa o perdeu.
   const tive = useRef(false);
   const volta = useRef<Volta | null>(null);
@@ -373,7 +374,8 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
   const talvezPassou = useRef(false);
   const erro = envio.resposta?.erro;
   if (envio.resposta?.talvezPassou || (envio.caiu && envio.enviado === "passar")) talvezPassou.current = true;
-  if (caso?.situacao === "comigo") {
+  // Recusado e com a releitura ainda no ar, o "comigo" que está na tela é de antes: quem perdeu o caso perde na hora.
+  if (caso?.situacao === "comigo" && !(navegacao.state === "loading" && erro === "nao_esta_com_voce")) {
     // Posse confirmada agora: o que se perdeu antes voltou, e o passar em dúvida não passou. No envio que caiu no
     // navegador, o que está na tela é de antes e não confirma nada.
     if (!envio.caiu) {

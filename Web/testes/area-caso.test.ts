@@ -267,6 +267,7 @@ async function abrirCaso(inicial: DadosDaArea) {
   let dados = inicial;
   let resposta: RetornoDaArea | "cai" = {};
   let semReleitura = false;
+  let segurar: Promise<void> | null = null;
   const Area = () => createElement(TelaDaArea, { dados: useLoaderData() as DadosDaArea, resposta: useActionData() as RetornoDaArea | undefined });
   const roteador = createMemoryRouter(
     [
@@ -279,7 +280,8 @@ async function abrirCaso(inicial: DadosDaArea) {
           {
             path: "equipe/:caso?",
             handle: outras.handle,
-            loader: () => {
+            loader: async () => {
+              if (segurar) await segurar;
               if (semReleitura) throw new TypeError("Failed to fetch");
               return { ...dados };
             },
@@ -352,6 +354,30 @@ async function abrirCaso(inicial: DadosDaArea) {
       await act(async () => {
         await fim;
       });
+    },
+    /** Envia, entrega a resposta e deixa a releitura no ar. Devolve como terminá-la. */
+    comReleituraNoAr: async (intencao: string, volta: RetornoDaArea, depois: DadosDaArea) => {
+      resposta = volta;
+      dados = depois;
+      let liberar = () => {};
+      segurar = new Promise<void>((ok) => (liberar = ok));
+      const formData = new FormData();
+      formData.set("intencao", intencao);
+      let fim: Promise<unknown> = Promise.resolve();
+      await act(async () => {
+        fim = roteador.navigate(`/equipe/${ID}`, { formMethod: "post", formData });
+      });
+      await act(async () => {
+        await new Promise((seguir) => setTimeout(seguir, 20));
+      });
+      expect(roteador.state.navigation.state).toBe("loading");
+      return async () => {
+        await act(async () => {
+          segurar = null;
+          liberar();
+          await fim;
+        });
+      };
     },
     /** Envia e olha a tela com o pedido no ar. */
     noAr: async (campos: Record<string, string>) => {
@@ -739,7 +765,24 @@ describe("a tela segue a resposta mais nova do servidor sobre o caso", () => {
     semNada(tela.texto());
   });
 
+  it("recusado, o relato sai antes de a releitura acabar, e volta se ela disser que é da pessoa", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    const terminar = await tela.comReleituraNoAr("passar", { erro: "nao_esta_com_voce" }, dadosDo("comigo_de_turno"));
+    expect(tela.texto()).toContain(t.naoEsta);
+    semNada(tela.texto());
+    await terminar();
+    expect(tela.texto()).toContain(RELATO);
+    // Com a posse de volta, o envio seguinte não volta a escondê-lo enquanto está no ar.
+    const durante = await tela.noAr({ intencao: "continuar" });
+    expect(durante).toContain(RELATO);
+  });
+
   const caso = turno().corpo;
+  it.each(["comigo_de_turno", "comigo_de_vaga", "comigo_contestacao", "livre", "com_outra_pessoa", "encerrado"])("o exemplo %s do contrato é usável numa recusa", async (nome) => {
+    respostas["caso/passar"] = { status: 409, corpo: { code: "caso_mudou", message: "x", details: null, caso: de("caso", nome).corpo } };
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toHaveProperty("caso.situacao");
+  });
+
   it.each([
     ["só com a situação", { situacao: "comigo" }],
     ["sem o prazo", { ...caso, decidir_ate: undefined }],
@@ -747,6 +790,10 @@ describe("a tela segue a resposta mais nova do servidor sobre o caso", () => {
     ["sem a lista do que foi feito", { ...caso, feito_por_mim: null }],
     ["com o denunciado pela metade", { ...caso, denunciado: { nome: "x" } }],
     ["encerrado sem quando", { situacao: "encerrado", id: ID, protocolo_curto: "3E94A1B6", encerrado_por: "Bruno" }],
+    ["com a hora de quem assumiu que não é data", { ...caso, assumido_em: "agora há pouco" }],
+    ["com o relato que não é texto", { ...caso, relato: { texto: "x" } }],
+    ["com o nome de quem está com ele que não é texto", { ...caso, assumido_por: 7 }],
+    ["com o nome do denunciado que não é texto", { ...caso, denunciado: { nome: 7, papel: "profissional", conta_estado: "ativa", publicada_por: null } }],
   ])("5: caso malformado na recusa (%s) é ignorado, e fica a recusa", async (_caso, malformado) => {
     respostas["caso/passar"] = { status: 409, corpo: { code: "caso_mudou", message: "x", details: null, caso: malformado } };
     await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toEqual({ erro: "caso_mudou" });
