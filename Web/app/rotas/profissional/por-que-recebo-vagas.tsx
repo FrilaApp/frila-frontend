@@ -143,7 +143,7 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.porQueRecebo} para="tela" />
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.porQueRecebo} para="tela" avisos={["saiu"]} />
       {estado !== "ok" || !criterios ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>

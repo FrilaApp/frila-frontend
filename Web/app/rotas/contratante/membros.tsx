@@ -121,7 +121,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
       </Link>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.membros} para="tela" casa={casa.id} />
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.membros} para="tela" avisos={["removido", "transferido"]} casa={casa.id} />
       {falha && semDuvida(actionData) ? <ErroGeral id="falha-membros" focar={actionData}>{t.erros[falha.falha]}</ErroGeral> : null}
       {aviso && semDuvida(actionData) === actionData ? <p role="status">{aviso}</p> : null}
       <section className="flex flex-col gap-4" aria-labelledby="lista-de-membros">

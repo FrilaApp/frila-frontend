@@ -68,7 +68,7 @@ export default function EquipeDaCasa({ loaderData, actionData }: Route.Component
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p>{t.explicacao}</p>
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.equipe} para="tela" casa={casa.id} />
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.equipe} para="tela" avisos={["incluido", "removido"]} casa={casa.id} />
       {loaderData.aviso && semDuvida(actionData) === actionData && !falha ? (
         <p role="status" className="font-semibold">
           {loaderData.aviso}

@@ -24,13 +24,18 @@ type Props = {
   /** O que abre para conferir. Sem `para`, repetir o envio não duplica e não há o que abrir. */
   para?: keyof typeof LISTAS | "tela" | "sair";
   casa?: string | null;
+  /** Os avisos de sucesso que o endereço desta tela carrega, de um envio anterior. */
+  avisos?: readonly string[];
 };
 
-export function EnvioEmDuvida({ resposta, frase, para, casa }: Props) {
+export function EnvioEmDuvida({ resposta, frase, para, casa, avisos }: Props) {
   const local = useLocation();
   if (!emDuvida(resposta)) return null;
-  // Só a casa segue no endereço: os avisos de um envio anterior ficam para trás.
-  const daqui = casa ?? new URLSearchParams(local.search).get("casa");
+  // Na mesma tela fica o que diz qual lista a pessoa vê (casa, página, filtros): o item em dúvida pode estar na segunda
+  // página. Saem só os avisos. Para outra tela, vai a casa.
+  const busca = new URLSearchParams(para === "tela" ? local.search : "");
+  avisos?.forEach((aviso) => busca.delete(aviso));
+  if (casa) busca.set("casa", casa);
   return (
     <ErroGeral titulo={t.titulo} focar={resposta}>
       <p>{frase}</p>
@@ -42,7 +47,7 @@ export function EnvioEmDuvida({ resposta, frase, para, casa }: Props) {
         </Form>
       ) : para ? (
         <>
-          <Link to={(para === "tela" ? local.pathname : LISTAS[para]) + (daqui ? `?casa=${encodeURIComponent(daqui)}` : "")} reloadDocument className={classeDoLink}>
+          <Link to={`${para === "tela" ? local.pathname : LISTAS[para]}?${busca}`} reloadDocument className={classeDoLink}>
             {para === "tela" ? t.atualizar : t[para]}
           </Link>
           <p className="text-sm">{t.perde}</p>

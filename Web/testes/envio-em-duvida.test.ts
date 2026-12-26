@@ -244,3 +244,32 @@ describe.each(Object.entries(TELAS))("%s em dúvida", (arquivo, tela) => {
     expect(emDuvida.html).not.toContain('aria-invalid="true"');
   });
 });
+
+/** O link que relê, na tela que está no endereço dado. */
+function linkDeConferir(arquivo: string, endereco: string, loader?: Record<string, unknown>) {
+  const tela = TELAS[arquivo];
+  const Componente = rota(arquivo).default;
+  if (!tela || !Componente) throw new Error(`sem a tela ${arquivo}`);
+  const elemento = createElement(Componente, { loaderData: { ...tela.loader, ...loader }, actionData: { ...tela.casos[0]?.resposta, duvida: true } });
+  const roteador = createMemoryRouter([{ path: "*", element: elemento }], { initialEntries: [endereco] });
+  const html = renderToStaticMarkup(createElement(RouterProvider, { router: roteador }));
+  roteador.dispose();
+  const href = new RegExp(`<a [^>]*href="([^"]*)"[^>]*>${tela.abre}</a>`).exec(html)?.[1];
+  return href?.replaceAll("&amp;", "&");
+}
+
+// Na segunda página, voltar à primeira esconderia justamente o item em dúvida.
+it.each([
+  ["contratante/chamadas.tsx", "/casa/chamadas?casa=c1&cursor=abc%3D&cancelada=1&publicada=1", "/casa/chamadas?casa=c1&cursor=abc%3D"],
+  ["contratante/equipe.tsx", "/casa/equipe?casa=c1&incluido=1&removido=1", "/casa/equipe?casa=c1"],
+  ["contratante/membros.tsx", "/casa/membros?casa=c1&removido=1&transferido=1", "/casa/membros?casa=c1"],
+  ["profissional/foto-de-perfil.tsx", "/perfil/foto?feito=enviada", "/perfil/foto"],
+  ["profissional/por-que-recebo-vagas.tsx", "/por-que-recebo-vagas?saiu=ja", "/por-que-recebo-vagas"],
+  ["profissional/perfil.tsx", "/perfil?origem=aviso", "/perfil?origem=aviso"],
+])("%s: atualizar mantém a página e os filtros, e tira só os avisos antigos", (arquivo, endereco, esperado) => {
+  expect(linkDeConferir(arquivo, endereco)).toBe(esperado);
+});
+
+it("o link para outra lista leva só a casa", () => {
+  expect(linkDeConferir("contratante/vaga.tsx", "/painel/vagas/v1?casa=c1&inicio=x&escolhido=1")).toBe("/painel?casa=c1");
+});

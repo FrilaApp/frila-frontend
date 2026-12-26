@@ -112,7 +112,7 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
           {loaderData.aviso}
         </p>
       ) : null}
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.chamadas} para="tela" casa={casa.id} />
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.chamadas} para="tela" avisos={["cancelada", "publicada"]} casa={casa.id} />
       {certa ? (
         <ErroGeral focar={certa}>
           {t.erros[certa.falha]}

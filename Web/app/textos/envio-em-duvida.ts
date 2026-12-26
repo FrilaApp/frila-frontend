@@ -10,5 +10,5 @@ export const envioEmDuvida = {
   chamadas: "Ver em Chamadas",
   turnos: "Ver em Turnos",
   sair: "Sair e entrar de novo",
-  perde: "Ao sair desta tela, o que você digitou e não enviou se perde.",
+  perde: "Sair desta tela apaga o que você digitou e não enviou.",
 };
