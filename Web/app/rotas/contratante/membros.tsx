@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type Convite, convidarMembro, lerMembros, type MudancaDeMembro, mudarMembro, PAPEIS, type Papel } from "../../servidor/contratante/membros";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -118,7 +119,7 @@ export default function MembrosDaCasa({ loaderData, actionData }: Route.Componen
       </Link>
       <p className="font-titulo text-xl font-bold">{casa.nome}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      {falha ? <p id="falha-membros" role="alert" className="font-semibold">{t.erros[falha.falha]}</p> : null}
+      {falha ? <ErroGeral id="falha-membros" focar={actionData}>{t.erros[falha.falha]}</ErroGeral> : null}
       {aviso ? <p role="status">{aviso}</p> : null}
       <section className="flex flex-col gap-4" aria-labelledby="lista-de-membros">
         <h2 id="lista-de-membros" className="font-titulo text-xl font-bold">{t.lista}</h2>

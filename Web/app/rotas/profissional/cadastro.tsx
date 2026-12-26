@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoPrimeiroErro } from "../../componentes/foco-no-erro";
 
 import { lerMinhaConta } from "../../servidor/conta";
@@ -318,7 +319,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
   const valores = actionData?.valores ?? VAZIO;
   const erro = actionData?.erro ?? null;
   const tituloDoPasso = useRef<HTMLHeadingElement>(null);
-  const avisoDosPacotes = useRef<HTMLParagraphElement>(null);
+  const avisoDosPacotes = useRef<HTMLDivElement>(null);
   const formulario = useRef<HTMLFormElement>(null);
 
   // A cada resposta (passo novo ou aviso), o foco vai ao título do passo — ou ao campo/aviso dos pacotes recusados.
@@ -388,9 +389,9 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
           </h2>
         </div>
         {erro && !variosPacotesRecusados ? (
-          <p id={actionData?.campo === "pacote" ? "erro-geral" : undefined} role="alert" className="font-semibold">
+          <ErroGeral id={actionData?.campo === "pacote" ? "erro-geral" : undefined}>
             {erro}
-          </p>
+          </ErroGeral>
         ) : null}
         <p id="ajuda-do-passo">{t[passo].ajuda}</p>
 
@@ -449,9 +450,11 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
         ) : null}
 
         {variosPacotesRecusados && erro ? (
-          <p id="erro-geral" ref={avisoDosPacotes} tabIndex={-1} role="alert" className="font-semibold">
-            {t.erros.servico.variosPacotes} {erro}
-          </p>
+          <ErroGeral id="erro-geral" ref={avisoDosPacotes} tabIndex={-1}>
+            <p>
+              {t.erros.servico.variosPacotes} {erro}
+            </p>
+          </ErroGeral>
         ) : null}
         {passo === "servicos" ? <PassoDosServicos key="servicos" funcoes={funcoesMarcadas} servicos={valores.servicos} pacoteRecusado={umPacoteRecusado} /> : null}
 

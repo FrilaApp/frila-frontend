@@ -1,5 +1,6 @@
 import { Form, Link } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { lerMinhasCasas } from "../../servidor/contratante/casa";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -44,11 +45,7 @@ export default function RelatorioDosTurnos({ loaderData }: Route.ComponentProps)
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <p>{t.corpo}</p>
-      {loaderData.erro ? (
-        <p role="alert" className="font-semibold">
-          {loaderData.erro}
-        </p>
-      ) : null}
+      <ErroGeral>{loaderData.erro}</ErroGeral>
       {/* Recarrega a página de propósito: o navegador baixa o arquivo que a resposta traz. */}
       <Form method="post" action="/conta/relatorio/arquivo" reloadDocument className="flex flex-col gap-4">
         {casas.length > 0 ? (

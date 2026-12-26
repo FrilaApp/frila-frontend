@@ -11,6 +11,7 @@ import {
   lerFiltros,
   lerRegioes,
 } from "../../servidor/contratante/busca";
+import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
@@ -259,14 +260,6 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 
 const SEM_FILTROS: FiltrosDaBusca = { funcao_id: "", regiao_id: "", dia: "", inicio: "", fim: "" };
 
-function Aviso({ id, texto }: { id: string; texto?: string }) {
-  return texto ? (
-    <p id={id} role="alert" className="font-semibold">
-      {texto}
-    </p>
-  ) : null;
-}
-
 /** Os filtros da busca, escondidos, para a página seguinte e para a chamada (a função do trabalho). */
 function FiltrosEscondidos({ filtros }: { filtros: FiltrosDaBusca }) {
   return (Object.keys(filtros) as Array<keyof FiltrosDaBusca>).map((nome) => <input key={nome} type="hidden" name={nome} value={filtros[nome]} />);
@@ -279,16 +272,16 @@ function SituacaoDoCartao({ cartao, enviando }: { cartao: Cartao; enviando: bool
   const s = cartao.situacao;
   if (!s) return null;
   if (s.tipo === "enviada") return <p role="status" className="font-semibold">{tc.enviada}</p>;
-  if (s.tipo === "falha") return <p role="alert" className="font-semibold">{tc.erros[s.motivo]}</p>;
-  if (s.tipo === "vaga_aberta_sem_termos") return <p role="alert" className="font-semibold">{tc.vagaAbertaSemTermos}</p>;
+  if (s.tipo === "falha") return <ErroGeral>{tc.erros[s.motivo]}</ErroGeral>;
+  if (s.tipo === "vaga_aberta_sem_termos") return <ErroGeral>{tc.vagaAbertaSemTermos}</ErroGeral>;
   if (s.tipo === "vaga_aberta") {
     return (
-      <div role="alert" className="flex flex-col gap-2">
-        <p className="font-semibold">{preencher(tc.vagaAberta, { termos: s.termos })}</p>
+      <ErroGeral>
+        <p>{preencher(tc.vagaAberta, { termos: s.termos })}</p>
         <button type="submit" name="intencao" value={`usar_vaga:${cartao.id}:${s.vagaId}`} formNoValidate disabled={enviando} className={classeDoSecundario}>
           {preencher(tc.usarVaga, { nome: cartao.nome })}
         </button>
-      </div>
+      </ErroGeral>
     );
   }
   return (
@@ -337,7 +330,7 @@ function TermosDaChamada({ termos, erros }: { termos: TermosDigitados; erros: Pa
           <input name="fim" type="time" defaultValue={termos.fim} className={classeDoCampo} {...sobre("dia")} />
         </label>
       </div>
-      <Aviso id="erro-dia" texto={erro("dia")} />
+      <ErroDoCampo id="erro-dia">{erro("dia")}</ErroDoCampo>
       <label className={classeDoRotulo}>
         {tc.valor}
         <span id="ajuda-valor-total" className="text-sm font-normal text-tinta-suave">
@@ -357,17 +350,17 @@ function TermosDaChamada({ termos, erros }: { termos: TermosDigitados; erros: Pa
             {avisoValor}
           </span>
         ) : null}
-        <Aviso id="erro-valor" texto={erro("valor")} />
+        <ErroDoCampo id="erro-valor">{erro("valor")}</ErroDoCampo>
       </label>
       <label className="flex min-h-12 items-center gap-3">
         <input type="checkbox" name="total" value="sim" defaultChecked={termos.total} className="size-5 shrink-0" {...sobre("total")} />
         <span>{tc.total}</span>
       </label>
-      <Aviso id="erro-total" texto={erro("total")} />
+      <ErroDoCampo id="erro-total">{erro("total")}</ErroDoCampo>
       <label className={classeDoRotulo}>
         {tc.responsavel}
         <input name="responsavel_local" type="text" defaultValue={termos.responsavel_local} className={classeDoCampo} {...sobre("responsavel_local")} />
-        <Aviso id="erro-responsavel_local" texto={erro("responsavel_local")} />
+        <ErroDoCampo id="erro-responsavel_local">{erro("responsavel_local")}</ErroDoCampo>
       </label>
       <div className="flex flex-col gap-1">
         {(
@@ -401,7 +394,7 @@ function Recado({ valor, errado }: { valor: string; errado?: true }) {
         aria-invalid={errado}
         aria-describedby={errado ? "erro-recado" : undefined}
       />
-      <Aviso id="erro-recado" texto={errado ? (valor.length > RECADO_MAXIMO ? tc.erros.recadoLongo : tc.erros.recado) : undefined} />
+      <ErroDoCampo id="erro-recado">{errado ? (valor.length > RECADO_MAXIMO ? tc.erros.recadoLongo : tc.erros.recado) : undefined}</ErroDoCampo>
     </label>
   );
 }
@@ -468,7 +461,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                 </optgroup>
               ))}
             </select>
-            <Aviso id="erro-funcao_id" texto={erroDoCampo("funcao_id")} />
+            <ErroDoCampo id="erro-funcao_id">{erroDoCampo("funcao_id")}</ErroDoCampo>
           </label>
 
           <label className={classeDoRotulo}>
@@ -481,7 +474,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                 </option>
               ))}
             </select>
-            <Aviso id="erro-regiao_id" texto={erroDoCampo("regiao_id")} />
+            <ErroDoCampo id="erro-regiao_id">{erroDoCampo("regiao_id")}</ErroDoCampo>
           </label>
 
           <fieldset className="flex flex-col gap-3" aria-describedby="ajuda-horario">
@@ -503,7 +496,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                 <input name="fim" type="time" defaultValue={filtros.fim} className={classeDoCampo} {...invalido("horario")} />
               </label>
             </div>
-            <Aviso id="erro-horario" texto={erroDoCampo("horario")} />
+            <ErroDoCampo id="erro-horario">{erroDoCampo("horario")}</ErroDoCampo>
           </fieldset>
 
           <button type="submit" disabled={ocupado} className={classeDoBotao}>
@@ -513,14 +506,14 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       )}
 
       {falha ? (
-        <div role="alert" className="flex flex-col gap-2 font-semibold">
+        <ErroGeral>
           <p>{t.erros[falha]}</p>
           {falha === "termos_pendentes" ? (
             <Link to="/" className={classeDoLink}>
               {t.erros.irAosTermos}
             </Link>
           ) : null}
-        </div>
+        </ErroGeral>
       ) : null}
 
       {lista ? (
@@ -546,7 +539,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
               <button type="submit" name="intencao" value="conferir" tabIndex={-1} aria-hidden="true" className="sr-only">
                 {t.buscar}
               </button>
-              {lista.aviso ? <p role="alert" className="font-semibold">{lista.aviso}</p> : null}
+              <ErroGeral>{lista.aviso}</ErroGeral>
               {vaga || semLerAVaga ? <Recado valor={lista.termos.recado} errado={lista.errosDosTermos.recado} /> : <TermosDaChamada termos={lista.termos} erros={lista.errosDosTermos} />}
               <ul className="flex flex-col gap-3">
                 {lista.cartoes.map((cartao) => {

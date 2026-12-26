@@ -229,7 +229,7 @@ describe("a tela, quando a janela da Apple fecha", () => {
           .todos("BUTTON")
           .map((botao) => botao.textContent + (botao.hasAttribute("disabled") ? " (travado)" : ""))
           .filter((texto) => texto !== t.exportar.botao && texto !== textos.conta.sair),
-      avisos: () => corpo.todos("P").filter((p) => p.getAttribute("role") === "alert").map((p) => p.textContent),
+      avisos: () => corpo.todos("DIV").filter((caixa) => caixa.getAttribute("role") === "alert").map((caixa) => caixa.textContent),
     };
   }
 

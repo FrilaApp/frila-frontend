@@ -1,3 +1,4 @@
+import { ehErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { mascararDocumento, normalizarDocumento, formatoDocumentoValido } from "../servidor/documento";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
@@ -305,7 +306,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
               spellCheck={false}
               required
               defaultValue={estado.email}
-              aria-invalid={erro ? true : undefined}
+              aria-invalid={ehErroDoCampo(estado.erro) ? true : undefined}
               aria-describedby={erro ? "erro" : undefined}
               className={classeDoCampo}
             />
@@ -317,7 +318,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
               name="senha"
               autoComplete="current-password"
               required
-              ariaInvalid={Boolean(erro)}
+              ariaInvalid={ehErroDoCampo(estado.erro)}
               ariaDescribedBy={erro ? "erro" : undefined}
               className={classeDoCampo}
               ocultarAoEnviar={enviando}
@@ -326,7 +327,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
             />
           </label>
           {erro ? (
-            <div id="erro" role="alert" className="flex flex-col gap-2 font-semibold">
+            <ErroGeral id="erro">
               <p>{erro}</p>
               {estado.porDocumento ? <p>{textos.documento.avisoEmail}</p> : null}
               {estado.erro === "codigo_apenas_demo" ? (
@@ -334,7 +335,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
                   {textos.entrar.esqueciSenha}
                 </Link>
               ) : null}
-            </div>
+            </ErroGeral>
           ) : null}
           <button type="submit" name="intencao" value="entrar" disabled={enviando} className={classeDoBotao}>
             {enviando ? textos.entrar.entrando : textos.entrar.entrarComSenha}
@@ -403,6 +404,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
           intencaoReenviar="reenviar_desafio"
           enviando={enviando}
           erro={erro && estado.porDocumento ? `${erro} ${textos.documento.avisoEmail}` : erro}
+          campoErrado={ehErroDoCampo(estado.erro)}
           reenviado={estado.reenviado}
           reenviarEmSegundos={estado.reenviarEmSegundos}
           tentativaId={estado.tentativaId}
@@ -433,6 +435,7 @@ export default function Entrar({ actionData, loaderData }: Route.ComponentProps)
             intencaoReenviar="pedir"
             enviando={enviando}
             erro={erro}
+            campoErrado={ehErroDoCampo(estado.erro)}
             reenviado={estado.reenviado}
             reenviarEmSegundos={estado.reenviarEmSegundos}
             acaoVoltar={

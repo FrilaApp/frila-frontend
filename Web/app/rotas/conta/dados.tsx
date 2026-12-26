@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { avisandoIdaAApple, envioDaConta, vigiarIdaAApple } from "../../componentes/ida-a-apple";
 import {
   apagarPedidoDaExclusao,
@@ -162,7 +163,7 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
       : voltaDaApple
         ? t.excluir.voltaDaApple[voltaDaApple]
         : null;
-  const paragrafoDoAviso = useRef<HTMLParagraphElement>(null);
+  const paragrafoDoAviso = useRef<HTMLDivElement>(null);
   useEffect(() => {
     paragrafoDoAviso.current?.focus();
   }, [aviso, tela]);
@@ -184,7 +185,7 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
           {t.exportar.titulo}
         </h2>
         <p>{t.exportar.corpo}</p>
-        {loaderData.exportar ? <p role="alert" className="font-semibold">{loaderData.exportar}</p> : null}
+        <ErroGeral>{loaderData.exportar}</ErroGeral>
         {/* Recarrega a página de propósito: o navegador baixa o arquivo que a resposta traz. */}
         <Form method="post" action="/conta/meus-dados" reloadDocument>
           <button type="submit" className={classeDoSecundario}>
@@ -222,15 +223,15 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
           <li>{t.excluir.prazo}</li>
         </ul>
         {aviso && !falha ? (
-          <p ref={paragrafoDoAviso} tabIndex={-1} role="alert" className="font-semibold">
+          <ErroGeral ref={paragrafoDoAviso} tabIndex={-1}>
             {aviso}
-          </p>
+          </ErroGeral>
         ) : null}
         {semApple ? <p>{t.excluir.semApple}</p> : null}
         {falha ? (
-          <p role="alert" className="font-semibold">
+          <ErroGeral focar={actionData}>
             {t.excluir.erros[falha]}
-          </p>
+          </ErroGeral>
         ) : null}
         {/* A chave desmarca a caixa quando a tela passa a ser de outra conta ou sessão. */}
         <Form key={tela} method="post" className="flex flex-col gap-3">
@@ -259,9 +260,9 @@ export default function MinhaConta({ loaderData, actionData }: Route.ComponentPr
         </h2>
         <p>{t.dispositivos.corpo}</p>
         {actionData && "falhaDispositivos" in actionData && actionData.falhaDispositivos ? (
-          <p role="alert" className="font-semibold">
+          <ErroGeral focar={actionData}>
             {t.dispositivos.erros[actionData.falhaDispositivos]}
-          </p>
+          </ErroGeral>
         ) : null}
         <Form method="post">
           <input type="hidden" name="intencao" value="revogar_dispositivos" />

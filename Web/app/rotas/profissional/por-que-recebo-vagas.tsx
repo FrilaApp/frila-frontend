@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { sairDaEquipe } from "../../servidor/profissional/equipe";
@@ -180,9 +181,9 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
               </p>
             ) : null}
             {falhaAoSair ? (
-              <p role="alert" className="font-semibold">
+              <ErroGeral focar={actionData}>
                 {t.saida.falhas[falhaAoSair]}
-              </p>
+              </ErroGeral>
             ) : null}
             {criterios.equipes.length === 0 ? (
               <p>{t.semEquipes}</p>
@@ -208,9 +209,9 @@ export default function PorQueReceboVagas({ loaderData, actionData }: Route.Comp
               {t.secaoContestar}
             </h2>
             {resultado && resultado !== "enviado" ? (
-              <p role="alert" className="font-semibold">
+              <ErroGeral focar={actionData}>
                 {resultado === "ja_aberta" ? t.jaAberta : t.resultado[resultado]}
-              </p>
+              </ErroGeral>
             ) : null}
             {criterios.contestacao ? (
               <>

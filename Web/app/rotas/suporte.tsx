@@ -1,5 +1,6 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
 import { formatarPeriodo } from "../servidor/profissional/formato";
@@ -80,9 +81,9 @@ export default function Suporte({ loaderData, actionData }: Route.ComponentProps
       </section>
       {estado === "nao_encontrado" ? <p>{t.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.indisponivel}</p> : null}
       {recusa ? (
-        <p role="alert" className="font-semibold">
+        <ErroGeral focar={actionData}>
           {t.resultado[recusa]}
-        </p>
+        </ErroGeral>
       ) : null}
       {recusa === "conta_suspensa" ? (
         <Link to="/conta/suspensa" className={classeDoLink}>

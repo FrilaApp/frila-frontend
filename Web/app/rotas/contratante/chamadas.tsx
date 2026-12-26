@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { aindaPodeChamar, cancelarChamada, CHAMADAS_ABERTAS_POR_VAGA, type FalhaNaChamada, juntarChamadas, lerAbertas, publicarParaTodos } from "../../servidor/contratante/chamadas";
 import { lerPainel, vagasParaATela } from "../../servidor/contratante/painel";
@@ -109,9 +110,9 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
         </p>
       ) : null}
       {actionData ? (
-        <p role="alert" className="font-semibold">
+        <ErroGeral focar={actionData}>
           {t.erros[actionData.falha]}
-        </p>
+        </ErroGeral>
       ) : null}
       {loaderData.estado === "indisponivel" ? <p role="alert">{t.erros.carregar}</p> : null}
       {loaderData.estado === "ok" && itens.length === 0 ? <p>{t.vazio}</p> : null}

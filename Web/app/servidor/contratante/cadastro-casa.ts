@@ -84,30 +84,36 @@ export function lerFormularioDaCasa(valores: ValoresDaCasa, regioes: readonly st
 export type ResultadoDoCadastro =
   | { ok: true; casaId: string }
   | { ok: false; motivo: "campo"; campo: CampoDaCasa; tipo: "obrigatorio" | "invalido" }
-  | { ok: false; motivo: "documento_ja_cadastrado" | "perfil_incompativel" | "conta_suspensa" | "sem_sessao" | "indisponivel" };
+  | { ok: false; motivo: "documento_ja_cadastrado" | "perfil_incompativel" | "conta_suspensa" | "sem_sessao" | "indisponivel" | "sem_confirmacao" };
 
 const CAMPO_DO_SERVIDOR: Record<string, CampoDaCasa> = {
   nome: "nome", documento: "documento", tipo: "tipo", endereco: "endereco", regiao_administrativa: "regiao_administrativa",
   ponto: "ponto", latitude: "ponto", longitude: "ponto",
 };
 
+/**
+ * Só nega o cadastro a resposta que prova a recusa: um código que o servidor usa para recusar. Sem ele (500, 503, prazo,
+ * conexão perdida, resposta do caminho, sucesso sem corpo) o pedido saiu e pode ter sido gravado: `sem_confirmacao`.
+ * `indisponivel` é só o pedido que nem saiu.
+ */
 export async function cadastrarCasa(api: Api | null, casa: NovaCasa): Promise<ResultadoDoCadastro> {
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
     const { data, error, response } = await api.POST("/rpc/cadastrar_estabelecimento", { body: casa, signal: AbortSignal.timeout(8000) });
     if (data) return { ok: true, casaId: data.id };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
-    if (response.status === 403) return { ok: false, motivo: "conta_suspensa" };
-    if (response.status === 409) return { ok: false, motivo: error?.code === "documento_ja_cadastrado" ? "documento_ja_cadastrado" : "indisponivel" };
-    if (response.status === 422 && error) {
-      if (error.code === "perfil_incompativel") return { ok: false, motivo: "perfil_incompativel" };
-      const campo = CAMPO_DO_SERVIDOR[error.details ?? ""];
-      if (campo && (error.code === "campo_obrigatorio" || error.code === "campo_invalido")) {
-        return { ok: false, motivo: "campo", campo, tipo: error.code === "campo_obrigatorio" ? "obrigatorio" : "invalido" };
-      }
+    const codigo = error?.code;
+    if (codigo === "sem_permissao") return { ok: false, motivo: "conta_suspensa" };
+    if (codigo === "documento_ja_cadastrado") return { ok: false, motivo: "documento_ja_cadastrado" };
+    if (codigo === "perfil_incompativel") return { ok: false, motivo: "perfil_incompativel" };
+    if (codigo === "documento_invalido") return { ok: false, motivo: "campo", campo: "documento", tipo: "invalido" };
+    const campo = CAMPO_DO_SERVIDOR[error?.details ?? ""];
+    if (campo && (codigo === "campo_obrigatorio" || codigo === "campo_invalido")) {
+      return { ok: false, motivo: "campo", campo, tipo: codigo === "campo_obrigatorio" ? "obrigatorio" : "invalido" };
     }
-    return { ok: false, motivo: "indisponivel" };
+    return { ok: false, motivo: "sem_confirmacao" };
   } catch {
-    return { ok: false, motivo: "indisponivel" };
+    // Prazo de 8 s ou conexão perdida depois de o pedido sair.
+    return { ok: false, motivo: "sem_confirmacao" };
   }
 }

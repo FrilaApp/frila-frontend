@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../componentes/foco-no-erro";
 import type { components } from "../contrato/tipos.gerado";
 import type { Api } from "../servidor/api";
@@ -330,11 +331,11 @@ export function TelaDeDenuncia({
       </section>
       {resposta?.erro ? (
         // Se a denúncia foi e só o bloqueio falhou, as duas frases vão no mesmo aviso: quem só ouve não acha que não denunciou.
-        <div key={envios.vez} ref={aviso} tabIndex={-1} role="alert" className="flex flex-col gap-2 font-semibold">
+        <ErroGeral key={envios.vez} ref={aviso} tabIndex={-1}>
           {resposta.protocolo ? <p>{textoDaDenunciaEnviada(t, resposta.protocolo, resposta.prazoRespostaAte)}</p> : null}
           <p>{falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : resposta.erro === "sem_sessao" ? null : t.resultado[resposta.erro]}</p>
           {campos ? <p>{t.relatoDeNovo}</p> : null}
-        </div>
+        </ErroGeral>
       ) : null}
       <AvisoDeTurnosConfirmados marcados={marcadosDoAviso} temAlvo={alvo !== null} turnosEm={turnosEm} t={t} />
       {falhaDoBloqueio === "sem_sessao" ? (
@@ -455,7 +456,7 @@ export function TelaDeBloqueados({
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.bloqueados}</h1>
-      {resposta ? <p role="status">{resposta.erro ? t.resultado[resposta.erro] : t.desbloqueada}</p> : null}
+      {resposta?.erro ? <ErroGeral focar={resposta}>{t.resultado[resposta.erro]}</ErroGeral> : resposta ? <p role="status">{t.desbloqueada}</p> : null}
       {estado !== "ok" ? <p role="alert">{t.resultado[estado]}</p> : null}
       {estado === "ok" && bloqueios.length === 0 ? <p role="status">{t.nenhumBloqueio}</p> : null}
       <ul className="flex flex-col gap-3">
