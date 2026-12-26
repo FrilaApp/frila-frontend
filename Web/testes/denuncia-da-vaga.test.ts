@@ -3,6 +3,7 @@
  * parâmetro, e a denúncia inteira se perderia). A denúncia vale mais que o vínculo: se o servidor recusar a vaga, ela
  * vai sem a vaga. Dados sintéticos.
  */
+import { readFileSync } from "node:fs";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterContextProvider, RouterProvider } from "react-router";
@@ -170,4 +171,13 @@ it("o link de denúncia do detalhe da vaga diz qual é a vaga", async () => {
   const elemento = createElement(Vaga as unknown as ComponentType<Record<string, unknown>>, { loaderData: { estado: "ok", vaga, candidatura: null, turnoId: null, turnoCanceladoId: null } });
   const roteador = createMemoryRouter([{ path: "*", element: elemento }], { initialEntries: ["/vaga"] });
   expect(renderToStaticMarkup(createElement(RouterProvider, { router: roteador }))).toContain(`href="/denunciar?alvo=${CASA}&amp;vaga=${VAGA}"`);
+});
+
+describe("a chave VAGA_ID_NA_DENUNCIA", () => {
+  it("no wrangler.jsonc: ligada no teste e ausente em producao", () => {
+    const semComentarios = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8").replace(/^\/\*[\s\S]*?\*\//, "").replace(/^\s*\/\/.*$/gm, "");
+    const config = JSON.parse(semComentarios) as { vars: Record<string, string>; env: { producao: { vars: Record<string, string> } } };
+    expect(config.vars.VAGA_ID_NA_DENUNCIA).toBe("ligado");
+    expect(config.env.producao.vars).not.toHaveProperty("VAGA_ID_NA_DENUNCIA");
+  });
 });
