@@ -20,6 +20,7 @@ private enum CampoNumericoDeServico: Hashable {
 public struct TelaEditarServicos: View {
     @State private var modelo: ServicosDoProfissionalViewModel
     @FocusState private var focoNumerico: CampoNumericoDeServico?
+    @FocusState private var focoNoTexto: CampoDeTextoDoServico?
     public init(modelo: ServicosDoProfissionalViewModel) { _modelo = State(initialValue: modelo) }
 
     public var body: some View {
@@ -35,12 +36,13 @@ public struct TelaEditarServicos: View {
                         EditorDeServico(rascunho: $rascunho, especialidades: modelo.especialidades[rascunho.id] ?? [],
                                         campoComErro: campoComErro(de: rascunho.id),
                                         recusadoPeloServidor: modelo.textoRecusado,
-                                        focoNumerico: $focoNumerico)
+                                        focoNumerico: $focoNumerico, focoNoTexto: $focoNoTexto)
                     }
                     // Sem a lista carregada, o erro é da tela e o "tentar de novo" recarrega; com ela, o erro é do salvar e vai ao pé.
                     if let erro = modelo.erro, !modelo.carregou {
                         EstadoErro(verbatim: MensagemDoErroAPI.texto(erro)) { Task { await modelo.carregar() } }
                     }
+                    RodapeSoltoNoFim(solto: escrevendo, escrevendo: escrevendo) { rodape }
                 }
                 .padding(.horizontal, FrilaEspaco.grupo)
                 .padding(.top, FrilaEspaco.bloco)
@@ -52,34 +54,49 @@ public struct TelaEditarServicos: View {
                 guard let id = modelo.rascunhosRecusados.first, let campo = modelo.erro?.detalhes else { return }
                 leitor.scrollTo(CampoDeTextoDoServico(rascunho: id, campo: campo), anchor: .top)
             }
+            // O identificador da tela fica na rolagem, antes do rodapé: posto depois, ele cobria o do botão "Salvar alterações".
+            .accessibilityIdentifier("tela-editar-servicos")
+            // Escrevendo o que está incluído ou a descrição, o "Salvar" sai do pé: preso, cobria o que se digita.
+            .frilaSegueAEscrita(leitor, escrevendo: escrevendo, texto: textoEmEdicao, solto: escrevendo,
+                                alvo: FimDoCampoDoServico(campo: focoNoTexto)) { rodape }
         }
         .font(FrilaTipo.corpo).foregroundStyle(FrilaCor.texto).background(FrilaCor.fundo)
         .navigationTitle(Text("Editar serviços", bundle: bundleApresentacao))
-        .modifier(BarraOkQuandoTecladoVisivel(ativo: focoNumerico != nil) { focoNumerico = nil })
+        .modifier(BarraOkQuandoTecladoVisivel(numerico: focoNumerico != nil, texto: escrevendo) {
+            focoNumerico = nil
+            focoNoTexto = nil
+        })
         .scrollDismissesKeyboard(.interactively).frilaKeyboardDismissScope()
-        // O identificador da tela fica na rolagem, antes do rodapé: posto depois, ele cobria o do botão "Salvar alterações".
-        .accessibilityIdentifier("tela-editar-servicos")
-        .rodapeAncorado {
-            // Texto recusado não se resolve tentando de novo: a orientação fica só junto do campo.
-            if let erro = modelo.erro, modelo.carregou, !modelo.textoRecusado {
-                MensagemJuntoAoBotao(verbatim: MensagemDoErroAPI.texto(erro))
-            }
-            // V18: o sucesso é uma mensagem junto ao botão, e não um texto cinza solto.
-            if modelo.sucesso {
-                MensagemJuntoAoBotao(verbatim: String(localized: "Serviços salvos", bundle: bundleApresentacao))
-                    .accessibilityIdentifier("servicos-sucesso")
-            }
-            BotaoPrimario("Salvar alterações", carregando: modelo.salvando) {
-                // V16: com o teclado aberto, o aviso de erro ficava escondido atrás dele.
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                Task { await modelo.salvar() }
-            }
-            .disabled(!modelo.carregou || modelo.carregando)
-            .accessibilityIdentifier("salvar-servicos")
-        }
         .disabled(modelo.salvando)
         .task { await modelo.carregar() }
         .onChange(of: modelo.rascunhos) { _, _ in modelo.limparSucesso() }
+    }
+
+    private var escrevendo: Bool { focoNoTexto != nil }
+
+    private var textoEmEdicao: String {
+        guard let foco = focoNoTexto, let rascunho = modelo.rascunhos.first(where: { $0.id == foco.rascunho }) else { return "" }
+        return (foco.campo == "inclui" ? rascunho.dados.itensInclusos : rascunho.dados.descricaoPacote) ?? ""
+    }
+
+    /// O grupo do pé, preso embaixo ou, escrevendo, no fim da rolagem.
+    @ViewBuilder private var rodape: some View {
+        // Texto recusado não se resolve tentando de novo: a orientação fica só junto do campo.
+        if let erro = modelo.erro, modelo.carregou, !modelo.textoRecusado {
+            MensagemJuntoAoBotao(verbatim: MensagemDoErroAPI.texto(erro))
+        }
+        // V18: o sucesso é uma mensagem junto ao botão, e não um texto cinza solto.
+        if modelo.sucesso {
+            MensagemJuntoAoBotao(verbatim: String(localized: "Serviços salvos", bundle: bundleApresentacao))
+                .accessibilityIdentifier("servicos-sucesso")
+        }
+        BotaoPrimario("Salvar alterações", carregando: modelo.salvando) {
+            // V16: com o teclado aberto, o aviso de erro ficava escondido atrás dele.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            Task { await modelo.salvar() }
+        }
+        .disabled(!modelo.carregou || modelo.carregando)
+        .accessibilityIdentifier("salvar-servicos")
     }
 
     private func campoComErro(de id: ServicoEmEdicao.ID) -> String? {
@@ -88,13 +105,18 @@ public struct TelaEditarServicos: View {
     }
 }
 
+/// Onde a rolagem para para mostrar a última linha de um campo de texto de um serviço.
+private struct FimDoCampoDoServico: Hashable { let campo: CampoDeTextoDoServico? }
+
 private struct BarraOkQuandoTecladoVisivel: ViewModifier {
     @Environment(\.frilaIsKeyboardVisible) private var tecladoVisivel
-    let ativo: Bool
+    let numerico: Bool
+    /// Os campos de texto não passam pelo controle que diz se o teclado está aberto: o foco basta.
+    let texto: Bool
     let fechar: () -> Void
 
     func body(content: Content) -> some View {
-        content.frilaBarraOkNoTeclado(quando: ativo && tecladoVisivel, fechar: fechar)
+        content.frilaBarraOkNoTeclado(quando: numerico && tecladoVisivel || texto, fechar: fechar)
     }
 }
 
@@ -104,6 +126,7 @@ private struct EditorDeServico: View {
     let campoComErro: String?
     let recusadoPeloServidor: Bool
     var focoNumerico: FocusState<CampoNumericoDeServico?>.Binding
+    var focoNoTexto: FocusState<CampoDeTextoDoServico?>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.bloco) {
@@ -139,7 +162,9 @@ private struct EditorDeServico: View {
                 TextField(text: $rascunho.dados.itensInclusos.valorOuVazio, prompt: Text(verbatim: ""), axis: .vertical) {
                     Text("O que está incluído (até 300 caracteres)", bundle: bundleApresentacao)
                 }
+                .focused(focoNoTexto, equals: CampoDeTextoDoServico(rascunho: rascunho.id, campo: "inclui"))
                 .accessibilityIdentifier("inclui-servico").campoDeServico("O que está incluído (até 300 caracteres)")
+                .frilaAlvoDaUltimaLinha(FimDoCampoDoServico(campo: CampoDeTextoDoServico(rascunho: rascunho.id, campo: "inclui")))
                 .id(CampoDeTextoDoServico(rascunho: rascunho.id, campo: "inclui"))
                 if campoComErro == "inclui" { erroDoCampo("inclui") }
                 ForEach(especialidades) { especialidade in
@@ -171,7 +196,10 @@ private struct EditorDeServico: View {
             TextField(value: $rascunho.dados.duracaoTipicaH, format: .number, prompt: Text(verbatim: "")) { Text("Duração em horas (opcional, 1 a 24)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .duracaoTipica(rascunho.id)).campoDeServico("Duração em horas (opcional, 1 a 24)")
             TextField(value: $rascunho.dados.atePessoas, format: .number, prompt: Text(verbatim: "")) { Text("Até quantas pessoas (opcional, 1 a 2.000)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .atePessoas(rascunho.id)).campoDeServico("Até quantas pessoas (opcional, 1 a 2.000)")
         case .pacote:
-            TextField(text: $rascunho.dados.descricaoPacote.valorOuVazio, prompt: Text(verbatim: ""), axis: .vertical) { Text("Descrição do pacote (até 120 caracteres)", bundle: bundleApresentacao) }.campoDeServico("Descrição do pacote (até 120 caracteres)")
+            TextField(text: $rascunho.dados.descricaoPacote.valorOuVazio, prompt: Text(verbatim: ""), axis: .vertical) { Text("Descrição do pacote (até 120 caracteres)", bundle: bundleApresentacao) }
+                .focused(focoNoTexto, equals: CampoDeTextoDoServico(rascunho: rascunho.id, campo: "descricao_pacote"))
+                .campoDeServico("Descrição do pacote (até 120 caracteres)")
+                .frilaAlvoDaUltimaLinha(FimDoCampoDoServico(campo: CampoDeTextoDoServico(rascunho: rascunho.id, campo: "descricao_pacote")))
                 .id(CampoDeTextoDoServico(rascunho: rascunho.id, campo: "descricao_pacote"))
         case .porPessoa:
             TextField(value: $rascunho.dados.minimoPessoas, format: .number, prompt: Text(verbatim: "")) { Text("Mínimo de pessoas (1 a 2.000)", bundle: bundleApresentacao) }.keyboardType(.numberPad).focused(focoNumerico, equals: .minimoPessoas(rascunho.id)).campoDeServico("Mínimo de pessoas (1 a 2.000)")

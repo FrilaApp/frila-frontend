@@ -377,3 +377,56 @@ func entrarComSenha(
     tocarFechandoTeclado(confirmar, em: app, timeout: timeout, file: file, line: line)
 }
 
+
+/// Uma linha longa o bastante para o campo crescer até o limite dele nas folhas com rodapé.
+let textoQueFazOCampoCrescer = "Entre pela porta lateral da rua de tras, procure a gerente no balcao e vista a camisa preta que vai estar separada na cozinha, depois leve os copos para o bar e confira o estoque do gelo antes das dez."
+
+/// Folha com campo de várias linhas e grupo de botões no pé: digitando, o campo fica inteiro acima do teclado e sem o
+/// grupo por cima (no iOS 27, preso, ele cobria a linha escrita), e o grupo rola junto com a folha, o que vale em qualquer
+/// versão. Fechado o teclado, o grupo volta ao pé.
+@MainActor
+func conferirRodapeSoltoAoEscrever(campo: XCUIElement, botao: XCUIElement, em app: XCUIApplication, voltaAoPe: Bool = true,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+    campo.typeText(textoQueFazOCampoCrescer)
+    let teclado = app.keyboards.firstMatch
+    XCTAssertTrue(teclado.waitForExistence(timeout: Espera.aparecer), "o teclado está aberto", file: file, line: line)
+    esperarQuadroQuieto(campo)
+    XCTAssertLessThanOrEqual(campo.frame.maxY, teclado.frame.minY, "o campo fica acima do teclado", file: file, line: line)
+    // O quadro vem cortado no que cobre o campo: coberto, sobra uma linha ou menos.
+    XCTAssertGreaterThanOrEqual(campo.frame.height, 90, "o campo cresceu e aparece inteiro", file: file, line: line)
+    XCTAssertGreaterThanOrEqual(botao.frame.minY, campo.frame.maxY, "o grupo do botão não cobre o que se escreve",
+                                file: file, line: line)
+    let antes = botao.frame.minY
+    // Para um lado; se a folha já estava na ponta, para o outro. Preso, o botão não sai do lugar em nenhum dos dois.
+    func arrastar(de y: CGFloat, _ dy: CGFloat) -> Bool {
+        // Na margem, mas dentro da rolagem: na borda, o gesto arrasta a folha inteira e a fecha.
+        let inicio = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 20, dy: y))
+        inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 0.8)
+        // Fora da árvore também é ter rolado: o que está preso não some.
+        return !botao.exists || abs(botao.frame.minY - antes) > 60
+    }
+    XCTAssertTrue(arrastar(de: 340, -130) || arrastar(de: 220, 130), "com o campo em foco o grupo rola junto, não fica preso",
+                  file: file, line: line)
+    XCTAssertTrue(campo.exists, "a tela segue aberta", file: file, line: line)
+    XCTAssertTrue(fecharTecladoPeloOk(app), "há como fechar o teclado", file: file, line: line)
+    guard voltaAoPe else { return }
+    XCTAssertTrue(botao.waitForExistence(timeout: Espera.aparecer), file: file, line: line)
+    esperarQuadroQuieto(botao)
+    XCTAssertGreaterThan(botao.frame.maxY, app.frame.height - 220, "sem o foco, o grupo volta ao pé", file: file, line: line)
+}
+
+/// Espera três leituras seguidas iguais do quadro: medir com a tela ainda deslizando não prova nada.
+@MainActor
+private func esperarQuadroQuieto(_ elemento: XCUIElement, prazo: TimeInterval = 5) {
+    let fim = Date().addingTimeInterval(prazo)
+    var anterior = elemento.frame
+    var iguais = 0
+    while iguais < 3, Date() < fim {
+        Thread.sleep(forTimeInterval: 0.2)
+        let atual = elemento.frame
+        iguais = atual == anterior ? iguais + 1 : 0
+        anterior = atual
+    }
+}

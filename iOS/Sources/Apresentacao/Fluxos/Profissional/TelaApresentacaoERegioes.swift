@@ -21,43 +21,61 @@ public struct TelaApresentacaoERegioes: View {
         self.aoSalvar = aoSalvar
     }
 
-    public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                if viewModel.carregando {
-                    EstadoCarregando()
-                        .padding(.top, FrilaEspaco.secao)
-                } else {
-                    if let erroGeral = viewModel.erroGeral {
-                        avisoErroGeral(erroGeral)
-                    }
+    /// O campo longo em que se escreve e o texto dele.
+    private var campoLongoEmFoco: CampoDaApresentacao? {
+        campoEmFoco == .sobreMim || campoEmFoco == .ondeTrabalhei ? campoEmFoco : nil
+    }
 
-                    secaoSobreMim
-                    secaoExperiencia
-                    secaoOndeTrabalhei
-                    secaoCursos
-                    secaoIdiomas
-                    secaoRegioes
+    private var textoEmEdicao: String {
+        switch campoLongoEmFoco {
+        case .sobreMim: viewModel.sobreMim
+        case .ondeTrabalhei: viewModel.ondeTrabalhei
+        default: ""
+        }
+    }
+
+    public var body: some View {
+        ScrollViewReader { rolagem in
+            ScrollView {
+                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                    if viewModel.carregando {
+                        EstadoCarregando()
+                            .padding(.top, FrilaEspaco.secao)
+                    } else {
+                        if let erroGeral = viewModel.erroGeral {
+                            avisoErroGeral(erroGeral)
+                        }
+
+                        secaoSobreMim
+                        secaoExperiencia
+                        secaoOndeTrabalhei
+                        secaoCursos
+                        secaoIdiomas
+                        secaoRegioes
+                        RodapeSoltoNoFim(solto: campoLongoEmFoco != nil, escrevendo: campoLongoEmFoco != nil) { rodape }
+                    }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("tela-apresentacao-regioes")
+                .padding(.horizontal, FrilaEspaco.grupo)
+                .padding(.top, FrilaEspaco.bloco)
+                .padding(.bottom, FrilaEspaco.grupo)
+                .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("tela-apresentacao-regioes")
-            .padding(.horizontal, FrilaEspaco.grupo)
-            .padding(.top, FrilaEspaco.bloco)
-            .padding(.bottom, FrilaEspaco.grupo)
-            .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .frilaKeyboardDismissScope()
-        .background(FrilaCor.fundo)
-        .navigationTitle(Text(verbatim: TextosApresentacaoERegioes.titulo))
-        .tituloGrandeForaDeAX()
-        .task {
-            await viewModel.carregar()
-        }
-        .rodapeAncoradoDoPerfilSe(!viewModel.carregando) {
-            rodape
+            .scrollDismissesKeyboard(.interactively)
+            .frilaKeyboardDismissScope()
+            .background(FrilaCor.fundo)
+            .navigationTitle(Text(verbatim: TextosApresentacaoERegioes.titulo))
+            .tituloGrandeForaDeAX()
+            .task {
+                await viewModel.carregar()
+            }
+            // Escrevendo num campo longo, o "Salvar" sai do pé: preso, cobria o que se digita.
+            .frilaSegueAEscrita(rolagem, escrevendo: campoLongoEmFoco != nil, texto: textoEmEdicao,
+                                solto: viewModel.carregando || campoLongoEmFoco != nil,
+                                alvo: campoLongoEmFoco ?? .sobreMim) { rodape }
+            .frilaBarraOkNoTeclado(quando: campoLongoEmFoco != nil) { campoEmFoco = nil }
         }
     }
 
@@ -277,6 +295,8 @@ public struct TelaApresentacaoERegioes: View {
     @ViewBuilder
     private var rodape: some View {
         BotaoPrimario(verbatim: TextosApresentacaoERegioes.salvar, carregando: viewModel.salvando) {
+            // Com o teclado aberto, a recusa ficaria fora de vista.
+            campoEmFoco = nil
             Task {
                 if await viewModel.salvar() {
                     aoSalvar()
@@ -335,6 +355,7 @@ public struct TelaApresentacaoERegioes: View {
         }
         .background(FrilaCor.superficieDoCampo, in: forma)
         .overlay(forma.strokeBorder(destacado ? FrilaCor.texto : FrilaCor.bordaDoCampo, lineWidth: destacado ? 2 : 1))
+        .frilaAlvoDaUltimaLinha(campo)
     }
 
     /// "120/600". Passou do limite: o número fica em tinta e em negrito; o texto do erro é quem explica.

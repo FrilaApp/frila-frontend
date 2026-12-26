@@ -646,4 +646,14 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         rolarAte(presenca, em: app)
         XCTAssertTrue(presenca.waitForExistence(timeout: 15), "o aviso abre o turno, que diz que a presença não foi verificada")
     }
+
+    func testRecadoDigitadoNaoFicaSobOEnviar() {
+        let app = abrirFolhaDeChamarDeNovoPeloTurno(nomeDaCaptura: "chamar-de-novo-recado")
+        let recado = app.descendants(matching: .any).matching(identifier: "chamada-recado").firstMatch
+        let enviar = app.buttons["enviar-chamada"]
+        for _ in 0..<12 where !recado.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(recado.waitForExistence(timeout: Espera.aparecer))
+        tocarNoVisivel(recado, em: app, acimaDe: enviar)
+        conferirRodapeSoltoAoEscrever(campo: recado, botao: enviar, em: app)
+    }
 }

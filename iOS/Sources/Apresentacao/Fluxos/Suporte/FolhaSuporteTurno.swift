@@ -27,33 +27,37 @@ public struct FolhaSuporteTurno: View {
 
     public var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                    avisoPrazo
-                    seletorMotivo
-                    if viewModel.ehRiscoSeguranca {
-                        blocoSeguranca
+            ScrollViewReader { rolagem in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                        avisoPrazo
+                        seletorMotivo
+                        if viewModel.ehRiscoSeguranca {
+                            blocoSeguranca
+                        }
+                        blocoRelato
+                        dadosTurno
+                        secaoAuxiliar
+                        // Com texto grande o grupo do botão ocuparia mais da metade da tela, e escrevendo cobriria o relato:
+                        // vai para o fim do conteúdo.
+                        RodapeSoltoNoFim(solto: rodapeSolto, escrevendo: focoNoRelato) { rodape }
                     }
-                    blocoRelato
-                    dadosTurno
-                    secaoAuxiliar
-                    // Com texto grande o grupo do botão ocuparia mais da metade da tela: vai para o fim do conteúdo.
-                    if tamanhoDoTexto.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: FrilaEspaco.item) { rodape }
-                    }
+                    .padding(.horizontal, FrilaEspaco.grupo)
+                    .padding(.top, FrilaEspaco.bloco)
+                    .padding(.bottom, FrilaEspaco.grupo)
+                    .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, FrilaEspaco.grupo)
-                .padding(.top, FrilaEspaco.bloco)
-                .padding(.bottom, FrilaEspaco.grupo)
-                .frame(maxWidth: FrilaMetrica.larguraMaximaDeLeitura, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .scrollDismissesKeyboard(.interactively)
+                .background(FrilaCor.fundo)
+                // O identificador da folha fica no conteúdo, antes do grupo ancorado: posto na pilha de navegação, ele
+                // passava por cima dos identificadores do botão e das mensagens do rodapé.
+                .accessibilityIdentifier("folha-suporte-turno")
+                // O relato tem conteúdo depois dele: a rolagem para na última linha, e não no botão.
+                .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato, solto: rodapeSolto,
+                                    alvo: AlvoDaEscrita.ultimaLinha) { rodape }
+                .frilaBarraOkNoTeclado(quando: focoNoRelato) { focoNoRelato = false }
             }
-            .scrollDismissesKeyboard(.interactively)
-            .background(FrilaCor.fundo)
-            // O identificador da folha fica no conteúdo, antes do grupo ancorado: posto na pilha de navegação, ele
-            // passava por cima dos identificadores do botão e das mensagens do rodapé.
-            .accessibilityIdentifier("folha-suporte-turno")
-            .rodapeAncoradoSeNaoForAX(!tamanhoDoTexto.isAccessibilitySize) { rodape }
             .navigationTitle(Text(verbatim: TextosDoSuporte.titulo))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -83,6 +87,8 @@ public struct FolhaSuporteTurno: View {
         }
         .frilaKeyboardDismissScope()
     }
+
+    private var rodapeSolto: Bool { focoNoRelato || tamanhoDoTexto.isAccessibilitySize }
 
     /// O prazo vem em apoio, com o relógio ao lado, sem cartão: é informação, não aviso de problema.
     private var avisoPrazo: some View {
@@ -159,6 +165,7 @@ public struct FolhaSuporteTurno: View {
             .accessibilityIdentifier("campo-relato-suporte")
             .accessibilityHint(Text(verbatim: TextosDoSuporte.quantidadeCaracteres(viewModel.relato.trimmingCharacters(in: .whitespacesAndNewlines).count)))
             .frilaFormField(id: "suporte-relato", isFocused: focoNoRelato, onDismiss: { focoNoRelato = false })
+            .frilaAlvoDaUltimaLinha()
 
             HStack(alignment: .firstTextBaseline) {
                 Text(verbatim: TextosDoSuporte.dicaRelato)
@@ -266,6 +273,8 @@ public struct FolhaSuporteTurno: View {
         }
 
         BotaoPrimario(verbatim: TextosDoSuporte.botaoEnviarEmail, carregando: viewModel.enviando) {
+            // Com o teclado aberto, o resultado ficaria fora de vista.
+            focoNoRelato = false
             Task {
                 await viewModel.registrarEEnviar(abridorURL: { url in
                     openURL(url) { aceito in
@@ -281,17 +290,5 @@ public struct FolhaSuporteTurno: View {
         .disabled(viewModel.enviando || !viewModel.relatoValido)
         .accessibilityIdentifier("botao-enviar-email-suporte")
         .accessibilityHint(Text(verbatim: viewModel.relatoValido ? TextosDoSuporte.dicaEnviarEmail : TextosDoSuporte.dicaRelatoObrigatorio))
-    }
-}
-
-private extension View {
-    /// O grupo ancorado no pé só quando cabe: com texto de acessibilidade o conteúdo dele vai para o fim da rolagem.
-    @ViewBuilder
-    func rodapeAncoradoSeNaoForAX<Conteudo: View>(_ ativo: Bool, @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
-        if ativo {
-            rodapeAncorado(conteudo)
-        } else {
-            self
-        }
     }
 }

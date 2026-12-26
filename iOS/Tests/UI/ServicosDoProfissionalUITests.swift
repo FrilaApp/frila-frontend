@@ -133,4 +133,28 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         captura.name = "servicos-ax5"; captura.lifetime = .keepAlways
         add(captura)
     }
+
+    func testOQueEstaIncluidoDigitadoNaoFicaSobOSalvar() {
+        let app = abrir()
+        let inclui = app.descendants(matching: .any).matching(identifier: "inclui-servico").firstMatch
+        let salvar = app.buttons["salvar-servicos"]
+        tocarNoVisivel(inclui, em: app, acimaDe: salvar)
+        conferirRodapeSoltoAoEscrever(campo: inclui, botao: salvar, em: app)
+    }
+
+    func testSobreMimDigitadoNaoFicaSobOSalvar() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "perfil-rico-habilitado", "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Conta"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Conta"].tap()
+        let entrada = app.buttons["perfil-apresentacao-regioes"]
+        XCTAssertTrue(entrada.waitForExistence(timeout: 10))
+        tocarNoVisivel(entrada, em: app, acimaDe: app.buttons["botao-salvar-perfil"])
+        let sobre = app.textViews.matching(identifier: "campo-sobre-mim").firstMatch
+        XCTAssertTrue(sobre.waitForExistence(timeout: Espera.aparecer))
+        let salvar = app.buttons["botao-salvar-apresentacao"]
+        tocarNoVisivel(sobre, em: app, acimaDe: salvar)
+        conferirRodapeSoltoAoEscrever(campo: sobre, botao: salvar, em: app)
+    }
 }

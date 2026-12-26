@@ -260,6 +260,16 @@ final class SuporteTurnoUITests: XCTestCase {
         try? FileManager.default.createDirectory(atPath: pasta, withIntermediateDirectories: true)
         try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: "\(pasta)/\(nome)"))
     }
+
+    func testRelatoDigitadoNaoFicaSobOBotao() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_ABRIR_SUPORTE_TURNO", "-FRILA_SCENARIO", "success", "-FRILA_CACHE_VAZIO_UI_TEST"]
+        app.launch()
+        let relato = app.descendants(matching: .any)["campo-relato-suporte"].firstMatch
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
+        tocarNoVisivel(relato, em: app, acimaDe: app.buttons["botao-enviar-email-suporte"])
+        conferirRodapeSoltoAoEscrever(campo: relato, botao: app.buttons["botao-enviar-email-suporte"], em: app)
+    }
 }
 
 private extension XCUIElement {

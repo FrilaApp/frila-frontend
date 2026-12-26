@@ -135,4 +135,17 @@ final class ContaSuspensaUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["campo-relato-contestacao"].exists)
     }
 
+    func testContestacaoDigitadaNaoFicaSobOsBotoes() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "conta-suspensa"]
+        app.launch()
+        let contestar = app.buttons["botao-contestar-suspensao"]
+        XCTAssertTrue(contestar.waitForExistence(timeout: Espera.aparecer))
+        contestar.tap()
+        let relato = app.descendants(matching: .any)["campo-relato-contestacao"].firstMatch
+        XCTAssertTrue(relato.waitForExistence(timeout: Espera.aparecer))
+        let enviar = app.buttons["botao-enviar-contestacao"]
+        tocarNoVisivel(relato, em: app, acimaDe: enviar)
+        conferirRodapeSoltoAoEscrever(campo: relato, botao: enviar, em: app)
+    }
 }

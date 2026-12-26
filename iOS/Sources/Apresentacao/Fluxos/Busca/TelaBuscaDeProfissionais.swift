@@ -538,6 +538,7 @@ private struct FolhaDeChamadaDaBusca: View {
                                 .frilaFormField(id: "busca-recado", isFocused: campoEmFoco == .recado) {
                                     campoEmFoco = nil
                                 }
+                                .frilaAlvoDaUltimaLinha()
                             if let avisoDoRecado = rascunho.avisoDoRecado {
                                 Text(verbatim: avisoDoRecado)
                                     .font(FrilaTipo.corpo.weight(.semibold))
@@ -548,9 +549,7 @@ private struct FolhaDeChamadaDaBusca: View {
                         }
                         .id(Campo.recado)
                         .onChange(of: rascunho.recado) { _, recado in aoEscreverORecado(recado) }
-                        if tamanhoDoTexto.isAccessibilitySize {
-                            VStack(alignment: .leading, spacing: FrilaEspaco.item) { acaoDoEnvio }
-                        }
+                        RodapeSoltoNoFim(solto: rodapeSolto, escrevendo: escrevendoORecado) { acaoDoEnvio }
                     }
                     .padding(.horizontal, FrilaEspaco.grupo)
                     .padding(.top, FrilaEspaco.item)
@@ -560,6 +559,8 @@ private struct FolhaDeChamadaDaBusca: View {
                 .onChange(of: rascunho.avisoDoRecado, initial: true) { _, aviso in
                     if aviso != nil { leitor.scrollTo(Campo.recado, anchor: .top) }
                 }
+                .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado, texto: rascunho.recado, solto: rodapeSolto,
+                                    alvo: AlvoDaEscrita.comOCampoPorUltimo(tamanhoDoTexto)) { acaoDoEnvio }
             }
             .scrollDismissesKeyboard(.interactively)
             .background(FrilaCor.fundo)
@@ -570,11 +571,13 @@ private struct FolhaDeChamadaDaBusca: View {
                     Button { fechar() } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
                 }
             }
-            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor) { campoEmFoco = nil }
-            .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
+            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor || escrevendoORecado) { campoEmFoco = nil }
         }
         .frilaKeyboardDismissScope()
     }
+
+    private var escrevendoORecado: Bool { campoEmFoco == .recado }
+    private var rodapeSolto: Bool { escrevendoORecado || tamanhoDoTexto.isAccessibilitySize }
 
     /// O envio guardado, só para ler: na correção do recado, nada disso muda.
     private func resumoTravado(_ guardado: PublicacaoVaga, valor: Dinheiro) -> some View {
