@@ -22,27 +22,33 @@ const FECHAR_APOS_MS = 30 * 60_000;
 
 type Estado = "aberta" | "avisar" | "fechada";
 
+/** Folga para a hora que vem de outra aba: o relógio é o mesmo, e nada legítimo chega do futuro. */
+const FOLGA_DO_RELOGIO_MS = 1000;
+
 /**
  * O relógio da área: conta desde a última vez que o servidor falou com qualquer aba deste navegador, sem perguntar nada
- * a ele. Entre as abas passam só essa hora e a saída, sem dado nenhum. Depois de sair, aqui ou em outra aba, não volta
- * atrás: nada do que estava na tela se desenha de novo, nem com a releitura que caiu ou com o pedido que ainda estava no ar.
+ * a ele. Entre as abas passam só essa hora e o aviso de saída, sem dado nenhum. Depois do aviso, ou do toque em Sair,
+ * não volta atrás: nada do que estava na tela se desenha de novo.
  */
-function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, saiuAqui: boolean): Estado | "saiu" {
+function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, tocouEmSair: boolean): Estado | "saiu" | "outra_aba" {
   const [estado, mudar] = useState<Estado>("aberta");
-  const [saiu, marcarSaida] = useState(false);
+  const [deOutraAba, marcarOutraAba] = useState(false);
   const canal = useRef<BroadcastChannel | null>(null);
   const ouvir = useRef<(hora: number) => void>(() => {});
   const temDados = useRef(dentro);
   temDados.current = dentro;
-  const fora = saiu || saiuAqui;
+  const fora = tocouEmSair || deOutraAba;
 
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const aberto = new BroadcastChannel("frila-area");
     aberto.onmessage = ({ data }: MessageEvent<unknown>) => {
-      if (typeof data === "number") ouvir.current(data);
+      // Uma hora impossível (NaN, infinita ou do futuro) deixaria a área aberta para sempre.
+      if (typeof data === "number") {
+        if (Number.isFinite(data) && data <= Date.now() + FOLGA_DO_RELOGIO_MS) ouvir.current(data);
+      }
       // Quem está na entrada não tem o que esconder, e segue o passo em que estava.
-      else if (data === "saiu" && temDados.current) marcarSaida(true);
+      else if (data === "saiu" && temDados.current) marcarOutraAba(true);
     };
     canal.current = aberto;
     return () => {
@@ -52,10 +58,14 @@ function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, saiuAqui: boolean
   }, []);
 
   useEffect(() => {
-    if (!saiuAqui) return;
-    marcarSaida(true);
-    canal.current?.postMessage("saiu");
-  }, [saiuAqui]);
+    if (tocouEmSair) canal.current?.postMessage("saiu");
+  }, [tocouEmSair]);
+
+  // A aba que mostra a tela do código também avisa: outra conta pode ter entrado neste navegador, e a hora dela não pode
+  // segurar aberta a fila de quem estava antes.
+  useEffect(() => {
+    if (!dentro) canal.current?.postMessage("saiu");
+  }, [dados, dentro]);
 
   useEffect(() => {
     mudar("aberta");
@@ -90,7 +100,23 @@ function useRelogioDaArea(dados: DadosDaArea, dentro: boolean, saiuAqui: boolean
     };
   }, [dados, dentro, fora]);
 
-  return fora ? "saiu" : estado;
+  return tocouEmSair ? "saiu" : deOutraAba ? "outra_aba" : estado;
+}
+
+/**
+ * O toque em "Sair" vale na hora, com ou sem resposta do servidor, e não se desfaz. Também quando o envio nem sai, sem
+ * internet, e quando a página volta do servidor sem JavaScript no envio.
+ */
+function useToqueEmSair(resposta: RetornoDaArea | undefined) {
+  const [tocou, marcar] = useState(false);
+  const saindo = useNavigation().formData?.get("intencao") === "sair";
+  const respondeu = resposta?.saiu === true || resposta?.erro === "sair_sem_resposta";
+  useEffect(() => {
+    if (saindo || respondeu) marcar(true);
+  }, [saindo, respondeu]);
+  // Um instante depois do clique: o formulário precisa estar na página quando o navegador o envia.
+  const tocar = () => void setTimeout(() => marcar(true), 0);
+  return { tocou: tocou || saindo || respondeu, saindo, tocar };
 }
 
 /**
@@ -114,16 +140,16 @@ function useSemPaginaGuardada() {
   }, []);
 }
 
-function Topo({ comSair }: { comSair?: boolean }) {
+function Topo({ aoSair }: { aoSair?: () => void }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-4">
       <p className="font-titulo text-xl font-bold">
         {t.marca}
         <span className="ml-2 font-sans text-base font-normal text-tinta-suave">{t.nome}</span>
       </p>
-      {comSair ? (
+      {aoSair ? (
         <Form method="post" action="/equipe">
-          <button type="submit" name="intencao" value="sair" className={link}>
+          <button type="submit" name="intencao" value="sair" onClick={aoSair} className={link}>
             {t.sairDaArea}
           </button>
         </Form>
@@ -232,7 +258,7 @@ function DigitarCodigo({ dados, reenviar, resposta, enviando }: { dados: DadosDa
   );
 }
 
-function Termo({ versao, resposta, enviando }: { versao: string; resposta?: RetornoDaArea; enviando: boolean }) {
+function Termo({ versao, resposta, enviando, aoSair }: { versao: string; resposta?: RetornoDaArea; enviando: boolean; aoSair: () => void }) {
   const erro = resposta?.erro;
   const temOTexto = versao === t.termo.versao;
   return (
@@ -259,7 +285,7 @@ function Termo({ versao, resposta, enviando }: { versao: string; resposta?: Reto
         <ErroGeral>{t.termo.mudou}</ErroGeral>
       )}
       <Form method="post" action="/equipe">
-        <button type="submit" name="intencao" value="sair" className={link}>
+        <button type="submit" name="intencao" value="sair" onClick={aoSair} className={link}>
           {t.termo.agoraNao}
         </button>
       </Form>
@@ -370,7 +396,8 @@ function Fila({ fila }: { fila: FilaNaTela | null }) {
 export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; resposta?: RetornoDaArea }) {
   const enviando = useNavigation().state === "submitting";
   const dentro = dados.tela !== "codigo";
-  const relogio = useRelogioDaArea(dados, dentro, resposta?.saiu === true);
+  const sair = useToqueEmSair(resposta);
+  const relogio = useRelogioDaArea(dados, dentro, sair.tocou);
   useSemPaginaGuardada();
   // O envio caiu no navegador: não se sabe se chegou.
   const caiu = emDuvida(resposta);
@@ -389,23 +416,27 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
       </main>
     );
   }
-  const avisoDeSaida = (
-    <Caixa titulo={t.saiu.titulo}>
-      <p>{t.saiu.corpo}</p>
-    </Caixa>
-  );
-  // Saiu: só a confirmação e a entrada, seja o que for que a página ainda tenha na memória.
-  if (relogio === "saiu") {
+  // Saiu, ou tocou em Sair: daqui em diante a fila não se desenha, seja o que for que a página ainda tenha na memória.
+  if (relogio === "saiu" || relogio === "outra_aba") {
+    const confirmada = resposta?.saiu === true;
+    const caixa = relogio === "outra_aba" ? t.outraAba : t.saiu;
     return (
       <main className={`mx-auto flex min-h-dvh ${largura} flex-col gap-5 p-6`}>
-        <Topo />
-        {caiu ? (
-          <ErroGeral titulo={t.caiu.titulo} focar={resposta}>
-            {t.caiu.corpo}
-          </ErroGeral>
-        ) : null}
-        {avisoDeSaida}
-        <PedirCodigo enviando={enviando} recarregar />
+        <Topo aoSair={relogio === "saiu" && !confirmada && !sair.saindo ? sair.tocar : undefined} />
+        {relogio === "outra_aba" || confirmada ? (
+          <>
+            <Caixa titulo={caixa.titulo}>
+              <p>{caixa.corpo}</p>
+            </Caixa>
+            <PedirCodigo enviando={enviando} recarregar />
+          </>
+        ) : sair.saindo ? (
+          <p role="status" className="text-tinta-suave">
+            {t.saindo}
+          </p>
+        ) : (
+          <ErroGeral focar={resposta}>{t.sairSemResposta}</ErroGeral>
+        )}
       </main>
     );
   }
@@ -413,17 +444,16 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
   const digitando = dados.tela === "codigo" && (resposta?.passo === "digitar" || dados.reenviar > 0);
   return (
     <main className={`mx-auto flex min-h-dvh ${largura} flex-col gap-5 p-6`}>
-      <Topo comSair={dentro && dados.tela !== "termo"} />
+      <Topo aoSair={dentro && dados.tela !== "termo" ? sair.tocar : undefined} />
       {caiu ? (
         <ErroGeral titulo={t.caiu.titulo} focar={resposta}>
           {t.caiu.corpo}
         </ErroGeral>
       ) : null}
-      {certa?.erro === "sair_sem_resposta" ? <ErroGeral focar={certa}>{t.sairSemResposta}</ErroGeral> : null}
       {dados.tela === "fila" ? (
         <Fila fila={dados.fila} />
       ) : dados.tela === "termo" ? (
-        <Termo versao={dados.versao} resposta={certa} enviando={enviando} />
+        <Termo versao={dados.versao} resposta={certa} enviando={enviando} aoSair={sair.tocar} />
       ) : digitando ? (
         <DigitarCodigo dados={dados} reenviar={dados.reenviar} resposta={certa} enviando={enviando} />
       ) : (

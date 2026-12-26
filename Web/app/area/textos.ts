@@ -43,6 +43,9 @@ export const textosDaArea = {
     semResposta: "Não deu para saber se o aceite foi registrado. Toque em Aceitar e entrar de novo.",
   },
   saiu: { titulo: "Você saiu da área da equipe.", corpo: "A sua conta do Frila continua aberta neste aparelho." },
+  saindo: "Saindo…",
+  // A aba que não recebeu a confirmação não afirma que a pessoa saiu.
+  outraAba: { titulo: "A área fechou nesta aba", corpo: "Em outra aba, você saiu ou a área pediu o código de novo." },
   fechou: {
     titulo: "A área fechou",
     corpo: "Você ficou 30 minutos sem mexer. O que você escreveu e não enviou não foi guardado. O que você já tinha enviado continua valendo.",
