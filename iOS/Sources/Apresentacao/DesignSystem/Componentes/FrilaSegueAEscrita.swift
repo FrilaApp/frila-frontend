@@ -70,7 +70,6 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
     /// (na hora ou na tecla seguinte) tira de vista o que ela escreve. Uma vez por foco, e só até a primeira tecla: o
     /// aviso de teclado aberto se repete em arrasto e pode chegar atrasado.
     @State private var ajustarAoAbrirOTeclado = false
-    @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
 
     func body(content: Content) -> some View {
         content
@@ -86,10 +85,9 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
             }
     }
 
+    /// Sem animação: a rolagem animada ficava pendente e levava a folha de volta ao fim quando o teclado reabria.
     private func mostrar() {
-        withAnimation(FrilaMovimento.animacao(FrilaMotion.disclosureExpand, reduzir: reduzirMovimento)) {
-            rolagem.scrollTo(alvo, anchor: .bottom)
-        }
+        rolagem.scrollTo(alvo, anchor: .bottom)
     }
 }
 
