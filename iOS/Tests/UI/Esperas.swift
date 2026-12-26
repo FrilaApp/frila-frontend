@@ -426,7 +426,7 @@ func conferirRodapePresoAoEscrever(campo: XCUIElement, botao: XCUIElement, em ap
 }
 
 /// Espera três leituras seguidas iguais do quadro: medir com a tela ainda deslizando não prova nada.
-private func esperarQuadroQuieto(_ elemento: XCUIElement, prazo: TimeInterval = 5) {
+func esperarQuadroQuieto(_ elemento: XCUIElement, prazo: TimeInterval = 5) {
     let fim = Date().addingTimeInterval(prazo)
     var anterior = elemento.frame
     var iguais = 0
