@@ -9,32 +9,62 @@ import type { RouterContextProvider } from "react-router";
 import { textosDaArea } from "../../area/textos";
 import { contextoDaSessao } from "../../contexto";
 import { type AmbienteDoSupabase, ambienteDoSupabase } from "../ambiente";
+import { chaveDerivada } from "../chave-derivada";
 import { areaDaEquipeLigada } from "../deste-ambiente";
-import { chamarArea, type Entrada, type Fila, type Resposta } from "./chamar";
+import { type CasoNaTela, casoNaTela } from "./caso";
+import { chamarArea, type Entrada, type Fila, type Resposta, type VisaoDoCaso } from "./chamar";
 import { filaNaTela, type FilaNaTela } from "./fila";
 
 export type DadosDaArea = { titulo: string } & (
   | { tela: "codigo"; reenviar: number }
   | { tela: "termo"; versao: string }
   | { tela: "fila"; fila: FilaNaTela | null }
+  /** `null`: o servidor não respondeu, e não se sabe como o caso está. */
+  | { tela: "caso"; caso: CasoNaTela | null }
 );
 
 export type RetornoDaArea = {
   passo?: "digitar";
   saiu?: true;
-  erro?: "nao_saiu" | "limite" | "codigo_errado" | "marque" | "mudou" | "sem_resposta" | "sair_sem_resposta";
+  erro?:
+    | "nao_saiu"
+    | "limite"
+    | "codigo_errado"
+    | "marque"
+    | "mudou"
+    | "sem_resposta"
+    | "sair_sem_resposta"
+    | "assumir_sem_resposta"
+    | "ja_assumido"
+    | "nao_assumiu"
+    | "caso_mudou"
+    | "nao_esta_com_voce"
+    | "passar_sem_resposta"
+    | "nao_passou"
+    | "escolha"
+    | "conte"
+    | "mostrar_sem_resposta";
+  /** Só na memória da página: não vai para endereço, título nem armazenamento. */
+  quemDenunciou?: { nome: string | null };
 };
 
-type Porta = { ambiente: AmbienteDoSupabase; acesso: string; entrada: Entrada };
+/** O caso foi passado: a tela volta para a fila. O endereço diz só isso. */
+export const DEPOIS_DE_PASSAR = "/equipe?passado";
+
+type Porta = { ambiente: AmbienteDoSupabase; acesso: string; usuarioId: string; entrada: Entrada; casoId: string | null };
+
+/** `equipe`, a fila; `equipe/{número interno}`, um caso. Nenhum outro endereço é da área. */
+const CAMINHO = /^equipe(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))?$/;
 
 /** Só passa quem o servidor confirma. A chamada conta como atividade, e só acontece por um toque ou uma página aberta. */
 async function passarPelaPorta(context: Readonly<RouterContextProvider>, caminho: string): Promise<Porta | null> {
   const sessao = context.get(contextoDaSessao);
-  if (!areaDaEquipeLigada() || caminho !== "equipe" || !sessao) return null;
+  const partes = CAMINHO.exec(caminho);
+  if (!areaDaEquipeLigada() || !partes || !sessao) return null;
   const ambiente = ambienteDoSupabase(env);
   if (!ambiente) return null;
   const entrada = await chamarArea<Entrada>(ambiente, sessao.acesso, "entrada");
-  return entrada.tipo === "ok" ? { ambiente, acesso: sessao.acesso, entrada: entrada.dados } : null;
+  return entrada.tipo === "ok" ? { ambiente, acesso: sessao.acesso, usuarioId: sessao.usuarioId ?? "", entrada: entrada.dados, casoId: partes[1] ?? null } : null;
 }
 
 const foraDaArea = (resposta: Resposta<unknown>) => resposta.tipo === "recusa" && resposta.status === 404 && resposta.codigo === "NOT_FOUND";
@@ -46,15 +76,86 @@ export async function carregarArea(context: Readonly<RouterContextProvider>, cam
   const { entrada } = porta;
   if (entrada.precisa_codigo) return { titulo, tela: "codigo", reenviar: entrada.reenviar_em_segundos };
   if (!entrada.termo_aceito) return { titulo, tela: "termo", versao: entrada.termo_versao };
-  const fila = await chamarArea<Fila>(porta.ambiente, porta.acesso, "fila");
-  if (foraDaArea(fila)) return null;
+  const lido = porta.casoId ? await lerCaso(porta, porta.casoId) : await chamarArea<Fila>(porta.ambiente, porta.acesso, "fila");
+  if (foraDaArea(lido)) return null;
   // A entrada pode ter vencido entre uma chamada e outra.
-  if (fila.tipo === "recusa" && fila.detalhe === "precisa_codigo") return { titulo, tela: "codigo", reenviar: 0 };
-  if (fila.tipo === "recusa" && fila.detalhe === "termo_pendente") return { titulo, tela: "termo", versao: entrada.termo_versao };
-  return { titulo, tela: "fila", fila: fila.tipo === "ok" ? filaNaTela(fila.dados, new Date()) : null };
+  if (lido.tipo === "recusa" && lido.detalhe === "precisa_codigo") return { titulo, tela: "codigo", reenviar: 0 };
+  if (lido.tipo === "recusa" && lido.detalhe === "termo_pendente") return { titulo, tela: "termo", versao: entrada.termo_versao };
+  if (!porta.casoId) return { titulo, tela: "fila", fila: lido.tipo === "ok" ? filaNaTela(lido.dados as Fila, new Date()) : null };
+  if (lido.tipo === "ok") return { titulo, tela: "caso", caso: casoNaTela(lido.dados as VisaoDoCaso, new Date()) };
+  return { titulo, tela: "caso", caso: lido.tipo === "recusa" && lido.status === 404 ? { situacao: "indisponivel" } : null };
 }
 
-export async function agirNaArea(context: Readonly<RouterContextProvider>, caminho: string, formulario: FormData): Promise<RetornoDaArea | null> {
+const lerCaso = (porta: Porta, id: string) => chamarArea<VisaoDoCaso>(porta.ambiente, porta.acesso, "caso", { id });
+
+/**
+ * O que os envios de um caso têm em comum depois da resposta. `null`: rota que não existe. `{}`: a releitura da página já
+ * conta o que houve (entrada vencida, caso encerrado).
+ */
+function recusaDoCaso(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>): RetornoDaArea | null {
+  if (foraDaArea(resposta)) return null;
+  if (resposta.status === 404 || resposta.codigo === "caso_nao_esta_com_voce") return { erro: "nao_esta_com_voce" };
+  if (resposta.codigo === "caso_ja_assumido") return { erro: "ja_assumido" };
+  if (resposta.codigo === "caso_mudou") return { erro: "caso_mudou" };
+  return {};
+}
+
+const MOTIVOS_PARA_PASSAR = ["conheco", "sem_tempo", "outro"];
+const MOTIVOS_PARA_VER = ["entender_relato", "saber_se_repete", "outro"];
+
+async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<RetornoDaArea | "passado" | null> {
+  const { ambiente, acesso } = porta;
+  const versao = String(formulario.get("versao") ?? "");
+
+  if (intencao === "assumir") {
+    // A chave sai do que será gravado: repetir o mesmo toque não assume duas vezes.
+    const chave = await chaveDerivada(porta.usuarioId, id, "assumir", versao);
+    const feito = await chamarArea<VisaoDoCaso>(ambiente, acesso, "caso/assumir", { id, versao, chave });
+    if (feito.tipo === "ok") return {};
+    if (feito.tipo === "recusa") {
+      if (feito.codigo === "suspensao_decidida_por_voce" || feito.codigo === "caso_encerrado" || feito.detalhe) return foraDaArea(feito) ? null : {};
+      const recusa = recusaDoCaso(feito);
+      if (!recusa) return null;
+      return recusa.erro === "ja_assumido" || recusa.erro === "caso_mudou" ? recusa : { erro: "nao_assumiu" };
+    }
+    // Sem resposta: ler o caso diz se ele é da pessoa.
+    const agora = await lerCaso(porta, id);
+    return agora.tipo === "ok" && agora.dados.situacao === "comigo" ? {} : { erro: "assumir_sem_resposta" };
+  }
+  if (intencao === "passar") {
+    const porQue = String(formulario.get("por_que") ?? "");
+    if (!MOTIVOS_PARA_PASSAR.includes(porQue)) return { erro: "escolha" };
+    const texto = porQue === "outro" ? String(formulario.get("texto") ?? "").trim().slice(0, 500) : "";
+    if (porQue === "outro" && !texto) return { erro: "conte" };
+    const chave = await chaveDerivada(porta.usuarioId, id, "passar", versao, porQue, texto);
+    const feito = await chamarArea(ambiente, acesso, "caso/passar", { id, versao, chave, por_que: porQue, ...(texto ? { texto } : {}) });
+    if (feito.tipo === "ok") return "passado";
+    if (feito.tipo === "recusa") {
+      if (feito.detalhe || feito.codigo === "caso_encerrado") return foraDaArea(feito) ? null : {};
+      const recusa = recusaDoCaso(feito);
+      if (!recusa) return null;
+      return recusa.erro ? recusa : { erro: "nao_passou" };
+    }
+    const agora = await lerCaso(porta, id);
+    if (agora.tipo === "ok" && agora.dados.situacao === "comigo") return agora.dados.feito_por_mim.some((item) => item.chave === chave) ? "passado" : { erro: "passar_sem_resposta" };
+    // Não está mais com a pessoa. Se foi este envio que passou, não dá para saber, e a tela não diz que foi.
+    if (agora.tipo === "ok" || (agora.tipo === "recusa" && agora.codigo === "nao_encontrado")) return { erro: "nao_esta_com_voce" };
+    return { erro: "passar_sem_resposta" };
+  }
+  if (intencao === "mostrar_quem_denunciou") {
+    const motivo = String(formulario.get("motivo") ?? "");
+    if (!MOTIVOS_PARA_VER.includes(motivo)) return { erro: "escolha" };
+    const feito = await chamarArea<{ nome: string | null }>(ambiente, acesso, "caso/mostrar-quem-denunciou", { id, motivo });
+    if (feito.tipo === "ok") return { quemDenunciou: { nome: feito.dados.nome } };
+    if (feito.tipo === "sem_resposta") return { erro: "mostrar_sem_resposta" };
+    if (feito.detalhe) return foraDaArea(feito) ? null : {};
+    return recusaDoCaso(feito);
+  }
+  // "Continuar aqui": a chamada da porta já contou como atividade.
+  return {};
+}
+
+export async function agirNaArea(context: Readonly<RouterContextProvider>, caminho: string, formulario: FormData): Promise<RetornoDaArea | "passado" | null> {
   const porta = await passarPelaPorta(context, caminho);
   if (!porta) return null;
   const { ambiente, acesso } = porta;
@@ -88,6 +189,7 @@ export async function agirNaArea(context: Readonly<RouterContextProvider>, camin
     if (foraDaArea(feito)) return null;
     return feito.tipo === "ok" ? { saiu: true } : { erro: "sair_sem_resposta" };
   }
+  if (porta.casoId) return agirNoCaso(porta, porta.casoId, intencao, formulario);
   // "Continuar aqui": a chamada da porta já contou como atividade.
   return {};
 }

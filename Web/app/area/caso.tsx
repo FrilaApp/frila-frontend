@@ -1,0 +1,372 @@
+/**
+ * Um caso: antes de assumir, aberto só para leitura, passar e mostrar quem denunciou. O relato e os nomes só existem na
+ * memória da página. O que se sabe que não está mais com a pessoa não se desenha, seja o que for que a página guarde.
+ */
+import { type ReactNode, useRef } from "react";
+import { Form, Link, useLocation } from "react-router";
+
+import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
+import type { CasoNaTela } from "../servidor/area/caso";
+import type { RetornoDaArea } from "../servidor/area/rota";
+import { Icone } from "./icones";
+import { botao, botaoSecundario, Caixa, cartao, link, Nota } from "./pecas";
+import { textosDaArea } from "./textos";
+
+const t = textosDaArea.caso;
+
+export type EnvioDoCaso = {
+  resposta?: RetornoDaArea;
+  /** A intenção do último envio, para a dúvida do envio que caiu falar do que foi tocado. */
+  enviado: string;
+  enviando: boolean;
+  caiu: boolean;
+};
+
+const preencher = (texto: string, valores: Record<string, string>) => texto.replace(/\{(\w+)\}/g, (_, nome: string) => valores[nome] ?? "");
+
+function Voltar() {
+  return (
+    <Link to="/equipe" className={link}>
+      {t.voltar}
+    </Link>
+  );
+}
+
+const naFila = (
+  <Link to="/equipe" className={link}>
+    {t.verAFila}
+  </Link>
+);
+
+function Prazo({ caso, children }: { caso: Extract<CasoNaTela, { situacao: "antes" | "comigo" }>; children?: ReactNode }) {
+  const { prazo } = caso;
+  return (
+    <div className={`${cartao} flex flex-col gap-2`}>
+      <p className={`flex items-start gap-2 font-semibold ${prazo.venceu ? "text-erro" : ""}`}>
+        <Icone nome={prazo.venceu ? "alerta" : "relogio"} className="mt-0.5 size-5 shrink-0" />
+        <span>
+          {prazo.resto ? `${prazo.texto}, ${prazo.resto}` : prazo.texto}
+          {prazo.porLei ? <span className="block font-normal text-tinta-suave">{prazo.porLei}</span> : null}
+        </span>
+      </p>
+      {children}
+    </div>
+  );
+}
+
+function Antes({ caso, emDuvida, envio }: { caso: Extract<CasoNaTela, { situacao: "antes" }>; emDuvida: boolean; envio: EnvioDoCaso }) {
+  const { pathname } = useLocation();
+  const nome = caso.assumidoPor ?? "";
+  const noLugar = nome !== "" && caso.ultimaHora && caso.possoAssumir;
+  const assumir = (rotulo: string, avisos: string[]) => (
+    <>
+      <ul className="flex list-disc flex-col gap-2 pl-5">
+        {avisos.map((aviso) => (
+          <li key={aviso}>{aviso}</li>
+        ))}
+      </ul>
+      <Form method="post" action={pathname}>
+        <input type="hidden" name="versao" value={caso.versao} />
+        <button type="submit" name="intencao" value="assumir" disabled={envio.enviando} className={botao}>
+          {envio.enviando && envio.enviado === "assumir" ? t.assumindo : rotulo}
+        </button>
+      </Form>
+    </>
+  );
+  let corpo: ReactNode;
+  if (caso.decididoPorMim) corpo = <p>{t.voceDecidiu}</p>;
+  else if (noLugar)
+    corpo = (
+      <>
+        <p className="font-semibold">{t.ultimaHora}</p>
+        <p>{preencher(t.estaCom, { nome, hora: caso.desde ?? "" })}</p>
+        {emDuvida ? null : assumir(preencher(t.assumirNoLugar, { nome }), [preencher(t.perde, { nome }), t.continuaValendo, t.registrado, t.conheceNaoAssuma])}
+      </>
+    );
+  else if (nome !== "")
+    corpo = (
+      <>
+        <p className="font-semibold">{preencher(t.cuidando, { nome, hora: caso.desde ?? "" })}</p>
+        <p>{preencher(t.voltaComAviso, { hora: caso.voltaAs })}</p>
+      </>
+    );
+  else if (caso.possoAssumir)
+    corpo = (
+      <>
+        <p>{t.livre}</p>
+        {emDuvida ? null : assumir(t.assumir, [t.registrado, t.conhece, preencher(t.seParar, { hora: caso.voltaAs })])}
+      </>
+    );
+  else corpo = <p>{t.naoPode}</p>;
+  return (
+    <>
+      <Prazo caso={caso} />
+      {caso.foto ? <Nota icone="alerta">{textosDaArea.fila.foto}</Nota> : null}
+      {corpo}
+    </>
+  );
+}
+
+function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-3">
+      <h2 className="text-xl font-bold">{titulo}</h2>
+      {children}
+    </section>
+  );
+}
+
+function QuemDenunciou({ envio }: { envio: EnvioDoCaso }) {
+  const { pathname } = useLocation();
+  const nome = envio.resposta?.quemDenunciou;
+  if (nome)
+    return (
+      <div role="status" className={`${cartao} flex flex-col gap-2`}>
+        <p className="text-sm text-tinta-suave">{t.quemDenunciou}</p>
+        <p className="text-lg font-bold">{nome.nome ?? t.quemExcluiu}</p>
+        <p className="text-sm">{t.naoConte}</p>
+      </div>
+    );
+  const semNome = envio.caiu ? envio.enviado === "mostrar_quem_denunciou" : envio.resposta?.erro === "mostrar_sem_resposta";
+  return (
+    <details open={semNome || undefined} className={`${cartao} flex flex-col`}>
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">{t.mostrarQuem}</summary>
+      <Form method="post" action={pathname} className="mt-3 flex flex-col gap-3">
+        <label className="flex flex-col gap-2 font-semibold">
+          {t.porQueVer}
+          <select name="motivo" className="min-h-12 rounded-controle border border-borda bg-superficie px-3 font-normal">
+            {Object.entries(t.motivosParaVer).map(([valor, rotulo]) => (
+              <option key={valor} value={valor}>
+                {rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-sm text-tinta-suave">{t.ficaRegistrado}</p>
+        {semNome ? <ErroGeral focar={envio.resposta}>{t.mostrarDuvida}</ErroGeral> : null}
+        <button type="submit" name="intencao" value="mostrar_quem_denunciou" disabled={envio.enviando} className={botaoSecundario}>
+          {envio.enviando && envio.enviado === "mostrar_quem_denunciou" ? textosDaArea.enviando : t.mostrar}
+        </button>
+      </Form>
+    </details>
+  );
+}
+
+function Passar({ versao, envio }: { versao: string; envio: EnvioDoCaso }) {
+  const { pathname } = useLocation();
+  const erro = envio.caiu ? undefined : envio.resposta?.erro;
+  const aberto = erro === "escolha" || erro === "conte" || erro === "passar_sem_resposta" || erro === "nao_passou" || (envio.caiu && envio.enviado === "passar");
+  const radio = "size-5 shrink-0";
+  return (
+    <details open={aberto || undefined} className="group">
+      <summary className={`${botaoSecundario} cursor-pointer list-none`}>{t.passar}</summary>
+      <Form method="post" action={pathname} noValidate className="group/passar mt-3 flex flex-col gap-4">
+        <p>{t.passarCorpo}</p>
+        <input type="hidden" name="versao" value={versao} />
+        <fieldset className="flex flex-col gap-2" aria-describedby={erro === "escolha" ? "erro-por-que" : undefined}>
+          <legend className="mb-2 font-semibold">{t.porQue}</legend>
+          {Object.entries(t.motivosParaPassar).map(([valor, rotulo]) => (
+            <label key={valor} className={`${cartao} flex min-h-12 items-center gap-3`}>
+              <input type="radio" name="por_que" value={valor} defaultChecked={erro === "conte" && valor === "outro"} className={radio} />
+              <span>
+                <span className="block font-semibold">{rotulo}</span>
+                {valor === "conheco" ? <span className="block text-sm text-tinta-suave">{t.conhecoAjuda}</span> : null}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {erro === "escolha" ? <ErroDoCampo id="erro-por-que">{t.escolha}</ErroDoCampo> : null}
+        {/* Só com "Outro motivo" marcado, e sem depender de JavaScript. */}
+        <label className="hidden flex-col gap-2 font-semibold group-has-[[value=outro]:checked]/passar:flex">
+          {t.conte}
+          <span className="text-sm font-normal text-tinta-suave">{t.conteAjuda}</span>
+          <textarea name="texto" rows={2} maxLength={500} aria-invalid={erro === "conte" ? true : undefined} aria-describedby={erro === "conte" ? "erro-conte" : undefined} className="rounded-controle border border-borda bg-superficie p-3 font-normal" />
+        </label>
+        {erro === "conte" ? <ErroDoCampo id="erro-conte">{t.faltaContar}</ErroDoCampo> : null}
+        <button type="submit" name="intencao" value="passar" disabled={envio.enviando} className={botao}>
+          {envio.enviando && envio.enviado === "passar" ? textosDaArea.enviando : t.passar}
+        </button>
+      </Form>
+    </details>
+  );
+}
+
+function Aberto({ caso, envio }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso }) {
+  return (
+    <>
+      {caso.vencido || caso.ultimaHora ? (
+        <Caixa titulo={caso.vencido ? t.venceu : t.noFim}>
+          <p>{t.avisada}</p>
+        </Caixa>
+      ) : null}
+      <Prazo caso={caso}>
+        <p className="text-sm text-tinta-suave">{preencher(t.comVoce, { hora: caso.desde, volta: caso.voltaAs })}</p>
+      </Prazo>
+      <div className="flex flex-col gap-8 min-[900px]:grid min-[900px]:grid-cols-[minmax(0,1fr)_352px] min-[900px]:items-start min-[900px]:gap-12">
+        <div className="flex min-w-0 flex-col gap-8">
+          {caso.relato ? (
+            <Secao titulo={caso.contestacao ? t.escreveu : t.contado}>
+              <p className="max-w-[36em] whitespace-pre-line break-words text-lg leading-relaxed">{caso.relato}</p>
+            </Secao>
+          ) : null}
+          {caso.foto ? (
+            <Secao titulo={t.denunciado}>
+              <div className={`${cartao} flex flex-col gap-2`}>
+                <p className="font-bold">{t.fotoDePerfil}</p>
+                <p className="text-sm text-tinta-suave">{t.fotoNaoAbre}</p>
+              </div>
+              <Nota icone="alerta">{textosDaArea.fila.foto}</Nota>
+            </Secao>
+          ) : null}
+          {caso.conteudo ? (
+            <Secao titulo={t.denunciado}>
+              <div className={`${cartao} flex flex-col gap-4`}>
+                <div className="flex flex-col gap-1">
+                  <p className="text-lg font-bold">{caso.conteudo.titulo}</p>
+                  {caso.conteudo.linhas.map((linha) => (
+                    <p key={linha}>{linha}</p>
+                  ))}
+                </div>
+                {caso.conteudo.campos.length > 0 ? (
+                  <dl className="flex flex-col gap-3">
+                    {caso.conteudo.campos.map((campo) => (
+                      <div key={campo.rotulo}>
+                        <dt className="text-sm text-tinta-suave">{campo.rotulo}</dt>
+                        <dd className="whitespace-pre-line break-words">{campo.texto}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+              </div>
+            </Secao>
+          ) : null}
+          {caso.suspensao ? (
+            <Secao titulo={t.suspensao}>
+              <div className={`${cartao} flex flex-col gap-2`}>
+                <p>{caso.suspensao.quando}</p>
+                <p className="border-l-4 border-tinta pl-3">{caso.suspensao.motivo}</p>
+                <p className="text-sm text-tinta-suave">{t.textoLido}</p>
+              </div>
+            </Secao>
+          ) : null}
+          {caso.denunciado ? (
+            <Secao titulo={t.quem}>
+              <div className={`${cartao} flex flex-col gap-1`}>
+                <p className="text-lg font-bold">{caso.denunciado.nome}</p>
+                <p>{caso.denunciado.linha}</p>
+                {caso.denunciado.publicadaPor ? <p>{caso.denunciado.publicadaPor}</p> : null}
+              </div>
+            </Secao>
+          ) : null}
+          {caso.contestacao ? null : (
+            <Secao titulo={t.soSePrecisar}>
+              <QuemDenunciou envio={envio} />
+            </Secao>
+          )}
+        </div>
+        <aside className="flex min-w-0 flex-col gap-4 min-[900px]:sticky min-[900px]:top-6">
+          <h2 className="text-xl font-bold">{t.oQueFazer}</h2>
+          {caso.foto ? <p>{t.fotoSemDecisao}</p> : null}
+          <Passar versao={caso.versao} envio={envio} />
+          {caso.feito.length > 0 ? (
+            <Secao titulo={t.jaFez}>
+              <ul className="flex flex-col gap-1">
+                {caso.feito.map((item, posicao) => (
+                  <li key={posicao} className="flex gap-3">
+                    <span className="text-tinta-suave">{item.hora}</span>
+                    <span>{item.texto}</span>
+                  </li>
+                ))}
+              </ul>
+            </Secao>
+          ) : null}
+        </aside>
+      </div>
+    </>
+  );
+}
+
+/** A caixa do que impediu ou interrompeu. `null` quando não houve nada. */
+function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: string; corpo: string; saida?: ReactNode } | null {
+  const caiuEm = envio.caiu ? envio.enviado : null;
+  const erro = envio.caiu ? undefined : envio.resposta?.erro;
+  if (caiuEm === "assumir" || erro === "assumir_sem_resposta") return { ...t.assumirDuvida, saida: naFila };
+  if (caiuEm === "passar" || erro === "passar_sem_resposta") return { ...t.passarDuvida, saida: naFila };
+  if (erro === "ja_assumido") {
+    const nome = caso?.situacao === "antes" && caso.assumidoPor ? caso.assumidoPor : t.outraPessoa;
+    return { titulo: preencher(t.antesDeVoce, { nome }), corpo: t.nadaAberto };
+  }
+  if (erro === "caso_mudou") return t.mudou;
+  if (erro === "nao_assumiu") return t.naoAssumiu;
+  if (erro === "nao_passou") return t.naoPassou;
+  return null;
+}
+
+/** O que sobra quando o caso não é mais da pessoa: quem está com ele, sem relato nem nome. */
+function Perdido({ caso }: { caso: CasoNaTela | null }) {
+  const tomado = caso?.situacao === "antes" && caso.assumidoPor ? caso : null;
+  return (
+    <>
+      <ErroGeral titulo={tomado ? preencher(t.tomaram, { nome: tomado.assumidoPor ?? "", hora: tomado.desde ?? "" }) : t.naoEsta}>
+        {tomado ? <p>{tomado.ultimaHora ? `${t.tomaramNaUltimaHora} ${t.tomaramCorpo}` : t.tomaramCorpo}</p> : <p>{t.naoEstaCorpo}</p>}
+      </ErroGeral>
+      <Voltar />
+    </>
+  );
+}
+
+export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: EnvioDoCaso }) {
+  const { pathname } = useLocation();
+  // Se este caso já esteve aberto aqui e deixou de estar, a pessoa o perdeu.
+  const tive = useRef(false);
+  if (caso?.situacao === "comigo") tive.current = true;
+  const perdeu = envio.resposta?.erro === "nao_esta_com_voce" || (tive.current && caso !== null && caso.situacao !== "comigo");
+
+  if (caso?.situacao === "encerrado")
+    return (
+      <>
+        <Voltar />
+        <Caixa titulo={t.encerrado.titulo}>
+          <p>{caso.frase}</p>
+          <p>{t.encerrado.corpo}</p>
+        </Caixa>
+      </>
+    );
+  if (perdeu) return <Perdido caso={caso} />;
+  if (caso === null)
+    return (
+      <>
+        <Voltar />
+        <ErroGeral titulo={t.naoAbriu.titulo}>
+          <p>{t.naoAbriu.corpo}</p>
+          <Link to={pathname} className={link}>
+            {t.tentarDeNovo}
+          </Link>
+        </ErroGeral>
+      </>
+    );
+  if (caso.situacao === "indisponivel")
+    return (
+      <>
+        <Voltar />
+        <Caixa titulo={t.indisponivel} />
+      </>
+    );
+  const caixa = aviso(caso, envio);
+  return (
+    <>
+      <Voltar />
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-tinta-suave">{caso.situacao === "comigo" ? `${caso.protocolo} · ${caso.chegou}` : caso.protocolo}</p>
+        <h1 className="font-titulo text-3xl font-bold">{caso.motivo}</h1>
+      </div>
+      {caixa ? (
+        <ErroGeral titulo={caixa.titulo} focar={envio.resposta}>
+          <p>{caixa.corpo}</p>
+          {caixa.saida}
+        </ErroGeral>
+      ) : null}
+      {caso.situacao === "antes" ? <Antes caso={caso} envio={envio} emDuvida={Boolean(caixa?.saida)} /> : <Aberto caso={caso} envio={envio} />}
+    </>
+  );
+}

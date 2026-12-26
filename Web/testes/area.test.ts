@@ -12,6 +12,7 @@ import { textosDaArea as t } from "../app/area/textos";
 import { contextoDaSessao } from "../app/contexto";
 import * as entry from "../app/entry.server";
 import * as root from "../app/root";
+import { comCabecalhosDeSeguranca } from "../app/servidor/cabecalhos";
 import * as entrar from "../app/rotas/entrar";
 import routes from "../app/routes";
 import * as outras from "../app/rotas/outras";
@@ -96,6 +97,9 @@ describe("para quem não pode ver, a área não existe", () => {
     ["com o servidor em erro", () => (respostas.entrada = { status: 503, corpo: { code: "indisponivel" } }), "equipe", true],
     ["outro endereço", () => {}, "qualquer-coisa", true],
     ["embaixo dela", () => {}, "equipe/outra", true],
+    ["um caso, sem ter entrado", () => {}, "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1", false],
+    ["um caso, fora da lista", () => (respostas.entrada = rotaInexistente), "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1", true],
+    ["embaixo de um caso", () => {}, "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1/passar", true],
   ];
 
   it.each(recusas)("%s: 404 para ver e para enviar", async (_caso, preparar, caminho, comSessao) => {
@@ -122,6 +126,16 @@ describe("para quem não pode ver, a área não existe", () => {
     expect(recusada.corpo).not.toMatch(/equipe|Área/i);
   });
 
+  it("a fila, um caso e os pedidos de dados deles não são guardados pelo navegador", async () => {
+    respostas.caso = de("caso", "comigo_de_turno");
+    for (const caminho of ["equipe", "equipe.data", "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1", "equipe/3e94a1b6-7c21-4d0a-9b8e-2a51c0f4d7e1.data"]) {
+      const resposta = await pagina(caminho);
+      // Como o Worker entrega: a resposta passa pela mesma função dele, que só respeita o cache que a rota definir.
+      const entregue = comCabecalhosDeSeguranca(new Response(null, { status: resposta.status, headers: resposta.cabecalhos }));
+      expect([caminho, entregue.status, entregue.headers.get("cache-control")]).toEqual([caminho, 200, "private, no-store"]);
+    }
+  });
+
   it.each([
     ["sem sessão", false, 200],
     ["com conta comum", true, 302],
@@ -143,7 +157,7 @@ describe("para quem não pode ver, a área não existe", () => {
     const comLink = Object.entries(fontes)
       .filter(([, fonte]) => /(to|href|action)=\{?["'`]\/(app\/)?equipe/.test(fonte))
       .map(([arquivo]) => arquivo);
-    expect(comLink).toEqual(["../app/area/tela.tsx"]);
+    expect(comLink).toEqual(["../app/area/caso.tsx", "../app/area/tela.tsx"]);
   });
 
   it("a volta depois de entrar vale só para este endereço, sem olhar a chave", () => {

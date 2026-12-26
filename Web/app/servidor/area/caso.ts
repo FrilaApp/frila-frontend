@@ -1,0 +1,122 @@
+/** O caso como a tela o escreve. Só o que a tela mostra desce para o navegador. Horário de Brasília. */
+import { textosDaArea } from "../../area/textos";
+import type { CasoAberto, VisaoDoCaso } from "./chamar";
+import { hora, motivoNaTela, prazoNaTela, type PrazoNaTela, quando } from "./fila";
+
+const t = textosDaArea.caso;
+
+export type ConteudoNaTela = {
+  titulo: string;
+  linhas: string[];
+  campos: { rotulo: string; texto: string }[];
+};
+
+type Cabecalho = { protocolo: string; motivo: string; foto: boolean; contestacao: boolean; prazo: PrazoNaTela };
+
+export type CasoNaTela =
+  | (Cabecalho & {
+      situacao: "antes";
+      versao: string;
+      assumidoPor: string | null;
+      desde: string | null;
+      voltaAs: string;
+      possoAssumir: boolean;
+      ultimaHora: boolean;
+      decididoPorMim: boolean;
+    })
+  | (Cabecalho & {
+      situacao: "comigo";
+      versao: string;
+      chegou: string;
+      desde: string;
+      voltaAs: string;
+      ultimaHora: boolean;
+      vencido: boolean;
+      relato: string | null;
+      denunciado: { nome: string; linha: string; publicadaPor: string | null } | null;
+      conteudo: ConteudoNaTela | null;
+      suspensao: { quando: string; motivo: string } | null;
+      feito: { hora: string; texto: string }[];
+    })
+  | { situacao: "encerrado"; protocolo: string; frase: string }
+  /** O servidor não mostra este caso para esta pessoa. */
+  | { situacao: "indisponivel" };
+
+/** "18:30", ou "ontem, 18:30" quando não é hoje. */
+const hoje = (instante: string, agora: Date) => quando(instante, agora).replace(/^hoje, /, "");
+const periodo = ({ inicio, fim }: { inicio: string; fim: string }, agora: Date) => t.periodo.replace("{inicio}", quando(inicio, agora)).replace("{fim}", hora.format(new Date(fim)));
+const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+function conteudoNaTela(caso: CasoAberto, agora: Date): ConteudoNaTela | null {
+  const conteudo = caso.conteudo;
+  if (!conteudo) return null;
+  const { vaga, turno, campos } = conteudo;
+  const noAr = conteudo.no_ar === null ? [] : [conteudo.no_ar ? t.noAr : t.foraDoAr];
+  if (vaga) {
+    return {
+      titulo: t.vagaDe.replace("{funcao}", vaga.funcao),
+      linhas: [
+        maiuscula(periodo(vaga, agora)),
+        vaga.casa,
+        ...noAr,
+        t.situacaoDaVaga.replace("{estado}", vaga.estado.replaceAll("_", " ")),
+        t.naVaga.replace("{confirmados}", String(vaga.confirmados)).replace("{pendentes}", String(vaga.candidaturas_pendentes)),
+      ],
+      campos,
+    };
+  }
+  if (turno) return { titulo: t.noTurno, linhas: [`${turno.funcao} · ${periodo(turno, agora)}`, ...(campos.length === 0 ? [t.semTexto] : noAr)], campos };
+  return campos.length > 0 ? { titulo: t.textoDenunciado, linhas: noAr, campos } : null;
+}
+
+export function casoNaTela(visao: VisaoDoCaso, agora: Date): CasoNaTela {
+  if (visao.situacao === "encerrado") {
+    const frase = (visao.encerrado_por_mim ? t.encerradoPorVoce : t.encerradoPor.replace("{nome}", visao.encerrado_por)).replace("{quando}", maiuscula(quando(visao.encerrado_em, agora)));
+    return { situacao: "encerrado", protocolo: visao.protocolo_curto, frase };
+  }
+  const cabecalho: Cabecalho = {
+    protocolo: visao.protocolo_curto,
+    motivo: motivoNaTela(visao),
+    foto: visao.tipo === "foto",
+    contestacao: visao.tipo === "contestacao",
+    prazo: prazoNaTela(visao, agora),
+  };
+  const voltaAs = hoje(visao.volta_para_a_fila_em, agora);
+  if (visao.situacao === "antes_de_assumir") {
+    return {
+      ...cabecalho,
+      situacao: "antes",
+      versao: visao.versao,
+      assumidoPor: visao.assumido_por,
+      desde: visao.assumido_em ? hoje(visao.assumido_em, agora) : null,
+      voltaAs,
+      possoAssumir: visao.posso_assumir,
+      ultimaHora: visao.ultima_hora,
+      decididoPorMim: visao.decidido_por_mim,
+    };
+  }
+  const denunciado = visao.denunciado;
+  return {
+    ...cabecalho,
+    situacao: "comigo",
+    versao: visao.versao,
+    chegou: t.chegou.replace("{quando}", quando(visao.criada_em, agora)),
+    desde: visao.assumido_em ? hoje(visao.assumido_em, agora) : "",
+    voltaAs,
+    ultimaHora: visao.ultima_hora,
+    vencido: visao.vencido,
+    relato: visao.contestacao ? visao.contestacao.texto : visao.relato,
+    denunciado: denunciado
+      ? {
+          nome: denunciado.nome ?? t.contaExcluida,
+          linha: `${t.papeis[denunciado.papel as keyof typeof t.papeis] ?? maiuscula(denunciado.papel)} · ${t.contas[denunciado.conta_estado]}`,
+          publicadaPor: denunciado.publicada_por ? t.publicadaPor.replace("{nome}", denunciado.publicada_por) : null,
+        }
+      : null,
+    conteudo: conteudoNaTela(visao, agora),
+    suspensao: visao.contestacao
+      ? { quando: t.suspensaPor.replace("{quando}", maiuscula(quando(visao.contestacao.suspensa_em, agora))).replace("{nome}", visao.contestacao.suspensa_por), motivo: visao.contestacao.motivo_lido_pela_pessoa }
+      : null,
+    feito: visao.feito_por_mim.map((item) => ({ hora: hoje(item.em, agora), texto: t.feitos[item.acao as keyof typeof t.feitos] ?? t.feitos.outra })),
+  };
+}

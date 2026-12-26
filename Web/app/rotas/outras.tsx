@@ -4,9 +4,9 @@
  * quem o servidor deixa entrar, e não há link para ela em lugar nenhum.
  */
 import { lazy, Suspense } from "react";
-import { data } from "react-router";
+import { data, replace, type ShouldRevalidateFunctionArgs } from "react-router";
 
-import { agirNaArea, carregarArea } from "../servidor/area/rota";
+import { agirNaArea, carregarArea, DEPOIS_DE_PASSAR, type RetornoDaArea } from "../servidor/area/rota";
 import type { Route } from "./+types/outras";
 
 const Tela = lazy(() => import("../area/tela"));
@@ -27,7 +27,14 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 export async function action({ context, params, request }: Route.ActionArgs) {
   const feito = await agirNaArea(context, params["*"] ?? "", await request.formData().catch(() => new FormData()));
   if (!feito) throw data(null, { status: 404 });
+  // Sem o caso no histórico: "Voltar" não passa por ele.
+  if (feito === "passado") throw replace(DEPOIS_DE_PASSAR);
   return feito;
+}
+
+/** Quem denunciou vem na resposta do envio: reler o caso só anotaria outra abertura. */
+export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
+  return (actionResult as RetornoDaArea | undefined)?.quemDenunciou ? false : defaultShouldRevalidate;
 }
 
 export default function Outras({ loaderData, actionData }: Route.ComponentProps) {

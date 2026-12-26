@@ -270,6 +270,18 @@ describe("duas abas da mesma sessão", () => {
   });
 });
 
+describe("o relógio", () => {
+  it("o envio que cai no navegador não conta como atividade: o servidor não ouviu", async () => {
+    const a = await abrirAba({ avisoDeRede: true });
+    await a.enviar("continuar", {});
+    await passar(20);
+    const fim = await a.comecar("continuar");
+    await fim("cai");
+    await passar(11);
+    expect(a.texto()).toContain(t.fechou.titulo);
+  });
+});
+
 describe("depois de sair", () => {
   it("saiu e a releitura caiu: a confirmação aparece e a fila não", async () => {
     const a = await abrirAba({ avisoDeRede: true });
