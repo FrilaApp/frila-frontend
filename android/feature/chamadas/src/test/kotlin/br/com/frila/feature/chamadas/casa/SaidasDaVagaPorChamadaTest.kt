@@ -68,10 +68,10 @@ class SaidasDaVagaPorChamadaTest {
         candidatosPendentes = 0,
         posicoes = listOf(
             PosicaoNoPainelDto(
-                id = "pos-canc", estado = "cancelada", profissional = perfil("p-saiu", "Maria S."),
+                id = "pos-canc", estado = "cancelada", profissional = perfil("p-saiu", "Maria S."), emAtraso = false,
                 cancelamento = CancelamentoDaPosicaoDto(causa = causa, falta = true, canceladaEm = "2026-11-20T17:30:00Z"),
             ),
-            PosicaoNoPainelDto(id = "pos-aberta", estado = "aberta"),
+            PosicaoNoPainelDto(id = "pos-aberta", estado = "aberta", emAtraso = false),
         ),
     )
 
@@ -93,7 +93,7 @@ class SaidasDaVagaPorChamadaTest {
             vagaId = "v1",
             listar = { _, _, _ -> PaginaDeChamadasDto(itens = listOf(chamadaAceita()), proximoCursor = null) },
             cancelarChamada = { error("nao cancela") },
-            publicarAPartirDaChamada = { _, _, _ -> VagaPublicadaDto("v-pub", "publicada", "urgencia", 1) },
+            publicarAPartirDaChamada = { _, _, _ -> VagaPublicadaDto("v-pub", listOf("pos-1")) },
             relogio = { agora },
             escopo = CoroutineScope(Dispatchers.Unconfined),
             estabelecimentoId = "e1",
@@ -115,7 +115,7 @@ class SaidasDaVagaPorChamadaTest {
             vagaId = "v1",
             listar = { _, _, _ -> PaginaDeChamadasDto(itens = listOf(chamadaAceita()), proximoCursor = null) },
             cancelarChamada = { error("nao cancela") },
-            publicarAPartirDaChamada = { _, _, _ -> VagaPublicadaDto("v-pub", "publicada", "urgencia", 1) },
+            publicarAPartirDaChamada = { _, _, _ -> VagaPublicadaDto("v-pub", listOf("pos-1")) },
             relogio = { agora },
             escopo = CoroutineScope(Dispatchers.Unconfined),
             estabelecimentoId = "e1",
@@ -146,7 +146,7 @@ class SaidasDaVagaPorChamadaTest {
             chamarProfissional = { pedido ->
                 enviados += pedido
                 tentativa++
-                if (tentativa == 1) throw ErroDaApi(409, CodigoErroAPI.RECORRENCIA_NAO_CONFIRMADA, "j7")
+                if (tentativa == 1) throw ErroDaApi(CodigoErroAPI.RECORRENCIA_NAO_CONFIRMADA, "recorrencia_nao_confirmada", null, "j7", 409)
                 chamadaDto()
             },
             novaChave = { "chave-fixa-1" },
