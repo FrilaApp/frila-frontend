@@ -2,6 +2,7 @@ import { useState } from "react";
 import { EnvioEmDuvida, semDuvida } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../componentes/foco-no-erro";
+import { FormDeSair } from "../componentes/form-de-sair";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
 import { Form, Link, redirect, useNavigation } from "react-router";
@@ -219,11 +220,11 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
         </button>
       </Form>
 
-      <Form method="post" action="/sair">
+      <FormDeSair>
         <button type="submit" className="min-h-11 font-semibold underline underline-offset-4">
           {t.sairEUsarOutroEmail}
         </button>
-      </Form>
+      </FormDeSair>
       {/* Quem para aqui também precisa poder excluir a conta, que já existe desde a entrada. */}
       <Link to="/conta#excluir" className="min-h-11 font-semibold underline underline-offset-4">
         {t.excluirConta}

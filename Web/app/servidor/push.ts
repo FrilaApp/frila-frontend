@@ -1,10 +1,11 @@
 /**
  * Push no navegador (fase 4, item 6.1): o aparelho web registra o token do FCM com `plataforma: web`.
  *
- * O token fica num cookie `HttpOnly` deste navegador, só para o sair chamar `remover_dispositivo` (o contrato pede no
- * logout: sem isso o aparelho seguiria recebendo aviso da conta anterior, RN15). A sessão continua nos cookies dela.
+ * O token fica num cookie `HttpOnly` deste navegador: diz de que conta é cada registro e serve ao `remover_dispositivo`
+ * (o contrato pede no logout, RN15). A sessão continua nos cookies dela.
  */
 import type { Api } from "./api";
+import { chaveDerivada } from "./chave-derivada";
 import { VERSAO_DA_WEB } from "../versao";
 
 /**
@@ -35,30 +36,54 @@ export function lerConfigDoPush(variaveis: object): ConfigDoPush | null {
   return config as ConfigDoPush;
 }
 
-export const COOKIE_DO_APARELHO = "frila_aparelho";
+const COOKIE_DO_APARELHO = "frila_aparelho";
 const VIDA_DO_COOKIE_S = 400 * 24 * 60 * 60;
 
 /** O token do FCM tem letras, números e `-_:`; qualquer outra coisa é recusada antes de ir ao servidor ou ao cookie. */
 export function tokenValido(token: unknown): token is string {
-  return typeof token === "string" && token.length >= 20 && token.length <= 4096 && /^[A-Za-z0-9_:-]+$/.test(token);
+  // Até 3900: com o nome e a marca, o cookie fica abaixo dos 4096 bytes. Acima disso o navegador o descarta calado.
+  return typeof token === "string" && token.length >= 20 && token.length <= 3900 && /^[A-Za-z0-9_:-]+$/.test(token);
 }
 
-export function cookieDoAparelho(token: string | null, seguro: boolean): string {
-  const partes = [`${COOKIE_DO_APARELHO}=${token ?? ""}`, "Path=/app", `Max-Age=${token ? VIDA_DO_COOKIE_S : 0}`, "HttpOnly", "SameSite=Lax"];
+function cookie(nome: string, valor: string, seguro: boolean): string {
+  const partes = [`${nome}=${valor}`, "Path=/app", `Max-Age=${valor ? VIDA_DO_COOKIE_S : 0}`, "HttpOnly", "SameSite=Lax"];
   if (seguro) partes.push("Secure");
   return partes.join("; ");
 }
 
-export function lerTokenDoAparelho(request: Request): string | null {
-  for (const par of (request.headers.get("Cookie") ?? "").split(";")) {
-    const corte = par.indexOf("=");
-    if (corte > 0 && par.slice(0, corte).trim() === COOKIE_DO_APARELHO) {
-      const valor = par.slice(corte + 1).trim();
-      return tokenValido(valor) ? valor : null;
-    }
-  }
-  return null;
+/**
+ * O cookie de nome fixo, sem conta: transição, só existiu no ambiente de teste. Só se apaga, ou se lê para o Sair remover o
+ * aparelho. Deixa de ser lido até 30/01/2028 (os 400 dias de vida do último que pode ter sido gravado).
+ */
+export const cookieDoAparelho = (token: string | null, seguro: boolean) => cookie(COOKIE_DO_APARELHO, token ?? "", seguro);
+
+/** Um cookie por registro: o nome leva um resumo do token, e o valor, a marca da conta e o token. */
+export type Aparelho = { nome: string; marca: string; token: string };
+
+export const marcaDaConta = (usuarioId: string) => chaveDerivada("conta", usuarioId);
+
+export async function cookieDoRegistro(token: string, marca: string, seguro: boolean): Promise<string> {
+  return cookie(`${COOKIE_DO_APARELHO}_${await chaveDerivada("aparelho", token)}`, `${marca}.${token}`, seguro);
 }
+
+/** Poucos por navegador: cookie plantado não vira muitas remoções. Os da conta (`marca`) e o de nome antigo vêm antes. */
+export function lerAparelhos(request: Request, daConta?: string): Aparelho[] {
+  const peso = ({ nome, marca }: Aparelho) => Number(marca === daConta) * 2 + Number(nome === COOKIE_DO_APARELHO);
+  const todos = (request.headers.get("Cookie") ?? "").split(";").flatMap((par) => {
+    const [nome = "", valor = ""] = par.trim().split("=");
+    if (nome !== COOKIE_DO_APARELHO && !nome.startsWith(`${COOKIE_DO_APARELHO}_`)) return [];
+    const [marca = "", token] = nome === COOKIE_DO_APARELHO ? ["", valor] : valor.split(".");
+    return tokenValido(token) ? [{ nome, marca, token }] : [];
+  });
+  return todos.sort((a, b) => peso(b) - peso(a)).slice(0, 4);
+}
+
+export const apagarAparelhos = (aparelhos: Aparelho[], seguro: boolean): string[] => aparelhos.map(({ nome }) => cookie(nome, "", seguro));
+
+/** A conta acabou neste navegador: saem todos os registros. */
+export const esquecerAparelhos = (request: Request, seguro: boolean): string[] => [
+  ...new Set([cookieDoAparelho(null, seguro), ...apagarAparelhos(lerAparelhos(request), seguro)]),
+];
 
 export type ResultadoDoRegistro = { ok: true; vinculoId: string | null } | { ok: false; motivo: "sem_sessao" | "indisponivel" };
 

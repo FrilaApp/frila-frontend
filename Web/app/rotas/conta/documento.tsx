@@ -2,6 +2,7 @@ import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroDoCampo } from "../../componentes/erro-de-formulario";
+import { FormDeSair } from "../../componentes/form-de-sair";
 import { informarDocumento, lerMinhaConta } from "../../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente } from "../../servidor/deste-ambiente";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../../servidor/documento";
@@ -68,7 +69,7 @@ export default function Documento({ loaderData, actionData }: Route.ComponentPro
           {enviando ? t.salvando : t.salvar}
         </button>
       </Form>
-      <Form method="post" action="/sair"><button type="submit" className="min-h-11 font-semibold underline">{t.sair}</button></Form>
+      <FormDeSair><button type="submit" className="min-h-11 font-semibold underline">{t.sair}</button></FormDeSair>
       <Link to="/conta" className="min-h-11 font-semibold underline">{t.excluir}</Link>
     </main>
   );

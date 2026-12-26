@@ -14,6 +14,7 @@ const PERMITIDOS_COM_SENHA_PENDENTE = new Set([
   `${BASE}/saude`,
   `${BASE}/sem-conexao`,
   `${BASE}/avisos/texto-neutro`,
+  `${BASE}/avisos/registro`,
 ]);
 
 /**

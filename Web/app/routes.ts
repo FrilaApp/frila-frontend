@@ -21,6 +21,7 @@ export default [
   route("sem-conexao", "rotas/sem-conexao.ts"),
   route("avisos", "rotas/avisos.tsx"),
   route("avisos/texto-neutro", "rotas/avisos-texto-neutro.ts"),
+  route("avisos/registro", "rotas/avisos-registro.ts"),
   // O toque num aviso: escolhe a tela pelo papel de quem está na sessão
   route("aviso", "rotas/aviso.ts"),
   // A vaga pelo link, sem login (para compartilhar)

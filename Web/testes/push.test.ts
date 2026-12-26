@@ -2,11 +2,11 @@ import { RouterContextProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao, contextoDoAuth } from "../app/contexto";
-import { estadoDosAvisos } from "../app/pwa/avisos";
-import { action as avisos } from "../app/rotas/avisos";
+import { estadoDosAvisos, navegadorSuportaPush } from "../app/pwa/avisos";
+import { action as avisos } from "../app/rotas/avisos-registro";
 import { action as sair } from "../app/rotas/sair";
 import { criarApi } from "../app/servidor/api";
-import { cookieDoAparelho, lerConfigDoPush, lerTokenDoAparelho, registrarAparelho, tokenValido } from "../app/servidor/push";
+import { cookieDoAparelho, cookieDoRegistro, lerAparelhos, lerConfigDoPush, marcaDaConta, registrarAparelho, tokenValido } from "../app/servidor/push";
 
 const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publishable_teste" };
 const TOKEN = "fcm-token_de:teste-com-mais-de-vinte";
@@ -50,6 +50,12 @@ const envio = (caminho: string, corpo: Record<string, string>, cookie = "") =>
     headers: { Origin: "https://frilabr.com", ...(cookie ? { Cookie: cookie } : {}) },
     body: new URLSearchParams(corpo),
   });
+
+const registro = async (corpo: Record<string, string>, cookie = "") => {
+  const comMarca = { marca: await marcaDaConta("u-1"), ...corpo };
+  const resposta = (await avisos({ request: envio("avisos/registro", comMarca, cookie), context: contexto() } as never)) as Response;
+  return { dados: await resposta.json(), cabecalhos: resposta.headers };
+};
 
 async function resultado(promessa: Promise<unknown>): Promise<{ dados: unknown; cabecalhos: Headers }> {
   try {
@@ -99,7 +105,17 @@ describe("token e cookie do aparelho", () => {
     expect(gravado).toContain("Secure");
     expect(cookieDoAparelho(null, true)).toContain("Max-Age=0");
     const pedido = new Request("https://frilabr.com/app/sair", { headers: { Cookie: `x=1; ${gravado.split(";")[0]}` } });
-    expect(lerTokenDoAparelho(pedido)).toBe(TOKEN);
+    expect(lerAparelhos(pedido).map((aparelho) => aparelho.token)).toEqual([TOKEN]);
+  });
+
+  it("o cookie de um registro leva a marca da conta, não o id, e valor estranho não vira aparelho", async () => {
+    const marca = await marcaDaConta("u-1");
+    const gravado = await cookieDoRegistro(TOKEN, marca, true);
+    expect(gravado).toMatch(/^frila_aparelho_[0-9a-f-]{36}=/);
+    for (const atributo of ["HttpOnly", "Path=/app", "Secure", "SameSite=Lax"]) expect(gravado).toContain(atributo);
+    expect(gravado).not.toContain("u-1;");
+    const pedido = new Request("https://frilabr.com/app/sair", { headers: { Cookie: `${gravado.split(";")[0]}; frila_aparelho_x=marca.curto; frila_aparelho_y=sem-ponto` } });
+    expect(lerAparelhos(pedido)).toEqual([{ nome: gravado.split("=")[0], marca, token: TOKEN }]);
   });
 });
 
@@ -117,53 +133,39 @@ describe("registrar o aparelho web", () => {
     expect(await simulado.pedidos[0]?.json()).toEqual({ token_fcm: TOKEN, plataforma: "web", versao_app: "1.0.0" });
   });
 
-  it("a tela grava o token no cookie HttpOnly e não devolve nada dele", async () => {
+  it("a rota grava o token num cookie HttpOnly do registro e não devolve nada dele", async () => {
     simulado.responder = () => Response.json({ plataforma: "web", atualizado_em: "2026-11-17T08:00:00Z", vinculo_id: "v-1" });
-    const { dados, cabecalhos } = await resultado(avisos({ request: envio("avisos", { intencao: "ligar", token_fcm: TOKEN }), context: contexto() } as never));
-    expect(dados).toEqual({ ok: true });
-    expect(cabecalhos.get("Set-Cookie")).toContain(`frila_aparelho=${TOKEN}`);
+    const { dados, cabecalhos } = await registro({ intencao: "registrar", token_fcm: TOKEN });
+    expect(dados).toEqual({ estado: "ligado" });
+    expect(cabecalhos.get("Set-Cookie")).toContain(`.${TOKEN};`);
+    expect(cabecalhos.get("Set-Cookie")).toContain("HttpOnly");
+    expect(cabecalhos.get("Cache-Control")).toBe("no-store");
   });
 
   it("token estranho não chega ao servidor", async () => {
-    const { dados } = await resultado(avisos({ request: envio("avisos", { intencao: "ligar", token_fcm: "x" }), context: contexto() } as never));
-    expect(dados).toEqual({ ok: false });
+    const { dados } = await registro({ intencao: "registrar", token_fcm: "x" });
+    expect(dados).toEqual({ estado: "duvida" });
     expect(simulado.pedidos).toHaveLength(0);
   });
 
-  it("desligar tira o token do servidor e apaga o cookie", async () => {
-    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
-    const { cabecalhos } = await resultado(avisos({ request: envio("avisos", { intencao: "desligar" }, cookie), context: contexto() } as never));
-    expect(new URL(simulado.pedidos[0]?.url ?? "").pathname).toBe("/rest/v1/rpc/remover_dispositivo");
-    expect(await simulado.pedidos[0]?.json()).toEqual({ token_fcm: TOKEN });
-    expect(cabecalhos.get("Set-Cookie")).toContain("Max-Age=0");
-  });
-});
-
-describe("desligar com o servidor fora do ar", () => {
-  it("não diz que desligou, e guarda o registro deste navegador para tentar de novo", async () => {
-    simulado.responder = () => Response.json({ code: "x" }, { status: 503 });
-    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
-    const { dados, cabecalhos } = await resultado(avisos({ request: envio("avisos", { intencao: "desligar" }, cookie), context: contexto() } as never));
-    expect(dados).toEqual({ ok: false });
-    expect(cabecalhos.getSetCookie()).toEqual([]);
-  });
-
-  it("o servidor não achou o aparelho nesta conta (ele pode ser da anterior): só diz que desligou com o token apagado no Firebase", async () => {
-    simulado.responder = () => Response.json({ removido: false });
-    const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
-    const desligar = (mais: Record<string, string>) => resultado(avisos({ request: envio("avisos", { intencao: "desligar", ...mais }, cookie), context: contexto() } as never));
-    const sem = await desligar({});
-    expect(sem.dados).toEqual({ ok: false, motivo: "sem_vinculo" });
-    expect(sem.cabecalhos.getSetCookie()).toEqual([]);
-    const com = await desligar({ token_apagado: "sim" });
-    expect(com.dados).toEqual({ ok: true });
-    expect(com.cabecalhos.get("Set-Cookie")).toContain("Max-Age=0");
-  });
-
-  it("sem registro neste navegador, já está desligado", async () => {
-    const { dados } = await resultado(avisos({ request: envio("avisos", { intencao: "desligar" }), context: contexto() } as never));
-    expect(dados).toEqual({ ok: true });
+  it("só conferir não registra: sem o cookie desta conta para o token, é dúvida", async () => {
+    const deOutra = (await cookieDoRegistro(TOKEN, await marcaDaConta("u-2"), true)).split(";")[0] ?? "";
+    expect((await registro({ intencao: "conferir", token_fcm: TOKEN }, deOutra)).dados).toEqual({ estado: "duvida" });
+    const minha = (await cookieDoRegistro(TOKEN, await marcaDaConta("u-1"), true)).split(";")[0] ?? "";
+    expect((await registro({ intencao: "conferir", token_fcm: TOKEN }, minha)).dados).toEqual({ estado: "ligado" });
     expect(simulado.pedidos).toHaveLength(0);
+  });
+
+  it("desligar tira o token do servidor e apaga o cookie, mesmo que o servidor não confirme", async () => {
+    for (const resposta of [() => Response.json({ removido: true }), () => Response.json({ code: "x" }, { status: 503 })]) {
+      simulado.pedidos.length = 0;
+      simulado.responder = resposta;
+      const cookie = cookieDoAparelho(TOKEN, true).split(";")[0] ?? "";
+      const { cabecalhos } = await registro({ intencao: "desligar" }, cookie);
+      expect(new URL(simulado.pedidos[0]?.url ?? "").pathname).toBe("/rest/v1/rpc/remover_dispositivo");
+      expect(await simulado.pedidos[0]?.json()).toEqual({ token_fcm: TOKEN });
+      expect(cabecalhos.get("Set-Cookie")).toContain("Max-Age=0");
+    }
   });
 });
 
@@ -191,16 +193,24 @@ describe("sair tira o aparelho web da conta (RN15)", () => {
 });
 
 describe("o que a tela de avisos mostra", () => {
-  const base = { temConfig: true, suporta: true, plataforma: "outro" as const, permissao: "default" as NotificationPermission, registrado: false };
+  const base = { temConfig: true, suporta: true, plataforma: "outro" as const, permissao: "default" as NotificationPermission };
 
-  it("cada caso no seu estado", () => {
+  it("cada caso no seu estado; se estão ligados, quem diz é a assinatura", () => {
     expect(estadoDosAvisos({ ...base, temConfig: false })).toBe("sem_config");
     expect(estadoDosAvisos({ ...base, plataforma: "embutido" })).toBe("embutido");
     expect(estadoDosAvisos({ ...base, plataforma: "iphone", suporta: false })).toBe("iphone_sem_instalar");
-    expect(estadoDosAvisos({ ...base, plataforma: "instalada" })).toBe("desligado");
+    expect(estadoDosAvisos({ ...base, plataforma: "instalada" })).toBe("pronto");
     expect(estadoDosAvisos({ ...base, suporta: false })).toBe("sem_suporte");
     expect(estadoDosAvisos({ ...base, permissao: "denied" })).toBe("negado");
-    expect(estadoDosAvisos({ ...base, permissao: "granted" })).toBe("desligado");
-    expect(estadoDosAvisos({ ...base, permissao: "granted", registrado: true })).toBe("ligado");
+    expect(estadoDosAvisos({ ...base, permissao: "granted" })).toBe("pronto");
+  });
+
+  it("sem a trava entre abas (Web Locks), o navegador fica sem suporte", () => {
+    vi.stubGlobal("window", { PushManager: {}, Notification: {} });
+    vi.stubGlobal("navigator", { serviceWorker: {} });
+    expect(navegadorSuportaPush()).toBe(false);
+    vi.stubGlobal("navigator", { serviceWorker: {}, locks: {} });
+    expect(navegadorSuportaPush()).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

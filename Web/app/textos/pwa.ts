@@ -42,6 +42,8 @@ export const pwa = {
     desligando: "Desligando…",
     ligados: "Os avisos estão ligados neste aparelho.",
     desligados: "Os avisos estão desligados neste aparelho.",
+    conferindo: "Conferindo os avisos…",
+    duvida: "Não deu para confirmar que os avisos estão ligados neste aparelho.",
     semConfig: "Os avisos pelo navegador ainda não estão disponíveis.",
     semSuporte: "Este navegador não recebe avisos. Use o Chrome, o Edge ou o Firefox, ou instale o Frila na tela de início do iPhone.",
     iphoneSemInstalar: "No iPhone, os avisos só chegam com o Frila na tela de início. Instale e abra o Frila por lá para ligar os avisos.",

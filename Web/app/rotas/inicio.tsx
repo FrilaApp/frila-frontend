@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { Form, Link } from "react-router";
 
 import { ErroGeral } from "../componentes/erro-de-formulario";
+import { FormDeSair } from "../componentes/form-de-sair";
 import { contextoDaSessao } from "../contexto";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { lerConfiguracaoDesteAmbiente, lerLinkDaAppStore } from "../servidor/abertura";
@@ -81,11 +82,11 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
             {textos.conta.sairFalhou}
           </ErroGeral>
           {entrou ? null : (
-            <Form method="post" action="/sair">
+            <FormDeSair>
               <button type="submit" className={classeDoBotao}>
                 {textos.conta.sair}
               </button>
-            </Form>
+            </FormDeSair>
           )}
         </div>
       ) : null}
@@ -165,11 +166,11 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
               {textos.pwa.avisos.link}
             </Link>
           </p>
-          <Form method="post" action="/sair">
+          <FormDeSair>
             <button type="submit" className={classeDoBotao}>
               {textos.conta.sair}
             </button>
-          </Form>
+          </FormDeSair>
         </section>
       ) : loaderData.webLigada ? (
         <p>

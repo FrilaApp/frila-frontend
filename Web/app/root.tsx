@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useHref, useRouteLoaderData } from "react-router";
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useHref, useLocation, useRouteLoaderData } from "react-router";
 
 import type { Route } from "./+types/root";
 import "./app.css";
@@ -75,6 +75,17 @@ export default function App() {
   useEffect(() => {
     if (dados?.semSessao) avisarFimDaSessao();
   }, [dados]);
+  // Assinatura de avisos que não é de quem está na sessão sai ao abrir a web logada e na tela de Entrar; sem resposta do
+  // servidor, fica, e a pergunta se repete no foco, na volta da rede e quando a página volta à vista.
+  const emEntrar = useLocation().pathname === "/entrar";
+  useEffect(() => {
+    if (dados?.semSessao && !emEntrar) return;
+    const limpar = () => void import("./pwa/assinatura").then((modulo) => modulo.limpar()).catch(() => {});
+    const quando = ["focus", "online", "visibilitychange"]; // o último: no app instalado, o foco pode não disparar
+    limpar();
+    quando.forEach((evento) => window.addEventListener(evento, limpar));
+    return () => quando.forEach((evento) => window.removeEventListener(evento, limpar));
+  }, [dados?.semSessao, emEntrar]);
   return (
     <>
       <AvisoSemInternet />
