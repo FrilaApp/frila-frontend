@@ -437,6 +437,9 @@ describe("excluir: a prova da conta e da sessão em que a tela foi montada", () 
     expect(JSON.stringify(dados)).not.toContain(token("u1", "a1"));
     const pagina = await tela(dados);
     expect(pagina).toContain("a conta ou a sessão neste navegador mudou");
+    // Fala só da conta desta tela: a outra, onde o formulário foi aberto, pode já ter sido excluída.
+    expect(pagina).toContain("Esta conta não foi excluída");
+    expect(pagina).not.toContain("Nada foi excluído");
     expect(pagina).toMatch(/<input type="hidden" name="tela" value="[0-9a-f]{64}"/);
   });
 });

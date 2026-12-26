@@ -103,11 +103,12 @@ export const textos = {
       turnos: "Turnos cancelados: {n}.",
       corpo: "Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.",
     },
-    // Saiu em outra aba (ou a sessão venceu) e enviou algo nesta. "Com este envio": a conta pode ter sido excluída na outra aba.
+    // Saiu em outra aba (ou a sessão venceu) e enviou algo nesta. `exclusao` não nega nada: o envio pode chegar sem sessão
+    // porque a conta acabou de ser excluída (outra aba, ou o mesmo envio repetido).
     sessaoAcabou: {
       envio: "Sua sessão acabou, e o último envio não foi feito. Entre de novo para continuar.",
       sem_resposta: "O Frila está com dificuldade agora, e o último envio não foi feito. Espere um minuto e tente de novo.",
-      exclusao: "Sua sessão acabou. Nada foi excluído com este envio. Entre de novo para continuar.",
+      exclusao: "Sua sessão acabou. Se você pediu para excluir a conta, ela pode já ter sido excluída. Entre de novo para conferir.",
     },
     rotuloDoEmail: "E-mail",
     rotuloDaSenha: "Senha",
