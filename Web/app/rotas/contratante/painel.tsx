@@ -6,6 +6,7 @@ import { lerVagasPorChamada } from "../../servidor/contratante/chamadas";
 import { lerPainel, porSituacao, type Situacao, type VagaNaTela, vagasParaATela } from "../../servidor/contratante/painel";
 import { apiDoUsuario, profissionaisDaCasaLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { contratanteProfissionais } from "../../textos/contratante-profissionais";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/painel";
 import { comDobras, dobrasDoEndereco, enderecoDaVaga, fraseDaChamada, fraseForaDeOferta, oQueFazerSemNinguem, preencher } from "./comum";
@@ -244,7 +245,7 @@ export default function PainelDaCasa({ loaderData }: Route.ComponentProps) {
       </Link>
       {loaderData.profissionaisLigado ? (
         <Link to={`/casa/profissionais?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
-          {textos.contratanteProfissionais.abrir}
+          {contratanteProfissionais.abrir}
         </Link>
       ) : null}
       <Link to={`/casa/membros?casa=${casa.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">

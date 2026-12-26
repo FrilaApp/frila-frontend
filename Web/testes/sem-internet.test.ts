@@ -51,7 +51,7 @@ describe("a rede cai com o envio no ar", () => {
   type Passo = () => unknown;
 
   /** Uma página que mostra o próprio `actionData`, como a busca, o passo do código e o código do turno. */
-  async function abrir({ action, loader = () => "lista", outra = cai, handle }: { action: Passo; loader?: Passo; outra?: Passo; handle?: object }) {
+  async function abrir({ action, loader = () => "lista", outra = cai, handle, base = "" }: { action: Passo; loader?: Passo; outra?: Passo; handle?: object; base?: string }) {
     const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/perfil", () => {});
     vi.stubGlobal("window", janela);
     vi.stubGlobal("document", documento);
@@ -83,7 +83,7 @@ describe("a rede cai com o envio no ar", () => {
           ],
         },
       ],
-      { initialEntries: ["/perfil?casa=1"], hydrationData: { loaderData: { "0-0": "lista" } } },
+      { basename: base || "/", initialEntries: [`${base}/perfil?casa=1`], hydrationData: { loaderData: { "0-0": "lista" } } },
     );
     const raiz = createRoot(corpo as unknown as Element);
     await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
@@ -139,8 +139,9 @@ describe("a rede cai com o envio no ar", () => {
     for (const rota of ["vaga", "turno", "chamada"]) expect(readFileSync(new URL(`../app/rotas/profissional/${rota}.tsx`, import.meta.url), "utf8"), rota).toContain("export const handle = { respostaSoMensagem: true };");
   });
 
-  it("o envio para outra página que cai deixa a pessoa onde estava, com o resultado que já havia", async () => {
-    const tela = await abrir({ action: respondeEDepoisCai() });
+  // O app mora em /app (`basename`): sem tirá-lo do endereço atual, a volta ia para "/app/app/…", página não encontrada.
+  it.each(["", "/app"])("o envio para outra página que cai deixa a pessoa onde estava, com o resultado que já havia (base %j)", async (base) => {
+    const tela = await abrir({ action: respondeEDepoisCai(), base });
     await tela.ir("/equipe");
     expect(tela.texto()).toBe(`${t.rede_caiu}lista idle inicio`);
     await tela.enviar();
@@ -149,7 +150,7 @@ describe("a rede cai com o envio no ar", () => {
     expect(tela.texto()).toBe(`${t.rede_caiu}lista idle codigo`);
     expect(tela.montagens()).toEqual(["inicio", "codigo"]);
     expect(tela.buscas()).toBe(buscas);
-    expect(tela.endereco()).toBe("/perfil?casa=1");
+    expect(tela.endereco()).toBe(`${base}/perfil?casa=1`);
   });
 
   it("quem sai da tela e volta não reencontra o resultado antigo", async () => {

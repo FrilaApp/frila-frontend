@@ -9,6 +9,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { temFoto } from "../../servidor/profissional/foto";
 import { LIMITE_DA_APRESENTACAO, LIMITE_DE_ONDE_TRABALHEI, lerMeuPerfil, salvarApresentacao } from "../../servidor/profissional/perfil";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
+import { publico } from "../../textos/publico";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/perfil";
 
@@ -107,7 +108,7 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
           ) : null}
           {linkDaAppStore ? (
             <a href={linkDaAppStore} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
-              {textos.publico.rodape.appStore}
+              {publico.rodape.appStore}
             </a>
           ) : null}
         </>

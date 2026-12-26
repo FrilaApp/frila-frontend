@@ -10,11 +10,11 @@ import { filtrarEOrdenar, lerFiltros } from "../app/rotas/contratante/profission
 import { caminhoDeVolta } from "../app/servidor/contratante/perfil-profissional";
 import { somarPorProfissional } from "../app/servidor/contratante/profissionais";
 import type { TurnoDaCasa } from "../app/servidor/contratante/turno/turnos";
-import { textos } from "../app/textos/pt-BR";
+import { contratanteProfissionais } from "../app/textos/contratante-profissionais";
 import textoDoWrangler from "../wrangler.jsonc?raw";
 import { argumentos, CASA, ok, OUTRA_CASA, recusa, redirecionamento } from "./contratante-apoio";
 
-const t = textos.contratanteProfissionais;
+const t = contratanteProfissionais;
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chave = vi.hoisted(() => ({ ligada: true }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, profissionaisDaCasaLigado: () => chave.ligada }));

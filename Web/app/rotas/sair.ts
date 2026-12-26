@@ -5,6 +5,7 @@ import { apagarPedidoDaExclusao } from "../servidor/conta/apple";
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
 import { cookieDoAparelho, lerTokenDoAparelho, removerAparelho } from "../servidor/push";
 import { cookiesDeSaida, ehPedidoSeguro } from "../servidor/sessao";
+import { voltarAoInicio } from "../servidor/volta-ao-inicio";
 import type { Route } from "./+types/sair";
 
 /**
@@ -19,13 +20,13 @@ export async function action({ request, context }: Route.ActionArgs) {
   // como na falha do Auth (achado A4 do Juiz): não diz que saiu com o aparelho ainda registrado para a conta.
   const tokenDoAparelho = lerTokenDoAparelho(request);
   if (sessao && tokenDoAparelho && !(await removerAparelho(apiDoUsuario(sessao), tokenDoAparelho))) {
-    throw redirect("/?sair=falhou");
+    throw voltarAoInicio(request, "sair=falhou");
   }
   const encerrada = sessao
     ? (await authDesteAmbiente()?.encerrar(sessao.acesso))?.ok === true
     : respostaDoAuth === "recusou" || respostaDoAuth === "sem_cookie";
   if (!encerrada) {
-    throw redirect("/?sair=falhou");
+    throw voltarAoInicio(request, "sair=falhou");
   }
   const cabecalhos = new Headers();
   for (const linha of cookiesDeSaida(ehPedidoSeguro(request))) cabecalhos.append("Set-Cookie", linha);

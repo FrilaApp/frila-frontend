@@ -8,6 +8,7 @@ import { lerConfiguracaoDesteAmbiente, lerLinkDaAppStore } from "../servidor/abe
 import { lerMinhaConta } from "../servidor/conta";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { condicoesPublicas } from "../servidor/publico";
+import { publico } from "../textos/publico";
 import { textos } from "../textos/pt-BR";
 import { VERSAO_DOS_TERMOS } from "../versao";
 import type { Route } from "./+types/inicio";
@@ -50,7 +51,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
     return [{ title: textos.emBreve.tituloDaAba }, { name: "description", content: textos.emBreve.descricao }];
   }
   if (!loaderData.entrou) {
-    return [{ title: textos.publico.inicio.tituloDaAba }, { name: "description", content: textos.publico.inicio.descricao }];
+    return [{ title: publico.inicio.tituloDaAba }, { name: "description", content: publico.inicio.descricao }];
   }
   return [{ title: textos.inicio.tituloDaAba }, { name: "robots", content: "noindex" }];
 }

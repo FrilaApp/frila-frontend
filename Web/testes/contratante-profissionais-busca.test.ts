@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import Tela, { loader } from "../app/rotas/contratante/profissionais";
 import TurnosDaCasa, { loader as carregarTurnos } from "../app/rotas/contratante/turno/lista";
+import { contratanteProfissionais } from "../app/textos/contratante-profissionais";
 import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, ok, OUTRA_CASA } from "./contratante-apoio";
 import { criarJanela, No } from "./dom-minimo";
@@ -93,7 +94,7 @@ it("voltar para a primeira casa sem filtro: a caixa fica vazia, como a lista int
 });
 
 it("casa que não é da conta: avisa qual está mostrando; sem casa no endereço, ou com uma da conta, não", async () => {
-  const aviso = textos.contratanteProfissionais.casaNaoEncontrada.replace("{casa}", "Bar Fictício");
+  const aviso = contratanteProfissionais.casaNaoEncontrada.replace("{casa}", "Bar Fictício");
   for (const [endereco, avisa] of [[daCasa("b027f000-0000-4000-8000-0000000000ff"), true], ["/casa/profissionais", false], [daCasa(OUTRA_CASA), false]] as const) {
     const { texto } = await abrir(endereco);
     expect(texto().includes(aviso), endereco).toBe(avisa);

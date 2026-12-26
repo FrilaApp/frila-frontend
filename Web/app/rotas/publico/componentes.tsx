@@ -1,9 +1,9 @@
 import { Link } from "react-router";
 
 import { PRIVACIDADE, SUPORTE, TERMOS } from "../../paginas-publicas";
-import { textos } from "../../textos/pt-BR";
+import { publico } from "../../textos/publico";
 
-const r = textos.publico.rodape;
+const r = publico.rodape;
 const classeDoLink = "inline-flex min-h-11 items-center underline underline-offset-4";
 
 /** Rodapé das páginas públicas. "Regras da Comunidade" ainda não entra. */
