@@ -55,6 +55,7 @@
 		// "ligado" mostra "Parar de procurar" na vaga da casa e esconde "Cancelar a vaga" com alguém de presença confirmada.
 		// Ligada também no env "producao" (testes/contratante-parar-de-procurar.test.ts confere).
 		"PARAR_DE_PROCURAR": "ligado",
+		"VAGA_ID_NA_DENUNCIA": "ligado", // SÓ no dev: a denúncia aberta de uma vaga diz qual é a vaga
 		// "ligado" deixa aparecer o texto "Para comparar" ao publicar vaga e escala, se o recurso `valor_sugerido` também
 		// estiver ligado no servidor. Ligada também no env "producao" (testes/valor-para-comparar.test.ts confere).
 		"VALOR_PARA_COMPARAR": "ligado"
