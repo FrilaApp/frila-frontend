@@ -42,6 +42,7 @@ final class AvisosDoDetalhe {
 
 /// Textos novos do detalhe, do desenho do Fabrício (T3 e T3c). Os demais vêm de `TextosDoProfissional.Detalhe`.
 private enum TextosDoDetalheDaVaga {
+    static let denunciarOuBloquear = String(localized: "Denunciar ou bloquear a casa", bundle: bundleApresentacao)
     static let seAceitar = String(localized: "Se aceitar, o turno é seu.", bundle: bundleApresentacao)
     static let casaEscolhe = String(localized: "O estabelecimento escolhe entre os interessados.", bundle: bundleApresentacao)
     static let confirmado = String(localized: "Você está confirmado", bundle: bundleApresentacao)
@@ -218,6 +219,19 @@ public struct TelaDetalheVaga<Acao: View>: View {
         faixaDoModo(vaga)
         cartaoDaVaga(vaga)
         inclusos(vaga)
+        if viewModel.api != nil { segurancaDaCasa }
+    }
+
+    /// TELA PROVISÓRIA: falta o desenho final. Denunciar e Bloquear moram no perfil da casa; esta linha diz
+    /// que eles existem, porque o nome da casa no topo não avisa que leva até lá.
+    private var segurancaDaCasa: some View {
+        FrilaGrupoDeLinhas(linhasComIcone: false) {
+            FrilaLinhaDeOpcao(titulo: TextosDoDetalheDaVaga.denunciarOuBloquear, remate: .navega) {
+                guard !navegarParaPerfil else { return }
+                navegarParaPerfil = true
+            }
+            .accessibilityIdentifier("denunciar-ou-bloquear-a-casa")
+        }
     }
 
     /// O nome da casa em caixa alta, no topo. Toca e abre o perfil público. O leitor de tela lê o nome original, com a

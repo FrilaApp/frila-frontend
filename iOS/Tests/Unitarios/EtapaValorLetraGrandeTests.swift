@@ -20,7 +20,7 @@ struct EtapaValorLetraGrandeTests {
         rascunho.endTime = "23:00"
         rascunho.positionsCount = 12
         rascunho.paymentMode = pagamento.modo
-        if pagamento.modo == .perShift { rascunho.payPerPosition = pagamento.valor } else { rascunho.rateHourly = pagamento.valor }
+        if pagamento.modo == .perShift { rascunho.payPerPositionCents = pagamento.valor * 100 } else { rascunho.rateHourly = pagamento.valor }
         rascunho.recalculateTotalBudget()
 
         let secao = FrilaJobFormValorSection(draft: .constant(rascunho), isDark: false).dynamicTypeSize(letra)

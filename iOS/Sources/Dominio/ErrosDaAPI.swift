@@ -151,11 +151,15 @@ public struct ErroDaApi: Error, Equatable, Sendable {
     public let codigo: CodigoErroAPI
     public let codigoOriginal: String
     public let detalhes: String?
+    /// Só `true` quando é certo que o pedido não saiu do aparelho (sem internet, servidor que não se alcança). Conexão que
+    /// cai no meio e tempo esgotado ficam `false`: o pedido pode ter chegado.
+    public let nadaFoiEnviado: Bool
 
-    public init(codigo: CodigoErroAPI, codigoOriginal: String? = nil, detalhes: String? = nil) {
+    public init(codigo: CodigoErroAPI, codigoOriginal: String? = nil, detalhes: String? = nil, nadaFoiEnviado: Bool = false) {
         self.codigo = codigo
         self.codigoOriginal = codigoOriginal ?? codigo.rawValue
         self.detalhes = detalhes
+        self.nadaFoiEnviado = nadaFoiEnviado
     }
 }
 

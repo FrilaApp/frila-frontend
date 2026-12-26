@@ -299,9 +299,8 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         try auditarSo("aviso-valor-chamada", em: app)
 
         let total = app.switches["confirmar-total-chamada"]
-        rolarAte(total, em: app)
-        total.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         let enviar = app.buttons["enviar-chamada"]
+        tocarNoVisivel(total, em: app, acimaDe: enviar, dx: 0.93)
         rolarAte(enviar, em: app)
         XCTAssertTrue(enviar.isEnabled, "com o aviso na tela, o Enviar segue ligado")
         enviar.tap()
@@ -362,6 +361,14 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         recusar.tap()
         let confirmar = app.buttons["confirmar-recusa-chamada"]
         XCTAssertTrue(confirmar.waitForExistence(timeout: 5), "recusar abre a folha com o motivo opcional")
+        let quemVe = app.staticTexts["aviso-a-casa-ve-o-motivo"]
+        XCTAssertTrue(quemVe.exists && quemVe.isHittable, "antes de escolher, a pessoa sabe que a casa vê o motivo")
+        XCTAssertEqual(quemVe.label, "A casa vê o motivo que você escolher.")
+        XCTAssertLessThanOrEqual(quemVe.frame.maxY, confirmar.frame.minY, "inteiro, acima do botão: \(quemVe.frame)")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "recusar-a-casa-ve"
+        captura.lifetime = .keepAlways
+        add(captura)
         confirmar.tap()
 
         XCTAssertFalse(app.buttons["aceitar-chamada"].waitForExistence(timeout: 3), "recusada, a chamada não se responde de novo")
@@ -369,6 +376,28 @@ final class ChamadaDiretaCompletaUITests: XCTestCase {
         rolarAte(denunciar, em: app)
         XCTAssertTrue(denunciar.waitForExistence(timeout: 5), "depois de recusar, ainda dá para denunciar")
         XCTAssertTrue(app.buttons["bloquear-chamada"].exists, "e para bloquear")
+    }
+
+    /// Com a letra máxima, o aviso da folha de recusa cabe inteiro na área de leitura e os botões seguem ao alcance.
+    func testAvisoDaRecusaEmAX5() {
+        let app = abrir(["-FRILA_SCENARIO", "chamada-recebida", "-FRILA_PUSH", "chamada_recebida", "-FRILA_PUSH_CHAMADA_ID", chamadaRecebida,
+                         "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let recusar = app.buttons["recusar-chamada"]
+        XCTAssertTrue(recusar.waitForExistence(timeout: 15) || app.scrollViews.firstMatch.exists)
+        for _ in 0..<25 where !(recusar.exists && recusar.isHittable) { app.swipeUp() }
+        recusar.tap()
+        let confirmar = app.buttons["confirmar-recusa-chamada"]
+        XCTAssertTrue(confirmar.waitForExistence(timeout: 5))
+        let quemVe = app.staticTexts["aviso-a-casa-ve-o-motivo"]
+        XCTAssertTrue(quemVe.isHittable, "o aviso abre à vista")
+        let presoEmbaixo = confirmar.isHittable && confirmar.frame.minY < app.windows.firstMatch.frame.maxY
+        conferirLeitura(quemVe, em: app, rodape: presoEmbaixo ? confirmar : nil, nome: "recusar-ax5")
+        for _ in 0..<12 where !confirmar.isHittable { app.swipeUp() }
+        XCTAssertTrue(confirmar.isHittable, "Recusar segue ao alcance")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "recusar-ax5-botao"
+        captura.lifetime = .keepAlways
+        add(captura)
     }
 
     func testPreferenciasDeChamadaAparecemComAChaveLigada() {

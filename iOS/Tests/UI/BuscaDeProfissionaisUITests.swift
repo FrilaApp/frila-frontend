@@ -70,6 +70,231 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         wait(for: [doisEnviados], timeout: 20)
     }
 
+    // MARK: Recado recusado
+
+    func testRecadoRecusadoVoltaAFolhaComAFraseUmaVezECorrigeEEnvia() { recusarECorrigirORecado(ax5: false) }
+    func testRecadoRecusadoVoltaAFolhaEmAX5() { recusarECorrigirORecado(ax5: true) }
+
+    private func recusarECorrigirORecado(ax5: Bool) {
+        let app = abrir(["-FRILA_SCENARIO", "busca-com-recado-recusado"]
+                        + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
+        abrirABusca(app)
+        buscar(app)
+        let selecoes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'"))
+        XCTAssertTrue(selecoes.firstMatch.waitForExistence(timeout: 15) || procurar(selecoes.firstMatch, em: app), "a busca traz profissionais")
+        tocarNoVisivel(selecoes.element(boundBy: 0), em: app, tentativas: 60)
+        tocarNoVisivel(selecoes.element(boundBy: 1), em: app, tentativas: 60)
+        // Em AX5 o botão fica no fim da lista, milhares de pontos abaixo: rola depressa até perto e só então mira.
+        let chamar = app.buttons["chamar-selecionados"]
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+
+        let valor = app.textFields["busca-valor-total"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10), "a folha de chamada abre")
+        XCTAssertTrue(procurar(valor, em: app))
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText("200")
+        fecharTecladoPeloOk(app)
+        // A chave antes do recado: o teclado dele não tem "Ok", e o toque na chave com ele aberto se perde.
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(procurar(confirmo, em: app))
+        ligarConfirmo(confirmo)
+        XCTAssertTrue(esperarLigada(confirmo), "a chave do total liga")
+        let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
+        XCTAssertTrue(procurar(recado, em: app))
+        recado.tap()
+        recado.typeText("Zap 99999")
+        let enviar = app.buttons["busca-enviar-chamadas"]
+        XCTAssertTrue(procurar(enviar, em: app))
+        XCTAssertTrue(esperarHabilitado(enviar))
+        enviar.tap()
+
+        let frases = app.staticTexts.matching(identifier: "busca-recado-recusado")
+        XCTAssertTrue(frases.firstMatch.waitForExistence(timeout: 15), "a recusa aparece junto do botão de chamar")
+        XCTAssertTrue(app.textFields["busca-valor-total"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(frases.count, 1, "a frase aparece uma vez, e não uma por pessoa")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'resultado-chamada-'")).count, 0)
+        salvar(app, "recado-recusado-lista-\(ax5 ? "ax5" : "padrao")")
+
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+        XCTAssertTrue(app.textFields["busca-valor-total"].waitForExistence(timeout: 10), "a folha volta")
+        XCTAssertEqual(app.textFields["busca-valor-total"].value as? String, "200", "com o que foi escrito")
+        XCTAssertTrue(frases.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(frases.count, 1, "junto do recado, e não repetida na lista")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "sem teclado em cima da frase")
+        XCTAssertTrue(esperarParar(frases.firstMatch))
+        let barra = app.navigationBars.allElementsBoundByIndex.map { $0.frame.maxY }.filter { $0 < app.frame.midY }.max() ?? 0
+        XCTAssertTrue(frases.firstMatch.frame.minY >= barra && frases.firstMatch.frame.minY < app.frame.maxY - 60,
+                      "a tela vai até a frase: \(frases.firstMatch.frame), barra \(barra)")
+        XCTAssertTrue((recado.value as? String)?.contains("99999") == true, "o recado continua escrito")
+        salvar(app, "recado-recusado-folha-\(ax5 ? "ax5" : "padrao")")
+
+        // O cursor vai ao fim (canto de baixo do campo) e apaga o que havia antes de escrever o recado certo.
+        recado.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.9)).tap()
+        XCTAssertTrue(esperarFocoDoTeclado(recado, timeout: 5))
+        recado.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "Entre pela lateral")
+        conferirDigitado(recado, "Entre pela lateral")
+        // O teclado do recado não tem "Ok": fecha como a pessoa fecha, arrastando do conteúdo até as teclas.
+        let teclado = app.keyboards.firstMatch
+        for _ in 0..<3 where teclado.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.2))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.95)))
+        }
+        XCTAssertTrue(teclado.waitForNonExistence(timeout: 5), "o teclado do recado fecha arrastando")
+        tocarNoVisivel(enviar, em: app, tentativas: 40)
+        XCTAssertTrue(app.textFields["busca-valor-total"].waitForNonExistence(timeout: 10), "a folha fecha e envia")
+        XCTAssertEqual(frases.count, 0, "com o recado certo, a recusa some")
+        // A lista é preguiçosa: na letra máxima os dois cartões não cabem juntos, então soma o que aparece ao rolar.
+        let enviadas = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'resultado-chamada-' AND label == 'Chamada enviada'"))
+        var vistas = Set<String>()
+        for _ in 0..<60 where vistas.count < 2 {
+            vistas.formUnion(enviadas.allElementsBoundByIndex.map(\.identifier))
+            if vistas.count < 2 { app.swipeDown() }
+        }
+        XCTAssertEqual(vistas.count, 2, "as duas pessoas escolhidas foram chamadas")
+    }
+
+    func testCorrecaoDoRecadoComEnvioGuardadoSoLiberaORecado() { corrigirComEnvioGuardado(ax5: false) }
+    func testCorrecaoDoRecadoComEnvioGuardadoEmAX5() { corrigirComEnvioGuardado(ax5: true) }
+
+    /// A 1ª pessoa recebe e a 2ª é recusada pelo recado: a folha volta com o resto do envio só para ler.
+    private func corrigirComEnvioGuardado(ax5: Bool) {
+        let app = abrir(["-FRILA_SCENARIO", "busca-com-recado-recusado-no-segundo"]
+                        + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
+        abrirABusca(app)
+        buscar(app)
+        let selecoes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'"))
+        XCTAssertTrue(selecoes.firstMatch.waitForExistence(timeout: 15) || procurar(selecoes.firstMatch, em: app), "a busca traz profissionais")
+        tocarNoVisivel(selecoes.element(boundBy: 0), em: app, tentativas: 60)
+        tocarNoVisivel(selecoes.element(boundBy: 1), em: app, tentativas: 60)
+        let chamar = app.buttons["chamar-selecionados"]
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+
+        let valor = app.textFields["busca-valor-total"]
+        XCTAssertTrue(valor.waitForExistence(timeout: 10), "a folha de chamada abre")
+        XCTAssertTrue(procurar(valor, em: app))
+        valor.tap()
+        XCTAssertTrue(esperarFocoDoTeclado(valor, timeout: 5))
+        valor.typeText("200")
+        fecharTecladoPeloOk(app)
+        let confirmo = app.switches["busca-confirmo-total"]
+        XCTAssertTrue(procurar(confirmo, em: app))
+        ligarConfirmo(confirmo)
+        XCTAssertTrue(esperarLigada(confirmo), "a chave do total liga")
+        let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
+        XCTAssertTrue(procurar(recado, em: app))
+        recado.tap()
+        recado.typeText("Zap 99999")
+        let enviar = app.buttons["busca-enviar-chamadas"]
+        XCTAssertTrue(procurar(enviar, em: app))
+        XCTAssertTrue(esperarHabilitado(enviar))
+        enviar.tap()
+
+        let frases = app.staticTexts.matching(identifier: "busca-recado-recusado")
+        XCTAssertTrue(frases.firstMatch.waitForExistence(timeout: 15), "a recusa aparece junto do botão de chamar")
+        XCTAssertTrue(valor.waitForNonExistence(timeout: 5))
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+
+        XCTAssertTrue(recado.waitForExistence(timeout: 10), "o botão abre a folha, e não reenvia o recado recusado")
+        XCTAssertFalse(valor.exists || confirmo.exists || app.textFields["busca-responsavel"].exists, "só o recado se edita")
+        XCTAssertTrue((recado.value as? String)?.contains("99999") == true)
+        XCTAssertEqual(frases.count, 1)
+        XCTAssertTrue(esperarParar(frases.firstMatch))
+        salvar(app, "correcao-folha-\(ax5 ? "ax5" : "padrao")")
+        // O resumo fica acima do recado: volta até ele para a foto e confere que diz o que foi combinado.
+        let travado = app.descendants(matching: .any).matching(identifier: "busca-travado-valor").firstMatch
+        for _ in 0..<6 where !(travado.exists && travado.frame.minY > 100) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.35))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7)))
+        }
+        XCTAssertTrue(travado.waitForExistence(timeout: 5) && travado.label.contains("200"), "o valor do envio: \(travado)")
+        salvar(app, "correcao-resumo-\(ax5 ? "ax5" : "padrao")")
+
+        XCTAssertTrue(procurar(recado, em: app))
+        recado.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.9)).tap()
+        XCTAssertTrue(esperarFocoDoTeclado(recado, timeout: 5))
+        recado.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "Entre pela lateral")
+        conferirDigitado(recado, "Entre pela lateral")
+        let teclado = app.keyboards.firstMatch
+        for _ in 0..<3 where teclado.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.2))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.95)))
+        }
+        XCTAssertTrue(teclado.waitForNonExistence(timeout: 5), "o teclado do recado fecha arrastando")
+        XCTAssertTrue(procurar(enviar, em: app))
+        tocarNoVisivel(enviar, em: app, tentativas: 40)
+        XCTAssertTrue(recado.waitForNonExistence(timeout: 10), "a folha fecha e envia")
+        XCTAssertEqual(frases.count, 0, "com o recado certo, a recusa some")
+        let enviadas = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'resultado-chamada-' AND label == 'Chamada enviada'"))
+        var vistas = Set<String>()
+        for _ in 0..<60 where vistas.count < 2 {
+            vistas.formUnion(enviadas.allElementsBoundByIndex.map(\.identifier))
+            if vistas.count < 2 { app.swipeDown() }
+        }
+        XCTAssertEqual(vistas.count, 2, "as duas pessoas escolhidas foram chamadas")
+    }
+
+    /// No Mac da CI a leitura logo depois de digitar pegava o campo no meio da frase: espera chegar e só então compara.
+    private func conferirDigitado(_ campo: XCUIElement, _ texto: String, line: UInt = #line) {
+        let chegou = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", texto), object: campo)
+        _ = XCTWaiter.wait(for: [chegou], timeout: Espera.aparecer)
+        XCTAssertEqual(campo.value as? String, texto, line: line)
+    }
+
+    /// Na letra máxima o recado chega a 6 linhas e passa a rolar por dentro. A linha em que se escreve tem de ficar acima do
+    /// teclado enquanto o campo cresce e depois de a pessoa rolar a folha e voltar a escrever. O quadro do campo vem cortado
+    /// pelo que o cobre: inteiro à vista, tem a altura toda.
+    func testRecadoNaLetraMaximaMantemALinhaEscritaAVista() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27,
+                      "No iOS 27 a folha não traz o cursor do recado, também sem o controle de teclado deste projeto ter mudado.")
+        let app = abrir(cenario + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        abrirABusca(app)
+        buscar(app)
+        let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
+        XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app), "a busca traz profissionais")
+        tocarNoVisivel(pessoa, em: app, tentativas: 60)
+        let chamar = app.buttons["chamar-selecionados"]
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+        let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
+        XCTAssertTrue(recado.waitForExistence(timeout: 10), "a folha de chamada abre")
+        XCTAssertTrue(procurar(recado, em: app))
+        recado.tap()
+        let teclado = app.keyboards.firstMatch
+        XCTAssertTrue(teclado.waitForExistence(timeout: 5))
+
+        recado.typeText("Entre pela porta lateral da rua de tras, procure a gerente no balcao e vista a camisa preta da casa.")
+
+        // Seis linhas na letra máxima passam de 300 pt; escondido pelo teclado, sobra uma linha ou duas.
+        esperarAltura(recado, minima: 300, "enquanto o campo cresce, a linha do cursor fica à vista")
+        salvar(app, "recado-cresceu-ax5")
+        let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 240))
+        margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: 160)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        XCTAssertLessThan(recado.frame.height, 300, "a folha fica onde a pessoa a deixou, sem voltar sozinha")
+        XCTAssertTrue(teclado.exists, "o teclado segue aberto")
+
+        recado.typeText(" Fim.")
+
+        esperarAltura(recado, minima: 300, "voltando a escrever no campo cheio, a linha volta à vista")
+        salvar(app, "recado-voltou-a-escrever-ax5")
+    }
+
+    private func esperarAltura(_ campo: XCUIElement, minima: CGFloat, _ mensagem: String, line: UInt = #line) {
+        let chegou = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in campo.frame.height >= minima }, object: campo)
+        XCTAssertEqual(XCTWaiter.wait(for: [chegou], timeout: 6), .completed, "\(mensagem): \(campo.frame)", line: line)
+    }
+
+    private func esperarLigada(_ chave: XCUIElement) -> Bool {
+        let ligada = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: chave)
+        return XCTWaiter.wait(for: [ligada], timeout: 5) == .completed
+    }
+
     // MARK: B-124
 
     /// Na folha de chamada da busca o valor fora da faixa de referência avisa e não trava o envio.
@@ -300,12 +525,35 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         // Espera a opção no menu do seletor, sem perguntar isHittable a cada botão enquanto ele abre: no dublê todos
         // oferecem Garçom (o selecionado), e "Bartender" só existe no menu.
         let outroServico = app.collectionViews.buttons["Bartender"]
-        XCTAssertTrue(outroServico.waitForExistence(timeout: 10), "o seletor de serviço lista o catálogo")
+        // Em ordem alfabética e na letra máxima, ele fica abaixo do que o menu mostra de uma vez.
+        XCTAssertTrue(app.collectionViews.buttons.firstMatch.waitForExistence(timeout: 10), "o seletor de serviço abre")
+        for _ in 0..<6 where !(outroServico.exists && outroServico.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(outroServico.exists, "o seletor de serviço lista o catálogo")
         outroServico.tap()
         buscar(app)
         let vazia = app.descendants(matching: .any)["busca-vazia"]
         XCTAssertTrue(vazia.waitForExistence(timeout: 15) || procurar(vazia, em: app), "sem ninguém, a busca fica vazia")
         salvar(app, "busca-vazia-\(sufixo)")
+    }
+
+    /// O campo Serviço tem cara de botão inteiro: abre com o toque no lado direito, longe da palavra, e a lista vem em
+    /// ordem alfabética.
+    func testCampoServicoAbreEmQualquerPontoComAListaEmOrdem() {
+        let app = abrir(cenario)
+        abrirABusca(app)
+        let servico = app.buttons["busca-servico"]
+        XCTAssertTrue(procurar(servico, em: app, paraBaixo: false), "o filtro de serviço aparece")
+        let janela = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(servico.frame.width, janela.width * 0.8, "o campo inteiro é o botão")
+        servico.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+
+        let opcoes = app.collectionViews.buttons
+        XCTAssertTrue(opcoes["Bartender"].waitForExistence(timeout: 10), "o toque na direita abre a lista")
+        let nomes = opcoes.allElementsBoundByIndex.map(\.label).filter { $0 != "Escolha um serviço" }
+        XCTAssertGreaterThan(nomes.count, 2)
+        XCTAssertEqual(nomes, nomes.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        opcoes["Bartender"].tap()
+        XCTAssertEqual(servico.value as? String, "Bartender")
     }
 
     func testCapturaPadrao() { capturar(ax5: false) }

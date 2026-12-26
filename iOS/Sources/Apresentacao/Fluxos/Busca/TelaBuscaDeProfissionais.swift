@@ -20,6 +20,7 @@ public struct TelaBuscaDeProfissionais: View {
     @State private var inicio: Date
     @State private var fim: Date
     @State private var rascunhoDaChamada: RascunhoDaChamadaDaBusca?
+    @State private var rascunhoRecusado: RascunhoDaChamadaDaBusca?
     @State private var bloqueiosLocais = BloqueiosDaSessao()
     @Environment(BloqueiosDaSessao.self) private var bloqueiosDaSessao: BloqueiosDaSessao?
     @Environment(\.dismiss) private var fechar
@@ -87,7 +88,8 @@ public struct TelaBuscaDeProfissionais: View {
         .rodapeAncoradoSe(!viewModel.resultados.isEmpty && !tamanhoDoTexto.isAccessibilitySize) { rodapeDaLista }
         .task { await carregarCatalogo() }
         .sheet(item: $rascunhoDaChamada) { rascunho in
-            FolhaDeChamadaDaBusca(rascunho: rascunho, fechar: { rascunhoDaChamada = nil }, enviar: { Task { await enviarChamadas() } })
+            FolhaDeChamadaDaBusca(rascunho: rascunho, fechar: { rascunhoDaChamada = nil }, enviar: { Task { await enviarChamadas() } },
+                                  aoEscreverORecado: { if rascunho.guardado != nil { viewModel.escreverNaCorrecao($0) } })
         }
         .alert(Text(verbatim: TextosChamadaDireta.j7Titulo), isPresented: $viewModel.mostrarJ7) {
             Button(role: .cancel) { viewModel.mostrarJ7 = false } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
@@ -115,19 +117,25 @@ public struct TelaBuscaDeProfissionais: View {
                 .font(FrilaTipo.rotuloDeGrupo)
                 .foregroundStyle(FrilaCor.textoSecundario)
                 .accessibilityAddTraits(.isHeader)
-            campoDeEscolha(TextosBuscaDeProfissionais.servico) {
+            campoDeEscolha(
+                TextosBuscaDeProfissionais.servico,
+                escolhido: funcoes.first { $0.id == viewModel.funcaoID }?.nome ?? TextosBuscaDeProfissionais.escolhaOServico,
+                id: "busca-servico"
+            ) {
                 Picker(selection: $viewModel.funcaoID) {
                     Text(verbatim: TextosBuscaDeProfissionais.escolhaOServico).tag(UUID?.none)
                     ForEach(funcoes) { funcao in Text(verbatim: funcao.nome).tag(UUID?.some(funcao.id)) }
                 } label: { Text(verbatim: TextosBuscaDeProfissionais.servico) }
-                    .accessibilityIdentifier("busca-servico")
             }
-            campoDeEscolha(TextosBuscaDeProfissionais.regiao) {
+            campoDeEscolha(
+                TextosBuscaDeProfissionais.regiao,
+                escolhido: regioes.first { $0.id == viewModel.regiaoID }?.nome ?? TextosBuscaDeProfissionais.regiaoDoEstabelecimento,
+                id: "busca-regiao"
+            ) {
                 Picker(selection: $viewModel.regiaoID) {
                     Text(verbatim: TextosBuscaDeProfissionais.regiaoDoEstabelecimento).tag(Int?.none)
                     ForEach(regioes) { regiao in Text(verbatim: regiao.nome).tag(Int?.some(regiao.id)) }
                 } label: { Text(verbatim: TextosBuscaDeProfissionais.regiao) }
-                    .accessibilityIdentifier("busca-regiao")
             }
             FrilaGrupoDeLinhas(linhasComIcone: false) {
                 Toggle(isOn: $usarHorario) {
@@ -148,20 +156,44 @@ public struct TelaBuscaDeProfissionais: View {
         }
     }
 
-    /// Escolha única por menu do sistema, na caixa do campo, com o rótulo visível acima.
-    private func campoDeEscolha<Conteudo: View>(_ nome: String, @ViewBuilder _ conteudo: () -> Conteudo) -> some View {
+    /// Escolha única por menu do sistema, com o rótulo visível acima. A caixa inteira é o rótulo do menu: abre com o toque
+    /// em qualquer ponto dela, e não só em cima da palavra.
+    private func campoDeEscolha<Opcoes: View>(
+        _ nome: String, escolhido: String, id: String, @ViewBuilder _ opcoes: () -> Opcoes
+    ) -> some View {
         VStack(alignment: .leading, spacing: FrilaEspaco.item) {
             Text(verbatim: nome)
                 .font(FrilaTipo.rotuloDeGrupo)
                 .foregroundStyle(FrilaCor.textoSecundario)
                 .accessibilityHidden(true)
-            conteudo()
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(FrilaCor.texto)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Menu {
+                opcoes().pickerStyle(.inline).labelsHidden()
+            } label: {
+                HStack {
+                    Text(verbatim: escolhido)
+                        .font(FrilaTipo.corpo)
+                        .foregroundStyle(FrilaCor.texto)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: FrilaEspaco.item)
+                    Image(systemName: "chevron.down")
+                        .font(FrilaTipo.apoio)
+                        .foregroundStyle(FrilaCor.textoSecundario)
+                        .accessibilityHidden(true)
+                }
                 .caixaDoCampoFrila()
+            }
+            // Perto do rodapé o menu abre para cima, e o sistema inverteria a ordem alfabética.
+            .menuOrder(.fixed)
+            .accessibilityLabel(Text(verbatim: nome))
+            .accessibilityValue(Text(verbatim: escolhido))
+            .accessibilityIdentifier(id)
         }
+    }
+
+    /// Ordem alfabética como a pessoa espera: sem diferença de maiúscula nem de acento.
+    static func emOrdemAlfabetica(_ funcoes: [Funcao]) -> [Funcao] {
+        funcoes.sorted { $0.nome.localizedStandardCompare($1.nome) == .orderedAscending }
     }
 
     // MARK: Avisos que travam a busca
@@ -273,6 +305,10 @@ public struct TelaBuscaDeProfissionais: View {
             .font(FrilaTipo.apoio)
             .foregroundStyle(FrilaCor.textoSecundario)
             .frame(maxWidth: .infinity, alignment: .leading)
+        // Uma frase só: aqui com a folha fechada, e junto do recado quando ela abre.
+        if let aviso = viewModel.avisoDoRecado, rascunhoDaChamada == nil {
+            MensagemJuntoAoBotao(verbatim: aviso).accessibilityIdentifier("busca-recado-recusado")
+        }
         BotaoPrimario(verbatim: TextosBuscaDeProfissionais.chamarSelecionados, carregando: viewModel.enviando) { chamarSelecionados() }
             .disabled(!podeChamarAgora)
             .accessibilityIdentifier("chamar-selecionados")
@@ -356,10 +392,10 @@ public struct TelaBuscaDeProfissionais: View {
             catalogoComErro = true
             return
         }
-        funcoes = dados.0
+        funcoes = Self.emOrdemAlfabetica(dados.0)
         regioes = dados.1.filter { $0.ativo != false }
         casa = dados.2
-        if viewModel.funcaoID == nil { viewModel.funcaoID = funcoes.first?.id }
+        if viewModel.funcaoID == nil { viewModel.funcaoID = dados.0.first?.id }
         catalogoCarregado = true
     }
 
@@ -375,9 +411,9 @@ public struct TelaBuscaDeProfissionais: View {
 
     /// 1º envio do serviço buscado: abre a folha. Depois dele (pendente ou feito), reenvia o MESMO trabalho direto, sem
     /// folha nova: uma folha nova traria outro horário (agora + 24 h) e o servidor abriria uma 2ª vaga para quem ainda não
-    /// foi chamado. Outro serviço é outro trabalho e abre a sua folha.
+    /// foi chamado. Outro serviço é outro trabalho e abre a sua folha. Com o recado recusado, abre sempre a folha.
     private func chamarSelecionados() {
-        if viewModel.temEnvioRegistrado {
+        if viewModel.temEnvioRegistrado && viewModel.avisoDoRecado == nil {
             Task { await viewModel.reenviar() }
         } else {
             abrirChamada()
@@ -385,17 +421,36 @@ public struct TelaBuscaDeProfissionais: View {
     }
 
     private func abrirChamada() {
+        // Recado recusado com o envio guardado: a folha da correção, só com o recado liberado.
+        if viewModel.avisoDoRecado != nil, let guardado = viewModel.trabalhoEnviado, let valor = viewModel.valorDoEnvio {
+            rascunhoDaChamada = RascunhoDaChamadaDaBusca(correcaoDe: guardado, valor: valor, recado: viewModel.recadoEmCorrecao,
+                                                          aviso: viewModel.avisoDoRecado)
+            return
+        }
         guard let casa else { return }
+        // Recusado sem envio guardado: a folha volta com o que foi escrito. Busca nova: a folha nasce em branco.
+        if viewModel.avisoDoRecado != nil, let rascunhoRecusado {
+            rascunhoDaChamada = rascunhoRecusado
+            return
+        }
         rascunhoDaChamada = RascunhoDaChamadaDaBusca(horario: usarHorario ? try? Periodo(inicio: inicio, fim: fim) : nil,
                                                       responsavel: casa.nome)
     }
 
     /// O trabalho leva o serviço da busca feita (o da lista), e não o do seletor, que pode ter mudado sem Buscar.
     private func enviarChamadas() async {
+        if let rascunho = rascunhoDaChamada, rascunho.guardado != nil {
+            rascunhoDaChamada = nil
+            rascunhoRecusado = nil
+            await viewModel.corrigirRecado(rascunho.recadoOuNada)
+            return
+        }
         guard let rascunho = rascunhoDaChamada, let casa, let funcaoID = viewModel.funcaoDaBusca,
               let trabalho = rascunho.trabalho(casa: casa, funcaoID: funcaoID) else { return }
         rascunhoDaChamada = nil
         await viewModel.chamar(trabalho: trabalho, recado: rascunho.recadoOuNada)
+        rascunho.avisoDoRecado = viewModel.avisoDoRecado
+        rascunhoRecusado = viewModel.avisoDoRecado == nil ? nil : rascunho
     }
 
     private func reenviarComJ7() async {
@@ -411,80 +466,100 @@ private struct FolhaDeChamadaDaBusca: View {
     @Bindable var rascunho: RascunhoDaChamadaDaBusca
     let fechar: () -> Void
     let enviar: () -> Void
+    let aoEscreverORecado: (String) -> Void
     @FocusState private var campoEmFoco: Campo?
     @Environment(\.dynamicTypeSize) private var tamanhoDoTexto
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                    Text(verbatim: TextosBuscaDeProfissionais.folhaExplicacao)
-                        .font(FrilaTipo.apoio)
-                        .foregroundStyle(FrilaCor.textoSecundario)
-                        .fixedSize(horizontal: false, vertical: true)
-                    campo(TextosChamadaDireta.valor) {
-                        CampoFrila(verbatim: TextosChamadaDireta.valor, texto: $rascunho.valorTexto, emFoco: campoEmFoco == .valor)
-                            .focused($campoEmFoco, equals: .valor)
-                            .keyboardType(.decimalPad)
-                            .accessibilityIdentifier("busca-valor-total")
-                            .frilaFormField(id: "busca-valor-total", isFocused: campoEmFoco == .valor) {
-                                campoEmFoco = nil
+            ScrollViewReader { leitor in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                        Text(verbatim: TextosBuscaDeProfissionais.folhaExplicacao)
+                            .font(FrilaTipo.apoio)
+                            .foregroundStyle(FrilaCor.textoSecundario)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let guardado = rascunho.guardado, let valor = rascunho.valorGuardado {
+                            resumoTravado(guardado, valor: valor)
+                        } else {
+                            campo(TextosChamadaDireta.valor) {
+                                CampoFrila(verbatim: TextosChamadaDireta.valor, texto: $rascunho.valorTexto, emFoco: campoEmFoco == .valor)
+                                    .focused($campoEmFoco, equals: .valor)
+                                    .keyboardType(.decimalPad)
+                                    .accessibilityIdentifier("busca-valor-total")
+                                    .frilaFormField(id: "busca-valor-total", isFocused: campoEmFoco == .valor) {
+                                        campoEmFoco = nil
+                                    }
+                                // B-124: só avisa; o envio não depende do aviso.
+                                if let aviso = rascunho.avisoDoValor {
+                                    Text(verbatim: aviso)
+                                        .font(FrilaTipo.apoio)
+                                        .foregroundStyle(FrilaCor.textoSecundario)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityIdentifier("aviso-valor-busca")
+                                }
                             }
-                        // B-124: só avisa; o envio não depende do aviso.
-                        if let aviso = rascunho.avisoDoValor {
-                            Text(verbatim: aviso)
-                                .font(FrilaTipo.apoio)
-                                .foregroundStyle(FrilaCor.textoSecundario)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("aviso-valor-busca")
+                            FrilaGrupoDeLinhas(linhasComIcone: false) {
+                                Toggle(isOn: $rascunho.totalConfirmado) {
+                                    Text(verbatim: TextosChamadaDireta.total).font(FrilaTipo.corpo)
+                                }
+                                .accessibilityIdentifier("busca-confirmo-total")
+                                .modifier(LinhaDeControleDaCasa())
+                                .onChange(of: rascunho.totalConfirmado) { _, _ in
+                                    campoEmFoco = nil
+                                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                                }
+                            }
+                            FrilaGrupoDeLinhas(linhasComIcone: false) {
+                                LinhaDeDataDaCasa(rotulo: TextosBuscaDeProfissionais.inicio, data: $rascunho.inicio,
+                                                  faixa: Date.distantPast...Date.distantFuture)
+                                LinhaDeDataDaCasa(rotulo: TextosBuscaDeProfissionais.termino, data: $rascunho.fim,
+                                                  faixa: Date.distantPast...Date.distantFuture)
+                            }
+                            campo(TextosChamadaDireta.responsavel) {
+                                CampoFrila(verbatim: TextosChamadaDireta.responsavel, texto: $rascunho.responsavel,
+                                           emFoco: campoEmFoco == .responsavel)
+                                    .focused($campoEmFoco, equals: .responsavel)
+                                    .accessibilityIdentifier("busca-responsavel")
+                                    .frilaFormField(id: "busca-responsavel", isFocused: campoEmFoco == .responsavel) {
+                                        campoEmFoco = nil
+                                    }
+                            }
+                        }
+                        campo(TextosChamadaDireta.recado) {
+                            TextField(text: $rascunho.recado, axis: .vertical) { Text(verbatim: TextosChamadaDireta.recado) }
+                                .textFieldStyle(.plain)
+                                .font(FrilaTipo.corpo)
+                                .foregroundStyle(FrilaCor.texto)
+                                .lineLimit(3...6)
+                                .focused($campoEmFoco, equals: .recado)
+                                .accessibilityIdentifier("busca-recado")
+                                .caixaDoCampoFrila(emFoco: campoEmFoco == .recado)
+                                .frilaFormField(id: "busca-recado", isFocused: campoEmFoco == .recado) {
+                                    campoEmFoco = nil
+                                }
+                            if let avisoDoRecado = rascunho.avisoDoRecado {
+                                Text(verbatim: avisoDoRecado)
+                                    .font(FrilaTipo.corpo.weight(.semibold))
+                                    .foregroundStyle(FrilaCor.texto)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("busca-recado-recusado")
+                            }
+                        }
+                        .id(Campo.recado)
+                        .onChange(of: rascunho.recado) { _, recado in aoEscreverORecado(recado) }
+                        if tamanhoDoTexto.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: FrilaEspaco.item) { acaoDoEnvio }
                         }
                     }
-                    FrilaGrupoDeLinhas(linhasComIcone: false) {
-                        Toggle(isOn: $rascunho.totalConfirmado) {
-                            Text(verbatim: TextosChamadaDireta.total).font(FrilaTipo.corpo)
-                        }
-                        .accessibilityIdentifier("busca-confirmo-total")
-                        .modifier(LinhaDeControleDaCasa())
-                        .onChange(of: rascunho.totalConfirmado) { _, _ in
-                            campoEmFoco = nil
-                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                        }
-                    }
-                    FrilaGrupoDeLinhas(linhasComIcone: false) {
-                        LinhaDeDataDaCasa(rotulo: TextosBuscaDeProfissionais.inicio, data: $rascunho.inicio,
-                                          faixa: Date.distantPast...Date.distantFuture)
-                        LinhaDeDataDaCasa(rotulo: TextosBuscaDeProfissionais.termino, data: $rascunho.fim,
-                                          faixa: Date.distantPast...Date.distantFuture)
-                    }
-                    campo(TextosChamadaDireta.responsavel) {
-                        CampoFrila(verbatim: TextosChamadaDireta.responsavel, texto: $rascunho.responsavel,
-                                   emFoco: campoEmFoco == .responsavel)
-                            .focused($campoEmFoco, equals: .responsavel)
-                            .accessibilityIdentifier("busca-responsavel")
-                            .frilaFormField(id: "busca-responsavel", isFocused: campoEmFoco == .responsavel) {
-                                campoEmFoco = nil
-                            }
-                    }
-                    campo(TextosChamadaDireta.recado) {
-                        TextField(text: $rascunho.recado, axis: .vertical) { Text(verbatim: TextosChamadaDireta.recado) }
-                            .textFieldStyle(.plain)
-                            .font(FrilaTipo.corpo)
-                            .foregroundStyle(FrilaCor.texto)
-                            .lineLimit(3...6)
-                            .focused($campoEmFoco, equals: .recado)
-                            .caixaDoCampoFrila(emFoco: campoEmFoco == .recado)
-                            .frilaFormField(id: "busca-recado", isFocused: campoEmFoco == .recado) {
-                                campoEmFoco = nil
-                            }
-                    }
-                    if tamanhoDoTexto.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: FrilaEspaco.item) { acaoDoEnvio }
-                    }
+                    .padding(.horizontal, FrilaEspaco.grupo)
+                    .padding(.top, FrilaEspaco.item)
+                    .padding(.bottom, FrilaEspaco.grupo)
+                    .containerRelativeFrame(.horizontal)
                 }
-                .padding(.horizontal, FrilaEspaco.grupo)
-                .padding(.top, FrilaEspaco.item)
-                .padding(.bottom, FrilaEspaco.grupo)
-                .containerRelativeFrame(.horizontal)
+                .onChange(of: rascunho.avisoDoRecado, initial: true) { _, aviso in
+                    if aviso != nil { leitor.scrollTo(Campo.recado, anchor: .top) }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .background(FrilaCor.fundo)
@@ -501,6 +576,29 @@ private struct FolhaDeChamadaDaBusca: View {
         .frilaKeyboardDismissScope()
     }
 
+    /// O envio guardado, só para ler: na correção do recado, nada disso muda.
+    private func resumoTravado(_ guardado: PublicacaoVaga, valor: Dinheiro) -> some View {
+        FrilaGrupoDeLinhas(verbatim: TextosChamadaDireta.resumoDaChamada, linhasComIcone: false) {
+            linhaTravada(TextosChamadaDireta.valor, FormatadorFrila().dinheiro(valor), id: "busca-travado-valor")
+            linhaTravada(TextosChamadaDireta.horario,
+                         FormatoDeHorarioDoTurno().comDia(inicio: guardado.periodo.inicio, fim: guardado.periodo.fim),
+                         id: "busca-travado-horario")
+            linhaTravada(TextosChamadaDireta.responsavel, guardado.responsavelLocal, id: "busca-travado-responsavel")
+            linhaTravada(TextosBuscaDeProfissionais.regiao, guardado.regiaoAdministrativa, id: "busca-travado-regiao")
+        }
+    }
+
+    private func linhaTravada(_ rotulo: String, _ valor: String, id: String) -> some View {
+        VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
+            Text(verbatim: rotulo).font(FrilaTipo.apoio)
+            Text(verbatim: valor).font(FrilaTipo.corpo).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(FrilaCor.textoSecundario)
+        .modifier(LinhaDeControleDaCasa())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(id)
+    }
+
     /// O que falta e o botão laranja. Ancorados embaixo; em texto de acessibilidade, no fim do formulário.
     @ViewBuilder
     private var acaoDoEnvio: some View {
@@ -511,7 +609,12 @@ private struct FolhaDeChamadaDaBusca: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        BotaoPrimario(verbatim: TextosBuscaDeProfissionais.enviarChamadas) { enviar() }
+        BotaoPrimario(verbatim: TextosBuscaDeProfissionais.enviarChamadas) {
+            // Se o recado for recusado, a folha volta: com o teclado aberto, a frase ficaria atrás dele.
+            campoEmFoco = nil
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            enviar()
+        }
             .disabled(!rascunho.podeEnviar)
             .accessibilityIdentifier("busca-enviar-chamadas")
     }

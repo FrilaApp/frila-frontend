@@ -199,6 +199,10 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Como `buscaDeProfissionais`, com a conta que ainda não aceitou os Termos 1.1 (0.2.90): `buscar_profissionais`
         /// responde `403 sem_permissao` (`termos_pendentes`) até `aceitar_termos`, e a busca passa a funcionar.
         case buscaComTermosPendentes = "busca-com-termos-pendentes"
+        /// Como `buscaDeProfissionais`, com o filtro do servidor recusando o recado que traz "99999" (`campo_invalido`, `recado`).
+        case buscaComRecadoRecusado = "busca-com-recado-recusado"
+        /// Como `buscaComRecadoRecusado`, mas a 1ª pessoa passa: a recusa só vem nas que vão pelo `vaga_id`.
+        case buscaComRecadoRecusadoNoSegundo = "busca-com-recado-recusado-no-segundo"
         /// Equipe da casa (0.2.73 e 0.2.103): conta de contratante administradora do Bistrô Ipê, que tem quatro pessoas na equipe, e
         /// operadora da Cantina da Esquina (a segunda casa, para trocar de casa). O convite `tokenDeConviteDeExemplo` vale para entrar
         /// como operadora na Padaria do Bairro.
@@ -208,7 +212,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         /// Os cenários da equipe da casa.
         var deEquipeDaCasa: Bool { self == .equipeDaCasa || self == .equipeDaCasaOperador }
         /// Os cenários com a busca de profissionais ligada.
-        var deBusca: Bool { self == .buscaDeProfissionais || self == .buscaComTermosPendentes }
+        var deBusca: Bool { self == .buscaDeProfissionais || self == .buscaComTermosPendentes || self == .buscaComRecadoRecusado || self == .buscaComRecadoRecusadoNoSegundo }
         #if DEBUG
         /// Painel com um turno encerrado e presença verificada para o ciclo de ponta a ponta (#64).
         case cicloContratanteTurnoConcluido = "ciclo-contratante-turno-concluido"
@@ -1761,6 +1765,8 @@ public actor ApiClienteEmMemoria: ApiCliente {
             throw erro("sem_permissao", detalhes: "termos_pendentes")
         }
         if let existente = chamadasPorChave[recebido.chave] { return existente }
+        let recusaORecado = cenario == .buscaComRecadoRecusado || (cenario == .buscaComRecadoRecusadoNoSegundo && recebido.vagaID != nil)
+        if recusaORecado, recebido.recado?.contains("99999") == true { throw erro("campo_invalido", detalhes: "recado") }
         // Pelo `vaga_id`, as regras abaixo valem com a função, o horário e a região da vaga direta.
         let (pedido, vagaExistente) = try pedidoComAVagaDireta(recebido)
         guard let t = pedido.trabalho else { throw erro("campo_invalido", detalhes: "vaga_id") }
@@ -1782,7 +1788,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         guard !t.local.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !t.regiaoAdministrativa.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !t.responsavelLocal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              (pedido.recado?.count ?? 0) <= 300 else { throw erro("campo_invalido") }
+              (pedido.recado?.unicodeScalars.count ?? 0) <= 300 else { throw erro("campo_invalido") }
         let abertas = chamadasPorChave.values.filter { $0.estado == .aberta && $0.expiraEm > relogio.agora }
         guard !abertas.contains(where: { $0.profissionalID == perfil.id && $0.estabelecimentoID == t.estabelecimentoID }) else {
             throw erro("chamada_ja_aberta")
@@ -2634,6 +2640,25 @@ public actor ApiClienteEmMemoria: ApiCliente {
                 valorAcordado: t.valorAcordado, podeAvaliar: pode, contato: t.contato,
                 estado: estado, avaliacao: avaliacao, avaliacaoInformada: true, cancelamento: t.cancelamento,
                 avaliacaoLidaEm: Date()
+            )
+        }
+    }
+
+    public func turnosDaCasa(estabelecimentoID: UUID) async throws -> [Turno] {
+        try verificarFalhaGeral()
+        guard estabelecimentos.contains(where: { $0.id == estabelecimentoID }) else { throw erro("sem_permissao") }
+        let daCasa = Set(vagas.filter { $0.estabelecimento.id == estabelecimentoID }.map(\.id))
+        let agora = relogio.agora
+        return turnos.filter { daCasa.contains($0.vaga.id) }.map { turno in
+            let registro = checkins[turno.id]
+            return Turno(
+                id: turno.id, posicaoID: turno.posicaoID, vaga: turno.vaga, contraparte: profissionalDo(turno),
+                contatoVisivelAte: turno.contatoVisivelAte, aCaminhoEm: turno.aCaminhoEm,
+                checkin: turno.checkin ?? registro.map { Presenca(instante: $0.registradoEm, tipo: $0.tipo, distanciaMetros: $0.distanciaMetros) },
+                checkout: turno.checkout, verificacao: registro?.verificacao ?? turno.verificacao,
+                valorAcordado: turno.valorAcordado, podeAvaliar: false, contato: turno.contato,
+                estado: turno.vaga.periodo.fim <= agora && registro != nil ? .cumprida : .confirmada,
+                avaliacao: nil, avaliacaoInformada: true, cancelamento: nil, avaliacaoLidaEm: agora
             )
         }
     }

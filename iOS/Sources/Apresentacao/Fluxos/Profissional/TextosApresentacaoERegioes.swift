@@ -35,7 +35,6 @@ enum TextosApresentacaoERegioes {
     static let linkApresentacaoSubtitulo = String(localized: "Sobre mim, experiência, cursos e regiões atendidas", bundle: bundleApresentacao)
 
     // Erros
-    static let erroAntiContato = String(localized: "Tire telefone, e-mail, link ou Pix do texto. O Frila não troca contato entre as partes; depois do aceite, o turno mostra endereço e quem recebe.", bundle: bundleApresentacao)
     static let limiteSobreMimExcedido = String(localized: "O texto de Sobre mim não pode passar de 600 caracteres.", bundle: bundleApresentacao)
     static let limiteOndeTrabalheiExcedido = String(localized: "O texto de Onde já trabalhei não pode passar de 400 caracteres.", bundle: bundleApresentacao)
     static let limiteCursosAtingido = String(localized: "Você pode cadastrar no máximo 5 cursos.", bundle: bundleApresentacao)

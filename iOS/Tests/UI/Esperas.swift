@@ -17,6 +17,12 @@ func tocar(_ elemento: XCUIElement, timeout: TimeInterval = Espera.aparecer, fil
     elemento.tap()
 }
 
+/// Rola até o elemento ficar inteiro acima do botão preso embaixo: numa tela pequena ele pode "existir" atrás do rodapé, e o
+/// toque cairia no botão.
+func rolarAcimaDoRodape(_ elemento: XCUIElement, rodape: XCUIElement, em app: XCUIApplication) {
+    for _ in 0..<8 where !(elemento.isHittable && elemento.frame.maxY <= rodape.frame.minY) { app.swipeUp(velocity: .slow) }
+}
+
 /// Toca uma única vez em um botão quando um campo pode estar com o teclado aberto.
 ///
 /// Regra atual (M21): o toque no botão age já no 1º toque e fecha o teclado sem necessidade de segundo tap.
@@ -43,7 +49,8 @@ extension XCUIElement {
 func fecharTecladoPeloOk(_ app: XCUIApplication) -> Bool {
     let teclado = app.keyboards.firstMatch
     guard teclado.exists else { return true }
-    let ok = app.toolbars.buttons.matching(NSPredicate(format: "label ==[c] %@", "ok")).firstMatch
+    // O "Ok" da folha da denúncia tem outro rótulo ("Recolher teclado") e o identificador `recolher-teclado`.
+    let ok = app.toolbars.buttons.matching(NSPredicate(format: "label ==[c] %@ OR identifier == %@", "ok", "recolher-teclado")).firstMatch
     if ok.exists, ok.isHittable {
         ok.tap()
         let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
@@ -54,7 +61,12 @@ func fecharTecladoPeloOk(_ app: XCUIApplication) -> Bool {
     if app.toolbars.firstMatch.exists {
         let quadroDoTeclado = teclado.frame
         let origem = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-        for recuo in [41.0, 30.0, 52.0] where teclado.exists {
+        // Primeiro o meio da própria barra, que é onde o botão é desenhado; depois as alturas já usadas.
+        let barra = app.toolbars.firstMatch.frame
+        // Só vale se a barra estiver logo acima do teclado; outra barra da tela não é a do "Ok".
+        let recuoDaBarra = quadroDoTeclado.minY - barra.midY
+        let recuos = (20.0...100.0).contains(recuoDaBarra) ? [recuoDaBarra, 41.0, 30.0, 52.0] : [41.0, 30.0, 52.0]
+        for recuo in recuos where teclado.exists {
             origem.withOffset(CGVector(dx: quadroDoTeclado.maxX - 46, dy: quadroDoTeclado.minY - recuo)).tap()
             let sumiu = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: teclado)
             if XCTWaiter.wait(for: [sumiu], timeout: 2) == .completed { return true }
@@ -96,26 +108,20 @@ func concluirCelebracao(_ app: XCUIApplication, file: StaticString = #filePath, 
     tocar(app.buttons["celebracao-concluir"], file: file, line: line)
 }
 
-/// Escolhe o valor por turno pelos atalhos do estúdio (R$ 100, 120, 140, 160 e 200): a régua do SwiftUI
-/// não obedece ao `adjust(toNormalizedSliderPosition:)` do XCUITest, e os atalhos são o caminho que a
-/// origem oferece. O texto do valor vem do `pt_BR` (espaço inseparável depois de "R$").
-///
-/// Com o teclado do campo anterior aberto, o atalho existe mas fica coberto (na CI: "Failed to not
-/// hittable: Button 'R$ 160'"), e nenhum swipe o descobre. Por isso o teclado fecha primeiro e a
-/// rolagem é pelo quadro do atalho, sem laço cego nem toque repetido.
+/// Digita o valor por turno no campo do estúdio, como a casa: os números entram pelos centavos. Apaga o que
+/// houver antes e fecha o teclado numérico pelo "OK".
 func ajustarValorPorTurno(_ app: XCUIApplication, para valor: Int, file: StaticString = #filePath, line: UInt = #line) {
     fecharTeclado(app)
-    let atalho = app.buttons.matching(textoDeDinheiro(valor)).firstMatch
-    XCTAssertTrue(atalho.waitForExistence(timeout: Espera.aparecer), "o atalho R$ \(valor) deve existir", file: file, line: line)
-    trazerParaAJanela(atalho, em: app)
-    atalho.tap()
-    let mostrado = app.descendants(matching: .any).matching(textoDoPreco(valor)).firstMatch
-    XCTAssertTrue(mostrado.waitForExistence(timeout: Espera.aparecer), "o estúdio deveria mostrar R$ \(valor)", file: file, line: line)
-    // O preço é um elemento só, lido em bloco; a régua confirma que o valor mudou de fato.
-    let regua = app.sliders["valor-vaga-campo"]
-    if regua.exists {
-        XCTAssertEqual(regua.value as? String, "\(valor)", "a régua do estúdio deveria estar em \(valor)", file: file, line: line)
-    }
+    let campo = app.textFields["valor-vaga-campo"]
+    XCTAssertTrue(campo.waitForExistence(timeout: Espera.aparecer), "o campo do valor deve existir", file: file, line: line)
+    trazerParaAJanela(campo, em: app)
+    esperarEstabilizacaoDeFrame(campo, timeout: 3)
+    campo.tap()
+    XCTAssertTrue(esperarFocoDoTeclado(campo, timeout: 3), "o campo do valor deveria receber o teclado", file: file, line: line)
+    campo.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + "\(valor)00")
+    fecharTecladoPeloOk(app)
+    let comMilhar = valor.formatted(.number.locale(Locale(identifier: "pt_BR")))
+    XCTAssertEqual(valorMostrado(campo), "R$ \(comMilhar),00", file: file, line: line)
 }
 
 /// Fecha o teclado se ele estiver aberto: Return encerra a edição do campo de texto focado; se o
@@ -160,18 +166,6 @@ func trazerParaAJanela(_ elemento: XCUIElement, em app: XCUIApplication, tentati
             app.swipeUp(velocity: .slow)
         }
     }
-}
-
-/// "R$ 180" como o `pt_BR` escreve (com espaço inseparável) ou com espaço comum,
-/// além do rótulo fonético do VoiceOver ("180 reais por turno/hora") e do identificador do preset.
-func textoDeDinheiro(_ valor: Int) -> NSPredicate {
-    NSPredicate(
-        format: "label == %@ OR label == %@ OR label BEGINSWITH %@ OR identifier == %@",
-        "R$\u{00A0}\(valor)",
-        "R$ \(valor)",
-        "\(valor) reais",
-        "preset-valor-\(valor)"
-    )
 }
 
 /// O preço composto (`FrilaPriceTag`: moeda na marca, Prodigy Sans, leitura em bloco) chega ao XCUITest como um
@@ -252,6 +246,39 @@ func esperarEstabilizacaoDeFrame(_ elemento: XCUIElement, timeout: TimeInterval 
     let predicado = NSPredicate(format: "isHittable == true")
     let espera = XCTNSPredicateExpectation(predicate: predicado, object: elemento)
     _ = XCTWaiter.wait(for: [espera], timeout: timeout)
+}
+
+/// Toca num ponto do elemento que está mesmo à vista, entre a barra de cima e a de baixo (ou o `acimaDe`), rolando
+/// até lá. Com a letra máxima, `isHittable` aceita o que está coberto e o toque no centro cai fora do elemento.
+func tocarNoVisivel(_ elemento: XCUIElement, em app: XCUIApplication, acimaDe rodape: XCUIElement? = nil, dx: CGFloat = 0.5,
+                    tentativas: Int = 20, file: StaticString = #filePath, line: UInt = #line) {
+    let janela = app.windows.firstMatch.frame
+    let origem = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+    for _ in 0..<tentativas {
+        let topo = app.navigationBars.allElementsBoundByIndex.map { $0.frame.maxY }.filter { $0 < janela.midY }.max() ?? 60
+        var base = janela.maxY - 34
+        // Por baixo de uma folha a barra de abas segue na árvore: só conta a que dá para tocar.
+        let abas = app.tabBars.firstMatch
+        if abas.exists, abas.buttons.firstMatch.isHittable { base = min(base, abas.frame.minY) }
+        if let rodape, rodape.exists { base = min(base, rodape.frame.minY) }
+        let quadro = elemento.exists ? elemento.frame : nil
+        // 22 pt de folga de cada lado: metade do alvo de toque mínimo.
+        if let quadro, quadro.midY >= topo + 22, quadro.midY <= base - 22 {
+            origem.withOffset(CGVector(dx: quadro.minX + quadro.width * dx, dy: quadro.midY)).tap()
+            return
+        }
+        // Arrasto curto e lento pela margem: a rolagem rápida passa do elemento na letra máxima.
+        let sobe = quadro.map { $0.midY > (topo + base) / 2 } ?? true
+        let inicio = origem.withOffset(CGVector(dx: 8, dy: (topo + base) / 2))
+        inicio.press(forDuration: 0.05, thenDragTo: inicio.withOffset(CGVector(dx: 0, dy: sobe ? -150 : 150)),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+    XCTFail("o elemento não ficou à vista para o toque: \(elemento.exists ? "\(elemento.frame)" : "inexistente")", file: file, line: line)
+}
+
+/// O que o campo do valor mostra, com o espaço inseparável do formatador trocado por um comum.
+func valorMostrado(_ campo: XCUIElement) -> String {
+    ((campo.value as? String) ?? "").replacingOccurrences(of: "\u{00A0}", with: " ")
 }
 
 /// Rola pelo meio da tela até o elemento ficar tocável e acima de um rodapé ancorado (AX5).

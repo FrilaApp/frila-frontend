@@ -234,8 +234,8 @@ public struct ServicoOferecido: Codable, Hashable, Sendable {
         try exigir(duracaoTipicaH == nil || (unidade == .evento && duracaoTipicaH.map { (1...24).contains($0) } == true), "duracao_tipica_h")
         try exigir(atePessoas == nil || (unidade == .evento && atePessoas.map { (1...2000).contains($0) } == true), "ate_pessoas")
         try exigir(unidade == .porPessoa ? minimoPessoas.map { (1...2000).contains($0) } == true : minimoPessoas == nil, "minimo_pessoas")
-        try exigir(unidade == .pacote ? descricaoPacote.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 120 } == true : descricaoPacote == nil, "descricao_pacote")
-        try exigir((itensInclusos?.count ?? 0) <= 300, "inclui")
+        try exigir(unidade == .pacote ? descricaoPacote.map { !$0.aparadoParaEnvio.isEmpty && $0.tamanhoNoServidor <= 120 } == true : descricaoPacote == nil, "descricao_pacote")
+        try exigir((itensInclusos?.tamanhoNoServidor ?? 0) <= 300, "inclui")
         let ids = especialidadeIDs ?? []
         try exigir(ids.count <= 8 && Set(ids).count == ids.count, "especialidade_ids")
     }
@@ -1231,8 +1231,24 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     public init(causa: CausaDoCancelamento, falta: Bool, motivo: String?, canceladaEm: Date) {
         self.causa = causa
         self.falta = falta
-        self.motivo = motivo
+        self.motivo = Self.semDadoDeSaude(motivo)
         self.canceladaEm = canceladaEm
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let campos = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(causa: try campos.decode(CausaDoCancelamento.self, forKey: .causa),
+                  falta: try campos.decode(Bool.self, forKey: .falta),
+                  motivo: try campos.decodeIfPresent(String.self, forKey: .motivo),
+                  canceladaEm: try campos.decode(Date.self, forKey: .canceladaEm))
+    }
+
+    /// A casa não vê dado de saúde: o motivo antigo "Problema de saúde" vira "Imprevisto pessoal", sem o detalhe que
+    /// vinha depois dos dois-pontos. Vale para o que chega do servidor e para o painel guardado no aparelho.
+    private static func semDadoDeSaude(_ motivo: String?) -> String? {
+        let antigo = motivo?.trimmingCharacters(in: .whitespacesAndNewlines)
+            .range(of: "Problema de saúde", options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+        return antigo == nil ? motivo : "Imprevisto pessoal"
     }
 }
 

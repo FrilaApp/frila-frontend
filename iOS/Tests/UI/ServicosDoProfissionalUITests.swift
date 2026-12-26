@@ -12,7 +12,11 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Conta"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Conta"].tap()
         tocar(app.buttons["perfil-funcoes-horarios"], app)
-        tocar(app.buttons["editar-servicos"], app)
+        // Na letra máxima o cartão é alto e a rolagem rápida do `tocar` passa dele: gastava as tentativas e o toque,
+        // com a tela ainda deslizando, caía no "Salvar alterações" do perfil. Aqui o arrasto é lento e mede o rodapé.
+        let editar = app.buttons["editar-servicos"]
+        XCTAssertTrue(editar.waitForExistence(timeout: 10))
+        tocarNoVisivel(editar, em: app, acimaDe: app.buttons["botao-salvar-perfil"])
         XCTAssertTrue(app.buttons["salvar-servicos"].waitForExistence(timeout: 15))
         return app
     }
@@ -93,15 +97,32 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10))
     }
 
-    func testRecusaDeInclusosMantemTextoEIndicaCampo() {
-        let app = abrir("servicos-inclusos-recusados")
+    func testRecusaDeInclusosMantemTextoEIndicaCampo() { recusarInclusos(ax5: false) }
+    func testRecusaDeInclusosEmAX5LevaAoCampo() { recusarInclusos(ax5: true) }
+
+    private func recusarInclusos(ax5: Bool) {
+        let app = abrir("servicos-inclusos-recusados", ax5: ax5)
         let campo = app.descendants(matching: .any).matching(identifier: "inclui-servico").firstMatch
         tocar(campo, app)
         campo.typeText("Texto sintetico para recusa")
-        tocar(app.buttons["salvar-servicos"], app)
-        XCTAssertTrue(app.staticTexts["erro-servico-inclui"].waitForExistence(timeout: 10))
+        // O campo sai da vista antes de salvar: a recusa tem de levar a tela de volta a ele.
+        app.swipeUp(velocity: .fast)
+        app.swipeUp(velocity: .fast)
+        let salvar = app.buttons["salvar-servicos"]
+        tocar(salvar, app)
+        let frase = app.staticTexts["erro-servico-inclui"]
+        XCTAssertTrue(frase.waitForExistence(timeout: 10))
         XCTAssertFalse(app.descendants(matching: .any)["servicos-sucesso"].exists)
+        XCTAssertFalse(app.staticTexts["Não foi possível concluir esta ação. Tente novamente."].exists,
+                       "o rodapé não manda tentar de novo o mesmo texto")
         XCTAssertEqual(campo.value as? String, "Texto sintetico para recusa")
+        let barra = app.navigationBars.firstMatch.frame.maxY
+        let aVista = NSPredicate { _, _ in campo.frame.minY >= barra && campo.frame.maxY <= salvar.frame.minY }
+        wait(for: [expectation(for: aVista, evaluatedWith: nil)], timeout: 8)
+        XCTAssertLessThan(frase.frame.minY, salvar.frame.minY, "a frase começa à vista, junto do campo")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "servicos-recusa-\(ax5 ? "ax5" : "padrao")"; captura.lifetime = .keepAlways
+        add(captura)
     }
 
     func testEditorEmAX5MantemSalvarAcessivel() {

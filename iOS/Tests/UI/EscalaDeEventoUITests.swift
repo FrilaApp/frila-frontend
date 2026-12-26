@@ -101,6 +101,8 @@ final class EscalaDeEventoUITests: XCTestCase {
     /// (a marca é parte do valor para o leitor de tela), por isso a conferência é pelo começo do valor e não pela igualdade
     /// do `substituirTexto` compartilhado.
     private func digitarNoCampo(_ campo: XCUIElement, por texto: String, file: StaticString = #filePath, line: UInt = #line) {
+        // Com a letra máxima, o campo pode estar parado e coberto pelo rodapé: o toque cairia em "Publicar escala".
+        trazer(campo, em: XCUIApplication())
         var focado = false
         for _ in 0..<4 where !focado {
             esperarEstabilizacaoDeFrame(campo, timeout: 3)
@@ -127,7 +129,8 @@ final class EscalaDeEventoUITests: XCTestCase {
     /// "16000" -> "R$ 160,00", como o campo mostra (o espaço pode vir inseparável).
     private func textoDoValor(_ centavos: String) -> String {
         let n = Int(centavos) ?? 0
-        return String(format: "R$ %d,%02d", n / 100, n % 100)
+        let reais = (n / 100).formatted(.number.locale(Locale(identifier: "pt_BR")))
+        return "R$ \(reais),\(String(format: "%02d", n % 100))"
     }
 
     private func normalizado(_ texto: String?) -> String {
@@ -215,10 +218,13 @@ final class EscalaDeEventoUITests: XCTestCase {
 
         let mensagem = elemento("escala-mensagem", em: app)
         XCTAssertTrue(mensagem.waitForExistence(timeout: Espera.aparecer))
-        let janela = app.windows.firstMatch.frame
+        // Entre a barra e o botão de publicar, onde quer que fiquem no aparelho: no telefone sem ilha a barra acaba
+        // mais alto, e uma margem fixa reprovava o aviso inteiro à vista.
+        let publicar = app.buttons["escala-publicar"]
         let visivel = NSPredicate { _, _ in
+            guard mensagem.exists, let topo = app.navigationBars.allElementsBoundByIndex.map({ $0.frame.maxY }).max() else { return false }
             let quadro = mensagem.frame
-            return mensagem.exists && quadro.minY >= 100 && quadro.maxY <= janela.height - 100
+            return quadro.minY >= topo && quadro.maxY <= publicar.frame.minY
         }
         expectation(for: visivel, evaluatedWith: nil)
         waitForExpectations(timeout: 5)

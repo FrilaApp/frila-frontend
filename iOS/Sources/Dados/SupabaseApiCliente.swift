@@ -521,6 +521,10 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     }
 
     public func meusEstabelecimentos() async throws -> [EstabelecimentoDaConta] {
+        try await meusEstabelecimentosConferidos().itens
+    }
+
+    public func meusEstabelecimentosConferidos() async throws -> ListaConferida<EstabelecimentoDaConta> {
         try await lista("meus_estabelecimentos") { (item: ContratoAPI.EstabelecimentoDaContaDTO) in item.dominio() }
     }
 
@@ -837,7 +841,21 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     // MARK: Turno
 
     public func meusTurnos() async throws -> [Turno] {
+        try await meusTurnosConferidos().itens
+    }
+
+    public func meusTurnosConferidos() async throws -> ListaConferida<Turno> {
         try await lista("meus_turnos") { (item: ContratoAPI.TurnoDTO) in try item.dominio() }
+    }
+
+    public func turnosDaCasa(estabelecimentoID: UUID) async throws -> [Turno] {
+        try await turnosDaCasaConferidos(estabelecimentoID: estabelecimentoID).itens
+    }
+
+    public func turnosDaCasaConferidos(estabelecimentoID: UUID) async throws -> ListaConferida<Turno> {
+        try await lista("meus_turnos", params: ContratoAPI.ID("estabelecimento_id", estabelecimentoID)) {
+            (item: ContratoAPI.TurnoDTO) in try item.dominio()
+        }
     }
 
     public func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho {
@@ -1264,13 +1282,22 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
     /// Lista do contrato em que um item com valor que este app não conhece (enum novo, campo fora
     /// do formato ou do domínio) sai da lista em vez de derrubar a resposta inteira. A resposta que
     /// não é uma lista continua falhando por inteiro: `respostaInvalida`.
-    private func lista<Item: Decodable, Dominio>(
+    private func lista<Item: Decodable, Dominio: Sendable>(
         _ nome: String, params: some Encodable = SemParametros(), converter: (Item) throws -> Dominio
     ) async throws -> [Dominio] {
+        let conferida: ListaConferida<Dominio> = try await lista(nome, params: params, converter: converter)
+        return conferida.itens
+    }
+
+    /// A mesma leitura, dizendo quantos itens ficaram de fora. Chama-se `lista` também: é por esse nome, com a RPC escrita
+    /// no primeiro argumento, que o conferidor de contrato da CI sabe que o app a usa.
+    private func lista<Item: Decodable, Dominio: Sendable>(
+        _ nome: String, params: some Encodable = SemParametros(), converter: (Item) throws -> Dominio
+    ) async throws -> ListaConferida<Dominio> {
         let resposta: [ItemTolerante<Item>] = try await rpc(nome, params: params)
         let (itens, descartados) = resposta.validos(converter)
         Self.registrarDescartados(descartados, rpc: nome)
-        return itens
+        return ListaConferida(itens, descartados: descartados)
     }
 
     private static func registrarDescartados(_ quantidade: Int, rpc: String) {
@@ -1298,6 +1325,12 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
         .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
     ]
 
+    /// Falhas em que a conexão nem chegou a existir: nenhum byte do pedido saiu.
+    static let codigosDeRedeSemEnvio: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed,
+        .internationalRoamingOff,
+    ]
+
     private func mapear(_ error: Error) -> ErroDaApi {
         if let erro = error as? ErroDaApi { return erro }
         if let auth = error as? AuthError { return Self.mapear(auth) }
@@ -1316,7 +1349,7 @@ public final class SupabaseApiCliente: ApiCliente, ObservadorDeSessao, @unchecke
             return ErroDaApi(codigo: .respostaInvalida)
         }
         if let urlError = error as? URLError, Self.codigosDeRedeIndisponivel.contains(urlError.code) {
-            return ErroDaApi(codigo: .semRede)
+            return ErroDaApi(codigo: .semRede, nadaFoiEnviado: Self.codigosDeRedeSemEnvio.contains(urlError.code))
         }
         return ErroDaApi(codigo: .desconhecido, codigoOriginal: String(reflecting: type(of: error)))
     }

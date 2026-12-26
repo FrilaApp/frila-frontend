@@ -226,7 +226,7 @@ public struct TelaChamadaDireta: View {
                     .lineLimit(3...6)
                     .focused($campoEmFoco, equals: .recado)
                     .caixaDoCampoFrila(emFoco: campoEmFoco == .recado)
-                if viewModel.recado.count > 300 {
+                if viewModel.recado.tamanhoNoServidor > 300 {
                     Text(verbatim: TextosChamadaDireta.recadoLongo)
                         .font(FrilaTipo.apoio)
                         .foregroundStyle(FrilaCor.texto)

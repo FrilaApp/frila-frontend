@@ -48,7 +48,8 @@ struct ServicosDoProfissionalTests {
             (.init(funcaoID: funcaoID, unidade: .evento, valorCentavos: 1000, atePessoas: 0), "ate_pessoas"),
             (.init(funcaoID: funcaoID, unidade: .pacote, valorCentavos: 1000), "descricao_pacote"),
             (.init(funcaoID: funcaoID, unidade: .porPessoa, valorCentavos: 1000), "minimo_pessoas"),
-            (.init(funcaoID: funcaoID, unidade: .aCombinar, itensInclusos: String(repeating: "a", count: 301)), "inclui")
+            (.init(funcaoID: funcaoID, unidade: .aCombinar, itensInclusos: String(repeating: "a", count: 301)), "inclui"),
+            (.init(funcaoID: funcaoID, unidade: .aCombinar, itensInclusos: String(repeating: "a", count: 299) + "🇧🇷"), "inclui")
         ]
         for (servico, campo) in invalidos {
             #expect(throws: ErroDaApi(codigo: .campoInvalido, detalhes: campo)) { try servico.validar() }
@@ -128,5 +129,36 @@ struct ServicosDoProfissionalTests {
         #expect(vm.rascunhos == antes)
         #expect(vm.erro?.codigo == (cenario == .servicosSemRede ? .semRede : .campoInvalido))
         #expect(vm.erro?.detalhes == (cenario == .servicosSemRede ? nil : "inclui"))
+        #expect(vm.textoRecusado == (cenario == .servicosInclusosRecusados), "só a recusa do servidor troca a frase")
+        #expect(vm.rascunhosRecusados == (cenario == .servicosInclusosRecusados ? [vm.rascunhos[0].id] : []))
+    }
+
+    @Test("Com dois serviços ligados, a recusa fica só no que tem texto naquele campo; salvar de novo recomeça")
+    func recusaSoNoServicoComTexto() async throws {
+        let api = ApiClienteEmMemoria(cenario: .servicosInclusosRecusados)
+        let funcoes = try await api.funcoes()
+        _ = try await api.atualizarPerfilProfissional(AlteracaoPerfilProfissional(funcoes: funcoes.prefix(2).map(\.id)))
+        let vm = ServicosDoProfissionalViewModel(api: api)
+        await vm.carregar()
+        try #require(vm.rascunhos.count == 2)
+        vm.rascunhos[1].habilitado = true
+        vm.rascunhos[1].dados.itensInclusos = "Texto sintético para recusa"
+
+        await vm.salvar()
+
+        #expect(vm.rascunhosRecusados == [vm.rascunhos[1].id])
+        #expect(vm.recusasDeTexto == 1)
+        await vm.salvar()
+        #expect(vm.recusasDeTexto == 2, "a tela volta ao campo a cada recusa")
+    }
+
+    @Test("O tamanho conferido no aparelho não é tratado como texto recusado")
+    func tamanhoNaoERecusa() async throws {
+        let vm = ServicosDoProfissionalViewModel(api: ApiClienteEmMemoria())
+        await vm.carregar()
+        vm.rascunhos[0].dados.itensInclusos = String(repeating: "a", count: 301)
+        await vm.salvar()
+        #expect(vm.erro?.detalhes == "inclui")
+        #expect(!vm.textoRecusado)
     }
 }

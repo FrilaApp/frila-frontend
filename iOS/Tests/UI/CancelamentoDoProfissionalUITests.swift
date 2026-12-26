@@ -6,9 +6,9 @@ import XCTest
 final class CancelamentoDoProfissionalUITests: XCTestCase {
     private let turnoID = "23000000-0000-0000-0000-000000000001"
 
-    private func abrirTurno(cenario: String) -> XCUIApplication {
+    private func abrirTurno(cenario: String, extras: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-FRILA_SCENARIO", cenario, "-FRILA_CACHE_VAZIO_UI_TEST"]
+        app.launchArguments = ["-FRILA_SCENARIO", cenario, "-FRILA_CACHE_VAZIO_UI_TEST"] + extras
         AjudanteDeLancamentoUITests.preparar(app)
         app.launch()
         XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: Espera.aparecer))
@@ -50,7 +50,7 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
         XCTAssertFalse(confirmar.isEnabled)
         XCTAssertTrue(app.staticTexts["motivo-obrigatorio"].exists)
 
-        tocar(app.buttons["motivo-saude"])
+        tocar(app.buttons["motivo-imprevistoPessoal"])
         esperarHabilitado(confirmar, true)
         XCTAssertTrue(confirmar.isEnabled)
         tocar(confirmar)
@@ -81,7 +81,7 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
 
     func testAMaisDe24HorasAvisaQueNaoAfetaATaxa() {
         let app = abrirTurno(cenario: "turno-confirmado-longe")
-        let folha = abrirFolha(app)
+        _ = abrirFolha(app)
 
         let aviso = app.descendants(matching: .any)["aviso-do-cancelamento"].firstMatch
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
@@ -89,15 +89,29 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(aviso.label.contains("não afeta sua taxa de comparecimento"), aviso.label)
         XCTAssertFalse(aviso.label.contains("conta como falta"), aviso.label)
 
-        // "Outro motivo" exige o campo livre.
+        // Antes de escolher, a pessoa vê que a casa vê o motivo: sem rolar, inteiro e antes da lista.
         let confirmar = app.buttons["confirmar-cancelamento"]
-        tocar(app.buttons["motivo-outro"])
+        let quemVe = app.staticTexts["aviso-a-casa-ve-o-motivo"]
+        XCTAssertTrue(quemVe.waitForExistence(timeout: Espera.aparecer))
+        salvarCaptura(app.screenshot(), nome: "desistir-a-casa-ve")
+        XCTAssertTrue(quemVe.isHittable)
+        XCTAssertLessThanOrEqual(quemVe.frame.maxY, confirmar.frame.minY, "o aviso abre inteiro à vista")
+        XCTAssertLessThanOrEqual(quemVe.frame.maxY, app.buttons["motivo-imprevistoPessoal"].frame.minY, "o aviso vem antes da lista")
+
+        // "Outro motivo" exige o campo livre.
+        tocarRolando(app.buttons["motivo-outro"], em: app)
         esperarHabilitado(confirmar, false)
         XCTAssertFalse(confirmar.isEnabled)
         let detalhes = app.descendants(matching: .any)["detalhes-do-cancelamento"].firstMatch
         XCTAssertTrue(detalhes.waitForExistence(timeout: Espera.aparecer))
         // O campo fica abaixo da dobra da folha: rola até ele antes de tocar.
-        folha.swipeUp()
+        rolar(ate: detalhes, em: app)
+        let semSaude = app.staticTexts["Não escreva dados de saúde."]
+        XCTAssertTrue(semSaude.waitForExistence(timeout: Espera.aparecer) && semSaude.isHittable, "o pedido está à vista com o campo")
+        XCTAssertLessThanOrEqual(semSaude.frame.maxY, detalhes.frame.minY)
+        XCTAssertLessThanOrEqual(semSaude.frame.maxY, confirmar.frame.minY, "e acima do rodapé, que o esconderia: \(semSaude.frame)")
+        XCTAssertFalse(app.staticTexts["Problema de saúde"].exists)
+        salvarCaptura(app.screenshot(), nome: "desistir-campo")
         tocar(detalhes)
         detalhes.typeText("Viagem marcada de última hora")
         esperarHabilitado(confirmar, true)
@@ -110,12 +124,14 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["falta-do-cancelamento"].label, "Este cancelamento não contou como falta.")
         tocar(app.buttons["fechar-cancelamento"])
         XCTAssertEqual(app.staticTexts["estado-do-turno"].label, "Turno cancelado")
+        // O caminho que o aviso cita segue na tela depois de desistir.
+        XCTAssertTrue(app.buttons["denunciar"].waitForExistence(timeout: Espera.aparecer))
     }
 
     func testVoltarFechaAFolhaSemCancelar() {
         let app = abrirTurno(cenario: "turno-confirmado-longe")
         _ = abrirFolha(app)
-        tocar(app.buttons["motivo-saude"])
+        tocar(app.buttons["motivo-imprevistoPessoal"])
         tocar(app.buttons["voltar-do-cancelamento"])
         XCTAssertTrue(app.buttons["cancelar-turno"].waitForExistence(timeout: Espera.aparecer))
         XCTAssertEqual(app.staticTexts["estado-do-turno"].label, "Turno confirmado")
@@ -142,12 +158,12 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
 
     func testCancelamentoComOutroMotivoNoSEMantemConfirmarHittableERecolheTeclado() {
         let app = abrirTurno(cenario: "turno-confirmado-longe")
-        let folha = abrirFolha(app)
+        _ = abrirFolha(app)
 
-        tocar(app.buttons["motivo-outro"])
+        tocarRolando(app.buttons["motivo-outro"], em: app)
         let detalhes = app.descendants(matching: .any)["detalhes-do-cancelamento"].firstMatch
         XCTAssertTrue(detalhes.waitForExistence(timeout: Espera.aparecer))
-        folha.swipeUp()
+        rolar(ate: detalhes, em: app)
         tocar(detalhes)
         detalhes.typeText("Imprevisto urgente")
 
@@ -199,6 +215,45 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
 
         let confirmar = app.buttons["confirmar-cancelamento"]
         XCTAssertTrue(confirmar.waitForExistence(timeout: Espera.aparecer))
+    }
+
+    /// Com a letra máxima, o aviso de quem vê o motivo cabe inteiro na área de leitura e os botões seguem ao alcance.
+    func testAvisoDeQuemVeOMotivoEmAX5() {
+        let app = abrirTurno(cenario: "turno-confirmado-longe",
+                             extras: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        _ = abrirFolha(app)
+        let aviso = app.staticTexts["aviso-a-casa-ve-o-motivo"]
+        XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer))
+        conferirLeitura(aviso, em: app, nome: "desistir-ax5")
+        // O motivo que o aviso cita está na lista com esse nome.
+        let imprevisto = app.buttons["motivo-imprevistoPessoal"]
+        for _ in 0..<12 where !imprevisto.isHittable { app.swipeUp() }
+        XCTAssertTrue(imprevisto.label.contains("Imprevisto pessoal"), imprevisto.label)
+        imprevisto.tap()
+        salvarCaptura(app.screenshot(), nome: "desistir-ax5-motivo")
+        let detalhes = app.descendants(matching: .any)["detalhes-do-cancelamento"].firstMatch
+        for _ in 0..<8 where !detalhes.isHittable { app.swipeUp() }
+        XCTAssertTrue(detalhes.isHittable, "o campo segue ao alcance")
+        XCTAssertTrue(app.staticTexts["Não escreva dados de saúde."].exists)
+        salvarCaptura(app.screenshot(), nome: "desistir-ax5-campo")
+        let confirmar = app.buttons["confirmar-cancelamento"]
+        for _ in 0..<8 where !confirmar.isHittable { app.swipeUp() }
+        XCTAssertTrue(confirmar.isHittable, "Confirmar segue ao alcance")
+        XCTAssertGreaterThanOrEqual(confirmar.frame.minX, 0)
+        XCTAssertLessThanOrEqual(confirmar.frame.maxX, app.windows.firstMatch.frame.maxX)
+    }
+
+    /// Num iPhone SE, o fim da lista e o campo ficam atrás dos botões presos embaixo: rola até o elemento ficar livre.
+    private func rolar(ate elemento: XCUIElement, em app: XCUIApplication) {
+        let rodape = app.buttons["confirmar-cancelamento"]
+        func livre() -> Bool { elemento.isHittable && (!rodape.exists || elemento.frame.maxY <= rodape.frame.minY) }
+        for _ in 0..<8 where !livre() { app.swipeUp(velocity: .slow) }
+    }
+
+    private func tocarRolando(_ elemento: XCUIElement, em app: XCUIApplication) {
+        XCTAssertTrue(elemento.waitForExistence(timeout: Espera.aparecer))
+        rolar(ate: elemento, em: app)
+        tocar(elemento)
     }
 
     private func salvarCaptura(_ screenshot: XCUIScreenshot, nome: String) {

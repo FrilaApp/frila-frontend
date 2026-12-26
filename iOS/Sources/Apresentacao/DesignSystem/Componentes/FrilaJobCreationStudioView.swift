@@ -41,7 +41,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
     public var duration: String
     public var location: String
     public var rateHourly: Int
-    public var totalBudget: Int
+    public var totalBudgetCents: Int
     public var title: String
     public var scopeDescription: String
     public var imageUrl: String
@@ -54,7 +54,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
     public var endTime: String
     public var address: String
     public var addressNote: String
-    public var payPerPosition: Int
+    public var payPerPositionCents: Int
     public var positionsCount: Int
     public var positionsOpen: Int
     public var mealIncluded: Bool
@@ -78,7 +78,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         duration: String = "1 Mês",
         location: String = "Presencial (São Paulo, SP)",
         rateHourly: Int = 35,
-        totalBudget: Int = 5600,
+        totalBudgetCents: Int = 560_000,
         title: String = "",
         scopeDescription: String = "",
         imageUrl: String = "https://images.unsplash.com/photo-1554118811-1e0d58224f24",
@@ -89,7 +89,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         endTime: String = "02:00",
         address: String = "CLN 408, Bloco B, Asa Norte",
         addressNote: String = "Vem do cadastro do estabelecimento; dá para trocar.",
-        payPerPosition: Int = 140,
+        payPerPositionCents: Int = 14_000,
         positionsCount: Int = 2,
         positionsOpen: Int = 1,
         mealIncluded: Bool = true,
@@ -112,7 +112,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         self.duration = duration
         self.location = location
         self.rateHourly = rateHourly
-        self.totalBudget = totalBudget
+        self.totalBudgetCents = totalBudgetCents
         self.title = title
         self.scopeDescription = scopeDescription
         self.imageUrl = imageUrl
@@ -123,7 +123,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         self.endTime = endTime
         self.address = address
         self.addressNote = addressNote
-        self.payPerPosition = payPerPosition
+        self.payPerPositionCents = payPerPositionCents
         self.positionsCount = positionsCount
         self.positionsOpen = positionsOpen
         self.mealIncluded = mealIncluded
@@ -165,7 +165,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
         } else {
             finalHours = duration
         }
-        let finalBudget = totalBudget > 0 ? totalBudget : (payPerPosition * max(1, positionsCount))
+        let finalBudget = totalBudgetCents > 0 ? totalBudgetCents : Self.total(payPerPositionCents, por: max(1, positionsCount))
 
         let finalScope: String
         if !trimmedCraft.isEmpty && !protocolType.isEmpty {
@@ -199,7 +199,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
             duration: duration,
             seniority: seniority,
             rateHourly: rateHourly,
-            totalBudget: finalBudget,
+            totalBudgetCents: finalBudget,
             escrowVerified: true,
             tags: finalTags,
             imageUrl: imageUrl,
@@ -210,7 +210,7 @@ public struct FrilaJobCreationDraft: Identifiable, Hashable, Sendable {
             endTime: endTime,
             address: finalAddress,
             distanceText: distanceText,
-            payPerPosition: payPerPosition,
+            payPerPositionCents: payPerPositionCents,
             positionsTotal: positionsCount,
             positionsOpen: positionsOpen,
             mealIncluded: mealIncluded,
@@ -277,6 +277,7 @@ struct FrilaStudioHostHooks {
 public struct FrilaJobCreationStudioView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var voltaAoValor = FrilaVoltaAoValor()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public let isDark: Bool
@@ -681,6 +682,21 @@ public struct FrilaJobCreationStudioView: View {
                 )
             )
             .sensoryFeedback(.selection, trigger: activeSection)
+            #if os(iOS)
+            // Ao sair o teclado do valor, o sistema às vezes desce a rolagem pela altura dele, e o "+" das vagas vai
+            // para trás do rodapé, onde o toque cai em "Publicar vaga". A pessoa fica na página do valor, onde estava
+            // lendo. Só pelo "OK": quem fecha arrastando já está rolando.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                if voltaAoValor.tecladoSaiu() { scrollProxy.scrollTo(FrilaJobFormSection.valor, anchor: .top) }
+            }
+            // Os campos de uma linha são UITextField; os de várias, UITextView.
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in
+                voltaAoValor.comecouAEditar()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { _ in
+                voltaAoValor.comecouAEditar()
+            }
+            #endif
             .frilaFieldReveal(
                 scrollProxy: scrollProxy,
                 keyboardObserver: keyboardObserver,
@@ -739,7 +755,7 @@ public struct FrilaJobCreationStudioView: View {
                 switch section {
                 case .vaga: FrilaJobFormVagaSection(draft: $draft, isDark: isDark, groupStyle: pickerGroupStyle, showsMissing: showsMissingFields)
                 case .turno: FrilaJobFormTurnoSection(draft: $draft, editingShift: $editingShift, isDark: isDark, navigationStyle: shiftNavigationStyle, showsMissing: showsMissingFields)
-                case .valor: FrilaJobFormValorSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields)
+                case .valor: FrilaJobFormValorSection(draft: $draft, isDark: isDark, showsMissing: showsMissingFields, aoConfirmarValor: { voltaAoValor.confirmouOValor() })
                 }
             }
             // Enxerto: com publicação pendente na fila, os campos ficam travados até ela concluir
@@ -769,11 +785,24 @@ public struct FrilaJobCreationStudioView: View {
                 }
             )
 
-            FrilaJobFormHeaderQuestion(
-                section: FrilaJobFormSection(rawValue: activeSection - 1) ?? .vaga,
-                draft: draft,
-                isDark: isDark
-            )
+            // Na letra de acessibilidade a pergunta e o apoio tomam meia tela pequena: com o teclado aberto eles saem, para o
+            // campo e o aviso dele caberem acima do teclado. As barras de etapa ficam.
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    FrilaJobFormHeaderQuestion(
+                        section: FrilaJobFormSection(rawValue: activeSection - 1) ?? .vaga,
+                        draft: draft,
+                        isDark: isDark
+                    )
+                    .frilaCollapseOnKeyboard()
+                } else {
+                    FrilaJobFormHeaderQuestion(
+                        section: FrilaJobFormSection(rawValue: activeSection - 1) ?? .vaga,
+                        draft: draft,
+                        isDark: isDark
+                    )
+                }
+            }
             .padding(.bottom, FrilaGeometry.space12)
         }
         .padding(.horizontal, FrilaGeometry.space20)
@@ -909,7 +938,7 @@ public struct FrilaJobCelebrationSheet: View {
                         timeAgo: "agora",
                         // Enxerto: sem "começa em menos de 2 h" nem a distância fixa de 3,2 km da origem; só dados da vaga.
                         title: "\(item.role.isEmpty ? item.title : item.role), \(item.shiftDate), \(item.shiftHours)",
-                        subtitle: "\(item.client), \(item.location), \(FrilaMoney.total(item.payPerPosition))",
+                        subtitle: "\(item.client), \(item.location), \(FrilaMoney.total(cents: item.payPerPositionCents))",
                         isDark: isDark,
                         forceLockScreenTheme: false,
                         // Enxerto: a origem passava ação vazia; o toque faz o mesmo que "Ver Detalhes da Vaga"
@@ -933,7 +962,7 @@ public struct FrilaJobCelebrationSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     FrilaLinhaDeDado(icone: "banknote") {
-                        Text(verbatim: "\(FrilaMoney.total(item.payPerPosition)) \(item.paymentUnitLabel)")
+                        Text(verbatim: "\(FrilaMoney.total(cents: item.payPerPositionCents)) \(item.paymentUnitLabel)")
                             .font(FrilaTipo.rotuloSecundario)
                     }
                     FrilaLinhaDeDado(icone: "calendar") { Text(verbatim: item.shiftDate) }

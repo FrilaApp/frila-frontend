@@ -39,8 +39,17 @@ struct FrilaAnchorRecord: Sendable {
 
 struct FrilaActiveKeyboardRecord: Sendable {
     var fieldID: String
-    var fieldFrame: CGRect
+    /// Fica numa caixa para que gravar nele não conte, por si, como mudança do coordenador: quem decide o que avisa é
+    /// `updateActiveKeyboardFrame`.
+    let quadro: FrilaQuadroDoCampo
     var onDismiss: @MainActor @Sendable () -> Void
+}
+
+/// Onde o campo em foco está agora. Quem precisa da posição (o toque fora) a lê na hora do toque.
+@MainActor
+final class FrilaQuadroDoCampo {
+    var valor: CGRect
+    init(_ valor: CGRect) { self.valor = valor }
 }
 
 @Observable
@@ -152,7 +161,7 @@ final class FrilaOutsideTapCoordinator {
     }
 
     var activeKeyboardFrame: CGRect? {
-        activeKeyboard?.fieldFrame
+        activeKeyboard?.quadro.valor
     }
 
     public private(set) var currentVisibleWindow: FrilaVisibleWindow? = nil
@@ -273,14 +282,26 @@ final class FrilaOutsideTapCoordinator {
         keyboardGeneration &+= 1
         self.activeKeyboard = FrilaActiveKeyboardRecord(
             fieldID: fieldID,
-            fieldFrame: fieldFrame,
+            quadro: FrilaQuadroDoCampo(fieldFrame),
             onDismiss: onDismiss
         )
     }
 
     func updateActiveKeyboardFrame(fieldID: String, frame: CGRect) {
-        guard activeKeyboard?.fieldID == fieldID else { return }
-        self.activeKeyboard?.fieldFrame = frame
+        guard let ativo = activeKeyboard, ativo.fieldID == fieldID else { return }
+        let antes = ativo.quadro.valor.size
+        ativo.quadro.valor = frame
+        // Só o tamanho avisa. Campo que cresce ou encolhe é alguém escrevendo, e o redesenho que o aviso provoca é o que
+        // faz o iOS manter o cursor acima do teclado. Só o lugar muda quando a pessoa rola, e aí o mesmo redesenho puxava a
+        // tela de volta até o cursor, escondendo o que vem abaixo dele.
+        if abs(antes.height - frame.height) >= 0.5 || abs(antes.width - frame.width) >= 0.5 { activeKeyboard = ativo }
+    }
+
+    /// A pessoa escreveu no campo em foco. Avisa mesmo sem ele mudar de tamanho: na altura máxima o campo rola por dentro, e
+    /// sem o aviso o iOS 26 não traz o cursor de volta para quem rolou a tela e voltou a escrever.
+    func campoEmFocoRecebeuTexto(fieldID: String) {
+        guard let ativo = activeKeyboard, ativo.fieldID == fieldID else { return }
+        activeKeyboard = ativo
     }
 
     func registerKeyboardPassThrough(id: String, frame: CGRect) {
@@ -372,7 +393,7 @@ final class FrilaOutsideTapCoordinator {
         // Qualquer outro toque no escopo (inclusive dentro de roleta aberta) é outsideCandidate
         // para fechar APENAS o teclado, consumindo o toque para que alvos abaixo não ajam.
         if hasKeyboard {
-            if let kb = activeKeyboard, !kb.fieldFrame.isEmpty, kb.fieldFrame.contains(point) {
+            if let kb = activeKeyboard, !kb.quadro.valor.isEmpty, kb.quadro.valor.contains(point) {
                 return .protectedInside
             }
             if keyboardPassThroughFrames.values.contains(where: { !$0.isEmpty && $0.contains(point) }) {

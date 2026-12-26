@@ -68,11 +68,11 @@ final class AcessibilidadeDoContratanteUITests: XCTestCase {
         XCTAssertNotEqual(pickerFuncao.label.lowercased(), "função", pickerFuncao.label)
         XCTAssertTrue(app.buttons["Escolher função"].exists, "o cabeçalho do campo diz o que se escolhe")
 
-        // 2.4 Régua de valor: tocável
-        let regua = app.sliders["valor-vaga-campo"]
-        XCTAssertTrue(regua.waitForExistence(timeout: Espera.aparecer))
-        trazerParaATela(regua, em: app)
-        XCTAssertTrue(regua.isHittable, "Régua de valor deve ser tocável")
+        // 2.4 Campo do valor: tocável
+        let campoDoValor = app.textFields["valor-vaga-campo"]
+        XCTAssertTrue(campoDoValor.waitForExistence(timeout: Espera.aparecer))
+        trazerParaATela(campoDoValor, em: app)
+        XCTAssertTrue(campoDoValor.isHittable, "O campo do valor deve ser tocável")
 
         // 2.5 Botões do contador de vagas: alvo >= 44 pt (hitbox mínimo da origem)
         let mais = app.buttons["posicoes-vaga-mais"]
@@ -132,7 +132,7 @@ final class AcessibilidadeDoContratanteUITests: XCTestCase {
         XCTAssertFalse(app.images["icone-checkmark-nao"].exists)
 
         // 1.1 e 1.2 Campos contidos na tela
-        let campoValor = app.sliders["valor-vaga-campo"]
+        let campoValor = app.textFields["valor-vaga-campo"]
         if campoValor.exists {
             trazerParaATela(campoValor, em: app)
             XCTAssertLessThanOrEqual(campoValor.frame.maxX, larguraTela)

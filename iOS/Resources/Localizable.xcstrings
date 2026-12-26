@@ -1,6 +1,248 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Este texto não pode ser publicado. Se tiver telefone, e-mail, link ou Pix, tire e tente de novo. Se você acha que é um engano, escreva para suporte@frilabr.com, e uma pessoa da equipe confere.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este texto não pode ser publicado. Se tiver telefone, e-mail, link ou Pix, tire e tente de novo. Se você acha que é um engano, escreva para suporte@frilabr.com, e uma pessoa da equipe confere."
+          }
+        }
+      }
+    },
+    "Este texto não pode ser enviado. Se tiver telefone, e-mail, link ou Pix, tire e tente de novo. Se você acha que é um engano, escreva para suporte@frilabr.com, e uma pessoa da equipe confere.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este texto não pode ser enviado. Se tiver telefone, e-mail, link ou Pix, tire e tente de novo. Se você acha que é um engano, escreva para suporte@frilabr.com, e uma pessoa da equipe confere."
+          }
+        }
+      }
+    },
+    "Você tem um turno confirmado com esta casa: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você tem um turno confirmado com esta casa: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio."
+          }
+        }
+      }
+    },
+    "O seu turno com esta casa já está em andamento: %@. Ele continua normalmente, mesmo com o bloqueio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O seu turno com esta casa já está em andamento: %@. Ele continua normalmente, mesmo com o bloqueio."
+          }
+        }
+      }
+    },
+    "Este profissional tem um turno confirmado na casa %@: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este profissional tem um turno confirmado na casa %@: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio."
+          }
+        }
+      }
+    },
+    "O turno deste profissional na casa %@ já está em andamento: %@. Ele continua normalmente, mesmo com o bloqueio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O turno deste profissional na casa %@ já está em andamento: %@. Ele continua normalmente, mesmo com o bloqueio."
+          }
+        }
+      }
+    },
+    "Outros turnos confirmados depois desses: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outros turnos confirmados depois desses: %lld."
+          }
+        }
+      }
+    },
+    "Se você não quer fazer um turno que ainda não começou, toque em \"Cancelar turno\", aqui ou na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se você não quer fazer um turno que ainda não começou, toque em \"Cancelar turno\", aqui ou na tela do turno, antes ou depois de bloquear. Com menos de 24 horas do início, conta como falta. Se for por assédio, ameaça, discriminação ou risco, peça a revisão da falta em suporte@frilabr.com."
+          }
+        }
+      }
+    },
+    "Se não quer um turno que ainda não começou, toque em \"Cancelar posição\", aqui ou na tela do turno, antes ou depois de bloquear. Isso cancela só o turno deste profissional. Os outros confirmados da vaga não mudam.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se não quer um turno que ainda não começou, toque em \"Cancelar posição\", aqui ou na tela do turno, antes ou depois de bloquear. Isso cancela só o turno deste profissional. Os outros confirmados da vaga não mudam."
+          }
+        }
+      }
+    },
+    "Se houver turno confirmado com esta casa, ele continua valendo. Veja nos seus turnos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houver turno confirmado com esta casa, ele continua valendo. Veja nos seus turnos."
+          }
+        }
+      }
+    },
+    "Se houver turno confirmado com esta pessoa, ele continua valendo. Veja nos seus turnos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se houver turno confirmado com esta pessoa, ele continua valendo. Veja nos seus turnos."
+          }
+        }
+      }
+    },
+    "Se você bloqueou um estabelecimento, outros em que as mesmas pessoas estejam também podem aparecer aqui. Desbloquear um pode desbloquear os outros.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se você bloqueou um estabelecimento, outros em que as mesmas pessoas estejam também podem aparecer aqui. Desbloquear um pode desbloquear os outros."
+          }
+        }
+      }
+    },
+    "Ao desbloquear %@, vocês podem voltar a se cruzar em vagas, buscas, candidaturas e chamadas. Outros estabelecimentos em que as mesmas pessoas estejam também podem ser desbloqueados. Se você bloqueou por segurança e tem dúvida, mantenha o bloqueio.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ao desbloquear %@, vocês podem voltar a se cruzar em vagas, buscas, candidaturas e chamadas. Outros estabelecimentos em que as mesmas pessoas estejam também podem ser desbloqueados. Se você bloqueou por segurança e tem dúvida, mantenha o bloqueio."
+          }
+        }
+      }
+    },
+    "Manter bloqueio": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manter bloqueio"
+          }
+        }
+      }
+    },
+    "%@ foi desbloqueado. Confira a lista: outros estabelecimentos podem ter sido desbloqueados junto.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ foi desbloqueado. Confira a lista: outros estabelecimentos podem ter sido desbloqueados junto."
+          }
+        }
+      }
+    },
+    "Bloquear %@ de novo": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloquear %@ de novo"
+          }
+        }
+      }
+    },
+    "O bloqueio continua valendo. Não deu para desbloquear agora. Tente de novo em instantes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O bloqueio continua valendo. Não deu para desbloquear agora. Tente de novo em instantes."
+          }
+        }
+      }
+    },
+    "Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não deu para confirmar se o desbloqueio foi feito. Atualize a lista para conferir."
+          }
+        }
+      }
+    },
+    "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. Você pode desfazer quando quiser no seu perfil.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enquanto o bloqueio durar, vocês não se cruzam em novas vagas, buscas, candidaturas e chamadas. Ele vale para a equipe de hoje do estabelecimento e, se houver, para outros estabelecimentos em que essas pessoas estejam. Você pode desfazer quando quiser no seu perfil."
+          }
+        }
+      }
+    },
+    "A casa vê o motivo que você escolher e o que você escrever. Se for assédio, ameaça ou medo, escolha \"Imprevisto pessoal\", não escreva detalhes e conte o caso em Denunciar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A casa vê o motivo que você escolher e o que você escrever. Se for assédio, ameaça ou medo, escolha \"Imprevisto pessoal\", não escreva detalhes e conte o caso em Denunciar."
+          }
+        }
+      }
+    },
+    "Não escreva dados de saúde.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não escreva dados de saúde."
+          }
+        }
+      }
+    },
+    "A casa vê o motivo que você escolher.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A casa vê o motivo que você escolher."
+          }
+        }
+      }
+    },
     "Chamar %@ para esta vaga?": {
       "extractionState": "manual",
       "localizations": {
@@ -4756,6 +4998,17 @@
         }
       }
     },
+    "Denunciar ou bloquear a casa": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denunciar ou bloquear a casa"
+          }
+        }
+      }
+    },
     "Denúncia enviada": {
       "extractionState": "stale",
       "localizations": {
@@ -5271,6 +5524,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Em atraso"
+          }
+        }
+      }
+    },
+    "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora."
           }
         }
       }

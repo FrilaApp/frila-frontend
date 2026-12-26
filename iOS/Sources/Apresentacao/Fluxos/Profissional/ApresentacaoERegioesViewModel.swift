@@ -120,7 +120,7 @@ public final class ApresentacaoERegioesViewModel {
             return
         }
 
-        guard limpo.count <= Self.limiteCursoCaractere else {
+        guard limpo.tamanhoNoServidor <= Self.limiteCursoCaractere else {
             erroCursos = TextosApresentacaoERegioes.cursoMuitoLongo
             return
         }
@@ -167,12 +167,12 @@ public final class ApresentacaoERegioesViewModel {
     public func salvar() async -> Bool {
         limparErros()
 
-        if sobreMim.count > Self.limiteSobreMim {
+        if sobreMim.tamanhoNoServidor > Self.limiteSobreMim {
             erroSobreMim = TextosApresentacaoERegioes.limiteSobreMimExcedido
             return false
         }
 
-        if ondeTrabalhei.count > Self.limiteOndeTrabalhei {
+        if ondeTrabalhei.tamanhoNoServidor > Self.limiteOndeTrabalhei {
             erroOndeTrabalhei = TextosApresentacaoERegioes.limiteOndeTrabalheiExcedido
             return false
         }
@@ -183,14 +183,14 @@ public final class ApresentacaoERegioesViewModel {
         }
 
         for curso in cursos {
-            if curso.count > Self.limiteCursoCaractere {
+            if curso.tamanhoNoServidor > Self.limiteCursoCaractere {
                 erroCursos = TextosApresentacaoERegioes.cursoMuitoLongo
                 return false
             }
         }
 
         let cursoPendente = novoCursoTexto.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !cursoPendente.isEmpty && cursos.count < Self.limiteMaxCursos && cursoPendente.count <= Self.limiteCursoCaractere {
+        if !cursoPendente.isEmpty && cursos.count < Self.limiteMaxCursos && cursoPendente.tamanhoNoServidor <= Self.limiteCursoCaractere {
             cursos.append(cursoPendente)
             novoCursoTexto = ""
         }
@@ -233,15 +233,15 @@ public final class ApresentacaoERegioesViewModel {
         case .campoInvalido:
             let detalhe = erro.detalhes?.lowercased()
             if detalhe == "apresentacao" || detalhe == "sobre" || detalhe == "sobre_mim" {
-                erroSobreMim = TextosApresentacaoERegioes.erroAntiContato
+                erroSobreMim = TextosDeRecusa.publicar
             } else if detalhe == "onde_trabalhei" {
-                erroOndeTrabalhei = TextosApresentacaoERegioes.erroAntiContato
+                erroOndeTrabalhei = TextosDeRecusa.publicar
             } else if detalhe == "cursos" {
-                erroCursos = TextosApresentacaoERegioes.erroAntiContato
+                erroCursos = TextosDeRecusa.publicar
             } else if detalhe == "regioes" {
                 erroRegioes = TextosApresentacaoERegioes.erroRegioesInvalidas
             } else {
-                erroSobreMim = TextosApresentacaoERegioes.erroAntiContato
+                erroSobreMim = TextosDeRecusa.publicar
             }
         case .semRede:
             erroGeral = TextosApresentacaoERegioes.erroSemRede

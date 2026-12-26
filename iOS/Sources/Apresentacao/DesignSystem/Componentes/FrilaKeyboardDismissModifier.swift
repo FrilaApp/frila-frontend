@@ -408,6 +408,9 @@ struct FrilaFormFieldRegistrationModifier: ViewModifier {
                 )
         }
         .id(id + "_container")
+        .frilaAoEscrever {
+            if isFocused { coordinator?.campoEmFocoRecebeuTexto(fieldID: id) }
+        }
         .onPreferenceChange(FrilaFormFieldFramePreferenceKey.self) { fields in
             guard let coord = coordinator else { return }
             if let activeField = fields.first(where: { $0.id == id }) {
@@ -441,6 +444,19 @@ struct FrilaFormFieldRegistrationModifier: ViewModifier {
         .onDisappear {
             coordinator?.clearActiveKeyboard(fieldID: id)
         }
+    }
+}
+
+private extension View {
+    /// Roda a cada texto digitado num campo (de uma linha ou de várias). Rolar não passa por aqui.
+    @ViewBuilder
+    func frilaAoEscrever(_ acao: @escaping () -> Void) -> some View {
+        #if canImport(UIKit) && os(iOS)
+        onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { _ in acao() }
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidChangeNotification)) { _ in acao() }
+        #else
+        self
+        #endif
     }
 }
 
