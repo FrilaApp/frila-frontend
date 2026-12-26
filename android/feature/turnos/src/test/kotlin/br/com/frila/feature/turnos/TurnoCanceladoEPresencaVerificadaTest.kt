@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.feature.turnos.contratante.AcoesTurnoDoContratante
 import br.com.frila.feature.turnos.contratante.ConteudoTurnoDoContratante
@@ -97,7 +98,9 @@ class TurnoCanceladoEPresencaVerificadaTest {
             }
         }
 
-        compose.onNodeWithText(TextosTurnoDoContratante.CHECKIN_NO_LOCAL.format("18:05")).assertIsDisplayed()
+        compose.onNodeWithText(TextosTurnoDoContratante.CHECKIN_NO_LOCAL.format("18:05"))
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
@@ -126,6 +129,8 @@ class TurnoCanceladoEPresencaVerificadaTest {
             }
         }
 
-        compose.onNodeWithText(TextosTurnoDoContratante.CHECKIN_MANUAL.format("18:12")).assertIsDisplayed()
+        compose.onNodeWithText(TextosTurnoDoContratante.CHECKIN_MANUAL.format("18:12"))
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }
