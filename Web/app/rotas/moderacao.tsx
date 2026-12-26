@@ -21,6 +21,7 @@ import {
 } from "../servidor/profissional/moderacao";
 import { dataCivil } from "../servidor/protocolo";
 import { entrarEVoltar } from "../servidor/volta-para-bloquear";
+import { envioEmDuvida } from "../textos/envio-em-duvida";
 import { duvidaNaDenuncia } from "../textos/envio-em-duvida-denuncia";
 import { textos } from "../textos/pt-BR";
 
@@ -330,8 +331,14 @@ export function TelaDeDenuncia({
   const soFaltaBloquear = Boolean(resposta?.bloqueioPendente);
   // A denúncia já foi, e só o bloqueio falhou. O servidor não recusa bloqueio por tamanho de relato: esse caso conta como falha comum.
   const falhaDoBloqueio = certa?.erro && certa.protocolo ? (certa.erro === "relato_curto" ? "indisponivel" : certa.erro) : null;
+  // A dúvida do bloqueio não some porque a pessoa desmarcou a caixa e repetiu: fica até o servidor responder sobre ele
+  // (bloqueou, ou recusou com motivo) ou até ela sair daqui para conferir.
+  const [bloqueioEmAberto, abrirBloqueio] = useState(false);
+  const respondeuDoBloqueio = Boolean(certa && (certa.bloqueada || (certa.bloqueioPendente && certa.erro !== "indisponivel")));
+  const aberto = !respondeuDoBloqueio && (bloqueioEmAberto || (duvida && (ultimo?.get("intencao") === "bloquear" || ultimo?.get("bloquear") === "sim")));
+  if (aberto !== bloqueioEmAberto) abrirBloqueio(aberto);
   // O que pode ter sido gravado no envio que caiu. Sem saber o que foi enviado, vale o mais cauteloso.
-  const emJogo = resposta?.protocolo || ultimo?.get("intencao") === "bloquear" ? "bloqueio" : ultimo && ultimo.get("bloquear") !== "sim" ? "denuncia" : "denunciaEBloqueio";
+  const emJogo = resposta?.protocolo || ultimo?.get("intencao") === "bloquear" ? "bloqueio" : !aberto && ultimo && ultimo.get("bloquear") !== "sim" ? "denuncia" : "denunciaEBloqueio";
   // Conta suspensa, sessão que acabou ou alvo que não existe mais: repetir não adianta. O botão sai, e o formulário da denúncia não volta.
   const semMaisNadaAFazer = falhaDoBloqueio !== null && falhaDoBloqueio !== "indisponivel";
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
@@ -393,6 +400,15 @@ export function TelaDeDenuncia({
         ).replace("{lista}", t.bloqueados)}
         para={emJogo === "denuncia" ? undefined : { endereco: bloqueadosEm, rotulo: t.bloqueados }}
       />
+      {/* Veio outra resposta, que não fala do bloqueio: o caminho para conferir continua. */}
+      {aberto && !duvida ? (
+        <ErroGeral titulo={envioEmDuvida.titulo}>
+          <p>{duvidaNaDenuncia.bloqueio.replace("{lista}", t.bloqueados)}</p>
+          <Link to={bloqueadosEm} reloadDocument className={classeDoLink}>
+            {t.bloqueados}
+          </Link>
+        </ErroGeral>
+      ) : null}
       <AvisoDeTurnosConfirmados marcados={marcadosDoAviso} temAlvo={alvo !== null} turnosEm={turnosEm} t={t} />
       {falhaDoBloqueio === "sem_sessao" ? (
         <Link to={entrarEVoltar(bloquearEm)} className={classeDoLink}>

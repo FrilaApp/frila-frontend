@@ -2,6 +2,7 @@
  * Denúncia e bloqueio com o envio que cai. A pessoa nunca pode achar que bloqueou sem ter bloqueado, nem que a
  * denúncia não foi quando foi. As telas de verdade, com o middleware de verdade; dados sintéticos.
  */
+import { readFileSync } from "node:fs";
 import { act, createElement, Fragment, type ComponentType } from "react";
 import { createMemoryRouter, Outlet, RouterProvider, useActionData } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -36,7 +37,7 @@ afterEach(async () => {
 type Rota = { default: unknown; handle?: unknown };
 
 /** A tela aberta. Cada `mandar` envia os campos; `respostas` são as dos primeiros envios, e do seguinte em diante a rede cai. */
-async function abrir(rota: Rota, loaderData: unknown, respostas: object[] = []) {
+async function abrir(rota: Rota, loaderData: unknown, respostas: (object | null)[] = []) {
   const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/tela", () => {});
   vi.stubGlobal("window", janela);
   vi.stubGlobal("document", documento);
@@ -46,7 +47,13 @@ async function abrir(rota: Rota, loaderData: unknown, respostas: object[] = []) 
   const enviar = vi.fn<() => unknown>(() => {
     throw new TypeError("Failed to fetch");
   });
-  for (const resposta of respostas) enviar.mockImplementationOnce(() => resposta);
+  // `null` numa posição: aquele envio também cai.
+  for (const resposta of respostas) {
+    enviar.mockImplementationOnce(() => {
+      if (resposta === null) throw new TypeError("Failed to fetch");
+      return resposta;
+    });
+  }
   const Tela = rota.default as ComponentType<Record<string, unknown>>;
   const ComResposta = () => createElement(Tela, { loaderData, actionData: useActionData() });
   const roteador = createMemoryRouter([
@@ -321,5 +328,51 @@ describe.each(lados)("mudar a denúncia depois da queda: %s", (_nome, rota, t, l
     await tela.digitar(campo, outro);
     expect(tela.texto()).not.toContain(d.mudou);
     expect(tela.campo("chave")?.value).toBe("chave-da-tela");
+  });
+});
+
+// A chave nasce com a tela: em outra aba, ou saindo e voltando, é outra. A frase não pode prometer mais que isso.
+it("a promessa de não duplicar vale só para o formulário aberto, na denúncia e no suporte, e nada fica guardado no navegador", async () => {
+  const tela = await abrir(denunciarCasa, lados[0][3]);
+  await tela.mandar({ motivo: "outro" });
+  expect(tela.texto()).toContain(
+    "Envie de novo por esta tela, sem sair nem recarregar: assim a denúncia não duplica. Se você já saiu, pode enviar outra vez mesmo assim: a equipe junta as duas.",
+  );
+  const ler = (arquivo: string) => readFileSync(new URL(`../app/${arquivo}`, import.meta.url), "utf8");
+  expect(ler("textos/envio-em-duvida-pessoa.ts")).toContain("Envie de novo por esta tela, sem sair nem recarregar: assim não abre dois chamados.");
+  for (const arquivo of ["rotas/moderacao.tsx", "rotas/suporte.tsx", "componentes/envio-em-duvida.tsx"]) expect(ler(arquivo), arquivo).not.toMatch(/localStorage|sessionStorage|indexedDB/);
+});
+
+describe.each(lados)("a dúvida do bloqueio não se perde: %s", (_nome, rota, t, loaderData, lista) => {
+  const frase = d.bloqueio.replace("{lista}", t.bloqueados);
+  const semBloqueio = { protocolo: "ABCD1234", prazoRespostaAte: null, bloqueada: false, erro: null, chave: "chave-do-envio", bloqueioPendente: false };
+
+  it("desmarcou o bloqueio, repetiu e caiu de novo: continua mandando conferir na lista", async () => {
+    const tela = await abrir(rota, loaderData);
+    await tela.mandar({ motivo: "outro", bloquear: "sim" });
+    await tela.mandar({ motivo: "outro" });
+    expect(tela.texto()).toContain(d.denunciaEBloqueio.replace("{lista}", t.bloqueados));
+    expect(tela.links()).toContainEqual([t.bloqueados, lista]);
+  });
+
+  it("a denúncia repetida sem o bloqueio deu certo: o caminho para conferir o bloqueio continua", async () => {
+    const tela = await abrir(rota, loaderData, [null, semBloqueio]);
+    await tela.mandar({ motivo: "outro", bloquear: "sim" });
+    await tela.mandar({ motivo: "outro" });
+    expect(tela.texto()).toContain(t.denunciaEnviada.replace("{protocolo}", "ABCD1234"));
+    expect(tela.texto()).toContain(frase);
+    // Um na caixa e o de sempre, no fim da tela.
+    expect(tela.links().filter(([rotulo]) => rotulo === t.bloqueados)).toHaveLength(2);
+    expect(tela.texto()).not.toContain(t.bloqueada);
+  });
+
+  it.each([
+    ["bloqueou", { ...semBloqueio, bloqueada: true }],
+    ["recusou com motivo", { ...semBloqueio, erro: "conta_suspensa", bloqueioPendente: true }],
+  ])("o servidor respondeu sobre o bloqueio (%s): a dúvida sai", async (_caso, resposta) => {
+    const tela = await abrir(rota, loaderData, [null, resposta]);
+    await tela.mandar({ motivo: "outro", bloquear: "sim" });
+    await tela.mandar({ motivo: "outro", bloquear: "sim" });
+    expect(tela.texto()).not.toContain(frase);
   });
 });
