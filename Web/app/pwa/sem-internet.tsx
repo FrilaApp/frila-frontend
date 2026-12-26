@@ -17,6 +17,8 @@ import { type CamposDaQueda, envioQueCaiu, soOsCampos } from "../envio-que-caiu"
 
 type Resultados = Record<string, DataStrategyResult>;
 type Aviso = keyof typeof textos.pwa.semInternet;
+/** O formulário marcado com `data-sem-campos` é só um botão: a faixa não fala do que foi escrito. */
+let semCampos = false;
 type Roteador = NonNullable<ContextType<typeof UNSAFE_DataRouterContext>>["router"];
 
 /** A tela aberta: o middleware lê dela o que já estava na página. Só existe no navegador, depois de a página ganhar vida. */
@@ -137,6 +139,7 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
 /** Barra o envio sem internet antes de o React Router vê-lo. Devolve como desligar. */
 export function barrarEnvioSemInternet(janela: Pick<Window, "addEventListener" | "removeEventListener">, temInternet: () => boolean, avisar: (aviso: Aviso | null) => void) {
   const aoEnviar = (evento: Event) => {
+    semCampos = (evento.target as Partial<Element> | null)?.hasAttribute?.("data-sem-campos") ?? false;
     // A foto de perfil já diz, ao lado do campo, que não há internet.
     const avisaSozinho = (evento.target as Partial<Element> | null)?.hasAttribute?.("data-avisa-sem-internet");
     if (temInternet() || avisaSozinho) return avisar(null);
@@ -173,7 +176,7 @@ export function AvisoSemInternet() {
 
   return aviso ? (
     <p role="alert" className="fixed inset-x-0 top-0 z-10 bg-tinta p-4 text-center font-semibold text-fundo">
-      {textos.pwa.semInternet[aviso]}
+      {(semCampos && (textos.pwa.semCampos as Partial<Record<Aviso, string>>)[aviso]) || textos.pwa.semInternet[aviso]}
     </p>
   ) : null;
 }

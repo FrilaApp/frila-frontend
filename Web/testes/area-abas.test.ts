@@ -9,11 +9,13 @@ import { segurarQuedaDaRede, AvisoSemInternet } from "../app/pwa/sem-internet";
 import { avisarFimDaSessao, CANAL_DA_SESSAO } from "../app/pwa/sessao-nas-abas";
 import type { DadosDaArea, RetornoDaArea } from "../app/servidor/area/rota";
 import { filaNaTela } from "../app/servidor/area/fila";
+import { textos } from "../app/textos/pt-BR";
 import exemplos from "./area-exemplos.json";
 import { criarJanela, No } from "./dom-minimo";
 
 const vista = filaNaTela(exemplos.fila.com_casos.corpo as never, new Date("2026-12-26T17:30:00Z"));
 const naFila: DadosDaArea = { titulo: t.tituloDaAba, tela: "fila", fila: vista };
+const semCampos = textos.pwa.semCampos;
 const naEntrada: DadosDaArea = { titulo: t.tituloDaAba, tela: "codigo", reenviar: 0 };
 
 /** O canal do navegador, entregando na hora, e guardando o que passou por ele. */
@@ -138,6 +140,19 @@ async function abrirAba({ avisoDeRede = false, inicial = naFila } = {}) {
         await vi.advanceTimersByTimeAsync(0);
       });
     },
+    /** O "voltar" do navegador: a mesma tela pede os dados de novo, sem a resposta do envio. */
+    voltar: async (dadosAgora: DadosDaArea) => {
+      dados = dadosAgora;
+      await act(async () => void (await roteador.navigate("/equipe")));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+    },
+    /** O `submit` que o navegador dispara antes do envio: é por ele que a faixa sabe que formulário foi. */
+    marcarEnvio: (semCampos: boolean) =>
+      act(async () => {
+        const evento = new Event("submit", { cancelable: true });
+        Object.defineProperty(evento, "target", { value: { hasAttribute: (nome: string) => semCampos && nome === "data-sem-campos" } });
+        janelaDaPagina.dispatchEvent(evento);
+      }),
     enviar: async (intencao: string, volta: RetornoDaArea, depois: DadosDaArea | "cai_na_releitura" = naFila) => {
       resposta = volta;
       caiNaReleitura = depois === "cai_na_releitura";
@@ -291,6 +306,43 @@ describe("o relógio", () => {
 });
 
 describe("depois de sair", () => {
+  it("voltar no navegador depois da saída confirmada mostra a entrada, e não que a saída ficou sem confirmação", async () => {
+    const a = await abrirAba();
+    await a.enviar("sair", { saiu: true }, naEntrada);
+    await a.voltar(naEntrada);
+    expect(a.texto()).toContain(t.pedir.titulo);
+    expect(a.texto()).not.toContain(t.sairSemResposta);
+    expect(a.texto()).not.toContain(t.fila.grupos.semNinguem);
+  });
+
+  it("sem confirmação, voltar continua dizendo que não confirmou", async () => {
+    const a = await abrirAba();
+    await a.enviar("sair", { erro: "sair_sem_resposta" });
+    await a.voltar(naFila);
+    expect(a.texto()).toContain(t.sairSemResposta);
+    expect(a.texto()).not.toContain(t.fila.grupos.semNinguem);
+  });
+
+  it.each([
+    ["a rede cai no meio", true, semCampos.rede_caiu],
+    ["sem internet, antes de sair", false, semCampos.sem_internet],
+  ])("num botão sem nada escrito, %s: a faixa não fala do que foi escrito", async (_caso, comInternet, frase) => {
+    vi.stubGlobal("navigator", { onLine: comInternet });
+    const a = await abrirAba({ avisoDeRede: true });
+    await a.marcarEnvio(true);
+    if (comInternet) await (await a.comecar("assumir"))("cai");
+    expect(a.texto()).toContain(frase);
+    expect(a.texto()).not.toContain("escreveu");
+  });
+
+  it("num formulário com campos, a faixa continua dizendo que o que foi escrito ficou", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    const a = await abrirAba({ avisoDeRede: true });
+    await a.marcarEnvio(false);
+    await (await a.comecar("passar"))("cai");
+    expect(a.texto()).toContain(textos.pwa.semInternet.rede_caiu);
+  });
+
   it("saiu e a releitura caiu: a confirmação aparece e a fila não", async () => {
     const a = await abrirAba({ avisoDeRede: true });
     await a.enviar("sair", { saiu: true }, "cai_na_releitura");

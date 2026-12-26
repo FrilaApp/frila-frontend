@@ -40,6 +40,7 @@ export type RetornoDaArea = {
     | "assumir_sem_resposta"
     | "ja_assumido"
     | "nao_assumiu"
+    | "ja_era_seu"
     | "caso_mudou"
     | "nao_esta_com_voce"
     | "passar_sem_resposta"
@@ -130,6 +131,9 @@ async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario
   if (intencao === "assumir") {
     // A chave sai do que será gravado: repetir o mesmo toque não assume duas vezes.
     const chave = await chaveDerivada(porta.usuarioId, id, "assumir", versao);
+    // A aba velha ainda mostra "Assumir". O servidor aceitaria de novo sem dizer nada: quem diz que já era da pessoa é a leitura.
+    const antes = await lerCaso(porta, id);
+    if (antes.tipo === "ok" && antes.dados.situacao === "comigo") return { erro: "ja_era_seu" };
     const feito = await chamarArea<VisaoDoCaso>(ambiente, acesso, "caso/assumir", { id, versao, chave });
     if (feito.tipo === "ok") return {};
     if (feito.tipo === "recusa") {

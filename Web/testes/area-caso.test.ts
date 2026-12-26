@@ -75,7 +75,13 @@ describe("o que o Worker pede", () => {
     await expect(carregar()).rejects.toMatchObject({ init: { status: 404 } });
   });
 
+  it("assumir um caso que já está com a pessoa (aba velha) avisa, e não manda o pedido", async () => {
+    await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({ erro: "ja_era_seu" });
+    expect(operacoes()).toEqual(["caso"]);
+  });
+
   it("assumir manda a versão e uma chave do conteúdo: repetir é a mesma, outra versão é outra", async () => {
+    respostas.caso = de("caso", "livre");
     respostas["caso/assumir"] = de("caso/assumir", "assumido");
     await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({});
     await agir({ intencao: "assumir", versao: "7" });
@@ -93,20 +99,23 @@ describe("o que o Worker pede", () => {
     ["suspensao_decidida_por_voce", {}],
     ["caso_nao_encontrado", { erro: "nao_assumiu" }],
   ])("assumir recusado com %s", async (recusa, volta) => {
+    respostas.caso = de("caso", "livre");
     respostas["caso/assumir"] = de("caso/assumir", recusa);
     await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toMatchObject(volta);
-    expect(operacoes()).toEqual(["caso/assumir"]);
+    expect(operacoes()).toEqual(["caso", "caso/assumir"]);
   });
 
   it("assumir sem resposta: só é feito se a chave deste envio está no que a pessoa fez", async () => {
     respostas["caso/assumir"] = falha;
-    // O caso está com a pessoa, mas quem o assumiu foi outro envio (outra aba, outra versão).
+    const antes = de("caso", "livre");
+    const comigo = (chave: unknown) => ({ status: 200, corpo: { ...turno().corpo, feito_por_mim: [{ em: "2026-12-26T14:00:00Z", acao: "assumir", chave }] } });
+    // O caso passa a estar com a pessoa, mas quem o assumiu foi outro envio (outra aba, outra versão).
+    respostas.caso = [antes, turno()];
     await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({ erro: "assumir_sem_resposta" });
-    expect(operacoes()).toEqual(["caso/assumir", "caso"]);
-    const chave = enviado("caso/assumir")[0]?.chave;
-    respostas.caso = { status: 200, corpo: { ...turno().corpo, feito_por_mim: [{ em: "2026-12-26T14:00:00Z", acao: "assumir", chave }] } };
+    expect(operacoes()).toEqual(["caso", "caso/assumir", "caso"]);
+    respostas.caso = [antes, comigo(enviado("caso/assumir")[0]?.chave)];
     await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({});
-    respostas.caso = de("caso", "livre");
+    respostas.caso = antes;
     await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({ erro: "assumir_sem_resposta" });
     respostas.caso = null;
     await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({ erro: "assumir_sem_resposta" });
@@ -328,6 +337,8 @@ async function abrirCaso(inicial: DadosDaArea) {
       const formulario = lugar.todos("FORM").find((no) => no.todos("BUTTON").some((filho) => filho.textContent === rotulo));
       return propsDo<{ onSubmit?: unknown }>(formulario).onSubmit === undefined;
     },
+    /** O formulário do botão está marcado como só um botão? É o que a faixa de sem internet lê. */
+    semCampos: (rotulo: string) => lugar.todos("FORM").find((no) => no.todos("BUTTON").some((filho) => filho.textContent === rotulo))?.getAttribute("data-sem-campos") != null,
     /** Escreve num campo não controlado, como a pessoa: o valor fica no elemento. */
     escrever: async (nome: string, valor: string) => {
       const campo = [...lugar.todos("TEXTAREA"), ...lugar.todos("INPUT")].find((no) => no.getAttribute("name") === nome || (no as No & { name?: string }).name === nome);
@@ -445,6 +456,24 @@ describe("antes de assumir", () => {
     expect(tela.texto()).toContain("Bruno assumiu antes de você");
     expect(tela.texto()).toContain(t.nadaAberto);
     expect(tela.texto()).not.toContain(t.tomaramCorpo);
+  });
+});
+
+describe("assumir e a aba velha", () => {
+  it("o caso que já era da pessoa aparece com o aviso", async () => {
+    const tela = await abrirCaso(dadosDo("livre"));
+    await tela.enviar("assumir", { erro: "ja_era_seu" }, dadosDo("comigo_de_turno"));
+    expect(tela.texto()).toContain(t.jaEraSeu.titulo);
+    expect(tela.texto()).toContain(RELATO);
+  });
+
+  it("assumir e sair são só um botão; passar leva o que foi escrito", async () => {
+    const livre = await abrirCaso(dadosDo("livre"));
+    expect(livre.semCampos(t.assumir)).toBe(true);
+    expect(livre.semCampos(textosDaArea.sairDaArea)).toBe(true);
+    await desmontar();
+    const aberto = await abrirCaso(dadosDo("comigo_de_turno"));
+    expect(aberto.semCampos(t.passar)).toBe(false);
   });
 });
 

@@ -149,7 +149,7 @@ function Topo({ aoSair }: { aoSair?: () => void }) {
         <span className="ml-2 font-sans text-base font-normal text-tinta-suave">{t.nome}</span>
       </p>
       {aoSair ? (
-        <Form method="post" action="/equipe">
+        <Form method="post" action="/equipe" data-sem-campos>
           <button type="submit" name="intencao" value="sair" onClick={aoSair} className={link}>
             {t.sairDaArea}
           </button>
@@ -172,7 +172,7 @@ function PedirCodigo({ resposta, enviando }: { resposta?: RetornoDaArea; enviand
       <p>{t.pedir.corpo}</p>
       <p className="text-tinta-suave">{t.pedir.vale}</p>
       {/* Abre a página de novo: nada do que ficou na memória desta volta a se desenhar. */}
-      <Form method="post" action="/equipe" reloadDocument>
+      <Form method="post" action="/equipe" reloadDocument data-sem-campos>
         <button type="submit" name="intencao" value="pedir_codigo" disabled={enviando} className={botao}>
           {enviando ? t.enviando : t.pedir.botao}
         </button>
@@ -237,7 +237,7 @@ function DigitarCodigo({ dados, reenviar, resposta, enviando }: { dados: DadosDa
       {faltam > 0 ? (
         <p className="text-sm text-tinta-suave">{t.digitar.reenviarEm.replace("{tempo}", tempo)}</p>
       ) : (
-        <Form method="post" action="/equipe">
+        <Form method="post" action="/equipe" data-sem-campos>
           <button type="submit" name="intencao" value="pedir_codigo" disabled={enviando} className={link}>
             {t.digitar.reenviar}
           </button>
@@ -273,7 +273,7 @@ function Termo({ versao, resposta, enviando, aoSair }: { versao: string; respost
       ) : (
         <ErroGeral>{t.termo.mudou}</ErroGeral>
       )}
-      <Form method="post" action="/equipe">
+      <Form method="post" action="/equipe" data-sem-campos>
         <button type="submit" name="intencao" value="sair" onClick={aoSair} className={link}>
           {t.termo.agoraNao}
         </button>
@@ -395,6 +395,9 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
   if (!caiu) falou.current = resposta;
   const relogio = useRelogioDaArea(dados, falou.current, dentro, sair.tocou);
   useSemPaginaGuardada();
+  // A saída confirmada continua confirmada: o "voltar" do navegador perde a resposta, e a saída já tinha acontecido.
+  const confirmou = useRef(false);
+  if (resposta?.saiu === true) confirmou.current = true;
   const aberta = relogio === "aberta" || relogio === "avisar";
   // A tela segue a resposta mais nova do servidor sobre o caso: a releitura; sem ela (o navegador caiu, ou o Worker ficou
   // sem resposta), o caso que veio na recusa daquele envio. Dado de antes não volta.
@@ -418,7 +421,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
   }
   // Saiu, ou tocou em Sair: daqui em diante a fila não se desenha, seja o que for que a página ainda tenha na memória.
   if (relogio === "saiu" || relogio === "outra_aba") {
-    const confirmada = resposta?.saiu === true;
+    const confirmada = confirmou.current;
     const caixa = relogio === "outra_aba" ? t.outraAba : t.saiu;
     return (
       <main className={`mx-auto flex min-h-dvh ${largura} flex-col gap-5 p-6`}>
@@ -489,7 +492,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
           </p>
           <p>{t.cincoMinutos.corpo}</p>
           {/* No próprio endereço: continuar não tira a pessoa do caso. */}
-          <Form method="post" action={pathname}>
+          <Form method="post" action={pathname} data-sem-campos>
             <button type="submit" name="intencao" value="continuar" className={botao}>
               {t.cincoMinutos.botao}
             </button>
