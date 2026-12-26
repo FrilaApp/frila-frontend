@@ -2,6 +2,7 @@ package br.com.frila.feature.perfil
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.net.Uri
 import java.io.ByteArrayOutputStream
@@ -118,17 +119,48 @@ object GeometriaDoRecorte {
 object PreparadorDeJpegDaFoto {
     const val LADO_MAXIMO_PX = 1600
     const val TAMANHO_MAXIMO_BYTES = 5 * 1024 * 1024
-    const val BYTES_POR_PIXEL_SOFTWARE = 4L
 
-    /** Orçamento máximo de memória para o bitmap decodificado em software (ARGB_8888, 4 B/px): 32 MiB (~8,39 MP). */
-    const val ORCAMENTO_MAXIMO_BYTES_DECODIFICACAO = 32L * 1024L * 1024L
+    /**
+     * Pior caso de custo por pixel na decodificação do `ImageDecoder`: 8 B/px (`RGBA_F16`),
+     * cobrindo fotos wide-gamut/HDR mesmo quando se solicita espaço de cor sRGB.
+     */
+    const val BYTES_POR_PIXEL_PIOR_CASO = 8L
+
+    /**
+     * Orçamento máximo de pico simultâneo de bitmaps em memória (decodificado + recorte/escala intermediários): 32 MiB.
+     * Como durante o recorte `lida` e `recortada` coexistem (`lida + recortada <= 2 * lida`), o bitmap decodificado
+     * fica limitado à metade do orçamento de pico: 16 MiB (`2_097_152 px` no pior caso de 8 B/px).
+     */
+    const val ORCAMENTO_MAXIMO_BYTES_PICO = 32L * 1024L * 1024L
+    const val ORCAMENTO_MAXIMO_BYTES_DECODIFICACAO = ORCAMENTO_MAXIMO_BYTES_PICO / 2L
     const val ORCAMENTO_MAXIMO_PIXELS_DECODIFICACAO =
-        ORCAMENTO_MAXIMO_BYTES_DECODIFICACAO / BYTES_POR_PIXEL_SOFTWARE
+        ORCAMENTO_MAXIMO_BYTES_DECODIFICACAO / BYTES_POR_PIXEL_PIOR_CASO
     val QUALIDADES = listOf(90, 80, 70, 60, 50, 40)
 
     data class Medidas(val largura: Int, val altura: Int) {
         val pixels: Long get() = largura.toLong() * altura.toLong()
-        val bytesEstimadosSoftware: Long get() = pixels * BYTES_POR_PIXEL_SOFTWARE
+        val bytesEstimadosPiorCaso: Long get() = pixels * BYTES_POR_PIXEL_PIOR_CASO
+    }
+
+    /**
+     * Estima o pico simultâneo de memória (em bytes, assumindo [bytesPorPixel] — padrão 8 B/px para `RGBA_F16`)
+     * considerando `lida + recortada` durante `Bitmap.createBitmap` e `recortada + escalada` durante `Bitmap.createScaledBitmap`.
+     */
+    fun estimativaPicoBytes(
+        medidas: Medidas,
+        recorte: RecorteQuadradoDaFoto = RecorteQuadradoDaFoto.CENTRALIZADO,
+        ladoAlvoDoRecorte: Int = LADO_MAXIMO_PX,
+        bytesPorPixel: Long = BYTES_POR_PIXEL_PIOR_CASO,
+    ): Long {
+        val bytesLida = medidas.pixels * bytesPorPixel
+        val rect = recorte.retangulo(medidas.largura, medidas.altura) ?: return bytesLida
+        val copiaNoRecorte = !(rect.x == 0 && rect.y == 0 && rect.lado == medidas.largura && rect.lado == medidas.altura)
+        val bytesRecortada = rect.lado.toLong() * rect.lado.toLong() * bytesPorPixel
+        val picoRecorte = if (copiaNoRecorte) bytesLida + bytesRecortada else bytesLida
+        val finais = medidasFinais(rect.lado, rect.lado, ladoMaximo = ladoAlvoDoRecorte)
+        val copiaNaEscala = finais.largura != rect.lado || finais.altura != rect.lado
+        val picoEscala = if (copiaNaEscala) bytesRecortada + finais.pixels * bytesPorPixel else bytesRecortada
+        return maxOf(picoRecorte, picoEscala)
     }
 
     /**
@@ -159,8 +191,8 @@ object PreparadorDeJpegDaFoto {
 
     /**
      * Calcula as dimensões alvo para decodificar a foto antes do recorte quadrado [recorte]:
-     * preserva resolução suficiente para que o recorte chegue a [ladoAlvoDoRecorte] px quando couber,
-     * mas nunca amplia a imagem original e nunca ultrapassa [orcamentoPixels] (32 MiB em ARGB_8888 por padrão).
+     * preserva resolução suficiente para o recorte quando couber no orçamento, nunca amplia a imagem original
+     * e mantém o bitmap decodificado dentro de [orcamentoPixels] (16 MiB em 8 B/px -> pico <= 32 MiB com recorte/escala).
      */
     fun medidasDeLeitura(
         largura: Int,
@@ -220,6 +252,7 @@ class PreparadorDeJpegDoAparelho(private val contexto: Context) {
                     altura = info.size.height,
                     recorte = recorte,
                 ) ?: error("imagem sem área")
+                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
                 decoder.setTargetSize(medidas.largura, medidas.altura)
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }

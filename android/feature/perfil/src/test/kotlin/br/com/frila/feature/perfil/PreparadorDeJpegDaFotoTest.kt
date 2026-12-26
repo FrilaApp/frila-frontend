@@ -161,10 +161,10 @@ class PreparadorDeJpegDaFotoTest {
         assertEquals(RecorteQuadradoDaFoto.Retangulo(x = 0, y = 1000, lado = 1000), recRetrato.retangulo(1000, 2000))
     }
 
-    // ---- Orçamento de memória na decodificação e tratamento recuperável de OOM ----
+    // ---- Orçamento de memória (pior caso 8 B/px + pico de recorte/escala) e tratamento recuperável de OOM ----
 
     @Test
-    fun `entrada grande com zoom alto respeita orcamento de pixels e bytes sem estourar memoria`() {
+    fun `entrada grande com zoom alto respeita orcamento em 8 B por pixel e pico intermediario de recorte`() {
         val recorteZoomAlto = RecorteQuadradoDaFoto(zoom = 8.0, deslocamentoX = 0.5, deslocamentoY = -0.5)
         val medidas = PreparadorDeJpegDaFoto.medidasDeLeitura(
             largura = 16_320,
@@ -173,22 +173,38 @@ class PreparadorDeJpegDaFotoTest {
         )
         assertNotNull(medidas)
         medidas!!
+        assertEquals(8L, PreparadorDeJpegDaFoto.BYTES_POR_PIXEL_PIOR_CASO)
         assertTrue(medidas.pixels <= PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_PIXELS_DECODIFICACAO)
-        assertTrue(medidas.bytesEstimadosSoftware <= PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_BYTES_DECODIFICACAO)
+        assertTrue(medidas.bytesEstimadosPiorCaso <= PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_BYTES_DECODIFICACAO)
+        assertTrue(
+            PreparadorDeJpegDaFoto.estimativaPicoBytes(medidas, recorteZoomAlto) <=
+                PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_BYTES_PICO,
+        )
         assertTrue(medidas.largura < 12_800 && medidas.altura < 9_600)
         // Mesmo com o teto aplicado, o recorte quadrado continua válido e com área positiva.
         val rect = recorteZoomAlto.retangulo(medidas.largura, medidas.altura)
         assertNotNull(rect)
-        assertTrue(rect!!.lado >= 200)
+        assertTrue(rect!!.lado >= 100)
     }
 
     @Test
-    fun `medidasDeLeitura preserva 1600 px no recorte em zoom 1, nunca amplia e limita proporcao extrema`() {
-        // 16320x12240 em zoom 1 precisa de lado menor 1600 -> 2133x1600 (~13 MiB), abaixo do orçamento de 32 MiB
-        val zoomUm = PreparadorDeJpegDaFoto.medidasDeLeitura(16_320, 12_240, RecorteQuadradoDaFoto.CENTRALIZADO)
-        assertEquals(PreparadorDeJpegDaFoto.Medidas(2133, 1600), zoomUm)
-        assertEquals(1600, RecorteQuadradoDaFoto.CENTRALIZADO.retangulo(zoomUm!!.largura, zoomUm.altura)!!.lado)
+    fun `pico intermediario com copia de recorte fica abaixo de 32 MiB em 8 B por pixel mesmo no pior caso quadrado`() {
+        // Quadrada 10000x10000 com zoom 1.01 força cópia de quase 100% da imagem (lida + recortada ~= 2x lida)
+        val recorteQuaseInteiro = RecorteQuadradoDaFoto(zoom = 1.01, deslocamentoX = 0.0, deslocamentoY = 0.0)
+        val medidasQuadrada = PreparadorDeJpegDaFoto.medidasDeLeitura(10_000, 10_000, recorteQuaseInteiro)!!
+        val picoQuadrada = PreparadorDeJpegDaFoto.estimativaPicoBytes(medidasQuadrada, recorteQuaseInteiro)
+        assertTrue(picoQuadrada > medidasQuadrada.bytesEstimadosPiorCaso)
+        assertTrue(picoQuadrada <= PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_BYTES_PICO)
 
+        // Paisagem 16320x12240 em zoom 1 (maior recorte possível) também respeita o pico de 32 MiB em 8 B/px
+        val medidasZoomUm = PreparadorDeJpegDaFoto.medidasDeLeitura(16_320, 12_240, RecorteQuadradoDaFoto.CENTRALIZADO)!!
+        val picoZoomUm = PreparadorDeJpegDaFoto.estimativaPicoBytes(medidasZoomUm, RecorteQuadradoDaFoto.CENTRALIZADO)
+        assertTrue(picoZoomUm <= PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_BYTES_PICO)
+        assertTrue(RecorteQuadradoDaFoto.CENTRALIZADO.retangulo(medidasZoomUm.largura, medidasZoomUm.altura)!!.lado >= 1200)
+    }
+
+    @Test
+    fun `medidasDeLeitura nunca amplia foto pequena, limita proporcao extrema e rejeita dimensoes invalidas`() {
         // Foto pequena nunca é ampliada mesmo com zoom alto
         val pequena = PreparadorDeJpegDaFoto.medidasDeLeitura(800, 600, RecorteQuadradoDaFoto(zoom = 8.0))
         assertEquals(PreparadorDeJpegDaFoto.Medidas(800, 600), pequena)
@@ -197,6 +213,10 @@ class PreparadorDeJpegDaFotoTest {
         val panoramica = PreparadorDeJpegDaFoto.medidasDeLeitura(20_000_000, 2, RecorteQuadradoDaFoto(zoom = 8.0))
         assertNotNull(panoramica)
         assertTrue(panoramica!!.pixels <= PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_PIXELS_DECODIFICACAO)
+        assertTrue(
+            PreparadorDeJpegDaFoto.estimativaPicoBytes(panoramica, RecorteQuadradoDaFoto(zoom = 8.0)) <=
+                PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_BYTES_PICO,
+        )
 
         // Dimensões inválidas devolvem nulo
         assertNull(PreparadorDeJpegDaFoto.medidasDeLeitura(0, 100))
