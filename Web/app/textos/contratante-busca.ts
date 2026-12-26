@@ -95,7 +95,7 @@ export const contratanteBusca = {
       vaga_encerrada: "Este trabalho já foi preenchido ou encerrado. Busque e chame de novo com outros termos.",
       horario: "O trabalho precisa ser no futuro, com o término depois do início.",
       incerto: "O envio ficou incerto e a chamada pode já ter sido criada. Toque em Chamar de novo para concluir.",
-      formularioVelho: "A página ficou velha. Busque de novo.",
+      formularioVelho: "A página ficou velha. Recarregue e busque de novo.",
       cadastroDaCasa: "Não deu para ler o endereço da casa agora. Tente de novo.",
     },
   },
