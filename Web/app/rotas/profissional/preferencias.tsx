@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
@@ -51,11 +52,14 @@ export async function action({ context, request }: Route.ActionArgs) {
   const antecedencia = Number(formulario.get("antecedencia"));
   const aceitaAgora = formulario.get("aceita_chamadas") === "sim";
   const aceitavaAntes = formulario.get("aceita_chamadas_antes") === "sim";
+  const pausaAgora = formulario.get("pausar") === "sim" ? String(formulario.get("pausado_ate") ?? "") : null;
+  const pausaDaTela = String(formulario.get("pausa_antes") ?? "") || null;
   const envio = acompanharEnvio(apiDoUsuario(sessao));
   const resultado = await salvarPreferencias(envio.api, {
     aceitaDeQuemJaTrabalhou: formulario.get("de_quem_ja_trabalhou") === "sim",
     antecedenciaMinimaH: (ANTECEDENCIAS as readonly number[]).includes(antecedencia) ? (antecedencia as Antecedencia) : 6,
-    pausadoAte: formulario.get("pausar") === "sim" ? String(formulario.get("pausado_ate") ?? "") : null,
+    // Também a pausa só vai quando mexida: uma tela velha, salva por outro motivo, não mexe na do telefone.
+    pausadoAte: pausaAgora === pausaDaTela ? undefined : pausaAgora,
     // Só manda a chave quando a pessoa mexeu nela: cada vez que liga, o servidor registra o pedido.
     aceitaChamadas: aceitaAgora === aceitavaAntes ? null : aceitaAgora,
   });
@@ -129,14 +133,18 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
               ))}
             </select>
           </label>
-          <label className={classeDaCaixa}>
-            <input type="checkbox" name="pausar" value="sim" defaultChecked={preferencias.pausadoAte !== null} className="mt-1 size-5 shrink-0" />
-            <strong>{t.pausar}</strong>
-          </label>
-          <label className="flex flex-col gap-2 font-semibold" htmlFor="pausado_ate">
-            {t.pausarAte}
-            <input id="pausado_ate" name="pausado_ate" type="date" defaultValue={preferencias.pausadoAte ?? ""} className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
-          </label>
+          {/* A chave refaz os dois campos quando a pausa muda no servidor: o que se vê e `pausa_antes` não se separam. */}
+          <Fragment key={preferencias.pausadoAte ?? "sem-pausa"}>
+            <input type="hidden" name="pausa_antes" value={preferencias.pausadoAte ?? ""} />
+            <label className={classeDaCaixa}>
+              <input type="checkbox" name="pausar" value="sim" defaultChecked={preferencias.pausadoAte !== null} className="mt-1 size-5 shrink-0" />
+              <strong>{t.pausar}</strong>
+            </label>
+            <label className="flex flex-col gap-2 font-semibold" htmlFor="pausado_ate">
+              {t.pausarAte}
+              <input id="pausado_ate" name="pausado_ate" type="date" defaultValue={preferencias.pausadoAte ?? ""} className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
+            </label>
+          </Fragment>
           <p className="text-sm text-tinta-suave">{t.avisoChamadasExistentes}</p>
           <button type="submit" disabled={salvando} className={classeDoBotao}>
             {salvando ? t.salvando : t.salvar}

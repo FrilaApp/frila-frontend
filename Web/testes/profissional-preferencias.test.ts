@@ -44,8 +44,8 @@ describe("preferências (servidor)", () => {
     await salvarPreferencias(desligar.api, { aceitaDeQuemJaTrabalhou: false, antecedenciaMinimaH: 6, pausadoAte: "2026-11-30", aceitaChamadas: false });
     expect(await desligar.pedidos[0]?.json()).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6, pausado_ate: "2026-11-30", aceita_chamadas: false });
     const intacta = apiQueResponde(() => Response.json(em));
-    await salvarPreferencias(intacta.api, { aceitaDeQuemJaTrabalhou: true, antecedenciaMinimaH: 6, pausadoAte: null, aceitaChamadas: null });
-    expect(Object.keys((await intacta.pedidos[0]?.json()) as object).sort()).toEqual(["aceita_de_quem_ja_trabalhou", "antecedencia_minima_h", "pausado_ate"]);
+    await salvarPreferencias(intacta.api, { aceitaDeQuemJaTrabalhou: true, antecedenciaMinimaH: 6, aceitaChamadas: null });
+    expect(Object.keys((await intacta.pedidos[0]?.json()) as object).sort()).toEqual(["aceita_de_quem_ja_trabalhou", "antecedencia_minima_h"]);
   });
 
   it("pausa no passado e recurso desligado viram aviso", async () => {
@@ -88,7 +88,37 @@ describe("tela de preferências", () => {
     await salvar(argumentos({ aceita_chamadas_antes: "nao", aceita_chamadas: "sim", de_quem_ja_trabalhou: "sim", antecedencia: "48" }));
     expect(api.POST.mock.calls[0]?.[1].body).toMatchObject({ aceita_chamadas: true, versao_texto_busca: "busca-1", antecedencia_minima_h: 48 });
     await salvar(argumentos({ aceita_chamadas_antes: "sim", aceita_chamadas: "sim", antecedencia: "999" }));
-    expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6, pausado_ate: null });
+    expect(api.POST.mock.calls[1]?.[1].body).toEqual({ aceita_de_quem_ja_trabalhou: false, antecedencia_minima_h: 6 });
+  });
+
+  // `null` tira a pausa no servidor: uma aba velha, salva por outro motivo, não pode tirar a que foi posta no telefone.
+  it.each<[string, Record<string, string>, string | null | undefined]>([
+    ["sem pausa na tela e sem marcar", { pausa_antes: "" }, undefined],
+    ["data digitada sem marcar a caixa", { pausa_antes: "", pausado_ate: "2030-01-10" }, undefined],
+    ["pausa que já estava, sem mexer", { pausa_antes: "2030-01-10", pausar: "sim", pausado_ate: "2030-01-10" }, undefined],
+    ["marcar a pausa", { pausa_antes: "", pausar: "sim", pausado_ate: "2030-01-10" }, "2030-01-10"],
+    ["mudar o dia", { pausa_antes: "2030-01-10", pausar: "sim", pausado_ate: "2030-02-01" }, "2030-02-01"],
+    ["desmarcar a pausa", { pausa_antes: "2030-01-10", pausado_ate: "2030-01-10" }, null],
+    ["tela aberta antes desta versão, sem a caixa marcada", {}, undefined],
+  ])("pausa: %s", async (_caso, campos, enviado) => {
+    await salvar(argumentos({ antecedencia: "6", ...campos }));
+    const corpo = api.POST.mock.calls[0]?.[1].body as Record<string, unknown>;
+    expect("pausado_ate" in corpo).toBe(enviado !== undefined);
+    expect(corpo.pausado_ate).toBe(enviado);
+  });
+
+  it("marcar a pausa sem escolher o dia segue avisando, sem gravar", async () => {
+    expect(await salvar(argumentos({ antecedencia: "6", pausa_antes: "", pausar: "sim", pausado_ate: "" }))).toMatchObject({ erro: "pausa_no_passado" });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("a tela diz qual pausa mostrou, e a pausa vencida conta como nenhuma", async () => {
+    for (const [pausado_ate, mostrada] of [["2030-01-10", "2030-01-10"], ["2020-01-01", ""], [null, ""]] as const) {
+      api.GET.mockResolvedValue({ data: { funcoes: [], reputacao: {}, regioes: [], atende_todo_df: true, cursos: [], idiomas: [], servicos: [], preferencia_chamadas: { ...em, pausado_ate } }, response: new Response() });
+      const loaderData = await carregar(argumentos(null));
+      const router = createMemoryRouter([{ path: "/", element: createElement(Preferencias as never, { loaderData }) }]);
+      expect(renderToStaticMarkup(createElement(RouterProvider, { router }))).toContain(`name="pausa_antes" value="${mostrada}"`);
+    }
   });
 });
 
