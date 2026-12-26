@@ -255,7 +255,7 @@ fun TelaDetalheVaga(
                     estado.statusCandidatura == StatusCandidatura.ENVIANDO -> "Enviando…"
                     estado.statusCandidatura == StatusCandidatura.CONFIRMADA -> "Candidatura confirmada"
                     estado.statusCandidatura == StatusCandidatura.PENDENTE -> "Candidatura enviada"
-                    else -> "Candidatar-se"
+                    else -> if (estado.ehModoUrgencia) "Aceitar turno" else "Candidatar-se"
                 },
                 aoClicar = {
                     when {

@@ -154,8 +154,9 @@ class TelaDetalheVagaTest {
         compose.onNodeWithText("Transporte: Não").assertExists()
         compose.onNodeWithText("Material: Não precisa levar").assertExists()
 
-        // Botão de candidatura
-        compose.onNodeWithText("Candidatar-se").assertExists().assertIsEnabled().assertHasClickAction()
+        // Botão de aceitação imediata na urgência (D24)
+        compose.onNodeWithText("Aceitar turno").assertExists().assertIsEnabled().assertHasClickAction()
+        assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -300,7 +301,7 @@ class TelaDetalheVagaTest {
             compose.onNodeWithText("Que pena, a vaga acabou de ser preenchida.")
                 .assertExists()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
-            compose.onNodeWithText("Candidatar-se").assertExists().assertIsEnabled()
+            compose.onNodeWithText("Aceitar turno").assertExists().assertIsEnabled()
         }
     }
 
@@ -779,7 +780,7 @@ class TelaDetalheVagaTest {
         compose.onNodeWithText("Bar do Zé").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Não foi possível", substring = true).fetchSemanticsNodes().size)
-        compose.onNodeWithText("Candidatar-se").assertExists()
+        compose.onNodeWithText("Aceitar turno").assertExists()
     }
 
     // ── O rateio dos 10% (DLjTVc2e, item 150) ─────────────────────────────────────────────────────────────────────────
@@ -860,6 +861,7 @@ class TelaDetalheVagaTest {
         esperarALeitura()
 
         compose.onNodeWithText("Esta vaga não está mais disponível.").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
 
@@ -870,6 +872,7 @@ class TelaDetalheVagaTest {
         esperarALeitura()
 
         compose.onNodeWithText("Esta vaga não está mais disponível.").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
 
@@ -881,7 +884,7 @@ class TelaDetalheVagaTest {
         esperarALeitura()
 
         assertEquals(0, compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().size)
-        compose.onNodeWithText("Candidatar-se").assertExists()
+        compose.onNodeWithText("Aceitar turno").assertExists()
     }
 
     @Test
@@ -892,7 +895,7 @@ class TelaDetalheVagaTest {
 
         assertTrue(compose.onAllNodesWithText("Quem recebe", substring = true).fetchSemanticsNodes().isNotEmpty())
         assertEquals(0, compose.onAllNodesWithText("Esta vaga não está mais disponível.").fetchSemanticsNodes().size)
-        compose.onNodeWithText("Candidatar-se").assertExists()
+        compose.onNodeWithText("Aceitar turno").assertExists()
     }
 
     // ── O selo Aguardando resposta (DLjTVc2e, item 151) ───────────────────────────────────────────────────────────────
@@ -1150,6 +1153,7 @@ class TelaDetalheVagaTest {
         compose.onNodeWithTag("selo-ja-confirmado").assertIsDisplayed()
         compose.onNodeWithText(TextosDaFaixaDoModo.CONFIRMADO).assertIsDisplayed()
         compose.onAllNodesWithText(TextosDaFaixaDoModo.SE_ACEITAR).fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        compose.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         assertEquals(0, compose.onAllNodesWithText(TextosDaFaixaDoModo.NOTA_URGENCIA).fetchSemanticsNodes().size)
 
@@ -1219,6 +1223,7 @@ class TelaDetalheVagaTest {
         compose.waitForIdle()
 
         // CONFERINDO com vaga fechada: sem botão de aceitar e ainda sem aviso de indisponível.
+        assertEquals(0, compose.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText(TextosDaVagaIndisponivel.MENSAGEM).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText(TextosDaFaixaDoModo.SE_ACEITAR).fetchSemanticsNodes().size)
@@ -1228,6 +1233,7 @@ class TelaDetalheVagaTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(TextosDaVagaIndisponivel.FECHADA_TURNO_NAO_SEI).assertIsDisplayed()
         compose.onNodeWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText(TextosDaVagaIndisponivel.MENSAGEM).fetchSemanticsNodes().size)
     }
@@ -1275,10 +1281,12 @@ class TelaDetalheVagaTest {
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaFaixaDoModo.CONFIRMADO).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(TextosDaFaixaDoModo.VER_MEU_TURNO).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
 
         compose.runOnIdle { mostrarNao.value = true }
         compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaVagaIndisponivel.MENSAGEM).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, compose.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
 
@@ -1319,7 +1327,7 @@ class TelaDetalheVagaTest {
                 )
             }
         }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().isNotEmpty() }
 
         esperar(vm.candidatar())
         compose.waitUntil(5_000) { compose.onAllNodesWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).fetchSemanticsNodes().isNotEmpty() }
@@ -1328,6 +1336,7 @@ class TelaDetalheVagaTest {
         compose.onNodeWithText(TextosDaVagaIndisponivel.VER_MEUS_TURNOS).assertIsDisplayed()
         assertEquals(0, navegouParaVagaPreenchida)
         assertEquals(0, compose.onAllNodesWithText("Que pena", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Aceitar turno").fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithText("Candidatar-se").fetchSemanticsNodes().size)
     }
 
