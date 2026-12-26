@@ -146,6 +146,93 @@ describe("chamar da busca", () => {
   });
 });
 
+/**
+ * O que o navegador enviaria do formulário de chamada desenhado depois de uma busca: todos os campos, na ordem da tela,
+ * com o que a pessoa digitou nos visíveis. É a única forma de pegar campo repetido.
+ */
+async function daTela(horarioDaBusca: Record<string, string>, digitado: Record<string, string> = {}) {
+  servidor(ok({ itens: [perfil], proximo_cursor: null }));
+  const busca = await action(argumentos("/casa/busca", { casa: CASA, funcao_id: GARCOM, regiao_id: "", intencao: "buscar", ...horarioDaBusca }));
+  const loaderData = { casa: { id: CASA, nome: "Bar Sintético" }, grupos: [], regioes: [], catalogoIndisponivel: false };
+  const Stub = createRoutesStub([{ path: "/casa/busca", Component: () => createElement(BuscaDaCasa, { loaderData, actionData: busca } as never) }]);
+  const pagina = renderToStaticMarkup(createElement(Stub, { initialEntries: ["/casa/busca"] }));
+  const desenhado = pagina.match(/<form\b[\s\S]*?<\/form>/g)?.find((f) => f.includes('name="cartoes"')) ?? "";
+  const semEntidades = (v: string) => v.replaceAll("&quot;", '"').replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
+  const nomes: string[] = [];
+  const envio = new URLSearchParams();
+  for (const [marca] of desenhado.matchAll(/<(input|textarea)\b[^>]*>/g)) {
+    const atributo = (nome: string) => marca.match(new RegExp(`\\s${nome}="([^"]*)"`))?.[1];
+    const nome = atributo("name");
+    if (!nome) continue;
+    nomes.push(nome);
+    if (atributo("type") === "checkbox" && !(nome in digitado) && !/\schecked=""/.test(marca)) continue;
+    envio.append(nome, digitado[nome] !== undefined && atributo("type") !== "hidden" ? digitado[nome] : semEntidades(atributo("value") ?? ""));
+  }
+  const quem = String((busca as { cartoes: { id: string }[] }).cartoes[0]?.id);
+  envio.append("intencao", `chamar:${quem}`);
+  return { envio, nomes };
+}
+const perfil = {
+  id: MARIA, nome: "Maria S.", servico: { funcao: { id: GARCOM, nome: "Garçom", categoria: "Salão" }, unidade: "hora", valor_centavos: 3000, valor_max_centavos: null },
+  regioes: [], atende_todo_df: true, distancia_faixa: "ate_5_km",
+  reputacao: { positivas: 4, total: 5, taxa_comparecimento: 1, turnos_considerados: 5, turnos_realizados: 5 }, disponivel_no_horario: true,
+};
+const DIGITADO = { dia: "2026-12-30", inicio: "19:00", fim: "23:30", valor: "210", responsavel_local: "Gerente Sintético", total: "sim" };
+const DA_BUSCA = { dia: "2026-12-29", inicio: "18:00", fim: "23:00" };
+const enviar = (envio: URLSearchParams) => action(argumentos("/casa/busca", envio as unknown as Record<string, string>));
+const corpoEnviado = async (envio: URLSearchParams) => {
+  servidor();
+  await enviar(envio);
+  return api.POST.mock.lastCall?.[1].body as Record<string, unknown> | undefined;
+};
+
+describe("chamar da busca: vai o que está nos termos", () => {
+  const DOS_TERMOS = { inicio_em: "2026-12-30T22:00:00.000Z", fim_em: "2026-12-31T02:30:00.000Z" };
+
+  it("busca sem horário, termos preenchidos: chama", async () => {
+    const { envio } = await daTela({ dia: "", inicio: "", fim: "" }, DIGITADO);
+    expect(await corpoEnviado(envio)).toMatchObject(DOS_TERMOS);
+  });
+
+  it("busca com horário, termos mudados: sai o dos termos", async () => {
+    const { envio } = await daTela(DA_BUSCA, DIGITADO);
+    expect(await corpoEnviado(envio)).toMatchObject(DOS_TERMOS);
+  });
+
+  it("termos iguais à busca: sai o mesmo horário", async () => {
+    const { envio } = await daTela(DA_BUSCA, { ...DIGITADO, ...DA_BUSCA });
+    expect(await corpoEnviado(envio)).toMatchObject({ inicio_em: "2026-12-29T21:00:00.000Z", fim_em: "2026-12-30T02:00:00.000Z" });
+  });
+
+  it("valor, responsável e local são os do pedido na tela, e a função é a da busca", async () => {
+    const { envio } = await daTela(DA_BUSCA, DIGITADO);
+    expect(await corpoEnviado(envio)).toMatchObject({ valor_centavos: 21000, responsavel_local: "Gerente Sintético", local: cadastro.endereco, funcao_id: GARCOM });
+  });
+
+  it("o formulário não repete campo", async () => {
+    const { nomes } = await daTela(DA_BUSCA);
+    expect(nomes).toEqual([...new Set(nomes)]);
+    expect(nomes).toEqual(expect.arrayContaining(["funcao_id", "dia", "inicio", "fim", "busca_dia", "busca_inicio", "busca_fim"]));
+  });
+
+  it("campo do pedido repetido é recusado: não vale o primeiro nem o último", async () => {
+    for (const campo of ["dia", "inicio", "fim", "valor", "responsavel_local", "funcao_id"]) {
+      const { envio } = await daTela(DA_BUSCA, DIGITADO);
+      envio.append(campo, envio.get(campo) ?? "");
+      servidor();
+      api.POST.mockClear();
+      expect(await enviar(envio)).toMatchObject({ estado: "ok", aviso: tc.erros.formularioVelho });
+      expect(api.POST).not.toHaveBeenCalled();
+    }
+  });
+
+  it("depois de chamar, o horário da busca continua para a página seguinte", async () => {
+    const { envio } = await daTela(DA_BUSCA, DIGITADO);
+    servidor();
+    expect(await enviar(envio)).toMatchObject({ filtros: DA_BUSCA, termos: { dia: DIGITADO.dia, inicio: DIGITADO.inicio, fim: DIGITADO.fim } });
+  });
+});
+
 describe("chamar da busca: aviso não bloqueante da faixa (B-124)", () => {
   const renderizar = (valor: string) => {
     const loaderData = { casa: { id: CASA, nome: "Bar Sintético" }, grupos: [], regioes: [], catalogoIndisponivel: false };

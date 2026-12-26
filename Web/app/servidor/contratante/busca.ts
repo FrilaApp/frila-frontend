@@ -32,9 +32,13 @@ export type FiltrosDaBusca = { funcao_id: string; regiao_id: string; dia: string
 export const CAMPOS_DA_BUSCA = ["funcao_id", "regiao_id", "dia", "inicio", "fim"] as const;
 export type CampoDaBusca = "funcao_id" | "regiao_id" | "horario";
 
-export function filtrosDoFormulario(formulario: FormData): FiltrosDaBusca {
+/**
+ * No formulário de chamada, o horário da busca viaja como `busca_dia`, `busca_inicio` e `busca_fim` (`prefixo`): `dia`,
+ * `inicio` e `fim` são os dos termos, que é o que vai na chamada.
+ */
+export function filtrosDoFormulario(formulario: FormData, prefixo = ""): FiltrosDaBusca {
   const texto = (campo: string) => String(formulario.get(campo) ?? "").trim();
-  return { funcao_id: texto("funcao_id"), regiao_id: texto("regiao_id"), dia: texto("dia"), inicio: texto("inicio"), fim: texto("fim") };
+  return { funcao_id: texto("funcao_id"), regiao_id: texto("regiao_id"), dia: texto(`${prefixo}dia`), inicio: texto(`${prefixo}inicio`), fim: texto(`${prefixo}fim`) };
 }
 
 export type CorpoDaBusca = { funcao_id: string; regiao_id?: number; inicio_em?: string; fim_em?: string };

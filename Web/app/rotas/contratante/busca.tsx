@@ -156,6 +156,9 @@ function cartoesDoFormulario(bruto: string): Cartao[] | null {
 const INCLUSOS_VAZIOS = { inclui_refeicao: false, inclui_transporte: false, exige_material_proprio: false };
 const TERMOS_VAZIOS: TermosDigitados = { dia: "", inicio: "", fim: "", valor: "", responsavel_local: "", recado: "", total: false, ...INCLUSOS_VAZIOS };
 
+const CAMPOS_DO_PEDIDO = ["funcao_id", ...Object.keys(TERMOS_VAZIOS)];
+const PREFIXO_NA_CHAMADA = "busca_";
+
 function resumoDosTermos(termos: TermosDaVagaAberta): string {
   const inclusos =
     termos.inclui_refeicao && termos.inclui_transporte
@@ -185,13 +188,16 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const sessao = exigirSessao(context);
   const api = apiDoUsuario(sessao);
   const formulario = await request.formData();
-  const filtros = filtrosDoFormulario(formulario);
   const casaId = String(formulario.get("casa") ?? "");
   const intencao = String(formulario.get("intencao") ?? "buscar");
+  const filtros = filtrosDoFormulario(formulario, intencao === "buscar" ? "" : PREFIXO_NA_CHAMADA);
+  // Campo do pedido repetido é página velha: ficar com o primeiro mandaria outra coisa que não a que está na tela.
+  const repetido = CAMPOS_DO_PEDIDO.some((campo) => formulario.getAll(campo).length > 1);
   const vagaId = String(formulario.get("vaga") ?? "");
   if (!ehUuid(casaId)) return { estado: "erro", filtros, falha: "sem_permissao" };
 
   if (intencao === "buscar") {
+    if (repetido) return { estado: "erro", filtros, falha: "cursor_invalido" };
     const cursor = String(formulario.get("cursor") ?? "") || undefined;
     const lido = lerFiltros(filtros);
     if (!lido.ok) return { estado: "erro", filtros, campo: lido.campo };
@@ -212,6 +218,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const proximoCursor = String(formulario.get("proximo_cursor") ?? "") || null;
   if (!cartoes) return { estado: "erro", filtros, falha: "cursor_invalido" };
   const lista = (mudancas: Partial<Lista> = {}): Lista => ({ estado: "ok", filtros, cartoes, proximoCursor, termos, errosDosTermos: {}, ...mudancas });
+  if (repetido) return lista({ aviso: tc.erros.formularioVelho });
   // O botão de cada cartão diz o gesto e de quem: `chamar:<id>`, `usar_vaga:<id>:<vaga>` ou `confirmar:<id>` (aviso J7).
   const [gesto = "", profissionalId = "", vagaAberta = ""] = intencao.split(":");
   const cartao = cartoes.find((c) => c.id === profissionalId);
@@ -262,9 +269,15 @@ const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline 
 
 const SEM_FILTROS: FiltrosDaBusca = { funcao_id: "", regiao_id: "", dia: "", inicio: "", fim: "" };
 
-/** Os filtros da busca, escondidos, para a página seguinte e para a chamada (a função do trabalho). */
-function FiltrosEscondidos({ filtros }: { filtros: FiltrosDaBusca }) {
-  return (Object.keys(filtros) as Array<keyof FiltrosDaBusca>).map((nome) => <input key={nome} type="hidden" name={nome} value={filtros[nome]} />);
+/**
+ * Os filtros da busca, escondidos, para a página seguinte e para a chamada (a função do trabalho). Na chamada, o horário
+ * da busca vai com prefixo, para não repetir os campos dos termos.
+ */
+function FiltrosEscondidos({ filtros, naChamada }: { filtros: FiltrosDaBusca; naChamada?: boolean }) {
+  return (Object.keys(filtros) as Array<keyof FiltrosDaBusca>).map((nome) => {
+    const comPrefixo = naChamada && (nome === "dia" || nome === "inicio" || nome === "fim");
+    return <input key={nome} type="hidden" name={comPrefixo ? `${PREFIXO_NA_CHAMADA}${nome}` : nome} value={filtros[nome]} />;
+  });
 }
 
 /** O botão em andamento é deste cartão? (o valor do botão termina no gesto e no id dele). */
@@ -540,7 +553,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
             // Um formulário com os termos e um botão por profissional. A lista volta no campo `cartoes`.
             <Form ref={formularioDaChamada} method="post" className="flex flex-col gap-4" noValidate>
               <input type="hidden" name="casa" value={casa.id} />
-              <FiltrosEscondidos filtros={lista.filtros} />
+              <FiltrosEscondidos filtros={lista.filtros} naChamada />
               <input type="hidden" name="cartoes" value={JSON.stringify(lista.cartoes)} />
               <input type="hidden" name="proximo_cursor" value={lista.proximoCursor ?? ""} />
               {/* O Enter num campo envia pelo primeiro botão: este só confere, e não chama ninguém. */}
