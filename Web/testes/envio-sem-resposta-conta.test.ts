@@ -14,6 +14,7 @@ import * as definirSenha from "../app/rotas/definir-senha";
 import * as cadastroDoProfissional from "../app/rotas/profissional/cadastro";
 import * as preferencias from "../app/rotas/profissional/preferencias";
 import { criarAuth } from "../app/servidor/auth";
+import type { ChavesDoIp } from "../app/servidor/saida-rest";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta } from "../app/textos/envio-em-duvida-pessoa";
@@ -22,7 +23,8 @@ import { argumentos, GARCOM, ok, recusa, semResposta } from "./contratante-apoio
 import { abrir, fecharTela } from "./queda-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, authDesteAmbiente: () => null, emailsDeDemonstracao: () => new Set() }));
+const saida = vi.hoisted(() => ({ auth: null as unknown }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, authDesteAmbiente: () => saida.auth, emailsDeDemonstracao: () => new Set() }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
 const TOKEN = "a".repeat(64);
@@ -90,6 +92,18 @@ describe("convite usado", () => {
 describe("cadastro do profissional", () => {
   const loaderData = { situacao: "pode_criar", funcoes: [{ categoria: "Salão", funcoes: [{ id: GARCOM, nome: "Garçom" }] }], regioes: [{ id: 3, nome: "Taguatinga", comCentro: true }] };
 
+  it.each([
+    ["Continuar", { passo: "funcoes", ir: "avancar" }],
+    ["Voltar", { passo: "servicos", ir: "voltar" }],
+    ["Adicionar horário", { passo: "horarios", ir: "adicionar_horario" }],
+    ["Remover horário", { passo: "horarios", remover: "1-08:00-12:00" }],
+  ])("%s não grava: a conexão cai e não aparece a caixa", async (_botao, campos) => {
+    const tela = await abrir(cadastroDoProfissional, loaderData);
+    await tela.mandar(campos);
+    expect(tela.texto()).toContain(textos.pwa.semInternet.rede_caiu);
+    expect(tela.texto()).not.toContain(envioEmDuvida.titulo);
+  });
+
   it("a conexão cai no primeiro envio: a caixa diz o que conferir", async () => {
     const tela = await abrir(cadastroDoProfissional, loaderData);
     await tela.mandar({ passo: "servicos", ir: "avancar", funcoes: GARCOM });
@@ -108,23 +122,44 @@ describe("cadastro do profissional", () => {
 });
 
 describe("definir a senha", () => {
-  const auth = (resposta: () => Promise<Response>) => criarAuth({ url: "https://exemplo.invalid", chavePublicavel: "sintetica" }, { fetch: resposta as never });
-  const pedido = { acesso: "sintetico", novaSenha: "senha-sintetica-123", manterDispositivoAtual: false };
+  const acesso = `cabecalho.${btoa(JSON.stringify({ sub: "0f7e1c2a-3b4d-4e5f-8a9b-0c1d2e3f4a5b", session_id: "s1" }))}.assinatura`;
+  const auth = (resposta: () => Promise<Response>, chavesIp?: ChavesDoIp) =>
+    criarAuth({ url: "https://exemplo.invalid", chavePublicavel: "sintetica" }, { fetch: resposta as never, ...(chavesIp ? { chavesIp } : {}) });
+  /** O que a função responde, com o corpo dela: o mesmo 503 sai antes e depois de o Auth gravar a senha. */
+  const daFuncao = (status: number, code: string) => async () =>
+    new Response(JSON.stringify({ code, message: code, details: null }), { status, headers: { "Content-Type": "application/json", ...(status === 503 ? { "Retry-After": "5" } : {}) } });
+  const salvar = (resposta: () => Promise<Response>) => {
+    saida.auth = auth(resposta);
+    return enviar(definirSenha.action, "/definir-senha?origem=alteracao", { origem: "alteracao", senha: "senha-sintetica-123", confirmacao: "senha-sintetica-123" });
+  };
 
   it.each([
-    ["a conexão cai", () => Promise.reject(new TypeError("Network connection lost."))],
+    ["503 indisponivel da função", daFuncao(503, "indisponivel")],
+    ["500 com código", daFuncao(500, "erro_interno")],
     ["502 sem código", async () => new Response("", { status: 502 })],
     ["sucesso sem corpo", async () => new Response(null, { status: 200 })],
-  ])("%s: não se sabe se gravou", async (_caso, resposta) => {
-    expect(await auth(resposta).definirSenha(pedido)).toMatchObject({ ok: false, motivo: "indisponivel", incerto: true });
-  });
-
-  it("recusa com código não é dúvida, e a queda no navegador mostra onde conferir", async () => {
-    const recusada = await auth(async () => new Response(JSON.stringify({ code: "senha_fraca" }), { status: 422 })).definirSenha(pedido);
-    expect(recusada).toEqual({ ok: false, motivo: "senha_fraca" });
-    expect(definirSenha.handle.duvidaSemResposta).toBe(true);
-    const pagina = desenhar(definirSenha.default, { origem: "alteracao" }, { erro: "indisponivel", origem: "alteracao", duvida: true });
+    ["a conexão cai", () => Promise.reject(new TypeError("Network connection lost."))],
+  ])("%s: a tela não afirma que não salvou", async (_caso, resposta) => {
+    const volta = await salvar(resposta);
+    expect(volta.duvida).toBe(true);
+    const pagina = desenhar(definirSenha.default, { origem: "alteracao" }, volta);
     expect(pagina).toContain(duvidaNaConta.senha);
     expect(pagina).not.toContain(textos.definirSenha.erros.indisponivel);
+  });
+
+  it("recusa que a função dá antes de gravar segue sendo recusa", async () => {
+    expect((await salvar(daFuncao(422, "senha_fraca"))).duvida).toBeUndefined();
+  });
+
+  it("falha ao preparar o pedido, que nem sai, é falha certa", async () => {
+    const chamado = vi.fn();
+    const quebrada = { get segredo(): string { throw new Error("sem chave"); }, id: "a1" };
+    const resultado = await auth(chamado as never, quebrada).definirSenha({ acesso, novaSenha: "senha-sintetica-123", manterDispositivoAtual: false, visitante: "203.0.113.7" });
+    expect(resultado).toEqual({ ok: false, motivo: "indisponivel" });
+    expect(chamado).not.toHaveBeenCalled();
+  });
+
+  it("a queda no navegador mostra onde conferir", () => {
+    expect(definirSenha.handle.duvidaSemResposta).toBe(true);
   });
 });

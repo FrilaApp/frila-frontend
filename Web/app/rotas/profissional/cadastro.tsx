@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
-import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoPrimeiroErro } from "../../componentes/foco-no-erro";
 
@@ -100,8 +100,11 @@ async function conferir(api: ReturnType<typeof apiDoUsuario>, passos: readonly P
   return { ok: true, lido };
 }
 
-/** A frase da caixa já diz o que vale: conferir no último passo, que grava; nos outros, continuar. */
+/** Na queda, a resposta de antes não se repete em passo nenhum. A caixa é só do envio que grava (ver `grava`). */
 export const handle = { duvidaSemResposta: true };
+
+/** Só o último passo grava, e só ao avançar: "Continuar", "Voltar" e "Adicionar horário" não deixam dúvida. */
+const grava = (envio: FormData) => envio.get("passo") === "servicos" && envio.get("ir") !== "voltar" && !envio.get("remover");
 
 const AVISO_DO_HORARIO = { sem_dia: t.erros.horarioSemDia, invalido: t.erros.horarioInvalido, igual: t.erros.horarioIgual } as const;
 
@@ -326,6 +329,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
   const valores = actionData?.valores ?? VAZIO;
   // O passo, o que foi preenchido e a chave da grade vêm da resposta; o aviso e o pacote recusado só valem sem dúvida.
   const certa = semDuvida(actionData);
+  const ultimo = useUltimoEnvio();
   const erro = certa?.erro ?? null;
   const tituloDoPasso = useRef<HTMLHeadingElement>(null);
   const avisoDosPacotes = useRef<HTMLDivElement>(null);
@@ -375,7 +379,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {semCatalogo ? <p role="alert">{t.erros.catalogo}</p> : null}
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.cadastroDoProfissional} para="tela" />
+      <EnvioEmDuvida resposta={ultimo && !grava(ultimo) ? undefined : actionData} frase={duvidaNaConta.cadastroDoProfissional} para="tela" />
 
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         {/* A tecla Enter aciona o primeiro botão de envio do formulário. Nos horários ele seria um "Remover":
