@@ -72,6 +72,21 @@ class TurnoCanceladoEPresencaVerificadaTest {
     }
 
     @Test
+    fun `cartao de reabertura por atraso informa que nao contou falta quando falta e falsa`() {
+        val item = itemCancelado(causa = "reabertura_por_atraso", falta = false)
+        compose.setContent {
+            FrilaTheme {
+                CartaoDeStatusDoTurno(turno = item, selo = seloDoTurno(item, null)) {}
+            }
+        }
+
+        compose.onNodeWithText("O estabelecimento cancelou a sua participação neste turno por atraso. Isso não conta como falta.")
+            .assertIsDisplayed()
+        compose.onAllNodesWithText("Isso conta como falta.", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("Este cancelamento", substring = true).assertCountEquals(0)
+    }
+
+    @Test
     fun `casa ve hora e tipo no local quando check-in esta verificado`() {
         val estado = EstadoTurnoDoContratante(
             contexto = ContextoDoTurnoContratante(

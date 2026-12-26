@@ -74,11 +74,14 @@ data class ItemTurno(
     /** Quem cancelou o turno (paridade iOS `TextosDoProfissional.Turnos.causaDoCancelamento`). */
     val causaDoCancelamentoNaTela: String?
         get() = if (estado == ESTADO_CANCELADO) {
-            cancelamento?.causa?.let { causa ->
-                when (causa) {
+            cancelamento?.let { dados ->
+                when (dados.causa) {
                     "profissional" -> "Você cancelou este turno."
                     "estabelecimento" -> "O estabelecimento cancelou este turno."
-                    "reabertura_por_atraso" -> "O estabelecimento cancelou a sua participação neste turno por atraso. Isso conta como falta."
+                    "reabertura_por_atraso" -> {
+                        val efeito = if (dados.falta) "Isso conta como falta." else "Isso não conta como falta."
+                        "O estabelecimento cancelou a sua participação neste turno por atraso. $efeito"
+                    }
                     "no_show_sem_checkin" -> "O turno terminou sem check-in."
                     else -> "Cancelamento registrado."
                 }
