@@ -13,7 +13,7 @@ const ESPERA_DO_SAIR_MS = 2000;
 
 type Dono = { sessao: "sim" | "nao" | "nao_sei"; meu?: boolean };
 
-const naVez = <T>(fazer: () => Promise<T>, opcoes: LockOptions = {}): Promise<T> => navigator.locks.request(CANAL_DOS_AVISOS, opcoes, fazer);
+const naVez = async <T>(fazer: () => Promise<T>, opcoes: LockOptions = {}): Promise<T> => await navigator.locks.request(CANAL_DOS_AVISOS, opcoes, fazer);
 const registroDoSw = () => navigator.serviceWorker.getRegistration("/app/");
 export const lerAssinatura = async () => (await (await registroDoSw())?.pushManager.getSubscription()) ?? null;
 

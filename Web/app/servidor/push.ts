@@ -44,11 +44,6 @@ export function tokenValido(token: unknown): token is string {
   return typeof token === "string" && token.length >= 20 && token.length <= 4096 && /^[A-Za-z0-9_:-]+$/.test(token);
 }
 
-/** Um cookie por registro: o nome leva um resumo do token, e o valor, a marca da conta e o token. */
-export type Aparelho = { nome: string; marca: string; token: string };
-
-export const marcaDaConta = (usuarioId: string) => chaveDerivada("conta", usuarioId);
-
 function cookie(nome: string, valor: string, seguro: boolean): string {
   const partes = [`${nome}=${valor}`, "Path=/app", `Max-Age=${valor ? VIDA_DO_COOKIE_S : 0}`, "HttpOnly", "SameSite=Lax"];
   if (seguro) partes.push("Secure");
