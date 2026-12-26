@@ -6,13 +6,15 @@
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { envioEmDuvida as d } from "../app/textos/envio-em-duvida";
+import { textos } from "../app/textos/pt-BR";
 import { duvidaNaCasa as daCasa } from "../app/textos/envio-em-duvida-casa";
 import { duvidaNaConta as daConta } from "../app/textos/envio-em-duvida-pessoa";
 import { duvidaAoPublicar as aoPublicar } from "../app/textos/envio-em-duvida-publicar";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
+import { abrir, fecharTela } from "./queda-apoio";
 
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
@@ -235,7 +237,7 @@ const SEM_CAIXA = {
   "área restrita, com dúvida própria, testada em area.test.ts": ["outras.tsx"],
   "denúncia e bloqueios: a dúvida delas é outra, testada em duvida-no-bloqueio.test.ts": ["contratante/moderacao/bloqueados.tsx", "contratante/moderacao/denunciar.tsx", "profissional/bloqueados.tsx", "profissional/denunciar.tsx"],
 };
-/** Na queda, a resposta anterior não volta (`handle.respostaSoMensagem`); a caixa delas é a do servidor que não respondeu. */
+/** Na queda, a resposta anterior não volta (`handle.respostaSoMensagem`). O turno mostra a caixa mesmo assim. */
 const SO_MENSAGEM = ["profissional/chamada.tsx", "profissional/turno.tsx", "profissional/vaga.tsx"];
 
 /** Os textos visíveis da tela, um por pedaço. */
@@ -302,4 +304,27 @@ it.each([
 
 it("o link para outra lista leva só a casa", () => {
   expect(linkDeConferir("contratante/vaga.tsx", "/painel/vagas/v1?casa=c1&inicio=x&escolhido=1")).toBe("/painel?casa=c1");
+});
+
+// Na queda do navegador, o turno não repete a resposta anterior, e ainda assim tem de dizer onde conferir.
+describe("turno: o envio sem resposta mostra a caixa, e não só a faixa", () => {
+  // Sem a avaliação, que usa um seletor que o DOM mínimo não conhece.
+  const loader = { estado: "ok", turno: { ...meuTurno, podeAvaliar: false } };
+  const caixa = () => [d.titulo, daConta.turno, d.atualizar, d.perde];
+  afterEach(fecharTela);
+
+  it("no primeiro envio", async () => {
+    const tela = await abrir(rota("profissional/turno.tsx") as Required<Modulo>, loader);
+    await tela.mandar({ intencao: "a_caminho" });
+    for (const pedaco of caixa()) expect(tela.texto()).toContain(pedaco);
+  });
+
+  it("depois de uma resposta, e sem repetir o resultado dela", async () => {
+    const tela = await abrir(rota("profissional/turno.tsx") as Required<Modulo>, loader, [{ resultado: "a_caminho" }]);
+    await tela.mandar({ intencao: "a_caminho" });
+    expect(tela.texto()).toContain(textos.profissional.turno.resultado.a_caminho);
+    await tela.mandar({ intencao: "a_caminho" });
+    for (const pedaco of caixa()) expect(tela.texto()).toContain(pedaco);
+    expect(tela.texto()).not.toContain(textos.profissional.turno.resultado.a_caminho);
+  });
 });

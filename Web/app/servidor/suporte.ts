@@ -5,6 +5,7 @@
  */
 import type { components } from "../contrato/tipos.gerado";
 import type { Api } from "./api";
+import { chaveDerivada } from "./chave-derivada";
 import { dataCivil, protocoloCurto } from "./protocolo";
 
 type Protocolo = components["schemas"]["Protocolo"];
@@ -34,12 +35,12 @@ export type ResultadoDoSuporte =
   | { ok: true; protocolo: Protocolo }
   | { ok: false; motivo: "categoria" | "conta_suspensa" | "limite" | "nao_encontrado" | "sem_sessao" | "indisponivel" };
 
-export async function abrirSuporte(api: Api | null, turnoId: string, categoria: string, chave: string): Promise<ResultadoDoSuporte> {
+export async function abrirSuporte(api: Api | null, turnoId: string, categoria: string, chave: string, identidade: string): Promise<ResultadoDoSuporte> {
   if (!ehCategoria(categoria)) return { ok: false, motivo: "categoria" };
   if (!UUID.test(turnoId) || !UUID.test(chave)) return { ok: false, motivo: "nao_encontrado" };
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
-    const { data, response } = await api.POST("/rpc/abrir_suporte", { body: { turno_id: turnoId, categoria, chave }, signal: AbortSignal.timeout(8000) });
+    const { data, response } = await api.POST("/rpc/abrir_suporte", { body: { turno_id: turnoId, categoria, chave: await chaveDerivada(chave.toLowerCase(), identidade) }, signal: AbortSignal.timeout(8000) });
     if (data) return { ok: true, protocolo: data };
     if (response.status === 401) return { ok: false, motivo: "sem_sessao" };
     if (response.status === 403) return { ok: false, motivo: "conta_suspensa" };

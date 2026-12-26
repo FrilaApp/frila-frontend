@@ -1,7 +1,9 @@
 import { type FormEvent, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
+import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
+import { identidadeDaVaga, incertasDoFormulario } from "../../identidade-do-envio";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -29,7 +31,10 @@ import { ParaComparar, useTurnoEscolhido } from "./para-comparar";
 
 const t = textos.contratante.publicar;
 type Erros = Partial<Record<CampoDaVaga, string>> & { geral?: string };
-type Retorno = { erros: Erros; valores: ValoresDaVaga; chave: string };
+type Retorno = { erros: Erros; valores: ValoresDaVaga; chave: string; incertas?: string[] };
+
+/** O primeiro envio que cai também deixa dúvida: a vaga pode ter sido publicada. */
+export const handle = { duvidaSemResposta: true };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -69,7 +74,8 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const valores = valoresDoFormulario(formulario);
   const casaId = String(formulario.get("casa") ?? "");
   const chave = String(formulario.get("chave") ?? "");
-  const volta = (erros: Erros): Retorno => ({ erros, valores, chave });
+  let incertas = incertasDoFormulario(formulario);
+  const volta = (erros: Erros): Retorno => ({ erros, valores, chave, ...(incertas.length > 0 ? { incertas } : {}) });
 
   if (!ehUuid(casaId) || !ehUuid(chave)) return volta({ geral: t.erros.formularioVelho });
   const lido = lerFormularioDaVaga(valores, { limitarDataInicioEm: new Date() });
@@ -87,8 +93,13 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   if (cadastro.estado === "sem_permissao") return volta({ geral: t.erros.semPermissao });
   if (cadastro.estado !== "ok") return volta({ geral: t.erros.indisponivel });
 
-  const resultado = await publicarVaga(api, montarNovaVaga(lido.vaga, cadastro.casa, chave));
-  if (resultado.ok) throw redirect(`/painel?casa=${casaId}&publicada=1`);
+  const identidade = identidadeDaVaga(formulario);
+  const resultado = await publicarVaga(api, montarNovaVaga(lido.vaga, cadastro.casa, chave), identidade);
+  // Depois de um envio sem resposta, publicar outra coisa pode deixar as duas no ar: o Painel repete que vale conferir.
+  // Esta tentativa sai da lista se agora ganhou resposta, sucesso ou recusa, e volta se continuar sem.
+  const outras = incertas.filter((antes) => antes !== identidade);
+  incertas = envio.semResposta() ? [...outras, identidade] : outras;
+  if (resultado.ok) throw redirect(`/painel?casa=${casaId}&publicada=1${outras.length > 0 ? "&conferir=1" : ""}`);
   switch (resultado.motivo) {
     case "sem_sessao":
       throw redirect("/entrar");
@@ -106,8 +117,10 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
       return volta({ geral: t.erros.semPermissao });
     case "conta_suspensa":
       return volta({ geral: t.erros.contaSuspensa });
-    default:
-      return envio.comDuvida(volta({ geral: t.erros.indisponivel }));
+    default: {
+      const resposta = volta({ geral: t.erros.indisponivel });
+      return envio.comDuvida(resposta);
+    }
   }
 }
 
@@ -149,8 +162,12 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
   }
   const avisoValor = avisoDoValor(valorDigitado);
   const { turno, aoMudar } = useTurnoEscolhido(formulario, valores);
+  const ultimo = useUltimoEnvio();
+  const caida = emDuvida(actionData) && ultimo ? identidadeDaVaga(ultimo) : undefined;
+  const mudanca = useMudouDepoisDaDuvida(formulario, actionData, caida, (atual, incerta) => identidadeDaVaga(atual) !== incerta);
   const aoAlterarFormulario = (evento: FormEvent<HTMLFormElement>) => {
     aoMudar(evento);
+    mudanca.ler();
     const alvo = evento.target as { name?: string; getAttribute?: (k: string) => string | null } | null;
     const nome = alvo?.getAttribute?.("name") ?? alvo?.name ?? null;
     if (!nome) return;
@@ -176,7 +193,8 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
         <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate onChange={aoAlterarFormulario}>
           <input type="hidden" name="casa" value={casa.id} />
           <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
-          <EnvioEmDuvida resposta={actionData} frase={duvidaAoPublicar.vaga} para="painel" casa={casa.id} />
+          {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
+          <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaAoPublicar.vaga} para="painel" casa={casa.id} />
           <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
           <label className={classeDoRotulo} htmlFor="funcao_id">
@@ -295,6 +313,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
             <ErroDoCampo id="erro-observacoes">{erros.observacoes}</ErroDoCampo>
           </label>
 
+          {mudanca.mudou ? <AvisoDeMudanca texto={duvidaAoPublicar.vagaMudou} para={`/painel?casa=${casa.id}`} rotulo={duvidaAoPublicar.abrirPainel} /> : null}
           <button type="submit" disabled={enviando} className="min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60">
             {enviando ? t.publicando : t.publicar}
           </button>

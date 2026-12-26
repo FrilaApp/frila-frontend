@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
-import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
+import { AvisoDeMudanca, useMudouDepoisDaDuvida } from "../../componentes/mudou-depois-da-duvida";
+import { identidadeDaEscala, incertasDoFormulario } from "../../identidade-do-envio";
 import { ComCaixa, ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -43,8 +45,11 @@ const tv = textos.contratante.publicar;
 type ErrosDoItem = Partial<Record<CampoDaVaga, string>>;
 type Erros = { geral?: string; evento: Partial<Record<CampoDoEvento, string>>; itens: ErrosDoItem[] };
 type Retorno =
-  | { publicada: number; casaId: string }
-  | { publicada?: undefined; erros: Erros; valores: ValoresDaEscala; chave: string; versao: string };
+  | { publicada: number; casaId: string; conferir?: true }
+  | { publicada?: undefined; erros: Erros; valores: ValoresDaEscala; chave: string; versao: string; incertas?: string[] };
+
+/** O primeiro envio que cai também deixa dúvida, mas só o que publica: "adicionar" e "remover" não gravam. */
+export const handle = { duvidaSemResposta: (envio: FormData | undefined) => (envio?.get("intencao") ?? "publicar") === "publicar" };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -108,7 +113,8 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   const intencao = String(formulario.get("intencao") ?? "publicar");
   const semErro = (): Erros => ({ evento: {}, itens: valores.itens.map(() => ({})) });
   // `versao` nova a cada resposta: a tela remonta os campos com os valores devolvidos (depois de remover uma vaga).
-  const volta = (erros: Erros, v: ValoresDaEscala = valores): Retorno => ({ erros, valores: v, chave, versao: crypto.randomUUID() });
+  let incertas = incertasDoFormulario(formulario);
+  const volta = (erros: Erros, v: ValoresDaEscala = valores): Retorno => ({ erros, valores: v, chave, versao: crypto.randomUUID(), ...(incertas.length > 0 ? { incertas } : {}) });
 
   if (intencao === "adicionar") {
     if (valores.itens.length >= MAXIMO_DE_VAGAS) return volta(semErro());
@@ -131,8 +137,13 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   if (cadastro.estado === "sem_permissao") return volta({ ...semErro(), geral: tv.erros.semPermissao });
   if (cadastro.estado !== "ok") return volta({ ...semErro(), geral: tv.erros.indisponivel });
 
-  const resultado = await publicarEscala(api, montarNovaEscala(lido, cadastro.casa, chave));
-  if (resultado.ok) return { publicada: resultado.vagas, casaId };
+  const identidade = identidadeDaEscala(formulario);
+  const resultado = await publicarEscala(api, montarNovaEscala(lido, cadastro.casa, chave), identidade);
+  // Depois de um envio sem resposta, publicar outra coisa pode deixar as duas no ar: o sucesso repete que vale conferir.
+  // Esta tentativa sai da lista se agora ganhou resposta, sucesso ou recusa, e volta se continuar sem.
+  const outras = incertas.filter((antes) => antes !== identidade);
+  incertas = envio.semResposta() ? [...outras, identidade] : outras;
+  if (resultado.ok) return { publicada: resultado.vagas, casaId, ...(outras.length > 0 ? { conferir: true as const } : {}) };
   const erros = semErro();
   switch (resultado.motivo) {
     case "sem_sessao":
@@ -164,8 +175,10 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
       return volta({ ...erros, geral: tv.erros.semPermissao });
     case "conta_suspensa":
       return volta({ ...erros, geral: tv.erros.contaSuspensa });
-    default:
-      return envio.comDuvida(volta({ ...erros, geral: tv.erros.indisponivel }));
+    default: {
+      const resposta = volta({ ...erros, geral: tv.erros.indisponivel });
+      return envio.comDuvida(resposta);
+    }
   }
 }
 
@@ -353,6 +366,11 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
   const publicando = enviandoEste(navegacao, "publicar");
   const formulario = useFocoNoErro(actionData);
   const { casa, grupos } = loaderData;
+  const ultimo = useUltimoEnvio();
+  // Só o envio que publica grava: "adicionar" e "remover" não entram na comparação.
+  const publicou = ultimo?.get("intencao") === "publicar" ? ultimo : undefined;
+  const caida = emDuvida(actionData) && publicou ? identidadeDaEscala(publicou) : undefined;
+  const mudanca = useMudouDepoisDaDuvida(formulario, actionData, caida, (atual, incerta) => identidadeDaEscala(atual) !== incerta);
 
   if (actionData?.publicada !== undefined) {
     return (
@@ -361,6 +379,7 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
         <p role="status" className="font-semibold">
           {actionData.publicada === 1 ? t.publicadaUma : preencher(t.publicada, { n: actionData.publicada })}
         </p>
+        {"conferir" in actionData ? <p role="status">{duvidaAoPublicar.confiraEscala}</p> : null}
         <Link to={`/painel?casa=${actionData.casaId}`} className={classeDoBotao + " inline-flex items-center justify-center"}>
           {t.irAoPainel}
         </Link>
@@ -384,15 +403,16 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
       </p>
 
       <ComCaixa value={Boolean(erros.geral)}>
-        <Form ref={formulario} key={actionData?.versao ?? "inicio"} method="post" className="flex flex-col gap-5" noValidate>
+        <Form ref={formulario} key={actionData?.versao ?? "inicio"} method="post" className="flex flex-col gap-5" noValidate onChange={mudanca.ler}>
           <input type="hidden" name="casa" value={casa.id} />
           <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
           <input type="hidden" name="itens" value={total} />
+          {mudanca.incertas.length > 0 ? <input type="hidden" name="incertas" value={JSON.stringify(mudanca.incertas)} /> : null}
           {/* O Enter num campo envia pelo primeiro botão do formulário: este publica, e não "Remover" nem "Adicionar". */}
           <button type="submit" name="intencao" value="publicar" tabIndex={-1} aria-hidden="true" className="sr-only">
             {t.publicar}
           </button>
-          <EnvioEmDuvida resposta={actionData} frase={duvidaAoPublicar.escala} para="painel" casa={casa.id} />
+          <EnvioEmDuvida resposta={actionData} pendente={mudanca.pendente} frase={duvidaAoPublicar.escala} para="painel" casa={casa.id} />
           <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
           <label className={classeDoRotulo}>
@@ -424,6 +444,7 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
             <p>{preencher(t.limite, { n: MAXIMO_DE_VAGAS })}</p>
           )}
 
+          {mudanca.mudou ? <AvisoDeMudanca texto={duvidaAoPublicar.escalaMudou} para={`/painel?casa=${casa.id}`} rotulo={duvidaAoPublicar.abrirPainel} /> : null}
           <button type="submit" name="intencao" value="publicar" disabled={publicando} className={classeDoBotao}>
             {publicando ? t.publicando : t.publicar}
           </button>
