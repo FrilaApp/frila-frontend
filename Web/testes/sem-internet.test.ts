@@ -216,10 +216,22 @@ describe("a rede cai com o envio no ar", () => {
     expect(tela.texto()).toBe(`${t.rede_caiu}lista idle inicio`);
   });
 
-  it("a rede cai na releitura depois de um envio que deu certo: ficam o resultado e os dados de antes", async () => {
-    const tela = await abrir({ action: () => ({ versao: "codigo" }), loader: cai });
+  // Como na do 502: a faixa da releitura não afirma que o envio chegou.
+  it.each<[string, () => unknown]>([
+    ["um envio que deu certo", () => ({ versao: "codigo" })],
+    ["uma recusa", () => ({ versao: "codigo", erro: "campo_invalido" })],
+    ["uma resposta incerta", () => ({ versao: "codigo", duvida: true })],
+  ])("a rede cai na releitura depois de %s: ficam o resultado e os dados de antes", async (_caso, action) => {
+    const tela = await abrir({ action, loader: cai });
     await tela.enviar();
     expect(tela.texto()).toBe(`${t.releitura}lista idle codigo`);
+    expect(t.releitura).not.toMatch(/envio/i);
+  });
+
+  it("a rede cai numa releitura sem envio nenhum: a mesma frase", async () => {
+    const tela = await abrir({ action: cai, loader: cai });
+    await tela.revalidar();
+    expect(tela.texto()).toBe(`${t.releitura}lista idle inicio`);
   });
 
   it("no envio por fetcher, a tela fica e o fetcher termina sem resposta", async () => {
