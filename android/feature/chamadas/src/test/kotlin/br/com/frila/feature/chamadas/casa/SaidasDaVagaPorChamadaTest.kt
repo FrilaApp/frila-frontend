@@ -27,6 +27,7 @@ import br.com.frila.core.rede.VagaPublicadaDto
 import br.com.frila.core.rede.VagaResumoDto
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -415,5 +416,70 @@ class SaidasDaVagaPorChamadaTest {
         vm.consumirEnvio()
         vm.chamar("p-carlos").join()
         assertEquals(listOf("chave-1", "chave-1", "chave-2"), chavesRecebidas)
+    }
+
+    @Test
+    fun `chamadaEnviada bloqueia acoes enquanto releitura esta suspensa e em falha ate nova leitura bem-sucedida`() = runBlocking {
+        var chamadasPublicar = 0
+        var leitura = 0
+        val liberarReleitura = CompletableDeferred<Unit>()
+        val chamadaNovaAberta = chamadaAceita().copy(id = "c-nova", profissionalId = "p-carlos", estado = "aberta")
+
+        val vm = AcompanharChamadasViewModel(
+            vagaId = "v1",
+            listar = { _, _, _ ->
+                leitura++
+                when (leitura) {
+                    1 -> PaginaDeChamadasDto(itens = listOf(chamadaAceita()), proximoCursor = null)
+                    2 -> {
+                        liberarReleitura.await()
+                        throw ErroDaApi(CodigoErroAPI.SEM_REDE, "sem_rede", null, "sem rede", 0)
+                    }
+                    else -> PaginaDeChamadasDto(itens = listOf(chamadaAceita(), chamadaNovaAberta), proximoCursor = null)
+                }
+            },
+            cancelarChamada = { error("nao cancela") },
+            publicarAPartirDaChamada = { _, _, _ ->
+                chamadasPublicar++
+                VagaPublicadaDto("v-pub", listOf("pos-1"))
+            },
+            relogio = { agora },
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+            estabelecimentoId = "e1",
+            buscarVagaNoPainel = { vagaDiretaReaberta(inicioEm = "2026-11-20T21:00:00Z") },
+        )
+
+        // Estado inicial elegível: quem aceitou saiu, ambos os botões disponíveis.
+        vm.carregar().join()
+        assertTrue(vm.estado.value.podePublicarParaTodos)
+        assertTrue(vm.estado.value.podeChamarOutraPessoa)
+
+        // Após chamadaEnviada() com releitura suspensa: bloqueia ações imediatamente (0 RPCs de publicar).
+        val jobReleitura = vm.chamadaEnviada()
+        assertTrue(vm.estado.value.carregando)
+        assertTrue(vm.estado.value.aguardandoReleituraAposEnvio)
+        assertFalse(vm.estado.value.podePublicarParaTodos)
+        assertFalse(vm.estado.value.podeChamarOutraPessoa)
+        vm.publicarParaTodos().join()
+        assertEquals(0, chamadasPublicar)
+
+        // Releitura falha: mantém condição segura sem reutilizar a lista antiga para ações.
+        liberarReleitura.complete(Unit)
+        jobReleitura.join()
+        assertFalse(vm.estado.value.carregando)
+        assertTrue(vm.estado.value.aguardandoReleituraAposEnvio)
+        assertTrue(vm.estado.value.falhaAoCarregar != null)
+        assertFalse(vm.estado.value.podePublicarParaTodos)
+        assertFalse(vm.estado.value.podeChamarOutraPessoa)
+        vm.publicarParaTodos().join()
+        assertEquals(0, chamadasPublicar)
+
+        // Nova leitura bem-sucedida ("Tentar novamente") traz a chamada nova aberta e limpa a trava.
+        vm.carregar().join()
+        assertFalse(vm.estado.value.aguardandoReleituraAposEnvio)
+        assertTrue(vm.estado.value.falhaAoCarregar == null)
+        assertTrue(vm.estado.value.temChamadaAberta)
+        assertFalse(vm.estado.value.podePublicarParaTodos)
+        assertFalse(vm.estado.value.podeChamarOutraPessoa)
     }
 }

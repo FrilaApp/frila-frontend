@@ -108,8 +108,9 @@ fun ConteudoAcompanharChamadas(
             val falha = tela.falhaAoCarregar
             if (tela.carregando) {
                 EstadoCarregando()
-            } else if (falha != null && tela.chamadas.isEmpty()) {
-                // rsojCnB5: sem lista para mostrar, a falha não é "Nenhuma chamada encontrada": é o erro, com "Tentar novamente".
+            } else if (falha != null && (tela.chamadas.isEmpty() || tela.aguardandoReleituraAposEnvio)) {
+                // rsojCnB5 / vWyU8iDS: sem lista válida para mostrar (vazia ou desatualizada após nova chamada),
+                // mostra o erro com "Tentar novamente" sem expor ações sobre a lista antiga.
                 EstadoErro(
                     titulo = falha,
                     mensagem = null,

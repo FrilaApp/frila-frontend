@@ -51,6 +51,11 @@ data class EstadoAcompanharChamadas(
     val leuAsChamadas: Boolean = false,
     /** Há ao menos 2 h até o início e há `estabelecimentoId` + vaga direta: a casa pode chamar outra pessoa da equipe. */
     val podeChamarOutraPessoa: Boolean = false,
+    /**
+     * Uma nova chamada saiu por "Chamar outra pessoa" e a lista ainda não foi relida com sucesso:
+     * bloqueia ações sobre a lista antiga enquanto a releitura está em voo ou se ela falhar.
+     */
+    val aguardandoReleituraAposEnvio: Boolean = false,
 ) {
     val temChamadaAceita: Boolean get() = chamadas.any { it.estado == ESTADO_ACEITA }
 
@@ -61,7 +66,9 @@ data class EstadoAcompanharChamadas(
      * paridade com `AcompanharChamadasViewModel.swift:71-76`): a casa pode abrir a vaga para todos.
      */
     val podePublicarParaTodos: Boolean
-        get() = (chamadas.isNotEmpty() || (posicaoReaberta && leuAsChamadas)) &&
+        get() = !carregando &&
+            !aguardandoReleituraAposEnvio &&
+            (chamadas.isNotEmpty() || (posicaoReaberta && leuAsChamadas)) &&
             (!temChamadaAceita || posicaoReaberta) &&
             vagaPublicadaId == null &&
             !acaoEmVoo &&
@@ -173,11 +180,26 @@ class AcompanharChamadasViewModel(
         return escopoDeTrabalho.launch { recarregar() }
     }
 
-    /** vWyU8iDS (F13): chamada nova saiu por "Chamar outra pessoa": relê a lista para a vaga passar a esperar resposta. */
-    fun chamadaEnviada(): Job = escopoDeTrabalho.launch {
-        recarregar()
-        if (_estado.value.falhaAoCarregar == null) {
-            _estado.update { it.copy(sucesso = TextosChamadaCasa.SUCESSO) }
+    /**
+     * vWyU8iDS (F13): chamada nova saiu por "Chamar outra pessoa": invalida imediatamente as ações da lista antiga
+     * até a releitura terminar com sucesso (em falha, mantém a tela em estado seguro sem reutilizar a lista antiga).
+     */
+    fun chamadaEnviada(): Job {
+        _estado.update {
+            it.copy(
+                carregando = true,
+                aguardandoReleituraAposEnvio = true,
+                podeChamarOutraPessoa = false,
+                erro = null,
+                falhaAoCarregar = null,
+                sucesso = null,
+            )
+        }
+        return escopoDeTrabalho.launch {
+            recarregar()
+            if (_estado.value.falhaAoCarregar == null) {
+                _estado.update { it.copy(sucesso = TextosChamadaCasa.SUCESSO) }
+            }
         }
     }
 
@@ -210,6 +232,7 @@ class AcompanharChamadasViewModel(
             _estado.update { atual ->
                 val proximo = atual.copy(
                     carregando = false,
+                    aguardandoReleituraAposEnvio = false,
                     falhaAoCarregar = null,
                     chamadas = daVaga,
                     vagaEncerrada = encerrada,
