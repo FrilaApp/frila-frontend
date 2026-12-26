@@ -56,7 +56,7 @@
 		// Ligada também no env "producao" (testes/contratante-parar-de-procurar.test.ts confere).
 		"PARAR_DE_PROCURAR": "ligado",
 		// "ligado" deixa aparecer o texto "Para comparar" ao publicar vaga e escala, se o recurso `valor_sugerido` também
-		// estiver ligado no servidor. SÓ no dev. Ausente no env "producao" (testes/valor-para-comparar.test.ts confere).
+		// estiver ligado no servidor. Ligada também no env "producao" (testes/valor-para-comparar.test.ts confere).
 		"VALOR_PARA_COMPARAR": "ligado"
 	},
 	// Obrigatórias, fora do repositório: `.dev.vars` no local, variáveis do Worker no painel.
@@ -109,6 +109,9 @@
 				"PROFISSIONAIS_DA_CASA": "ligado",
 				// "Parar de procurar" na vaga da casa, ligada no Prod em 24/12/2026. Para desligar: tire a linha.
 				"PARAR_DE_PROCURAR": "ligado",
+				// "Para comparar" ao publicar vaga e escala. Só aparece com o recurso `valor_sugerido` ligado no servidor.
+				// Para desligar: tire a linha.
+				"VALOR_PARA_COMPARAR": "ligado",
 				// Id da chave do secret IP_VISITANTE_HMAC (^[a-z0-9]{1,16}$): vai no cabeçalho de assinatura do IP do visitante.
 				"IP_VISITANTE_HMAC_ID": "a1"
 			}
