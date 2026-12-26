@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 /** Uma opção de ponto base: o nome que a pessoa lê e o ponto que vai ao servidor. */
@@ -46,6 +47,7 @@ data class EstadoPontoBase(
     val sugestoesEndereco: List<OpcaoDePontoBase> = emptyList(),
     val erroBuscaEndereco: String? = null,
     val buscaEnderecoRealizada: Boolean = false,
+    internal val versaoBuscaEndereco: Long = 0,
 ) {
     /**
      * Aviso informativo, nunca bloqueante: o ponto que vale agora (o escolhido ou, sem escolha, o salvo) fica fora do DF.
@@ -113,51 +115,63 @@ class PontoBaseViewModel(
     }
 
     fun escolher(opcao: OpcaoDePontoBase) = _estado.update {
+        if (opcao !in it.opcoes && opcao !in it.sugestoesEndereco) return@update it
         it.copy(escolhida = opcao, erro = null, erroBuscaEndereco = null)
     }
 
-    fun aoMudarConsultaEndereco(consulta: String) = _estado.update {
-        it.copy(consultaEndereco = consulta, erroBuscaEndereco = null, buscaEnderecoRealizada = false)
+    fun aoMudarConsultaEndereco(consulta: String) {
+        if (consulta == _estado.value.consultaEndereco) return
+        buscaJob?.cancel()
+        _estado.update {
+            it.copy(
+                consultaEndereco = consulta,
+                buscandoEndereco = false,
+                sugestoesEndereco = emptyList(),
+                escolhida = it.escolhida?.takeIf { opcao -> opcao in it.opcoes },
+                erroBuscaEndereco = null,
+                buscaEnderecoRealizada = false,
+                versaoBuscaEndereco = it.versaoBuscaEndereco + 1,
+            )
+        }
     }
 
     /** Busca sugestões de endereço usando o geocodificador injetado, cancelando busca anterior. */
     fun buscarEndereco(): Job {
         val buscador = buscarEnderecos ?: return escopoDeTrabalho.launch { }
-        val consulta = _estado.value.consultaEndereco.trim()
-        if (consulta.isEmpty()) {
-            buscaJob?.cancel()
-            _estado.update {
-                it.copy(buscandoEndereco = false, sugestoesEndereco = emptyList(), erroBuscaEndereco = null, buscaEnderecoRealizada = false)
-            }
-            return escopoDeTrabalho.launch { }
-        }
         buscaJob?.cancel()
-        _estado.update { it.copy(buscandoEndereco = true, erroBuscaEndereco = null, buscaEnderecoRealizada = false) }
+        val inicio = _estado.updateAndGet {
+            it.copy(
+                buscandoEndereco = it.consultaEndereco.isNotBlank(),
+                sugestoesEndereco = emptyList(),
+                escolhida = it.escolhida?.takeIf { opcao -> opcao in it.opcoes },
+                erroBuscaEndereco = null,
+                buscaEnderecoRealizada = false,
+                versaoBuscaEndereco = it.versaoBuscaEndereco + 1,
+            )
+        }
+        val consulta = inicio.consultaEndereco.trim()
+        if (consulta.isEmpty()) return escopoDeTrabalho.launch { }
+
         val novoJob = escopoDeTrabalho.launch {
-            try {
-                val encontradas = buscador(consulta)
-                _estado.update {
-                    it.copy(
-                        buscandoEndereco = false,
-                        sugestoesEndereco = encontradas,
-                        buscaEnderecoRealizada = true,
-                    )
-                }
+            var mensagem: String? = null
+            val encontradas = try {
+                buscador(consulta)
             } catch (erro: CancellationException) {
                 throw erro
             } catch (erro: Exception) {
-                _estado.update {
-                    it.copy(
-                        buscandoEndereco = false,
-                        sugestoesEndereco = emptyList(),
-                        erroBuscaEndereco = if ((erro as? ErroDaApi)?.codigo == CodigoErroAPI.SEM_REDE) {
-                            TextosPontoBase.ERRO_SEM_REDE
-                        } else {
-                            TextosPontoBase.ERRO_BUSCA_ENDERECO
-                        },
-                        buscaEnderecoRealizada = true,
-                    )
-                }
+                mensagem = mensagemDe(erro, TextosPontoBase.ERRO_BUSCA_ENDERECO)
+                emptyList()
+            }
+            _estado.update {
+                if (it.versaoBuscaEndereco != inicio.versaoBuscaEndereco ||
+                    it.consultaEndereco != inicio.consultaEndereco
+                ) return@update it
+                it.copy(
+                    buscandoEndereco = false,
+                    sugestoesEndereco = encontradas,
+                    erroBuscaEndereco = mensagem,
+                    buscaEnderecoRealizada = true,
+                )
             }
         }
         buscaJob = novoJob
