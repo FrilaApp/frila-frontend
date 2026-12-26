@@ -18,7 +18,7 @@ import { argumentos, ok, recusa } from "./contratante-apoio";
 import { abrir, fecharTela } from "./queda-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, avisoDoBloqueioLigado: () => false, vagaNaDenunciaLigada: () => false }));
 vi.mock("../app/servidor/eventos", () => ({ registrarEvento: () => {} }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 

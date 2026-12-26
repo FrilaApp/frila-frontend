@@ -47,7 +47,7 @@ function falha(status: number, erro: { code?: string; details?: string | null } 
 
 export async function denunciarCasa(
   api: Api | null,
-  dados: { alvoId: string; turnoId: string | null; motivo: MotivoDaDenuncia; relato: string; chave: string; alvoTipo?: TipoDeAlvo },
+  dados: { alvoId: string; turnoId: string | null; vagaId?: string | null; motivo: MotivoDaDenuncia; relato: string; chave: string; alvoTipo?: TipoDeAlvo },
 ): Promise<ResultadoDaDenuncia> {
   const relato = dados.relato.trim();
   if (!ehUuid(dados.alvoId) || !ehUuid(dados.chave)) return { ok: false, motivo: "nao_encontrado" };
@@ -59,6 +59,8 @@ export async function denunciarCasa(
         alvo_tipo: dados.alvoTipo ?? "estabelecimento",
         alvo_id: dados.alvoId,
         turno_id: dados.turnoId && ehUuid(dados.turnoId) ? dados.turnoId : null,
+        // Só com vaga: sem ela a chave nem vai no corpo, e o pedido é o de sempre.
+        ...(dados.vagaId && ehUuid(dados.vagaId) ? { vaga_id: dados.vagaId } : {}),
         motivo: dados.motivo,
         relato,
         chave: dados.chave,
