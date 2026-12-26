@@ -331,6 +331,16 @@ function SituacaoDoCartao({ cartao, enviando, duvida }: { cartao: Cartao; envian
   // Em dúvida, as recusas somem. "Chamada enviada" é de um envio confirmado, e as perguntas guardam os seus botões.
   if (!s || (duvida && (s.tipo === "falha" || s.tipo === "vaga_aberta_sem_termos"))) return null;
   if (s.tipo === "enviada") return <p role="status" className="font-semibold">{tc.enviada}</p>;
+  if (s.tipo === "falha" && s.motivo === "casa_sem_endereco") {
+    return (
+      <ErroGeral>
+        <p>{tc.erros[s.motivo]}</p>
+        <a href="mailto:suporte@frilabr.com" className={`${classeDoLink} self-start`}>
+          {textos.contratanteModeracao.escreverAoSuporte}
+        </a>
+      </ErroGeral>
+    );
+  }
   if (s.tipo === "falha") return <ErroGeral>{s.pelaVaga && s.motivo === "incerto" ? tc.incertoPelaVaga : tc.erros[s.motivo]}</ErroGeral>;
   if (s.tipo === "vaga_aberta_sem_termos") return <ErroGeral>{tc.vagaAbertaSemTermos}</ErroGeral>;
   if (s.tipo === "vaga_aberta") return null;

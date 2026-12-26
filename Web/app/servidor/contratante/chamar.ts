@@ -85,6 +85,8 @@ export type FalhaDaChamada =
   | "responsavel_local"
   | "horario"
   | "valor"
+  /** O endereço saiu do cadastro da casa: repetir não adianta, e não há tela que o edite. */
+  | "casa_sem_endereco"
   | "sem_sessao"
   /** Recusa que a tela não conhece, ou pedido que nem saiu: a chamada não foi criada. */
   | "recusada"
@@ -128,6 +130,7 @@ export async function chamarProfissional(api: Api | null, corpo: Corpo, identida
         if (detalhe === "valor_centavos") return { ok: false, motivo: "valor" };
       }
       if (codigo === "horario_invalido") return { ok: false, motivo: "horario" };
+      if (codigo === "campo_obrigatorio" && detalhe === "local") return { ok: false, motivo: "casa_sem_endereco" };
     }
     return { ok: false, motivo: semConclusao(response, data, error) ? "incerto" : "recusada" };
   } catch {
