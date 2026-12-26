@@ -248,6 +248,33 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
     /// Na letra máxima o recado chega a 6 linhas e passa a rolar por dentro. A linha em que se escreve tem de ficar acima do
     /// teclado enquanto o campo cresce e depois de a pessoa rolar a folha e voltar a escrever. O quadro do campo vem cortado
     /// pelo que o cobre: inteiro à vista, tem a altura toda.
+    func testRecadoDigitadoNaoFicaSobOBotao() {
+        let app = abrir(cenario)
+        abrirABusca(app)
+        buscar(app)
+        let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
+        XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app), "a busca traz profissionais")
+        tocarNoVisivel(pessoa, em: app, tentativas: 60)
+        let chamar = app.buttons["chamar-selecionados"]
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+        let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
+        XCTAssertTrue(recado.waitForExistence(timeout: 10), "a folha de chamada abre")
+        let enviar = app.buttons["busca-enviar-chamadas"]
+        // O envio só libera com o valor e o total confirmado; vão antes do recado.
+        let valor = app.textFields["busca-valor-total"]
+        tocarNoVisivel(valor, em: app, acimaDe: enviar)
+        valor.typeText("200")
+        XCTAssertTrue(fecharTecladoPeloOk(app))
+        let confirmo = app.switches["busca-confirmo-total"]
+        tocarNoVisivel(confirmo, em: app, acimaDe: enviar, dx: 0.93)
+        XCTAssertEqual(confirmo.value as? String, "1", "o total ficou confirmado")
+        tocarNoVisivel(recado, em: app, acimaDe: enviar)
+        conferirRodapeSoltoAoEscrever(campo: recado, botao: enviar, em: app) {
+            valor.waitForNonExistence(timeout: 10)
+        }
+    }
+
     func testRecadoNaLetraMaximaMantemALinhaEscritaAVista() throws {
         try XCTSkipIf(ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27,
                       "No iOS 27 a folha não traz o cursor do recado, também sem o controle de teclado deste projeto ter mudado.")

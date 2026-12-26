@@ -48,49 +48,57 @@ public struct TelaChamadaDireta: View {
     /// O formulário está na tela: o recurso está ligado e a chamada ainda não saiu.
     private var formularioVisivel: Bool { viewModel.resultado == nil && viewModel.recursoHabilitado }
 
+    private var escrevendoORecado: Bool { campoEmFoco == .recado }
+    /// Escrevendo o recado, ou em texto de acessibilidade, o grupo sai do pé e vai para o fim do formulário.
+    private var rodapeSolto: Bool { escrevendoORecado || tamanhoDoTexto.isAccessibilitySize }
+
     public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                if viewModel.carregando { EstadoCarregando() }
-                if let chamada = viewModel.resultado {
-                    ResumoDaChamadaEnviada(chamada: chamada, valorCentavos: viewModel.valorCentavos,
-                                           inicio: viewModel.inicio, fim: viewModel.fim,
-                                           responsavel: viewModel.responsavel, api: api)
-                } else if viewModel.recursoHabilitado {
-                    campos
-                        .disabled(viewModel.tentativa != nil || viewModel.enviando)
-                    // Em texto de acessibilidade o grupo do pé passaria de um terço da tela: vai para o fim do formulário.
-                    if tamanhoDoTexto.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: FrilaEspaco.item) { rodape }
+        ScrollViewReader { rolagem in
+            ScrollView {
+                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                    if viewModel.carregando { EstadoCarregando() }
+                    if let chamada = viewModel.resultado {
+                        ResumoDaChamadaEnviada(chamada: chamada, valorCentavos: viewModel.valorCentavos,
+                                               inicio: viewModel.inicio, fim: viewModel.fim,
+                                               responsavel: viewModel.responsavel, api: api)
+                    } else if viewModel.recursoHabilitado {
+                        campos
+                            .disabled(viewModel.tentativa != nil || viewModel.enviando)
+                        // Em texto de acessibilidade o grupo do pé passaria de um terço da tela, e escrevendo cobriria o
+                        // recado: vai para o fim do formulário.
+                        RodapeSoltoNoFim(solto: rodapeSolto, escrevendo: escrevendoORecado) { rodape }
                     }
-                }
-                // Sem o formulário na tela, não há botão de envio para levar a mensagem: ela vem em aviso de bloco.
-                if let erro = viewModel.erro, !formularioVisivel {
-                    VStack(alignment: .leading, spacing: FrilaEspaco.item) {
-                        AvisoFrila(verbatim: erro, tom: .erro)
-                        if !viewModel.recursoHabilitado {
-                            BotaoSecundario("Tentar novamente") { Task { await viewModel.carregar() } }
+                    // Sem o formulário na tela, não há botão de envio para levar a mensagem: ela vem em aviso de bloco.
+                    if let erro = viewModel.erro, !formularioVisivel {
+                        VStack(alignment: .leading, spacing: FrilaEspaco.item) {
+                            AvisoFrila(verbatim: erro, tom: .erro)
+                            if !viewModel.recursoHabilitado {
+                                BotaoSecundario("Tentar novamente") { Task { await viewModel.carregar() } }
+                            }
                         }
                     }
                 }
+                .padding(.horizontal, FrilaEspaco.grupo)
+                .padding(.top, FrilaEspaco.item)
+                .padding(.bottom, FrilaEspaco.grupo)
+                // Preso à largura visível: nenhum controle mais largo que a tela alarga a rolagem inteira.
+                .containerRelativeFrame(.horizontal)
             }
-            .padding(.horizontal, FrilaEspaco.grupo)
-            .padding(.top, FrilaEspaco.item)
-            .padding(.bottom, FrilaEspaco.grupo)
-            // Preso à largura visível: nenhum controle mais largo que a tela alarga a rolagem inteira.
-            .containerRelativeFrame(.horizontal)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .background(FrilaCor.fundo)
-        // V12: "Chamar de novo" fica no botão de quem já trabalhou com a casa; a folha diz o que faz.
-        .navigationTitle(Text(verbatim: TextosChamadaDireta.tituloDaFolha))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button { fechar() } label: { Text("Fechar", bundle: bundleApresentacao) }
+            .scrollDismissesKeyboard(.interactively)
+            .background(FrilaCor.fundo)
+            // V12: "Chamar de novo" fica no botão de quem já trabalhou com a casa; a folha diz o que faz.
+            .navigationTitle(Text(verbatim: TextosChamadaDireta.tituloDaFolha))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { fechar() } label: { Text("Fechar", bundle: bundleApresentacao) }
+                }
             }
+            .frilaSegueAEscrita(rolagem, escrevendo: escrevendoORecado, texto: viewModel.recado,
+                                solto: rodapeSolto || !formularioVisivel,
+                                alvo: AlvoDaEscrita.comOCampoPorUltimo(tamanhoDoTexto)) { rodape }
+            .frilaBarraOkNoTeclado(quando: escrevendoORecado) { campoEmFoco = nil }
         }
-        .rodapeAncoradoSe(formularioVisivel && !tamanhoDoTexto.isAccessibilitySize) { rodape }
         .alert(Text(verbatim: TextosChamadaDireta.j7Titulo), isPresented: $viewModel.mostrarJ7) {
             Button(role: .cancel) { viewModel.mostrarJ7 = false } label: { Text("Cancelar", bundle: bundleApresentacao) }
             Button {
@@ -118,6 +126,8 @@ public struct TelaChamadaDireta: View {
                 .accessibilityIdentifier("chamada-o-que-falta")
         }
         BotaoPrimario(verbatim: TextosChamadaDireta.enviar, carregando: viewModel.enviando) {
+            // Com o teclado aberto, a resposta ficaria fora de vista.
+            campoEmFoco = nil
             Task { await viewModel.enviar() }
         }
         .disabled(!viewModel.podeEnviar)
@@ -225,7 +235,9 @@ public struct TelaChamadaDireta: View {
                     .foregroundStyle(FrilaCor.texto)
                     .lineLimit(3...6)
                     .focused($campoEmFoco, equals: .recado)
+                    .accessibilityIdentifier("chamada-recado")
                     .caixaDoCampoFrila(emFoco: campoEmFoco == .recado)
+                    .frilaAlvoDaUltimaLinha()
                 if viewModel.recado.tamanhoNoServidor > 300 {
                     Text(verbatim: TextosChamadaDireta.recadoLongo)
                         .font(FrilaTipo.apoio)

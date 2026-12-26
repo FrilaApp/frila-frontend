@@ -264,4 +264,17 @@ final class CancelamentoDoProfissionalUITests: XCTestCase {
         let caminho = "/Users/cauecarneiro/Documents/Projetos/Apps/.workers/thor/capturas/\(nome)"
         try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: caminho))
     }
+
+    func testMotivoDigitadoNaoFicaSobOsBotoes() {
+        let app = abrirTurno(cenario: "turno-confirmado-longe")
+        _ = abrirFolha(app)
+        tocarRolando(app.buttons["motivo-outro"], em: app)
+        let detalhes = app.descendants(matching: .any)["detalhes-do-cancelamento"].firstMatch
+        XCTAssertTrue(detalhes.waitForExistence(timeout: Espera.aparecer))
+        rolar(ate: detalhes, em: app)
+        tocar(detalhes)
+        conferirRodapeSoltoAoEscrever(campo: detalhes, botao: app.buttons["confirmar-cancelamento"], em: app) {
+            app.descendants(matching: .any)["desfecho-do-cancelamento"].firstMatch.waitForExistence(timeout: Espera.aparecer)
+        }
+    }
 }

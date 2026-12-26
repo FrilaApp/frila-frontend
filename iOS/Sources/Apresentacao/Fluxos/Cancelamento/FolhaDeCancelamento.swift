@@ -18,30 +18,31 @@ public struct FolhaDeCancelamento: View {
 
     public var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                    Text(verbatim: TextosDoCancelamento.titulo(lado: viewModel.lado, alvo: viewModel.alvo))
-                        .font(FrilaTipo.tituloDaTela)
-                        .foregroundStyle(FrilaCor.texto)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    switch viewModel.estado {
-                    case .pronto, .enviando, .falha:
-                        formulario
-                    case let .concluido(desfecho):
-                        desfechoView(desfecho)
+            ScrollViewReader { rolagem in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                        Text(verbatim: TextosDoCancelamento.titulo(lado: viewModel.lado, alvo: viewModel.alvo))
+                            .font(FrilaTipo.tituloDaTela)
+                            .foregroundStyle(FrilaCor.texto)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        switch viewModel.estado {
+                        case .pronto, .enviando, .falha:
+                            formulario
+                        case let .concluido(desfecho):
+                            desfechoView(desfecho)
+                        }
+                        RodapeSoltoNoFim(solto: rodapeSolto, escrevendo: focoNosDetalhes) { rodape }
                     }
-                    if dynamicTypeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: FrilaEspaco.item) { rodape }
-                    }
+                    .padding(.horizontal, FrilaEspaco.grupo)
+                    .padding(.top, FrilaEspaco.grupo)
+                    .padding(.bottom, FrilaEspaco.grupo)
                 }
-                .padding(.horizontal, FrilaEspaco.grupo)
-                .padding(.top, FrilaEspaco.grupo)
-                .padding(.bottom, FrilaEspaco.grupo)
+                .scrollDismissesKeyboard(.interactively)
+                .background(FrilaCor.fundo.ignoresSafeArea())
+                .frilaSegueAEscrita(rolagem, escrevendo: focoNosDetalhes, texto: viewModel.detalhes, solto: rodapeSolto,
+                                    alvo: AlvoDaEscrita.comOCampoPorUltimo(dynamicTypeSize)) { rodape }
             }
-            .scrollDismissesKeyboard(.interactively)
-            .background(FrilaCor.fundo.ignoresSafeArea())
-            .modifier(RodapeAncoradoForaDeAX { rodape })
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -61,6 +62,9 @@ public struct FolhaDeCancelamento: View {
         .accessibilityIdentifier("folha-de-cancelamento")
         .interactiveDismissDisabled(viewModel.estado == .enviando)
     }
+
+    /// Escrevendo o motivo, ou com a letra de acessibilidade, os botões saem do pé e vão para o fim da rolagem.
+    private var rodapeSolto: Bool { focoNosDetalhes || dynamicTypeSize.isAccessibilitySize }
 
     @ViewBuilder private var formulario: some View {
         AvisoFrila(verbatim: viewModel.aviso, tom: viewModel.contaComoFalta ? .alerta : .informativo)
@@ -108,6 +112,7 @@ public struct FolhaDeCancelamento: View {
                 .caixaDoCampoFrila(emFoco: focoNosDetalhes)
                 .accessibilityIdentifier("detalhes-do-cancelamento")
                 .frilaFormField(id: "cancelamento-detalhes", isFocused: focoNosDetalhes, onDismiss: { focoNosDetalhes = false })
+                .frilaAlvoDaUltimaLinha()
             }
         } else {
             Text(verbatim: TextosDoCancelamento.motivoObrigatorio)
@@ -129,6 +134,8 @@ public struct FolhaDeCancelamento: View {
                     .accessibilityIdentifier("falha-do-cancelamento")
             }
             BotaoPrimario(verbatim: TextosDoCancelamento.confirmar, carregando: viewModel.estado == .enviando) {
+                // Com o teclado aberto, a resposta (desfecho ou recusa) ficaria fora de vista.
+                focoNosDetalhes = false
                 Task { await viewModel.confirmar() }
             }
             .disabled(!viewModel.podeConfirmar || viewModel.estado == .enviando)

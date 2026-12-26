@@ -21,22 +21,27 @@ public struct TelaPorQueReceboVagas: View {
     }
 
     public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
-                Text(verbatim: TextosPerfilConta.explicacaoVagas)
-                    .font(FrilaTipo.corpo)
-                    .foregroundStyle(FrilaCor.texto)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("perfil-explicacao-vagas")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                criterios
-                secaoContestar
+        ScrollViewReader { rolagem in
+            ScrollView {
+                VStack(alignment: .leading, spacing: FrilaEspaco.grupo) {
+                    Text(verbatim: TextosPerfilConta.explicacaoVagas)
+                        .font(FrilaTipo.corpo)
+                        .foregroundStyle(FrilaCor.texto)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("perfil-explicacao-vagas")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    criterios
+                    secaoContestar
+                }
+                .padding(.horizontal, FrilaEspaco.grupo)
+                .padding(.top, FrilaEspaco.bloco)
+                .padding(.bottom, FrilaEspaco.grupo)
             }
-            .padding(.horizontal, FrilaEspaco.grupo)
-            .padding(.top, FrilaEspaco.bloco)
-            .padding(.bottom, FrilaEspaco.grupo)
+            .scrollDismissesKeyboard(.interactively)
+            // Sem grupo no pé, mas o teclado cobria a linha escrita do mesmo jeito.
+            .frilaSegueAEscrita(rolagem, escrevendo: focoNoRelato, texto: viewModel.relato, alvo: AlvoDaEscrita.ultimaLinha)
+            .frilaBarraOkNoTeclado(quando: focoNoRelato) { focoNoRelato = false }
         }
-        .scrollDismissesKeyboard(.interactively)
         .frilaKeyboardDismissScope()
         .background(FrilaCor.fundo)
         .navigationTitle(Text(verbatim: TextosPerfilConta.porQueRecebo))
@@ -245,6 +250,7 @@ public struct TelaPorQueReceboVagas: View {
             .focused($focoNoRelato)
             .accessibilityIdentifier("campo-relato-despacho")
             .frilaFormField(id: "despacho-relato", isFocused: focoNoRelato, onDismiss: { focoNoRelato = false })
+            .frilaAlvoDaUltimaLinha()
 
             HStack(alignment: .firstTextBaseline, spacing: FrilaEspaco.item) {
                 if viewModel.relatoValido {
