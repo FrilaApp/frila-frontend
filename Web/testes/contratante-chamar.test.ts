@@ -136,6 +136,19 @@ describe("chamar da busca", () => {
     expect(await redirecionamento(action(argumentos("/casa/busca", formulario(`chamar:${MARIA}`))))).toBe("/entrar");
   });
 
+  // Repetir nunca adianta, e a web não tem onde editar o endereço da casa: diz o que falta e leva a quem completa.
+  it("casa sem endereço: não pede para tentar de novo, e o que foi digitado continua", async () => {
+    servidor(recusa(422, "campo_obrigatorio", "local"));
+    const retorno = await lista(action(argumentos("/casa/busca", formulario(`chamar:${MARIA}`, { recado: "Entrar pelos fundos" }))));
+    expect(retorno.cartoes.find((c) => c.id === MARIA)?.situacao).toEqual({ tipo: "falha", motivo: "casa_sem_endereco" });
+    const loaderData = { casa: { id: CASA, nome: "Bar Sintético" }, grupos: [], regioes: [], catalogoIndisponivel: false };
+    const Stub = createRoutesStub([{ path: "/casa/busca", Component: () => createElement(BuscaDaCasa, { loaderData, actionData: retorno } as never) }]);
+    const pagina = renderToStaticMarkup(createElement(Stub, { initialEntries: ["/casa/busca"] }));
+    expect(pagina).toMatch(new RegExp(`<p>${tc.erros.casa_sem_endereco}</p><a href="mailto:suporte@frilabr.com"`));
+    expect(pagina).not.toContain(tc.erros.recusada);
+    for (const digitado of ['value="180"', 'value="Gerente Sintético"', ">Entrar pelos fundos</textarea>"]) expect(pagina).toContain(digitado);
+  });
+
   it("os mesmos termos repetem a chave; mudou o que o servidor grava, a chave é outra", async () => {
     const chaveCom = async (extra: Record<string, string> = {}, quem = MARIA) => {
       // A resposta perdida: a chamada pode ter sido criada com o que foi.

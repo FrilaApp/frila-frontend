@@ -86,6 +86,7 @@ export const contratanteBusca = {
       ja_aberta: "Este profissional já foi chamado para esta vaga ou tem uma chamada sua em aberto, que segue como estava. Veja em Chamadas ou escolha outra pessoa.",
       recorrencia: "Falta confirmar o aviso da chamada recorrente.",
       recusada: "A chamada não foi enviada. Tente de novo em instantes.",
+      casa_sem_endereco: "O cadastro desta casa está sem o endereço, então a chamada não foi enviada. Peça ao suporte para completar o endereço.",
       indisponivel_para_chamada: "Este profissional não está disponível para esta chamada.",
       antecedencia: "Para enviar, o início precisa ser daqui a 2 horas ou mais (ou a antecedência que o profissional pede).",
       limite: "Você atingiu o limite de chamadas. Aguarde antes de tentar novamente.",
