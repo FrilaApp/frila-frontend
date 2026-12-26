@@ -84,7 +84,7 @@ export function lerFormularioDaCasa(valores: ValoresDaCasa, regioes: readonly st
 export type ResultadoDoCadastro =
   | { ok: true; casaId: string }
   | { ok: false; motivo: "campo"; campo: CampoDaCasa; tipo: "obrigatorio" | "invalido" }
-  | { ok: false; motivo: "documento_ja_cadastrado" | "perfil_incompativel" | "conta_suspensa" | "sem_sessao" | "indisponivel" | "sem_confirmacao" };
+  | { ok: false; motivo: "documento_ja_cadastrado" | "perfil_incompativel" | "conta_suspensa" | "limite_excedido" | "sem_sessao" | "indisponivel" | "sem_confirmacao" };
 
 const CAMPO_DO_SERVIDOR: Record<string, CampoDaCasa> = {
   nome: "nome", documento: "documento", tipo: "tipo", endereco: "endereco", regiao_administrativa: "regiao_administrativa",
@@ -106,6 +106,7 @@ export async function cadastrarCasa(api: Api | null, casa: NovaCasa): Promise<Re
     if (codigo === "sem_permissao") return { ok: false, motivo: "conta_suspensa" };
     if (codigo === "documento_ja_cadastrado") return { ok: false, motivo: "documento_ja_cadastrado" };
     if (codigo === "perfil_incompativel") return { ok: false, motivo: "perfil_incompativel" };
+    if (codigo === "limite_excedido") return { ok: false, motivo: "limite_excedido" };
     if (codigo === "documento_invalido") return { ok: false, motivo: "campo", campo: "documento", tipo: "invalido" };
     const campo = CAMPO_DO_SERVIDOR[error?.details ?? ""];
     if (campo && (codigo === "campo_obrigatorio" || codigo === "campo_invalido")) {

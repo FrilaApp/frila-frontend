@@ -63,6 +63,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   if (resultado.motivo === "documento_ja_cadastrado") {
     return volta({ geral: t.erros.documentoNaoAceito, documento: t.erros.documentoNaoAceitoNoCampo }, "com_suporte");
   }
+  if (resultado.motivo === "limite_excedido") return volta({ geral: textos.documento.erros.limite_excedido });
   if (resultado.motivo === "sem_confirmacao") return volta({ geral: t.semConfirmacao.corpo }, "sem_confirmacao");
   if (resultado.motivo !== "campo") return volta({ geral: t.erros[resultado.motivo] });
   // Aqui o documento já tem 11 ou 14 números: recusado, o problema é o número, e não o tamanho.
