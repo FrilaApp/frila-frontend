@@ -8,7 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.feature.turnos.contratante.AcoesTurnoDoContratante
 import br.com.frila.feature.turnos.contratante.ConteudoTurnoDoContratante
-import br.com.frila.feature.turnos.contratante.ContextoTurnoDoContratante
+import br.com.frila.feature.turnos.contratante.ContextoDoTurnoContratante
 import br.com.frila.feature.turnos.contratante.EstadoTurnoDoContratante
 import br.com.frila.feature.turnos.contratante.TextosTurnoDoContratante
 import java.time.Instant
@@ -73,7 +73,7 @@ class TurnoCanceladoEPresencaVerificadaTest {
     @Test
     fun `casa ve hora e tipo no local quando check-in esta verificado`() {
         val estado = EstadoTurnoDoContratante(
-            contexto = ContextoTurnoDoContratante(
+            contexto = ContextoDoTurnoContratante(
                 turnoId = "t1",
                 posicaoId = "p1",
                 funcao = "Garçom",
@@ -103,7 +103,7 @@ class TurnoCanceladoEPresencaVerificadaTest {
     @Test
     fun `casa ve hora e tipo manual quando check-in manual foi verificado`() {
         val estado = EstadoTurnoDoContratante(
-            contexto = ContextoTurnoDoContratante(
+            contexto = ContextoDoTurnoContratante(
                 turnoId = "t2",
                 posicaoId = "p2",
                 funcao = "Garçom",

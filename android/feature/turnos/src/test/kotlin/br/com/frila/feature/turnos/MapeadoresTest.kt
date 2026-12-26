@@ -317,7 +317,7 @@ class MapeadoresTest {
 
     @Test
     fun `turno cancelado mapeia quem cancelou e se contou falta sem repetir em reabertura_por_atraso`() {
-        val base = criarTurnoDto(estado = "cancelada")
+        val base = criarTurnoDto().copy(estado = "cancelada")
 
         val peloProfissional = base.copy(
             cancelamento = br.com.frila.core.rede.CancelamentoDoTurnoDto("profissional", falta = true, canceladaEm = "2026-11-01T18:00:00Z"),
