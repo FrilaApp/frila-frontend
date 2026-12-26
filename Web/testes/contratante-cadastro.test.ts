@@ -150,10 +150,24 @@ describe("cadastro da casa: cada recusa aparece numa caixa que diz o que fazer",
 
   it("campo recusado pelo servidor: caixa pede para conferir, e o campo é marcado", async () => {
     const retorno = await enviar(recusa(422, "campo_invalido", "endereco"));
-    expect(retorno.erros).toEqual({ geral: t.temErro, endereco: t.endereco });
+    expect(retorno.erros).toEqual({ geral: t.temErro, endereco: t.enderecoNaoAceito });
     expect(t.temErro).toBe("Confira os campos marcados.");
     expect(campo(tela(retorno), "endereco")).toContain('aria-invalid="true"');
     expect((await enviar(recusa(422, "campo_invalido", "ponto"))).erros).toEqual({ geral: t.temErro, ponto: t.ponto });
+  });
+
+  // Quem preencheu e foi barrado pelo filtro de texto não pode ler "Informe o nome".
+  it.each([
+    ["nome", "campo_invalido", t.nomeNaoAceito],
+    ["endereco", "campo_invalido", t.enderecoNaoAceito],
+    ["nome", "campo_obrigatorio", t.nome],
+    ["endereco", "campo_obrigatorio", t.endereco],
+  ] as const)("%s com %s: a frase certa no campo", async (campoRecusado, codigo, frase) => {
+    const retorno = await enviar(recusa(422, codigo, campoRecusado));
+    expect(retorno.erros[campoRecusado]).toBe(frase);
+    expect(tela(retorno)).toContain(frase);
+    expect(t.nomeNaoAceito).not.toContain("Informe");
+    expect(t.enderecoNaoAceito).not.toContain("Informe");
   });
 
   it("as regiões não carregam na hora do envio: a mesma frase de servidor fora, sem mandar recarregar", async () => {

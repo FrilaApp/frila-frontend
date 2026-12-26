@@ -176,9 +176,10 @@ function ListaDeVagas({ vagas, situacao, casaId, porChamada, dobras }: { vagas: 
 /** `abertas`: o pedaço do endereço que faz o painel voltar como estava. */
 function CartaoDaVaga({ vaga, casaId, porChamada, abertas }: { vaga: VagaNaTela; casaId: string; porChamada: PorChamada; abertas: string }) {
   return (
-    <li className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
+    // O toque vale no cartão inteiro: o link da função se estica por cima dele. Não pôr outro link ou botão aqui dentro.
+    <li className="relative flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
       <p className="flex flex-wrap items-baseline justify-between gap-2">
-        <Link to={`${enderecoDaVaga(casaId, vaga)}${abertas}`} className="-my-2 py-2 text-lg font-bold underline underline-offset-4 first-letter:uppercase">
+        <Link to={`${enderecoDaVaga(casaId, vaga)}${abertas}`} className="-my-2 py-2 text-lg font-bold underline underline-offset-4 after:absolute after:inset-0 after:rounded-cartao first-letter:uppercase">
           {vaga.funcao}
         </Link>
         <span className="text-sm font-semibold">{vaga.soPorChamada ? t.porChamada.rotulo : t.estado[vaga.rotulo]}</span>

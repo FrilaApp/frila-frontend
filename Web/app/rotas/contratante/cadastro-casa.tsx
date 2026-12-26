@@ -68,7 +68,8 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   if (resultado.motivo !== "campo") return volta({ geral: t.erros[resultado.motivo] });
   // Aqui o documento já tem 11 ou 14 números: recusado, o problema é o número, e não o tamanho.
   if (resultado.campo === "documento") return volta({ geral: t.erros.documentoRecusado, documento: t.erros.documentoRecusadoNoCampo });
-  return volta({ geral: t.erros.temErro, [resultado.campo]: t.erros[resultado.campo] });
+  const naoAceito = resultado.tipo === "invalido" ? { nome: t.erros.nomeNaoAceito, endereco: t.erros.enderecoNaoAceito }[resultado.campo as "nome" | "endereco"] : undefined;
+  return volta({ geral: t.erros.temErro, [resultado.campo]: naoAceito ?? t.erros[resultado.campo] });
 }
 
 const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg";
