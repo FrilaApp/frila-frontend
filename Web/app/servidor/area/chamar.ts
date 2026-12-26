@@ -6,6 +6,7 @@ import { semConclusao } from "../sem-resposta";
 import { casoUsavel } from "./caso-usavel";
 import type { AmbienteDoSupabase } from "../ambiente";
 import type { components, paths } from "../../contrato/tipos.gerado";
+import type { EmailDaAcao, Ocultado, OperacaoDaParte2 } from "./tipos-parte-2";
 
 type Esquema = components["schemas"];
 /** O que vem depois de `/equipe/` em cada operação do contrato. */
@@ -16,9 +17,9 @@ export type MotivoNaFila = Esquema["MotivoDenuncia"];
 export type CasoNaFila = Esquema["EquipeCasoNaFila"];
 export type Fila = Esquema["EquipeFila"];
 export type CasoAntes = Esquema["EquipeCasoAntes"];
-export type CasoAberto = Esquema["EquipeCasoAberto"];
+export type CasoAberto = Omit<Esquema["EquipeCasoAberto"], "feito_por_mim"> & { ocultado?: Ocultado[]; feito_por_mim: (Esquema["EquipeAcaoFeita"] & { emails?: EmailDaAcao[] })[] };
 export type CasoEncerrado = Esquema["EquipeCasoEncerrado"];
-export type VisaoDoCaso = Esquema["EquipeVisaoDoCaso"];
+export type VisaoDoCaso = CasoAntes | CasoAberto | CasoEncerrado;
 
 export type Resposta<Dados> =
   | { tipo: "ok"; dados: Dados }
@@ -30,7 +31,7 @@ export type Resposta<Dados> =
 export async function chamarArea<Dados>(
   ambiente: AmbienteDoSupabase,
   acesso: string,
-  operacao: Operacao,
+  operacao: Operacao | OperacaoDaParte2,
   corpo: Record<string, unknown> = {},
   buscar: typeof fetch = fetch,
 ): Promise<Resposta<Dados>> {

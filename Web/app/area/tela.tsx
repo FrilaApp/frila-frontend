@@ -405,7 +405,8 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
   const doCaso = (semReleitura ? resposta?.caso : undefined) ?? (dados.tela === "caso" ? dados.caso : undefined);
   // A releitura que cai não apaga o que o envio deixou em dúvida ou recusado.
   const doEnvio = dados.tela === "sem_leitura" && doCaso === undefined ? avisoSemOCaso({ resposta, enviado, enviando, caiu }) : null;
-  const largura = !aberta ? "max-w-xl" : dados.tela === "fila" ? "max-w-[960px]" : doCaso?.situacao === "comigo" ? "max-w-[1040px]" : "max-w-xl";
+  // Os passos de uma ação vão numa coluna só.
+  const largura = !aberta ? "max-w-xl" : dados.tela === "fila" ? "max-w-[960px]" : doCaso?.situacao === "comigo" && !resposta?.acao ? "max-w-[1040px]" : "max-w-xl";
 
   // Fechada, nada do que estava na tela continua nela.
   if (relogio === "fechada") {
