@@ -1352,6 +1352,7 @@ fun AppNavegacao(
                                         estabelecimentosBloqueados = estabelecimentosBloqueados,
                                         aoPedirSuporte = pedirSuporte,
                                         aoAvisarACaminho = { turno -> viewModel.avisarACaminho(turno) },
+                                        turnoId = turnoId,
                                     )
                                 }
                             } else {
