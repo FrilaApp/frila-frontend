@@ -15,6 +15,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.mockk.mockk
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -26,13 +27,15 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 
-/** Rodado em Debug e Release: a chave nasce desligada por padrão e liga só no build explícito do ambiente de teste. */
+/** Rodado em Debug e Release: a chave nasce desligada por padrão, só debug lê env/propriedade e release é sempre false. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class KoinVagaIdDenunciaTest {
 
@@ -115,5 +118,40 @@ class KoinVagaIdDenunciaTest {
             enviarComModulo(vagaIdNaDenunciaAtivo = true, vagaId = null),
         ).jsonObject
         assertFalse(corpoSemVaga.containsKey("vaga_id"))
+    }
+
+    @Test
+    fun `build release fixa VAGA_ID_NA_DENUNCIA_ATIVO em false e nao le variavel nem propriedade`() {
+        val gradle = listOf(File("build.gradle.kts"), File("app/build.gradle.kts")).first { it.exists() }.readText()
+        val blocoRelease = gradle
+            .substringAfter("buildTypes {")
+            .substringAfter("release {")
+            .substringBefore("\n        debug {")
+        val blocoDebug = gradle
+            .substringAfter("buildTypes {")
+            .substringAfter("\n        debug {")
+            .substringBefore("\n    }")
+
+        assertTrue(
+            blocoRelease.contains("""buildConfigField("boolean", "VAGA_ID_NA_DENUNCIA_ATIVO", "false")"""),
+            "release precisa fixar VAGA_ID_NA_DENUNCIA_ATIVO em false",
+        )
+        assertFalse(
+            blocoRelease.contains("vagaIdNaDenunciaAtivo"),
+            "release não pode ler vagaIdNaDenunciaAtivo",
+        )
+        assertTrue(
+            blocoDebug.contains("""buildConfigField("boolean", "VAGA_ID_NA_DENUNCIA_ATIVO", vagaIdNaDenunciaAtivo.toString())"""),
+            "debug precisa ler vagaIdNaDenunciaAtivo",
+        )
+    }
+
+    @Test
+    fun `no build release a chave segue false mesmo com FRILA_VAGA_ID_NA_DENUNCIA no ambiente`() {
+        assumeFalse(BuildConfig.DEBUG, "só vale no build release")
+        assertFalse(BuildConfig.VAGA_ID_NA_DENUNCIA_ATIVO)
+        val corpo = enviarComModulo(vagaIdNaDenunciaAtivo = null, vagaId = "vaga-9")
+        val jsonObj = ClienteSupabase.jsonFrila.parseToJsonElement(corpo).jsonObject
+        assertFalse(jsonObj.containsKey("vaga_id"))
     }
 }
