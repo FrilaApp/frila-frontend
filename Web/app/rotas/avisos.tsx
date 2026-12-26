@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { CANAL_DOS_AVISOS, conferir, desligar, lerAssinatura, ligar, type Situacao } from "../pwa/assinatura";
+import { CANAL_DOS_AVISOS, conferir, desligar, ligar, type Situacao } from "../pwa/assinatura";
 import { estadoDosAvisos, type EstadoDosAvisos, navegadorSuportaPush } from "../pwa/avisos";
 import { usePlataforma } from "../pwa/navegador";
 import { exigirSessao } from "../servidor/guarda";
@@ -55,18 +55,16 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
 
   async function pedir(qual: "ligar" | "conferir" | "desligar", operacao: () => Promise<Situacao | null>) {
     const esta = ++vez.current;
-    let respondeu = false;
     setFazendo(qual);
     setFalha(null);
-    const prazo = setTimeout(async () => {
-      const sobrou = await lerAssinatura().catch(() => true);
-      if (respondeu || esta !== vez.current) return;
+    const prazo = setTimeout(() => {
+      if (esta !== vez.current) return;
       setFazendo(null);
-      setSituacao(sobrou ? "duvida" : "desligado");
+      // Com a operação ainda na trava, a assinatura pode nascer ou sair: não se afirma nem ligados nem desligados.
+      setSituacao("duvida");
       if (qual !== "conferir") setFalha(qual === "ligar" ? "demorou" : "demorouDesligar");
     }, PRAZO_MS);
     const resposta = await operacao().catch(() => null);
-    respondeu = true;
     clearTimeout(prazo);
     if (esta !== vez.current) return;
     setFazendo(null);
@@ -81,7 +79,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       if (Notification.permission === "denied") setEstado("negado");
       return;
     }
-    await pedir("ligar", () => ligar(config!));
+    await pedir("ligar", async () => (config ? ligar(config) : null));
   }
 
   // Renova o registro uma vez por visita; ao voltar o foco ou mudar em outra aba, só confere.
@@ -92,7 +90,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       const esta = vez.current;
       void conferir(config, "conferir").then((resposta) => {
         if (esta === vez.current) mostrar(resposta);
-      });
+      }, () => {});
     };
     const canal = new BroadcastChannel(CANAL_DOS_AVISOS);
     canal.onmessage = reler;
@@ -126,10 +124,10 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       {estado === "pronto" && situacao === null ? <p role="status">{t.conferindo}</p> : null}
       {situacao === "desligado" ? (
         <>
-          <p>{t.desligados}</p>
+          {ocupado ? null : <p>{t.desligados}</p>}
           <p>
             <button type="button" disabled={ocupado} onClick={() => void aoLigar()} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
-              {ocupado ? t.ligando : falha === "demorou" ? t.tentarDeNovo : t.ligar}
+              {ocupado ? t.ligando : t.ligar}
             </button>
           </p>
         </>
@@ -141,7 +139,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
           </p>
           <p className="flex flex-wrap gap-3">
             {situacao === "duvida" ? (
-              <button type="button" disabled={ocupado} onClick={() => void pedir("conferir", () => conferir(config!, "registrar"))} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
+              <button type="button" disabled={ocupado} onClick={() => void pedir("conferir", async () => (config ? conferir(config, "registrar") : null))} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
                 {t.tentarDeNovo}
               </button>
             ) : null}

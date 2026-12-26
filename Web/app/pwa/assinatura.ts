@@ -15,7 +15,7 @@ type Dono = { sessao: "sim" | "nao" | "nao_sei"; meu?: boolean };
 
 const naVez = async <T>(fazer: () => Promise<T>, opcoes: LockOptions = {}): Promise<T> => await navigator.locks.request(CANAL_DOS_AVISOS, opcoes, fazer);
 const registroDoSw = () => navigator.serviceWorker.getRegistration("/app/");
-export const lerAssinatura = async () => (await (await registroDoSw())?.pushManager.getSubscription()) ?? null;
+const lerAssinatura = async () => (await (await registroDoSw())?.pushManager.getSubscription()) ?? null;
 
 function avisarAsAbas() {
   const canal = new BroadcastChannel(CANAL_DOS_AVISOS);
@@ -26,7 +26,7 @@ function avisarAsAbas() {
 /** Cancela e fecha os avisos à vista. `false`: o navegador não cancelou. */
 async function cancelar(assinatura: PushSubscription | null): Promise<boolean> {
   await assinatura?.unsubscribe().catch(() => false);
-  for (const aviso of (await (await registroDoSw())?.getNotifications()) ?? []) aviso.close();
+  for (const aviso of (await (await registroDoSw())?.getNotifications().catch(() => [])) ?? []) aviso.close();
   const sobrou = await lerAssinatura();
   // Só quando mudou: avisar uma falha faria as abas tentarem cancelar uma à outra sem fim.
   if (assinatura && !sobrou) avisarAsAbas();

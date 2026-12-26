@@ -50,7 +50,10 @@ function cookie(nome: string, valor: string, seguro: boolean): string {
   return partes.join("; ");
 }
 
-/** O cookie de nome fixo, sem conta: só se apaga (ou se lê, para o Sair remover o aparelho). */
+/**
+ * O cookie de nome fixo, sem conta: transição, só existiu no ambiente de teste. Só se apaga, ou se lê para o Sair remover o
+ * aparelho. Deixa de ser lido até 30/01/2028 (os 400 dias de vida do último que pode ter sido gravado).
+ */
 export const cookieDoAparelho = (token: string | null, seguro: boolean) => cookie(COOKIE_DO_APARELHO, token ?? "", seguro);
 
 /** Um cookie por registro: o nome leva um resumo do token, e o valor, a marca da conta e o token. */
