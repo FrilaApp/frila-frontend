@@ -18,6 +18,8 @@ export type FalhaDaPresenca =
   | "codigo_invalido"
   | "codigo_bloqueado"
   | "checkin_pendente"
+  /** A casa confirmou a presença enquanto o profissional ainda digitava ou tocava. */
+  | "ja_confirmada"
   | "nao_encontrado"
   | "sem_permissao"
   | "sem_sessao"
@@ -44,6 +46,7 @@ function traduzir({ data, error, response }: Resposta): ResultadoDaPresenca {
   if (response.status === 409 && codigo === "vaga_encerrada") return { ok: false, motivo: "turno_cancelado" };
   if (response.status === 409 && codigo === "codigo_bloqueado") return { ok: false, motivo: "codigo_bloqueado" };
   if (response.status === 409 && codigo === "checkin_pendente") return { ok: false, motivo: "checkin_pendente" };
+  if (response.status === 409 && codigo === "checkin_ja_confirmado") return { ok: false, motivo: "ja_confirmada" };
   if (response.status === 422) {
     if (codigo === "fora_da_janela" || codigo === "registro_no_futuro") return { ok: false, motivo: "fora_da_janela" };
     if (codigo === "sem_localizacao" || codigo === "fora_do_raio" || codigo === "codigo_invalido") return { ok: false, motivo: codigo };

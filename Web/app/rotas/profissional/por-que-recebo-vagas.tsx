@@ -5,7 +5,7 @@ import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
-import { comDuvida } from "../../servidor/sem-resposta";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { sairDaEquipe } from "../../servidor/profissional/equipe";
 import { dataCivil, dataDoInstante, protocoloCurto } from "../../servidor/protocolo";
 import {
@@ -66,18 +66,19 @@ export async function loader({ context, request }: Route.LoaderArgs) {
  */
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
   const formulario = await request.formData();
   if (formulario.get("intencao") === "sair") {
-    const saida = await sairDaEquipe(apiDoUsuario(sessao), String(formulario.get("estabelecimento_id") ?? ""));
+    const saida = await sairDaEquipe(envio.api, String(formulario.get("estabelecimento_id") ?? ""));
     if (saida.ok) throw redirect("/por-que-recebo-vagas?saiu=1#criterio-equipes");
     if (saida.motivo === "nao_esta_na_equipe") throw redirect("/por-que-recebo-vagas?saiu=ja#criterio-equipes");
     if (saida.motivo === "sem_sessao") throw redirect("/entrar");
-    return comDuvida({ falhaAoSair: saida.motivo }, saida.motivo);
+    return envio.comDuvida({ falhaAoSair: saida.motivo });
   }
-  const resultado = await pedirRevisaoDoDespacho(apiDoUsuario(sessao), String(formulario.get("relato") ?? ""));
+  const resultado = await pedirRevisaoDoDespacho(envio.api, String(formulario.get("relato") ?? ""));
   if (resultado.ok) return { resultado: "enviado" as const };
   if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return comDuvida({ resultado: resultado.motivo }, resultado.motivo);
+  return envio.comDuvida({ resultado: resultado.motivo });
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";

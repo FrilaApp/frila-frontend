@@ -1,9 +1,12 @@
 /**
- * Só nega o que tem código de recusa. Quando o servidor não responde (prazo, conexão, 502, 504), o pedido saiu e pode ter
- * sido gravado: a resposta de cada envio vai marcada `duvida`. Recusa com código e envio que nem saiu não vão. Dados sintéticos.
+ * Só nega o que tem resposta do servidor. Sem ela (prazo, conexão, 5xx sem código, sucesso sem corpo), o pedido saiu e
+ * pode ter sido gravado: a resposta de cada envio vai marcada `duvida`. Recusa com código, conhecido ou não, e envio que
+ * nem saiu não vão. Dados sintéticos.
  */
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { action as busca } from "../app/rotas/contratante/busca";
 import { action as chamadasDaCasa } from "../app/rotas/contratante/chamadas";
 import { action as denunciarPelaCasa } from "../app/rotas/contratante/moderacao/denunciar";
 import { action as desbloquearPelaCasa } from "../app/rotas/contratante/moderacao/bloqueados";
@@ -19,16 +22,17 @@ import { action as foto } from "../app/rotas/profissional/foto-de-perfil";
 import { action as porQueRecebo } from "../app/rotas/profissional/por-que-recebo-vagas";
 import { action as turno } from "../app/rotas/profissional/turno";
 import { action as vaga } from "../app/rotas/profissional/vaga";
-import { argumentos, CASA, CHAVE, GARCOM, ok, recusa } from "./contratante-apoio";
+import { argumentos, CASA, CHAVE, GARCOM, ok, recusa, semResposta } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+const ambiente = vi.hoisted(() => ({ semConfiguracao: false }));
 vi.mock("../app/servidor/deste-ambiente", () => ({
-  apiDoUsuario: () => api,
+  apiDoUsuario: () => (ambiente.semConfiguracao ? null : api),
   valorParaCompararLigado: () => false,
   pararDeProcurarLigado: () => true,
   avisoDoBloqueioLigado: () => true,
   fotoEnviarLigado: () => true,
-  fotoDesteAmbiente: () => ({ api }),
+  fotoDesteAmbiente: () => (ambiente.semConfiguracao ? null : { api }),
 }));
 vi.mock("../app/servidor/eventos", () => ({ registrarEvento: () => {} }));
 
@@ -94,21 +98,44 @@ const ENVIOS: Envio[] = [
 const SEM_RESPOSTA: [string, () => Promise<unknown>][] = [
   ["prazo estourado", () => Promise.reject(new DOMException("prazo", "TimeoutError"))],
   ["conexão que caiu", () => Promise.reject(new TypeError("fetch failed"))],
-  ["500 sem código", () => Promise.resolve({ error: {}, response: new Response(null, { status: 500 }) })],
+  ["500 sem código", () => Promise.resolve(semResposta(500))],
   ["502 sem código", () => Promise.resolve({ error: "Bad Gateway", response: new Response(null, { status: 502 }) })],
   ["504 sem código", () => Promise.resolve({ error: "", response: new Response(null, { status: 504 }) })],
+  ["sucesso sem corpo", () => Promise.resolve(ok(undefined))],
 ];
 
-/** A resposta da ação: o objeto, ou o que veio dentro de `data()`. */
+/**
+ * Todos os códigos que o contrato lista, com o status de cada um (a tabela de erros e os exemplos das respostas), e
+ * alguns que ele não lista. Cada operação passa por todos.
+ */
+const CODIGOS = (() => {
+  const contrato = readFileSync(new URL("../contrato/openapi.yaml", import.meta.url), "utf8");
+  const pares = new Map<string, number>();
+  for (const [, status = "", celula = ""] of contrato.matchAll(/^\s*\| (\d{3}) \| (`[^|]*)\|/gm)) {
+    // "`sem_permissao` + `recurso_desligado`": o primeiro é o código; o que vem depois do + é o detalhe.
+    for (const [, codigo = ""] of (celula.split("+")[0] ?? "").matchAll(/`([A-Za-z0-9_]+)`/g)) pares.set(codigo, Number(status));
+  }
+  for (const [, codigo = ""] of contrato.matchAll(/^\s+code: ([A-Za-z0-9_]+)\s*$/gm)) if (!pares.has(codigo)) pares.set(codigo, 422);
+  const desconhecidos: [string, number][] = [400, 403, 404, 409, 422, 429, 500, 503].map((status) => [`codigo_novo_${status}`, status]);
+  return [...pares].map(([codigo, status]): [string, number] => [codigo, status]).concat(desconhecidos);
+})();
+
+/** A resposta da ação: o objeto, o que veio dentro de `data()`, ou o redirecionamento (que não marca nada). */
 async function enviar([, acao, formulario, params = {}]: Envio): Promise<Record<string, unknown>> {
   const pedido = argumentos("/tela", formulario) as Record<string, unknown>;
-  const resposta = (await acao({ ...pedido, params } as never)) as { data?: Record<string, unknown>; init?: unknown };
-  return "init" in resposta && resposta.data ? resposta.data : (resposta as Record<string, unknown>);
+  try {
+    const resposta = (await acao({ ...pedido, params } as never)) as { data?: Record<string, unknown>; init?: unknown };
+    return "init" in resposta && resposta.data ? resposta.data : (resposta as Record<string, unknown>);
+  } catch (redirecionamento) {
+    if (redirecionamento instanceof Response) return { redirecionou: true };
+    throw redirecionamento;
+  }
 }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-20T12:00:00.000Z"));
+  ambiente.semConfiguracao = false;
   api.GET.mockReset();
   api.POST.mockReset();
   const leituras: Record<string, unknown> = { "/rpc/meu_estabelecimento": ok(cadastro), "/rpc/minhas_midias": ok([{ id: ID, tipo: "foto_perfil", estado: "publicada" }]) };
@@ -118,18 +145,60 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("a lista de códigos vem do contrato", () => {
+  const codigos = new Map(CODIGOS);
+  expect(codigos.size).toBeGreaterThan(60);
+  expect([codigos.get("checkin_ja_confirmado"), codigos.get("nao_encontrado"), codigos.get("limite_de_chamadas"), codigos.get("PGRST301")]).toEqual([409, 404, 422, 401]);
+});
+
 describe.each(ENVIOS)("%s", (...envio) => {
-  it.each(SEM_RESPOSTA)("com %s, não nega: fica em dúvida", async (_, falha) => {
+  it.each(SEM_RESPOSTA)("com %s, não nega: fica em dúvida", async (caso, falha) => {
+    // Sair da equipe responde sem corpo quando dá certo.
+    if (envio[0] === "sair da equipe" && caso === "sucesso sem corpo") return;
     api.POST.mockImplementation(falha);
     expect(await enviar(envio as Envio)).toMatchObject({ duvida: true });
     expect(api.POST).toHaveBeenCalled();
   });
 
-  it("com recusa que tem código, não há dúvida", async () => {
-    api.POST.mockResolvedValue(recusa(403, "sem_permissao", "conta_suspensa"));
-    const resposta = await enviar(envio as Envio);
-    expect(api.POST).toHaveBeenCalled();
-    expect(resposta.duvida).toBeUndefined();
+  it("com recusa que tem código, conhecido ou não, nunca há dúvida", async () => {
+    const emDuvida: string[] = [];
+    for (const [codigo, status] of CODIGOS) {
+      api.POST.mockClear();
+      api.POST.mockResolvedValue(recusa(status, codigo));
+      if ((await enviar(envio as Envio)).duvida) emDuvida.push(`${status} ${codigo}`);
+      expect(api.POST, codigo).toHaveBeenCalled();
+    }
+    expect(emDuvida).toEqual([]);
+  });
+
+  it("sem configuração, o pedido nem sai e não há dúvida", async () => {
+    ambiente.semConfiguracao = true;
+    expect((await enviar(envio as Envio)).duvida).toBeUndefined();
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+});
+
+/** A busca marca dentro do cartão: "incerto" é a dúvida dela. */
+describe("chamar da busca", () => {
+  const PESSOA = "5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const cartao = { id: PESSOA, nome: "Pessoa S.", servico: "Garçom", preco: "", regioes: "", distancia: "", reputacao: "", disponivel: true, chave: CHAVE };
+  const chamar = async () => {
+    const resposta = await enviar(["", busca as Acao, { casa: CASA, funcao_id: GARCOM, intencao: `chamar:${PESSOA}`, cartoes: JSON.stringify([cartao]), ...quando, valor: "150", responsavel_local: "Pessoa Sintética", total: "sim" }]);
+    return (resposta.cartoes as { situacao?: { motivo?: string } }[] | undefined)?.[0]?.situacao?.motivo;
+  };
+
+  it.each(SEM_RESPOSTA)("com %s, o envio fica incerto", async (_, falha) => {
+    api.POST.mockImplementation(falha);
+    expect(await chamar()).toBe("incerto");
+  });
+
+  it("com recusa que tem código, nunca fica incerto", async () => {
+    const incertos: string[] = [];
+    for (const [codigo, status] of CODIGOS) {
+      api.POST.mockResolvedValue(recusa(status, codigo));
+      if ((await chamar()) === "incerto") incertos.push(`${status} ${codigo}`);
+    }
+    expect(incertos).toEqual([]);
   });
 });
 

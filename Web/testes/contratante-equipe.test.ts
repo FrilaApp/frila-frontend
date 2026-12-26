@@ -70,7 +70,7 @@ describe("equipe de confiança: action", () => {
     expect(await com(recusa(403, "sem_permissao", "conta_suspensa"))).toEqual({ falha: "conta_suspensa" });
     expect(await com(recusa(403, "sem_permissao"))).toEqual({ falha: "so_administrador" });
     expect(await com(recusa(404, "nao_encontrado"))).toEqual({ falha: "nao_encontrado" });
-    expect(await com(recusa(500, "XX000"))).toEqual({ falha: "indisponivel", duvida: true });
+    expect(await com(recusa(500, "XX000"))).toEqual({ falha: "indisponivel" });
     servidor({}, recusa(401));
     expect(await redirecionamento(action(pedido("incluir")))).toBe("/entrar");
   });

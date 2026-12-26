@@ -9,7 +9,7 @@ import { loader as carregarChamadas } from "../app/rotas/contratante/chamadas";
 import Painel, { loader as carregarPainel } from "../app/rotas/contratante/painel";
 import TurnoDaCasa, { action as agirNoTurno, loader as carregarTurno } from "../app/rotas/contratante/turno/detalhe";
 import VagaDaCasa, { action, loader as carregarVaga } from "../app/rotas/contratante/vaga";
-import { argumentos, CASA, ok, recusa, redirecionamento } from "./contratante-apoio";
+import { argumentos, CASA, ok, recusa, redirecionamento, semResposta } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 const chave = vi.hoisted(() => ({ ligada: true }));
@@ -126,7 +126,7 @@ describe("o envio", () => {
 
   // Sem código de recusa, o pedido pode ter sido gravado: a tela não diz que não deu.
   it("servidor fora: a tela fica em dúvida, e manda conferir", async () => {
-    api.POST.mockResolvedValue(recusa(500));
+    api.POST.mockResolvedValue(semResposta());
     const retorno = await enviar({ intencao: "parar" });
     expect(retorno).toMatchObject({ onde: "parar", duvida: true });
     const tela = await vagaNaTela({ posicoes: [lugar("aberta")], emOferta: 1 }, retorno);

@@ -23,7 +23,7 @@ import { dataCivil } from "../servidor/protocolo";
 import { entrarEVoltar } from "../servidor/volta-para-bloquear";
 import { envioEmDuvida } from "../textos/envio-em-duvida";
 import { duvidaNaDenuncia } from "../textos/envio-em-duvida-denuncia";
-import { comDuvida } from "../servidor/sem-resposta";
+import { acompanharEnvio } from "../servidor/sem-resposta";
 import { textos } from "../textos/pt-BR";
 
 /**
@@ -47,6 +47,8 @@ export type TextosDaModeracao = {
   sobreBloquear: string;
   enviando: string;
   denunciaEnviada: string;
+  denunciaNaoEnviada: string;
+  escreverAoSuporte: string;
   denunciaEnviadaComPrazo: string;
   bloqueioFalhou: Record<Exclude<Falha, "relato_curto">, string>;
   bloquearDepois: string;
@@ -110,7 +112,8 @@ export function carregarDenuncia(request: Request) {
   return { alvo: ehUuid(alvo) ? alvo : null, turno: ehUuid(turno) ? turno : null, chave: crypto.randomUUID(), soBloquear: url.searchParams.get("so") === "bloquear" };
 }
 
-export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo: TipoDeAlvo) {
+export async function agirNaDenuncia(cliente: Api | null, request: Request, alvoTipo: TipoDeAlvo) {
+  const envio = acompanharEnvio(cliente);
   const formulario = await request.formData();
   const alvoId = String(formulario.get("alvo") ?? "");
   // A chave desta submissão volta para a tela: um novo envio (depois de erro) usa a MESMA, e o servidor não duplica.
@@ -122,7 +125,7 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
   let prazoRespostaAte: string | null = prazoDaDenuncia(formulario.get("prazo"));
   if (formulario.get("intencao") !== "bloquear") {
     const motivo = String(formulario.get("motivo") ?? "");
-    const denuncia = await denunciarCasa(api, {
+    const denuncia = await denunciarCasa(envio.api, {
       alvoId,
       alvoTipo,
       turnoId: String(formulario.get("turno") ?? "") || null,
@@ -135,13 +138,13 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
       const recusada = { protocolo: null, prazoRespostaAte: null, bloqueada: false, erro: denuncia.motivo, chave, bloqueioPendente: false };
       // Com JavaScript (`.data`), o navegador ainda tem o que a pessoa preencheu. Sem ele, a página vem inteira de novo: voltam
       // o motivo e a caixa. O relato nunca volta (revisão de segurança do #848): a tela pede para escrever de novo.
-      return comDuvida(new URL(request.url).pathname.endsWith(".data") ? recusada : { ...recusada, campos: { motivo, bloquear } }, denuncia.motivo);
+      return envio.comDuvida(new URL(request.url).pathname.endsWith(".data") ? recusada : { ...recusada, campos: { motivo, bloquear } });
     }
     protocolo = denuncia.protocolo;
     prazoRespostaAte = denuncia.prazoRespostaAte;
   }
   if (bloquear) {
-    const bloqueio = await bloquearCasa(api, alvoId, false, alvoTipo);
+    const bloqueio = await bloquearCasa(envio.api, alvoId, false, alvoTipo);
     if (!bloqueio.ok && bloqueio.motivo === "sem_sessao") {
       if (!protocolo) throw redirect("/entrar");
       // A denúncia foi: a pessoa lê o protocolo antes de entrar de novo. Com 401, a página não é relida; sem sessão, a releitura a levaria embora.
@@ -151,7 +154,7 @@ export async function agirNaDenuncia(api: Api | null, request: Request, alvoTipo
       // A denúncia (se houve) já está salva: a tela mostra o protocolo e só oferece repetir o bloqueio. Com protocolo, a
       // frase do Design já não afirma nem nega o bloqueio; sem ele, a falta de resposta vira dúvida.
       const falhou = { protocolo, prazoRespostaAte, bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true };
-      return protocolo ? falhou : comDuvida(falhou, bloqueio.motivo);
+      return protocolo ? falhou : envio.comDuvida(falhou);
     }
   }
   return { protocolo, prazoRespostaAte, bloqueada: bloquear, erro: null, chave, bloqueioPendente: false };
@@ -347,6 +350,8 @@ export function TelaDeDenuncia({
   const emJogo = soBloqueio ? "bloqueio" : comBloqueio ? "denunciaEBloqueio" : "denuncia";
   // Conta suspensa, sessão que acabou ou alvo que não existe mais: repetir não adianta. O botão sai, e o formulário da denúncia não volta.
   const semMaisNadaAFazer = falhaDoBloqueio !== null && falhaDoBloqueio !== "indisponivel";
+  // A denúncia recusada porque o alvo saiu do ar: não adianta repetir, e o que foi escrito fica para levar ao suporte.
+  const semAlvo = certa?.erro === "nao_encontrado" && !certa.bloqueioPendente;
   // Antes de bloquear e logo depois; quem só denunciou não precisa.
   const marcadosDoAviso = !concluiu || certa.bloqueada ? marcados : SEM_AVISO;
   const descricao = avisoDoTurno(marcadosDoAviso, alvo !== null) ? "aviso-do-turno" : undefined;
@@ -388,8 +393,14 @@ export function TelaDeDenuncia({
         // Se a denúncia foi e só o bloqueio falhou, as duas frases vão no mesmo aviso: quem só ouve não acha que não denunciou.
         <ErroGeral key={envios.vez} ref={aviso} tabIndex={-1}>
           {certa.protocolo ? <p>{textoDaDenunciaEnviada(t, certa.protocolo, certa.prazoRespostaAte)}</p> : null}
-          <p>{falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : certa.erro === "sem_sessao" ? null : t.resultado[certa.erro]}</p>
-          {campos ? <p>{t.relatoDeNovo}</p> : null}
+          <p>{semAlvo ? t.denunciaNaoEnviada : falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : certa.erro === "sem_sessao" ? null : t.resultado[certa.erro]}</p>
+          {semAlvo ? (
+            <a href="mailto:suporte@frilabr.com" className={classeDoLink}>
+              {t.escreverAoSuporte}
+            </a>
+          ) : campos ? (
+            <p>{t.relatoDeNovo}</p>
+          ) : null}
         </ErroGeral>
       ) : null}
       {/* O protocolo confirmado é fato: continua à vista, e só o bloqueio fica em dúvida. */}
@@ -489,9 +500,11 @@ export function TelaDeDenuncia({
             ) : null}
             {/* Fora da dúvida (veio outra resposta), o aviso de que vai como denúncia nova continua junto do botão. */}
             {guardada.mudou && !duvida ? <p role="status">{duvidaNaDenuncia.mudou}</p> : null}
-            <button type="submit" disabled={enviando} className={classeDoBotao}>
-              {enviando ? t.enviando : t.enviar}
-            </button>
+            {semAlvo ? null : (
+              <button type="submit" disabled={enviando} className={classeDoBotao}>
+                {enviando ? t.enviando : t.enviar}
+              </button>
+            )}
           </Form>
           {formularioDeBloqueio}
         </>
@@ -519,10 +532,11 @@ export async function carregarBloqueios(api: Api | null, alvoTipo: TipoDeAlvo) {
 }
 
 export async function desbloquear(api: Api | null, formulario: FormData, alvoTipo: TipoDeAlvo) {
-  const resultado = await bloquearCasa(api, String(formulario.get("alvo") ?? ""), true, alvoTipo);
+  const envio = acompanharEnvio(api);
+  const resultado = await bloquearCasa(envio.api, String(formulario.get("alvo") ?? ""), true, alvoTipo);
   if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
   const erro = resultado.ok ? null : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo;
-  return comDuvida({ erro }, erro ?? "");
+  return envio.comDuvida({ erro });
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício

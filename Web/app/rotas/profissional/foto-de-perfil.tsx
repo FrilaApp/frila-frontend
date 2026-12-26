@@ -7,7 +7,7 @@ import { prepararFoto } from "../../foto/preparar";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
-import { comDuvida } from "../../servidor/sem-resposta";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { type ClienteDaFoto, enviarFoto, lerFormularioDaFoto, lerFoto, removerFotos } from "../../servidor/profissional/foto";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
@@ -67,7 +67,7 @@ type Falha = keyof typeof t.falhas;
  * "remover" vale sempre; "enviar" só com a chave do Worker e o recurso ligado para a web (o servidor do Frila só recusa
  * quando está desligado em todas as plataformas, então quem confere a plataforma é a web).
  */
-export async function action({ context, request }: Route.ActionArgs): Promise<{ de: "enviar" | "remover"; falha: Falha }> {
+export async function action({ context, request }: Route.ActionArgs): Promise<{ de: "enviar" | "remover"; falha: Falha; duvida?: true }> {
   const sessao = exigirSessao(context);
   // Só o envio é multipart (remover é urlencoded): com a chave desligada, a foto é recusada sem o corpo ser lido.
   if (!fotoEnviarLigado() && request.headers.get("Content-Type")?.toLowerCase().startsWith("multipart/")) {
@@ -81,10 +81,11 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   if (!cliente) return { de, falha: "indisponivel" };
 
   if (de === "remover") {
-    const feito = await removerFotos(cliente);
+    const envio = acompanharEnvio(cliente.api);
+    const feito = await removerFotos({ ...cliente, api: envio.api });
     if (feito.ok) throw redirect("/perfil/foto?feito=removida");
     if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-    return comDuvida({ de, falha: feito.motivo }, feito.motivo);
+    return envio.comDuvida({ de, falha: feito.motivo });
   }
 
   if (formulario.get("intencao") !== "enviar") return { de, falha: "indisponivel" };
@@ -97,7 +98,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   const feito = await enviarFoto(cliente, new Uint8Array(await arquivo.arrayBuffer()));
   if (feito.ok) throw redirect("/perfil/foto?feito=enviada");
   if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return comDuvida({ de, falha: feito.motivo }, feito.motivo);
+  return { de, falha: feito.motivo, ...(feito.semResposta ? { duvida: true as const } : {}) };
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";

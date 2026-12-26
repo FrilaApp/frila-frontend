@@ -104,7 +104,7 @@ describe("vaga da casa: escolher (action)", () => {
     expect(await com(recusa(422, "inelegivel", "turno_sobreposto"))).toEqual({ erro: t.erros.turno_sobreposto, onde: "escolher" });
     expect(await com(recusa(422, "vaga_oculta"))).toEqual({ erro: t.erros.vaga_oculta, onde: "escolher" });
     expect(await com(recusa(403, "sem_permissao"))).toEqual({ erro: t.erros.sem_permissao, onde: "escolher" });
-    expect(await com(recusa(500, "XX000"))).toEqual({ erro: t.erros.indisponivel, onde: "escolher", duvida: true });
+    expect(await com(recusa(500, "XX000"))).toEqual({ erro: t.erros.indisponivel, onde: "escolher" });
     api.POST.mockResolvedValue(recusa(401, "PGRST301"));
     expect(await redirecionamento(escolher())).toBe("/entrar");
   });

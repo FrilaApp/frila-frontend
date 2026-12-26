@@ -34,6 +34,8 @@ export const contratanteModeracao = {
   bloquearDepois: "Bloquear este profissional",
   bloqueada: "Você bloqueou este profissional.",
   alvoInvalido: "Não deu para saber qual profissional denunciar. Volte e abra pelo turno.",
+  denunciaNaoEnviada: "A denúncia não foi enviada, porque este profissional não está mais disponível. Para registrar mesmo assim, escreva ao suporte e conte o que aconteceu.",
+  escreverAoSuporte: "Escrever para suporte@frilabr.com",
   resultado: {
     relato_curto: "Conte com pelo menos 10 letras o que aconteceu.",
     nao_encontrado: "Este profissional não está mais disponível.",

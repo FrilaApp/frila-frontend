@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import DenunciarOProfissional, { action as enviarDaCasa } from "../app/rotas/contratante/moderacao/denunciar";
 import DenunciarACasa, { action as enviarDoProfissional } from "../app/rotas/profissional/denunciar";
 import { textos } from "../app/textos/pt-BR";
-import { argumentos, ok, recusa } from "./contratante-apoio";
+import { argumentos, ok, recusa, semResposta } from "./contratante-apoio";
 import { criarJanela, No } from "./dom-minimo";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -161,7 +161,7 @@ const ENVIOS = [
 ] as const;
 
 it.each(ENVIOS)("%s sem JavaScript: se o envio falha, o motivo e a caixa de bloquear voltam marcados; o relato não volta, e a tela pede para escrever de novo", async (_lado, tela, enviar, caminho) => {
-  api.POST.mockResolvedValue(recusa(500));
+  api.POST.mockResolvedValue(semResposta());
   const resposta = await enviar(argumentos(caminho, { alvo: loaderData.alvo, chave: CHAVE, motivo: "discriminacao", relato: RELATO, bloquear: "sim" }));
   const pagina = semJavaScript(tela, resposta);
   expect(JSON.stringify(resposta)).not.toContain("Relato");
@@ -174,7 +174,7 @@ it.each(ENVIOS)("%s sem JavaScript: se o envio falha, o motivo e a caixa de bloq
 });
 
 it.each(ENVIOS)("%s com JavaScript: a resposta não traz os campos, porque o navegador ainda os tem", async (_lado, _tela, enviar, caminho) => {
-  api.POST.mockResolvedValue(recusa(500));
+  api.POST.mockResolvedValue(semResposta());
   const resposta = await enviar(argumentos(`${caminho}.data`, { alvo: loaderData.alvo, chave: CHAVE, motivo: "assedio", relato: RELATO }));
   // Sem código de recusa, a denúncia pode ter ido: a resposta vai em dúvida.
   expect(resposta).toEqual({ ...falha("indisponivel"), duvida: true });

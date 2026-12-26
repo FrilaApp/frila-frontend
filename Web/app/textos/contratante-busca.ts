@@ -83,6 +83,7 @@ export const contratanteBusca = {
       // O servidor responde igual nos dois casos, e quem saiu da vaga não é chamado de novo para ela.
       ja_aberta: "Este profissional já foi chamado para esta vaga ou tem uma chamada sua em aberto. Escolha outra pessoa.",
       recorrencia: "Falta confirmar o aviso da chamada recorrente.",
+      recusada: "A chamada não foi enviada. Tente de novo em instantes.",
       indisponivel_para_chamada: "Este profissional não está disponível para esta chamada.",
       antecedencia: "Para enviar, o início precisa ser daqui a 2 horas ou mais (ou a antecedência que o profissional pede).",
       limite: "Você atingiu o limite de chamadas. Aguarde antes de tentar novamente.",

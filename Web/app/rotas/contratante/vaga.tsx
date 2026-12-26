@@ -13,7 +13,7 @@ import { cancelarVaga, chaveDaCopia, pararDeProcurar, republicarRestantes, repub
 import { apiDoUsuario, pararDeProcurarLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
-import { comDuvida } from "../../servidor/sem-resposta";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vaga";
 import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
@@ -78,7 +78,8 @@ type Retorno = { erro: string; onde: Onde; chave?: string; motivo?: string };
 
 export async function action({ request, params, context }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   const campo = (nome: string) => String(formulario.get(nome) ?? "").trim();
   const casaId = campo("casa");
@@ -96,7 +97,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
     const cancelamento = await cancelarVaga(api, vaga, motivo);
     if (cancelamento.ok) throw redirect(`${aqui}&cancelada=1`);
     if (cancelamento.motivo === "sem_sessao") throw redirect("/entrar");
-    return comDuvida({ erro: ta.erros[cancelamento.motivo], onde: "cancelar", motivo }, cancelamento.motivo);
+    return envio.comDuvida({ erro: ta.erros[cancelamento.motivo], onde: "cancelar", motivo });
   }
 
   if (intencao === "parar") {
@@ -105,7 +106,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
     const parada = await pararDeProcurar(api, vaga);
     if (parada.ok) throw redirect(aqui);
     if (parada.motivo === "sem_sessao") throw redirect("/entrar");
-    return comDuvida({ erro: ta.erros[parada.motivo], onde: "parar" }, parada.motivo);
+    return envio.comDuvida({ erro: ta.erros[parada.motivo], onde: "parar" });
   }
 
   if (intencao === "publicar") {
@@ -113,7 +114,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
     const publicacao = await publicarParaTodos(api, vaga, chave);
     if (publicacao.ok) throw redirect(`/painel?casa=${casaId}${dobras}&publicada=1`);
     if (publicacao.motivo === "sem_sessao") throw redirect("/entrar");
-    return comDuvida({ erro: tc.erros[publicacao.motivo], onde: "publicar", chave }, publicacao.motivo);
+    return envio.comDuvida({ erro: tc.erros[publicacao.motivo], onde: "publicar", chave });
   }
 
   if (intencao === "repetir" || intencao === "restantes") {
@@ -131,7 +132,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
     if (resultado.ok) throw redirect(`/painel?casa=${casaId}${dobras}&publicada=1`);
     if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
     // A mesma chave volta para o formulário: o reenvio depois de uma queda não publica duas cópias.
-    return comDuvida({ erro: ta.erros[resultado.motivo], onde: intencao, chave }, resultado.motivo);
+    return envio.comDuvida({ erro: ta.erros[resultado.motivo], onde: intencao, chave });
   }
 
   const candidatura = campo("candidatura_id");
@@ -139,7 +140,7 @@ export async function action({ request, params, context }: Route.ActionArgs): Pr
   const escolha = await escolherCandidato(api, candidatura);
   if (escolha.ok) throw redirect(`${aqui}&escolhido=1${ehUuid(escolha.turnoId) ? `&turno=${escolha.turnoId}` : ""}`);
   if (escolha.motivo === "sem_sessao") throw redirect("/entrar");
-  return comDuvida({ erro: t.erros[escolha.motivo], onde: "escolher" }, escolha.motivo);
+  return envio.comDuvida({ erro: t.erros[escolha.motivo], onde: "escolher" });
 }
 
 const MENSAGEM = { sem_permissao: tp.semPermissao, indisponivel: tp.indisponivel, nao_encontrada: t.naoEncontrada } as const;

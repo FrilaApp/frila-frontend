@@ -7,7 +7,7 @@ import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type Convite, convidarMembro, lerMembros, type MudancaDeMembro, mudarMembro, PAPEIS, type Papel } from "../../servidor/contratante/membros";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
-import { comDuvida } from "../../servidor/sem-resposta";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/membros";
@@ -79,26 +79,27 @@ export function mensagemDoConvite({
 /** O link leva o token no fragmento (`#…`): abrir o link não manda o token a servidor nenhum. */
 export async function action({ request, context }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "convidar");
   if (intencao !== "convidar") {
     if (intencao !== "remover" && intencao !== "transferir") return { falha: "indisponivel" };
     if (formulario.get("confirmado") !== "sim") return { falha: "confirmacao" };
     const casaId = String(formulario.get("casa") ?? "");
-    const resultado = await mudarMembro(apiDoUsuario(sessao), casaId, String(formulario.get("membro_id") ?? ""), intencao);
+    const resultado = await mudarMembro(envio.api, casaId, String(formulario.get("membro_id") ?? ""), intencao);
     if (!resultado.ok) {
       if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-      return comDuvida({ falha: resultado.motivo }, resultado.motivo);
+      return envio.comDuvida({ falha: resultado.motivo });
     }
     // O redirect volta ao loader: lista e papel da conta são relidos, inclusive ao remover a si próprio.
     throw redirect(`/casa/membros?casa=${casaId}&${intencao === "remover" ? "removido" : "transferido"}=1`);
   }
   const email = String(formulario.get("email") ?? "").trim();
   const papel = String(formulario.get("papel") ?? "");
-  const convite = await convidarMembro(apiDoUsuario(sessao), String(formulario.get("casa") ?? ""), email, papel);
+  const convite = await convidarMembro(envio.api, String(formulario.get("casa") ?? ""), email, papel);
   if (!convite.ok) {
     if (convite.motivo === "sem_sessao") throw redirect("/entrar");
-    return comDuvida({ falha: convite.motivo, email, papel }, convite.motivo);
+    return envio.comDuvida({ falha: convite.motivo, email, papel });
   }
   return {
     link: `${new URL(request.url).origin}/app/convite#${convite.token}`,

@@ -11,7 +11,7 @@ import { avaliarACasa } from "../../servidor/profissional/avaliacao";
 import { distanciaDoFormulario, marcarChegada, marcarSaida, validarCodigo } from "../../servidor/profissional/presenca";
 import { avisarACaminho, cancelamentoDoTurno, desistirDoTurno, listarMeusTurnos } from "../../servidor/profissional/turnos";
 import { enderecoNaTela } from "../../servidor/removido";
-import { comDuvida } from "../../servidor/sem-resposta";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
@@ -80,7 +80,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   const intencao = formulario.get("intencao");
   if (intencao === "avaliar") {
@@ -92,7 +93,7 @@ export async function action({ context, request }: Route.ActionArgs) {
     const avaliacao = resultado.ok ? ("registrada" as const) : resultado.motivo;
     if (avaliacao === "sem_sessao") throw redirect("/entrar");
     if (resultado.ok) registrarEvento(sessao, "avaliacao_enviada", { turno_id: String(formulario.get("turno_id") ?? "") });
-    return comDuvida({ avaliacao }, resposta === "sim" || resposta === "nao" ? avaliacao : "");
+    return envio.comDuvida({ avaliacao });
   }
   if (intencao === "chegar" || intencao === "validar" || intencao === "encerrar") {
     const turnoId = String(formulario.get("turno_id") ?? "");
@@ -126,19 +127,19 @@ export async function action({ context, request }: Route.ActionArgs) {
       : resultado.motivo === "sem_sessao"
         ? ("indisponivel" as const)
         : resultado.motivo;
-    return comDuvida({ presenca, ...deNovo }, presenca);
+    return envio.comDuvida({ presenca, ...deNovo });
   }
   if (intencao === "desistir") {
     const motivo = String(formulario.get("motivo") ?? "");
     const desistencia = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), motivo);
     const resultado = desistencia.ok ? (desistencia.falta ? ("desistiu_com_falta" as const) : ("desistiu" as const)) : desistencia.motivo;
     if (resultado === "sem_sessao") throw redirect("/entrar");
-    return comDuvida(resultado === "motivo_curto" || resultado === "motivo_recusado" ? { resultado, motivo } : { resultado }, resultado);
+    return envio.comDuvida(resultado === "motivo_curto" || resultado === "motivo_recusado" ? { resultado, motivo } : { resultado });
   }
   const aviso = await avisarACaminho(api, String(formulario.get("turno_id") ?? ""));
   const resultado = aviso.ok ? ("a_caminho" as const) : aviso.motivo;
   if (resultado === "sem_sessao") throw redirect("/entrar");
-  return comDuvida({ resultado }, resultado);
+  return envio.comDuvida({ resultado });
 }
 
 /** Os limites do contrato (`fazer_checkin`), como nos apps: até 200 m a chegada vale pela distância; o código pede 50 m. */
@@ -161,7 +162,7 @@ const AVISO_DO_ESTADO = {
 const JA_APARECE_ONDE_TOCOU = new Set<string>(["chegada", "verificada", "saida", "registrada"]);
 
 /** As respostas que não são recusa (presença, avaliação e envios do turno): o resto aparece como erro. */
-const DEU_CERTO = new Set<string>(["chegada", "chegada_sem_codigo", "verificada", "saida", "registrada", "a_caminho", "desistiu", "desistiu_com_falta"]);
+const DEU_CERTO = new Set<string>(["chegada", "chegada_sem_codigo", "verificada", "ja_confirmada", "saida", "registrada", "a_caminho", "desistiu", "desistiu_com_falta"]);
 
 /** Por quanto tempo a chegada libera o código da casa (contrato, `fazer_checkin`: 900 segundos). */
 const CHEGADA_LIBERA_O_CODIGO_MS = 900_000;

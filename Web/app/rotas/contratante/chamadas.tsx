@@ -10,7 +10,7 @@ import { exigirSessao } from "../../servidor/guarda";
 import { listarChamadas } from "../../servidor/profissional/chamadas";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
-import { comDuvida } from "../../servidor/sem-resposta";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/chamadas";
 import { enviandoEste, preencher } from "./comum";
@@ -79,7 +79,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
 export async function action({ request, context }: Route.ActionArgs): Promise<{ falha: Exclude<FalhaNaChamada, "sem_sessao"> }> {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   const intencao = String(formulario.get("intencao") ?? "");
   const casaId = String(formulario.get("casa") ?? "");
@@ -91,7 +92,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<{ 
         : ({ ok: false, motivo: "indisponivel" } as const);
   if (feito.ok) throw redirect(`/casa/chamadas?casa=${casaId}&${intencao === "cancelar" ? "cancelada" : "publicada"}=1`);
   if (feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return comDuvida({ falha: feito.motivo }, intencao === "cancelar" || intencao === "publicar" ? feito.motivo : "");
+  return envio.comDuvida({ falha: feito.motivo });
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
