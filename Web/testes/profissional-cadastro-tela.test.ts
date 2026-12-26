@@ -9,6 +9,7 @@ import Preferencias from "../app/rotas/profissional/preferencias";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
 import { textos } from "../app/textos/pt-BR";
 
+vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => null }));
 
 const t = textos.profissionalCadastro;

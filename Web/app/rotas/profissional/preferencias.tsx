@@ -1,9 +1,11 @@
+import { env } from "cloudflare:workers";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
 import { type Antecedencia, ANTECEDENCIAS, salvarPreferencias } from "../../servidor/profissional/preferencias";
+import { lerConfigDoPush } from "../../servidor/push";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/preferencias";
 
@@ -17,11 +19,13 @@ export function meta() {
 export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const leitura = await lerMeuPerfil(apiDoUsuario(sessao));
-  if (leitura.estado !== "ok") return { estado: leitura.estado, preferencias: null };
+  if (leitura.estado !== "ok") return { estado: leitura.estado, preferencias: null, avisosNoNavegador: false };
   const p = leitura.perfil.preferencia_chamadas;
   // Sem preferência gravada, valem os padrões do contrato.
   return {
     estado: "ok" as const,
+    // O navegador conta como aparelho para a busca, mas só dá para ligar os avisos onde o ambiente os tem.
+    avisosNoNavegador: lerConfigDoPush(env) !== null,
     preferencias: {
       aceitaChamadas: p?.aceita_chamadas ?? false,
       deQuemJaTrabalhou: p?.aceita_de_quem_ja_trabalhou ?? true,
@@ -63,7 +67,7 @@ const AVISO_DO_ESTADO = {
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function PreferenciasDeChamadas({ loaderData, actionData }: Route.ComponentProps) {
-  const { estado, preferencias } = loaderData;
+  const { estado, preferencias, avisosNoNavegador } = loaderData;
   const salvando = useNavigation().state !== "idle";
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
@@ -91,7 +95,12 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
               </span>
             </span>
           </label>
-          {preferencias.semAparelho ? <p className="font-semibold">{t.semAparelho}</p> : null}
+          {preferencias.semAparelho ? <p className="font-semibold">{avisosNoNavegador ? t.semAparelhoComAvisos : t.semAparelho}</p> : null}
+          {preferencias.semAparelho && avisosNoNavegador ? (
+            <Link to="/avisos" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+              {t.ligarAvisos}
+            </Link>
+          ) : null}
           {preferencias.semServicoComPreco ? <p className="font-semibold">{t.semServicoComPreco}</p> : null}
           {preferencias.semRegiao ? <p className="font-semibold">{t.semRegiao}</p> : null}
           <label className={classeDaCaixa}>
