@@ -13,7 +13,7 @@ import Painel from "../app/rotas/contratante/painel";
 import * as telaDaEscala from "../app/rotas/contratante/publicar-escala";
 import * as telaDaVaga from "../app/rotas/contratante/publicar-vaga";
 import * as suporte from "../app/rotas/suporte";
-import { identidadeDaVaga } from "../app/identidade-do-envio";
+import { identidadeDaVaga } from "../app/identidade-da-vaga";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { duvidaNaConta } from "../app/textos/envio-em-duvida-pessoa";
 import { duvidaAoPublicar as t } from "../app/textos/envio-em-duvida-publicar";
