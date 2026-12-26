@@ -17,7 +17,7 @@ describe("ir ao destino depois da recarga", () => {
     ["está em outra tela", guardado(), null, "/vagas", "reload"],
     ["o destino é a própria tela", guardado({ para: "/denunciar" }), null, "/denunciar", "reload"],
     ["o que estava guardado é velho", guardado({ quando: AGORA - 31_000 }), null, "/denunciar", "reload"],
-    ["já foi a esse destino agora há pouco: sem laço", guardado(), JSON.stringify({ para: "/bloqueados", quando: AGORA - 2_000 }), "/denunciar", "reload"],
+    ["já foi a esse destino e nenhuma troca deu certo depois: sem laço", guardado(), JSON.stringify({ para: "/bloqueados" }), "/denunciar", "reload"],
     ["nada guardado", null, null, "/denunciar", "reload"],
     ["guardado que não é o formato", "não é json", null, "/denunciar", "reload"],
   ])("%s: fica onde está", (_caso, g, ida, aqui, tipo) => {
