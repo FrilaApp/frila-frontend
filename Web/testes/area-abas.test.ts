@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TelaDaArea from "../app/area/tela";
 import { textosDaArea as t } from "../app/area/textos";
 import { segurarQuedaDaRede, AvisoSemInternet } from "../app/pwa/sem-internet";
+import { avisarFimDaSessao, CANAL_DA_SESSAO } from "../app/pwa/sessao-nas-abas";
 import type { DadosDaArea, RetornoDaArea } from "../app/servidor/area/rota";
 import { filaNaTela } from "../app/servidor/area/fila";
 import exemplos from "./area-exemplos.json";
@@ -203,7 +204,7 @@ describe("duas abas da mesma sessão", () => {
     ["daqui a uma hora", "futuro" as const],
   ])("hora impossível vinda de outra aba (%s) não segura a área aberta", async (_caso, hora) => {
     const a = await abrirAba();
-    const intrusa = new Canal("frila-area");
+    const intrusa = new Canal(CANAL_DA_SESSAO);
     await act(async () => intrusa.postMessage(hora === "futuro" ? Date.now() + 3_600_000 : hora));
     await passar(31);
     expect(a.texto()).toContain(t.fechou.titulo);
@@ -258,6 +259,13 @@ describe("duas abas da mesma sessão", () => {
     expect(a.texto()).toContain(t.sairSemResposta);
     expect(a.texto()).not.toContain(t.fila.titulo);
     expect(b.texto()).not.toContain(t.fila.titulo);
+  });
+
+  it("5: a sessão do Frila que acaba em outra aba tira a fila desta", async () => {
+    const a = await abrirAba();
+    await act(async () => avisarFimDaSessao());
+    expect(a.texto()).toContain(t.outraAba.titulo);
+    expect(a.texto()).not.toContain(t.fila.titulo);
   });
 
   it("pelo canal passam só a hora e a saída", async () => {

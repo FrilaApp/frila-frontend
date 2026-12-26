@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, RouterContextProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { Layout, loader as carregarRaiz } from "../app/root";
@@ -77,7 +77,8 @@ describe("aparência no fluxo da conta", () => {
 
 describe("aparência no HTML inicial", () => {
   it.each([undefined, "claro", "escuro", "invalido"])("o Layout recebe o cookie %s pelo loader, antes de qualquer efeito", (valor) => {
-    const dados = carregarRaiz({ request: pedido(valor ? `frila-aparencia=${valor}` : undefined) } as never);
+    // A raiz também lê a sessão do contexto, que no app sempre existe.
+    const dados = carregarRaiz({ request: pedido(valor ? `frila-aparencia=${valor}` : undefined), context: new RouterContextProvider() } as never);
     const Stub = createRoutesStub([{ id: "root", path: "/", Component: () => createElement(Layout, { children: createElement("main") }) }]);
     const html = renderToStaticMarkup(createElement(Stub, { hydrationData: { loaderData: { root: dados } } }));
     expect(html).toContain(`<html lang="pt-BR" data-aparencia="${valor === "escuro" ? "escuro" : "claro"}">`);

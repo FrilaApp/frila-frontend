@@ -2,8 +2,8 @@
  * Um caso: antes de assumir, aberto só para leitura, passar e mostrar quem denunciou. O relato e os nomes só existem na
  * memória da página. O que se sabe que não está mais com a pessoa não se desenha, seja o que for que a página guarde.
  */
-import { type ReactNode, useRef } from "react";
-import { Form, Link, useLocation } from "react-router";
+import { type ReactNode, useRef, useState } from "react";
+import { Form, Link, useLocation, useNavigation } from "react-router";
 
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import type { CasoNaTela } from "../servidor/area/caso";
@@ -152,8 +152,9 @@ function QuemDenunciou({ envio }: { envio: EnvioDoCaso }) {
   );
 }
 
-function Passar({ versao, envio }: { versao: string; envio: EnvioDoCaso }) {
+function Passar({ versao, envio, aoDizerQueConhece }: { versao: string; envio: EnvioDoCaso; aoDizerQueConhece: () => void }) {
   const { pathname } = useLocation();
+  const [porQue, setPorQue] = useState("");
   const erro = envio.caiu ? undefined : envio.resposta?.erro;
   const aberto = erro === "escolha" || erro === "conte" || erro === "passar_sem_resposta" || erro === "nao_passou" || (envio.caiu && envio.enviado === "passar");
   const radio = "size-5 shrink-0";
@@ -167,7 +168,7 @@ function Passar({ versao, envio }: { versao: string; envio: EnvioDoCaso }) {
           <legend className="mb-2 font-semibold">{t.porQue}</legend>
           {Object.entries(t.motivosParaPassar).map(([valor, rotulo]) => (
             <label key={valor} className={`${cartao} flex min-h-12 items-center gap-3`}>
-              <input type="radio" name="por_que" value={valor} defaultChecked={erro === "conte" && valor === "outro"} className={radio} />
+              <input type="radio" name="por_que" value={valor} defaultChecked={erro === "conte" && valor === "outro"} onChange={() => setPorQue(valor)} className={radio} />
               <span>
                 <span className="block font-semibold">{rotulo}</span>
                 {valor === "conheco" ? <span className="block text-sm text-tinta-suave">{t.conhecoAjuda}</span> : null}
@@ -183,7 +184,15 @@ function Passar({ versao, envio }: { versao: string; envio: EnvioDoCaso }) {
           <textarea name="texto" rows={2} maxLength={500} aria-invalid={erro === "conte" ? true : undefined} aria-describedby={erro === "conte" ? "erro-conte" : undefined} className="rounded-controle border border-borda bg-superficie p-3 font-normal" />
         </label>
         {erro === "conte" ? <ErroDoCampo id="erro-conte">{t.faltaContar}</ErroDoCampo> : null}
-        <button type="submit" name="intencao" value="passar" disabled={envio.enviando} className={botao}>
+        <button
+          type="submit"
+          name="intencao"
+          value="passar"
+          disabled={envio.enviando}
+          // Um instante depois do clique: o formulário precisa estar na página quando o navegador o envia.
+          onClick={porQue === "conheco" ? () => void setTimeout(aoDizerQueConhece, 0) : undefined}
+          className={botao}
+        >
           {envio.enviando && envio.enviado === "passar" ? textosDaArea.enviando : t.passar}
         </button>
       </Form>
@@ -191,7 +200,7 @@ function Passar({ versao, envio }: { versao: string; envio: EnvioDoCaso }) {
   );
 }
 
-function Aberto({ caso, envio }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso }) {
+function Aberto({ caso, envio, aoDizerQueConhece }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso; aoDizerQueConhece: () => void }) {
   return (
     <>
       {caso.vencido || caso.ultimaHora ? (
@@ -267,7 +276,7 @@ function Aberto({ caso, envio }: { caso: Extract<CasoNaTela, { situacao: "comigo
         <aside className="flex min-w-0 flex-col gap-4 min-[900px]:sticky min-[900px]:top-6">
           <h2 className="text-xl font-bold">{t.oQueFazer}</h2>
           {caso.foto ? <p>{t.fotoSemDecisao}</p> : null}
-          <Passar versao={caso.versao} envio={envio} />
+          <Passar versao={caso.versao} envio={envio} aoDizerQueConhece={aoDizerQueConhece} />
           {caso.feito.length > 0 ? (
             <Secao titulo={t.jaFez}>
               <ul className="flex flex-col gap-1">
@@ -315,12 +324,23 @@ function Perdido({ caso }: { caso: CasoNaTela | null }) {
   );
 }
 
+/** Por que o caso deixou de ser desenhado. Vale até a pessoa sair dele. */
+type Perda = "perdido" | "encerrado" | "precisa_codigo" | "termo_pendente";
+
 export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: EnvioDoCaso }) {
   const { pathname } = useLocation();
-  // Se este caso já esteve aberto aqui e deixou de estar, a pessoa o perdeu.
+  const noAr = useNavigation().formData;
+  // Se este caso já esteve aberto aqui e deixou de estar, a pessoa o perdeu, e isso não se desfaz nesta tela.
   const tive = useRef(false);
   if (caso?.situacao === "comigo") tive.current = true;
-  const perdeu = envio.resposta?.erro === "nao_esta_com_voce" || (tive.current && caso !== null && caso.situacao !== "comigo");
+  const perda = useRef<Perda | null>(null);
+  const erro = envio.resposta?.erro;
+  if (erro === "nao_esta_com_voce" || (tive.current && caso !== null && caso.situacao !== "comigo")) perda.current ??= "perdido";
+  if (erro === "encerrado" || erro === "precisa_codigo" || erro === "termo_pendente") perda.current = erro;
+  // "Conheço uma das pessoas": o relato e os nomes saem no toque, com ou sem resposta do servidor.
+  const [tocou, marcar] = useState(false);
+  const conhece = useRef(false);
+  if (tocou || envio.resposta?.conheco || (noAr?.get("intencao") === "passar" && noAr.get("por_que") === "conheco")) conhece.current = true;
 
   if (caso?.situacao === "encerrado")
     return (
@@ -332,7 +352,41 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
         </Caixa>
       </>
     );
-  if (perdeu) return <Perdido caso={caso} />;
+  if (perda.current === "precisa_codigo" || perda.current === "termo_pendente" || perda.current === "encerrado")
+    return (
+      <>
+        <Voltar />
+        <Caixa titulo={perda.current === "encerrado" ? t.encerrado.titulo : perda.current === "precisa_codigo" ? t.pedeCodigo : t.pedeTermo}>
+          {perda.current === "encerrado" ? (
+            <p>{t.encerrado.corpo}</p>
+          ) : (
+            <Link to={pathname} reloadDocument className={link}>
+              {textosDaArea.semLeitura.atualizar}
+            </Link>
+          )}
+        </Caixa>
+      </>
+    );
+  if (perda.current === "perdido") return <Perdido caso={caso} />;
+  if (conhece.current) {
+    const caixa = aviso(caso, envio) ?? t.passarDuvida;
+    return (
+      <>
+        <Voltar />
+        {/* Até a releitura acabar: antes dela não há o que dizer sobre o envio. */}
+        {noAr?.get("intencao") === "passar" ? (
+          <p role="status" className="text-tinta-suave">
+            {t.passando}
+          </p>
+        ) : (
+          <ErroGeral titulo={caixa.titulo} focar={envio.resposta}>
+            <p>{caixa.corpo}</p>
+            {naFila}
+          </ErroGeral>
+        )}
+      </>
+    );
+  }
   if (caso === null)
     return (
       <>
@@ -366,7 +420,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
           {caixa.saida}
         </ErroGeral>
       ) : null}
-      {caso.situacao === "antes" ? <Antes caso={caso} envio={envio} emDuvida={Boolean(caixa?.saida)} /> : <Aberto caso={caso} envio={envio} />}
+      {caso.situacao === "antes" ? <Antes caso={caso} envio={envio} emDuvida={Boolean(caixa?.saida)} /> : <Aberto caso={caso} envio={envio} aoDizerQueConhece={() => marcar(true)} />}
     </>
   );
 }

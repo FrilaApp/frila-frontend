@@ -89,7 +89,7 @@ describe("o que o Worker pede", () => {
   it.each([
     ["caso_ja_assumido", { erro: "ja_assumido" }],
     ["caso_mudou", { erro: "caso_mudou" }],
-    ["caso_encerrado", {}],
+    ["caso_encerrado", { erro: "encerrado" }],
     ["suspensao_decidida_por_voce", {}],
     ["caso_nao_encontrado", { erro: "nao_assumiu" }],
   ])("assumir recusado com %s", async (recusa, volta) => {
@@ -126,15 +126,27 @@ describe("o que o Worker pede", () => {
   it.each([
     ["caso_nao_esta_com_voce", { erro: "nao_esta_com_voce" }],
     ["caso_mudou", { erro: "caso_mudou" }],
-    ["caso_encerrado", {}],
+    ["caso_encerrado", { erro: "encerrado" }],
+    ["precisa_codigo", { erro: "precisa_codigo" }],
+    ["termo_pendente", { erro: "termo_pendente" }],
     ["caso_nao_encontrado", { erro: "nao_esta_com_voce" }],
-  ])("passar recusado com %s", async (recusa, volta) => {
+  ])("passar recusado com %s: a recusa diz por si, sem contar com a releitura", async (recusa, volta) => {
     respostas["caso/passar"] = de("caso/passar", recusa);
-    await expect(agir({ intencao: "passar", versao: "8", por_que: "conheco" })).resolves.toEqual(volta);
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" })).resolves.toEqual(volta);
+  });
+
+  it.each(["precisa_codigo", "termo_pendente", "caso_encerrado"])("mostrar recusado com %s: erro próprio", async (recusa) => {
+    respostas["caso/mostrar-quem-denunciou"] = de("caso/mostrar-quem-denunciou", recusa);
+    await expect(agir({ intencao: "mostrar_quem_denunciou", motivo: "outro" })).resolves.toEqual({ erro: recusa === "caso_encerrado" ? "encerrado" : recusa });
+  });
+
+  it("quem disse que conhece: toda volta sem o caso passado diz isso à tela", async () => {
+    respostas["caso/passar"] = null;
+    await expect(agir({ intencao: "passar", versao: "8", por_que: "conheco" })).resolves.toEqual({ erro: "passar_sem_resposta", conheco: true });
   });
 
   it("passar sem resposta não diz que passou nem que não passou sem ler o caso", async () => {
-    const passar = () => agir({ intencao: "passar", versao: "8", por_que: "conheco" });
+    const passar = () => agir({ intencao: "passar", versao: "8", por_que: "sem_tempo" });
     respostas["caso/passar"] = null;
     // Ainda com a pessoa, e sem o envio entre o que ela fez.
     await expect(passar()).resolves.toEqual({ erro: "passar_sem_resposta" });
@@ -196,6 +208,7 @@ async function abrirCaso(inicial: DadosDaArea) {
   vi.stubGlobal("BroadcastChannel", Canal);
   let dados = inicial;
   let resposta: RetornoDaArea | "cai" = {};
+  let semReleitura = false;
   const Area = () => createElement(TelaDaArea, { dados: useLoaderData() as DadosDaArea, resposta: useActionData() as RetornoDaArea | undefined });
   const roteador = createMemoryRouter(
     [
@@ -208,7 +221,10 @@ async function abrirCaso(inicial: DadosDaArea) {
           {
             path: "equipe/:caso?",
             handle: outras.handle,
-            loader: () => ({ ...dados }),
+            loader: () => {
+              if (semReleitura) throw new TypeError("Failed to fetch");
+              return { ...dados };
+            },
             // Uma volta do laço: a tela desenha o envio no ar, como no navegador.
             action: async () => {
               await new Promise((seguir) => setTimeout(seguir, 5));
@@ -231,14 +247,38 @@ async function abrirCaso(inicial: DadosDaArea) {
     await act(async () => raiz.unmount());
     roteador.dispose();
   };
+  const propsDo = <Props>(no: No | undefined) => {
+    const props = Object.entries(no ?? {}).find(([nome]) => nome.startsWith("__reactProps"))?.[1] as Props | undefined;
+    if (!props) throw new Error("o elemento não está na tela");
+    return props;
+  };
+  const botao = (rotulo: string) => lugar.todos("BUTTON").find((no) => no.textContent === rotulo);
   return {
     texto: () => lugar.textContent,
-    botoes: () => lugar.todos("BUTTON").map((botao) => botao.textContent),
-    enviar: async (intencao: string, volta: RetornoDaArea | "cai", depois?: DadosDaArea) => {
+    botoes: () => lugar.todos("BUTTON").map((no) => no.textContent),
+    links: () => lugar.todos("A").map((no) => no.textContent),
+    /** O formulário do botão vai como documento (o navegador o envia e abre a página de novo)? */
+    enviaComoDocumento: (rotulo: string) => {
+      const formulario = lugar.todos("FORM").find((no) => no.todos("BUTTON").some((filho) => filho.textContent === rotulo));
+      return propsDo<{ onSubmit?: unknown }>(formulario).onSubmit === undefined;
+    },
+    marcar: async (valor: string) => {
+      const radio = lugar.todos("INPUT").find((no) => (no as No & { value: string }).value === valor);
+      await act(async () => propsDo<{ onChange: () => void }>(radio).onChange());
+    },
+    /** O clique, sem o envio: como quando o navegador está sem internet e o envio nem sai. */
+    tocar: async (rotulo: string) => {
+      await act(async () => {
+        propsDo<{ onClick?: () => void }>(botao(rotulo)).onClick?.();
+        await new Promise((seguir) => setTimeout(seguir, 10));
+      });
+    },
+    enviar: async (intencao: string, volta: RetornoDaArea | "cai", depois?: DadosDaArea | "cai_na_releitura", campos: Record<string, string> = {}) => {
       resposta = volta;
-      if (depois) dados = depois;
+      semReleitura = depois === "cai_na_releitura";
+      if (depois && depois !== "cai_na_releitura") dados = depois;
       const formData = new FormData();
-      formData.set("intencao", intencao);
+      for (const [nome, valor] of Object.entries({ intencao, ...campos })) formData.set(nome, valor);
       // Em duas fases: a tela desenha o envio no ar antes de a resposta chegar, como no navegador.
       let fim: Promise<unknown> = Promise.resolve();
       await act(async () => {
@@ -247,6 +287,21 @@ async function abrirCaso(inicial: DadosDaArea) {
       await act(async () => {
         await fim;
       });
+    },
+    /** Envia e olha a tela com o pedido no ar. */
+    noAr: async (campos: Record<string, string>) => {
+      resposta = {};
+      const formData = new FormData();
+      for (const [nome, valor] of Object.entries(campos)) formData.set(nome, valor);
+      let fim: Promise<unknown> = Promise.resolve();
+      await act(async () => {
+        fim = roteador.navigate(`/equipe/${ID}`, { formMethod: "post", formData });
+      });
+      const visto = lugar.textContent;
+      await act(async () => {
+        await fim;
+      });
+      return visto;
     },
   };
 }
@@ -378,5 +433,97 @@ describe("o caso aberto", () => {
     expect(tela.texto()).not.toContain(RELATO);
     expect(passou).toContain("saiu");
     expect(passou.filter((aviso) => typeof aviso !== "number" && aviso !== "saiu")).toEqual([]);
+  });
+});
+
+const NOMES = ["Buffet de Faz de Conta", "Ivo Encenado"];
+const semNada = (texto: string) => {
+  for (const sensivel of [RELATO, ...NOMES, "Vera Fantasia"]) expect(texto, sensivel).not.toContain(sensivel);
+};
+
+describe("sem releitura confirmada, nada do servidor volta para a tela", () => {
+  it("o envio deu certo e a releitura caiu: só o não deu para abrir e o caminho de atualizar", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("continuar", {}, "cai_na_releitura");
+    expect(tela.texto()).toContain(textosDaArea.semLeitura.titulo);
+    expect(tela.links()).toContain(textosDaArea.semLeitura.atualizar);
+    expect(tela.texto()).not.toContain(t.contado);
+    semNada(tela.texto());
+  });
+
+  it("o envio que cai não repõe o nome que a resposta anterior tinha", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("mostrar_quem_denunciou", { quemDenunciou: { nome: "Vera Fantasia" } });
+    await tela.enviar("continuar", "cai");
+    expect(tela.texto()).not.toContain("Vera Fantasia");
+  });
+
+  it("1: fechada pelo tempo, pedir o código abre a página de novo, e a releitura que cai não traz o relato", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await act(() => vi.advanceTimersByTimeAsync(31 * 60_000));
+    expect(tela.texto()).toContain(textosDaArea.fechou.titulo);
+    expect(tela.enviaComoDocumento(textosDaArea.pedir.botao)).toBe(true);
+    // Mesmo que um envio passe pela página e a releitura traga o caso, ou caia: ela continua fechada.
+    await tela.enviar("pedir_codigo", { passo: "digitar" }, dadosDo("comigo_de_turno"));
+    expect(tela.texto()).toContain(textosDaArea.fechou.titulo);
+    semNada(tela.texto());
+    await tela.enviar("pedir_codigo", { passo: "digitar" }, "cai_na_releitura");
+    semNada(tela.texto());
+    vi.useRealTimers();
+  });
+
+  it.each(["precisa_codigo", "termo_pendente", "encerrado"] as const)("2: recusa %s tira o relato, com a releitura caída ou com o caso de antes", async (erro) => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", { erro }, dadosDo("comigo_de_turno"));
+    semNada(tela.texto());
+    await tela.enviar("continuar", "cai");
+    semNada(tela.texto());
+  });
+
+  it("3: perdido o caso, um envio seguinte que dá certo não o traz de volta", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", { erro: "nao_esta_com_voce" }, dadosDo("comigo_de_turno"));
+    await tela.enviar("continuar", {}, dadosDo("comigo_de_turno"));
+    expect(tela.texto()).toContain(t.naoEsta);
+    semNada(tela.texto());
+  });
+});
+
+describe("4: quem diz que conhece uma das pessoas deixa de ver o relato e os nomes no toque", () => {
+  it("antes de qualquer resposta, e também sem internet, quando o envio nem sai", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.marcar("conheco");
+    await tela.tocar(t.passar);
+    semNada(tela.texto());
+    expect(tela.texto()).toContain(t.passarDuvida.titulo);
+    expect(tela.links()).toContain(t.verAFila);
+  });
+
+  it("com o pedido no ar, e com o caso ainda devolvido como da pessoa", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    const durante = await tela.noAr({ intencao: "passar", por_que: "conheco" });
+    expect(durante).toContain(t.passando);
+    semNada(durante);
+    semNada(tela.texto());
+  });
+
+  it.each([
+    ["o servidor não respondeu", { erro: "passar_sem_resposta", conheco: true } as RetornoDaArea],
+    ["a conexão caiu no envio", "cai" as const],
+    ["o envio foi recusado", { erro: "caso_mudou", conheco: true } as RetornoDaArea],
+  ])("sem o caso passado (%s)", async (_caso, volta) => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.enviar("passar", volta, undefined, { por_que: "conheco" });
+    semNada(tela.texto());
+    await tela.enviar("continuar", {}, dadosDo("comigo_de_turno"));
+    semNada(tela.texto());
+  });
+
+  it("os outros motivos não escondem antes da resposta", async () => {
+    const tela = await abrirCaso(dadosDo("comigo_de_turno"));
+    await tela.marcar("sem_tempo");
+    await tela.tocar(t.passar);
+    expect(tela.texto()).toContain(RELATO);
   });
 });

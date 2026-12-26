@@ -6,13 +6,17 @@
 import { lazy, Suspense } from "react";
 import { data, replace, type ShouldRevalidateFunctionArgs } from "react-router";
 
-import { agirNaArea, carregarArea, DEPOIS_DE_PASSAR, type RetornoDaArea } from "../servidor/area/rota";
+import { agirNaArea, carregarArea, DEPOIS_DE_PASSAR, type DadosDaArea, type RetornoDaArea } from "../servidor/area/rota";
 import type { Route } from "./+types/outras";
 
 const Tela = lazy(() => import("../area/tela"));
 
-/** O envio que cai no navegador deixa a tela em dúvida, também no primeiro toque. */
-export const handle = { duvidaSemResposta: true };
+export const handle = {
+  /** O envio que cai no navegador deixa a tela em dúvida, também no primeiro toque. */
+  duvidaSemResposta: true,
+  /** Sem releitura confirmada, nada do que o servidor mandou antes volta para a tela. */
+  semDadosAntigos: (anterior: unknown) => ({ titulo: (anterior as DadosDaArea).titulo, tela: "sem_leitura" }),
+};
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return loaderData ? [{ title: loaderData.titulo }, { name: "robots", content: "noindex" }] : [];

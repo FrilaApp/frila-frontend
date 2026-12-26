@@ -44,6 +44,7 @@ export const textosDaArea = {
   },
   saiu: { titulo: "Você saiu da área da equipe.", corpo: "A sua conta do Frila continua aberta neste aparelho." },
   saindo: "Saindo…",
+  semLeitura: { titulo: "Não deu para abrir", atualizar: "Atualizar" },
   // A aba que não recebeu a confirmação não afirma que a pessoa saiu.
   outraAba: { titulo: "A área fechou nesta aba", corpo: "Em outra aba, você saiu ou a área pediu o código de novo." },
   fechou: {
@@ -139,6 +140,9 @@ export const textosDaArea = {
     conteAjuda: "Só a equipe lê. Não repita o relato.",
     escolha: "Escolha um motivo.",
     faltaContar: "Conte o motivo em uma frase.",
+    passando: "Passando o caso…",
+    pedeCodigo: "A área pediu o código de novo",
+    pedeTermo: "O termo precisa ser aceito de novo",
     passarDuvida: { titulo: "Não deu para confirmar se o caso foi passado", corpo: "Confira na fila com quem ele está antes de tentar de novo." },
     naoPassou: { titulo: "O caso não foi passado", corpo: "Confira como ele está e tente de novo." },
     jaFez: "O que você já fez",
