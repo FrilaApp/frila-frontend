@@ -100,7 +100,7 @@ export const contratanteBusca = {
       formularioVelho: "A página ficou velha. Recarregue e busque de novo.",
       cadastroDaCasa: "Não deu para ler o endereço da casa agora. Tente de novo.",
     },
-    outroDia: "O dia da chamada é diferente do dia da busca.",
+    outroDia: "Os termos da chamada são do dia {termos}, e a busca é do dia {busca}.",
   },
   erros: {
     funcao_id: "Escolha um serviço da lista.",

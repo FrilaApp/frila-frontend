@@ -20,6 +20,7 @@ vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
 const tc = textos.contratanteBusca.chamada;
+const OUTRO_DIA = "e a busca é do dia";
 const MARIA = "5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const JOAO = "6e2d3c4b-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
 const CHAVE_MARIA = "7b84c3e2-8e3b-4f9e-a0e2-1a2b3c4d5e6f";
@@ -197,16 +198,23 @@ describe("na tela", () => {
     expect(caixa.getAttribute("tabindex") ?? String((caixa as { tabIndex?: number }).tabIndex)).toBe("-1");
   });
 
+  it("lista vencida no 'Ver mais': o aviso leva o foco, como as outras recusas", () => {
+    const pagina = desenhar({ estado: "erro", filtros: { funcao_id: GARCOM, regiao_id: "", dia: "", inicio: "", fim: "" }, falha: "cursor_invalido" });
+    const caixa = pagina.match(/<div[^>]*tabindex="-1"[^>]*>(?:(?!<\/div>).)*/)?.[0] ?? "";
+    expect(caixa).toContain(textos.contratanteBusca.erros.cursor_invalido);
+  });
+
   it("avisa junto dos termos quando o dia deles é diferente do da busca", async () => {
     const outra = { funcao_id: GARCOM, regiao_id: "", dia: "2026-12-13", inicio: "18:00", fim: "23:00" };
-    expect(desenhar(naTela({ filtros: outra }))).toContain(tc.outroDia);
-    expect(desenhar(naTela({ filtros: { ...outra, dia: termos.dia } }))).not.toContain(tc.outroDia);
-    expect(desenhar(naTela())).not.toContain(tc.outroDia);
+    // Diz de que dia são os termos: são eles que saem.
+    expect(desenhar(naTela({ filtros: outra }))).toContain("Os termos da chamada são do dia 12/12/2026, e a busca é do dia 13/12/2026.");
+    expect(desenhar(naTela({ filtros: { ...outra, dia: termos.dia } }))).not.toContain(OUTRO_DIA);
+    expect(desenhar(naTela())).not.toContain(OUTRO_DIA);
     const { tela, digitar } = await abrirBusca(naTela({ filtros: { ...outra, dia: termos.dia } }));
     await digitar("dia", "2026-12-14");
-    expect(tela.texto()).toContain(tc.outroDia);
+    expect(tela.texto()).toContain(OUTRO_DIA);
     await digitar("dia", termos.dia);
-    expect(tela.texto()).not.toContain(tc.outroDia);
+    expect(tela.texto()).not.toContain(OUTRO_DIA);
   });
 
   it("a conexão cai ao buscar de novo, e ninguém manda conferir chamada", async () => {

@@ -58,6 +58,17 @@ function destinoDoAviso(dados) {
   return `/app/aviso?tipo=${dados.tipo}${ids.join("")}`;
 }
 
+/**
+ * A marca que junta avisos: um novo com a mesma marca esconde o anterior. Só os de vaga nova se juntam pelo tipo. Os outros
+ * são um por item; sem saber o item, cada chegada tem a sua, porque esconder um é pior que mostrar dois.
+ */
+function assuntoDoAviso(dados) {
+  const tipo = typeof dados.tipo === "string" && TIPO.test(dados.tipo) ? dados.tipo : null;
+  if (tipo === "vaga" || tipo === "vagas_agrupadas") return tipo;
+  const item = [dados.turno_id, dados.chamada_id, dados.posicao_id].find((id) => typeof id === "string" && UUID.test(id));
+  return tipo && item ? `${tipo}:${item}` : crypto.randomUUID();
+}
+
 async function textoNeutro() {
   try {
     const resposta = await caches.match(TEXTO_NEUTRO);
@@ -85,6 +96,9 @@ self.addEventListener("push", (evento) => {
         icon: "/app/icone-192.png",
         lang: "pt-BR",
         data: { destino: destinoDoAviso(dados) },
+        // `renotify`: juntar não é calar; a chegada continua avisando.
+        tag: assuntoDoAviso(dados),
+        renotify: true,
       });
     })(),
   );

@@ -16,6 +16,7 @@ import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { contratanteTurno } from "../../textos/contratante-turno";
 import { textos } from "../../textos/pt-BR";
+import { PUBLICAR_VAGA_NOVA, SEM_ENDERECO_OU_RESPONSAVEL } from "../../textos/vaga-sem-endereco";
 import type { Route } from "./+types/vaga";
 import { comDobras, dobrasDoEndereco, enderecoDaVaga, enviandoEste, fraseDaChamada, fraseForaDeOferta, instanteDoEndereco, oQueFazerSemNinguem, preencher, rotuloDosRestantes } from "./comum";
 
@@ -215,7 +216,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
               </button>
             </Form>
           ) : null}
-          <Recusa actionData={actionData} onde="publicar" />
+          <Recusa actionData={actionData} onde="publicar" casaId={casaId} />
           {porChamada?.podeChamar ? (
             <Link to={`/casa/busca?casa=${casaId}&vaga=${vaga.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
               {tc.chamarOutra}
@@ -327,7 +328,7 @@ function Erro({ actionData, onde, id }: { actionData: Retorno | undefined; onde:
 }
 
 /** Leva a pessoa à recusa: o botão do envio pode ter sumido quando a tela releu a vaga, ou a frase sair fora da vista. */
-function Recusa({ actionData, onde }: { actionData: Retorno | undefined; onde: Onde }) {
+function Recusa({ actionData, onde, casaId }: { actionData: Retorno | undefined; onde: Onde; casaId?: string }) {
   const aviso = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (actionData && aviso.current) focarNoMeioDaTela(aviso.current);
@@ -335,7 +336,12 @@ function Recusa({ actionData, onde }: { actionData: Retorno | undefined; onde: O
   const certa = semDuvida(actionData);
   return certa?.onde === onde ? (
     <ErroGeral ref={aviso} tabIndex={-1}>
-      {certa.erro}
+      <p>{certa.erro}</p>
+      {certa.erro === SEM_ENDERECO_OU_RESPONSAVEL && casaId ? (
+        <Link to={`/painel/publicar?casa=${casaId}`} className="inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4">
+          {PUBLICAR_VAGA_NOVA}
+        </Link>
+      ) : null}
     </ErroGeral>
   ) : null;
 }
@@ -404,7 +410,7 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
               {rotuloDosRestantes(vaga.republicavelEmUrgencia)}
             </button>
           </Form>
-          <Recusa actionData={actionData} onde="restantes" />
+          <Recusa actionData={actionData} onde="restantes" casaId={casaId} />
         </section>
       ) : null}
 
@@ -436,7 +442,7 @@ function Acoes({ loaderData, actionData, navegacao }: { loaderData: Dados; actio
             {enviandoEste(navegacao, "repetir") ? ta.repetindo : ta.repetir}
           </button>
         </Form>
-        <Recusa actionData={actionData} onde="repetir" />
+        <Recusa actionData={actionData} onde="repetir" casaId={casaId} />
       </section>
 
       {cancelamentoRecusado(actionData, podeCancelar) ? (

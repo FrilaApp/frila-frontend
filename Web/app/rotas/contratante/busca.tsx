@@ -38,6 +38,7 @@ import { diaEHoraDoFormulario, ehUuid } from "../../servidor/contratante/publica
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
+import { dataCivil } from "../../servidor/protocolo";
 import { duvidaNaCasa } from "../../textos/envio-em-duvida-casa";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/busca";
@@ -405,7 +406,7 @@ function TermosDaChamada({ termos, erros, diaDaBusca }: { termos: TermosDigitado
       <ErroDoCampo id="erro-dia">{erro("dia")}</ErroDoCampo>
       {diaDaBusca && dia && dia !== diaDaBusca ? (
         <p role="status" className="text-sm">
-          {tc.outroDia}
+          {tc.outroDia.replace("{termos}", dataCivil(dia)).replace("{busca}", dataCivil(diaDaBusca))}
         </p>
       ) : null}
       <label className={classeDoRotulo}>
@@ -611,7 +612,8 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
       )}
 
       {falha ? (
-        <ErroGeral>
+        // Também a do "Ver mais", tocado lá embaixo: a pessoa é levada ao aviso.
+        <ErroGeral focar={actionData}>
           <p>{t.erros[falha]}</p>
           {falha === "termos_pendentes" ? (
             <Link to="/" className={classeDoLink}>

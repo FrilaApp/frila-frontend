@@ -1,5 +1,6 @@
 import { semDadoDeSaude } from "./sem-dado-de-saude";
 import { TEXTO_RECUSADO_ENVIAR, TEXTO_RECUSADO_PUBLICAR } from "./texto-recusado";
+import { SEM_ENDERECO_OU_RESPONSAVEL } from "./vaga-sem-endereco";
 
 /** Textos do lado do contratante (fase 2C). Entra no catálogo único por `textos.contratante`. */
 export const contratante = {
@@ -233,6 +234,7 @@ export const contratante = {
       posicoes_recusadas: "A quantidade de lugares desta vaga não é mais aceita. Publique uma vaga nova.",
       funcao_recusada: "A função desta vaga não pode mais ser usada. Publique uma vaga nova.",
       cadastro_da_casa: "O endereço da casa não pôde ser usado. Confira o cadastro da casa no app.",
+      sem_endereco_ou_responsavel: SEM_ENDERECO_OU_RESPONSAVEL,
       dado_recusado: "Algum dado desta vaga não é mais aceito. Publique uma vaga nova.",
       ja_republicada: "Estes lugares já foram republicados.",
       sem_posicoes_restantes: "Não sobrou lugar para republicar.",

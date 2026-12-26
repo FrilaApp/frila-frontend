@@ -248,3 +248,58 @@ describe("service worker: o toque no aviso", () => {
     expect(sw.abertas).toEqual([]);
   });
 });
+
+// Depois de horas fechado, o navegador recebia vinte avisos iguais de uma vez: o texto é sempre o mesmo.
+describe("service worker: avisos do mesmo assunto se juntam", () => {
+  const ID = "0f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f";
+  const OUTRO = "1a9f8e7d-6c5b-4d4e-9f3a-2b1c0d9e8f7a";
+  const assunto = async (dados: Record<string, string>) => {
+    const ouvintes = new Map<string, (evento: unknown) => void>();
+    let mostrada: { tag?: string; renotify?: boolean } = {};
+    const self = {
+      addEventListener: (tipo: string, ouvinte: (evento: unknown) => void) => ouvintes.set(tipo, ouvinte),
+      registration: { showNotification: async (_t: string, opcoes: typeof mostrada) => void (mostrada = opcoes) },
+    };
+    const cachesFalsos = { match: async () => undefined };
+    new Function("self", "caches", "fetch", "Request", "Response", codigoDoServiceWorker)(self, cachesFalsos, fetch, Request, Response);
+    const esperas: Promise<unknown>[] = [];
+    ouvintes.get("push")?.({ data: { json: () => ({ data: dados }) }, waitUntil: (p: Promise<unknown>) => esperas.push(p) });
+    await Promise.all(esperas);
+    // `renotify` sem `tag` é erro no navegador: a tag nunca pode ficar vazia.
+    expect(mostrada.tag).toBeTruthy();
+    expect(mostrada.renotify).toBe(true);
+    return mostrada.tag;
+  };
+
+  it.each(["vaga", "vagas_agrupadas"])("os avisos de %s se juntam, mesmo de vagas diferentes", async (tipo) => {
+    expect(await assunto({ tipo, vaga_id: ID })).toBe(await assunto({ tipo, vaga_id: OUTRO }));
+    expect(await assunto({ tipo, vaga_id: ID })).not.toBe(await assunto({ tipo: "candidatura", vaga_id: ID }));
+  });
+
+  it.each(["turno_id", "chamada_id", "posicao_id"])("com %s, cada item tem o seu, e o mesmo item se repete no mesmo", async (chave) => {
+    const primeiro = await assunto({ tipo: "lembrete", [chave]: ID });
+    expect(await assunto({ tipo: "lembrete", [chave]: OUTRO })).not.toBe(primeiro);
+    expect(await assunto({ tipo: "lembrete", [chave]: ID })).toBe(primeiro);
+  });
+
+  // Esconder um aviso é pior que mostrar dois: sem saber de que item é, cada chegada tem o seu.
+  it("dois cancelamentos de vagas diferentes não se escondem", async () => {
+    const primeiro = await assunto({ tipo: "cancelamento", posicao_id: ID, vaga_id: ID });
+    expect(await assunto({ tipo: "cancelamento", posicao_id: OUTRO, vaga_id: OUTRO })).not.toBe(primeiro);
+  });
+
+  it("duas chamadas antigas, só com a vaga, não se escondem", async () => {
+    const primeira = await assunto({ tipo: "chamada", vaga_id: ID });
+    expect(await assunto({ tipo: "chamada", vaga_id: OUTRO })).not.toBe(primeira);
+  });
+
+  it("tipo desconhecido não agrupa", async () => {
+    const primeiro = await assunto({ tipo: "novidade_que_a_web_nao_conhece" });
+    expect(await assunto({ tipo: "novidade_que_a_web_nao_conhece" })).not.toBe(primeiro);
+  });
+
+  it("push sem tipo, ou com dado torto, também não agrupa", async () => {
+    expect(await assunto({})).not.toBe(await assunto({}));
+    expect(await assunto({ tipo: "../x", turno_id: ID })).not.toBe(await assunto({ tipo: "../x", turno_id: ID }));
+  });
+});

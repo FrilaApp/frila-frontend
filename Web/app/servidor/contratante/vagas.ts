@@ -64,6 +64,7 @@ export type MotivoDaRepublicacao =
   | "posicoes_recusadas"
   | "funcao_recusada"
   | "cadastro_da_casa"
+  | "sem_endereco_ou_responsavel"
   | "dado_recusado"
   | "ja_republicada"
   | "sem_posicoes_restantes"
@@ -92,12 +93,20 @@ const MOTIVO_DO_CAMPO: Partial<Record<string, MotivoDaRepublicacao>> = {
   fim_em: "horario_invalido",
 };
 
+/**
+ * A vaga de origem perdeu o endereço ou quem recebe (exclusão de conta, prazo ou moderação): o servidor recusa a cópia
+ * como campo que falta. Repetir nunca adianta.
+ */
+export const faltaNaVaga = (erro: { code?: string; details?: string | null } | undefined) =>
+  erro?.code === "campo_obrigatorio" && (erro.details === "local" || erro.details === "responsavel_local");
+
 function recusaDaRepublicacao(status: number, error: Erro): MotivoDaRepublicacao {
   if (status === 401) return "sem_sessao";
   if (status === 403) return error?.details === "conta_suspensa" ? "conta_suspensa" : "sem_permissao";
   if (status === 404) return "nao_encontrada";
   if (status !== 422 || !error) return "indisponivel";
   if (error.code === "horario_invalido" || error.code === "selecao_sem_antecedencia" || error.code === "vaga_oculta") return error.code;
+  if (faltaNaVaga(error)) return "sem_endereco_ou_responsavel";
   if (error.code === "campo_invalido") return MOTIVO_DO_CAMPO[error.details ?? ""] ?? "dado_recusado";
   if (error.code === "republicacao_indisponivel") {
     if (error.details === "ja_republicada" || error.details === "sem_posicoes_restantes") return error.details;
