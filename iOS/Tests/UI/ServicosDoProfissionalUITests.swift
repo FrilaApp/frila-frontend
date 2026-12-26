@@ -12,7 +12,11 @@ final class ServicosDoProfissionalUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Conta"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Conta"].tap()
         tocar(app.buttons["perfil-funcoes-horarios"], app)
-        tocar(app.buttons["editar-servicos"], app)
+        // Na letra máxima o cartão é alto e a rolagem rápida do `tocar` passa dele: gastava as tentativas e o toque,
+        // com a tela ainda deslizando, caía no "Salvar alterações" do perfil. Aqui o arrasto é lento e mede o rodapé.
+        let editar = app.buttons["editar-servicos"]
+        XCTAssertTrue(editar.waitForExistence(timeout: 10))
+        tocarNoVisivel(editar, em: app, acimaDe: app.buttons["botao-salvar-perfil"])
         XCTAssertTrue(app.buttons["salvar-servicos"].waitForExistence(timeout: 15))
         return app
     }
