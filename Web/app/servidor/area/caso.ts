@@ -38,6 +38,13 @@ export type CasoNaTela =
       relato: string | null;
       denunciado: { nome: string; linha: string; publicadaPor: string | null } | null;
       conteudo: ConteudoNaTela | null;
+      casa: string | null;
+      /** O caso diz qual é a vaga. */
+      temVaga: boolean;
+      /** A denúncia é de vaga que dá para ocultar; `qual_vaga`: ela não diz qual. */
+      ocultar: false | "vaga" | "qual_vaga";
+      /** O que está fora do ar por decisão da equipe nas vagas deste caso. */
+      ocultado: { vaga: string; oQue: "vaga" | "texto"; rotulo: string; desde: string }[];
       suspensao: { quando: string; motivo: string } | null;
       feito: { hora: string; texto: string }[];
     })
@@ -54,11 +61,33 @@ function periodo({ inicio, fim }: { inicio: string; fim: string }, agora: Date):
 }
 const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
+/** Imagem íntima e violência contra a mulher são de retirar ou manter, e turno não tem texto nem vaga a ocultar. */
+function cabeOcultar(caso: CasoAberto): false | "vaga" | "qual_vaga" {
+  if (caso.tipo !== "denuncia" || caso.motivo === "conteudo_intimo" || caso.motivo === "violencia_mulher") return false;
+  const conteudo = caso.conteudo;
+  if (conteudo?.turno) return false;
+  if (conteudo?.vaga) return caso.ocultado?.length ? false : "vaga";
+  return caso.denunciado?.papel === "estabelecimento" && (conteudo?.de_que_se_trata ?? "texto_vaga") === "texto_vaga" ? "qual_vaga" : false;
+}
+
+/** O que foi feito, e como está o último e-mail daquela ação. */
+function feitoNaTela(item: CasoAberto["feito_por_mim"][number]): string {
+  const texto = t.feitos[item.acao as keyof typeof t.feitos] ?? t.feitos.outra;
+  const situacao = item.emails?.at(-1)?.situacao;
+  return situacao ? `${texto} · ${textosDaArea.acoes.email[situacao]}` : texto;
+}
+
 function conteudoNaTela(caso: CasoAberto, agora: Date): ConteudoNaTela | null {
   const conteudo = caso.conteudo;
   if (!conteudo) return null;
   const { vaga, turno, campos } = conteudo;
-  const noAr = conteudo.no_ar === null ? [] : [conteudo.no_ar ? t.noAr : t.foraDoAr];
+  // O que a equipe ocultou diz desde quando; o resto, só se está no ar.
+  const oculto = vaga ? (caso.ocultado?.find((item) => item.o_que === "vaga") ?? caso.ocultado?.[0]) : undefined;
+  const noAr = oculto
+    ? [(oculto.o_que === "vaga" ? textosDaArea.acoes.ocultaDesde : textosDaArea.acoes.semTextoDesde).replace("{hora}", hoje(oculto.em, agora))]
+    : conteudo.no_ar === null
+      ? []
+      : [conteudo.no_ar ? t.noAr : t.foraDoAr];
   if (vaga) {
     return {
       titulo: t.vagaDe.replace("{funcao}", vaga.funcao),
@@ -123,9 +152,18 @@ export function casoNaTela(visao: VisaoDoCaso, agora: Date): CasoNaTela {
         }
       : null,
     conteudo: conteudoNaTela(visao, agora),
+    casa: visao.conteudo?.vaga?.casa ?? (denunciado?.papel === "estabelecimento" ? denunciado.nome : null),
+    temVaga: Boolean(visao.conteudo?.vaga),
+    ocultar: cabeOcultar(visao),
+    ocultado: (visao.ocultado ?? []).map((item) => ({
+      vaga: item.vaga,
+      oQue: item.o_que,
+      rotulo: `${t.vagaDe.replace("{funcao}", item.funcao)}, ${quando(item.inicio, agora)}`,
+      desde: (item.o_que === "vaga" ? textosDaArea.acoes.ocultaDesde : textosDaArea.acoes.semTextoDesde).replace("{hora}", hoje(item.em, agora)),
+    })),
     suspensao: visao.contestacao
       ? { quando: t.suspensaPor.replace("{quando}", maiuscula(quando(visao.contestacao.suspensa_em, agora))).replace("{nome}", visao.contestacao.suspensa_por), motivo: visao.contestacao.motivo_lido_pela_pessoa }
       : null,
-    feito: visao.feito_por_mim.map((item) => ({ hora: hoje(item.em, agora), texto: t.feitos[item.acao as keyof typeof t.feitos] ?? t.feitos.outra })),
+    feito: visao.feito_por_mim.map((item) => ({ hora: hoje(item.em, agora), texto: feitoNaTela(item) })),
   };
 }

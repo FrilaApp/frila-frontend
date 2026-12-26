@@ -41,9 +41,10 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   return feito;
 }
 
-/** Quem denunciou vem na resposta do envio: reler o caso só anotaria outra abertura. */
+/** Quem denunciou vem na resposta do envio, e abrir ou conferir uma ação não grava nada: reler o caso só anotaria outra abertura. */
 export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) {
-  return (actionResult as RetornoDaArea | undefined)?.quemDenunciou ? false : defaultShouldRevalidate;
+  const feito = actionResult as RetornoDaArea | undefined;
+  return feito?.quemDenunciou || (feito?.acao && !feito.erro) ? false : defaultShouldRevalidate;
 }
 
 export default function Outras({ loaderData, actionData }: Route.ComponentProps) {

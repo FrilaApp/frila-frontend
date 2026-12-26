@@ -6,8 +6,10 @@ import { type ReactNode, useRef, useState } from "react";
 import { Form, Link, useLocation, useNavigation } from "react-router";
 
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
+import type { AcaoNaTela, Campos } from "../servidor/area/acoes";
 import type { CasoNaTela } from "../servidor/area/caso";
 import type { RetornoDaArea } from "../servidor/area/rota";
+import { CamposEscondidos, TelaDaAcao } from "./acoes";
 import { Icone } from "./icones";
 import { botao, botaoSecundario, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea } from "./textos";
@@ -202,7 +204,7 @@ function Passar({ versao, envio, aoDizerQueConhece }: { versao: string; envio: E
   );
 }
 
-function Aberto({ caso, envio, aoDizerQueConhece }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso; aoDizerQueConhece: () => void }) {
+function Aberto({ caso, envio, aoDizerQueConhece, rascunho }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso; aoDizerQueConhece: () => void; rascunho?: Campos }) {
   return (
     <>
       {caso.vencido || caso.ultimaHora ? (
@@ -251,6 +253,18 @@ function Aberto({ caso, envio, aoDizerQueConhece }: { caso: Extract<CasoNaTela, 
               </div>
             </Secao>
           ) : null}
+          {!caso.temVaga && caso.ocultado.length > 0 ? (
+            <Secao titulo={textosDaArea.acoes.foraPelaEquipe}>
+              <ul className={`${cartao} flex flex-col gap-2`}>
+                {caso.ocultado.map((item) => (
+                  <li key={`${item.vaga}-${item.oQue}`}>
+                    <span className="block font-semibold">{item.rotulo}</span>
+                    {item.desde}
+                  </li>
+                ))}
+              </ul>
+            </Secao>
+          ) : null}
           {caso.suspensao ? (
             <Secao titulo={t.suspensao}>
               <div className={`${cartao} flex flex-col gap-2`}>
@@ -278,6 +292,7 @@ function Aberto({ caso, envio, aoDizerQueConhece }: { caso: Extract<CasoNaTela, 
         <aside className="flex min-w-0 flex-col gap-4 min-[900px]:sticky min-[900px]:top-6">
           <h2 className="text-xl font-bold">{t.oQueFazer}</h2>
           {caso.foto ? <p>{t.fotoSemDecisao}</p> : null}
+          {caso.ocultar ? <Ocultar caso={caso} envio={envio} rascunho={rascunho} /> : null}
           <Passar versao={caso.versao} envio={envio} aoDizerQueConhece={aoDizerQueConhece} />
           {caso.feito.length > 0 ? (
             <Secao titulo={t.jaFez}>
@@ -297,6 +312,39 @@ function Aberto({ caso, envio, aoDizerQueConhece }: { caso: Extract<CasoNaTela, 
   );
 }
 
+function VerComoEsta() {
+  return (
+    <Link to={useLocation().pathname} className={link}>
+      {textosDaArea.acoes.verComoEsta}
+    </Link>
+  );
+}
+
+/** O que a ação confirmada fez, e como está o e-mail. */
+function Feito({ feito }: { feito: NonNullable<RetornoDaArea["feito"]> }) {
+  const acoes = textosDaArea.acoes;
+  const situacao = feito.envio === "a_mao" || feito.envio === "sem_destinatario" ? feito.envio : feito.situacao;
+  return (
+    <Caixa titulo={preencher(feito.oQue === "texto" ? acoes.textoOculto : acoes.vagaOculta, { hora: feito.hora })}>
+      {situacao ? <p>{acoes.emailDepois[situacao]}</p> : null}
+      <p>{acoes.faltaEncerrar}</p>
+    </Caixa>
+  );
+}
+
+/** Abre o primeiro passo. Depois de uma dúvida, leva o que já tinha sido escrito. */
+function Ocultar({ caso, envio, rascunho }: { caso: Extract<CasoNaTela, { situacao: "comigo" }>; envio: EnvioDoCaso; rascunho?: Campos }) {
+  const { pathname } = useLocation();
+  return (
+    <Form method="post" action={pathname} data-sem-campos>
+      <CamposEscondidos campos={rascunho ?? {}} qualVaga={caso.ocultar === "qual_vaga"} />
+      <button type="submit" name="intencao" value="abrir_ocultar" disabled={envio.enviando} className={botaoSecundario}>
+        {textosDaArea.acoes.abrirOcultar}
+      </button>
+    </Form>
+  );
+}
+
 /** A caixa do que impediu ou interrompeu. `null` quando não houve nada. */
 export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: string; corpo: string; saida?: ReactNode } | null {
   const caiuEm = envio.caiu ? envio.enviado : null;
@@ -313,6 +361,12 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
   if (erro === "nao_assumiu") return t.naoAssumiu;
   if (erro === "ja_era_seu" && caso?.situacao === "comigo") return t.jaEraSeu;
   if (erro === "nao_passou") return t.naoPassou;
+  // As ações de dois passos.
+  const acoes = textosDaArea.acoes;
+  if (caiuEm === "abrir_ocultar") return acoes.naoAbriu;
+  if (caiuEm === "conferir_ocultar" || erro === "conferir_sem_resposta") return acoes.naoConferiu;
+  if (caiuEm === "ocultar" || erro === "ocultar_sem_resposta") return { ...acoes.ocultarDuvida, saida: <VerComoEsta /> };
+  if (erro && erro in acoes.recusas) return acoes.recusas[erro as keyof typeof acoes.recusas];
   return null;
 }
 
@@ -374,6 +428,10 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
   const perda = useRef<Perda | null>(null);
   const talvezPassou = useRef(false);
   const erro = envio.resposta?.erro;
+  // Na queda, a resposta anterior não volta: o passo aberto fica guardado aqui, com o que foi escrito.
+  const passo = useRef<AcaoNaTela | undefined>(undefined);
+  if (envio.resposta?.acao) passo.current = envio.resposta.acao;
+  else if (!envio.caiu) passo.current = undefined;
   if (envio.resposta?.talvezPassou || (envio.caiu && envio.enviado === "passar")) talvezPassou.current = true;
   // Recusado e com a releitura ainda no ar, o "comigo" que está na tela é de antes: quem perdeu o caso perde na hora.
   if (caso?.situacao === "comigo" && !(navegacao.state === "loading" && erro === "nao_esta_com_voce")) {
@@ -463,6 +521,9 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
       </>
     );
   const caixa = aviso(caso, envio);
+  // Sem confirmação do que grava, a pessoa olha o caso antes de tocar de novo.
+  const confirmando = envio.caiu && envio.enviado === "ocultar";
+  if (passo.current && !confirmando && caso.situacao === "comigo") return <TelaDaAcao caso={caso} acao={passo.current} envio={envio} aviso={caixa} />;
   return (
     <>
       <Voltar />
@@ -476,7 +537,8 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
           {caixa.saida}
         </ErroGeral>
       ) : null}
-      {caso.situacao === "antes" ? <Antes caso={caso} envio={envio} emDuvida={Boolean(caixa?.saida)} /> : <Aberto caso={caso} envio={envio} aoDizerQueConhece={() => marcar(true)} />}
+      {envio.resposta?.feito && !envio.caiu ? <Feito feito={envio.resposta.feito} /> : null}
+      {caso.situacao === "antes" ? <Antes caso={caso} envio={envio} emDuvida={Boolean(caixa?.saida)} /> : <Aberto caso={caso} envio={envio} rascunho={envio.resposta?.rascunho ?? passo.current?.campos} aoDizerQueConhece={() => marcar(true)} />}
     </>
   );
 }

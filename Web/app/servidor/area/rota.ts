@@ -8,12 +8,14 @@ import type { RouterContextProvider } from "react-router";
 
 import { textosDaArea } from "../../area/textos";
 import { contextoDaSessao } from "../../contexto";
-import { type AmbienteDoSupabase, ambienteDoSupabase } from "../ambiente";
+import { ambienteDoSupabase } from "../ambiente";
 import { chaveDerivada } from "../chave-derivada";
 import { areaDaEquipeLigada } from "../deste-ambiente";
 import { type CasoNaTela, casoNaTela } from "./caso";
 import { chamarArea, type Entrada, type Fila, type Resposta, type VisaoDoCaso } from "./chamar";
+import { agirNoConteudo, type AcaoNaTela, type FeitoNaTela, INTENCOES_NO_CONTEUDO } from "./acoes";
 import { filaNaTela, type FilaNaTela } from "./fila";
+import { feitoPorEsteEnvio, foraDaArea, lerCaso, type Porta, recusaDoCaso } from "./porta";
 
 export type DadosDaArea = { titulo: string } & (
   | { tela: "codigo"; reenviar: number }
@@ -51,7 +53,21 @@ export type RetornoDaArea = {
     | "precisa_codigo"
     | "termo_pendente"
     | "encerrado"
-    | "nao_mostrou";
+    | "nao_mostrou"
+    | "ja_oculto"
+    | "nao_oculto"
+    | "vaga_nao_se_oculta"
+    | "conteudo_em_denuncia"
+    | "previa_mudou"
+    | "acao_nao_cabe"
+    | "conferir_sem_resposta"
+    | "ocultar_sem_resposta";
+  /** O passo de uma ação de dois passos, com o que foi escrito. */
+  acao?: AcaoNaTela;
+  /** O que a ação confirmada fez. */
+  feito?: FeitoNaTela;
+  /** Depois da dúvida: o que foi escrito, para abrir a ação de novo sem escrever tudo. */
+  rascunho?: AcaoNaTela["campos"];
   /** A pessoa disse que conhece uma das partes e o caso não saiu confirmado: ele não volta para a tela. */
   conheco?: true;
   /** O caso que veio na recusa: resposta do servidor a este envio, para quando a releitura cair. */
@@ -62,7 +78,6 @@ export type RetornoDaArea = {
   quemDenunciou?: { nome: string | null };
 };
 
-type Porta = { ambiente: AmbienteDoSupabase; acesso: string; usuarioId: string; entrada: Entrada; casoId: string | null };
 
 /** `equipe`, a fila; `equipe/{número interno}`, um caso. Nenhum outro endereço é da área. */
 const CAMINHO = /^equipe(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))?$/;
@@ -77,8 +92,6 @@ async function passarPelaPorta(context: Readonly<RouterContextProvider>, caminho
   const entrada = await chamarArea<Entrada>(ambiente, sessao.acesso, "entrada");
   return entrada.tipo === "ok" ? { ambiente, acesso: sessao.acesso, usuarioId: sessao.usuarioId ?? "", entrada: entrada.dados, casoId: partes[1] ?? null } : null;
 }
-
-const foraDaArea = (resposta: Resposta<unknown>) => resposta.tipo === "recusa" && resposta.status === 404 && resposta.codigo === "NOT_FOUND";
 
 export async function carregarArea(context: Readonly<RouterContextProvider>, caminho: string): Promise<DadosDaArea | null> {
   const porta = await passarPelaPorta(context, caminho);
@@ -97,37 +110,14 @@ export async function carregarArea(context: Readonly<RouterContextProvider>, cam
   return { titulo, tela: "caso", caso: lido.tipo === "recusa" && lido.status === 404 ? { situacao: "indisponivel" } : null };
 }
 
-const lerCaso = (porta: Porta, id: string) => chamarArea<VisaoDoCaso>(porta.ambiente, porta.acesso, "caso", { id });
-
-/**
- * O que os envios de um caso têm em comum depois da recusa. `null`: rota que não existe. A recusa que tira o caso da
- * pessoa vem com erro próprio, porque a releitura que confirmaria isso pode cair.
- */
-function recusaDoCaso(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>): RetornoDaArea | null {
-  if (foraDaArea(resposta)) return null;
-  const volta = erroDaRecusa(resposta);
-  return resposta.caso ? { ...volta, caso: casoNaTela(resposta.caso, new Date()) } : volta;
-}
-
-function erroDaRecusa(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>): RetornoDaArea {
-  if (resposta.detalhe === "precisa_codigo" || resposta.detalhe === "termo_pendente") return { erro: resposta.detalhe };
-  if (resposta.codigo === "caso_encerrado") return { erro: "encerrado" };
-  if (resposta.status === 404 || resposta.codigo === "caso_nao_esta_com_voce") return { erro: "nao_esta_com_voce" };
-  if (resposta.codigo === "caso_ja_assumido") return { erro: "ja_assumido" };
-  if (resposta.codigo === "caso_mudou") return { erro: "caso_mudou" };
-  return {};
-}
-
 const MOTIVOS_PARA_PASSAR = ["conheco", "sem_tempo", "outro"];
 const MOTIVOS_PARA_VER = ["entender_relato", "saber_se_repete", "outro"];
-
-/** A chave deste envio está no que a pessoa já fez: foi ele que o servidor gravou. */
-const feitoPorEsteEnvio = (caso: VisaoDoCaso, chave: string) => caso.situacao === "comigo" && caso.feito_por_mim.some((item) => item.chave === chave);
 
 async function agirNoCaso(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<RetornoDaArea | "passado" | null> {
   const { ambiente, acesso } = porta;
   const versao = String(formulario.get("versao") ?? "");
 
+  if (INTENCOES_NO_CONTEUDO.includes(intencao)) return agirNoConteudo(porta, id, intencao, formulario);
   if (intencao === "assumir") {
     // A chave sai do que será gravado: repetir o mesmo toque não assume duas vezes.
     const chave = await chaveDerivada(porta.usuarioId, id, "assumir", versao);
