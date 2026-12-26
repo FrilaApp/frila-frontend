@@ -29,6 +29,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -292,5 +293,127 @@ class SaidasDaVagaPorChamadaTest {
         assertFalse(aberta)
         assertEquals(listOf("p-carlos", "p-ana"), enviados.map { it.profissionalId })
         assertEquals(listOf("chave-1", "chave-2"), enviados.map { it.chave })
+    }
+
+    @Test
+    fun `timeout apos commit no servidor preserva chave ao fechar e reabrir e recupera o mesmo id sem duplicar`() {
+        var chaveSeq = 0
+        var chamadasCriadasNoServidor = 0
+        val gravadasPorChave = mutableMapOf<String, ChamadaDto>()
+        val chavesRecebidas = mutableListOf<String>()
+        val retornos = mutableListOf<ChamadaDto>()
+        var primeiraTentativa = true
+
+        val vm = ChamarOutraPessoaViewModel(
+            vaga = vagaDiretaReaberta(),
+            estabelecimentoId = "e1",
+            buscarEquipe = { listOf(perfil("p-carlos", "Carlos A.", listOf("Garçom"))) },
+            chamarProfissional = { pedido ->
+                chavesRecebidas += pedido.chave
+                val existente = gravadasPorChave[pedido.chave]
+                val resposta = existente ?: run {
+                    chamadasCriadasNoServidor++
+                    chamadaDto("c-srv-$chamadasCriadasNoServidor").also { gravadasPorChave[pedido.chave] = it }
+                }
+                if (primeiraTentativa) {
+                    primeiraTentativa = false
+                    // Simula resposta perdida após commit no servidor (withTimeout estoura TimeoutCancellationException).
+                    delay(120L)
+                }
+                retornos += resposta
+                resposta
+            },
+            novaChave = { "chave-${++chaveSeq}" },
+            prazoMs = 30L,
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+        var aberta by mutableStateOf(true)
+        var envios = 0
+
+        rule.setContent {
+            FrilaTheme {
+                if (aberta) {
+                    TelaChamarOutraPessoa(
+                        viewModel = vm,
+                        aoFechar = { aberta = false },
+                        aoEnviar = {
+                            envios++
+                            aberta = false
+                        },
+                    )
+                }
+            }
+        }
+
+        // 1ª tentativa: servidor grava c-srv-1 com chave-1, mas cliente sofre timeout e mostra erro.
+        rule.onNodeWithTag("chamar-para-a-vaga-p-carlos").performClick()
+        rule.onNodeWithText(TextosChamadaCasa.ENVIAR).performClick()
+        rule.waitUntil(2_000L) { vm.estado.value.erro != null && !vm.estado.value.enviando }
+        assertEquals(0, envios)
+        assertEquals(1, chamadasCriadasNoServidor)
+        assertTrue(aberta)
+
+        // Fecha e reabre no mesmo ViewModel (mesmo NavBackStackEntry): NÃO perde a chave incerta!
+        rule.runOnUiThread { aberta = false }
+        rule.waitForIdle()
+        rule.runOnUiThread { aberta = true }
+        rule.waitForIdle()
+
+        // Reenvio usa exatamente chave-1 e recupera c-srv-1 sem criar segunda chamada no servidor.
+        rule.onNodeWithTag("chamar-para-a-vaga-p-carlos").assertIsDisplayed().performClick()
+        rule.onNodeWithText(TextosChamadaCasa.ENVIAR).performClick()
+        rule.waitUntil(2_000L) { envios == 1 }
+
+        assertEquals(1, envios)
+        assertFalse(aberta)
+        assertEquals(listOf("chave-1", "chave-1"), chavesRecebidas)
+        assertEquals(1, chamadasCriadasNoServidor)
+        assertEquals(listOf("c-srv-1"), retornos.map { it.id })
+        assertFalse(vm.estado.value.enviada)
+    }
+
+    @Test
+    fun `timeout antes do commit no servidor preserva chave ao reabrir e cria chamada uma unica vez no retry`() = runBlocking {
+        var chaveSeq = 0
+        var chamadasCriadasNoServidor = 0
+        val chavesRecebidas = mutableListOf<String>()
+        var primeiraTentativa = true
+
+        val vm = ChamarOutraPessoaViewModel(
+            vaga = vagaDiretaReaberta(),
+            estabelecimentoId = "e1",
+            buscarEquipe = { listOf(perfil("p-carlos", "Carlos A.", listOf("Garçom"))) },
+            chamarProfissional = { pedido ->
+                chavesRecebidas += pedido.chave
+                if (primeiraTentativa) {
+                    primeiraTentativa = false
+                    // Timeout antes de gravar no servidor.
+                    delay(120L)
+                }
+                chamadasCriadasNoServidor++
+                chamadaDto("c-apos-retry-$chamadasCriadasNoServidor")
+            },
+            novaChave = { "chave-${++chaveSeq}" },
+            prazoMs = 30L,
+            escopo = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        vm.carregar().join()
+        vm.chamar("p-carlos").join()
+        assertEquals(0, chamadasCriadasNoServidor)
+        assertEquals(TextosChamadaCasa.ERRO, vm.estado.value.erro)
+        assertFalse(vm.estado.value.enviada)
+
+        // Simula reabertura no mesmo ViewModel (carregar novamente) + retry com a mesma chave.
+        vm.carregar().join()
+        vm.chamar("p-carlos").join()
+        assertTrue(vm.estado.value.enviada)
+        assertEquals(listOf("chave-1", "chave-1"), chavesRecebidas)
+        assertEquals(1, chamadasCriadasNoServidor)
+
+        // Após sucesso definitivo, consumirEnvio() limpa pedidos e próxima chamada ganha chave nova.
+        vm.consumirEnvio()
+        vm.chamar("p-carlos").join()
+        assertEquals(listOf("chave-1", "chave-1", "chave-2"), chavesRecebidas)
     }
 }

@@ -52,6 +52,7 @@ class ChamarOutraPessoaViewModel(
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+    private var vagaAtual: VagaNoPainelDto = vaga
 
     private val _estado = MutableStateFlow(EstadoChamarOutraPessoa())
     val estado: StateFlow<EstadoChamarOutraPessoa> = _estado.asStateFlow()
@@ -60,12 +61,17 @@ class ChamarOutraPessoaViewModel(
     private val pedidos = mutableMapOf<String, ChamarProfissionalDto>()
     private var aConfirmar: String? = null
 
+    /** Mantém os dados da vaga atualizados entre reaberturas no mesmo ViewModel sem descartar pedidos incertos. */
+    fun atualizarVaga(novaVaga: VagaNoPainelDto) {
+        vagaAtual = novaVaga
+    }
+
     fun carregar(): Job {
         _estado.update { it.copy(lista = EstadoListaChamarOutra.Carregando, erro = null) }
         return escopoDeTrabalho.launch {
             try {
                 val equipe = withTimeout(prazoMs) { buscarEquipe(estabelecimentoId) }
-                val quemSaiu = vaga.posicoes
+                val quemSaiu = vagaAtual.posicoes
                     .filter { it.estado == "cancelada" }
                     .mapNotNull { it.profissional?.id }
                     .toSet()
@@ -83,7 +89,7 @@ class ChamarOutraPessoaViewModel(
     private fun fazOServico(pessoa: PerfilPublicoDto): Boolean {
         val funcoes = pessoa.funcoes.orEmpty()
         if (funcoes.isEmpty()) return true
-        val alvo = normalizar(vaga.vaga.funcao)
+        val alvo = normalizar(vagaAtual.vaga.funcao)
         return funcoes.any { normalizar(it) == alvo }
     }
 
@@ -92,7 +98,7 @@ class ChamarOutraPessoaViewModel(
             chave = novaChave(),
             profissionalId = profissionalId,
             estabelecimentoId = estabelecimentoId,
-            vagaId = vaga.vaga.id,
+            vagaId = vagaAtual.vaga.id,
         )
         return enviar(pedido)
     }
