@@ -240,5 +240,49 @@ open(caminho, 'w').write(texto)
 
 esperar_aprovacao --contrato "$TMPDIR_TESTE/Contrato/openapi-erro-pendente.yaml" --sources "$TMPDIR_TESTE/Sources"
 
-echo "OK: autoteste de contrato-ios-confere.sh (17 verificações completas com aprovação e reprovação controlada)."
+# 18. Pendente que o app passou a usar derruba, para a lista não envelhecer
+cp -R "$TMPDIR_TESTE/Sources" "$TMPDIR_TESTE/Sources-pendente-usada"
+python3 -c "
+caminho = '$TMPDIR_TESTE/Sources-pendente-usada/Dados/SupabaseApiCliente.swift'
+texto = open(caminho).read().replace('rpc(\"minha_conta\")', 'rpc(\"minha_conta\"); _ = try await rpc(\"notificar_conteudo\")')
+open(caminho, 'w').write(texto)
+"
+
+esperar_reprovacao "RPC pendente já usada" \
+  "RPC 'notificar_conteudo' está na lista de pendentes e o app já a chama" \
+  --contrato "$CONTRATO_OFICIAL" \
+  --sources "$TMPDIR_TESTE/Sources-pendente-usada"
+
+# 19. Caso de enum pendente já declarado no app derruba
+cp -R "$TMPDIR_TESTE/Sources" "$TMPDIR_TESTE/Sources-caso-usado"
+python3 -c "
+import re
+caminho = '$TMPDIR_TESTE/Sources-caso-usado/Dominio/Modelos.swift'
+texto = open(caminho).read()
+novo, n = re.subn(r'(public enum MotivoDenuncia: String[^{]*\{)', r'\1\n    case violenciaMulher = \"violencia_mulher\"', texto, count=1)
+assert n == 1
+open(caminho, 'w').write(novo)
+"
+
+esperar_reprovacao "caso de enum pendente já usado" \
+  "o caso 'violencia_mulher' está na lista de pendentes e o app já o tem" \
+  --contrato "$CONTRATO_OFICIAL" \
+  --sources "$TMPDIR_TESTE/Sources-caso-usado"
+
+# 20. Campo novo num schema com pendentes continua derrubando: a exceção vale só para o nome declarado
+cp "$TMPDIR_TESTE/Contrato/openapi.yaml" "$TMPDIR_TESTE/Contrato/openapi-campo-novo.yaml"
+python3 -c "
+caminho = '$TMPDIR_TESTE/Contrato/openapi-campo-novo.yaml'
+texto = open(caminho).read()
+marca = '        denuncia_urgente:\n'
+assert texto.count(marca) == 1
+open(caminho, 'w').write(texto.replace(marca, '        campo_de_amanha:\n          type: boolean\n' + marca))
+"
+
+esperar_reprovacao "campo novo em schema com pendentes" \
+  "campo opcional 'campo_de_amanha' não mapeado" \
+  --contrato "$TMPDIR_TESTE/Contrato/openapi-campo-novo.yaml" \
+  --sources "$TMPDIR_TESTE/Sources"
+
+echo "OK: autoteste de contrato-ios-confere.sh (20 verificações completas com aprovação e reprovação controlada)."
 
