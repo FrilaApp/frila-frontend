@@ -16,11 +16,14 @@ struct EscritaNaFolha<Campo: Hashable>: Equatable {
     let campo: Campo
     let texto: String
 
-    /// Só digitar no fim do texto puxa a folha. Trocar de campo não é digitar, mesmo quando o campo de antes estava
-    /// vazio e todo texto "começa" por ele; corrigir uma palavra no meio também não tira a pessoa de lá.
+    /// O texto mudou no campo que já estava em foco. Trocar de campo ou ganhar o foco não é digitar.
+    static func digitou(de antes: Self, para depois: Self) -> Bool {
+        antes.escrevendo && depois.escrevendo && antes.campo == depois.campo && antes.texto != depois.texto
+    }
+
+    /// Só digitar no fim do texto puxa a folha: corrigir uma palavra no meio não tira a pessoa de lá.
     static func digitouNoFim(de antes: Self, para depois: Self) -> Bool {
-        antes.escrevendo && depois.escrevendo && antes.campo == depois.campo
-            && antes.texto != depois.texto && depois.texto.hasPrefix(antes.texto)
+        digitou(de: antes, para: depois) && depois.texto.hasPrefix(antes.texto)
     }
 }
 
@@ -50,7 +53,7 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
     let texto: String
     let alvo: Alvo
     /// Uma vez por foco: em telefone grande o sistema repete o aviso de teclado aberto a cada arrasto, e sem isto a folha
-    /// puxaria de volta quem está rolando.
+    /// puxaria de volta quem está rolando. E só até a primeira tecla: o aviso pode chegar atrasado, já no meio do texto.
     @State private var ajustarAoAbrirOTeclado = false
     @Environment(\.accessibilityReduceMotion) private var reduzirMovimento
 
@@ -63,6 +66,7 @@ private struct SegueAEscrita<Alvo: Hashable>: ViewModifier {
             }
             .onChange(of: escrevendo) { ajustarAoAbrirOTeclado = escrevendo }
             .onChange(of: EscritaNaFolha(escrevendo: escrevendo, campo: alvo, texto: texto)) { antes, depois in
+                if EscritaNaFolha.digitou(de: antes, para: depois) { ajustarAoAbrirOTeclado = false }
                 if EscritaNaFolha.digitouNoFim(de: antes, para: depois) { mostrar() }
             }
     }

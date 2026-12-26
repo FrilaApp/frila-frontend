@@ -26,6 +26,13 @@ struct EscritaNaFolhaTests {
         #expect(!EscritaNaFolha.digitouNoFim(de: escrita("sobre", "Bar"), para: cheio))
     }
 
+    @Test("Uma tecla no meio também é digitar: encerra o ajuste de teclado aberto")
+    func teclaNoMeio() {
+        #expect(EscritaNaFolha.digitou(de: escrita("sobre", "Garçom"), para: escrita("sobre", "Um Garçom")))
+        #expect(!EscritaNaFolha.digitou(de: escrita("sobre", "Garçom"), para: escrita("sobre", "Garçom")))
+        #expect(!EscritaNaFolha.digitou(de: escrita("sobre", "", escrevendo: false), para: escrita("sobre", "Garçom")))
+    }
+
     @Test("Ganhar o foco não é digitar, mesmo num campo que já tem texto")
     func ganhoDeFoco() {
         // Sem foco a folha observa o campo de sempre, com texto vazio.
