@@ -127,9 +127,11 @@ function QuemDenunciou({ envio }: { envio: EnvioDoCaso }) {
         <p className="text-sm">{t.naoConte}</p>
       </div>
     );
-  const semNome = envio.caiu ? envio.enviado === "mostrar_quem_denunciou" : envio.resposta?.erro === "mostrar_sem_resposta";
+  const erro = envio.caiu ? undefined : envio.resposta?.erro;
+  const semNome = envio.caiu ? envio.enviado === "mostrar_quem_denunciou" : erro === "mostrar_sem_resposta";
+  const falha = semNome ? t.mostrarDuvida : erro === "nao_mostrou" ? `${t.naoMostrou.titulo}. ${t.naoMostrou.corpo}` : null;
   return (
-    <details open={semNome || undefined} className={`${cartao} flex flex-col`}>
+    <details open={Boolean(falha) || undefined} className={`${cartao} flex flex-col`}>
       <summary className="flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">{t.mostrarQuem}</summary>
       <Form method="post" action={pathname} className="mt-3 flex flex-col gap-3">
         <label className="flex flex-col gap-2 font-semibold">
@@ -143,7 +145,7 @@ function QuemDenunciou({ envio }: { envio: EnvioDoCaso }) {
           </select>
         </label>
         <p className="text-sm text-tinta-suave">{t.ficaRegistrado}</p>
-        {semNome ? <ErroGeral focar={envio.resposta}>{t.mostrarDuvida}</ErroGeral> : null}
+        {falha ? <ErroGeral focar={envio.resposta}>{falha}</ErroGeral> : null}
         <button type="submit" name="intencao" value="mostrar_quem_denunciou" disabled={envio.enviando} className={botaoSecundario}>
           {envio.enviando && envio.enviado === "mostrar_quem_denunciou" ? textosDaArea.enviando : t.mostrar}
         </button>
@@ -296,9 +298,11 @@ function Aberto({ caso, envio, aoDizerQueConhece }: { caso: Extract<CasoNaTela, 
 }
 
 /** A caixa do que impediu ou interrompeu. `null` quando não houve nada. */
-function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: string; corpo: string; saida?: ReactNode } | null {
+export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: string; corpo: string; saida?: ReactNode } | null {
   const caiuEm = envio.caiu ? envio.enviado : null;
   const erro = envio.caiu ? undefined : envio.resposta?.erro;
+  // O caso está com a pessoa, mas não por este envio: a dúvida é só sobre ele.
+  if (erro === "assumir_sem_resposta" && caso?.situacao === "comigo") return t.envioDuvida;
   if (caiuEm === "assumir" || erro === "assumir_sem_resposta") return { ...t.assumirDuvida, saida: naFila };
   if (caiuEm === "passar" || erro === "passar_sem_resposta") return { ...t.passarDuvida, saida: naFila };
   if (erro === "ja_assumido") {
@@ -311,13 +315,24 @@ function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: string; c
   return null;
 }
 
+/** A hora em que o caso voltaria para a fila, se ficasse parado, na última vez em que esteve com a pessoa. */
+type Volta = { em: string; as: string };
+
 /** O que sobra quando o caso não é mais da pessoa: quem está com ele, sem relato nem nome. */
-function Perdido({ caso }: { caso: CasoNaTela | null }) {
+function Perdido({ caso, volta }: { caso: CasoNaTela | null; volta: Volta | null }) {
   const tomado = caso?.situacao === "antes" && caso.assumidoPor ? caso : null;
+  const nome = tomado?.assumidoPor ?? "";
+  const hora = tomado?.desde ?? "";
+  // Pego depois da hora da volta: ele ficou parado, e não foi a última hora que o tirou.
+  const parado = tomado && volta && tomado.assumidoEm && Date.parse(tomado.assumidoEm) >= Date.parse(volta.em);
   return (
     <>
-      <ErroGeral titulo={tomado ? preencher(t.tomaram, { nome: tomado.assumidoPor ?? "", hora: tomado.desde ?? "" }) : t.naoEsta}>
-        {tomado ? <p>{tomado.ultimaHora ? `${t.tomaramNaUltimaHora} ${t.tomaramCorpo}` : t.tomaramCorpo}</p> : <p>{t.naoEstaCorpo}</p>}
+      <ErroGeral titulo={parado || !tomado ? t.naoEsta : preencher(t.tomaram, { nome, hora })}>
+        {parado ? (
+          <p>{preencher(t.voltouParado, { volta: volta.as, nome, hora })}</p>
+        ) : (
+          <p>{!tomado ? t.naoEstaCorpo : tomado.ultimaHora ? `${t.tomaramNaUltimaHora} ${t.tomaramCorpo}` : t.tomaramCorpo}</p>
+        )}
       </ErroGeral>
       <Voltar />
     </>
@@ -332,7 +347,11 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
   const noAr = useNavigation().formData;
   // Se este caso já esteve aberto aqui e deixou de estar, a pessoa o perdeu, e isso não se desfaz nesta tela.
   const tive = useRef(false);
-  if (caso?.situacao === "comigo") tive.current = true;
+  const volta = useRef<Volta | null>(null);
+  if (caso?.situacao === "comigo") {
+    tive.current = true;
+    volta.current = { em: caso.voltaEm, as: caso.voltaAs };
+  }
   const perda = useRef<Perda | null>(null);
   const erro = envio.resposta?.erro;
   if (erro === "nao_esta_com_voce" || (tive.current && caso !== null && caso.situacao !== "comigo")) perda.current ??= "perdido";
@@ -367,7 +386,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
         </Caixa>
       </>
     );
-  if (perda.current === "perdido") return <Perdido caso={caso} />;
+  if (perda.current === "perdido") return <Perdido caso={caso} volta={volta.current} />;
   if (conhece.current) {
     const caixa = aviso(caso, envio) ?? t.passarDuvida;
     return (

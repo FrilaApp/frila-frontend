@@ -56,7 +56,8 @@ export type VisaoDoCaso = CasoAntes | CasoAberto | CasoEncerrado;
 
 export type Resposta<Dados> =
   | { tipo: "ok"; dados: Dados }
-  | { tipo: "recusa"; status: number; codigo: string; detalhe: string | null }
+  /** `caso`: como ele está agora para quem chamou, quando a recusa o traz (409). */
+  | { tipo: "recusa"; status: number; codigo: string; detalhe: string | null; caso?: VisaoDoCaso }
   /** Prazo, conexão, 5xx sem código ou sucesso sem corpo: não se sabe se foi feito. */
   | { tipo: "sem_resposta" };
 
@@ -75,10 +76,16 @@ export async function chamarArea<Dados>(
       redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
-    const lido = (await resposta.json().catch(() => null)) as { code?: unknown; details?: unknown } | null;
+    const lido = (await resposta.json().catch(() => null)) as { code?: unknown; details?: unknown; caso?: { situacao?: unknown } } | null;
     if (semConclusao(resposta, lido, lido)) return { tipo: "sem_resposta" };
     if (resposta.ok) return { tipo: "ok", dados: lido as Dados };
-    return { tipo: "recusa", status: resposta.status, codigo: typeof lido?.code === "string" ? lido.code : "", detalhe: typeof lido?.details === "string" ? lido.details : null };
+    return {
+      tipo: "recusa",
+      status: resposta.status,
+      codigo: typeof lido?.code === "string" ? lido.code : "",
+      detalhe: typeof lido?.details === "string" ? lido.details : null,
+      ...(typeof lido?.caso?.situacao === "string" ? { caso: lido.caso as VisaoDoCaso } : {}),
+    };
   } catch {
     return { tipo: "sem_resposta" };
   }

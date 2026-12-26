@@ -1,7 +1,7 @@
 /** O caso como a tela o escreve. Só o que a tela mostra desce para o navegador. Horário de Brasília. */
 import { textosDaArea } from "../../area/textos";
 import type { CasoAberto, VisaoDoCaso } from "./chamar";
-import { hora, motivoNaTela, prazoNaTela, type PrazoNaTela, quando } from "./fila";
+import { diaCivil, hora, motivoNaTela, prazoNaTela, type PrazoNaTela, quando } from "./fila";
 
 const t = textosDaArea.caso;
 
@@ -19,6 +19,8 @@ export type CasoNaTela =
       versao: string;
       assumidoPor: string | null;
       desde: string | null;
+      /** O instante, para saber se quem está com o caso o pegou antes ou depois de ele voltar para a fila. */
+      assumidoEm: string | null;
       voltaAs: string;
       possoAssumir: boolean;
       ultimaHora: boolean;
@@ -30,6 +32,7 @@ export type CasoNaTela =
       chegou: string;
       desde: string;
       voltaAs: string;
+      voltaEm: string;
       ultimaHora: boolean;
       vencido: boolean;
       relato: string | null;
@@ -44,7 +47,11 @@ export type CasoNaTela =
 
 /** "18:30", ou "ontem, 18:30" quando não é hoje. */
 const hoje = (instante: string, agora: Date) => quando(instante, agora).replace(/^hoje, /, "");
-const periodo = ({ inicio, fim }: { inicio: string; fim: string }, agora: Date) => t.periodo.replace("{inicio}", quando(inicio, agora)).replace("{fim}", hora.format(new Date(fim)));
+/** Se o turno vira o dia em Brasília, o fim leva o dia também. */
+function periodo({ inicio, fim }: { inicio: string; fim: string }, agora: Date): string {
+  const virou = diaCivil.format(new Date(inicio)) !== diaCivil.format(new Date(fim));
+  return t.periodo.replace("{inicio}", quando(inicio, agora)).replace("{fim}", virou ? quando(fim, agora) : hora.format(new Date(fim)));
+}
 const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 function conteudoNaTela(caso: CasoAberto, agora: Date): ConteudoNaTela | null {
@@ -89,6 +96,7 @@ export function casoNaTela(visao: VisaoDoCaso, agora: Date): CasoNaTela {
       versao: visao.versao,
       assumidoPor: visao.assumido_por,
       desde: visao.assumido_em ? hoje(visao.assumido_em, agora) : null,
+      assumidoEm: visao.assumido_em,
       voltaAs,
       possoAssumir: visao.posso_assumir,
       ultimaHora: visao.ultima_hora,
@@ -103,6 +111,7 @@ export function casoNaTela(visao: VisaoDoCaso, agora: Date): CasoNaTela {
     chegou: t.chegou.replace("{quando}", quando(visao.criada_em, agora)),
     desde: visao.assumido_em ? hoje(visao.assumido_em, agora) : "",
     voltaAs,
+    voltaEm: visao.volta_para_a_fila_em,
     ultimaHora: visao.ultima_hora,
     vencido: visao.vencido,
     relato: visao.contestacao ? visao.contestacao.texto : visao.relato,

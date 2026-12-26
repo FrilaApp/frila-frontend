@@ -11,7 +11,7 @@ import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
 import type { FilaNaTela, LinhaDaFila } from "../servidor/area/fila";
-import { TelaDoCaso } from "./caso";
+import { aviso, TelaDoCaso } from "./caso";
 import { Icone } from "./icones";
 import { botao, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea as t } from "./textos";
@@ -382,7 +382,7 @@ function Fila({ fila, passado }: { fila: FilaNaTela | null; passado: boolean }) 
 
 export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; resposta?: RetornoDaArea }) {
   const navegacao = useNavigation();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const enviando = navegacao.state === "submitting";
   const enviado = String(useUltimoEnvio()?.get("intencao") ?? "");
   // O envio caiu no navegador: não se sabe se chegou.
@@ -396,7 +396,13 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
   const relogio = useRelogioDaArea(dados, falou.current, dentro, sair.tocou);
   useSemPaginaGuardada();
   const aberta = relogio === "aberta" || relogio === "avisar";
-  const largura = !aberta ? "max-w-xl" : dados.tela === "fila" ? "max-w-[960px]" : dados.tela === "caso" && dados.caso?.situacao === "comigo" ? "max-w-[1040px]" : "max-w-xl";
+  // Releitura caída depois de uma recusa: o caso que veio nela é resposta do servidor a este envio, e não dado antigo.
+  const doCaso = dados.tela === "caso" ? dados.caso : dados.tela === "sem_leitura" ? resposta?.caso : undefined;
+  // A releitura que cai não apaga o que o envio deixou em dúvida ou recusado.
+  // "Mostrar" tem a sua dentro do caso; sem o caso na tela, ela vem para cá.
+  const doMostrar = certa?.erro === "nao_mostrou" ? t.caso.naoMostrou : certa?.erro === "mostrar_sem_resposta" ? { titulo: t.caiu.titulo, corpo: t.caso.mostrarDuvida } : null;
+  const doEnvio = dados.tela === "sem_leitura" && doCaso === undefined ? (aviso(null, { resposta, enviado, enviando, caiu }) ?? doMostrar) : null;
+  const largura = !aberta ? "max-w-xl" : dados.tela === "fila" ? "max-w-[960px]" : doCaso?.situacao === "comigo" ? "max-w-[1040px]" : "max-w-xl";
 
   // Fechada, nada do que estava na tela continua nela.
   if (relogio === "fechada") {
@@ -451,16 +457,24 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
           {t.caiu.corpo}
         </ErroGeral>
       ) : null}
-      {dados.tela === "sem_leitura" ? (
-        <ErroGeral titulo={t.semLeitura.titulo}>
-          <Link to={pathname} reloadDocument className={link}>
-            {t.semLeitura.atualizar}
-          </Link>
-        </ErroGeral>
+      {dados.tela === "sem_leitura" && doCaso === undefined ? (
+        <>
+          {doEnvio ? (
+            <ErroGeral titulo={doEnvio.titulo} focar={resposta}>
+              <p>{doEnvio.corpo}</p>
+              {"saida" in doEnvio ? doEnvio.saida : null}
+            </ErroGeral>
+          ) : null}
+          <ErroGeral titulo={t.semLeitura.titulo}>
+            <Link to={pathname} reloadDocument className={link}>
+              {t.semLeitura.atualizar}
+            </Link>
+          </ErroGeral>
+        </>
       ) : dados.tela === "fila" ? (
-        <Fila fila={dados.fila} passado={search === "?passado" && !caiu} />
-      ) : dados.tela === "caso" ? (
-        <TelaDoCaso key={pathname} caso={dados.caso} envio={{ resposta, enviado, enviando, caiu }} />
+        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} />
+      ) : doCaso !== undefined ? (
+        <TelaDoCaso key={pathname} caso={doCaso} envio={{ resposta, enviado, enviando, caiu }} />
       ) : dados.tela === "termo" ? (
         <Termo versao={dados.versao} resposta={certa} enviando={enviando} aoSair={sair.tocar} />
       ) : digitando ? (
