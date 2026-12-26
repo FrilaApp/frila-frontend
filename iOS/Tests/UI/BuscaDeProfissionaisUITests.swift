@@ -245,6 +245,51 @@ final class BuscaDeProfissionaisUITests: XCTestCase {
         XCTAssertEqual(campo.value as? String, texto, line: line)
     }
 
+    /// Na letra máxima o recado chega a 6 linhas e passa a rolar por dentro. A linha em que se escreve tem de ficar acima do
+    /// teclado enquanto o campo cresce e depois de a pessoa rolar a folha e voltar a escrever. O quadro do campo vem cortado
+    /// pelo que o cobre: inteiro à vista, tem a altura toda.
+    func testRecadoNaLetraMaximaMantemALinhaEscritaAVista() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27,
+                      "No iOS 27 a folha não traz o cursor do recado, também sem o controle de teclado deste projeto ter mudado.")
+        let app = abrir(cenario + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        abrirABusca(app)
+        buscar(app)
+        let pessoa = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'selecionar-profissional-'")).firstMatch
+        XCTAssertTrue(pessoa.waitForExistence(timeout: 15) || procurar(pessoa, em: app), "a busca traz profissionais")
+        tocarNoVisivel(pessoa, em: app, tentativas: 60)
+        let chamar = app.buttons["chamar-selecionados"]
+        for _ in 0..<40 where !chamar.isHittable { app.swipeUp(velocity: .fast) }
+        tocarNoVisivel(chamar, em: app)
+        let recado = app.descendants(matching: .any).matching(identifier: "busca-recado").firstMatch
+        XCTAssertTrue(recado.waitForExistence(timeout: 10), "a folha de chamada abre")
+        XCTAssertTrue(procurar(recado, em: app))
+        recado.tap()
+        let teclado = app.keyboards.firstMatch
+        XCTAssertTrue(teclado.waitForExistence(timeout: 5))
+
+        recado.typeText("Entre pela porta lateral da rua de tras, procure a gerente no balcao e vista a camisa preta da casa.")
+
+        // Seis linhas na letra máxima passam de 300 pt; escondido pelo teclado, sobra uma linha ou duas.
+        esperarAltura(recado, minima: 300, "enquanto o campo cresce, a linha do cursor fica à vista")
+        salvar(app, "recado-cresceu-ax5")
+        let margem = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 240))
+        margem.press(forDuration: 0.05, thenDragTo: margem.withOffset(CGVector(dx: 0, dy: 160)), withVelocity: .slow,
+                     thenHoldForDuration: 0.3)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        XCTAssertLessThan(recado.frame.height, 300, "a folha fica onde a pessoa a deixou, sem voltar sozinha")
+        XCTAssertTrue(teclado.exists, "o teclado segue aberto")
+
+        recado.typeText(" Fim.")
+
+        esperarAltura(recado, minima: 300, "voltando a escrever no campo cheio, a linha volta à vista")
+        salvar(app, "recado-voltou-a-escrever-ax5")
+    }
+
+    private func esperarAltura(_ campo: XCUIElement, minima: CGFloat, _ mensagem: String, line: UInt = #line) {
+        let chegou = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in campo.frame.height >= minima }, object: campo)
+        XCTAssertEqual(XCTWaiter.wait(for: [chegou], timeout: 6), .completed, "\(mensagem): \(campo.frame)", line: line)
+    }
+
     private func esperarLigada(_ chave: XCUIElement) -> Bool {
         let ligada = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: chave)
         return XCTWaiter.wait(for: [ligada], timeout: 5) == .completed

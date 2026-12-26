@@ -39,13 +39,13 @@ struct FrilaAnchorRecord: Sendable {
 
 struct FrilaActiveKeyboardRecord: Sendable {
     var fieldID: String
-    /// O quadro muda a cada ponto rolado. Fica numa caixa para gravar nele não contar como mudança do coordenador: o aviso
-    /// redesenhava o campo em foco, e no iOS 26 a rolagem voltava até o cursor, escondendo o que vem abaixo dele.
+    /// Fica numa caixa para que gravar nele não conte, por si, como mudança do coordenador: quem decide o que avisa é
+    /// `updateActiveKeyboardFrame`.
     let quadro: FrilaQuadroDoCampo
     var onDismiss: @MainActor @Sendable () -> Void
 }
 
-/// Onde o campo em foco está agora. Quem precisa (o toque fora) lê na hora do toque; ninguém é avisado.
+/// Onde o campo em foco está agora. Quem precisa da posição (o toque fora) a lê na hora do toque.
 @MainActor
 final class FrilaQuadroDoCampo {
     var valor: CGRect
@@ -289,7 +289,19 @@ final class FrilaOutsideTapCoordinator {
 
     func updateActiveKeyboardFrame(fieldID: String, frame: CGRect) {
         guard let ativo = activeKeyboard, ativo.fieldID == fieldID else { return }
+        let antes = ativo.quadro.valor.size
         ativo.quadro.valor = frame
+        // Só o tamanho avisa. Campo que cresce ou encolhe é alguém escrevendo, e o redesenho que o aviso provoca é o que
+        // faz o iOS manter o cursor acima do teclado. Só o lugar muda quando a pessoa rola, e aí o mesmo redesenho puxava a
+        // tela de volta até o cursor, escondendo o que vem abaixo dele.
+        if abs(antes.height - frame.height) >= 0.5 || abs(antes.width - frame.width) >= 0.5 { activeKeyboard = ativo }
+    }
+
+    /// A pessoa escreveu no campo em foco. Avisa mesmo sem ele mudar de tamanho: na altura máxima o campo rola por dentro, e
+    /// sem o aviso o iOS 26 não traz o cursor de volta para quem rolou a tela e voltou a escrever.
+    func campoEmFocoRecebeuTexto(fieldID: String) {
+        guard let ativo = activeKeyboard, ativo.fieldID == fieldID else { return }
+        activeKeyboard = ativo
     }
 
     func registerKeyboardPassThrough(id: String, frame: CGRect) {
