@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -385,6 +386,10 @@ class TelasDaCasaTest {
 
         rule.onNodeWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS_EXPLICACAO).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS).performScrollTo().performClick()
+        // vWyU8iDS (F13): primeiro toque abre confirmação sem publicar ainda.
+        assertEquals(0, c.publicou)
+        rule.onNodeWithText(TextosChamadaCasa.CONFIRMAR_PUBLICACAO_TITULO).assertIsDisplayed()
+        rule.onAllNodesWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS)[1].performClick()
 
         assertEquals(1, c.publicou)
     }

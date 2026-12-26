@@ -81,6 +81,18 @@ object TextosChamadaCasa {
     const val PUBLICAR_PARA_TODOS_EXPLICACAO =
         "As chamadas diretas foram finalizadas sem confirmação. Você pode abrir a vaga para todos os " +
             "profissionais da região."
+    /** vWyU8iDS (F13): confirmação de "Publicar para todos" e saídas da vaga direta sem ninguém (paridade iOS `TextosChamadaDireta.swift:95-109`). */
+    const val CHAMAR_OUTRA_PESSOA = "Chamar outra pessoa"
+    const val CONFIRMAR_PUBLICACAO_TITULO = "Publicar para todos?"
+    const val CONFIRMAR_PUBLICACAO_MENSAGEM = "A vaga vai para todos os profissionais, e as chamadas abertas se encerram."
+    const val QUEM_ACEITOU_SAIU = "Quem aceitou a chamada saiu do turno"
+    const val NINGUEM_CONFIRMADO = "Ninguém confirmado"
+    const val SO_QUEM_FOI_CHAMADO_VE = "Os outros profissionais não veem esta vaga: ela só existe para quem você chama."
+    const val CHAMAR_OUTRA_EXPLICACAO = "Escolha alguém da sua equipe de confiança. A chamada vai com o horário e o valor desta vaga."
+    const val CHAMAR_OUTRA_VAZIO_TITULO = "Ninguém da equipe de confiança para esta vaga"
+    const val CHAMAR_OUTRA_VAZIO_MENSAGEM = "Para outros profissionais verem a vaga, use Publicar para todos."
+    const val CHAMAR_OUTRA_ERRO = "Não foi possível carregar a equipe de confiança. Tente novamente."
+    fun confirmarChamada(nome: String) = "Chamar $nome para esta vaga?"
     const val VAGA_PUBLICADA_SUCESSO = "Vaga aberta para todos os profissionais da região."
     const val VAGA_ENCERRADA_AO_PUBLICAR = "Esta vaga já foi encerrada e não pode mais ser aberta para todos."
     const val SEM_ENDERECO_OU_RESPONSAVEL =

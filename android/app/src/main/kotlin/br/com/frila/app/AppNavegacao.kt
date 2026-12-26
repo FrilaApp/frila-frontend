@@ -2094,7 +2094,7 @@ fun AppNavegacao(
                             { vagaId ->
                                 val parou = (viewModel.estado.value.lista as? ListaMinhasVagas.Sucesso)?.itens
                                     ?.any { it.id == vagaId && it.buscaEncerrada } == true
-                                navController.navigate(RotasChamadaCasa.acompanhar(vagaId, parou))
+                                navController.navigate(RotasChamadaCasa.acompanhar(vagaId, parou, estabelecimentoId))
                             }
                         } else {
                             null
