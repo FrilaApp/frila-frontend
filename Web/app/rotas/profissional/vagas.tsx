@@ -4,7 +4,6 @@ import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { formatarDistanciaDaVaga, formatarPeriodo, formatarValor } from "../../servidor/profissional/formato";
 import { filtrosDaUrl, listarVagasAbertas, VAGAS_POR_PAGINA } from "../../servidor/profissional/vagas";
-import { lerVagasEncerradas } from "../../servidor/profissional/vagas-encerradas";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/vagas";
 
@@ -20,13 +19,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const filtros = filtrosDaUrl(new URL(request.url));
   const leitura = await listarVagasAbertas(apiDoUsuario(sessao), filtros);
-  const retiradas = lerVagasEncerradas(request);
   // Só o que a tela mostra, já formatado no servidor.
   const vagas =
     leitura.estado === "ok"
-      ? leitura.vagas
-          .filter((vaga) => !retiradas.has(vaga.id.toLowerCase()))
-          .map((vaga) => ({
+      ? leitura.vagas.map((vaga) => ({
           id: vaga.id,
           funcao: vaga.funcao.nome,
           casa: vaga.estabelecimento.nome,

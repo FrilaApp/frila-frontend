@@ -5,6 +5,7 @@ import { contextoDaSessao } from "../app/contexto";
 import { action as candidatarNaVaga } from "../app/rotas/profissional/vaga";
 import { loader as carregarVagas } from "../app/rotas/profissional/vagas";
 import type { VagaNaLista } from "../app/servidor/profissional/vagas";
+import { textos } from "../app/textos/pt-BR";
 
 const api = { GET: vi.fn(), POST: vi.fn() };
 vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
@@ -36,84 +37,49 @@ function criarContexto() {
   return context;
 }
 
-function extrairHeaderCookie(setCookie: string | null): string {
-  expect(setCookie).toBeTruthy();
-  return (setCookie ?? "").split(";")[0] ?? "";
+const lista = (...ids: string[]) => ({ data: ids.map(vagaNaLista), response: new Response(null, { status: 200 }) });
+
+async function candidatarERecusar(codigo: string) {
+  api.POST.mockResolvedValueOnce({ error: { code: codigo, message: codigo }, response: new Response(null, { status: 409 }) });
+  const resposta = (await candidatarNaVaga({
+    context: criarContexto(),
+    params: { vagaId: VAGA_ENCERRADA },
+    request: new Request(`https://frilabr.com/app/vagas/${VAGA_ENCERRADA}`, { method: "POST", body: new FormData() }),
+  } as never)) as { data?: { resultado: string }; init?: ResponseInit; resultado?: string };
+  return { resultado: resposta.data?.resultado ?? resposta.resultado, cabecalhos: new Headers(resposta.init?.headers) };
 }
 
-describe("OiL8roRZ: tirar da lista a vaga recusada como vaga_encerrada", () => {
+/** A volta para a lista, levando o que a resposta da recusa tiver mandado o navegador guardar. */
+function voltarParaALista(cabecalhos: Headers) {
+  const guardado = cabecalhos.getSetCookie().map((linha) => linha.split(";")[0]).join("; ");
+  return carregarVagas({
+    context: criarContexto(),
+    params: {},
+    request: new Request("https://frilabr.com/app/vagas", { headers: guardado ? { Cookie: guardado } : {} }),
+  } as never);
+}
+
+describe("vaga recusada como vaga_encerrada: quem decide a lista é o servidor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.useRealTimers();
   });
 
-  it("409 vaga_encerrada grava cookie curto e a lista de vagas esconde a vaga mesmo se vagas_abertas ainda a devolver", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-25T15:00:00Z"));
+  it("a tela diz que a vaga encerrou, e a volta lê a lista de novo no servidor, que já não a traz", async () => {
+    const recusa = await candidatarERecusar("vaga_encerrada");
+    expect(recusa.resultado).toBe("encerrada");
+    expect(textos.profissional.vaga.resultado.encerrada).toBe("Esta vaga não recebe mais candidaturas.");
 
-    api.POST.mockResolvedValueOnce({
-      error: { code: "vaga_encerrada", message: "vaga_encerrada" },
-      response: new Response(null, { status: 409 }),
-    });
-
-    const pedidoAcao = new Request(`https://frilabr.com/app/vagas/${VAGA_ENCERRADA}`, {
-      method: "POST",
-      body: new FormData(),
-    });
-    const respostaAcao = (await candidatarNaVaga({
-      context: criarContexto(),
-      params: { vagaId: VAGA_ENCERRADA },
-      request: pedidoAcao,
-    } as never)) as { data?: { resultado: string }; init?: ResponseInit; resultado?: string };
-
-    const resultado = respostaAcao.data?.resultado ?? respostaAcao.resultado;
-    expect(resultado).toBe("encerrada");
-    const setCookie = new Headers(respostaAcao.init?.headers).get("Set-Cookie");
-    expect(setCookie).toContain("Max-Age=120");
-    expect(setCookie).toContain("HttpOnly");
-    expect(setCookie).toContain("Secure");
-
-    const cookieHeader = extrairHeaderCookie(setCookie);
-
-    // 1 minuto depois: vagas_abertas ainda devolve a vaga, mas o loader a filtra.
-    vi.advanceTimersByTime(60_000);
-    api.GET.mockResolvedValueOnce({
-      data: [vagaNaLista(VAGA_ENCERRADA), vagaNaLista(VAGA_ABERTA)],
-      response: new Response(null, { status: 200 }),
-    });
-    const listaDentroDoPrazo = await carregarVagas({
-      context: criarContexto(),
-      params: {},
-      request: new Request("https://frilabr.com/app/vagas", { headers: { Cookie: cookieHeader } }),
-    } as never);
-    expect(listaDentroDoPrazo.vagas.map((v) => v.id)).toEqual([VAGA_ABERTA]);
-
-    // Passados 2 minutos: volta a valer o que o servidor responder.
-    vi.advanceTimersByTime(61_000);
-    api.GET.mockResolvedValueOnce({
-      data: [vagaNaLista(VAGA_ENCERRADA), vagaNaLista(VAGA_ABERTA)],
-      response: new Response(null, { status: 200 }),
-    });
-    const listaAposPrazo = await carregarVagas({
-      context: criarContexto(),
-      params: {},
-      request: new Request("https://frilabr.com/app/vagas", { headers: { Cookie: cookieHeader } }),
-    } as never);
-    expect(listaAposPrazo.vagas.map((v) => v.id)).toEqual([VAGA_ENCERRADA, VAGA_ABERTA]);
+    api.GET.mockResolvedValueOnce(lista(VAGA_ABERTA));
+    const volta = await voltarParaALista(recusa.cabecalhos);
+    expect(api.GET).toHaveBeenCalledWith("/rpc/vagas_abertas", expect.anything());
+    expect(volta.vagas.map((v) => v.id)).toEqual([VAGA_ABERTA]);
   });
 
-  it("outras recusas (ex.: preenchida) não gravam cookie de vaga encerrada", async () => {
-    api.POST.mockResolvedValueOnce({
-      error: { code: "posicao_ja_preenchida", message: "posicao_ja_preenchida" },
-      response: new Response(null, { status: 409 }),
-    });
-    const resposta = (await candidatarNaVaga({
-      context: criarContexto(),
-      params: { vagaId: VAGA_ENCERRADA },
-      request: new Request(`https://frilabr.com/app/vagas/${VAGA_ENCERRADA}`, { method: "POST", body: new FormData() }),
-    } as never)) as { data?: { resultado: string }; init?: ResponseInit; resultado?: string };
+  it("a vaga reaberta aparece na hora, sem espera", async () => {
+    const recusa = await candidatarERecusar("vaga_encerrada");
 
-    expect(resposta.data?.resultado ?? resposta.resultado).toBe("preenchida");
-    expect(new Headers(resposta.init?.headers).get("Set-Cookie")).toBeNull();
+    api.GET.mockResolvedValueOnce(lista(VAGA_ENCERRADA, VAGA_ABERTA));
+    const volta = await voltarParaALista(recusa.cabecalhos);
+    expect(volta.vagas.map((v) => v.id)).toEqual([VAGA_ENCERRADA, VAGA_ABERTA]);
   });
 });
