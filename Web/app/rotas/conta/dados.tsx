@@ -37,10 +37,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const exportar = parametros.get("exportar");
   const servicesId = appleServicesId();
   // Pedido em aberto ao chegar aqui (botão Voltar, tela de erro da Apple, outra aba): ele morre agora. O aviso vai no
-  // endereço, e só para quem fez o pedido.
+  // endereço, e só para quem fez o pedido. A volta pode estar em andamento, por isso não afirma que a conta continua.
   if (servicesId && temPedidoDaExclusao(request)) {
     const daSessao = (await stateDoPedido(request, sessao)) !== null;
-    throw redirect(daSessao ? "/conta?apple=falhou#excluir" : "/conta", { headers: apagarPedidoDaExclusao(request, new Headers()) });
+    throw redirect(daSessao ? "/conta?apple=nao_confirmada#excluir" : "/conta", { headers: apagarPedidoDaExclusao(request, new Headers()) });
   }
   const apple = servicesId ? parametros.get("apple") : null;
   return {
