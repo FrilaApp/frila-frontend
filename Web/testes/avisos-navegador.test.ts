@@ -7,7 +7,7 @@ import { createMemoryRouter, Outlet, RouterContextProvider, RouterProvider, useL
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao, contextoDoAuth } from "../app/contexto";
-import { limpar, limparAoSair } from "../app/pwa/assinatura";
+import { ligar, limpar, limparAoSair } from "../app/pwa/assinatura";
 import App from "../app/root";
 import Avisos, { loader as carregarAvisos } from "../app/rotas/avisos";
 import { action as registrar, loader as consultar } from "../app/rotas/avisos-registro";
@@ -33,6 +33,10 @@ const mundo = vi.hoisted(() => ({
   demoraDoToken: Promise.resolve() as Promise<void>,
   tokensPedidos: 0,
   semRede: false,
+  /** O navegador não deixa ler a assinatura. */
+  semLeitura: false,
+  /** O que a web mandou à rota de registro. */
+  envios: [] as string[],
   avisos: [] as { aberto: boolean; close: () => void }[],
   pote: new Map<string, string>(),
 }));
@@ -123,6 +127,7 @@ async function buscar(endereco: string, envio?: RequestInit) {
 const contado = async (endereco: string, envio?: RequestInit) => {
   emCurso++;
   try {
+    if (envio) mundo.envios.push((envio.body as URLSearchParams).get("intencao") ?? "");
     if (mundo.semRede) throw new TypeError("Failed to fetch");
     return await buscar(endereco, envio);
   } finally {
@@ -155,7 +160,8 @@ let documento: No;
 const montadas: (() => void)[] = [];
 
 beforeEach(() => {
-  Object.assign(mundo, { conta: "conta-a", authForaDoAr: false, registro: "ok", remocaoFalha: false, assinatura: null, recusaCancelar: false, rodada: 0, demoraDoToken: Promise.resolve(), tokensPedidos: 0, semRede: false });
+  Object.assign(mundo, { conta: "conta-a", authForaDoAr: false, registro: "ok", remocaoFalha: false, assinatura: null, recusaCancelar: false, rodada: 0, demoraDoToken: Promise.resolve(), tokensPedidos: 0, semRede: false, semLeitura: false });
+  mundo.envios.length = 0;
   mundo.donos.clear();
   mundo.pote.clear();
   mundo.pedidos.length = 0;
@@ -163,7 +169,12 @@ beforeEach(() => {
   ({ janela, documento } = criarJanela("https://frilabr.com/app/avisos", vi.fn()));
   const Notification = { permission: "granted", requestPermission: async () => "granted" };
   const registro = {
-    pushManager: { getSubscription: async () => mundo.assinatura },
+    pushManager: {
+      getSubscription: async () => {
+        if (mundo.semLeitura) throw new Error("sem leitura");
+        return mundo.assinatura;
+      },
+    },
     getNotifications: async () => mundo.avisos.filter((a) => a.aberto),
   };
   Object.assign(janela, { PushManager: {}, Notification, matchMedia: () => ({ matches: false }) });
@@ -507,6 +518,7 @@ describe("o pedido leva a conta que a tela mostrava", () => {
       await ate(() => mundo.tokensPedidos > antes);
       mundo.conta = "conta-b";
       mundo.pedidos.length = 0;
+      mundo.envios.length = 0;
       soltar();
       await assentar();
     };
@@ -525,6 +537,8 @@ describe("o pedido leva a conta que a tela mostrava", () => {
     const entraB = tokenDemorado();
     await tela.tocar(t.ligar);
     await entraB();
+    // A aba confere antes de enviar: o token da conta antiga nem sai do navegador.
+    expect(mundo.envios).not.toContain("registrar");
     expect(mundo.pedidos).toEqual([]);
     expect(aparelhosNoPote()).toEqual([]);
     nadaParaB(tela);
@@ -537,6 +551,13 @@ describe("o pedido leva a conta que a tela mostrava", () => {
     const tela = await aba();
     await entraB();
     nadaParaB(tela);
+  });
+
+  it("sem a tela para reler, o que a aba de A criou não fica para B", async () => {
+    mundo.conta = "conta-b";
+    expect(await ligar({ apiKey: "a", projectId: "b", messagingSenderId: "c", appId: "d" }, await marcaDaConta("conta-a"))).toBe("outra_conta");
+    expect(mundo.assinatura).toBeNull();
+    expect(mundo.pedidos).toEqual([]);
   });
 
   it("o Worker recusa o pedido com a marca de outra conta, sem registrar nem gravar cookie", async () => {
@@ -576,6 +597,24 @@ describe("a confirmação vale só para aquela assinatura", () => {
     expect(tela.texto()).toContain(t.ligados);
   });
 
+  it("sem conseguir ler a assinatura, não continua afirmando ligados", async () => {
+    const tela = await ligada();
+    mundo.semLeitura = true;
+    await tela.tocar(t.desligar);
+    await assentar();
+    mundo.semLeitura = false;
+    expect(tela.texto()).toContain(t.falhouDesligar);
+    mundo.semLeitura = true;
+    await focar();
+    await assentar();
+    expect(tela.texto()).toContain(t.duvida);
+    expect(tela.texto()).not.toContain(t.ligados);
+    // Ao abrir a tela sem leitura, também é dúvida, e não "Conferindo" para sempre.
+    const nova = await aba();
+    await ate(() => nova.texto().includes(t.duvida));
+    mundo.semLeitura = false;
+  });
+
   it("sem rede e com outra assinatura, que esta aba não confirmou, é dúvida", async () => {
     const tela = await ligada();
     mundo.semRede = true;
@@ -606,7 +645,11 @@ describe("limites", () => {
     await ligada();
     await fecharAbas();
     const doRegistro = mundo.assinatura ? tokenDaVez() : "";
+    // Os plantados vêm antes no cabeçalho, como os de um caminho mais longo.
+    const verdadeiros = [...mundo.pote];
+    mundo.pote.clear();
     for (let i = 0; i < 30; i++) mundo.pote.set(`frila_aparelho_plantado${i}`, `marca.token-sintetico-plantado-numero-${i}`);
+    for (const [nome, valor] of verdadeiros) mundo.pote.set(nome, valor);
     mundo.pedidos.length = 0;
     expect(await sairDeVerdade(false)).toBe("/entrar");
     expect(mundo.pedidos.length).toBeLessThanOrEqual(5);

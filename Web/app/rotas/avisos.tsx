@@ -94,7 +94,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       const esta = vez.current;
       void conferir(config, "conferir", marca).then((resposta) => {
         if (esta === vez.current) mostrar(resposta);
-      }, () => {});
+      }, () => { if (esta === vez.current) mostrar(null); });
     };
     const canal = new BroadcastChannel(CANAL_DOS_AVISOS);
     canal.onmessage = reler;
