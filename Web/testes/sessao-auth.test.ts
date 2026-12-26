@@ -118,7 +118,7 @@ describe("sair só conclui com a sessão encerrada no Auth", () => {
   it("Auth fora do ar: não diz que saiu, não apaga os cookies e volta com o aviso", async () => {
     auth.fora = true;
     const saida = await sairCom(cookiesDaSessao(sessaoDe("A"), true).map((c) => c.split(";")[0]).join("; "));
-    expect(saida.headers.get("Location")).toMatch(/\/app\?sair=falhou$/);
+    expect(saida.headers.get("Location")).toMatch(/\/app\/\?sair=falhou$/);
     expect(saida.headers.getSetCookie()).toEqual([]);
     expect(auth.encerradas.has("A")).toBe(false);
   });
@@ -126,7 +126,7 @@ describe("sair só conclui com a sessão encerrada no Auth", () => {
   it("o logout falha com o Auth de pé na conferência: também não conclui", async () => {
     auth.encerrar.mockImplementationOnce(async () => ({ ok: false }));
     const saida = await sairCom(cookiesDaSessao(sessaoDe("A"), true).map((c) => c.split(";")[0]).join("; "));
-    expect(saida.headers.get("Location")).toMatch(/\/app\?sair=falhou$/);
+    expect(saida.headers.get("Location")).toMatch(/\/app\/\?sair=falhou$/);
     expect(saida.headers.getSetCookie()).toEqual([]);
   });
 

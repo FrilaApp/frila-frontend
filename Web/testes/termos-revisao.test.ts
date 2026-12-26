@@ -82,13 +82,13 @@ describe("revisão do #836: novo aceite grava a versão que a pessoa viu", () =>
   it("aceite enviado da versão antiga: não grava e volta ao início com os termos atuais", async () => {
     const resposta = await redirecionamento(aceitar(argumentos({ termos_versao: VERSAO_ANTIGA }, "/app/aceitar-termos")));
     expect(api.POST).not.toHaveBeenCalled();
-    expect(resposta.headers.get("Location")).toMatch(/\/app\?termos=mudou$/);
+    expect(resposta.headers.get("Location")).toMatch(/\/app\/\?termos=mudou$/);
   });
 
   it("aceite sem a versão: não grava", async () => {
     const resposta = await redirecionamento(aceitar(argumentos({}, "/app/aceitar-termos")));
     expect(api.POST).not.toHaveBeenCalled();
-    expect(resposta.headers.get("Location")).toMatch(/\/app\?termos=mudou$/);
+    expect(resposta.headers.get("Location")).toMatch(/\/app\/\?termos=mudou$/);
   });
 
   it("aceite na versão atual: grava essa versão", async () => {
