@@ -8,6 +8,7 @@ import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.core.rede.VagaDto
+import br.com.frila.feature.vagas.candidaturas.TextosCandidaturas
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -43,6 +44,12 @@ class DetalheVagaViewModel(
      * legado em testes sem `ServicoTurnos`.
      */
     private val buscarTurnoConfirmado: (suspend (vagaId: String) -> String?)? = null,
+    /**
+     * x74fh4Pv: consulta `minhas_candidaturas(estado = "pendente")` pelo id da candidatura pendente da conta nesta vaga
+     * de seleção ao reabrir o detalhe (paridade com `CandidaturaViewModel.conferirCandidatura` do iOS). `null` mantém
+     * comportamento legado em testes.
+     */
+    private val buscarCandidaturaPendente: (suspend (vagaId: String) -> String?)? = null,
     private val prazoEsperaTurnoMs: Long = PRAZO_ESPERA_TURNO_MS,
 ) : ViewModel() {
 
@@ -59,6 +66,9 @@ class DetalheVagaViewModel(
 
     private var leitura: Job? = null
     private var leituraTurno: Job? = null
+    private var leituraCandidaturaPendente: Job? = null
+    private var candidaturaPendenteFalhou = false
+    private var retirouNestaTela = false
     private var ultimaLeituraTurnoPedida = 0
     private var ultimaLeituraTurnoAplicada = 0
 
@@ -66,15 +76,24 @@ class DetalheVagaViewModel(
         registrarEvento(EventoDeTelemetria.VAGA_DETALHE_ABERTO, vaga.id, null)
         if (detalhe == null) leitura = completarComODetalhe(vaga.id)
         if (buscarTurnoConfirmado != null) leituraTurno = conferirTurno(vaga.id)
+        if (buscarCandidaturaPendente != null && vaga.modo == MODO_SELECAO) {
+            leituraCandidaturaPendente = conferirCandidaturaPendente(vaga.id)
+        }
     }
 
     /**
-     * A internet voltou: relê `detalhe_vaga` se ainda não chegou e `meus_turnos` se ficou em `NAO_SEI`.
-     * Estados terminais (`SIM`, `NAO`, candidatura enviada/confirmada ou indisponível) ou envio em curso nunca disparam releitura.
+     * A internet voltou: relê `detalhe_vaga` se ainda não chegou, `meus_turnos` se ficou em `NAO_SEI` e
+     * `minhas_candidaturas` se a leitura inicial falhou numa vaga de seleção.
+     * Estados terminais (`SIM`, candidatura enviada/confirmada ou indisponível) ou envio em curso nunca disparam releitura.
      */
     fun relerSeFaltou() {
         val atual = _estado.value
-        if (atual.ehTerminal() || atual.statusCandidatura == StatusCandidatura.ENVIANDO) return
+        if (atual.statusCandidatura == StatusCandidatura.ENVIANDO || atual.temCandidatura() || atual.situacaoTurno == SituacaoTurnoDaVaga.SIM) return
+        if (candidaturaPendenteFalhou && buscarCandidaturaPendente != null && atual.vaga.modo == MODO_SELECAO && !atual.indisponivel) {
+            leituraCandidaturaPendente?.cancel()
+            leituraCandidaturaPendente = conferirCandidaturaPendente(atual.vaga.id)
+        }
+        if (atual.ehTerminal()) return
         if (atual.detalhe == null && !atual.detalheIndisponivel) {
             leitura?.cancel()
             leitura = completarComODetalhe(atual.vaga.id)
@@ -99,6 +118,36 @@ class DetalheVagaViewModel(
             aplicarResultadoDoTurno(numero, situacao, turnoId)
         }
     }
+
+    /**
+     * x74fh4Pv: só a vaga de seleção tem candidatura pendente. Se a leitura falhar, o botão segue utilizável
+     * (contrato 0.2.24: reenviar `candidatar` devolve a mesma candidatura pendente, sem duplicar).
+     * Turno confirmado (`SIM`) ou ação já disparada nesta tela têm precedência.
+     */
+    private fun conferirCandidaturaPendente(vagaId: String): Job =
+        escopoDeTrabalho.launch {
+            val consultar = buscarCandidaturaPendente ?: return@launch
+            val candidaturaId = try {
+                candidaturaPendenteFalhou = false
+                consultar(vagaId)?.takeIf { it.isNotBlank() }
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (_: Exception) {
+                candidaturaPendenteFalhou = true
+                null
+            } ?: return@launch
+            _estado.update { atual ->
+                if (retirouNestaTela || atual.situacaoTurno == SituacaoTurnoDaVaga.SIM || atual.statusCandidatura != StatusCandidatura.NENHUMA) {
+                    atual
+                } else {
+                    atual.copy(
+                        statusCandidatura = StatusCandidatura.PENDENTE,
+                        candidaturaPendenteId = candidaturaId,
+                        indisponivel = false,
+                    )
+                }
+            }
+        }
 
     private suspend fun consultarTurnoAtual(vagaId: String): Pair<SituacaoTurnoDaVaga, String?> {
         val consultar = buscarTurnoConfirmado ?: return SituacaoTurnoDaVaga.NAO to null
@@ -183,6 +232,7 @@ class DetalheVagaViewModel(
         var iniciou = false
         _estado.update {
             iniciou = it.statusCandidatura != StatusCandidatura.ENVIANDO &&
+                it.statusCandidatura != StatusCandidatura.PENDENTE &&
                 it.situacaoTurno != SituacaoTurnoDaVaga.SIM &&
                 !it.detalheIndisponivel
             if (!iniciou) {
@@ -234,6 +284,7 @@ class DetalheVagaViewModel(
                 _estado.update {
                     it.copy(
                         statusCandidatura = if (confirmada) StatusCandidatura.CONFIRMADA else StatusCandidatura.PENDENTE,
+                        candidaturaPendenteId = if (confirmada) null else resultado.candidaturaId,
                         // Quem acabou de conseguir (ou pedir) o turno não vê "não está mais disponível", nem se a leitura chegou antes.
                         indisponivel = false,
                         mensagem = if (confirmada) {
@@ -315,6 +366,50 @@ class DetalheVagaViewModel(
     }
 
     /**
+     * x74fh4Pv (F4): retira a candidatura pendente desta vaga direto no detalhe (paridade com `CandidaturaViewModel.candidaturaRetirada`
+     * do iOS). Volta a oferecer "Candidatar-se" em caso de sucesso; sem rede ou recusa mantém o estado pendente com a mensagem.
+     */
+    fun retirarCandidatura(): Job {
+        var candidaturaId: String? = null
+        _estado.update { atual ->
+            val id = atual.candidaturaPendenteId?.takeIf { it.isNotBlank() }
+            if (atual.statusCandidatura == StatusCandidatura.PENDENTE && !atual.retirandoCandidatura && id != null) {
+                candidaturaId = id
+                atual.copy(retirandoCandidatura = true, mensagem = null)
+            } else {
+                atual
+            }
+        }
+        val id = candidaturaId ?: return escopoDeTrabalho.launch { }
+        return escopoDeTrabalho.launch {
+            try {
+                servicoVagas.retirarCandidatura(id)
+                retirouNestaTela = true
+                _estado.update {
+                    it.copy(
+                        statusCandidatura = StatusCandidatura.NENHUMA,
+                        candidaturaPendenteId = null,
+                        retirandoCandidatura = false,
+                        mensagem = TextosCandidaturas.RETIRADA_MENSAGEM,
+                    )
+                }
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: ErroDaApi) {
+                val mensagem = when (erro.codigo) {
+                    CodigoErroAPI.SEM_REDE -> TextosCandidaturas.RETIRADA_SEM_CONEXAO
+                    CodigoErroAPI.NAO_ENCONTRADO -> TextosCandidaturas.RETIRADA_NAO_ENCONTRADA
+                    CodigoErroAPI.CANDIDATURA_INDISPONIVEL -> TextosCandidaturas.JA_RESPONDIDA
+                    else -> TextosCandidaturas.RETIRADA_FALHA
+                }
+                _estado.update { it.copy(retirandoCandidatura = false, mensagem = mensagem) }
+            } catch (_: Exception) {
+                _estado.update { it.copy(retirandoCandidatura = false, mensagem = TextosCandidaturas.RETIRADA_FALHA) }
+            }
+        }
+    }
+
+    /**
      * Os 6 eventos de navegação do detalhe disparam uma única vez por resultado de candidatura.
      * Cada consumo lê e limpa o evento de forma atômica no `_estado`, preservando status e mensagem
      * (em especial `statusCandidatura == StatusCandidatura.CONFIRMADA`, que mantém o botão desabilitado).
@@ -373,6 +468,7 @@ class DetalheVagaViewModel(
     }
 
     private companion object {
+        const val MODO_SELECAO = "selecao"
         const val PRAZO_ESPERA_TURNO_MS = 3_000L
         const val MENSAGEM_SUSPENSAO =
             "Enquanto a suspensão durar, você não pode se candidatar a vagas. " +

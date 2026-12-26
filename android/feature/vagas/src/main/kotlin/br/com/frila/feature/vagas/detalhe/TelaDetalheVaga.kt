@@ -30,8 +30,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import br.com.frila.core.designsystem.componentes.BotaoSecundario
+import br.com.frila.feature.vagas.candidaturas.TextosCandidaturas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -169,6 +173,31 @@ fun TelaDetalheVaga(
         if (estado.ehFuncaoIncompativel && viewModel.consumirNavegacaoParaFuncaoIncompativel()) {
             aoNavegarParaFuncaoIncompativel?.invoke(estado.vaga)
         }
+    }
+
+    var confirmandoRetirada by rememberSaveable { mutableStateOf(false) }
+
+    if (confirmandoRetirada) {
+        AlertDialog(
+            onDismissRequest = { confirmandoRetirada = false },
+            title = { Text(TextosCandidaturas.PERGUNTA_DA_RETIRADA) },
+            text = { Text(TextosCandidaturas.AVISO_DA_RETIRADA) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmandoRetirada = false
+                        viewModel.retirarCandidatura()
+                    },
+                ) {
+                    Text(TextosCandidaturas.CONFIRMAR_RETIRADA)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmandoRetirada = false }) {
+                    Text(TextosCandidaturas.CANCELAR)
+                }
+            },
+        )
     }
 
     if (dialogoPermissaoVisivel) {
@@ -329,6 +358,14 @@ fun TelaDetalheVaga(
                         color = FrilaTema.cores.tintaSuave,
                         modifier = Modifier.testTag("nota-do-modo"),
                     )
+                    if (candidaturaEnviada && estado.candidaturaPendenteId != null) {
+                        BotaoSecundario(
+                            texto = if (estado.retirandoCandidatura) TextosCandidaturas.RETIRANDO else TextosCandidaturas.RETIRAR,
+                            aoClicar = { confirmandoRetirada = true },
+                            habilitado = !estado.retirandoCandidatura,
+                            modifier = Modifier.fillMaxWidth().testTag("retirar-candidatura-detalhe"),
+                        )
+                    }
                 }
             }
 
