@@ -11,6 +11,15 @@ enum class StatusMeusTurnos { CARREGANDO, SUCESSO, VAZIO, ERRO }
 /** Aba selecionada: Agendados (`confirmada`) ou Histórico (`cumprida`/`cancelada`). */
 enum class AbaDeTurnos { AGENDADOS, HISTORICO }
 
+/**
+ * Cancelamento do turno do profissional (`CancelamentoDoTurnoDto`, paridade com `MeuTurnoViewModel.swift:114-123`).
+ * O contrato não entrega ao profissional o motivo livre escrito pela outra parte; exibe-se apenas quem cancelou e se contou falta.
+ */
+data class CancelamentoDoTurno(
+    val causa: String,
+    val falta: Boolean,
+)
+
 /** Item de turno já formatado para o cartão da lista. */
 data class ItemTurno(
     val turnoId: String,
@@ -48,6 +57,8 @@ data class ItemTurno(
     val quemRecebe: String? = null,
     /** As observações da casa para a vaga (`Vaga.observacoes`, lidas do mesmo `detalhe_vaga`); `null` até a leitura, ou sem elas. */
     val observacoes: String? = null,
+    /** 0KN99zCH (F8): quem cancelou e se contou falta quando `estado == "cancelada"`; `null` nos demais estados. */
+    val cancelamento: CancelamentoDoTurno? = null,
 ) {
     /**
      * O que o cartão do turno agendado mostra depois de "Quem recebe:": o responsável do local ou, sem ele (ainda não lido, 404, em branco),
@@ -60,8 +71,35 @@ data class ItemTurno(
     val observacoesNaTela: String?
         get() = if (estado == ESTADO_AGENDADO) observacoes?.trim()?.takeIf { it.isNotEmpty() } else null
 
+    /** Quem cancelou o turno (paridade iOS `TextosDoProfissional.Turnos.causaDoCancelamento`). */
+    val causaDoCancelamentoNaTela: String?
+        get() = if (estado == ESTADO_CANCELADO) {
+            cancelamento?.causa?.let { causa ->
+                when (causa) {
+                    "profissional" -> "Você cancelou este turno."
+                    "estabelecimento" -> "O estabelecimento cancelou este turno."
+                    "reabertura_por_atraso" -> "O estabelecimento cancelou a sua participação neste turno por atraso. Isso conta como falta."
+                    "no_show_sem_checkin" -> "O turno terminou sem check-in."
+                    else -> "Cancelamento registrado."
+                }
+            }
+        } else {
+            null
+        }
+
+    /** Se o cancelamento contou como falta (paridade iOS `MeuTurnoViewModel.faltaNoCancelamento`: `reabertura_por_atraso` já diz na causa). */
+    val faltaNoCancelamentoNaTela: String?
+        get() = if (estado == ESTADO_CANCELADO) {
+            cancelamento?.takeUnless { it.causa == "reabertura_por_atraso" }?.let {
+                if (it.falta) "Este cancelamento contou como falta." else "Este cancelamento não contou como falta."
+            }
+        } else {
+            null
+        }
+
     private companion object {
         const val ESTADO_AGENDADO = "confirmada"
+        const val ESTADO_CANCELADO = "cancelada"
     }
 }
 

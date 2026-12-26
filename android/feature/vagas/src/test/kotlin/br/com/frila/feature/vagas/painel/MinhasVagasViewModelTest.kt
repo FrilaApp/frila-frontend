@@ -612,4 +612,24 @@ class MinhasVagasViewModelTest {
         assertEquals(pedidosAntes, rede.pedidos.size, "em Erro não chama o servidor")
         assertEquals(noErro, vm.estado.value, "em Erro o estado fica como estava")
     }
+
+    @Test
+    fun `vaga com posicao cancelada que teve turno entra em turnos para a casa abrir o turno cancelado (0KN99zCH)`() = kotlinx.coroutines.runBlocking {
+        val vagaComCancelada = """
+            {"vaga":{"id":"v-canc","funcao":"garçom","local":"SQN 108","regiao_administrativa":"Asa Norte",
+                     "inicio_em":"2026-11-12T21:00:00Z","fim_em":"2026-11-13T03:00:00Z","valor_centavos":16000},
+             "modo":"urgencia","estado":"cancelada","oculta":false,"alerta_vaga_vazia":false,"candidatos_pendentes":0,
+             "posicoes":[
+               {"id":"pos-cancelada-com-turno","estado":"cancelada","turno_id":"t-canc-1",
+                "profissional":{"id":"prof-1","tipo":"profissional","nome":"Ana Silva"},"em_atraso":false},
+               {"id":"pos-cancelada-sem-turno","estado":"cancelada","turno_id":null,"em_atraso":false}
+             ]}
+        """.trimIndent()
+        val vm = viewModelCom(Rede { respond(painel(vagaComCancelada), HttpStatusCode.OK, json) })
+
+        vm.carregar().join()
+
+        val item = vm.itens().single { it.id == "v-canc" }
+        assertEquals(listOf(TurnoDoItem(posicaoId = "pos-cancelada-com-turno", nomeProfissional = "Ana Silva")), item.turnos)
+    }
 }

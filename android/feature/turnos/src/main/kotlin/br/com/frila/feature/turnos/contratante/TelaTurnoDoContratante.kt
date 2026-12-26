@@ -479,7 +479,15 @@ private fun Chegada(estado: EstadoTurnoDoContratante, cartaoDoCodigo: (@Composab
     val contexto = estado.contexto
     val nome = contexto.profissional?.nome ?: ""
     if (estado.presenca == PresencaDoTurno.CANCELADA) return Cancelamento(estado)
-    if (estado.presenca == PresencaDoTurno.VERIFICADA || estado.presenca == PresencaDoTurno.NAO_VERIFICADA) return
+    if (estado.presenca == PresencaDoTurno.NAO_VERIFICADA) return
+    if (estado.presenca == PresencaDoTurno.VERIFICADA) {
+        val checkinEm = contexto.checkinEm ?: return
+        Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+            RotuloDeGrupo(TextosTurnoDoContratante.CHEGADA)
+            CorpoDaChegada(TextosTurnoDoContratante.detalheDoCheckin(hora(checkinEm), contexto.checkinTipo))
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         RotuloDeGrupo(TextosTurnoDoContratante.CHEGADA)
         when (estado.presenca) {

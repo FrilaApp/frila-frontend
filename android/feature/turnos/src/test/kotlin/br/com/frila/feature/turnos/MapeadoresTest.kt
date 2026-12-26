@@ -312,4 +312,35 @@ class MapeadoresTest {
         assertNull(item.fim)
         assertEquals("20/11 18:00", item.dataHorarioFormatado)
     }
+
+    // ---- 0KN99zCH (F8): cancelamento do turno do profissional (quem cancelou e se contou falta) ----
+
+    @Test
+    fun `turno cancelado mapeia quem cancelou e se contou falta sem repetir em reabertura_por_atraso`() {
+        val base = criarTurnoDto(estado = "cancelada")
+
+        val peloProfissional = base.copy(
+            cancelamento = br.com.frila.core.rede.CancelamentoDoTurnoDto("profissional", falta = true, canceladaEm = "2026-11-01T18:00:00Z"),
+        ).paraItem()
+        assertEquals("Você cancelou este turno.", peloProfissional.causaDoCancelamentoNaTela)
+        assertEquals("Este cancelamento contou como falta.", peloProfissional.faltaNoCancelamentoNaTela)
+
+        val pelaCasa = base.copy(
+            cancelamento = br.com.frila.core.rede.CancelamentoDoTurnoDto("estabelecimento", falta = false, canceladaEm = "2026-11-01T18:00:00Z"),
+        ).paraItem()
+        assertEquals("O estabelecimento cancelou este turno.", pelaCasa.causaDoCancelamentoNaTela)
+        assertEquals("Este cancelamento não contou como falta.", pelaCasa.faltaNoCancelamentoNaTela)
+
+        val porAtraso = base.copy(
+            cancelamento = br.com.frila.core.rede.CancelamentoDoTurnoDto("reabertura_por_atraso", falta = true, canceladaEm = "2026-11-01T21:20:00Z"),
+        ).paraItem()
+        assertEquals("O estabelecimento cancelou a sua participação neste turno por atraso. Isso conta como falta.", porAtraso.causaDoCancelamentoNaTela)
+        assertNull(porAtraso.faltaNoCancelamentoNaTela)
+
+        val semCheckin = base.copy(
+            cancelamento = br.com.frila.core.rede.CancelamentoDoTurnoDto("no_show_sem_checkin", falta = true, canceladaEm = "2026-11-02T03:00:00Z"),
+        ).paraItem()
+        assertEquals("O turno terminou sem check-in.", semCheckin.causaDoCancelamentoNaTela)
+        assertEquals("Este cancelamento contou como falta.", semCheckin.faltaNoCancelamentoNaTela)
+    }
 }
