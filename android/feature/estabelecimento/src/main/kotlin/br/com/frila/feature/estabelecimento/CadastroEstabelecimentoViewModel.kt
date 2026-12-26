@@ -5,6 +5,7 @@ import java.math.RoundingMode
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.regra.CoberturaDoDF
 import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.ErroDaApi
 import br.com.frila.core.rede.EstabelecimentoDto
@@ -48,6 +49,8 @@ data class EstadoCadastroEstabelecimento(
     val buscaDisponivel: Boolean = false,
     /** De que endereço da busca saiu o ponto. `null` sem ponto, ou com a coordenada digitada. */
     val enderecoDoPonto: String? = null,
+    /** Resultado da busca que gerou o ponto (cidade/área/país para cobertura fora do DF). */
+    val enderecoEscolhido: EnderecoEncontrado? = null,
     /** A pessoa disse que o endereço dela não aparece na busca e vai digitar a coordenada. */
     val pontoNaMao: Boolean = false,
     /** O ponto saiu porque o complemento passou do limite. Vale até escolher de novo ou ir para a coordenada à mão. */
@@ -70,6 +73,21 @@ data class EstadoCadastroEstabelecimento(
 
     /** Latitude e longitude só aparecem para quem não tem como escolher o endereço na busca. */
     val mostraCoordenadas: Boolean get() = !buscaDisponivel || pontoNaMao
+
+    /** Endereço fora do Distrito Federal (paridade com `CadastroEstabelecimentoViewModel.foraDoDF` do iOS). */
+    val foraDoDF: Boolean
+        get() {
+            val lat = lerGrau(latitude) ?: return false
+            val lon = lerGrau(longitude) ?: return false
+            if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return false
+            return CoberturaDoDF.estaForaDoDF(lat, lon, area = enderecoEscolhido?.area, codigoDoPais = enderecoEscolhido?.codigoDoPais)
+        }
+
+    /** Fora do DF não há Região Administrativa; manda cidade, área ou "Fora do Distrito Federal" (iOS `regiaoParaForaDoDF`). */
+    val regiaoParaForaDoDF: String
+        get() = listOf(enderecoEscolhido?.cidade, enderecoEscolhido?.area, TextosCadastroEstabelecimento.REGIAO_FORA_DO_DF)
+            .firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotEmpty) }
+            ?: TextosCadastroEstabelecimento.REGIAO_FORA_DO_DF
 }
 
 /**
@@ -120,7 +138,7 @@ class CadastroEstabelecimentoViewModel(
                 novo
             } else {
                 novo.copy(
-                    enderecoDoPonto = null, latitude = "", longitude = "", regiaoAdministrativa = "",
+                    enderecoDoPonto = null, enderecoEscolhido = null, latitude = "", longitude = "", regiaoAdministrativa = "",
                     complementoPassouDoLimite = passouDoComplemento(endereco, enderecoDoPonto),
                     complementoSemSeparar = ficouSemSeparar(endereco, enderecoDoPonto),
                 )
@@ -163,6 +181,7 @@ class CadastroEstabelecimentoViewModel(
                 // Quem tinha aberto a coordenada à mão e achou o endereço na busca não precisa mais dela.
                 pontoNaMao = false,
                 enderecoDoPonto = encontrado.texto,
+                enderecoEscolhido = encontrado,
                 complementoPassouDoLimite = false,
                 complementoSemSeparar = false,
                 regiaoAdministrativa = encontrado.regiaoAdministrativa?.takeIf { regiao -> regiao in REGIOES_ADMINISTRATIVAS_DF }.orEmpty(),
@@ -182,9 +201,9 @@ class CadastroEstabelecimentoViewModel(
     /** "Meu endereço não aparece na busca": abre latitude e longitude. O aviso de escolher na busca deixa de valer. */
     fun informarPontoNaMao() = editar(CampoCadastro.ENDERECO) { copy(pontoNaMao = true, complementoPassouDoLimite = false, complementoSemSeparar = false) }
 
-    fun editarLatitude(texto: String) = editar(CampoCadastro.LATITUDE) { copy(latitude = texto, enderecoDoPonto = null) }
+    fun editarLatitude(texto: String) = editar(CampoCadastro.LATITUDE) { copy(latitude = texto, enderecoDoPonto = null, enderecoEscolhido = null) }
 
-    fun editarLongitude(texto: String) = editar(CampoCadastro.LONGITUDE) { copy(longitude = texto, enderecoDoPonto = null) }
+    fun editarLongitude(texto: String) = editar(CampoCadastro.LONGITUDE) { copy(longitude = texto, enderecoDoPonto = null, enderecoEscolhido = null) }
 
     /** Sem efeito durante o envio ou depois de concluído: o segundo toque não cria dois estabelecimentos. */
     fun cadastrar(): Job {
@@ -201,7 +220,7 @@ class CadastroEstabelecimentoViewModel(
             documento = atual.documento,
             tipo = atual.tipo.chave,
             endereco = atual.endereco.trim(),
-            regiaoAdministrativa = atual.regiaoAdministrativa,
+            regiaoAdministrativa = if (atual.foraDoDF) atual.regiaoParaForaDoDF else atual.regiaoAdministrativa,
             ponto = CoordenadaDto(lerGrau(atual.latitude)!!, lerGrau(atual.longitude)!!),
         )
         _estado.update { it.copy(enviando = true, errosDeCampo = emptyMap(), erro = null) }
@@ -227,10 +246,12 @@ class CadastroEstabelecimentoViewModel(
             put(CampoCadastro.DOCUMENTO, TextosCadastroEstabelecimento.DOCUMENTO_INVALIDO)
         }
         if (estado.endereco.isBlank()) put(CampoCadastro.ENDERECO, TextosCadastroEstabelecimento.CAMPO_OBRIGATORIO)
-        if (estado.regiaoAdministrativa.isBlank()) {
-            put(CampoCadastro.REGIAO_ADMINISTRATIVA, TextosCadastroEstabelecimento.CAMPO_OBRIGATORIO)
-        } else if (estado.regiaoAdministrativa !in REGIOES_ADMINISTRATIVAS_DF) {
-            put(CampoCadastro.REGIAO_ADMINISTRATIVA, TextosCadastroEstabelecimento.REGIAO_INVALIDA)
+        if (!estado.foraDoDF) {
+            if (estado.regiaoAdministrativa.isBlank()) {
+                put(CampoCadastro.REGIAO_ADMINISTRATIVA, TextosCadastroEstabelecimento.CAMPO_OBRIGATORIO)
+            } else if (estado.regiaoAdministrativa !in REGIOES_ADMINISTRATIVAS_DF) {
+                put(CampoCadastro.REGIAO_ADMINISTRATIVA, TextosCadastroEstabelecimento.REGIAO_INVALIDA)
+            }
         }
         val latitude = validarGrau(estado.latitude, 90.0)
         val longitude = validarGrau(estado.longitude, 180.0)
