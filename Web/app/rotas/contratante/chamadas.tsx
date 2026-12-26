@@ -121,7 +121,7 @@ export default function ChamadasDaCasa({ loaderData, actionData }: Route.Compone
       <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.chamadas} para="tela" avisos={["cancelada", "publicada"]} casa={casa.id} />
       {certa ? (
         <ErroGeral focar={certa}>
-          {t.erros[certa.falha]}
+          <p>{t.erros[certa.falha]}</p>
           {certa.falha === "sem_endereco_ou_responsavel" ? (
             <Link to={`/painel/publicar?casa=${casa.id}`} className={classeDoLink}>
               {PUBLICAR_VAGA_NOVA}

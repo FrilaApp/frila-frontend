@@ -336,7 +336,7 @@ function Recusa({ actionData, onde, casaId }: { actionData: Retorno | undefined;
   const certa = semDuvida(actionData);
   return certa?.onde === onde ? (
     <ErroGeral ref={aviso} tabIndex={-1}>
-      {certa.erro}
+      <p>{certa.erro}</p>
       {certa.erro === SEM_ENDERECO_OU_RESPONSAVEL && casaId ? (
         <Link to={`/painel/publicar?casa=${casaId}`} className="inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4">
           {PUBLICAR_VAGA_NOVA}
