@@ -164,7 +164,7 @@ class PreparadorDeJpegDaFotoTest {
     // ---- Orçamento de memória (pior caso 8 B/px + pico de recorte/escala) e tratamento recuperável de OOM ----
 
     @Test
-    fun `entrada grande com zoom alto respeita orcamento em 8 B por pixel e pico intermediario de recorte`() {
+    fun `entrada grande com zoom alto respeita orcamento em 8 B por pixel, limita recorte a pelo menos 256 px e respeita pico`() {
         val recorteZoomAlto = RecorteQuadradoDaFoto(zoom = 8.0, deslocamentoX = 0.5, deslocamentoY = -0.5)
         val medidas = PreparadorDeJpegDaFoto.medidasDeLeitura(
             largura = 16_320,
@@ -181,10 +181,56 @@ class PreparadorDeJpegDaFotoTest {
                 PreparadorDeJpegDaFoto.ORCAMENTO_MAXIMO_BYTES_PICO,
         )
         assertTrue(medidas.largura < 12_800 && medidas.altura < 9_600)
-        // Mesmo com o teto aplicado, o recorte quadrado continua válido e com área positiva.
-        val rect = recorteZoomAlto.retangulo(medidas.largura, medidas.altura)
+
+        // Com o limite de zoom (opção C), zoom 8 é limitado ao teto seguro (4x em 1672x1254 -> crop 313x313 >= 256 px).
+        val recorteSeguro = PreparadorDeJpegDaFoto.limitarRecorteParaImagem(recorteZoomAlto, medidas.largura, medidas.altura)
+        assertEquals(4.0, recorteSeguro.zoomLimitado, 0.001)
+        assertEquals(0.5, recorteSeguro.dxLimitado, 0.001)
+        assertEquals(-0.5, recorteSeguro.dyLimitado, 0.001)
+        val rect = recorteSeguro.retangulo(medidas.largura, medidas.altura)
         assertNotNull(rect)
-        assertTrue(rect!!.lado >= 100)
+        assertTrue(rect!!.lado >= PreparadorDeJpegDaFoto.LADO_MINIMO_RECORTE_PX)
+    }
+
+    @Test
+    fun `zoomMaximoPermitido limita a 1 quando menor lado abaixo de 256, garante lado minimo 256 e mantem previa consistente com JPEG`() {
+        // Imagem com menor lado < 256 px: zoom obrigatoriamente 1
+        assertEquals(1.0, PreparadorDeJpegDaFoto.zoomMaximoPermitido(255, 500), 0.0)
+        assertEquals(1.0, PreparadorDeJpegDaFoto.zoomMaximoPermitido(200, 150), 0.0)
+        assertEquals(1.0, PreparadorDeJpegDaFoto.zoomMaximoPermitido(0, 100), 0.0)
+        val recorteEmPequena = PreparadorDeJpegDaFoto.limitarRecorteParaImagem(RecorteQuadradoDaFoto(zoom = 8.0), 200, 150)
+        assertEquals(1.0, recorteEmPequena.zoomLimitado, 0.0)
+
+        // Exatamente 256 px: zoom máximo = 1.0 e recorte = 256 px
+        assertEquals(1.0, PreparadorDeJpegDaFoto.zoomMaximoPermitido(512, 256), 0.0)
+
+        // Exatamente 512 px: zoom máximo = 2.0 e recorte = 256 px
+        assertEquals(2.0, PreparadorDeJpegDaFoto.zoomMaximoPermitido(1024, 512), 0.0)
+        assertEquals(
+            256,
+            PreparadorDeJpegDaFoto.limitarRecorteParaImagem(RecorteQuadradoDaFoto(zoom = 8.0), 1024, 512)
+                .retangulo(1024, 512)!!.lado,
+        )
+
+        // Bordas não-divisíveis por 256 (ex.: 307, 700, 769) nunca caem para 255 por arredondamento IEEE-754
+        for (lado in listOf(257, 307, 511, 700, 769, 1023)) {
+            val zMax = PreparadorDeJpegDaFoto.zoomMaximoPermitido(lado, lado)
+            assertTrue(zMax >= 1.0 && zMax <= PreparadorDeJpegDaFoto.ZOOM_MAXIMO_UI)
+            val rect = RecorteQuadradoDaFoto(zoom = zMax).retangulo(lado, lado)!!
+            assertTrue(rect.lado >= PreparadorDeJpegDaFoto.LADO_MINIMO_RECORTE_PX, "lado=$lado zMax=$zMax rect=${rect.lado}")
+        }
+
+        // Consistência prévia (<=1024 px) vs JPEG (medidasDeLeitura <= 16 MiB em 8 B/px) para 16320x12240:
+        // zoom permitido na prévia nunca é rebaixado pelo preparador (zero divergência prévia-JPEG).
+        val previa = PreparadorDeJpegDaFoto.medidasFinais(16_320, 12_240, ladoMaximo = 1024)
+        val zoomMaxPrevia = PreparadorDeJpegDaFoto.zoomMaximoPermitido(previa.largura, previa.altura)
+        val recorteDaPrevia = RecorteQuadradoDaFoto(zoom = zoomMaxPrevia, deslocamentoX = 0.25, deslocamentoY = -0.25)
+        val jpeg = PreparadorDeJpegDaFoto.medidasDeLeitura(16_320, 12_240, recorteDaPrevia)!!
+        val zoomMaxJpeg = PreparadorDeJpegDaFoto.zoomMaximoPermitido(jpeg.largura, jpeg.altura)
+        assertTrue(zoomMaxPrevia <= zoomMaxJpeg)
+        val recorteNoJpeg = PreparadorDeJpegDaFoto.limitarRecorteParaImagem(recorteDaPrevia, jpeg.largura, jpeg.altura)
+        assertEquals(recorteDaPrevia.zoomLimitado, recorteNoJpeg.zoomLimitado, 0.0)
+        assertTrue(recorteNoJpeg.retangulo(jpeg.largura, jpeg.altura)!!.lado >= PreparadorDeJpegDaFoto.LADO_MINIMO_RECORTE_PX)
     }
 
     @Test

@@ -118,6 +118,8 @@ object GeometriaDoRecorte {
 /** As regras do JPEG que sobe (contrato 0.2.54): sem EXIF, lado maior até 1600 px e até 5 MB. A parte pura; a do Android vem no [PreparadorDeJpegDoAparelho]. */
 object PreparadorDeJpegDaFoto {
     const val LADO_MAXIMO_PX = 1600
+    const val LADO_MINIMO_RECORTE_PX = 256
+    const val ZOOM_MAXIMO_UI = 4.0
     const val TAMANHO_MAXIMO_BYTES = 5 * 1024 * 1024
 
     /**
@@ -143,6 +145,43 @@ object PreparadorDeJpegDaFoto {
     }
 
     /**
+     * Zoom máximo seguro para uma imagem de dimensões [largura]x[altura], garantindo que o recorte quadrado
+     * nunca fique abaixo de [ladoMinimoRecorte] px (256 px) e nunca passe de [tetoZoom] (4x na UI).
+     * Se o menor lado da imagem for menor que [ladoMinimoRecorte], o zoom é obrigatoriamente `1.0`.
+     */
+    fun zoomMaximoPermitido(
+        largura: Int,
+        altura: Int,
+        tetoZoom: Double = ZOOM_MAXIMO_UI,
+        ladoMinimoRecorte: Int = LADO_MINIMO_RECORTE_PX,
+    ): Double {
+        val menorLado = minOf(largura, altura)
+        if (menorLado < ladoMinimoRecorte || ladoMinimoRecorte <= 0 || !tetoZoom.isFinite() || tetoZoom <= 1.0) {
+            return 1.0
+        }
+        val bruto = minOf(tetoZoom, menorLado.toDouble() / ladoMinimoRecorte.toDouble()).coerceAtLeast(1.0)
+        // Evita erro de arredondamento IEEE-754 que faria floor(menorLado / zoom) cair para ladoMinimoRecorte - 1.
+        return if (floor(menorLado / bruto).toInt() < ladoMinimoRecorte) {
+            Math.nextDown(bruto).coerceAtLeast(1.0)
+        } else {
+            bruto
+        }
+    }
+
+    /** Limita o zoom do [recorte] ao máximo seguro para [largura]x[altura], preservando deslocamentos normalizados. */
+    fun limitarRecorteParaImagem(
+        recorte: RecorteQuadradoDaFoto,
+        largura: Int,
+        altura: Int,
+        tetoZoom: Double = ZOOM_MAXIMO_UI,
+        ladoMinimoRecorte: Int = LADO_MINIMO_RECORTE_PX,
+    ): RecorteQuadradoDaFoto {
+        val zoomMaximo = zoomMaximoPermitido(largura, altura, tetoZoom = tetoZoom, ladoMinimoRecorte = ladoMinimoRecorte)
+        val zoomEfetivo = recorte.zoomLimitado.coerceAtMost(zoomMaximo)
+        return if (zoomEfetivo == recorte.zoomLimitado) recorte else recorte.copy(zoom = zoomEfetivo)
+    }
+
+    /**
      * Estima o pico simultâneo de memória (em bytes, assumindo [bytesPorPixel] — padrão 8 B/px para `RGBA_F16`)
      * considerando `lida + recortada` durante `Bitmap.createBitmap` e `recortada + escalada` durante `Bitmap.createScaledBitmap`.
      */
@@ -153,7 +192,8 @@ object PreparadorDeJpegDaFoto {
         bytesPorPixel: Long = BYTES_POR_PIXEL_PIOR_CASO,
     ): Long {
         val bytesLida = medidas.pixels * bytesPorPixel
-        val rect = recorte.retangulo(medidas.largura, medidas.altura) ?: return bytesLida
+        val recorteSeguro = limitarRecorteParaImagem(recorte, medidas.largura, medidas.altura)
+        val rect = recorteSeguro.retangulo(medidas.largura, medidas.altura) ?: return bytesLida
         val copiaNoRecorte = !(rect.x == 0 && rect.y == 0 && rect.lado == medidas.largura && rect.lado == medidas.altura)
         val bytesRecortada = rect.lado.toLong() * rect.lado.toLong() * bytesPorPixel
         val picoRecorte = if (copiaNoRecorte) bytesLida + bytesRecortada else bytesLida
@@ -257,7 +297,8 @@ class PreparadorDeJpegDoAparelho(private val contexto: Context) {
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
             val recortada = try {
-                val rect = recorte.retangulo(lida.width, lida.height) ?: error("imagem sem área")
+                val recorteSeguro = PreparadorDeJpegDaFoto.limitarRecorteParaImagem(recorte, lida.width, lida.height)
+                val rect = recorteSeguro.retangulo(lida.width, lida.height) ?: error("imagem sem área")
                 if (rect.x == 0 && rect.y == 0 && rect.lado == lida.width && rect.lado == lida.height) {
                     lida
                 } else {

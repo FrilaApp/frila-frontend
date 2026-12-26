@@ -288,6 +288,7 @@ private fun TelaAjustarFotoDePerfil(
     var tamanhoQuadro by remember { mutableStateOf(IntSize.Zero) }
 
     val bitmapPronto = (previa as? PreviaDoRecorte.Pronta)?.bitmap
+    val zoomMaximo = bitmapPronto?.let { PreparadorDeJpegDaFoto.zoomMaximoPermitido(it.width, it.height) } ?: 1.0
     val podeConfirmar = bitmapPronto != null && tamanhoQuadro.width > 0 && tamanhoQuadro.height > 0
 
     LaunchedEffect(referencia, carregarPrevia) {
@@ -314,7 +315,7 @@ private fun TelaAjustarFotoDePerfil(
     }
 
     fun aplicarLimites(novoZoom: Double, tx: Double, ty: Double) {
-        val zoomSeguro = novoZoom.coerceIn(1.0, 4.0)
+        val zoomSeguro = novoZoom.coerceIn(1.0, zoomMaximo)
         zoom = zoomSeguro
         val img = bitmapPronto
         val lado = tamanhoQuadro.width.toDouble()
@@ -349,7 +350,7 @@ private fun TelaAjustarFotoDePerfil(
                                 larguraImagem = img.width,
                                 alturaImagem = img.height,
                                 ladoQuadro = lado,
-                                zoom = zoom,
+                                zoom = zoom.coerceIn(1.0, zoomMaximo),
                             ),
                         )
                     },
@@ -444,7 +445,7 @@ private fun TelaAjustarFotoDePerfil(
                 BotaoSecundario(
                     texto = TextosDaFotoDePerfil.RECORTE_APROXIMAR,
                     aoClicar = { aplicarLimites(zoom + 0.25, deslocamentoX.toDouble(), deslocamentoY.toDouble()) },
-                    habilitado = podeConfirmar && zoom < 4.0,
+                    habilitado = podeConfirmar && zoom < zoomMaximo,
                     modifier = Modifier.weight(1f),
                 )
             }

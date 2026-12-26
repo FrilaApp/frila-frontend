@@ -259,7 +259,7 @@ class TelaFotoDePerfilTest {
 
     @Test
     fun ajustandoRecortePermiteAproximarEConfirmarRecorte() {
-        val ficticia = Bitmap.createBitmap(20, 10, Bitmap.Config.ARGB_8888)
+        val ficticia = Bitmap.createBitmap(1024, 512, Bitmap.Config.ARGB_8888)
         mostrar(
             etapa = EtapaDaFoto.AjustandoRecorte("content://foto/ficticia"),
             carregarPreviaRecorte = { ficticia },
@@ -268,6 +268,41 @@ class TelaFotoDePerfilTest {
         rule.onNodeWithText("Ajustar a foto").assertIsDisplayed()
         rule.onNodeWithText(TextosDaFotoDePerfil.RECORTE_INSTRUCAO).assertIsDisplayed()
         rule.onNodeWithText("Aproximar").performScrollTo().assertIsEnabled().performClick()
+        rule.onNodeWithTag("confirmar-recorte-foto").assertIsEnabled().performClick()
+
+        assertEquals(listOf("confirmar-recorte"), toques)
+        assertEquals(1.25, ultimoRecorte?.zoom ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun ajustandoRecorteComImagemMenorQue256MantemZoomEmUmEDesabilitaAproximar() {
+        val pequena = Bitmap.createBitmap(200, 150, Bitmap.Config.ARGB_8888)
+        mostrar(
+            etapa = EtapaDaFoto.AjustandoRecorte("content://foto/pequena"),
+            carregarPreviaRecorte = { pequena },
+        )
+
+        rule.onNodeWithText("Afastar").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Aproximar").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("confirmar-recorte-foto").assertIsEnabled().performClick()
+
+        assertEquals(listOf("confirmar-recorte"), toques)
+        assertEquals(1.0, ultimoRecorte?.zoom ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun ajustandoRecorteDesabilitaAproximarAoAtingirZoomMaximoDaImagem() {
+        // 640x320 -> menor lado 320 -> zoomMaximo = 320 / 256 = 1.25 (um toque em Aproximar atinge o teto)
+        val media = Bitmap.createBitmap(640, 320, Bitmap.Config.ARGB_8888)
+        mostrar(
+            etapa = EtapaDaFoto.AjustandoRecorte("content://foto/media"),
+            carregarPreviaRecorte = { media },
+        )
+
+        rule.onNodeWithText("Afastar").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Aproximar").performScrollTo().assertIsEnabled().performClick()
+        rule.onNodeWithText("Aproximar").assertIsNotEnabled()
+        rule.onNodeWithText("Afastar").assertIsEnabled()
         rule.onNodeWithTag("confirmar-recorte-foto").assertIsEnabled().performClick()
 
         assertEquals(listOf("confirmar-recorte"), toques)
