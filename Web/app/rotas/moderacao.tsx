@@ -261,6 +261,37 @@ function textoDaDenunciaEnviada(t: TextosDaModeracao, protocolo: string, prazoRe
     : t.denunciaEnviada.replace("{protocolo}", protocolo);
 }
 
+type Escrito = { motivo: string; relato: string };
+/** O que o servidor grava de uma denúncia: com o mesmo, é a mesma denúncia. */
+const conteudo = (alvo: string, turno: string, { motivo, relato }: Escrito) => JSON.stringify([alvo, turno, motivo, relato.replace(/\r\n?/g, "\n").trim()]);
+const doEnvio = (envio: FormData): Escrito => ({ motivo: String(envio.get("motivo") ?? ""), relato: String(envio.get("relato") ?? "") });
+
+/**
+ * Depois de um envio que caiu, o que foi mandado pode ter chegado, e o servidor devolve o primeiro protocolo para a mesma
+ * chave: com o texto mudado, o que a pessoa acrescentou se perderia em silêncio. Por isso cada conteúdo enviado guarda a
+ * sua chave, e um conteúdo novo ganha uma chave nova. `chave: null`: nada caiu, vale a de sempre.
+ */
+function useChaveDaDenuncia(envio: FormData | undefined, duvida: boolean, alvo: string, turno: string) {
+  const [escrito, escrever] = useState<Escrito>({ motivo: "", relato: "" });
+  const [memoria, guardar] = useState(() => ({ visto: undefined as FormData | undefined, guardado: undefined as FormData | undefined, chaves: new Map<string, string>(), reserva: crypto.randomUUID() }));
+  const denuncia = envio && envio.get("intencao") !== "bloquear" ? envio : undefined;
+  let atual = memoria;
+  // No envio, o formulário tem o que foi mandado, também o que foi digitado antes de a página ganhar vida.
+  if (denuncia && denuncia !== atual.visto) {
+    atual = { ...atual, visto: denuncia };
+    escrever(doEnvio(denuncia));
+  }
+  // Podem ter chegado: o que caiu e todo envio depois dele.
+  if (denuncia && denuncia !== atual.guardado && (duvida || atual.chaves.size > 0)) {
+    const chaves = new Map(atual.chaves).set(conteudo(alvo, turno, doEnvio(denuncia)), String(denuncia.get("chave") ?? ""));
+    atual = { ...atual, guardado: denuncia, chaves, reserva: crypto.randomUUID() };
+  }
+  if (atual !== memoria) guardar(atual);
+  const sabida = atual.chaves.get(conteudo(alvo, turno, escrito));
+  const caiu = atual.chaves.size > 0;
+  return { chave: caiu ? (sabida ?? atual.reserva) : null, mudou: caiu && sabida === undefined, escrever };
+}
+
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export function TelaDeDenuncia({
   dados,
@@ -284,14 +315,15 @@ export function TelaDeDenuncia({
   sobreBloquearNaCaixa?: boolean;
 }) {
   const { alvo, turno, marcados } = dados;
-  // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
-  const chave = resposta?.chave || dados.chave;
   const enviando = useNavigation().state !== "idle";
   // Envio que caiu: da resposta ficam os dados (protocolo, chave, etapa), e nenhum resultado. Sem isto, uma resposta
   // marcada e sem `erro` passaria por sucesso.
   const duvida = emDuvida(resposta);
   const certa = semDuvida(resposta);
   const ultimo = useUltimoEnvio();
+  const guardada = useChaveDaDenuncia(ultimo, duvida, alvo ?? "", turno ?? "");
+  // Depois de um envio, vale a chave daquele envio (a do loader é nova a cada leitura).
+  const chave = guardada.chave ?? (resposta?.chave || dados.chave);
   const concluiu = certa && !certa.erro;
   const campos = resposta && "campos" in resposta ? resposta.campos : undefined;
   // Vale também em dúvida: é o passo em que a pessoa está, e não um resultado.
@@ -355,7 +387,10 @@ export function TelaDeDenuncia({
       ) : null}
       <EnvioEmDuvida
         resposta={resposta}
-        frase={duvidaNaDenuncia[emJogo].replace("{lista}", t.bloqueados)}
+        frase={(guardada.mudou && emJogo !== "bloqueio"
+          ? [duvidaNaDenuncia.mudou, emJogo === "denunciaEBloqueio" ? duvidaNaDenuncia.confiraOBloqueio : ""].join(" ").trim()
+          : duvidaNaDenuncia[emJogo]
+        ).replace("{lista}", t.bloqueados)}
         para={emJogo === "denuncia" ? undefined : { endereco: bloqueadosEm, rotulo: t.bloqueados }}
       />
       <AvisoDeTurnosConfirmados marcados={marcadosDoAviso} temAlvo={alvo !== null} turnosEm={turnosEm} t={t} />
@@ -395,7 +430,7 @@ export function TelaDeDenuncia({
               <legend className="font-semibold">{t.motivo}</legend>
               {MOTIVOS_DA_DENUNCIA.map((motivo) => (
                 <label key={motivo} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
-                  <input type="radio" name="motivo" value={motivo} required defaultChecked={campos?.motivo === motivo} className="size-5" />
+                  <input type="radio" name="motivo" value={motivo} required defaultChecked={campos?.motivo === motivo} onChange={() => guardada.escrever((antes) => ({ ...antes, motivo }))} className="size-5" />
                   <span>{t.motivos[motivo]}</span>
                 </label>
               ))}
@@ -411,6 +446,10 @@ export function TelaDeDenuncia({
                 required
                 minLength={MINIMO_DO_RELATO}
                 rows={5}
+                onChange={(evento) => {
+                  const relato = evento.target.value;
+                  guardada.escrever((antes) => ({ ...antes, relato }));
+                }}
                 aria-describedby="ajuda-do-relato"
                 className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
               />
@@ -424,6 +463,8 @@ export function TelaDeDenuncia({
                 {t.sobreBloquear}
               </p>
             ) : null}
+            {/* Fora da dúvida (veio outra resposta), o aviso de que vai como denúncia nova continua junto do botão. */}
+            {guardada.mudou && !duvida ? <p role="status">{duvidaNaDenuncia.mudou}</p> : null}
             <button type="submit" disabled={enviando} className={classeDoBotao}>
               {enviando ? t.enviando : t.enviar}
             </button>

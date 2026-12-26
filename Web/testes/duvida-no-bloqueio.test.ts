@@ -91,8 +91,17 @@ async function abrir(rota: Rota, loaderData: unknown, respostas: object[] = []) 
   };
   const texto = () => corpo.textContent;
   const nomeDo = (el: No) => el.getAttribute("name") ?? (el as unknown as { name?: string }).name;
+  /** Digita no campo como a pessoa: o DOM mínimo não dispara eventos, então chama o `onChange` que o React pôs nele. */
+  const digitar = async (no: No, valor: string) => {
+    const props = Object.entries(no).find(([nome]) => nome.startsWith("__reactProps"))?.[1] as { onChange?: (evento: unknown) => void } | undefined;
+    if (!props?.onChange) throw new Error("o campo não acompanha o que é digitado");
+    (no as No & { value: string }).value = valor;
+    await act(async () => props.onChange?.({ target: { value: valor } }));
+  };
   return {
     mandar,
+    digitar,
+    radio: (valor: string) => corpo.todos("INPUT").find((el) => nomeDo(el) === "motivo" && (el as No & { value: string }).value === valor),
     texto,
     campo: (nome: string) => [...corpo.todos("INPUT"), ...corpo.todos("TEXTAREA")].find((el) => nomeDo(el) === nome) as (No & { value: string }) | undefined,
     botoes: () => corpo.todos("BUTTON").map((el) => el.textContent),
@@ -183,7 +192,8 @@ describe.each(lados)("denunciar %s", (_nome, rota, t, loaderData, lista) => {
     const relato = tela.campo("relato");
     if (!relato) throw new Error("sem o campo do relato");
     relato.value = "Relato sintético escrito à mão";
-    await tela.mandar({ motivo: "outro" });
+    // Como o navegador: vai o que está no formulário, com a chave dele.
+    await tela.mandar({ motivo: "outro", relato: relato.value, chave: tela.campo("chave")?.value ?? "" });
     ficouEmDuvida(tela.texto(), d.denuncia);
     expect(tela.texto()).not.toContain(t.resultado.indisponivel);
     expect(tela.campo("relato")).toBe(relato);
@@ -228,5 +238,88 @@ describe.each(lados)("denunciar %s", (_nome, rota, t, loaderData, lista) => {
     expect(tela.botoes()).toEqual([t.bloquearDepois]);
     expect(tela.campo("protocolo")?.value).toBe("ABCD1234");
     expect(tela.campo("chave")?.value).toBe("chave-do-envio");
+  });
+});
+
+describe.each(lados)("mudar a denúncia depois da queda: %s", (_nome, rota, t, loaderData) => {
+  const relato = "Relato sintético do que houve";
+  const outro = `${relato}, e mais uma coisa`;
+
+  /** A tela depois de um primeiro envio que caiu. Cada `enviar` manda o que está no formulário, com a chave dele. */
+  async function caiuUmaVez(extra: Record<string, string> = {}) {
+    const tela = await abrir(rota, loaderData);
+    const campos = () => ({ alvo: A, turno: "", motivo: "outro", relato: tela.campo("relato")?.value ?? "", chave: tela.campo("chave")?.value ?? "", ...extra });
+    const chave = () => tela.campo("chave")?.value;
+    const digitar = async (valor: string) => {
+      const campo = tela.campo("relato");
+      if (!campo) throw new Error("sem o campo do relato");
+      await tela.digitar(campo, valor);
+    };
+    await tela.mandar({ ...campos(), relato });
+    await digitar(relato);
+    return { tela, chave, digitar, enviar: () => tela.mandar(campos()) };
+  }
+
+  it("sem mudar nada: a mesma chave, e a denúncia não duplica", async () => {
+    const { tela, chave } = await caiuUmaVez();
+    expect(chave()).toBe("chave-da-tela");
+    expect(tela.texto()).toContain(d.denuncia);
+    expect(tela.texto()).not.toContain(d.mudou);
+  });
+
+  it("mudou o relato: chave nova, e a tela diz que vai como outra; voltou ao texto enviado, volta a chave", async () => {
+    const { tela, chave, digitar } = await caiuUmaVez();
+    await digitar(outro);
+    const nova = chave();
+    expect(nova).not.toBe("chave-da-tela");
+    expect(nova).toMatch(/^[0-9a-f-]{36}$/);
+    expect(tela.texto()).toContain(d.mudou);
+    expect(tela.texto()).not.toContain(d.denuncia);
+    await digitar(`${outro} ainda`);
+    expect(chave()).toBe(nova);
+    await digitar(`  ${relato}  `);
+    expect(chave()).toBe("chave-da-tela");
+    expect(tela.texto()).toContain(d.denuncia);
+    expect(tela.texto()).not.toContain(d.mudou);
+  });
+
+  it("mudou só o motivo: também é outra denúncia", async () => {
+    const { tela, chave } = await caiuUmaVez();
+    const assedio = tela.radio("assedio");
+    if (!assedio) throw new Error("sem o motivo");
+    await tela.digitar(assedio, "assedio");
+    expect(chave()).not.toBe("chave-da-tela");
+    expect(tela.texto()).toContain(d.mudou);
+  });
+
+  it("enviou a nova e caiu de novo: cada texto fica com a sua chave, e um terceiro ganha outra", async () => {
+    const { tela, chave, digitar, enviar } = await caiuUmaVez();
+    await digitar(outro);
+    const segunda = chave();
+    await enviar();
+    expect(chave()).toBe(segunda);
+    expect(tela.texto()).toContain(d.denuncia);
+    await digitar(relato);
+    expect(chave()).toBe("chave-da-tela");
+    await digitar(outro);
+    expect(chave()).toBe(segunda);
+    await digitar("Um terceiro relato sintético");
+    expect([segunda, "chave-da-tela"]).not.toContain(chave());
+  });
+
+  it("com o bloqueio marcado: avisa que a denúncia é nova e ainda manda conferir o bloqueio", async () => {
+    const { tela, digitar } = await caiuUmaVez({ bloquear: "sim" });
+    await digitar(outro);
+    expect(tela.texto()).toContain(`${d.mudou} ${d.confiraOBloqueio.replace("{lista}", t.bloqueados)}`);
+  });
+
+  it("se o que caiu foi só o bloqueio, escrever uma denúncia não é mudar nada", async () => {
+    const tela = await abrir(rota, loaderData);
+    await tela.mandar({ intencao: "bloquear" });
+    const campo = tela.campo("relato");
+    if (!campo) throw new Error("sem o campo do relato");
+    await tela.digitar(campo, outro);
+    expect(tela.texto()).not.toContain(d.mudou);
+    expect(tela.campo("chave")?.value).toBe("chave-da-tela");
   });
 });
