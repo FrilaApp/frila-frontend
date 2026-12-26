@@ -4,8 +4,9 @@
  * nem o sucesso de antes, e esta caixa diz onde conferir.
  */
 import { useState } from "react";
-import { Form, Link, useLocation, useNavigation } from "react-router";
+import { Form, Link, useActionData, useLocation, useNavigation } from "react-router";
 
+import { envioQueCaiu } from "../envio-que-caiu";
 import { envioEmDuvida as t } from "../textos/envio-em-duvida";
 import { ErroGeral } from "./erro-de-formulario";
 
@@ -17,9 +18,12 @@ export const semDuvida = <Resposta,>(resposta: Resposta): Resposta | undefined =
 /** O que foi no último envio: quando a resposta volta, o roteador já não diz. */
 export function useUltimoEnvio(): FormData | undefined {
   const enviado = useNavigation().formData;
-  const [ultimo, setUltimo] = useState(enviado);
-  if (enviado && enviado !== ultimo) setUltimo(enviado);
-  return ultimo;
+  const resposta = useActionData<object>();
+  // Numa queda na hora a tela não desenha o envio, e ficaria com o anterior (ou nenhum): aí vale o guardado.
+  const atual = enviado ?? (resposta ? envioQueCaiu.get(resposta) : undefined);
+  const [ultimo, setUltimo] = useState(atual);
+  if (atual && atual !== ultimo) setUltimo(atual);
+  return atual ?? ultimo;
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4";

@@ -36,6 +36,8 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
   }
   const Tela = rota.default as ComponentType<Record<string, unknown>>;
   const ComResposta = () => createElement(Tela, { loaderData, actionData: useActionData() });
+  // A ação fica presa até o teste soltar: a tela desenha o envio no ar sem depender de relógio.
+  let presa: Promise<void> | undefined;
   const roteador = createMemoryRouter([
     {
       path: "/",
@@ -47,9 +49,8 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
           index: true,
           handle: rota.handle,
           loader: () => null,
-          // Uma volta do laço: a tela desenha o envio no ar, como no navegador. Com `naHora`, cai antes de qualquer desenho.
           action: async () => {
-            if (!naHora) await new Promise((seguir) => setTimeout(seguir, 5));
+            await presa;
             return enviar();
           },
           element: createElement(ComResposta),
@@ -64,16 +65,21 @@ export async function abrir(rota: Rota, loaderData: unknown, respostas: (object 
     await act(async () => raiz.unmount());
     roteador.dispose();
   };
-  const mandar = async (campos: Record<string, string> = {}) => {
+  /** Com `naHora`, o envio cai antes de a tela desenhar qualquer coisa. */
+  const mandar = async (campos: Record<string, string> = {}, como: { naHora?: boolean } = {}) => {
+    const logo = como.naHora ?? naHora;
+    let soltar = () => {};
+    presa = logo ? undefined : new Promise<void>((ok) => (soltar = ok));
     const formData = new FormData();
     for (const [nome, valor] of Object.entries(campos)) formData.set(nome, valor);
     let fim: Promise<unknown> = Promise.resolve();
     await act(async () => {
       fim = roteador.navigate("/?index", { formMethod: "post", formData });
       // No mesmo `act`, o React não chega a desenhar o envio no ar.
-      if (naHora) await fim;
+      if (logo) await fim;
     });
     await act(async () => {
+      soltar();
       await fim;
       await vi.waitFor(() => expect(roteador.state.navigation.state).toBe("idle"));
     });

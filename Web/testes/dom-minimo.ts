@@ -123,3 +123,17 @@ export function criarJanela(endereco: string, assign: (destino: string) => void)
   };
   return { janela, documento, corpo, aba, focar };
 }
+
+/** O `FormData` de um formulário do DOM mínimo, nos `input`: para a tela que lê o próprio formulário. */
+export class FormDoDom extends FormData {
+  constructor(formulario?: unknown) {
+    super();
+    if (!(formulario instanceof No)) return;
+    for (const no of formulario.todos("INPUT")) {
+      const campo = no as No & { value?: string; checked?: boolean; name?: string; type?: string };
+      const nome = no.getAttribute("name") ?? campo.name;
+      const tipo = no.getAttribute("type") ?? campo.type;
+      if (nome && !((tipo === "radio" || tipo === "checkbox") && !campo.checked)) this.append(nome, String(campo.value ?? ""));
+    }
+  }
+}

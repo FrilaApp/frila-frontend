@@ -268,6 +268,13 @@ async function abrirCaso(inicial: DadosDaArea) {
   let resposta: RetornoDaArea | "cai" = {};
   let semReleitura = false;
   let segurar: Promise<void> | null = null;
+  // A ação fica presa até o teste soltar: a tela desenha o envio no ar sem depender de relógio.
+  let presa: Promise<void> | undefined;
+  const prender = () => {
+    let soltar = () => {};
+    presa = new Promise<void>((ok) => (soltar = ok));
+    return soltar;
+  };
   const Area = () => createElement(TelaDaArea, { dados: useLoaderData() as DadosDaArea, resposta: useActionData() as RetornoDaArea | undefined });
   const roteador = createMemoryRouter(
     [
@@ -285,9 +292,8 @@ async function abrirCaso(inicial: DadosDaArea) {
               if (semReleitura) throw new TypeError("Failed to fetch");
               return { ...dados };
             },
-            // Uma volta do laço: a tela desenha o envio no ar, como no navegador.
             action: async () => {
-              await new Promise((seguir) => setTimeout(seguir, 5));
+              await presa;
               if (resposta === "cai") throw new TypeError("Failed to fetch");
               return resposta;
             },
@@ -347,11 +353,13 @@ async function abrirCaso(inicial: DadosDaArea) {
       const formData = new FormData();
       for (const [nome, valor] of Object.entries({ intencao, ...campos })) formData.set(nome, valor);
       // Em duas fases: a tela desenha o envio no ar antes de a resposta chegar, como no navegador.
+      const soltar = prender();
       let fim: Promise<unknown> = Promise.resolve();
       await act(async () => {
         fim = roteador.navigate(`/equipe/${ID}`, { formMethod: "post", formData });
       });
       await act(async () => {
+        soltar();
         await fim;
       });
     },
@@ -361,6 +369,7 @@ async function abrirCaso(inicial: DadosDaArea) {
       dados = depois;
       let liberar = () => {};
       segurar = new Promise<void>((ok) => (liberar = ok));
+      const soltar = prender();
       const formData = new FormData();
       formData.set("intencao", intencao);
       let fim: Promise<unknown> = Promise.resolve();
@@ -368,9 +377,9 @@ async function abrirCaso(inicial: DadosDaArea) {
         fim = roteador.navigate(`/equipe/${ID}`, { formMethod: "post", formData });
       });
       await act(async () => {
-        await new Promise((seguir) => setTimeout(seguir, 20));
+        soltar();
+        await vi.waitFor(() => expect(roteador.state.navigation.state).toBe("loading"));
       });
-      expect(roteador.state.navigation.state).toBe("loading");
       return async () => {
         await act(async () => {
           segurar = null;
@@ -384,12 +393,14 @@ async function abrirCaso(inicial: DadosDaArea) {
       resposta = {};
       const formData = new FormData();
       for (const [nome, valor] of Object.entries(campos)) formData.set(nome, valor);
+      const soltar = prender();
       let fim: Promise<unknown> = Promise.resolve();
       await act(async () => {
         fim = roteador.navigate(`/equipe/${ID}`, { formMethod: "post", formData });
       });
       const visto = lugar.textContent;
       await act(async () => {
+        soltar();
         await fim;
       });
       return visto;
