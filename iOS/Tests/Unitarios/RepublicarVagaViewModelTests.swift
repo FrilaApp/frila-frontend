@@ -675,6 +675,28 @@ struct RepublicarVagaViewModelTests {
         #expect(try await fila.pendentes().isEmpty)
     }
 
+    private enum MensagemEsperada: Sendable { case vagaNova, horario, generica }
+
+    @Test("Ao republicar, só campo de horário culpa o horário; sem endereço ou sem quem recebe pede uma vaga nova", arguments: [
+        (CodigoErroAPI.campoInvalido, "local", MensagemEsperada.vagaNova), (.campoObrigatorio, "responsavel_local", .vagaNova),
+        (.campoObrigatorio, "local", .vagaNova), (.campoInvalido, "responsavel_local", .vagaNova),
+        (.campoInvalido, "inicio_em", .horario), (.campoObrigatorio, "fim_em", .horario),
+        (.campoInvalido, "valor_centavos", .generica), (.campoObrigatorio, nil, .generica),
+    ] as [(CodigoErroAPI, String?, MensagemEsperada)])
+    @MainActor
+    private func mensagemPorCampo(codigo: CodigoErroAPI, detalhes: String?, esperada: MensagemEsperada) async throws {
+        let vm = RepublicarVagaViewModel(vagaOriginal: try criarVagaNoPainel(), republicar: { _, _, _ in
+            throw ErroDaApi(codigo: codigo, detalhes: detalhes)
+        })
+        await vm.republicar()
+        let texto = switch esperada {
+        case .vagaNova: TextosRepublicarVaga.semLocalOuResponsavel
+        case .horario: TextosRepublicarVaga.horarioInvalido
+        case .generica: TextosRepublicarVaga.erroGenerico
+        }
+        #expect(vm.mensagemErro == texto)
+    }
+
     @Test("Reabrir bloqueia confirmação até ler tentativa, sem criar outra chave")
     @MainActor
     func confirmacaoDuranteRestauracaoNaoDuplica() async throws {
