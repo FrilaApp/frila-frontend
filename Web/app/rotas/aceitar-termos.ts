@@ -3,6 +3,7 @@ import { redirect } from "react-router";
 import { aceitarTermos } from "../servidor/conta";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
+import { voltarAoInicio } from "../servidor/volta-ao-inicio";
 import { VERSAO_DOS_TERMOS } from "../versao";
 import type { Route } from "./+types/aceitar-termos";
 
@@ -14,10 +15,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
   if (formulario.get("termos_versao") !== VERSAO_DOS_TERMOS) {
-    throw redirect("/?termos=mudou");
+    throw voltarAoInicio(request, "termos=mudou");
   }
   const aceite = await aceitarTermos(apiDoUsuario(sessao), VERSAO_DOS_TERMOS);
-  throw redirect(aceite.ok ? "/" : "/?termos=falhou");
+  throw aceite.ok ? redirect("/") : voltarAoInicio(request, "termos=falhou");
 }
 
 export function loader() {

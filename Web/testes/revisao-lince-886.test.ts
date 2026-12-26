@@ -130,7 +130,7 @@ it("Sair nativo com remover 503: o Sair falha (achado A4 do Juiz), e o push de A
     if (e instanceof Response) resposta = e;
     else throw e;
   }
-  expect(resposta?.headers.get("Location")).toBe("/?sair=falhou");
+  expect(resposta?.headers.get("Location")).toMatch(/\/app\?sair=falhou$/);
   expect(resposta?.headers.getSetCookie()).toEqual([]);
   expect(mock.encerrar).not.toHaveBeenCalled();
   expect(new URL(mock.pedidos[0]?.url ?? "").pathname).toBe("/rest/v1/rpc/remover_dispositivo");

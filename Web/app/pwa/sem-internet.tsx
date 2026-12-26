@@ -76,13 +76,16 @@ export async function segurarQuedaDaRede({ request }: { request: Request }, next
   }
 
   // O envio era para outra página (sair, pôr na equipe): volta para a atual, sem buscar nada, com o que ela já tinha.
+  // O endereço do roteador já traz a base (`/app`), e o `navigate` a põe de novo: sem tirar, ia para "/app/app/…".
+  const semBase = location.pathname.slice(roteador.basename?.replace(/\/$/, "").length ?? 0) || "/";
+  const aqui = createPath({ ...location, pathname: semBase });
   const [dona] = Object.keys(actionData ?? {});
   const opcoes = { replace: true, preventScrollReset: true, state: location.state as unknown };
   if (dona !== undefined) {
     devolucao = semResposta(dona, actionData?.[dona]);
-    void roteador.navigate(createPath(location), { ...opcoes, formMethod: "post", formData: new FormData() });
+    void roteador.navigate(aqui, { ...opcoes, formMethod: "post", formData: new FormData() });
   } else {
-    void roteador.navigate(createPath(location), { ...opcoes, defaultShouldRevalidate: false });
+    void roteador.navigate(aqui, { ...opcoes, defaultShouldRevalidate: false });
   }
   // Desfeito este envio, o roteador ignora o resultado dele.
   return resultados;
