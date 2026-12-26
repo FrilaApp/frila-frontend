@@ -4,7 +4,7 @@ import { contextoDaSessao, contextoDoAuth } from "../contexto";
 import { CAMPO_SEM_ASSINATURA } from "../pwa/avisos";
 import { apagarPedidoDaExclusao } from "../servidor/conta/apple";
 import { apiDoUsuario, authDesteAmbiente } from "../servidor/deste-ambiente";
-import { apagarAparelhos, lerAparelhos, removerAparelho } from "../servidor/push";
+import { apagarAparelhos, lerAparelhos, marcaDaConta, removerAparelho } from "../servidor/push";
 import { cookiesDeSaida, ehPedidoSeguro } from "../servidor/sessao";
 import { voltarAoInicio } from "../servidor/volta-ao-inicio";
 import type { Route } from "./+types/sair";
@@ -20,7 +20,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   // Push na web (RN15): antes de encerrar, os aparelhos deste navegador deixam de ser da conta. Se isso falhar, o Sair
   // falha como na falha do Auth (achado A4 do Juiz): não diz que saiu com o aparelho ainda registrado. A exceção é o
   // navegador que já cancelou a assinatura e conferiu: ali nada chega, e a remoção é pedida sem segurar a saída.
-  const aparelhos = lerAparelhos(request);
+  const aparelhos = lerAparelhos(request, sessao?.usuarioId ? await marcaDaConta(sessao.usuarioId) : undefined);
   if (sessao && aparelhos.length > 0) {
     const semAssinatura = (await request.formData().catch(() => null))?.get(CAMPO_SEM_ASSINATURA) === "sim";
     const removidos = await Promise.all(aparelhos.map(({ token }) => removerAparelho(apiDoUsuario(sessao), token)));

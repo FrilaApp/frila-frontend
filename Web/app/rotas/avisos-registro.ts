@@ -19,7 +19,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   // Auth fora do ar não prova que a sessão acabou.
   if (!sessao?.usuarioId) return responder({ sessao: context.get(contextoDoAuth) === "indisponivel" ? "nao_sei" : "nao" });
   const marca = await marcaDaConta(sessao.usuarioId);
-  return responder({ sessao: "sim", meu: lerAparelhos(request).some((aparelho) => aparelho.marca === marca) });
+  return responder({ sessao: "sim", marca, meu: lerAparelhos(request, marca).some((aparelho) => aparelho.marca === marca) });
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
@@ -27,15 +27,17 @@ export async function action({ context, request }: Route.ActionArgs) {
   if (!sessao?.usuarioId) return responder({ estado: context.get(contextoDoAuth) === "indisponivel" ? "duvida" : "sem_sessao" });
   const formulario = await request.formData();
   const seguro = ehPedidoSeguro(request);
-  const aparelhos = lerAparelhos(request);
+  const marca = await marcaDaConta(sessao.usuarioId);
+  const aparelhos = lerAparelhos(request, marca);
   if (formulario.get("intencao") === "desligar") {
     // A assinatura já foi cancelada: os cookies saem mesmo que o servidor não confirme.
     await Promise.all(aparelhos.map(({ token }) => removerAparelho(apiDoUsuario(sessao), token)));
     return responder({ estado: "desligado" }, apagarAparelhos(aparelhos, seguro));
   }
+  // A tela mostrava outra conta: nada é registrado para quem está na sessão agora.
+  if (formulario.get("marca") !== marca) return responder({ estado: "outra_conta" });
   const token = formulario.get("token_fcm");
   if (!tokenValido(token)) return responder({ estado: "duvida" });
-  const marca = await marcaDaConta(sessao.usuarioId);
   if (formulario.get("intencao") === "registrar") {
     const resultado = await registrarAparelho(apiDoUsuario(sessao), token);
     if (resultado.ok) {

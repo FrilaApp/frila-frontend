@@ -1,12 +1,12 @@
 import { env } from "cloudflare:workers";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useRevalidator } from "react-router";
 
 import { CANAL_DOS_AVISOS, conferir, desligar, ligar, type Situacao } from "../pwa/assinatura";
 import { estadoDosAvisos, type EstadoDosAvisos, navegadorSuportaPush } from "../pwa/avisos";
 import { usePlataforma } from "../pwa/navegador";
 import { exigirSessao } from "../servidor/guarda";
-import { lerConfigDoPush } from "../servidor/push";
+import { lerConfigDoPush, marcaDaConta } from "../servidor/push";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/avisos";
 
@@ -20,17 +20,18 @@ export function meta() {
 }
 
 export async function loader({ context }: Route.LoaderArgs) {
-  exigirSessao(context);
-  // A config do app web do Firebase é pública (o navegador precisa dela para tirar o token).
-  return { config: lerConfigDoPush(env) };
+  const sessao = exigirSessao(context);
+  // A config do app web do Firebase é pública. `marca`: a conta que a tela mostra, e que o pedido de registro leva.
+  return { config: lerConfigDoPush(env), marca: await marcaDaConta(sessao.usuarioId ?? "") };
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 /** Item 6.1: push no navegador. A tela mostra o que a assinatura e o servidor dizem (`pwa/assinatura.ts`). */
 export default function Avisos({ loaderData }: Route.ComponentProps) {
-  const { config } = loaderData;
+  const { config, marca } = loaderData;
   const plataforma = usePlataforma();
   const navigate = useNavigate();
+  const releitura = useRevalidator();
   const [estado, setEstado] = useState<EstadoDosAvisos | null>(null);
   const [situacao, setSituacao] = useState<Situacao | null>(null);
   const [falha, setFalha] = useState<"falhou" | "demorou" | "falhouDesligar" | "demorouDesligar" | null>(null);
@@ -47,8 +48,9 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
 
   function mostrar(resposta: Situacao | null) {
     if (resposta === "sem_sessao") return void navigate("/entrar");
-    // Sem resposta do servidor, o que já estava confirmado continua.
-    setSituacao((antes) => resposta ?? (antes === "ligado" ? antes : "duvida"));
+    // A sessão já é de outra conta: a tela relê, e confere de novo como a tela dela.
+    if (resposta === "outra_conta") return void releitura.revalidate();
+    setSituacao(resposta ?? "duvida");
     // A falha some quando o que ela negava aconteceu (aqui ou em outra aba).
     setFalha((antes) => (antes && resposta === (antes.endsWith("Desligar") ? "desligado" : "ligado") ? null : antes));
   }
@@ -68,7 +70,8 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
     clearTimeout(prazo);
     if (esta !== vez.current) return;
     setFazendo(null);
-    mostrar(resposta);
+    // O cancelamento recusado não muda o que a tela já sabia.
+    if (qual !== "desligar" || resposta) mostrar(resposta);
     if (qual === "desligar" && resposta !== "desligado") setFalha("falhouDesligar");
     if (qual === "ligar" && resposta !== "ligado") setFalha("falhou");
   }
@@ -79,16 +82,17 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       if (Notification.permission === "denied") setEstado("negado");
       return;
     }
-    await pedir("ligar", async () => (config ? ligar(config) : null));
+    await pedir("ligar", async () => (config ? ligar(config, marca) : null));
   }
 
   // Renova o registro uma vez por visita; ao voltar o foco ou mudar em outra aba, só confere.
   useEffect(() => {
     if (estado !== "pronto" || !config) return;
-    void pedir("conferir", () => conferir(config, "registrar"));
+    setSituacao(null);
+    void pedir("conferir", () => conferir(config, "registrar", marca));
     const reler = () => {
       const esta = vez.current;
-      void conferir(config, "conferir").then((resposta) => {
+      void conferir(config, "conferir", marca).then((resposta) => {
         if (esta === vez.current) mostrar(resposta);
       }, () => {});
     };
@@ -100,7 +104,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
       canal.close();
       window.removeEventListener("focus", reler);
     };
-  }, [estado]);
+  }, [estado, marca]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-4 p-6">
@@ -139,7 +143,7 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
           </p>
           <p className="flex flex-wrap gap-3">
             {situacao === "duvida" ? (
-              <button type="button" disabled={ocupado} onClick={() => void pedir("conferir", async () => (config ? conferir(config, "registrar") : null))} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
+              <button type="button" disabled={ocupado} onClick={() => void pedir("conferir", async () => (config ? conferir(config, "registrar", marca) : null))} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
                 {t.tentarDeNovo}
               </button>
             ) : null}

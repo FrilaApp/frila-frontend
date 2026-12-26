@@ -9,11 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contextoDaSessao, contextoDoAuth } from "../app/contexto";
 import { limpar, limparAoSair } from "../app/pwa/assinatura";
 import App from "../app/root";
-import Avisos from "../app/rotas/avisos";
+import Avisos, { loader as carregarAvisos } from "../app/rotas/avisos";
 import { action as registrar, loader as consultar } from "../app/rotas/avisos-registro";
 import Entrar from "../app/rotas/entrar";
 import { action as sair } from "../app/rotas/sair";
-import { lerAparelhos } from "../app/servidor/push";
+import { lerAparelhos, marcaDaConta } from "../app/servidor/push";
 import { textos } from "../app/textos/pt-BR";
 import { criarJanela, No } from "./dom-minimo";
 
@@ -25,18 +25,24 @@ const mundo = vi.hoisted(() => ({
   pedidos: [] as string[],
   registro: "ok" as "ok" | "falha" | Promise<void>,
   remocaoFalha: false,
-  assinatura: null as { numero: number; unsubscribe: () => Promise<boolean> } | null,
+  assinatura: null as { numero: number; endpoint: string; unsubscribe: () => Promise<boolean> } | null,
   assinaturas: 0,
   recusaCancelar: false,
   rodada: 0,
+  /** O token demora até o teste soltar. */
+  demoraDoToken: Promise.resolve() as Promise<void>,
+  tokensPedidos: 0,
+  semRede: false,
   avisos: [] as { aberto: boolean; close: () => void }[],
   pote: new Map<string, string>(),
 }));
 
-vi.mock("cloudflare:workers", () => ({ env: {} }));
+vi.mock("cloudflare:workers", () => ({ env: { FIREBASE_WEB_API_KEY: "a", FIREBASE_PROJECT_ID: "b", FIREBASE_MESSAGING_SENDER_ID: "c", FIREBASE_WEB_APP_ID: "d" } }));
 vi.mock("../app/pwa/token-do-push", () => ({
   tirarToken: async () => {
     mundo.assinatura ??= novaAssinatura();
+    mundo.tokensPedidos++;
+    await mundo.demoraDoToken;
     return tokenDaVez();
   },
 }));
@@ -66,11 +72,12 @@ vi.mock("../app/servidor/deste-ambiente", () => ({
 }));
 
 const t = textos.pwa.avisos;
-const CONFIG = { apiKey: "a", projectId: "b", messagingSenderId: "c", appId: "d" };
 const tokenDaVez = () => `token-sintetico-da-assinatura-${mundo.assinatura?.numero}-${mundo.rodada}`;
 function novaAssinatura() {
+  const numero = ++mundo.assinaturas;
   return {
-    numero: ++mundo.assinaturas,
+    numero,
+    endpoint: `https://push.sintetico/${numero}`,
     unsubscribe: async () => {
       if (mundo.recusaCancelar) return false;
       mundo.assinatura = null;
@@ -116,6 +123,7 @@ async function buscar(endereco: string, envio?: RequestInit) {
 const contado = async (endereco: string, envio?: RequestInit) => {
   emCurso++;
   try {
+    if (mundo.semRede) throw new TypeError("Failed to fetch");
     return await buscar(endereco, envio);
   } finally {
     emCurso--;
@@ -147,7 +155,7 @@ let documento: No;
 const montadas: (() => void)[] = [];
 
 beforeEach(() => {
-  Object.assign(mundo, { conta: "conta-a", authForaDoAr: false, registro: "ok", remocaoFalha: false, assinatura: null, assinaturas: 0, recusaCancelar: false, rodada: 0 });
+  Object.assign(mundo, { conta: "conta-a", authForaDoAr: false, registro: "ok", remocaoFalha: false, assinatura: null, recusaCancelar: false, rodada: 0, demoraDoToken: Promise.resolve(), tokensPedidos: 0, semRede: false });
   mundo.donos.clear();
   mundo.pote.clear();
   mundo.pedidos.length = 0;
@@ -211,7 +219,7 @@ async function fecharAbas() {
 /** Uma aba na tela de avisos. */
 async function aba() {
   const Tela = () => createElement(Avisos as ComponentType<Record<string, unknown>>, { loaderData: useLoaderData() });
-  const corpo = await montar([{ path: "/", Component: Outlet, HydrateFallback: () => null, children: [{ index: true, Component: Tela, loader: () => ({ config: CONFIG }) }] }]);
+  const corpo = await montar([{ path: "/", Component: Outlet, HydrateFallback: () => null, children: [{ index: true, Component: Tela, loader: () => carregarAvisos({ context: contexto(), request: new Request("https://frilabr.com/app/avisos") } as never) }] }]);
   const botoes = () => corpo.todos("BUTTON");
   return {
     texto: () => corpo.textContent,
@@ -397,7 +405,7 @@ describe("'ligados' só com o registro confirmado para esta conta", () => {
     const doAntigo = new Request("https://frilabr.com/app/avisos/registro", { method: "POST", headers: { Cookie: cookies() }, body: new URLSearchParams({ intencao: "desligar" }) });
     const resposta = (await registrar({ request: doAntigo, context: contexto() } as never)) as Response;
     mundo.rodada = 1;
-    await buscar("/app/avisos/registro", { method: "POST", body: new URLSearchParams({ intencao: "registrar", token_fcm: tokenDaVez() }) });
+    await buscar("/app/avisos/registro", { method: "POST", body: new URLSearchParams({ intencao: "registrar", marca: await marcaDaConta("conta-a"), token_fcm: tokenDaVez() }) });
     const [novo] = aparelhosNoPote().filter((nome) => mundo.pote.get(nome)?.includes(tokenDaVez()));
     guardar(resposta.headers.getSetCookie());
     expect(aparelhosNoPote()).toEqual([novo]);
@@ -489,6 +497,138 @@ describe("A sai e B entra no mesmo navegador: nada de A chega a B", () => {
   });
 });
 
+describe("o pedido leva a conta que a tela mostrava", () => {
+  /** Segura o token; devolve como esperar o pedido dele, trocar a sessão para B e soltar. */
+  function tokenDemorado() {
+    let soltar = () => {};
+    mundo.demoraDoToken = new Promise<void>((ok) => (soltar = ok));
+    const antes = mundo.tokensPedidos;
+    return async () => {
+      await ate(() => mundo.tokensPedidos > antes);
+      mundo.conta = "conta-b";
+      mundo.pedidos.length = 0;
+      soltar();
+      await assentar();
+    };
+  }
+  const nadaParaB = (tela: Awaited<ReturnType<typeof aba>>) => {
+    expect(mundo.pedidos).not.toContain("registrar_dispositivo conta-b");
+    expect([...mundo.donos.values()]).not.toContain("conta-b");
+    expect(mundo.assinatura).toBeNull();
+    expect(tela.texto()).not.toContain(t.ligados);
+    expect(tela.texto()).toContain(t.desligados);
+  };
+
+  it("A toca Ligar, o token demora e B entra: nada é registrado para B", async () => {
+    const tela = await aba();
+    await ate(() => tela.texto().includes(t.desligados));
+    const entraB = tokenDemorado();
+    await tela.tocar(t.ligar);
+    await entraB();
+    expect(mundo.pedidos).toEqual([]);
+    expect(aparelhosNoPote()).toEqual([]);
+    nadaParaB(tela);
+  });
+
+  it("o mesmo na renovação: entre abrir a tela de A e registrar, B entra", async () => {
+    await ligada();
+    await fecharAbas();
+    const entraB = tokenDemorado();
+    const tela = await aba();
+    await entraB();
+    nadaParaB(tela);
+  });
+
+  it("o Worker recusa o pedido com a marca de outra conta, sem registrar nem gravar cookie", async () => {
+    for (const intencao of ["registrar", "conferir"]) {
+      const request = new Request("https://frilabr.com/app/avisos/registro", { method: "POST", body: new URLSearchParams({ intencao, marca: await marcaDaConta("conta-a"), token_fcm: "token-sintetico-de-uma-aba-antiga" }) });
+      mundo.conta = "conta-b";
+      const resposta = (await registrar({ request, context: contexto() } as never)) as Response;
+      expect(await resposta.json()).toEqual({ estado: "outra_conta" });
+      expect(resposta.headers.getSetCookie()).toEqual([]);
+    }
+    expect(mundo.pedidos).toEqual([]);
+  });
+
+  it("a aba velha de A não desfaz o que B ligou neste navegador", async () => {
+    const velha = await aba();
+    await ate(() => velha.texto().includes(t.desligados));
+    mundo.conta = "conta-b";
+    // B liga em outra aba; a de A não fica sabendo.
+    mundo.assinatura = novaAssinatura();
+    await buscar("/app/avisos/registro", { method: "POST", body: new URLSearchParams({ intencao: "registrar", marca: await marcaDaConta("conta-b"), token_fcm: tokenDaVez() }) });
+    const deB = mundo.assinatura;
+    await velha.tocar(t.ligar);
+    await assentar();
+    expect(mundo.assinatura).toBe(deB);
+    expect(mundo.donos.get(tokenDaVez())).toBe("conta-b");
+  });
+});
+
+describe("a confirmação vale só para aquela assinatura", () => {
+  const focar = () => act(async () => void janela.dispatchEvent(new Event("focus")));
+
+  it("sem rede, a mesma assinatura continua ligada", async () => {
+    const tela = await ligada();
+    mundo.semRede = true;
+    await focar();
+    await assentar();
+    expect(tela.texto()).toContain(t.ligados);
+  });
+
+  it("sem rede e com outra assinatura, que esta aba não confirmou, é dúvida", async () => {
+    const tela = await ligada();
+    mundo.semRede = true;
+    mundo.assinatura = novaAssinatura();
+    await focar();
+    await assentar();
+    expect(tela.texto()).toContain(t.duvida);
+    expect(tela.texto()).not.toContain(t.ligados);
+  });
+});
+
+describe("limites", () => {
+  const enviar = async (token: string) => {
+    const request = new Request("https://frilabr.com/app/avisos/registro", { method: "POST", body: new URLSearchParams({ intencao: "registrar", marca: await marcaDaConta("conta-a"), token_fcm: token }) });
+    return (await registrar({ request, context: contexto() } as never)) as Response;
+  };
+
+  it("token que não cabe no cookie não é registrado: não deu para ligar", async () => {
+    const resposta = await enviar("a".repeat(3901));
+    expect(await resposta.json()).toEqual({ estado: "duvida" });
+    expect(resposta.headers.getSetCookie()).toEqual([]);
+    expect(mundo.pedidos).toEqual([]);
+    const [cookie = ""] = (await enviar("a".repeat(3900))).headers.getSetCookie();
+    expect(cookie.split(";")[0]?.length).toBeLessThanOrEqual(4096);
+  });
+
+  it("cookies plantados não viram muitas chamadas de remoção, e o registro da conta está entre os removidos", async () => {
+    await ligada();
+    await fecharAbas();
+    const doRegistro = mundo.assinatura ? tokenDaVez() : "";
+    for (let i = 0; i < 30; i++) mundo.pote.set(`frila_aparelho_plantado${i}`, `marca.token-sintetico-plantado-numero-${i}`);
+    mundo.pedidos.length = 0;
+    expect(await sairDeVerdade(false)).toBe("/entrar");
+    expect(mundo.pedidos.length).toBeLessThanOrEqual(5);
+    expect(mundo.donos.has(doRegistro)).toBe(false);
+  });
+});
+
+describe("a limpeza ao abrir a web", () => {
+  it.each(["focus", "online"])("que falhou na primeira vez se repete quando chega %s", async (evento) => {
+    await ligada();
+    await fecharAbas();
+    mundo.conta = "conta-b";
+    mundo.semRede = true;
+    await montar([{ id: "root", path: "/", Component: App, HydrateFallback: () => null, loader: () => ({ aparencia: "claro" }) }]);
+    await assentar();
+    expect(mundo.assinatura).not.toBeNull();
+    mundo.semRede = false;
+    await act(async () => void janela.dispatchEvent(new Event(evento)));
+    await ate(() => mundo.assinatura === null);
+  });
+});
+
 describe("duas abas", () => {
   it("liga numa e desliga na outra: nenhuma fica em 'ligados' falso", async () => {
     const primeira = await aba();
@@ -540,7 +680,7 @@ describe("o nome antigo do cookie (transição)", () => {
     const token = "token-sintetico-do-nome-antigo";
     expect(lerAparelhos(pedido(`frila_aparelho=${token}`))).toEqual([{ nome: "frila_aparelho", marca: "", token }]);
     mundo.pote.set("frila_aparelho", token);
-    expect(await (await buscar("/app/avisos/registro")).json()).toEqual({ sessao: "sim", meu: false });
+    expect(await (await buscar("/app/avisos/registro")).json()).toMatchObject({ sessao: "sim", meu: false });
     mundo.pedidos.length = 0;
     expect(await sairDeVerdade(false)).toBe("/entrar");
     expect(mundo.pedidos).toEqual(["remover_dispositivo conta-a"]);

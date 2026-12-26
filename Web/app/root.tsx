@@ -75,9 +75,14 @@ export default function App() {
   useEffect(() => {
     if (dados?.semSessao) avisarFimDaSessao();
   }, [dados]);
-  // Assinatura de avisos que é de outra conta sai ao abrir a web com sessão.
+  // Assinatura de avisos que é de outra conta sai ao abrir a web com sessão; se não deu, tenta no foco e na volta da rede.
   useEffect(() => {
-    if (!dados?.semSessao) void import("./pwa/assinatura").then((modulo) => modulo.limpar("abrir")).catch(() => {});
+    if (dados?.semSessao) return;
+    const limpar = () => void import("./pwa/assinatura").then((modulo) => modulo.limpar("abrir")).catch(() => {});
+    const quando = ["focus", "online"];
+    limpar();
+    quando.forEach((evento) => window.addEventListener(evento, limpar));
+    return () => quando.forEach((evento) => window.removeEventListener(evento, limpar));
   }, [dados?.semSessao]);
   return (
     <>

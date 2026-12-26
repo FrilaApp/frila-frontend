@@ -52,7 +52,8 @@ const envio = (caminho: string, corpo: Record<string, string>, cookie = "") =>
   });
 
 const registro = async (corpo: Record<string, string>, cookie = "") => {
-  const resposta = (await avisos({ request: envio("avisos/registro", corpo, cookie), context: contexto() } as never)) as Response;
+  const comMarca = { marca: await marcaDaConta("u-1"), ...corpo };
+  const resposta = (await avisos({ request: envio("avisos/registro", comMarca, cookie), context: contexto() } as never)) as Response;
   return { dados: await resposta.json(), cabecalhos: resposta.headers };
 };
 

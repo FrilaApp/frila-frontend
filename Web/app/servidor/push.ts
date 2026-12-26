@@ -41,7 +41,8 @@ const VIDA_DO_COOKIE_S = 400 * 24 * 60 * 60;
 
 /** O token do FCM tem letras, números e `-_:`; qualquer outra coisa é recusada antes de ir ao servidor ou ao cookie. */
 export function tokenValido(token: unknown): token is string {
-  return typeof token === "string" && token.length >= 20 && token.length <= 4096 && /^[A-Za-z0-9_:-]+$/.test(token);
+  // Até 3900: com o nome e a marca, o cookie fica abaixo dos 4096 bytes. Acima disso o navegador o descarta calado.
+  return typeof token === "string" && token.length >= 20 && token.length <= 3900 && /^[A-Za-z0-9_:-]+$/.test(token);
 }
 
 function cookie(nome: string, valor: string, seguro: boolean): string {
@@ -65,13 +66,16 @@ export async function cookieDoRegistro(token: string, marca: string, seguro: boo
   return cookie(`${COOKIE_DO_APARELHO}_${await chaveDerivada("aparelho", token)}`, `${marca}.${token}`, seguro);
 }
 
-export function lerAparelhos(request: Request): Aparelho[] {
-  return (request.headers.get("Cookie") ?? "").split(";").flatMap((par) => {
+/** Poucos por navegador: cookie plantado não vira muitas remoções. Os da conta (`marca`) e o de nome antigo vêm antes. */
+export function lerAparelhos(request: Request, daConta?: string): Aparelho[] {
+  const peso = ({ nome, marca }: Aparelho) => Number(marca === daConta) * 2 + Number(nome === COOKIE_DO_APARELHO);
+  const todos = (request.headers.get("Cookie") ?? "").split(";").flatMap((par) => {
     const [nome = "", valor = ""] = par.trim().split("=");
     if (nome !== COOKIE_DO_APARELHO && !nome.startsWith(`${COOKIE_DO_APARELHO}_`)) return [];
     const [marca = "", token] = nome === COOKIE_DO_APARELHO ? ["", valor] : valor.split(".");
     return tokenValido(token) ? [{ nome, marca, token }] : [];
   });
+  return todos.sort((a, b) => peso(b) - peso(a)).slice(0, 4);
 }
 
 export const apagarAparelhos = (aparelhos: Aparelho[], seguro: boolean): string[] => aparelhos.map(({ nome }) => cookie(nome, "", seguro));
