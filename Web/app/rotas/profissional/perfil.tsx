@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { apiDoUsuario, fotoEnviarLigado } from "../../servidor/deste-ambiente";
@@ -128,11 +129,13 @@ export default function Perfil({ loaderData, actionData }: Route.ComponentProps)
             </Link>
           ) : null}
           <Form ref={formulario} method="post" className="flex flex-col gap-4">
-            {actionData ? (
-              <p id={actionData.resultado === "salvo" ? undefined : "erro-geral"} role={actionData.resultado === "salvo" ? "status" : "alert"} className="font-semibold">
+            {actionData?.resultado === "salvo" ? (
+              <p role="status" className="font-semibold">
                 {t.resultado[actionData.resultado]}
               </p>
-            ) : null}
+            ) : (
+              <ErroGeral id="erro-geral">{actionData ? t.resultado[actionData.resultado] : null}</ErroGeral>
+            )}
             <label className="flex flex-col gap-2 font-semibold" htmlFor="apresentacao">
               {t.sobreMim}
               <span id="ajuda-sobre-mim" className="text-sm font-normal text-tinta-suave">

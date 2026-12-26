@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
@@ -110,14 +111,6 @@ const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-s
 const classeDoRotulo = "flex flex-col gap-2 font-semibold";
 const classeDaCaixa = "flex min-h-12 items-center gap-3";
 
-function Aviso({ id, texto }: { id: string; texto?: string }) {
-  return texto ? (
-    <p id={id} role="alert" className="font-semibold">
-      {texto}
-    </p>
-  ) : null;
-}
-
 /** Atributos de acessibilidade do campo com erro. */
 const sobre = (erros: Erros, campo: CampoDaVaga, ajuda?: string) => ({
   "aria-invalid": erros[campo] ? true : undefined,
@@ -178,7 +171,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate onChange={aoAlterarFormulario}>
         <input type="hidden" name="casa" value={casa.id} />
         <input type="hidden" name="chave" value={actionData?.chave ?? loaderData.chave} />
-        <Aviso id="erro-geral" texto={erros.geral} />
+        <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
         <label className={classeDoRotulo} htmlFor="funcao_id">
           {t.funcao}
@@ -195,7 +188,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
             ))}
           </select>
           {loaderData.funcoesIndisponiveis ? <span role="status">{t.funcoesIndisponiveis}</span> : null}
-          <Aviso id="erro-funcao_id" texto={erros.funcao_id} />
+          <ErroDoCampo id="erro-funcao_id">{erros.funcao_id}</ErroDoCampo>
         </label>
 
         <fieldset className="flex flex-col gap-3" aria-describedby="ajuda-horario">
@@ -204,7 +197,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
             {t.ajudaDoHorario}
           </p>
           <input name="dia" type="date" min={loaderData.dataMinima} max={loaderData.dataMaxima} aria-label={t.dia} required defaultValue={valores.dia} className={classeDoCampo} {...sobre(erros, "dia")} />
-          <Aviso id="erro-dia" texto={erros.dia} />
+          <ErroDoCampo id="erro-dia">{erros.dia}</ErroDoCampo>
           <div className="grid grid-cols-2 gap-3">
             <label className={classeDoRotulo}>
               {t.inicio}
@@ -215,8 +208,8 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
               <input name="fim" type="time" required defaultValue={valores.fim} className={classeDoCampo} {...sobre(erros, "fim")} />
             </label>
           </div>
-          <Aviso id="erro-inicio" texto={erros.inicio} />
-          <Aviso id="erro-fim" texto={erros.fim} />
+          <ErroDoCampo id="erro-inicio">{erros.inicio}</ErroDoCampo>
+          <ErroDoCampo id="erro-fim">{erros.fim}</ErroDoCampo>
         </fieldset>
 
         <label className={classeDoRotulo}>
@@ -239,14 +232,14 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
               {avisoValor}
             </span>
           ) : null}
-          <Aviso id="erro-valor" texto={erros.valor} />
+          <ErroDoCampo id="erro-valor">{erros.valor}</ErroDoCampo>
         </label>
         <ParaComparar tabela={loaderData.paraComparar} turno={turno} />
 
         <label className={classeDoRotulo}>
           {t.posicoes}
           <input name="posicoes" type="number" min={1} max={200} required defaultValue={valores.posicoes} className={classeDoCampo} {...sobre(erros, "posicoes")} />
-          <Aviso id="erro-posicoes" texto={erros.posicoes} />
+          <ErroDoCampo id="erro-posicoes">{erros.posicoes}</ErroDoCampo>
         </label>
 
         <fieldset className="flex flex-col gap-2">
@@ -257,13 +250,13 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
               <span>{t.modos[modo]}</span>
             </label>
           ))}
-          <Aviso id="erro-modo" texto={erros.modo} />
+          <ErroDoCampo id="erro-modo">{erros.modo}</ErroDoCampo>
         </fieldset>
 
         <label className={classeDoRotulo}>
           {t.responsavelLocal}
           <input name="responsavel_local" type="text" required defaultValue={valores.responsavel_local} className={classeDoCampo} {...sobre(erros, "responsavel_local")} />
-          <Aviso id="erro-responsavel_local" texto={erros.responsavel_local} />
+          <ErroDoCampo id="erro-responsavel_local">{erros.responsavel_local}</ErroDoCampo>
         </label>
 
         <div className="flex flex-col gap-1">
@@ -284,7 +277,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
         <label className={classeDoRotulo}>
           {t.traje}
           <input name="traje" type="text" defaultValue={valores.traje} className={classeDoCampo} {...sobre(erros, "traje")} />
-          <Aviso id="erro-traje" texto={erros.traje} />
+          <ErroDoCampo id="erro-traje">{erros.traje}</ErroDoCampo>
         </label>
 
         <label className={classeDoRotulo}>
@@ -293,7 +286,7 @@ export default function PublicarVaga({ loaderData, actionData }: Route.Component
             {t.ajudaDasObservacoes}
           </span>
           <textarea name="observacoes" rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(erros, "observacoes", "ajuda-observacoes")} />
-          <Aviso id="erro-observacoes" texto={erros.observacoes} />
+          <ErroDoCampo id="erro-observacoes">{erros.observacoes}</ErroDoCampo>
         </label>
 
         <button type="submit" disabled={enviando} className="min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60">

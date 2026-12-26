@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroDoCampo, ErroGeral } from "../../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../../componentes/foco-no-erro";
 import { avaliarOProfissional } from "../../../servidor/contratante/turno/avaliacao";
 import { confirmarPresenca, gerarCodigo, reabrirPorAtraso } from "../../../servidor/contratante/turno/presenca";
@@ -123,6 +124,9 @@ export async function action({ context, request }: Route.ActionArgs) {
   return { resultado: feito.ok ? ("confirmada" as const) : feito.motivo };
 }
 
+/** As respostas que são recusa; as outras contam o que foi feito. */
+const RECUSAS = new Set<string>(["sem_codigo", "aguardando_chegada", "codigo_encerrado", "fora_da_janela", "antes_da_tolerancia", "situacao_mudou", "nao_encontrado", "sem_permissao", "sem_sessao", "indisponivel"]);
+
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold disabled:opacity-60";
@@ -150,7 +154,7 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
   const motivoDigitado = actionData && "motivo" in actionData ? actionData.motivo : "";
   const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : null;
   // O botão de cancelar fica embaixo e a resposta sai no topo: leva a pessoa até ela (ou ao campo quando o formulário ainda existe).
-  const avisoDoCancelamento = useRef<HTMLParagraphElement>(null);
+  const avisoDoCancelamento = useRef<HTMLParagraphElement & HTMLDivElement>(null);
   const campoMotivo = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (mostrarMotivoNoCampo && campoMotivo.current) {
@@ -164,15 +168,21 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{turno ? turno.funcao : t.turno.titulo}</h1>
       {estado === "nao_encontrado" ? <p>{t.turno.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
-      {resultado ? (
+      {resultado && !RECUSAS.has(resultado) ? (
         <p role="status" className="font-semibold">
           {t.resultado[resultado]}
         </p>
+      ) : resultado ? (
+        <ErroGeral focar={actionData}>{t.resultado[resultado]}</ErroGeral>
       ) : null}
-      {cancelamento && !mostrarMotivoNoCampo ? (
-        <p ref={avisoDoCancelamento} tabIndex={-1} role={cancelamento === "cancelado" ? "status" : "alert"} className="font-semibold">
+      {cancelamento === "cancelado" ? (
+        <p ref={avisoDoCancelamento} tabIndex={-1} role="status" className="font-semibold">
           {t.cancelar.resultado[cancelamento]}
         </p>
+      ) : cancelamento && !mostrarMotivoNoCampo ? (
+        <ErroGeral ref={avisoDoCancelamento} tabIndex={-1}>
+          {t.cancelar.resultado[cancelamento]}
+        </ErroGeral>
       ) : null}
       {cancelamento === "presenca_confirmada" && turno ? (
         <>
@@ -182,10 +192,12 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
           </Link>
         </>
       ) : null}
-      {avaliacao ? (
+      {avaliacao === "registrada" ? (
         <p role="status" className="font-semibold">
           {t.avaliacao.resultado[avaliacao]}
         </p>
+      ) : avaliacao ? (
+        <ErroGeral focar={actionData}>{t.avaliacao.resultado[avaliacao]}</ErroGeral>
       ) : null}
       {turno ? (
         <>
@@ -273,9 +285,9 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
                 className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg"
               />
               {mostrarMotivoNoCampo && cancelamento ? (
-                <p id="erro-cancelar" role="alert" className="font-semibold">
+                <ErroDoCampo id="erro-cancelar">
                   {t.cancelar.resultado[cancelamento]}
-                </p>
+                </ErroDoCampo>
               ) : null}
               <button type="submit" disabled={enviando} aria-describedby="efeito-do-cancelar" className={classeDoBotaoSecundario}>
                 {enviando ? t.turno.enviando : t.cancelar.botao}

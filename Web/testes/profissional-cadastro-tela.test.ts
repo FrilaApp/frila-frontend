@@ -126,7 +126,7 @@ describe("cadastro do profissional: a tela de cada passo", () => {
   });
 
   it("o aviso do passo aparece como alerta", () => {
-    expect(noPasso("ponto", { funcoes: [GARCOM] }, t.erros.semPontoBase)).toContain(`<p role="alert" class="font-semibold">${t.erros.semPontoBase}</p>`);
+    expect(noPasso("ponto", { funcoes: [GARCOM] }, t.erros.semPontoBase)).toMatch(new RegExp(`role="alert"[^>]*><svg.*</svg><div[^>]*><p>${t.erros.semPontoBase}</p></div></div>`));
   });
 
   it("quem já tem perfil vê o aviso e o caminho do perfil; depois de um envio, vê o passo (falta salvar as regiões)", () => {

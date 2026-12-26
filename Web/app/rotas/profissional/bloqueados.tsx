@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -170,7 +171,7 @@ export default function Bloqueados({ loaderData, actionData }: Route.ComponentPr
             />
           </>
         ) : (
-          <p role={recado.tom === "alerta" ? "alert" : "status"}>{recado.texto}</p>
+          recado.tom === "alerta" ? <ErroGeral focar={actionData}>{recado.texto}</ErroGeral> : <p role="status">{recado.texto}</p>
         )
       ) : null}
 

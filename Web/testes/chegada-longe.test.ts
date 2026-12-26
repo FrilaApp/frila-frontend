@@ -14,6 +14,7 @@ vi.mock("react", async (original) => ({
   useState: () => [tela.leitura, (valor: unknown) => void (tela.leitura = valor)],
 }));
 vi.mock("react-router", async (original) => ({ ...(await original<typeof import("react-router")>()), Form: "form", useSubmit: () => tela.enviar, useNavigation: () => tela.navegacao }));
+import { ErroGeral } from "../app/componentes/erro-de-formulario";
 import { FormularioDePresenca, type ExigePosicao } from "../app/rotas/profissional/localizacao";
 import { textos } from "../app/textos/pt-BR";
 
@@ -30,7 +31,7 @@ type Elemento = ReactElement<{ children?: ReactNode; role?: string; onClick?: (e
 const montar = (exigePosicao?: ExigePosicao, destino: typeof CASA | null = CASA) => FormularioDePresenca({ destino, textoLendo: "Lendo", textoCancelar: "Cancelar", exigePosicao }) as Elemento;
 const todos = (no: ReactNode): Elemento[] => (Array.isArray(no) ? no.flatMap(todos) : isValidElement(no) ? [no as Elemento, ...todos((no as Elemento).props.children)] : []);
 const texto = (no: ReactNode): string => (Array.isArray(no) ? no.map(texto).join("") : isValidElement(no) ? texto((no as Elemento).props.children) : typeof no === "string" ? no : "");
-const aviso = (exigePosicao?: ExigePosicao) => texto(todos(montar(exigePosicao)).find((no) => no.props.role === "alert"));
+const aviso = (exigePosicao?: ExigePosicao) => texto(todos(montar(exigePosicao)).find((no) => no.type === ErroGeral));
 const botaoSemLocalizacao = (exigePosicao?: ExigePosicao) => todos(montar(exigePosicao)).find((no) => no.props.onClick);
 const cancelar = (exigePosicao?: ExigePosicao) => todos(montar(exigePosicao)).find((no) => no.props.onClick && texto(no) === "Cancelar");
 const respirar = () => vi.advanceTimersByTimeAsync(1);

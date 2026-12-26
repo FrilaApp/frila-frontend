@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Form } from "react-router";
 
+import { ErroGeral } from "../componentes/erro-de-formulario";
 import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
 
 export { digitoSobrando, normalizarCodigoOtp };
@@ -88,6 +89,8 @@ export interface PassoCodigoOtpProps {
   intencaoReenviar: string;
   enviando: boolean;
   erro: string | null;
+  /** O erro é sobre o código digitado (e não, por exemplo, o servidor fora): só então o campo fica marcado. */
+  campoErrado?: boolean;
   tentativaId?: string;
   reenviado?: boolean;
   reenviarEmSegundos?: number;
@@ -111,6 +114,7 @@ export function PassoCodigoOtp({
   intencaoReenviar,
   enviando,
   erro,
+  campoErrado = false,
   tentativaId,
   reenviado = false,
   reenviarEmSegundos,
@@ -253,7 +257,7 @@ export function PassoCodigoOtp({
               }
               setCodigo(proximo);
             }}
-            aria-invalid={erro ? true : undefined}
+            aria-invalid={campoErrado ? true : undefined}
             aria-describedby={erro ? "erro" : undefined}
             className={`${classeDoCampo} tracking-widest`}
           />
@@ -265,9 +269,9 @@ export function PassoCodigoOtp({
           </label>
         ) : null}
         {erro ? (
-          <p id="erro" role="alert" className="font-semibold">
+          <ErroGeral id="erro">
             {erro}
-          </p>
+          </ErroGeral>
         ) : null}
         {reenviado && !erro && mensagemReenvio ? (
           <p role="status" className="font-semibold">

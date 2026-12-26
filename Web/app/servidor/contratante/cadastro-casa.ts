@@ -84,7 +84,10 @@ export function lerFormularioDaCasa(valores: ValoresDaCasa, regioes: readonly st
 export type ResultadoDoCadastro =
   | { ok: true; casaId: string }
   | { ok: false; motivo: "campo"; campo: CampoDaCasa; tipo: "obrigatorio" | "invalido" }
-  | { ok: false; motivo: "documento_ja_cadastrado" | "perfil_incompativel" | "conta_suspensa" | "sem_sessao" | "indisponivel" };
+  | { ok: false; motivo: "documento_ja_cadastrado" | "perfil_incompativel" | "conta_suspensa" | "sem_sessao" | "indisponivel" | "sem_confirmacao" };
+
+/** Respostas do caminho (prazo ou resposta perdida) em que o servidor pode ter gravado sem a confirmação chegar. */
+const SEM_CONFIRMACAO = new Set([408, 502, 504, 524]);
 
 const CAMPO_DO_SERVIDOR: Record<string, CampoDaCasa> = {
   nome: "nome", documento: "documento", tipo: "tipo", endereco: "endereco", regiao_administrativa: "regiao_administrativa",
@@ -101,13 +104,15 @@ export async function cadastrarCasa(api: Api | null, casa: NovaCasa): Promise<Re
     if (response.status === 409) return { ok: false, motivo: error?.code === "documento_ja_cadastrado" ? "documento_ja_cadastrado" : "indisponivel" };
     if (response.status === 422 && error) {
       if (error.code === "perfil_incompativel") return { ok: false, motivo: "perfil_incompativel" };
+      if (error.code === "documento_invalido") return { ok: false, motivo: "campo", campo: "documento", tipo: "invalido" };
       const campo = CAMPO_DO_SERVIDOR[error.details ?? ""];
       if (campo && (error.code === "campo_obrigatorio" || error.code === "campo_invalido")) {
         return { ok: false, motivo: "campo", campo, tipo: error.code === "campo_obrigatorio" ? "obrigatorio" : "invalido" };
       }
     }
-    return { ok: false, motivo: "indisponivel" };
+    return { ok: false, motivo: SEM_CONFIRMACAO.has(response.status) ? "sem_confirmacao" : "indisponivel" };
   } catch {
-    return { ok: false, motivo: "indisponivel" };
+    // Prazo de 8 s ou conexão perdida depois de o pedido sair.
+    return { ok: false, motivo: "sem_confirmacao" };
   }
 }

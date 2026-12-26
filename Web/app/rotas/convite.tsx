@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../componentes/erro-de-formulario";
 import { contextoDaSessao } from "../contexto";
 import { aceitarConvite } from "../servidor/contratante/membros";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
@@ -47,9 +48,9 @@ export default function Convite({ loaderData, actionData }: Route.ComponentProps
       {loaderData.entrou ? (
         <Form method="post" className="flex flex-col gap-4">
           {actionData ? (
-            <p role="alert" className="font-semibold">
+            <ErroGeral focar={actionData}>
               {t.erros[actionData.falha]}
-            </p>
+            </ErroGeral>
           ) : null}
           <label className="flex flex-col gap-2 font-semibold">
             {t.codigo}

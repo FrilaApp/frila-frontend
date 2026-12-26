@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroDoCampo } from "../../componentes/erro-de-formulario";
 import { informarDocumento, lerMinhaConta } from "../../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente } from "../../servidor/deste-ambiente";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../../servidor/documento";
@@ -53,7 +54,7 @@ export default function Documento({ loaderData, actionData }: Route.ComponentPro
             onBlur={(evento) => { evento.currentTarget.value = mascararDocumento(evento.currentTarget.value); }}
             className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg" />
         </label>
-        {mensagem ? <p id="erro-documento" role="alert">{mensagem}</p> : null}
+        <ErroDoCampo id="erro-documento">{mensagem}</ErroDoCampo>
         {erro ? <a href="mailto:suporte@frilabr.com" className="min-h-11 font-semibold underline">{t.suporte}</a> : null}
         <button type="submit" disabled={enviando} className="min-h-12 rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60">
           {enviando ? t.salvando : t.salvar}

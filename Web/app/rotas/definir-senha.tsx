@@ -1,5 +1,6 @@
 import { data, Form, redirect, useNavigation } from "react-router";
 
+import { ehErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CampoDeSenha } from "../componentes/campo-de-senha";
 import { lerMinhaConta } from "../servidor/conta";
 import { apiDoUsuario, authDesteAmbiente, emailsDeDemonstracao } from "../servidor/deste-ambiente";
@@ -181,7 +182,7 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
             autoComplete="new-password"
             required
             minLength={8}
-            ariaInvalid={Boolean(erro)}
+            ariaInvalid={ehErroDoCampo(actionData?.erro)}
             ariaDescribedBy={erro ? "erro" : "ajuda-senha"}
             className={classeDoCampo}
             ocultarAoEnviar={enviando}
@@ -201,7 +202,7 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
             autoComplete="new-password"
             required
             minLength={8}
-            ariaInvalid={Boolean(erro)}
+            ariaInvalid={ehErroDoCampo(actionData?.erro)}
             ariaDescribedBy={erro ? "erro" : undefined}
             className={classeDoCampo}
             ocultarAoEnviar={enviando}
@@ -211,9 +212,9 @@ export default function DefinirSenha({ loaderData, actionData }: Route.Component
         </label>
 
         {erro ? (
-          <p id="erro" role="alert" className="font-semibold">
+          <ErroGeral id="erro">
             {erro}
-          </p>
+          </ErroGeral>
         ) : null}
 
         <button type="submit" disabled={enviando} className={classeDoBotao}>

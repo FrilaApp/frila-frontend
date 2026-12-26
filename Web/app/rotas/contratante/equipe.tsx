@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { type FalhaNaEquipe, lerEquipe, mudarEquipe } from "../../servidor/contratante/equipe";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
@@ -71,9 +72,9 @@ export default function EquipeDaCasa({ loaderData, actionData }: Route.Component
         </p>
       ) : null}
       {falha ? (
-        <p role="alert" className="font-semibold">
+        <ErroGeral focar={actionData}>
           {t.erros[falha]}
-        </p>
+        </ErroGeral>
       ) : null}
       {!casa.administrador ? <p>{t.soAdministradorAltera}</p> : null}
 

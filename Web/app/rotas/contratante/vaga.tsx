@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { escolherCandidato, lerCandidatos, candidatosParaATela } from "../../servidor/contratante/candidatos";
 import { escolherCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
@@ -220,7 +221,7 @@ export default function VagaDaCasa({ loaderData, actionData }: Route.ComponentPr
         </Link>
       ) : null}
       {loaderData.cancelada ? <p role="status" className="font-semibold">{ta.cancelada}</p> : null}
-      {actionData?.onde === "escolher" ? <p role="alert" className="font-semibold">{actionData.erro}</p> : null}
+      {actionData?.onde === "escolher" ? <ErroGeral focar={actionData}>{actionData.erro}</ErroGeral> : null}
 
       {/* Vaga cancelada não tem lugar valendo: seria "0 de 0 confirmados". Quem estava nela segue em Turnos da casa. */}
       {vaga.estado === "cancelada" || vaga.lista.length === 0 ? null : (
@@ -309,23 +310,19 @@ const classeDoBotaoDeBorda = "min-h-12 w-full rounded-controle border-2 border-t
 type Dados = Extract<Route.ComponentProps["loaderData"], { estado: "ok" }>;
 
 function Erro({ actionData, onde, id }: { actionData: Retorno | undefined; onde: Onde; id?: string }) {
-  return actionData?.onde === onde ? (
-    <p id={id} role="alert" className="font-semibold">
-      {actionData.erro}
-    </p>
-  ) : null;
+  return actionData?.onde === onde ? <ErroGeral id={id}>{actionData.erro}</ErroGeral> : null;
 }
 
 /** A recusa de um envio cujo botão pode ter sumido quando a tela releu a vaga: leva a pessoa até ela. */
 function Recusa({ actionData, onde }: { actionData: Retorno | undefined; onde: Onde }) {
-  const aviso = useRef<HTMLParagraphElement>(null);
+  const aviso = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (actionData && aviso.current) focarNoMeioDaTela(aviso.current);
   }, [actionData]);
   return actionData?.onde === onde ? (
-    <p ref={aviso} tabIndex={-1} role="alert" className="font-semibold">
+    <ErroGeral ref={aviso} tabIndex={-1}>
       {actionData.erro}
-    </p>
+    </ErroGeral>
   ) : null;
 }
 

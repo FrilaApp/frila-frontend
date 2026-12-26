@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { registrarEvento } from "../../servidor/eventos";
@@ -156,6 +157,9 @@ const AVISO_DO_ESTADO = {
 /** O próprio lugar do toque mostra o resultado: o campo do código, "Presença confirmada", "Saída registrada", "Sua resposta". */
 const JA_APARECE_ONDE_TOCOU = new Set<string>(["chegada", "verificada", "saida", "registrada"]);
 
+/** As respostas que não são recusa (presença, avaliação e envios do turno): o resto aparece como erro. */
+const DEU_CERTO = new Set<string>(["chegada", "chegada_sem_codigo", "verificada", "saida", "registrada", "a_caminho", "desistiu", "desistiu_com_falta"]);
+
 /** Por quanto tempo a chegada libera o código da casa (contrato, `fazer_checkin`: 900 segundos). */
 const CHEGADA_LIBERA_O_CODIGO_MS = 900_000;
 
@@ -197,7 +201,7 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
   const avisoDoTopo =
     erroDoCodigo || chegadaVencida || mostrarMotivoNoCampo ? null : presenca ? t.presenca[presenca] : avaliacao ? t.avaliacao[avaliacao] : resultado ? t.resultado[resultado] : null;
   // Os formulários ficam abaixo do aviso, e a página mantém a rolagem: sem isto, no celular o toque parecia não responder.
-  const aviso = useRef<HTMLParagraphElement>(null);
+  const aviso = useRef<HTMLParagraphElement & HTMLDivElement>(null);
   const campoMotivo = useRef<HTMLTextAreaElement>(null);
   // Na nova chegada, o botão tocado some, e o campo do código fica acima dele.
   const jaAparece = !deNovo && JA_APARECE_ONDE_TOCOU.has(presenca ?? avaliacao ?? "");
@@ -218,10 +222,14 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
       ) : (
         <>
           <h1 className="font-titulo text-3xl font-bold">{turno.funcao}</h1>
-          {avisoDoTopo ? (
-            <p key={recusas.vez} ref={aviso} tabIndex={-1} role={erroDoMotivo ? "alert" : "status"} className="font-semibold">
+          {avisoDoTopo && DEU_CERTO.has(presenca ?? avaliacao ?? resultado ?? "") ? (
+            <p key={recusas.vez} ref={aviso} tabIndex={-1} role="status" className="font-semibold">
               {avisoDoTopo}
             </p>
+          ) : avisoDoTopo ? (
+            <ErroGeral key={recusas.vez} ref={aviso} tabIndex={-1}>
+              {avisoDoTopo}
+            </ErroGeral>
           ) : null}
           {resultado === "presenca_confirmada" ? (
             <>
@@ -300,9 +308,9 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                     />
                   </label>
                   {erroDoCodigo ? (
-                    <p key={recusas.vez} id="erro-do-codigo" role="alert" className="font-semibold">
+                    <ErroDoCampo key={recusas.vez} id="erro-do-codigo">
                       {erroDoCodigo}
-                    </p>
+                    </ErroDoCampo>
                   ) : null}
                   <button type="submit" disabled={enviando} className={classeDoBotao}>
                     {enviando ? t.enviando : t.confirmarPresenca}
@@ -400,9 +408,9 @@ export default function DetalheDoTurno({ loaderData, actionData }: Route.Compone
                 className="w-full rounded-controle border border-borda bg-superficie p-3 text-lg"
               />
               {mostrarMotivoNoCampo ? (
-                <p id="erro-do-motivo" role="alert" className="font-semibold">
+                <ErroDoCampo id="erro-do-motivo">
                   {t.resultado.motivo_recusado}
-                </p>
+                </ErroDoCampo>
               ) : null}
               <button type="submit" disabled={enviando} className={classeDoBotaoSecundario}>
                 {enviando ? t.enviando : t.desistir}

@@ -62,6 +62,10 @@ beforeEach(() => {
   api.POST.mockReset();
 });
 
+/** Da caixa do erro até o texto dela (depois do ícone), e o fecho da caixa. */
+const NA_CAIXA = `role="alert"[^>]*><svg(?:(?!</svg>).)*</svg><div[^>]*>`;
+const FIM_DA_CAIXA = "</div></div>";
+
 describe("o botão", () => {
   it("com lugar vazio em oferta: pede a confirmação, sem depender de JavaScript", async () => {
     const tela = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana"), lugar("aberta")], emOferta: 1 });
@@ -117,7 +121,7 @@ describe("o envio", () => {
     expect(retorno).toEqual({ erro: frase, onde: "parar" });
     for (const posicoes of [[lugar("aberta")], [lugar("cancelada")]]) {
       const tela = await vagaNaTela(posicoes[0]?.estado === "aberta" ? { posicoes, emOferta: 1 } : { posicoes, estado: "encerrada" }, retorno);
-      expect(tela.match(new RegExp(`role="alert"[^>]*>${frase.replace(/[.?]/g, "\\$&")}`, "g"))).toHaveLength(1);
+      expect(tela.match(new RegExp(`${NA_CAIXA}<p>${frase.replace(/[.?]/g, "\\$&")}</p>`, "g"))).toHaveLength(1);
     }
   });
 
@@ -170,7 +174,7 @@ describe("cancelar a vaga", () => {
     const recusada = { erro: PRESENCA, onde: "cancelar", motivo: "imprevisto" };
     const botao = (nome: string) => `<a[^>]*href="/suporte/${TURNO}\\?casa=${CASA}"[^>]*>${nome}</a>`;
     const uma = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("cancelada", "Caio")], estado: "preenchida" }, recusada);
-    expect(uma).toMatch(new RegExp(`role="alert"[^>]*>${PRESENCA}</p><p>${AJUDA}</p>${botao("Ajuda no turno")}`));
+    expect(uma).toMatch(new RegExp(`${NA_CAIXA}<p>${PRESENCA}</p>${FIM_DA_CAIXA}<p>${AJUDA}</p>${botao("Ajuda no turno")}`));
     expect(uma).not.toContain("Ajuda no turno · Caio");
     const duas = await vagaNaTela({ posicoes: [lugar("confirmada", "Ana", "verificado"), lugar("confirmada", "Bia")], estado: "preenchida" }, recusada);
     expect(duas).toMatch(new RegExp(`${AJUDA}</p>${botao("Ajuda no turno · Ana")}${botao("Ajuda no turno · Bia")}`));
@@ -192,7 +196,7 @@ describe("o turno de uma pessoa", () => {
     const resposta = await agirNoTurno(doTurno({ intencao: "cancelar", posicao_id: POSICAO, motivo: "imprevisto" }));
     expect(resposta).toEqual({ cancelamento: "presenca_confirmada" });
     expect(await turnoNaTela({ posicoes: [] }, resposta)).toMatch(
-      new RegExp(`tabindex="-1" role="alert"[^>]*>${PRESENCA_NO_TURNO}</p><p>${AJUDA}</p><a[^>]*href="/suporte/${TURNO}\\?casa=${CASA}"[^>]*>Ajuda no turno</a>`),
+      new RegExp(`tabindex="-1" ${NA_CAIXA}<p>${PRESENCA_NO_TURNO}</p>${FIM_DA_CAIXA}<p>${AJUDA}</p><a[^>]*href="/suporte/${TURNO}\\?casa=${CASA}"[^>]*>Ajuda no turno</a>`),
     );
   });
 

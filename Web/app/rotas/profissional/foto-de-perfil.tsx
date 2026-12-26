@@ -1,6 +1,7 @@
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation, useSubmit } from "react-router";
 
+import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { prepararFoto } from "../../foto/preparar";
 import { lerConfiguracaoDoApp } from "../../servidor/configuracao";
 import { fotoDesteAmbiente, fotoEnviarLigado } from "../../servidor/deste-ambiente";
@@ -223,9 +224,9 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
                 />
               </label>
               {falhaDoEnvio ? (
-                <p key={falhaLocal?.vez ?? "servidor"} id="erro-da-foto" role="alert" className="font-semibold">
+                <ErroDoCampo key={falhaLocal?.vez ?? "servidor"} id="erro-da-foto">
                   {t.falhas[falhaDoEnvio]}
-                </p>
+                </ErroDoCampo>
               ) : null}
               <noscript>
                 <p className="font-semibold">{t.semJavaScript}</p>
@@ -243,9 +244,9 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
               {!ligado && !midia ? <p>{t.falhas.recurso_desligado}</p> : null}
               {ligado ? <p>{t.envioIndisponivel}</p> : null}
               {falhaDoEnvio ? (
-                <p role="alert" className="font-semibold">
+                <ErroGeral>
                   {t.falhas[falhaDoEnvio]}
-                </p>
+                </ErroGeral>
               ) : null}
             </>
           )}
@@ -265,9 +266,9 @@ export default function FotoDePerfil({ loaderData, actionData }: Route.Component
           ) : null}
           {/* Sem JavaScript o <details> volta fechado: o motivo da recusa fica à vista. */}
           {falhaDaRemocao ? (
-            <p role="alert" className="font-semibold">
+            <ErroGeral>
               {t.falhas[falhaDaRemocao]}
-            </p>
+            </ErroGeral>
           ) : null}
         </>
       )}

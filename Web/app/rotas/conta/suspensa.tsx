@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { contestarSuspensao, lerSituacaoDaConta, RELATO_MINIMO } from "../../servidor/conta/suspensao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
@@ -50,10 +51,12 @@ export default function ContaSuspensa({ loaderData, actionData }: Route.Componen
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      {actionData?.resultado ? (
+      {actionData?.resultado === "enviada" ? (
         <p role="status" className="font-semibold">
           {t.resultado[actionData.resultado]}
         </p>
+      ) : actionData ? (
+        <ErroGeral focar={actionData}>{t.resultado[actionData.resultado]}</ErroGeral>
       ) : null}
       {loaderData.estado === "indisponivel" ? <p role="alert">{t.indisponivel}</p> : null}
       {loaderData.estado === "ativa" ? <p>{t.ativa}</p> : null}

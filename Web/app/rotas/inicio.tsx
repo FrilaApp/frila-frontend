@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { Form, Link } from "react-router";
 
+import { ErroGeral } from "../componentes/erro-de-formulario";
 import { contextoDaSessao } from "../contexto";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { lerConfiguracaoDesteAmbiente, lerLinkDaAppStore } from "../servidor/abertura";
@@ -74,9 +75,9 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
 
       {loaderData.webLigada && loaderData.sairFalhou ? (
         <div className="flex flex-col gap-3">
-          <p role="alert" className="font-semibold">
+          <ErroGeral>
             {textos.conta.sairFalhou}
-          </p>
+          </ErroGeral>
           {entrou ? null : (
             <Form method="post" action="/sair">
               <button type="submit" className={classeDoBotao}>
@@ -144,8 +145,8 @@ export default function Inicio({ loaderData }: Route.ComponentProps) {
                   {textos.entrar.linkDaPrivacidade}
                 </a>
               </p>
-              {loaderData.aceiteFalhou ? <p role="alert">{textos.conta.aceiteFalhou}</p> : null}
-              {loaderData.termosMudaramNaTela ? <p role="alert">{textos.conta.termosMudaramNaTela}</p> : null}
+              {loaderData.aceiteFalhou ? <ErroGeral>{textos.conta.aceiteFalhou}</ErroGeral> : null}
+              {loaderData.termosMudaramNaTela ? <ErroGeral>{textos.conta.termosMudaramNaTela}</ErroGeral> : null}
               <button type="submit" className={classeDoBotao}>
                 {textos.conta.aceitarTermos}
               </button>

@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { lerRegioes } from "../../servidor/contratante/busca";
 import { type CampoDaCasa, cadastrarCasa, lerFormularioDaCasa, lerPonto, TIPOS, type ValoresDaCasa, valoresDoFormulario } from "../../servidor/contratante/cadastro-casa";
@@ -12,6 +13,8 @@ import { PontoDaCasa } from "./ponto-da-casa";
 
 const t = textos.contratanteCadastro;
 type Erros = Partial<Record<CampoDaCasa, string>> & { geral?: string };
+/** As recusas cuja caixa leva algo além do texto: o suporte, ou o título próprio e o painel. */
+type Recusa = "com_suporte" | "sem_confirmacao";
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
@@ -31,14 +34,14 @@ export async function loader({ context }: Route.LoaderArgs) {
 
 const VAZIO: ValoresDaCasa = { nome: "", documento: "", tipo: "", endereco: "", regiao_administrativa: "", latitude: "", longitude: "" };
 
-export async function action({ context, request }: Route.ActionArgs): Promise<{ erros: Erros; valores: ValoresDaCasa }> {
+export async function action({ context, request }: Route.ActionArgs): Promise<{ erros: Erros; valores: ValoresDaCasa; recusa?: Recusa }> {
   const sessao = exigirSessao(context);
   const api = apiDoUsuario(sessao);
   const valores = valoresDoFormulario(await request.formData());
-  const volta = (erros: Erros) => ({ erros, valores });
+  const volta = (erros: Erros, recusa?: Recusa) => ({ erros, valores, recusa });
 
   const regioes = await lerRegioes(api);
-  if (!regioes) return volta({ geral: t.erros.regioes });
+  if (!regioes) return volta({ geral: t.erros.indisponivel });
   const lido = lerFormularioDaCasa(valores, regioes.map((regiao) => regiao.nome));
   if (!lido.ok) {
     const erros: Erros = { geral: t.erros.temErro };
@@ -51,19 +54,39 @@ export async function action({ context, request }: Route.ActionArgs): Promise<{ 
   const resultado = await cadastrarCasa(api, lido.casa);
   if (resultado.ok) throw redirect(`/painel?casa=${resultado.casaId}`);
   if (resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  if (resultado.motivo === "campo") return volta({ geral: t.erros.temErro, [resultado.campo]: resultado.campo === "ponto" ? t.erros.ponto : t.erros[resultado.campo] });
-  return volta({ geral: t.erros[resultado.motivo] });
+  if (resultado.motivo === "documento_ja_cadastrado") {
+    return volta({ geral: t.erros.documentoNaoAceito, documento: t.erros.documentoNaoAceitoNoCampo }, "com_suporte");
+  }
+  if (resultado.motivo === "sem_confirmacao") return volta({ geral: t.semConfirmacao.corpo }, "sem_confirmacao");
+  if (resultado.motivo !== "campo") return volta({ geral: t.erros[resultado.motivo] });
+  // Aqui o documento já tem 11 ou 14 números: recusado, o problema é o número, e não o tamanho.
+  if (resultado.campo === "documento") return volta({ geral: t.erros.documentoRecusado, documento: t.erros.documentoRecusado });
+  return volta({ geral: t.erros.temErro, [resultado.campo]: t.erros[resultado.campo] });
 }
 
 const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg";
 const classeDoRotulo = "flex flex-col gap-2 font-semibold";
 
-function Aviso({ id, texto }: { id: string; texto?: string }) {
-  return texto ? (
-    <p id={id} role="alert" className="font-semibold">
-      {texto}
-    </p>
-  ) : null;
+const classeDoLinkNaCaixa = "inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4";
+
+/** Toda recusa do envio diz que a casa não foi cadastrada, menos a que não dá para confirmar. */
+function CaixaDaRecusa({ erro, recusa }: { erro?: string; recusa?: Recusa }) {
+  if (!erro) return null;
+  return (
+    <ErroGeral id="erro-geral" titulo={recusa === "sem_confirmacao" ? t.semConfirmacao.titulo : t.naoCadastrada}>
+      <p>{erro}</p>
+      {recusa === "com_suporte" ? (
+        <a href="mailto:suporte@frilabr.com" className={classeDoLinkNaCaixa}>
+          {textos.documento.suporte}
+        </a>
+      ) : null}
+      {recusa === "sem_confirmacao" ? (
+        <Link to="/painel" className={classeDoLinkNaCaixa}>
+          {t.semConfirmacao.abrirPainel}
+        </Link>
+      ) : null}
+    </ErroGeral>
+  );
 }
 
 const sobre = (erros: Erros, campo: CampoDaCasa, ajuda?: string) => ({
@@ -101,12 +124,12 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
       {loaderData.regioes.length === 0 ? <p role="status">{t.erros.regioes}</p> : null}
 
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
-        <Aviso id="erro-geral" texto={erros.geral} />
+        <CaixaDaRecusa erro={erros.geral} recusa={actionData?.recusa} />
 
         <label className={classeDoRotulo}>
           {t.nome}
           <input name="nome" type="text" required autoComplete="organization" defaultValue={valores.nome} className={classeDoCampo} {...sobre(erros, "nome")} />
-          <Aviso id="erro-nome" texto={erros.nome} />
+          <ErroDoCampo id="erro-nome">{erros.nome}</ErroDoCampo>
         </label>
 
         <label className={classeDoRotulo}>
@@ -115,7 +138,7 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
             {t.ajudaDoDocumento}
           </span>
           <input name="documento" type="text" inputMode="numeric" required autoComplete="off" defaultValue={valores.documento} className={classeDoCampo} {...sobre(erros, "documento", "ajuda-documento")} />
-          <Aviso id="erro-documento" texto={erros.documento} />
+          <ErroDoCampo id="erro-documento">{erros.documento}</ErroDoCampo>
         </label>
 
         <label className={classeDoRotulo}>
@@ -128,7 +151,7 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
               </option>
             ))}
           </select>
-          <Aviso id="erro-tipo" texto={erros.tipo} />
+          <ErroDoCampo id="erro-tipo">{erros.tipo}</ErroDoCampo>
         </label>
 
         <label className={classeDoRotulo}>
@@ -137,7 +160,7 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
             {t.ajudaDoEndereco}
           </span>
           <input name="endereco" type="text" required autoComplete="street-address" defaultValue={valores.endereco} className={classeDoCampo} {...sobre(erros, "endereco", "ajuda-endereco")} />
-          <Aviso id="erro-endereco" texto={erros.endereco} />
+          <ErroDoCampo id="erro-endereco">{erros.endereco}</ErroDoCampo>
         </label>
 
         <label className={classeDoRotulo}>
@@ -153,7 +176,7 @@ export default function CadastroDaCasa({ loaderData, actionData }: Route.Compone
               </option>
             ))}
           </select>
-          <Aviso id="erro-regiao_administrativa" texto={erros.regiao_administrativa} />
+          <ErroDoCampo id="erro-regiao_administrativa">{erros.regiao_administrativa}</ErroDoCampo>
         </label>
 
         <PontoDaCasa inicial={pontoLido.ok ? pontoLido.ponto : null} erro={erros.ponto} />

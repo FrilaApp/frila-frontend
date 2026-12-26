@@ -1,5 +1,6 @@
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { lerChamada, MOTIVOS_DA_RECUSA, type MotivoDaRecusa, responderChamada } from "../../servidor/profissional/chamadas";
@@ -95,10 +96,12 @@ export default function DetalheDaChamada({ loaderData, actionData }: Route.Compo
           <h1 className="font-titulo text-3xl font-bold">
             {chamada.funcao} · {chamada.valor}
           </h1>
-          {actionData ? (
+          {actionData?.resultado === "aceita" || actionData?.resultado === "recusada" ? (
             <p role="status" className="font-semibold">
               {t.resultado[actionData.resultado]}
             </p>
+          ) : actionData ? (
+            <ErroGeral focar={actionData}>{t.resultado[actionData.resultado]}</ErroGeral>
           ) : null}
           <dl className="rounded-cartao border border-borda bg-superficie p-4">
             <dt className="font-semibold">{tv.casa}</dt>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../componentes/foco-no-erro";
 import { PRIVACIDADE, TERMOS } from "../paginas-publicas";
 import { formatoDocumentoValido, normalizarDocumento, mascararDocumento } from "../servidor/documento";
@@ -95,14 +96,6 @@ const classeDoCampo = "min-h-12 w-full rounded-controle border border-borda bg-s
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoRotulo = "flex flex-col gap-2 font-semibold";
 
-function Aviso({ id, texto }: { id: string; texto?: string }) {
-  return texto ? (
-    <p id={id} role="alert" className="font-semibold">
-      {texto}
-    </p>
-  ) : null;
-}
-
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
 export default function Cadastro({ loaderData, actionData }: Route.ComponentProps) {
   const enviando = useNavigation().state !== "idle";
@@ -123,7 +116,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
 
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         <input type="hidden" name="termos_versao" value={loaderData.termosVersao} />
-        <Aviso id="erro-geral" texto={erros.geral} />
+        <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
         <fieldset className="flex flex-col gap-2" aria-describedby={erros.perfil ? "erro-perfil" : "ajuda-perfil"}>
           <legend className="font-semibold">{t.perfil}</legend>
@@ -138,7 +131,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
               </span>
             </label>
           ))}
-          <Aviso id="erro-perfil" texto={erros.perfil} />
+          <ErroDoCampo id="erro-perfil">{erros.perfil}</ErroDoCampo>
         </fieldset>
 
         {loaderData.documentoLigado && perfilEscolhido === "profissional" ? (
@@ -146,7 +139,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
             {textos.documento.cpf}
             <input id="documento" name="documento" type="text" inputMode="numeric" autoComplete="off" required className={classeDoCampo}
               onBlur={(evento) => { evento.currentTarget.value = mascararDocumento(evento.currentTarget.value); }} aria-invalid={Boolean(erros.documento)} aria-describedby={erros.documento ? "erro-documento" : undefined} />
-            <Aviso id="erro-documento" texto={erros.documento} />
+            <ErroDoCampo id="erro-documento">{erros.documento}</ErroDoCampo>
             {erros.documento === textos.documento.erros.documento_ja_em_uso ? <a href="mailto:suporte@frilabr.com" className="underline">{textos.documento.suporte}</a> : null}
           </label>
         ) : null}
@@ -164,7 +157,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
             aria-describedby={erros.nome ? "erro-nome" : undefined}
             className={classeDoCampo}
           />
-          <Aviso id="erro-nome" texto={erros.nome} />
+          <ErroDoCampo id="erro-nome">{erros.nome}</ErroDoCampo>
         </label>
 
         <label className={classeDoRotulo} htmlFor="nascimento">
@@ -183,7 +176,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
             aria-describedby={erros.nascimento ? "erro-nascimento ajuda-nascimento" : "ajuda-nascimento"}
             className={classeDoCampo}
           />
-          <Aviso id="erro-nascimento" texto={erros.nascimento} />
+          <ErroDoCampo id="erro-nascimento">{erros.nascimento}</ErroDoCampo>
         </label>
 
         <div className="flex flex-col gap-2">
@@ -210,7 +203,7 @@ export default function Cadastro({ loaderData, actionData }: Route.ComponentProp
             </a>{" "}
             {t.abreEmOutraAba}
           </p>
-          <Aviso id="erro-aceite" texto={erros.aceite} />
+          <ErroDoCampo id="erro-aceite">{erros.aceite}</ErroDoCampo>
         </div>
 
         <button type="submit" disabled={enviando} className={classeDoBotao}>

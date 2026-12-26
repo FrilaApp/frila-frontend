@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroDoCampo, ErroGeral } from "../../componentes/erro-de-formulario";
 import { useFocoNoErro } from "../../componentes/foco-no-erro";
 import { escolherCasa, lerCadastroDaCasa, lerMinhasCasas } from "../../servidor/contratante/casa";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
@@ -169,14 +170,6 @@ const classeDoRotulo = "flex flex-col gap-2 font-semibold";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoSecundario = "min-h-11 self-start font-semibold underline underline-offset-4";
 
-function Aviso({ id, texto }: { id: string; texto?: string }) {
-  return texto ? (
-    <p id={id} role="alert" className="font-semibold">
-      {texto}
-    </p>
-  ) : null;
-}
-
 /** Atributos de acessibilidade do campo com erro. */
 const sobre = (id: string, erro?: string, ajuda?: string) => ({
   "aria-invalid": erro ? true : undefined,
@@ -232,7 +225,7 @@ function ItemDaEscala(props: {
             </optgroup>
           ))}
         </select>
-        <Aviso id={`erro-${id("funcao_id")}`} texto={erros.funcao_id} />
+        <ErroDoCampo id={`erro-${id("funcao_id")}`}>{erros.funcao_id}</ErroDoCampo>
       </label>
 
       <div className="flex flex-col gap-3">
@@ -241,7 +234,7 @@ function ItemDaEscala(props: {
           <Ajuda id={ajuda("horario")} texto={tv.ajudaDoHorario} />
           <input name={nome("dia")} type="date" min={dataMinima} max={dataMaxima} required defaultValue={valores.dia} className={classeDoCampo} {...sobre(id("dia"), erros.dia, ajuda("horario"))} />
         </label>
-        <Aviso id={`erro-${id("dia")}`} texto={erros.dia} />
+        <ErroDoCampo id={`erro-${id("dia")}`}>{erros.dia}</ErroDoCampo>
         <div className="grid grid-cols-2 gap-3">
           <label className={classeDoRotulo}>
             {tv.inicio}
@@ -252,8 +245,8 @@ function ItemDaEscala(props: {
             <input name={nome("fim")} type="time" required defaultValue={valores.fim} className={classeDoCampo} {...sobre(id("fim"), erros.fim)} />
           </label>
         </div>
-        <Aviso id={`erro-${id("inicio")}`} texto={erros.inicio} />
-        <Aviso id={`erro-${id("fim")}`} texto={erros.fim} />
+        <ErroDoCampo id={`erro-${id("inicio")}`}>{erros.inicio}</ErroDoCampo>
+        <ErroDoCampo id={`erro-${id("fim")}`}>{erros.fim}</ErroDoCampo>
       </div>
 
       <label className={classeDoRotulo}>
@@ -274,7 +267,7 @@ function ItemDaEscala(props: {
             {avisoValor}
           </span>
         ) : null}
-        <Aviso id={`erro-${id("valor")}`} texto={erros.valor} />
+        <ErroDoCampo id={`erro-${id("valor")}`}>{erros.valor}</ErroDoCampo>
       </label>
       <ParaComparar tabela={props.paraComparar} turno={turno} />
 
@@ -291,7 +284,7 @@ function ItemDaEscala(props: {
           className={classeDoCampo}
           {...sobre(id("posicoes"), erros.posicoes, ajuda("posicoes"))}
         />
-        <Aviso id={`erro-${id("posicoes")}`} texto={erros.posicoes} />
+        <ErroDoCampo id={`erro-${id("posicoes")}`}>{erros.posicoes}</ErroDoCampo>
       </label>
 
       <fieldset className="flex flex-col gap-2">
@@ -302,13 +295,13 @@ function ItemDaEscala(props: {
             <span>{tv.modos[modo]}</span>
           </label>
         ))}
-        <Aviso id={`erro-${id("modo")}`} texto={erros.modo} />
+        <ErroDoCampo id={`erro-${id("modo")}`}>{erros.modo}</ErroDoCampo>
       </fieldset>
 
       <label className={classeDoRotulo}>
         {tv.responsavelLocal}
         <input name={nome("responsavel_local")} type="text" required defaultValue={valores.responsavel_local} className={classeDoCampo} {...sobre(id("responsavel_local"), erros.responsavel_local)} />
-        <Aviso id={`erro-${id("responsavel_local")}`} texto={erros.responsavel_local} />
+        <ErroDoCampo id={`erro-${id("responsavel_local")}`}>{erros.responsavel_local}</ErroDoCampo>
       </label>
 
       <div className="flex flex-col gap-1">
@@ -329,14 +322,14 @@ function ItemDaEscala(props: {
       <label className={classeDoRotulo}>
         {tv.traje}
         <input name={nome("traje")} type="text" defaultValue={valores.traje} className={classeDoCampo} {...sobre(id("traje"), erros.traje)} />
-        <Aviso id={`erro-${id("traje")}`} texto={erros.traje} />
+        <ErroDoCampo id={`erro-${id("traje")}`}>{erros.traje}</ErroDoCampo>
       </label>
 
       <label className={classeDoRotulo}>
         {tv.observacoes}
         <Ajuda id={ajuda("observacoes")} texto={tv.ajudaDasObservacoes} />
         <textarea name={nome("observacoes")} rows={3} defaultValue={valores.observacoes} className={`${classeDoCampo} py-3`} {...sobre(id("observacoes"), erros.observacoes, ajuda("observacoes"))} />
-        <Aviso id={`erro-${id("observacoes")}`} texto={erros.observacoes} />
+        <ErroDoCampo id={`erro-${id("observacoes")}`}>{erros.observacoes}</ErroDoCampo>
       </label>
 
       {props.podeRemover ? (
@@ -394,7 +387,7 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
         <button type="submit" name="intencao" value="publicar" tabIndex={-1} aria-hidden="true" className="sr-only">
           {t.publicar}
         </button>
-        <Aviso id="erro-geral" texto={erros.geral} />
+        <ErroGeral id="erro-geral">{erros.geral}</ErroGeral>
 
         <label className={classeDoRotulo}>
           {t.nome}
@@ -402,13 +395,13 @@ export default function PublicarEscala({ loaderData, actionData }: Route.Compone
             {t.ajudaDoNome}
           </span>
           <input name="nome" type="text" required minLength={3} maxLength={100} defaultValue={valores.nome} className={classeDoCampo} {...sobre("nome", erros.evento.nome, "ajuda-nome")} />
-          <Aviso id="erro-nome" texto={erros.evento.nome} />
+          <ErroDoCampo id="erro-nome">{erros.evento.nome}</ErroDoCampo>
         </label>
 
         <label className={classeDoRotulo}>
           {t.data}
           <input name="data" type="date" min={loaderData.dataMinima} max={loaderData.dataMaxima} required defaultValue={valores.data} className={classeDoCampo} {...sobre("data", erros.evento.data)} />
-          <Aviso id="erro-data" texto={erros.evento.data} />
+          <ErroDoCampo id="erro-data">{erros.evento.data}</ErroDoCampo>
         </label>
 
         {loaderData.funcoesIndisponiveis ? <p role="status">{tv.funcoesIndisponiveis}</p> : null}

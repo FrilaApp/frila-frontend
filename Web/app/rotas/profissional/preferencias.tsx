@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { lerMeuPerfil } from "../../servidor/profissional/perfil";
@@ -69,7 +70,7 @@ export default function PreferenciasDeChamadas({ loaderData, actionData }: Route
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
-      {actionData ? <p role={actionData.erro ? "alert" : "status"}>{actionData.erro ? t.resultado[actionData.erro] : t.salvas}</p> : null}
+      {actionData?.erro ? <ErroGeral focar={actionData}>{t.resultado[actionData.erro]}</ErroGeral> : actionData ? <p role="status">{t.salvas}</p> : null}
       {estado !== "ok" || !preferencias ? (
         <>
           <p role="alert">{AVISO_DO_ESTADO[estado]}</p>

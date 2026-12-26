@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-type Campo = Pick<HTMLElement, "focus" | "getAttribute" | "scrollIntoView" | "setAttribute">;
+type Campo = Pick<HTMLElement, "focus" | "getAttribute" | "scrollIntoView" | "setAttribute"> & Partial<Pick<HTMLElement, "getBoundingClientRect">>;
 type Formulario = { querySelector(seletor: string): Campo | null };
 
 /**
@@ -14,8 +14,22 @@ export function focarNoPrimeiroErro(formulario: Formulario | null): boolean {
   if (!alvo) return false;
   // Campo já recebe foco; o aviso só com o `tabindex`.
   if (alvo.getAttribute("aria-invalid") !== "true") alvo.setAttribute("tabindex", "-1");
-  focarNoMeioDaTela(alvo);
+  const caixa = formulario?.querySelector('[id="erro-geral"]');
+  if (caixa && caixa !== alvo && cabemJuntos(caixa, alvo)) {
+    // A caixa diz o que houve: centralizar o campo cortaria o título dela em cima.
+    alvo.focus({ preventScroll: true });
+    caixa.scrollIntoView({ block: "start" });
+  } else {
+    focarNoMeioDaTela(alvo);
+  }
   return true;
+}
+
+/** Do alto da caixa ao pé do campo cabe na tela? */
+function cabemJuntos(caixa: Campo, alvo: Campo): boolean {
+  const topo = caixa.getBoundingClientRect?.().top;
+  const base = alvo.getBoundingClientRect?.().bottom;
+  return topo !== undefined && base !== undefined && base - topo <= globalThis.innerHeight;
 }
 
 /** No meio da tela: aparecem o rótulo, o campo e o aviso embaixo dele, também com o teclado do celular aberto. */

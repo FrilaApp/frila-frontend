@@ -24,6 +24,14 @@ export const contratanteCadastro = {
   salvar: "Cadastrar a casa",
   salvando: "Cadastrando…",
   voltar: "Voltar ao painel",
+  // Título da caixa em toda recusa do cadastro.
+  naoCadastrada: "A casa não foi cadastrada",
+  // Sem a resposta do servidor, a casa pode ter sido cadastrada: aqui não se diz que não foi.
+  semConfirmacao: {
+    titulo: "Não deu para confirmar o cadastro.",
+    corpo: "Veja no painel se a casa já aparece antes de tentar de novo.",
+    abrirPainel: "Abrir o painel",
+  },
   ponto: {
     titulo: "Ponto do estabelecimento",
     ajuda: "Esteja no endereço da casa e toque no botão: o navegador pede a sua localização uma vez, e ela vira o ponto da casa, que mede a distância até os profissionais. Nada mais é guardado.",
@@ -49,11 +57,18 @@ export const contratanteCadastro = {
     sem_ponto: "Marque o ponto: toque em \"Estou no endereço agora\" quando estiver na casa.",
     fora_do_brasil: "O ponto marcado está fora do Brasil. Marque de novo, no endereço da casa.",
     ponto: "O ponto não pôde ser usado. Marque de novo, no endereço da casa.",
-    temErro: "Confira os campos marcados. A casa ainda não foi cadastrada.",
-    documento_ja_cadastrado: "CNPJ ou CPF: este documento já tem um estabelecimento no Frila. Se o negócio é seu, entre com o e-mail usado nesse cadastro.",
+    temErro: "Confira os campos marcados.",
+    // Recusa do documento pelo servidor (409). A tela não afirma que o documento já existe (Jurídico): nem no texto,
+    // nem em nome que vá para o HTML.
+    documentoNaoAceito:
+      "Não foi possível cadastrar este CNPJ ou CPF. Se o negócio já está no Frila e é seu, entre com o e-mail usado naquele cadastro ou peça um convite a quem administra. Se não conseguir, fale com o suporte.",
+    // Marca no próprio campo, curta: o que fazer está na caixa.
+    documentoNaoAceitoNoCampo: "Não foi possível cadastrar este CNPJ ou CPF.",
+    // Quantidade certa de números, recusada pelo servidor.
+    documentoRecusado: "Este número não é válido. Confira os números do CNPJ ou CPF.",
     perfil_incompativel: "Esta área é de quem contrata. A sua conta é de profissional.",
     conta_suspensa: "A sua conta está suspensa e não pode cadastrar uma casa.",
-    indisponivel: "Não foi possível cadastrar o estabelecimento. Tente novamente.",
+    indisponivel: "O Frila não respondeu como devia. O que você preencheu continua aqui. Tente de novo em um minuto.",
     regioes: "Não deu para carregar as Regiões Administrativas agora. Recarregue a página.",
   },
 } as const;

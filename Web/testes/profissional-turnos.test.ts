@@ -196,7 +196,7 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     const aviso = textos.profissional.turno.presenca[presenca];
     expect(tela.split(aviso)).toHaveLength(2);
     expect(/<input[^>]*id="codigo"[^>]*>/.exec(tela)?.[0]).toMatch(/aria-invalid="true".*aria-describedby="erro-do-codigo ajuda-do-codigo"/);
-    expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*>${aviso}</p><button`));
+    expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*><svg.*</svg><span>${aviso}</span></p><button`));
   });
 
   it.each(["sem_localizacao", "fora_do_raio"] as const)("%s: recusa do código também fica junto do campo, sem marcar o código como errado", async (presenca) => {
@@ -206,7 +206,7 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     const campo = /<input[^>]*id="codigo"[^>]*>/.exec(tela)?.[0];
     expect(campo).toContain('aria-describedby="erro-do-codigo ajuda-do-codigo"');
     expect(campo).not.toContain("aria-invalid");
-    expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*>${aviso}</p><button`));
+    expect(tela).toMatch(new RegExp(`id="codigo".*<p id="erro-do-codigo" role="alert"[^>]*><svg.*</svg><span>${aviso}</span></p><button`));
   });
 
   it("sem JavaScript, a nova chegada recusada volta ao topo da página: o aviso dela fica lá", async () => {
@@ -223,7 +223,7 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     // `presenca` vai para a tela da versão anterior; nesta, seria um segundo aviso, dizendo outra coisa.
     expect(tela).not.toContain(t.presenca.indisponivel);
     // O navegador leva a pessoa ao aviso, que no celular está abaixo do que aparece primeiro.
-    expect(formulario).toMatch(/<div role="alert"[^>]*tabindex="-1"[^>]*autofocus=""/i);
+    expect(formulario).toMatch(/<div(?=[^>]*role="alert")(?=[^>]*tabindex="-1")(?=[^>]*autofocus="")[^>]*>/i);
     const escolher = new RegExp(`<button([^>]*)>${t.registrarSemLocalizacao}</button>`).exec(formulario)?.[1] ?? "";
     for (const atributo of ['type="submit"', 'name="sem_localizacao"', 'value="sim"']) expect(escolher).toContain(atributo);
     expect(await html({})).not.toContain("sem_localizacao");
@@ -244,7 +244,7 @@ describe("tela do turno: o aviso do código e a ação principal", () => {
     // Frases exatas, inteiras: não mudam sozinhas.
     const recusa =
       "Este turno não pode mais ser cancelado pelo aplicativo, porque a presença foi confirmada ou a saída foi registrada. Isso não obriga você a ficar no local. Em caso de perigo, saia e ligue 190.";
-    expect(tela).toMatch(new RegExp(`role="status"[^>]*>${recusa}</p><p>Se houve um problema, toque em &quot;Ajuda no turno&quot;\\.</p><a[^>]*href="/suporte/[^"]*"[^>]*>Ajuda no turno</a>`));
+    expect(tela).toMatch(new RegExp(`role="alert"[^>]*><svg.*</svg><div[^>]*><p>${recusa}</p></div></div><p>Se houve um problema, toque em &quot;Ajuda no turno&quot;\\.</p><a[^>]*href="/suporte/[^"]*"[^>]*>Ajuda no turno</a>`));
   });
 
   it("no motivo da desistência: quem lê, o que não escrever e o campo, nessa ordem, ligados para o leitor de tela", async () => {

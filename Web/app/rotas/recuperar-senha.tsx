@@ -1,5 +1,6 @@
 import { Form, Link, redirect, useNavigation } from "react-router";
 
+import { ehErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { contextoDaSessao } from "../contexto";
 import { authDesteAmbiente, emailsDeDemonstracao, lerEsperaOtpDiretoDesteAmbiente } from "../servidor/deste-ambiente";
 import { cookieDoDispositivo, cookiesDaSessao, ehPedidoSeguro, visitanteDoPedido } from "../servidor/sessao";
@@ -122,15 +123,15 @@ export default function RecuperarSenha({ actionData }: Route.ComponentProps) {
               spellCheck={false}
               required
               defaultValue={estado.email}
-              aria-invalid={erro ? true : undefined}
+              aria-invalid={ehErroDoCampo(estado.erro) ? true : undefined}
               aria-describedby={erro ? "erro" : undefined}
               className={classeDoCampo}
             />
           </label>
           {erro ? (
-            <p id="erro" role="alert" className="font-semibold">
+            <ErroGeral id="erro">
               {erro}
-            </p>
+            </ErroGeral>
           ) : null}
           <button type="submit" name="intencao" value="pedir" disabled={enviando} className={classeDoBotao}>
             {enviando ? textos.recuperarSenha.enviando : textos.recuperarSenha.pedirCodigo}
@@ -158,6 +159,7 @@ export default function RecuperarSenha({ actionData }: Route.ComponentProps) {
           intencaoReenviar="pedir"
           enviando={enviando}
           erro={erro}
+          campoErrado={ehErroDoCampo(estado.erro)}
           reenviado={estado.reenviado}
           reenviarEmSegundos={estado.reenviarEmSegundos}
           tentativaId={estado.tentativaId}
