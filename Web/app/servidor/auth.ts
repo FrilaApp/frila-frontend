@@ -55,7 +55,8 @@ export type ResultadoReenviarDispositivo =
 
 export type ResultadoDefinirSenha =
   | { ok: true; sessao: Sessao | null }
-  | { ok: false; motivo: FalhaAtualizarSenha };
+  /** `incerto`: o pedido saiu e não voltou uma resposta que prove a recusa; a senha pode ter sido gravada. */
+  | { ok: false; motivo: FalhaAtualizarSenha; incerto?: true };
 
 export type ResultadoRevogarDispositivos =
   | { ok: true }
@@ -441,8 +442,10 @@ export function criarAuth(
       refreshToken?: string | null;
       visitante?: string | null;
     }): Promise<ResultadoDefinirSenha> {
+      // O preparo fica à parte: se ele falha, o pedido nem saiu, e a falha é certa.
+      let headers: Record<string, string>;
       try {
-        const headers = await cabecalhosComIp(
+        headers = await cabecalhosComIp(
           {
             apikey: ambiente.chavePublicavel,
             Authorization: `Bearer ${params.acesso}`,
@@ -450,6 +453,10 @@ export function criarAuth(
           },
           { visitante: params.visitante, acesso: params.acesso },
         );
+      } catch {
+        return { ok: false, motivo: "indisponivel" };
+      }
+      try {
         const resposta = await buscar(`${ambiente.url}/functions/v1/definir-senha`, {
           method: "POST",
           headers,
@@ -464,10 +471,10 @@ export function criarAuth(
         if (resposta.ok) {
           const dados = (await resposta.json().catch(() => null)) as Record<string, unknown> | null;
           if (!dados || dados.ok !== true) {
-            return { ok: false, motivo: "indisponivel" };
+            return { ok: false, motivo: "indisponivel", incerto: true };
           }
           if (dados.sessao !== null && dados.sessao !== undefined) {
-            if (!ehSessaoValida(dados.sessao)) return { ok: false, motivo: "indisponivel" };
+            if (!ehSessaoValida(dados.sessao)) return { ok: false, motivo: "indisponivel", incerto: true };
             return { ok: true, sessao: dados.sessao };
           }
           return { ok: true, sessao: null };
@@ -485,9 +492,11 @@ export function criarAuth(
           if (code === "senha_igual" || code === "same_password") return { ok: false, motivo: "senha_igual" };
           if (code === "senha_fraca" || code === "weak_password") return { ok: false, motivo: "senha_fraca" };
         }
-        return { ok: false, motivo: "indisponivel" };
+        // Todo 5xx é dúvida, com código ou sem: a função responde 503 "indisponivel" também depois de o Auth já ter
+        // gravado a senha e só a conclusão falhar. Recusa certa é a que o código dela prova ser de antes de gravar.
+        return { ok: false, motivo: "indisponivel", ...(resposta.status >= 500 ? { incerto: true as const } : {}) };
       } catch {
-        return { ok: false, motivo: "indisponivel" };
+        return { ok: false, motivo: "indisponivel", incerto: true };
       }
     },
 

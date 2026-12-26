@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Form, Link, redirect, type ShouldRevalidateFunctionArgs, useNavigation } from "react-router";
 
-import { emDuvida, EnvioEmDuvida, semDuvida } from "../../componentes/envio-em-duvida";
+import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../../componentes/envio-em-duvida";
 import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoPrimeiroErro } from "../../componentes/foco-no-erro";
 
@@ -10,6 +10,7 @@ import { lerRegioes } from "../../servidor/contratante/busca";
 import { lerFuncoes, porCategoria } from "../../servidor/contratante/catalogo";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import {
   adicionarHorario,
   criarPerfil,
@@ -99,11 +100,18 @@ async function conferir(api: ReturnType<typeof apiDoUsuario>, passos: readonly P
   return { ok: true, lido };
 }
 
+/** Na queda, a resposta de antes não se repete em passo nenhum. A caixa é só do envio que grava (ver `grava`). */
+export const handle = { duvidaSemResposta: true };
+
+/** Só o último passo grava, e só ao avançar: "Continuar", "Voltar" e "Adicionar horário" não deixam dúvida. */
+const grava = (envio: FormData) => envio.get("passo") === "servicos" && envio.get("ir") !== "voltar" && !envio.get("remover");
+
 const AVISO_DO_HORARIO = { sem_dia: t.erros.horarioSemDia, invalido: t.erros.horarioInvalido, igual: t.erros.horarioIgual } as const;
 
 export async function action({ context, request }: Route.ActionArgs): Promise<Retorno> {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const { api } = envio;
   const formulario = await request.formData();
   const passo = passoDoFormulario(formulario);
   let valores = valoresDoFormulario(formulario);
@@ -140,14 +148,14 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
     if (criado.motivo === "sem_sessao") throw redirect("/entrar");
     if (criado.motivo === "funcoes") return fica("funcoes", t.erros.funcoes);
     if (criado.motivo === "ponto_base") return fica("ponto", t.erros.pontoBase);
-    return fica(passo, t.erros[criado.motivo]);
+    return envio.comDuvida(fica(passo, t.erros[criado.motivo]));
   }
 
   // Com as regiões ou os serviços desligados no servidor (chave do perfil rico), não há o que a pessoa refazer:
   // o perfil já vale, e ela segue.
   const gravadas = await definirRegioes(api, atendidas);
   if (!gravadas.ok && gravadas.motivo === "sem_sessao") throw redirect("/entrar");
-  if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return fica(passo, t.erros.regioesNaoSalvas);
+  if (!gravadas.ok && gravadas.motivo !== "recurso_desligado") return envio.comDuvida(fica(passo, t.erros.regioesNaoSalvas));
 
   // Sem serviço oferecido, nada é enviado: mandar a lista vazia apagaria os serviços de um perfil que já existia.
   if (servicos.length > 0) {
@@ -156,7 +164,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Re
     if (!salvos.ok && salvos.motivo === "campo") {
       return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.servico[salvos.campo]}`, salvos.campo === "pacoteRecusado" ? "pacote" : undefined);
     }
-    if (!salvos.ok && salvos.motivo === "indisponivel") return fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`);
+    if (!salvos.ok && salvos.motivo === "indisponivel") return envio.comDuvida(fica(passo, `${t.erros.servicosNaoSalvos} ${t.erros.tenteDeNovo}`));
   }
   throw redirect("/vagas");
 }
@@ -321,6 +329,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
   const valores = actionData?.valores ?? VAZIO;
   // O passo, o que foi preenchido e a chave da grade vêm da resposta; o aviso e o pacote recusado só valem sem dúvida.
   const certa = semDuvida(actionData);
+  const ultimo = useUltimoEnvio();
   const erro = certa?.erro ?? null;
   const tituloDoPasso = useRef<HTMLHeadingElement>(null);
   const avisoDosPacotes = useRef<HTMLDivElement>(null);
@@ -370,7 +379,7 @@ export default function CadastroDoProfissional({ loaderData, actionData }: Route
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       {semCatalogo ? <p role="alert">{t.erros.catalogo}</p> : null}
-      <EnvioEmDuvida resposta={actionData} frase={duvidaNaConta.cadastroDoProfissional} para="tela" />
+      <EnvioEmDuvida resposta={ultimo && !grava(ultimo) ? undefined : actionData} frase={duvidaNaConta.cadastroDoProfissional} para="tela" />
 
       <Form ref={formulario} method="post" className="flex flex-col gap-5" noValidate>
         {/* A tecla Enter aciona o primeiro botão de envio do formulário. Nos horários ele seria um "Remover":

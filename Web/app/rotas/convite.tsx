@@ -7,6 +7,7 @@ import { contextoDaSessao } from "../contexto";
 import { aceitarConvite } from "../servidor/contratante/membros";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
+import { acompanharEnvio } from "../servidor/sem-resposta";
 import { duvidaNaCasa } from "../textos/envio-em-duvida-casa";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/convite";
@@ -17,6 +18,9 @@ export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
+/** O convite é de uso único: se o aceite chegou e a resposta não, a caixa manda conferir antes de tentar de novo. */
+export const handle = { duvidaSemResposta: true };
+
 /** Abre sem sessão também: quem ainda não entrou vê como aceitar. O token não passa por aqui (fica no fragmento). */
 export function loader({ context }: Route.LoaderArgs) {
   return { entrou: context.get(contextoDaSessao) !== null };
@@ -25,10 +29,11 @@ export function loader({ context }: Route.LoaderArgs) {
 export async function action({ request, context }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
-  const aceite = await aceitarConvite(apiDoUsuario(sessao), String(formulario.get("token") ?? "").trim().toLowerCase());
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const aceite = await aceitarConvite(envio.api, String(formulario.get("token") ?? "").trim().toLowerCase());
   if (aceite.ok) throw redirect(aceite.casaId ? `/painel?casa=${aceite.casaId}` : "/painel");
   if (aceite.motivo === "sem_sessao") throw redirect("/entrar");
-  return { falha: aceite.motivo };
+  return envio.comDuvida({ falha: aceite.motivo });
 }
 
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-4 text-xl font-bold text-sobre-acao disabled:opacity-60";
@@ -53,7 +58,12 @@ export default function Convite({ loaderData, actionData }: Route.ComponentProps
           <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.convite} para="painel" />
           {certa ? (
             <ErroGeral focar={certa}>
-              {t.erros[certa.falha]}
+              <p>{t.erros[certa.falha]}</p>
+              {certa.falha === "convite_invalido" ? (
+                <Link to="/painel" className="inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4">
+                  {textos.contratanteMembros.convite.abrirPainel}
+                </Link>
+              ) : null}
             </ErroGeral>
           ) : null}
           <label className="flex flex-col gap-2 font-semibold">

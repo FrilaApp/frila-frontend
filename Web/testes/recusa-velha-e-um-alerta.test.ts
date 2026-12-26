@@ -17,7 +17,6 @@ import * as cadastroDoProfissional from "../app/rotas/profissional/cadastro";
 import { VAZIO } from "../app/servidor/profissional/cadastro";
 import { envioEmDuvida } from "../app/textos/envio-em-duvida";
 import { duvidaNaCasa } from "../app/textos/envio-em-duvida-casa";
-import { duvidaNaConta } from "../app/textos/envio-em-duvida-pessoa";
 import { duvidaAoPublicar } from "../app/textos/envio-em-duvida-publicar";
 import { profissionalCadastro } from "../app/textos/profissional-cadastro";
 import { contratanteCadastro } from "../app/textos/contratante-cadastro";
@@ -64,7 +63,8 @@ function tela(actionData: unknown, regioes = ["Plano Piloto"]): string {
 }
 
 /** A tela de verdade, com o `handle` dela: o primeiro envio é recusado, e o seguinte cai. */
-async function recusaEQueda(Tela: unknown, handle: unknown, loaderData: unknown, resposta?: object) {
+/** `espera`: a ação leva uma volta do laço, e a tela desenha o envio no ar, como no navegador. */
+async function recusaEQueda(Tela: unknown, handle: unknown, loaderData: unknown, resposta?: object, espera = false) {
   const { raiz, corpo } = await navegador();
   const enviar = vi.fn<() => unknown>(() => {
     throw new TypeError("Failed to fetch");
@@ -80,7 +80,7 @@ async function recusaEQueda(Tela: unknown, handle: unknown, loaderData: unknown,
       middleware: [segurarQuedaDaRede as never],
       errorElement: createElement("p", null, "A TELA CAIU"),
       element: createElement(Fragment, null, createElement(AvisoSemInternet), createElement(Outlet)),
-      children: [{ index: true, handle, loader: () => null, action: () => enviar(), element: createElement(ComResposta) }],
+      children: [{ index: true, handle, loader: () => null, action: espera ? async () => (await new Promise((seguir) => setTimeout(seguir, 5)), enviar()) : () => enviar(), element: createElement(ComResposta) }],
     },
   ]);
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
@@ -88,11 +88,23 @@ async function recusaEQueda(Tela: unknown, handle: unknown, loaderData: unknown,
     await act(async () => raiz.unmount());
     roteador.dispose();
   };
-  const mandar = () =>
-    act(async () => {
-      await roteador.navigate("/?index", { formMethod: "post", formData: new FormData() });
+  const mandar = async () => {
+    if (!espera) {
+      await act(async () => {
+        await roteador.navigate("/?index", { formMethod: "post", formData: new FormData() });
+        await vi.waitFor(() => expect(roteador.state.navigation.state).toBe("idle"));
+      });
+      return;
+    }
+    let fim: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      fim = roteador.navigate("/?index", { formMethod: "post", formData: new FormData() });
+    });
+    await act(async () => {
+      await fim;
       await vi.waitFor(() => expect(roteador.state.navigation.state).toBe("idle"));
     });
+  };
   const campo = (nome: string) => {
     const achado = corpo.todos("INPUT").find((el) => (el.getAttribute("name") ?? (el as unknown as { name?: string }).name) === nome);
     if (!achado) throw new Error(`sem o campo ${nome}`);
@@ -159,12 +171,14 @@ describe("recusa, correção e queda: a recusa não se repete, e nada some nem c
     const garcom = "365ace5a-c202-4969-ad70-7f3f4dfa57a3";
     const recusa = { passo: "horarios", erro: tp.erros.horarioIgual, valores: { ...VAZIO, funcoes: [garcom], ponto_regiao: "3", janelas: ["1-08:00-12:00"], novo_horario: { dias: ["5"], inicio: "18:00", fim: "18:00" } } };
     const loaderData = { situacao: "pode_criar", funcoes: [{ categoria: "Salão", funcoes: [{ id: garcom, nome: "Garçom" }] }], regioes: [{ id: 3, nome: "Taguatinga", comCentro: true }] };
-    const tela = await recusaEQueda(CadastroDoProfissional, (cadastroDoProfissional as { handle?: unknown }).handle, loaderData, recusa);
+    const tela = await recusaEQueda(CadastroDoProfissional, (cadastroDoProfissional as { handle?: unknown }).handle, loaderData, recusa, true);
     await tela.mandar();
     const antes = tela.campo("fim");
     antes.value = "22:00";
     await tela.mandar();
-    emDuvida(tela, duvidaNaConta.cadastroDoProfissional);
+    // Passo que não grava: a faixa diz que o envio não chegou, sem caixa, e a recusa de antes não se repete.
+    expect(tela.corpo.textContent).toContain(textos.pwa.semInternet.rede_caiu);
+    expect(tela.corpo.textContent).not.toContain(envioEmDuvida.titulo);
     expect(tela.corpo.textContent).not.toContain(tp.erros.horarioIgual);
     expect(tela.resposta()).toEqual({ ...recusa, duvida: true });
     expect(tela.corpo.textContent).toContain("Segunda-feira: 08:00 até 12:00");

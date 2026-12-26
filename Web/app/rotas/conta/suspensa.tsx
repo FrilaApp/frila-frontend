@@ -5,6 +5,7 @@ import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { contestarSuspensao, lerSituacaoDaConta, RELATO_MINIMO } from "../../servidor/conta/suspensao";
 import { apiDoUsuario } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
+import { acompanharEnvio } from "../../servidor/sem-resposta";
 import { dataCivil, dataDoInstante, protocoloCurto } from "../../servidor/protocolo";
 import { duvidaNaConta } from "../../textos/envio-em-duvida-pessoa";
 import { textos } from "../../textos/pt-BR";
@@ -34,13 +35,16 @@ export async function loader({ context }: Route.LoaderArgs) {
   };
 }
 
+export const handle = { duvidaSemResposta: true };
+
 /** Não devolve o relato: depois de enviada (ou no reenvio, 409), a tela relê a situação e mostra o protocolo. */
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
   const formulario = await request.formData();
-  const resultado = await contestarSuspensao(apiDoUsuario(sessao), String(formulario.get("relato") ?? ""));
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const resultado = await contestarSuspensao(envio.api, String(formulario.get("relato") ?? ""));
   if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  return { resultado: resultado.ok ? ("enviada" as const) : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo };
+  return envio.comDuvida({ resultado: resultado.ok ? ("enviada" as const) : resultado.motivo === "sem_sessao" ? ("indisponivel" as const) : resultado.motivo });
 }
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
