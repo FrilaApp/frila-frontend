@@ -33,7 +33,11 @@ private final class ApiQueAnota: ApiClienteEncaminhador, @unchecked Sendable {
 
     override func denunciar(_ denuncia: Denuncia) async throws -> Protocolo {
         trava.withLock { recebidas.append(denuncia) }
-        return try await base.denunciar(denuncia)
+        // A foto é a que o teste pôs no perfil; o dublê não a conhece e a recusaria.
+        return try await base.denunciar(Denuncia(
+            alvo: denuncia.alvo, turnoID: denuncia.turnoID, motivo: denuncia.motivo, relato: denuncia.relato,
+            chave: denuncia.chave, chamadaID: denuncia.chamadaID, vagaID: denuncia.vagaID, conteudo: denuncia.conteudo,
+            papel: denuncia.papel, representacao: denuncia.representacao, pareceMenor: denuncia.pareceMenor))
     }
 
     override func bloquear(_ alvo: Alvo, regraDoBloqueio: String?) async throws -> Bloqueio {

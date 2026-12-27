@@ -3276,6 +3276,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
           "notificacoes": [],
           "despachos": [],
           "equipe_confianca": [],
+          "aceites_do_bloqueio": [\(regrasDoBloqueioRecebidas.map { #"{"versao":"\#($0)","aceito_em":"\#(agoraISO)"}"# }.joined(separator: ","))],
           "pedido_de_exclusao": null
         }
         """
