@@ -38,7 +38,7 @@ function erroDaRecusa(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>):
  * Sem volta: o prazo do envio é curto, e o servidor pode gravar depois da releitura. "Não foi feito" seria uma certeza
  * que a tela não tem. Nas outras, repetir por engano só leva a uma recusa que não faz mal.
  */
-const SEM_VOLTA: Record<AcaoComDuvida, boolean> = { assumir: false, passar: false, ocultar: false, reexibir: false, separar: true, encerrar: true, informacao: false, marcacao: false, resposta: true, registro: true };
+const SEM_VOLTA: Record<AcaoComDuvida, boolean> = { assumir: false, passar: false, ocultar: false, reexibir: false, separar: true, encerrar: true, informacao: false, marcacao: false, resposta: true, registro: true, reativar: true, manter: true };
 
 /**
  * A regra da dúvida, num lugar só, para toda ação que grava. Depois de um confirmar sem resposta há dois jeitos de sair

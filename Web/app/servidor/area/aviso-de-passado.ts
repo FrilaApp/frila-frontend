@@ -1,5 +1,5 @@
 /**
- * "O caso voltou para a fila", "Caso separado" e "Caso encerrado", uma vez só: em cookie curto, lido e apagado na primeira leitura da fila. No endereço,
+ * "O caso voltou para a fila", "Caso separado", "Caso encerrado" e a decisão de uma contestação, uma vez só: em cookie curto, lido e apagado na primeira leitura da fila. No endereço,
  * recarregar a página repetia o aviso, e um link forjado o daria a quem não passou nada.
  */
 import { ACOES_COM_DUVIDA, type TelaEmDuvida } from "../../area/duvida";
@@ -31,14 +31,20 @@ export function duvidaNoEndereco(request: Request): TelaEmDuvida | null {
 export type CasoEncerradoNaFila = { hora: string; situacao: SituacaoDoEmail | "sem_destinatario" | null };
 export const cookieDeEncerrado = (encerrado: CasoEncerradoNaFila, request: Request): string => cookie(`E-${encerrado.situacao ?? "sem"}-${encerrado.hora.replace(":", "")}`, 120, request);
 
+/** A contestação decidida: o que foi, a hora e como está o e-mail à pessoa suspensa. */
+export type CasoDecidido = { tipo: "reativada" | "mantida"; hora: string; situacao: SituacaoDoEmail | "sem_destinatario" | null };
+export const cookieDeDecidido = (decidido: CasoDecidido, request: Request): string => cookie(`C-${decidido.tipo}-${decidido.situacao ?? "sem"}-${decidido.hora.replace(":", "")}`, 120, request);
+
 export const cookieDeRespondido = (respondido: RespostaNaFila, request: Request): string => cookie(`R-${respondido.tipo}-${respondido.hora.replace(":", "")}`, 120, request);
 
-export function lerAvisoDaFila(request: Request): { passado: true } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila } | { respondido: RespostaNaFila } | null {
-  const lido = new RegExp(`(?:^|;\\s*)${nome(ehPedidoSeguro(request))}=(1|[23]-\\d{4}|E-[a-z_]+-\\d{4}|R-(?:saindo|guardada|respondida|baixa)-\\d{4})(?:;|$)`).exec(request.headers.get("Cookie") ?? "")?.[1];
+export function lerAvisoDaFila(request: Request): { passado: true } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila } | { decidido: CasoDecidido } | { respondido: RespostaNaFila } | null {
+  const lido = new RegExp(`(?:^|;\\s*)${nome(ehPedidoSeguro(request))}=(1|[23]-\\d{4}|E-[a-z_]+-\\d{4}|R-(?:saindo|guardada|respondida|baixa)-\\d{4}|C-(?:reativada|mantida)-[a-z_]+-\\d{4})(?:;|$)`).exec(request.headers.get("Cookie") ?? "")?.[1];
   if (!lido) return null;
   const horaDe = (digitos: string) => `${digitos.slice(0, 2)}:${digitos.slice(2)}`;
   const [, situacao, quando] = /^E-([a-z_]+)-(\d{4})$/.exec(lido) ?? [];
   const [, tipo, em] = /^R-([a-z]+)-(\d{4})$/.exec(lido) ?? [];
+  const [, decisao, email, decididoAs] = /^C-([a-z]+)-([a-z_]+)-(\d{4})$/.exec(lido) ?? [];
+  if (decisao && email && decididoAs) return { decidido: { tipo: decisao as CasoDecidido["tipo"], hora: horaDe(decididoAs), situacao: email === "sem" ? null : (email as CasoDecidido["situacao"]) } };
   if (tipo && em) return { respondido: { tipo: tipo as RespostaNaFila["tipo"], hora: horaDe(em) } };
   if (situacao && quando) return { encerrado: { hora: horaDe(quando), situacao: situacao === "sem" ? null : (situacao as CasoEncerradoNaFila["situacao"]) } };
   return lido === "1" ? { passado: true } : { separado: { oculto: lido.startsWith("2"), hora: horaDe(lido.slice(2)) } };

@@ -7,7 +7,7 @@ import { lazy, Suspense } from "react";
 import { data, Link, redirectDocument, replace, type ShouldRevalidateFunctionArgs, useLocation } from "react-router";
 
 import { enderecoDaDuvida } from "../area/duvida";
-import { apagarCookieDePassado, cookieDeEncerrado, cookieDePassado, cookieDeRespondido, cookieDeSeparado, duvidaNoEndereco, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
+import { apagarCookieDePassado, cookieDeDecidido, cookieDeEncerrado, cookieDePassado, cookieDeRespondido, cookieDeSeparado, duvidaNoEndereco, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { textos } from "../textos/pt-BR";
 import { agirNaArea, carregarArea, type DadosDaArea, type RetornoDaArea } from "../servidor/area/rota";
@@ -47,12 +47,13 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   if (!feito) throw data(null, { status: 404 });
   // Sem o caso no histórico: "Voltar" não passa por ele.
   if (feito === "passado") throw replace("/equipe", { headers: { "Set-Cookie": cookieDePassado(request) } });
-  // Depois de separar ou encerrar, e de qualquer dúvida, documento novo: a página que abriu o caso leva o relato nos
+  // Depois de separar, encerrar ou decidir uma contestação, e de qualquer dúvida, documento novo: a página que abriu o caso leva o relato nos
   // dados dela. O formulário pede a troca no histórico.
   if ("duvida" in feito) throw redirectDocument(enderecoDaDuvida(feito.duvida));
   if ("respondido" in feito) throw redirectDocument("/equipe/responder", { headers: { "Set-Cookie": cookieDeRespondido(feito.respondido, request) } });
   if ("separado" in feito) throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeSeparado(feito.separado, request) } });
   if ("encerrado" in feito) throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeEncerrado(feito.encerrado, request) } });
+  if ("decidido" in feito) throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeDecidido(feito.decidido, request) } });
   return feito;
 }
 

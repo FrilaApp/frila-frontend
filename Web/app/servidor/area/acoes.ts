@@ -1,5 +1,5 @@
 /**
- * As ações sobre o caso (contratos 0.2.155 e 0.2.156), em dois passos: conferir, que não grava nada, e
+ * As ações sobre o caso (contratos 0.2.155 a 0.2.157), em dois passos: conferir, que não grava nada, e
  * confirmar. Cada passo é a resposta de um envio; o que foi escrito volta junto, e nada vai no endereço. Sem resposta na
  * confirmação, a chave do envio é procurada no caso; nada é repetido sozinho.
  */
@@ -7,14 +7,16 @@ import { textosDaArea } from "../../area/textos";
 import { chaveDerivada } from "../chave-derivada";
 
 import { casoNaTela } from "./caso";
+import { previaDeDecisaoUsavel } from "./caso-usavel";
 import { type CasoAberto, chamarArea, type Resposta, type VisaoDoCaso } from "./chamar";
 import { hora, prazoNaTela, quando } from "./fila";
 import { lerCaso, type Porta, recusaDoCaso, semResposta } from "./porta";
 import type { RetornoDaArea, SaiuDaTela } from "./rota";
 import type { Conclusao, EncerramentoFeito, Falta, InformacaoPedida, PedidoMarcado, PreviaEncerrar, PreviaInformacao } from "./tipos-parte-3";
+import type { DecisaoFeita, PreviaDeDecisao } from "./tipos-parte-4";
 import type { AcaoNoConteudo, EmailDaAcao, Envio, OQueOculta, PreviaOcultar, PreviaReexibir, PreviaSeparar, Separado, SituacaoDoEmail, VagaDoCaso, VagaNaPrevia } from "./tipos-parte-2";
 
-export type NomeDaAcao = "ocultar" | "reexibir" | "separar" | "encerrar" | "informacao";
+export type NomeDaAcao = "ocultar" | "reexibir" | "separar" | "encerrar" | "informacao" | "reativar" | "manter";
 export type CampoDaAcao = "vaga" | "o_que" | "regra" | "frase" | "por_que" | "o_que_viu" | "palavra" | "falta" | "conclusao" | "perigo_no_relato" | "o_que_falta";
 export type Campos = Partial<Record<CampoDaAcao, string>>;
 export type ErroDoCampoDaAcao = "falta" | "curta" | "revela_denuncia" | "revela_contato" | "revela_nome" | "revela_relato" | "reexibir_antes" | "outra_conclusao";
@@ -36,6 +38,8 @@ export type PreviaNaTela = {
   decidirAte?: string;
   /** Encerrar: o que vai acontecer e os avisos para a equipe. */
   encerrar?: { falta: Falta | null; responderAte: string; passou24h: boolean; sugereInformacao: boolean; vagaOculta: boolean; textoOculto: boolean; contaSuspensa: boolean };
+  /** Reativar: o que a suspensão cancelou não volta; o aviso dela, ainda não enviado, é cancelado. */
+  reativar?: { naoVolta: boolean; cancelaAviso: boolean };
 };
 
 export type AcaoNaTela = {
@@ -56,16 +60,18 @@ export type FeitoNaTela =
 
 /** "Já enviei pelo suporte" é de um passo só: não envia nada. */
 const JA_ENVIEI = "ja_enviei_informacao";
-export const INTENCOES_NO_CONTEUDO = [...["ocultar", "reexibir", "separar", "encerrar", "informacao"].flatMap((nome) => [`abrir_${nome}`, `conferir_${nome}`, nome]), JA_ENVIEI];
+export const INTENCOES_NO_CONTEUDO = [...["ocultar", "reexibir", "separar", "encerrar", "informacao", "reativar", "manter"].flatMap((nome) => [`abrir_${nome}`, `conferir_${nome}`, nome]), JA_ENVIEI];
 
 /** A frase que a recusa por texto curto aponta em cada ação. */
-const ESCRITO: Record<NomeDaAcao, CampoDaAcao> = { ocultar: "frase", reexibir: "por_que", separar: "o_que_viu", encerrar: "frase", informacao: "o_que_falta" };
+const ESCRITO: Record<NomeDaAcao, CampoDaAcao> = { ocultar: "frase", reexibir: "por_que", separar: "o_que_viu", encerrar: "frase", informacao: "o_que_falta", reativar: "por_que", manter: "frase" };
 const CAMPOS: Record<NomeDaAcao, CampoDaAcao[]> = {
   ocultar: ["vaga", "o_que", "regra", "frase"],
   reexibir: ["vaga", "o_que", "por_que"],
   separar: ["o_que_viu"],
   encerrar: ["falta", "conclusao", "perigo_no_relato", "frase"],
   informacao: ["o_que_falta", "perigo_no_relato"],
+  reativar: ["por_que"],
+  manter: ["frase"],
 };
 const CONCLUSOES: Conclusao[] = ["descumpriu", "nao_descumpriu", "nao_confirmado"];
 
@@ -106,9 +112,13 @@ async function soComigo(porta: Porta, id: string, semLeitura: RetornoDaArea, vol
 
 const NAO_ABRIU: RetornoDaArea = { erro: "abrir_sem_resposta" };
 
+/** Reativar e manter são da contestação: sem ela aberta no caso lido agora, não há passo. */
+const semContestacao = (acao: AcaoNaTela, caso: CasoAberto) => (acao.nome === "reativar" || acao.nome === "manter") && !caso.contestacao;
+
 /** O primeiro passo, com a lista das vagas quando a denúncia não diz qual. Cada leitura da lista fica registrada. */
 const escrever = (porta: Porta, id: string, acao: AcaoNaTela, volta: RetornoDaArea = {}): Promise<RetornoDaArea | null> =>
-  soComigo(porta, id, NAO_ABRIU, async () => {
+  soComigo(porta, id, NAO_ABRIU, async (caso) => {
+    if (semContestacao(acao, caso)) return { erro: volta.erro ?? "acao_nao_cabe" };
     if (acao.nome !== "ocultar" || !acao.qualVaga) return { ...volta, acao };
     const lista = await chamarArea<{ vagas: VagaDoCaso[] }>(porta.ambiente, porta.acesso, "caso/vagas", { id });
     if (lista.tipo === "recusa") {
@@ -269,6 +279,60 @@ async function encerrar(porta: Porta, id: string, intencao: string, acao: AcaoNa
   return semResposta(porta, id, "encerrar", chave, (item) => encerrado(item.em, null, item.emails));
 }
 
+const DECISOES = {
+  reativar: { em: "reativada_em", tipo: "reativada", email: "reativacao" },
+  manter: { em: "decidido_em", tipo: "mantida", email: "suspensao_mantida" },
+} as const;
+
+/** Recusas depois das quais não há o que escrever de novo: nenhum formulário volta, e nada do que foi escrito. */
+const SEM_FORMULARIO: Partial<Record<string, "voce_suspendeu" | "conta_ja_ativa" | "suspensa_excluida">> = {
+  suspensao_decidida_por_voce: "voce_suspendeu",
+  conta_ja_ativa: "conta_ja_ativa",
+  conta_excluida: "suspensa_excluida",
+};
+
+/** A contestação: dar razão e reativar, ou manter. Nenhuma das duas se desfaz, e só manter pede a palavra. */
+async function decidir(porta: Porta, id: string, intencao: string, acao: AcaoNaTela, formulario: FormData): Promise<Volta> {
+  const nome = acao.nome as "reativar" | "manter";
+  const versao = lido(formulario, "versao");
+  const { por_que, frase } = acao.campos;
+  // Na contestação aberta pelo app, `como` só tem um valor: não se pergunta.
+  const pedido = nome === "reativar" ? { id, versao, como: "contestacao", por_que } : { id, versao, frase };
+  const recusar = async (resposta: Recusa): Promise<RetornoDaArea | null> => {
+    const erro = SEM_FORMULARIO[resposta.codigo];
+    if (erro) return { erro };
+    // `como` recusado: a contestação já não está aberta.
+    if (resposta.codigo === "campo_invalido" && resposta.detalhe === "como") return escrever(porta, id, acao, { erro: "caso_mudou" });
+    return recusada(porta, id, acao, resposta);
+  };
+  const conferir = async (erros?: AcaoNaTela["erros"]) => {
+    const previa = await chamarArea<PreviaDeDecisao>(porta.ambiente, porta.acesso, `caso/${nome}/conferir`, pedido);
+    if (previa.tipo === "recusa") return recusar(previa);
+    if (previa.tipo === "sem_resposta" || !previaDeDecisaoUsavel(previa.dados, nome === "reativar")) return escrever(porta, id, acao, { erro: "conferir_sem_resposta" });
+    const { confirmacao, envio, emails: previstos, houve_cancelamento, cancela_aviso_de_suspensao } = previa.dados;
+    const reativar = nome === "reativar" ? { naoVolta: houve_cancelamento === true, cancelaAviso: cancela_aviso_de_suspensao === true } : undefined;
+    return soComigo(porta, id, NAO_ABRIU, (caso) =>
+      semContestacao(acao, caso) ? { erro: "acao_nao_cabe" } : { acao: { ...acao, erros, previa: { confirmacao, versao, envio, emails: emails(previstos), reativar } } },
+    );
+  };
+  if (intencao === `conferir_${nome}`) return conferir();
+  if (nome === "manter" && lido(formulario, "palavra").toUpperCase() !== textosDaArea.acoes.palavraManter) return conferir({ palavra: "falta" });
+  const confirmacao = lido(formulario, "confirmacao");
+  const chave = await chaveDerivada(porta.usuarioId, id, nome, JSON.stringify(pedido), confirmacao);
+  const resposta = await chamarArea<DecisaoFeita>(porta.ambiente, porta.acesso, `caso/${nome}`, { ...pedido, chave, confirmacao });
+  const { em, tipo, email } = DECISOES[nome];
+  const decidido = (quandoFoi: string, envio: Envio | null, enviados: EmailDaAcao[] | undefined) => ({
+    decidido: { tipo, hora: hora.format(new Date(quandoFoi)), situacao: envio === "a_mao" || envio === "sem_destinatario" ? envio : ((Array.isArray(enviados) ? enviados.find((enviado) => enviado?.tipo === email)?.situacao : null) ?? null) },
+  });
+  if (resposta.tipo === "recusa") return recusar(resposta);
+  if (resposta.tipo === "ok") {
+    const quandoFoi = resposta.dados[em];
+    // Sucesso sem o instante não diz nada: é como não ter vindo resposta.
+    if (quandoFoi && !Number.isNaN(Date.parse(quandoFoi))) return decidido(quandoFoi, resposta.dados.envio, resposta.dados.emails);
+  }
+  return semResposta(porta, id, nome, chave, (item) => decidido(item.em, null, item.emails));
+}
+
 export async function agirNoConteudo(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<Volta> {
   if (intencao === JA_ENVIEI) return marcarEnviado(porta, id, formulario);
   const nome = intencao.replace(/^(abrir|conferir)_/, "") as NomeDaAcao;
@@ -285,12 +349,15 @@ export async function agirNoConteudo(porta: Porta, id: string, intencao: string,
       separar: [!campos.o_que_viu && "o_que_viu"],
       encerrar: [!CONCLUSOES.includes(campos.conclusao as Conclusao) && "conclusao", !frase && "frase"],
       informacao: [!campos.o_que_falta && "o_que_falta"],
+      reativar: [!por_que && "por_que"],
+      manter: [!frase && "frase"],
     } satisfies Record<NomeDaAcao, unknown[]>
   )[nome].filter(Boolean) as CampoDaAcao[];
   if (faltam.length > 0) return escrever(porta, id, { ...acao, erros: Object.fromEntries(faltam.map((campo) => [campo, "falta"])) });
   if (nome === "separar") return separar(porta, id, intencao, acao, formulario);
   if (nome === "encerrar") return encerrar(porta, id, intencao, acao, formulario);
   if (nome === "informacao") return informar(porta, id, intencao, acao, formulario);
+  if (nome === "reativar" || nome === "manter") return decidir(porta, id, intencao, acao, formulario);
 
   const versao = lido(formulario, "versao");
   const pedido = nome === "ocultar" ? { id, versao, o_que, regra, frase, ...(acao.qualVaga ? { vaga } : {}) } : { id, versao, vaga, o_que, por_que };

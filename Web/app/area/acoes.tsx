@@ -1,12 +1,12 @@
 /**
- * Ocultar, reexibir, separar, encerrar e pedir informação, em dois passos, cada um numa página inteira: escrever e conferir. O passo vem na resposta
+ * Ocultar, reexibir, separar, encerrar, pedir informação e decidir uma contestação, em dois passos, cada um numa página inteira: escrever e conferir. O passo vem na resposta
  * do envio; a tela só mostra. O botão final diz o que vai ser feito, e o que foi escrito não se perde numa recusa.
  */
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Form, Link, useLocation } from "react-router";
 
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
-import type { AcaoNaTela, CampoDaAcao, Campos, PreviaNaTela } from "../servidor/area/acoes";
+import type { AcaoNaTela, CampoDaAcao, Campos, NomeDaAcao, PreviaNaTela } from "../servidor/area/acoes";
 import type { CasoNaTela } from "../servidor/area/caso";
 import type { EnvioDoCaso } from "./caso";
 import { botao, cartao, link } from "./pecas";
@@ -69,14 +69,17 @@ export function Grupo({ nome, titulo, ajuda, erro, children }: { nome: string; t
   );
 }
 
+/** Onde a frase comum não serve: o que falta, e o que a recusa do texto diz sobre quem vai ler. */
+const FALTANDO: Partial<Record<NomeDaAcao, Partial<Record<CampoDaAcao, string>>>> = { encerrar: t.faltaAoEncerrar, reativar: t.faltaAoReativar, manter: t.faltaAoManter };
+const RECUSADO: Partial<Record<NomeDaAcao, Record<string, string>>> = { encerrar: t.frase422AoEncerrar, informacao: t.frase422AoEncerrar, manter: t.frase422AoManter };
+
 /** O erro de um campo do passo, em palavras. */
 const erroDe = (acao: AcaoNaTela, campo: CampoDaAcao): string | undefined => {
   const qual = acao.erros?.[campo];
   if (!qual) return undefined;
   if (qual === "outra_conclusao") return t.motivoApagado;
-  // Encerrar e pedir informação têm frases próprias: quem lê é quem denunciou.
-  const faltando: Partial<Record<CampoDaAcao, string>> = acao.nome === "encerrar" ? { ...t.falta, ...t.faltaAoEncerrar } : t.falta;
-  const recusado: Record<string, string> = acao.nome === "encerrar" || acao.nome === "informacao" ? { ...t.frase422, ...t.frase422AoEncerrar } : t.frase422;
+  const faltando: Partial<Record<CampoDaAcao, string>> = { ...t.falta, ...FALTANDO[acao.nome] };
+  const recusado: Record<string, string> = { ...t.frase422, ...RECUSADO[acao.nome] };
   return qual === "falta" ? faltando[campo] : recusado[qual];
 };
 
@@ -519,9 +522,56 @@ function ConferirEncerrar({ caso, acao, previa, envio }: { caso: Aberto; acao: A
   );
 }
 
+/** Reativar e manter: o motivo, num campo só. O de reativar, só a equipe lê; o de manter, a pessoa suspensa. */
+function EscreverDecisao({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
+  return (
+    <Passo acao={acao}>
+      <input type="hidden" name="versao" value={caso.versao} />
+      {acao.nome === "manter" ? <Frase acao={acao} campo="frase" rotulo={t.motivoDeManter} ajuda={t.motivoDeManterAjuda} /> : <Frase acao={acao} campo="por_que" rotulo={t.porQueReativar} ajuda={t.soAEquipeLe} />}
+      <Enviar envio={envio} intencao={`conferir_${acao.nome}`} rotulo={t.continuar} enviando={t.conferindo} />
+    </Passo>
+  );
+}
+
+function ConferirDecisao({ acao, previa, envio }: { acao: AcaoNaTela; previa: PreviaNaTela; envio: EnvioDoCaso }) {
+  const manter = acao.nome === "manter";
+  const erro = erroDe(acao, "palavra");
+  const { naoVolta, cancelaAviso } = previa.reativar ?? {};
+  const acontece = manter ? t.manterAcontece : [...t.reativarAcontece, ...(naoVolta ? [t.naoVolta] : []), ...(cancelaAviso ? [t.avisoNaoSai] : [])];
+  return (
+    // Se a rede cai, não sobra texto nenhum na tela, e a faixa não fala dele.
+    <Passo acao={acao} semCampos trocaNoHistorico>
+      <input type="hidden" name="versao" value={previa.versao} />
+      <input type="hidden" name="confirmacao" value={previa.confirmacao} />
+      <CamposEscondidos campos={acao.campos} qualVaga={false} />
+      <Gravado titulo={t.seuMotivo} texto={manter ? acao.campos.frase : acao.campos.por_que} />
+      <Lista titulo={t.vaiAcontecer} frases={acontece} />
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-bold">{t.quemAvisado}</h2>
+        <p>{previa.envio === "automatico" ? t.aPessoaPorEmail : (manter ? t.semEnvioAoManter : t.semEnvioAoReativar)[previa.envio]}</p>
+        <Emails emails={previa.emails} para={t.emailParaASuspensa} />
+      </section>
+      {manter ? (
+        <div className="flex flex-col gap-2">
+          <label htmlFor="palavra" className="font-semibold">
+            {t.paraConfirmarManter}
+          </label>
+          <input id="palavra" name="palavra" autoComplete="off" autoCapitalize="characters" aria-invalid={erro ? true : undefined} aria-describedby={erro ? "erro-palavra" : undefined} className="min-h-12 rounded-controle border border-borda bg-superficie px-4" />
+          {erro ? <ErroDoCampo id="erro-palavra">{erro}</ErroDoCampo> : null}
+        </div>
+      ) : null}
+      {cancelaAviso ? <p className="font-semibold">{t.lembreteDoAviso}</p> : null}
+      <Enviar envio={envio} intencao={acao.nome} rotulo={manter ? t.manterSuspensao : t.reativarAConta} enviando={manter ? t.mantendo : t.reativando} />
+      <Mudar envio={envio} nome={acao.nome} />
+    </Passo>
+  );
+}
+
 /** O título de cada passo: o que se vai escrever, ou o que se vai conferir. */
 function tituloDoPasso({ nome, campos, previa }: AcaoNaTela): string {
   if (nome === "encerrar") return previa ? t.confiraEncerrar : t.encerrar;
+  if (nome === "reativar") return previa ? t.confiraReativar : t.reativarTitulo;
+  if (nome === "manter") return previa ? t.confiraManter : t.manterSuspensao;
   if (nome === "informacao") return previa ? t.confiraPedido : t.pedirInformacao;
   const texto = campos.o_que === "texto";
   if (nome === "separar") return previa ? t.confiraSeparar : t.crianca;
@@ -532,10 +582,11 @@ function tituloDoPasso({ nome, campos, previa }: AcaoNaTela): string {
 
 function Conteudo({ caso, acao, envio }: { caso: Aberto; acao: AcaoNaTela; envio: EnvioDoCaso }) {
   const { previa, nome } = acao;
-  const Escrita = { ocultar: Escrever, reexibir: EscreverReexibir, separar: EscreverSeparar, encerrar: EscreverEncerrar, informacao: EscreverInformacao }[nome];
+  const Escrita = { ocultar: Escrever, reexibir: EscreverReexibir, separar: EscreverSeparar, encerrar: EscreverEncerrar, informacao: EscreverInformacao, reativar: EscreverDecisao, manter: EscreverDecisao }[nome];
   if (!previa) return <Escrita caso={caso} acao={acao} envio={envio} />;
   if (nome === "encerrar") return <ConferirEncerrar caso={caso} acao={acao} previa={previa} envio={envio} />;
   if (nome === "separar") return <ConferirSeparar acao={acao} previa={previa} envio={envio} />;
+  if (nome === "reativar" || nome === "manter") return <ConferirDecisao acao={acao} previa={previa} envio={envio} />;
   const Conferencia = nome === "ocultar" ? Conferir : nome === "informacao" ? ConferirInformacao : ConferirReexibir;
   return <Conferencia caso={caso} acao={acao} previa={previa} envio={envio} />;
 }
