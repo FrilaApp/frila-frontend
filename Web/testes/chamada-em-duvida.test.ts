@@ -80,6 +80,25 @@ describe("a tentativa e a chave", () => {
     expect((await acao(chamar(MARIA, { incertas: JSON.stringify(ana.incertas) }))).incertas).toBeUndefined();
   });
 
+  it("D115: ao chamar a mesma pessoa com outro pedido e dar certo, a dúvida anterior sobre ela some, a de outra pessoa fica, e o segundo 504 preserva a primeira", async () => {
+    const ana = await semRespostaPara(MARIA);
+    const duas = await semRespostaPara(JOAO, { incertas: JSON.stringify(ana.incertas) });
+    expect(duas.incertas).toHaveLength(2);
+
+    // Nova chamada para a mesma Ana S., com outros termos, dá 504: nenhuma dúvida dela pode sumir.
+    const duasParaAna = await semRespostaPara(MARIA, { valor: "200", incertas: JSON.stringify(duas.incertas) });
+    expect(duasParaAna.incertas.map((b) => lerChamadaIncerta(b)?.quem)).toEqual([MARIA, JOAO, MARIA]);
+
+    // Agora a chamada para Ana S. com outros termos sai com sucesso (200 OK): só a dúvida sobre Ana S. some.
+    api.POST.mockResolvedValue(ok({}));
+    const sucessoComOutra = await acao(chamar(MARIA, { valor: "200", incertas: JSON.stringify(duasParaAna.incertas) }));
+    expect(sucessoComOutra.incertas?.map((b) => lerChamadaIncerta(b)?.quem)).toEqual([JOAO]);
+
+    const soAna = await acao(chamar(MARIA, { valor: "200", incertas: JSON.stringify(ana.incertas) }));
+    expect(sucessoComOutra).toBeTruthy();
+    expect(soAna.incertas).toBeUndefined();
+  });
+
   it("refazer a busca devolve ao cartão a chave da tentativa, e chamar de novo usa a mesma", async () => {
     const ana = await semRespostaPara(MARIA);
     api.POST.mockResolvedValue(ok({ itens: [perfil], proximo_cursor: null }));
@@ -180,6 +199,27 @@ describe("na tela", () => {
     expect(cartaoDe("Bia S.")).not.toContain("Ana S.");
     await digitar("valor", "100");
     expect(cartaoDe("Ana S.")).not.toContain(mudou);
+  });
+
+  it("D115 na tela: chamada nova enviada com sucesso tira 'Não deu para confirmar' e 'chamadaMudou' da mesma pessoa, mantendo dúvida de outra", async () => {
+    const ana = await semRespostaPara(MARIA);
+    api.POST.mockResolvedValue(ok({}));
+    const soAna = await acao(chamar(MARIA, { valor: "200", incertas: JSON.stringify(ana.incertas) }));
+    const { tela: telaSolo, cartaoDe: cartaoSolo } = await abrirBusca(soAna);
+    expect(telaSolo.texto()).not.toContain("Não deu para confirmar");
+    expect(cartaoSolo("Ana S.")).toContain(tc.enviada);
+    expect(cartaoSolo("Ana S.")).not.toContain(duvidaNaCasa.chamadaMudou.replace("{nome}", "Ana S."));
+    expect(cartaoSolo("Ana S.")).not.toContain(duvidaNaCasa.chamadaSemResposta.replace("{nome}", "Ana S."));
+
+    await fecharTela();
+    const duas = await semRespostaPara(JOAO, { incertas: JSON.stringify(ana.incertas) });
+    api.POST.mockResolvedValue(ok({}));
+    const comBia = await acao(chamar(MARIA, { valor: "200", incertas: JSON.stringify(duas.incertas) }));
+    const { tela: telaDuas, cartaoDe: cartaoDuas } = await abrirBusca(comBia);
+    expect(telaDuas.texto()).toContain("Não deu para confirmar");
+    expect(cartaoDuas("Ana S.")).toContain(tc.enviada);
+    expect(cartaoDuas("Ana S.")).not.toContain(duvidaNaCasa.chamadaMudou.replace("{nome}", "Ana S."));
+    expect(cartaoDuas("Bia S.")).toContain(duvidaNaCasa.chamadaMudou.replace("{nome}", "Bia S."));
   });
 
   it("usar a vaga fica sem resposta, e o Chamar avulso depois é outro pedido", async () => {
