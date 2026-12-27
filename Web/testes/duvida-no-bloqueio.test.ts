@@ -284,7 +284,7 @@ it("a promessa de não duplicar vale só para o formulário aberto, na denúncia
   );
   const ler = (arquivo: string) => readFileSync(new URL(`../app/${arquivo}`, import.meta.url), "utf8");
   expect(ler("textos/envio-em-duvida-pessoa.ts")).toContain("Envie de novo por esta tela, sem mudar nada, sem sair nem recarregar: assim não abre dois chamados.");
-  for (const arquivo of ["rotas/moderacao.tsx", "rotas/suporte.tsx", "componentes/envio-em-duvida.tsx"]) expect(ler(arquivo), arquivo).not.toMatch(/localStorage|sessionStorage|indexedDB/);
+  for (const arquivo of ["rotas/moderacao.tsx", "rotas/bloqueios.tsx", "rotas/suporte.tsx", "componentes/envio-em-duvida.tsx"]) expect(ler(arquivo), arquivo).not.toMatch(/localStorage|sessionStorage|indexedDB/);
 });
 
 describe.each(lados)("a dúvida do bloqueio não se perde: %s", (_nome, rota, t, loaderData, lista) => {

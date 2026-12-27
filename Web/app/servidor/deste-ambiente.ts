@@ -93,6 +93,14 @@ export function fotoDesteAmbiente(sessao: SessaoAtual) {
  * A área restrita (`/app/equipe`) existe? Só com `EQUIPE_AREA = "ligado"`, que no `wrangler.jsonc` está só no ambiente de
  * teste. Sem a chave, o endereço é um "não encontrado" como qualquer outro.
  */
+/**
+ * A página pública de denúncia, para quem não tem conta: chave própria do Worker, e não recurso do servidor. Depois de
+ * ligada fica ligada: o aviso vale mesmo que o esconder automático se desligue. Desligada em todo ambiente até o dia.
+ */
+export function paginaSemContaLigada(): boolean {
+  return (env as { DENUNCIA_SEM_CONTA?: string }).DENUNCIA_SEM_CONTA === "ligado";
+}
+
 export function areaDaEquipeLigada(): boolean {
   return (env as { EQUIPE_AREA?: string }).EQUIPE_AREA === "ligado";
 }

@@ -10,7 +10,7 @@ import { bloquearCasa, ehUuid, listarBloqueios } from "../../servidor/profission
 import { duvidaNaDenuncia } from "../../textos/envio-em-duvida-denuncia";
 import { profissionalBloqueio } from "../../textos/profissional-bloqueio";
 import { textos } from "../../textos/pt-BR";
-import { avisoDoTurno, AvisoDeTurnosConfirmados, BlocoSoBloquear, carregarBloqueios, SEM_AVISO, semAtrasar } from "../moderacao";
+import { avisoDoTurno, AvisoDeTurnosConfirmados, BlocoSoBloquear, carregarBloqueios, SEM_AVISO, semAtrasar } from "../bloqueios";
 import { turnosNaCasa } from "./denunciar";
 import type { Route } from "./+types/bloqueados";
 

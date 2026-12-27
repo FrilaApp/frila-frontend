@@ -236,6 +236,7 @@ const SEM_CAIXA = {
   "rota sem tela, chamada pela tela de avisos, que mostra a dúvida dela": ["avisos-registro.ts"],
   "área restrita, com dúvida própria, testada em area.test.ts": ["outras.tsx"],
   "denúncia e bloqueios: a dúvida delas é outra, testada em duvida-no-bloqueio.test.ts": ["contratante/moderacao/bloqueados.tsx", "contratante/moderacao/denunciar.tsx", "profissional/bloqueados.tsx", "profissional/denunciar.tsx"],
+  "página sem conta, sem registro a conferir: repete com a mesma chave, testada em denuncia-sem-conta.test.ts": ["denunciar-imagem-intima.tsx"],
 };
 /** Na queda, a resposta anterior não volta (`handle.respostaSoMensagem`), e a caixa aparece mesmo assim. */
 const SO_MENSAGEM = ["profissional/chamada.tsx", "profissional/turno.tsx", "profissional/vaga.tsx"];
