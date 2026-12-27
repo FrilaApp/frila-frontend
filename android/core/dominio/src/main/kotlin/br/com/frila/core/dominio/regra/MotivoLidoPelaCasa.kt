@@ -11,6 +11,7 @@ private val ACENTOS = Regex("\\p{Mn}+")
  * detalhe que vinha depois dos dois-pontos. Os outros motivos passam iguais (iOS: `CancelamentoDaPosicao.semDadoDeSaude`).
  */
 fun motivoSemDadoDeSaude(motivo: String?): String? {
-    val comparavel = motivo?.trim()?.let { Normalizer.normalize(it, Normalizer.Form.NFD) }?.replace(ACENTOS, "")?.lowercase()
-    return if (comparavel?.startsWith(MOTIVO_ANTIGO_DE_SAUDE) == true) MOTIVO_NO_LUGAR else motivo
+    val visivel = semMarcaDeTexto(motivo) ?: return null
+    val comparavel = Normalizer.normalize(visivel.trim(), Normalizer.Form.NFD).replace(ACENTOS, "").lowercase()
+    return if (comparavel.startsWith(MOTIVO_ANTIGO_DE_SAUDE)) MOTIVO_NO_LUGAR else visivel
 }

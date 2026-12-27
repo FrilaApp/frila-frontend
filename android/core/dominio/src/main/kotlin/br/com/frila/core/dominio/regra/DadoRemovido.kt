@@ -18,11 +18,16 @@ private const val MARCA_DA_MODERACAO = "[removido pela moderação]"
 /** O fim do prazo de guarda: vai no endereço e em quem recebe; dos textos livres não sobra nada. */
 private const val MARCA_DO_PRAZO = "Expurgado (LGPD)"
 
+private val MARCAS_DE_TEXTO = setOf(MARCA, MARCA_DA_MODERACAO, MARCA_DO_PRAZO)
+
 /** O dado foi removido por exclusão de conta ou pelo fim do prazo de guarda: não há o que abrir no mapa nem copiar. */
 fun foiRemovido(texto: String?): Boolean = texto?.trim().let { it == MARCA || it == MARCA_DO_PRAZO }
 
 /** Tira a marca dos textos livres (traje, observações): `null` quando o dado foi removido ou não veio. */
 fun semMarca(texto: String?): String? = texto?.takeUnless(::foiRemovido)
+
+/** Tira as três marcas internas (`exclusão`, `moderação`, `LGPD`) de textos livres como o motivo da desistência. */
+fun semMarcaDeTexto(texto: String?): String? = texto?.takeUnless { it.trim() in MARCAS_DE_TEXTO }
 
 fun enderecoNaTela(local: String): String = when (local.trim()) {
     MARCA -> TextosDadoRemovido.ENDERECO

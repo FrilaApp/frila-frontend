@@ -20,4 +20,19 @@ class MotivoLidoPelaCasaTest {
             "Imprevisto: problema de saúde do carro")) assertEquals(motivo, motivoSemDadoDeSaude(motivo))
         assertNull(motivoSemDadoDeSaude(null))
     }
+
+    @Test
+    fun `marca de exclusao de conta devolve nulo`() {
+        assertNull(motivoSemDadoDeSaude("[removido por exclusão de conta]"))
+    }
+
+    @Test
+    fun `marca da moderacao devolve nulo`() {
+        assertNull(motivoSemDadoDeSaude("[removido pela moderação]"))
+    }
+
+    @Test
+    fun `marca de expurgo LGPD devolve nulo`() {
+        assertNull(motivoSemDadoDeSaude("Expurgado (LGPD)"))
+    }
 }
