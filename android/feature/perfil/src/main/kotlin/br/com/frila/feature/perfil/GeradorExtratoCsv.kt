@@ -7,6 +7,18 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
+/** Mesma regra do servidor (`p.estado = 'cancelada'`): CSV, PDF e contagem concordam mesmo se `cancelamento` vier preenchido em outro estado. */
+internal fun turnoCanceladoParaExtrato(turno: TurnoDto): Boolean = turno.estado == "cancelada"
+
+/** Mesma ordem do servidor (`20260930120000_exportar_turnos.sql:95, 124`): início crescente e, no empate, id crescente. */
+internal fun ordenarTurnosParaExtrato(turnos: List<TurnoDto>): List<TurnoDto> =
+    turnos.sortedWith(
+        compareBy<TurnoDto>(
+            { runCatching { instanteDoServidor(it.vaga.inicioEm) }.getOrNull() },
+            { it.id },
+        ),
+    )
+
 /**
  * Geração de extrato de turnos em CSV gerado localmente no dispositivo (Item #32 da Paridade, Lote C).
  * Alinhado à Edge Function `/exportar-turnos` (backend #890):
@@ -32,7 +44,7 @@ object GeradorExtratoCsv {
         val arquivo = File(diretorioSaida, nomeArquivo)
         val linhas = mutableListOf(CABECALHO)
 
-        val ordenados = turnos.sortedByDescending { runCatching { instanteDoServidor(it.vaga.inicioEm) }.getOrNull() }
+        val ordenados = ordenarTurnosParaExtrato(turnos)
 
         for (t in ordenados) {
             val dataFmt = formatarDataLocal(t.vaga.inicioEm)
@@ -85,7 +97,7 @@ object GeradorExtratoCsv {
     }
 
     internal fun situacaoDoTurno(turno: TurnoDto): String = when {
-        turno.estado == "cancelada" || turno.cancelamento != null -> "Cancelado"
+        turnoCanceladoParaExtrato(turno) -> "Cancelado"
         turno.verificacao == "verificado" -> "Verificado"
         turno.verificacao == "nao_verificado" -> "Não verificado"
         else -> "Pendente"

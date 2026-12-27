@@ -1,5 +1,6 @@
 package br.com.frila.feature.perfil
 
+import br.com.frila.core.rede.CancelamentoDoTurnoDto
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.rede.ReputacaoDto
 import br.com.frila.core.rede.ServicoTurnos
@@ -188,5 +189,24 @@ class HistoricoDeTurnosFiltroDoExtratoTest {
         assertEquals(4, pdf.turnos.size)
         assertTrue(pdf.turnos.any { it.vaga.funcao == "Cancelado" })
         assertTrue(pdf.turnos.none { it.vaga.funcao == "ForaDoPeriodo" })
+    }
+
+    @Test
+    fun `turno confirmado com cancelamento preenchido soma no pendente do PDF e nao vira cancelado`() = runTest {
+        val confirmadoComCancelamento = turno("Confirmado", "2026-10-03T15:00:00Z", estado = "confirmada", valor = 12_000)
+            .copy(
+                verificacao = "pendente",
+                cancelamento = CancelamentoDoTurnoDto(causa = "outro", falta = false, canceladaEm = "2026-10-02T22:00:00Z"),
+            )
+
+        val pdf = pdfPara(confirmadoComCancelamento)!!
+        val csvFuncoes = funcoesNoCsv(confirmadoComCancelamento)
+
+        assertEquals(1, pdf.resumo.turnosAgendadosQtd)
+        assertEquals(12_000L, pdf.resumo.totalPendenteCentavos)
+        assertEquals(0, pdf.resumo.turnosCanceladosQtd)
+        assertEquals(setOf("Confirmado"), csvFuncoes)
+        assertEquals("Pendente", GeradorExtratoCsv.situacaoDoTurno(confirmadoComCancelamento))
+        assertEquals("Agendado", GeradorExtratoPdf.rotuloStatusNoPdf(confirmadoComCancelamento))
     }
 }

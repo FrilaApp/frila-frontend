@@ -204,15 +204,16 @@ class GeradorExtratoCsvTest {
     }
 
     @Test
-    fun `turnos saem do mais recente para o mais antigo`() {
+    fun `turnos saem do mais antigo para o mais recente com desempate por id crescente`() {
         val texto = gerar(
-            turno(id = "a", funcao = "antigo", inicioEm = "2026-10-01T21:00:00Z"),
             turno(id = "c", funcao = "recente", inicioEm = "2026-11-20T21:00:00Z"),
-            turno(id = "b", funcao = "meio", inicioEm = "2026-11-01T21:00:00Z"),
+            turno(id = "b2", funcao = "meio-b", inicioEm = "2026-11-01T21:00:00Z"),
+            turno(id = "a", funcao = "antigo", inicioEm = "2026-10-01T21:00:00Z"),
+            turno(id = "b1", funcao = "meio-a", inicioEm = "2026-11-01T21:00:00Z"),
         )
 
         val funcoes = texto.removePrefix(GeradorExtratoCsv.BOM_UTF8).split("\r\n").drop(1).map { it.split(",")[1] }
-        assertEquals(listOf("recente", "meio", "antigo"), funcoes)
+        assertEquals(listOf("antigo", "meio-a", "meio-b", "recente"), funcoes)
     }
 
     @Test
@@ -235,5 +236,22 @@ class GeradorExtratoCsvTest {
         val linha = linhaUnica(turno(verificacao = "nao_verificado", estado = "cancelada"))
 
         assertEquals("01/11/2026,garçom,18:00,00:00,-,-,$valor,Bar do Zé,Cancelado", linha)
+    }
+
+    @Test
+    fun `turno confirmado com objeto cancelamento preenchido nao sai como Cancelado no CSV`() {
+        val linha = linhaUnica(
+            turno(
+                verificacao = "pendente",
+                estado = "confirmada",
+                cancelamento = CancelamentoDoTurnoDto(
+                    causa = "outro",
+                    falta = false,
+                    canceladaEm = "2026-11-01T18:00:00Z",
+                ),
+            ),
+        )
+
+        assertEquals("01/11/2026,garçom,18:00,00:00,-,-,$valor,Bar do Zé,Pendente", linha)
     }
 }
