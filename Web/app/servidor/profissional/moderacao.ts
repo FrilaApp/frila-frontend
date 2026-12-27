@@ -6,6 +6,7 @@
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
 import { comChaveDoConteudo } from "../chave-derivada";
+import { VERSAO_DA_REGRA_DO_BLOQUEIO } from "../../textos/aceite-do-bloqueio";
 
 export type MotivoDaDenuncia = components["schemas"]["MotivoDenuncia"];
 export type ItemBloqueio = components["schemas"]["ItemBloqueio"];
@@ -192,12 +193,21 @@ export async function bloquearCasa(
   alvoId: string,
   desfazer = false,
   alvoTipo: TipoDeAlvo = "estabelecimento",
+  /** O campo do formulário: a versão da frase que a tela mostrou (contrato 0.2.156). */
+  regra: FormDataEntryValue | null = null,
 ): Promise<{ ok: true } | { ok: false; motivo: Falha }> {
   if (!ehUuid(alvoId)) return { ok: false, motivo: "nao_encontrado" };
   if (!api) return { ok: false, motivo: "indisponivel" };
   try {
     const corpo = { body: { alvo_tipo: alvoTipo, alvo_id: alvoId }, signal: prazo() };
-    const { data, error, response } = desfazer ? await api.POST("/rpc/desbloquear", corpo) : await api.POST("/rpc/bloquear", corpo);
+    const aceite = regra === VERSAO_DA_REGRA_DO_BLOQUEIO ? { regra_do_bloqueio: VERSAO_DA_REGRA_DO_BLOQUEIO } : null;
+    let { data, error, response } = desfazer
+      ? await api.POST("/rpc/desbloquear", corpo)
+      : await api.POST("/rpc/bloquear", { ...corpo, body: { ...corpo.body, ...aceite } });
+    // Servidor sem o parâmetro: o aceite não pode impedir o bloqueio.
+    if (!desfazer && aceite && response.status === 404 && (error as { code?: string } | undefined)?.code === "PGRST202") {
+      ({ data, error, response } = await api.POST("/rpc/bloquear", { ...corpo, signal: prazo() }));
+    }
     if (data) return { ok: true };
     return { ok: false, motivo: falha(response.status, error) };
   } catch {

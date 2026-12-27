@@ -1,3 +1,4 @@
+import { aceiteDoBloqueioLigado } from "../../../servidor/configuracao";
 import type { Api } from "../../../servidor/api";
 import { caminhoDeVolta } from "../../../servidor/contratante/perfil-profissional";
 import { listarMinhasCasas, listarTurnosDaCasa } from "../../../servidor/contratante/turno/turnos";
@@ -43,11 +44,12 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const casa = parametros.get("casa") ?? "";
   const volta = parametros.get("volta");
   const dados = { ...carregarDenuncia(request), casa: /^[0-9a-f-]{36}$/i.test(casa) ? casa : null, volta: volta ? caminhoDeVolta(volta) : null };
-  const [marcados, perguntas] = await Promise.all([
+  const [marcados, perguntas, aceite] = await Promise.all([
     dados.alvo && avisoDoBloqueioLigado() ? semAtrasar(turnosNasCasas(api, dados.alvo)) : SEM_AVISO,
     dados.alvo ? perguntasSobreOProfissional(api) : null,
+    dados.alvo ? aceiteDoBloqueioLigado(api) : false,
   ]);
-  return { ...dados, marcados, perguntas };
+  return { ...dados, marcados, perguntas, aceite };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {

@@ -4,6 +4,7 @@
  */
 import { Form, Link, redirect, useLocation, useNavigation } from "react-router";
 
+import { AceiteDoBloqueio } from "../componentes/aceite-do-bloqueio";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import type { components } from "../contrato/tipos.gerado";
@@ -121,6 +122,7 @@ export function BlocoSoBloquear({
   urgente,
   intencao = "bloquear",
   nome,
+  aceite = false,
 }: {
   alvo: string;
   sobreBloquear?: string;
@@ -134,6 +136,8 @@ export function BlocoSoBloquear({
   urgente?: DepoisDaUrgente | null;
   intencao?: string;
   nome?: string;
+  /** O recurso `aceite_do_bloqueio` ligado. */
+  aceite?: boolean;
 }) {
   return (
     <Form method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
@@ -145,6 +149,7 @@ export function BlocoSoBloquear({
       {urgente ? <input type="hidden" name="urgente" value={escreverDepois(urgente)} /> : null}
       {nome !== undefined ? <input type="hidden" name="nome" value={nome} /> : null}
       <input type="hidden" name="intencao" value={intencao} />
+      {aceite ? <AceiteDoBloqueio /> : null}
       <button type="submit" disabled={enviando} aria-describedby={descricao} className={classeDoBotaoSecundario}>
         {enviando ? enviandoTexto : rotulo}
       </button>

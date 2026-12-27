@@ -17,6 +17,8 @@ export type LeituraDaConfiguracao =
   | { estado: "chave_recusada" };
 
 export const PRAZO_MS = 3000;
+/** A tela de bloquear não espera por isto: ela traz os telefones de emergência. */
+const PRAZO_DO_ACEITE_MS = 2000;
 
 export async function lerConfiguracaoDoApp(
   api: Api | null,
@@ -68,4 +70,16 @@ export function lerEsperaOtpDiretoSegundos(leitura: LeituraDaConfiguracao): numb
     return undefined;
   }
   return Math.floor(bruto);
+}
+
+/** A tela de bloquear mostra a frase da regra e manda o aceite? Sem conseguir ler, não: o bloqueio segue sem ela. */
+export async function aceiteDoBloqueioLigado(api: Api | null): Promise<boolean> {
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const demorou = new Promise<LeituraDaConfiguracao>((seguir) => {
+    relogio = setTimeout(() => seguir({ estado: "indisponivel" }), PRAZO_DO_ACEITE_MS);
+  });
+  const leitura = await Promise.race([lerConfiguracaoDoApp(api), demorou]);
+  clearTimeout(relogio);
+  if (leitura.estado !== "ok") return false;
+  return (leitura.configuracao.recursos as { aceite_do_bloqueio?: unknown } | undefined)?.aceite_do_bloqueio === true;
 }
