@@ -115,6 +115,9 @@ export default function VagaPeloLink({ loaderData }: Route.ComponentProps) {
         <>
           <h1 className="font-titulo text-3xl font-bold">{t.naoEncontradaTitulo}</h1>
           <p>{t.naoEncontradaCorpo}</p>
+          <Link to="/vagas" className={classeDoLink}>
+            {t.verOutras}
+          </Link>
         </>
       ) : estado !== "ok" || !vaga ? (
         <p role="alert">{t.indisponivel}</p>

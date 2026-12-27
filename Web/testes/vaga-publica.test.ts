@@ -1,4 +1,6 @@
-import { RouterContextProvider } from "react-router";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createRoutesStub, RouterContextProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoDaSessao } from "../app/contexto";
@@ -9,7 +11,7 @@ const ambiente = vi.hoisted(() => ({
 }));
 vi.mock("cloudflare:workers", () => ambiente);
 
-const { loader, meta } = await import("../app/rotas/publico/vaga");
+const { default: VagaPeloLink, loader, meta } = await import("../app/rotas/publico/vaga");
 
 const VAGA = "7b84c3e2-8e3b-4f9e-a0e2-1a2b3c4d5e6f";
 const daqui = (horas: number) => new Date(Date.now() + horas * 3600_000).toISOString();
@@ -234,5 +236,17 @@ describe("quem foi escolhido abre o link público da vaga (oOHEhZjh)", () => {
     const r = await destino(VAGA, false);
     expect(r.tipo).toBe("pagina");
     expect(pedidos.some((p) => new URL(p.url).pathname === "/rest/v1/rpc/meus_turnos")).toBe(false);
+  });
+});
+
+describe("link de uma vaga que não existe (T10)", () => {
+  it("a tela não é um beco sem saída: oferece as outras vagas", async () => {
+    resposta = () => Response.json({ code: "nao_encontrado", message: "x" }, { status: 404 });
+    const loaderData = ((await loader(argumentos())) as unknown as { data: unknown }).data;
+    const Stub = createRoutesStub([{ path: "/", Component: () => createElement(VagaPeloLink as never, { loaderData } as never) }]);
+    const html = renderToStaticMarkup(createElement(Stub, { initialEntries: ["/"] }));
+    expect(html).toContain(vagaPublica.naoEncontradaTitulo);
+    expect(html).toContain('href="/vagas"');
+    expect(html).toContain(vagaPublica.verOutras);
   });
 });
