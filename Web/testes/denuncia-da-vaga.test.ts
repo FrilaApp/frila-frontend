@@ -24,6 +24,8 @@ const VAGA = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
 const OUTRA = "7a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
 const DA_VAGA = `https://frilabr.com/app/denunciar?alvo=${CASA}&vaga=${VAGA}`;
 const escrito = { motivo: "outro", relato: "relato com detalhes" };
+/** A chave que vai ao servidor sai do formulário e do corpo: não é mais a do formulário. */
+const DERIVADA = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 
 const argumentos = (url: string, dados: URLSearchParams | null) => {
   const context = new RouterContextProvider();
@@ -66,7 +68,7 @@ describe("a vaga no pedido ao servidor", () => {
     const campos = await daTela();
     expect(campos).toMatchObject({ vaga: VAGA });
     await enviar(DA_VAGA, campos);
-    expect(enviados()).toStrictEqual([{ alvo_tipo: "estabelecimento", alvo_id: CASA, turno_id: null, ...escrito, chave: (campos as Record<string, string>).chave }]);
+    expect(enviados()).toStrictEqual([{ alvo_tipo: "estabelecimento", alvo_id: CASA, turno_id: null, ...escrito, chave: DERIVADA }]);
   });
 
   it("com a variável, vai a vaga; depois de um envio sem resposta, a tela repete a mesma chave e a mesma vaga", async () => {
@@ -79,7 +81,7 @@ describe("a vaga no pedido ao servidor", () => {
     expect(segundos).toMatchObject({ chave: (primeiros as Record<string, string>).chave, vaga: VAGA });
     expect(enviados()).toHaveLength(2);
     expect(enviados()[1]).toStrictEqual(enviados()[0]);
-    expect(enviados()[0]).toMatchObject({ vaga_id: VAGA, chave: (primeiros as Record<string, string>).chave });
+    expect(enviados()[0]).toMatchObject({ vaga_id: VAGA, chave: DERIVADA });
   });
 
   it("a conexão do navegador cai: a chave e a vaga no formulário são as que foram enviadas", async () => {
@@ -111,7 +113,9 @@ describe("a vaga no pedido ao servidor", () => {
     expect(enviados()).toHaveLength(2);
     api.POST.mockResolvedValueOnce(recusaDaVaga);
     await enviar(DA_VAGA, await daTela(duvida));
-    expect(new Set(enviados().map((corpo) => corpo.chave))).toEqual(new Set([(primeiros as Record<string, string>).chave]));
+    expect(primeiros).toHaveProperty("chave");
+    // O reenvio sem a vaga e o da tela levam a mesma chave.
+    expect(new Set(enviados().map((corpo) => corpo.chave)).size).toBe(1);
   });
 
   it.each([

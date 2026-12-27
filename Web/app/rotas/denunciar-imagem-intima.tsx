@@ -6,6 +6,7 @@ import { env } from "cloudflare:workers";
 import { useEffect, useRef, useState } from "react";
 import { data, Form, useNavigation } from "react-router";
 
+import { CanaisDo180 } from "../componentes/canais-do-180";
 import { Grupo } from "../componentes/denuncia-urgente";
 import { emDuvida, EnvioEmDuvida, semDuvida } from "../componentes/envio-em-duvida";
 import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
@@ -54,8 +55,6 @@ export async function action({ request }: Route.ActionArgs) {
 
 const link = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const ESCONDE = "supports-[selector(:has(*))]:hidden";
-/** A lei pede o telefone e os canais: a página oficial traz os outros. */
-const CANAIS_DO_180 = "https://www.gov.br/mulheres/pt-br/ligue180";
 const AUTOCOMPLETAR: Partial<Record<CampoDoAviso, string>> = { nome: "name", email: "email" };
 
 /** `maxLength` não vai: ele corta o que se cola sem avisar. O teto é conferido no envio, com o erro no campo. */
@@ -122,10 +121,7 @@ export default function DenunciarImagemIntima({ loaderData, actionData }: Route.
           <a href="tel:180" className={link}>
             {textos.profissional.moderacao.ligar180}
           </a>
-          {/* Em outra aba, para não se perder o que foi escrito. */}
-          <a href={CANAIS_DO_180} target="_blank" rel="noreferrer" className={link}>
-            {t.outrosCanais180}
-          </a>
+          <CanaisDo180 className={link} />
         </p>
       </section>
       {recebido ? (

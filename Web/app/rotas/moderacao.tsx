@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
-import { abreNaUrgente, AvisoDePoucaGente, type FaltaNaUrgente, frasesDaUrgente, PerguntasUrgentes } from "../componentes/denuncia-urgente";
+import { CanaisDo180 } from "../componentes/canais-do-180";
+import type { FaltaNaUrgente } from "../componentes/denuncia-urgente";
 import { emDuvida, EnvioEmDuvida, semDuvida, useUltimoEnvio } from "../componentes/envio-em-duvida";
 import { ErroGeral } from "../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../componentes/foco-no-erro";
+import { type PecasDaUrgente, pecasDaUrgente } from "../componentes/urgente-sob-demanda";
 import type { Api } from "../servidor/api";
 import type { PerguntasDaUrgente } from "../servidor/denuncia-urgente";
 import {
@@ -28,7 +30,6 @@ import {
 } from "../servidor/profissional/moderacao";
 import { dataCivil } from "../servidor/protocolo";
 import { entrarEVoltar } from "../servidor/volta-para-bloquear";
-import { denunciaUrgente } from "../textos/denuncia-urgente";
 import { envioEmDuvida } from "../textos/envio-em-duvida";
 import { duvidaNaDenuncia } from "../textos/envio-em-duvida-denuncia";
 import { acompanharEnvio } from "../servidor/sem-resposta";
@@ -175,8 +176,8 @@ function textoDaDenunciaEnviada(t: TextosDaModeracao, protocolo: string, prazoRe
 }
 
 /** O que se diz da denúncia que foi: a urgente tem as suas frases, e as outras, a de sempre. */
-function frasesDoEnvio(t: TextosDaModeracao, protocolo: string, prazoRespostaAte: string | null | undefined, urgente: DepoisDaUrgente | null | undefined) {
-  return (urgente ? frasesDaUrgente(protocolo, urgente) : [textoDaDenunciaEnviada(t, protocolo, prazoRespostaAte)]).map((frase) => <p key={frase}>{frase}</p>);
+function frasesDoEnvio(t: TextosDaModeracao, pecas: PecasDaUrgente | null, protocolo: string, prazoRespostaAte: string | null | undefined, urgente: DepoisDaUrgente | null | undefined) {
+  return (urgente && pecas ? pecas.frasesDaUrgente(protocolo, urgente) : [textoDaDenunciaEnviada(t, protocolo, prazoRespostaAte)]).map((frase) => <p key={frase}>{frase}</p>);
 }
 
 /** O que a tela de denúncia lê do envio que caiu. */
@@ -251,7 +252,9 @@ export function TelaDeDenuncia({
   // As do envio primeiro: a releitura pode não trazer a configuração ou o turno, e o que foi enviado não muda.
   const perguntas = resposta?.perguntas ?? dados.perguntas ?? null;
   const motivos = perguntas ? [...MOTIVOS_URGENTES, ...MOTIVOS_DA_DENUNCIA] : MOTIVOS_DA_DENUNCIA;
-  const rotulos: Record<string, string> = { ...t.motivos, ...denunciaUrgente.motivos };
+  // Só com o que mostrar do recurso ligado: perguntas, ou o resultado de uma denúncia urgente.
+  const pecas = perguntas || resposta?.urgente || certa?.erro === "faltam" ? pecasDaUrgente() : null;
+  const rotulos: Record<string, string> = { ...t.motivos, ...pecas?.textos.motivos };
   // Vale também em dúvida: é o passo em que a pessoa está, e não um resultado.
   const soFaltaBloquear = Boolean(resposta?.bloqueioPendente);
   // A denúncia já foi, e só o bloqueio falhou. O servidor não recusa bloqueio por tamanho de relato: esse caso conta como falha comum.
@@ -293,7 +296,7 @@ export function TelaDeDenuncia({
     />
   );
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
+    <main data-denuncia className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{t.titulo}</h1>
       <section className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-4">
@@ -306,13 +309,14 @@ export function TelaDeDenuncia({
           <a href="tel:180" className={classeDoLink}>
             {t.ligar180}
           </a>
+          <CanaisDo180 className={classeDoLink} />
         </p>
       </section>
       {certa?.erro ? (
         // Se a denúncia foi e só o bloqueio falhou, as duas frases vão no mesmo aviso: quem só ouve não acha que não denunciou.
         <ErroGeral key={envios.vez} ref={aviso} tabIndex={-1}>
-          {certa.protocolo ? frasesDoEnvio(t, certa.protocolo, certa.prazoRespostaAte, certa.urgente) : null}
-          <p>{semAlvo ? t.denunciaNaoEnviada : falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : certa.erro === "sem_sessao" ? null : certa.erro === "faltam" ? denunciaUrgente.faltamTitulo : t.resultado[certa.erro]}</p>
+          {certa.protocolo ? frasesDoEnvio(t, pecas, certa.protocolo, certa.prazoRespostaAte, certa.urgente) : null}
+          <p>{semAlvo ? t.denunciaNaoEnviada : falhaDoBloqueio ? t.bloqueioFalhou[falhaDoBloqueio] : certa.erro === "sem_sessao" ? null : certa.erro === "faltam" ? pecas?.textos.faltamTitulo : t.resultado[certa.erro]}</p>
           {semAlvo ? (
             <a href="mailto:suporte@frilabr.com" className={classeDoLink}>
               {t.escreverAoSuporte}
@@ -325,7 +329,7 @@ export function TelaDeDenuncia({
       {/* O protocolo confirmado é fato: continua à vista, e só o bloqueio fica em dúvida. */}
       {duvida && resposta?.protocolo ? (
         <div role="status" className="flex flex-col gap-2 font-semibold">
-          {frasesDoEnvio(t, resposta.protocolo, resposta.prazoRespostaAte, resposta.urgente)}
+          {frasesDoEnvio(t, pecas, resposta.protocolo, resposta.prazoRespostaAte, resposta.urgente)}
         </div>
       ) : null}
       {/* Sem JavaScript a página vem de novo: que o relato não volta vale também na dúvida. */}
@@ -368,7 +372,7 @@ export function TelaDeDenuncia({
         />
       ) : concluiu ? (
         <div role="status" className="flex flex-col gap-2 font-semibold">
-          {certa.protocolo ? frasesDoEnvio(t, certa.protocolo, certa.prazoRespostaAte, certa.urgente) : null}
+          {certa.protocolo ? frasesDoEnvio(t, pecas, certa.protocolo, certa.prazoRespostaAte, certa.urgente) : null}
           {certa.bloqueada ? <p>{t.bloqueada}</p> : null}
         </div>
       ) : !alvo ? (
@@ -396,12 +400,12 @@ export function TelaDeDenuncia({
               <legend className="font-semibold">{t.motivo}</legend>
               {motivos.map((motivo) => (
                 <label key={motivo} className="flex min-h-12 items-center gap-3 rounded-controle border border-borda bg-superficie px-4">
-                  <input type="radio" name="motivo" value={motivo} data-abre={perguntas ? abreNaUrgente("motivo", motivo) : undefined} required defaultChecked={campos?.motivo === motivo} onChange={() => guardada.escrever((antes) => ({ ...antes, motivo }))} className="size-5" />
+                  <input type="radio" name="motivo" value={motivo} data-abre={perguntas ? pecas?.abreNaUrgente("motivo", motivo) : undefined} required defaultChecked={campos?.motivo === motivo} onChange={() => guardada.escrever((antes) => ({ ...antes, motivo }))} className="size-5" />
                   <span>{rotulos[motivo]}</span>
                 </label>
               ))}
             </fieldset>
-            {perguntas ? <PerguntasUrgentes perguntas={perguntas} motivo={guardada.motivo} campos={campos as Partial<Record<string, string>> | undefined} faltam={certa?.faltam} /> : null}
+            {perguntas && pecas ? <pecas.PerguntasUrgentes perguntas={perguntas} motivo={guardada.motivo} campos={campos as Partial<Record<string, string>> | undefined} faltam={certa?.faltam} /> : null}
             <label className="flex flex-col gap-2 font-semibold" htmlFor="relato">
               {t.relato}
               <span id="ajuda-do-relato" className="text-sm font-normal text-tinta-suave">
@@ -432,7 +436,7 @@ export function TelaDeDenuncia({
             ) : null}
             {/* Fora da dúvida (veio outra resposta), o aviso de que vai como denúncia nova continua junto do botão. */}
             {guardada.mudou && !duvida ? <p role="status">{duvidaNaDenuncia.mudou}</p> : null}
-            {perguntas ? <AvisoDePoucaGente perguntas={perguntas} /> : null}
+            {perguntas && pecas ? <pecas.AvisoDePoucaGente perguntas={perguntas} /> : null}
             {semAlvo ? null : (
               <button type="submit" disabled={enviando} className={classeDoBotao}>
                 {enviando ? t.enviando : t.enviar}

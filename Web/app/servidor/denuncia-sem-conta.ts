@@ -6,7 +6,7 @@
 import type { AmbienteDoSupabase } from "./ambiente";
 import { criarApi } from "./api";
 import { chaveDerivada } from "./chave-derivada";
-import { CONTEUDOS, IDADES, MOTIVOS_URGENTES, PAPEIS, protocoloCurto, REPRESENTACOES } from "./profissional/moderacao";
+import { caracteres, CONTEUDOS, IDADES, MOTIVOS_URGENTES, PAPEIS, protocoloCurto, REPRESENTACOES } from "./profissional/moderacao";
 import { cabecalhosDoIpDoAviso, type ChavesDoIp } from "./saida-rest";
 
 export const PERFIS = ["profissional", "estabelecimento"] as const;
@@ -27,9 +27,6 @@ const ESCOLHAS: Partial<Record<CampoDoAviso, readonly string[]>> = { motivo: MOT
 export function lerValores(formulario: FormData): Valores {
   return Object.fromEntries(CAMPOS_DO_AVISO.map((campo) => [campo, String(formulario.get(campo) ?? "").replace(/\r\n?/g, "\n").trim()]).filter(([, valor]) => valor));
 }
-
-/** Como o contrato conta: pontos de código, e não as unidades do JavaScript (um emoji é um caractere). */
-const caracteres = (texto: string) => [...texto].length;
 
 export function conferirValores(valores: Valores): ErrosDoAviso {
   const erros: ErrosDoAviso = {};
