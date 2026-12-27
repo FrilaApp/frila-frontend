@@ -64,9 +64,14 @@ final class ConferenciaVisualLote1e4UITests: XCTestCase {
         XCTAssertTrue(app.textFields["total-chamada-centavos"].waitForExistence(timeout: 10))
     }
 
-    private func ligar(_ interruptor: XCUIElement, _ app: XCUIApplication) {
+    /// Liga com um toque só, dado depois de a rolagem parar: o toque logo atrás dos arrastos se perdia de vez em quando.
+    /// Não repete o toque: um interruptor que não liga com a tela parada é defeito.
+    private func ligar(_ interruptor: XCUIElement, _ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         rolarAte(interruptor, app)
+        esperarQuadroQuieto(interruptor)
         interruptor.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let ligado = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: interruptor)
+        XCTAssertEqual(XCTWaiter.wait(for: [ligado], timeout: 5), .completed, "um toque liga o interruptor", file: file, line: line)
     }
 
     /// Há algum ponto colorido (não cinza nem branco) na faixa direita do interruptor?
