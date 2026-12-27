@@ -1,6 +1,6 @@
 import type { components } from "../../contrato/tipos.gerado";
 import type { Api } from "../api";
-import { enderecoNaTela } from "../removido";
+import { enderecoNaTela, semMarcaDeTexto } from "../removido";
 import { prazo } from "./casa";
 
 export type Painel = components["schemas"]["Painel"];
@@ -185,7 +185,7 @@ const MOTIVO_NO_LUGAR_DE_SAUDE = "Imprevisto pessoal";
  * (`motivoSemDadoDeSaude`), o motivo antigo "Problema de saúde" vira "Imprevisto pessoal", sem o detalhe.
  */
 export function motivoSemDadoDeSaude(motivo: string | null | undefined): string | null {
-  const limpo = motivo?.trim();
+  const limpo = semMarcaDeTexto(motivo)?.trim();
   if (!limpo) return null;
   const comparavel = limpo.normalize("NFD").replace(/\p{Mn}+/gu, "").toLowerCase();
   return comparavel.startsWith("problema de saude") ? MOTIVO_NO_LUGAR_DE_SAUDE : limpo;

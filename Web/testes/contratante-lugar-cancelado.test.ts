@@ -90,3 +90,15 @@ it("D135: lugar cancelado pelo profissional mostra 'Motivo: ...', esconde dado d
   ]);
   expect(vazio).not.toContain("Motivo:");
 });
+
+it.each([
+  ["exclusão de conta", "[removido por exclusão de conta]"],
+  ["moderação", "[removido pela moderação]"],
+  ["fim do prazo (LGPD)", "Expurgado (LGPD)"],
+])("D135: marca interna (%s) no motivo da desistência não aparece na tela", async (_caso, marca) => {
+  const { vaga } = await telas("publicada", [
+    lugar("cancelada", "Bia", { causa: "profissional", falta: false, motivo: marca, cancelada_em: "2026-11-17T06:31:00Z" }),
+  ]);
+  expect(vaga).not.toContain("Motivo:");
+  expect(vaga).not.toContain(marca);
+});
