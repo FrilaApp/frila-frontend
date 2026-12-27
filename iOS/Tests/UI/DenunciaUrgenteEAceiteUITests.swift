@@ -195,6 +195,31 @@ final class DenunciaUrgenteEAceiteUITests: XCTestCase {
     func testBloqueioComARegraNoTamanhoPadrao() { bloqueioComARegra(ax5: false) }
     func testBloqueioComARegraEmAX5() { bloqueioComARegra(ax5: true) }
 
+    /// A casa bloqueando um profissional, com a regra ligada: o texto da folha é o dela.
+    func testACasaVeOAlcanceDoBloqueioDeUmProfissional() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "selecao-com-candidatos", "-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_MODO_CLARO",
+                               "-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR", "-FRILA_SEM_ANIMACOES",
+                               "-FRILA_ACEITE_DO_BLOQUEIO"]
+        app.launch()
+        let vaga = app.buttons["vaga-contratante-\(vagaID)"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 15))
+        vaga.tap()
+        let detalhe = app.descendants(matching: .any)["detalhe-vaga-contratante"]
+        if !detalhe.waitForExistence(timeout: 10), vaga.exists, vaga.isHittable { vaga.tap() }
+        let abrir = app.buttons["perfil-do-candidato-70000000-0000-0000-0000-000000000002"]
+        rolarAteVer(abrir, em: app)
+        tocar(abrir)
+        let bloquear = app.buttons["bloquear"]
+        rolarAteVer(bloquear, em: app)
+        tocar(bloquear)
+        let efeito = app.staticTexts["efeito-bloqueio"]
+        XCTAssertTrue(efeito.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(efeito.label.hasSuffix("Outra pessoa da equipe também pode desfazer."), efeito.label)
+        XCTAssertTrue(app.descendants(matching: .any)["regra-do-bloqueio"].firstMatch.exists)
+        capturar("bloqueio-casa-bloqueia-profissional")
+    }
+
     func testComAChaveDesligadaOBloqueioEODeSempre() {
         let app = abrirPerfilDaCasa([], ax5: false)
         let bloquear = app.buttons["bloquear"]
