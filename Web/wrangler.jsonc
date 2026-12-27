@@ -113,6 +113,9 @@
 				"VAGA_PUBLICA_NO_INDICE": "0",
 				// Tela "Profissionais" da casa, ligada no Prod em 24/12/2026. Para desligar: tire a linha.
 				"PROFISSIONAIS_DA_CASA": "ligado",
+				// Página de denúncia de imagem íntima ou violência contra a mulher sem ter conta, e o link no rodapé.
+				// Para desligar: tire a linha.
+				"DENUNCIA_SEM_CONTA": "ligado",
 				// "Parar de procurar" na vaga da casa, ligada no Prod em 24/12/2026. Para desligar: tire a linha.
 				"PARAR_DE_PROCURAR": "ligado",
 				// "Para comparar" ao publicar vaga e escala. Só aparece com o recurso `valor_sugerido` ligado no servidor.
