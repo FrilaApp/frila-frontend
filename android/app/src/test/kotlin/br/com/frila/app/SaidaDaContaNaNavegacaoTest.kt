@@ -2,6 +2,7 @@ package br.com.frila.app
 
 import android.app.Application
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,6 +23,7 @@ import br.com.frila.core.seguranca.ArmazenamentoDeSessao
 import br.com.frila.core.seguranca.ArmazenamentoDeSessaoEmMemoria
 import br.com.frila.core.seguranca.Sessao
 import br.com.frila.feature.entrada.entrada.EntradaViewModel
+import br.com.frila.feature.entrada.senha.DefinirSenhaViewModel
 import br.com.frila.feature.vagas.feed.EstadoFeed
 import br.com.frila.feature.vagas.feed.FeedVagasViewModel
 import br.com.frila.feature.vagas.feed.StatusFeed
@@ -94,6 +96,7 @@ class SaidaDaContaNaNavegacaoTest {
                         single<ArmazenamentoDeSessao> { sessao }
                         single { CoordenadorDeLogout(armazenamentoDeSessao = get(), gestorClienteKtor = gestor) }
                         viewModel { EntradaViewModel(get()) }
+                        viewModel { DefinirSenhaViewModel(get(), get()) }
                         viewModel { feedViewModel }
                         // L2-5: a tela da suspensão lê a situação da conta.
                         viewModel { (aoReativar: () -> Unit) ->
@@ -122,6 +125,34 @@ class SaidaDaContaNaNavegacaoTest {
         }
         rule.waitForIdle()
         return navController
+    }
+
+    @Test
+    fun `sair da senha pendente encerra a sessao e deixa somente a entrada na pilha`() {
+        val navController = montar()
+        rule.runOnUiThread { navController.navigate(DestinoDaConta.DefinirSenhaObrigatoria.rota()) }
+        rule.onNodeWithText("Salvar senha").assertExists()
+        rule.onNodeWithText("Sair").assertIsEnabled().performClick()
+
+        rule.runOnIdle {
+            assertEquals(Rotas.ENTRADA, navController.currentDestination?.route)
+            assertNull(navController.previousBackStackEntry)
+            assertNull(sessao.obterSessao())
+            assertTrue(clienteDeA.estaFechado)
+        }
+        rule.onNodeWithText("Salvar senha").assertDoesNotExist()
+    }
+
+    @Test
+    fun `definir senha pelo perfil ou por OTP nao oferece sair`() {
+        val navController = montar()
+        for (origem in listOf("perfil", "criacao", "recuperacao", "entrada", "login_dispositivo")) {
+            rule.runOnUiThread { navController.navigate(Rotas.definirSenha(origem = origem)) }
+            rule.onNodeWithText("Salvar senha").assertExists()
+            rule.onNodeWithText("Sair").assertDoesNotExist()
+            rule.runOnIdle { assertTrue(navController.popBackStack()) }
+        }
+        assertTrue(sessao.estaAutenticado())
     }
 
     @Test

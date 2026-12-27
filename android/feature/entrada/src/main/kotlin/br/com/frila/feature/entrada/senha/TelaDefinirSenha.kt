@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import java.text.BreakIterator
+import br.com.frila.core.designsystem.componentes.AcaoDiscreta
 import br.com.frila.core.designsystem.componentes.BotaoPrimario
 import br.com.frila.core.designsystem.componentes.CampoDeTexto
 import br.com.frila.core.designsystem.componentes.MensagemJuntoAoBotao
@@ -85,6 +86,7 @@ fun TelaDefinirSenha(
     viewModel: DefinirSenhaViewModel,
     aoConcluir: () -> Unit,
     modifier: Modifier = Modifier,
+    aoSair: (() -> Unit)? = null,
 ) {
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val cores = FrilaTema.cores
@@ -104,6 +106,9 @@ fun TelaDefinirSenha(
         containerColor = cores.fundo,
         bottomBar = {
             RodapeAncorado {
+                aoSair?.let { sair ->
+                    AcaoDiscreta(texto = "Sair", aoClicar = sair, modifier = Modifier.fillMaxWidth())
+                }
                 estado.erro?.let { mensagem ->
                     MensagemJuntoAoBotao(
                         texto = mensagem,

@@ -875,6 +875,7 @@ fun AppNavegacao(
                 val viewModel: DefinirSenhaViewModel = koinViewModel(parameters = { parametersOf(manterDispositivo, emailDefinir) })
                 TelaDefinirSenha(
                     viewModel = viewModel,
+                    aoSair = if (origem == "pendente") ::sairDaConta else null,
                     aoConcluir = {
                         if (origem == "perfil") {
                             navController.popBackStack()
