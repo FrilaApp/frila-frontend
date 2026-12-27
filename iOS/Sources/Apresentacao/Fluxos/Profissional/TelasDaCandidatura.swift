@@ -180,6 +180,7 @@ public struct AreaDeCandidatura: View {
 public struct TelaResultadoDaCandidatura: View {
     private let vaga: Vaga
     private let resultado: ResultadoDaCandidatura
+    private let comDadosDaConfirmacao: Bool
     private let api: (any ApiCliente)?
     private let verCandidaturas: (() -> Void)?
     private let voltarParaLista: () -> Void
@@ -190,11 +191,13 @@ public struct TelaResultadoDaCandidatura: View {
     /// `api` e `verCandidaturas` servem à candidatura pendente da vaga de seleção (#10): a retirada
     /// e o caminho para a aba em que ela fica.
     public init(
-        vaga: Vaga, resultado: ResultadoDaCandidatura, api: (any ApiCliente)? = nil, verCandidaturas: (() -> Void)? = nil,
+        vaga: Vaga, resultado: ResultadoDaCandidatura,
+        comDadosDaConfirmacao: Bool = true, api: (any ApiCliente)? = nil, verCandidaturas: (() -> Void)? = nil,
         ajustarFuncoes: (() -> Void)? = nil, sair: @escaping () -> Void = {}, voltarParaLista: @escaping () -> Void
     ) {
         self.vaga = vaga
         self.resultado = resultado
+        self.comDadosDaConfirmacao = comDadosDaConfirmacao
         self.api = api
         self.verCandidaturas = verCandidaturas
         self.voltarParaLista = voltarParaLista
@@ -315,6 +318,12 @@ public struct TelaResultadoDaCandidatura: View {
 
     /// A vaga a que o resultado se refere: função e casa, quando, onde, quem recebe (no turno confirmado) e o valor.
     /// O contato de quem recebe não é lido nem mostrado; check-in, cancelamento e avaliação são do "Meu turno".
+    /// O endereço e quem recebe da confirmação, também os relidos: dado removido aparece em frase, nunca a marca crua.
+    static func endereco(_ vaga: Vaga) -> String { DadoRemovido.endereco(vaga.local) }
+    static func quemRecebe(_ vaga: Vaga) -> String {
+        "\(TextosDoProfissional.Detalhe.quemRecebe): \(DadoRemovido.nome(vaga.responsavelLocal))"
+    }
+
     private func resumoDaVaga(comQuemRecebe: Bool) -> some View {
         let formatador = FormatadorFrila()
         return VStack(alignment: .leading, spacing: FrilaEspaco.item) {
@@ -323,12 +332,15 @@ public struct TelaResultadoDaCandidatura: View {
                 .foregroundStyle(FrilaCor.texto)
                 .fixedSize(horizontal: false, vertical: true)
             LinhaDeQuandoDaVaga(periodo: vaga.periodo)
-            FrilaLinhaDeDado(icone: "mappin.and.ellipse") {
-                Text(verbatim: DadoRemovido.endereco(vaga.local))
+            // Sem a releitura depois de confirmar, o endereço e quem recebe podem ser os de antes: não aparecem.
+            if comDadosDaConfirmacao {
+                FrilaLinhaDeDado(icone: "mappin.and.ellipse") {
+                    Text(verbatim: Self.endereco(vaga))
+                }
             }
-            if comQuemRecebe {
+            if comQuemRecebe, comDadosDaConfirmacao {
                 FrilaLinhaDeDado(icone: "person") {
-                    Text(verbatim: "\(TextosDoProfissional.Detalhe.quemRecebe): \(DadoRemovido.nome(vaga.responsavelLocal))")
+                    Text(verbatim: Self.quemRecebe(vaga))
                 }
             }
             Text(verbatim: formatador.dinheiro(vaga.valor))

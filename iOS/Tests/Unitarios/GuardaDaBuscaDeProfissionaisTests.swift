@@ -100,4 +100,49 @@ struct GuardaDaBuscaDeProfissionaisTests {
         let segundaRodada = Array(await fonte.registro.pedidos.dropFirst(primeiraRodada.count))
         #expect(segundaRodada == primeiraRodada, "mesma pessoa, mesmo trabalho e mesma chave")
     }
+
+    /// A 1ª chamada, com o trabalho, abre a vaga; a 2ª, pelo `vaga_id`, fica sem resposta.
+    private struct FonteQuePerdeAChamadaPelaVaga: FonteDaBuscaDeProfissionais {
+        let cartoes: [CartaoProfissional]
+        let registro = RegistroDePedidos()
+        func configuracaoDoApp() async throws -> ConfiguracaoApp {
+            ConfiguracaoApp(versaoMinima: "1.0", versaoRecomendada: "1.0", mensagem: nil, urlDaLoja: URL(string: "https://example.com")!,
+                            recursos: RecursosDoApp(chamadaDireta: true, buscaProfissionais: true))
+        }
+        func buscarProfissionais(_ filtro: FiltroBuscaProfissionais, cursor: String?, limite: Int?) async throws -> PaginaBuscaProfissionais {
+            PaginaBuscaProfissionais(itens: cartoes, proximoCursor: nil)
+        }
+        func chamarProfissional(_ pedido: PedidoChamada) async throws -> Chamada {
+            await registro.guardar(pedido)
+            guard pedido.trabalho != nil else { throw ErroDaApi(codigo: .respostaInvalida) }
+            return Chamada(id: UUID(), vagaID: UUID(uuidString: "40000000-0000-0000-0000-000000000080")!,
+                           profissionalID: pedido.profissionalID, estabelecimentoID: pedido.estabelecimentoID, recado: pedido.recado,
+                           expiraEm: Date(timeIntervalSince1970: 2_000_000_000), criadaEm: Date(timeIntervalSince1970: 1_900_000_000))
+        }
+        func aceitarTermos(versao: String) async throws -> AceiteDeTermos { throw ErroDaApi(codigo: .respostaInvalida) }
+    }
+
+    @Test("Chamada incerta feita pela vaga também fica ao fechar a busca, sem travar, e repete a mesma chave")
+    func incertoPelaVagaSobreviveAoFechar() async throws {
+        let fonte = FonteQuePerdeAChamadaPelaVaga(cartoes: [pessoa(1), pessoa(2)])
+        let guarda = guarda(fonte)
+        let vm = guarda.aoAbrir()
+        vm.funcaoID = UUID(uuidString: "F0000000-0000-0000-0000-000000000001")!
+        await vm.buscar()
+        try #require(vm.resultados.count >= 2)
+        vm.resultados.forEach { vm.alternarSelecao($0.id) }
+        await vm.chamar(trabalho: try trabalho())
+        #expect(!vm.travadoPeloIncerto, "pelo vaga_id não há risco de segunda vaga: a busca segue livre")
+        let primeiraRodada = await fonte.registro.pedidos
+        try #require(primeiraRodada.count == 2)
+        try #require(primeiraRodada[1].vagaID != nil)
+
+        guarda.aoFechar()
+        let reaberto = guarda.aoAbrir()
+        #expect(reaberto === vm)
+
+        await reaberto.reenviar()
+        let segundaRodada = Array(await fonte.registro.pedidos.dropFirst(primeiraRodada.count))
+        #expect(segundaRodada == [primeiraRodada[1]], "só a incerta, com a mesma chave e a mesma vaga")
+    }
 }

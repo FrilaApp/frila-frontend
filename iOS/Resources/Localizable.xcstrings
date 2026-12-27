@@ -144,6 +144,28 @@
         }
       }
     },
+    "Este turno é de %@, outra casa da sua conta.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este turno é de %@, outra casa da sua conta."
+          }
+        }
+      }
+    },
+    "Este aviso é de uma casa que não está na sua conta. Talvez você não faça mais parte dela.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este aviso é de uma casa que não está na sua conta. Talvez você não faça mais parte dela."
+          }
+        }
+      }
+    },
     "Você tem um turno confirmado com esta casa: %@. Ele continua valendo e acontece normalmente, mesmo com o bloqueio.": {
       "extractionState": "manual",
       "localizations": {

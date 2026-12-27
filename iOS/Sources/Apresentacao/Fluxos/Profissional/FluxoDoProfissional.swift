@@ -16,7 +16,7 @@ public enum RotaDoProfissional: Hashable, Sendable {
     case meuPerfil
     case ajustarFuncoes(vagaID: UUID)
     case detalhe(vagaID: UUID)
-    case resultado(vaga: Vaga, resultado: ResultadoDaCandidatura)
+    case resultado(vaga: Vaga, resultado: ResultadoDaCandidatura, comDadosDaConfirmacao: Bool = true)
     case meuTurno(turno: Turno)
     case avaliacao(turnoID: UUID)
     /// A vaga de um aviso (#8): o detalhe, ou a tela de vaga indisponível.
@@ -108,7 +108,8 @@ public final class RoteadorDoProfissional {
         guard candidaturaEmAndamento === viewModel,
               case let .concluida(resultado) = viewModel.estado,
               resultado.abreTelaPropria else { return }
-        caminho = [.resultado(vaga: viewModel.vaga, resultado: resultado)]
+        caminho = [.resultado(vaga: viewModel.vaga, resultado: resultado,
+                              comDadosDaConfirmacao: viewModel.dadosDaConfirmacaoLidos)]
     }
 }
 
@@ -195,9 +196,9 @@ public struct FluxoDoProfissional<Barra: View>: View {
                                 vagaID: vagaID, api: api, repositorio: repositorioTurnos,
                                 candidatar: candidatar, voltarParaLista: voltarParaLista, naoEncontradaNoDetalhe: true
                             ) { destinoDoMeuTurno($0) }
-                        case let .resultado(vaga, resultado):
+                        case let .resultado(vaga, resultado, comDadosDaConfirmacao):
                             TelaResultadoDaCandidatura(
-                                vaga: vaga, resultado: resultado, api: api, verCandidaturas: { roteador.abrirCandidaturas() },
+                                vaga: vaga, resultado: resultado, comDadosDaConfirmacao: comDadosDaConfirmacao, api: api, verCandidaturas: { roteador.abrirCandidaturas() },
                                 ajustarFuncoes: { roteador.ajustarFuncoes(vagaID: vaga.id, resultado: resultado) },
                                 sair: sair, voltarParaLista: voltarParaLista
                             )
