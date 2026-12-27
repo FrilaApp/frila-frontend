@@ -48,7 +48,7 @@ final class PresencaUITests: XCTestCase {
     }
 
     private func conferirAPerguntaDoCheckout(_ argumentos: [String]) {
-        let app = abrirMeuTurno(localizacao: "perto", argumentos: argumentos)
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou] + argumentos)
         fazerCheckinComPermissao(app)
         let botao = app.buttons["fazer-checkout"]
         let pergunta = app.alerts["Fazer o check-out agora?"]
