@@ -105,6 +105,12 @@ try {
   const perdida = await fetch(`${BASE}/app/nao-existe`);
   confere("rota inexistente responde 404 com CSP", perdida.status === 404 && perdida.headers.has("content-security-policy"));
 
+  // Sem a chave, a área restrita é um endereço como outro qualquer: mesmo status e mesma página (fora o nonce).
+  const semNonce = async (resposta, caminho) => (await resposta.text()).replace(/nonce(=|":\s*)\\?"[A-Za-z0-9+/=]+\\?"/g, "nonce").replaceAll(caminho, "ENDERECO");
+  const area = await fetch(`${BASE}/app/equipe`);
+  const qualquer = await fetch(`${BASE}/app/nada-ali`);
+  confere("a área restrita desligada é um endereço que não existe", area.status === 404 && (await semNonce(area, "equipe")) === (await semNonce(qualquer, "nada-ali")));
+
   const saude = await fetch(`${BASE}/app/saude`);
   const corpoDaSaude = await saude.json();
   confere("GET /app/saude responde JSON sem cache", saude.status === 200 && saude.headers.get("cache-control") === "no-store");

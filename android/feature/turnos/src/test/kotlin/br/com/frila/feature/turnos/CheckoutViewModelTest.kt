@@ -16,6 +16,7 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -131,28 +132,66 @@ class CheckoutViewModelTest {
     }
 
     @Test
-    fun `sem permissao o check-out segue com distancia nula e sem pedir nada`() = runBlocking {
+    fun `sem permissao o check-out pergunta antes e so envia distancia nula se a pessoa confirmar`() = runBlocking {
         val rede = Rede { HttpStatusCode.OK to registroJson }
         val vm = viewModel(rede, provedor(permissao = false))
 
         vm.fazerCheckout().join()
 
-        assertTrue(rede.corpos.single()["distancia_m"] is JsonNull)
-        assertEquals(StatusCheckout.FEITO, vm.estado.value.checkout)
+        assertTrue(rede.corpos.isEmpty(), "não deve enviar check-out sem localização antes de perguntar")
+        assertEquals(StatusCheckout.OCIOSO, vm.estado.value.checkout)
+        assertEquals(DialogoDefensivoLocalizacao.PERMISSAO_NEGADA, vm.estado.value.dialogoDefensivoCheckout)
         assertTrue(!vm.estado.value.pedirPermissao)
         assertNull(vm.estado.value.dialogoDefensivo)
+
+        vm.prosseguirCheckoutSemLocalizacao().join()
+
+        assertTrue(rede.corpos.single()["distancia_m"] is JsonNull)
+        assertEquals(StatusCheckout.FEITO, vm.estado.value.checkout)
+        assertNull(vm.estado.value.dialogoDefensivoCheckout)
     }
 
     @Test
-    fun `GPS desligado ou leitura imprecisa seguem com distancia nula`() = runBlocking {
+    fun `GPS desligado, sem sinal ou leitura imprecisa na saida perguntam antes e nova tentativa com GPS registra com localizacao`() = runBlocking {
         val gps = Rede { HttpStatusCode.OK to registroJson }
-        viewModel(gps, provedor(gps = false)).fazerCheckout().join()
+        val vmGps = viewModel(gps, provedor(gps = false))
+        vmGps.fazerCheckout().join()
+        assertTrue(gps.corpos.isEmpty())
+        assertEquals(DialogoDefensivoLocalizacao.GPS_DESLIGADO, vmGps.estado.value.dialogoDefensivoCheckout)
+        vmGps.prosseguirCheckoutSemLocalizacao().join()
+        assertTrue(gps.corpos.single()["distancia_m"] is JsonNull)
+
         val imprecisa = Rede { HttpStatusCode.OK to registroJson }
         val ruim = LeituraDeLocalizacao(aUns111Metros, precisaoMetros = 250f, simulada = false)
-        viewModel(imprecisa, provedor(leitura = ruim)).fazerCheckout().join()
-
-        assertTrue(gps.corpos.single()["distancia_m"] is JsonNull)
+        val vmImprecisa = viewModel(imprecisa, provedor(leitura = ruim))
+        vmImprecisa.fazerCheckout().join()
+        assertTrue(imprecisa.corpos.isEmpty())
+        assertEquals(DialogoDefensivoLocalizacao.LEITURA_IMPRECISA, vmImprecisa.estado.value.dialogoDefensivoCheckout)
+        vmImprecisa.prosseguirCheckoutSemLocalizacao().join()
         assertTrue(imprecisa.corpos.single()["distancia_m"] is JsonNull)
+
+        // Quando GPS não responde na 1ª tentativa e responde na 2ª, registra a saída com localização.
+        val semSinal = Rede { HttpStatusCode.OK to registroJson }
+        var tentativa = 0
+        val provedorRecupera = mockk<ProvedorDeLocalizacao>().also {
+            every { it.temPermissaoDeLocalizacao() } returns true
+            every { it.isGpsAtivado() } returns true
+            coEvery { it.lerParaCheckin() } answers {
+                tentativa++
+                if (tentativa == 1) null
+                else LeituraDeLocalizacao(aUns111Metros, precisaoMetros = 10f, simulada = false)
+            }
+        }
+        val vmSemSinal = viewModel(semSinal, provedorRecupera)
+        vmSemSinal.fazerCheckout().join()
+        assertTrue(semSinal.corpos.isEmpty())
+        assertEquals(DialogoDefensivoLocalizacao.SEM_SINAL, vmSemSinal.estado.value.dialogoDefensivoCheckout)
+
+        vmSemSinal.fazerCheckout().join()
+        assertEquals(1, semSinal.corpos.size)
+        assertEquals("111", semSinal.corpos.single()["distancia_m"]!!.jsonPrimitive.content)
+        assertEquals(StatusCheckout.FEITO, vmSemSinal.estado.value.checkout)
+        assertNull(vmSemSinal.estado.value.dialogoDefensivoCheckout)
     }
 
     @Test
@@ -229,5 +268,53 @@ class CheckoutViewModelTest {
 
         assertEquals(1, rede.caminhos.size)
         assertEquals(StatusCheckout.FEITO, vm.estado.value.checkout)
+    }
+
+    @Test
+    fun `quando provedor de localizacao lanca excecao no checkout volta a estado recuperavel sem enviar antes do consentimento`() = runBlocking {
+        val rede = Rede { HttpStatusCode.OK to registroJson }
+        var tentativa = 0
+        val provedorQueLanca = mockk<ProvedorDeLocalizacao>().also {
+            every { it.temPermissaoDeLocalizacao() } returns true
+            every { it.isGpsAtivado() } returns true
+            coEvery { it.lerParaCheckin() } answers {
+                tentativa++
+                if (tentativa == 1) throw IllegalStateException("falha no provedor de localização")
+                else LeituraDeLocalizacao(aUns111Metros, precisaoMetros = 10f, simulada = false)
+            }
+        }
+        val vm = viewModel(rede, provedorQueLanca)
+
+        vm.fazerCheckout().join()
+
+        assertTrue(rede.corpos.isEmpty(), "não deve enviar check-out sem consentimento quando a leitura falha")
+        assertEquals(StatusCheckout.OCIOSO, vm.estado.value.checkout)
+        assertEquals(DialogoDefensivoLocalizacao.SEM_SINAL, vm.estado.value.dialogoDefensivoCheckout)
+
+        // Estado recuperável: nova tentativa com GPS respondendo envia normalmente com distância.
+        vm.fazerCheckout().join()
+
+        assertEquals(1, rede.corpos.size)
+        assertEquals("111", rede.corpos.single()["distancia_m"]!!.jsonPrimitive.content)
+        assertEquals(StatusCheckout.FEITO, vm.estado.value.checkout)
+        assertNull(vm.estado.value.dialogoDefensivoCheckout)
+    }
+
+    @Test
+    fun `quando consulta de localizacao no checkout e cancelada preserva CancellationException`() = runBlocking {
+        val rede = Rede { HttpStatusCode.OK to registroJson }
+        val provedorCancelado = mockk<ProvedorDeLocalizacao>().also {
+            every { it.temPermissaoDeLocalizacao() } returns true
+            every { it.isGpsAtivado() } returns true
+            coEvery { it.lerParaCheckin() } throws CancellationException("consulta cancelada")
+        }
+        val vm = viewModel(rede, provedorCancelado)
+
+        val job = vm.fazerCheckout()
+        job.join()
+
+        assertTrue(job.isCancelled, "CancellationException deve ser preservada")
+        assertTrue(rede.corpos.isEmpty())
+        assertNull(vm.estado.value.dialogoDefensivoCheckout)
     }
 }

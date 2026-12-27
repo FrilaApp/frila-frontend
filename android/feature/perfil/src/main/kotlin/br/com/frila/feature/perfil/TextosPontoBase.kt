@@ -21,6 +21,15 @@ object TextosPontoBase {
     const val CARREGANDO = "Carregando…"
     const val VOLTAR = "Voltar"
 
+    // Busca de endereço (mesma experiência do cadastro de estabelecimento).
+    const val ENDERECO = "Endereço"
+    const val BUSCAR_ENDERECO = "Ex.: CLN 405, Asa Norte"
+    const val BOTAO_BUSCAR_ENDERECO = "Buscar endereço"
+    const val BUSCANDO_ENDERECO = "Buscando endereços…"
+    const val SUGESTOES_ENDERECO = "Sugestões de endereço"
+    const val SEM_ENDERECO_ENCONTRADO = "Nenhum endereço encontrado."
+    const val ERRO_BUSCA_ENDERECO = "Não foi possível buscar endereços agora. Tente de novo ou escolha a região."
+
     // Busca na lista de regiões (a T1c do desenho: o campo de busca e o "sem resultado", sem botão).
     const val BUSCAR_REGIAO = "Buscar região"
     const val SEM_RESULTADO_DICA = "Tente outra busca."

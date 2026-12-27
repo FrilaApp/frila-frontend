@@ -43,6 +43,7 @@ import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
+import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.ProtocoloDto
 
 /** Liga o [DenunciaViewModel] ao [ConteudoDenuncia]. */
@@ -52,6 +53,7 @@ fun TelaDenuncia(
     aoFechar: () -> Unit,
     aoLigar: (numero: String) -> Unit,
     modifier: Modifier = Modifier,
+    alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
 ) {
     val estado by viewModel.estado.collectAsState()
     ConteudoDenuncia(
@@ -69,6 +71,7 @@ fun TelaDenuncia(
         aoFechar = aoFechar,
         aoLigar = aoLigar,
         modifier = modifier,
+        alvoTipo = viewModel.alvoTipo,
     )
 }
 
@@ -96,6 +99,7 @@ fun ConteudoDenuncia(
     aoFechar: () -> Unit,
     aoLigar: (numero: String) -> Unit,
     modifier: Modifier = Modifier,
+    alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
 ) {
     val protocolo = estado.protocolo
     Scaffold(
@@ -112,7 +116,22 @@ fun ConteudoDenuncia(
                     )
                 } else {
                     // O botão nasce desligado: a frase diz por quê, como em cancelar turno.
-                    if (estado.motivo == null && estado.erroDenuncia == null) MensagemJuntoAoBotao(texto = TextosSuporte.MOTIVO_OBRIGATORIO)
+                    if (estado.motivo == null && estado.erroDenuncia == null && !estado.respostaPerdidaDenuncia && !estado.mudouDepoisDeDuvidaDenuncia) {
+                        MensagemJuntoAoBotao(texto = TextosSuporte.MOTIVO_OBRIGATORIO)
+                    }
+                    if (estado.respostaPerdidaDenuncia) {
+                        AvisoFrila(
+                            tom = TomAviso.ALERTA,
+                            titulo = TextosSuporte.DUVIDA_TITULO,
+                            mensagem = TextosSuporte.DUVIDA_DENUNCIA,
+                        )
+                    } else if (estado.mudouDepoisDeDuvidaDenuncia) {
+                        AvisoFrila(
+                            tom = TomAviso.ALERTA,
+                            titulo = TextosSuporte.DUVIDA_DENUNCIA_MUDOU_TITULO,
+                            mensagem = TextosSuporte.DUVIDA_DENUNCIA_MUDOU,
+                        )
+                    }
                     estado.erroDenuncia?.let { mensagem ->
                         MensagemJuntoAoBotao(
                             texto = mensagem,
@@ -165,7 +184,7 @@ fun ConteudoDenuncia(
     if (estado.dialogoBloqueioAberto) {
         DialogoDeConfirmacao(
             titulo = TextosSuporte.BLOQUEIO_TITULO,
-            mensagem = TextosSuporte.BLOQUEIO_EFEITO,
+            mensagem = TextosSuporte.efeitoBloqueio(alvoTipo),
             textoConfirmar = TextosSuporte.BLOQUEIO_CONFIRMAR,
             aoConfirmar = aoConfirmarBloqueio,
             textoCancelar = TextosSuporte.CANCELAR,
@@ -178,6 +197,7 @@ fun ConteudoDenuncia(
 private fun Emergencia(aoLigar: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
         AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = TextosSuporte.EMERGENCIA)
+        AvisoFrila(tom = TomAviso.INFORMATIVO, mensagem = TextosSuporte.VIOLENCIA_CONTRA_A_MULHER)
         BotaoSecundario(
             texto = TextosSuporte.LIGAR_190,
             aoClicar = { aoLigar("190") },
@@ -296,6 +316,13 @@ private fun SecaoBloqueio(estado: EstadoDenuncia, aoAbrir: () -> Unit) {
         modifier = Modifier.padding(top = FrilaEspacamento.item),
         verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item),
     ) {
+        if (estado.respostaPerdidaBloqueio && !estado.bloqueado) {
+            AvisoFrila(
+                tom = TomAviso.ALERTA,
+                titulo = TextosSuporte.DUVIDA_TITULO,
+                mensagem = TextosSuporte.DUVIDA_BLOQUEIO,
+            )
+        }
         estado.erroBloqueio?.let { mensagem ->
             MensagemJuntoAoBotao(
                 texto = mensagem,

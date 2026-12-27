@@ -106,6 +106,7 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
 
     // Catálogo e vagas
     func funcoes() async throws -> [Funcao] { try await base.funcoes() }
+    func valoresParaComparar() async throws -> [ValorParaComparar] { try await base.valoresParaComparar() }
     func chamarProfissional(_ pedido: PedidoChamada) async throws -> Chamada { try await base.chamarProfissional(pedido) }
     func cancelarChamada(id: UUID) async throws -> Chamada { try await base.cancelarChamada(id: id) }
     func minhasChamadas(estado: EstadoChamada?, cursor: String?, limite: Int?) async throws -> [ChamadaResumo] {
@@ -138,6 +139,15 @@ class ApiClienteEncaminhador: ApiCliente, @unchecked Sendable {
 
     // Turno
     func meusTurnos() async throws -> [Turno] { try await base.meusTurnos() }
+    func turnosDaCasa(estabelecimentoID: UUID) async throws -> [Turno] { try await base.turnosDaCasa(estabelecimentoID: estabelecimentoID) }
+    // Pela porta própria: a subclasse que troca a leitura simples vale também aqui.
+    func meusTurnosConferidos() async throws -> ListaConferida<Turno> { ListaConferida(try await meusTurnos()) }
+    func turnosDaCasaConferidos(estabelecimentoID: UUID) async throws -> ListaConferida<Turno> {
+        ListaConferida(try await turnosDaCasa(estabelecimentoID: estabelecimentoID))
+    }
+    func meusEstabelecimentosConferidos() async throws -> ListaConferida<EstabelecimentoDaConta> {
+        ListaConferida(try await meusEstabelecimentos())
+    }
     /// A `ler` da porta tem implementação padrão, que não é despachada pela subclasse: fica aqui para
     /// poder ser sobrescrita. Chama o `meusTurnos` deste objeto, e não o da base.
     func ler() async throws -> LeituraDeTurnos { LeituraDeTurnos(turnos: try await meusTurnos(), origem: .rede) }

@@ -1,19 +1,26 @@
 import type { Api } from "../../servidor/api";
-import { apiDoUsuario, avisoDoBloqueioLigado } from "../../servidor/deste-ambiente";
+import { perguntasSobreACasa } from "../../servidor/denuncia-urgente";
+import { apiDoUsuario, avisoDoBloqueioLigado, vagaNaDenunciaLigada } from "../../servidor/deste-ambiente";
 import { exigirSessao } from "../../servidor/guarda";
 import { listarMeusTurnos } from "../../servidor/profissional/turnos";
+import { enderecoDeBloquear } from "../../servidor/volta-para-bloquear";
+import { profissionalBloqueio } from "../../textos/profissional-bloqueio";
 import { textos } from "../../textos/pt-BR";
-import { agirNaDenuncia, carregarDenuncia, type LeituraDosMarcados, SEM_AVISO, semAtrasar, TelaDeDenuncia, turnosDePeCom } from "../moderacao";
+import { type LeituraDosMarcados, SEM_AVISO, semAtrasar, turnosDePeCom } from "../bloqueios";
+import { agirNaDenuncia, CAMPOS_DA_DENUNCIA, carregarDenuncia, TelaDeDenuncia } from "../moderacao";
 import type { Route } from "./+types/denunciar";
 
-const t = textos.profissional.moderacao;
+const t = { ...textos.profissional.moderacao, sobreBloquear: profissionalBloqueio.sobreBloquear };
+
+/** Grava: já no primeiro envio que cai, a tela diz o que ficou sem confirmação. */
+export const handle = { duvidaSemResposta: true, camposDaQueda: CAMPOS_DA_DENUNCIA };
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
 /** Sem conseguir ler os turnos, a denúncia abre do mesmo jeito, com o aviso geral. */
-async function turnosNaCasa(api: Api | null, alvo: string): Promise<LeituraDosMarcados> {
+export async function turnosNaCasa(api: Api | null, alvo: string): Promise<LeituraDosMarcados> {
   const leitura = await listarMeusTurnos(api);
   if (leitura.estado !== "ok") return { turnos: [], completa: false };
   return { turnos: turnosDePeCom(leitura.turnos, alvo, (turno, daPraCancelar) => `/turnos/${turno.id}${daPraCancelar ? "#desistir" : ""}`), completa: true };
@@ -23,14 +30,19 @@ async function turnosNaCasa(api: Api | null, alvo: string): Promise<LeituraDosMa
 export async function loader({ context, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const dados = carregarDenuncia(request);
-  return { ...dados, marcados: dados.alvo && avisoDoBloqueioLigado() ? await semAtrasar(turnosNaCasa(apiDoUsuario(sessao), dados.alvo)) : SEM_AVISO };
+  const [marcados, perguntas] = await Promise.all([
+    dados.alvo && avisoDoBloqueioLigado() ? semAtrasar(turnosNaCasa(apiDoUsuario(sessao), dados.alvo)) : SEM_AVISO,
+    dados.alvo ? perguntasSobreACasa(apiDoUsuario(sessao), new URL(request.url), dados) : null,
+  ]);
+  return { ...dados, marcados, perguntas };
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  return agirNaDenuncia(apiDoUsuario(sessao), await request.formData(), "estabelecimento");
+  return agirNaDenuncia(apiDoUsuario(sessao), request, "estabelecimento", vagaNaDenunciaLigada());
 }
 
 export default function Denunciar({ loaderData, actionData }: Route.ComponentProps) {
-  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={t} bloqueadosEm="/bloqueados" turnosEm="/turnos" voltarPara="/" />;
+  const bloquearEm = loaderData.alvo ? enderecoDeBloquear("/denunciar", loaderData.alvo) : null;
+  return <TelaDeDenuncia dados={loaderData} resposta={actionData} t={t} bloqueadosEm="/bloqueados" turnosEm="/turnos" voltarPara="/" bloquearEm={bloquearEm} sobreBloquearNaCaixa />;
 }

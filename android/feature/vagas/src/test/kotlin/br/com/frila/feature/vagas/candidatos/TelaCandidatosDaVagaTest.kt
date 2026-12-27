@@ -257,11 +257,29 @@ class TelaCandidatosDaVagaTest {
     }
 
     @Test
-    fun `lista vazia mostra ninguem se candidatou ainda`() {
+    fun `na ultima posicao com um so candidato, a pergunta nao fala de outros`() {
+        montar(estado(lista = EstadoDosCandidatos.Carregados(listOf(ana))) { copy(emConfirmacao = ana, posicoesAbertas = 1) })
+
+        rule.onNodeWithText("Você vai confirmar Ana nesta vaga.").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount("outros candidatos"))
+    }
+
+    @Test
+    fun `a folha da pergunta fecha em portugues no leitor de tela`() {
+        montar(estado { copy(emConfirmacao = ana, posicoesAbertas = 1) })
+
+        assertEquals(0, rule.onAllNodes(hasContentDescription("Close sheet")).fetchSemanticsNodes().size)
+        rule.onNode(hasContentDescription("Fechar")).assertExists()
+    }
+
+    @Test
+    fun `lista vazia nao afirma que ninguem se candidatou`() {
+        // Vale para a vaga reaberta depois de confirmar quem havia: sem resultado na tela, mas houve candidato.
         montar(estado(lista = EstadoDosCandidatos.Vazio))
 
-        rule.onNodeWithText(TextosCandidatosDaVaga.VAZIO_TITULO).assertIsDisplayed()
-        rule.onNodeWithText(TextosCandidatosDaVaga.VAZIO_MENSAGEM).assertIsDisplayed()
+        rule.onNodeWithText("Nenhum candidato esperando agora").assertIsDisplayed()
+        // Sem promessa: a tela também se abre numa vaga cheia, por um aviso antigo, e o app não sabe disso.
+        rule.onNodeWithText("Puxe para atualizar.").assertIsDisplayed()
     }
 
     @Test
@@ -336,10 +354,82 @@ class TelaCandidatosDaVagaTest {
     }
 
     @Test
+    fun `depois de confirmar o ultimo candidato nao diz que ninguem se candidatou`() {
+        montar(estado(lista = EstadoDosCandidatos.Vazio) { copy(resultado = ResultadoDaEscolha("Ana", vagaPreenchida = false)) })
+
+        rule.onNodeWithText("Você confirmou Ana.").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.VAZIO_TITULO))
+        // A vaga segue com posição aberta: a explicação da escolha continua valendo.
+        rule.onNodeWithText(TextosCandidatosDaVaga.EXPLICACAO).assertIsDisplayed()
+    }
+
+    @Test
+    fun `vaga preenchida nao mostra vazio nem convite a escolher`() {
+        montar(estado(lista = EstadoDosCandidatos.Vazio) {
+            copy(resultado = ResultadoDaEscolha("Ana", vagaPreenchida = true), prazoDeEscolha = Instant.parse("2026-11-11T18:00:00Z"))
+        })
+
+        rule.onNodeWithText("Você confirmou Ana. Os outros candidatos foram avisados.").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.VAZIO_TITULO))
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.EXPLICACAO))
+        assertEquals(0, rule.onAllNodesWithTextCount("Escolha até 11/11/2026 às 15:00, quando a vaga fecha."))
+    }
+
+    @Test
+    fun `sem outros candidatos a vaga que enche nao diz que outros foram avisados`() {
+        montar(estado(lista = EstadoDosCandidatos.Vazio) { copy(resultado = ResultadoDaEscolha("Ana", vagaPreenchida = true, avisouOutros = false)) })
+
+        rule.onNodeWithText("Você confirmou Ana.").assertIsDisplayed()
+    }
+
+    @Test
     fun `falha da escolha e mostrada`() {
         montar(estado { copy(falha = FalhaDaEscolha.TurnoSobreposto("Ana")) })
 
         rule.onNodeWithText("Ana já tem outro turno confirmado no mesmo horário. Escolha outro candidato.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `quando a escolha falha e a lista esvazia nao mostra vazio e mantem o aviso da falha`() {
+        montar(estado(lista = EstadoDosCandidatos.Vazio) {
+            copy(falha = FalhaDaEscolha.CandidaturaIndisponivel("Ana"))
+        })
+
+        rule.onNodeWithText(mensagemDaFalha(FalhaDaEscolha.CandidaturaIndisponivel("Ana"))).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.VAZIO_TITULO))
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.VAZIO_MENSAGEM))
+        // A vaga ainda pode ter posição aberta: a explicação da escolha continua valendo.
+        rule.onNodeWithText(TextosCandidatosDaVaga.EXPLICACAO).assertIsDisplayed()
+    }
+
+    @Test
+    fun `posicao ja preenchida com lista vazia nao mostra vazio nem convite a escolher`() {
+        montar(estado(lista = EstadoDosCandidatos.Vazio) {
+            copy(
+                falha = FalhaDaEscolha.PosicaoJaPreenchida,
+                prazoDeEscolha = Instant.parse("2026-11-11T18:00:00Z"),
+            )
+        })
+
+        rule.onNodeWithText(TextosCandidatosDaVaga.POSICAO_JA_PREENCHIDA).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.VAZIO_TITULO))
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.EXPLICACAO))
+        assertEquals(0, rule.onAllNodesWithTextCount("Escolha até 11/11/2026 às 15:00, quando a vaga fecha."))
+    }
+
+    @Test
+    fun `selecao encerrada com lista vazia nao mostra vazio nem convite a escolher`() {
+        montar(estado(lista = EstadoDosCandidatos.Vazio) {
+            copy(
+                falha = FalhaDaEscolha.SelecaoEncerrada,
+                prazoDeEscolha = Instant.parse("2026-11-11T18:00:00Z"),
+            )
+        })
+
+        rule.onNodeWithText(TextosCandidatosDaVaga.SELECAO_ENCERRADA).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.VAZIO_TITULO))
+        assertEquals(0, rule.onAllNodesWithTextCount(TextosCandidatosDaVaga.EXPLICACAO))
+        assertEquals(0, rule.onAllNodesWithTextCount("Escolha até 11/11/2026 às 15:00, quando a vaga fecha."))
     }
 
     @Test

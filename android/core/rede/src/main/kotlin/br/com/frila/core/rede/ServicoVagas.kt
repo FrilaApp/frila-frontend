@@ -102,6 +102,14 @@ class ServicoVagas(private val provedorDeCliente: () -> ClienteSupabase) {
     }
 
     /**
+     * `GET /rest/v1/rpc/valores_para_comparar` (0.2.142): a tabela da convenção coletiva, com todas as funções de uma vez.
+     * Sem parâmetro: a função escolhida e o valor digitado não saem do aparelho. Vazia com o recurso `valor_sugerido`
+     * desligado ou a tabela vencida; `401 nao_autenticado` sem sessão.
+     */
+    suspend fun valoresParaComparar(): List<ValorParaCompararDto> =
+        cliente.corpoOuErro(cliente.http.get(cliente.urlRpc("valores_para_comparar")))
+
+    /**
      * `POST /rest/v1/rpc/candidatos_da_vaga` (RF09/RN06/UC04): candidatos pendentes de uma vaga em modo
      * seleção, em ordem de chegada. Vai por POST porque a função do banco é VOLÁTIL (plpgsql sem
      * `STABLE`) e o PostgREST só aceita POST nesse caso; o contrato descreve GET com `vaga_id` na query.
@@ -172,6 +180,20 @@ class ServicoVagas(private val provedorDeCliente: () -> ClienteSupabase) {
         val resposta = cliente.http.post(cliente.urlRpc("cancelar_vaga")) {
             contentType(ContentType.Application.Json)
             setBody(CancelarVagaDto(vagaId = vagaId, motivo = motivo))
+        }
+        return cliente.corpoOuErro(resposta)
+    }
+
+    /**
+     * `POST /rest/v1/rpc/parar_de_procurar` (0.2.138): fecha os lugares vazios, as candidaturas pendentes e as chamadas abertas. Quem
+     * já aceitou continua, e nenhum lugar reabre depois. Repetir devolve `200` com a hora da primeira vez. Erros esperados:
+     * `409 vaga_encerrada` (cancelada, encerrada ou já terminou), `404 nao_encontrado`, `422 perfil_incompativel` (conta de
+     * profissional), `403 sem_permissao` (`details: conta_suspensa`).
+     */
+    suspend fun pararDeProcurar(vagaId: String): BuscaEncerradaDto {
+        val resposta = cliente.http.post(cliente.urlRpc("parar_de_procurar")) {
+            contentType(ContentType.Application.Json)
+            setBody(PararDeProcurarDto(vagaId = vagaId))
         }
         return cliente.corpoOuErro(resposta)
     }

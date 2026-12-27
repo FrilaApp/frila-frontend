@@ -46,10 +46,12 @@ data class AcaoRecusada(
     val avisoReconhecido: Boolean = false,
     /** Check-out recusado por ter sido tocado antes do início do turno (`fora_da_janela`, `antes_do_inicio`). */
     val antesDoInicio: Boolean = false,
+    /** Cancelamento recusado porque a presença já foi confirmada, ou a saída já foi registrada (`presenca_confirmada`). */
+    val presencaConfirmada: Boolean = false,
 ) {
-    constructor(acao: AcaoPendente, codigo: CodigoErroAPI, antesDoInicio: Boolean = false) : this(
+    constructor(acao: AcaoPendente, codigo: CodigoErroAPI, antesDoInicio: Boolean = false, presencaConfirmada: Boolean = false) : this(
         id = acao.id, tipo = acao.tipo, contaId = acao.contaId, codigo = codigo, turnoId = acao.turnoId,
         vagaId = if (acao.tipo == TipoAcaoPendente.CANCELAMENTO_VAGA) acao.alvoId else acao.republicacao?.vagaId,
-        estabelecimentoId = acao.publicacao?.estabelecimentoId, antesDoInicio = antesDoInicio,
+        estabelecimentoId = acao.publicacao?.estabelecimentoId, antesDoInicio = antesDoInicio, presencaConfirmada = presencaConfirmada,
     )
 }

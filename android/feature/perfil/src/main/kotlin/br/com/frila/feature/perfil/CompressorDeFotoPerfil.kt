@@ -17,7 +17,7 @@ import java.io.RandomAccessFile
  *
  * Diferença do compressor de ocorrências: aqui o resultado é sempre recortado 1:1
  * ([calcularRecorteQuadrado]) antes da compressão, porque o avatar é exibido num círculo/quadrado.
- * O arquivo final grava no `filesDir` do app (armazenamento privado, persistente entre sessões) —
+ * O arquivo final grava na pasta [PASTA] do `filesDir` do app (armazenamento privado, persistente entre sessões) —
  * não há endpoint remoto de avatar no contrato atual (openapi.yaml / Dtos.kt: nenhum campo
  * `foto_url`/`avatar_url`), então o avatar é só local por ora.
  */
@@ -27,18 +27,29 @@ object CompressorDeFotoPerfil {
     const val PREFIXO_ARQUIVO_AVATAR = "avatar_perfil_"
     const val NOME_ARQUIVO_TEMPORARIO = "avatar_perfil.tmp"
 
+    /**
+     * Pasta da foto no `filesDir`. Tem nome fixo porque as regras de cópia de segurança (`data_extraction_rules.xml` e `backup_rules.xml`)
+     * a excluem pelo nome e não aceitam curinga, e o nome do arquivo muda a cada foto.
+     */
+    const val PASTA = "foto_de_perfil"
+
+    /** Onde pode haver foto: na [PASTA] e na raiz do `filesDir`, onde versões antigas do app gravavam. */
+    fun pastasDaFoto(filesDir: File): List<File> = listOf(File(filesDir, PASTA), filesDir)
+
     data class RecorteQuadrado(val origemX: Int, val origemY: Int, val lado: Int)
 
     /**
-     * Avatar persistido mais recente em `filesDir`, ou `null` sem nenhum salvo. MEDIDO (Shisui,
+     * Avatar persistido mais recente, ou `null` sem nenhum salvo. MEDIDO (Shisui,
      * PR #590): sem isto, [PerfilViewModel.carregar] nunca repunha `fotoLocalPath` e o avatar
      * desaparecia ao reabrir o app/tela.
      */
     fun avatarExistente(contexto: Context): File? =
-        contexto.filesDir
+        pastasDaFoto(contexto.filesDir)
             // Arquivo vazio é avatar que não pôde ser apagado e foi esvaziado (ver [descartar]): não há foto para mostrar.
-            .listFiles { arquivo -> arquivo.isFile && arquivo.length() > 0 && arquivo.name.startsWith(PREFIXO_ARQUIVO_AVATAR) }
-            ?.maxByOrNull { it.lastModified() }
+            .flatMap { pasta ->
+                pasta.listFiles { arquivo -> arquivo.isFile && arquivo.length() > 0 && arquivo.name.startsWith(PREFIXO_ARQUIVO_AVATAR) }.orEmpty().asList()
+            }
+            .maxByOrNull { it.lastModified() }
 
     /**
      * Tira a foto de [arquivo] do aparelho: apaga e, se o sistema não deixar apagar (`File.delete()` devolve `false`; por exemplo
@@ -122,7 +133,8 @@ object CompressorDeFotoPerfil {
             bitmapRecortado
         }
 
-        val arquivoTemporario = File(contexto.filesDir, NOME_ARQUIVO_TEMPORARIO)
+        val pasta = File(contexto.filesDir, PASTA).apply { mkdirs() }
+        val arquivoTemporario = File(pasta, NOME_ARQUIVO_TEMPORARIO)
         try {
             FileOutputStream(arquivoTemporario).use { saida ->
                 bitmapFinal.compress(Bitmap.CompressFormat.JPEG, QUALIDADE_JPEG, saida)
@@ -133,13 +145,14 @@ object CompressorDeFotoPerfil {
             bitmapOriginal.recycle()
         }
 
-        val arquivoFinal = File(contexto.filesDir, "$PREFIXO_ARQUIVO_AVATAR${System.currentTimeMillis()}.jpg")
+        val arquivoFinal = File(pasta, "$PREFIXO_ARQUIVO_AVATAR${System.currentTimeMillis()}.jpg")
         if (!arquivoTemporario.renameTo(arquivoFinal)) {
             throw IllegalStateException("Não foi possível salvar a foto de perfil comprimida.")
         }
-        contexto.filesDir
-            .listFiles { arquivo -> arquivo.isFile && arquivo.name.startsWith(PREFIXO_ARQUIVO_AVATAR) && arquivo != arquivoFinal }
-            ?.forEach { it.delete() }
+        pastasDaFoto(contexto.filesDir).forEach { onde ->
+            onde.listFiles { arquivo -> arquivo.isFile && arquivo.name.startsWith(PREFIXO_ARQUIVO_AVATAR) && arquivo != arquivoFinal }
+                ?.forEach { it.delete() }
+        }
 
         return arquivoFinal
     }

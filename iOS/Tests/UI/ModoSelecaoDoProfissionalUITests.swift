@@ -43,6 +43,30 @@ final class ModoSelecaoDoProfissionalUITests: XCTestCase {
         pergunta.buttons[resposta].tap()
     }
 
+    // MARK: Já escolhida, com a vaga ainda na lista
+
+    private func jaEscolhida(ax5: Bool) {
+        let app = abrir("escolhida-com-vaga-aberta", extras: ax5 ? ["-UIPreferredContentSizeCategoryName", Self.ax5] : [])
+        let vaga = app.buttons["vaga-\(vagaID)"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 15))
+        vaga.tap()
+        let verTurno = app.buttons["ver-meu-turno"]
+        XCTAssertTrue(verTurno.waitForExistence(timeout: 10), "quem já está confirmado vai ao turno")
+        XCTAssertFalse(app.buttons["candidatar"].exists, "e não se candidata de novo")
+        XCTAssertTrue(app.staticTexts["Você está confirmado"].exists)
+        XCTAssertFalse(app.staticTexts["O estabelecimento escolhe entre os candidatos. Enviar a candidatura não confirma o turno."].exists)
+        XCTAssertAlvoMinimo(verTurno.frame.height)
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "vaga-ja-confirmado\(ax5 ? "-ax5" : "")"
+        captura.lifetime = .keepAlways
+        add(captura)
+        verTurno.tap()
+        XCTAssertTrue(app.navigationBars["Meu turno"].waitForExistence(timeout: 10))
+    }
+
+    func testQuemJaFoiEscolhidoVeQueEstaConfirmadoEVaiAoTurno() { jaEscolhida(ax5: false) }
+    func testQuemJaFoiEscolhidoVeQueEstaConfirmadoComALetraMaxima() { jaEscolhida(ax5: true) }
+
     // MARK: Candidatura enviada e retirada
 
     func testCandidatarEmVagaDeSelecaoMostraCandidaturaEnviadaEDeixaRetirar() {
@@ -209,6 +233,40 @@ final class ModoSelecaoDoProfissionalUITests: XCTestCase {
         XCTAssertEqual(app.buttons["voltar-para-lista"].label, "Ver outras vagas perto de você")
         app.buttons["voltar-para-lista"].tap()
         XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10))
+    }
+
+    // MARK: Vaga que encerrou depois de a lista ser lida
+
+    /// O detalhe aberto pela lista confere o que o servidor diz, como o do aviso: encerrada não oferece a candidatura.
+    func testDetalheAbertoPelaListaNaoOfereceAceitarVagaEncerrada() {
+        let app = abrir("vaga-fechou-depois-da-lista")
+        let vaga = app.buttons["vaga-\(vagaID)"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 15))
+        vaga.tap()
+
+        let indisponivel = elemento("vaga-indisponivel", em: app)
+        XCTAssertTrue(indisponivel.waitForExistence(timeout: 10), "a vaga encerrada abre a explicação, e não o detalhe")
+        XCTAssertTrue(indisponivel.label.contains("Vaga encerrada"), indisponivel.label)
+        XCTAssertFalse(app.buttons["candidatar"].exists)
+
+        app.buttons["voltar-para-lista"].tap()
+        XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10))
+    }
+
+    /// `409 vaga_encerrada`: a lista do servidor ainda traz a vaga (o cenário a mantém nela), e o app já não a mostra.
+    func testVagaRecusadaComoEncerradaSaiDaListaAoVoltar() {
+        let app = abrir("vaga-encerrada")
+        let vaga = app.buttons["vaga-\(vagaID)"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 15))
+        vaga.tap()
+        let candidatar = app.buttons["candidatar"]
+        XCTAssertTrue(candidatar.waitForExistence(timeout: 10))
+        candidatar.tap()
+
+        XCTAssertTrue(elemento("resultado-vaga-encerrada", em: app).waitForExistence(timeout: 10))
+        app.buttons["voltar-para-lista"].tap()
+        XCTAssertTrue(app.navigationBars["Vagas no DF"].waitForExistence(timeout: 10))
+        XCTAssertTrue(vaga.waitForNonExistence(timeout: 5), "a vaga encerrada não volta para a lista")
     }
 
     // MARK: Critério 2: a seleção fechou sem escolha

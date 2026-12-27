@@ -2,27 +2,28 @@
 package br.com.frila.feature.perfil
 
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
+import br.com.frila.core.designsystem.componentes.FrilaSeletorDeDataDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -110,67 +111,39 @@ fun ConteudoHistoricoDeTurnos(
     var mostrarSeletorFim by remember { mutableStateOf(false) }
 
     if (mostrarSeletorInicio) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = estado.inicioEscolhido.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            selectableDates = object : SelectableDates {
+        FrilaSeletorDeDataDialog(
+            dataInicialUtcMs = estado.inicioEscolhido.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            aoConfirmar = { millis ->
+                aoEscolherInicio(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+            },
+            aoFechar = { mostrarSeletorInicio = false },
+            textoDeConfirmar = "OK",
+            textoDeCancelar = "Cancelar",
+            datasSelecionaveis = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean {
                     val data = Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate()
                     return !data.isAfter(estado.fimEscolhido) && !data.isAfter(estado.hoje)
                 }
             },
         )
-        DatePickerDialog(
-            onDismissRequest = { mostrarSeletorInicio = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        aoEscolherInicio(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
-                    }
-                    mostrarSeletorInicio = false
-                }) {
-                    Text("OK")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { mostrarSeletorInicio = false }) {
-                    Text("Cancelar")
-                }
-            },
-        ) {
-            DatePicker(state = datePickerState)
-        }
     }
 
     if (mostrarSeletorFim) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = estado.fimEscolhido.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            selectableDates = object : SelectableDates {
+        FrilaSeletorDeDataDialog(
+            dataInicialUtcMs = estado.fimEscolhido.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            aoConfirmar = { millis ->
+                aoEscolherFim(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+            },
+            aoFechar = { mostrarSeletorFim = false },
+            textoDeConfirmar = "OK",
+            textoDeCancelar = "Cancelar",
+            datasSelecionaveis = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean {
                     val data = Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate()
                     return !data.isAfter(estado.hoje)
                 }
             },
         )
-        DatePickerDialog(
-            onDismissRequest = { mostrarSeletorFim = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        aoEscolherFim(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
-                    }
-                    mostrarSeletorFim = false
-                }) {
-                    Text("OK")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { mostrarSeletorFim = false }) {
-                    Text("Cancelar")
-                }
-            },
-        ) {
-            DatePicker(state = datePickerState)
-        }
     }
 
     Scaffold(
@@ -180,6 +153,8 @@ fun ConteudoHistoricoDeTurnos(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(cores.fundo)
+                    .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(horizontal = FrilaEspacamento.item, vertical = FrilaEspacamento.junto),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

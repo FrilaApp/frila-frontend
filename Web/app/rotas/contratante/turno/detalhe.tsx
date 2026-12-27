@@ -1,24 +1,35 @@
+import { useEffect, useRef } from "react";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 
+import { EnvioEmDuvida, semDuvida } from "../../../componentes/envio-em-duvida";
+import { ErroDoCampo, ErroGeral } from "../../../componentes/erro-de-formulario";
+import { focarNoMeioDaTela } from "../../../componentes/foco-no-erro";
 import { avaliarOProfissional } from "../../../servidor/contratante/turno/avaliacao";
 import { confirmarPresenca, gerarCodigo, reabrirPorAtraso } from "../../../servidor/contratante/turno/presenca";
+import { buscaEncerradaNaVaga } from "../../../servidor/contratante/painel";
 import { casaDaTela, chegadaDo, listarMinhasCasas, listarTurnosDaCasa, reaberturaPorAtraso } from "../../../servidor/contratante/turno/turnos";
-import { apiDoUsuario, avisoDoBloqueioLigado } from "../../../servidor/deste-ambiente";
+import { apiDoUsuario, avisoDoBloqueioLigado, pararDeProcurarLigado } from "../../../servidor/deste-ambiente";
 import { registrarEvento } from "../../../servidor/eventos";
 import { exigirSessao } from "../../../servidor/guarda";
 import { formatarPeriodo, formatarValor } from "../../../servidor/profissional/formato";
 import { desistirDoTurno } from "../../../servidor/profissional/turnos";
+import { duvidaNaCasa } from "../../../textos/envio-em-duvida-casa";
+import { acompanharEnvio } from "../../../servidor/sem-resposta";
+import { contratanteTurno } from "../../../textos/contratante-turno";
 import { textos } from "../../../textos/pt-BR";
 import { FormularioDaAvaliacao } from "../../avaliacao-do-turno";
 import type { Route } from "./+types/detalhe";
 
-const t = textos.contratanteTurno;
+const t = contratanteTurno;
 
 export function meta() {
   return [{ title: t.turno.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
 /** Não há leitura de um turno só: ele sai da lista da casa; o que não é da casa responde 404. */
+/** Presença, cancelamento, reabertura ou avaliação podem ter entrado sem a resposta chegar. */
+export const handle = { duvidaSemResposta: true };
+
 export async function loader({ context, params, request }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
   const api = apiDoUsuario(sessao);
@@ -30,6 +41,14 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   const turno = leitura.turnos.find((item) => item.id === params.turnoId);
   if (!casa || !turno) return data({ estado: "nao_encontrado" as const, casaId: casa?.id ?? null, turno: null }, { status: 404 });
   const presencaPendente = turno.estado !== "cancelada" && turno.checkin_em !== null && turno.verificacao === "pendente";
+  // A tolerância é do servidor (422 antes dela); a tela só não oferece o botão antes da hora.
+  const atraso = reaberturaPorAtraso(turno, new Date());
+  // Nasce junto com o aviso do bloqueio, que leva para cá, e atrás da mesma chave.
+  const podeCancelar = avisoDoBloqueioLigado() && turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em);
+  // Só para não prometer que o lugar reabre: quem não vai ver essas frases não paga a leitura.
+  const buscaEncerrada = !pararDeProcurarLigado() || !(podeCancelar || atraso.pode) ? false : await buscaEncerradaNaVaga(api, casa.id, turno.vaga);
+  // Não deu para saber se a busca parou: a tela não promete que o lugar reabre.
+  const reaberturaIncerta = buscaEncerrada === null && (podeCancelar || atraso.reabre);
   return {
     estado: "ok" as const,
     casaId: casa.id,
@@ -47,10 +66,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
       // O código e a confirmação manual só fazem sentido com a chegada registrada e a presença em aberto.
       podeVerCodigo: presencaPendente,
       podeConfirmar: presencaPendente,
-      // A tolerância é do servidor (422 antes dela); a tela só não oferece o botão antes da hora.
-      atraso: reaberturaPorAtraso(turno, new Date()),
-      // Nasce junto com o aviso do bloqueio, que leva para cá, e atrás da mesma chave.
-      podeCancelar: avisoDoBloqueioLigado() && turno.estado === "confirmada" && turno.checkin_em === null && Date.now() < Date.parse(turno.vaga.inicio_em),
+      atraso: { ...atraso, reabre: atraso.reabre && buscaEncerrada === false },
+      buscaEncerrada: buscaEncerrada === true,
+      reaberturaIncerta,
+      podeCancelar,
       // Avaliar abre depois do fim, com presença verificada (o servidor diz em pode_avaliar). Ausente não é nulo.
       podeAvaliar: turno.pode_avaliar,
       respostaDada: turno.avaliacao ? turno.avaliacao.resposta : null,
@@ -63,7 +82,8 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 
 export async function action({ context, request }: Route.ActionArgs) {
   const sessao = exigirSessao(context);
-  const api = apiDoUsuario(sessao);
+  const envio = acompanharEnvio(apiDoUsuario(sessao));
+  const api = envio.api;
   const formulario = await request.formData();
   const intencao = formulario.get("intencao");
   const turnoId = String(formulario.get("turno_id") ?? "");
@@ -76,7 +96,7 @@ export async function action({ context, request }: Route.ActionArgs) {
     const avaliacao = resultado.ok ? ("registrada" as const) : resultado.motivo;
     if (avaliacao === "sem_sessao") throw redirect("/entrar");
     if (resultado.ok) registrarEvento(sessao, "avaliacao_enviada", { turno_id: turnoId });
-    return { avaliacao };
+    return envio.comDuvida({ avaliacao });
   }
   if (intencao === "codigo") {
     const gerado = await gerarCodigo(api, turnoId);
@@ -87,35 +107,43 @@ export async function action({ context, request }: Route.ActionArgs) {
       : { resultado: gerado.motivo };
   }
   if (intencao === "cancelar") {
+    const motivo = String(formulario.get("motivo") ?? "");
     // Esconder o botão não basta: sem a chave, o envio feito à mão também não cancela.
     if (!avisoDoBloqueioLigado()) return { cancelamento: "indisponivel" as const };
     // A mesma operação do profissional que desiste: o servidor sabe quem chama, e cancelamento da casa não conta falta.
-    const cancelamento = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), String(formulario.get("motivo") ?? ""));
+    const cancelamento = await desistirDoTurno(api, String(formulario.get("posicao_id") ?? ""), motivo);
     const resultado = cancelamento.ok ? ("cancelado" as const) : cancelamento.motivo;
     if (resultado === "sem_sessao") throw redirect("/entrar");
-    return { cancelamento: resultado };
+    return envio.comDuvida(resultado === "motivo_curto" || resultado === "motivo_recusado" ? { cancelamento: resultado, motivo } : { cancelamento: resultado });
   }
   if (intencao === "reabrir") {
     const feito = await reabrirPorAtraso(api, String(formulario.get("posicao_id") ?? ""));
     if (!feito.ok && feito.motivo === "sem_sessao") throw redirect("/entrar");
-    if (!feito.ok) return { resultado: feito.motivo };
+    if (!feito.ok) return envio.comDuvida({ resultado: feito.motivo });
     // A origem vem no próprio envio: o aviso não depende de a releitura dos turnos dar certo.
     const reaberta = formulario.get("vaga_direta") === "sim" ? ("reaberta_direta" as const) : ("reaberta" as const);
+    const semReabrir = formulario.get("busca_encerrada") === "sim" ? ("busca_encerrada" as const) : formulario.get("reabria") === "sim" ? ("nao_reabriu" as const) : ("sem_reabertura" as const);
     // A falta é a que o servidor registrou, não a que a tela previa.
-    if (!feito.falta) return { resultado: feito.reaberta ? (`sem_falta_${reaberta}` as const) : ("sem_falta_sem_reabertura" as const) };
-    return { resultado: feito.reaberta ? reaberta : ("falta_sem_reabertura" as const) };
+    if (!feito.falta) return { resultado: feito.reaberta ? (`sem_falta_${reaberta}` as const) : (`sem_falta_${semReabrir}` as const) };
+    return { resultado: feito.reaberta ? reaberta : (`falta_${semReabrir}` as const) };
   }
   const feito = intencao === "confirmar" ? await confirmarPresenca(api, turnoId) : ({ ok: false, motivo: "indisponivel" } as const);
   if (!feito.ok && feito.motivo === "sem_sessao") throw redirect("/entrar");
-  return { resultado: feito.ok ? ("confirmada" as const) : feito.motivo };
+  return feito.ok ? { resultado: "confirmada" as const } : envio.comDuvida({ resultado: feito.motivo });
 }
+
+/** As respostas que são recusa; as outras contam o que foi feito. */
+const RECUSAS = new Set<string>(["sem_codigo", "aguardando_chegada", "codigo_encerrado", "fora_da_janela", "antes_da_tolerancia", "situacao_mudou", "nao_encontrado", "sem_permissao", "sem_sessao", "indisponivel"]);
 
 const classeDoLink = "inline-flex min-h-11 items-center font-semibold underline underline-offset-4";
 const classeDoBotao = "min-h-12 w-full rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao disabled:opacity-60";
 const classeDoBotaoSecundario = "min-h-12 w-full rounded-controle border border-borda bg-superficie px-6 text-lg font-bold disabled:opacity-60";
 
+type Atraso = { atraso: { semFalta: boolean; reabre: boolean }; vagaDireta: boolean; buscaEncerrada: boolean; reaberturaIncerta: boolean };
 /** O que acontece se a casa tocar: se conta como falta e para onde vai a vaga. */
-function regraDoAtraso({ atraso, vagaDireta }: { atraso: { semFalta: boolean; reabre: boolean }; vagaDireta: boolean }): string {
+function regraDoAtraso({ atraso, vagaDireta, buscaEncerrada, reaberturaIncerta }: Atraso): string {
+  if (reaberturaIncerta) return atraso.semFalta ? t.atraso.encerrar.regra_incerta_sem_falta : t.atraso.encerrar.regra_incerta;
+  if (buscaEncerrada) return atraso.semFalta ? t.atraso.encerrar.regra_busca_sem_falta : t.atraso.encerrar.regra_busca;
   if (!atraso.reabre) return atraso.semFalta ? t.atraso.encerrar.regra_sem_falta : t.atraso.encerrar.regra;
   if (vagaDireta) return atraso.semFalta ? t.atraso.regra_direta_sem_falta : t.atraso.regra_direta;
   return atraso.semFalta ? t.atraso.regra_sem_falta : t.atraso.regra;
@@ -127,28 +155,60 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
   const doAtraso = turno?.atraso.reabre === false ? t.atraso.encerrar : t.atraso;
   const enviando = useNavigation().state !== "idle";
   const codigo = actionData && "codigo" in actionData && actionData.codigo ? { codigo: actionData.codigo, minutos: actionData.minutos ?? 1 } : null;
-  const resultado = actionData && "resultado" in actionData ? actionData.resultado : null;
-  const cancelamento = actionData && "cancelamento" in actionData ? actionData.cancelamento : null;
-  const avaliacao = actionData && "avaliacao" in actionData ? actionData.avaliacao : null;
+  // O código e o motivo escrito são dados e ficam; o resultado só vale sem dúvida.
+  const certa = semDuvida(actionData);
+  const resultado = certa && "resultado" in certa ? certa.resultado : null;
+  const cancelamento = certa && "cancelamento" in certa ? certa.cancelamento : null;
+  const erroDoMotivo = cancelamento === "motivo_recusado";
+  const mostrarMotivoNoCampo = erroDoMotivo && Boolean(turno?.podeCancelar);
+  const motivoDigitado = actionData && "motivo" in actionData ? actionData.motivo : "";
+  const avaliacao = certa && "avaliacao" in certa ? certa.avaliacao : null;
+  // O botão de cancelar fica embaixo e a resposta sai no topo: leva a pessoa até ela (ou ao campo quando o formulário ainda existe).
+  const avisoDoCancelamento = useRef<HTMLParagraphElement & HTMLDivElement>(null);
+  const campoMotivo = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (mostrarMotivoNoCampo && campoMotivo.current) {
+      focarNoMeioDaTela(campoMotivo.current);
+      return;
+    }
+    if (cancelamento && avisoDoCancelamento.current) focarNoMeioDaTela(avisoDoCancelamento.current);
+  }, [actionData, cancelamento, mostrarMotivoNoCampo]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
       <p className="font-titulo text-xl font-bold">{textos.marca}</p>
       <h1 className="font-titulo text-3xl font-bold">{turno ? turno.funcao : t.turno.titulo}</h1>
       {estado === "nao_encontrado" ? <p>{t.turno.naoEncontrado}</p> : estado !== "ok" ? <p role="alert">{t.avisos[estado]}</p> : null}
-      {resultado ? (
+      <EnvioEmDuvida resposta={actionData} frase={duvidaNaCasa.turno} para="turnos" casa={casaId} />
+      {resultado && !RECUSAS.has(resultado) ? (
         <p role="status" className="font-semibold">
           {t.resultado[resultado]}
         </p>
+      ) : resultado ? (
+        <ErroGeral focar={actionData}>{t.resultado[resultado]}</ErroGeral>
       ) : null}
-      {cancelamento ? (
-        <p role={cancelamento === "cancelado" ? "status" : "alert"} className="font-semibold">
+      {cancelamento === "cancelado" ? (
+        <p ref={avisoDoCancelamento} tabIndex={-1} role="status" className="font-semibold">
           {t.cancelar.resultado[cancelamento]}
         </p>
+      ) : cancelamento && !mostrarMotivoNoCampo ? (
+        <ErroGeral ref={avisoDoCancelamento} tabIndex={-1}>
+          {t.cancelar.resultado[cancelamento]}
+        </ErroGeral>
       ) : null}
-      {avaliacao ? (
+      {cancelamento === "presenca_confirmada" && turno ? (
+        <>
+          <p>{textos.suporte.depoisDaRecusa}</p>
+          <Link to={`/suporte/${turno.id}?casa=${casaId ?? ""}`} className={classeDoLink}>
+            {t.turno.ajuda}
+          </Link>
+        </>
+      ) : null}
+      {avaliacao === "registrada" ? (
         <p role="status" className="font-semibold">
           {t.avaliacao.resultado[avaliacao]}
         </p>
+      ) : avaliacao ? (
+        <ErroGeral focar={actionData}>{t.avaliacao.resultado[avaliacao]}</ErroGeral>
       ) : null}
       {turno ? (
         <>
@@ -211,16 +271,35 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
           {turno.podeCancelar ? (
             <Form id="cancelar" method="post" className="flex flex-col gap-3 rounded-cartao border border-borda p-4">
               <h2 className="font-semibold">{t.cancelar.titulo}</h2>
-              <p id="efeito-do-cancelar">{t.cancelar.explicacao}</p>
+              <p id="efeito-do-cancelar">{turno.reaberturaIncerta ? t.cancelar.explicacaoIncerta : turno.buscaEncerrada ? t.cancelar.explicacaoSemReabrir : t.cancelar.explicacao}</p>
               <input type="hidden" name="intencao" value="cancelar" />
               <input type="hidden" name="posicao_id" value={turno.posicaoId} />
-              <label className="flex flex-col gap-2 font-semibold">
+              <label className="font-semibold" htmlFor="motivo">
                 {t.cancelar.motivo}
-                <span id="ajuda-do-motivo" className="text-sm font-normal text-tinta-suave">
-                  {t.cancelar.ajudaDoMotivo}
-                </span>
-                <input name="motivo" type="text" required minLength={3} aria-describedby="ajuda-do-motivo" className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg" />
               </label>
+              <p id="ajuda-do-motivo" className="text-sm text-tinta-suave">
+                {t.cancelar.ajudaDoMotivo}
+              </p>
+              <p id="sem-dado-de-saude" className="font-semibold">
+                {t.cancelar.semDadoDeSaude}
+              </p>
+              <input
+                ref={campoMotivo}
+                id="motivo"
+                name="motivo"
+                type="text"
+                required
+                minLength={3}
+                defaultValue={motivoDigitado}
+                aria-invalid={mostrarMotivoNoCampo ? true : undefined}
+                aria-describedby="ajuda-do-motivo sem-dado-de-saude"
+                className="min-h-12 w-full rounded-controle border border-borda bg-superficie px-4 text-lg"
+              />
+              {mostrarMotivoNoCampo && cancelamento ? (
+                <ErroDoCampo id="erro-cancelar">
+                  {t.cancelar.resultado[cancelamento]}
+                </ErroDoCampo>
+              ) : null}
               <button type="submit" disabled={enviando} aria-describedby="efeito-do-cancelar" className={classeDoBotaoSecundario}>
                 {enviando ? t.turno.enviando : t.cancelar.botao}
               </button>
@@ -234,6 +313,8 @@ export default function TurnoDaCasa({ loaderData, actionData }: Route.ComponentP
               <input type="hidden" name="intencao" value="reabrir" />
               <input type="hidden" name="posicao_id" value={turno.posicaoId} />
               {turno.vagaDireta ? <input type="hidden" name="vaga_direta" value="sim" /> : null}
+              {/* O que a tela disse antes do toque: o aviso de depois não pode dar outro motivo. */}
+              {turno.buscaEncerrada ? <input type="hidden" name="busca_encerrada" value="sim" /> : turno.atraso.reabre || turno.reaberturaIncerta ? <input type="hidden" name="reabria" value="sim" /> : null}
               <button type="submit" disabled={enviando} aria-describedby="regra-da-reabertura" className={classeDoBotaoSecundario}>
                 {enviando ? t.turno.enviando : turno.atraso.reabre ? t.atraso.reabrir : t.atraso.encerrar.botao}
               </button>

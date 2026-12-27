@@ -8,11 +8,11 @@ import ComoFuncionaProfissional from "../app/rotas/publico/como-funciona-profiss
 import { InicioPublico } from "../app/rotas/publico/inicio-publico";
 import Perguntas from "../app/rotas/publico/perguntas";
 import { condicoesPublicas } from "../app/servidor/publico";
-import { textos } from "../app/textos/pt-BR";
+import { publico } from "../app/textos/publico";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
-const p = textos.publico;
+const p = publico;
 const configuracao = (recursos: Record<string, boolean>) =>
   ({ estado: "ok", configuracao: { plataforma: "web", versao_minima: "1.0.0", versao_recomendada: "1.0.0", url_da_loja: "x", recursos } }) as const;
 const desligado = condicoesPublicas({ estado: "sem_configuracao" });

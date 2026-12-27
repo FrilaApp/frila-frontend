@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 
+import { publico } from "../../textos/publico";
 import { textos } from "../../textos/pt-BR";
 import type { Route } from "./+types/perguntas";
 import { carregarCondicoes } from "./carregar";
 import { RodapePublico } from "./componentes";
 
-const t = textos.publico.perguntas;
+const t = publico.perguntas;
 
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "description", content: t.descricao }];

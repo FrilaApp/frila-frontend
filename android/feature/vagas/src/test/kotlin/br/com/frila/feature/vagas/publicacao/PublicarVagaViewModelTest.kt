@@ -206,6 +206,18 @@ class PublicarVagaViewModelTest {
     }
 
     @Test
+    fun `inicio no passado avisa na hora de escolher, sem esperar o publicar`() = runBlocking {
+        val vm = viewModelCom(redeOk())
+        vm.preencher()
+
+        vm.editarInicio(base.minusSeconds(60))
+        assertEquals(TextosPublicarVaga.HORARIO_INICIO_CAMPO, vm.estado.value.errosDeCampo[CampoPublicacao.INICIO])
+
+        vm.editarInicio(base.plusSeconds(86_400))
+        assertNull(vm.estado.value.errosDeCampo[CampoPublicacao.INICIO])
+    }
+
+    @Test
     fun `inicio no passado e fim antes do inicio sao recusados`() = runBlocking {
         val rede = redeOk()
         val vm = viewModelCom(rede)
@@ -907,5 +919,46 @@ class PublicarVagaViewModelTest {
     fun `o prazo sai no fuso de Sao Paulo`() {
         // 02:30 UTC do dia 11 é 23:30 do dia 10 em São Paulo.
         assertEquals("10/11/2026 às 23:30", formatarDataEHora(Instant.parse("2026-11-11T02:30:00Z")))
+    }
+
+    @Test
+    fun `aceita publicar com inicio no dia 60 mesmo terminando no dia 61`() = runBlocking {
+        // 2026-11-10 12:00 em Brasília -> dia 60 = 2027-01-09.
+        val rede = redeOk()
+        val vm = viewModelCom(rede)
+        vm.preencher()
+        val inicioDia60Noite = Instant.parse("2027-01-10T01:00:00Z") // 2027-01-09 22:00 em Brasília
+        val fimDia61Madrugada = Instant.parse("2027-01-10T07:00:00Z") // 2027-01-10 04:00 em Brasília
+        vm.editarInicio(inicioDia60Noite)
+        vm.editarFim(fimDia61Madrugada)
+        assertNull(vm.estado.value.errosDeCampo[CampoPublicacao.INICIO])
+
+        vm.publicar().join()
+
+        assertEquals(1, rede.publicacoes.size)
+        assertTrue(vm.estado.value.concluida)
+    }
+
+    @Test
+    fun `recusa inicio no dia 61 ao editar e ao publicar sem chamar o servidor`() = runBlocking {
+        // 2026-11-10 12:00 em Brasília -> dia 61 = 2027-01-10.
+        val rede = redeOk()
+        val vm = viewModelCom(rede)
+        vm.preencher()
+        val inicioDia61 = Instant.parse("2027-01-10T03:00:00Z") // 2027-01-10 00:00 em Brasília
+        vm.editarInicio(inicioDia61)
+        assertEquals(
+            TextosPublicarVaga.HORARIO_INICIO_LIMITE_DIAS_CAMPO,
+            vm.estado.value.errosDeCampo[CampoPublicacao.INICIO],
+        )
+
+        vm.publicar().join()
+
+        assertTrue(rede.publicacoes.isEmpty())
+        assertEquals(
+            TextosPublicarVaga.HORARIO_INICIO_LIMITE_DIAS_CAMPO,
+            vm.estado.value.errosDeCampo[CampoPublicacao.INICIO],
+        )
+        assertEquals(ErroGlobalPublicacao.CONFIRA_CAMPOS, vm.estado.value.erro)
     }
 }

@@ -103,12 +103,7 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
 
         let mapa = app.descendants(matching: .any)["mapa-estabelecimento"]
         XCTAssertTrue(mapa.waitForExistence(timeout: 10))
-        app.swipeUp()
-
-        // Espera a câmera assentar com região válida (4 componentes) antes de iniciar o gesto.
-        let cameraPronta = NSPredicate { _, _ in (mapa.value as? String)?.split(separator: ",").count == 4 }
-        let expectativaCamera = XCTNSPredicateExpectation(predicate: cameraPronta, object: mapa)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectativaCamera], timeout: Espera.aparecer), .completed, "A câmera deve assentar antes do arrasto.")
+        prepararMapaParaGesto(mapa, em: app)
 
         guard let valorInicial = marcador.value as? String,
               let (latInicial, lonInicial) = extrairCoordenadas(valorInicial) else {
@@ -120,11 +115,8 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
         XCTAssertEqual(cameraInicial.split(separator: ",").count, 4, "O teste precisa ler o centro e a escala da câmera.")
         let pontoLongeInicio = mapa.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.15))
         let pontoLongeFim = mapa.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.35))
-        pontoLongeInicio.press(forDuration: 0.1, thenDragTo: pontoLongeFim)
-
-        // O MapKit só publica a nova região depois da animação: espere a câmera mudar antes de ler.
-        esperarCamera(mapa, "Arrastar fora do marcador deve mover a câmera.") { valor in
-            valor != cameraInicial && valor.split(separator: ",").count == 4
+        moverMapaAteMudarCamera(mapa, cameraInicial: cameraInicial, mensagem: "Arrastar fora do marcador deve mover a câmera.") {
+            pontoLongeInicio.press(forDuration: 0.15, thenDragTo: pontoLongeFim)
         }
         esperarCameraParada(mapa, "A câmera deve parar depois do arrasto.")
 
@@ -141,11 +133,10 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
         // A referência do zoom só vale com a câmera parada: o arrasto ainda pode estar animando.
         esperarCameraParada(mapa, "A câmera deve parar antes da pinça.")
         let cameraAntesDoZoom = try XCTUnwrap(mapa.value as? String)
-        mapa.pinch(withScale: 1.5, velocity: 1)
         // Não compare o tamanho da região: num mapa largo (392 x 140 pt) a pinça sintética faz o span de latitude
         // crescer e o de longitude encolher, então nenhum dos dois prova aproximação. O que o teste cobre é o ponto.
-        esperarCamera(mapa, "A pinça deve mexer na câmera do mapa.") { valor in
-            valor != cameraAntesDoZoom && valor.split(separator: ",").count == 4
+        moverMapaAteMudarCamera(mapa, cameraInicial: cameraAntesDoZoom, mensagem: "A pinça deve mexer na câmera do mapa.") {
+            mapa.pinch(withScale: 1.5, velocity: 1)
         }
         esperarCameraParada(mapa, "A câmera deve parar depois da pinça.")
         // O zoom pode tirar o ponto do quadro; reabra a região antes de ler o marcador.
@@ -179,21 +170,13 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
         let pontoInicial = try XCTUnwrap(marcador.value as? String)
         let mapa = app.descendants(matching: .any)["mapa-estabelecimento"]
         XCTAssertTrue(mapa.waitForExistence(timeout: 10))
-        app.swipeUp()
-
-        // Espera a câmera assentar com região válida (4 componentes) antes de iniciar o gesto.
-        let cameraPronta = NSPredicate { _, _ in (mapa.value as? String)?.split(separator: ",").count == 4 }
-        let expectativaCamera = XCTNSPredicateExpectation(predicate: cameraPronta, object: mapa)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectativaCamera], timeout: Espera.aparecer), .completed, "A câmera deve assentar antes do arrasto.")
+        prepararMapaParaGesto(mapa, em: app)
 
         let cameraInicial = try XCTUnwrap(mapa.value as? String)
         let inicio = mapa.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
         let fim = mapa.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-        inicio.press(forDuration: 0.1, thenDragTo: fim)
-
-        // O MapKit só publica a nova região depois da animação: espere a câmera mudar antes de ler.
-        esperarCamera(mapa, "O gesto precisa mover o mapa até o ponto sair do quadro.") { valor in
-            valor != cameraInicial && valor.split(separator: ",").count == 4
+        moverMapaAteMudarCamera(mapa, cameraInicial: cameraInicial, mensagem: "O gesto precisa mover o mapa até o ponto sair do quadro.") {
+            inicio.press(forDuration: 0.15, thenDragTo: fim)
         }
         // A câmera publica durante a animação (.continuous): o marcador pode ainda estar visível numa leitura intermediária.
         let marcadorSumiu = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !marcador.exists }, object: marcador)
@@ -328,14 +311,40 @@ final class CadastroEstabelecimentoUITests: XCTestCase {
         }
     }
 
-    /// Espera o valor da câmera do mapa satisfazer a condição (o MapKit publica a região depois da animação).
-    private func esperarCamera(_ mapa: XCUIElement, _ mensagem: String, condicao: @escaping (String) -> Bool) {
-        let predicado = NSPredicate { _, _ in
-            guard let valor = mapa.value as? String else { return false }
-            return condicao(valor)
+    /// Traz o mapa inteiro para a tela, aguarda o scroll/frame assentar e a câmera inicial parar antes de injetar gestos.
+    private func prepararMapaParaGesto(_ mapa: XCUIElement, em app: XCUIApplication) {
+        trazerParaATela(mapa, em: app)
+        esperarFrameAssentar(mapa)
+        let tocavel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: mapa)
+        XCTAssertEqual(XCTWaiter.wait(for: [tocavel], timeout: Espera.aparecer), .completed, "O mapa deve estar tocável antes do gesto.")
+        let cameraPronta = NSPredicate { _, _ in (mapa.value as? String)?.split(separator: ",").count == 4 }
+        let expectativaCamera = XCTNSPredicateExpectation(predicate: cameraPronta, object: mapa)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectativaCamera], timeout: Espera.aparecer), .completed, "A câmera deve assentar antes do gesto.")
+        esperarCameraParada(mapa, "A câmera inicial deve parar antes do gesto.")
+    }
+
+    /// Executa o gesto no mapa e espera a câmera mudar; sob carga na CI, repete o gesto uma vez se o primeiro não chegou ao MapKit.
+    private func moverMapaAteMudarCamera(
+        _ mapa: XCUIElement,
+        cameraInicial: String,
+        mensagem: String,
+        gesto: () -> Void
+    ) {
+        for tentativa in 0..<2 {
+            gesto()
+            let predicado = NSPredicate { _, _ in
+                guard let valor = mapa.value as? String else { return false }
+                return valor != cameraInicial && valor.split(separator: ",").count == 4
+            }
+            let expectativa = XCTNSPredicateExpectation(predicate: predicado, object: mapa)
+            if XCTWaiter.wait(for: [expectativa], timeout: Espera.aparecer) == .completed {
+                return
+            }
+            if tentativa == 0 {
+                esperarFrameAssentar(mapa)
+            }
         }
-        let expectativa = XCTNSPredicateExpectation(predicate: predicado, object: mapa)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectativa], timeout: Espera.aparecer), .completed, mensagem)
+        XCTFail(mensagem)
     }
 
     /// Espera a câmera parar: o valor fica igual em duas leituras seguidas, 0,5 s uma da outra.

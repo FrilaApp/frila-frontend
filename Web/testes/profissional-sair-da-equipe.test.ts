@@ -103,7 +103,7 @@ describe("rota por-que-recebo-vagas: sair da equipe", () => {
     api.POST.mockResolvedValue({ error: { details: "conta_suspensa" }, response: new Response(null, { status: 403 }) });
     expect(await sair()).toEqual({ falhaAoSair: "conta_suspensa" });
     api.POST.mockRejectedValue(new TypeError("rede fora"));
-    expect(await sair()).toEqual({ falhaAoSair: "indisponivel" });
+    expect(await sair()).toEqual({ falhaAoSair: "indisponivel", duvida: true });
   });
 
   it("sem sessão não chama nada", async () => {

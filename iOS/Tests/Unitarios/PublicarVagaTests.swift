@@ -628,20 +628,22 @@ struct PublicarVagaTests {
         #expect(vm.participaRateio == false)
     }
 
-    // MARK: - Erro anti-contato nas observações (D-6)
+    // MARK: - Texto recusado pelo servidor
 
-    @Test("Erro amigável de anti-contato nas observações ao publicar vaga (D-6)")
-    func erroAntiContatoNasObservacoes() async throws {
+    @Test("Texto recusado em observações, traje ou responsável: a frase única no campo e no alto, e o que foi escrito fica",
+          arguments: [("observacoes", CampoPublicacaoVaga.observacoes), ("traje", .traje), ("responsavel_local", .responsavel)])
+    func textoRecusadoNaVaga(_ detalhe: String, _ campo: CampoPublicacaoVaga) async throws {
         let fila = FilaPublicacaoTeste()
         let vm = PublicarVagaViewModel(estabelecimento: try estabelecimento(), funcoes: [funcao], fila: fila, agora: { self.agora }) { _ in
-            throw ErroDaApi(codigo: .campoInvalido, detalhes: "observacoes")
+            throw ErroDaApi(codigo: .campoInvalido, detalhes: detalhe)
         }
         preencher(vm)
         vm.observacoes = "Chama no zap 61 99999-9999"
         await vm.publicar()
 
-        #expect(TextosPublicarVaga.erroAntiContato == "Tire telefone, e-mail, link ou Pix das observações. Combine tudo pelo Frila.")
-        #expect(vm.erros[.observacoes] == TextosPublicarVaga.erroAntiContato)
-        #expect(vm.mensagemErro == TextosPublicarVaga.erroAntiContato)
+        let frase = "Este texto não pode ser publicado. Se tiver telefone, e-mail, link ou Pix, tire e tente de novo. Se você acha que é um engano, escreva para suporte@frilabr.com, e uma pessoa da equipe confere."
+        #expect(vm.erros[campo] == frase)
+        #expect(vm.mensagemErro == frase)
+        #expect(vm.observacoes == "Chama no zap 61 99999-9999")
     }
 }

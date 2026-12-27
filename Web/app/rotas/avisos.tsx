@@ -1,115 +1,110 @@
 import { env } from "cloudflare:workers";
 import { useEffect, useRef, useState } from "react";
-import { data, Link, redirect, useFetcher } from "react-router";
+import { Link, useRevalidator } from "react-router";
 
+import { CANAL_DOS_AVISOS, conferir, desligar, ligar, type Situacao } from "../pwa/assinatura";
 import { estadoDosAvisos, type EstadoDosAvisos, navegadorSuportaPush } from "../pwa/avisos";
 import { usePlataforma } from "../pwa/navegador";
-import { apiDoUsuario } from "../servidor/deste-ambiente";
 import { exigirSessao } from "../servidor/guarda";
-import { cookieDoAparelho, lerConfigDoPush, lerTokenDoAparelho, registrarAparelho, removerAparelho, tokenValido } from "../servidor/push";
-import { ehPedidoSeguro } from "../servidor/sessao";
+import { lerConfigDoPush, marcaDaConta } from "../servidor/push";
 import { textos } from "../textos/pt-BR";
 import type { Route } from "./+types/avisos";
 
 const t = textos.pwa.avisos;
 
+/** Do toque (ou da permissão dada) até a resposta. Solta a tela; a operação continua na vez dela. */
+const PRAZO_MS = 20_000;
+
 export function meta() {
   return [{ title: t.tituloDaAba }, { name: "robots", content: "noindex" }];
 }
 
-export async function loader({ context, request }: Route.LoaderArgs) {
-  exigirSessao(context);
-  // A config do app web do Firebase é pública (o navegador precisa dela para tirar o token); o token não volta daqui.
-  return { config: lerConfigDoPush(env), registrado: lerTokenDoAparelho(request) !== null };
-}
-
-export async function action({ context, request }: Route.ActionArgs) {
+export async function loader({ context }: Route.LoaderArgs) {
   const sessao = exigirSessao(context);
-  const formulario = await request.formData();
-  const token = formulario.get("token_fcm");
-  const seguro = ehPedidoSeguro(request);
-  if (formulario.get("intencao") === "desligar") {
-    const guardado = lerTokenDoAparelho(request);
-    if (guardado) await removerAparelho(apiDoUsuario(sessao), guardado);
-    return data({ ok: true as const }, { headers: { "Set-Cookie": cookieDoAparelho(null, seguro) } });
-  }
-  if (!tokenValido(token)) return { ok: false as const };
-  const resultado = await registrarAparelho(apiDoUsuario(sessao), token);
-  if (!resultado.ok && resultado.motivo === "sem_sessao") throw redirect("/entrar");
-  if (!resultado.ok) return { ok: false as const };
-  return data({ ok: true as const }, { headers: { "Set-Cookie": cookieDoAparelho(token, seguro) } });
+  // A config do app web do Firebase é pública. `marca`: a conta que a tela mostra, e que o pedido de registro leva.
+  return { config: lerConfigDoPush(env), marca: await marcaDaConta(sessao.usuarioId ?? "") };
 }
 
 // TELA PROVISÓRIA: substituir pelo high-fi do Fabrício
-/** Item 6.1: push no navegador. Pede a permissão no toque, tira o token do FCM e registra com `plataforma: web`. */
+/** Item 6.1: push no navegador. A tela mostra o que a assinatura e o servidor dizem (`pwa/assinatura.ts`). */
 export default function Avisos({ loaderData }: Route.ComponentProps) {
-  const { config, registrado } = loaderData;
+  const { config, marca } = loaderData;
   const plataforma = usePlataforma();
-  const fetcher = useFetcher<typeof action>();
+  const releitura = useRevalidator();
   const [estado, setEstado] = useState<EstadoDosAvisos | null>(null);
-  const [falhou, setFalhou] = useState(false);
-  const [ocupado, setOcupado] = useState(false);
-  // Só renova uma vez por visita.
-  const renovou = useRef(false);
-  const enviou = useRef(false);
+  const [situacao, setSituacao] = useState<Situacao | null>(null);
+  const [falha, setFalha] = useState<"falhou" | "demorou" | "falhouDesligar" | "demorouDesligar" | null>(null);
+  const [fazendo, setFazendo] = useState<"ligar" | "conferir" | "desligar" | null>(null);
+  const ocupado = fazendo !== null;
+  // Cada pedido tem um número: a resposta de um que já foi substituído não mexe na tela.
+  const vez = useRef(0);
 
   useEffect(() => {
     if (!plataforma) return;
     const suporta = navegadorSuportaPush();
-    setEstado(
-      estadoDosAvisos({ temConfig: config !== null, suporta, plataforma, permissao: suporta ? Notification.permission : "default", registrado }),
-    );
-  }, [plataforma, config, registrado]);
+    setEstado(estadoDosAvisos({ temConfig: config !== null, suporta, plataforma, permissao: suporta ? Notification.permission : "default" }));
+  }, [plataforma, config]);
 
-  useEffect(() => {
-    if (fetcher.state !== "idle") {
-      enviou.current = true;
+  function mostrar(resposta: Situacao) {
+    // Outra conta, ou ninguém na sessão: não se afirma nada, e a releitura mostra a conta que está lá ou leva a Entrar.
+    setSituacao(resposta === "outra_conta" ? "duvida" : resposta);
+    if (resposta === "outra_conta") return void releitura.revalidate();
+    // A falha some quando o que ela negava aconteceu (aqui ou em outra aba).
+    setFalha((antes) => (antes && resposta === (antes.endsWith("Desligar") ? "desligado" : "ligado") ? null : antes));
+  }
+
+  async function pedir(qual: "ligar" | "conferir" | "desligar", operacao: () => Promise<Situacao>) {
+    const esta = ++vez.current;
+    setFazendo(qual);
+    setFalha(null);
+    const prazo = setTimeout(() => {
+      if (esta !== vez.current) return;
+      setFazendo(null);
+      // Com a operação ainda na trava, a assinatura pode nascer ou sair: não se afirma nem ligados nem desligados.
+      setSituacao("duvida");
+      if (qual !== "conferir") setFalha(qual === "ligar" ? "demorou" : "demorouDesligar");
+    }, PRAZO_MS);
+    const resposta = await operacao().catch((): Situacao => "duvida");
+    clearTimeout(prazo);
+    if (esta !== vez.current) return;
+    setFazendo(null);
+    mostrar(resposta);
+    if (qual === "desligar" && resposta !== "desligado") setFalha("falhouDesligar");
+    if (qual === "ligar" && resposta !== "ligado") setFalha("falhou");
+  }
+
+  async function aoLigar() {
+    // O pedido de permissão tem de sair do toque (o iPhone recusa fora dele).
+    if (Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") {
+      if (Notification.permission === "denied") setEstado("negado");
       return;
     }
-    if (!enviou.current) return;
-    enviou.current = false;
-    setOcupado(false);
-    // Sem resposta: a rede caiu no meio do envio.
-    if (!fetcher.data?.ok) setFalhou(true);
-  }, [fetcher.state, fetcher.data]);
-
-  async function registrar() {
-    if (!config) return;
-    renovou.current = true;
-    setFalhou(false);
-    setOcupado(true);
-    try {
-      // O pedido de permissão tem de sair do toque (o iPhone recusa fora dele).
-      if (Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") {
-        setOcupado(false);
-        setEstado(Notification.permission === "denied" ? "negado" : "desligado");
-        return;
-      }
-      const { tirarToken } = await import("../pwa/token-do-push");
-      const token = await tirarToken(config);
-      fetcher.submit({ intencao: "ligar", token_fcm: token }, { method: "post" });
-    } catch {
-      setOcupado(false);
-      setFalhou(true);
-    }
+    await pedir("ligar", async () => (config ? ligar(config, marca) : "duvida"));
   }
 
-  async function desligar() {
-    if (!config) return;
-    setOcupado(true);
-    try {
-      const { apagarToken } = await import("../pwa/token-do-push");
-      await apagarToken(config);
-    } catch {
-      // O registro no servidor sai de qualquer jeito (pelo cookie deste navegador).
-    }
-    fetcher.submit({ intencao: "desligar" }, { method: "post" });
-  }
-
-  // Com os avisos já ligados, renova o registro ao abrir a tela (o token do FCM pode mudar com o tempo).
+  // Renova o registro uma vez por visita; ao voltar o foco ou mudar em outra aba, só confere.
   useEffect(() => {
-    if (estado === "ligado" && !renovou.current) void registrar();
-  }, [estado]);
+    if (estado !== "pronto" || !config) return;
+    setSituacao(null);
+    void pedir("conferir", () => conferir(config, "registrar", marca));
+    const reler = () => {
+      const esta = vez.current;
+      void conferir(config, "conferir", marca)
+        .catch((): Situacao => "duvida")
+        .then((resposta) => {
+          if (esta === vez.current) mostrar(resposta);
+        });
+    };
+    const canal = new BroadcastChannel(CANAL_DOS_AVISOS);
+    canal.onmessage = reler;
+    const quando = ["focus", "online"];
+    quando.forEach((evento) => window.addEventListener(evento, reler));
+    return () => {
+      vez.current++;
+      canal.close();
+      quando.forEach((evento) => window.removeEventListener(evento, reler));
+    };
+  }, [estado, marca]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-4 p-6">
@@ -130,29 +125,35 @@ export default function Avisos({ loaderData }: Route.ComponentProps) {
           </p>
         </>
       ) : null}
-      {estado === "desligado" ? (
+      {estado === "pronto" && situacao === null ? <p role="status">{t.conferindo}</p> : null}
+      {situacao === "desligado" ? (
         <>
-          <p>{t.desligados}</p>
+          {ocupado ? null : <p>{t.desligados}</p>}
           <p>
-            <button type="button" disabled={ocupado} onClick={() => void registrar()} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
+            <button type="button" disabled={ocupado} onClick={() => void aoLigar()} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
               {ocupado ? t.ligando : t.ligar}
             </button>
           </p>
         </>
       ) : null}
-      {estado === "ligado" ? (
+      {situacao === "ligado" || situacao === "duvida" ? (
         <>
           <p role="status" className="font-semibold">
-            {t.ligados}
+            {situacao === "ligado" ? t.ligados : t.duvida}
           </p>
-          <p>
-            <button type="button" disabled={ocupado} onClick={() => void desligar()} className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg font-bold">
-              {t.desligar}
+          <p className="flex flex-wrap gap-3">
+            {situacao === "duvida" ? (
+              <button type="button" disabled={ocupado} onClick={() => void pedir("conferir", async () => (config ? conferir(config, "registrar", marca) : "duvida"))} className="min-h-12 rounded-controle bg-acao px-6 text-xl font-bold text-sobre-acao">
+                {t.tentarDeNovo}
+              </button>
+            ) : null}
+            <button type="button" disabled={ocupado} onClick={() => void pedir("desligar", desligar)} className="min-h-12 rounded-controle border border-borda bg-superficie px-4 text-lg font-bold">
+              {fazendo === "desligar" ? t.desligando : t.desligar}
             </button>
           </p>
         </>
       ) : null}
-      {falhou ? <p role="alert">{t.falhou}</p> : null}
+      {falha ? <p role="alert">{t[falha]}</p> : null}
 
       <p>
         <Link to="/" className="inline-flex min-h-12 items-center font-semibold underline underline-offset-4">

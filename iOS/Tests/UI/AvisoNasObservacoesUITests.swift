@@ -59,12 +59,40 @@ final class AvisoNasObservacoesUITests: XCTestCase {
     func testVagaAvulsaAvisaAntesDoCampo() { vagaAvulsa(ax5: false) }
     func testVagaAvulsaAvisaAntesDoCampoEmAX5() { vagaAvulsa(ax5: true) }
 
-    func testEscalaAvisaAntesDoCampo() {
-        let app = abrir(["-FRILA_SCENARIO", "contratante", "-FRILA_CACHE_VAZIO_UI_TEST"], ax5: false)
+    func testEscalaAvisaAntesDoCampo() { escala(ax5: false) }
+    func testEscalaAvisaAntesDoCampoEmAX5() { escala(ax5: true) }
+
+    private func escala(ax5: Bool) {
+        let app = abrir(["-FRILA_SCENARIO", "contratante", "-FRILA_CACHE_VAZIO_UI_TEST"], ax5: ax5)
         let entrada = app.buttons["publicar-escala-entrada"]
         XCTAssertTrue(entrada.waitForExistence(timeout: 15))
         entrada.tap()
         XCTAssertTrue(app.descendants(matching: .any)["escala-nome"].firstMatch.waitForExistence(timeout: 15))
-        conferir(aviso: "escala-aviso-observacoes-0", campo: "escala-observacoes-0", nome: "observacoes-escala", em: app)
+        conferir(aviso: "escala-aviso-observacoes-0", campo: "escala-observacoes-0", nome: "observacoes-escala\(ax5 ? "-ax5" : "")", em: app)
+    }
+
+    func testMeuTurnoMostraAsObservacoesForaDoComoChegar() { meuTurno(ax5: false) }
+    func testMeuTurnoMostraAsObservacoesForaDoComoChegarEmAX5() { meuTurno(ax5: true) }
+
+    /// No turno, o texto da casa tem bloco e título próprios: ele não é o caminho até o endereço.
+    private func meuTurno(ax5: Bool) {
+        let app = abrir(["-FRILA_SCENARIO", "turno-confirmado-perto", "-FRILA_CACHE_VAZIO_UI_TEST"], ax5: ax5)
+        let aba = app.tabBars.buttons["Meus turnos"]
+        XCTAssertTrue(aba.waitForExistence(timeout: 15))
+        aba.tap()
+        let turno = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'meu-turno-'")).firstMatch
+        XCTAssertTrue(turno.waitForExistence(timeout: 10))
+        turno.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tela-meu-turno"].waitForExistence(timeout: 10))
+        let observacoes = app.staticTexts["observacoes-do-turno"]
+        XCTAssertTrue(observacoes.waitForExistence(timeout: 10), "o texto da casa aparece")
+        for _ in 0..<25 where !(observacoes.isHittable && observacoes.frame.maxY <= app.windows.firstMatch.frame.maxY - 60) { rolar(app) }
+        let comoChegar = app.descendants(matching: .any)["como-chegar-do-turno"].firstMatch
+        XCTAssertTrue(app.staticTexts["Observações"].exists, "com o título Observações")
+        XCTAssertGreaterThanOrEqual(observacoes.frame.minY, comoChegar.frame.maxY, "fora do bloco Como chegar")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "observacoes-meu-turno\(ax5 ? "-ax5" : "")"
+        captura.lifetime = .keepAlways
+        add(captura)
     }
 }

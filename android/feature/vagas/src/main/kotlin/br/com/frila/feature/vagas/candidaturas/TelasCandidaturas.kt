@@ -51,6 +51,7 @@ import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaRaios
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.regra.enderecoNaTela
 import br.com.frila.feature.vagas.painel.periodo
 import br.com.frila.feature.vagas.publicacao.formatarReais
 
@@ -185,7 +186,7 @@ private fun CartaoDaCandidatura(item: ItemCandidatura, acoes: AcoesMinhasCandida
                 SeloDeStatus(texto = item.textoDoEstado, estilo = estiloDoSelo(item))
                 Text(item.funcao, style = FrilaTipo.nome, color = FrilaTema.cores.tinta)
                 FrilaLinhaDeDado(icone = Icons.Default.DateRange, valor = periodo(item.inicio, item.fim))
-                FrilaLinhaDeDado(icone = Icons.Default.Place, valor = item.local)
+                FrilaLinhaDeDado(icone = Icons.Default.Place, valor = enderecoNaTela(item.local))
                 Text(
                     text = TextosCandidaturas.VALOR.format(formatarReais(item.valorCentavos)),
                     style = FrilaTipo.rotuloSecundario,

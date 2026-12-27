@@ -24,10 +24,17 @@ import br.com.frila.core.designsystem.componentes.TituloDaTela
 import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
+import br.com.frila.core.dominio.modelo.TextosDoCancelamento
 
 /** Liga o [CancelarVagaViewModel] ao [ConteudoCancelarVaga]. [aoFechar] recebe `true` se a vaga foi cancelada. */
 @Composable
-fun TelaCancelarVaga(viewModel: CancelarVagaViewModel, aoFechar: (cancelou: Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun TelaCancelarVaga(
+    viewModel: CancelarVagaViewModel,
+    aoFechar: (cancelou: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Leva à pergunta "Parar de procurar?" quando a vaga não se cancela mais. Nulo: a vaga não tem lugar em oferta. */
+    aoPararDeProcurar: (() -> Unit)? = null,
+) {
     val estado by viewModel.estado.collectAsState()
     ConteudoCancelarVaga(
         estado = estado,
@@ -37,6 +44,7 @@ fun TelaCancelarVaga(viewModel: CancelarVagaViewModel, aoFechar: (cancelou: Bool
         aoConfirmar = { viewModel.confirmar() },
         aoFechar = { aoFechar(estado.concluida) },
         modifier = modifier,
+        aoPararDeProcurar = aoPararDeProcurar,
     )
 }
 
@@ -54,6 +62,7 @@ fun ConteudoCancelarVaga(
     aoConfirmar: () -> Unit,
     aoFechar: () -> Unit,
     modifier: Modifier = Modifier,
+    aoPararDeProcurar: (() -> Unit)? = null,
 ) {
     val cores = FrilaTema.cores
     Scaffold(
@@ -63,6 +72,14 @@ fun ConteudoCancelarVaga(
             RodapeAncorado {
                 if (estado.concluida) {
                     MensagemJuntoAoBotao(TextosCancelarVaga.CANCELADA)
+                    BotaoSecundario(TextosCancelarVaga.FECHAR, aoFechar, Modifier.fillMaxWidth())
+                } else if (estado.jaComecou) {
+                    // O aviso no alto já diz isso; embaixo fica só o que for diferente dele.
+                    estado.erro?.takeIf { it != estado.aviso }?.let { MensagemJuntoAoBotao(it) }
+                    SugestaoDePararDeProcurar(estado, aoPararDeProcurar)
+                    BotaoSecundario(TextosCancelarVaga.FECHAR, aoFechar, Modifier.fillMaxWidth())
+                } else if (estado.semVolta) {
+                    SugestaoDePararDeProcurar(estado, aoPararDeProcurar)
                     BotaoSecundario(TextosCancelarVaga.FECHAR, aoFechar, Modifier.fillMaxWidth())
                 } else {
                     estado.erro?.let { MensagemJuntoAoBotao(it) }
@@ -81,8 +98,13 @@ fun ConteudoCancelarVaga(
             verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.grupo),
         ) {
             TituloDaTela(TextosCancelarVaga.TITULO)
-            if (!estado.concluida) {
+            if (estado.semVolta && !estado.jaComecou) {
+                // Só a recusa: "todas as posições serão canceladas" e os motivos já não valem.
+                MensagemJuntoAoBotao(estado.erro ?: estado.aviso)
+            } else if (!estado.concluida) {
                 Text(text = estado.aviso, style = FrilaTipo.corpo, color = cores.tinta)
+            }
+            if (!estado.concluida && !estado.semVolta) {
                 FrilaGrupoDeLinhas(titulo = TextosCancelarVaga.MOTIVO_TITULO) {
                     motivos.forEach { motivo ->
                         linha {
@@ -95,20 +117,30 @@ fun ConteudoCancelarVaga(
                         }
                     }
                 }
-                CampoDeTexto(
-                    valor = estado.detalhes,
-                    aoMudar = aoMudarDetalhes,
-                    rotulo = if (estado.motivo?.exigeDetalhes == true) {
-                        TextosCancelarVaga.DETALHES_OBRIGATORIOS
-                    } else {
-                        TextosCancelarVaga.DETALHES_OPCIONAIS
-                    },
-                    habilitado = !estado.enviando,
-                    umaLinha = false,
-                    linhasMinimas = 3,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                    Text(text = TextosDoCancelamento.SEM_DADOS_DE_SAUDE, style = FrilaTipo.corpo, color = FrilaTema.cores.tinta)
+                    CampoDeTexto(
+                        valor = estado.detalhes,
+                        aoMudar = aoMudarDetalhes,
+                        rotulo = if (estado.motivo?.exigeDetalhes == true) {
+                            TextosCancelarVaga.DETALHES_OBRIGATORIOS
+                        } else {
+                            TextosCancelarVaga.DETALHES_OPCIONAIS
+                        },
+                        habilitado = !estado.enviando,
+                        umaLinha = false,
+                        linhasMinimas = 3,
+                    )
+                }
                 LinkFrila(texto = TextosCancelarVaga.VOLTAR, aoClicar = aoFechar, habilitado = !estado.enviando)
             }
         }
     }
+}
+
+@Composable
+private fun SugestaoDePararDeProcurar(estado: EstadoCancelarVaga, aoPararDeProcurar: (() -> Unit)?) {
+    if (aoPararDeProcurar == null || !estado.semVolta) return
+    MensagemJuntoAoBotao(TextosPararDeProcurar.PODE_PARAR)
+    BotaoSecundario(TextosPararDeProcurar.BOTAO, aoPararDeProcurar, Modifier.fillMaxWidth())
 }

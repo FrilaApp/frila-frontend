@@ -12,6 +12,7 @@ import br.com.frila.core.rede.FuncaoDto
 import br.com.frila.core.rede.NovaVagaDto
 import br.com.frila.core.rede.TipoAcaoPendente
 import br.com.frila.core.rede.VagaPublicadaDto
+import br.com.frila.core.rede.ValorParaCompararDto
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -164,9 +165,14 @@ class PublicarVagaViewModel(
     private val filaDeAcoes: FilaDeAcoes? = null,
     private val contaAtual: () -> String? = { null },
     private val registrarEvento: (EventoDeTelemetria, String?, String?) -> Unit = { _, _, _ -> },
+    /** `ServicoVagas.valoresParaComparar`, já sabendo se o recurso `valor_sugerido` está ligado; sem ele não há tabela. */
+    lerValoresParaComparar: suspend () -> List<ValorParaCompararDto> = { emptyList() },
 ) : ViewModel() {
 
     private val escopoDeTrabalho: CoroutineScope = escopo ?: viewModelScope
+
+    /** A tabela da convenção coletiva desta visita, fora do estado do formulário ([LeituraParaComparar]). */
+    val paraComparar = LeituraParaComparar(escopoDeTrabalho, lerValoresParaComparar)
 
     private val _estado = MutableStateFlow(estadoInicial())
     val estado: StateFlow<EstadoPublicarVaga> = _estado.asStateFlow()
@@ -271,6 +277,18 @@ class PublicarVagaViewModel(
         val movido = copy(inicio = inicio, fim = inicio.plus(duracao), agora = relogio())
         // A seleção deixou de caber com o novo início: volta para urgência, que é o que a tela oferece.
         if (movido.modo == ModoDaVaga.SELECAO && !movido.selecaoDisponivel) movido.copy(modo = ModoDaVaga.URGENCIA) else movido
+    }.also { avisarInicioInvalido() }
+
+    /** Data que já passou ou além do limite de 60 dias é avisada ao escolher; o publicar continua recusando. */
+    private fun avisarInicioInvalido() = _estado.update {
+        val erroInicio = when {
+            !it.podeEditar -> null
+            !it.inicio.isAfter(it.agora) -> TextosPublicarVaga.HORARIO_INICIO_CAMPO
+            !inicioDentroDoLimiteDeDias(it.inicio, it.agora) -> TextosPublicarVaga.HORARIO_INICIO_LIMITE_DIAS_CAMPO
+            else -> null
+        }
+        if (erroInicio == null) it
+        else it.copy(errosDeCampo = it.errosDeCampo + (CampoPublicacao.INICIO to erroInicio))
     }
 
     fun editarFim(fim: Instant) = editar(CampoPublicacao.FIM) { copy(fim = fim) }
@@ -397,6 +415,8 @@ class PublicarVagaViewModel(
         if (estado.funcoes.none { it.id == estado.funcaoId }) put(CampoPublicacao.FUNCAO, TextosPublicarVaga.FUNCAO_CAMPO)
         if (!estado.inicio.isAfter(estado.agora)) {
             put(CampoPublicacao.INICIO, TextosPublicarVaga.HORARIO_INICIO_CAMPO)
+        } else if (!inicioDentroDoLimiteDeDias(estado.inicio, estado.agora)) {
+            put(CampoPublicacao.INICIO, TextosPublicarVaga.HORARIO_INICIO_LIMITE_DIAS_CAMPO)
         } else if (estado.modo == ModoDaVaga.SELECAO && !estado.selecaoDisponivel) {
             // O relógio que vale é o do servidor; esta conferência só poupa a viagem.
             put(CampoPublicacao.INICIO, TextosPublicarVaga.SELECAO_SEM_ANTECEDENCIA_CAMPO)

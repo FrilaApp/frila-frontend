@@ -3,26 +3,19 @@
  * todo texto visível sai daqui.
  */
 import { documento } from "./documento";
-import { contaDados } from "./conta-dados";
 import { contratante } from "./contratante";
 import { contratanteEscala } from "./contratante-escala";
 import { contratanteBusca } from "./contratante-busca";
-import { contratanteCadastro } from "./contratante-cadastro";
 import { contratanteChamadas } from "./contratante-chamadas";
 import { contratanteEquipe } from "./contratante-equipe";
-import { contratanteProfissionais } from "./contratante-profissionais";
 import { contratanteMembros } from "./contratante-membros";
 import { contratantePerfil } from "./contratante-perfil";
 import { contratanteModeracao } from "./contratante-moderacao";
-import { contratanteTurno } from "./contratante-turno";
 import { profissional } from "./profissional";
-import { profissionalCadastro } from "./profissional-cadastro";
-import { publico } from "./publico";
 import { pwa } from "./pwa";
 import { relatorioTurnos } from "./relatorio-turnos";
 import { suporte } from "./suporte";
 import { suspensao } from "./suspensao";
-import { vagaPublica } from "./vaga-publica";
 
 export const textos = {
   documento,
@@ -42,15 +35,9 @@ export const textos = {
   // Suporte a partir de um turno (os dois lados).
   suporte,
   // Páginas públicas, textos do marketing (arquivo próprio para entrar como vieram).
-  publico,
   // Página pública da vaga (link sem login)
-  vagaPublica,
   // Lado do profissional (arquivo próprio: o lado do contratante tem o seu).
   profissional,
-  // Cadastro do profissional em passos (arquivo próprio).
-  profissionalCadastro,
-  // Dia do turno do lado da casa (arquivo próprio).
-  contratanteTurno,
   // Perfil do profissional visto pela casa (arquivo próprio).
   contratantePerfil,
   // Denunciar e bloquear do lado da casa (arquivo próprio).
@@ -59,20 +46,15 @@ export const textos = {
   contratanteEscala,
   // Busca de profissionais do lado da casa (arquivo próprio).
   contratanteBusca,
-  // Cadastro da casa na web (arquivo próprio).
-  contratanteCadastro,
   // Chamadas enviadas pela casa (arquivo próprio).
   contratanteChamadas,
   // Pessoas da casa e o convite (arquivo próprio).
   contratanteMembros,
-  // Minha conta: exportar os dados e excluir a conta (arquivo próprio).
-  contaDados,
   // Relatório dos turnos para baixar (arquivo próprio).
   relatorioTurnos,
   // Equipe de confiança do lado da casa (arquivo próprio).
   contratanteEquipe,
   // Quem já trabalhou na casa, somado por pessoa (arquivo próprio).
-  contratanteProfissionais,
   // Instalar na tela de início, navegador embutido e página sem conexão (arquivo próprio).
   pwa,
   imagemDeCompartilhamento: "Logo do Frila em branco sobre o laranja",
@@ -103,11 +85,14 @@ export const textos = {
       turnos: "Turnos cancelados: {n}.",
       corpo: "Seu acesso foi apagado. Os outros dados saem ou ficam conforme a seção 6 da Política de Privacidade.",
     },
-    // Saiu em outra aba (ou a sessão venceu) e enviou algo nesta. "Com este envio": a conta pode ter sido excluída na outra aba.
+    // Saiu em outra aba (ou a sessão venceu) e enviou algo nesta. As duas de exclusão não negam nada: o envio pode chegar
+    // sem sessão porque a conta acabou de ser excluída (outra aba, ou o mesmo envio repetido).
     sessaoAcabou: {
       envio: "Sua sessão acabou, e o último envio não foi feito. Entre de novo para continuar.",
       sem_resposta: "O Frila está com dificuldade agora, e o último envio não foi feito. Espere um minuto e tente de novo.",
-      exclusao: "Sua sessão acabou. Nada foi excluído com este envio. Entre de novo para continuar.",
+      exclusao: "Sua sessão acabou. Se você pediu para excluir a conta, ela pode já ter sido excluída. Entre de novo para conferir.",
+      exclusao_sem_resposta:
+        "O Frila está com dificuldade agora, e não deu para confirmar. Se você pediu para excluir a conta, ela pode já ter sido excluída. Espere um minuto e entre de novo para conferir.",
     },
     rotuloDoEmail: "E-mail",
     rotuloDaSenha: "Senha",
@@ -157,6 +142,14 @@ export const textos = {
       google_falhou: "Não deu para entrar com o Google. Tente de novo ou use seu e-mail e senha.",
       conflito_identidade: "Esta conta social não pôde ser vinculada automaticamente. Entre com seu e-mail e senha.",
     },
+  },
+  // Não diz de quem era a conta: pode ser da casa ou só de quem publicou, com a casa ainda ativa.
+  removido: {
+    endereco: "Endereço removido, por exclusão de conta",
+    nome: "Nome removido, por exclusão de conta",
+    nomePelaModeracao: "Nome removido pela moderação",
+    enderecoPeloPrazo: "Endereço removido pelo fim do prazo de guarda",
+    nomePeloPrazo: "Nome removido pelo fim do prazo de guarda",
   },
   criarConta: {
     tituloDaAba: "Criar conta · Frila",
@@ -302,6 +295,8 @@ export const textos = {
   },
   contratante,
   erro: {
+    paginaNaoAbriu: "Não deu para abrir esta página.",
+    recarregar: "Recarregar",
     naoEncontradoTitulo: "Página não encontrada",
     naoEncontradoCorpo: "O endereço pode ter mudado ou a página não existe mais.",
     inesperadoTitulo: "Algo deu errado",

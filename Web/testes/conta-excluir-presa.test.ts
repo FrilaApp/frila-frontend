@@ -9,12 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { avisandoIdaAApple, envioDaConta, ESPERA_COM_FOCO_DE_VOLTA_MS, ESPERA_SEM_SINAL_MS, vigiarIdaAApple } from "../app/componentes/ida-a-apple";
 import MinhaConta, { clientAction } from "../app/rotas/conta/dados";
+import { contaDados } from "../app/textos/conta-dados";
 import { textos } from "../app/textos/pt-BR";
 import { criarJanela } from "./dom-minimo";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
-const t = textos.contaDados;
+const t = contaDados;
 const dados = { exportar: null, voltaDaApple: null, sessaoMudou: false, tela: "prova", comApple: true };
 const formulario = (campos: Record<string, string>) => {
   const f = new FormData();
@@ -229,7 +230,7 @@ describe("a tela, quando a janela da Apple fecha", () => {
           .todos("BUTTON")
           .map((botao) => botao.textContent + (botao.hasAttribute("disabled") ? " (travado)" : ""))
           .filter((texto) => texto !== t.exportar.botao && texto !== textos.conta.sair),
-      avisos: () => corpo.todos("P").filter((p) => p.getAttribute("role") === "alert").map((p) => p.textContent),
+      avisos: () => corpo.todos("DIV").filter((caixa) => caixa.getAttribute("role") === "alert").map((caixa) => caixa.textContent),
     };
   }
 

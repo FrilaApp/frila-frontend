@@ -7,6 +7,7 @@ import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Form, useNavigation, useSubmit } from "react-router";
 
+import { ErroGeral } from "../../componentes/erro-de-formulario";
 import { focarNoMeioDaTela } from "../../componentes/foco-no-erro";
 
 export type Ponto = { latitude: number; longitude: number };
@@ -158,7 +159,7 @@ export function FormularioDePresenca({
       {/* Antes do botão que a pessoa tocou, para não cair abaixo da dobra. */}
       {exigePosicao && typeof leitura !== "boolean" && leitura !== "enviando" ? (
         // O foco automático é do navegador, ao abrir a página: leva ao aviso quem voltou do servidor.
-        <div role="alert" tabIndex={voltouSemPosicao ? -1 : undefined} autoFocus={voltouSemPosicao} className="flex flex-col gap-3 font-semibold">
+        <ErroGeral tabIndex={voltouSemPosicao ? -1 : undefined} autoFocus={voltouSemPosicao}>
           <p>{typeof leitura === "number" ? exigePosicao.longe?.aviso.replace("{metros}", leitura.toLocaleString("pt-BR")) : exigePosicao.avisos[leitura]}</p>
           {exigePosicao.semLocalizacao ? (
             <button
@@ -176,7 +177,7 @@ export function FormularioDePresenca({
               {exigePosicao.semLocalizacao}
             </button>
           ) : null}
-        </div>
+        </ErroGeral>
       ) : null}
       <div inert={ocupado} className="contents">
         {children}

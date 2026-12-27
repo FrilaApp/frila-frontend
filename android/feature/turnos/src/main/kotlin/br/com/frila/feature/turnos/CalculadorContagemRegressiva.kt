@@ -70,7 +70,7 @@ object CalculadorContagemRegressiva {
         val segPad = segundos.toString().padStart(2, '0')
 
         return when {
-            dias > 0 -> "${dias}d ${horas}h"
+            dias > 0 -> (if (dias == 1L) "1 dia" else "$dias dias") + (if (horas > 0) " e $horas h" else "")
             horas > 0 -> "${horas}h ${minPad}min"
             minutos > 0 -> "${minutos}min ${segPad}s"
             else -> "${segundos}s"

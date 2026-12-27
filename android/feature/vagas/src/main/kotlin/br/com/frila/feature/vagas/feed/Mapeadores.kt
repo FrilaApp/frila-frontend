@@ -18,4 +18,5 @@ fun VagaAbertaDto.paraItem(): ItemVaga = ItemVaga(
     valorFormatado = Dinheiro(valorCentavos).formatado(),
     distanciaKm = distanciaKm,
     modo = modo,
+    enderecoLiberado = enderecoLiberado != false,
 )

@@ -570,6 +570,8 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
     func sairDaEquipe(estabelecimentoID: UUID) async throws
 
     // Catálogo e vagas
+    /// A tabela da convenção para o texto "Para comparar" (contrato 0.2.142). Sem parâmetro: nem a função nem o valor saem daqui.
+    func valoresParaComparar() async throws -> [ValorParaComparar]
     func funcoes() async throws -> [Funcao]
     func resolverServico(termo: String) async throws -> [Funcao]
     func regioesAdministrativas() async throws -> [RegiaoAdministrativa]
@@ -632,6 +634,12 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 
     // Turno
     func meusTurnos() async throws -> [Turno]
+    /// `meus_turnos` com `estabelecimento_id`: os turnos da casa de quem contrata. Só membro da casa lê.
+    func turnosDaCasa(estabelecimentoID: UUID) async throws -> [Turno]
+    /// As mesmas três leituras, dizendo quantos itens ficaram de fora. Quem não descarta nada usa o padrão abaixo.
+    func meusTurnosConferidos() async throws -> ListaConferida<Turno>
+    func turnosDaCasaConferidos(estabelecimentoID: UUID) async throws -> ListaConferida<Turno>
+    func meusEstabelecimentosConferidos() async throws -> ListaConferida<EstabelecimentoDaConta>
     /// "Estou a caminho" (contrato 0.2.25): de 3 h antes até 15 min depois do início, e idempotente
     /// pelo turno. Não é presença. A porta existe; o botão fica para a v1.1 (decisão de produto).
     func avisarACaminho(turnoID: UUID) async throws -> ResultadoACaminho
@@ -734,6 +742,9 @@ public protocol ApiCliente: TurnoRepositorio, Sendable {
 }
 
 public extension ApiCliente {
+    /// Quem não tem a tabela não tem o que mostrar.
+    func valoresParaComparar() async throws -> [ValorParaComparar] { [] }
+
     func informarDocumento(_ documento: String) async throws -> Conta {
         throw ErroDaApi(codigo: .respostaInvalida)
     }
@@ -925,6 +936,20 @@ public extension ApiCliente {
 
     func estadoAutenticacao() async throws -> EstadoAutenticacao {
         EstadoAutenticacao(autenticado: true, dispositivoVerificado: true, precisaDefinirSenha: false, temConta: true)
+    }
+}
+
+public extension ApiCliente {
+    func meusTurnosConferidos() async throws -> ListaConferida<Turno> {
+        ListaConferida(try await meusTurnos())
+    }
+
+    func turnosDaCasaConferidos(estabelecimentoID: UUID) async throws -> ListaConferida<Turno> {
+        ListaConferida(try await turnosDaCasa(estabelecimentoID: estabelecimentoID))
+    }
+
+    func meusEstabelecimentosConferidos() async throws -> ListaConferida<EstabelecimentoDaConta> {
+        ListaConferida(try await meusEstabelecimentos())
     }
 }
 

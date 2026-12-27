@@ -62,12 +62,12 @@ class FilaDeAcoes(private val arquivo: File?) {
     }
 
     /** Só age sobre ação ainda pendente: o retorno de um envio em voo não repovoa a fila depois de [limpar]. */
-    @Synchronized fun recusar(acao: AcaoPendente, codigo: CodigoErroAPI, antesDoInicio: Boolean = false) {
+    @Synchronized fun recusar(acao: AcaoPendente, codigo: CodigoErroAPI, antesDoInicio: Boolean = false, presencaConfirmada: Boolean = false) {
         val atual = ler()
         if (atual.pendentes.none { it.id == acao.id }) return
         gravar(ConteudoDaFila(
             pendentes = atual.pendentes.filterNot { it.id == acao.id },
-            recusadas = atual.recusadas.filterNot { it.id == acao.id } + AcaoRecusada(acao, codigo, antesDoInicio),
+            recusadas = atual.recusadas.filterNot { it.id == acao.id } + AcaoRecusada(acao, codigo, antesDoInicio, presencaConfirmada),
         ))
     }
 

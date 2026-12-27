@@ -281,6 +281,7 @@ private struct EntradaDoApp: View {
     /// A atualização automática das listas: desce para as telas pelo ambiente.
     @State private var atualizacao: AtualizacaoAutomatica
     @State private var contaID: UUID?
+    @State private var avisoDeContaExcluida = AvisoDeContaExcluida()
     @State private var destinoAtual: DestinoDaConta?
     @State private var carregandoDestino: Bool = true
     @State private var erroAoAvaliar: String?
@@ -339,6 +340,11 @@ private struct EntradaDoApp: View {
             .environment(atualizacao)
             .environment(\.ferramentasDaFoto, Self.ferramentasDaFoto(para: api))
             .environment(\.saidaDaContaExcluida) { conta in await sairDaContaExcluida(conta) }
+            .environment(avisoDeContaExcluida)
+            // Quem entra depois não herda o aviso da conta excluída.
+            .onChange(of: contaID) { _, conta in
+                if conta != nil { avisoDeContaExcluida.texto = nil }
+            }
             // A atualização automática só relê com uma conta dentro de um dos dois fluxos: na entrada,
             // no cadastro e na conta suspensa nada é pedido. Saída, encerramento e troca de conta
             // passam por `destinoAtual = nil`, e isso zera os intervalos da conta anterior.

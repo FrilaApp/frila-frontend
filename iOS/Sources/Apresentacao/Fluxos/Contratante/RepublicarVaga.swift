@@ -36,6 +36,8 @@ public enum TextosRepublicarVaga {
     public static let turnoLongo = String(localized: "O turno não pode ultrapassar 16 horas.", bundle: bundleApresentacao)
     public static let selecaoSemAntecedencia = String(localized: "Vagas no modo seleção exigem pelo menos 24 horas de antecedência.", bundle: bundleApresentacao)
     public static let horarioInvalido = String(localized: "Horário informado não é válido.", bundle: bundleApresentacao)
+    /// A vaga antiga perdeu o endereço ou quem recebe: não há o que corrigir na republicação.
+    public static let semLocalOuResponsavel = String(localized: "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova.", bundle: bundleApresentacao)
 
     // Mensagens de erro da API (contrato /rpc/republicar_vaga e publicar_vaga)
     public static let naoEncontrado = String(localized: "A vaga original não foi encontrada.", bundle: bundleApresentacao)
@@ -291,7 +293,11 @@ public final class RepublicarVagaViewModel {
             erros[.fim] = TextosRepublicarVaga.horarioInvalido
             mensagemErro = TextosRepublicarVaga.horarioInvalido
         case .campoObrigatorio, .campoInvalido:
-            mensagemErro = TextosRepublicarVaga.horarioInvalido
+            mensagemErro = switch erro.detalhes {
+            case "local", "responsavel_local": TextosRepublicarVaga.semLocalOuResponsavel
+            case "inicio_em", "fim_em": TextosRepublicarVaga.horarioInvalido
+            default: TextosRepublicarVaga.erroGenerico
+            }
         case .semRede:
             mensagemErro = nil
         default:
@@ -498,6 +504,7 @@ public struct TelaRepublicarVaga: View {
                 selection: data,
                 displayedComponents: [.date, .hourAndMinute]
             )
+            .environment(\.locale, FormatadorFrila.locale)
             .tint(FrilaCor.texto)
             .accessibilityIdentifier(campoID)
         }
@@ -536,11 +543,13 @@ public struct TelaRepublicarVaga: View {
                 DatePicker(titulo, selection: data, displayedComponents: .date)
                     .labelsHidden()
                     .datePickerStyle(.wheel)
+                    .environment(\.locale, FormatadorFrila.locale)
                     .environment(\.timeZone, FormatadorFrila.fuso)
                     .accessibilityIdentifier("republicar-seletor-data")
                 DatePicker(titulo, selection: data, displayedComponents: .hourAndMinute)
                     .labelsHidden()
                     .datePickerStyle(.wheel)
+                    .environment(\.locale, FormatadorFrila.locale)
                     .environment(\.timeZone, FormatadorFrila.fuso)
                     .accessibilityIdentifier("republicar-seletor-hora")
                 Spacer(minLength: 0)

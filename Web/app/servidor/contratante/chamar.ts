@@ -4,8 +4,11 @@
  * Para chamar mais alguém para o mesmo trabalho, o servidor responde `409 trabalho_ja_aberto` com o `vaga_id`: a tela
  * mostra os termos dessa vaga e só repete pelo `vaga_id` com a confirmação da casa (o contrato proíbe repetir sozinho).
  * Cada profissional da lista tem a sua `chave`: reenviar (rede que caiu, aviso de recorrência) não cria outra chamada.
+ * A que vai ao servidor junta a ela o que ele grava (ver `chave-derivada.ts`).
  */
 import type { Api } from "../api";
+import { chaveDerivada } from "../chave-derivada";
+import { semConclusao } from "../sem-resposta";
 import type { CadastroDaCasa } from "./casa";
 import { ehUuid, horarioEmUtc, valorEmCentavos } from "./publicar-vaga";
 
@@ -79,20 +82,29 @@ export type FalhaDaChamada =
   | "vaga_encerrada"
   | "recado"
   | "responsavel"
+  | "responsavel_local"
   | "horario"
   | "valor"
+  /** O endereço saiu do cadastro da casa: repetir não adianta, e não há tela que o edite. */
+  | "casa_sem_endereco"
   | "sem_sessao"
-  /** Rede, prazo ou 5xx: a chamada pode ter sido criada. Só a mesma chave descobre (reenvio idempotente). */
+  /** Recusa que a tela não conhece, ou pedido que nem saiu: a chamada não foi criada. */
+  | "recusada"
+  /** Rede, prazo, 5xx sem código ou resposta vazia: a chamada pode ter sido criada. Só a mesma chave descobre. */
   | "incerto";
 
 export type ResultadoDaChamada = { ok: true } | { ok: false; motivo: "trabalho_ja_aberto"; vagaId: string } | { ok: false; motivo: FalhaDaChamada };
 
 type Corpo = ReturnType<typeof pedidoDoTrabalho> | ReturnType<typeof pedidoPelaVaga>;
 
-export async function chamarProfissional(api: Api | null, corpo: Corpo): Promise<ResultadoDaChamada> {
-  if (!api) return { ok: false, motivo: "incerto" };
+/** `identidade` ausente: a tela é de antes da chave por conteúdo, e vai a do cartão, que o servidor já pode ter gravado. */
+export async function chamarProfissional(api: Api | null, corpo: Corpo, identidade: string | undefined): Promise<ResultadoDaChamada> {
+  if (!api) return { ok: false, motivo: "recusada" };
   try {
-    const { data, error, response } = await api.POST("/rpc/chamar_profissional", { body: corpo as never, signal: prazo() });
+    // Termos iguais, a mesma chamada; mudou algum, é outro pedido (e, se o primeiro chegou, o servidor responde que já há
+    // chamada em aberto). O aviso de recorrência não é termo: fica fora da identidade.
+    const body = (identidade === undefined ? corpo : { ...corpo, chave: await chaveDerivada(corpo.chave.toLowerCase(), identidade) }) as never;
+    const { data, error, response } = await api.POST("/rpc/chamar_profissional", { body, signal: prazo() });
     if (data) return { ok: true };
     const codigo = error?.code;
     const detalhe = error?.details ?? "";
@@ -113,13 +125,14 @@ export async function chamarProfissional(api: Api | null, corpo: Corpo): Promise
       if (codigo === "limite_de_chamadas") return { ok: false, motivo: "limite" };
       if (codigo === "campo_invalido" || codigo === "campo_obrigatorio") {
         if (detalhe === "recado") return { ok: false, motivo: "recado" };
-        if (detalhe === "responsavel_local") return { ok: false, motivo: "responsavel" };
+        if (detalhe === "responsavel_local") return { ok: false, motivo: codigo === "campo_obrigatorio" ? "responsavel_local" : "responsavel" };
         if (detalhe === "inicio_em" || detalhe === "fim_em") return { ok: false, motivo: "horario" };
         if (detalhe === "valor_centavos") return { ok: false, motivo: "valor" };
       }
       if (codigo === "horario_invalido") return { ok: false, motivo: "horario" };
+      if (codigo === "campo_obrigatorio" && detalhe === "local") return { ok: false, motivo: "casa_sem_endereco" };
     }
-    return { ok: false, motivo: response.status >= 500 ? "incerto" : "indisponivel_para_chamada" };
+    return { ok: false, motivo: semConclusao(response, data, error) ? "incerto" : "recusada" };
   } catch {
     return { ok: false, motivo: "incerto" };
   }

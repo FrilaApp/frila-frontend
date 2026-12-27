@@ -103,11 +103,8 @@ fun CartaoDeVagaDoFeed(
         ) {
             FrilaLinhaDeDado(icone = IconeFuncao, valor = vaga.funcaoNome)
             FrilaLinhaDeDado(icone = Icons.Default.DateRange, valor = vaga.horarioFormatado)
-            FrilaLinhaDeDado(
-                icone = Icons.Default.Place,
-                valor = "%.1f km".format(java.util.Locale("pt", "BR"), vaga.distanciaKm),
-                qualificador = "de distância",
-            )
+            val distancia = distanciaDaVaga(vaga.distanciaKm, vaga.enderecoLiberado)
+            FrilaLinhaDeDado(icone = Icons.Default.Place, valor = distancia.valor, qualificador = distancia.medida)
         }
 
         FrilaDivisoria(modifier = Modifier.padding(vertical = FrilaEspacamento.bloco))

@@ -2,6 +2,10 @@ package br.com.frila.feature.suporte.capturas
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
 import br.com.frila.core.rede.ItemBloqueioDto
@@ -149,5 +153,89 @@ class CapturasR7Test {
     fun `bloqueios - fonte do sistema em 200 por cento`() {
         compose.setContent { bloqueios(EstadoTelaBloqueios(estado = EstadoBloqueios.Conteudo(listOf(ana, bar)))) }
         compose.capturar("r7-13-bloqueios-fonte-200")
+    }
+
+    @Test
+    fun `bloqueios - lista so com pessoas`() {
+        compose.setContent { bloqueios(EstadoTelaBloqueios(estado = EstadoBloqueios.Conteudo(listOf(ana)))) }
+        compose.capturar("r7-18-bloqueios-so-pessoas")
+    }
+
+    @Test
+    fun `bloqueios - folha de desbloqueio de estabelecimento`() {
+        compose.setContent { bloqueios(EstadoTelaBloqueios(estado = EstadoBloqueios.Conteudo(listOf(bar)))) }
+        compose.onNodeWithContentDescription("Desbloquear Bar do Zé").performClick()
+        compose.capturar("r7-19-bloqueios-folha-estabelecimento")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h914dp-xxhdpi", fontScale = 2f)
+    fun `bloqueios - folha de desbloqueio com fonte em 200 por cento`() {
+        compose.setContent { bloqueios(EstadoTelaBloqueios(estado = EstadoBloqueios.Conteudo(listOf(bar)))) }
+        compose.onNodeWithContentDescription("Desbloquear Bar do Zé").performClick()
+        compose.capturar("r7-20-bloqueios-folha-fonte-200")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h914dp-xxhdpi", fontScale = 2f)
+    fun `bloqueios - fim do texto da folha de desbloqueio com fonte em 200 por cento`() {
+        compose.setContent { bloqueios(EstadoTelaBloqueios(estado = EstadoBloqueios.Conteudo(listOf(bar)))) }
+        compose.onNodeWithContentDescription("Desbloquear Bar do Zé").performClick()
+        compose.onNodeWithTag("dialogo-discreto").performScrollTo()
+        compose.capturar("r7-21-bloqueios-folha-fonte-200-fim")
+    }
+
+    @Test
+    fun `bloqueios - recado apos desbloquear estabelecimento`() {
+        compose.setContent {
+            bloqueios(
+                EstadoTelaBloqueios(
+                    estado = EstadoBloqueios.Conteudo(listOf(ana)),
+                    desbloqueadoRecente = bar,
+                ),
+            )
+        }
+        compose.capturar("r7-22-bloqueios-recado-pos-desbloqueio")
+    }
+
+    @Test
+    fun `bloqueios - falha sem envio`() {
+        compose.setContent {
+            bloqueios(
+                EstadoTelaBloqueios(
+                    estado = EstadoBloqueios.Conteudo(listOf(bar)),
+                    mensagemErro = TextosBloqueios.BLOQUEIO_CONTINUA,
+                ),
+            )
+        }
+        compose.capturar("r7-23-bloqueios-falha-sem-envio")
+    }
+
+    @Test
+    fun `bloqueios - falha sem confirmacao`() {
+        compose.setContent {
+            bloqueios(
+                EstadoTelaBloqueios(
+                    estado = EstadoBloqueios.Conteudo(listOf(bar)),
+                    mensagemErro = TextosBloqueios.DESBLOQUEIO_NAO_CONFIRMADO,
+                ),
+            )
+        }
+        compose.capturar("r7-24-bloqueios-falha-sem-confirmacao")
+    }
+
+    @Test
+    fun `bloqueios - bloquear de novo em duvida sem mostrar vazio nem recado de desbloqueio`() {
+        compose.setContent {
+            bloqueios(
+                EstadoTelaBloqueios(
+                    estado = EstadoBloqueios.Vazio,
+                    desbloqueadoRecente = bar,
+                    bloqueioDeNovoEmDuvida = true,
+                    mensagemErro = TextosBloqueios.BLOQUEIO_NAO_CONFIRMADO,
+                ),
+            )
+        }
+        compose.capturar("r7-25-bloqueios-bloquear-de-novo-em-duvida")
     }
 }

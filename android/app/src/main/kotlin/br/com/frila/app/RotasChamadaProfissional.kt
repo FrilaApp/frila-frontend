@@ -12,8 +12,10 @@ import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.feature.chamadas.profissional.ChamadaRecebidaViewModel
+import br.com.frila.feature.chamadas.profissional.ChamadasRecebidasViewModel
 import br.com.frila.feature.chamadas.profissional.EditarServicosViewModel
 import br.com.frila.feature.chamadas.profissional.PreferenciasChamadaViewModel
+import br.com.frila.feature.chamadas.profissional.TelaChamadasRecebidas
 import br.com.frila.feature.chamadas.profissional.TelaDetalheChamadaRecebida
 import br.com.frila.feature.chamadas.profissional.TelaEditarServicos
 import br.com.frila.feature.chamadas.profissional.TelaPreferenciasDeChamada
@@ -32,6 +34,7 @@ import org.koin.core.parameter.parametersOf
 internal object RotasChamadaProfissional {
     const val PREFERENCIAS = "chamada/preferencias"
     const val SERVICOS = "chamada/servicos"
+    const val RECEBIDAS = "chamada/recebidas"
     const val RECEBIDA = "chamada/recebida/{chamadaId}"
     const val DEEP_LINK_RECEBIDA = "frila://chamadas/{chamadaId}"
 
@@ -60,6 +63,17 @@ internal fun NavGraphBuilder.rotasDaChamadaDiretaProfissional(
         RotaProtegida(guardaBiometrico) {
             val viewModel: EditarServicosViewModel = koinViewModel()
             TelaEditarServicos(viewModel = viewModel, aoVoltar = { navController.popBackStack() })
+        }
+    }
+
+    composable(RotasChamadaProfissional.RECEBIDAS) {
+        RotaProtegida(guardaBiometrico) {
+            val viewModel: ChamadasRecebidasViewModel = koinViewModel()
+            TelaChamadasRecebidas(
+                viewModel = viewModel,
+                aoVoltar = { navController.popBackStack() },
+                aoAbrirChamada = { navController.navigate(RotasChamadaProfissional.recebida(it)) { launchSingleTop = true } },
+            )
         }
     }
 

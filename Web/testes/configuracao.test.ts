@@ -62,13 +62,16 @@ describe("leitura de configuracao_do_app", () => {
   });
 
   it("desiste quando o servidor não responde dentro do prazo", async () => {
-    let sinalDoPedido: AbortSignal | undefined;
+    // O teste segura o Request: o sinal dele só acompanha o prazo enquanto o Request existir (o coletor de lixo pode
+    // levar um Request largado antes dos 30 ms, e aí o aborto não chega).
+    let pedido: Request | undefined;
     const api = criarApi(ambiente, {
       // Servidor que nunca responde: só o prazo encerra o pedido.
       fetch: (entrada, inicio) =>
         new Promise<Response>((_, rejeitar) => {
-          sinalDoPedido = new Request(entrada, inicio).signal;
-          sinalDoPedido.addEventListener("abort", () => rejeitar(sinalDoPedido?.reason));
+          const feito = new Request(entrada, inicio);
+          pedido = feito;
+          feito.signal.addEventListener("abort", () => rejeitar(feito.signal.reason));
         }),
     });
 
@@ -76,7 +79,7 @@ describe("leitura de configuracao_do_app", () => {
     const leitura = await lerConfiguracaoDoApp(api, { prazoMs: 30 });
 
     expect(leitura).toEqual({ estado: "indisponivel" });
-    expect(sinalDoPedido?.aborted).toBe(true);
+    expect(pedido?.signal.aborted).toBe(true);
     expect(Date.now() - inicio).toBeLessThan(1000);
     expect(PRAZO_MS).toBe(3000);
   });

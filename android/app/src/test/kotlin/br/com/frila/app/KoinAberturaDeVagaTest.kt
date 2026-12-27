@@ -3,6 +3,7 @@ package br.com.frila.app
 import br.com.frila.core.dominio.modelo.EstadoCandidatura
 import br.com.frila.core.localizacao.ProvedorDeLocalizacao
 import br.com.frila.core.rede.CandidaturaDto
+import br.com.frila.core.rede.ServicoTurnos
 import br.com.frila.core.rede.ServicoVagas
 import br.com.frila.core.rede.VagaDto
 import br.com.frila.core.rede.VagaResumoDto
@@ -55,7 +56,8 @@ class KoinAberturaDeVagaTest {
     @Test
     fun `a abertura de vaga do grafo le a candidatura e leva a recusada a tela`() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        val app = koinApplication { modules(modulos + module { single { servicoDeVagas() } }) }
+        val turnos = mockk<ServicoTurnos> { coEvery { turnoConfirmadoNaVaga("v1") } returns null }
+        val app = koinApplication { modules(modulos + module { single { servicoDeVagas() }; single { turnos } }) }
         try {
             val viewModel = app.koin.get<AberturaDeVagaViewModel> { parametersOf("v1") }
 
@@ -63,6 +65,23 @@ class KoinAberturaDeVagaTest {
 
             val estado = viewModel.estado.value as EstadoAberturaDeVaga.Indisponivel
             assertEquals(EstadoCandidatura.RECUSADA, estado.candidatura, "sem o registro passar minhas_candidaturas, a recusa some")
+        } finally {
+            app.close()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `oOHEhZjh - a abertura de vaga do grafo le o turno confirmado e abre o turno`() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val turnos = mockk<ServicoTurnos> { coEvery { turnoConfirmadoNaVaga("v1") } returns "t1" }
+        val app = koinApplication { modules(modulos + module { single { servicoDeVagas() }; single { turnos } }) }
+        try {
+            val viewModel = app.koin.get<AberturaDeVagaViewModel> { parametersOf("v1") }
+
+            viewModel.carregar()
+
+            assertEquals(EstadoAberturaDeVaga.TurnoConfirmado("t1"), viewModel.estado.value)
         } finally {
             app.close()
             Dispatchers.resetMain()

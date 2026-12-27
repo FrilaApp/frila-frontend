@@ -321,8 +321,8 @@ private struct Cena {
         folha.motivo = .movimentoMenor
         await folha.confirmar()
 
-        #expect(folha.estado == .falha(TextosDoCancelamento.motivoRecusado))
-        #expect(TextosDoCancelamento.motivoRecusado == "O motivo tem termos que o Frila não aceita. Reescreva com outras palavras e confirme de novo.")
+        #expect(folha.estado == .falha(TextosDeRecusa.enviar))
+        #expect(TextosDeRecusa.enviar == "Este texto não pode ser enviado. Se tiver telefone, e-mail, link ou Pix, tire e tente de novo. Se você acha que é um engano, escreva para suporte@frilabr.com, e uma pessoa da equipe confere.")
         #expect(folha.podeConfirmar)
         #expect(viewModel.resultado == nil)
     }

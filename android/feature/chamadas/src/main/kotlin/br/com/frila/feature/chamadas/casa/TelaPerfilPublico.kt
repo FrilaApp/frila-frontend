@@ -124,7 +124,11 @@ private fun CorpoDoPerfil(perfil: PerfilPublicoDto) {
                 Text(text = it.joinToString(", "), style = FrilaTipo.apoio, color = FrilaTema.cores.tintaSuave)
             }
             Text(
-                text = TextosChamadaCasa.reputacao(perfil.reputacao.positivas, perfil.reputacao.total),
+                text = TextosChamadaCasa.reputacao(
+                    positivas = perfil.reputacao.positivas,
+                    total = perfil.reputacao.total,
+                    tipo = perfil.tipo,
+                ),
                 style = FrilaTipo.rotuloSecundario,
                 color = FrilaTema.cores.tinta,
             )

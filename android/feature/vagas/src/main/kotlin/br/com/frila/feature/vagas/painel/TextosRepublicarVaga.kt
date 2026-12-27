@@ -24,6 +24,8 @@ object TextosRepublicarVaga {
     const val TURNO_LONGO = "O turno não pode ultrapassar 16 horas."
     const val SELECAO_SEM_ANTECEDENCIA = "Vagas no modo seleção exigem pelo menos 24 horas de antecedência."
     const val HORARIO_INVALIDO = "Horário informado não é válido."
+    const val SEM_ENDERECO_OU_RESPONSAVEL =
+        "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova."
     const val NAO_ENCONTRADO = "A vaga original não foi encontrada."
     const val SEM_PERMISSAO = "Você não tem permissão para republicar esta vaga."
     /** O mesmo texto de [TextosRepublicarPosicoesRestantes.CONTA_SUSPENSA]. */
@@ -53,6 +55,7 @@ object TextosRepublicarPosicoesRestantes {
     const val INDISPONIVEL = "A republicação desta vaga não está disponível."
     const val VAGA_OCULTA = "Esta vaga está em revisão pela Equipe Frila e não pode ser republicada."
     const val PERFIL_INCOMPATIVEL = "Apenas contas de contratante podem republicar vagas."
+    const val SEM_ENDERECO_OU_RESPONSAVEL = TextosRepublicarVaga.SEM_ENDERECO_OU_RESPONSAVEL
     const val SEM_PERMISSAO = "Você não tem permissão para republicar esta vaga."
     const val CONTA_SUSPENSA = "Sua conta está suspensa e não pode republicar vagas."
     const val NAO_ENCONTRADO = "A vaga original não foi encontrada."

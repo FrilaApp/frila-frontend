@@ -74,7 +74,8 @@ class SincronizadorDeAcoes(
                             guardando { fila.recusar(acao, erro.codigo, antesDoInicio = erro.detalhes == "antes_do_inicio") }
                         ConferenciaSaida.FALHA_TRANSITORIA -> Unit
                     }
-                    recusaDefinitiva(erro.codigo, acao) -> guardando { fila.recusar(acao, erro.codigo) }
+                    recusaDefinitiva(erro.codigo, acao) ->
+                        guardando { fila.recusar(acao, erro.codigo, presencaConfirmada = erro.detalhes == "presenca_confirmada") }
                 }
             } catch (erro: Exception) {
                 if (erro is CancellationException) throw erro

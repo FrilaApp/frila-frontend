@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -78,6 +79,21 @@ class TelasDaCasaTest {
         rule.onNodeWithText("5 a 10 anos").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Português, Inglês").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Plano Piloto").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun perfilDaCasaUsaFraseTrabalhariamLaDeNovo() {
+        val perfilCasa = PerfilPublicoDto(
+            id = "e1",
+            tipo = "estabelecimento",
+            nome = "Bar do Zé",
+            reputacao = reputacao,
+        )
+        montarPerfil(EstadoPerfilPublico.Carregado(perfilCasa))
+
+        rule.onNodeWithText("Bar do Zé").assertIsDisplayed()
+        rule.onNodeWithText("7 de 8 trabalhariam lá de novo").assertIsDisplayed()
+        rule.onNodeWithText("chamariam de novo", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -370,6 +386,10 @@ class TelasDaCasaTest {
 
         rule.onNodeWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS_EXPLICACAO).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS).performScrollTo().performClick()
+        // vWyU8iDS (F13): primeiro toque abre confirmação sem publicar ainda.
+        assertEquals(0, c.publicou)
+        rule.onNodeWithText(TextosChamadaCasa.CONFIRMAR_PUBLICACAO_TITULO).assertIsDisplayed()
+        rule.onAllNodesWithText(TextosChamadaCasa.PUBLICAR_PARA_TODOS)[1].performClick()
 
         assertEquals(1, c.publicou)
     }

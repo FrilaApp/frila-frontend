@@ -19,13 +19,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import br.com.frila.core.designsystem.tema.FrilaMetricas
 import br.com.frila.core.designsystem.tema.FrilaTheme
 import br.com.frila.core.dominio.modelo.MotivoDenuncia
+import br.com.frila.core.dominio.modelo.TipoDeAlvo
 import br.com.frila.core.rede.ProtocoloDto
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,6 +58,7 @@ class TelaDenunciaTest {
         turno: Boolean = false,
         chamada: Boolean = false,
         comFoto: Boolean = false,
+        alvoTipo: TipoDeAlvo = TipoDeAlvo.PROFISSIONAL,
     ): Chamadas {
         rule.setContent {
             var estado by mutableStateOf(inicial)
@@ -73,6 +77,7 @@ class TelaDenunciaTest {
                     aoConfirmarBloqueio = { chamadas.confirmouBloqueio++; estado = estado.copy(dialogoBloqueioAberto = false) },
                     aoFechar = { chamadas.fechou++ },
                     aoLigar = { chamadas.ligacoes += it },
+                    alvoTipo = alvoTipo,
                 )
             }
         }
@@ -115,6 +120,28 @@ class TelaDenunciaTest {
             .performClick()
 
         assertEquals(1, c.fechou)
+    }
+
+    @Test
+    fun oAvisoDeViolenciaContraAMulherVemLogoDepoisDoDeRiscoEmQualquerMotivo() {
+        montar()
+        val risco = "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)"
+        val violencia =
+            "Em situações de violência contra a mulher, inclusive pela internet, ligue 180 (Central de Atendimento à Mulher), grátis, a qualquer hora."
+
+        fun conferir() {
+            rule.onNodeWithText(risco).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(violencia).performScrollTo().assertIsDisplayed()
+            val fimDoRisco = rule.onNodeWithText(risco).getUnclippedBoundsInRoot().bottom
+            val inicioDaViolencia = rule.onNodeWithText(violencia).getUnclippedBoundsInRoot().top
+            assertTrue("o aviso vem depois do de risco", inicioDaViolencia >= fimDoRisco)
+        }
+
+        conferir()
+        MotivoDenuncia.entries.forEach { motivo ->
+            rule.onNodeWithText(TextosSuporte.nome(motivo)).performScrollTo().performClick()
+            conferir()
+        }
     }
 
     @Test
@@ -262,5 +289,61 @@ class TelaDenunciaTest {
         montar(EstadoDenuncia(erroBloqueio = TextosSuporte.ERRO_GENERICO))
 
         rule.onNodeWithText(TextosSuporte.ERRO_GENERICO).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aoDenunciarEstabelecimentoOBloqueioMostraOTextoDaEquipe() {
+        montar(alvoTipo = TipoDeAlvo.ESTABELECIMENTO)
+
+        rule.onNodeWithText(TextosSuporte.BLOQUEAR).performScrollTo().performClick()
+
+        rule.onNodeWithText(TextosSuporte.BLOQUEIO_EFEITO_ESTABELECIMENTO).assertIsDisplayed()
+    }
+
+    @Test
+    fun duvidaNaDenunciaMostraTituloEFraseDaWebMantendoRelatoEBotaoEnviar() {
+        montar(
+            EstadoDenuncia(
+                motivo = MotivoDenuncia.ASSEDIO,
+                relato = "Relato guardado na tela.",
+                respostaPerdidaDenuncia = true,
+            ),
+        )
+
+        rule.onNodeWithText("Não deu para confirmar").assertIsDisplayed()
+        rule.onNodeWithText("Envie de novo por esta tela, sem sair: assim a denúncia não duplica.").assertIsDisplayed()
+        rule.onNodeWithText("Relato guardado na tela.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.ENVIAR).assertIsEnabled()
+    }
+
+    @Test
+    fun duvidaNoBloqueioComProtocoloMantemProtocoloEMandaConferirEmBloqueados() {
+        montar(
+            EstadoDenuncia(
+                protocolo = ProtocoloDto("6f1c2a4e-1111-2222-3333-444455556666", "denuncia", "2026-11-10T12:00:00Z", "2026-11-17"),
+                respostaPerdidaBloqueio = true,
+            ),
+        )
+
+        rule.onNodeWithText("#6F1C2A4E", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Não deu para confirmar").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.DUVIDA_BLOQUEIO).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.BLOQUEAR).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.BLOQUEADO).assertDoesNotExist()
+    }
+
+    @Test
+    fun mudarConteudoDepoisDeDuvidaAvisaQueVaiComoNovaDenunciaESomeAPromessa() {
+        montar(
+            EstadoDenuncia(
+                motivo = MotivoDenuncia.OUTRO,
+                relato = "Outro relato guardado na tela.",
+                mudouDepoisDeDuvidaDenuncia = true,
+            ),
+        )
+
+        rule.onNodeWithText(TextosSuporte.DUVIDA_DENUNCIA_MUDOU_TITULO).assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.DUVIDA_DENUNCIA_MUDOU).assertIsDisplayed()
+        rule.onNodeWithText(TextosSuporte.DUVIDA_DENUNCIA).assertDoesNotExist()
     }
 }

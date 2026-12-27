@@ -84,6 +84,8 @@ public final class PublicarEscalaViewModel {
     /// Sobe a cada tentativa de publicar que termina com uma mensagem geral, mesmo repetida: a tela rola até ela e move o
     /// foco de acessibilidade para ela (quem só aumenta a letra, em AX5, não a veria no alto da rolagem).
     public private(set) var avisosDaAcao = 0
+    /// A tabela do "Para comparar", uma leitura por abertura da tela; `nil` sem servidor (testes).
+    let paraComparar: LeituraParaComparar?
 
     private let carregar: @Sendable () async throws -> [Funcao]
     private let publicarAPI: @Sendable (PublicacaoEscala) async throws -> EscalaPublicada
@@ -98,6 +100,7 @@ public final class PublicarEscalaViewModel {
     ) {
         self.init(
             estabelecimento: estabelecimento, agora: agora, prazo: prazo,
+            paraComparar: LeituraParaComparar(api: api),
             carregar: { try await api.funcoes() },
             publicar: { try await api.publicarEscala($0) }
         )
@@ -109,10 +112,12 @@ public final class PublicarEscalaViewModel {
         agora: @escaping @Sendable () -> Date = Date.init,
         prazo: Duration = .seconds(20),
         novoID: @escaping @Sendable () -> UUID = UUID.init,
+        paraComparar: LeituraParaComparar? = nil,
         carregar: (@Sendable () async throws -> [Funcao])? = nil,
         publicar: @escaping @Sendable (PublicacaoEscala) async throws -> EscalaPublicada
     ) {
         self.estabelecimento = estabelecimento
+        self.paraComparar = paraComparar
         self.funcoes = funcoes
         self.agora = agora
         self.novoID = novoID
@@ -238,7 +243,7 @@ public final class PublicarEscalaViewModel {
     public func validar() -> Bool {
         var novos = ErrosDaEscala()
         let nome = nome.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !(3...100).contains(nome.count) { novos.evento[.nome] = TextosDaEscala.Erro.nome }
+        if !(3...100).contains(nome.tamanhoNoServidor) { novos.evento[.nome] = TextosDaEscala.Erro.nome }
         if DataCivil.deSaoPaulo(data) == nil { novos.evento[.data] = TextosDaEscala.Erro.data }
 
         let agora = agora()
@@ -355,7 +360,7 @@ public final class PublicarEscalaViewModel {
         var novos = ErrosDaEscala()
         switch erro.codigo {
         case .campoObrigatorio, .campoInvalido:
-            marcar(caminho: erro.detalhes, em: &novos)
+            marcar(caminho: erro.detalhes, recusado: erro.codigo == .campoInvalido, em: &novos)
         case .horarioInvalido:
             marcarVaga(deCaminho: erro.detalhes, campo: .horario, texto: TextosDaEscala.Erro.horario, em: &novos)
         case .selecaoSemAntecedencia:
@@ -385,14 +390,15 @@ public final class PublicarEscalaViewModel {
         }
     }
 
-    private func marcar(caminho: String?, em novos: inout ErrosDaEscala) {
+    /// `recusado`: o servidor não aceitou o que foi escrito. O tamanho do nome já foi conferido antes do envio.
+    private func marcar(caminho: String?, recusado: Bool, em novos: inout ErrosDaEscala) {
         guard let caminho else {
             novos.geral = TextosDaEscala.Erro.generico
             return
         }
         switch caminho {
         case "evento.nome":
-            novos.evento[.nome] = TextosDaEscala.Erro.nome
+            novos.evento[.nome] = recusado ? TextosDeRecusa.publicar : TextosDaEscala.Erro.nome
             novos.geral = TextosDaEscala.Erro.temErro
         case "evento.data":
             novos.evento[.data] = TextosDaEscala.Erro.data
@@ -405,7 +411,7 @@ public final class PublicarEscalaViewModel {
         case "posicoes":
             novos.geral = TextosDaEscala.Erro.somaDePessoas
         default:
-            if let (indice, campo) = Self.vaga(deCaminho: caminho), vagas.indices.contains(indice), let marca = Self.campo(deItem: campo) {
+            if let (indice, campo) = Self.vaga(deCaminho: caminho), vagas.indices.contains(indice), let marca = Self.campo(deItem: campo, recusado: recusado) {
                 novos.vagas[vagas[indice].id] = [marca.campo: marca.texto]
                 novos.geral = TextosDaEscala.Erro.temErro
             } else {
@@ -425,16 +431,16 @@ public final class PublicarEscalaViewModel {
         return (indice, String(resto.dropFirst()))
     }
 
-    private static func campo(deItem nome: String?) -> (campo: CampoDaVagaDaEscala, texto: String)? {
+    private static func campo(deItem nome: String?, recusado: Bool) -> (campo: CampoDaVagaDaEscala, texto: String)? {
         switch nome {
         case "funcao_id": (.funcao, TextosDaEscala.Erro.funcao)
         case "inicio_em", "fim_em": (.horario, TextosDaEscala.Erro.horario)
         case "valor_centavos": (.valor, TextosDaEscala.Erro.valor)
         case "posicoes": (.pessoas, TextosDaEscala.Erro.pessoas)
-        case "responsavel_local": (.responsavel, TextosDaEscala.Erro.responsavel)
+        case "responsavel_local": (.responsavel, recusado ? TextosDeRecusa.publicar : TextosDaEscala.Erro.responsavel)
         case "modo": (.modo, TextosPublicarVaga.modoIndisponivel)
-        case "traje": (.traje, TextosPublicarVaga.campoInvalido)
-        case "observacoes": (.observacoes, TextosPublicarVaga.campoInvalido)
+        case "traje": (.traje, recusado ? TextosDeRecusa.publicar : TextosPublicarVaga.campoInvalido)
+        case "observacoes": (.observacoes, recusado ? TextosDeRecusa.publicar : TextosPublicarVaga.campoInvalido)
         default: nil
         }
     }

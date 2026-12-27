@@ -98,11 +98,15 @@ public struct CampoMascara: UIViewRepresentable {
     }
 
     /// Barra "Ok" acima do teclado. Só encerra a edição, sem enviar nem avançar o formulário.
-    static func barraOk(para campo: UITextField) -> UIToolbar {
+    /// `aoConfirmar` só corre pelo toque no "OK": fechar o teclado arrastando não passa por aqui.
+    static func barraOk(para campo: UITextField, aoConfirmar: (@MainActor () -> Void)? = nil) -> UIToolbar {
         let barra = UIToolbar(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
         let ok = UIBarButtonItem(
             title: String(localized: "OK", bundle: bundleApresentacao),
-            primaryAction: UIAction { [weak campo] _ in campo?.resignFirstResponder() }
+            primaryAction: UIAction { [weak campo] _ in
+                aoConfirmar?()
+                campo?.resignFirstResponder()
+            }
         )
         barra.items = [UIBarButtonItem(systemItem: .flexibleSpace), ok]
         barra.sizeToFit()

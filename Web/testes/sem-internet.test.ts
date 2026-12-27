@@ -1,7 +1,7 @@
 /** Envio sem internet (D05): a tela e o que foi escrito ficam, com um aviso no lugar de "Algo deu errado". */
 import { readFileSync } from "node:fs";
 import { act, createElement, Fragment, useEffect } from "react";
-import { createMemoryRouter, data, Outlet, RouterProvider, useActionData, useFetcher, useLoaderData, useNavigation } from "react-router";
+import { createMemoryRouter, data, Outlet, RouterProvider, useActionData, useFetcher, useLoaderData, useNavigation, UNSAFE_ErrorResponseImpl } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AvisoSemInternet, barrarEnvioSemInternet, ehQuedaDaRede, segurarQuedaDaRede } from "../app/pwa/sem-internet";
@@ -51,7 +51,7 @@ describe("a rede cai com o envio no ar", () => {
   type Passo = () => unknown;
 
   /** Uma página que mostra o próprio `actionData`, como a busca, o passo do código e o código do turno. */
-  async function abrir({ action, loader = () => "lista", outra = cai, handle }: { action: Passo; loader?: Passo; outra?: Passo; handle?: object }) {
+  async function abrir({ action, loader = () => "lista", outra = cai, handle, base = "" }: { action: Passo; loader?: Passo; outra?: Passo; handle?: object; base?: string }) {
     const { janela, documento, corpo } = criarJanela("https://frilabr.com/app/perfil", () => {});
     vi.stubGlobal("window", janela);
     vi.stubGlobal("document", documento);
@@ -83,7 +83,7 @@ describe("a rede cai com o envio no ar", () => {
           ],
         },
       ],
-      { initialEntries: ["/perfil?casa=1"], hydrationData: { loaderData: { "0-0": "lista" } } },
+      { basename: base || "/", initialEntries: [`${base}/perfil?casa=1`], hydrationData: { loaderData: { "0-0": "lista" } } },
     );
     const raiz = createRoot(corpo as unknown as Element);
     await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
@@ -102,6 +102,11 @@ describe("a rede cai com o envio no ar", () => {
       buscas: () => buscou.mock.calls.length,
       endereco: () => roteador.state.location.pathname + roteador.state.location.search,
       enviar: () => ir("/perfil?casa=1"),
+      /** Reler sem ter enviado nada. */
+      revalidar: () =>
+        act(async () => {
+          await roteador.revalidate();
+        }),
       ir,
       porFetcher: () => act(async () => { await fetcher?.submit({}, { method: "post", action: "/perfil" }); }),
       respostaDoFetcher: () => fetcher,
@@ -120,6 +125,54 @@ describe("a rede cai com o envio no ar", () => {
     expect(tela.endereco()).toBe("/perfil?casa=1");
   });
 
+  // O que o React Router lança para uma resposta que não é do app: sem o cabeçalho dele, o corpo vem em texto.
+  const deFora = (status: number) => () => {
+    throw new UNSAFE_ErrorResponseImpl(status, "", "<html><body>503 Service Unavailable</body></html>");
+  };
+
+  it.each([500, 502, 503, 524])("envio com %i que não é do app: a tela fica, e a faixa não culpa a internet", async (status) => {
+    const tela = await abrir({ action: deFora(status) });
+    await tela.enviar();
+    expect(tela.texto()).toBe(`${t.sem_resposta}lista idle inicio`);
+    expect(t.sem_resposta).not.toMatch(/internet/);
+    expect(tela.montagens()).toEqual(["inicio"]);
+    expect(tela.buscas()).toBe(0);
+  });
+
+  // A faixa da releitura não afirma que o envio chegou: a resposta pode ter sido recusa, dúvida, ou nem ter havido envio.
+  it.each<[string, () => unknown]>([
+    ["envio que deu certo", () => ({ versao: "codigo" })],
+    ["recusa de validação", () => ({ versao: "codigo", erro: "campo_invalido" })],
+    ["senha que ficou incerta", () => ({ versao: "codigo", duvida: true })],
+  ])("releitura com 502 que não é do app depois de %s: ficam os dados, e a faixa só fala da tela", async (_caso, action) => {
+    const tela = await abrir({ action, loader: deFora(502) });
+    await tela.enviar();
+    expect(tela.texto()).toBe(`${t.releitura_sem_resposta}lista idle codigo`);
+    expect(t.releitura_sem_resposta).not.toMatch(/internet|envio/i);
+  });
+
+  it("releitura sem envio nenhum com 502 que não é do app: a mesma frase", async () => {
+    const tela = await abrir({ action: cai, loader: deFora(502) });
+    await tela.revalidar();
+    expect(tela.texto()).toBe(`${t.releitura_sem_resposta}lista idle inicio`);
+  });
+
+  it("abrir outra página com 503 que não é do app segue para a tela de erro", async () => {
+    const tela = await abrir({ action: cai, loader: deFora(503) });
+    await tela.ir("/perfil?casa=2", false);
+    expect(tela.texto()).toBe("ERRO");
+  });
+
+  it.each([
+    ["4xx da borda", deFora(403)],
+    ["erro do próprio app", () => { throw new Error("Unexpected Server Error"); }],
+    ["5xx que o app lança com corpo estruturado", () => { throw new UNSAFE_ErrorResponseImpl(503, "", { motivo: "x" }); }],
+  ])("%s segue para a tela de erro, como antes", async (_caso, action) => {
+    const tela = await abrir({ action });
+    await tela.enviar();
+    expect(tela.texto()).toBe("ERRO");
+  });
+
   it("no segundo envio, fica o resultado do primeiro (passo do código, lista da busca, chave trocada)", async () => {
     const tela = await abrir({ action: respondeEDepoisCai() });
     await tela.enviar();
@@ -136,11 +189,12 @@ describe("a rede cai com o envio no ar", () => {
     expect(tela.texto()).toBe("lista idle codigo");
     await tela.enviar();
     expect(tela.texto()).toBe(`${t.rede_caiu}lista idle inicio`);
-    for (const rota of ["vaga", "turno", "chamada"]) expect(readFileSync(new URL(`../app/rotas/profissional/${rota}.tsx`, import.meta.url), "utf8"), rota).toContain("export const handle = { respostaSoMensagem: true };");
+    for (const rota of ["vaga", "turno", "chamada"]) expect(readFileSync(new URL(`../app/rotas/profissional/${rota}.tsx`, import.meta.url), "utf8"), rota).toContain("export const handle = { respostaSoMensagem: true, duvidaSemResposta: true };");
   });
 
-  it("o envio para outra página que cai deixa a pessoa onde estava, com o resultado que já havia", async () => {
-    const tela = await abrir({ action: respondeEDepoisCai() });
+  // O app mora em /app (`basename`): sem tirá-lo do endereço atual, a volta ia para "/app/app/…", página não encontrada.
+  it.each(["", "/app"])("o envio para outra página que cai deixa a pessoa onde estava, com o resultado que já havia (base %j)", async (base) => {
+    const tela = await abrir({ action: respondeEDepoisCai(), base });
     await tela.ir("/equipe");
     expect(tela.texto()).toBe(`${t.rede_caiu}lista idle inicio`);
     await tela.enviar();
@@ -149,7 +203,7 @@ describe("a rede cai com o envio no ar", () => {
     expect(tela.texto()).toBe(`${t.rede_caiu}lista idle codigo`);
     expect(tela.montagens()).toEqual(["inicio", "codigo"]);
     expect(tela.buscas()).toBe(buscas);
-    expect(tela.endereco()).toBe("/perfil?casa=1");
+    expect(tela.endereco()).toBe(`${base}/perfil?casa=1`);
   });
 
   it("quem sai da tela e volta não reencontra o resultado antigo", async () => {
@@ -162,10 +216,22 @@ describe("a rede cai com o envio no ar", () => {
     expect(tela.texto()).toBe(`${t.rede_caiu}lista idle inicio`);
   });
 
-  it("a rede cai na releitura depois de um envio que deu certo: ficam o resultado e os dados de antes", async () => {
-    const tela = await abrir({ action: () => ({ versao: "codigo" }), loader: cai });
+  // Como na do 502: a faixa da releitura não afirma que o envio chegou.
+  it.each<[string, () => unknown]>([
+    ["um envio que deu certo", () => ({ versao: "codigo" })],
+    ["uma recusa", () => ({ versao: "codigo", erro: "campo_invalido" })],
+    ["uma resposta incerta", () => ({ versao: "codigo", duvida: true })],
+  ])("a rede cai na releitura depois de %s: ficam o resultado e os dados de antes", async (_caso, action) => {
+    const tela = await abrir({ action, loader: cai });
     await tela.enviar();
     expect(tela.texto()).toBe(`${t.releitura}lista idle codigo`);
+    expect(t.releitura).not.toMatch(/envio/i);
+  });
+
+  it("a rede cai numa releitura sem envio nenhum: a mesma frase", async () => {
+    const tela = await abrir({ action: cai, loader: cai });
+    await tela.revalidar();
+    expect(tela.texto()).toBe(`${t.releitura}lista idle inicio`);
   });
 
   it("no envio por fetcher, a tela fica e o fetcher termina sem resposta", async () => {

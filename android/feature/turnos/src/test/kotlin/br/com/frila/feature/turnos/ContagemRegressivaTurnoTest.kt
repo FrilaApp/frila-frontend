@@ -58,7 +58,7 @@ class ContagemRegressivaTurnoTest {
             }
         }
         compose.onNodeWithText("Garçom").assertExists()
-        compose.onNodeWithText("Janela de check-in (RN06)").assertExists()
+        compose.onNodeWithText("O check-in abre 1 hora antes do início do turno.").assertExists()
         compose.onNodeWithText("Check-in abre em 2h 00min").assertExists()
         compose.onNodeWithContentDescription("Check-in abre em: 2h 00min").assertExists()
         compose.onNodeWithText("Cancelar turno").assertExists()
@@ -86,7 +86,7 @@ class ContagemRegressivaTurnoTest {
             }
         }
         compose.onNodeWithText("Fazer check-in").assertExists()
-        compose.onAllNodesWithText("Janela de check-in (RN06)").assertCountEquals(0)
+        compose.onAllNodesWithText("O check-in abre 1 hora antes do início do turno.").assertCountEquals(0)
         compose.onNodeWithText("Cancelar turno").assertExists()
     }
 

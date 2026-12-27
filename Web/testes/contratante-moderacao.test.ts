@@ -68,8 +68,9 @@ describe("a casa denuncia e bloqueia o profissional (3.18)", () => {
   });
 
   it("o lado do profissional continua desbloqueando casa (estabelecimento)", async () => {
+    api.GET.mockResolvedValueOnce(ok([{ alvo_tipo: "estabelecimento", alvo_id: CASA, nome: "Casa S.", criado_em: "x" }]));
     api.POST.mockResolvedValueOnce(ok({}));
-    await bloquearNoProfissional(argumentos("/bloqueados", { alvo: CASA }));
+    await bloquearNoProfissional(argumentos("/bloqueados", { alvo: CASA, intencao: "confirmar_desbloqueio" }));
     expect(api.POST.mock.calls[0]).toMatchObject(["/rpc/desbloquear", { body: { alvo_tipo: "estabelecimento", alvo_id: CASA } }]);
   });
 });

@@ -3,7 +3,7 @@
  * (RNF07 do contrato). Este arquivo só monta, lê e avalia os cookies; quem fala com o Supabase é `auth.ts`.
  */
 import type { components } from "../contrato/tipos.gerado";
-import { cookieDoAparelho } from "./push";
+import { esquecerAparelhos } from "./push";
 
 export type Sessao = components["schemas"]["Sessao"];
 
@@ -203,8 +203,8 @@ export async function resolverSessao(
     const conferencia = await auth.conferir(acesso);
     if (conferencia.ok) return { sessao: sessaoAtualDe(acesso, visitante), cookies: [], auth: "ok" };
     // Conta excluída (a resposta da exclusão se perdeu, e a pessoa voltou): saem também os cookies que só servem a ela.
-    // Sessão que só acabou os mantém: o aparelho lembrado e os avisos continuam valendo na próxima entrada.
-    const daConta = !conferencia.ok && conferencia.contaApagada ? [cookieDoDispositivo(null, seguro), cookieDoAparelho(null, seguro)] : [];
+    // Sessão que só acabou os mantém: o aparelho lembrado vale na próxima entrada (a assinatura dos avisos sai na tela de Entrar).
+    const daConta = !conferencia.ok && conferencia.contaApagada ? [cookieDoDispositivo(null, seguro), ...esquecerAparelhos(request, seguro)] : [];
     return conferencia.motivo === "recusada"
       ? { sessao: null, cookies: [...cookiesDeSaida(seguro), ...daConta], auth: "recusou" }
       : { sessao: null, cookies: [], auth: "indisponivel" };

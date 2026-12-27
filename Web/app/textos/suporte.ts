@@ -3,6 +3,8 @@ export const suporte = {
   tituloDaAba: "Ajuda no turno · Frila",
   titulo: "Ajuda no turno",
   link: "Ajuda no turno",
+  /** Vai junto da recusa de cancelar. Repete o nome do `link`: se um mudar, o outro muda. */
+  depoisDaRecusa: 'Se houve um problema, toque em "Ajuda no turno".',
   avisoDoPrazo: "Respondemos o mais breve possível, com triagem em até 5 dias úteis.",
   emergencia: "Em risco imediato, ligue 190 (Polícia Militar) ou 180 (Central de Atendimento à Mulher)",
   ligar190: "Ligar 190 — Polícia Militar",

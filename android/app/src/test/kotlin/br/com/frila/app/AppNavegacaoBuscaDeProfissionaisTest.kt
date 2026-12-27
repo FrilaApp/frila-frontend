@@ -1,5 +1,9 @@
 package br.com.frila.app
 
+import org.junit.Assert.assertTrue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.ContextWrapper
@@ -46,7 +50,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -148,7 +151,7 @@ class AppNavegacaoBuscaDeProfissionaisTest {
                     armazenamentoDeSessao = sessao,
                     monitorDeConectividade = MonitorDeConectividadeFalso(),
                     navController = nav,
-                    buscaProfissionaisHabilitada = busca,
+                    buscaProfissionaisHabilitada = busca || chaveChegouDepois,
                     servicoMembros = servicoMembros,
                 )
             }
@@ -158,6 +161,29 @@ class AppNavegacaoBuscaDeProfissionaisTest {
     }
 
     private fun rotaAtual() = nav.currentDestination?.route
+
+    /** A resposta de `configuracao_do_app` que chega com o app em uso. */
+    private var chaveChegouDepois by mutableStateOf(false)
+
+    @Test
+    fun aChaveQueChegaComOAppEmUsoNaoTiraAPessoaDaTelaEmQueEsta() {
+        montar(busca = false, inicio = Rotas.PERFIL)
+        rule.runOnIdle { nav.navigate(Rotas.publicarVaga("casa-1")) }
+        rule.waitUntil(5_000) { publicacao != null }
+        rule.runOnIdle { publicacao!!.editarValor("150") }
+        val aberta = publicacao
+
+        rule.runOnIdle { chaveChegouDepois = true }
+        rule.waitForIdle()
+
+        rule.runOnIdle {
+            assertEquals(Rotas.PUBLICAR_VAGA, rotaAtual())
+            assertEquals(Rotas.PERFIL, nav.previousBackStackEntry?.destination?.route)
+            assertTrue("a tela é a mesma, com o que a pessoa digitou", aberta === publicacao && publicacao!!.estado.value.valor == "150")
+        }
+        rule.runOnIdle { nav.popBackStack() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("perfil-encontrar-profissional").fetchSemanticsNodes().isNotEmpty() }
+    }
 
     @Test
     fun comAChaveLigadaOPerfilDaCasaMostraEncontrarProfissionalEAbreABuscaDaCasa() {
@@ -208,17 +234,18 @@ class AppNavegacaoBuscaDeProfissionaisTest {
     }
 
     @Test
-    fun comAChaveDesligadaNaoHaAtalhoNemRota() {
+    fun comAChaveDesligadaNaoHaAtalhoEARotaVolta() {
         montar(busca = false, inicio = Rotas.PERFIL)
         rule.waitForIdle()
 
         rule.onAllNodesWithTag("perfil-encontrar-profissional").assertCountEquals(0)
-        rule.runOnIdle {
-            assertThrows(IllegalArgumentException::class.java) { nav.navigate(RotasChamadaCasa.buscar("casa-1")) }
-            assertThrows(IllegalArgumentException::class.java) {
-                nav.navigate(RotasChamadaCasa.publicarDaBusca(RascunhoDeVagaDaBusca("casa-1", garcom.id)))
-            }
+        for (rota in listOf(RotasChamadaCasa.buscar("casa-1"), RotasChamadaCasa.publicarDaBusca(RascunhoDeVagaDaBusca("casa-1", garcom.id)))) {
+            rule.runOnIdle { nav.navigate(rota) }
+            rule.waitForIdle()
+            rule.runOnIdle { assertEquals("quem chega à rota desligada volta", Rotas.PERFIL, rotaAtual()) }
         }
+        assertEquals("a busca nem é criada", emptyList<String>(), buscasCriadas)
+        assertEquals(null, publicacao)
     }
 
     @Test

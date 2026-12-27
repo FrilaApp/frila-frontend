@@ -612,7 +612,7 @@ struct TelemetriaTests {
             executar: { _ in throw ErroDaApi(codigo: .semRede) },
             telemetria: telemetria
         )
-        vmSemRede.motivo = MotivoDeCancelamento.saude
+        vmSemRede.motivo = MotivoDeCancelamento.imprevistoPessoal
         await vmSemRede.confirmar()
         #expect(vmSemRede.estado == EstadoDoCancelamento.concluido(.naFila))
 
@@ -708,7 +708,7 @@ struct TelemetriaTests {
             executar: { _ in throw ErroDaApi(codigo: .semRede) },
             telemetria: registrador
         )
-        vm.motivo = MotivoDeCancelamento.saude
+        vm.motivo = MotivoDeCancelamento.imprevistoPessoal
         await vm.confirmar()
         #expect(vm.estado == EstadoDoCancelamento.concluido(.naFila))
 

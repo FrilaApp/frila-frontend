@@ -51,7 +51,7 @@ export function fotoEnviarLigado(): boolean {
 
 /**
  * A tela "Profissionais" da casa (/casa/profissionais) e o link no painel? Só onde o Worker tem
- * `PROFISSIONAIS_DA_CASA = "ligado"` (dev). No Prod a variável não existe até a tela ser conferida.
+ * `PROFISSIONAIS_DA_CASA = "ligado"` (dev e Prod).
  */
 export function profissionaisDaCasaLigado(): boolean {
   return (env as { PROFISSIONAIS_DA_CASA?: string }).PROFISSIONAIS_DA_CASA === "ligado";
@@ -62,10 +62,47 @@ export function avisoDoBloqueioLigado(): boolean {
   return (env as { AVISO_BLOQUEIO_COM_TURNO?: string }).AVISO_BLOQUEIO_COM_TURNO === "ligado";
 }
 
+/**
+ * A denúncia aberta de uma vaga manda `vaga_id` (contrato 0.2.139)? Só com `VAGA_ID_NA_DENUNCIA = "ligado"` (teste): o
+ * servidor que ainda não aceita o parâmetro recusa a denúncia inteira.
+ */
+export function vagaNaDenunciaLigada(): boolean {
+  return (env as { VAGA_ID_NA_DENUNCIA?: string }).VAGA_ID_NA_DENUNCIA === "ligado";
+}
+
+/** "Parar de procurar" na vaga da casa (contrato 0.2.138)? Só com `PARAR_DE_PROCURAR = "ligado"` (dev e Prod). */
+export function pararDeProcurarLigado(): boolean {
+  return (env as { PARAR_DE_PROCURAR?: string }).PARAR_DE_PROCURAR === "ligado";
+}
+
+/**
+ * O texto "Para comparar" ao publicar (contrato 0.2.142)? Só com `VALOR_PARA_COMPARAR = "ligado"` (dev), e ainda depende do
+ * recurso `valor_sugerido` do servidor.
+ */
+export function valorParaCompararLigado(): boolean {
+  return (env as { VALOR_PARA_COMPARAR?: string }).VALOR_PARA_COMPARAR === "ligado";
+}
+
 /** O que a tela da própria foto de perfil usa para falar com o servidor (`profissional/foto.ts`). */
 export function fotoDesteAmbiente(sessao: SessaoAtual) {
   const ambiente = ambienteDoSupabase(env);
   return ambiente ? clienteDaFoto(ambiente, sessao, { chaves: chavesDoIpDesteAmbiente() }) : null;
+}
+
+/**
+ * A área restrita (`/app/equipe`) existe? Só com `EQUIPE_AREA = "ligado"`, que no `wrangler.jsonc` está só no ambiente de
+ * teste. Sem a chave, o endereço é um "não encontrado" como qualquer outro.
+ */
+/**
+ * A página pública de denúncia, para quem não tem conta: chave própria do Worker, e não recurso do servidor. Depois de
+ * ligada fica ligada: o aviso vale mesmo que o esconder automático se desligue. Desligada em todo ambiente até o dia.
+ */
+export function paginaSemContaLigada(): boolean {
+  return (env as { DENUNCIA_SEM_CONTA?: string }).DENUNCIA_SEM_CONTA === "ligado";
+}
+
+export function areaDaEquipeLigada(): boolean {
+  return (env as { EQUIPE_AREA?: string }).EQUIPE_AREA === "ligado";
 }
 
 /** E-mails da conta de demonstração aceitos neste ambiente: vêm do segredo opcional EMAILS_DE_DEMONSTRACAO (sem ele, lista vazia). */

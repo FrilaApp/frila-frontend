@@ -137,6 +137,28 @@ class ServicoConfiancaTest {
     }
 
     @Test
+    fun `denunciar com vaga_id manda o campo no corpo sem conteudo, papel ou representacao`() = runTest {
+        val corpo = corpoEnviado(
+            denuncia(chamadaId = null).copy(vagaId = "77777777-7777-7777-7777-777777777777"),
+        )
+
+        assertEquals("77777777-7777-7777-7777-777777777777", corpo["vaga_id"]!!.jsonPrimitive.content)
+        assertFalse(corpo.containsKey("conteudo"))
+        assertFalse(corpo.containsKey("papel"))
+        assertFalse(corpo.containsKey("representacao"))
+    }
+
+    @Test
+    fun `denunciar sem vaga_id nao manda o campo no corpo, identico ao anterior`() = runTest {
+        val semVaga = corpoEnviado(denuncia(chamadaId = null))
+        val comVagaNula = corpoEnviado(denuncia(chamadaId = null).copy(vagaId = null))
+
+        assertFalse(comVagaNula.containsKey("vaga_id"))
+        assertEquals(semVaga, comVagaNula)
+        assertEquals(setOf("alvo_tipo", "alvo_id", "turno_id", "motivo", "relato", "chave"), comVagaNula.keys)
+    }
+
+    @Test
     fun `sairDaEquipe chama POST rpc sair_da_equipe com estabelecimento_id e aceita corpo vazio`() = runTest {
         var caminho: String? = null
         var corpo: JsonObject? = null

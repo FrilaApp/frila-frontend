@@ -26,3 +26,14 @@ export function formatarPeriodo(inicioEm: string, fimEm: string): string {
 export function formatarDistancia(distanciaKm: number): string {
   return textos.profissional.vagas.distanciaEmKm.replace("{km}", km.format(distanciaKm));
 }
+
+/**
+ * Frase da distância na lista e no detalhe da vaga.
+ * Sem o endereço liberado (casa sem CNPJ), o servidor mede até o centro da região, em degraus de 5 km.
+ */
+export function formatarDistanciaDaVaga(distanciaKm: number, enderecoLiberado?: boolean | null): string {
+  const distancia = formatarDistancia(distanciaKm);
+  return enderecoLiberado === false
+    ? textos.profissional.vagas.distanciaAteCentroDaRegiao.replace("{distancia}", distancia)
+    : textos.profissional.vagas.distanciaDaVaga.replace("{distancia}", distancia);
+}

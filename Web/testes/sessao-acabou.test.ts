@@ -51,14 +51,16 @@ it("envio sem sessão vai para a entrada com o motivo; abrir uma página, sem el
   expect(await destino(qualquerRota as never, "/turnos/1")).toBe("/entrar");
 });
 
-it("excluir a conta sem sessão: nada sai para o servidor, e a entrada diz que nada foi excluído", async () => {
+it("excluir a conta sem sessão: nada sai para o servidor, e a entrada não nega uma exclusão que pode já ter acontecido", async () => {
   expect(await destino(agirNaConta as never, "/conta", { ciente: "sim" })).toBe("/entrar?sessao=exclusao");
   expect(rede).not.toHaveBeenCalled();
   expect(await entrada("/entrar?sessao=exclusao")).toMatch(new RegExp(`role="status"[^>]*>${t.exclusao}`));
-  expect(t.exclusao).toMatch(/^Sua sessão acabou\. Nada foi excluído/);
+  // Outra aba, ou o mesmo envio repetido, chega sem sessão porque a conta acabou de ser excluída: nada pode negar.
+  expect(t.exclusao).not.toMatch(/nada foi|não foi/i);
+  expect(t.exclusao).toBe("Sua sessão acabou. Se você pediu para excluir a conta, ela pode já ter sido excluída. Entre de novo para conferir.");
 });
 
-it("a volta da Apple sem sessão não diz que nada foi excluído: a primeira volta pode ter excluído", async () => {
+it("a volta da Apple sem sessão não fala em exclusão: a primeira volta pode ter excluído", async () => {
   expect(await destino(voltaDaApple as never, "/conta/apple-exclusao?code=x&state=y")).not.toContain("sessao=");
 });
 
@@ -72,13 +74,23 @@ it("o aviso só aparece com um valor conhecido, e some quando a pessoa tenta ent
   expect(await entrada("/entrar?sessao=envio", { passo: "email", email: "", erro: "senha_invalida" })).not.toContain(t.envio);
 });
 
-it("com o Auth fora do ar a sessão não acabou: a entrada fala da dificuldade, também na exclusão", async () => {
+it("com o Auth fora do ar a sessão não acabou: a entrada fala da dificuldade", async () => {
   vi.mocked(resolverSessao).mockResolvedValue({ sessao: null, cookies: [], auth: "indisponivel" });
   expect(await destino(qualquerRota as never, "/turnos/1", { intencao: "a_caminho" })).toBe("/entrar?sessao=sem_resposta");
-  expect(await destino(agirNaConta as never, "/conta", { ciente: "sim" })).toBe("/entrar?sessao=sem_resposta");
+  expect(await destino(agirNaConta as never, "/conta", { intencao: "revogar_dispositivos" })).toBe("/entrar?sessao=sem_resposta");
   expect(await destino(qualquerRota as never, "/turnos/1")).toBe("/entrar");
   expect(t.sem_resposta).not.toMatch(/sessão/);
   expect(await entrada("/entrar?sessao=sem_resposta")).toContain(t.sem_resposta);
+});
+
+it("excluir a conta com o Auth fora do ar: a entrada não diz que o envio não foi feito", async () => {
+  // O envio repetido chega assim depois de uma exclusão cuja resposta se perdeu.
+  vi.mocked(resolverSessao).mockResolvedValue({ sessao: null, cookies: [], auth: "indisponivel" });
+  expect(await destino(agirNaConta as never, "/conta", { ciente: "sim" })).toBe("/entrar?sessao=exclusao_sem_resposta");
+  expect(rede).not.toHaveBeenCalled();
+  const pagina = await entrada("/entrar?sessao=exclusao_sem_resposta");
+  expect(pagina).toContain("O Frila está com dificuldade agora, e não deu para confirmar. Se você pediu para excluir a conta, ela pode já ter sido excluída. Espere um minuto e entre de novo para conferir.");
+  expect(pagina).not.toMatch(/não foi feito/);
 });
 
 it("sessão recusada pelo Auth é sessão que acabou", async () => {

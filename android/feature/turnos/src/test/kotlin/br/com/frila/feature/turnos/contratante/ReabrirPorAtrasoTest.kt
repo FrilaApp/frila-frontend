@@ -355,4 +355,14 @@ class ReabrirPorAtrasoTest {
         assertTrue(vm.estado.value.podeReabrir)
         assertNotNull(vm.estado.value.avisoDaReabertura)
     }
+
+    @Test
+    fun `com a busca encerrada a falta fica registrada e o aviso nao fala do fim do turno`() = runBlocking {
+        val vm = viewModelCom(Rede { ok(reaberta = false) }, contexto().copy(buscaEncerrada = true))
+        vm.pedirReabertura()
+
+        vm.confirmarReabertura()!!.join()
+
+        assertEquals("Falta registrada. A casa parou de procurar gente, e o lugar não reabriu.", vm.estado.value.avisoDaReabertura?.mensagem)
+    }
 }

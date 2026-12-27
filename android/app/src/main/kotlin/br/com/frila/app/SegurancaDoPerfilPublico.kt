@@ -30,12 +30,21 @@ internal fun bloqueioDoPerfil(perfil: PerfilPublicoDto?, chave: String): Bloquei
  * denúncia vai sem turno nem chamada, como na web.
  */
 @Composable
-internal fun SegurancaDaCasa(casa: PerfilPublicoDto, chave: String, navController: NavHostController) {
+internal fun SegurancaDaCasa(
+    casa: PerfilPublicoDto,
+    chave: String,
+    navController: NavHostController,
+    vagaId: String? = null,
+) {
     val bloqueio = bloqueioDoPerfil(casa, chave) ?: return
     AcoesDeSeguranca(
         nome = casa.nome,
         viewModel = bloqueio,
-        aoDenunciar = { navController.navigate(Rotas.denuncia(tipoDeAlvoDe(casa), casa.id, fotoId = casa.fotoId)) },
+        aoDenunciar = {
+            navController.navigate(
+                Rotas.denuncia(tipoDeAlvoDe(casa), casa.id, fotoId = casa.fotoId, vagaId = vagaId),
+            )
+        },
         rotuloBloqueado = TextosSuporte.BLOQUEOU_ESTABELECIMENTO,
         tagBase = "casa",
     )

@@ -47,11 +47,18 @@ beforeEach(() => {
 it("abre com o serviço e o horário da vaga, e diz para qual vaga é a chamada", async () => {
   servidor();
   const html = await tela();
-  expect(html).toMatch(/para esta vaga: garçom · .*21\/11 · 20:00–01:00/);
+  expect(html).toMatch(/para esta vaga: garçom · .*21\/11\/2099 · 20:00–01:00/);
   expect(html).toContain(`<option value="${GARCOM}" selected="">`);
   expect(html).toContain('value="2099-11-21"');
   expect(html).toContain('value="20:00"');
   expect(html).toContain('value="01:00"');
+});
+
+it("ninguém encontrado: o caminho de volta para a vaga leva a hora dela, para a tela ler só essa vaga", async () => {
+  servidor();
+  api.POST.mockImplementation(async () => ok({ itens: [], proximo_cursor: null }));
+  const lista = await action(argumentos(ENDERECO, { casa: CASA, funcao_id: GARCOM, regiao_id: "", dia: "", inicio: "", fim: "", intencao: "buscar", vaga: VAGA }));
+  expect(await tela(lista)).toMatch(new RegExp(`<a[^>]*href="/painel/vagas/${VAGA}\\?casa=${CASA}&amp;inicio=2099-11-21T23%3A00%3A00Z"[^>]*>Publicar vaga para todos</a>`));
 });
 
 it("busca, mostra só o recado, e a chamada vai pelo vaga_id, sem os campos do trabalho", async () => {
@@ -68,7 +75,7 @@ it("busca, mostra só o recado, e a chamada vai pelo vaga_id, sem os campos do t
   const depois = await action(argumentos(ENDERECO, { ...filtros, intencao: `chamar:${MARIA}`, cartoes: JSON.stringify(lista.cartoes), recado: "Venha de preto" }));
   expect(depois).toMatchObject({ cartoes: [{ situacao: { tipo: "enviada" } }] });
   expect(api.POST).toHaveBeenLastCalledWith("/rpc/chamar_profissional", expect.objectContaining({
-    body: { chave: lista.cartoes[0]?.chave, profissional_id: MARIA, estabelecimento_id: CASA, vaga_id: VAGA, recado: "Venha de preto" },
+    body: { chave: expect.stringMatching(/^[0-9a-f-]{36}$/), profissional_id: MARIA, estabelecimento_id: CASA, vaga_id: VAGA, recado: "Venha de preto" },
   }));
 });
 

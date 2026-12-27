@@ -64,7 +64,7 @@ final class PresencaUITests: XCTestCase {
 
         let aviso = app.descendants(matching: .any)["aviso-avaliacao-libera"]
         XCTAssertTrue(aviso.waitForExistence(timeout: Espera.aparecer), "antes do fim, o aviso de espera ocupa o lugar do cartão")
-        XCTAssertTrue(aviso.label.contains("A avaliação libera às "), aviso.label)
+        XCTAssertTrue(aviso.label.contains("A avaliação libera "), aviso.label)
         XCTAssertFalse(app.descendants(matching: .any)["cartao-avaliacao-turno"].exists)
         XCTAssertFalse(app.buttons["Avaliar turno"].exists)
     }

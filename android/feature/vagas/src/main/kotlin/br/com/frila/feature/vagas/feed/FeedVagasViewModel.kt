@@ -58,8 +58,26 @@ class FeedVagasViewModel(
 
     private val vagasVistas = mutableSetOf<String>()
 
+    /**
+     * Vagas que o servidor acabou de recusar com `vaga_encerrada`, e até quando ficam fora da lista (OiL8roRZ, paridade
+     * com `FeedVagasViewModel.retiradas` do iOS). O agendador fecha a vaga em até um minuto: nesse intervalo
+     * `vagas_abertas` ainda pode trazê-la. Depois do prazo vale o servidor, porque uma posição pode reabrir em urgência.
+     */
+    private val retiradas = mutableMapOf<String, Instant>()
+
     fun registrarVagaVista(id: String) {
         if (vagasVistas.add(id)) registrarEvento(EventoDeTelemetria.VAGA_VISTA, id, null)
+    }
+
+    /** A candidatura voltou `409 vaga_encerrada`: a vaga sai da lista já, sem esperar a próxima leitura. */
+    fun retirarEncerrada(vagaId: String) {
+        retiradas[vagaId] = agora().plus(PRAZO_FORA_DA_LISTA)
+        val status = _estado.value.status
+        if (status == StatusFeed.SUCESSO || status == StatusFeed.VAZIO) aplicarFiltros()
+    }
+
+    private fun limparRetiradasVencidas(instante: Instant = agora()) {
+        retiradas.entries.removeAll { !instante.isBefore(it.value) }
     }
 
     private var vagasCarregadas: List<VagaAbertaDto> = emptyList()
@@ -72,6 +90,7 @@ class FeedVagasViewModel(
         repositorioVagas?.observarInvalidacao {
             validadeDoCache?.cancel()
             vagasCarregadas = emptyList()
+            retiradas.clear()
             _estado.value = EstadoFeed()
         }
         // Bloquear (ou desbloquear) com o feed aberto refaz a lista já carregada, sem nova ida ao servidor. Antes de a lista chegar,
@@ -279,8 +298,13 @@ class FeedVagasViewModel(
      * Vaga já carregada pelo feed, pelo id — usado pela navegação para abrir o detalhe sem
      * refazer a chamada de `/rpc/vagas_abertas` só para reler o mesmo objeto.
      */
-    fun encontrarVagaPorId(id: String): VagaAbertaDto? = vagasCarregadas.firstOrNull {
-        it.id == id && !it.deEstabelecimentoBloqueado() && (!_estado.value.emCache || it.aindaDisponivelEm(agora()))
+    fun encontrarVagaPorId(id: String): VagaAbertaDto? {
+        val instante = agora()
+        limparRetiradasVencidas(instante)
+        return vagasCarregadas.firstOrNull {
+            it.id == id && !it.deEstabelecimentoBloqueado() && it.id !in retiradas &&
+                (!_estado.value.emCache || it.aindaDisponivelEm(instante))
+        }
     }
 
     fun aoAlterarTextoBusca(texto: String) {
@@ -372,10 +396,12 @@ class FeedVagasViewModel(
 
     private fun aplicarFiltros() {
         val filtroAtual = _estado.value
-        if (filtroAtual.emCache) vagasCarregadas = vagasCarregadas.filter { it.aindaDisponivelEm(agora()) }
+        val instante = agora()
+        limparRetiradasVencidas(instante)
+        if (filtroAtual.emCache) vagasCarregadas = vagasCarregadas.filter { it.aindaDisponivelEm(instante) }
         val termoBusca = filtroAtual.textoBusca.trim()
 
-        val visiveis = vagasCarregadas.filterNot { it.deEstabelecimentoBloqueado() }
+        val visiveis = vagasCarregadas.filterNot { it.deEstabelecimentoBloqueado() || it.id in retiradas }
         val filtradas = visiveis
             .filter { vaga ->
                 termoBusca.isBlank() ||
@@ -421,6 +447,10 @@ class FeedVagasViewModel(
         "SEM_REDE" -> "Sem conexão. Verifique sua internet e tente de novo."
         "PERFIL_INCOMPATIVEL" -> TEXTO_PERFIL_INCOMPATIVEL
         else -> "Não foi possível carregar as vagas. Tente de novo em instantes."
+    }
+
+    companion object {
+        val PRAZO_FORA_DA_LISTA: Duration = Duration.ofMinutes(2)
     }
 }
 

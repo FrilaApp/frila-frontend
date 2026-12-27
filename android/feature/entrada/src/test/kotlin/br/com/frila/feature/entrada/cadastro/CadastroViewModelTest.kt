@@ -29,7 +29,6 @@ class CadastroViewModelTest {
 
     private fun preencherCamposObrigatorios(viewModel: CadastroViewModel, nascimento: DataCivil) {
         viewModel.aoMudarNome("Profissional de Teste")
-        viewModel.aoMudarCpf("52998224725") // CPF válido
         viewModel.aoMudarNascimento(nascimento)
         viewModel.aoMudarAceiteDeTermos(true)
     }
@@ -72,7 +71,7 @@ class CadastroViewModelTest {
 
     @Test
     fun `aoMudarCpf com 11 digitos invalidos exibe erro em tempo real`() {
-        val viewModel = CadastroViewModel()
+        val viewModel = CadastroViewModel(loginDocumentoAtivo = true)
 
         viewModel.aoMudarCpf("11111111111") // repetido
 
@@ -82,7 +81,7 @@ class CadastroViewModelTest {
 
     @Test
     fun `aoMudarCpf com cpf valido limpa erro`() {
-        val viewModel = CadastroViewModel()
+        val viewModel = CadastroViewModel(loginDocumentoAtivo = true)
 
         viewModel.aoMudarCpf("52998224725")
 
@@ -161,6 +160,29 @@ class CadastroViewModelTest {
             """{"perfil":"profissional","nome":"Profissional de Teste","nascimento":"2000-06-15","termos_versao":"2026-11-16"}""",
             envios.corpos.single(),
         )
+    }
+
+    @Test
+    fun `com a entrada por documento desligada, casa e profissional concluem sem CPF, e nada de CPF fica na tela nem vai no envio`() = runBlocking {
+        for (perfil in PerfilDaConta.entries) {
+            val envios = Envios()
+            val viewModel = viewModelComServidor(envios)
+            viewModel.aoEscolherPerfil(perfil)
+            assertFalse(viewModel.estado.value.exigeCpf, perfil.chave)
+            // Mesmo que um CPF inválido chegasse por outro caminho, ele não vira aviso nem trava o botão.
+            viewModel.aoMudarCpf("11111111111")
+            assertNull(viewModel.estado.value.erro, perfil.chave)
+            assertTrue(viewModel.estado.value.cpfValido, perfil.chave)
+            preencherCamposObrigatorios(viewModel, nascimento = DataCivil.de(2000, 6, 15))
+
+            viewModel.concluirCadastro()!!.join()
+
+            assertTrue(viewModel.estado.value.concluido, perfil.chave)
+            assertEquals(
+                """{"perfil":"${perfil.chave}","nome":"Profissional de Teste","nascimento":"2000-06-15","termos_versao":"2026-11-16"}""",
+                envios.corpos.single(),
+            )
+        }
     }
 
     @Test
@@ -331,7 +353,6 @@ class CadastroViewModelTest {
     @Test
     fun `concluirCadastro exige nome preenchido`() {
         val viewModel = CadastroViewModel()
-        viewModel.aoMudarCpf("52998224725")
         viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
         viewModel.aoMudarAceiteDeTermos(true)
 
@@ -343,7 +364,7 @@ class CadastroViewModelTest {
 
     @Test
     fun `concluirCadastro exige CPF valido`() {
-        val viewModel = CadastroViewModel()
+        val viewModel = CadastroViewModel(loginDocumentoAtivo = true)
         viewModel.aoMudarNome("Profissional de Teste")
         viewModel.aoMudarCpf("12345678900") // dígitos verificadores errados
         viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
@@ -359,7 +380,6 @@ class CadastroViewModelTest {
     fun `concluirCadastro exige aceite dos termos`() {
         val viewModel = CadastroViewModel()
         viewModel.aoMudarNome("Profissional de Teste")
-        viewModel.aoMudarCpf("52998224725")
         viewModel.aoMudarNascimento(DataCivil.de(2000, 1, 1))
 
         viewModel.concluirCadastro()
@@ -372,7 +392,6 @@ class CadastroViewModelTest {
     fun `concluirCadastro sem data de nascimento pede a data, nunca passa direto`() {
         val viewModel = CadastroViewModel()
         viewModel.aoMudarNome("Profissional de Teste")
-        viewModel.aoMudarCpf("52998224725")
         viewModel.aoMudarAceiteDeTermos(true)
 
         viewModel.concluirCadastro()

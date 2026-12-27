@@ -53,7 +53,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+// Robolectric rodando contra SDK 36 exige JDK 21; o projeto e a CI seguem em JDK 17 (paridade com os demais testes do :app).
+@Config(sdk = [35], application = Application::class)
 class RoteamentoOAuthSocialIntentTest {
 
     private val escoposDeTrabalho = mutableListOf<CoroutineScope>()

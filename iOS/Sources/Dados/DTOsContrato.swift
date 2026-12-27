@@ -2450,6 +2450,8 @@ enum ContratoAPI {
         /// 0.2.88. Só vale `true` com `chamada_direta` também `true` (o domínio confere).
         let buscaProfissionais: Bool?
         let documentoProfissionalObrigatorio: Bool?
+        /// 0.2.142. Só vem quando está ligado.
+        let valorSugerido: Bool?
 
         enum CodingKeys: String, CodingKey {
             case fotoDePerfil = "foto_de_perfil"
@@ -2458,6 +2460,7 @@ enum ContratoAPI {
             case checkinPorCodigo = "checkin_por_codigo"
             case buscaProfissionais = "busca_profissionais"
             case documentoProfissionalObrigatorio = "documento_profissional_obrigatorio"
+            case valorSugerido = "valor_sugerido"
         }
 
         func dominio() -> RecursosDoApp {
@@ -2467,8 +2470,38 @@ enum ContratoAPI {
                 perfilRico: perfilRico ?? false,
                 checkinPorCodigo: checkinPorCodigo ?? false,
                 buscaProfissionais: buscaProfissionais ?? false,
-                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio ?? false
+                documentoProfissionalObrigatorio: documentoProfissionalObrigatorio ?? false,
+                valorSugerido: valorSugerido ?? false
             )
+        }
+    }
+
+    /// 0.2.142. Uma linha da tabela da convenção; a que vier incompleta sai da lista.
+    struct ValorParaCompararDTO: Decodable {
+        let funcaoID: UUID
+        let titulo: String
+        let valorNoEstabelecimentoCentavos: Int
+        let valorForaCentavos: Int
+        let horasLimite: Int
+        let fonteURL: URL
+        let validoAte: String
+
+        enum CodingKeys: String, CodingKey {
+            case funcaoID = "funcao_id"
+            case titulo
+            case valorNoEstabelecimentoCentavos = "valor_no_estabelecimento_centavos"
+            case valorForaCentavos = "valor_fora_centavos"
+            case horasLimite = "horas_limite"
+            case fonteURL = "fonte_url"
+            case validoAte = "valido_ate"
+        }
+
+        func dominio() throws -> ValorParaComparar {
+            guard let valor = ValorParaComparar(
+                funcaoID: funcaoID, titulo: titulo, noEstabelecimentoCentavos: valorNoEstabelecimentoCentavos,
+                foraCentavos: valorForaCentavos, horasLimite: horasLimite, fonte: fonteURL, validoAte: validoAte
+            ) else { throw ErroDaApi(codigo: .respostaInvalida) }
+            return valor
         }
     }
 

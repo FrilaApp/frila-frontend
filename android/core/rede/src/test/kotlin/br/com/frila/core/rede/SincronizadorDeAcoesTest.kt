@@ -192,6 +192,16 @@ class SincronizadorDeAcoesTest {
         assertTrue(fila.pendentes().isEmpty())
     }
 
+    @Test fun `cancelamento recusado por presenca confirmada guarda o motivo, e a outra recusa nao`() = runTest {
+        listOf("presenca_confirmada" to true, null to false).forEach { (detalhes, esperado) ->
+            fila.limpar()
+            fila.enfileirar(acao(TipoAcaoPendente.CANCELAMENTO_POSICAO))
+            falha = { ErroDaApi(CodigoErroAPI.POSICAO_NAO_CANCELAVEL, "posicao_nao_cancelavel", detalhes, "Erro sintético") }
+            comConferencia { false }.sincronizar()
+            assertEquals(esperado, fila.recusadas().single().presencaConfirmada, "$detalhes")
+        }
+    }
+
     @Test fun `checkout recusado por antes do inicio guarda o motivo, e o outro fora_da_janela nao`() = runTest {
         listOf("antes_do_inicio" to true, "depois_do_fim" to false, null to false).forEach { (detalhes, esperado) ->
             fila.limpar()

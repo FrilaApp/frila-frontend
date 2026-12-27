@@ -46,16 +46,27 @@ self.addEventListener("fetch", (evento) => {
 
 // Push (fase 4, item 6.1). Decisão do O2 (17/11): na web v1, toda notificação mostra SÓ o texto neutro guardado na
 // instalação. O título e o corpo que chegam no push nunca são lidos: o conteúdo aparece ao abrir o Frila, com a sessão
-// (RN15). Do push, só o tipo e os ids escolhem a página que o toque abre, e essa página exige sessão.
+// (RN15). Do push, só o tipo e os ids escolhem a página que o toque abre. Quem escolhe é /app/aviso, que exige sessão: o
+// push não diz se quem recebe é casa ou profissional, e aqui não há como saber.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LEMBRETES_DO_TURNO = ["lembrete_24h", "lembrete_3h", "confirmacao", "fim_sem_checkout"];
+const TIPO = /^[a-z0-9_]{1,40}$/;
+const IDS_DO_AVISO = ["vaga_id", "turno_id", "posicao_id", "chamada_id"];
 
 function destinoDoAviso(dados) {
-  const id = (chave) => (typeof dados[chave] === "string" && UUID.test(dados[chave]) ? dados[chave] : null);
-  if (id("chamada_id")) return `/app/chamadas/${id("chamada_id")}`;
-  if (dados.tipo === "vaga" && id("vaga_id")) return `/app/vagas/${id("vaga_id")}`;
-  if (LEMBRETES_DO_TURNO.includes(dados.tipo) && id("turno_id")) return `/app/turnos/${id("turno_id")}`;
-  return "/app/";
+  if (typeof dados.tipo !== "string" || !TIPO.test(dados.tipo)) return "/app/";
+  const ids = IDS_DO_AVISO.filter((chave) => typeof dados[chave] === "string" && UUID.test(dados[chave])).map((chave) => `&${chave}=${dados[chave]}`);
+  return `/app/aviso?tipo=${dados.tipo}${ids.join("")}`;
+}
+
+/**
+ * A marca que junta avisos: um novo com a mesma marca esconde o anterior. Só os de vaga nova se juntam pelo tipo. Os outros
+ * são um por item; sem saber o item, cada chegada tem a sua, porque esconder um é pior que mostrar dois.
+ */
+function assuntoDoAviso(dados) {
+  const tipo = typeof dados.tipo === "string" && TIPO.test(dados.tipo) ? dados.tipo : null;
+  if (tipo === "vaga" || tipo === "vagas_agrupadas") return tipo;
+  const item = [dados.turno_id, dados.chamada_id, dados.posicao_id].find((id) => typeof id === "string" && UUID.test(id));
+  return tipo && item ? `${tipo}:${item}` : crypto.randomUUID();
 }
 
 async function textoNeutro() {
@@ -85,6 +96,9 @@ self.addEventListener("push", (evento) => {
         icon: "/app/icone-192.png",
         lang: "pt-BR",
         data: { destino: destinoDoAviso(dados) },
+        // `renotify`: juntar não é calar; a chegada continua avisando.
+        tag: assuntoDoAviso(dados),
+        renotify: true,
       });
     })(),
   );

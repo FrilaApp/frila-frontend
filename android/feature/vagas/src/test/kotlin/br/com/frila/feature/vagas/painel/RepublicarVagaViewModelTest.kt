@@ -192,4 +192,63 @@ class RepublicarVagaViewModelTest {
         assertEquals(1, pedidos.size)
         assertEquals("nova", vm.estado.value.vagaPublicadaId)
     }
+
+    @Test
+    fun `aceita republicar no dia 60 mesmo terminando no dia 61 e recusa no dia 61`() {
+        // agora = 2026-11-10 12:00:30 em Brasília -> dia 60 = 2027-01-09, dia 61 = 2027-01-10.
+        val vmOk = viewModel(duracao = Duration.ofHours(6))
+        val inicioDia60 = Instant.parse("2027-01-10T01:00:00Z") // 2027-01-09 22:00 em Brasília (termina 04:00 do dia 61)
+        vmOk.mudarInicio(inicioDia60)
+        vmOk.republicar()
+        assertEquals(1, pedidos.size)
+        assertEquals("nova", vmOk.estado.value.vagaPublicadaId)
+
+        val vmRecusa = viewModel(duracao = Duration.ofHours(6))
+        val inicioDia61 = Instant.parse("2027-01-10T03:00:00Z") // 2027-01-10 00:00 em Brasília
+        vmRecusa.mudarInicio(inicioDia61)
+        assertNull(vmRecusa.republicar())
+        assertEquals(1, pedidos.size)
+        assertEquals("Escolha uma data em até 60 dias.", vmRecusa.estado.value.erroInicio)
+    }
+
+    @Test
+    fun `422 de local ou responsavel_local diz que ficou sem endereco ou quem recebe e nao fala de horario`() {
+        for (codigo in listOf(CodigoErroAPI.CAMPO_OBRIGATORIO, CodigoErroAPI.CAMPO_INVALIDO)) {
+            for (campo in listOf("local", "responsavel_local")) {
+                pedidos.clear()
+                val vm = viewModel(republicar = { throw erro(codigo, campo) })
+
+                vm.republicar()
+                val estado = vm.estado.value
+
+                assertEquals(
+                    "Esta vaga ficou sem o endereço ou sem o nome de quem recebe. Publique uma vaga nova.",
+                    estado.mensagemErro,
+                    "$codigo:$campo",
+                )
+                assertNull(estado.erroInicio, "$codigo:$campo")
+                assertNull(estado.erroFim, "$codigo:$campo")
+                assertFalse(estado.camposBloqueados, "$codigo:$campo")
+            }
+        }
+    }
+
+    @Test
+    fun `422 de inicio_em ou fim_em mantem texto de horario e campo desconhecido cai no erro generico`() {
+        for (campo in listOf("inicio_em", "fim_em")) {
+            val vm = viewModel(republicar = { throw erro(CodigoErroAPI.CAMPO_INVALIDO, campo) })
+            vm.republicar()
+            assertEquals(TextosRepublicarVaga.HORARIO_INVALIDO, vm.estado.value.mensagemErro, campo)
+        }
+
+        for (codigo in listOf(CodigoErroAPI.CAMPO_OBRIGATORIO, CodigoErroAPI.CAMPO_INVALIDO)) {
+            for (campo in listOf("traje", "desconhecido", null)) {
+                val vm = viewModel(republicar = { throw erro(codigo, campo) })
+                vm.republicar()
+                assertEquals(TextosRepublicarVaga.ERRO_GENERICO, vm.estado.value.mensagemErro, "$codigo:$campo")
+                assertNull(vm.estado.value.erroInicio, "$codigo:$campo")
+                assertNull(vm.estado.value.erroFim, "$codigo:$campo")
+            }
+        }
+    }
 }

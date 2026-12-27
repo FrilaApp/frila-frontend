@@ -94,6 +94,25 @@ struct SincronizadorRecusasTests {
         }
     }
 
+    @Test("A recusa de um texto feito sem rede não deixa o texto guardado: saem a ação e o que foi escrito")
+    func recusaNaoGuardaOTexto() async throws {
+        let api = ApiCancelamentoRecusado(codigo: .campoInvalido)
+        let conta = try await api.minhaConta()
+        let fila = ArmazenamentoSwiftData(modelContainer: try PersistenciaFrila.criarContainer(emMemoria: true))
+        let marca = "Texto sintético que o servidor recusa"
+        let acao = AcaoPendente(tipo: .cancelamentoVaga, contaID: conta.id,
+            instanteDoToque: .now, chave: UUID(), alvoID: UUID(), motivo: marca)
+        try await fila.enfileirar(acao)
+        await SincronizadorAcoes(fila: fila, api: api).sincronizar()
+
+        #expect(try await fila.pendentes().isEmpty)
+        let recusa = try #require(try await fila.recusadas().first)
+        let guardado = try #require(String(data: try JSONEncoder().encode(recusa), encoding: .utf8))
+        #expect(!guardado.contains(marca), "o aviso guarda só identificadores e o código")
+        try await fila.reconhecerRecusa(id: recusa.id)
+        #expect(try await fila.pendentes().isEmpty)
+    }
+
     @Test("200 no reenvio de cancelamento perdido conclui sem recusa",
           arguments: [TipoAcaoPendente.cancelamentoPosicao, .cancelamentoVaga])
     func cancelamentoAceito(tipo: TipoAcaoPendente) async throws {

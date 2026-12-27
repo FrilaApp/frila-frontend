@@ -30,6 +30,7 @@ import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.designsystem.tema.FrilaTema
 import br.com.frila.core.designsystem.tema.FrilaTipo
 import br.com.frila.core.dominio.modelo.Dinheiro
+import br.com.frila.core.dominio.regra.enderecoNaTela
 import br.com.frila.core.dominio.regra.instanteDoServidor
 import br.com.frila.core.rede.VagaAbertaDto
 import br.com.frila.feature.vagas.R
@@ -137,7 +138,7 @@ fun TelaVagaPerdida(
                         valor = periodoTexto,
                         qualificador = "($textoDuracao de turno)",
                     )
-                    FrilaLinhaDeDado(icone = Icons.Default.Place, valor = vaga.local)
+                    FrilaLinhaDeDado(icone = Icons.Default.Place, valor = enderecoNaTela(vaga.local))
                     Text(
                         text = stringResource(R.string.vaga_perdida_valor_por_pessoa, Dinheiro(vaga.valorCentavos).formatado()),
                         style = FrilaTipo.valorEmDestaque,

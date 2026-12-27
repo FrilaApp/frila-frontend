@@ -108,6 +108,7 @@ fun ConteudoRepublicarVaga(
                     textoDeConfirmar = TextosRepublicarVaga.OK,
                     textoDeCancelar = TextosRepublicarVaga.CANCELAR,
                     aoMudar = aoMudarInicio,
+                    agoraParaLimiteDeDias = estado.agora,
                 )
                 SeletorDeInstante(
                     titulo = TextosRepublicarVaga.TERMINO,

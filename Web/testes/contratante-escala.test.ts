@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PublicarEscala, { action, loader } from "../app/rotas/contratante/publicar-escala";
 import { ITEM_VAZIO } from "../app/servidor/contratante/escala";
@@ -9,7 +9,7 @@ import { textos } from "../app/textos/pt-BR";
 import { argumentos, CASA, CHAVE, GARCOM, ok, recusa, redirecionamento } from "./contratante-apoio";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api }));
+vi.mock("../app/servidor/deste-ambiente", () => ({ apiDoUsuario: () => api, valorParaCompararLigado: () => false }));
 
 const te = textos.contratanteEscala.erros;
 const tv = textos.contratante.publicar.erros;
@@ -87,7 +87,7 @@ describe("escala em lote: action", () => {
           traje: "Preto", observacoes: null, alerta_antecedencia_min: 180,
         },
       ],
-      chave: CHAVE,
+      chave: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
   });
 
@@ -147,7 +147,11 @@ describe("escala em lote: action", () => {
     expect((await com(recusa(422, "campo_invalido", "vagas[1].responsavel_local"))).itens[1]).toEqual({ responsavel_local: tv.responsavelRecusado });
     expect((await com(recusa(422, "horario_invalido", "vagas[0]"))).itens[0]).toEqual({ dia: tv.horarioInvalido });
     expect((await com(recusa(422, "selecao_sem_antecedencia", "vagas[1]"))).itens[1]).toEqual({ modo: tv.selecaoSemAntecedencia });
-    expect((await com(recusa(422, "campo_invalido", "evento.nome"))).evento).toEqual({ nome: te.nome });
+    expect((await com(recusa(422, "campo_invalido", "evento.nome"))).evento).toEqual({ nome: te.nomeRecusado });
+    servidor(casaOk, recusa(422, "campo_invalido", "evento.nome"));
+    const curto = await action(argumentos("/painel/escala", { ...formulario, nome: "Oi" }));
+    if (curto.publicada !== undefined) throw new Error("não devia publicar");
+    expect(curto.erros.evento).toEqual({ nome: te.nome });
     expect((await com(recusa(422, "campo_invalido", "evento.local"))).geral).toBe(tv.cadastroDaCasa);
     expect((await com(recusa(422, "campo_invalido", "vagas"))).geral).toBe(te.quantidade);
     expect((await com(recusa(422, "campo_invalido", "posicoes"))).geral).toBe(te.somaDePosicoes);
@@ -215,5 +219,61 @@ describe("escala em lote: aviso não bloqueante da faixa (B-124)", () => {
     const htmlSemAviso = renderizar(["50", "2000", "", "0"]);
     expect(htmlSemAviso).not.toContain("Valor muito baixo.");
     expect(htmlSemAviso).not.toContain("Valor muito alto, confira.");
+  });
+});
+
+describe("publicar escala: limite de 60 dias em cada data (America/Sao_Paulo)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("aceita evento e vagas no dia 60 (mesmo virando a madrugada para o dia 61)", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-26T01:30:00.000Z")); // 2026-12-25 22:30 em Brasília -> dia 60 = 2027-02-23
+    servidor(casaOk);
+    const retorno = await action(
+      argumentos("/painel/escala", {
+        ...formulario,
+        data: "2027-02-23",
+        ...item(0, { ...garcom, dia: "2027-02-23", inicio: "22:00", fim: "04:00" }),
+        ...item(1, { ...bartender, dia: "2027-02-23", inicio: "18:00", fim: "23:00" }),
+      }),
+    );
+    expect(retorno).toEqual({ publicada: 2, casaId: CASA });
+    expect(api.POST).toHaveBeenCalledTimes(1);
+  });
+
+  it("recusa dia 61 na data do evento e em qualquer item da escala sem chamar o servidor", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-26T01:30:00.000Z")); // 2026-12-25 22:30 em Brasília -> dia 61 = 2027-02-24
+    servidor(casaOk);
+
+    const eventoDia61 = await action(
+      argumentos("/painel/escala", {
+        ...formulario,
+        data: "2027-02-24",
+        ...item(0, { ...garcom, dia: "2027-02-23" }),
+        ...item(1, { ...bartender, dia: "2027-02-23" }),
+      }),
+    );
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(eventoDia61.publicada === undefined && eventoDia61.erros.evento).toEqual({
+      data: "Escolha uma data em até 60 dias.",
+    });
+
+    const itemDia61 = await action(
+      argumentos("/painel/escala", {
+        ...formulario,
+        data: "2027-02-23",
+        ...item(0, { ...garcom, dia: "2027-02-23" }),
+        ...item(1, { ...bartender, dia: "2027-02-24" }),
+      }),
+    );
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(itemDia61.publicada === undefined && itemDia61.erros.evento).toEqual({});
+    expect(itemDia61.publicada === undefined && itemDia61.erros.itens[0]).toEqual({});
+    expect(itemDia61.publicada === undefined && itemDia61.erros.itens[1]).toEqual({
+      dia: "Escolha uma data em até 60 dias.",
+    });
   });
 });
