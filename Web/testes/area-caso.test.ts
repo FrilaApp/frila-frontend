@@ -123,6 +123,24 @@ describe("o que o Worker pede", () => {
     await expect(agir({ intencao: "assumir", versao: "7" })).resolves.toEqual({ erro: "assumir_sem_resposta" });
   });
 
+  it.each(["precisa_codigo", "termo_pendente"])("assumir e passar sem resposta e a releitura diz %s: a dúvida vem antes, em tela sem o caso", async (recusa) => {
+    respostas["caso/assumir"] = respostas["caso/passar"] = falha;
+    const envios = [
+      ["assumir", { versao: "7" }],
+      ["passar", { versao: "8", por_que: "sem_tempo" }],
+      ["passar", { versao: "8", por_que: "conheco" }],
+    ] as const;
+    for (const [intencao, campos] of envios) {
+      // Assumir lê o caso antes de mandar, para a aba velha.
+      respostas.caso = intencao === "assumir" ? [de("caso", "livre"), de("caso", recusa)] : de("caso", recusa);
+      const volta = (await agir({ intencao, ...campos }).catch((erro: unknown) => erro)) as Response;
+      expect(volta.status, intencao).toBe(302);
+      expect(volta.headers.get("Location")).toBe(`/equipe?aviso=${intencao}-em-duvida`);
+      expect(volta.headers.get("X-Remix-Reload-Document")).toBe("true");
+      expect(volta.headers.get("Set-Cookie")).toBeNull();
+    }
+  });
+
   it("passar exige o motivo, e o outro motivo exige a frase; nada sai antes disso", async () => {
     await expect(agir({ intencao: "passar", versao: "8" })).resolves.toEqual({ erro: "escolha" });
     await expect(agir({ intencao: "passar", versao: "8", por_que: "outro", texto: "  " })).resolves.toEqual({ erro: "conte" });
@@ -342,6 +360,7 @@ async function abrirCaso(inicial: DadosDaArea) {
     /** O formulário do botão está marcado como só um botão? É o que a faixa de sem internet lê. */
     semCampos: (rotulo: string) => lugar.todos("FORM").find((no) => no.todos("BUTTON").some((filho) => filho.textContent === rotulo))?.getAttribute("data-sem-campos") != null,
     /** O toque num link da tela: se o navegador foi impedido de seguir, e por onde a página foi trocada. */
+    destino: (rotulo: string) => lugar.todos("A").find((link) => link.textContent === rotulo)?.getAttribute("href"),
     tocarNoLink: async (rotulo: string) => {
       const no = lugar.todos("A").find((link) => link.textContent === rotulo);
       const trocou = vi.fn();
@@ -465,7 +484,7 @@ describe("antes de assumir", () => {
     const tela = await abrirCaso(dadosDo("livre"));
     await tela.enviar("assumir", volta);
     expect(tela.texto()).toContain(t.assumirDuvida.titulo);
-    expect(tela.texto()).toContain(t.verAFila);
+    expect(tela.destino(t.verAFila)).toBe("/equipe?aviso=assumir-em-duvida");
     expect(tela.texto()).not.toContain(textosDaArea.caiu.corpo);
     expect(tela.botoes()).not.toContain(t.assumir);
   });
@@ -650,7 +669,8 @@ describe("4: quem diz que conhece uma das pessoas deixa de ver o relato e os nom
     await tela.tocar(t.passar);
     semNada(tela.texto());
     expect(tela.texto()).toContain(t.passarDuvida.titulo);
-    expect(tela.links()).toContain(t.verAFila);
+    // Na fila limpa, o "voltou para a fila" de outra aba viraria a resposta deste envio.
+    expect(tela.destino(t.verAFila)).toBe("/equipe?aviso=passar-em-duvida");
   });
 
   it("com o pedido no ar, e com o caso ainda devolvido como da pessoa", async () => {
@@ -1089,6 +1109,13 @@ describe("ocultar: a tela", () => {
     expect(tela.texto()).toContain(a.faltaEncerrar);
   });
 
+  it("sem e-mail, a conferência mostra a regra e o que foi escrito, que serão gravados", async () => {
+    const tela = await abrirCaso(vaga());
+    await tela.enviar("conferir_ocultar", await conferir());
+    expect(tela.texto()).not.toContain(a.emailParaACasa);
+    for (const gravado of [a.regraEscolhida, textosDaArea.regras.discriminacao, a.voceViu, FRASE]) expect(tela.texto()).toContain(gravado);
+  });
+
   it("com envio automático, o e-mail inteiro aparece antes de confirmar", async () => {
     respostas["caso/ocultar/conferir"] = de2("caso/ocultar/conferir", "texto");
     const tela = await abrirCaso(vaga());
@@ -1291,6 +1318,16 @@ describe("reexibir e separar: a tela", () => {
     await tela.enviar("reexibir", await reexibir("reexibir"), dadosDo("comigo_de_vaga"));
     expect(tela.texto()).toContain("A vaga voltou para a lista às 12:05");
     expect(tela.texto()).toContain(a.emailDepois.a_mao);
+  });
+
+  it("as conferências de reexibir e separar mostram o que foi escrito, que será gravado", async () => {
+    const tela = await abrirCaso(comOculta());
+    await tela.enviar("conferir_reexibir", await reexibir("conferir_reexibir"));
+    expect(tela.texto()).toContain(a.seuMotivo);
+    expect(tela.texto()).toContain(DE_VOLTA.por_que);
+    await tela.enviar("conferir_separar", await separar("conferir_separar"));
+    expect(tela.texto()).toContain(a.voceViu);
+    expect(tela.texto()).toContain(VI.o_que_viu);
   });
 
   it("a conexão cai ao reexibir: dúvida e o caminho para conferir, sem botão para repetir na prévia", async () => {
@@ -1550,7 +1587,7 @@ describe("decidir e encerrar: a tela", () => {
     expect(await tela.tocarNoLink(t.voltar)).toEqual({ impedido: true, trocouPor: ["/equipe?aviso=encerrar-em-duvida"] });
   });
 
-  it.each(["ocultar", "reexibir", "separar", "encerrar"] as const)("na dúvida do servidor sobre %s, o caminho é a fila", async (acao) => {
+  it.each(["assumir", "passar", "ocultar", "reexibir", "separar", "encerrar"] as const)("na dúvida do servidor sobre %s, o caminho é a fila", async (acao) => {
     const tela = await abrirCaso({ titulo: textosDaArea.tituloDaAba, tela: `${acao}_em_duvida` });
     expect(tela.links()).toEqual([t.voltar]);
     expect((await tela.tocarNoLink(t.voltar)).trocouPor).toEqual(["/equipe"]);

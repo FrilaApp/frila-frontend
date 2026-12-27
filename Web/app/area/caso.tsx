@@ -10,6 +10,7 @@ import type { AcaoNaTela, Campos } from "../servidor/area/acoes";
 import type { CasoNaTela } from "../servidor/area/caso";
 import type { RetornoDaArea } from "../servidor/area/rota";
 import { CamposEscondidos, TelaDaAcao } from "./acoes";
+import { type AcaoComDuvida, filaEmDuvida } from "./duvida";
 import { Icone } from "./icones";
 import { botao, botaoSecundario, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea } from "./textos";
@@ -34,8 +35,9 @@ function Voltar() {
   );
 }
 
-const naFila = (
-  <Link to="/equipe" className={link}>
+/** "Ver a fila" depois de uma dúvida vai pelo endereço dela: na fila limpa, o sucesso de outra aba viraria a resposta. */
+const naFila = (acao: AcaoComDuvida) => (
+  <Link to={filaEmDuvida(acao)} reloadDocument className={link}>
     {t.verAFila}
   </Link>
 );
@@ -383,8 +385,8 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
   const erro = envio.caiu ? undefined : envio.resposta?.erro;
   // O caso está com a pessoa, mas não por este envio: a dúvida é só sobre ele.
   if (erro === "assumir_sem_resposta" && caso?.situacao === "comigo") return t.envioDuvida;
-  if (caiuEm === "assumir" || erro === "assumir_sem_resposta") return { ...t.assumirDuvida, saida: naFila };
-  if (caiuEm === "passar" || erro === "passar_sem_resposta") return { ...t.passarDuvida, saida: naFila };
+  if (caiuEm === "assumir" || erro === "assumir_sem_resposta") return { ...t.assumirDuvida, saida: naFila("assumir") };
+  if (caiuEm === "passar" || erro === "passar_sem_resposta") return { ...t.passarDuvida, saida: naFila("passar") };
   if (erro === "ja_assumido") {
     const nome = caso?.situacao === "antes" && caso.assumidoPor ? caso.assumidoPor : t.outraPessoa;
     return { titulo: preencher(t.antesDeVoce, { nome }), corpo: t.nadaAberto };
@@ -406,7 +408,7 @@ export function aviso(caso: CasoNaTela | null, envio: EnvioDoCaso): { titulo: st
 /** O que o envio deixou dito quando não há caso para mostrar junto. */
 export function avisoSemOCaso(envio: EnvioDoCaso): { titulo: string; corpo: string; saida?: ReactNode } | null {
   // Quem disse que conhece fica só com a dúvida do passar: nenhuma outra frase fala de um caso que a tela não mostra.
-  if (envio.resposta?.conheco) return { ...t.passarDuvida, saida: naFila };
+  if (envio.resposta?.conheco) return { ...t.passarDuvida, saida: naFila("passar") };
   const erro = envio.caiu ? undefined : envio.resposta?.erro;
   // Estas falam do que "a tela já mostra": sem o caso, não valem.
   if (erro === "caso_mudou") return null;
@@ -520,7 +522,7 @@ export function TelaDoCaso({ caso, envio }: { caso: CasoNaTela | null; envio: En
         ) : (
           <ErroGeral titulo={caixa.titulo} focar={envio.resposta}>
             <p>{caixa.corpo}</p>
-            {naFila}
+            {naFila("passar")}
           </ErroGeral>
         )}
       </>

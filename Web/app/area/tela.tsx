@@ -18,7 +18,7 @@ import { Icone } from "./icones";
 import { botao, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea as t } from "./textos";
 
-const DUVIDAS: Record<AcaoComDuvida, { titulo: string; corpo: string }> = { ocultar: t.acoes.ocultarDuvida, reexibir: t.acoes.reexibirDuvida, separar: t.acoes.separarDuvida, encerrar: t.acoes.encerrarDuvida };
+const DUVIDAS: Record<AcaoComDuvida, { titulo: string; corpo: string }> = { assumir: t.caso.assumirDuvida, passar: t.caso.passarDuvida, ocultar: t.acoes.ocultarDuvida, reexibir: t.acoes.reexibirDuvida, separar: t.acoes.separarDuvida, encerrar: t.acoes.encerrarDuvida };
 
 const AVISAR_APOS_MS = 25 * 60_000;
 const FECHAR_APOS_MS = 30 * 60_000;
