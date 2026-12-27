@@ -6,7 +6,7 @@
 import { lazy, Suspense } from "react";
 import { data, redirectDocument, replace, type ShouldRevalidateFunctionArgs } from "react-router";
 
-import { apagarCookieDePassado, cookieDePassado, cookieDeSeparacaoEmDuvida, cookieDeSeparado, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
+import { apagarCookieDePassado, cookieDePassado, cookieDeSeparado, ehSeparacaoEmDuvida, FILA_COM_SEPARACAO_EM_DUVIDA, lerAvisoDaFila } from "../servidor/area/aviso-de-passado";
 import { agirNaArea, carregarArea, type DadosDaArea, type RetornoDaArea } from "../servidor/area/rota";
 import type { Route } from "./+types/outras";
 
@@ -29,12 +29,10 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   const area = await carregarArea(context, params["*"] ?? "");
   if (!area) throw data(null, { status: 404 });
   // O aviso do que aconteceu com o caso que saiu vale uma leitura.
+  // A dúvida do separar vence o cookie, que se apaga. Não leva nem a fila: só o título da aba.
+  if (area.tela === "fila" && ehSeparacaoEmDuvida(request)) return data({ titulo: area.titulo, tela: "separar_em_duvida" as const }, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
   const avisoDaFila = area.tela === "fila" ? lerAvisoDaFila(request) : null;
-  if (avisoDaFila) {
-    // A dúvida do separar não leva nem a fila: só o título da aba.
-    const dados = "tela" in avisoDaFila ? { titulo: area.titulo, ...avisoDaFila } : { ...area, ...avisoDaFila };
-    return data(dados, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
-  }
+  if (avisoDaFila) return data({ ...area, ...avisoDaFila }, { headers: { "Set-Cookie": apagarCookieDePassado(request) } });
   return area;
 }
 
@@ -45,7 +43,7 @@ export async function action({ context, params, request }: Route.ActionArgs) {
   if (feito === "passado") throw replace("/equipe", { headers: { "Set-Cookie": cookieDePassado(request) } });
   // Depois de separar, documento novo: a página que abriu o caso leva o relato nos dados dela. O formulário pede a troca
   // no histórico.
-  if (feito === "separar_em_duvida") throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeSeparacaoEmDuvida(request) } });
+  if (feito === "separar_em_duvida") throw redirectDocument(FILA_COM_SEPARACAO_EM_DUVIDA);
   if ("separado" in feito) throw redirectDocument("/equipe", { headers: { "Set-Cookie": cookieDeSeparado(feito.separado, request) } });
   return feito;
 }

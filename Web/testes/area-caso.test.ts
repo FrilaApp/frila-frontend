@@ -340,6 +340,16 @@ async function abrirCaso(inicial: DadosDaArea) {
     },
     /** O formulário do botão está marcado como só um botão? É o que a faixa de sem internet lê. */
     semCampos: (rotulo: string) => lugar.todos("FORM").find((no) => no.todos("BUTTON").some((filho) => filho.textContent === rotulo))?.getAttribute("data-sem-campos") != null,
+    /** O toque num link da tela: se o navegador foi impedido de seguir, e por onde a página foi trocada. */
+    tocarNoLink: async (rotulo: string) => {
+      const no = lugar.todos("A").find((link) => link.textContent === rotulo);
+      const trocou = vi.fn();
+      (janela.location as unknown as { replace: (endereco: string) => void }).replace = trocou;
+      let impedido = false;
+      const href = no?.getAttribute("href") ?? "";
+      await act(async () => propsDo<{ onClick?: (evento: unknown) => void }>(no).onClick?.({ button: 0, preventDefault: () => (impedido = true), currentTarget: { href } }));
+      return { impedido, trocouPor: trocou.mock.calls.map(([destino]) => destino as string) };
+    },
     /** Escreve num campo não controlado, como a pessoa: o valor fica no elemento. */
     escrever: async (nome: string, valor: string) => {
       const campo = [...lugar.todos("TEXTAREA"), ...lugar.todos("INPUT")].find((no) => no.getAttribute("name") === nome || (no as No & { name?: string }).name === nome);
@@ -1204,8 +1214,9 @@ describe("reexibir e separar: o que o Worker pede", () => {
     respostas["caso/separar"] = falha;
     const volta = (await separar("separar", { palavra: "SEPARAR" }).catch((erro: unknown) => erro)) as Response;
     expect(volta.status).toBe(302);
-    expect(volta.headers.get("Location")).toBe("/equipe");
-    expect(volta.headers.get("Set-Cookie")).toContain("__Host-frila-passado=4;");
+    // A dúvida vai no endereço, sem nada do caso: o cookie é do sucesso, e o de outra aba não vira certeza deste envio.
+    expect(volta.headers.get("Location")).toBe("/equipe?aviso=separar-em-duvida");
+    expect(volta.headers.get("Set-Cookie")).toBeNull();
     expect(volta.headers.get("X-Remix-Reload-Document")).toBe("true");
     expect(operacoes()).toEqual(["caso/separar"]);
   });
@@ -1292,6 +1303,8 @@ describe("reexibir e separar: a tela", () => {
     expect(tela.texto()).toContain(a.separarDuvida.corpo);
     for (const doCaso of [turno().corpo.relato as string, turno().corpo.protocolo_curto as string, textosDaArea.fila.motivos.assedio, MARCA]) expect(tela.texto()).not.toContain(doCaso);
     expect(tela.links()).toEqual([t.voltar]);
+    // O "voltar" do navegador não pode cair no caso: a fila troca a entrada do histórico, em um documento novo.
+    expect(await tela.tocarNoLink(t.voltar)).toEqual({ impedido: true, trocouPor: ["/equipe"] });
     expect(tela.botoes()).toEqual([textosDaArea.sairDaArea]);
     expect(tela.valor("o_que_viu")).toBeUndefined();
     expect(tela.valor("confirmacao")).toBeUndefined();

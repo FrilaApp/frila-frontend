@@ -391,6 +391,24 @@ describe("ação sobre um caso que não deu para ler", () => {
   });
 });
 
+describe("a dúvida do separar, no endereço", () => {
+  const ler = async (cookie: string) => {
+    const request = new Request("https://frilabr.com/app/equipe?aviso=separar-em-duvida", { headers: cookie ? { Cookie: cookie } : {} });
+    return (await outras.loader({ context: contexto(), params: { "*": "equipe" }, request } as never)) as unknown as { data: object; init: { headers: Record<string, string> } };
+  };
+
+  it.each([
+    ["sem cookie nenhum (endereço forjado)", ""],
+    ["com o cookie de um separado", "__Host-frila-passado=2-1140"],
+    ["com o cookie de um passado", "__Host-frila-passado=1"],
+  ])("%s, mostra sempre a dúvida e apaga o cookie", async (_caso, cookie) => {
+    const lida = await ler(cookie);
+    expect(lida.data).toEqual({ titulo, tela: "separar_em_duvida" });
+    expect(lida.init.headers["Set-Cookie"]).toContain("__Host-frila-passado=; ");
+    expect(lida.init.headers["Set-Cookie"]).toContain("Max-Age=0");
+  });
+});
+
 describe("o caso separado", () => {
   it.each([
     ["com o conteúdo fora do ar", "2-1140", false],
@@ -417,9 +435,11 @@ describe("separar sem resposta", () => {
     respostas["caso/separar"] = null;
     const envio = await pagina(`equipe/${ID}`, true, { intencao: "separar", confirmacao: "c1", versao: "8", o_que_viu: `${MARCA} e mais`, palavra: "SEPARAR" });
     expect(envio.status).toBe(302);
-    const marcado = (envio.cabecalhos.find(([nome]) => nome === "set-cookie")?.[1] ?? "").split(";")[0] as string;
+    const destino = envio.cabecalhos.find(([nome]) => nome === "location")?.[1] ?? "";
+    expect(destino).toBe("/app/equipe?aviso=separar-em-duvida");
     pedidos = [];
-    const seguinte = await pagina("equipe", true, undefined, marcado);
+    // Com o sucesso de outra aba chegando no meio, a dúvida continua dúvida.
+    const seguinte = await pagina(destino.replace("/app/", ""), true, undefined, "__Host-frila-passado=2-1140");
     expect(seguinte.status).toBe(200);
     expect(seguinte.corpo).toContain(t.acoes.separarDuvida.titulo);
     for (const doCaso of [MARCA, comigo.relato, comigo.protocolo_curto]) expect(envio.corpo + seguinte.corpo, doCaso).not.toContain(doCaso);
