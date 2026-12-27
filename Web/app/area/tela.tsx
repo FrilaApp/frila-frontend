@@ -2,7 +2,7 @@
  * As telas da área restrita: entrada com código, termo e fila. Nada daqui vai para endereço, título, histórico ou
  * armazenamento do navegador, e a tela não consulta o servidor sozinha.
  */
-import { useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { Form, Link, useLocation, useNavigation } from "react-router";
 
 import { digitoSobrando, normalizarCodigoOtp } from "../componentes/codigo-otp";
@@ -316,13 +316,22 @@ function Linha({ linha }: { linha: LinhaDaFila }) {
   );
 }
 
-function Fila({ fila, passado }: { fila: FilaNaTela | null; passado: boolean }) {
+function Fila({ fila, passado, separado }: { fila: FilaNaTela | null; passado: boolean; separado?: { hora: string; oculto: boolean } }) {
   const navegacao = useNavigation();
   const local = useLocation();
   const carregando = navegacao.state === "loading" && navegacao.location?.pathname === local.pathname;
   return (
     <>
       <h1 className="font-titulo text-3xl font-bold">{t.fila.titulo}</h1>
+      {separado ? (
+        <>
+          <Caixa titulo={t.acoes.separado.replace("{hora}", separado.hora)}>
+            <p>{t.acoes.separadoCorpo}</p>
+          </Caixa>
+          {/* Nada saiu do ar: é o que não pode passar despercebido. */}
+          {separado.oculto ? null : <ErroGeral titulo={t.acoes.nadaSaiu} />}
+        </>
+      ) : null}
       {passado ? (
         <Caixa titulo={t.caso.passado.titulo}>
           <p>{t.caso.passado.corpo}</p>
@@ -378,6 +387,13 @@ function Fila({ fila, passado }: { fila: FilaNaTela | null; passado: boolean }) 
       ) : null}
     </>
   );
+}
+
+/** O link que recarrega não sabe trocar a entrada do histórico: o navegador acrescentaria, e o "voltar" cairia no caso. */
+function trocarDePagina(evento: MouseEvent<HTMLAnchorElement>) {
+  if (evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
+  evento.preventDefault();
+  window.location.replace(evento.currentTarget.href);
 }
 
 export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; resposta?: RetornoDaArea }) {
@@ -444,6 +460,22 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
       </main>
     );
   }
+  // Separar sem confirmação (sem resposta, ou a conexão caiu no envio): o caso pode ter saído da área. Nada dele é
+  // desenhado de novo, nem o que foi escrito.
+  if (dados.tela === "separar_em_duvida" || (caiu && enviado === "separar")) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 p-6">
+        <Topo aoSair={sair.tocar} />
+        <ErroGeral titulo={t.acoes.separarDuvida.titulo} focar={resposta ?? dados}>
+          <p>{t.acoes.separarDuvida.corpo}</p>
+        </ErroGeral>
+        {/* Se a conexão caiu, o documento ainda é o do caso: a fila abre em um novo, no lugar dele no histórico. */}
+        <Link to="/equipe" reloadDocument onClick={trocarDePagina} className={botao}>
+          {t.caso.voltar}
+        </Link>
+      </main>
+    );
+  }
   // Depois do envio que pediu o código, ou enquanto o reenvio ainda espera, o passo é digitar.
   const digitando = dados.tela === "codigo" && (resposta?.passo === "digitar" || dados.reenviar > 0);
   const indoPara = navegacao.state === "loading" && navegacao.location.pathname !== pathname ? navegacao.location.pathname : null;
@@ -476,7 +508,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
           </ErroGeral>
         </>
       ) : dados.tela === "fila" ? (
-        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} />
+        <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} separado={caiu ? undefined : dados.separado} />
       ) : doCaso !== undefined ? (
         <TelaDoCaso key={pathname} caso={doCaso} envio={{ resposta, enviado, enviando, caiu }} />
       ) : dados.tela === "termo" ? (

@@ -14,6 +14,9 @@ export type VagaNaPrevia = { id: string; funcao: string; inicio: string; confirm
 
 export type PreviaOcultar = { confirmacao: string; o_que: OQueOculta; vaga: VagaNaPrevia; envio: Envio; emails: EmailPrevisto[] };
 export type AcaoNoConteudo = { feito_em: string; envio: Envio; emails: EmailDaAcao[] };
+export type PreviaReexibir = PreviaOcultar & { oferece_de_novo: boolean; cancela_primeiro: boolean };
+export type PreviaSeparar = { confirmacao: string; sai_do_ar: string | null; envio: Envio; emails: EmailPrevisto[] };
+export type Separado = { separado_em: string; conteudo_oculto: boolean };
 
 /** As operações que o contrato gerado ainda não conhece. */
-export type OperacaoDaParte2 = "caso/vagas" | "caso/ocultar/conferir" | "caso/ocultar";
+export type OperacaoDaParte2 = "caso/vagas" | `caso/${"ocultar" | "reexibir" | "separar"}${"" | "/conferir"}`;

@@ -5,14 +5,16 @@
  */
 import { textosDaArea } from "../../area/textos";
 import { chaveDerivada } from "../chave-derivada";
+import type { CasoSeparado } from "./aviso-de-passado";
 import { casoNaTela } from "./caso";
-import { type CasoAberto, chamarArea, type Resposta } from "./chamar";
+import { type CasoAberto, chamarArea, type Resposta, type VisaoDoCaso } from "./chamar";
 import { hora, quando } from "./fila";
 import { lerCaso, type Porta, recusaDoCaso } from "./porta";
 import type { RetornoDaArea } from "./rota";
-import type { AcaoNoConteudo, EmailDaAcao, Envio, OQueOculta, PreviaOcultar, SituacaoDoEmail, VagaDoCaso } from "./tipos-parte-2";
+import type { AcaoNoConteudo, EmailDaAcao, Envio, OQueOculta, PreviaOcultar, PreviaReexibir, PreviaSeparar, Separado, SituacaoDoEmail, VagaDoCaso, VagaNaPrevia } from "./tipos-parte-2";
 
-export type CampoDaAcao = "vaga" | "o_que" | "regra" | "frase";
+export type NomeDaAcao = "ocultar" | "reexibir" | "separar";
+export type CampoDaAcao = "vaga" | "o_que" | "regra" | "frase" | "por_que" | "o_que_viu" | "palavra";
 export type Campos = Partial<Record<CampoDaAcao, string>>;
 export type ErroDoCampoDaAcao = "falta" | "curta" | "revela_denuncia" | "revela_contato" | "revela_nome" | "revela_relato";
 
@@ -20,16 +22,19 @@ export type PreviaNaTela = {
   confirmacao: string;
   /** A versão com que foi conferida: é a que a confirmação manda. */
   versao: string;
-  funcao: string;
-  quando: string;
-  confirmados: number;
-  pendentes: number;
   envio: Envio;
   emails: { assunto: string; texto: string }[];
+  /** Ocultar e reexibir. */
+  vaga?: { funcao: string; quando: string; confirmados: number; pendentes: number };
+  /** Reexibir: a vaga volta a ser oferecida; o primeiro e-mail não sai mais. */
+  oferece?: boolean;
+  cancelaPrimeiro?: boolean;
+  /** Separar: a denúncia diz o conteúdo, e ele sai do ar. */
+  saiDoAr?: boolean;
 };
 
 export type AcaoNaTela = {
-  nome: "ocultar";
+  nome: NomeDaAcao;
   campos: Campos;
   /** A denúncia não diz a vaga: ela é escolhida antes. */
   qualVaga: boolean;
@@ -39,23 +44,31 @@ export type AcaoNaTela = {
   erros?: Partial<Record<CampoDaAcao, ErroDoCampoDaAcao>>;
 };
 
-export type FeitoNaTela = { nome: "ocultar"; oQue: OQueOculta; hora: string; envio: Envio | null; situacao: SituacaoDoEmail | null };
+export type FeitoNaTela = { nome: "ocultar" | "reexibir"; oQue: OQueOculta; hora: string; envio: Envio | null; situacao: SituacaoDoEmail | null; oferece?: boolean };
 
-export const INTENCOES_NO_CONTEUDO = ["abrir_ocultar", "conferir_ocultar", "ocultar"];
-const CAMPOS: CampoDaAcao[] = ["vaga", "o_que", "regra", "frase"];
+export const INTENCOES_NO_CONTEUDO = ["ocultar", "reexibir", "separar"].flatMap((nome) => [`abrir_${nome}`, `conferir_${nome}`, nome]);
+
+/** A frase que a recusa por texto curto aponta em cada ação. */
+const ESCRITO: Record<NomeDaAcao, CampoDaAcao> = { ocultar: "frase", reexibir: "por_que", separar: "o_que_viu" };
+const CAMPOS: Record<NomeDaAcao, CampoDaAcao[]> = { ocultar: ["vaga", "o_que", "regra", "frase"], reexibir: ["vaga", "o_que", "por_que"], separar: ["o_que_viu"] };
 
 const lido = (formulario: FormData, nome: string) => String(formulario.get(nome) ?? "").trim();
+type Recusa = Extract<Resposta<unknown>, { tipo: "recusa" }>;
+type Volta = RetornoDaArea | { separado: CasoSeparado } | "separar_em_duvida" | null;
 
 /** O que a recusa de um campo (422) diz sobre o que foi escrito. */
-function errosDaRecusa(resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>): AcaoNaTela["erros"] | null {
-  if (resposta.codigo === "justificativa_insuficiente") return { frase: "curta" };
+function errosDaRecusa(nome: NomeDaAcao, resposta: Recusa): AcaoNaTela["erros"] | null {
+  if (resposta.codigo === "justificativa_insuficiente") return { [ESCRITO[nome]]: "curta" };
   if (resposta.codigo === "motivo_revela") return { frase: `revela_${resposta.detalhe ?? "denuncia"}` as ErroDoCampoDaAcao };
-  const campo = CAMPOS.find((nome) => nome === resposta.detalhe);
+  const campo = CAMPOS[nome].find((campo) => campo === resposta.detalhe);
   return campo && (resposta.codigo === "campo_obrigatorio" || resposta.codigo === "campo_invalido") ? { [campo]: "falta" } : null;
 }
 
 /** O que a resposta diz quando o caso saiu das mãos da pessoa, ou a área fechou: com isso, nada de formulário. */
 const PERDE = ["nao_esta_com_voce", "encerrado", "precisa_codigo", "termo_pendente"];
+
+/** A tela de quem perdeu o caso, com o que se vê dele agora: sem relato. */
+const perdido = (caso: VisaoDoCaso): RetornoDaArea => ({ erro: caso.situacao === "encerrado" ? "encerrado" : "nao_esta_com_voce", caso: casoNaTela(caso, new Date()) });
 
 /**
  * Nada de uma ação volta para a tela sem o caso lido agora e ainda com a pessoa: outra pode ter assumido no meio. Perdido,
@@ -69,8 +82,7 @@ async function soComigo(porta: Porta, id: string, semLeitura: RetornoDaArea, vol
     const recusa = recusaDoCaso(agora);
     return recusa && (recusa.erro ? recusa : semLeitura);
   }
-  if (agora.dados.situacao === "comigo") return volta(agora.dados);
-  return { erro: agora.dados.situacao === "encerrado" ? "encerrado" : "nao_esta_com_voce", caso: casoNaTela(agora.dados, new Date()) };
+  return agora.dados.situacao === "comigo" ? volta(agora.dados) : perdido(agora.dados);
 }
 
 const NAO_ABRIU: RetornoDaArea = { erro: "abrir_sem_resposta" };
@@ -78,7 +90,7 @@ const NAO_ABRIU: RetornoDaArea = { erro: "abrir_sem_resposta" };
 /** O primeiro passo, com a lista das vagas quando a denúncia não diz qual. Cada leitura da lista fica registrada. */
 const escrever = (porta: Porta, id: string, acao: AcaoNaTela, volta: RetornoDaArea = {}): Promise<RetornoDaArea | null> =>
   soComigo(porta, id, NAO_ABRIU, async () => {
-    if (!acao.qualVaga) return { ...volta, acao };
+    if (acao.nome !== "ocultar" || !acao.qualVaga) return { ...volta, acao };
     const lista = await chamarArea<{ vagas: VagaDoCaso[] }>(porta.ambiente, porta.acesso, "caso/vagas", { id });
     if (lista.tipo === "recusa") {
       const recusa = recusaDoCaso(lista);
@@ -91,8 +103,8 @@ const escrever = (porta: Porta, id: string, acao: AcaoNaTela, volta: RetornoDaAr
   });
 
 /** A recusa de um passo: campo errado volta ao texto; o resto, com a frase do código, sem perder o que foi escrito. */
-async function recusada(porta: Porta, id: string, acao: AcaoNaTela, resposta: Extract<Resposta<unknown>, { tipo: "recusa" }>): Promise<RetornoDaArea | null> {
-  const erros = resposta.status === 422 ? errosDaRecusa(resposta) : null;
+async function recusada(porta: Porta, id: string, acao: AcaoNaTela, resposta: Recusa): Promise<RetornoDaArea | null> {
+  const erros = resposta.status === 422 ? errosDaRecusa(acao.nome, resposta) : null;
   if (erros) return escrever(porta, id, { ...acao, erros });
   const recusa = recusaDoCaso(resposta);
   // O que já diz que o caso saiu não precisa de leitura, e não leva o que foi escrito.
@@ -100,58 +112,86 @@ async function recusada(porta: Porta, id: string, acao: AcaoNaTela, resposta: Ex
   return escrever(porta, id, acao, recusa);
 }
 
-const feito = (oQue: OQueOculta, em: string, envio: Envio | null, emails: EmailDaAcao[] | undefined): RetornoDaArea => ({
-  feito: { nome: "ocultar", oQue, hora: hora.format(new Date(em)), envio, situacao: emails?.find((email) => email.tipo === "ocultacao")?.situacao ?? null },
-});
+const naPrevia = (vaga: VagaNaPrevia) => ({ funcao: vaga.funcao, quando: quando(vaga.inicio, new Date()), confirmados: vaga.confirmados, pendentes: vaga.candidaturas_pendentes });
+const emails = (previstos: { assunto: string; texto: string }[]) => previstos.map(({ assunto, texto }) => ({ assunto, texto }));
 
-/** Sem resposta da confirmação: só o que está em `feito_por_mim` com a chave deste envio foi feito. */
-function peloCaso(porta: Porta, id: string, chave: string, oQue: OQueOculta, rascunho: Campos): Promise<RetornoDaArea | null> {
-  const duvida: RetornoDaArea = { erro: "ocultar_sem_resposta" };
+function feito(acao: AcaoNaTela, em: string, envio: Envio | null, enviados: EmailDaAcao[] | undefined, oferece: boolean): RetornoDaArea {
+  const tipo = acao.nome === "ocultar" ? "ocultacao" : "volta";
+  return {
+    feito: { nome: acao.nome as "ocultar" | "reexibir", oQue: acao.campos.o_que as OQueOculta, hora: hora.format(new Date(em)), envio, situacao: enviados?.find((email) => email.tipo === tipo)?.situacao ?? null, ...(acao.nome === "reexibir" ? { oferece } : {}) },
+  };
+}
+
+/**
+ * Confirmar ocultar ou reexibir. A chave sai do que será gravado: o mesmo toque repetido não faz nem envia duas vezes.
+ * Sem resposta, só o que está em `feito_por_mim` com a chave deste envio foi feito.
+ */
+async function confirmar(porta: Porta, id: string, acao: AcaoNaTela, pedido: Record<string, unknown>, confirmacao: string, oferece: boolean): Promise<RetornoDaArea | null> {
+  const nome = acao.nome as "ocultar" | "reexibir";
+  const chave = await chaveDerivada(porta.usuarioId, id, nome, JSON.stringify(pedido), confirmacao);
+  const resposta = await chamarArea<AcaoNoConteudo>(porta.ambiente, porta.acesso, `caso/${nome}`, { ...pedido, chave, confirmacao });
+  if (resposta.tipo === "ok") return feito(acao, resposta.dados.feito_em, resposta.dados.envio, resposta.dados.emails, oferece);
+  if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
+  const duvida: RetornoDaArea = { erro: `${nome}_sem_resposta` };
   return soComigo(porta, id, duvida, (caso) => {
     const item = caso.feito_por_mim.find((feito) => feito.chave === chave);
-    return item ? feito(oQue, item.em, null, item.emails) : { ...duvida, rascunho };
+    return item ? feito(acao, item.em, null, item.emails, oferece) : { ...duvida, rascunho: acao.campos };
   });
 }
 
-export async function agirNoConteudo(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<RetornoDaArea | null> {
-  const campos: Campos = Object.fromEntries(CAMPOS.map((nome) => [nome, lido(formulario, nome)]).filter(([, valor]) => valor));
-  const acao: AcaoNaTela = { nome: "ocultar", campos, qualVaga: formulario.get("qual_vaga") === "1" };
-  if (intencao === "abrir_ocultar") return escrever(porta, id, acao);
-
-  const { vaga, o_que, regra, frase } = campos;
-  const faltam = [acao.qualVaga && !vaga && "vaga", o_que !== "vaga" && o_que !== "texto" && "o_que", !(regra && regra in textosDaArea.regras) && "regra", !frase && "frase"].filter(Boolean) as CampoDaAcao[];
-  if (faltam.length > 0) return escrever(porta, id, { ...acao, erros: Object.fromEntries(faltam.map((campo) => [campo, "falta"])) });
-  const oQue = o_que as OQueOculta;
+async function separar(porta: Porta, id: string, intencao: string, acao: AcaoNaTela, formulario: FormData): Promise<Volta> {
   const versao = lido(formulario, "versao");
-  const pedido = { id, versao, o_que: oQue, regra, frase, ...(acao.qualVaga ? { vaga } : {}) };
-
-  if (intencao === "conferir_ocultar") {
-    const previa = await chamarArea<PreviaOcultar>(porta.ambiente, porta.acesso, "caso/ocultar/conferir", pedido);
+  const pedido = { id, versao, o_que_viu: acao.campos.o_que_viu };
+  const conferir = async (erros?: AcaoNaTela["erros"]) => {
+    const previa = await chamarArea<PreviaSeparar>(porta.ambiente, porta.acesso, "caso/separar/conferir", pedido);
     if (previa.tipo === "recusa") return recusada(porta, id, acao, previa);
     if (previa.tipo === "sem_resposta") return escrever(porta, id, acao, { erro: "conferir_sem_resposta" });
-    const { confirmacao, vaga: conferida, envio, emails } = previa.dados;
-    return soComigo(porta, id, NAO_ABRIU, () => ({
-      acao: {
-        ...acao,
-        previa: {
-          confirmacao,
-          versao,
-          funcao: conferida.funcao,
-          quando: quando(conferida.inicio, new Date()),
-          confirmados: conferida.confirmados,
-          pendentes: conferida.candidaturas_pendentes,
-          envio,
-          emails: emails.map(({ assunto, texto }) => ({ assunto, texto })),
-        },
-      },
-    }));
-  }
-
+    const { confirmacao, envio, sai_do_ar, emails: previstos } = previa.dados;
+    return soComigo(porta, id, NAO_ABRIU, () => ({ acao: { ...acao, erros, previa: { confirmacao, versao, envio, emails: emails(previstos), saiDoAr: sai_do_ar !== null } } }));
+  };
+  if (intencao === "conferir_separar") return conferir();
+  // Separar não tem volta: a palavra é conferida aqui, e não só na tela.
+  if (lido(formulario, "palavra").toUpperCase() !== textosDaArea.acoes.palavraSeparar) return conferir({ palavra: "falta" });
   const confirmacao = lido(formulario, "confirmacao");
-  // A chave sai do que será gravado: o mesmo toque repetido não oculta nem envia duas vezes.
-  const chave = await chaveDerivada(porta.usuarioId, id, "ocultar", JSON.stringify(pedido), confirmacao);
-  const resposta = await chamarArea<AcaoNoConteudo>(porta.ambiente, porta.acesso, "caso/ocultar", { ...pedido, chave, confirmacao });
-  if (resposta.tipo === "ok") return feito(oQue, resposta.dados.feito_em, resposta.dados.envio, resposta.dados.emails);
+  const chave = await chaveDerivada(porta.usuarioId, id, "separar", JSON.stringify(pedido), confirmacao);
+  const resposta = await chamarArea<Separado>(porta.ambiente, porta.acesso, "caso/separar", { ...pedido, chave, confirmacao });
+  // Só o `conteudo_oculto` verdadeiro diz que algo saiu do ar.
+  if (resposta.tipo === "ok") return { separado: { hora: hora.format(new Date(resposta.dados.separado_em)), oculto: resposta.dados.conteudo_oculto === true } };
   if (resposta.tipo === "recusa") return recusada(porta, id, acao, resposta);
-  return peloCaso(porta, id, chave, oQue, campos);
+  // Sem resposta não há o que conferir: separado, o caso não abre mais. Nada dele volta para a tela.
+  return "separar_em_duvida";
+}
+
+export async function agirNoConteudo(porta: Porta, id: string, intencao: string, formulario: FormData): Promise<Volta> {
+  const nome = intencao.replace(/^(abrir|conferir)_/, "") as NomeDaAcao;
+  const campos: Campos = Object.fromEntries(CAMPOS[nome].map((campo) => [campo, lido(formulario, campo)]).filter(([, valor]) => valor));
+  const acao: AcaoNaTela = { nome, campos, qualVaga: formulario.get("qual_vaga") === "1" };
+  if (intencao === `abrir_${nome}`) return escrever(porta, id, acao);
+
+  const { vaga, o_que, regra, frase, por_que } = campos;
+  const oQue = o_que === "vaga" || o_que === "texto";
+  const faltam = (
+    {
+      ocultar: [acao.qualVaga && !vaga && "vaga", !oQue && "o_que", !(regra && regra in textosDaArea.regras) && "regra", !frase && "frase"],
+      reexibir: [!por_que && "por_que"],
+      separar: [!campos.o_que_viu && "o_que_viu"],
+    } satisfies Record<NomeDaAcao, unknown[]>
+  )[nome].filter(Boolean) as CampoDaAcao[];
+  if (faltam.length > 0) return escrever(porta, id, { ...acao, erros: Object.fromEntries(faltam.map((campo) => [campo, "falta"])) });
+  if (nome === "separar") return separar(porta, id, intencao, acao, formulario);
+
+  const versao = lido(formulario, "versao");
+  const pedido = nome === "ocultar" ? { id, versao, o_que, regra, frase, ...(acao.qualVaga ? { vaga } : {}) } : { id, versao, vaga, o_que, por_que };
+  if (intencao !== `conferir_${nome}`) return confirmar(porta, id, acao, pedido, lido(formulario, "confirmacao"), formulario.get("oferece") === "1");
+
+  const previa = await chamarArea<PreviaOcultar & Partial<PreviaReexibir>>(porta.ambiente, porta.acesso, `caso/${nome}/conferir`, pedido);
+  if (previa.tipo === "recusa") return recusada(porta, id, acao, previa);
+  if (previa.tipo === "sem_resposta") return escrever(porta, id, acao, { erro: "conferir_sem_resposta" });
+  const { confirmacao, vaga: conferida, envio, emails: previstos, oferece_de_novo, cancela_primeiro } = previa.dados;
+  return soComigo(porta, id, NAO_ABRIU, () => ({
+    acao: {
+      ...acao,
+      previa: { confirmacao, versao, envio, emails: emails(previstos), vaga: naPrevia(conferida), ...(nome === "reexibir" ? { oferece: oferece_de_novo === true, cancelaPrimeiro: cancela_primeiro === true } : {}) },
+    },
+  }));
 }
