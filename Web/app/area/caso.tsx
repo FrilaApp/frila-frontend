@@ -10,7 +10,7 @@ import type { AcaoNaTela, Campos } from "../servidor/area/acoes";
 import type { CasoNaTela } from "../servidor/area/caso";
 import type { RetornoDaArea } from "../servidor/area/rota";
 import { CamposEscondidos, TelaDaAcao } from "./acoes";
-import { type AcaoComDuvida, filaEmDuvida } from "./duvida";
+import { type AcaoComDuvida, enderecoDaDuvida } from "./duvida";
 import { Icone } from "./icones";
 import { botao, botaoSecundario, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea } from "./textos";
@@ -37,7 +37,7 @@ function Voltar() {
 
 /** "Ver a fila" depois de uma dúvida vai pelo endereço dela: na fila limpa, o sucesso de outra aba viraria a resposta. */
 const naFila = (acao: AcaoComDuvida) => (
-  <Link to={filaEmDuvida(acao)} reloadDocument className={link}>
+  <Link to={enderecoDaDuvida(acao)} reloadDocument className={link}>
     {t.verAFila}
   </Link>
 );

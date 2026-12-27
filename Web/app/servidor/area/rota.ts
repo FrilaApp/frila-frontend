@@ -17,6 +17,8 @@ import { chamarArea, type Entrada, type Fila, type VisaoDoCaso } from "./chamar"
 import { agirNoConteudo, type AcaoNaTela, type FeitoNaTela, INTENCOES_NO_CONTEUDO } from "./acoes";
 import type { CasoEncerradoNaFila, CasoSeparado } from "./aviso-de-passado";
 import { filaNaTela, type FilaNaTela } from "./fila";
+import { agirNaResposta, type ItemNaTela, itemNaTela, lerItem, type ListaNaTela, listaNaTela, type PassoDaResposta, type RespostaNaFila, saiuDeResponder } from "./responder";
+import type { AResponder } from "./tipos-parte-3";
 import { foraDaArea, lerCaso, type Porta, recusaDoCaso, semResposta } from "./porta";
 
 export type DadosDaArea = { titulo: string } & (
@@ -26,6 +28,10 @@ export type DadosDaArea = { titulo: string } & (
   | { tela: "fila"; fila: FilaNaTela | null; passado?: true; separado?: CasoSeparado; encerrado?: CasoEncerradoNaFila }
   /** `null`: o servidor não respondeu, e não se sabe como o caso está. */
   | { tela: "caso"; caso: CasoNaTela | null }
+  /** A aba Responder. `respondido`: o que um envio confirmado fez, só na primeira leitura depois dele. */
+  | { tela: "responder"; lista: ListaNaTela | null; respondido?: RespostaNaFila }
+  /** `"saiu"`: o item não está mais em Responder. `null`: o servidor não respondeu. */
+  | { tela: "resposta"; item: ItemNaTela | "saiu" | null }
   /** Ação sem confirmação: tela sem nada do caso, que pode ter saído da área. */
   | { tela: TelaEmDuvida }
   /** A releitura caiu no navegador. Só existe lá: o Worker nunca manda. */
@@ -69,6 +75,9 @@ export type RetornoDaArea = {
     | "nao_reexibiu"
     | "nao_pediu"
     | "nao_marcou"
+    | "saiu_de_responder"
+    | "conta_ativa"
+    | "automatico_pendente"
     | "sem_medida"
     | "falta_exige_medida"
     | "ja_respondida"
@@ -76,6 +85,8 @@ export type RetornoDaArea = {
     | "fora_do_prazo";
   /** O passo de uma ação de dois passos, com o que foi escrito. */
   acao?: AcaoNaTela;
+  /** O passo de uma resposta em Responder. */
+  passoDaResposta?: PassoDaResposta;
   /** O que a ação confirmada fez. */
   feito?: FeitoNaTela;
   /** Depois da dúvida: o que foi escrito, para abrir a ação de novo sem escrever tudo. */
@@ -90,10 +101,10 @@ export type RetornoDaArea = {
 
 
 /** O que tira o caso da tela e abre a fila em documento novo. */
-export type SaiuDaTela = { duvida: AcaoComDuvida } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila };
+export type SaiuDaTela = { duvida: AcaoComDuvida } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila } | { respondido: RespostaNaFila };
 
-/** `equipe`, a fila; `equipe/{número interno}`, um caso. Nenhum outro endereço é da área. */
-const CAMINHO = /^equipe(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))?$/;
+/** `equipe`, a fila; `equipe/{número interno}`, um caso; `equipe/responder` e o item dela. Nenhum outro é da área. */
+const CAMINHO = /^equipe(\/responder)?(?:\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))?$/;
 
 /** Só passa quem o servidor confirma. A chamada conta como atividade, e só acontece por um toque ou uma página aberta. */
 async function passarPelaPorta(context: Readonly<RouterContextProvider>, caminho: string): Promise<Porta | null> {
@@ -103,7 +114,7 @@ async function passarPelaPorta(context: Readonly<RouterContextProvider>, caminho
   const ambiente = ambienteDoSupabase(env);
   if (!ambiente) return null;
   const entrada = await chamarArea<Entrada>(ambiente, sessao.acesso, "entrada");
-  return entrada.tipo === "ok" ? { ambiente, acesso: sessao.acesso, usuarioId: sessao.usuarioId ?? "", entrada: entrada.dados, casoId: partes[1] ?? null } : null;
+  return entrada.tipo === "ok" ? { ambiente, acesso: sessao.acesso, usuarioId: sessao.usuarioId ?? "", entrada: entrada.dados, casoId: partes[2] ?? null, responder: Boolean(partes[1]) } : null;
 }
 
 export async function carregarArea(context: Readonly<RouterContextProvider>, caminho: string): Promise<DadosDaArea | null> {
@@ -113,11 +124,22 @@ export async function carregarArea(context: Readonly<RouterContextProvider>, cam
   const { entrada } = porta;
   if (entrada.precisa_codigo) return { titulo, tela: "codigo", reenviar: entrada.reenviar_em_segundos };
   if (!entrada.termo_aceito) return { titulo, tela: "termo", versao: entrada.termo_versao };
-  const lido = porta.casoId ? await lerCaso(porta, porta.casoId) : await chamarArea<Fila>(porta.ambiente, porta.acesso, "fila");
+  const lido = porta.responder
+    ? porta.casoId
+      ? await lerItem(porta, porta.casoId)
+      : await chamarArea<AResponder>(porta.ambiente, porta.acesso, "responder")
+    : porta.casoId
+      ? await lerCaso(porta, porta.casoId)
+      : await chamarArea<Fila>(porta.ambiente, porta.acesso, "fila");
   if (foraDaArea(lido)) return null;
   // A entrada pode ter vencido entre uma chamada e outra.
   if (lido.tipo === "recusa" && lido.detalhe === "precisa_codigo") return { titulo, tela: "codigo", reenviar: 0 };
   if (lido.tipo === "recusa" && lido.detalhe === "termo_pendente") return { titulo, tela: "termo", versao: entrada.termo_versao };
+  if (porta.responder) {
+    if (!porta.casoId) return { titulo, tela: "responder", lista: lido.tipo === "ok" ? listaNaTela(lido.dados, new Date()) : null };
+    if (lido.tipo === "ok") return { titulo, tela: "resposta", item: itemNaTela(lido.dados, new Date()) };
+    return { titulo, tela: "resposta", item: lido.tipo === "recusa" && (saiuDeResponder(lido) || lido.codigo === "acao_nao_cabe") ? "saiu" : null };
+  }
   if (!porta.casoId) return { titulo, tela: "fila", fila: lido.tipo === "ok" ? filaNaTela(lido.dados as Fila, new Date()) : null };
   if (lido.tipo === "ok") return { titulo, tela: "caso", caso: casoNaTela(lido.dados as VisaoDoCaso, new Date()) };
   return { titulo, tela: "caso", caso: lido.tipo === "recusa" && lido.status === 404 ? { situacao: "indisponivel" } : null };
@@ -224,6 +246,8 @@ export async function agirNaArea(context: Readonly<RouterContextProvider>, camin
     if (foraDaArea(feito)) return null;
     return feito.tipo === "ok" ? { saiu: true } : { erro: "sair_sem_resposta" };
   }
+  // Em Responder, a lista não tem envio próprio: o que chega sem item é o "continuar aqui".
+  if (porta.responder) return porta.casoId ? agirNaResposta(porta, porta.casoId, intencao, formulario) : {};
   if (porta.casoId) return agirNoCaso(porta, porta.casoId, intencao, formulario);
   // "Continuar aqui": a chamada da porta já contou como atividade.
   return {};

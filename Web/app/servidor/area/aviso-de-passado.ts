@@ -4,6 +4,7 @@
  */
 import { ACOES_COM_DUVIDA, type TelaEmDuvida } from "../../area/duvida";
 import { ehPedidoSeguro } from "../sessao";
+import type { RespostaNaFila } from "./responder";
 import type { SituacaoDoEmail } from "./tipos-parte-2";
 
 const nome = (seguro: boolean) => (seguro ? "__Host-frila-passado" : "frila-passado");
@@ -30,11 +31,15 @@ export function duvidaNoEndereco(request: Request): TelaEmDuvida | null {
 export type CasoEncerradoNaFila = { hora: string; situacao: SituacaoDoEmail | "sem_destinatario" | null };
 export const cookieDeEncerrado = (encerrado: CasoEncerradoNaFila, request: Request): string => cookie(`E-${encerrado.situacao ?? "sem"}-${encerrado.hora.replace(":", "")}`, 120, request);
 
-export function lerAvisoDaFila(request: Request): { passado: true } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila } | null {
-  const lido = new RegExp(`(?:^|;\\s*)${nome(ehPedidoSeguro(request))}=(1|[23]-\\d{4}|E-[a-z_]+-\\d{4})(?:;|$)`).exec(request.headers.get("Cookie") ?? "")?.[1];
+export const cookieDeRespondido = (respondido: RespostaNaFila, request: Request): string => cookie(`R-${respondido.tipo}-${respondido.hora.replace(":", "")}`, 120, request);
+
+export function lerAvisoDaFila(request: Request): { passado: true } | { separado: CasoSeparado } | { encerrado: CasoEncerradoNaFila } | { respondido: RespostaNaFila } | null {
+  const lido = new RegExp(`(?:^|;\\s*)${nome(ehPedidoSeguro(request))}=(1|[23]-\\d{4}|E-[a-z_]+-\\d{4}|R-(?:saindo|guardada|respondida|baixa)-\\d{4})(?:;|$)`).exec(request.headers.get("Cookie") ?? "")?.[1];
   if (!lido) return null;
   const horaDe = (digitos: string) => `${digitos.slice(0, 2)}:${digitos.slice(2)}`;
   const [, situacao, quando] = /^E-([a-z_]+)-(\d{4})$/.exec(lido) ?? [];
+  const [, tipo, em] = /^R-([a-z]+)-(\d{4})$/.exec(lido) ?? [];
+  if (tipo && em) return { respondido: { tipo: tipo as RespostaNaFila["tipo"], hora: horaDe(em) } };
   if (situacao && quando) return { encerrado: { hora: horaDe(quando), situacao: situacao === "sem" ? null : (situacao as CasoEncerradoNaFila["situacao"]) } };
   return lido === "1" ? { passado: true } : { separado: { oculto: lido.startsWith("2"), hora: horaDe(lido.slice(2)) } };
 }

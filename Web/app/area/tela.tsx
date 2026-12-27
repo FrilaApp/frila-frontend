@@ -11,17 +11,18 @@ import { ErroDoCampo, ErroGeral } from "../componentes/erro-de-formulario";
 import { CANAL_DA_SESSAO } from "../pwa/sessao-nas-abas";
 import type { CasoEncerradoNaFila, CasoSeparado } from "../servidor/area/aviso-de-passado";
 import type { DadosDaArea, RetornoDaArea } from "../servidor/area/rota";
-import { ACOES_COM_DUVIDA, type AcaoComDuvida, filaEmDuvida } from "./duvida";
+import { ACOES_COM_DUVIDA, type AcaoComDuvida, ehDoResponder, enderecoDaDuvida } from "./duvida";
 import type { FilaNaTela, LinhaDaFila } from "../servidor/area/fila";
 import { avisoSemOCaso, TelaDoCaso } from "./caso";
+import { Abas, ListaDaResposta, TelaDaResposta } from "./responder";
 import { Icone } from "./icones";
 import { botao, Caixa, cartao, link, Nota } from "./pecas";
 import { textosDaArea as t } from "./textos";
 
-const DUVIDAS: Record<AcaoComDuvida, { titulo: string; corpo: string }> = { assumir: t.caso.assumirDuvida, passar: t.caso.passarDuvida, ocultar: t.acoes.ocultarDuvida, reexibir: t.acoes.reexibirDuvida, separar: t.acoes.separarDuvida, encerrar: t.acoes.encerrarDuvida, informacao: t.acoes.informarDuvida, marcacao: t.acoes.marcarDuvida };
+const DUVIDAS: Record<AcaoComDuvida, { titulo: string; corpo: string }> = { assumir: t.caso.assumirDuvida, passar: t.caso.passarDuvida, ocultar: t.acoes.ocultarDuvida, reexibir: t.acoes.reexibirDuvida, separar: t.acoes.separarDuvida, encerrar: t.acoes.encerrarDuvida, informacao: t.acoes.informarDuvida, marcacao: t.acoes.marcarDuvida, resposta: t.responder.envioDuvida, registro: t.responder.registroDuvida };
 
 /** O envio que grava, e a dúvida dele quando a conexão cai no navegador: ali não há chave para conferir. */
-const GRAVA: Record<string, AcaoComDuvida> = { assumir: "assumir", passar: "passar", ocultar: "ocultar", reexibir: "reexibir", separar: "separar", encerrar: "encerrar", informacao: "informacao", ja_enviei_informacao: "marcacao" };
+const GRAVA: Record<string, AcaoComDuvida> = { assumir: "assumir", passar: "passar", ocultar: "ocultar", reexibir: "reexibir", separar: "separar", encerrar: "encerrar", informacao: "informacao", ja_enviei_informacao: "marcacao", enviar_resposta: "resposta", ja_respondi: "registro", dar_baixa: "registro" };
 
 const AVISAR_APOS_MS = 25 * 60_000;
 const FECHAR_APOS_MS = 30 * 60_000;
@@ -344,6 +345,7 @@ function Fila({ fila, passado, separado, encerrado }: PropsDaFila) {
   const carregando = navegacao.state === "loading" && navegacao.location?.pathname === local.pathname;
   return (
     <>
+      <Abas atual="fila" />
       <h1 className="font-titulo text-3xl font-bold">{t.fila.titulo}</h1>
       {encerrado ? <Encerrado encerrado={encerrado} /> : null}
       {separado ? (
@@ -449,7 +451,7 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
   // A releitura que cai não apaga o que o envio deixou em dúvida ou recusado.
   const doEnvio = dados.tela === "sem_leitura" && doCaso === undefined ? avisoSemOCaso({ resposta, enviado, enviando, caiu }) : null;
   // Os passos de uma ação vão numa coluna só.
-  const largura = !aberta ? "max-w-xl" : dados.tela === "fila" ? "max-w-[960px]" : doCaso?.situacao === "comigo" && !resposta?.acao ? "max-w-[1040px]" : "max-w-xl";
+  const largura = !aberta ? "max-w-xl" : dados.tela === "fila" || dados.tela === "responder" ? "max-w-[960px]" : doCaso?.situacao === "comigo" && !resposta?.acao ? "max-w-[1040px]" : "max-w-xl";
 
   // Fechada, nada do que estava na tela continua nela.
   if (relogio === "fechada") {
@@ -501,8 +503,8 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
         </ErroGeral>
         {/* Se a conexão caiu, o documento ainda é o do caso: a fila abre em um novo, no lugar dele no histórico, e no
             endereço da dúvida, para o sucesso de outra aba não virar a resposta deste envio. */}
-        <Link to={caiuSemVolta ? filaEmDuvida(caiuSemVolta) : "/equipe"} reloadDocument onClick={trocarDePagina} className={botao}>
-          {t.caso.voltar}
+        <Link to={caiuSemVolta ? enderecoDaDuvida(caiuSemVolta) : ehDoResponder(naDuvida) ? "/equipe/responder" : "/equipe"} reloadDocument onClick={trocarDePagina} className={botao}>
+          {ehDoResponder(naDuvida) ? t.responder.voltar : t.caso.voltar}
         </Link>
       </main>
     );
@@ -515,11 +517,11 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
       <Topo aoSair={dentro && dados.tela !== "termo" ? sair.tocar : undefined} />
       {indoPara ? (
         <p role="status" className="font-semibold">
-          {indoPara === "/equipe" ? t.fila.carregando : t.caso.abrindo}
+          {indoPara === "/equipe" ? t.fila.carregando : indoPara.startsWith("/equipe/responder") ? t.responder.carregando : t.caso.abrindo}
         </p>
       ) : null}
       {/* No caso, a dúvida fala do que foi tocado. */}
-      {caiu && dados.tela !== "caso" ? (
+      {caiu && dados.tela !== "caso" && dados.tela !== "resposta" ? (
         <ErroGeral titulo={t.caiu.titulo} focar={resposta}>
           {t.caiu.corpo}
         </ErroGeral>
@@ -542,6 +544,10 @@ export default function TelaDaArea({ dados, resposta }: { dados: DadosDaArea; re
         <Fila fila={dados.fila} passado={Boolean(dados.passado) && !caiu} separado={caiu ? undefined : dados.separado} encerrado={caiu ? undefined : dados.encerrado} />
       ) : doCaso !== undefined ? (
         <TelaDoCaso key={pathname} caso={doCaso} envio={{ resposta, enviado, enviando, caiu }} />
+      ) : dados.tela === "responder" ? (
+        <ListaDaResposta lista={dados.lista} feito={caiu ? undefined : dados.respondido} />
+      ) : dados.tela === "resposta" ? (
+        <TelaDaResposta key={pathname} item={dados.item} envio={{ resposta, enviado, enviando, caiu }} />
       ) : dados.tela === "termo" ? (
         <Termo versao={dados.versao} resposta={certa} enviando={enviando} aoSair={sair.tocar} />
       ) : digitando ? (
