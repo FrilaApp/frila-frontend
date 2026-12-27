@@ -4,7 +4,7 @@ import Foundation
 import FrilaDominio
 import Testing
 
-/// D27: o servidor troca por uma marca o dado que saiu (conta excluída, moderação, fim do prazo). A tela diz isso em palavras.
+/// O servidor troca por uma marca o dado que saiu (conta excluída, moderação, fim do prazo). A tela diz isso em palavras.
 @Suite("Endereço e nome removidos pelo servidor")
 @MainActor
 struct DadoRemovidoTests {

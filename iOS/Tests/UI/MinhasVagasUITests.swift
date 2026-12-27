@@ -46,7 +46,7 @@ final class MinhasVagasUITests: XCTestCase {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'WhatsApp' OR label CONTAINS 'Ligar'")).firstMatch.exists)
     }
 
-    /// D27: quem publicou excluiu a conta. A casa lê que o endereço foi removido, nunca a marca do servidor.
+    /// Quem publicou excluiu a conta. A casa lê que o endereço foi removido, nunca a marca do servidor.
     func testVagaComEnderecoRemovidoDizIssoEmPalavras() { vagaComEnderecoRemovido(ax5: false) }
     func testVagaComEnderecoRemovidoDizIssoEmPalavrasEmAX5() { vagaComEnderecoRemovido(ax5: true) }
 

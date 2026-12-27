@@ -161,7 +161,7 @@ final class PlacaDaVagaUITests: XCTestCase {
                        "Após selecionar uma função, o filtro deve ter accessibilityValue 'filtro ativo'. Valor atual: \(filtroFuncao.value as? String ?? "nil")")
     }
 
-    /// D27: quem publicou excluiu a conta. A vaga e o turno dizem isso em palavras, sem a marca do servidor e sem mapa.
+    /// Quem publicou excluiu a conta. A vaga e o turno dizem isso em palavras, sem a marca do servidor e sem mapa.
     func testEnderecoRemovidoPorExclusaoDeContaDizIssoESemMapa() { enderecoRemovido(ax5: false) }
     func testEnderecoRemovidoPorExclusaoDeContaDizIssoESemMapaEmAX5() { enderecoRemovido(ax5: true) }
 
