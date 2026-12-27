@@ -53,6 +53,8 @@ public struct SecaoDePresenca: View {
         // Check-in manual à espera da casa: a tela relê o turno em intervalos curtos até a casa confirmar. A tarefa
         // recomeça quando a espera começa ou acaba e para com a tela.
         .task(id: viewModel.aguardandoConfirmacao) { await turno?.acompanharConfirmacaoDaCasa() }
+        // Aberta antes do início, a tela mostra o check-out sozinha quando o turno começa.
+        .task { await viewModel.esperarOInicio() }
         .sheet(isPresented: $mostrarEntradaDoCodigo) { EntradaDoCodigo(presenca: viewModel) }
         // Encerrar o turno não tem volta: a mesma pergunta e os mesmos botões do Android.
         .alert(Textos.confirmarCheckoutTitulo, isPresented: $confirmandoCheckout) {
@@ -64,6 +66,7 @@ public struct SecaoDePresenca: View {
         // Voltando dos Ajustes, a permissão pode ter mudado; voltando do segundo plano, a casa pode ter confirmado.
         .onChange(of: fase) { _, nova in
             guard nova == .active else { return }
+            viewModel.conferirInicio()
             Task { await viewModel.atualizarPermissaoDaLocalizacao() }
             if viewModel.aguardandoConfirmacao { Task { await turno?.atualizar() } }
         }

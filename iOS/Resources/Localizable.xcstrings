@@ -10364,6 +10364,17 @@
         }
       }
     },
+    "O turno ainda não começou. Você pode fazer o check-out a partir do horário de início.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O turno ainda não começou. Você pode fazer o check-out a partir do horário de início."
+          }
+        }
+      }
+    },
     "O registro só pode ser feito de 60 minutos antes do início até o fim previsto do turno.": {
       "extractionState": "stale",
       "localizations": {
