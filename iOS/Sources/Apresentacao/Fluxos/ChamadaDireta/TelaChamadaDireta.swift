@@ -93,13 +93,8 @@ public struct TelaChamadaDireta: View {
                 }
             }
             .rodapeAncoradoSe(formularioVisivel && !tamanhoDoTexto.isAccessibilitySize) { rodape }
-            // O responsável chega preenchido: o cursor vai para o fim, então ele sobe mesmo com texto.
-            .frilaSegueAEscrita(rolagem, escrevendo: escrevendoORecado || campoEmFoco == .responsavel,
-                                texto: campoEmFoco == .responsavel ? viewModel.responsavel : viewModel.recado,
-                                alvo: campoEmFoco == .responsavel ? AlvoDaEscrita.responsavel : .ultimaLinha,
-                                cursorSempreNoFim: campoEmFoco == .responsavel)
-            // Em todo campo: a barra declarada e vazia ainda reserva a altura dela, e o rodapé subia por cima do campo.
-            .frilaBarraOkNoTeclado { campoEmFoco = nil }
+            .frilaSegueAEscrita(rolagem, escrevendo: escrevendoORecado, texto: viewModel.recado, alvo: AlvoDaEscrita.ultimaLinha)
+            .frilaBarraOkNoTeclado(quando: escrevendoORecado) { campoEmFoco = nil }
         }
         .alert(Text(verbatim: TextosChamadaDireta.j7Titulo), isPresented: $viewModel.mostrarJ7) {
             Button(role: .cancel) { viewModel.mostrarJ7 = false } label: { Text("Cancelar", bundle: bundleApresentacao) }
@@ -178,7 +173,6 @@ public struct TelaChamadaDireta: View {
                     .focused($campoEmFoco, equals: .responsavel)
                     .textInputAutocapitalization(.words)
                     .accessibilityIdentifier("responsavel-chamada")
-                    .frilaAlvoDaUltimaLinha(AlvoDaEscrita.responsavel)
             }
             VStack(alignment: .leading, spacing: FrilaEspaco.item) {
                 rotulo(Text(verbatim: TextosChamadaDireta.valor))

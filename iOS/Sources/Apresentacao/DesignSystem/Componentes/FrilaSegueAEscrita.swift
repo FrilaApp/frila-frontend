@@ -8,8 +8,6 @@ import SwiftUI
 enum AlvoDaEscrita: Hashable {
     /// Logo abaixo do campo.
     case ultimaLinha
-    /// Logo abaixo do "Responsável no local" das folhas de chamada.
-    case responsavel
 }
 
 /// O que a folha acompanha enquanto se escreve: o campo (o alvo dele), o texto e se o foco está num campo longo.

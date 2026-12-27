@@ -524,7 +524,6 @@ private struct FolhaDeChamadaDaBusca: View {
                                     .frilaFormField(id: "busca-responsavel", isFocused: campoEmFoco == .responsavel) {
                                         campoEmFoco = nil
                                     }
-                                    .frilaAlvoDaUltimaLinha(AlvoDaEscrita.responsavel)
                             }
                         }
                         campo(TextosChamadaDireta.recado) {
@@ -564,11 +563,7 @@ private struct FolhaDeChamadaDaBusca: View {
                 }
                 // Antes do seguidor da escrita: é por dentro dele que o rodapé avisa quanto subiu.
                 .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
-                // O responsável chega preenchido: o cursor vai para o fim, então ele sobe mesmo com texto.
-                .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado || campoEmFoco == .responsavel,
-                                    texto: campoEmFoco == .responsavel ? rascunho.responsavel : rascunho.recado,
-                                    alvo: campoEmFoco == .responsavel ? AlvoDaEscrita.responsavel : .ultimaLinha,
-                                    cursorSempreNoFim: campoEmFoco == .responsavel)
+                .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado, texto: rascunho.recado, alvo: AlvoDaEscrita.ultimaLinha)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(FrilaCor.fundo)
@@ -579,8 +574,7 @@ private struct FolhaDeChamadaDaBusca: View {
                     Button { fechar() } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
                 }
             }
-            // Em todo campo: a barra declarada e vazia ainda reserva a altura dela, e o rodapé subia por cima do campo.
-            .frilaBarraOkNoTeclado { campoEmFoco = nil }
+            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor || escrevendoORecado) { campoEmFoco = nil }
         }
         .frilaKeyboardDismissScope()
     }
