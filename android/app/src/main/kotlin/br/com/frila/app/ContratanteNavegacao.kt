@@ -1,7 +1,10 @@
 package br.com.frila.app
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,8 +14,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.frila.core.designsystem.componentes.BotaoSecundario
 import br.com.frila.core.designsystem.componentes.EstadoCarregando
 import br.com.frila.core.designsystem.componentes.EstadoErro
+import br.com.frila.core.designsystem.tema.FrilaEspacamento
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
 import br.com.frila.core.dominio.modelo.PapelMembro
 import br.com.frila.core.dominio.regra.AtualizacaoAutomatica
@@ -22,7 +29,11 @@ import br.com.frila.core.rede.PainelDto
 import br.com.frila.core.rede.PerfilPublicoDto
 import br.com.frila.core.rede.ServicoConfianca
 import br.com.frila.core.rede.ServicoMembros
+import br.com.frila.feature.chamadas.casa.TextosChamadaCasa
+import br.com.frila.feature.chamadas.casa.VagaAnteriorChamada
 import br.com.frila.feature.equipe.IncluirNaEquipe
+import br.com.frila.feature.chamadas.casa.TextosChamadaCasa
+import br.com.frila.feature.chamadas.casa.VagaAnteriorChamada
 import br.com.frila.feature.equipe.IncluirNaEquipeViewModel
 import br.com.frila.feature.suporte.AcoesDeSeguranca
 import br.com.frila.feature.turnos.contratante.AcompanhamentoContratanteViewModel
@@ -365,6 +376,10 @@ internal fun RotaTurnoDoContratante(
     nomeDaOutraCasa: String? = null,
     /** mLr9rcAE (F7): abrir o perfil público do profissional confirmado (sem "Chamar"). */
     aoVerPerfil: ((profissionalId: String) -> Unit)? = null,
+    /** rZB0pa5a (F6): chave `chamada_direta`; ligada, oferece "Chamar de novo" após o fim do turno com presença verificada. */
+    chamadaDiretaHabilitada: Boolean = false,
+    /** rZB0pa5a (F6): abre a folha de chamada direta pré-preenchida com a vaga anterior do turno. */
+    aoChamarDeNovo: ((estabelecimentoId: String, profissionalId: String, vagaAnterior: VagaAnteriorChamada) -> Unit)? = null,
 ) {
     var tentativa by remember { mutableIntStateOf(0) }
     var estado by remember(estabelecimentoId, vagaId, posicaoId, turnoId) { mutableStateOf<EstadoDoTurnoDaRota>(EstadoDoTurnoDaRota.Carregando) }
@@ -400,10 +415,11 @@ internal fun RotaTurnoDoContratante(
             LaunchedEffect(viewModel, atual.contexto) {
                 viewModel.atualizarContexto(atual.contexto)
             }
+            val estadoTurno by viewModel.estado.collectAsStateWithLifecycle()
             val codigoDaCasa = codigoDaCasaDoTurno(checkinPorCodigoHabilitado, atual.contexto.turnoId) { tentativa++ }
             // L2-6: só com a presença verificada (a condição de `incluir_na_equipe`; o servidor confere de novo), como o iOS.
             // O bloco entra na própria tela do turno, depois da chegada.
-            val profissional = atual.contexto.profissional?.takeIf { atual.contexto.verificacao == "verificado" }
+            val profissional = estadoTurno.contexto.profissional?.takeIf { estadoTurno.contexto.verificacao == "verificado" }
             // I1PonzKJ: quem a casa bloqueou nesta sessão não se inclui na equipe (D-14 do iOS), e a tela diz que foi bloqueado.
             val bloqueados = alvosBloqueadosDaSessao()
             val profissionalBloqueado = atual.contexto.profissional?.let { bloqueados.bloqueia(it) } == true
@@ -434,13 +450,36 @@ internal fun RotaTurnoDoContratante(
                 profissionalBloqueado = profissionalBloqueado,
                 nomeDaOutraCasa = nomeDaOutraCasa,
                 acoesDeSeguranca = seguranca,
-                depoisDaChegada = profissional?.takeIf { !profissionalBloqueado }?.let {
+                depoisDaChegada = profissional?.takeIf { !profissionalBloqueado }?.let { pessoa ->
                     {
-                        val incluir: IncluirNaEquipeViewModel = koinViewModel(
-                            key = "incluir-${it.id}",
-                            parameters = { parametersOf(estabelecimentoId, it.id) },
-                        )
-                        IncluirNaEquipe(viewModel = incluir, nome = it.nome)
+                        val mostrarChamarDeNovo = chamadaDiretaHabilitada && aoChamarDeNovo != null && estadoTurno.podeAvaliar
+                        Column(verticalArrangement = Arrangement.spacedBy(FrilaEspacamento.item)) {
+                            if (mostrarChamarDeNovo) {
+                                BotaoSecundario(
+                                    texto = TextosChamadaCasa.CHAMAR_DE_NOVO,
+                                    aoClicar = {
+                                        aoChamarDeNovo.invoke(
+                                            estabelecimentoId,
+                                            pessoa.id,
+                                            VagaAnteriorChamada(
+                                                funcao = estadoTurno.contexto.funcao,
+                                                valorCentavos = estadoTurno.contexto.valorCentavos,
+                                                inicio = estadoTurno.contexto.inicio,
+                                                fim = estadoTurno.contexto.fim,
+                                            ),
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("chamar-de-novo-${pessoa.id}"),
+                                )
+                            }
+                            val incluir: IncluirNaEquipeViewModel = koinViewModel(
+                                key = "incluir-${pessoa.id}",
+                                parameters = { parametersOf(estabelecimentoId, pessoa.id) },
+                            )
+                            IncluirNaEquipe(viewModel = incluir, nome = pessoa.nome)
+                        }
                     }
                 },
             )

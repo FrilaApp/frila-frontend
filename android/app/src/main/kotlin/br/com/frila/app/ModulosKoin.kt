@@ -107,6 +107,7 @@ import br.com.frila.feature.chamadas.casa.AcompanharChamadasViewModel
 import br.com.frila.feature.chamadas.casa.BuscaDeProfissionaisViewModel
 import br.com.frila.feature.chamadas.casa.GuardaDaBusca
 import br.com.frila.feature.chamadas.casa.ChamadaDiretaViewModel
+import br.com.frila.feature.chamadas.casa.VagaAnteriorChamada
 import br.com.frila.feature.chamadas.casa.ChamarOutraPessoaViewModel
 import br.com.frila.feature.chamadas.casa.PerfilPublicoViewModel
 import br.com.frila.feature.chamadas.casa.ServicoDeRegioes
@@ -798,7 +799,11 @@ internal fun moduloFeaturesCom(
     viewModel { (id: String) ->
         PerfilPublicoViewModel(id = id, buscar = get<ServicoChamadaDireta>()::perfilPublico)
     }
-    viewModel { (profissionalId: String, estabelecimentoId: String, regiaoId: Int?) ->
+    viewModel { parametros ->
+        val profissionalId: String = parametros[0]
+        val estabelecimentoId: String = parametros[1]
+        val regiaoId = parametros.values.getOrNull(2) as? Int
+        val vagaAnterior = parametros.values.getOrNull(3) as? VagaAnteriorChamada
         val chamadas = get<ServicoChamadaDireta>()
         val membros = get<ServicoMembros>()
         val vagas = get<ServicoVagas>()
@@ -811,6 +816,7 @@ internal fun moduloFeaturesCom(
             buscarFuncoes = vagas::listarFuncoes,
             chamar = chamadas::chamarProfissional,
             regiaoId = regiaoId,
+            vagaAnterior = vagaAnterior,
         )
     }
     viewModel { parametros ->

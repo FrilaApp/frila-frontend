@@ -61,6 +61,8 @@ data class ContextoDoTurnoContratante(
     val cancelamento: CancelamentoDaPosicaoDto? = null,
     /** A casa parou de procurar gente para a vaga (0.2.138): nenhum lugar dela reabre. */
     val buscaEncerrada: Boolean = false,
+    /** Valor total da vaga em centavos, usado em "Chamar de novo" (rZB0pa5a / F6). */
+    val valorCentavos: Long? = null,
 ) {
     val posicaoCancelada: Boolean get() = estadoDaPosicao == "cancelada"
 
@@ -89,6 +91,7 @@ data class ContextoDoTurnoContratante(
                 origem = vaga.origem,
                 cancelamento = posicao.cancelamento,
                 buscaEncerrada = buscaEncerrada,
+                valorCentavos = vaga.valorCentavos,
             )
         }
     }

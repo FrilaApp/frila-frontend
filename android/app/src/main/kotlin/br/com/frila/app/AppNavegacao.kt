@@ -2263,6 +2263,11 @@ fun AppNavegacao(
                         aoVerPerfil = { profissionalId ->
                             navController.navigate(RotasChamadaCasa.perfilPublico(estabelecimentoId, profissionalId, comChamar = false))
                         },
+                        // rZB0pa5a (F6): "Chamar de novo" após o fim do turno com presença verificada (com chamada_direta ligada).
+                        chamadaDiretaHabilitada = chamadaDiretaHabilitada,
+                        aoChamarDeNovo = { casaId, profissionalId, vagaAnterior ->
+                            navController.navigate(RotasChamadaCasa.chamar(casaId, profissionalId, vagaAnterior = vagaAnterior))
+                        },
                     )
                 }
             }
@@ -2299,6 +2304,10 @@ fun AppNavegacao(
                         },
                         aoVerPerfil = { profissionalId ->
                             navController.navigate(RotasChamadaCasa.perfilPublico(estabelecimentoId, profissionalId, comChamar = false))
+                        },
+                        chamadaDiretaHabilitada = chamadaDiretaHabilitada,
+                        aoChamarDeNovo = { casaId, profissionalId, vagaAnterior ->
+                            navController.navigate(RotasChamadaCasa.chamar(casaId, profissionalId, vagaAnterior = vagaAnterior))
                         },
                         aoNaoEncontrar = {
                             val buscarPainel = servicoVagas?.let { servico -> servico::painelEstabelecimento }

@@ -11,6 +11,7 @@ package br.com.frila.feature.chamadas.casa
 object TextosChamadaCasa {
     // --- Chamar -----------------------------------------------------------------------------------
     const val CHAMAR_DE_NOVO = "Chamar de novo"
+    const val PREENCHIDO_COM_ULTIMA_VAGA = "Preenchido com a última vaga. Confira e ajuste o que quiser."
     const val TITULO_DA_FOLHA = "Chamar profissional"
     const val ENVIAR = "Enviar chamada"
     const val FECHAR = "Fechar"
