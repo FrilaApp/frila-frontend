@@ -1069,3 +1069,13 @@ describe("o que o navegador guarda de quem ligou", () => {
     expect(raiz()).not.toHaveProperty("avisos");
   });
 });
+
+it("a tela de ligar diz o que acontece no Sair, antes e depois de ligar", async () => {
+  const tela = await aba();
+  await ate(() => tela.texto().includes(t.desligados));
+  const frase = "Se você sair, os avisos param e voltam quando você entrar de novo. Para parar de vez, desligue aqui.";
+  expect(tela.texto()).toContain(frase);
+  await tela.tocar(t.ligar);
+  await ate(() => tela.texto().includes(t.ligados));
+  expect(tela.texto()).toContain(frase);
+});
