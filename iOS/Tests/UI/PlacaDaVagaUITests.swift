@@ -206,6 +206,29 @@ final class PlacaDaVagaUITests: XCTestCase {
         XCTAssertTrue(frase.isHittable && frase.frame.maxX <= janela.maxX, "a frase aparece e cabe na largura: \(frase.frame)")
     }
 
+    /// A moderação tira só o nome de quem recebe: a frase aparece, a marca não, e o endereço e o mapa continuam.
+    private func nomeModerado(ax5: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-FRILA_SCENARIO", "turno-confirmado-longe", "-FRILA_CACHE_VAZIO_UI_TEST", "-FRILA_NOME_MODERADO",
+                               "-FRILA_PUSH", "vaga", "-FRILA_PUSH_ID", "40000000-0000-0000-0000-000000000001"]
+            + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["tela-detalhe-vaga"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Abrir no mapa'")).firstMatch.waitForExistence(timeout: 10), "o mapa continua")
+        let nome = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nome removido pela moderação' OR value CONTAINS 'Nome removido pela moderação'")).firstMatch
+        for _ in 0..<20 where !(nome.exists && nome.isHittable && nome.frame.maxY <= app.windows.firstMatch.frame.maxY - 110) { app.swipeUp(velocity: .slow) }
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "removido-pela-moderacao\(ax5 ? "-ax5" : "")"
+        captura.lifetime = .keepAlways
+        add(captura)
+        XCTAssertTrue(nome.exists && nome.isHittable, "a frase aparece")
+        XCTAssertLessThanOrEqual(nome.frame.maxX, app.windows.firstMatch.frame.maxX, "e cabe na largura")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '[removido' OR value CONTAINS '[removido'")).firstMatch.exists)
+    }
+
+    func testNomeRemovidoPelaModeracao() { nomeModerado(ax5: false) }
+    func testNomeRemovidoPelaModeracaoEmAX5() { nomeModerado(ax5: true) }
+
     private func textoComNome(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nome removido, por exclusão de conta' OR value CONTAINS 'Nome removido, por exclusão de conta'")).firstMatch
     }

@@ -11,6 +11,11 @@ enum FixturesDoContrato {
         let dados = try Data(contentsOf: url)
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-FRILA_DADO_REMOVIDO") { return comDadoRemovido(dados) }
+        // A moderação só troca o nome de quem recebe.
+        if ProcessInfo.processInfo.arguments.contains("-FRILA_NOME_MODERADO") {
+            return Data(String(decoding: dados, as: UTF8.self).replacingOccurrences(
+                of: #""responsavel_local": "Marina""#, with: #""responsavel_local": "[removido pela moderação]""#).utf8)
+        }
         #endif
         return dados
     }
