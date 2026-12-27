@@ -156,15 +156,17 @@ function depoisDaUrgente(data: { criada_em?: string; decidir_ate?: string; conte
   return comPrazo || menor ? { oculto: data.conteudo_oculto, horas: comPrazo ? horas : 0, menor } : undefined;
 }
 
-export async function denunciarCasa(api: Api | null, dados: DadosDaDenuncia & { chave: string }): Promise<ResultadoDaDenuncia> {
+/** `chaveDoCorpo`: o formulário é desta versão (leva a marca), e a chave sai dele e do que vai ser gravado. */
+export async function denunciarCasa(api: Api | null, dados: DadosDaDenuncia & { chave: string; chaveDoCorpo?: boolean }): Promise<ResultadoDaDenuncia> {
   const { vaga_id: vaga = null, ...corpo } = corpoDaDenuncia(dados);
   if (!ehUuid(dados.alvoId) || !ehUuid(dados.chave)) return { ok: false, motivo: "nao_encontrado" };
   if (caracteres(corpo.relato) < MINIMO_DO_RELATO) return { ok: false, motivo: "relato_curto" };
   if (!api) return { ok: false, motivo: "indisponivel" };
   const urgente = dados.urgente ?? null;
-  // A chave que vai é a do formulário junto com o corpo: sem JavaScript, a tela repete a do formulário mesmo com o texto
-  // reescrito, e o servidor devolveria o primeiro protocolo, perdendo o texto novo. O reenvio sem a vaga usa a mesma.
-  const { chave } = await comChaveDoConteudo({ ...corpo, ...(vaga ? { vaga_id: vaga } : {}), chave: dados.chave });
+  // Sem JavaScript, a tela repete a chave do formulário mesmo com o texto reescrito, e o servidor devolveria o primeiro
+  // protocolo, perdendo o texto novo: por isso ela sai também do corpo. O formulário sem a marca (aberto antes desta versão)
+  // manda a chave dele, como já mandou: outra criaria uma segunda denúncia. O reenvio sem a vaga usa a mesma.
+  const chave = dados.chaveDoCorpo ? (await comChaveDoConteudo({ ...corpo, ...(vaga ? { vaga_id: vaga } : {}), chave: dados.chave })).chave : dados.chave;
   const pedir = (vagaId: string | null) => api.POST("/rpc/denunciar", { body: { ...corpo, ...(vagaId ? { vaga_id: vagaId } : {}), chave }, signal: prazo() });
   try {
     let pedido = await pedir(vaga);

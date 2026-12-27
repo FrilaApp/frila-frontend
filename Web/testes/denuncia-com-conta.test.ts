@@ -38,8 +38,10 @@ const argumentos = (url: string, dados: Record<string, string> | null) => {
   return { request, context, params: {}, url: new URL(url), matches: [] } as never;
 };
 type Lado = (typeof LADOS)[number][1];
-const enviar = (rota: Lado, base: string, campos: Record<string, string> = {}) =>
-  rota.action(argumentos(`${base}?alvo=${ALVO}`, { alvo: ALVO, chave: DO_FORMULARIO, motivo: "assedio", relato: RELATO, ...campos })) as unknown as Promise<Record<string, unknown>>;
+/** A marca escondida do formulário desta versão: a chave que vai sai do formulário e do corpo. */
+const MARCA = { versao_da_chave: "2" };
+const enviar = (rota: Lado, base: string, campos: Record<string, string> = {}, sufixo = "") =>
+  rota.action(argumentos(`${base}${sufixo}?alvo=${ALVO}`, { alvo: ALVO, chave: DO_FORMULARIO, motivo: "assedio", relato: RELATO, ...campos })) as unknown as Promise<Record<string, unknown>>;
 async function desenhar(rota: Lado, base: string, actionData?: unknown, busca = `?alvo=${ALVO}`) {
   const loaderData = await rota.loader(argumentos(`${base}${busca}`, null));
   const elemento = createElement(rota.default as unknown as ComponentType<Record<string, unknown>>, { loaderData, actionData });
@@ -66,24 +68,59 @@ describe.each(LADOS)("%s", (_lado, rota, base) => {
     expect(corpos()[0]?.relato).toBe(`${"a".repeat(9)}\u{1F600}`);
   });
 
+  /** Os campos escondidos do formulário da denúncia na tela desenhada com a resposta: é o que o envio seguinte leva. */
+  const escondidos = async (resposta?: unknown) => {
+    const formulario = (await desenhar(rota, base, resposta)).match(/<form[^>]*>.*?<\/form>/s)?.[0] ?? "";
+    return Object.fromEntries([...formulario.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(([, nome = "", valor = ""]) => [nome, valor]));
+  };
+  const chaves = () => corpos().map(({ chave }) => chave);
+  const DERIVADA = /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
   // Sem JavaScript, a tela repete a chave do formulário. Quem diz se é a mesma denúncia é o corpo.
-  it("depois de um envio sem resposta, o relato reescrito vira outra chave; o mesmo relato, a mesma", async () => {
+  it("página desta versão: depois de um envio sem resposta, o relato reescrito vira outra chave; o mesmo, a mesma", async () => {
     api.POST.mockRejectedValueOnce(new TypeError("Network connection lost."));
-    const resposta = await enviar(rota, base);
-    expect(resposta).toMatchObject({ duvida: true, chave: DO_FORMULARIO });
-    await enviar(rota, base, { chave: resposta.chave as string });
-    await enviar(rota, base, { chave: resposta.chave as string, relato: `${RELATO}, e mais o que faltou` });
-    await enviar(rota, base, { chave: resposta.chave as string, relato: `  ${RELATO}  ` });
-    const [primeiro, igual, mudado, comEspacos] = corpos().map(({ chave }) => chave);
-    expect(primeiro).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    const daPagina = await escondidos();
+    expect(daPagina).toMatchObject(MARCA);
+    const resposta = await enviar(rota, base, daPagina);
+    expect(resposta).toMatchObject({ duvida: true, chave: daPagina.chave });
+    const denovo = await escondidos(resposta);
+    expect(denovo).toMatchObject({ ...MARCA, chave: daPagina.chave });
+    await enviar(rota, base, denovo);
+    await enviar(rota, base, { ...denovo, relato: `${RELATO}, e mais o que faltou` });
+    await enviar(rota, base, { ...denovo, relato: `  ${RELATO}  ` });
+    const [primeiro, igual, mudado, comEspacos] = chaves();
+    expect(primeiro).toMatch(DERIVADA);
     expect(igual).toBe(primeiro);
     expect(comEspacos).toBe(primeiro);
     expect(mudado).not.toBe(primeiro);
   });
 
+  // Quem enviou antes da publicação mandou a chave do formulário. Repetindo depois, tem de ir a mesma.
+  it.each([
+    ["sem JavaScript", "", {}],
+    ["com JavaScript", ".data", {}],
+    ["com uma marca que não se conhece", "", { versao_da_chave: "9" }],
+  ])("página da versão anterior (%s): vai a chave do formulário, também depois de a tela ser redesenhada", async (_qual, sufixo, marca) => {
+    api.POST.mockRejectedValueOnce(new TypeError("Network connection lost."));
+    const resposta = await enviar(rota, base, marca, sufixo);
+    expect(resposta).toMatchObject({ duvida: true, chave: DO_FORMULARIO });
+    const denovo = await escondidos(resposta);
+    expect(denovo.chave).toBe(DO_FORMULARIO);
+    expect(denovo).not.toHaveProperty("versao_da_chave");
+    api.POST.mockRejectedValueOnce(new TypeError("Network connection lost."));
+    await enviar(rota, base, denovo);
+    await enviar(rota, base, denovo);
+    expect(chaves()).toEqual([DO_FORMULARIO, DO_FORMULARIO, DO_FORMULARIO]);
+  });
+
+  it("recusa antes do envio: a tela redesenhada guarda a versão do formulário", async () => {
+    expect(await escondidos(await enviar(rota, base, { ...MARCA, relato: "curto" }))).toMatchObject(MARCA);
+    expect(await escondidos(await enviar(rota, base, { relato: "curto" }))).not.toHaveProperty("versao_da_chave");
+  });
+
   it("outro formulário com o mesmo texto é outra denúncia", async () => {
-    await enviar(rota, base);
-    await enviar(rota, base, { chave: "99999999-2222-4333-8444-555555555555" });
-    expect(corpos()[0]?.chave).not.toBe(corpos()[1]?.chave);
+    await enviar(rota, base, MARCA);
+    await enviar(rota, base, { ...MARCA, chave: "99999999-2222-4333-8444-555555555555" });
+    expect(chaves()[0]).not.toBe(chaves()[1]);
   });
 });

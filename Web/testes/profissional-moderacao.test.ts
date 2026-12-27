@@ -11,8 +11,6 @@ const ambiente = { url: "https://exemplo.supabase.co", chavePublicavel: "sb_publ
 const CASA = "0b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 const TURNO = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
 const CHAVE = "11111111-2222-4333-8444-555555555555";
-/** A chave que vai ao servidor sai do formulário e do corpo: não é mais a do formulário. */
-const DERIVADA = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const protocolo = { ocorrencia_id: "6f1c2a4e-2b7d-4c5e-9a1f-3d2e1c0b9a88", tipo: "denuncia", criada_em: "x", prazo_resposta_ate: "y" };
 
 function apiQueResponde(resposta: () => Response | Promise<Response>) {
@@ -39,7 +37,7 @@ describe("moderação (servidor)", () => {
       protocolo: "6F1C2A4E",
       prazoRespostaAte: null,
     });
-    expect(await pedidos[0]?.json()).toEqual({ alvo_tipo: "estabelecimento", alvo_id: CASA, turno_id: TURNO, motivo: "assedio", relato: "algo grave aconteceu", chave: DERIVADA });
+    expect(await pedidos[0]?.json()).toEqual({ alvo_tipo: "estabelecimento", alvo_id: CASA, turno_id: TURNO, motivo: "assedio", relato: "algo grave aconteceu", chave: CHAVE });
   });
 
   it("relato curto e alvo torto nem saem", async () => {

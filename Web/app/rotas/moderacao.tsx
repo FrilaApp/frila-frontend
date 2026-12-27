@@ -104,6 +104,9 @@ function perguntasDoEnvio(formulario: FormData): PerguntasDaUrgente | null {
   return opcoes.length > 0 ? { opcoes, vaga: String(formulario.get("vaga_do_conteudo") ?? "") || null, chamada: String(formulario.get("chamada") ?? "") || null } : null;
 }
 
+/** Campo escondido `versao_da_chave`. Valor que não se conhece vale como ausente. */
+const VERSAO_DA_CHAVE = "2";
+
 /** `mandarVaga`: o Worker sabe dizer ao servidor de qual vaga é a denúncia (`vagaNaDenunciaLigada`). */
 export async function agirNaDenuncia(cliente: Api | null, request: Request, alvoTipo: TipoDeAlvo, mandarVaga = false) {
   const envio = acompanharEnvio(cliente);
@@ -111,6 +114,8 @@ export async function agirNaDenuncia(cliente: Api | null, request: Request, alvo
   const alvoId = String(formulario.get("alvo") ?? "");
   // A chave desta submissão volta para a tela: um novo envio (depois de erro) usa a MESMA, e o servidor não duplica.
   const chave = String(formulario.get("chave") ?? "");
+  // Volta com a resposta: a tela redesenhada mantém a versão do formulário que foi enviado, e a chave dele.
+  const marca = formulario.get("versao_da_chave") === VERSAO_DA_CHAVE ? { chaveDoCorpo: true as const } : {};
   const bloquear = formulario.get("intencao") === "bloquear" || formulario.get("bloquear") === "sim";
   // Repetir só o bloqueio: o protocolo já confirmado e o prazo (se veio) voltam do formulário e continuam na tela.
   const protocoloAnterior = String(formulario.get("protocolo") ?? "");
@@ -126,11 +131,11 @@ export async function agirNaDenuncia(cliente: Api | null, request: Request, alvo
         ? recusada
         : { ...recusada, campos: { motivo, bloquear, ...(ehUrgente(motivo) ? Object.fromEntries(CAMPOS_DA_URGENTE.map((campo) => [campo, String(formulario.get(campo) ?? "")])) : {}) } };
     const perguntas = perguntasDoEnvio(formulario);
-    const recusada = (erro: Falha | "faltam", faltam?: FaltaNaUrgente[]): Recusada => ({ protocolo: null, prazoRespostaAte: null, bloqueada: false, erro, chave, bloqueioPendente: false, ...(faltam ? { faltam } : {}), ...(perguntas ? { perguntas } : {}) });
+    const recusada = (erro: Falha | "faltam", faltam?: FaltaNaUrgente[]): Recusada => ({ protocolo: null, prazoRespostaAte: null, bloqueada: false, erro, chave, ...marca, bloqueioPendente: false, ...(faltam ? { faltam } : {}), ...(perguntas ? { perguntas } : {}) });
     const dados = dadosDoFormulario(formulario, alvoTipo, mandarVaga);
     const faltam = faltaNaDenuncia(dados);
     if (faltam.length > 0) return envio.comDuvida(deVolta(recusada("faltam", faltam)));
-    const denuncia = await denunciarCasa(envio.api, { ...dados, chave });
+    const denuncia = await denunciarCasa(envio.api, { ...dados, chave, ...marca });
     if (!denuncia.ok) {
       if (denuncia.motivo === "sem_sessao") throw redirect("/entrar");
       return envio.comDuvida(deVolta(denuncia.campo ? recusada("faltam", [denuncia.campo]) : recusada(denuncia.motivo)));
@@ -144,19 +149,19 @@ export async function agirNaDenuncia(cliente: Api | null, request: Request, alvo
     if (!bloqueio.ok && bloqueio.motivo === "sem_sessao") {
       if (!protocolo) throw redirect("/entrar");
       // A denúncia foi: a pessoa lê o protocolo antes de entrar de novo. Com 401, a página não é relida; sem sessão, a releitura a levaria embora.
-      return data({ protocolo, prazoRespostaAte, ...(urgente ? { urgente } : {}), bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true }, { status: 401 });
+      return data({ protocolo, prazoRespostaAte, ...(urgente ? { urgente } : {}), bloqueada: false, erro: bloqueio.motivo, chave, ...marca, bloqueioPendente: true }, { status: 401 });
     }
     if (!bloqueio.ok) {
       // A denúncia (se houve) já está salva: a tela mostra o protocolo e só oferece repetir o bloqueio. Com protocolo, a
       // frase do Design já não afirma nem nega o bloqueio; sem ele, a falta de resposta vira dúvida.
-      const falhou = { protocolo, prazoRespostaAte, ...(urgente ? { urgente } : {}), bloqueada: false, erro: bloqueio.motivo, chave, bloqueioPendente: true };
+      const falhou = { protocolo, prazoRespostaAte, ...(urgente ? { urgente } : {}), bloqueada: false, erro: bloqueio.motivo, chave, ...marca, bloqueioPendente: true };
       return protocolo ? falhou : envio.comDuvida(falhou);
     }
   }
-  return { protocolo, prazoRespostaAte, ...(urgente ? { urgente } : {}), bloqueada: bloquear, erro: null, chave, bloqueioPendente: false };
+  return { protocolo, prazoRespostaAte, ...(urgente ? { urgente } : {}), bloqueada: bloquear, erro: null, chave, ...marca, bloqueioPendente: false };
 }
 
-type Recusada = { protocolo: null; prazoRespostaAte: null; bloqueada: false; erro: Falha | "faltam"; chave: string; bloqueioPendente: false; faltam?: FaltaNaUrgente[]; perguntas?: PerguntasDaUrgente | null };
+type Recusada = { protocolo: null; prazoRespostaAte: null; bloqueada: false; erro: Falha | "faltam"; chave: string; chaveDoCorpo?: true; bloqueioPendente: false; faltam?: FaltaNaUrgente[]; perguntas?: PerguntasDaUrgente | null };
 type DadosDaDenuncia = ReturnType<typeof carregarDenuncia> & { marcados: LeituraDosMarcados; perguntas?: PerguntasDaUrgente | null };
 /** O que a tela recebe: o React Router tira o que veio dentro de `data()`. */
 type SemStatus<T> = T extends { data: infer D; init: ResponseInit | null } ? D : T;
@@ -393,6 +398,8 @@ export function TelaDeDenuncia({
             <input type="hidden" name="turno" value={turno ?? ""} />
             {dados.vaga ? <input type="hidden" name="vaga" value={dados.vaga} /> : null}
             <input type="hidden" name="chave" value={chave} />
+            {/* A marca nasce com a chave: o formulário aberto antes desta versão segue sem ela. */}
+            {resposta?.chave && !resposta.chaveDoCorpo ? null : <input type="hidden" name="versao_da_chave" value={VERSAO_DA_CHAVE} />}
             {perguntas ? <input type="hidden" name="opcoes" value={perguntas.opcoes.join(",")} /> : null}
             {perguntas?.vaga ? <input type="hidden" name="vaga_do_conteudo" value={perguntas.vaga} /> : null}
             {perguntas?.chamada ? <input type="hidden" name="chamada" value={perguntas.chamada} /> : null}

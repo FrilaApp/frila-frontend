@@ -21,8 +21,6 @@ const TURNO = "7a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
 const CHAMADA = "5a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
 const CASA = "3a8b7c6d-5e4f-4a3b-8c2d-1e0f0b8a7c6d";
 const CHAVE = "11111111-2222-4333-8444-555555555555";
-/** A chave que vai ao servidor sai do formulário e do corpo: não é mais a do formulário. */
-const DERIVADA = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const RELATO = "relato com detalhes suficientes";
 
 /** O que o servidor de mentira responde em cada leitura. `recurso`: o valor de `recursos.denuncia_urgente`. */
@@ -87,7 +85,7 @@ describe("com o recurso desligado, a tela é a de hoje", () => {
   it("o pedido de um motivo de hoje sai como sempre, mesmo com campos a mais no formulário", async () => {
     mundo.recurso = false;
     await enviar("casa", { motivo: "outro", turno: TURNO, papel_violencia: "vitima", parece_menor: "sim", chamada: CHAMADA, vaga_do_conteudo: VAGA });
-    expect(corpos()).toEqual([{ alvo_tipo: "estabelecimento", alvo_id: ALVO, turno_id: TURNO, motivo: "outro", relato: RELATO, chave: DERIVADA }]);
+    expect(corpos()).toEqual([{ alvo_tipo: "estabelecimento", alvo_id: ALVO, turno_id: TURNO, motivo: "outro", relato: RELATO, chave: CHAVE }]);
   });
 });
 
@@ -176,12 +174,12 @@ describe("o envio", () => {
 
   it("violência sem responder se é sobre a pessoa nem a idade: envia, sem os campos", async () => {
     await enviar("casa", {});
-    expect(corpos()).toEqual([{ alvo_tipo: "estabelecimento", alvo_id: ALVO, turno_id: null, motivo: "violencia_mulher", relato: RELATO, chave: DERIVADA, conteudo: "foto_perfil" }]);
+    expect(corpos()).toEqual([{ alvo_tipo: "estabelecimento", alvo_id: ALVO, turno_id: null, motivo: "violencia_mulher", relato: RELATO, chave: CHAVE, conteudo: "foto_perfil" }]);
   });
 
   it("íntimo completo: manda o que foi respondido, do grupo daquele motivo", async () => {
     await enviar("profissional", { motivo: "conteudo_intimo", conteudo: "texto_perfil", papel_intimo: "representante", representacao_intimo: "advogado", papel_violencia: "vitima", representacao_violencia: "autoridade", parece_menor: "nao_sei" });
-    expect(corpos()[0]).toEqual({ alvo_tipo: "profissional", alvo_id: ALVO, turno_id: null, motivo: "conteudo_intimo", relato: RELATO, chave: DERIVADA, conteudo: "texto_perfil", papel: "representante", representacao: "advogado", parece_menor: "nao_sei" });
+    expect(corpos()[0]).toEqual({ alvo_tipo: "profissional", alvo_id: ALVO, turno_id: null, motivo: "conteudo_intimo", relato: RELATO, chave: CHAVE, conteudo: "texto_perfil", papel: "representante", representacao: "advogado", parece_menor: "nao_sei" });
   });
 
   it("quem não é representante não leva a representação", async () => {
