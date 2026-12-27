@@ -42,7 +42,20 @@ enum FixturesDoContrato {
     }
 
     static func carregar<Valor: Decodable>(_ nome: String, como tipo: Valor.Type = Valor.self) throws -> Valor {
-        try ContratoAPI.decodificador().decode(Valor.self, from: dados(nome))
+        try ContratoAPI.decodificador().decode(Valor.self, from: comObservacoesSePedido(dados(nome)))
+    }
+
+    /// Só para teste de tela: `-FRILA_COM_OBSERVACOES` põe na vaga de exemplo um texto escrito pela casa.
+    private static func comObservacoesSePedido(_ dados: Data) -> Data {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-FRILA_COM_OBSERVACOES") {
+            return Data(String(decoding: dados, as: UTF8.self).replacingOccurrences(
+                of: #""observacoes": null"#,
+                with: #""observacoes": "Traga avental e abridor. O salão tem 40 mesas e o jantar é o turno mais cheio.""#
+            ).utf8)
+        }
+        #endif
+        return dados
     }
 
     static func todosOsErros() throws -> [EnvelopeErroAPI] {

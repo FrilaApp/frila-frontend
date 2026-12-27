@@ -63,6 +63,7 @@ public struct TelaMeuTurno: View {
                         blocoACaminhoSemPresenca
                     }
                     blocoComoChegar
+                    blocoObservacoes
                 }
                 if viewModel.podeAvaliar {
                     blocoAvaliacao
@@ -346,8 +347,23 @@ public struct TelaMeuTurno: View {
         .accessibilityIdentifier("presenca-do-turno")
     }
 
-    /// "Como chegar" no lugar do cartão de contato: o endereço da vaga, o atalho para o mapa e, quando
-    /// a casa escreveu, as observações (entrada, ponto de referência). Só dados que a vaga já tem.
+    /// O que a casa escreveu na vaga. Fora de "Como chegar": ali só entra o endereço.
+    @ViewBuilder
+    private var blocoObservacoes: some View {
+        if let observacoes = viewModel.observacoesDaVaga {
+            BlocoComRotuloDeGrupo(TextosDoProfissional.Detalhe.observacoes) {
+                Text(verbatim: observacoes)
+                    .font(FrilaTipo.corpo)
+                    .foregroundStyle(FrilaCor.texto)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .cartaoFrila()
+                    .accessibilityIdentifier("observacoes-do-turno")
+            }
+        }
+    }
+
+    /// "Como chegar" no lugar do cartão de contato: o endereço da vaga e o atalho para o mapa. Só dados que a vaga já tem.
     private var blocoComoChegar: some View {
         // Sem endereço não há como chegar: o bloco fica só com o que sobrou.
         BlocoComRotuloDeGrupo(viewModel.enderecoRemovido ? TextosDoSuporte.rotuloLocal : TextosDoProfissional.Turnos.comoChegar) {
@@ -355,20 +371,6 @@ public struct TelaMeuTurno: View {
                 enderecoDoTurno
                     .font(FrilaTipo.corpo)
                     .foregroundStyle(FrilaCor.texto)
-
-                if let observacoes = viewModel.observacoesDaVaga {
-                    VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
-                        Text(verbatim: TextosDoProfissional.Detalhe.observacoes)
-                            .font(FrilaTipo.rotuloDeGrupo)
-                            .foregroundStyle(FrilaCor.textoSecundario)
-                        Text(verbatim: observacoes)
-                            .font(FrilaTipo.corpo)
-                            .foregroundStyle(FrilaCor.texto)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("observacoes-do-turno")
-                }
 
                 if let urlMapas = viewModel.urlMapas {
                     // O alvo fica no rótulo, dentro do link: fora dele, só o texto recebia o toque.

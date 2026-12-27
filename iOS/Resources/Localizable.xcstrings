@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "pt-BR",
   "strings": {
+    "Ex.: o que levar e como é o serviço.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ex.: o que levar e como é o serviço."
+          }
+        }
+      }
+    },
+    "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não escreva endereço, nome ou telefone aqui. Todo profissional que abrir a vaga vê este texto."
+          }
+        }
+      }
+    },
     "%@ no próprio estabelecimento ou %@ fora dele, por até %lld horas, antes dos descontos.": {
       "extractionState": "manual",
       "localizations": {

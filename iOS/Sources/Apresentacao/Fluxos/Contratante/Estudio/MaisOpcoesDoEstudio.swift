@@ -103,7 +103,12 @@ struct MaisOpcoesDoEstudio: View {
 
     private var observacoes: some View {
         VStack(alignment: .leading, spacing: FrilaGeometry.space8) {
-            FrilaJobFormLabeledField(label: TextosPublicarVaga.observacoes, isDark: isDark, support: TextosPublicarVaga.observacoesAjuda) {
+            FrilaJobFormLabeledField(label: TextosPublicarVaga.observacoes, isDark: isDark) {
+                Text(verbatim: TextosPublicarVaga.observacoesAjuda)
+                    .frilaType(FrilaFormType.detail, dynamic: true)
+                    .foregroundStyle(FrilaColor.dynamicTextPrimary(isDark: isDark))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("aviso-observacoes-vaga")
                 TextField(TextosPublicarVaga.observacoesExemplo, text: $vaga.observacoes, axis: .vertical)
                     .lineLimit(3...6)
                     .focused($observacoesEmFoco)
