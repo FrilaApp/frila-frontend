@@ -225,12 +225,32 @@ public final class PresencaDoTurnoViewModel {
     /// o servidor pode recusar.
     static let janelaDoCheckoutDepoisDoFim: TimeInterval = 60 * 60
 
+    /// O início chegou com a tela aberta (`esperarOInicio`): a mudança é o que faz o check-out aparecer sozinho.
+    private var inicioChegou = false
+
+    private var turnoComecou: Bool { inicioChegou || relogio.agora >= turno.vaga.periodo.inicio }
+
     /// O check-out vem depois do check-in, mesmo que o check-in ainda esteja na fila: a fila sai na
-    /// ordem dos toques. Só até o fim previsto + 60 min, exceto para a conta de demonstração.
+    /// ordem dos toques. Do início previsto (antes dele o servidor recusa) até o fim previsto + 60 min,
+    /// exceto para a conta de demonstração.
     public var podeFazerCheckout: Bool {
         guard checkin != .naoFeito, checkout == .naoFeito else { return false }
         if isentoDaJanela { return true }
-        return relogio.agora <= turno.vaga.periodo.fim.addingTimeInterval(Self.janelaDoCheckoutDepoisDoFim)
+        return turnoComecou && relogio.agora <= turno.vaga.periodo.fim.addingTimeInterval(Self.janelaDoCheckoutDepoisDoFim)
+    }
+
+    /// Relê o relógio. A tela chama também ao voltar do segundo plano, para o check-out aparecer na hora.
+    func conferirInicio() {
+        if !inicioChegou, relogio.agora >= turno.vaga.periodo.inicio { inicioChegou = true }
+    }
+
+    /// Com a tela aberta antes do início, espera até ele. Em passos curtos, relendo o relógio: uma espera só não
+    /// acompanharia o relógio do aparelho acertado no meio. Quem chama cancela ao sair da tela.
+    func esperarOInicio(dormir: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) async {
+        while !Task.isCancelled, relogio.agora < turno.vaga.periodo.inicio {
+            await dormir(min(max(turno.vaga.periodo.inicio.timeIntervalSince(relogio.agora), 1), 30))
+        }
+        conferirInicio()
     }
 
     /// A tela diz à presença se a conta é a de demonstração (o app só sabe pelo e-mail da conta).
@@ -468,7 +488,7 @@ public final class PresencaDoTurnoViewModel {
         } catch let erro as ErroDaApi where erro.codigo == .semRede {
             await guardarNaFila(registro, distanciaMetros: distanciaMetros, toque: toque)
         } catch let erro as ErroDaApi {
-            mensagemDeErro = Self.mensagem(erro)
+            mensagemDeErro = Self.mensagem(erro, em: registro)
         } catch {
             mensagemDeErro = TextosDoProfissional.Presenca.falhaAoEnviar
         }
@@ -503,8 +523,10 @@ public final class PresencaDoTurnoViewModel {
         }
     }
 
-    private static func mensagem(_ erro: ErroDaApi) -> String {
+    private static func mensagem(_ erro: ErroDaApi, em registro: Registro) -> String {
         switch erro.codigo {
+        case .foraDaJanela where registro == .checkout && erro.detalhes == "antes_do_inicio":
+            TextosDoProfissional.Presenca.checkoutAntesDoInicio
         case .foraDaJanela: TextosDoProfissional.Presenca.foraDaJanela
         case .registroNoFuturo: TextosDoProfissional.Presenca.relogioAdiantado
         default: MensagemDoErroAPI.texto(erro)

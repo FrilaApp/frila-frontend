@@ -139,7 +139,8 @@ final class CapturasR3UITests: XCTestCase {
     // MARK: Presença: o check-in e o check-out
 
     private func presenca(localizacao: String, esperar: String, nome: String, ax5: Bool, depoisDoPedido: (XCUIApplication) -> Void = { _ in }) {
-        let app = iniciar(cenario: "success", localizacao: localizacao, ax5: ax5)
+        // O check-out só existe com o turno já em andamento.
+        let app = iniciar(cenario: "success", localizacao: localizacao, extras: nome == "checkout" ? ["-FRILA_TURNO_JA_COMECOU"] : [], ax5: ax5)
         abrirMeuTurnoPelaCandidatura(app)
         let fazerCheckin = app.buttons["fazer-checkin"]
         XCTAssertTrue(fazerCheckin.waitForExistence(timeout: Espera.aparecer))

@@ -4,6 +4,9 @@ import XCTest
 /// (`-FRILA_LOCALIZACAO`): lista -> candidatura -> Meus turnos -> Meu turno -> presença.
 @MainActor
 final class PresencaUITests: XCTestCase {
+    /// O turno da candidatura já em andamento: antes do início não há check-out.
+    private static let jaComecou = "-FRILA_TURNO_JA_COMECOU"
+
     private func abrirMeuTurno(localizacao: String = "perto", cenario: String = "success", argumentos: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-FRILA_SCENARIO", cenario, "-FRILA_LOCALIZACAO", localizacao] + argumentos
@@ -33,7 +36,7 @@ final class PresencaUITests: XCTestCase {
     }
 
     func testCheckinA150MetrosFicaVerificadoEOCheckoutRegistraASaida() {
-        let app = abrirMeuTurno(localizacao: "perto")
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou])
         fazerCheckinComPermissao(app)
 
         let checkin = app.descendants(matching: .any)["checkin-situacao"]
@@ -56,7 +59,7 @@ final class PresencaUITests: XCTestCase {
     /// `success` termina no futuro, então este é o caso "antes do fim". O caso "depois do fim" está em
     /// `AvaliacaoUITests.testTurnoEncerradoMostraOCartaoENaoOAvisoDeEspera`.
     func testCheckoutAntesDoFimAvisaQuandoAAvaliacaoLiberaESemCartao() {
-        let app = abrirMeuTurno(localizacao: "perto")
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou])
         fazerCheckinComPermissao(app)
         tocar(app.buttons["fazer-checkout"])
         let checkout = app.descendants(matching: .any)["checkout-situacao"]
@@ -69,8 +72,26 @@ final class PresencaUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Avaliar turno"].exists)
     }
 
+    /// Quem chega antes faz o check-in, e a saída só aparece quando o turno começa (o servidor recusa antes disso).
+    private func semCheckoutAntesDoInicio(ax5: Bool) {
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
+        fazerCheckinComPermissao(app)
+        let checkin = app.descendants(matching: .any)["checkin-situacao"]
+        XCTAssertTrue(checkin.waitForExistence(timeout: Espera.aparecer))
+        XCTAssertTrue(checkin.label.contains("Check-in verificado"), checkin.label)
+        // A etapa volta à parada depois do envio: é quando o botão apareceria.
+        XCTAssertFalse(app.buttons["fazer-checkout"].waitForExistence(timeout: 3), "o turno começa em 30 minutos: ainda não há saída")
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "saida-antes-do-inicio\(ax5 ? "-ax5" : "")"
+        captura.lifetime = .keepAlways
+        add(captura)
+    }
+
+    func testAntesDoInicioNaoHaCheckout() { semCheckoutAntesDoInicio(ax5: false) }
+    func testAntesDoInicioNaoHaCheckoutEmAX5() { semCheckoutAntesDoInicio(ax5: true) }
+
     func testCheckoutA150MetrosRegistraASaidaComADistancia() {
-        let app = abrirMeuTurno(localizacao: "perto")
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou])
         fazerCheckinComPermissao(app)
 
         let fazerCheckout = app.buttons["fazer-checkout"]
@@ -179,7 +200,7 @@ final class PresencaUITests: XCTestCase {
     /// a página ficava onde estava, com a confirmação e o botão de check-out acima da tela. Depois do check-in, os dois
     /// têm de estar na tela sem rolar, entre a barra de navegação e a barra de abas.
     func testEmAX5DepoisDoCheckinAConfirmacaoEOCheckoutEstaoNaTelaSemRolar() {
-        let app = abrirMeuTurno(localizacao: "perto", argumentos: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let app = abrirMeuTurno(localizacao: "perto", argumentos: [Self.jaComecou, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         fazerCheckinComPermissao(app)
 
         let checkin = app.descendants(matching: .any)["checkin-situacao"]

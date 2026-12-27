@@ -2516,7 +2516,7 @@ public actor ApiClienteEmMemoria: ApiCliente {
         // A posição que um cancelamento reabriu é ocupada com o id que o painel já mostrava.
         let posicaoID = ocuparPosicaoAberta(vagaID)
         let turno = Turno(
-            id: UUID(), posicaoID: posicaoID, vaga: vaga.resumo, contraparte: vaga.estabelecimento,
+            id: UUID(), posicaoID: posicaoID, vaga: try Self.resumoParaOTurno(vaga, agora: agora), contraparte: vaga.estabelecimento,
             verificacao: .pendente, valorAcordado: vaga.valor, podeAvaliar: false
         )
         turnos.append(turno)
@@ -2528,6 +2528,18 @@ public actor ApiClienteEmMemoria: ApiCliente {
             turnoID: turno.id
         ))
         return ResultadoCandidatura(estado: .confirmada, candidaturaID: candidaturaID, posicaoID: turno.posicaoID, turnoID: turno.id)
+    }
+
+    private static func resumoParaOTurno(_ vaga: Vaga, agora: Date) throws -> VagaResumo {
+        #if DEBUG
+        // Só para teste de tela: quem se candidatou pega o turno já em andamento, que é quando o check-out existe.
+        if ProcessInfo.processInfo.arguments.contains("-FRILA_TURNO_JA_COMECOU") {
+            let resumo = vaga.resumo
+            return VagaResumo(id: resumo.id, funcao: resumo.funcao, local: resumo.local, regiaoAdministrativa: resumo.regiaoAdministrativa,
+                              periodo: try Periodo(inicio: agora.addingTimeInterval(-10 * 60), fim: vaga.periodo.fim), valor: resumo.valor)
+        }
+        #endif
+        return vaga.resumo
     }
 
     public func perfilPublico(id: UUID) async throws -> PerfilPublico {
