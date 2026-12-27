@@ -250,6 +250,8 @@ public struct FolhaDeDenuncia: View {
             PerguntasDaDenunciaUrgente(model: model)
         }
 
+        if model.atalhoDosCanaisNoFim { outrosCanaisDo180 }
+
         if model.podeDenunciarFoto, model.motivo?.urgente != true {
             Toggle(isOn: $model.sobreAFoto) {
                 VStack(alignment: .leading, spacing: FrilaEspaco.junto) {
@@ -432,12 +434,7 @@ public struct FolhaDeDenuncia: View {
                 .accessibilityIdentifier("aviso-violencia-contra-a-mulher")
             atalhoDeEmergencia(TextosDaSeguranca.policia, numero: "190")
             atalhoDeEmergencia(TextosDaSeguranca.mulher, numero: "180")
-            // Com a folha já aberta, o atalho não entra no topo: empurraria o que a pessoa está lendo.
-            if model.urgenteLigada, !model.chegouComAFolhaAberta, let endereco = URL(string: TextosDaDenunciaUrgente.enderecoDoLigue180) {
-                Link(destination: endereco) { Text(verbatim: TextosDaDenunciaUrgente.outrosCanais) }
-                    .buttonStyle(.frilaAcaoDiscreta)
-                    .accessibilityIdentifier("outros-canais-180")
-            }
+            if model.atalhoDosCanaisNoTopo { outrosCanaisDo180 }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -452,6 +449,15 @@ public struct FolhaDeDenuncia: View {
             texto.accessibilityIdentifier("aviso-risco-imediato-confirmacao")
         } else {
             texto.accessibilityIdentifier("aviso-risco-imediato")
+        }
+    }
+
+    @ViewBuilder
+    private var outrosCanaisDo180: some View {
+        if let endereco = URL(string: TextosDaDenunciaUrgente.enderecoDoLigue180) {
+            Link(destination: endereco) { Text(verbatim: TextosDaDenunciaUrgente.outrosCanais) }
+                .buttonStyle(.frilaAcaoDiscreta)
+                .accessibilityIdentifier("outros-canais-180")
         }
     }
 

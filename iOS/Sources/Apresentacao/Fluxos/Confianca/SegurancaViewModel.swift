@@ -56,6 +56,10 @@ public final class SegurancaViewModel {
     public var urgenteLigada: Bool { recursos?.denunciaUrgente == true }
     /// A chave chegou com a folha já aberta: os motivos com prazo entram no fim, sem mover o que estava na tela.
     public private(set) var chegouComAFolhaAberta = false
+    /// "Outros canais do Ligue 180": no bloco de emergência, no topo. Chegando com a folha aberta, entra depois dos motivos
+    /// (e das perguntas), para não empurrar o que a pessoa lê. Na confirmação, tela nova, volta ao lugar.
+    var atalhoDosCanaisNoTopo: Bool { urgenteLigada && (!chegouComAFolhaAberta || protocolo != nil) }
+    var atalhoDosCanaisNoFim: Bool { urgenteLigada && chegouComAFolhaAberta }
     public var mostraRegraDoBloqueio: Bool { recursos?.aceiteDoBloqueio == true }
     /// As perguntas dos dois motivos com prazo em lei. Cada motivo tem o seu "quem é", e só o dele vai.
     public var conteudo: ConteudoDenunciado?

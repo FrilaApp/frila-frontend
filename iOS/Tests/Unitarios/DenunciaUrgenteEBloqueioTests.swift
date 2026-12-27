@@ -225,6 +225,20 @@ struct DenunciaUrgenteEBloqueioTests {
         #expect(model.motivos == MotivoDenuncia.urgentes + MotivoDenuncia.comuns, "na abertura seguinte, a ordem de sempre")
     }
 
+    @Test("O atalho dos canais do 180 não some quando a chave chega com a folha aberta: vai para o fim")
+    func atalhoDosCanaisChegaDepois() async throws {
+        let api = api(urgente: true)
+        let naAbertura = try await modelo(api)
+        #expect(naAbertura.atalhoDosCanaisNoTopo && !naAbertura.atalhoDosCanaisNoFim)
+        api.semLeituraNaSessao = true
+        let depois = try await modelo(api)
+        await depois.acompanharRecursos(intervalo: .milliseconds(10))
+        #expect(!depois.atalhoDosCanaisNoTopo && depois.atalhoDosCanaisNoFim)
+        depois.motivo = .assedio
+        await depois.denunciar()
+        #expect(depois.atalhoDosCanaisNoTopo, "a confirmação traz o atalho junto do 180, como sempre")
+    }
+
     @Test("Chave desligada na leitura que chega depois: a folha não muda")
     func leituraDesligadaNaoMuda() async throws {
         let api = api()
