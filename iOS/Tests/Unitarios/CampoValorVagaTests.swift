@@ -56,6 +56,16 @@ final class CampoValorVagaTests: XCTestCase {
         XCTAssertEqual(Int(texto), 1800)
     }
 
+    func testAlturaNaoSobeComOEspacoQueSobraECresceComALetra() {
+        func altura(_ letra: DynamicTypeSize) -> CGFloat {
+            UIHostingController(rootView: CampoValorVaga(texto: .constant("")).dynamicTypeSize(letra))
+                .sizeThatFits(in: CGSize(width: 320, height: 1_000)).height
+        }
+        let comum = altura(.large)
+        XCTAssertEqual(comum, FrilaMetrica.alturaDoCampo - 2 * FrilaEspaco.item, accuracy: 1, "cabe na caixa, sem esticar")
+        XCTAssertGreaterThan(altura(.accessibility2), comum, "cresce com a letra")
+    }
+
     private func campoDeTexto(em view: UIView) -> UITextField? {
         if let campo = view as? UITextField { return campo }
         return view.subviews.lazy.compactMap { self.campoDeTexto(em: $0) }.first

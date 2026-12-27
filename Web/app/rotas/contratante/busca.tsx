@@ -279,8 +279,11 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Re
   let erroDosTermos: Partial<Record<CampoDosTermos, true>> = {};
   const identidade = identidadeDaChamada(formulario, cartao.id, vagaDoPedido);
   const resultado = await chamarProfissional(api, corpo, formulario.has(CHAVE_PELO_CONTEUDO) ? identidade : undefined);
-  // Esta tentativa sai da lista se agora ganhou resposta, e volta se continuar sem.
-  incertas = incertas.filter((bruta) => lerChamadaIncerta(bruta)?.identidade !== identidade);
+  // Se a nova tentativa deu certo, a dúvida anterior sobre a mesma pessoa sai; sobre outra pessoa continua. Se falhou claro, sai só essa tentativa; se caiu de novo, volta abaixo.
+  incertas = incertas.filter((bruta) => {
+    const item = lerChamadaIncerta(bruta);
+    return resultado.ok ? item?.quem !== cartao.id : item?.identidade !== identidade;
+  });
   if (resultado.ok) {
     cartao.situacao = { tipo: "enviada" };
     delete cartao.oferta;
@@ -666,6 +669,7 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                   // Com um aviso pedindo outra ação (termos da vaga aberta, J7), o "Chamar" sai: fica só a ação do aviso.
                   // Se o envio pela vaga ficou sem resposta, os dois ficam, cada um com o que mostra.
                   const s = cartao.situacao?.tipo;
+                  const emDuvidaNoCartao = s !== "enviada";
                   const podeChamar = !s || s === "falha" || s === "vaga_aberta_sem_termos" || (s === "vaga_aberta" && semResposta.has(cartao.id));
                   return (
                     <li key={cartao.id} className="flex flex-col gap-1 rounded-cartao border border-borda bg-superficie p-4">
@@ -677,9 +681,9 @@ export default function BuscaDaCasa({ loaderData, actionData }: Route.ComponentP
                       <p className="text-tinta-suave">{cartao.distancia}</p>
                       <p className="text-tinta-suave">{cartao.regioes}</p>
                       <p className="text-tinta-suave">{cartao.reputacao}</p>
-                      {comOutroPedido.has(cartao.id) ? (
+                      {emDuvidaNoCartao && comOutroPedido.has(cartao.id) ? (
                         <AvisoDeMudanca texto={preencher(duvidaNaCasa.chamadaMudou, { nome: cartao.nome })} para={`/casa/chamadas?casa=${casa.id}`} rotulo={duvidaNaCasa.abrirChamadas} />
-                      ) : semResposta.has(cartao.id) ? (
+                      ) : emDuvidaNoCartao && semResposta.has(cartao.id) ? (
                         <p role="status" className="font-semibold">{preencher(duvidaNaCasa.chamadaSemResposta, { nome: cartao.nome })}</p>
                       ) : null}
                       {podeChamar ? (

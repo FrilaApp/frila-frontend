@@ -538,6 +538,7 @@ private struct FolhaDeChamadaDaBusca: View {
                                 .frilaFormField(id: "busca-recado", isFocused: campoEmFoco == .recado) {
                                     campoEmFoco = nil
                                 }
+                                .frilaAlvoDaUltimaLinha()
                             if let avisoDoRecado = rascunho.avisoDoRecado {
                                 Text(verbatim: avisoDoRecado)
                                     .font(FrilaTipo.corpo.weight(.semibold))
@@ -560,6 +561,7 @@ private struct FolhaDeChamadaDaBusca: View {
                 .onChange(of: rascunho.avisoDoRecado, initial: true) { _, aviso in
                     if aviso != nil { leitor.scrollTo(Campo.recado, anchor: .top) }
                 }
+                .frilaSegueAEscrita(leitor, escrevendo: escrevendoORecado, texto: rascunho.recado, alvo: AlvoDaEscrita.ultimaLinha)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(FrilaCor.fundo)
@@ -570,11 +572,13 @@ private struct FolhaDeChamadaDaBusca: View {
                     Button { fechar() } label: { Text(verbatim: TextosBuscaDeProfissionais.fechar) }
                 }
             }
-            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor) { campoEmFoco = nil }
+            .frilaBarraOkNoTeclado(quando: campoEmFoco == .valor || escrevendoORecado) { campoEmFoco = nil }
             .rodapeAncoradoSe(!tamanhoDoTexto.isAccessibilitySize) { acaoDoEnvio }
         }
         .frilaKeyboardDismissScope()
     }
+
+    private var escrevendoORecado: Bool { campoEmFoco == .recado }
 
     /// O envio guardado, só para ler: na correção do recado, nada disso muda.
     private func resumoTravado(_ guardado: PublicacaoVaga, valor: Dinheiro) -> some View {
