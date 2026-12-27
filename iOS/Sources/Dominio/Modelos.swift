@@ -1261,7 +1261,8 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     /// servidor e para o painel guardado no aparelho.
     private static func paraACasa(_ motivo: String?) -> String? {
         guard MarcaDeDadoRemovido(motivo) == nil else { return nil }
-        let antigo = motivo?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Espaço repetido, quebra de linha e espaço que não quebra contam como um espaço só.
+        let antigo = motivo?.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             .range(of: "Problema de saúde", options: [.anchored, .caseInsensitive, .diacriticInsensitive])
         return antigo == nil ? motivo : "Imprevisto pessoal"
     }
