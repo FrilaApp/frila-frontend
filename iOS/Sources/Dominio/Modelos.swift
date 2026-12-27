@@ -1261,10 +1261,12 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     /// servidor e para o painel guardado no aparelho.
     private static func paraACasa(_ motivo: String?) -> String? {
         guard MarcaDeDadoRemovido(motivo) == nil else { return nil }
-        // Só para comparar: sem caractere invisível (categoria Cf), e todo espaço em sequência conta como um só.
-        let visivel = String(String.UnicodeScalarView((motivo ?? "").unicodeScalars.filter { $0.properties.generalCategory != .format }))
-        let antigo = visivel.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            .range(of: "Problema de saúde", options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+        // Só para comparar, como na web e no Android: decompõe, tira acento e marca (Mn) e caractere invisível (Cf), e só
+        // então junta os espaços em sequência num só.
+        let letras = (motivo ?? "").decomposedStringWithCanonicalMapping.unicodeScalars
+            .filter { ![.nonspacingMark, .format].contains($0.properties.generalCategory) }
+        let antigo = String(String.UnicodeScalarView(letras)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .range(of: "Problema de saude", options: [.anchored, .caseInsensitive])
         return antigo == nil ? motivo : "Imprevisto pessoal"
     }
 }
