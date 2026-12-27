@@ -46,6 +46,17 @@ private enum TextosCadastro {
     static let outro = String(localized: "Outro", bundle: bundleApresentacao)
 }
 
+/// Metadados administrativos obtidos por geocodificação reversa de uma coordenada.
+public struct MetadadosDeLocal: Equatable, Sendable {
+    public let area: String?
+    public let codigoDoPais: String?
+
+    public init(area: String? = nil, codigoDoPais: String? = nil) {
+        self.area = area
+        self.codigoDoPais = codigoDoPais
+    }
+}
+
 @MainActor @Observable
 public final class CadastroEstabelecimentoViewModel {
     public var nome = ""
@@ -66,13 +77,28 @@ public final class CadastroEstabelecimentoViewModel {
     public private(set) var concluido = false
     public private(set) var estabelecimentoCriado: Estabelecimento?
     private let cadastrar: (CadastroEstabelecimento) async throws -> Estabelecimento
+    private let consultarLocal: (Double, Double) async throws -> MetadadosDeLocal?
 
-    public init(api: any ApiCliente) {
+    public init(
+        api: any ApiCliente,
+        consultarLocal: @escaping (Double, Double) async throws -> MetadadosDeLocal? = CadastroEstabelecimentoViewModel.consultarLocalComGeocoder
+    ) {
         cadastrar = { try await api.cadastrarEstabelecimento($0) }
+        self.consultarLocal = consultarLocal
     }
 
-    public init(cadastrar: @escaping (CadastroEstabelecimento) async throws -> Estabelecimento) {
+    public init(
+        cadastrar: @escaping (CadastroEstabelecimento) async throws -> Estabelecimento,
+        consultarLocal: @escaping (Double, Double) async throws -> MetadadosDeLocal? = { _, _ in nil }
+    ) {
         self.cadastrar = cadastrar
+        self.consultarLocal = consultarLocal
+    }
+
+    public static func consultarLocalComGeocoder(latitude: Double, longitude: Double) async throws -> MetadadosDeLocal? {
+        let placemarks = try await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude))
+        guard let primeiro = placemarks.first else { return nil }
+        return MetadadosDeLocal(area: primeiro.administrativeArea, codigoDoPais: primeiro.isoCountryCode)
     }
 
     public var documentoFormatado: String {
@@ -254,11 +280,16 @@ public final class CadastroEstabelecimentoViewModel {
         let cidade: String?
     }
 
+    /// Classificação local da cobertura do ponto atual (`.indeterminado` se marcador/coordenada está no retângulo sem UF).
+    public var classificacaoCobertura: ClassificacaoCoberturaDF? {
+        guard let ponto, let coordenada = try? Coordenada(latitude: ponto.latitude, longitude: ponto.longitude) else { return nil }
+        let escolhido = enderecoEscolhido.flatMap { $0.coordenada.latitude == ponto.latitude && $0.coordenada.longitude == ponto.longitude ? $0 : nil }
+        return CoberturaDoDF.classificar(coordenada, area: escolhido?.area, codigoDoPais: escolhido?.codigoDoPais)
+    }
+
     /// O endereço está fora do Distrito Federal (cobertura atual do Frila). O cadastro fica bloqueado fora do DF.
     public var foraDoDF: Bool {
-        guard let ponto, let coordenada = try? Coordenada(latitude: ponto.latitude, longitude: ponto.longitude) else { return false }
-        let escolhido = enderecoEscolhido.flatMap { $0.coordenada.latitude == ponto.latitude && $0.coordenada.longitude == ponto.longitude ? $0 : nil }
-        return CoberturaDoDF.estaForaDoDF(coordenada, area: escolhido?.area, codigoDoPais: escolhido?.codigoDoPais)
+        classificacaoCobertura == .foraDoDF
     }
 
     public func selecionar(_ item: MKMapItem) {
@@ -287,6 +318,20 @@ public final class CadastroEstabelecimentoViewModel {
         guard !regiao.isEmpty else { erro = .campo(.regiaoAdministrativa, .obrigatorio); return }
         enviando = true
         defer { enviando = false }
+        if classificacaoCobertura == .indeterminado {
+            let metadados = try? await consultarLocal(coordenada.latitude, coordenada.longitude)
+            switch CoberturaDoDF.classificar(coordenada, area: metadados?.area, codigoDoPais: metadados?.codigoDoPais) {
+            case .foraDoDF:
+                enderecoEscolhido = EnderecoEscolhido(coordenada: ponto, area: metadados?.area, codigoDoPais: metadados?.codigoDoPais, cidade: nil)
+                erro = .foraDoDF
+                return
+            case .indeterminado:
+                erro = .coberturaNaoConfirmada
+                return
+            case .dentroDoDF:
+                enderecoEscolhido = EnderecoEscolhido(coordenada: ponto, area: metadados?.area, codigoDoPais: metadados?.codigoDoPais, cidade: nil)
+            }
+        }
         do {
             estabelecimentoCriado = try await cadastrar(CadastroEstabelecimento(nome: nome.trimmingCharacters(in: .whitespacesAndNewlines), documento: documento, tipo: tipo, endereco: endereco, regiaoAdministrativa: regiao, ponto: coordenada))
             concluido = true
@@ -319,6 +364,7 @@ public final class CadastroEstabelecimentoViewModel {
         switch erro {
         case .documentoDuplicado: TextosCadastro.documentoDuplicado
         case .foraDoDF: TextosDeCobertura.estabelecimento
+        case .coberturaNaoConfirmada: TextosDeCobertura.coberturaNaoConfirmada
         case .falha: TextosCadastro.falha
         case .muitasTentativas: TextosCadastro.muitasTentativas
         case .campo: TextosCadastro.confiraCampo
@@ -329,7 +375,7 @@ public final class CadastroEstabelecimentoViewModel {
 
 public enum CampoCadastro: Equatable { case nome, documento, tipo, endereco, regiaoAdministrativa }
 public enum ErroDeCadastroEstabelecimento: Equatable {
-    case documentoDuplicado, campo(CampoCadastro, RegraCampoCadastro), foraDoDF, falha, semRede, muitasTentativas
+    case documentoDuplicado, campo(CampoCadastro, RegraCampoCadastro), foraDoDF, coberturaNaoConfirmada, falha, semRede, muitasTentativas
 }
 public enum RegraCampoCadastro: Equatable { case obrigatorio, invalido }
 
@@ -498,7 +544,7 @@ public struct TelaCadastroEstabelecimento: View {
             return .documento
         case .foraDoDF:
             return .avisoForaDoDF
-        case .falha, .semRede, .muitasTentativas:
+        case .coberturaNaoConfirmada, .falha, .semRede, .muitasTentativas:
             return .avisoGlobal
         }
     }
@@ -520,7 +566,7 @@ public struct TelaCadastroEstabelecimento: View {
     /// O erro da tela fica logo acima do botão que o provocou, em tinta e sem cartão (o do campo, junto do campo).
     private var rodape: some View {
         VStack(spacing: FrilaEspaco.item) {
-            if let erro = model.erro, erro == .falha || erro == .semRede || erro == .muitasTentativas {
+            if let erro = model.erro, erro == .falha || erro == .semRede || erro == .muitasTentativas || erro == .coberturaNaoConfirmada {
                 MensagemJuntoAoBotao(verbatim: mensagem(erro))
                     .accessibilityIdentifier("erro-cadastro")
             }

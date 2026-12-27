@@ -281,11 +281,62 @@ struct CadastroEstabelecimentoTests {
         #expect(await enviados.todos.isEmpty)
     }
 
-    @Test("Fora do DF por unidade federativa, mesmo com o ponto dentro do retângulo do DF (Entorno)")
-    func entornoEmGoias() {
-        let vm = CadastroEstabelecimentoViewModel { _ in throw ErroDaApi(codigo: .desconhecido) }
+    @Test("Fora do DF por unidade federativa, mesmo com o ponto dentro do retângulo do DF (Entorno), bloqueia sem enviar")
+    func entornoEmGoias() async {
+        let enviados = Enviados()
+        let vm = CadastroEstabelecimentoViewModel { cadastro in
+            await enviados.guardar(cadastro)
+            return Self.criado(cadastro)
+        }
+        vm.nome = "Bar Entorno"
+        vm.atualizarDocumento("12345678901")
         vm.selecionar(itemFora(cidade: "Águas Lindas de Goiás", estado: "GO", latitude: -15.9000, longitude: -48.2800))
         #expect(vm.foraDoDF)
+
+        await vm.salvar()
+
+        #expect(!vm.concluido)
+        #expect(vm.erro == .foraDoDF)
+        #expect(await enviados.todos.isEmpty)
+    }
+
+    @Test("Marcador movido para o Entorno com reverse geocode GO bloqueia sem enviar")
+    func marcadorArrastadoNoEntornoComReverseGeocodeGOBloqueia() async {
+        let enviados = Enviados()
+        let vm = CadastroEstabelecimentoViewModel(
+            cadastrar: { cadastro in
+                await enviados.guardar(cadastro)
+                return Self.criado(cadastro)
+            },
+            consultarLocal: { _, _ in MetadadosDeLocal(area: "GO", codigoDoPais: "BR") }
+        )
+        preencher(vm)
+        vm.ponto = .init(latitude: -15.9000, longitude: -48.2800)
+
+        await vm.salvar()
+
+        #expect(!vm.concluido)
+        #expect(vm.foraDoDF)
+        #expect(vm.erro == .foraDoDF)
+        #expect(await enviados.todos.isEmpty)
+    }
+
+    @Test("Marcador movido para o Entorno sem metadados de reverse geocode falha fechado e não envia")
+    func marcadorArrastadoNoEntornoSemReverseGeocodeFalhaFechado() async {
+        let enviados = Enviados()
+        let vm = CadastroEstabelecimentoViewModel { cadastro in
+            await enviados.guardar(cadastro)
+            return Self.criado(cadastro)
+        }
+        preencher(vm)
+        vm.ponto = .init(latitude: -15.9000, longitude: -48.2800)
+
+        await vm.salvar()
+
+        #expect(!vm.concluido)
+        #expect(vm.erro == .coberturaNaoConfirmada)
+        #expect(vm.mensagem(.coberturaNaoConfirmada) == TextosDeCobertura.coberturaNaoConfirmada)
+        #expect(await enviados.todos.isEmpty)
     }
 
     @Test("Ponto fora do DF sem cidade nem estado também bloqueia a conclusão do cadastro")
@@ -305,13 +356,16 @@ struct CadastroEstabelecimentoTests {
         #expect(await enviados.todos.isEmpty)
     }
 
-    @Test("Arrastar o marcador para dentro do DF tira o aviso e permite concluir, e para fora volta a bloquear")
+    @Test("Arrastar o marcador para dentro do DF tira o aviso e permite concluir com reverse geocode DF, e para fora volta a bloquear")
     func arrastarMarcador() async {
         let enviados = Enviados()
-        let vm = CadastroEstabelecimentoViewModel { cadastro in
-            await enviados.guardar(cadastro)
-            return Self.criado(cadastro)
-        }
+        let vm = CadastroEstabelecimentoViewModel(
+            cadastrar: { cadastro in
+                await enviados.guardar(cadastro)
+                return Self.criado(cadastro)
+            },
+            consultarLocal: { _, _ in MetadadosDeLocal(area: "DF", codigoDoPais: "BR") }
+        )
         vm.nome = "Bar Frila"
         vm.atualizarDocumento("12345678901")
         vm.selecionar(itemFora(cidade: "Goiânia", estado: "GO", latitude: -16.6869, longitude: -49.2648))
@@ -397,9 +451,9 @@ struct CadastroEstabelecimentoTests {
     private func preencher(_ vm: CadastroEstabelecimentoViewModel) {
         vm.nome = "Bar Frila"
         vm.atualizarDocumento("12345678901")
+        vm.selecionar(itemFora(cidade: "Brasília", estado: "DF", latitude: -15.78, longitude: -47.93))
         vm.endereco = "Brasília, DF"
         vm.regiaoAdministrativa = "Plano Piloto"
-        vm.ponto = .init(latitude: -15.78, longitude: -47.93)
     }
 
     private static func criado(_ cadastro: CadastroEstabelecimento) -> Estabelecimento {

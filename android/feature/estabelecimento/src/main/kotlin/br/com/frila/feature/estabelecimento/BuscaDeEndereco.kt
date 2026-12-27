@@ -23,6 +23,12 @@ data class EnderecoEncontrado(
     val codigoDoPais: String? = null,
 )
 
+/** Metadados administrativos obtidos por geocodificação reversa de uma coordenada. */
+data class MetadadosDeLocal(
+    val area: String? = null,
+    val codigoDoPais: String? = null,
+)
+
 /** A busca de endereço do cadastro (iOS `buscarEndereco`). Atrás de uma interface para o ViewModel não depender do sistema. */
 interface BuscadorDeEndereco {
     /** `false` quando o aparelho não tem serviço de geocodificação: a tela então só oferece as coordenadas digitadas. */
@@ -30,6 +36,9 @@ interface BuscadorDeEndereco {
 
     /** Falha de serviço ou de rede é uma exceção; "nada achado" é uma lista vazia. */
     suspend fun buscar(consulta: String): List<EnderecoEncontrado>
+
+    /** Geocodificação reversa de uma coordenada para confirmar UF/país (DF vs Entorno/fora do DF). */
+    suspend fun consultarLocal(latitude: Double, longitude: Double): MetadadosDeLocal? = null
 }
 
 /**
@@ -65,6 +74,31 @@ class BuscadorDeEnderecoDoSistema(
             }
         }
         return enderecos.mapNotNull { paraEnderecoEncontrado(it, casarRegiao) }
+    }
+
+    override suspend fun consultarLocal(latitude: Double, longitude: Double): MetadadosDeLocal? {
+        val geocoder = Geocoder(contexto, Locale.forLanguageTag("pt-BR"))
+        val enderecos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            suspendCancellableCoroutine { continuacao ->
+                geocoder.getFromLocation(
+                    latitude, longitude, 1,
+                    object : Geocoder.GeocodeListener {
+                        override fun onGeocode(addresses: MutableList<Address>) = continuacao.resume(addresses)
+                        override fun onError(errorMessage: String?) = continuacao.resumeWithException(IOException(errorMessage))
+                    },
+                )
+            }
+        } else {
+            withContext(Dispatchers.IO) {
+                @Suppress("DEPRECATION")
+                geocoder.getFromLocation(latitude, longitude, 1).orEmpty()
+            }
+        }
+        val primeiro = enderecos.firstOrNull() ?: return null
+        return MetadadosDeLocal(
+            area = primeiro.adminArea?.trim()?.takeIf(String::isNotEmpty),
+            codigoDoPais = primeiro.countryCode?.trim()?.takeIf(String::isNotEmpty),
+        )
     }
 
     private companion object {

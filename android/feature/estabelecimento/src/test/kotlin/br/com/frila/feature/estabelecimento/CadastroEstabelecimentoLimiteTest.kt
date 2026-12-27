@@ -32,6 +32,12 @@ class CadastroEstabelecimentoLimiteTest {
         return CadastroEstabelecimentoViewModel(
             cadastrar = servico::cadastrarEstabelecimento,
             escopo = CoroutineScope(Dispatchers.Unconfined),
+            buscador = object : BuscadorDeEndereco {
+                override val disponivel: Boolean = false
+                override suspend fun buscar(consulta: String): List<EnderecoEncontrado> = emptyList()
+                override suspend fun consultarLocal(latitude: Double, longitude: Double): MetadadosDeLocal =
+                    MetadadosDeLocal(area = "DF", codigoDoPais = "BR")
+            },
         )
     }
 

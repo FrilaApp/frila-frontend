@@ -5,6 +5,7 @@ import java.math.RoundingMode
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.frila.core.dominio.modelo.CodigoErroAPI
+import br.com.frila.core.dominio.regra.ClassificacaoCoberturaDF
 import br.com.frila.core.dominio.regra.CoberturaDoDF
 import br.com.frila.core.rede.CoordenadaDto
 import br.com.frila.core.rede.ErroDaApi
@@ -32,6 +33,7 @@ enum class ErroGlobalCadastro(val mensagem: String) {
     SESSAO_EXPIRADA(TextosCadastroEstabelecimento.ERRO_SESSAO),
     LIMITE_EXCEDIDO(TextosCadastroEstabelecimento.ERRO_LIMITE_EXCEDIDO),
     FORA_DO_DF(TextosCadastroEstabelecimento.AVISO_FORA_DO_DF),
+    COBERTURA_NAO_CONFIRMADA(TextosCadastroEstabelecimento.ERRO_COBERTURA_NAO_CONFIRMADA),
     SEM_REDE(TextosCadastroEstabelecimento.ERRO_SEM_REDE),
     GENERICO(TextosCadastroEstabelecimento.ERRO_GENERICO),
 }
@@ -77,14 +79,18 @@ data class EstadoCadastroEstabelecimento(
     /** Latitude e longitude só aparecem para quem não tem como escolher o endereço na busca. */
     val mostraCoordenadas: Boolean get() = !buscaDisponivel || pontoNaMao
 
+    /** Classificação local da cobertura do ponto atual (pode ser `INDETERMINADO` em coordenada manual dentro do retângulo). */
+    val coberturaLocal: ClassificacaoCoberturaDF?
+        get() {
+            val lat = lerGrau(latitude) ?: return null
+            val lon = lerGrau(longitude) ?: return null
+            if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+            return CoberturaDoDF.classificar(lat, lon, area = enderecoEscolhido?.area, codigoDoPais = enderecoEscolhido?.codigoDoPais)
+        }
+
     /** Endereço fora do Distrito Federal (paridade com `CadastroEstabelecimentoViewModel.foraDoDF` do iOS). */
     val foraDoDF: Boolean
-        get() {
-            val lat = lerGrau(latitude) ?: return false
-            val lon = lerGrau(longitude) ?: return false
-            if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return false
-            return CoberturaDoDF.estaForaDoDF(lat, lon, area = enderecoEscolhido?.area, codigoDoPais = enderecoEscolhido?.codigoDoPais)
-        }
+        get() = coberturaLocal == ClassificacaoCoberturaDF.FORA_DO_DF
 }
 
 /**
@@ -227,6 +233,41 @@ class CadastroEstabelecimentoViewModel(
         _estado.update { it.copy(enviando = true, errosDeCampo = emptyMap(), erro = null) }
         return escopoDeTrabalho.launch {
             try {
+                if (atual.coberturaLocal == ClassificacaoCoberturaDF.INDETERMINADO) {
+                    val lat = corpo.ponto.latitude
+                    val lon = corpo.ponto.longitude
+                    val metadados = try {
+                        buscador?.consultarLocal(lat, lon)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        null
+                    }
+                    when (CoberturaDoDF.classificar(lat, lon, area = metadados?.area, codigoDoPais = metadados?.codigoDoPais)) {
+                        ClassificacaoCoberturaDF.FORA_DO_DF -> {
+                            _estado.update {
+                                it.copy(
+                                    enviando = false,
+                                    erro = ErroGlobalCadastro.FORA_DO_DF,
+                                    enderecoEscolhido = EnderecoEncontrado(
+                                        texto = atual.endereco.trim(),
+                                        latitude = lat,
+                                        longitude = lon,
+                                        regiaoAdministrativa = null,
+                                        area = metadados?.area,
+                                        codigoDoPais = metadados?.codigoDoPais,
+                                    ),
+                                )
+                            }
+                            return@launch
+                        }
+                        ClassificacaoCoberturaDF.INDETERMINADO -> {
+                            _estado.update { it.copy(enviando = false, erro = ErroGlobalCadastro.COBERTURA_NAO_CONFIRMADA) }
+                            return@launch
+                        }
+                        ClassificacaoCoberturaDF.DENTRO_DO_DF -> Unit
+                    }
+                }
                 val criado = cadastrar(corpo)
                 _estado.update { it.copy(enviando = false, estabelecimentoCriado = criado) }
             } catch (erro: CancellationException) {

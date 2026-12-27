@@ -351,7 +351,7 @@ struct TelemetriaTests {
     @MainActor
     func cadastroEstabelecimentoNaoEmiteCadastroConcluido() async throws {
         let api = ApiClienteEmMemoria(cenario: .contratanteSemEstabelecimento)
-        let vm = CadastroEstabelecimentoViewModel(api: api)
+        let vm = CadastroEstabelecimentoViewModel(api: api) { _, _ in MetadadosDeLocal(area: "DF", codigoDoPais: "BR") }
         vm.nome = "Bar do Teste"
         vm.atualizarDocumento("12345678000190")
         vm.endereco = "CLS 402 Bloco A"

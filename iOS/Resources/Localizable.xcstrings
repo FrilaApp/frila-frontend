@@ -9225,6 +9225,16 @@
         }
       }
     },
+    "Não foi possível confirmar se este endereço fica no Distrito Federal. Busque o endereço pela lista ou tente novamente com conexão.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível confirmar se este endereço fica no Distrito Federal. Busque o endereço pela lista ou tente novamente com conexão."
+          }
+        }
+      }
+    },
     "Não foi possível carregar as candidaturas.": {
       "extractionState": "stale",
       "localizations": {

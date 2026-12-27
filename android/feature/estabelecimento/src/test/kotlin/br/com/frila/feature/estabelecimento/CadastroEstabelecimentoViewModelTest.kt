@@ -44,7 +44,16 @@ class CadastroEstabelecimentoViewModelTest {
         val pedidos = mutableListOf<Pedido>()
     }
 
-    private fun viewModelCom(rede: Rede): CadastroEstabelecimentoViewModel {
+    private fun buscadorLocal(resultado: suspend (Double, Double) -> MetadadosDeLocal?) = object : BuscadorDeEndereco {
+        override val disponivel: Boolean = false
+        override suspend fun buscar(consulta: String): List<EnderecoEncontrado> = emptyList()
+        override suspend fun consultarLocal(latitude: Double, longitude: Double): MetadadosDeLocal? = resultado(latitude, longitude)
+    }
+
+    private fun viewModelCom(
+        rede: Rede,
+        buscador: BuscadorDeEndereco? = buscadorLocal { _, _ -> MetadadosDeLocal(area = "DF", codigoDoPais = "BR") },
+    ): CadastroEstabelecimentoViewModel {
         val engine = MockEngine { request ->
             val corpo = (request.body as? TextContent)?.text?.let { ClienteSupabase.jsonFrila.parseToJsonElement(it).jsonObject }
             rede.pedidos += Pedido(request.url.encodedPath, corpo)
@@ -54,6 +63,7 @@ class CadastroEstabelecimentoViewModelTest {
         return CadastroEstabelecimentoViewModel(
             cadastrar = servico::cadastrarEstabelecimento,
             escopo = CoroutineScope(Dispatchers.Unconfined),
+            buscador = buscador,
         )
     }
 
@@ -443,5 +453,72 @@ class CadastroEstabelecimentoViewModelTest {
         assertEquals(1, rede.pedidos.size)
         assertNotNull(vm.estado.value.estabelecimentoCriado)
         assertEquals("Plano Piloto", rede.pedidos.single().corpo!!["regiao_administrativa"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `QFQf3KB9 - busca no Entorno em Goias dentro do retangulo bloqueia imediatamente`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede)
+        vm.editarNome("Restaurante Águas Lindas")
+        vm.editarDocumento("11222333000181")
+        vm.escolherEndereco(
+            EnderecoEncontrado(
+                texto = "Av. JK, Águas Lindas de Goiás - GO",
+                latitude = -15.9000,
+                longitude = -48.2800,
+                regiaoAdministrativa = null,
+                cidade = "Águas Lindas de Goiás",
+                area = "GO",
+                codigoDoPais = "BR",
+            ),
+        )
+
+        assertTrue(vm.estado.value.foraDoDF)
+        assertFalse(vm.estado.value.podeCadastrar)
+
+        vm.cadastrar().join()
+
+        assertEquals(0, rede.pedidos.size)
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `QFQf3KB9 - coordenada manual no Entorno classificada como GO via reverse geocode bloqueia sem enviar`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(
+            rede = rede,
+            buscador = buscadorLocal { _, _ -> MetadadosDeLocal(area = "GO", codigoDoPais = "BR") },
+        )
+        vm.editarNome("Bar Entorno")
+        vm.editarDocumento("11222333000181")
+        vm.editarEndereco("Av. JK, Águas Lindas")
+        vm.escolherRegiao("Ceilândia")
+        vm.editarLatitude("-15.9000")
+        vm.editarLongitude("-48.2800")
+
+        vm.cadastrar().join()
+
+        assertEquals(0, rede.pedidos.size)
+        assertNull(vm.estado.value.estabelecimentoCriado)
+        assertTrue(vm.estado.value.foraDoDF)
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `QFQf3KB9 - coordenada manual no Entorno sem reverse geocode falha fechado e nao envia`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede = rede, buscador = null)
+        vm.editarNome("Bar Entorno")
+        vm.editarDocumento("11222333000181")
+        vm.editarEndereco("Av. JK, Águas Lindas")
+        vm.escolherRegiao("Ceilândia")
+        vm.editarLatitude("-15.9000")
+        vm.editarLongitude("-48.2800")
+
+        vm.cadastrar().join()
+
+        assertEquals(0, rede.pedidos.size)
+        assertNull(vm.estado.value.estabelecimentoCriado)
+        assertEquals(ErroGlobalCadastro.COBERTURA_NAO_CONFIRMADA, vm.estado.value.erro)
     }
 }
