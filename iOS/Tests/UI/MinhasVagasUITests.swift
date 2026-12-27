@@ -45,4 +45,29 @@ final class MinhasVagasUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "+5561999990000")).firstMatch.exists)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'WhatsApp' OR label CONTAINS 'Ligar'")).firstMatch.exists)
     }
+
+    /// Quem publicou excluiu a conta. A casa lê que o endereço foi removido, nunca a marca do servidor.
+    func testVagaComEnderecoRemovidoDizIssoEmPalavras() { vagaComEnderecoRemovido(ax5: false) }
+    func testVagaComEnderecoRemovidoDizIssoEmPalavrasEmAX5() { vagaComEnderecoRemovido(ax5: true) }
+
+    private func vagaComEnderecoRemovido(ax5: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FRILA_ABRIR_MINHAS_VAGAS", "-FRILA_SCENARIO", "painel-contratante", "-FRILA_DADO_REMOVIDO"]
+            + (ax5 ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
+        app.launch()
+        let vaga = app.buttons["vaga-contratante-40000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(vaga.waitForExistence(timeout: 10))
+        XCTAssertFalse(vaga.label.contains("[removido"), vaga.label)
+        tocar(vaga)
+        let endereco = app.staticTexts["Endereço removido, por exclusão de conta"]
+        XCTAssertTrue(endereco.waitForExistence(timeout: 10))
+        let janela = app.windows.firstMatch.frame
+        for _ in 0..<12 where !(endereco.isHittable && endereco.frame.maxY <= janela.maxY - 40) { app.swipeUp(velocity: .slow) }
+        XCTAssertLessThanOrEqual(endereco.frame.maxX, janela.maxX, "a frase cabe na largura")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '[removido'")).firstMatch.exists)
+        let captura = XCTAttachment(screenshot: app.screenshot())
+        captura.name = "removido-vaga-da-casa\(ax5 ? "-ax5" : "")"
+        captura.lifetime = .keepAlways
+        add(captura)
+    }
 }

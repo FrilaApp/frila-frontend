@@ -1222,6 +1222,19 @@ public enum CausaDoCancelamento: String, Codable, CaseIterable, Hashable, Sendab
     }
 }
 
+/// O que o servidor grava no lugar do dado que saiu. Não é texto para a tela.
+public enum MarcaDeDadoRemovido: String, CaseIterable, Sendable {
+    case porExclusao = "[removido por exclusão de conta]"
+    case pelaModeracao = "[removido pela moderação]"
+    /// Fim do prazo de guarda.
+    case peloPrazo = "Expurgado (LGPD)"
+
+    /// Só a marca inteira conta; texto que apenas a cita não é marca.
+    public init?(_ texto: String?) {
+        self.init(rawValue: texto?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+    }
+}
+
 public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     public let causa: CausaDoCancelamento
     public let falta: Bool
@@ -1231,7 +1244,7 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     public init(causa: CausaDoCancelamento, falta: Bool, motivo: String?, canceladaEm: Date) {
         self.causa = causa
         self.falta = falta
-        self.motivo = Self.semDadoDeSaude(motivo)
+        self.motivo = Self.paraACasa(motivo)
         self.canceladaEm = canceladaEm
     }
 
@@ -1244,10 +1257,16 @@ public struct CancelamentoDaPosicao: Codable, Hashable, Sendable {
     }
 
     /// A casa não vê dado de saúde: o motivo antigo "Problema de saúde" vira "Imprevisto pessoal", sem o detalhe que
-    /// vinha depois dos dois-pontos. Vale para o que chega do servidor e para o painel guardado no aparelho.
-    private static func semDadoDeSaude(_ motivo: String?) -> String? {
-        let antigo = motivo?.trimmingCharacters(in: .whitespacesAndNewlines)
-            .range(of: "Problema de saúde", options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+    /// vinha depois dos dois-pontos. O motivo que o servidor removeu some, sem mostrar a marca. Vale para o que chega do
+    /// servidor e para o painel guardado no aparelho.
+    private static func paraACasa(_ motivo: String?) -> String? {
+        guard MarcaDeDadoRemovido(motivo) == nil else { return nil }
+        // Só para comparar, como na web e no Android: decompõe, tira acento e marca (Mn) e caractere invisível (Cf), e só
+        // então junta os espaços em sequência num só.
+        let letras = (motivo ?? "").decomposedStringWithCanonicalMapping.unicodeScalars
+            .filter { ![.nonspacingMark, .format].contains($0.properties.generalCategory) }
+        let antigo = String(String.UnicodeScalarView(letras)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .range(of: "Problema de saude", options: [.anchored, .caseInsensitive])
         return antigo == nil ? motivo : "Imprevisto pessoal"
     }
 }
