@@ -193,7 +193,7 @@ class TelaCadastroEstabelecimentoTest {
     }
 
     @Test
-    fun enderecoForaDoDfMostraAvisoDeCoberturaComTextoDoIphoneEMantemBotaoHabilitado() {
+    fun enderecoForaDoDfMostraAvisoDeCoberturaEBloqueiaBotaoCadastrar() {
         montar(
             EstadoCadastroEstabelecimento(
                 endereco = "Av. Goiás, 100, Goiânia - GO",
@@ -214,6 +214,6 @@ class TelaCadastroEstabelecimentoTest {
 
         rule.onNodeWithText(TextosCadastroEstabelecimento.AVISO_FORA_DO_DF).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(TextosCadastroEstabelecimento.REGIAO).assertDoesNotExist()
-        rule.onNodeWithText(TextosCadastroEstabelecimento.CADASTRAR).assertIsEnabled()
+        rule.onNodeWithText(TextosCadastroEstabelecimento.CADASTRAR).assertIsNotEnabled()
     }
 }

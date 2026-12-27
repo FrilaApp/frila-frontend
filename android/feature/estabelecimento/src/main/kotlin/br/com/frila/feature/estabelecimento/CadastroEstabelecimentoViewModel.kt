@@ -31,6 +31,7 @@ enum class ErroGlobalCadastro(val mensagem: String) {
     CONTA_SUSPENSA(TextosCadastroEstabelecimento.ERRO_CONTA_SUSPENSA),
     SESSAO_EXPIRADA(TextosCadastroEstabelecimento.ERRO_SESSAO),
     LIMITE_EXCEDIDO(TextosCadastroEstabelecimento.ERRO_LIMITE_EXCEDIDO),
+    FORA_DO_DF(TextosCadastroEstabelecimento.AVISO_FORA_DO_DF),
     SEM_REDE(TextosCadastroEstabelecimento.ERRO_SEM_REDE),
     GENERICO(TextosCadastroEstabelecimento.ERRO_GENERICO),
 }
@@ -71,6 +72,7 @@ data class EstadoCadastroEstabelecimento(
 ) {
     val concluido: Boolean get() = estabelecimentoCriado != null
     val podeEditar: Boolean get() = !enviando && !concluido
+    val podeCadastrar: Boolean get() = podeEditar && !foraDoDF
 
     /** Latitude e longitude só aparecem para quem não tem como escolher o endereço na busca. */
     val mostraCoordenadas: Boolean get() = !buscaDisponivel || pontoNaMao
@@ -83,12 +85,6 @@ data class EstadoCadastroEstabelecimento(
             if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return false
             return CoberturaDoDF.estaForaDoDF(lat, lon, area = enderecoEscolhido?.area, codigoDoPais = enderecoEscolhido?.codigoDoPais)
         }
-
-    /** Fora do DF não há Região Administrativa; manda cidade, área ou "Fora do Distrito Federal" (iOS `regiaoParaForaDoDF`). */
-    val regiaoParaForaDoDF: String
-        get() = listOf(enderecoEscolhido?.cidade, enderecoEscolhido?.area, TextosCadastroEstabelecimento.REGIAO_FORA_DO_DF)
-            .firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotEmpty) }
-            ?: TextosCadastroEstabelecimento.REGIAO_FORA_DO_DF
 }
 
 /**
@@ -210,6 +206,10 @@ class CadastroEstabelecimentoViewModel(
     fun cadastrar(): Job {
         val atual = _estado.value
         if (!atual.podeEditar) return escopoDeTrabalho.launch { }
+        if (atual.foraDoDF) {
+            _estado.update { it.copy(erro = ErroGlobalCadastro.FORA_DO_DF) }
+            return escopoDeTrabalho.launch { }
+        }
 
         val erros = validar(atual)
         if (erros.isNotEmpty()) {
@@ -221,7 +221,7 @@ class CadastroEstabelecimentoViewModel(
             documento = atual.documento,
             tipo = atual.tipo.chave,
             endereco = atual.endereco.trim(),
-            regiaoAdministrativa = if (atual.foraDoDF) atual.regiaoParaForaDoDF else atual.regiaoAdministrativa,
+            regiaoAdministrativa = atual.regiaoAdministrativa,
             ponto = CoordenadaDto(lerGrau(atual.latitude)!!, lerGrau(atual.longitude)!!),
         )
         _estado.update { it.copy(enviando = true, errosDeCampo = emptyMap(), erro = null) }
@@ -247,12 +247,10 @@ class CadastroEstabelecimentoViewModel(
             put(CampoCadastro.DOCUMENTO, TextosCadastroEstabelecimento.DOCUMENTO_INVALIDO)
         }
         if (estado.endereco.isBlank()) put(CampoCadastro.ENDERECO, TextosCadastroEstabelecimento.CAMPO_OBRIGATORIO)
-        if (!estado.foraDoDF) {
-            if (estado.regiaoAdministrativa.isBlank()) {
-                put(CampoCadastro.REGIAO_ADMINISTRATIVA, TextosCadastroEstabelecimento.CAMPO_OBRIGATORIO)
-            } else if (estado.regiaoAdministrativa !in REGIOES_ADMINISTRATIVAS_DF) {
-                put(CampoCadastro.REGIAO_ADMINISTRATIVA, TextosCadastroEstabelecimento.REGIAO_INVALIDA)
-            }
+        if (estado.regiaoAdministrativa.isBlank()) {
+            put(CampoCadastro.REGIAO_ADMINISTRATIVA, TextosCadastroEstabelecimento.CAMPO_OBRIGATORIO)
+        } else if (estado.regiaoAdministrativa !in REGIOES_ADMINISTRATIVAS_DF) {
+            put(CampoCadastro.REGIAO_ADMINISTRATIVA, TextosCadastroEstabelecimento.REGIAO_INVALIDA)
         }
         val latitude = validarGrau(estado.latitude, 90.0)
         val longitude = validarGrau(estado.longitude, 180.0)

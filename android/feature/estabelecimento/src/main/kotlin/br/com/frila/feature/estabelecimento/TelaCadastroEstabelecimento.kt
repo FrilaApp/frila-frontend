@@ -113,7 +113,7 @@ fun ConteudoCadastroEstabelecimento(
                 BotaoPrimario(
                     texto = if (estado.enviando) TextosCadastroEstabelecimento.CADASTRANDO else TextosCadastroEstabelecimento.CADASTRAR,
                     aoClicar = aoCadastrar,
-                    habilitado = estado.podeEditar,
+                    habilitado = estado.podeCadastrar,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

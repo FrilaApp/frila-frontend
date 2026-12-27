@@ -6654,12 +6654,12 @@
         }
       }
     },
-    "Este endereço fica fora do Distrito Federal. Você pode concluir o cadastro, mas por enquanto o foco e a cobertura do Frila são só do Distrito Federal.": {
+    "Este endereço fica fora do Distrito Federal. Por enquanto, o Frila atende apenas o Distrito Federal, então não é possível concluir o cadastro fora do DF.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este endereço fica fora do Distrito Federal. Você pode concluir o cadastro, mas por enquanto o foco e a cobertura do Frila são só do Distrito Federal."
+            "value": "Este endereço fica fora do Distrito Federal. Por enquanto, o Frila atende apenas o Distrito Federal, então não é possível concluir o cadastro fora do DF."
           }
         }
       }

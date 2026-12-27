@@ -44,7 +44,6 @@ private enum TextosCadastro {
     static let logistica = String(localized: "Logística", bundle: bundleApresentacao)
     static let servicoDomestico = String(localized: "Serviço doméstico", bundle: bundleApresentacao)
     static let outro = String(localized: "Outro", bundle: bundleApresentacao)
-    static let foraDoDF = TextosDeCobertura.regiaoForaDoDF
 }
 
 @MainActor @Observable
@@ -255,19 +254,11 @@ public final class CadastroEstabelecimentoViewModel {
         let cidade: String?
     }
 
-    /// O endereço está fora do Distrito Federal (cobertura atual do Frila, decisão A6 da PO). O cadastro
-    /// continua permitido: a tela só avisa.
+    /// O endereço está fora do Distrito Federal (cobertura atual do Frila). O cadastro fica bloqueado fora do DF.
     public var foraDoDF: Bool {
         guard let ponto, let coordenada = try? Coordenada(latitude: ponto.latitude, longitude: ponto.longitude) else { return false }
         let escolhido = enderecoEscolhido.flatMap { $0.coordenada.latitude == ponto.latitude && $0.coordenada.longitude == ponto.longitude ? $0 : nil }
         return CoberturaDoDF.estaForaDoDF(coordenada, area: escolhido?.area, codigoDoPais: escolhido?.codigoDoPais)
-    }
-
-    /// Fora do DF não há Região Administrativa para escolher; o contrato pede o campo, então vai a
-    /// cidade que o geocodificador deu (ou a unidade federativa, ou um texto fixo).
-    private var regiaoParaForaDoDF: String {
-        let candidatos = [enderecoEscolhido?.cidade, enderecoEscolhido?.area, TextosCadastro.foraDoDF]
-        return candidatos.lazy.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? TextosCadastro.foraDoDF
     }
 
     public func selecionar(_ item: MKMapItem) {
@@ -291,7 +282,8 @@ public final class CadastroEstabelecimentoViewModel {
         guard documento.count == 11 || documento.count == 14 else { erro = .campo(.documento, .invalido); return }
         guard !endereco.isEmpty, let ponto else { erro = .campo(.endereco, .obrigatorio); return }
         guard let coordenada = try? Coordenada(latitude: ponto.latitude, longitude: ponto.longitude) else { erro = .campo(.endereco, .invalido); return }
-        let regiao = foraDoDF ? regiaoParaForaDoDF : regiaoAdministrativa.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !foraDoDF else { erro = .foraDoDF; return }
+        let regiao = regiaoAdministrativa.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !regiao.isEmpty else { erro = .campo(.regiaoAdministrativa, .obrigatorio); return }
         enviando = true
         defer { enviando = false }
@@ -326,6 +318,7 @@ public final class CadastroEstabelecimentoViewModel {
     public func mensagem(_ erro: ErroDeCadastroEstabelecimento) -> String {
         switch erro {
         case .documentoDuplicado: TextosCadastro.documentoDuplicado
+        case .foraDoDF: TextosDeCobertura.estabelecimento
         case .falha: TextosCadastro.falha
         case .muitasTentativas: TextosCadastro.muitasTentativas
         case .campo: TextosCadastro.confiraCampo
@@ -336,12 +329,13 @@ public final class CadastroEstabelecimentoViewModel {
 
 public enum CampoCadastro: Equatable { case nome, documento, tipo, endereco, regiaoAdministrativa }
 public enum ErroDeCadastroEstabelecimento: Equatable {
-    case documentoDuplicado, campo(CampoCadastro, RegraCampoCadastro), falha, semRede, muitasTentativas
+    case documentoDuplicado, campo(CampoCadastro, RegraCampoCadastro), foraDoDF, falha, semRede, muitasTentativas
 }
 public enum RegraCampoCadastro: Equatable { case obrigatorio, invalido }
 
 private enum IDScroll: Hashable {
     case avisoGlobal
+    case avisoForaDoDF
     case nome
     case documento
     case tipo
@@ -430,6 +424,7 @@ public struct TelaCadastroEstabelecimento: View {
                         .id(IDScroll.endereco)
                     if model.foraDoDF {
                         AvisoForaDoDF(texto: TextosDeCobertura.estabelecimento, identificador: "aviso-fora-do-df")
+                            .id(IDScroll.avisoForaDoDF)
                     } else {
                         secaoRegiaoAdministrativa
                             .id(IDScroll.regiaoAdministrativa)
@@ -501,6 +496,8 @@ public struct TelaCadastroEstabelecimento: View {
             }
         case .documentoDuplicado:
             return .documento
+        case .foraDoDF:
+            return .avisoForaDoDF
         case .falha, .semRede, .muitasTentativas:
             return .avisoGlobal
         }
@@ -536,6 +533,7 @@ public struct TelaCadastroEstabelecimento: View {
                     tentativaDeEnvio += 1
                 }
             }
+            .disabled(model.foraDoDF)
             .accessibilityIdentifier("continuar-cadastro")
         }
     }

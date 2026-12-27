@@ -357,7 +357,7 @@ class CadastroEstabelecimentoViewModelTest {
     }
 
     @Test
-    fun `QFQf3KB9 - endereco fora do DF pela busca ativa aviso, dispensa RA do DF e cadastra mandando a cidade`() = runBlocking {
+    fun `QFQf3KB9 - endereco fora do DF pela busca ativa aviso e bloqueia conclusao do cadastro`() = runBlocking {
         val rede = Rede { ok() }
         val vm = viewModelCom(rede)
         vm.editarNome("Restaurante Goiânia")
@@ -375,16 +375,17 @@ class CadastroEstabelecimentoViewModelTest {
         )
 
         assertTrue(vm.estado.value.foraDoDF)
+        assertFalse(vm.estado.value.podeCadastrar)
 
         vm.cadastrar().join()
 
-        assertEquals(1, rede.pedidos.size)
-        assertNotNull(vm.estado.value.estabelecimentoCriado)
-        assertEquals("Goiânia", rede.pedidos.single().corpo!!["regiao_administrativa"]!!.jsonPrimitive.content)
+        assertEquals(0, rede.pedidos.size)
+        assertNull(vm.estado.value.estabelecimentoCriado)
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vm.estado.value.erro)
     }
 
     @Test
-    fun `QFQf3KB9 - coordenada fora do DF a mao cadastra com fallback Fora do Distrito Federal`() = runBlocking {
+    fun `QFQf3KB9 - coordenada fora do DF a mao bloqueia conclusao do cadastro`() = runBlocking {
         val rede = Rede { ok() }
         val vm = viewModelCom(rede)
         vm.editarNome("Bar São Paulo")
@@ -394,14 +395,53 @@ class CadastroEstabelecimentoViewModelTest {
         vm.editarLongitude("-46.6559")
 
         assertTrue(vm.estado.value.foraDoDF)
+        assertFalse(vm.estado.value.podeCadastrar)
+
+        vm.cadastrar().join()
+
+        assertEquals(0, rede.pedidos.size)
+        assertNull(vm.estado.value.estabelecimentoCriado)
+        assertEquals(ErroGlobalCadastro.FORA_DO_DF, vm.estado.value.erro)
+    }
+
+    @Test
+    fun `QFQf3KB9 - voltar de fora do DF para endereco no DF desbloqueia e conclui cadastro`() = runBlocking {
+        val rede = Rede { ok() }
+        val vm = viewModelCom(rede)
+        vm.editarNome("Restaurante Brasília")
+        vm.editarDocumento("11222333000181")
+        vm.escolherEndereco(
+            EnderecoEncontrado(
+                texto = "Av. Goiás, 100, Goiânia - GO",
+                latitude = -16.6869,
+                longitude = -49.2648,
+                regiaoAdministrativa = null,
+                cidade = "Goiânia",
+                area = "GO",
+                codigoDoPais = "BR",
+            ),
+        )
+        assertTrue(vm.estado.value.foraDoDF)
+
+        vm.escolherEndereco(
+            EnderecoEncontrado(
+                texto = "CLS 405, Asa Sul, Brasília - DF",
+                latitude = -15.8150,
+                longitude = -47.9050,
+                regiaoAdministrativa = "Plano Piloto",
+                cidade = "Brasília",
+                area = "DF",
+                codigoDoPais = "BR",
+            ),
+        )
+
+        assertFalse(vm.estado.value.foraDoDF)
+        assertTrue(vm.estado.value.podeCadastrar)
 
         vm.cadastrar().join()
 
         assertEquals(1, rede.pedidos.size)
         assertNotNull(vm.estado.value.estabelecimentoCriado)
-        assertEquals(
-            TextosCadastroEstabelecimento.REGIAO_FORA_DO_DF,
-            rede.pedidos.single().corpo!!["regiao_administrativa"]!!.jsonPrimitive.content,
-        )
+        assertEquals("Plano Piloto", rede.pedidos.single().corpo!!["regiao_administrativa"]!!.jsonPrimitive.content)
     }
 }
