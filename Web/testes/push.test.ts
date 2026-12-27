@@ -17,7 +17,8 @@ const simulado = vi.hoisted(() => ({
   responder: (() => Response.json({})) as (pedido: Request) => Response,
   encerrar: async () => ({ ok: true }),
 }));
-vi.mock("cloudflare:workers", () => ({ env: {} }));
+// A rota só registra com os avisos configurados no Worker.
+vi.mock("cloudflare:workers", () => ({ env: { FIREBASE_WEB_API_KEY: "a", FIREBASE_PROJECT_ID: "b", FIREBASE_MESSAGING_SENDER_ID: "c", FIREBASE_WEB_APP_ID: "d" } }));
 vi.mock("../app/servidor/deste-ambiente", () => ({
   apiDoUsuario: () =>
     criarApi(ambiente, {

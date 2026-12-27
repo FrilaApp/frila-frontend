@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { useEffect } from "react";
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useHref, useLocation, useRouteLoaderData } from "react-router";
 
@@ -16,6 +17,7 @@ import "./botao-desligado.css";
 import { lerAparencia } from "./servidor/aparencia";
 import { paginaForaDaSessao } from "./servidor/fora-da-sessao";
 import { middlewareDeSessao } from "./servidor/middleware-de-sessao";
+import { lerConfigDoPush } from "./servidor/push";
 import { textos } from "./textos/pt-BR";
 
 // Ativos de marca (app/marca/LEIAME.md). Os arquivos ficam em public/app e são servidos em /app.
@@ -33,7 +35,8 @@ export function loader({ request, context }: Route.LoaderArgs) {
   // A página que não olha a sessão também não afirma nada sobre ela, nem limpa a assinatura dos avisos.
   const foraDaSessao = paginaForaDaSessao(request);
   const acabou = !foraDaSessao && !context.get(contextoDaSessao) && context.get(contextoDoAuth) !== "indisponivel" && !new URL(request.url).pathname.endsWith("/sem-conexao");
-  return { aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}), ...(foraDaSessao ? { foraDaSessao } : {}) };
+  // Sem os avisos configurados, o navegador não pergunta nem guarda nada sobre eles.
+  return { aparencia: lerAparencia(request), ...(acabou ? { semSessao: true as const } : {}), ...(foraDaSessao ? { foraDaSessao } : {}), ...(lerConfigDoPush(env) ? { avisos: true as const } : {}) };
 }
 
 export const links: Route.LinksFunction = () => [
@@ -89,6 +92,12 @@ export default function App() {
     quando.forEach((evento) => window.addEventListener(evento, limpar));
     return () => quando.forEach((evento) => window.removeEventListener(evento, limpar));
   }, [dados?.foraDaSessao, dados?.semSessao, emEntrar]);
+  // Quem ligou os avisos neste navegador continua recebendo: o registro é renovado ao abrir a web logada e ao entrar.
+  const renovarAvisos = dados?.avisos === true && !dados.semSessao && !dados.foraDaSessao;
+  useEffect(() => {
+    if (!renovarAvisos) return;
+    void import("./pwa/assinatura").then((modulo) => modulo.manter()).catch(() => {});
+  }, [renovarAvisos]);
   return (
     <>
       <AvisoSemInternet />

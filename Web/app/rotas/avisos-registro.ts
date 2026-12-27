@@ -2,9 +2,11 @@
  * O registro deste navegador para os avisos. A tela de avisos, a de Entrar e a abertura da web perguntam aqui na vez delas
  * na trava (`pwa/assinatura.ts`). O token vai do navegador ao cookie `HttpOnly` e não volta.
  */
+import { env } from "cloudflare:workers";
+
 import { contextoDaSessao, contextoDoAuth } from "../contexto";
 import { apiDoUsuario } from "../servidor/deste-ambiente";
-import { apagarAparelhos, cookieDoRegistro, lerAparelhos, marcaDaConta, registrarAparelho, removerAparelho, tokenValido } from "../servidor/push";
+import { apagarAparelhos, cookieDoRegistro, lerAparelhos, lerConfigDoPush, marcaDaConta, registrarAparelho, removerAparelho, tokenValido } from "../servidor/push";
 import { ehPedidoSeguro } from "../servidor/sessao";
 import type { Route } from "./+types/avisos-registro";
 
@@ -19,7 +21,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   // Auth fora do ar não prova que a sessão acabou.
   if (!sessao?.usuarioId) return responder({ dono: context.get(contextoDoAuth) === "indisponivel" ? "nao_sei" : "nao" });
   const marca = await marcaDaConta(sessao.usuarioId);
-  return responder({ dono: lerAparelhos(request, marca).some((aparelho) => aparelho.marca === marca) ? "desta" : "nao", marca });
+  // A config do app web do Firebase é pública: vai junto para a web renovar o registro fora da tela de avisos.
+  const config = lerConfigDoPush(env);
+  return responder({ dono: lerAparelhos(request, marca).some((aparelho) => aparelho.marca === marca) ? "desta" : "nao", marca, ...(config ? { config } : {}) });
 }
 
 export async function action({ context, request }: Route.ActionArgs) {
@@ -39,6 +43,8 @@ export async function action({ context, request }: Route.ActionArgs) {
   const token = formulario.get("token_fcm");
   if (!tokenValido(token)) return responder({ estado: "duvida" });
   if (formulario.get("intencao") === "registrar") {
+    // Avisos desligados no servidor: a aba aberta antes disso também não registra.
+    if (!lerConfigDoPush(env)) return responder({ estado: "duvida" });
     const resultado = await registrarAparelho(apiDoUsuario(sessao), token);
     if (resultado.ok) {
       // Saem só os registros que este pedido viu: uma resposta atrasada não apaga um mais novo.
