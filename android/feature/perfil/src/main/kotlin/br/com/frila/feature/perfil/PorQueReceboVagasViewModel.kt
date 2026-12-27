@@ -69,7 +69,16 @@ class PorQueReceboVagasViewModel(
     /** As casas de que a pessoa saiu, na ordem: uma leitura que começou antes de uma saída ainda as traz. */
     private val saidas = mutableListOf<String>()
 
+    /** Estado da operação de saída no ViewModel (sobrevive a remount/reload enquanto `estado` passa por `Carregando`). */
+    private var equipeSaindoId: String? = null
+    private var avisoDaEquipeAtual: String? = null
+    private var erroDaEquipeAtual: String? = null
+
     fun carregar(): Job {
+        if (equipeSaindoId == null) {
+            avisoDaEquipeAtual = null
+            erroDaEquipeAtual = null
+        }
         _estado.value = EstadoPorQueReceboVagas.Carregando
         return escopoDeTrabalho.launch {
             try {
@@ -91,13 +100,16 @@ class PorQueReceboVagasViewModel(
 
     /**
      * `sair_da_equipe`, depois da confirmação na tela. Enquanto houver uma saída em andamento,
-     * nenhum outro "Sair" responde.
+     * nenhum outro "Sair" responde — mesmo após remount ou reload da tela.
      */
     fun sairDaEquipe(equipe: EquipeDeConfiancaCriterioDto): Job {
+        if (equipeSaindoId != null) return Job().apply { complete() }
         val atual = _estado.value as? EstadoPorQueReceboVagas.Conteudo
             ?: return Job().apply { complete() }
-        if (atual.saindoDaEquipeId != null) return Job().apply { complete() }
 
+        equipeSaindoId = equipe.estabelecimentoId
+        avisoDaEquipeAtual = null
+        erroDaEquipeAtual = null
         _estado.value = atual.copy(
             saindoDaEquipeId = equipe.estabelecimentoId,
             avisoDaEquipe = null,
@@ -115,7 +127,7 @@ class PorQueReceboVagasViewModel(
                     // Já não estava na equipe: a casa sai da tela e os critérios são relidos, sem apagar o que há.
                     tirar(equipe.estabelecimentoId, aviso = MENSAGEM_NAO_ESTA_NA_EQUIPE)
                     try {
-                        lerCriterios(preservarAviso = MENSAGEM_NAO_ESTA_NA_EQUIPE)
+                        lerCriterios()
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Exception) {
@@ -127,29 +139,34 @@ class PorQueReceboVagasViewModel(
             } catch (erro: Exception) {
                 registrarErroAoSair(mensagemAoSair(erro))
             } finally {
-                val corrente = _estado.value
-                if (corrente is EstadoPorQueReceboVagas.Conteudo && corrente.saindoDaEquipeId == equipe.estabelecimentoId) {
-                    _estado.value = corrente.copy(saindoDaEquipeId = null)
+                if (equipeSaindoId == equipe.estabelecimentoId) {
+                    equipeSaindoId = null
+                    val corrente = _estado.value
+                    if (corrente is EstadoPorQueReceboVagas.Conteudo && corrente.saindoDaEquipeId == equipe.estabelecimentoId) {
+                        _estado.value = corrente.copy(saindoDaEquipeId = null)
+                    }
                 }
             }
         }
     }
 
     /** Lê os critérios e tira deles as casas de que a pessoa saiu enquanto a resposta não chegava. */
-    private suspend fun lerCriterios(preservarAviso: String? = null) {
+    private suspend fun lerCriterios() {
         val saidasAntes = saidas.size
         val lidos = carregarCriterios()
         val filtrados = sem(saidas.drop(saidasAntes).toSet(), lidos)
-        aplicar(filtrados, aviso = preservarAviso)
+        aplicar(filtrados)
     }
 
     private fun tirar(estabelecimentoId: String, aviso: String) {
         saidas.add(estabelecimentoId)
+        avisoDaEquipeAtual = aviso
+        erroDaEquipeAtual = null
         val atual = _estado.value as? EstadoPorQueReceboVagas.Conteudo ?: return
-        aplicar(sem(setOf(estabelecimentoId), atual.criterios), aviso = aviso)
+        aplicar(sem(setOf(estabelecimentoId), atual.criterios))
     }
 
-    private fun aplicar(criterios: CriteriosDeNotificacaoDto, aviso: String? = null) {
+    private fun aplicar(criterios: CriteriosDeNotificacaoDto) {
         if (criterios.semCriterios) {
             _estado.value = EstadoPorQueReceboVagas.Vazio
         } else {
@@ -160,14 +177,16 @@ class PorQueReceboVagasViewModel(
                 criterios = criterios,
                 protocolo = protocolo,
                 contestacaoJaAberta = contestacaoJaAberta,
-                saindoDaEquipeId = atual?.saindoDaEquipeId,
-                avisoDaEquipe = aviso,
-                erroDaEquipe = null,
+                saindoDaEquipeId = equipeSaindoId,
+                avisoDaEquipe = avisoDaEquipeAtual,
+                erroDaEquipe = erroDaEquipeAtual,
             )
         }
     }
 
     private fun registrarErroAoSair(mensagem: String) {
+        avisoDaEquipeAtual = null
+        erroDaEquipeAtual = mensagem
         val atual = _estado.value as? EstadoPorQueReceboVagas.Conteudo ?: return
         _estado.value = atual.copy(
             saindoDaEquipeId = null,

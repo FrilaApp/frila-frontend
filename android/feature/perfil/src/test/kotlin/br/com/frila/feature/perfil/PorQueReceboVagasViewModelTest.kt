@@ -329,4 +329,113 @@ class PorQueReceboVagasViewModelTest {
         assertEquals(listOf(equipeCafe), conteudo.criterios.equipesDeConfianca)
         assertNull(conteudo.saindoDaEquipeId)
     }
+
+    @Test
+    fun `reload durante saida preserva trava, impede duplicacao e exibe erro quando primeira saida falha`() = runBlocking {
+        val equipeCafe = EquipeDeConfiancaCriterioDto(estabelecimentoId = "est-2", nome = "Café Central")
+        val iniciouSaida = CompletableDeferred<Unit>()
+        val concluirSaida = CompletableDeferred<Unit>()
+        val iniciouRecarga = CompletableDeferred<Unit>()
+        val liberarRecarga = CompletableDeferred<Unit>()
+        val chamadasSaida = mutableListOf<String>()
+        var leituras = 0
+
+        val vm = PorQueReceboVagasViewModel(
+            carregarCriterios = {
+                leituras++
+                if (leituras == 2) {
+                    iniciouRecarga.complete(Unit)
+                    liberarRecarga.await()
+                }
+                criteriosExemplo(equipes = listOf(equipeBar, equipeCafe))
+            },
+            sairDaEquipe = { id ->
+                chamadasSaida.add(id)
+                iniciouSaida.complete(Unit)
+                concluirSaida.await()
+                throw erroApi(CodigoErroAPI.SEM_REDE, "Offline")
+            },
+            escopo = this,
+        )
+        vm.carregar().join()
+
+        val primeiraSaida = vm.sairDaEquipe(equipeBar)
+        iniciouSaida.await()
+
+        // Simula remount/reload enquanto a saída ainda está em andamento.
+        val recarga = vm.carregar()
+        iniciouRecarga.await()
+        assertEquals(EstadoPorQueReceboVagas.Carregando, vm.estado.value)
+
+        liberarRecarga.complete(Unit)
+        recarga.join()
+
+        // Mesmo após o reload terminar, a trava da saída pendente continua ativa e bloqueia uma segunda saída.
+        val aposRecarga = vm.estado.value as EstadoPorQueReceboVagas.Conteudo
+        assertEquals("est-1", aposRecarga.saindoDaEquipeId)
+        vm.sairDaEquipe(equipeCafe).join()
+        assertEquals(listOf("est-1"), chamadasSaida)
+
+        // Quando a primeira saída falha, o erro aparece e a trava é liberada.
+        concluirSaida.complete(Unit)
+        primeiraSaida.join()
+
+        val final = vm.estado.value as EstadoPorQueReceboVagas.Conteudo
+        assertNull(final.saindoDaEquipeId)
+        assertEquals(PorQueReceboVagasViewModel.MENSAGEM_SAIR_SEM_REDE, final.erroDaEquipe)
+        assertEquals(listOf(equipeBar, equipeCafe), final.criterios.equipesDeConfianca)
+    }
+
+    @Test
+    fun `erro da saida ocorrido durante carregar suspenso nao e descartado quando releitura termina`() = runBlocking {
+        val iniciouSaida = CompletableDeferred<Unit>()
+        val concluirSaida = CompletableDeferred<Unit>()
+        val iniciouRecarga = CompletableDeferred<Unit>()
+        val liberarRecarga = CompletableDeferred<Unit>()
+        var leituras = 0
+
+        val vm = PorQueReceboVagasViewModel(
+            carregarCriterios = {
+                leituras++
+                if (leituras == 2) {
+                    iniciouRecarga.complete(Unit)
+                    liberarRecarga.await()
+                }
+                criteriosExemplo(equipes = listOf(equipeBar))
+            },
+            sairDaEquipe = {
+                iniciouSaida.complete(Unit)
+                concluirSaida.await()
+                throw erroApi(CodigoErroAPI.SEM_REDE, "Offline")
+            },
+            escopo = this,
+        )
+        vm.carregar().join()
+
+        val primeiraSaida = vm.sairDaEquipe(equipeBar)
+        iniciouSaida.await()
+
+        val recarga = vm.carregar()
+        iniciouRecarga.await()
+        assertEquals(EstadoPorQueReceboVagas.Carregando, vm.estado.value)
+
+        // A saída falha enquanto a tela ainda está em Carregando.
+        concluirSaida.complete(Unit)
+        primeiraSaida.join()
+        assertEquals(EstadoPorQueReceboVagas.Carregando, vm.estado.value)
+
+        // Quando a releitura termina, o erro da saída aparece em Conteudo e não foi descartado.
+        liberarRecarga.complete(Unit)
+        recarga.join()
+
+        val aposRecarga = vm.estado.value as EstadoPorQueReceboVagas.Conteudo
+        assertNull(aposRecarga.saindoDaEquipeId)
+        assertEquals(PorQueReceboVagasViewModel.MENSAGEM_SAIR_SEM_REDE, aposRecarga.erroDaEquipe)
+        assertEquals(listOf(equipeBar), aposRecarga.criterios.equipesDeConfianca)
+
+        // Um reload posterior (sem saída pendente) limpa o erro anterior.
+        vm.carregar().join()
+        val limpo = vm.estado.value as EstadoPorQueReceboVagas.Conteudo
+        assertNull(limpo.erroDaEquipe)
+    }
 }
