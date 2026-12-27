@@ -143,7 +143,8 @@ struct FolhaDeBloqueio: View {
 
     /// Texto do contrato, palavra por palavra, acima do botão. "Termos de Uso" abre o texto.
     private var regraDoBloqueio: some View {
-        Text("O bloqueio não cancela turno já confirmado. Ele pode alcançar outros estabelecimentos com pessoas em comum e, no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer. Ao bloquear, você aceita esta regra dos [Termos de Uso](https://frilabr.com/termos) (seção 8).", bundle: bundleApresentacao)
+        // "Termos de Uso" vai sublinhado: é um aceite, e a pessoa precisa perceber que dá para ler.
+        Text(AttributedString(localized: "O bloqueio não cancela turno já confirmado. Ele pode alcançar outros estabelecimentos com pessoas em comum e, no bloqueio feito por um estabelecimento, outra pessoa da equipe também pode desfazer. Ao bloquear, você aceita esta regra dos [Termos de Uso](https://frilabr.com/termos) (seção 8).", bundle: bundleApresentacao).comLinksSublinhados)
             .font(FrilaTipo.apoio)
             .foregroundStyle(FrilaCor.texto)
             .tint(FrilaCor.texto)
@@ -171,5 +172,13 @@ struct FolhaDeBloqueio: View {
     private func conferirCancelamento() {
         if let aberto, case .concluido = aberto.folha.estado { cancelados.insert(aberto.turnoID) }
         aberto = nil
+    }
+}
+
+private extension AttributedString {
+    var comLinksSublinhados: AttributedString {
+        var texto = self
+        for trecho in texto.runs where trecho.link != nil { texto[trecho.range].underlineStyle = .single }
+        return texto
     }
 }
