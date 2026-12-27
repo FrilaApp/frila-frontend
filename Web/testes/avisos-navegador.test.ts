@@ -164,6 +164,9 @@ function travas() {
 }
 
 let janela: ReturnType<typeof criarJanela>["janela"];
+/** O que ficou no `localStorage` do navegador de teste. */
+const guardado = new Map<string, string>();
+let roteadorDaAba: ReturnType<typeof createMemoryRouter>;
 let documento: No;
 const montadas: (() => void)[] = [];
 
@@ -187,6 +190,12 @@ beforeEach(() => {
     getNotifications: async () => mundo.avisos.filter((a) => a.aberto),
   };
   Object.assign(janela, { PushManager: {}, Notification, matchMedia: () => ({ matches: false }) });
+  guardado.clear();
+  vi.stubGlobal("localStorage", {
+    getItem: (chave: string) => guardado.get(chave) ?? null,
+    setItem: (chave: string, valor: string) => void guardado.set(chave, valor),
+    removeItem: (chave: string) => void guardado.delete(chave),
+  });
   // No navegador, `visibilitychange` nasce no documento e sobe até a janela; o DOM de teste não faz essa subida.
   (documento as unknown as EventTarget).addEventListener("visibilitychange", () => janela.dispatchEvent(new Event("visibilitychange")));
   const navigator = { userAgent: "Chrome", maxTouchPoints: 0, locks: travas(), serviceWorker: { getRegistration: async () => registro, ready: Promise.resolve(registro) } };
@@ -225,6 +234,7 @@ async function montar(rotas: Parameters<typeof createMemoryRouter>[0], inicio = 
   const { createRoot } = await import("react-dom/client");
   const corpo = (documento as unknown as { createElement: (nome: string) => No }).createElement("div");
   const roteador = createMemoryRouter(rotas, { initialEntries: [inicio] });
+  roteadorDaAba = roteador;
   const raiz = createRoot(corpo as never);
   await act(async () => raiz.render(createElement(RouterProvider, { router: roteador })));
   montadas.push(() => {
@@ -809,12 +819,16 @@ describe("os quatro casos da revisão", () => {
     await fecharAbas();
     const tela = onde === "a tela de avisos" ? await aba() : null;
     if (tela) await ate(() => tela.texto().includes(t.ligados));
+    // A abertura da web renova o registro uma vez, com as consultas dela; a conta aqui é só a dos focos, depois disso.
+    if (!tela) {
+      await abrirAWeb("/");
+      await assentar();
+    }
     let soltar = () => {};
     mundo.demoraDaConsulta = new Promise<void>((ok) => (soltar = ok));
     // Na tela, cada releitura faz duas consultas e um envio "conferir"; na limpeza, uma consulta só.
     const feitas = () => (tela ? mundo.envios.filter((envio) => envio === "conferir").length : mundo.consultas);
     const antes = feitas();
-    if (!tela) await abrirAWeb("/");
     for (let i = 0; i < 10; i++) await disparar(!tela && i % 2 ? "visibilitychange" : "focus");
     for (let i = 0; i < 40; i++) await volta();
     soltar();
@@ -880,5 +894,122 @@ describe("o nome antigo do cookie (transição)", () => {
     expect(await sairDeVerdade(false)).toBe("/entrar");
     expect(mundo.pedidos).toEqual(["remover_dispositivo conta-a"]);
     expect(aparelhosNoPote()).toEqual([]);
+  });
+});
+
+describe("ao abrir a web logada e ao entrar, o registro se renova sem novo pedido de permissão", () => {
+  const registros = () => mundo.pedidos.filter((pedido) => pedido.startsWith("registrar_dispositivo"));
+  const pedirPermissao = vi.fn(async () => "granted");
+  beforeEach(() => {
+    pedirPermissao.mockClear();
+    (Notification as unknown as { requestPermission: unknown }).requestPermission = pedirPermissao;
+  });
+  /** Liga pela tela, fecha as abas e zera o que o servidor viu. */
+  async function ligouEFechou() {
+    await ligada();
+    await fecharAbas();
+    mundo.pedidos.length = 0;
+  }
+  async function saiu() {
+    await ligouEFechou();
+    await limparAoSair();
+    await sairDeVerdade(true);
+    expect(mundo.assinatura).toBeNull();
+    mundo.pedidos.length = 0;
+  }
+
+  it("com a assinatura da própria conta, abrir a web manda o registro de novo", async () => {
+    await ligouEFechou();
+    await abrirAWeb("/");
+    await ate(() => registros().length === 1);
+    expect(registros()).toEqual(["registrar_dispositivo conta-a"]);
+    expect(pedirPermissao).not.toHaveBeenCalled();
+  });
+
+  it("quem ligou antes desta mudança, sem a preferência guardada, também renova", async () => {
+    await ligouEFechou();
+    guardado.clear();
+    await abrirAWeb("/");
+    await ate(() => registros().length === 1);
+  });
+
+  it("depois do Sair, a mesma conta entra e volta a receber sem tocar em nada", async () => {
+    await saiu();
+    await abrirAWeb("/entrar");
+    await assentar();
+    expect(registros()).toEqual([]);
+    mundo.conta = "conta-a";
+    await act(async () => void roteadorDaAba.revalidate());
+    // O fim é a resposta chegar com o cookie do registro, e não o servidor receber o pedido.
+    await ate(() => aparelhosNoPote().length === 1);
+    expect(registros()).toEqual(["registrar_dispositivo conta-a"]);
+    expect(mundo.assinatura).not.toBeNull();
+    expect(mundo.donos.get(tokenDaVez())).toBe("conta-a");
+    expect(pedirPermissao).not.toHaveBeenCalled();
+  });
+
+  it("outra conta no mesmo navegador não passa a receber porque a primeira tinha ligado", async () => {
+    await saiu();
+    const antes = mundo.tokensPedidos;
+    mundo.conta = "conta-b";
+    await abrirAWeb("/");
+    await assentar();
+    expect(registros()).toEqual([]);
+    expect(mundo.assinatura).toBeNull();
+    expect(mundo.tokensPedidos).toBe(antes);
+  });
+
+  it("quem desligou não é religado, mesmo que o servidor não tenha sabido", async () => {
+    await ligouEFechou();
+    mundo.semRede = true;
+    await desligar();
+    mundo.semRede = false;
+    const antes = mundo.tokensPedidos;
+    await abrirAWeb("/");
+    await assentar();
+    expect(mundo.assinatura).toBeNull();
+    expect(mundo.tokensPedidos).toBe(antes);
+    expect(registros()).toEqual([]);
+  });
+
+  it.each(["default", "denied"])("com a permissão em %s, nada é pedido nem registrado", async (permissao) => {
+    await saiu();
+    (Notification as unknown as { permission: string }).permission = permissao;
+    mundo.conta = "conta-a";
+    const antes = mundo.tokensPedidos;
+    await abrirAWeb("/");
+    await assentar();
+    expect(registros()).toEqual([]);
+    expect(mundo.tokensPedidos).toBe(antes);
+    expect(pedirPermissao).not.toHaveBeenCalled();
+  });
+
+  it("quem nunca ligou neste navegador não ganha assinatura, mesmo com a permissão dada", async () => {
+    await abrirAWeb("/");
+    await assentar();
+    expect(mundo.assinatura).toBeNull();
+    expect(mundo.tokensPedidos).toBe(0);
+  });
+
+  it("sem sessão não há registro", async () => {
+    await saiu();
+    await abrirAWeb("/");
+    await assentar();
+    expect(registros()).toEqual([]);
+    expect(mundo.assinatura).toBeNull();
+  });
+
+  it("se o registro falha, a assinatura recém-feita não fica, e a próxima abertura tenta de novo", async () => {
+    await saiu();
+    mundo.conta = "conta-a";
+    mundo.registro = "falha";
+    await abrirAWeb("/");
+    await ate(() => registros().length === 1);
+    await assentar();
+    expect(mundo.assinatura).toBeNull();
+    await fecharAbas();
+    mundo.registro = "ok";
+    await abrirAWeb("/");
+    await ate(() => mundo.assinatura !== null && registros().length === 2);
   });
 });

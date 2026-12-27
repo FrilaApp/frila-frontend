@@ -1,5 +1,5 @@
 /**
- * Token do FCM no navegador. Este módulo é importado sob demanda só pela tela /avisos: o SDK do Firebase (só app e
+ * Token do FCM no navegador. Este módulo é importado sob demanda, só quando há registro a fazer (tela /avisos, ou a web aberta por quem ligou os avisos): o SDK do Firebase (só app e
  * messaging, sem Analytics) não entra em nenhuma outra tela. O token sai daqui para o Firebase (endereços liberados na
  * CSP) e para o Worker do Frila. O próprio SDK guarda o token e a instalação no IndexedDB deste navegador (é como ele
  * funciona); a sessão do Frila nunca vai para lá.

@@ -89,6 +89,12 @@ export default function App() {
     quando.forEach((evento) => window.addEventListener(evento, limpar));
     return () => quando.forEach((evento) => window.removeEventListener(evento, limpar));
   }, [dados?.foraDaSessao, dados?.semSessao, emEntrar]);
+  // Quem ligou os avisos neste navegador continua recebendo: o registro é renovado ao abrir a web logada e ao entrar.
+  const logada = dados !== undefined && !dados.semSessao && !dados.foraDaSessao;
+  useEffect(() => {
+    if (!logada) return;
+    void import("./pwa/assinatura").then((modulo) => modulo.manter()).catch(() => {});
+  }, [logada]);
   return (
     <>
       <AvisoSemInternet />
